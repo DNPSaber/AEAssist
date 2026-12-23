@@ -19,6 +19,7 @@
   - `EvalWorkerCommand` / `EvalWorkerReport` / `AcrOptimizationRegistry`（`eval-worker`）：覆盖全 23 职业的免重编译单进程隔离评估器（`--suite fast|full|grid-full|stress`），约定式反射发现 `<Job>Tuning` / `<Job>ResidualOverride` 并注入 `--tuning-json` / `--residual-json` 与 `--setting <key>=<value>`。
   - `OptimizeAcrCommand` / `AcrOptimizeReport`（`optimize-acr`）：统一跨职业闭环优化命令——`--mode residual`（Route A 残差提升，需显式传入 `--candidates <path.json>`，按 `AcrOptimizationRegistry` 生成 `<Job>ResidualRules.g.cs`）与 `--mode param`（Route B 坐标模式 + `(1+λ)` 演化搜参，配合 `--param-spec <path.json>`），以并行 `eval-worker --suite fast`（`--workers <N>`）快筛并经 `full`/`grid-full` 严格门禁接收。
   - `EncounterReplay` / `ReplayOracle` / `ReplayBoundary` / `ReplayVisit` / `ReplayResult`（`replay-encounter`）：投影 FFLogs 读条、`ActionEffect`、状态、HP 与可选中边沿到阶段追踪器，校验入段顺序与 ≤500ms 误差。
+  - `SimulatorReplay` / `ReplaySimulationResult`（`replay-simulator`）：用共享 `ReplayInputLoader` 加载上游 `ReplayFightTimeline`，经 `ReplayWorldPlayer` 喂给 `SimulatedCombatWorld` 阶段图并与同一份 `ReplayOracle` 按 ≤500ms 容差对账；支持 `--set`、`--drop-first-cast` 与 `--step-ms`（1..500ms）。
 - `Generation/`：`generate-encounter`、`analyze-encounter`、`compose-encounter`、`generate-job`、`parse-job`、`audit-mechanics`、`inspect`。`FflogsEncounterSampler` 要求 `cacheSchemaVersion >= 2`（支持 `--resample`）；`DefensiveActionCatalog` 与 `PlayerResponseEventFilter` 执行 4 信号玩家响应蒸馏；`MultiLogPhaseAnalyzer` 合成阶段规格 DSL（`IEncounterPhaseSpecScript`/`EncounterPhaseSpecBuilder`/`TriggerSpec`/`PhaseSpecScriptCompiler`，支持 `pool`/`keepActions`/`eventKind`/`expectedDurationMs`）；`JobTimelineGenerator` 生成 `.job.json` + `scripts/P*.cs`；`JobPlanProjector`（`parse-job`）输出 `JobPlanProjection`；`MechanicBinding` 审计机制语义。
 - `Studio/`：`init`、`deploy`、`studio` 本地 Gantt Web 服务（`TimelineStudioServer`、`StudioStaticAssets`、`StudioWorkspaceDiscovery`、`StudioPathGuard`、`StudioApiContracts`）。
 
@@ -27,7 +28,7 @@
 - `init` / `deploy` / `studio` / `export-capabilities` / `export-api` / `verify-acr`：凭据配置、时间轴部署、Gantt 服务、能力与文档导出及包自检。
 - `eval-bard` / `eval-acr` / `eval-worker` / `optimize-acr`：策略评测、防退化门禁、免重编译单进程快筛与跨职业 Route A/B 闭环优化（支持 `--suite`、`--workers`、`--setting`；`optimize-acr --mode residual` 需显式传 `--candidates`）。
 - `audit-acr`：离线双源预言机、真实 ACR 反事实归因与 `--grid` / `--grid-suite <default|stress|all>` 网格证伪（支持 `--workers`、`--setting`）。
-- `validate` / `sync-encounter` / `replay-encounter` / `generate-encounter` / `analyze-encounter` / `compose-encounter` / `generate-job` / `parse-job` / `audit-mechanics` / `inspect` / `--file` / `--dir`：时间轴 L1–L5 校验、同步、回放、生成与审阅。
+- `validate` / `sync-encounter` / `replay-encounter` / `replay-simulator` / `generate-encounter` / `analyze-encounter` / `compose-encounter` / `generate-job` / `parse-job` / `audit-mechanics` / `inspect` / `--file` / `--dir`：时间轴 L1–L5 校验、同步、回放（生产追踪器 / 模拟世界阶段图）、生成与审阅。
 - 退出码：`0` 全部通过；`1` 校验/自检/评测退化失败、未匹配 ACR 或文件不可读；`2` 参数错误或未匹配 JSON。
 
 ## 验证

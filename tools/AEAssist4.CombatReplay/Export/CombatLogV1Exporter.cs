@@ -276,6 +276,14 @@ public static class CombatLogV1Exporter
                         w.WriteBoolean("isUnavoidable", true);
                     if (ev.Amount != 0L)
                         w.WriteNumber("amount", ev.Amount);
+                    if (ev.SourceHp.HasValue)
+                        w.WriteNumber("sourceHp", ev.SourceHp.Value);
+                    if (ev.SourceMaxHp.HasValue)
+                        w.WriteNumber("sourceMaxHp", ev.SourceMaxHp.Value);
+                    if (ev.TargetHp.HasValue)
+                        w.WriteNumber("targetHp", ev.TargetHp.Value);
+                    if (ev.TargetMaxHp.HasValue)
+                        w.WriteNumber("targetMaxHp", ev.TargetMaxHp.Value);
                     if (!string.IsNullOrEmpty(ev.Label))
                         w.WriteString("label", ev.Label);
                 });
@@ -319,6 +327,8 @@ public static class CombatLogV1Exporter
                         w.WriteNumber("z", wp.Z);
                         w.WriteNumber("f", wp.FacingRad);
                         w.WriteBoolean("tgt", wp.IsTargetable);
+                        if (wp.CurrentHp.HasValue)
+                            w.WriteNumber("hp", wp.CurrentHp.Value);
                         w.WriteEndObject();
                     }
                     w.WriteEndArray();

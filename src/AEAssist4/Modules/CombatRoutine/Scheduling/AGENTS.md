@@ -15,6 +15,7 @@
 - `DamageMarkerTracker` / `IncomingDamageMitigation` — 合并读条/BossMod/时间轴减伤（兼读顶层 `Events` 与 `PhaseGraph.Phases[*].Events`，含别名与 `Medium` 团伤预减伤），`CombatRoutineService` 同步以阶段 `Knockback` 回填 `KnockbackAtMs`。DSR 圣杖阶段由 `DsrSanctityKnockback` 识别机制时段，框架按实际读条和玩家站位复核防击退预测。
 - `AttemptLedger` / `GcdCycleTracker` / `ActionConfirmationRules` — attempt 生命周期、GCD 周期（`WrapThresholdMs = 250`，`GcdQueueMissGraceMs = 200`）与三段式确认豁免/变体兼容。
 - `BossModRebornIpc`（`BossModFrameHints`、`BossModStatusSnapshot`）/ `MovementActionCatalog` — 副本非 PvP 帧经 `ICallGateSubscriber` 读 `BossMod.Movement.IsMoving`、`Hints`（位掩码/伤害兜底/禁区/安全冲刺按需校验）/`Timeline`/`HasActiveModule`。
+- `IncomingDamageForecastTracker` / `DefensiveMitigationTable` — 从 `ActionEffect` 伤害读数按动作记录无减伤基线，再按当前减伤与 `PlayerSnapshot.ShieldPercent` 折算存活预测，随 `MitigationRequest.Forecast` 交给循环；状态减伤百分比表随版本维护。
 - `CombatRoutineIpcProvider` / `MeleePositionalAdvisor` — `AEAssist4.*` IPC；`MeleePositionalAdvisor` 过滤 `IsOmnidirectional` 并前瞻身位。
 - `MeleePositionalHint` / `MeleePositionalGuides` — 共用当帧投影绘制身位提示、判定点与范围圈（坦克/近战 3m、其他战斗职能 25m；无待执行身位技能时仍按开关显示）。
 - 契约与诊断：`ICombatRoutineService`、`CombatRoutineOverviewState`、`ICombatRoutineHost`、`CombatRoutineSnapshot`、`SchedulerDiagnostics`、`BoundedHistory`、`FrameView`、`DebugVerdicts.cs`（`DebugVerdictRegisters`）。

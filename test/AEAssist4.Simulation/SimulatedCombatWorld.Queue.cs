@@ -178,6 +178,9 @@ public sealed partial class SimulatedCombatWorld
     // 排队动作预计释放时刻；无排队时返回 -1。
     private long EarliestFireAtMs() => _hasQueuedAction ? _queuedAction.FireAtMs : -1L;
 
+    /// <summary>离线回放切点用：下一条已排队动作的放出时刻；没有排队动作时为 -1。</summary>
+    internal long NextQueuedActionAtMs => EarliestFireAtMs();
+
     // 释放排队动作前先校验复唱、动画锁与咏唱是否仍余短暂门控（例如前序读条刚结束施加 100ms 读条税）：
     // 若仅受限于 QueueWindowMs 内的时间门控则顺延 FireAtMs，否则先清槽位再一次性尝试释放。
     private bool FireQueued()

@@ -61,7 +61,7 @@ public sealed class Batch1OptimizationRegressionTests
         try
         {
             Assert.True(AcrOptimizationRegistry.TryReadTuningMetadata(blmAsm, blmDesc, out var names, out var defaults));
-            Assert.Equal(21, names.Length);
+            Assert.Equal(28, names.Length);
             Assert.Equal(names.Length, defaults.Length);
             Assert.Equal("EndgameSearchMaxGcds", names[18]);
             Assert.Equal("NonStandardTransposeMinGainPotency", names[19]);

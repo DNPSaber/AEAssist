@@ -23,7 +23,7 @@ public sealed class BardAiPackageEntry : IRoutinePackage, ICombatRoutinePackageH
             "AI Bard",
             "AEAssist4",
             [JobId.Bard],
-            MinLevel: 100,
+            MinLevel: 1,
             MaxLevel: 100)
     ];
 

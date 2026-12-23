@@ -41,6 +41,7 @@ public sealed class CombatScheduler
     private readonly PullWindowTracker _pullWindow = new();
     private readonly IMemApiAction? _actions;
     private readonly IncomingDamageMitigation? _mitigation;
+    private readonly IncomingDamageForecastTracker? _damageForecast;
     private readonly CombatRoutineSettings? _settings;
     private readonly FrameworkActionDecision? _frameworkActionDecision;
     private readonly DutyActionAutomation? _dutyActions;
@@ -107,7 +108,8 @@ public sealed class CombatScheduler
         Action<ulong, long>? onLineOfSightBlocked = null,
         Func<(TimelineSchedule? Schedule, TimelinePhaseState PhaseState)>? timelineContext = null,
         Func<bool>? isServerActionEffectAvailable = null,
-        Action<CommittedActionNotice>? onActionCommitted = null)
+        Action<CommittedActionNotice>? onActionCommitted = null,
+        IncomingDamageForecastTracker? damageForecast = null)
         : this(diagnosticsEnabled, actions, onLineOfSightBlocked, isServerActionEffectAvailable: isServerActionEffectAvailable)
     {
         _settings = settings;
@@ -115,6 +117,7 @@ public sealed class CombatScheduler
         _frameworkActionDecision = frameworkActionDecision;
         _dutyActions = dutyActions;
         _onActionCommitted = onActionCommitted;
+        _damageForecast = damageForecast;
     }
 
     internal AEAssist4.Framework.MemApi.IActionEffectTargetSource? ActionEffectTargetSource { get; init; }
@@ -1139,12 +1142,18 @@ public sealed class CombatScheduler
             && configuredBmrLeadMs is { } bmrLead
             ? Math.Max(rotationLeadMs, bmrLead)
             : rotationLeadMs;
-        if (allowRotation && rotation is not null && request.ImpactAtMs - frame.Header.SampledAtMs <= effectiveRotationLeadMs
-            && ResolveMitigation(frame, rotation, incoming, tankBuster ? DecisionSource.TankBusterMitigation : DecisionSource.Mitigation,
-                castGate) is { } decision)
-            return decision;
+        if (allowRotation && rotation is not null && request.ImpactAtMs - frame.Header.SampledAtMs <= effectiveRotationLeadMs)
+        {
+            // 本地玩家会受到这次命中时才预测；预测值随请求交给循环，供其判断是否需要补盾/无敌。
+            if (_damageForecast is not null && (request.TargetObjectId == 0 || request.TargetObjectId == frame.Player.ObjectId)
+                && _damageForecast.Predict(in frame, request) is { } forecast)
+                incoming = incoming with { Request = request with { Forecast = forecast } };
+            if (ResolveMitigation(frame, rotation, incoming, tankBuster ? DecisionSource.TankBusterMitigation : DecisionSource.Mitigation,
+                    castGate) is { } decision)
+                return decision;
+        }
         if (allowDuty && _dutyActions?.Select(frame, LastWindow.CanSubmitGcd,
-                 ExecutionWindowGates.AllowsFrameworkOgcd(LastWindow, state), state.GcdRemainingMs, _hasSubmittedAction, request,
+                 ExecutionWindowGates.AllowsFrameworkOgcd(LastWindow, state), state.GcdRemainingMs, _hasSubmittedAction, incoming.Request,
                  castGate) is { } action)
             return DutyDecision(action, incoming);
         return null;

@@ -50,6 +50,27 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
 {
     private const float KnockbackTakeoverLeadSec = 2.5f;
     private const float MovePlanEdgeDistanceYalms = 0.5f;
+    private const float NormalMoveSpeedYalmsPerSec = 6.0f;
+    private const float SprintMoveSpeedYalmsPerSec = 7.8f;
+    private const long SlidecastWindowMaxMs = 450L;
+    private const uint StatusSprint = 50u;
+    private const uint StatusSurecast = 160u;
+    private const uint StatusArmsLength = 1209u;
+    private const uint StatusInnerStrength = 1177u;
+    private const uint StatusLeyLines = 737u;
+    private const uint EntityDataIdLeyLines = 0x179u;
+    private const float EffectiveLeyLinesRadiusYalms = 2.85f;
+    private const float LeyLinesDisplacedResetRadiusYalms = 3.0f;
+    private const float LeyLinesCenterSafeHorizonSec = 1.5f;
+    private const float MaxAetherialManipRangeYalms = 25.0f;
+    private const float MinTeleportTriggerDistYalms = 4.0f;
+    private const float MinTeleportGainYalms = 3.0f;
+    private const float TeleportLandingLeadSec = 0.8f;
+    private const float TeleportLandingDwellSec = 1.0f;
+    private const float TeleportCastOverheadPenaltyYalms = 1.5f;
+    private const float TeleportMovingAwaySpeedThresholdYps = 2.0f;
+    private const float TeleportMovingAwayPenaltyYalms = 3.0f;
+    private const float TeleportPreferredTieBreakBonus = 1.0f;
 
     private readonly Configuration _configuration;
     private readonly EncounterHost _encounterHost;
@@ -57,12 +78,18 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
     private readonly MechanicsSolveDispatcher _solveDispatcher;
     private readonly MechanicsWorldHintsChannel _hintsChannel;
     private readonly MechanicsUnplannedHitTracker _unplannedHits;
+    private readonly ITimelineTurretGuidanceChannel? _turretGuidance;
     private readonly EncounterMechanicSink _sink = new();
     private readonly BossArenaGate _arenaGate = new();
     private readonly CombinatorialSlotSolver _slotSolver = new();
+    private readonly AllyKinematicsTracker _allyKinematics = new();
+    private readonly CooperativeHazardResolver _coopResolver = new();
     private readonly HazardPrimitive[] _mergedHazards = new HazardPrimitive[SolverWorkspace.MaxHazards];
+    private readonly HazardPrimitive[] _resolvedHazards = new HazardPrimitive[SolverWorkspace.MaxHazards];
+    private readonly CooperativeHazardVisual[] _coopVisuals = new CooperativeHazardVisual[SolverWorkspace.MaxHazards];
     private readonly HazardMetadata[] _mergedHazardMeta = new HazardMetadata[SolverWorkspace.MaxHazards];
     private readonly HazardPrimitive[] _sensedHazards = new HazardPrimitive[SolverWorkspace.MaxHazards];
+    private readonly AllySnapshot[] _allySnapshots = new AllySnapshot[AllyKinematicsTracker.MaxTrackedAllies];
     private readonly TacticalAllyPose[] _allyPoses = new TacticalAllyPose[TacticalInputSlot.MaxAllies];
     private readonly SlotMemberState[] _slotMembers = new SlotMemberState[CombinatorialSlotSolver.MaxSize];
     private readonly SlotDebugEntry[] _slotDebugEntries = new SlotDebugEntry[CombinatorialSlotSolver.MaxStages];
@@ -76,6 +103,8 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
     private bool _wasInCombat;
     private bool _prevNeedsMove;
     private bool _prevWantSprint;
+    private bool _isLeyLinesDisplaced;
+    private long _leyLinesDisplacedSinceMs;
     private Vector2 _prevTargetXZ;
     private string _lastStageId = string.Empty;
     private Vector2 _lastPlayerXZ;
@@ -92,7 +121,8 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         AutoHazardSensor hazardSensor,
         MechanicsSolveDispatcher solveDispatcher,
         MechanicsWorldHintsChannel hintsChannel,
-        MechanicsUnplannedHitTracker unplannedHits)
+        MechanicsUnplannedHitTracker unplannedHits,
+        ITimelineTurretGuidanceChannel? turretGuidance = null)
     {
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _encounterHost = encounterHost ?? throw new ArgumentNullException(nameof(encounterHost));
@@ -100,6 +130,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         _solveDispatcher = solveDispatcher ?? throw new ArgumentNullException(nameof(solveDispatcher));
         _hintsChannel = hintsChannel ?? throw new ArgumentNullException(nameof(hintsChannel));
         _unplannedHits = unplannedHits ?? throw new ArgumentNullException(nameof(unplannedHits));
+        _turretGuidance = turretGuidance;
     }
 
     /// <summary>Latest micro-movement and facing-lock request for <see cref="MovementArbiter"/>.</summary>
@@ -242,6 +273,10 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             _unplannedHits.Reset();
             _arenaGate.Reset();
             _slotSolver.ResetAllStages();
+            _allyKinematics.Reset();
+            _coopResolver.Reset();
+            _isLeyLinesDisplaced = false;
+            _leyLinesDisplacedSinceMs = 0L;
             _slotDebugCount = 0;
             _lastStageId = string.Empty;
             _prevNeedsMove = false;
@@ -257,7 +292,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
 
         // 1. Evaluate active declarative duty engine or custom script (private EncounterRunState).
         _sink.BeginFrame(nowSec);
-        var hasEncounterEngine = _encounterHost.EvaluateFrame(in frame, nowSec, frame.Header.SampledAtMs, _sink);
+        var hasEncounterEngine = _encounterHost.EvaluateFrame(in frame, nowSec, unchecked((long)frame.Header.RuntimeSessionId), _sink);
         var curStageId = _encounterHost.ActiveStageId;
         if (!string.Equals(curStageId, _lastStageId, StringComparison.Ordinal))
         {
@@ -266,12 +301,16 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             _lastStageId = curStageId;
         }
 
-        // 2. Sense automatic hazards (suppressing generic Headmarker/Tether/MapEffect when engine/script owns the duty).
+        // 2. Sense automatic hazards with per-ID suppression for engine-owned ActionIds
+        // (non-engine-owned generic hazards remain sensed when a declarative engine is active).
+        var engineOwnedIds = _sink.EngineOwnedActionIds;
+        var suppressAllGeneric = hasEncounterEngine && engineOwnedIds.IsEmpty && _encounterHost.IsCustomScriptActive;
         var sensedCount = _hazardSensor.SenseHazards(
             in frame,
             _sensedHazards,
             nowSec,
-            suppressGenericEventHazards: hasEncounterEngine);
+            suppressGenericEventHazards: suppressAllGeneric,
+            engineOwnedActionIds: engineOwnedIds);
 
         // 3. Merge encounter hazards + sensed cast/event hazards with paired metadata.
         var mergedCount = 0;
@@ -298,7 +337,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         _mergedHazardCount = mergedCount;
         LastHazardCount = mergedCount;
 
-        var activeHazards = _mergedHazards.AsSpan(0, mergedCount);
+        var rawActiveHazards = _mergedHazards.AsSpan(0, mergedCount);
         var goal = _sink.HasGoal ? _sink.Goal : GoalSpec.None(settings.Coop.SoftMarginYalms);
         var playerPos3D = frame.Player.PositionYalms ?? Vector3.Zero;
         var playerXZ = new Vector2(playerPos3D.X, playerPos3D.Z);
@@ -320,17 +359,111 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         _lastArenaBounds = arena;
         var domain = WalkableDomain.FromArena(arena);
 
-        // 4. Solve combinatorial slots if emitted by the active encounter engine/script.
-        EvaluateSlots(in frame, playerXZ, nowSec);
+        // 4. Resolve party roster, update smoothed ally kinematics, and run cooperative SRD hazard resolution.
+        var nowMs = frame.Header.SampledAtMs;
+        var partyRoster = PartyPositionResolver.ResolveDeterministic(in frame);
+        UpdateAllyKinematics(in frame, entities, nowSec);
 
-        // 5. Build ally poses and solve avoidance (runs in BOTH takeover and pure visual-assist modes!).
-        var allyCount = FillAllyPoses(in frame, _allyPoses);
+        ReadPlayerMobilityStatuses(
+            in frame,
+            out var hasAntiKb,
+            out var antiKbRemSec,
+            out var hasSprint,
+            out var hasLeyLinesStatus);
+        var moveSpeed = hasSprint ? SprintMoveSpeedYalmsPerSec : NormalMoveSpeedYalmsPerSec;
+        var isTurretMode = frame.Player.Role is JobRole.MagicDps or JobRole.Healer;
+        var effectiveGcdSec = frame.ExecutionWindow.GcdDurationMs is { } gcdMs && gcdMs > 100
+            ? gcdMs / 1000f
+            : 2.5f;
+        var leyLinesCenterXZ = Vector2.Zero;
+        var hasLeyLinesCenter = hasLeyLinesStatus
+            && TryFindPlayerLeyLinesCenter(entities, frame.Player.ObjectId, out leyLinesCenterXZ);
+        var isCasting = frame.Player.IsCasting == true;
+
+        var coopOut = _coopResolver.Resolve(
+            rawActiveHazards,
+            _allyKinematics,
+            SrdResolverOptions.Default,
+            playerXZ,
+            moveSpeed,
+            nowSec,
+            settings.Coop.SafetyMarginYalms,
+            _resolvedHazards,
+            _coopVisuals);
+        var activeHazards = _resolvedHazards.AsSpan(0, coopOut.ResolvedHazardCount);
+
+        // 5. Solve combinatorial slots if emitted by the active encounter engine/script and feed anchor back into goal.
+        var hasSlotGoal = EvaluateSlots(
+            in frame,
+            in partyRoster,
+            playerXZ,
+            nowSec,
+            isCasting,
+            hasLeyLinesCenter,
+            leyLinesCenterXZ,
+            out var slotGoal,
+            out var slotGoalMandatory);
+        var goalIsMandatory = _sink.GoalIsMandatory;
+        if (hasSlotGoal && (!_sink.HasGoal || !_sink.GoalIsMandatory))
+        {
+            goal = slotGoal;
+            goalIsMandatory = slotGoalMandatory;
+        }
+
+        // 6. Build ally poses (with real PartyPosition & smoothed velocity), read turret guidance, and solve avoidance.
+        var allyCount = FillAllyPoses(in frame, in partyRoster, _allyPoses);
+
+        var holdPolicyMode = TimelineTurretHoldMode.Default;
+        var hasPreferredAm = false;
+        PreferredAmAlliesHint preferredAmHint = default;
+        var isInsideActiveLeyLines = hasLeyLinesCenter
+            && Vector2.DistanceSquared(playerXZ, leyLinesCenterXZ)
+                <= LeyLinesDisplacedResetRadiusYalms * LeyLinesDisplacedResetRadiusYalms;
+
+        if (_turretGuidance is not null && isTurretMode)
+        {
+            if (_turretGuidance.TryGetHoldPolicy(nowMs, out var holdPolicy))
+                holdPolicyMode = holdPolicy.Mode;
+
+            // Level 0 survival > Level 1 cast integrity > Level 2 script guidance:
+            // Only inject a script pre-position anchor when no mandatory encounter/slot goal exists,
+            // the player is not inside active Ley Lines, hold mode does not prefer staying,
+            // and the anchor is walkable, safe, and within detour cap.
+            if (!_sink.HasGoal
+                && !hasSlotGoal
+                && !isInsideActiveLeyLines
+                && holdPolicyMode != TimelineTurretHoldMode.PreferStay
+                && _turretGuidance.TryGetPrePosition(nowMs, out var prePos)
+                && prePos.Active)
+            {
+                var anchorXZ = new Vector2(prePos.AnchorYalms.X, prePos.AnchorYalms.Z);
+                var anchorDist = Vector2.Distance(playerXZ, anchorXZ);
+                var withinDetour = prePos.MaxDetourYalms <= 0f || anchorDist <= prePos.MaxDetourYalms;
+                if (withinDetour
+                    && domain.ContainsWalkable(anchorXZ, nowSec)
+                    && !IsPointInsideAnyHazard(activeHazards, anchorXZ, nowSec, settings.Coop.SafetyMarginYalms))
+                {
+                    var weight = holdPolicyMode == TimelineTurretHoldMode.ImmediateMove ? 4.0f : 1.5f;
+                    goal = GoalSpec.CreatePointAnchor(anchorXZ, MathF.Max(0.35f, prePos.ToleranceYalms), anchorWeight: weight);
+                }
+            }
+
+            hasPreferredAm = _turretGuidance.TryGetPreferredAmAllies(nowMs, out preferredAmHint);
+        }
+
+        var castRemainingMs = frame.Player.CastRemainingMs;
         var playerState = new SolverPlayerState
         {
             Position = playerXZ,
-            MoveSpeedYalmsPerSec = 6.0f,
-            IsCasting = frame.Player.IsCasting == true,
-            RemainingCastSec = frame.Player.CastRemainingMs is { } rem && rem > 0 ? rem / 1000f : 0f
+            MoveSpeedYalmsPerSec = moveSpeed,
+            IsCasting = isCasting,
+            RemainingCastSec = castRemainingMs is { } rem && rem > 0 ? rem / 1000f : 0f,
+            SlidecastWindowActive = isCasting && castRemainingMs is > 0 and <= SlidecastWindowMaxMs,
+            HasObservedAntiKnockbackImmunity = hasAntiKb,
+            AntiKnockbackImmunityRemainingSec = antiKbRemSec,
+            EffectiveGcdSec = effectiveGcdSec,
+            HasActiveLeyLines = hasLeyLinesCenter,
+            ActiveLeyLinesCenterXZ = leyLinesCenterXZ
         };
         var playerInDangerHint = IsPointInsideAnyHazard(activeHazards, playerXZ, nowSec, settings.Coop.SafetyMarginYalms);
         var result = _solveDispatcher.SolveFrame(
@@ -340,11 +473,30 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             in goal,
             in playerState,
             nowSec,
-            frame.Header.SampledAtMs,
+            nowMs,
             selfVelocityXZ,
             frame.Player.FacingRadians ?? 0f,
             _allyPoses.AsSpan(0, allyCount),
-            playerInDangerHint);
+            playerInDangerHint,
+            turretModeEnabled: isTurretMode,
+            branchRegions: _sink.BranchRegions,
+            activeBranchMask: _sink.ActiveBranchMask,
+            resolvedBranchId: _sink.ResolvedBranchId);
+
+        // Track continuous duration spent outside the active Ley Lines disk.
+        if (!hasLeyLinesCenter || Vector2.Distance(playerXZ, leyLinesCenterXZ) <= LeyLinesDisplacedResetRadiusYalms)
+        {
+            _isLeyLinesDisplaced = false;
+            _leyLinesDisplacedSinceMs = 0L;
+        }
+        else if (!_isLeyLinesDisplaced)
+        {
+            _isLeyLinesDisplaced = true;
+            _leyLinesDisplacedSinceMs = nowMs;
+        }
+        var leyLinesDisplacedDurationMs = _isLeyLinesDisplaced
+            ? (int)Math.Clamp(nowMs - _leyLinesDisplacedSinceMs, 0L, int.MaxValue)
+            : 0;
 
         // 6. Edge-log move plan & sprint decisions into CombatLog.
         var modeTag = controlMove ? "takeover" : "assist_only";
@@ -378,8 +530,10 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         // 7. Strict movement takeover gating (anti-starvation for player / DutyFlow).
         var takeoverActive = ShouldTakeOverMovement(
             controlMove,
+            isTurretMode,
             in result,
             in goal,
+            goalIsMandatory,
             playerXZ,
             in playerState,
             out var takeoverReason);
@@ -394,17 +548,57 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
                     in result,
                     playerPos3D.Y,
                     hasActiveHazard: true,
-                    lockedFacingRad: _sink.LockedFacingRad);
+                    lockedFacingRad: _sink.LockedFacingRad,
+                    isTurretMode: isTurretMode);
             }
             else
             {
                 LatestMicroRequest = MicroMovementRequest.None;
             }
 
+            var movementProhibited = _sink.ImminentSpecialMode is WorldSpecialMode.NoMovement or WorldSpecialMode.Pyretic or WorldSpecialMode.Freezing;
+            var wouldMissSprintDeadline = float.IsFinite(result.TimeUntilMandatoryMoveSec)
+                && result.TimeUntilMandatoryMoveSec >= 0f
+                && (result.RequiredMoveDistanceYalms / SprintMoveSpeedYalmsPerSec) > result.TimeUntilMandatoryMoveSec;
+
+            var recAllyId = 0UL;
+            var teleportGain = 0f;
+            var teleportSafe = false;
+            if (isTurretMode
+                && !movementProhibited
+                && result.Regime is CasterMovementRegime.PlannedInstant or CasterMovementRegime.EmergencyBreak
+                && (result.RequiredMoveDistanceYalms >= MinTeleportTriggerDistYalms || wouldMissSprintDeadline))
+            {
+                teleportSafe = TrySelectRecommendedTeleportAlly(
+                    in frame,
+                    in partyRoster,
+                    in domain,
+                    playerXZ,
+                    result.TargetPoint,
+                    activeHazards,
+                    rawActiveHazards,
+                    nowSec,
+                    settings.Coop.SafetyMarginYalms,
+                    moveSpeed,
+                    wouldMissSprintDeadline,
+                    result.TimeUntilMandatoryMoveSec,
+                    hasPreferredAm,
+                    in preferredAmHint,
+                    out recAllyId,
+                    out teleportGain);
+            }
+
+            var isLeyLinesCenterSafe = hasLeyLinesCenter
+                && domain.ContainsWalkable(leyLinesCenterXZ, nowSec)
+                && EvaluateMinHazardSdfOverWindow(activeHazards, leyLinesCenterXZ, nowSec, nowSec + LeyLinesCenterSafeHorizonSec, settings.Coop.SafetyMarginYalms) >= 0f;
+            var isBetweenTheLinesPathSafe = hasLeyLinesCenter && isLeyLinesCenterSafe && !movementProhibited;
+
             var hintsCtx = new MechanicsSolverHintsContext
             {
-                SampledAtMs = frame.Header.SampledAtMs,
-                IsMovingToSafety = takeoverActive && result.NeedsMove,
+                SampledAtMs = nowMs,
+                IsMovingToSafety = takeoverActive && (isTurretMode
+                    ? (result.MovePermittedNow && result.Regime is CasterMovementRegime.PlannedInstant or CasterMovementRegime.EmergencyBreak)
+                    : result.NeedsMove),
                 NextKnockbackInSec = _sink.NextKnockbackInSec,
                 KnockbackLeadMs = 3_000,
                 NextRaidwideInSec = _sink.NextRaidwideInSec,
@@ -417,7 +611,18 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
                 SuppressTargetFacingActions = _sink.SuppressTargetFacingActions,
                 ImminentSpecialMode = _sink.ImminentSpecialMode,
                 ForbiddenDirectionsActive = _sink.ForbiddenDirectionsActive,
-                HasActiveModule = hasEncounterEngine || mergedCount > 0
+                HasActiveModule = hasEncounterEngine || mergedCount > 0,
+                IsTurretMode = isTurretMode,
+                EffectiveMoveSpeedYalmsPerSec = moveSpeed,
+                RecommendedTeleportAllyObjectId = recAllyId,
+                TeleportGainYalms = teleportGain,
+                IsTeleportLandingSafe = teleportSafe,
+                HasActiveLeyLinesCenter = hasLeyLinesCenter,
+                ActiveLeyLinesCenterXZ = leyLinesCenterXZ,
+                ActiveLeyLinesRadiusYalms = EffectiveLeyLinesRadiusYalms,
+                IsLeyLinesCenterSafe = isLeyLinesCenterSafe,
+                IsBetweenTheLinesPathSafe = isBetweenTheLinesPathSafe,
+                LeyLinesDisplacedDurationMs = leyLinesDisplacedDurationMs
             };
 
             _hintsChannel.PublishFromSolver(in result, in hintsCtx, _sink.PriorityTarget);
@@ -441,7 +646,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
                 in frame,
                 playerPos3D,
                 in arena,
-                activeHazards,
+                rawActiveHazards,
                 _mergedHazardMeta.AsSpan(0, mergedCount),
                 in result,
                 nowSec,
@@ -486,8 +691,10 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
 
     private bool ShouldTakeOverMovement(
         bool controlMove,
+        bool isTurretMode,
         in SolverResult result,
         in GoalSpec goal,
+        bool goalIsMandatory,
         Vector2 playerXZ,
         in SolverPlayerState playerState,
         out MechanicsTakeoverReason reason)
@@ -504,19 +711,22 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             return true;
         }
 
-        if (_sink.GoalIsMandatory && !goal.IsSatisfiedAt(playerXZ))
+        var movePermitted = !isTurretMode || result.MovePermittedNow;
+
+        if (goalIsMandatory && !goal.IsSatisfiedAt(playerXZ, playerState.HasActiveLeyLines) && movePermitted)
         {
             reason = MechanicsTakeoverReason.MandatoryGoal;
             return true;
         }
 
-        if (result.NeedsMove && result.Tier is SolveTier.L0Analytic or SolveTier.L1CoarseSipp or SolveTier.L2AnalyticRefined)
+        if (movePermitted && result.NeedsMove && result.Tier is SolveTier.L0Analytic or SolveTier.L1CoarseSipp or SolveTier.L2AnalyticRefined or SolveTier.Unavoidable)
         {
             reason = MechanicsTakeoverReason.HazardAvoidance;
             return true;
         }
 
-        if (!playerState.HasObservedAntiKnockbackImmunity
+        if (movePermitted
+            && !playerState.HasObservedAntiKnockbackImmunity
             && _sink.NextKnockbackInSec is { } kbSec
             && kbSec >= 0f
             && kbSec <= KnockbackTakeoverLeadSec)
@@ -529,16 +739,225 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         return false;
     }
 
-    private void EvaluateSlots(in CombatFrame frame, Vector2 playerXZ, float nowSec)
+    private static void ReadPlayerMobilityStatuses(
+        in CombatFrame frame,
+        out bool hasAntiKb,
+        out float antiKbRemainingSec,
+        out bool hasSprint,
+        out bool hasLeyLines)
     {
+        hasAntiKb = false;
+        antiKbRemainingSec = 0f;
+        hasSprint = false;
+        hasLeyLines = false;
+        var playerId = frame.Player.ObjectId;
+        var statuses = frame.Statuses.Span;
+        for (var i = 0; i < statuses.Length; i++)
+        {
+            ref readonly var st = ref statuses[i];
+            if (st.TargetObjectId != playerId)
+                continue;
+            switch (st.StatusId)
+            {
+                case StatusSurecast:
+                case StatusArmsLength:
+                case StatusInnerStrength:
+                    hasAntiKb = true;
+                    var rem = st.RemainingMs is { } ms && ms > 0 ? ms / 1000f : 0f;
+                    if (rem > antiKbRemainingSec)
+                        antiKbRemainingSec = rem;
+                    break;
+                case StatusSprint:
+                    hasSprint = true;
+                    break;
+                case StatusLeyLines:
+                    hasLeyLines = true;
+                    break;
+            }
+        }
+    }
+
+    private static bool TryFindPlayerLeyLinesCenter(
+        ReadOnlySpan<EntitySnapshot> entities,
+        ulong playerId,
+        out Vector2 centerXZ)
+    {
+        for (var i = 0; i < entities.Length; i++)
+        {
+            ref readonly var e = ref entities[i];
+            if (e.DataId == EntityDataIdLeyLines && e.OwnerObjectId == playerId && e.PositionYalms is { } pos)
+            {
+                centerXZ = new Vector2(pos.X, pos.Z);
+                return true;
+            }
+        }
+
+        centerXZ = Vector2.Zero;
+        return false;
+    }
+
+    private void UpdateAllyKinematics(in CombatFrame frame, ReadOnlySpan<EntitySnapshot> entities, float nowSec)
+    {
+        var bossOrigin = Vector2.Zero;
+        for (var i = 0; i < entities.Length; i++)
+        {
+            ref readonly var e = ref entities[i];
+            if (e.Category == CombatEntityCategory.Hostile && e.IsBoss == true && e.PositionYalms is { } bp)
+            {
+                bossOrigin = new Vector2(bp.X, bp.Z);
+                break;
+            }
+        }
+
+        var count = 0;
+        var party = frame.Party.Span;
+        for (var i = 0; i < party.Length && count < _allySnapshots.Length; i++)
+        {
+            ref readonly var m = ref party[i];
+            if (m.ObjectId == 0UL || m.ObjectId == frame.Player.ObjectId || m.PositionYalms is not { } mp)
+                continue;
+
+            _allySnapshots[count++] = new AllySnapshot
+            {
+                EntityId = m.ObjectId,
+                Position = new Vector2(mp.X, mp.Z),
+                FacingRadians = m.FacingRadians ?? 0f,
+                Role = m.Role ?? PartyPositionResolver.InferRole(m.JobId, m.Role),
+                IsNpcBuddy = m.IsNpcBuddy,
+                IsCasting = m.IsCasting == true,
+                StatusFlags = m.IsDead == true ? AllyStatusFlags.Dead : AllyStatusFlags.None
+            };
+        }
+
+        _allyKinematics.Update(_allySnapshots.AsSpan(0, count), bossOrigin, nowSec);
+    }
+
+    private bool TrySelectRecommendedTeleportAlly(
+        in CombatFrame frame,
+        in PartyRosterSnapshot partyRoster,
+        in WalkableDomain domain,
+        Vector2 playerXZ,
+        Vector2 targetXZ,
+        ReadOnlySpan<HazardPrimitive> resolvedHazards,
+        ReadOnlySpan<HazardPrimitive> rawHazards,
+        float nowSec,
+        float safetyMargin,
+        float moveSpeed,
+        bool wouldMissSprintDeadline,
+        float timeUntilMandatoryMoveSec,
+        bool hasPreferredMask,
+        in PreferredAmAlliesHint preferredHint,
+        out ulong bestAllyId,
+        out float bestGainYalms)
+    {
+        bestAllyId = 0UL;
+        bestGainYalms = 0f;
+        var bestScore = float.NegativeInfinity;
+        var bestLandingXZ = Vector2.Zero;
+        var walkDist = Vector2.Distance(playerXZ, targetXZ);
+        var landingSec = nowSec + TeleportLandingLeadSec;
+        var dwellEndSec = landingSec + TeleportLandingDwellSec;
+        var playerId = frame.Player.ObjectId;
+        var party = frame.Party.Span;
+
+        for (var i = 0; i < party.Length; i++)
+        {
+            ref readonly var m = ref party[i];
+            if (m.ObjectId == 0UL
+                || m.ObjectId == playerId
+                || m.IsDead == true
+                || m.IsTargetable == false
+                || m.PositionYalms is not { } mp)
+                continue;
+
+            var allyXZ = new Vector2(mp.X, mp.Z);
+            if (Vector2.Distance(playerXZ, allyXZ) > MaxAetherialManipRangeYalms)
+                continue;
+
+            var allyVel = Vector2.Zero;
+            if (_allyKinematics.TryGetKinematics(m.ObjectId, out var kin) && kin.HasValidVelocity && !kin.IsIncapacitated)
+                allyVel = kin.Velocity;
+
+            var landingXZ = allyXZ + (allyVel * TeleportLandingLeadSec);
+            if (!domain.ContainsWalkable(landingXZ, landingSec))
+                continue;
+            if (EvaluateMinHazardSdfOverWindow(resolvedHazards, landingXZ, landingSec, dwellEndSec, safetyMargin) < 0f)
+                continue;
+            if (IsInsideOwnerSpreadHazard(rawHazards, m.ObjectId, landingXZ, landingSec, dwellEndSec, safetyMargin))
+                continue;
+
+            var toAllyFromTarget = landingXZ - targetXZ;
+            var remDist = toAllyFromTarget.Length();
+            var movingAwaySpeed = remDist > 1e-4f
+                ? Vector2.Dot(allyVel, toAllyFromTarget / remDist)
+                : 0f;
+
+            var gain = walkDist
+                - remDist
+                - TeleportCastOverheadPenaltyYalms
+                - (movingAwaySpeed > TeleportMovingAwaySpeedThresholdYps ? TeleportMovingAwayPenaltyYalms : 0f);
+
+            var resolvedPos = partyRoster.GetPosition(m.ObjectId);
+            if (resolvedPos == PartyPosition.None)
+                resolvedPos = m.ResolvedPartyPosition;
+            var isPreferred = hasPreferredMask
+                && preferredHint.PreferredMask != PartyPositionMask.None
+                && preferredHint.PreferredMask.Matches(resolvedPos);
+
+            // Preferred ally is strictly a tie-break bonus; it never bypasses the hard safety gate above.
+            var score = gain + (isPreferred ? TeleportPreferredTieBreakBonus : 0f);
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestAllyId = m.ObjectId;
+                bestGainYalms = gain;
+                bestLandingXZ = landingXZ;
+            }
+        }
+
+        if (bestAllyId == 0UL)
+            return false;
+
+        var rescuesTimeout = wouldMissSprintDeadline
+            && bestGainYalms > 0f
+            && (TeleportLandingLeadSec + (Vector2.Distance(bestLandingXZ, targetXZ) / MathF.Max(0.1f, moveSpeed))) <= timeUntilMandatoryMoveSec;
+        if (bestGainYalms >= MinTeleportGainYalms || rescuesTimeout)
+            return true;
+
+        bestAllyId = 0UL;
+        bestGainYalms = 0f;
+        return false;
+    }
+
+    private bool EvaluateSlots(
+        in CombatFrame frame,
+        in PartyRosterSnapshot partyRoster,
+        Vector2 playerXZ,
+        float nowSec,
+        bool selfIsCasting,
+        bool selfHasActiveLeyLines,
+        Vector2 selfLeyLinesCenterXZ,
+        out GoalSpec slotGoal,
+        out bool slotGoalMandatory)
+    {
+        slotGoal = GoalSpec.None();
+        slotGoalMandatory = false;
         var specs = _sink.SlotAssignments;
         if (specs.IsEmpty)
         {
             _slotDebugCount = 0;
-            return;
+            return false;
         }
 
-        var memberCount = FillSlotMembers(in frame, playerXZ, _slotMembers);
+        var memberCount = FillSlotMembers(
+            in frame,
+            in partyRoster,
+            playerXZ,
+            selfIsCasting,
+            selfHasActiveLeyLines,
+            selfLeyLinesCenterXZ,
+            _slotMembers);
+        var hasSlotGoal = false;
         var written = 0;
         for (var i = 0; i < specs.Length && written < _slotDebugEntries.Length; i++)
         {
@@ -557,12 +976,25 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
                 tabuMask,
                 sr.SelfAnchorXZ);
 
+            if (!hasSlotGoal && (uint)sr.SelfSlotIndex < rule.SlotCount)
+            {
+                var assignedSlot = rule.Slots[sr.SelfSlotIndex];
+                var isVital = assignedSlot.IsVitalSlot;
+                var deadband = MathF.Max(0.35f, assignedSlot.CoreRadiusYalms);
+                var weight = sr.IsSelfLocked ? 6.0f : (isVital ? 4.0f : 2.5f);
+                slotGoal = GoalSpec.CreatePointAnchor(sr.SelfAnchorXZ, deadband, anchorWeight: weight, requiresExactOccupancy: isVital);
+                slotGoalMandatory = isVital;
+                hasSlotGoal = true;
+            }
+
             if (sr.RebindReason == SlotRebindReason.InitialAssignment)
             {
                 CombatLog.TrustSlotAssign(
                     rule.RuleId.ToString(),
                     sr.SelfSlotIndex,
-                    frame.Player.PartyPosition.ToString(),
+                    partyRoster.SelfPosition != PartyPosition.None
+                        ? partyRoster.SelfPosition.ToString()
+                        : frame.Player.PartyPosition.ToString(),
                     rule.AllowedPartyMask.Bits,
                     sr.RebindReason.ToString(),
                     src: nameof(MechanicsCoordinator));
@@ -574,28 +1006,44 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
                     sr.StandardSelfSlotIndex,
                     sr.SelfSlotIndex,
                     sr.RebindReason.ToString(),
-                    frame.Player.PartyPosition.ToString(),
+                    partyRoster.SelfPosition != PartyPosition.None
+                        ? partyRoster.SelfPosition.ToString()
+                        : frame.Player.PartyPosition.ToString(),
                     src: nameof(MechanicsCoordinator));
             }
         }
 
         _slotDebugCount = written;
+        return hasSlotGoal;
     }
 
-    private static int FillSlotMembers(in CombatFrame frame, Vector2 playerXZ, Span<SlotMemberState> dest)
+    private int FillSlotMembers(
+        in CombatFrame frame,
+        in PartyRosterSnapshot partyRoster,
+        Vector2 playerXZ,
+        bool selfIsCasting,
+        bool selfHasActiveLeyLines,
+        Vector2 selfLeyLinesCenterXZ,
+        Span<SlotMemberState> dest)
     {
         var count = 0;
         if (count < dest.Length)
         {
+            var selfPos = partyRoster.SelfPosition != PartyPosition.None
+                ? partyRoster.SelfPosition
+                : frame.Player.PartyPosition;
             dest[count++] = new SlotMemberState
             {
                 EntityId = frame.Player.ObjectId,
-                PartyPosition = frame.Player.PartyPosition,
-                Role = frame.Player.Role ?? JobRole.None,
+                PartyPosition = selfPos,
+                Role = frame.Player.Role ?? PartyPositionResolver.InferRole(frame.Player.JobId, frame.Player.Role),
                 PositionXZ = playerXZ,
                 IsAlive = frame.Player.IsDead != true,
                 MoveSpeedYalmsPerSec = 6.0f,
-                IsSelf = true
+                IsSelf = true,
+                IsCasting = selfIsCasting,
+                HasActiveLeyLines = selfHasActiveLeyLines,
+                ActiveLeyLinesCenterXZ = selfLeyLinesCenterXZ
             };
         }
 
@@ -606,22 +1054,30 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             if (p.ObjectId == frame.Player.ObjectId)
                 continue;
             var pos = p.PositionYalms is { } pp ? new Vector2(pp.X, pp.Z) : Vector2.Zero;
+            var partyPos = partyRoster.GetPosition(p.ObjectId);
+            if (partyPos == PartyPosition.None)
+                partyPos = p.ResolvedPartyPosition;
+            var vel = Vector2.Zero;
+            if (_allyKinematics.TryGetKinematics(p.ObjectId, out var kin) && kin.HasValidVelocity && !kin.IsIncapacitated)
+                vel = kin.Velocity;
             dest[count++] = new SlotMemberState
             {
                 EntityId = p.ObjectId,
-                PartyPosition = PartyPosition.None,
-                Role = p.Role ?? JobRole.None,
+                PartyPosition = partyPos,
+                Role = p.Role ?? PartyPositionResolver.InferRole(p.JobId, p.Role),
                 PositionXZ = pos,
+                VelocityXZ = vel,
                 IsAlive = p.IsDead != true,
                 MoveSpeedYalmsPerSec = 6.0f,
-                IsSelf = false
+                IsSelf = false,
+                IsCasting = p.IsCasting == true
             };
         }
 
         return count;
     }
 
-    private static int FillAllyPoses(in CombatFrame frame, Span<TacticalAllyPose> dest)
+    private int FillAllyPoses(in CombatFrame frame, in PartyRosterSnapshot partyRoster, Span<TacticalAllyPose> dest)
     {
         var count = 0;
         var party = frame.Party.Span;
@@ -630,13 +1086,20 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             ref readonly var p = ref party[i];
             if (p.ObjectId == frame.Player.ObjectId || p.PositionYalms is not { } pp)
                 continue;
+            var partyPos = partyRoster.GetPosition(p.ObjectId);
+            if (partyPos == PartyPosition.None)
+                partyPos = p.ResolvedPartyPosition;
+            var vel = Vector2.Zero;
+            if (_allyKinematics.TryGetKinematics(p.ObjectId, out var kin) && kin.HasValidVelocity && !kin.IsIncapacitated)
+                vel = kin.Velocity;
             dest[count++] = new TacticalAllyPose
             {
                 EntityId = p.ObjectId,
                 PositionXZ = new Vector2(pp.X, pp.Z),
+                VelocityXZ = vel,
                 FacingRad = p.FacingRadians ?? 0f,
-                PartyPosition = PartyPosition.None,
-                Role = p.Role ?? JobRole.None,
+                PartyPosition = partyPos,
+                Role = p.Role ?? PartyPositionResolver.InferRole(p.JobId, p.Role),
                 IsAlive = p.IsDead != true
             };
         }
@@ -675,6 +1138,64 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         return false;
     }
 
+    private static float EvaluateMinHazardSdfOverWindow(
+        ReadOnlySpan<HazardPrimitive> hazards,
+        Vector2 pointXZ,
+        float fromSec,
+        float toSec,
+        float margin)
+    {
+        var minSdf = float.PositiveInfinity;
+        for (var i = 0; i < hazards.Length; i++)
+        {
+            ref readonly var h = ref hazards[i];
+            if (h.EndSec <= fromSec || h.StartSec > toSec || h.DangerWeight <= 0f)
+                continue;
+
+            var tStart = MathF.Max(fromSec, h.StartSec);
+            var tEnd = MathF.Min(toSec, h.EndSec);
+            var sdf = h.SignedDistanceAt(pointXZ, tStart) - margin;
+            if (sdf < minSdf)
+                minSdf = sdf;
+
+            if (h.IsMovingOrRotating && tEnd > tStart + 1e-4f)
+            {
+                var tMid = (tStart + tEnd) * 0.5f;
+                var midSdf = h.SignedDistanceAt(pointXZ, tMid) - margin;
+                if (midSdf < minSdf)
+                    minSdf = midSdf;
+                var endSdf = h.SignedDistanceAt(pointXZ, tEnd) - margin;
+                if (endSdf < minSdf)
+                    minSdf = endSdf;
+            }
+        }
+
+        return minSdf;
+    }
+
+    private static bool IsInsideOwnerSpreadHazard(
+        ReadOnlySpan<HazardPrimitive> rawHazards,
+        ulong ownerEntityId,
+        Vector2 pointXZ,
+        float fromSec,
+        float toSec,
+        float margin)
+    {
+        if (ownerEntityId == 0UL)
+            return false;
+        for (var i = 0; i < rawHazards.Length; i++)
+        {
+            ref readonly var h = ref rawHazards[i];
+            if (h.OwnerEntityId != ownerEntityId || h.DangerWeight <= 0f || h.EndSec <= fromSec || h.StartSec > toSec)
+                continue;
+            var t = MathF.Max(fromSec, h.StartSec);
+            if (h.SignedDistanceAt(pointXZ, t) < margin)
+                return true;
+        }
+
+        return false;
+    }
+
     private void DeactivateAndRelease()
     {
         _wasActive = false;
@@ -684,10 +1205,14 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         _lastStageId = string.Empty;
         _prevNeedsMove = false;
         _prevWantSprint = false;
+        _isLeyLinesDisplaced = false;
+        _leyLinesDisplacedSinceMs = 0L;
         _hasLastPlayerPos = false;
         _lastArenaBounds = ArenaBounds.CreateUnbounded();
         _arenaGate.Reset();
         _slotSolver.ResetAllStages();
+        _allyKinematics.Reset();
+        _coopResolver.Reset();
         _slotDebugCount = 0;
         _mergedHazardCount = 0;
         _hasRadarSnapshot = false;

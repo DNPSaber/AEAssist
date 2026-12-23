@@ -1,3 +1,4 @@
+using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.Modules;
 
@@ -63,6 +64,57 @@ public readonly struct MechanicsSolverHintsContext
     /// <summary>Whether an encounter module or declarative engine is active.</summary>
     public bool HasActiveModule { get; init; }
 
+    /// <summary>Whether turret cast-gated regime logic is active.</summary>
+    public bool IsTurretMode { get; init; }
+
+    /// <summary>Effective player move speed in yalms/s for duration estimation.</summary>
+    public float EffectiveMoveSpeedYalmsPerSec { get; init; }
+
+    /// <summary>Recommended Aetherial Manipulation ally ObjectId (0 if none).</summary>
+    public ulong RecommendedTeleportAllyObjectId { get; init; }
+
+    /// <summary>Net distance saved by teleporting relative to walking.</summary>
+    public float TeleportGainYalms { get; init; }
+
+    /// <summary>Whether the recommended teleport target landing is safe.</summary>
+    public bool IsTeleportLandingSafe { get; init; }
+
+    /// <summary>Whether an active player Ley Lines circle center is known.</summary>
+    public bool HasActiveLeyLinesCenter { get; init; }
+
+    /// <summary>Active player Ley Lines circle center (X, Z).</summary>
+    public Vector2 ActiveLeyLinesCenterXZ { get; init; }
+
+    /// <summary>Effective Ley Lines solve radius (default 2.85y).</summary>
+    public float ActiveLeyLinesRadiusYalms { get; init; }
+
+    /// <summary>Whether the Ley Lines center is currently safe.</summary>
+    public bool IsLeyLinesCenterSafe { get; init; }
+
+    /// <summary>Whether returning to the Ley Lines center via BetweenTheLines is safe.</summary>
+    public bool IsBetweenTheLinesPathSafe { get; init; }
+
+    /// <summary>Continuous milliseconds spent displaced outside the Ley Lines disk.</summary>
+    public int LeyLinesDisplacedDurationMs { get; init; }
+
+    /// <summary>Whether an external stochastic guidance prior (e.g. timeline channel) is supplied.</summary>
+    public bool HasStochasticPrior { get; init; }
+
+    /// <summary>External prior probability of mandatory movement in the upcoming window.</summary>
+    public float StochasticMoveProb { get; init; }
+
+    /// <summary>External prior P95 forced displacement distance (yalms).</summary>
+    public float StochasticMoveDistanceP95Yalms { get; init; }
+
+    /// <summary>External prior CVaR-20% instant GCD demand.</summary>
+    public float StochasticMoveDemandCvarGcds { get; init; }
+
+    /// <summary>External prior 20s Ley Lines dwell probability.</summary>
+    public float StochasticLeyLinesDwellProb { get; init; }
+
+    /// <summary>External prior mean instant GCD demand.</summary>
+    public float ExpectedInstantDemandMeanGcds { get; init; }
+
     /// <summary>Creates a context with default lead windows.</summary>
     public static MechanicsSolverHintsContext Create(long sampledAtMs, bool isMovingToSafety = false) => new()
     {
@@ -112,7 +164,9 @@ public static class MechanicsSolverHintsAdapter
         var immediateMoveRequired = result.NeedsMove
             && float.IsFinite(result.TimeUntilMandatoryMoveSec)
             && result.TimeUntilMandatoryMoveSec <= ImmediateMoveHoldThresholdSec;
-        var holdCasts = context.IsMovingToSafety || forceCancelCast || immediateMoveRequired;
+        var holdCasts = context.IsTurretMode
+            ? (result.Regime is CasterMovementRegime.PlannedInstant or CasterMovementRegime.EmergencyBreak || forceCancelCast)
+            : (context.IsMovingToSafety || forceCancelCast || immediateMoveRequired);
 
         long? knockbackAtMs = ComputeImpactAtMs(context.SampledAtMs, context.NextKnockbackInSec, knockbackLeadMs, forceInclude: result.WantAntiKnockback);
         if (knockbackAtMs is null && result.WantAntiKnockback)
@@ -127,6 +181,89 @@ public static class MechanicsSolverHintsAdapter
         var suppressActions = context.SuppressActions
             || context.ImminentSpecialMode is WorldSpecialMode.Pyretic or WorldSpecialMode.Freezing;
 
+        var speed = context.EffectiveMoveSpeedYalmsPerSec > 0.1f ? context.EffectiveMoveSpeedYalmsPerSec : 6.0f;
+        var mandatoryMoveMs = float.IsFinite(result.TimeUntilMandatoryMoveSec) && result.TimeUntilMandatoryMoveSec >= 0f
+            ? (int)Math.Min(int.MaxValue, MathF.Floor(result.TimeUntilMandatoryMoveSec * 1000f))
+            : -1;
+        var moveDurationMs = result.RequiredMoveDistanceYalms > 0f
+            ? (int)Math.Min(int.MaxValue, MathF.Ceiling((result.RequiredMoveDistanceYalms / speed) * 1000f))
+            : 0;
+        var mobilityFlags = CasterMobilityFlags.IsAvailable;
+        if (context.HasActiveLeyLinesCenter)
+        {
+            mobilityFlags |= CasterMobilityFlags.HasActiveLeyLinesCenter;
+            if (result.StayedInLeyLines)
+                mobilityFlags |= CasterMobilityFlags.CanStayInLeyLines;
+            if (context.IsLeyLinesCenterSafe)
+                mobilityFlags |= CasterMobilityFlags.IsLeyLinesCenterSafe;
+            if (context.IsBetweenTheLinesPathSafe)
+                mobilityFlags |= CasterMobilityFlags.IsBetweenTheLinesPathSafe;
+        }
+        if (context.RecommendedTeleportAllyObjectId != 0UL && context.IsTeleportLandingSafe)
+            mobilityFlags |= CasterMobilityFlags.IsTeleportLandingSafe;
+
+        var hasStochastic = result.HasStochasticPrior || context.HasStochasticPrior;
+        var stochMoveProb = 0f;
+        var stochDistP95 = 0f;
+        var stochCvarGcds = 0f;
+        var stochDwellProb = 0f;
+        var stochMeanGcds = 0f;
+        if (hasStochastic)
+        {
+            mobilityFlags |= CasterMobilityFlags.HasStochasticPrior;
+            if (result.HasStochasticPrior && context.HasStochasticPrior)
+            {
+                // Merge live S2 branch prior with soft guidance conservatively (worst-case risk envelope).
+                stochMoveProb = MathF.Max(result.StochasticMoveProb, context.StochasticMoveProb);
+                stochDistP95 = MathF.Max(result.StochasticMoveDistanceP95Yalms, context.StochasticMoveDistanceP95Yalms);
+                stochCvarGcds = MathF.Max(result.StochasticMoveDemandCvarGcds, context.StochasticMoveDemandCvarGcds);
+                stochDwellProb = MathF.Min(result.StochasticLeyLinesDwellProb, context.StochasticLeyLinesDwellProb);
+                stochMeanGcds = MathF.Max(result.ExpectedInstantDemandMeanGcds, context.ExpectedInstantDemandMeanGcds);
+            }
+            else if (result.HasStochasticPrior)
+            {
+                stochMoveProb = result.StochasticMoveProb;
+                stochDistP95 = result.StochasticMoveDistanceP95Yalms;
+                stochCvarGcds = result.StochasticMoveDemandCvarGcds;
+                stochDwellProb = result.StochasticLeyLinesDwellProb;
+                stochMeanGcds = result.ExpectedInstantDemandMeanGcds;
+            }
+            else
+            {
+                stochMoveProb = context.StochasticMoveProb;
+                stochDistP95 = context.StochasticMoveDistanceP95Yalms;
+                stochCvarGcds = context.StochasticMoveDemandCvarGcds;
+                stochDwellProb = context.StochasticLeyLinesDwellProb;
+                stochMeanGcds = context.ExpectedInstantDemandMeanGcds;
+            }
+        }
+
+        var casterMobility = new CasterMobilityHints
+        {
+            RecommendedTeleportAllyObjectId = context.RecommendedTeleportAllyObjectId,
+            ActiveLeyLinesCenterX = context.HasActiveLeyLinesCenter ? context.ActiveLeyLinesCenterXZ.X : 0f,
+            ActiveLeyLinesCenterZ = context.HasActiveLeyLinesCenter ? context.ActiveLeyLinesCenterXZ.Y : 0f,
+            ActiveLeyLinesRadiusYalms = context.HasActiveLeyLinesCenter
+                ? (context.ActiveLeyLinesRadiusYalms > 0f ? context.ActiveLeyLinesRadiusYalms : 2.85f)
+                : 0f,
+            PreferredSlidecastDirX = result.PreferredSlidecastDir.X,
+            PreferredSlidecastDirZ = result.PreferredSlidecastDir.Y,
+            RequiredMoveDistanceYalms = result.RequiredMoveDistanceYalms,
+            TeleportGainYalms = context.TeleportGainYalms,
+            StochasticMoveProb = stochMoveProb,
+            StochasticMoveDemandCvarGcds = stochCvarGcds,
+            StochasticLeyLinesDwellProb = stochDwellProb,
+            ExpectedInstantDemandMeanGcds = stochMeanGcds,
+            StochasticMoveDistanceP95Yalms = stochDistP95,
+            TimeUntilMandatoryMoveMs = mandatoryMoveMs,
+            RequiredMoveDurationMs = moveDurationMs,
+            UpcomingMoveDeadlineMs = mandatoryMoveMs,
+            LeyLinesDisplacedDurationMs = context.HasActiveLeyLinesCenter ? Math.Max(0, context.LeyLinesDisplacedDurationMs) : 0,
+            Regime = result.Regime,
+            Flags = mobilityFlags,
+            SlidecastStepsPlanned = result.SlidecastStepsPlanned
+        };
+
         var worldHints = new WorldHints
         {
             IsAvailable = true,
@@ -136,7 +273,8 @@ public static class MechanicsSolverHintsAdapter
             IsPositionSafe = isPositionSafe,
             IsDashSafe = noMoveMode ? false : context.IsDashSafe,
             IsFixedDashSafe = noMoveMode ? false : context.IsFixedDashSafe,
-            IsBackdashSafe = noMoveMode ? false : context.IsBackdashSafe
+            IsBackdashSafe = noMoveMode ? false : context.IsBackdashSafe,
+            CasterMobility = casterMobility
         };
 
         return new WorldHintsFrameOutput(

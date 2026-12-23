@@ -100,8 +100,10 @@ public static class BardTargetAnalyzer
         // 仅在 <= 2 目标顺劈窗口、关闭群攻或双 Boss 共存（忽略近身临时小怪干扰）时寻找第二 DoT 焦点；其余 3+ 群怪由 AoE 技能主导。
         if (frame.AoeDisabled || circleCount <= 2 || allowBossPairScan)
         {
-            var stormKey = BardActions.EntryOf(BardAction.Stormbite).Key;
-            var causticKey = BardActions.EntryOf(BardAction.CausticBite).Key;
+            // 64 级起风暴/毒咬升级为狂风蚀箭/烈毒咬箭；按有效等级查对应形态，避免低等级拿 64 级键做原生可达判定。
+            var effectiveLevel = RoutineGuard.EffectiveLevel(frame);
+            var stormKey = BardActions.EntryOf(effectiveLevel >= 64 ? BardAction.Stormbite : BardAction.Windbite).Key;
+            var causticKey = BardActions.EntryOf(effectiveLevel >= 64 ? BardAction.CausticBite : BardAction.VenomousBite).Key;
             var ironJawsKey = BardActions.EntryOf(BardAction.IronJaws).Key;
             Span<ulong> candidateIds = stackalloc ulong[8];
             var candidateCount = TargetSelection.Collect(frame, candidateIds);
@@ -116,10 +118,10 @@ public static class BardTargetAnalyzer
                     continue;
                 if (circleCount > 2 && candidate.IsBoss != true)
                     continue;
-                if (!TargetQuery.CanReach(frame, stormKey, in candidate, WeaponRangeYalms)
-                    || !TargetQuery.CanReach(frame, causticKey, in candidate, WeaponRangeYalms)
-                    || !TargetQuery.CanReach(frame, ironJawsKey, in candidate, WeaponRangeYalms))
-                    continue;
+            if (!TargetQuery.CanReach(frame, stormKey, in candidate, WeaponRangeYalms)
+                || !TargetQuery.CanReach(frame, causticKey, in candidate, WeaponRangeYalms)
+                || (effectiveLevel >= 56 && !TargetQuery.CanReach(frame, ironJawsKey, in candidate, WeaponRangeYalms)))
+                continue;
                 if (timeline.IsDotBlacklisted(candidate.DataId) || IsDyingTarget(frame, in candidate, timeline, timelineNowMs))
                     continue;
 

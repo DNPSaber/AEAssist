@@ -457,10 +457,10 @@ public sealed class BardControl
     public bool IsBlocked(BardAction action) =>
         IsBlockedBy(action, BurstBlocked, DotBlocked, _bannedMask | _heldActionsMask);
 
-    /// <summary>纯判定：按给定的爆发/DoT 开关与禁用位图判断动作是否受限（保底填充爆发射击永不禁）。</summary>
+    /// <summary>纯判定：按给定的爆发/DoT 开关与禁用位图判断动作是否受限（保底填充爆发射击/强力射击永不禁）。</summary>
     public static bool IsBlockedBy(BardAction action, bool burstBlocked, bool dotBlocked, ulong bannedMask)
     {
-        if (action != BardAction.BurstShot && (bannedMask & (1UL << (int)action)) != 0)
+        if (action is not (BardAction.BurstShot or BardAction.HeavyShot) && (bannedMask & (1UL << (int)action)) != 0)
             return true;
 
         ref readonly var def = ref BardActions.Of(action);
@@ -471,13 +471,14 @@ public sealed class BardControl
         return false;
     }
 
-    /// <summary>将设置中的禁用动作键集合转为位图，忽略未知键与保底填充爆发射击。</summary>
+    /// <summary>将设置中的禁用动作键集合转为位图，忽略未知键与保底填充爆发射击/强力射击。</summary>
     public static ulong ParseBannedActions(IReadOnlyList<string> keys)
     {
         var mask = 0UL;
         for (var index = 0; index < keys.Count; index++)
         {
-            if (!BardActions.TryParseKey(keys[index], out var action) || action == BardAction.BurstShot)
+            if (!BardActions.TryParseKey(keys[index], out var action)
+                || action is (BardAction.BurstShot or BardAction.HeavyShot))
                 continue;
             mask |= 1UL << (int)action;
         }

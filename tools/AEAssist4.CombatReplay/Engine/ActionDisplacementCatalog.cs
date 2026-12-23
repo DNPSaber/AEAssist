@@ -16,6 +16,15 @@ public enum DisplacementKind : byte
 
     /// <summary>沿玩家朝向前冲（如舞者滑步）。</summary>
     DashForward = 3,
+
+    /// <summary>向指定队友突进（如以太步，停在队友身边 0.35y）。</summary>
+    GapCloseToAlly = 4,
+
+    /// <summary>瞬移回黑魔纹中心（如魔纹步）。</summary>
+    TeleportToLeyLines = 5,
+
+    /// <summary>将当前黑魔纹重新定位于脚下（如移星/再绘）。</summary>
+    RelocateLeyLines = 6,
 }
 
 /// <summary>技能位移几何规约。</summary>
@@ -55,7 +64,9 @@ public static class ActionDisplacementCatalog
         // Casters & Healers
         new(7506u, "Corps-a-corps", DisplacementKind.GapCloseToTarget, 25f),
         new(7515u, "Displacement", DisplacementKind.BackstepFromFacing, 15f),
-        new(155u, "Aetherial Manipulation", DisplacementKind.GapCloseToTarget, 25f),
+        new(155u, "Aetherial Manipulation", DisplacementKind.GapCloseToAlly, 25f),
+        new(7419u, "Between the Lines", DisplacementKind.TeleportToLeyLines, 25f),
+        new(36988u, "Retrace", DisplacementKind.RelocateLeyLines, 0f),
         new(34684u, "Smudge", DisplacementKind.DashForward, 15f),
         new(24315u, "Icarus", DisplacementKind.GapCloseToTarget, 25f),
     ];
@@ -99,6 +110,44 @@ public static class ActionDisplacementCatalog
                 var fwd = new Vector2(MathF.Sin(playerFacingRad), MathF.Cos(playerFacingRad));
                 return playerXZ + fwd * spec.DistanceYalms;
             }
+            default:
+                return playerXZ;
+        }
+    }
+
+    /// <summary>计算指向队友或黑魔纹的位移后 XZ 新坐标（保留 <see cref="ApplyDisplacement"/> 供旧调用方使用）。</summary>
+    public static Vector2 ApplyAllyOrLeyLinesDisplacement(
+        in ActionDisplacementSpec spec,
+        Vector2 playerXZ,
+        Vector2? allyXZ,
+        Vector2? leyLinesCenterXZ)
+    {
+        switch (spec.Kind)
+        {
+            case DisplacementKind.GapCloseToAlly:
+            {
+                if (!allyXZ.HasValue)
+                    return playerXZ;
+                var toAlly = allyXZ.Value - playerXZ;
+                var dist = toAlly.Length();
+                const float stopDist = 0.35f;
+                if (dist <= stopDist + 0.05f)
+                    return playerXZ;
+                var travel = MathF.Min(spec.DistanceYalms, dist - stopDist);
+                return playerXZ + (toAlly / dist) * travel;
+            }
+            case DisplacementKind.TeleportToLeyLines:
+            {
+                if (!leyLinesCenterXZ.HasValue)
+                    return playerXZ;
+                var toCenter = leyLinesCenterXZ.Value - playerXZ;
+                var dist = toCenter.Length();
+                if (dist <= spec.DistanceYalms)
+                    return leyLinesCenterXZ.Value;
+                return playerXZ + (toCenter / dist) * spec.DistanceYalms;
+            }
+            case DisplacementKind.RelocateLeyLines:
+                return playerXZ;
             default:
                 return playerXZ;
         }

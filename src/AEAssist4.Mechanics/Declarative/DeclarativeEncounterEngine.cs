@@ -82,6 +82,31 @@ public sealed class DeclarativeEncounterEngine
     /// <summary>当前激活的攻略过滤 ID。</summary>
     public string ActiveStrategyId => _activeStrategyId;
 
+    /// <summary>复制本声明式文档声明的去重技能 ActionId 列表（零堆分配），供逐 ID 抑制使用。</summary>
+    public int CopyOwnedActionIds(Span<uint> destination)
+    {
+        var count = 0;
+        for (var i = 0; i < _rules.Length && count < destination.Length; i++)
+        {
+            var trig = _rules[i].Def.Trigger;
+            if (trig.Id == 0u || trig.Kind is not (MechanicTriggerKind.CastStarted or MechanicTriggerKind.CastFinished or MechanicTriggerKind.EventCast))
+                continue;
+
+            var dup = false;
+            for (var j = 0; j < count; j++)
+            {
+                if (destination[j] == trig.Id)
+                {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup)
+                destination[count++] = trig.Id;
+        }
+        return count;
+    }
+
     /// <summary>应用当前攻略 ID 过滤条件。</summary>
     public void SetActiveStrategy(string? strategyId) =>
         _activeStrategyId = string.IsNullOrWhiteSpace(strategyId) ? string.Empty : strategyId.Trim();
@@ -367,6 +392,14 @@ public sealed class DeclarativeEncounterEngine
                 break;
         }
 
+        var duration = MathF.Max(0.1f, def.DurationSec);
+        // 与 AutoHazardSensor 口径对齐：读条型危险原语的 StartSec 指向快照结算窗口，避免整段读条被误判为 0s 死线。
+        var startSec = def.Trigger.Kind == MechanicTriggerKind.CastStarted
+            && duration > 0.5f
+            && def.Action is MechanicActionKind.Hazard or MechanicActionKind.Spread
+            ? nowSec + MathF.Max(0f, duration - 0.35f)
+            : nowSec;
+
         _activeEffects[_activeCount++] = new ActiveEffect
         {
             RuleIndex = ruleIndex,
@@ -375,8 +408,8 @@ public sealed class DeclarativeEncounterEngine
             TargetEntityId = targetId,
             OriginXZ = origin,
             FacingRad = facing,
-            StartSec = nowSec,
-            EndSec = nowSec + MathF.Max(0.1f, def.DurationSec),
+            StartSec = startSec,
+            EndSec = nowSec + duration,
             IsActive = true
         };
     }

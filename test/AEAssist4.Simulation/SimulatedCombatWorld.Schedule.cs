@@ -50,10 +50,12 @@ public sealed partial class SimulatedCombatWorld
     private HashSet<ulong>? _phaseStatusDedup;
     private Dictionary<string, int>? _phaseIdToIndex;
     private ulong _phaseObservedEventSequence;
+    private byte? _phaseLastWeatherId;
     private long _lastPhaseEvalMs = long.MinValue;
     private ulong _lastPhaseEvalEventWatermark;
     private int _lastPhaseEvalEntityCount = -1;
     private int _lastPhaseEvalStatusCount = -1;
+    private byte? _lastPhaseEvalWeatherId;
 
     /// <summary>当前所处的阶段 ID；未配置阶段图时为 null。</summary>
     public string? CurrentPhaseId =>
@@ -166,6 +168,19 @@ public sealed partial class SimulatedCombatWorld
         // 为时间轴边界（窗口、目标生命周期、死亡/复活、战斗结束）排入离散事件作为事件驱动求值点。
         ScheduleTimelineEvents();
         ScheduleCurrentPhaseEvents();
+    }
+
+    /// <summary>
+    /// 离线回放专用：在时钟不前进的情况下立即按当前实体/状态/事件重算时间轴阶段。
+    /// 世界时钟推进时由 AdvanceSchedule 自动求值；回放把事件落在当前时刻后需要这个入口，
+    /// 否则同一时刻的状态变化会被推迟到下一个时间推进切点。
+    /// </summary>
+    internal void EvaluateTimelineAtCurrentTime()
+    {
+        if (_schedule.Timeline.PhaseGraph is null || _phaseIndex < 0)
+            return;
+        ResetPhaseEvalMemo();
+        AdvanceSchedule(_clock.ElapsedMs, _clock.ElapsedMs);
     }
 
     /// <summary>某个时刻是否在 DoT 黑名单上（按 live 实体的 DataId 判）。</summary>
@@ -299,7 +314,7 @@ public sealed partial class SimulatedCombatWorld
                 continue;
             if (IndexOfTimelineTarget(entity.ObjectId) >= 0)
                 continue;
-            var targetable = globalTargetable && entity.IsDead != true;
+            var targetable = _nonTimelineBaseTargetable[index] && globalTargetable && entity.IsDead != true;
             if (entity.IsTargetable == targetable)
                 continue;
             _entities[index] = _entities[index] with { Snapshot = entity with { IsTargetable = targetable } };
@@ -548,6 +563,8 @@ public sealed partial class SimulatedCombatWorld
             var snapshot = _entities[index].Snapshot;
             if (snapshot.IsTargetable == targetable)
                 return;
+            if (IndexOfTimelineTarget(objectId) < 0)
+                _nonTimelineBaseTargetable[index] = targetable;
             _entities[index] = _entities[index] with { Snapshot = snapshot with { IsTargetable = targetable } };
             return;
         }
@@ -884,6 +901,7 @@ public sealed partial class SimulatedCombatWorld
         _lastPhaseEvalEventWatermark = 0;
         _lastPhaseEvalEntityCount = -1;
         _lastPhaseEvalStatusCount = -1;
+        _lastPhaseEvalWeatherId = null;
     }
 
     private void ResetPhaseState()
@@ -904,6 +922,7 @@ public sealed partial class SimulatedCombatWorld
         _phaseStatusDedup?.Clear();
         _phaseIdToIndex?.Clear();
         _phaseObservedEventSequence = 0;
+        _phaseLastWeatherId = null;
         ResetPhaseEvalMemo();
         Array.Clear(_phaseSyncFired);
     }
@@ -998,7 +1017,8 @@ public sealed partial class SimulatedCombatWorld
         if (toMs == _lastPhaseEvalMs
             && watermarkBefore == _lastPhaseEvalEventWatermark
             && _entityCount == _lastPhaseEvalEntityCount
-            && _statusCount == _lastPhaseEvalStatusCount)
+            && _statusCount == _lastPhaseEvalStatusCount
+            && _encounter.WeatherId == _lastPhaseEvalWeatherId)
         {
             return;
         }
@@ -1069,6 +1089,7 @@ public sealed partial class SimulatedCombatWorld
         _lastPhaseEvalEventWatermark = _phaseObservedEventSequence;
         _lastPhaseEvalEntityCount = _entityCount;
         _lastPhaseEvalStatusCount = _statusCount;
+        _lastPhaseEvalWeatherId = _encounter.WeatherId;
     }
 
     private bool EvaluatePhaseTrigger(TimelinePhaseTrigger trigger, long elapsedMs)
@@ -1100,6 +1121,7 @@ public sealed partial class SimulatedCombatWorld
             case TimelinePhaseTriggerKind.MapEffect:
             case TimelinePhaseTriggerKind.DirectorUpdate:
             case TimelinePhaseTriggerKind.ActionTimeline:
+            case TimelinePhaseTriggerKind.WeatherChanged:
                 return trigger.Occurrence > 1
                     ? _phaseTriggerCounts![trigger] >= trigger.Occurrence
                     : ObservePhaseCountedTrigger(trigger) > 0;
@@ -1254,7 +1276,8 @@ public sealed partial class SimulatedCombatWorld
         or TimelinePhaseTriggerKind.Tether
         or TimelinePhaseTriggerKind.MapEffect
         or TimelinePhaseTriggerKind.DirectorUpdate
-        or TimelinePhaseTriggerKind.ActionTimeline;
+        or TimelinePhaseTriggerKind.ActionTimeline
+        or TimelinePhaseTriggerKind.WeatherChanged;
 
     private int ObservePhaseCountedTrigger(TimelinePhaseTrigger trigger) => trigger.Kind switch
     {
@@ -1266,8 +1289,18 @@ public sealed partial class SimulatedCombatWorld
         TimelinePhaseTriggerKind.MapEffect => ObservePhaseMapEffect(trigger),
         TimelinePhaseTriggerKind.DirectorUpdate => ObservePhaseDirectorUpdate(trigger),
         TimelinePhaseTriggerKind.ActionTimeline => ObservePhaseActionTimeline(trigger),
+        TimelinePhaseTriggerKind.WeatherChanged => ObservePhaseWeatherChanged(trigger),
         _ => 0,
     };
+
+    private int ObservePhaseWeatherChanged(TimelinePhaseTrigger trigger)
+    {
+        if (trigger.WeatherId is not { } expected || expected == 0)
+            return 0;
+        if (_encounter.WeatherId is not { } current || current == 0)
+            return 0;
+        return _phaseLastWeatherId is { } previous && previous != current && current == expected ? 1 : 0;
+    }
 
     private int ObservePhaseAbilityCast(TimelinePhaseTrigger trigger)
     {
@@ -1707,5 +1740,6 @@ public sealed partial class SimulatedCombatWorld
 
         if (_phasePrevStatuses is not null && _phaseCurrStatuses is not null)
             (_phasePrevStatuses, _phaseCurrStatuses) = (_phaseCurrStatuses, _phasePrevStatuses);
+        _phaseLastWeatherId = _encounter.WeatherId;
     }
 }

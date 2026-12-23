@@ -59,6 +59,23 @@ public sealed partial class SimulatedCombatWorld
         return _gaugeModel.TryWriteCustomField(slot, value);
     }
 
+    /// <summary>向本地玩家施加指定状态（委托内部状态运行时）。</summary>
+    public void ApplyPlayerStatus(uint statusId, long durationMs, byte stacks = 1)
+    {
+        if (statusId == 0 || durationMs <= 0)
+            return;
+        var status = new SimulatedAppliedStatus(statusId, durationMs, Stacks: Math.Max((byte)1, stacks), Side: SimulatedStatusSide.Self);
+        ApplyStatus(_player.ObjectId, status);
+    }
+
+    /// <summary>移除本地玩家身上由自身施加的指定状态（委托内部状态运行时）。</summary>
+    public void RemovePlayerStatus(uint statusId, bool singleStack = false)
+    {
+        if (statusId == 0)
+            return;
+        RemoveOwnedStatus(statusId, singleStack);
+    }
+
     private int CountActiveHostileTargets()
     {
         var count = 0;

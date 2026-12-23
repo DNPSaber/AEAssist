@@ -1,5 +1,31 @@
 namespace AEAssist4.CombatRoutine.Contracts;
 
+/// <summary>时间轴对读条职业炮台站桩与微调移动的软引导策略。</summary>
+public enum TimelineTurretHoldMode : byte
+{
+    /// <summary>默认：遵循求解器自身判定。</summary>
+    Default = 0,
+    /// <summary>优先原地站桩，避免无致命风险时的提前走位。</summary>
+    PreferStay = 1,
+    /// <summary>允许通过读条末尾滑步逐步向引导点推进。</summary>
+    AllowSlidecast = 2,
+    /// <summary>建议尽快移动到位（不覆盖宿主硬安全边界）。</summary>
+    ImmediateMove = 3,
+}
+
+/// <summary>时间轴对自动选敌切换时机的策略提示。</summary>
+public enum TimelineTargetSwitchPolicy : byte
+{
+    /// <summary>默认：遵循宿主常规选敌切换策略。</summary>
+    Default = 0,
+    /// <summary>等待当前读条结束后再切换目标。</summary>
+    WaitCastEnd = 1,
+    /// <summary>炮台惰性切目标：优先保留当前可输出且在射程内的目标。</summary>
+    LazyTurret = 2,
+    /// <summary>立即切换至新目标。</summary>
+    Immediate = 3,
+}
+
 /// <summary>
 /// 宿主提供给受控职业时间轴脚本回调的运行时上下文：
 /// 读面仅暴露阶段快照、不可变副本轴、声明标志/整数、ACR 命名事实与战斗耗时；
@@ -78,6 +104,21 @@ public interface ITimelineJobContext
 
     /// <summary>向宿主自动选敌仲裁槽提交受控独占目标请求（遵循存活/可选/无敌安全校验，默认 1500ms 过期且切阶段自动清零）。</summary>
     void RequestTarget(ulong entityObjectId, long ttlMs = 1500) { }
+
+    /// <summary>向炮台引导通道提交预站位锚点（默认容差 1.5y、默认 TTL 10000ms、绑定当前阶段边界）。</summary>
+    void SetTurretPrePosition(float x, float z, float toleranceYalms = 1.5f, float maxDetourYalms = 0f, long ttlMs = 10_000, bool phaseBound = true) { }
+
+    /// <summary>清除当前由时间轴提交的炮台预站位锚点引导。</summary>
+    void ClearTurretPrePosition() { }
+
+    /// <summary>向炮台引导通道提交站桩/微调移动软策略引导（默认 TTL 15000ms、绑定当前阶段边界）。</summary>
+    void SetTurretHoldPolicy(TimelineTurretHoldMode mode, long ttlMs = 15_000, bool phaseBound = true) { }
+
+    /// <summary>向炮台引导通道提交以太步推荐队友偏好掩码引导（默认 TTL 15000ms、绑定当前阶段边界）。</summary>
+    void SetPreferredAmAllies(PartyPositionMask preferredMask, bool preferClosestInMask = true, long ttlMs = 15_000, bool phaseBound = true) { }
+
+    /// <summary>设置宿主自动选敌切换时机策略（默认绑定当前阶段边界）。</summary>
+    void SetTargetSwitchPolicy(TimelineTargetSwitchPolicy policy, float maxRangeYalms = 0f, bool phaseBound = true) { }
 
     /// <summary>直接请求宿主在指定时间内背对当前目标（只写朝向、不提交动作；0 立即停止）。</summary>
     void FaceAway(long durationMs = FrameworkHostCommands.FaceAwayDefaultDurationMs) { }

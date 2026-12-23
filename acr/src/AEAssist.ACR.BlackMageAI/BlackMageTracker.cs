@@ -13,6 +13,73 @@ internal enum BlackMageElementTransition : byte
     ToAstralFire,
 }
 
+/// <summary>瞬发预留偏好类型。</summary>
+internal enum BlmReservePrefer : byte
+{
+    Any = 0,
+    Xenoglossy = 1,
+    Triple = 2,
+    Swift = 3,
+}
+
+/// <summary>魔纹搬迁（Retrace）脚本策略模式。</summary>
+internal enum BlmRetraceMode : byte
+{
+    Auto = 0,
+    Hold = 1,
+    PreferMove = 2,
+    Disabled = 3,
+}
+
+/// <summary>以太步（Aetherial Manipulation）脚本策略模式。</summary>
+internal enum BlmAmMode : byte
+{
+    Auto = 0,
+    Conservative = 1,
+    Aggressive = 2,
+    Disabled = 3,
+}
+
+/// <summary>炮台风险偏好模式（默认稳健档 Conservative）。</summary>
+internal enum BlmTurretMode : byte
+{
+    Normal = 0,
+    Conservative = 1,
+    Greedy = 2,
+    Mobile = 3,
+}
+
+/// <summary>非 Boss 小怪转火策略模式。</summary>
+internal enum BlmAddRetargetMode : byte
+{
+    Default = 0,
+    Lazy = 1,
+    Eager = 2,
+    BossOnly = 3,
+}
+
+/// <summary>黑魔法师 CVaR 瞬发预留与时间轴脚本租约的只读标量快照（零堆分配）。</summary>
+internal readonly record struct BlackMageTurretLeaseSnapshot(
+    int CachedInstantFloor,
+    int CachedPolyFloor,
+    bool ReserveBlocksGreedySwift,
+    bool ReserveBlocksGreedyTriple,
+    int ReserveMinInstants,
+    BlmReservePrefer ReservePrefer,
+    bool ReserveAllowPolyOvercap,
+    bool LeyLinesHeld,
+    bool LeyLinesRequested,
+    bool LeyLinesForceOverHold,
+    BlmRetraceMode RetraceMode,
+    long RetraceMinRemainingMs,
+    bool RetraceRequested,
+    bool BtlRequested,
+    BlmAmMode AmMode,
+    float AmMinDistanceYalms,
+    BlmTurretMode TurretMode,
+    BlmAddRetargetMode AddRetargetMode,
+    long LeyLinesDisplacedDurationMs);
+
 /// <summary>黑魔法师跨帧追踪器的只读值快照，供纯求值阶段零可变写入地读取。</summary>
 internal readonly record struct BlackMageTrackerSnapshot(
     long CombatStartSampledAtMs,
@@ -28,7 +95,8 @@ internal readonly record struct BlackMageTrackerSnapshot(
     long StarSpiritEntryUntilMs,
     long TargetLostDurationMs,
     long StationaryDurationMs,
-    SelfBurstCadenceSnapshot BurstCadence)
+    SelfBurstCadenceSnapshot BurstCadence,
+    BlackMageTurretLeaseSnapshot TurretLease)
 {
     internal const long TransposeEffectGraceMs = 1_200;
     internal const long StarSpiritEntryGraceMs = 4_000;
@@ -170,7 +238,36 @@ internal sealed class BlackMageTracker
     private long _handledInstantSequence;
     private SelfBurstCadenceTracker _burstCadence;
 
-    /// <summary>重置所有跨帧追踪状态。</summary>
+    // CVaR 瞬发预留与离纹防抖标量（零堆分配）。
+    private long _leyLinesDisplacedSinceMs = long.MinValue;
+    private long _lastStochasticWindowSeenMs = long.MinValue;
+    private int _cachedInstantFloor;
+    private int _cachedPolyFloor;
+    private bool _reserveBlocksGreedySwift;
+    private bool _reserveBlocksGreedyTriple;
+
+    // 时间轴脚本标量租约（TTL 到期惰性失效，Reset 与 RestoreScriptDefaults 归零）。
+    private int _reserveMinInstants;
+    private long _reserveUntilMs = long.MinValue;
+    private BlmReservePrefer _reservePrefer = BlmReservePrefer.Any;
+    private bool _reserveAllowPolyOvercap = true;
+    private long _holdLeyLinesUntilMs = long.MinValue;
+    private long _requestLeyLinesUntilMs = long.MinValue;
+    private bool _requestLeyLinesForceOverHold;
+    private BlmRetraceMode _retraceMode = BlmRetraceMode.Auto;
+    private long _retraceMinRemainingMs = -1;
+    private long _retracePolicyUntilMs = long.MinValue;
+    private long _requestRetraceUntilMs = long.MinValue;
+    private long _requestBtlUntilMs = long.MinValue;
+    private BlmAmMode _amMode = BlmAmMode.Auto;
+    private float _amMinDistanceYalms = float.NaN;
+    private long _amPolicyUntilMs = long.MinValue;
+    private BlmTurretMode _turretMode = BlmTurretMode.Conservative;
+    private long _turretModeUntilMs = long.MinValue;
+    private BlmAddRetargetMode _addRetargetMode = BlmAddRetargetMode.Default;
+    private long _addRetargetUntilMs = long.MinValue;
+
+    /// <summary>重置所有跨帧追踪状态与脚本租约。</summary>
     public void Reset()
     {
         _motion.Reset();
@@ -196,10 +293,114 @@ internal sealed class BlackMageTracker
         _starSpiritEntryUntilMs = long.MinValue;
         _handledInstantSequence = 0;
         _burstCadence.Reset();
+
+        _leyLinesDisplacedSinceMs = long.MinValue;
+        _lastStochasticWindowSeenMs = long.MinValue;
+        _cachedInstantFloor = 0;
+        _cachedPolyFloor = 0;
+        _reserveBlocksGreedySwift = false;
+        _reserveBlocksGreedyTriple = false;
+
+        RestoreScriptDefaults();
     }
 
-    /// <summary>在每帧更新时观测战斗起止、自身爆发节拍、冰相回蓝/灵极心窗口、切冰切火宽限、星灵移位回落与移动/失目标状态。</summary>
-    public void Observe(ICombatFrame frame, bool hasAttackTarget)
+    /// <summary>仅将全部脚本标量租约重置为默认值，不破坏战斗元素追踪状态。</summary>
+    public void RestoreScriptDefaults()
+    {
+        _reserveMinInstants = 0;
+        _reserveUntilMs = long.MinValue;
+        _reservePrefer = BlmReservePrefer.Any;
+        _reserveAllowPolyOvercap = true;
+        _holdLeyLinesUntilMs = long.MinValue;
+        _requestLeyLinesUntilMs = long.MinValue;
+        _requestLeyLinesForceOverHold = false;
+        _retraceMode = BlmRetraceMode.Auto;
+        _retraceMinRemainingMs = -1;
+        _retracePolicyUntilMs = long.MinValue;
+        _requestRetraceUntilMs = long.MinValue;
+        _requestBtlUntilMs = long.MinValue;
+        _amMode = BlmAmMode.Auto;
+        _amMinDistanceYalms = float.NaN;
+        _amPolicyUntilMs = long.MinValue;
+        _turretMode = BlmTurretMode.Conservative;
+        _turretModeUntilMs = long.MinValue;
+        _addRetargetMode = BlmAddRetargetMode.Default;
+        _addRetargetUntilMs = long.MinValue;
+    }
+
+    public void SetReserveInstants(long nowMs, int minCharges, long durationMs, BlmReservePrefer prefer, bool allowPolyOvercap)
+    {
+        _reserveMinInstants = minCharges;
+        _reserveUntilMs = minCharges > 0 ? nowMs + durationMs : long.MinValue;
+        _reservePrefer = prefer;
+        _reserveAllowPolyOvercap = allowPolyOvercap;
+    }
+
+    public void ReleaseReserve()
+    {
+        _reserveMinInstants = 0;
+        _reserveUntilMs = long.MinValue;
+        _reservePrefer = BlmReservePrefer.Any;
+        _reserveAllowPolyOvercap = true;
+    }
+
+    public void HoldLeyLines(long nowMs, long durationMs) =>
+        _holdLeyLinesUntilMs = nowMs + durationMs;
+
+    public void ReleaseLeyLines() =>
+        _holdLeyLinesUntilMs = long.MinValue;
+
+    public void RequestLeyLines(long nowMs, long windowMs, bool forceOverHold)
+    {
+        _requestLeyLinesUntilMs = nowMs + windowMs;
+        _requestLeyLinesForceOverHold = forceOverHold;
+    }
+
+    public void SetRetracePolicy(long nowMs, BlmRetraceMode mode, long minRemainingMs, long durationMs)
+    {
+        _retraceMode = mode;
+        _retraceMinRemainingMs = minRemainingMs;
+        _retracePolicyUntilMs = nowMs + durationMs;
+    }
+
+    public void RequestRetrace(long nowMs, long windowMs) =>
+        _requestRetraceUntilMs = nowMs + windowMs;
+
+    public void RequestBtl(long nowMs, long windowMs) =>
+        _requestBtlUntilMs = nowMs + windowMs;
+
+    public void SetAmPolicy(long nowMs, BlmAmMode mode, float minDistanceYalms, long durationMs)
+    {
+        _amMode = mode;
+        _amMinDistanceYalms = minDistanceYalms;
+        _amPolicyUntilMs = nowMs + durationMs;
+    }
+
+    public void SetTurretMode(long nowMs, BlmTurretMode mode, long durationMs)
+    {
+        _turretMode = mode;
+        _turretModeUntilMs = nowMs + durationMs;
+    }
+
+    public void SetAddRetargetMode(long nowMs, BlmAddRetargetMode mode, long durationMs)
+    {
+        _addRetargetMode = mode;
+        _addRetargetUntilMs = nowMs + durationMs;
+    }
+
+    /// <summary>获取当前帧有效的非 Boss 小怪转火模式。</summary>
+    public BlmAddRetargetMode GetActiveAddRetargetMode(long nowMs) =>
+        _addRetargetUntilMs != long.MinValue && nowMs <= _addRetargetUntilMs
+            ? _addRetargetMode
+            : BlmAddRetargetMode.Default;
+
+    /// <summary>在每帧更新时观测战斗起止、自身爆发节拍、冰相回蓝/灵极心窗口、切冰切火宽限、星灵移位回落、CVaR 瞬发预留与移动/失目标状态。</summary>
+    public void Observe(
+        ICombatFrame frame,
+        bool hasAttackTarget,
+        AcrTimelineView? timeline = null,
+        byte playerBuffs = 0,
+        long dotRemainingMs = 0)
     {
         var inCombat = frame.Encounter.InCombat == true;
         if (inCombat && !_inCombat)
@@ -208,7 +409,25 @@ internal sealed class BlackMageTracker
             _combatStartSampledAtMs = long.MinValue;
         _inCombat = inCombat;
 
-        var leyLinesActive = HasOwnedStatus(frame, LeyLinesStatus);
+        var nowMs = frame.Header.SampledAtMs;
+        ExpireLeases(nowMs);
+
+        var leyLinesActive = playerBuffs != 0
+            ? (playerBuffs & BlackMagePolicy.BuffLeyLines) != 0
+            : HasOwnedStatus(frame, LeyLinesStatus);
+        var circleOfPowerActive = playerBuffs != 0
+            ? (playerBuffs & BlackMagePolicy.BuffCircleOfPower) != 0
+            : HasOwnedStatus(frame, CircleOfPowerStatus);
+        if (leyLinesActive && !circleOfPowerActive)
+        {
+            if (_leyLinesDisplacedSinceMs == long.MinValue)
+                _leyLinesDisplacedSinceMs = nowMs;
+        }
+        else
+        {
+            _leyLinesDisplacedSinceMs = long.MinValue;
+        }
+
         if (inCombat)
         {
             var ownBurstActive = leyLinesActive || FrameQuery.RecentlyUsedAction(frame, Amplifier.Key, 20_000);
@@ -220,7 +439,6 @@ internal sealed class BlackMageTracker
         }
 
         var gauge = frame.JobGauge?.BlackMage;
-        var nowMs = frame.Header.SampledAtMs;
         var mp = frame.Player.CurrentMp ?? 0;
         var inUi = gauge is { InUmbralIce: true };
         var inAf = gauge is { InAstralFire: true };
@@ -345,17 +563,45 @@ internal sealed class BlackMageTracker
         }
 
         _motion.Observe(frame, hasAttackTarget);
+        UpdateCvarReserveScalars(frame, nowMs, timeline, playerBuffs, dotRemainingMs);
     }
 
-    /// <summary>在决策提交后记录星灵移位或瞬发冰相/切相法术的待生效窗口。</summary>
+    /// <summary>在决策提交后记录星灵移位或瞬发冰相/切相法术的待生效窗口，并清除匹配的一次性魔纹/回跳/搬圈请求。</summary>
     public void TrackPostDecision(ICombatFrame frame, in ResolverResult result, string? matchedRuleId = null)
     {
+        var nowMs = frame.Header.SampledAtMs;
+        if (_requestLeyLinesUntilMs != long.MinValue && nowMs > _requestLeyLinesUntilMs)
+        {
+            _requestLeyLinesUntilMs = long.MinValue;
+            _requestLeyLinesForceOverHold = false;
+        }
+        if (_requestRetraceUntilMs != long.MinValue && nowMs > _requestRetraceUntilMs)
+            _requestRetraceUntilMs = long.MinValue;
+        if (_requestBtlUntilMs != long.MinValue && nowMs > _requestBtlUntilMs)
+            _requestBtlUntilMs = long.MinValue;
+
         if (result.Outcome != ResolverOutcome.Execute)
             return;
 
         var key = result.Intent.ActionKey;
+        if (key == LeyLines.Key)
+        {
+            _requestLeyLinesUntilMs = long.MinValue;
+            _requestLeyLinesForceOverHold = false;
+            return;
+        }
+        if (key == Retrace.Key)
+        {
+            _requestRetraceUntilMs = long.MinValue;
+            return;
+        }
+        if (key == BetweenTheLines.Key)
+        {
+            _requestBtlUntilMs = long.MinValue;
+            return;
+        }
+
         var gauge = frame.JobGauge?.BlackMage;
-        var nowMs = frame.Header.SampledAtMs;
 
         if (key == Transpose.Key
             && matchedRuleId == BlackMageOgcdRules.TransposeStarSpiritRuleId
@@ -422,8 +668,44 @@ internal sealed class BlackMageTracker
     }
 
     /// <summary>采集当前帧只读追踪器快照（纯函数，不修改任何内部状态）。</summary>
-    public BlackMageTrackerSnapshot CaptureSnapshot(ICombatFrame frame) =>
-        new(
+    public BlackMageTrackerSnapshot CaptureSnapshot(ICombatFrame frame)
+    {
+        var nowMs = frame.Header.SampledAtMs;
+        var reserveActive = _reserveUntilMs != long.MinValue && nowMs <= _reserveUntilMs;
+        var holdLlActive = _holdLeyLinesUntilMs != long.MinValue && nowMs <= _holdLeyLinesUntilMs;
+        var reqLlActive = _requestLeyLinesUntilMs != long.MinValue && nowMs <= _requestLeyLinesUntilMs;
+        var retracePolicyActive = _retracePolicyUntilMs != long.MinValue && nowMs <= _retracePolicyUntilMs;
+        var reqRetraceActive = _requestRetraceUntilMs != long.MinValue && nowMs <= _requestRetraceUntilMs;
+        var reqBtlActive = _requestBtlUntilMs != long.MinValue && nowMs <= _requestBtlUntilMs;
+        var amPolicyActive = _amPolicyUntilMs != long.MinValue && nowMs <= _amPolicyUntilMs;
+        var turretModeActive = _turretModeUntilMs != long.MinValue && nowMs <= _turretModeUntilMs;
+        var addRetargetActive = _addRetargetUntilMs != long.MinValue && nowMs <= _addRetargetUntilMs;
+        var displacedMs = _leyLinesDisplacedSinceMs != long.MinValue && nowMs >= _leyLinesDisplacedSinceMs
+            ? nowMs - _leyLinesDisplacedSinceMs
+            : 0L;
+
+        var lease = new BlackMageTurretLeaseSnapshot(
+            CachedInstantFloor: _cachedInstantFloor,
+            CachedPolyFloor: _cachedPolyFloor,
+            ReserveBlocksGreedySwift: _reserveBlocksGreedySwift,
+            ReserveBlocksGreedyTriple: _reserveBlocksGreedyTriple,
+            ReserveMinInstants: reserveActive ? _reserveMinInstants : 0,
+            ReservePrefer: reserveActive ? _reservePrefer : BlmReservePrefer.Any,
+            ReserveAllowPolyOvercap: !reserveActive || _reserveAllowPolyOvercap,
+            LeyLinesHeld: holdLlActive,
+            LeyLinesRequested: reqLlActive,
+            LeyLinesForceOverHold: reqLlActive && _requestLeyLinesForceOverHold,
+            RetraceMode: retracePolicyActive ? _retraceMode : BlmRetraceMode.Auto,
+            RetraceMinRemainingMs: retracePolicyActive ? _retraceMinRemainingMs : -1L,
+            RetraceRequested: reqRetraceActive,
+            BtlRequested: reqBtlActive,
+            AmMode: amPolicyActive ? _amMode : BlmAmMode.Auto,
+            AmMinDistanceYalms: amPolicyActive ? _amMinDistanceYalms : float.NaN,
+            TurretMode: turretModeActive ? _turretMode : BlmTurretMode.Conservative,
+            AddRetargetMode: addRetargetActive ? _addRetargetMode : BlmAddRetargetMode.Default,
+            LeyLinesDisplacedDurationMs: displacedMs);
+
+        return new BlackMageTrackerSnapshot(
             _combatStartSampledAtMs,
             _iceMpRestorePendingUntilMs,
             _iceHeartsPendingUntilMs,
@@ -437,7 +719,146 @@ internal sealed class BlackMageTracker
             _starSpiritEntryUntilMs,
             _motion.TargetLostDurationMs(frame),
             _motion.StationaryDurationMs(frame),
-            _burstCadence.Snapshot);
+            _burstCadence.Snapshot,
+            lease);
+    }
+
+    private void ExpireLeases(long nowMs)
+    {
+        if (_reserveUntilMs != long.MinValue && nowMs > _reserveUntilMs)
+            ReleaseReserve();
+        if (_holdLeyLinesUntilMs != long.MinValue && nowMs > _holdLeyLinesUntilMs)
+            _holdLeyLinesUntilMs = long.MinValue;
+        if (_requestLeyLinesUntilMs != long.MinValue && nowMs > _requestLeyLinesUntilMs)
+        {
+            _requestLeyLinesUntilMs = long.MinValue;
+            _requestLeyLinesForceOverHold = false;
+        }
+        if (_retracePolicyUntilMs != long.MinValue && nowMs > _retracePolicyUntilMs)
+        {
+            _retraceMode = BlmRetraceMode.Auto;
+            _retraceMinRemainingMs = -1;
+            _retracePolicyUntilMs = long.MinValue;
+        }
+        if (_requestRetraceUntilMs != long.MinValue && nowMs > _requestRetraceUntilMs)
+            _requestRetraceUntilMs = long.MinValue;
+        if (_requestBtlUntilMs != long.MinValue && nowMs > _requestBtlUntilMs)
+            _requestBtlUntilMs = long.MinValue;
+        if (_amPolicyUntilMs != long.MinValue && nowMs > _amPolicyUntilMs)
+        {
+            _amMode = BlmAmMode.Auto;
+            _amMinDistanceYalms = float.NaN;
+            _amPolicyUntilMs = long.MinValue;
+        }
+        if (_turretModeUntilMs != long.MinValue && nowMs > _turretModeUntilMs)
+        {
+            _turretMode = BlmTurretMode.Conservative;
+            _turretModeUntilMs = long.MinValue;
+        }
+        if (_addRetargetUntilMs != long.MinValue && nowMs > _addRetargetUntilMs)
+        {
+            _addRetargetMode = BlmAddRetargetMode.Default;
+            _addRetargetUntilMs = long.MinValue;
+        }
+    }
+
+    private void UpdateCvarReserveScalars(
+        ICombatFrame frame,
+        long nowMs,
+        AcrTimelineView? timeline,
+        byte playerBuffs,
+        long dotRemainingMs)
+    {
+        var scriptReserveMin = _reserveUntilMs != long.MinValue && nowMs <= _reserveUntilMs
+            ? _reserveMinInstants
+            : 0;
+        var mob = frame.WorldHints.CasterMobility;
+        var hasStoch = mob.IsAvailable && mob.HasStochasticPrior;
+        if (hasStoch)
+            _lastStochasticWindowSeenMs = nowMs;
+
+        if (!hasStoch && scriptReserveMin <= 0)
+        {
+            _cachedInstantFloor = 0;
+            _cachedPolyFloor = 0;
+            _reserveBlocksGreedySwift = false;
+            _reserveBlocksGreedyTriple = false;
+            return;
+        }
+
+        var level = frame.Player.Level ?? 0;
+        var gcdMs = frame.ExecutionWindow.GcdDurationMs is > 0 and var rawGcd
+            ? (int)Math.Clamp(rawGcd, 1_500L, 3_000L)
+            : 2_500;
+        var timelineNowMs = frame.Encounter.InCombat != true
+            ? 0L
+            : frame.Encounter.CombatElapsedMs is { } elapsed
+                ? Math.Max(0L, elapsed)
+                : (_combatStartSampledAtMs != long.MinValue ? Math.Max(0L, nowMs - _combatStartSampledAtMs) : 0L);
+
+        var fightRemainingMs = timeline is not null ? timeline.FightRemainingMs(timelineNowMs) : long.MaxValue;
+        var nextDowntimeMs = timeline is not null ? timeline.NextDowntimeInMs(timelineNowMs) : long.MaxValue;
+        if (nextDowntimeMs == long.MaxValue
+            && fightRemainingMs == long.MaxValue
+            && frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: { } worldDowntimeMs and >= 0 })
+        {
+            nextDowntimeMs = worldDowntimeMs;
+        }
+
+        var fightEnding = fightRemainingMs <= Math.Max(10_000L, gcdMs * 5L);
+        var downtimeSoon = nextDowntimeMs >= 0 && nextDowntimeMs <= gcdMs * 2L;
+        if (fightEnding || downtimeSoon)
+        {
+            _cachedInstantFloor = 0;
+            _cachedPolyFloor = 0;
+            _reserveBlocksGreedySwift = false;
+            _reserveBlocksGreedyTriple = false;
+            return;
+        }
+
+        ref readonly var tune = ref BlackMageTuning.Active;
+        var alpha = Math.Clamp(tune.StochasticCvarAlpha, 0.0, 1.0);
+        var rMax = Math.Max(0, (int)Math.Round(tune.StochasticMaxReserveInstants));
+        var stochMin = hasStoch
+            ? (int)Math.Ceiling(alpha * Math.Max(0f, mob.StochasticMoveDemandCvarGcds)
+                + (1.0 - alpha) * Math.Max(0f, mob.ExpectedInstantDemandMeanGcds))
+            : 0;
+        var rInst = Math.Max(scriptReserveMin, Math.Min(rMax, stochMin));
+
+        var gauge = frame.JobGauge?.BlackMage;
+        var polyglot = gauge?.PolyglotStacks ?? 0;
+        var maxPoly = MaxPolyglotForLevel(level);
+        var tripleCharges = level >= TriplecastLevel
+            ? (int)(FrameQuery.Action(frame, Triplecast.Key)?.CurrentCharges ?? 0)
+            : 0;
+        var swiftActive = (playerBuffs & BlackMagePolicy.BuffSwiftcast) != 0;
+        var tripleActive = (playerBuffs & BlackMagePolicy.BuffTriplecast) != 0;
+        var tripleActiveStacks = tripleActive
+            ? (playerBuffs & BlackMagePolicy.TriplecastStacksMask) >> BlackMagePolicy.TriplecastStacksShift
+            : 0;
+        var swiftReady = level >= SwiftcastLevel && !swiftActive && BlackMagePolicy.Ready(frame, Swiftcast);
+        var paradoxReady = level >= ParadoxLevel && gauge is { IsParadoxActive: true };
+        var firestarter = (playerBuffs & BlackMagePolicy.BuffFirestarter) != 0;
+        var thunderhead = (playerBuffs & BlackMagePolicy.BuffThunderhead) != 0;
+        var lowDot = dotRemainingMs <= (long)Math.Round(tune.MoveThunderMaxRemainingMs);
+        var procInstants = (paradoxReady ? 1.0 : 0.0)
+            + (firestarter ? 1.0 : 0.0)
+            + (thunderhead && lowDot ? 0.5 : 0.0);
+        var activeInstants = (swiftActive ? 1 : 0) + tripleActiveStacks;
+        var iAvail = polyglot + tripleCharges * 3 + (swiftReady ? 1 : 0) + activeInstants + procInstants;
+
+        var pMove = hasStoch ? Math.Clamp(mob.StochasticMoveProb, 0f, 1f) : 0f;
+        var polyCap = Math.Max(0, maxPoly - 1);
+        var polyFloor = Math.Min(polyCap, Math.Clamp((int)Math.Round(1.5f * pMove), 0, 2));
+        if (scriptReserveMin > 0 && _reservePrefer == BlmReservePrefer.Xenoglossy)
+            polyFloor = Math.Min(polyCap, Math.Max(polyFloor, Math.Min(scriptReserveMin, 2)));
+
+        var dRes = Math.Max(0.0, rInst - iAvail);
+        _cachedInstantFloor = rInst;
+        _cachedPolyFloor = polyFloor;
+        _reserveBlocksGreedySwift = rInst > 0 && iAvail <= rInst + 1.0;
+        _reserveBlocksGreedyTriple = dRes > 0.0;
+    }
 
     private void ObserveCompletedEvents(
         ICombatFrame frame,

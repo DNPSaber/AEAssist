@@ -13,6 +13,9 @@ internal sealed class FrameworkInterruptDecision(CombatRoutineSettings settings,
     private const uint DancerStandardStepStatusId = 1818u;
     private const uint DancerTechnicalStepStatusId = 1819u;
     private const uint DancerImprovisationStatusId = 1827u;
+    // 剩余读条不足 0.7 秒时不再尝试打断（NPC 快照含 0.3 秒补偿，真实余量约 0.4 秒）：
+    // 提交只在动画锁结束后的 oGCD 窗口放行，再短会在请求落地前结束施法。
+    private const long MinInterruptRemainingMs = 700;
 
     private static readonly ActionCatalogKey HeadGrazeKey = new("host.action.head-graze");
     private static readonly ActionCatalogKey InterjectKey = new("host.action.interject");
@@ -22,7 +25,11 @@ internal sealed class FrameworkInterruptDecision(CombatRoutineSettings settings,
 
     public static bool IsInterruptibleCast(in EntitySnapshot entity) => entity is
     {
-        IsHostile: true, IsCasting: true, IsCastInterruptible: true, CastActionId: > 0, CastRemainingMs: > 0
+        IsHostile: true,
+        IsCasting: true,
+        IsCastInterruptible: true,
+        CastActionId: > 0,
+        CastRemainingMs: >= MinInterruptRemainingMs
     };
 
     public void DelayRetryUntil(long atMs) => _retryAtMs = atMs;

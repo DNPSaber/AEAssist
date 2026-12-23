@@ -13,6 +13,13 @@ internal static class DragoonOgcdRules
     // 上游原门槛；严格单插模式在此基础上叠加 1.5s 长动画锁与宿主延迟/安全余量。
     private const long StardiverMinGcdRemainingMs = 1_200;
     private const long StardiverStrictMinGcdRemainingMs = 1_700;
+    // 高跳只为“会落在本 GCD 剩余时间 + 下一个 GCD 首插位内”的核心爆发顺延：下一个 GCD 先放核心爆发、
+    // 再放高跳（两段动画锁都要在 GCD 尾段余量前收完），因此只给 600ms 的首插位提前量；
+    // 团辅预测沿用原来的 2.5s 上限；没有 GCD 周期（剩余为 0）时退回 1.2s，整体顺延仍封顶 3s。
+    private const long NextGcdFirstWeaveLeadMs = 600;
+    private const long JumpBurstHoldMaxMs = 3_000;
+    private const long JumpRaidBuffHoldMaxMs = 2_500;
+    private const long JumpBurstHoldFallbackMs = 1_200;
 
     /// <summary>团辅开启与爆发药阶段 oGCD 优先级规则表。</summary>
     internal static readonly PriorityRule<DragoonOgcdContext>[] BurstBuffRules =
@@ -295,15 +302,26 @@ internal static class DragoonOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 13. 高跳 / 跳跃（30s CD 对齐循环；停手前留足 800ms 动画落地即可倾泻，不再被 DowntimeImminent 误阻断）。
+    // 13. 高跳 / 跳跃（30s CD：转好即打；仅当核心爆发会在本 GCD 剩余时间 + 下一个 GCD 首插位内就绪时，
+    //     才把高跳顺延到同一个 GCD 里跟在爆发后面，避免提前 2.5–3s 扣留把高跳推后整整一个 GCD、
+    //     使 30s 周期与 60s 周期错位并整场少打若干发。停手前留足 800ms 动画落地即可倾泻，不再被 DowntimeImminent 误阻断。
+    //     有未消耗的幻象冲预备时先让后面的 `drg.ogcd.mirage-dive` 结算，避免高跳覆盖这层预备。）
     private static ResolverResult HighJump(in DragoonOgcdContext ctx)
     {
+        // 只在本 GCD 剩余时间 + 下一个 GCD 首插位内核心爆发就会转好时才顺延高跳：
+        // 这样高跳会和猛枪/战斗连祷/武神枪落在同一个 GCD 里，不会被推迟整整一个 GCD。
+        var gcdRemainingMs = ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0;
+        var holdHorizonMs = gcdRemainingMs > 0
+            ? Math.Min(JumpBurstHoldMaxMs, gcdRemainingMs + NextGcdFirstWeaveLeadMs)
+            : JumpBurstHoldFallbackMs;
+        var raidHoldHorizonMs = Math.Min(JumpRaidBuffHoldMaxMs, holdHorizonMs);
         var holdJumpForBurst = !ctx.Frame.BurstDisabled && !ctx.FightEnding && !ctx.DowntimeImminent
-            && ((ctx.LanceChargeCd is > 0 and <= 3_000 && ctx.LanceChargeLeft == 0 && !ctx.ShortBurstHold)
-                || (ctx.BattleLitanyWaitUntilReadyMs is > 0 and <= 3_000 && ctx.BattleLitanyLeft == 0 && !ctx.LitanyBurstHold && !ctx.HasPartyLitany && !ctx.HoldLongTrashBurst)
-                || (ctx.Level >= GeirskogulLevel && !ctx.HoldShortTrashBurst && ctx.LifeLeft == 0 && ctx.GeirskogulCd is > 0 and <= 3_000)
-                || (ctx.BurstClock.ExpectedInMs is > 0 and <= 2_500 && ctx.RaidBuffLeft == 0));
+            && ((ctx.LanceChargeCd is > 0 and var lcCd && lcCd <= holdHorizonMs && ctx.LanceChargeLeft == 0 && !ctx.ShortBurstHold)
+                || (ctx.BattleLitanyWaitUntilReadyMs is > 0 and var blMs && blMs <= holdHorizonMs && ctx.BattleLitanyLeft == 0 && !ctx.LitanyBurstHold && !ctx.HasPartyLitany && !ctx.HoldLongTrashBurst)
+                || (ctx.Level >= GeirskogulLevel && !ctx.HoldShortTrashBurst && ctx.LifeLeft == 0 && ctx.GeirskogulCd is > 0 and var gCd && gCd <= holdHorizonMs)
+                || (ctx.BurstClock.ExpectedInMs is > 0 and var expMs && expMs <= raidHoldHorizonMs && ctx.RaidBuffLeft == 0));
         if (ctx.Level >= JumpLevel && !ctx.OpenerWaitingPowerSurge && !holdJumpForBurst && !ctx.StardiverSingleWeaveBusy
+            && (ctx.Level < MirageDiveLevel || ctx.DiveReadyLeft == 0)
             && (!ctx.HoldJumpMoving || ctx.FightEnding || ctx.DowntimeImminent)
             && (ctx.DowntimeInMs == long.MaxValue || ctx.DowntimeInMs > 800)
             && ReadyOnTarget(ctx.Frame, Jump, in ctx.Target, ctx.Distance, DiveRange, ctx.Native))

@@ -45,6 +45,7 @@ internal static class Program
           AEAssist4.Timeline.Validator optimize-acr --job <job> --mode <residual|param> [--acr-dir <dir>] [--schedules-dir <dir>] [--fflogs-dir <dir>] [--workers <N>] [--rounds <N>] [--population <N>] [--seed <N>] [--candidates <path.json>] [--param-spec <path.json>] [--emit-cs <path>] [--setting <key>=<value>] [--json <out.json>] [--markdown <out.md>]
           AEAssist4.Timeline.Validator validate [--level=L1|L2|L3|L4|L5|all] [--encounter <path>] [--job <path>] [--file <path>] [--capabilities <path>] [--acr-dir <dir>] [--profile <name|path>] [--json <report.json>]
           AEAssist4.Timeline.Validator replay-encounter --encounter <path> --oracle <path> --cache-dir <dir> [--set training|holdout|confirmation] [--json <report.json>] [--drop-first-cast <actionId>]
+          AEAssist4.Timeline.Validator replay-simulator --encounter <path> --oracle <path> --cache-dir <dir> [--set training|holdout|confirmation] [--step-ms <100>] [--json <report.json>] [--drop-first-cast <actionId>]
           AEAssist4.Timeline.Validator generate-encounter [--encounter <id>] [--reports <url|code:fight,...>] [--cache-dir <dir>] [--resample] --out <out.encounter.json> [--id <id>] [--title <title>] [--territory-id <uint>] [--lumina-json <path>] [--lumina-dir <dir>] [--credentials <path>] [--realm global|cn]
           AEAssist4.Timeline.Validator analyze-encounter [--encounter <id>] [--reports <url|code:fight,...>] --cache-dir <dir> [--resample] --out <out.analysis.json> [--id <id>] [--title <title>] [--territory-id <uint>] [--lumina-json <path>] [--lumina-dir <dir>] [--credentials <path>] [--realm global|cn]
           AEAssist4.Timeline.Validator compose-encounter --analysis <in.analysis.json> (--phase-spec <phases.json|phases.cs> | --phase-script <phases.cs>) --out <out.encounter.json> [--emit-phase-json <phases.json>] [--id <id>] [--title <title>] [--territory-id <uint>] [--patch <p>]
@@ -75,6 +76,7 @@ internal static class Program
                 "optimize-acr" => RunOptimizeAcr(args[1..]),
                 "validate" => RunValidateSubcommand(args[1..]),
                 "replay-encounter" => RunReplay(args[1..]),
+                "replay-simulator" => RunReplaySimulator(args[1..]),
                 "generate-encounter" => await RunGenerateEncounterAsync(args[1..]),
                 "analyze-encounter" => await RunAnalyzeEncounterAsync(args[1..]),
                 "compose-encounter" => RunComposeEncounter(args[1..]),
@@ -387,6 +389,39 @@ internal static class Program
         {
             var drop = uint.Parse(options.GetValueOrDefault("drop-first-cast", "0"), CultureInfo.InvariantCulture);
             return EncounterReplay.Run(encounter, oracle, cache, options.GetValueOrDefault("json"), drop, options.GetValueOrDefault("set", "training"));
+        }
+        catch (Exception ex) when (ex is IOException or FormatException or InvalidOperationException or JsonException
+            or ArgumentException or OverflowException or KeyNotFoundException)
+        {
+            Console.Error.WriteLine($"error: {ex.Message}");
+            return 1;
+        }
+    }
+
+    private static int RunReplaySimulator(string[] args)
+    {
+        if (!TryParseOptions(args, out var options, out var error)
+            || !options.TryGetValue("encounter", out var encounter)
+            || !options.TryGetValue("oracle", out var oracle)
+            || !options.TryGetValue("cache-dir", out var cache))
+        {
+            Console.Error.WriteLine(error.Length > 0 ? error : "replay-simulator requires --encounter, --oracle and --cache-dir.");
+            return 2;
+        }
+        try
+        {
+            var drop = uint.Parse(options.GetValueOrDefault("drop-first-cast", "0"), CultureInfo.InvariantCulture);
+            var stepMs = long.Parse(options.GetValueOrDefault("step-ms", "100"), CultureInfo.InvariantCulture);
+            if (stepMs <= 0 || stepMs > SimulatorReplay.ToleranceMs)
+                throw new ArgumentException($"--step-ms must be in 1..{SimulatorReplay.ToleranceMs}.");
+            return SimulatorReplay.RunCommand(
+                encounter,
+                oracle,
+                cache,
+                options.GetValueOrDefault("json"),
+                drop,
+                options.GetValueOrDefault("set", "training"),
+                stepMs);
         }
         catch (Exception ex) when (ex is IOException or FormatException or InvalidOperationException or JsonException
             or ArgumentException or OverflowException or KeyNotFoundException)

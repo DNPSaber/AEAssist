@@ -19,6 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\AEAssist4.CombatReplay.Core\AEAssist4.CombatReplay.Core.csproj" />
     <ProjectReference Include="..\..\src\AEAssist4\AEAssist4.csproj" />
     <ProjectReference Include="..\AEAssist4.Simulation\AEAssist4.Simulation.csproj" />
     <ProjectReference Include="..\AEAssist4.Simulator.Mocks\AEAssist4.Simulator.Mocks.csproj" />

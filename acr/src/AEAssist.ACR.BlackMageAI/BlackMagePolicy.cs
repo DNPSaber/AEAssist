@@ -23,6 +23,7 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
     internal const byte BuffFirestarter = 1 << 4;
     internal const int TriplecastStacksShift = 5;
     internal const byte TriplecastStacksMask = 0b0110_0000;
+    internal const byte BuffCircleOfPower = 1 << 7;
 
     private readonly record struct AdviceEvalState(
         BlackMagePolicy Policy,
@@ -62,6 +63,7 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
 
     private readonly AcrTimelineView _timeline = new();
     private readonly BlackMageTracker _tracker = new();
+    private bool _hasObservedCircleOfPowerStatus;
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
     private FrameSliceMemo<StatusSnapshot, byte> _playerBuffMemo;
@@ -70,11 +72,18 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
     private FrameSliceMemo<EntitySnapshot, bool> _leyLinesPackMemo;
     private GcdForecastMemo _gcdForecastMemo;
 
+    /// <summary>暴露黑魔法师跨帧追踪器供命名命令写入零分配脚本租约。</summary>
+    internal BlackMageTracker Tracker => _tracker;
+
+    /// <summary>是否已在本场战斗中观测到魔纹加速状态（738），供兼容旧纯旋转单测。</summary>
+    internal bool HasObservedCircleOfPowerStatus => _hasObservedCircleOfPowerStatus;
+
     /// <summary>重置跨帧运行态与单帧缓存。</summary>
     public void Reset()
     {
         _timeline.Reset();
         _tracker.Reset();
+        _hasObservedCircleOfPowerStatus = false;
         _packMemo.Reset();
         _raidMemo.Reset();
         _playerBuffMemo.Reset();
@@ -84,12 +93,19 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
         _gcdForecastMemo.Reset();
     }
 
-    /// <summary>在每帧更新时观测战斗状态、咏唱回蓝事件、移动防抖与时间轴。</summary>
+    /// <summary>在每帧更新时观测战斗状态、咏唱回蓝事件、移动防抖、CVaR 预留与时间轴。</summary>
     public void Observe(ICombatFrame frame)
     {
         _timeline.Refresh(timelineSource);
-        _tracker.Observe(frame, TryAttackTarget(frame, null, out _, out _));
+        var buffs = GetPlayerBuffMask(frame);
+        var hasAttackTarget = TryAttackTarget(frame, null, out var target, out _);
+        var dotRemainingMs = hasAttackTarget ? GetDotRemainingMs(frame, target.ObjectId) : 0;
+        _tracker.Observe(frame, hasAttackTarget, _timeline, buffs, dotRemainingMs);
     }
+
+    /// <summary>查询当前帧生效的非 Boss 小怪转火模式。</summary>
+    internal BlmAddRetargetMode GetActiveAddRetargetMode(ICombatFrame frame) =>
+        _tracker.GetActiveAddRetargetMode(frame.Header.SampledAtMs);
 
     /// <summary>评估脱战拉怪前的星灵移位/灵极魂维持决策。</summary>
     public ResolverResult Pull(ICombatFrame frame, ICallbackContext? context = null)
@@ -363,6 +379,10 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
                 }
                 case LeyLinesStatus:
                     mask |= BuffLeyLines;
+                    break;
+                case CircleOfPowerStatus:
+                    mask |= BuffCircleOfPower;
+                    _hasObservedCircleOfPowerStatus = true;
                     break;
                 case ThunderheadStatus:
                     mask |= BuffThunderhead;

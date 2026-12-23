@@ -343,7 +343,7 @@ public sealed partial class SimulatedCombatWorld
             kind,
             actorObjectId,
             actionId,
-            _clock.ElapsedMs,
+            FrameEventTimestampOverrideMs ?? _clock.ElapsedMs,
             WorldCombatEventOrdinal,
             ++_worldCombatEventSequence,
             targetObjectId,
@@ -354,6 +354,11 @@ public sealed partial class SimulatedCombatWorld
             TargetsLocalPlayer = targetsLocalPlayer
         };
     }
+
+    /// <summary>
+    /// 离线回放用：非空时把本刻产生的帧事件观测时间钉在回放事件时刻；正常模拟保持 null，使用世界时钟。
+    /// </summary>
+    internal long? FrameEventTimestampOverrideMs { get; set; }
 
     // 与真实适配器同一套形状：动作序号推进 = 这个窗口用掉了一个动作，同时附带 NPC 读条/效果/状态变化事件。
     // SourceLoss 场景整帧来源不可用，事件批也照实报 Unavailable，不填乐观默认值。
@@ -428,4 +433,3 @@ public sealed partial class SimulatedCombatWorld
         }
     }
 }
-

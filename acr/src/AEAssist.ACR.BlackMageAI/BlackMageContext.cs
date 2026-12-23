@@ -164,12 +164,20 @@ internal readonly ref struct BlackMageContext
     public byte ActiveInstantStacks => (byte)((SwiftcastActive ? 1 : 0) + TriplecastStacks);
     public bool InstantReady => TriplecastActive || SwiftcastActive;
     public bool LeyLinesActive => (PlayerBuffs & BlackMagePolicy.BuffLeyLines) != 0;
+    public bool CircleOfPowerActive => (PlayerBuffs & BlackMagePolicy.BuffCircleOfPower) != 0;
+    public bool HasLeyLinesHaste =>
+        CircleOfPowerActive
+        || (LeyLinesActive && !Frame.WorldHints.CasterMobility.IsAvailable && !Policy.HasObservedCircleOfPowerStatus);
     public bool Thunderhead => (PlayerBuffs & BlackMagePolicy.BuffThunderhead) != 0;
     public bool Firestarter => (PlayerBuffs & BlackMagePolicy.BuffFirestarter) != 0;
 
     public bool CannotHardcast =>
         IsForecastLosslessInstant
-        || (IgnoreWorldMaxCastTime ? (Moving || Frame.HoldCasts) : FrameQuery.CannotHardcast(Frame));
+        || (IgnoreWorldMaxCastTime
+            ? (Moving || Frame.HoldCasts)
+            : (Frame.WorldHints.CasterMobility.IsAvailable
+                ? (Moving || Frame.HoldCasts || !FrameQuery.IsTurretCastAllowed(Frame))
+                : FrameQuery.CannotHardcast(Frame)));
 
     public long? WorldMaxCastTimeMs => IgnoreWorldMaxCastTime ? null : ReadWorldMaxCastTimeMs(Frame);
 
@@ -200,7 +208,7 @@ internal readonly ref struct BlackMageContext
         {
             if (Frame.ExecutionWindow.GcdDurationMs is > 0 and var raw)
                 return (int)Math.Clamp(raw, 1_500L, 3_000L);
-            return LeyLinesActive ? 2_125 : 2_500;
+            return HasLeyLinesHaste ? 2_125 : 2_500;
         }
     }
 

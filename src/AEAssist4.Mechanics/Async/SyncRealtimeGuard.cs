@@ -264,15 +264,40 @@ public sealed class SyncRealtimeGuard
         var tgt = res.NeedsMove ? res.NextWaypoint : input.SelfPositionXZ;
         var delta = tgt - input.SelfPositionXZ;
         var len = delta.Length();
+        var forceCancelCast = res.MustInterruptCast;
+        if (forceCancelCast && input.SlidecastWindowActive
+            && HasSafeSlidecastExitMargin(hazards, input.SelfPositionXZ, res.TargetPoint, ps.MoveSpeedYalmsPerSec, input.NowSec, input.LatencyBudget))
+        {
+            forceCancelCast = false;
+        }
         return new RealtimeGuardDecision
         {
             Reason = reason, NeedsMove = res.NeedsMove, TargetPointXZ = tgt,
             DesiredVelocityXZ = res.NeedsMove && len > 1e-4f ? (delta / len) * ps.MoveSpeedYalmsPerSec : Vector2.Zero,
             HasFacingLock = gazeActive, LockedFacingRad = gazeActive ? gazeFacing : input.SelfFacingRad,
-            SuppressTargetFacingActions = gazeActive, ForceCancelCast = res.MustInterruptCast,
+            SuppressTargetFacingActions = gazeActive, ForceCancelCast = forceCancelCast,
             StopAutoAttack = gazeActive, GuardFallbackActive = true, RequestReplan = true,
             WantSprint = res.WantSprint, WantAntiKnockback = res.WantAntiKnockback
         };
+    }
+
+    private static bool HasSafeSlidecastExitMargin(ReadOnlySpan<HazardPrimitive> hazards, Vector2 selfPos, Vector2 targetPos, float speed, float nowSec, in LatencyBudgetModel budget)
+    {
+        var earliestThreat = float.PositiveInfinity;
+        for (var i = 0; i < hazards.Length; i++)
+        {
+            ref readonly var h = ref hazards[i];
+            if (h.DangerWeight <= 0f || h.EndSec <= nowSec) continue;
+            var evalSec = MathF.Max(nowSec, h.StartSec);
+            if (h.SignedDistanceAt(selfPos, evalSec) < budget.SpatialMarginYalms && h.StartSec < earliestThreat)
+                earliestThreat = h.StartSec;
+        }
+        if (!float.IsFinite(earliestThreat))
+            return true;
+        var dist = Vector2.Distance(selfPos, targetPos);
+        var effectiveSpeed = speed > 0.1f ? speed : 6.0f;
+        var cushion = budget.ComputeExitMarginSec(true);
+        return (dist / effectiveSpeed) + cushion <= earliestThreat - nowSec;
     }
 
     private static bool HasImminentHazardViolation(ReadOnlySpan<HazardPrimitive> hazards, Vector2 pos, float nowSec, in LatencyBudgetModel budget)

@@ -55,27 +55,31 @@ public sealed class AutoHazardSensor
 
     /// <summary>
     /// Collects active hazard primitives into <paramref name="destination"/>.
-    /// When <paramref name="suppressGenericEventHazards"/> is true (a declarative engine or custom script is active),
-    /// generic headmarker/tether/MapEffect forbidden zones are disabled to prevent pollution.
+    /// When <paramref name="engineOwnedActionIds"/> is non-empty, suppression operates per-ID (only
+    /// engine-owned casts/events are skipped so non-engine-owned generic hazards remain active).
+    /// When <paramref name="suppressGenericEventHazards"/> is true and <paramref name="engineOwnedActionIds"/> is empty,
+    /// all generic headmarker/tether/MapEffect forbidden zones are disabled (legacy behavior).
     /// </summary>
     public int SenseHazards(
         in CombatFrame frame,
         Span<HazardPrimitive> destination,
         float nowSec,
         bool suppressGenericEventHazards = false,
-        IReadOnlySet<uint>? onlineAoeActions = null)
+        IReadOnlySet<uint>? onlineAoeActions = null,
+        ReadOnlySpan<uint> engineOwnedActionIds = default)
     {
         if (destination.IsEmpty)
             return 0;
 
-        if (!suppressGenericEventHazards)
+        var suppressAllGeneric = suppressGenericEventHazards && engineOwnedActionIds.IsEmpty;
+        if (!suppressAllGeneric)
         {
-            IngestEvents(frame.Events.Events.Span, nowSec);
+            IngestEvents(frame.Events.Events.Span, nowSec, engineOwnedActionIds);
             if (_eventCapture is not null)
             {
                 var peeked = _eventCapture.CopyPendingEvents(_captureScratch, out _);
                 if (peeked > 0)
-                    IngestEvents(_captureScratch.AsSpan(0, peeked), nowSec);
+                    IngestEvents(_captureScratch.AsSpan(0, peeked), nowSec, engineOwnedActionIds);
             }
 
             PruneExpiredEvents(nowSec);
@@ -103,6 +107,9 @@ public sealed class AutoHazardSensor
                 continue;
             }
 
+            if (IsEngineOwnedActionId(actionId, engineOwnedActionIds))
+                continue;
+
             if (!_data.TryGetActionGeometry(actionId, out var geom))
                 continue;
 
@@ -118,13 +125,16 @@ public sealed class AutoHazardSensor
                 destination[written++] = hazard;
         }
 
-        // 2. Append generic event hazards only when no duty engine/script owns the encounter.
-        if (!suppressGenericEventHazards)
+        // 2. Append generic event hazards (skipping engine-owned IDs in per-ID mode).
+        if (!suppressAllGeneric)
         {
             var playerSnapshot = frame.Player;
             for (var i = 0; i < _activeEventHazardCount && written < destination.Length; i++)
             {
                 ref readonly var ev = ref _eventHazards[i];
+                if (ev.ActionId != 0u && IsEngineOwnedActionId(ev.ActionId, engineOwnedActionIds))
+                    continue;
+
                 if (TryMaterializeEventHazard(in ev, playerId, entities, party, in playerSnapshot, out var evHazard))
                     destination[written++] = evHazard;
             }
@@ -164,7 +174,7 @@ public sealed class AutoHazardSensor
         return false;
     }
 
-    private void IngestEvents(ReadOnlySpan<CombatEvent> events, float nowSec)
+    private void IngestEvents(ReadOnlySpan<CombatEvent> events, float nowSec, ReadOnlySpan<uint> engineOwnedActionIds)
     {
         for (var i = 0; i < events.Length; i++)
         {
@@ -174,6 +184,9 @@ public sealed class AutoHazardSensor
                 continue;
             if (ev.SourceSequence > _lastSeqBySource[track])
                 _lastSeqBySource[track] = ev.SourceSequence;
+
+            if (ev.ActionId != 0u && IsEngineOwnedActionId(ev.ActionId, engineOwnedActionIds))
+                continue;
 
             switch (ev.Kind)
             {
@@ -186,6 +199,7 @@ public sealed class AutoHazardSensor
                     UpsertEventHazard(new TrackedEventHazard(
                         CombatEventKind.Headmarker,
                         ComputeStableId(0x484D_0000u, ev.ActionId, targetId),
+                        ev.ActionId,
                         ev.ActorObjectId,
                         targetId,
                         ev.EffectPositionYalms is { } pos ? new Vector2(pos.X, pos.Z) : Vector2.Zero,
@@ -204,6 +218,7 @@ public sealed class AutoHazardSensor
                     UpsertEventHazard(new TrackedEventHazard(
                         CombatEventKind.Tether,
                         ComputeStableId(0x5445_0000u, ev.ActionId, ev.ActorObjectId ^ targetId),
+                        ev.ActionId,
                         ev.ActorObjectId,
                         targetId,
                         Vector2.Zero,
@@ -221,6 +236,7 @@ public sealed class AutoHazardSensor
                     UpsertEventHazard(new TrackedEventHazard(
                         CombatEventKind.MapEffect,
                         ComputeStableId(0x4D45_0000u, ev.ActionId, (ulong)ev.AuxiliaryValue),
+                        ev.ActionId,
                         ev.ActorObjectId,
                         0UL,
                         new Vector2(mapPos.X, mapPos.Z),
@@ -232,6 +248,18 @@ public sealed class AutoHazardSensor
                 }
             }
         }
+    }
+
+    private static bool IsEngineOwnedActionId(uint actionId, ReadOnlySpan<uint> engineOwnedActionIds)
+    {
+        if (actionId == 0u || engineOwnedActionIds.IsEmpty)
+            return false;
+        for (var i = 0; i < engineOwnedActionIds.Length; i++)
+        {
+            if (engineOwnedActionIds[i] == actionId)
+                return true;
+        }
+        return false;
     }
 
     private void UpsertEventHazard(in TrackedEventHazard hazard)
@@ -438,6 +466,7 @@ public sealed class AutoHazardSensor
     private readonly record struct TrackedEventHazard(
         CombatEventKind EventKind,
         uint Id,
+        uint ActionId,
         ulong SourceEntityId,
         ulong TargetEntityId,
         Vector2 FixedOriginXZ,

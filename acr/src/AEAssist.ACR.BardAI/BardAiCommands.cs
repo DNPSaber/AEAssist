@@ -583,7 +583,7 @@ public sealed class BardAiCommands
             allowDowntime = downtimeArg.Bool;
         }
 
-        if (!RoutineGuard.TryActiveLevel(frame, JobId.Bard, 100, 100, out _))
+        if (!RoutineGuard.TryActiveLevel(frame, JobId.Bard, 1, 100, out _))
             return NamedCommandResult.Rejected;
 
         if (action == BardAction.RadiantFinale && (frame.JobGauge?.Bard?.CodaCount() ?? 0) < 1)
@@ -740,7 +740,7 @@ public sealed class BardAiCommands
     /// <summary>时间轴/热键命令：立即打断当前或最近的可打断敌对读条（伤头）。</summary>
     public NamedCommandResult Interrupt(ICombatFrame frame, INamedCommandContext context)
     {
-        if (!RoutineGuard.TryActiveLevel(frame, JobId.Bard, 100, 100, out _)
+        if (!RoutineGuard.TryActiveLevel(frame, JobId.Bard, 1, 100, out _)
             || InterruptQuery.TryInterrupt(
                 frame,
                 BardActions.EntryOf(BardAction.HeadGraze),
@@ -756,7 +756,7 @@ public sealed class BardAiCommands
     private NamedCommandResult ExecuteDefensive(ICombatFrame frame, BardAction action, ActionTarget target)
     {
         ref readonly var entry = ref BardActions.EntryOf(action);
-        if (!RoutineGuard.TryActiveLevel(frame, JobId.Bard, 100, 100, out _)
+        if (!RoutineGuard.TryActiveLevel(frame, JobId.Bard, 1, 100, out _)
             || !ActionReadyQuery.IsOffCooldownForCommand(frame, entry))
         {
             return NamedCommandResult.Rejected;

@@ -77,6 +77,36 @@ public sealed class BlueMageCombatRunTests
         Assert.Empty(sink.Rows);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(20)]
+    [InlineData(40)]
+    [InlineData(60)]
+    [InlineData(80)]
+    public void LevelSyncUsesOnlyEquippedSpellsAndStillActs(byte level)
+    {
+        var world = CreateBlueMageWorld(level, allowedActionIds: [SonicBoomId]);
+        var run = Run(world, 12_000, heal: false, burstEnabled: false);
+
+        Assert.NotEmpty(run);
+        Assert.All(run, attempt => Assert.Equal(SonicBoomId, attempt.ActualId));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(20)]
+    [InlineData(40)]
+    [InlineData(60)]
+    [InlineData(80)]
+    public void LevelSyncUsesEquippedDotSpellAtCurrentLevel(byte level)
+    {
+        var world = CreateBlueMageWorld(level, allowedActionIds: [SongOfTormentId]);
+        var run = Run(world, 12_000, heal: false, burstEnabled: false);
+
+        Assert.NotEmpty(run);
+        Assert.All(run, attempt => Assert.Equal(SongOfTormentId, attempt.ActualId));
+    }
+
     [Fact]
     public void MoonFluteBurstAndPrimalOgcdsFireWithWaxingAndPauseDuringWaning()
     {

@@ -117,6 +117,7 @@ public sealed partial class SimulatedCombatWorld
         _replacementCount = 0;
         Array.Clear(_usedActionCounts);
         _useLog.Clear();
+        _useTargetLog.Clear();
         _weaponUseCount = 0;
         _procScript = null;
         ProcSeed = SimulatedProcSampler.DefaultSeed;
@@ -159,6 +160,7 @@ public sealed partial class SimulatedCombatWorld
         _skillSpeed = null;
         _spellSpeed = null;
         _defaultAnimationLockOverrideMs = null;
+        SlidecastWindowOverrideMs = null;
         _dotSpeedMultiplier = 1.0;
         _potionItemId = 0;
         _nextExclusiveRecastGroup = (ushort)(_timing.GcdRecastGroup + 1);
@@ -200,9 +202,12 @@ public sealed partial class SimulatedCombatWorld
             CancelQueuedAction();
             CancelActiveCast(refundRecast: false);
         }
-        else if (_castingActionId != 0 && player.IsMoving && _castRemainingMs > SlidecastWindowMs)
+        else if (_castingActionId != 0 && player.IsMoving && _castRemainingMs > EffectiveSlidecastWindowMs)
         {
             MoveInterruptedCastCount++;
+            if (!NextMoveInterruptIsEmergency)
+                UnforcedMoveInterruptedCastCount++;
+            NextMoveInterruptIsEmergency = false;
             CancelActiveCast(refundRecast: true);
         }
 
@@ -348,6 +353,9 @@ public sealed partial class SimulatedCombatWorld
     {
         EmitNpcEntityCastDiffs(entities);
         _entityCount = CopyInto(entities, _entities, nameof(entities), "实体表");
+        for (var index = 0; index < _entityCount; index++)
+            _nonTimelineBaseTargetable[index] = entities[index].Snapshot.IsTargetable ?? true;
+        RefreshNonTimelineTargetability();
     }
 
     /// <summary>向实体表追加或更新一个非战斗交互体（宝箱/机关/出口/事件 NPC 等）。</summary>
@@ -924,4 +932,3 @@ public sealed partial class SimulatedCombatWorld
     private static uint ClampHp(long hp, uint maxHp) =>
         hp <= 0 ? 0u : hp >= maxHp ? maxHp : (uint)hp;
 }
-

@@ -197,8 +197,6 @@ internal static class BlackMageMicroRollout
     private const int HighThunderDirectPotency = 150;
     private const int HighThunderTickPotency = 60;
 
-    private const uint FlareWithHeartsMpCost = 5_867;
-
     private readonly struct EndgameNode
     {
         public readonly long ElapsedMs;
@@ -335,14 +333,14 @@ internal static class BlackMageMicroRollout
             manafontReady: ctx.Level >= ManafontLevel && ctx.Ready(Manafont),
             gcdMs: ctx.GcdMs,
             windowRemainingMs: windowRemaining,
-            fireIVCastMs: ResolveBaseCastMs(ctx.Frame, FireIV, ctx.LeyLinesActive),
-            flareCastMs: ResolveBaseCastMs(ctx.Frame, Flare, ctx.LeyLinesActive),
-            flareStarCastMs: ResolveBaseCastMs(ctx.Frame, FlareStar, ctx.LeyLinesActive),
+            fireIVCastMs: ResolveBaseCastMs(ctx.Frame, FireIV, ctx.HasLeyLinesHaste),
+            flareCastMs: ResolveBaseCastMs(ctx.Frame, Flare, ctx.HasLeyLinesHaste),
+            flareStarCastMs: ResolveBaseCastMs(ctx.Frame, FlareStar, ctx.HasLeyLinesHaste),
             cannotHardcast: ctx.CannotHardcast,
             instantReady: ctx.InstantReady,
             suppressFinishers: suppressFinishers,
-            blizzardIIICastMs: ResolveBaseCastMs(ctx.Frame, BlizzardIII, ctx.LeyLinesActive, 3_500),
-            blizzardIVCastMs: ResolveBaseCastMs(ctx.Frame, BlizzardIV, ctx.LeyLinesActive),
+            blizzardIIICastMs: ResolveBaseCastMs(ctx.Frame, BlizzardIII, ctx.HasLeyLinesHaste, 3_500),
+            blizzardIVCastMs: ResolveBaseCastMs(ctx.Frame, BlizzardIV, ctx.HasLeyLinesHaste),
             dotRemainingMs: ctx.DotRemainingMs,
             raidBuffRemainingMs: burst.RemainingMs,
             raidBuffExpectedInMs: burst.ExpectedInMs,
@@ -801,7 +799,7 @@ internal static class BlackMageMicroRollout
             {
                 if (TryResolveCast(in state, in node, depth, canHardcastStep, state.FlareCastMs, rem, out var castMs, out var nextInst, out var nextSwift, out var nextTriple))
                 {
-                    var nextMp = node.Uh > 0 ? (node.Mp > FlareWithHeartsMpCost ? node.Mp - FlareWithHeartsMpCost : 0u) : 0u;
+                    var nextMp = FlareRemainingMp(node.Mp, node.Uh);
                     var nextSoul = (byte)Math.Min(AstralSoulCap, node.Soul + 3);
                     var stepTime = Math.Max(state.GcdMs, castMs);
                     var p = WeightEndgamePotency(in state, node.ElapsedMs, castMs, 240.0 * fireMult, depth);
@@ -1365,7 +1363,7 @@ internal static class BlackMageMicroRollout
                 && (mp < f4Cost || (soul + 1 < AstralSoulCap && mp - f4Cost < FlareMinMp)))
             {
                 total += WeightPotency(in state, elapsedMs, state.FlareCastMs, FlarePotency);
-                mp = uh > 0 ? (mp > FlareWithHeartsMpCost ? mp - FlareWithHeartsMpCost : 0u) : 0u;
+                mp = FlareRemainingMp(mp, uh);
                 uh = 0;
                 soul = (byte)Math.Min(AstralSoulCap, soul + 3);
                 elapsedMs += Math.Max(state.GcdMs, state.FlareCastMs);
@@ -1476,7 +1474,7 @@ internal static class BlackMageMicroRollout
                 if (CanFitCastBeforeWindowEnd(state.FlareCastMs, rem)
                     && CanFitCastBeforeWindowEnd(state.FlareStarCastMs, afterFlareRem))
                 {
-                    mp = uh > 0 ? (mp > FlareWithHeartsMpCost ? mp - FlareWithHeartsMpCost : 0u) : 0u;
+                    mp = FlareRemainingMp(mp, uh);
                     uh = 0;
                     soul = (byte)Math.Min(AstralSoulCap, soul + 3);
                     potencySum += WeightPotency(in state, elapsedMs, state.FlareCastMs, FlarePotency);
@@ -1559,9 +1557,7 @@ internal static class BlackMageMicroRollout
         out long elapsedMs,
         out bool gainedFirestarter)
     {
-        var mp = state.UmbralHearts > 0
-            ? (state.Mp > FlareWithHeartsMpCost ? state.Mp - FlareWithHeartsMpCost : 0u)
-            : 0u;
+        var mp = FlareRemainingMp(state.Mp, state.UmbralHearts);
         var soul = (byte)Math.Min(AstralSoulCap, state.AstralSoulStacks + 3);
         var paradox = state.HasParadox;
 
@@ -1680,6 +1676,10 @@ internal static class BlackMageMicroRollout
         var requiredMp = (uint)(heartCasts * FireIVMpCost + noHeartCasts * FireIVMpCost * 2);
         return mp >= requiredMp;
     }
+
+    /// <summary>核爆结算后的余蓝：持有灵极心时按施放前魔力的 34% 向下取整（与模拟器及国服 100 级木人实测口径一致），无心时清空。</summary>
+    private static uint FlareRemainingMp(uint mp, byte umbralHearts) =>
+        umbralHearts > 0 ? mp * 34 / 100 : 0u;
 
     private static long RemainingWindow(long totalWindowMs, long elapsedMs) =>
         totalWindowMs == long.MaxValue ? long.MaxValue : Math.Max(0L, totalWindowMs - elapsedMs);

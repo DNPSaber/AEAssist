@@ -32,6 +32,9 @@ internal sealed class BossModRebornIpc : IDisposable
     private const int StateUnknown = 0;
     private const int StateNotLoaded = 1;
     private const int StateLoaded = 2;
+    // 未加载结果只缓存一个短窗：插件列表瞬时不可用或 BMR 晚于 AE4 加载时，
+    // 不能把“未接入”钉死到下一次插件装卸事件；已加载仍走事件失效，不做周期枚举。
+    private const long NotLoadedRecheckMs = 1_000;
     // BMR AIHints.SpecialMode：1=Pyretic（热病），2=NoMovement（禁移动），3=Freezing（冻结）。
     private const int SpecialModePyretic = 1;
     private const int SpecialModeNoMovement = 2;
@@ -85,6 +88,7 @@ internal sealed class BossModRebornIpc : IDisposable
 
     private readonly IDalamudPluginInterface _plugins;
     private int _bmrLoadedState;
+    private long _nextLoadedRecheckAtMs = long.MinValue;
     private ulong _unavailableChannels;
     private bool _subscribed;
     private bool _disposed;
@@ -178,7 +182,7 @@ internal sealed class BossModRebornIpc : IDisposable
             return default;
         }
 
-        if (!IsLoaded())
+        if (!IsLoaded(frame.Header.SampledAtMs))
         {
             if (CombatLog.IsActive)
             {
@@ -442,7 +446,7 @@ internal sealed class BossModRebornIpc : IDisposable
 
     internal bool IsPositionSafe(in CombatFrame frame, Vector3 destination)
     {
-        if (_disposed || frame.Encounter is not { DutyState: DutyState.InProgress, IsPvp: false } || !IsLoaded())
+        if (_disposed || frame.Encounter is not { DutyState: DutyState.InProgress, IsPvp: false } || !IsLoaded(frame.Header.SampledAtMs))
             return true;
 
         return Read(ref _isPositionSafe, "BossMod.Hints.IsPositionSafe", destination, ChannelIsPositionSafe) ?? true;
@@ -450,7 +454,7 @@ internal sealed class BossModRebornIpc : IDisposable
 
     internal bool IsDashSafe(in CombatFrame frame, Vector3 from, Vector3 to)
     {
-        if (_disposed || frame.Encounter is not { DutyState: DutyState.InProgress, IsPvp: false } || !IsLoaded())
+        if (_disposed || frame.Encounter is not { DutyState: DutyState.InProgress, IsPvp: false } || !IsLoaded(frame.Header.SampledAtMs))
             return true;
 
         if (frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement)
@@ -461,7 +465,7 @@ internal sealed class BossModRebornIpc : IDisposable
 
     internal bool IsFixedDashSafe(in CombatFrame frame, float range, bool backwards)
     {
-        if (_disposed || frame.Encounter is not { DutyState: DutyState.InProgress, IsPvp: false } || !IsLoaded())
+        if (_disposed || frame.Encounter is not { DutyState: DutyState.InProgress, IsPvp: false } || !IsLoaded(frame.Header.SampledAtMs))
             return true;
 
         if (frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement)
@@ -472,7 +476,7 @@ internal sealed class BossModRebornIpc : IDisposable
 
     internal bool IsBackdashSafe(in CombatFrame frame, Vector3 enemyPos, float range)
     {
-        if (_disposed || frame.Encounter is not { DutyState: DutyState.InProgress, IsPvp: false } || !IsLoaded())
+        if (_disposed || frame.Encounter is not { DutyState: DutyState.InProgress, IsPvp: false } || !IsLoaded(frame.Header.SampledAtMs))
             return true;
 
         if (frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement)
@@ -493,7 +497,7 @@ internal sealed class BossModRebornIpc : IDisposable
             || frame.Encounter is not { DutyState: DutyState.InProgress, IsPvp: false }
             || !MovementActionCatalog.TryGet(actionId, out var spec)
             || (skipActionIds is not null && skipActionIds.Contains(actionId))
-            || !IsLoaded())
+            || !IsLoaded(frame.Header.SampledAtMs))
         {
             return true;
         }
@@ -560,7 +564,7 @@ internal sealed class BossModRebornIpc : IDisposable
             return;
         }
 
-        if (!IsLoaded())
+        if (!IsLoaded(nowMs))
         {
             _presetPositionalPreset = null;
             _presetPositionalValue = 0;
@@ -657,7 +661,7 @@ internal sealed class BossModRebornIpc : IDisposable
         if (_disposed)
             return default;
 
-        var loaded = IsLoaded();
+        var loaded = IsLoaded(nowMs);
         if (!integrationEnabled || !loaded)
             return new(integrationEnabled, loaded, false, null, null, false, false, false, false, null, WorldSpecialMode.None, false, null, false, null, null, null, null, null, null, null, null, null, null);
 
@@ -728,6 +732,7 @@ internal sealed class BossModRebornIpc : IDisposable
                 // 卸载期间忽略插件接口异常。
             }
         }
+        Volatile.Write(ref _nextLoadedRecheckAtMs, long.MinValue);
         Volatile.Write(ref _bmrLoadedState, StateUnknown);
         Volatile.Write(ref _unavailableChannels, 0);
         ResetTimelineCache();
@@ -736,6 +741,7 @@ internal sealed class BossModRebornIpc : IDisposable
     private void OnActivePluginsChanged(IActivePluginsChangedEventArgs _)
     {
         ReleasePresetPositional();
+        Volatile.Write(ref _nextLoadedRecheckAtMs, long.MinValue);
         Volatile.Write(ref _bmrLoadedState, StateUnknown);
         Volatile.Write(ref _unavailableChannels, 0);
         _presetPositionalPreset = null;
@@ -923,11 +929,13 @@ internal sealed class BossModRebornIpc : IDisposable
         return value - elapsedMs / 1000f;
     }
 
-    private bool IsLoaded()
+    private bool IsLoaded(long nowMs)
     {
         var cached = Volatile.Read(ref _bmrLoadedState);
-        if (cached != StateUnknown)
-            return cached == StateLoaded;
+        if (cached == StateLoaded)
+            return true;
+        if (cached == StateNotLoaded && nowMs < Volatile.Read(ref _nextLoadedRecheckAtMs))
+            return false;
 
         bool loaded;
         try
@@ -937,10 +945,13 @@ internal sealed class BossModRebornIpc : IDisposable
         catch (Exception)
         {
             // 插件列表不可用时按未接入继续处理当前战斗帧。
+            Volatile.Write(ref _nextLoadedRecheckAtMs, nowMs + NotLoadedRecheckMs);
             Volatile.Write(ref _bmrLoadedState, StateNotLoaded);
             return false;
         }
 
+        // 先发布重查时间，再发布状态，避免其他线程看到未加载状态却读到旧的截止时间。
+        Volatile.Write(ref _nextLoadedRecheckAtMs, nowMs + NotLoadedRecheckMs);
         Volatile.Write(ref _bmrLoadedState, loaded ? StateLoaded : StateNotLoaded);
         return loaded;
     }

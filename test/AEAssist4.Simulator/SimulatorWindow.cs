@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using AEAssist4;
+using AEAssist4.CombatReplay;
 using AEAssist4.CombatRoutine;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.MemApi;
@@ -48,9 +49,12 @@ public class SimulatorWindow : GameWindow
     private readonly uint? _directHitOverride;
     private readonly uint? _determinationOverride;
     private readonly FightSchedule? _schedule;
+    private readonly ReplayFightTimeline? _replay;
     private readonly string? _acrDirectory;
     private readonly string? _targetFolder;
     private CombatSmokeCheck? _combatSmoke;
+    private ReplayWorldPlayer? _replayPlayer;
+    private bool _replayRunToEnd;
     private RotationManager? _rotationManager;
     public bool SmokeSucceeded { get; private set; }
 
@@ -67,7 +71,8 @@ public class SimulatorWindow : GameWindow
         uint? determination = null,
         FightSchedule? schedule = null,
         string? acrDirectory = null,
-        string? targetFolder = null)
+        string? targetFolder = null,
+        ReplayFightTimeline? replay = null)
         : base(new GameWindowSettings
         {
             UpdateFrequency = 60,
@@ -93,6 +98,7 @@ public class SimulatorWindow : GameWindow
         _directHitOverride = directHit;
         _determinationOverride = determination;
         _schedule = schedule;
+        _replay = replay;
         _acrDirectory = acrDirectory;
         _targetFolder = targetFolder;
     }
@@ -161,7 +167,10 @@ public class SimulatorWindow : GameWindow
             _criticalHitOverride ?? baseStats.CriticalHit,
             _directHitOverride ?? baseStats.DirectHit,
             _determinationOverride ?? baseStats.Determination));
-        if (_schedule is not null)
+        if (_replay is not null)
+            // 交互模式由宿主每帧发布器消费帧事件，这里不能再抢先清掉待投递事件。
+            _replayPlayer = new ReplayWorldPlayer(world, _replay, _schedule, drainUnpublishedEvents: false);
+        else if (_schedule is not null)
             world.SetSchedule(_schedule);
     }
 
@@ -181,6 +190,14 @@ public class SimulatorWindow : GameWindow
         base.OnUpdateFrame(args);
         try
         {
+            if (_replayRunToEnd && _replayPlayer is { } replayPlayer && _replay is not null)
+            {
+                var remaining = _replay.DurationMs - replayPlayer.ElapsedMs;
+                if (remaining <= 0)
+                    _replayRunToEnd = false;
+                else
+                    replayPlayer.Advance(Math.Min(1_000L, remaining));
+            }
             _host?.MockFramework.TriggerFrame();
         }
         catch (Exception ex)
@@ -349,11 +366,25 @@ public class SimulatorWindow : GameWindow
         ImGui.TextUnformatted($"Requests: {_world.ActionRequests}; last action: {_world.LastActionId}");
         ImGui.TextUnformatted($"Sim time: {_world.MonotonicTimeMs} ms");
 
-        if (ImGui.Button($"Advance +{DefaultAdvanceMs}ms")) _world.Advance(DefaultAdvanceMs);
-        ImGui.SameLine();
-        if (ImGui.Button("Advance +1000ms")) _world.Advance(1_000);
-        ImGui.SameLine();
-        if (ImGui.Button("Reload ACR")) ReloadRotations();
+        if (_replayPlayer is { } replayPlayer && _replay is not null)
+        {
+            ImGui.TextUnformatted(
+                $"Replay: {_replay.FightKey} {replayPlayer.ElapsedMs}/{_replay.DurationMs} ms; events {replayPlayer.AppliedEvents}/{_replay.Events.Count}");
+            ImGui.TextUnformatted($"Replay phase: {_world.CurrentPhaseId ?? "<none>"} @{_world.PhaseElapsedMs} ms");
+            if (ImGui.Button($"Advance +{DefaultAdvanceMs}ms")) replayPlayer.Advance(DefaultAdvanceMs);
+            ImGui.SameLine();
+            if (ImGui.Button("Run to end")) _replayRunToEnd = true;
+            ImGui.SameLine();
+            if (ImGui.Button("Reload ACR")) ReloadRotations();
+        }
+        else
+        {
+            if (ImGui.Button($"Advance +{DefaultAdvanceMs}ms")) _world.Advance(DefaultAdvanceMs);
+            ImGui.SameLine();
+            if (ImGui.Button("Advance +1000ms")) _world.Advance(1_000);
+            ImGui.SameLine();
+            if (ImGui.Button("Reload ACR")) ReloadRotations();
+        }
 
         ImGui.NewLine();
         DrawWorldState();

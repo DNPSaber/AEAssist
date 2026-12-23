@@ -107,6 +107,8 @@ public readonly record struct PlayerSnapshot(
     public ComboSnapshot? Combo { get; init; }
     /// <summary>宿主解析的本地玩家队内位置标记（MT/ST/H1/H2/D1/D2/D3/D4，未指定时为 <see cref="PartyPosition.None"/>）。</summary>
     public PartyPosition PartyPosition { get; init; }
+    /// <summary>护盾百分比（0–100，0 表示无护盾）；来源未提供时为 null。</summary>
+    public uint? ShieldPercent { get; init; }
 }
 
 /// <summary>当前有效连击的前一段动作 id 与剩余毫秒；没有连击时两个值均为 0。</summary>
@@ -156,6 +158,8 @@ public readonly record struct PartyMemberSnapshot(
     public long? CastRemainingMs { get; init; }
     /// <summary>是否可被选为目标。</summary>
     public bool? IsTargetable { get; init; }
+    /// <summary>护盾百分比（0–100，0 表示无护盾）；来源未提供时为 null。</summary>
+    public uint? ShieldPercent { get; init; }
     /// <summary>是否为经战斗伙伴栏（<c>IBuddyList</c>）融入小队的亲信战友/剧情辅助 NPC。</summary>
     public bool IsNpcBuddy { get; init; }
     /// <summary>宿主解析的该成员队内位置标记（MT/ST/H1/H2/D1/D2/D3/D4，未解析时为 <see cref="PartyPosition.None"/>）。</summary>

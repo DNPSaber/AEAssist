@@ -68,6 +68,8 @@ public sealed class EncounterHost : IDisposable
     private DutyStrategyCatalog _activeStrategies = DutyStrategyCatalog.Empty;
     private long _prewarmGeneration;
     private uint _prewarmingTerritoryId;
+    private Task? _prewarmTask;
+    private bool _prewarmedSessionUnbound;
     private string _activeStrategyId = string.Empty;
     private string _lastScriptError = string.Empty;
     private int _lastScriptState;
@@ -101,6 +103,9 @@ public sealed class EncounterHost : IDisposable
 
     /// <summary>Whether a declarative engine OR custom script currently owns the active duty.</summary>
     public bool HasActiveEncounterEngine => _activeDeclarative is not null || _activeScriptResult?.Script is not null;
+
+    /// <summary>Whether a compiled custom C# encounter script is currently active.</summary>
+    public bool IsCustomScriptActive => _activeScriptResult?.Script is not null;
 
     /// <summary>Available strategy catalog for the currently active duty.</summary>
     public DutyStrategyCatalog ActiveStrategies => _activeStrategies;
@@ -187,6 +192,7 @@ public sealed class EncounterHost : IDisposable
             error: report.IsSuccess ? null : $"{report.Errors.Count} errors",
             src: nameof(EncounterHost));
         _activeTerritoryId = 0u;
+        _prewarmedSessionUnbound = false;
         DisposeActiveScript();
         _activeDeclarative = null;
         _activeDutyKey = null;
@@ -212,6 +218,12 @@ public sealed class EncounterHost : IDisposable
         FlushPendingCompileLog();
 
         var territoryId = frame.Encounter.TerritoryId ?? 0u;
+        if (_prewarmedSessionUnbound)
+        {
+            _prewarmedSessionUnbound = false;
+            if (territoryId == _activeTerritoryId)
+                _lastRuntimeSessionId = runtimeSessionId;
+        }
         var sessionChanged = runtimeSessionId != _lastRuntimeSessionId;
         if (territoryId != _activeTerritoryId || sessionChanged)
         {
@@ -234,12 +246,43 @@ public sealed class EncounterHost : IDisposable
         if (_activeDeclarative is { } engine)
         {
             sink.SetActiveSource(HazardSourceKind.Declarative);
+            Span<uint> ownedIds = stackalloc uint[EncounterMechanicSink.MaxEngineOwnedActionIds];
+            var ownedCount = engine.CopyOwnedActionIds(ownedIds);
+            for (var i = 0; i < ownedCount; i++)
+                sink.RegisterEngineOwnedActionId(ownedIds[i]);
             engine.ProcessFrame(in frame, in world);
             engine.Emit(in world, sink);
             return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// 离线回放预热：同步加载副本目录、切换至目标场景并等待后台自定义脚本编译完成，
+    /// 确保首帧起即可激活自定义机制脚本（不影响线上 <see cref="EvaluateFrame"/> 的异步行为）。
+    /// </summary>
+    public bool PrewarmTerritoryForReplay(uint territoryId, TimeSpan timeout)
+    {
+        if (_disposed || territoryId == 0u)
+            return false;
+
+        EnsureCatalogLoaded();
+        if (territoryId != _activeTerritoryId)
+        {
+            SwitchDuty(territoryId);
+            _prewarmedSessionUnbound = true;
+        }
+
+        if (timeout > TimeSpan.Zero && Volatile.Read(ref _prewarmingTerritoryId) == territoryId)
+        {
+            var prewarmTask = Volatile.Read(ref _prewarmTask);
+            if (prewarmTask is not null && !prewarmTask.IsCompleted)
+                _ = prewarmTask.Wait(timeout);
+        }
+
+        FlushPendingCompileLog();
+        return IsCustomScriptActive || _activeDeclarative is not null;
     }
 
     /// <summary>Resets per-run state atomically on wipe or combat end (without unloading duty assets).</summary>
@@ -265,6 +308,8 @@ public sealed class EncounterHost : IDisposable
     {
         Interlocked.Increment(ref _prewarmGeneration);
         Volatile.Write(ref _prewarmingTerritoryId, 0u);
+        Volatile.Write(ref _prewarmTask, null);
+        _prewarmedSessionUnbound = false;
         Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.None);
         Volatile.Write(ref _lastScriptError, string.Empty);
         Interlocked.Exchange(ref _pendingCompileLog, null);
@@ -351,7 +396,7 @@ public sealed class EncounterHost : IDisposable
         Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Prewarming);
         var cacheDir = Path.Combine(dutiesDir, "scripts", ".cache");
 
-        _ = Task.Run(() =>
+        var prewarmTask = Task.Run(() =>
         {
             try
             {
@@ -362,6 +407,7 @@ public sealed class EncounterHost : IDisposable
                 CoreLogger.Warning($"Encounter script prewarm failed for '{dutyKey}': {ex.Message}");
             }
         });
+        Volatile.Write(ref _prewarmTask, prewarmTask);
     }
 
     private void RunScriptPrewarm(string dutyKey, string[] scriptPaths, string cacheDir, long generation)

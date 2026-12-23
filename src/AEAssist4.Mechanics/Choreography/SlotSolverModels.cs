@@ -74,6 +74,12 @@ public readonly struct SlotMemberState
     public SlotGroupTag GroupTag { get; init; }
     /// <summary>是否为本机玩家。</summary>
     public bool IsSelf { get; init; }
+    /// <summary>是否正在读条。</summary>
+    public bool IsCasting { get; init; }
+    /// <summary>是否存在活跃己方黑魔纹。</summary>
+    public bool HasActiveLeyLines { get; init; }
+    /// <summary>活跃己方黑魔纹圆心坐标（X, Z）。</summary>
+    public Vector2 ActiveLeyLinesCenterXZ { get; init; }
     /// <summary>有效移速（默认 6.0y/s）。</summary>
     public float EffectiveMoveSpeed => MoveSpeedYalmsPerSec > 0.1f ? MoveSpeedYalmsPerSec : 6.0f;
 }

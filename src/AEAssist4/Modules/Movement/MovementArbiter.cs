@@ -39,6 +39,9 @@ public sealed class MovementArbiter
     /// <summary>Minimum hold duration in micro ownership after clearing hazards (0.5s).</summary>
     public const float DefaultMicroHoldAfterClearSec = 0.5f;
 
+    /// <summary>Shorter clear hold duration for caster turret mode (0.15s).</summary>
+    public const float DefaultTurretMicroHoldAfterClearSec = 0.15f;
+
     /// <summary>Minimum allowed arrival deadband (0.25y).</summary>
     public const float MinArrivalDeadbandYalms = 0.25f;
 
@@ -173,6 +176,7 @@ public sealed class MovementArbiter
 
         var wantsFacing = micro.LockedFacingRad is { } faceRad && float.IsFinite(faceRad);
         var wantsMicro = micro.IsActive || wantsFacing;
+        var holdAfterClearSec = micro.IsTurretMode ? DefaultTurretMicroHoldAfterClearSec : _microHoldAfterClearSec;
 
         // 2. HandoverPending: wait until Navex clears CurrentPlanId before touching local movement.
         if (_owner == MovementOwner.HandoverPending)
@@ -189,8 +193,8 @@ public sealed class MovementArbiter
             }
 
             _owner = MovementOwner.MicroSolver;
-            _microHoldUntilSec = nowSec + _microHoldAfterClearSec;
-            return DriveMicroMovement(playerPos3D, in micro, nowSec);
+            _microHoldUntilSec = nowSec + holdAfterClearSec;
+            return DriveMicroMovement(playerPos3D, in micro, nowSec, holdAfterClearSec);
         }
 
         // 3. Micro solver movement or facing lock preempts macro navigation.
@@ -223,20 +227,20 @@ public sealed class MovementArbiter
             if (_owner != MovementOwner.MicroSolver)
             {
                 _owner = MovementOwner.MicroSolver;
-                _microHoldUntilSec = nowSec + _microHoldAfterClearSec;
+                _microHoldUntilSec = nowSec + holdAfterClearSec;
             }
 
             if (micro.HasActiveHazard)
-                _microHoldUntilSec = MathF.Max(_microHoldUntilSec, nowSec + _microHoldAfterClearSec);
+                _microHoldUntilSec = MathF.Max(_microHoldUntilSec, nowSec + holdAfterClearSec);
 
-            return DriveMicroMovement(playerPos3D, in micro, nowSec);
+            return DriveMicroMovement(playerPos3D, in micro, nowSec, holdAfterClearSec);
         }
 
         // 4. Active hazard while stationary keeps ownership briefly without issuing fake movement.
         if (_owner == MovementOwner.MicroSolver)
         {
             if (micro.HasActiveHazard)
-                _microHoldUntilSec = MathF.Max(_microHoldUntilSec, nowSec + _microHoldAfterClearSec);
+                _microHoldUntilSec = MathF.Max(_microHoldUntilSec, nowSec + holdAfterClearSec);
 
             var remainingHold = _microHoldUntilSec - nowSec;
             if (remainingHold > 1e-4f)
@@ -315,10 +319,10 @@ public sealed class MovementArbiter
         return decision;
     }
 
-    private MovementArbiterDecision DriveMicroMovement(Vector3 playerPos3D, in MicroMovementRequest micro, float nowSec)
+    private MovementArbiterDecision DriveMicroMovement(Vector3 playerPos3D, in MicroMovementRequest micro, float nowSec, float holdAfterClearSec)
     {
         if (micro.HasActiveHazard)
-            _microHoldUntilSec = MathF.Max(_microHoldUntilSec, nowSec + _microHoldAfterClearSec);
+            _microHoldUntilSec = MathF.Max(_microHoldUntilSec, nowSec + holdAfterClearSec);
 
         var facingApplied = false;
         if (micro.LockedFacingRad is { } lockedFacing && float.IsFinite(lockedFacing))
@@ -328,7 +332,7 @@ public sealed class MovementArbiter
         }
 
         var remaining = MathF.Max(0f, _microHoldUntilSec - nowSec);
-        if (!micro.IsActive)
+        if (!micro.IsActive || !micro.AllowMoveWhileCasting)
         {
             _movement.Stop();
             return Record(new MovementArbiterDecision(

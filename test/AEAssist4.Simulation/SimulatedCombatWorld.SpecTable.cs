@@ -87,6 +87,7 @@ public sealed partial class SimulatedCombatWorld
     // 而 `QueuedFires` 只覆盖走过队列的那些（非队列动作是即时出手）。所以出手时刻统一在这里记一份，
     // 调用方不必拿"决策日志 + 提交次数增量"反推（反推会把决策时刻当出手时刻，最多早一个队列窗）。
     private readonly List<(long AtMs, uint ActionId)> _useLog = [];
+    private readonly List<(long AtMs, uint ActionId, ulong TargetObjectId)> _useTargetLog = [];
 
     /// <summary>
     /// 本场成功出手的日志：(战斗毫秒, 动作 id)，按时间升序。只读、仅诊断——
@@ -94,13 +95,22 @@ public sealed partial class SimulatedCombatWorld
     /// </summary>
     public IReadOnlyList<(long AtMs, uint ActionId)> UseLog => _useLog;
 
-    // 记一次动作提交并推进动作序号；同步写入只读诊断表 `_useLog` 与使用计数 `_usedActionCounts`。
-    private void RecordActionUsed(uint actionId, in SimulatedActionSpec spec)
+    /// <summary>
+    /// 本场成功出手的含目标日志：(战斗毫秒, 动作 id, 目标 ObjectId)，按时间升序。只读、仅诊断。
+    /// </summary>
+    public IReadOnlyList<(long AtMs, uint ActionId, ulong TargetObjectId)> UseTargetLog => _useTargetLog;
+
+    // 记一次动作提交并推进动作序号；同步写入只读诊断表 `_useLog`、`_useTargetLog` 与使用计数 `_usedActionCounts`。
+    private void RecordActionUsed(uint actionId, in SimulatedActionSpec spec, ulong targetObjectId = 0)
     {
         _lastAdvanceActionId = actionId;
         _actionSequence++;
         if (RecordDiagnostics)
-            _useLog.Add((MonotonicTimeMs, actionId));
+        {
+            var atMs = MonotonicTimeMs;
+            _useLog.Add((atMs, actionId));
+            _useTargetLog.Add((atMs, actionId, targetObjectId));
+        }
 
         if (StorageSlotOf(spec, out var stored))
             _usedActionCounts[stored]++;

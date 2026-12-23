@@ -86,6 +86,33 @@ public sealed class BossModRebornIpcTests
     }
 
     [Fact]
+    public void NotLoadedStateIsRecheckedWithoutPluginChangeEvent()
+    {
+        var loaded = false;
+        var plugin = DispatchProxyStub.Create<IExposedPlugin>((method, _) => method.Name switch
+        {
+            "get_InternalName" => "BossModReborn",
+            "get_IsLoaded" => loaded,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        using var harness = CreateIpc(plugin, Gate(() => true), Gate(() => float.MaxValue), Gate(() => float.MaxValue));
+        var ipc = harness.Ipc;
+        var frame = DutyFrame();
+
+        Assert.Equal(default, ipc.Read(frame));
+        Assert.Equal(1, harness.InstalledPluginQueries);
+
+        // 未加载结果只在短窗内缓存，同一窗口内不重复枚举插件列表。
+        Assert.Equal(default, ipc.Read(frame with { Header = new(1_500, 1, 1) }));
+        Assert.Equal(1, harness.InstalledPluginQueries);
+
+        // 超过重查窗口后，即使没有 ActivePluginsChanged 事件也能发现晚加载的 BMR。
+        loaded = true;
+        Assert.True(ipc.Read(frame with { Header = new(2_100, 1, 1) }).HoldCasts);
+        Assert.Equal(2, harness.InstalledPluginQueries);
+    }
+
+    [Fact]
     public void ForceCancelCastReadsMechanicAndAiChannelsInOrOutOfCombatAndFallsBackOnError()
     {
         var loaded = true;

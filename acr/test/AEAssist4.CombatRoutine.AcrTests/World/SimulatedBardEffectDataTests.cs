@@ -137,7 +137,36 @@ public class SimulatedBardEffectDataTests
         Assert.Equal(50, bard.SoulVoice);                    // 武器技能不再加灵魂之声
     }
 
-    // ── 夹具与 helper ────────────────────────────────────────────────
+    [Fact]
+    public void StraightShotRequiresAndConsumesHawksEyeAtLowLevel()
+    {
+        var world = BardWorld();
+        world.SetPlayerLevel(69);
+
+        Assert.False(world.TryUseAction(98, MemApiActionKind.Action, ResolvedActionTarget.ForObjectId(7)).Succeeded);
+        world.SetStatuses([new StatusSnapshot(PlayerObjectId, 3861, PlayerObjectId, 30_000, 1)]);
+        Assert.True(world.TryUseAction(98, MemApiActionKind.Action, ResolvedActionTarget.ForObjectId(7)).Succeeded);
+        world.Advance(SimulatedCombatWorld.StatusLandDelayMs);
+        Assert.False(OwnsStatus(world, PlayerObjectId, 3861));
+    }
+
+    [Fact]
+    public void IronJawsRefreshesLowLevelDotsAtFiftySix()
+    {
+        var world = BardWorld();
+        world.SetPlayerLevel(60);
+        world.SetStatuses([
+            new StatusSnapshot(7, 124, PlayerObjectId, 5_000, 1),
+            new StatusSnapshot(7, 129, PlayerObjectId, 5_000, 1),
+        ]);
+
+        Assert.True(world.TryUseAction(3560, MemApiActionKind.Action, ResolvedActionTarget.ForObjectId(7)).Succeeded);
+        world.Advance(10_000);
+        Assert.True(OwnsStatus(world, 7, 124));
+        Assert.True(OwnsStatus(world, 7, 129));
+    }
+
+// ── 夹具与 helper ────────────────────────────────────────────────
 
     private const ulong PlayerObjectId = 1;
 

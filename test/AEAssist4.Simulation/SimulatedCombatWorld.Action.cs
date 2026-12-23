@@ -13,6 +13,12 @@ public sealed partial class SimulatedCombatWorld
     /// <summary>滑步窗口（毫秒）：读条剩余不超过该值时移动不打断咏唱。</summary>
     public const long SlidecastWindowMs = 500;
 
+    /// <summary>可选滑步窗口覆写（毫秒）；为 null 时使用默认 <see cref="SlidecastWindowMs"/>。</summary>
+    public long? SlidecastWindowOverrideMs { get; set; }
+
+    /// <summary>当前生效的滑步窗口（毫秒）。</summary>
+    public long EffectiveSlidecastWindowMs => SlidecastWindowOverrideMs ?? SlidecastWindowMs;
+
     /// <summary>读条完成后的动作硬直（毫秒，俗称读条税）。</summary>
     public const float PostCastAnimationLockMs = 100f;
 
@@ -487,7 +493,7 @@ public sealed partial class SimulatedCombatWorld
                 gaugeEffectMask);
         }
 
-        RecordActionUsed(actionId, spec);
+        RecordActionUsed(actionId, spec, statusTarget);
         if (spec.Kind == SimulatedActionKind.Gcd)
             _weaponUseCount++;
         ActionRequests++;

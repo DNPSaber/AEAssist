@@ -98,14 +98,29 @@ public static class ReplayInputLoader
 
         var assignedPositions = AssignPartyPositions(playerActors, augment?.PartyAssignments);
 
+        HashSet<long>? augmentEntityIds = null;
+        if (augment is { InitialEntities.Count: > 0 })
+        {
+            augmentEntityIds = new HashSet<long>(augment.InitialEntities.Count);
+            for (var i = 0; i < augment.InitialEntities.Count; i++)
+                augmentEntityIds.Add(augment.InitialEntities[i].ActorId);
+        }
+
+        var friendlyExcludedActorIds = new HashSet<long>();
         for (var i = 0; i < bundle.Actors.Count; i++)
         {
             var a = bundle.Actors[i];
             var isPlayer = string.Equals(a.Type, "Player", StringComparison.OrdinalIgnoreCase);
             var isPet = string.Equals(a.Type, "Pet", StringComparison.OrdinalIgnoreCase);
+            var isLimitBreak = string.Equals(a.SubType, "LimitBreak", StringComparison.OrdinalIgnoreCase);
+            if (isPet || isLimitBreak)
+                friendlyExcludedActorIds.Add(a.Id);
             if (isPet)
                 continue;
             if (isPlayer && hasActiveValidPlayers && (!activeInEvents.Contains(a.Id) || ParseJobId(a.SubType) == default))
+                continue;
+            if (!isPlayer && activeInEvents.Count > 0 && !activeInEvents.Contains(a.Id)
+                && (augmentEntityIds is null || !augmentEntityIds.Contains(a.Id)))
                 continue;
 
             var entityKind = isPlayer
@@ -155,7 +170,9 @@ public static class ReplayInputLoader
                         HitboxRadiusYalms = spec.HitboxRadius > 0f ? spec.HitboxRadius : (kind == ReplayEntityKind.Boss ? defaultBossHitbox : 1.5f),
                         MaxHp = kind == ReplayEntityKind.EventObj ? 0u : (kind == ReplayEntityKind.Boss ? 10_000_000u : 100_000u),
                         InitialTargetable = spec.IsTargetable,
+                        HasExplicitAugmentTargetability = true,
                         SpawnAtMs = Math.Max(0L, spec.SpawnAtMs),
+                        PresentAtStart = Math.Max(0L, spec.SpawnAtMs) <= 0,
                         DespawnAtMs = spec.DespawnAtMs,
                     };
                     actorBuilders[spec.ActorId] = builder;
@@ -165,9 +182,12 @@ public static class ReplayInputLoader
                     if (spec.DataId != 0u)
                         builder.DataId = spec.DataId;
                     builder.SpawnAtMs = Math.Max(0L, spec.SpawnAtMs);
+                    if (builder.SpawnAtMs <= 0)
+                        builder.PresentAtStart = true;
                     if (spec.DespawnAtMs.HasValue)
                         builder.DespawnAtMs = spec.DespawnAtMs;
                     builder.InitialTargetable = spec.IsTargetable;
+                    builder.HasExplicitAugmentTargetability = true;
                     if (spec.HitboxRadius > 0f)
                         builder.HitboxRadiusYalms = spec.HitboxRadius;
                 }
@@ -249,24 +269,31 @@ public static class ReplayInputLoader
                     hasInitialWeather = true;
                 }
 
-                timelineEvents.Add(new ReplayTimelineEvent
+                timelineEvents.Add(WithHp(new ReplayTimelineEvent
                 {
                     Sequence = ++seq,
                     AtMs = atMs,
                     Kind = ReplayTimelineEventKind.WeatherChanged,
                     SourceActorId = e.SourceId ?? 0L,
                     AuxValue = weather,
-                });
+                }, e));
                 continue;
             }
 
             var srcDataId = e.SourceId is { } sId && actorBuilders.TryGetValue(sId, out var sb) ? sb.DataId : 0u;
+            if (typeLower is "begincast" or "cast" or "damage")
+            {
+                if (e.SourceId is { } caSrcId && actorBuilders.TryGetValue(caSrcId, out var caSrc))
+                    caSrc.RecordCombatAction(atMs);
+                if (e.TargetId is { } caTgtId && actorBuilders.TryGetValue(caTgtId, out var caTgt))
+                    caTgt.RecordCombatAction(atMs);
+            }
             switch (typeLower)
             {
                 case "begincast":
-                    if (e.ResolvedAbilityId != 0u)
+                    if (e.ResolvedAbilityId != 0u && !(e.SourceId is { } bcSrc && friendlyExcludedActorIds.Contains(bcSrc)))
                     {
-                        timelineEvents.Add(new ReplayTimelineEvent
+                        timelineEvents.Add(WithHp(new ReplayTimelineEvent
                         {
                             Sequence = ++seq,
                             AtMs = atMs,
@@ -280,14 +307,14 @@ public static class ReplayInputLoader
                             FacingRad = facingRad,
                             CastDurationMs = e.Duration is > 0 ? e.Duration : 3_000L,
                             Label = e.ResolvedAbilityName,
-                        });
+                        }, e));
                     }
                     break;
 
                 case "cast":
-                    if (e.ResolvedAbilityId != 0u)
+                    if (e.ResolvedAbilityId != 0u && !(e.SourceId is { } cSrc && friendlyExcludedActorIds.Contains(cSrc)))
                     {
-                        timelineEvents.Add(new ReplayTimelineEvent
+                        timelineEvents.Add(WithHp(new ReplayTimelineEvent
                         {
                             Sequence = ++seq,
                             AtMs = atMs,
@@ -301,7 +328,7 @@ public static class ReplayInputLoader
                             Z = scaledZ,
                             FacingRad = facingRad,
                             Label = e.ResolvedAbilityName,
-                        });
+                        }, e));
                     }
                     break;
 
@@ -311,7 +338,7 @@ public static class ReplayInputLoader
                 case "applydebuffstack":
                     if (e.ResolvedAbilityId != 0u)
                     {
-                        timelineEvents.Add(new ReplayTimelineEvent
+                        timelineEvents.Add(WithHp(new ReplayTimelineEvent
                         {
                             Sequence = ++seq,
                             AtMs = atMs,
@@ -323,7 +350,7 @@ public static class ReplayInputLoader
                             AuxValue = 1u,
                             DurationMs = e.Duration is > 0 ? e.Duration : 15_000L,
                             Label = e.ResolvedAbilityName,
-                        });
+                        }, e));
                     }
                     break;
 
@@ -331,7 +358,7 @@ public static class ReplayInputLoader
                 case "removedebuff":
                     if (e.ResolvedAbilityId != 0u)
                     {
-                        timelineEvents.Add(new ReplayTimelineEvent
+                        timelineEvents.Add(WithHp(new ReplayTimelineEvent
                         {
                             Sequence = ++seq,
                             AtMs = atMs,
@@ -341,14 +368,14 @@ public static class ReplayInputLoader
                             SourceDataId = srcDataId,
                             ActionId = e.ResolvedAbilityId,
                             Label = e.ResolvedAbilityName,
-                        });
+                        }, e));
                     }
                     break;
 
                 case "damage":
                     if (e.ResolvedAbilityId != 0u)
                     {
-                        timelineEvents.Add(new ReplayTimelineEvent
+                        timelineEvents.Add(WithHp(new ReplayTimelineEvent
                         {
                             Sequence = ++seq,
                             AtMs = atMs,
@@ -361,7 +388,7 @@ public static class ReplayInputLoader
                             X = scaledX,
                             Z = scaledZ,
                             Label = e.ResolvedAbilityName,
-                        });
+                        }, e));
                     }
                     break;
 
@@ -369,7 +396,7 @@ public static class ReplayInputLoader
                     if (e.TargetId is { } deadId && actorBuilders.TryGetValue(deadId, out var deadActor))
                         deadActor.DeathAtMs ??= atMs;
 
-                    timelineEvents.Add(new ReplayTimelineEvent
+                    timelineEvents.Add(WithHp(new ReplayTimelineEvent
                     {
                         Sequence = ++seq,
                         AtMs = atMs,
@@ -378,13 +405,14 @@ public static class ReplayInputLoader
                         TargetActorId = e.TargetId ?? e.SourceId,
                         SourceDataId = srcDataId,
                         ActionId = e.ResolvedAbilityId,
-                    });
+                    }, e));
                     break;
 
                 case "targetabilityupdate":
                     if (e.TargetId is { } targId && actorBuilders.TryGetValue(targId, out var targActor))
                     {
                         var isTargetable = (e.Targetable ?? 1L) != 0L;
+                        targActor.RecordTargetabilityUpdate(atMs, isTargetable);
                         targActor.LastTargetable = isTargetable;
                         if (targActor.Waypoints.Count > 0)
                         {
@@ -393,7 +421,7 @@ public static class ReplayInputLoader
                         }
                     }
 
-                    timelineEvents.Add(new ReplayTimelineEvent
+                    timelineEvents.Add(WithHp(new ReplayTimelineEvent
                     {
                         Sequence = ++seq,
                         AtMs = atMs,
@@ -401,11 +429,11 @@ public static class ReplayInputLoader
                         SourceActorId = e.SourceId ?? 0L,
                         TargetActorId = e.TargetId,
                         AuxValue = (uint)(e.Targetable ?? 1L),
-                    });
+                    }, e));
                     break;
 
                 case "tether":
-                    timelineEvents.Add(new ReplayTimelineEvent
+                    timelineEvents.Add(WithHp(new ReplayTimelineEvent
                     {
                         Sequence = ++seq,
                         AtMs = atMs,
@@ -419,7 +447,7 @@ public static class ReplayInputLoader
                         Z = scaledZ,
                         FacingRad = facingRad,
                         Label = e.ResolvedAbilityName,
-                    });
+                    }, e));
                     break;
             }
         }
@@ -540,7 +568,11 @@ public static class ReplayInputLoader
             .OrderBy(b => b.Kind)
             .ThenBy(b => (int)b.PartyPosition)
             .ThenBy(b => b.ActorId)
-            .Select(b => b.Build())
+            .Select(b =>
+            {
+                b.ApplyDeferredTargetability();
+                return b.Build();
+            })
             .ToArray();
 
         return new ReplayFightTimeline
@@ -676,9 +708,14 @@ public static class ReplayInputLoader
                                 MaxHp = maxHp,
                                 InitialTargetable = isTargetable,
                                 SpawnAtMs = Math.Max(0L, spawnAt),
+                                PresentAtStart = Math.Max(0L, spawnAt) <= 0,
                                 DespawnAtMs = despawnAt,
                             };
                             actorBuilders[actorId] = builder;
+                        }
+                        else if (spawnAt <= 0)
+                        {
+                            builder.PresentAtStart = true;
                         }
 
                         var x = GetNullableFloat(d, "x");
@@ -727,7 +764,8 @@ public static class ReplayInputLoader
                                     ax.Value,
                                     az.Value,
                                     GetFloat(item, "f", ab.LastFacing),
-                                    GetBool(item, "tgt", ab.LastTargetable)));
+                                    GetBool(item, "tgt", ab.LastTargetable),
+                                    GetNullableInt64(item, "hp")));
                             }
                         }
                     }
@@ -804,6 +842,10 @@ public static class ReplayInputLoader
                             MapEffectState = GetUInt32(d, "mapEffectState", 0u),
                             IsUnavoidable = GetBool(d, "isUnavoidable", false),
                             Amount = GetInt64(d, "amount", 0L),
+                            SourceHp = GetNullableInt64(d, "sourceHp") ?? GetNullableInt64(d, "sourceHitPoints"),
+                            SourceMaxHp = GetNullableInt64(d, "sourceMaxHp") ?? GetNullableInt64(d, "sourceMaxHitPoints"),
+                            TargetHp = GetNullableInt64(d, "targetHp") ?? GetNullableInt64(d, "targetHitPoints"),
+                            TargetMaxHp = GetNullableInt64(d, "targetMaxHp") ?? GetNullableInt64(d, "targetMaxHitPoints"),
                             Label = GetString(d, "label"),
                         });
                     }
@@ -1177,12 +1219,70 @@ public static class ReplayInputLoader
         public float HitboxRadiusYalms { get; set; }
         public uint MaxHp { get; set; }
         public bool InitialTargetable { get; set; }
+        public bool HasExplicitAugmentTargetability { get; set; }
         public long SpawnAtMs { get; set; }
+        public bool PresentAtStart { get; set; }
         public long? DespawnAtMs { get; set; }
         public long? DeathAtMs { get; set; }
+        public long? FirstTargetabilityUpdateMs { get; private set; }
+        public bool FirstTargetabilityUpdateValue { get; private set; }
+        public long? FirstCombatActionMs { get; private set; }
+        private bool? _lastTargetable;
         public float LastFacing { get; private set; }
-        public bool LastTargetable { get; set; } = true;
+        public bool LastTargetable { get => _lastTargetable ?? InitialTargetable; set => _lastTargetable = value; }
         public List<ReplayActorWaypoint> Waypoints { get; } = [];
+
+        public void RecordTargetabilityUpdate(long atMs, bool isTargetable)
+        {
+            if (FirstTargetabilityUpdateMs.HasValue)
+                return;
+            FirstTargetabilityUpdateMs = atMs;
+            FirstTargetabilityUpdateValue = isTargetable;
+        }
+
+        public void RecordCombatAction(long atMs)
+        {
+            if (!FirstCombatActionMs.HasValue || atMs < FirstCombatActionMs.Value)
+                FirstCombatActionMs = atMs;
+        }
+
+        /// <summary>
+        /// 若非玩家 Boss/Helper 首次 targetabilityupdate 为可选中且晚于 5s，且此前无 begincast/cast/damage 事件，
+        /// 则将其初始状态及该时刻之前的轨迹点修正为不可选中（避免 P2–P5 Boss 在 P1 被误选）。
+        /// </summary>
+        public void ApplyDeferredTargetability()
+        {
+            if (Kind is not (ReplayEntityKind.Boss or ReplayEntityKind.Helper)
+                || HasExplicitAugmentTargetability
+                || FirstTargetabilityUpdateMs is not { } firstTuMs
+                || firstTuMs <= 5_000L
+                || !FirstTargetabilityUpdateValue)
+            {
+                return;
+            }
+
+            if (FirstCombatActionMs is { } firstActMs && firstActMs < firstTuMs)
+                return;
+
+            InitialTargetable = false;
+            Waypoints.Sort(static (a, b) => a.AtMs.CompareTo(b.AtMs));
+            for (var i = 0; i < Waypoints.Count; i++)
+            {
+                if (Waypoints[i].AtMs < firstTuMs)
+                    Waypoints[i] = Waypoints[i] with { IsTargetable = false };
+            }
+
+            if (Waypoints.Count > 0 && Waypoints[0].AtMs >= firstTuMs)
+            {
+                var earliest = Waypoints[0];
+                Waypoints.Insert(0, new ReplayActorWaypoint(
+                    Math.Max(0L, firstTuMs - 1L),
+                    earliest.X,
+                    earliest.Z,
+                    earliest.FacingRad,
+                    IsTargetable: false));
+            }
+        }
 
         public void AddWaypoint(ReplayActorWaypoint wp)
         {
@@ -1211,10 +1311,29 @@ public static class ReplayInputLoader
                 MaxHp = MaxHp,
                 InitialTargetable = InitialTargetable,
                 SpawnAtMs = SpawnAtMs,
+                PresentAtStart = PresentAtStart,
                 DespawnAtMs = DespawnAtMs,
                 DeathAtMs = DeathAtMs,
                 Waypoints = Waypoints.ToArray(),
             };
         }
     }
+
+    private static ReplayTimelineEvent WithHp(ReplayTimelineEvent timelineEvent, FflogsEncounterEvent source)
+    {
+        if (source.ResolvedSourceHp is null
+            && source.ResolvedSourceMaxHp is null
+            && source.ResolvedTargetHp is null
+            && source.ResolvedTargetMaxHp is null)
+            return timelineEvent;
+
+        return timelineEvent with
+        {
+            SourceHp = source.ResolvedSourceHp,
+            SourceMaxHp = source.ResolvedSourceMaxHp,
+            TargetHp = source.ResolvedTargetHp,
+            TargetMaxHp = source.ResolvedTargetMaxHp,
+        };
+    }
+
 }

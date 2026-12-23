@@ -65,7 +65,7 @@ public static class BardOgcdRules
         return PriorityChain.EvaluatePhases<BardContext>(Phases, in ctx, out matchedRuleId);
     }
 
-    private static ResolverResult EvaluateIdleExplicitCommands(in BardContext ctx, out string? matchedRuleId)
+    internal static ResolverResult EvaluateIdleExplicitCommands(in BardContext ctx, out string? matchedRuleId)
     {
         if (ctx.Control.HasRequestedPotion(ctx.SampledAtMs))
         {
@@ -133,7 +133,7 @@ public static class BardOgcdRules
     }
 
     // 2. 爆发药：响应手动/时间轴爆发药触发（无主目标停手期也生效），或在开启自动爆发药时对齐双团辅（或单开猛者）并通过 BurstPotionGuard 校验。
-    private static ResolverResult BurstPotion(in BardContext ctx)
+    internal static ResolverResult BurstPotion(in BardContext ctx)
     {
         if (ctx.Runtime.IsPotionOnHold(ctx.SampledAtMs))
             return ResolverResult.NoDecision;
@@ -301,7 +301,7 @@ public static class BardOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    private static ResolverResult TryExplicitSongCut(in BardContext ctx)
+    internal static ResolverResult TryExplicitSongCut(in BardContext ctx)
     {
         if (!ctx.Control.TryResolveRequestedSongCut(
                 ctx.SampledAtMs, ctx.ActiveSong, ctx.Runtime.LastNonEmptySong, out var requestedSong))

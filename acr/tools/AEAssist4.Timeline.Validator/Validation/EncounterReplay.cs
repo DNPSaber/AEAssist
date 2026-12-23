@@ -31,6 +31,13 @@ public static class EncounterReplay
 {
     private const int ToleranceMs = 500;
 
+    private static readonly JsonSerializerOptions CacheJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+    };
+
     public static int Run(string encounterPath, string oraclePath, string cache, string? output, uint drop, string sampleSet)
     {
         using var document = JsonDocument.Parse(File.ReadAllText(encounterPath));
@@ -53,7 +60,7 @@ public static class EncounterReplay
             if (string.IsNullOrEmpty(key) || key.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_'))
                 throw new FormatException("Invalid fight key.");
             using var stream = File.OpenRead(Path.Combine(cache, key + ".json"));
-            var fight = JsonSerializer.Deserialize<FflogsCachedFightBundle>(stream) ?? throw new FormatException(key);
+            var fight = JsonSerializer.Deserialize<FflogsCachedFightBundle>(stream, CacheJsonOptions) ?? throw new FormatException(key);
             if (key != $"{fight.ReportCode}_{fight.FightId}")
                 throw new FormatException($"Mismatched cache: {key}");
             var result = Replay(graph, oracle, fight, drop);
@@ -69,137 +76,35 @@ public static class EncounterReplay
         return results.All(r => r.Passed) ? 0 : 1;
     }
 
+    public static ReplayVisit[] ResolveExpected(ReplayOracle oracle, FflogsCachedFightBundle fight, uint drop = 0) =>
+        Prepare(oracle, fight, drop).Expected;
+
+    /// <summary>按阶段顺序与 ≤<paramref name="toleranceMs"/> 的入段时间/时钟误差比较两条轨迹。</summary>
+    public static bool Matches(IReadOnlyList<ReplayVisit> expected, IReadOnlyList<ReplayVisit> actual, int toleranceMs = ToleranceMs)
+    {
+        if (expected.Count != actual.Count)
+            return false;
+        for (var index = 0; index < expected.Count; index++)
+        {
+            var left = expected[index];
+            var right = actual[index];
+            if (!string.Equals(left.Phase, right.Phase, StringComparison.Ordinal)
+                || Math.Abs(left.AtMs - right.AtMs) > toleranceMs
+                || Math.Abs(left.ElapsedMs - right.ElapsedMs) > toleranceMs)
+                return false;
+        }
+
+        return true;
+    }
+
     public static ReplayResult Replay(TimelinePhaseGraph graph, ReplayOracle oracle, FflogsCachedFightBundle fight, uint drop = 0)
     {
-        if (fight.EncounterId != oracle.EncounterId || !fight.Kill || fight.DurationMs <= 0
-            || oracle.Boundaries is not { Length: > 1 } || (oracle.Boundaries[0].Cast != 0 || oracle.Boundaries[0].Effect != 0 || oracle.Boundaries[0].Weather is > 0)
-            || oracle.DataIds is null)
-            throw new FormatException("Invalid replay oracle or kill.");
-        var actors = fight.Actors.Where(a => a.Type is "NPC" or "Boss" && a.Id > 0).ToDictionary(a => a.Id, a => a.GameId);
-        var events = fight.Events.Where(e => e.Timestamp >= fight.StartTime && e.Timestamp <= fight.EndTime)
-            .OrderBy(e => e.Timestamp).ToArray();
-        var casts = events.Where(e => e.Type == "begincast" && actors.ContainsKey(e.SourceId ?? 0)).ToArray();
-        var effects = events.Where(e => e.Type == "cast" && actors.ContainsKey(e.SourceId ?? 0)).ToArray();
-        var weathers = events.Where(e => e.WeatherId is > 0 || string.Equals(e.Type, "weatherchange", StringComparison.OrdinalIgnoreCase) || string.Equals(e.Type, "weather", StringComparison.OrdinalIgnoreCase)).ToArray();
-        var suppressed = drop == 0 ? null : casts.First(e => e.ResolvedAbilityId == drop);
-        var expected = new List<ReplayVisit>();
-        long previous = -1;
-
-        for (var bIdx = 0; bIdx < oracle.Boundaries.Length; bIdx++)
-        {
-            var b = oracle.Boundaries[bIdx];
-            if (!string.IsNullOrWhiteSpace(b.Pool))
-            {
-                var poolName = b.Pool!.Trim();
-                var poolEnd = bIdx;
-                while (poolEnd + 1 < oracle.Boundaries.Length
-                    && string.Equals(oracle.Boundaries[poolEnd + 1].Pool?.Trim(), poolName, StringComparison.Ordinal))
-                {
-                    poolEnd++;
-                }
-
-                var poolVisits = new List<(int Index, string Phase, long AtMs, long ElapsedMs)>();
-                for (var p = bIdx; p <= poolEnd; p++)
-                {
-                    var pb = oracle.Boundaries[p];
-                    if (!TryResolveBoundary(pb, previous, out var atMs, out var elapsedMs))
-                        continue;
-                    if (atMs <= previous)
-                        throw new FormatException($"Out of order oracle pool boundary: {pb.Phase}");
-                    poolVisits.Add((p, pb.Phase, atMs, elapsedMs));
-                }
-
-                poolVisits.Sort(static (left, right) =>
-                {
-                    var cmp = left.AtMs.CompareTo(right.AtMs);
-                    return cmp != 0 ? cmp : left.Index.CompareTo(right.Index);
-                });
-
-                foreach (var pv in poolVisits)
-                {
-                    expected.Add(new(pv.Phase, pv.AtMs, pv.ElapsedMs));
-                    previous = pv.AtMs;
-                }
-
-                bIdx = poolEnd;
-                continue;
-            }
-
-            if (!TryResolveBoundary(b, previous, out var resolvedAtMs, out var resolvedElapsedMs))
-                continue;
-            if (resolvedAtMs <= previous)
-                throw new FormatException($"Out of order oracle boundary: {b.Phase}");
-            previous = resolvedAtMs;
-            expected.Add(new(b.Phase, resolvedAtMs, resolvedElapsedMs));
-        }
-
-        bool TryResolveBoundary(ReplayBoundary boundary, long afterRelMs, out long atMs, out long elapsedMs)
-        {
-            atMs = 0;
-            elapsedMs = 0;
-            FflogsEncounterEvent? anchor = null;
-            if (boundary.Weather is > 0 and var weatherId)
-            {
-                anchor = weathers.FirstOrDefault(e => e.WeatherId == weatherId && e.Timestamp - fight.StartTime > afterRelMs);
-                if (anchor is null)
-                {
-                    if (boundary.Optional)
-                        return false;
-                    throw new FormatException($"Missing boundary '{boundary.Phase}' weather {weatherId} after {afterRelMs}ms.");
-                }
-            }
-            else if (boundary.Effect != 0)
-            {
-                anchor = effects.FirstOrDefault(e => e.ResolvedAbilityId == boundary.Effect && e.Timestamp - fight.StartTime > afterRelMs);
-                if (anchor is null)
-                {
-                    if (boundary.Optional)
-                        return false;
-                    throw new FormatException($"Missing boundary '{boundary.Phase}' effect {boundary.Effect} after {afterRelMs}ms.");
-                }
-            }
-            else if (boundary.Cast != 0)
-            {
-                anchor = casts.FirstOrDefault(e => e.ResolvedAbilityId == boundary.Cast && e.Timestamp - fight.StartTime > afterRelMs);
-                if (anchor is null)
-                {
-                    if (boundary.Optional)
-                        return false;
-                    throw new FormatException($"Missing boundary '{boundary.Phase}' cast {boundary.Cast} after {afterRelMs}ms.");
-                }
-            }
-
-            var t = anchor?.Timestamp ?? fight.StartTime;
-            long elapsed = 0;
-            if (boundary.Retirement is { } id)
-            {
-                var retire = events.LastOrDefault(e => e.Timestamp < t && e.Type == "targetabilityupdate" && e.Targetable == 0
-                    && actors.GetValueOrDefault(e.TargetId ?? 0) == id);
-                if (retire is null)
-                {
-                    if (boundary.Optional)
-                        return false;
-                    throw new FormatException($"Missing retirement of {id} for boundary '{boundary.Phase}'.");
-                }
-                t = retire.Timestamp;
-            }
-            else if (anchor is not null && ReferenceEquals(anchor, suppressed) && boundary.Recovery is { } backup)
-            {
-                var rec = casts.FirstOrDefault(e => e.Timestamp > anchor.Timestamp && e.ResolvedAbilityId == backup);
-                if (rec is null)
-                {
-                    if (boundary.Optional)
-                        return false;
-                    throw new FormatException($"Missing recovery cast {backup} for boundary '{boundary.Phase}'.");
-                }
-                t = rec.Timestamp;
-                elapsed = t - anchor.Timestamp;
-            }
-
-            atMs = t - fight.StartTime;
-            elapsedMs = elapsed;
-            return true;
-        }
+        var prepared = Prepare(oracle, fight, drop);
+        var actors = prepared.Actors;
+        var events = prepared.Events;
+        var casts = prepared.Casts;
+        var suppressed = prepared.Suppressed;
+        var expected = prepared.Expected;
 
         var tracker = new EncounterPhaseTracker();
         tracker.SetGraph(graph);
@@ -274,6 +179,23 @@ public static class EncounterReplay
                         changed = true;
                     }
                 }
+                else if (e.Type == "death")
+                {
+                    var deadId = e.TargetId ?? e.SourceId;
+                    if (deadId is { } actorId
+                        && EnsureEntity(actorId, e.TargetInstance ?? e.SourceInstance, out _))
+                    {
+                        var deadKey = (actorId, e.TargetInstance ?? e.SourceInstance ?? 1);
+                        entities[deadKey] = entities[deadKey] with
+                        {
+                            IsDead = true,
+                            IsTargetable = false,
+                            IsCasting = false,
+                            CastActionId = null,
+                        };
+                        changed = true;
+                    }
+                }
             }
             if (changed)
                 Tick(lastMs = at);
@@ -281,9 +203,7 @@ public static class EncounterReplay
         while (fight.DurationMs - lastMs > 100)
             Tick(lastMs += 100);
         Tick(fight.DurationMs);
-        var passed = actual.Count == expected.Count && actual.Zip(expected).All(pair =>
-            pair.First.Phase == pair.Second.Phase && Math.Abs(pair.First.AtMs - pair.Second.AtMs) <= ToleranceMs
-            && Math.Abs(pair.First.ElapsedMs - pair.Second.ElapsedMs) <= ToleranceMs);
+        var passed = Matches(expected, actual);
         return new($"{fight.ReportCode}:{fight.FightId}", [.. expected], [.. actual], passed);
 
         bool EnsureEntity(long actorId, long? instance, out ulong objectId)
@@ -350,4 +270,148 @@ public static class EncounterReplay
                     entities[key] = s with { IsCasting = false, CastActionId = null };
         }
     }
+
+    private static PreparedReplay Prepare(ReplayOracle oracle, FflogsCachedFightBundle fight, uint drop)
+    {
+        if (fight.EncounterId != oracle.EncounterId || !fight.Kill || fight.DurationMs <= 0
+            || oracle.Boundaries is not { Length: > 1 } || (oracle.Boundaries[0].Cast != 0 || oracle.Boundaries[0].Effect != 0 || oracle.Boundaries[0].Weather is > 0)
+            || oracle.DataIds is null)
+            throw new FormatException("Invalid replay oracle or kill.");
+        var actors = fight.Actors.Where(a => a.Type is "NPC" or "Boss" && a.Id > 0).ToDictionary(a => a.Id, a => a.GameId);
+        var events = fight.Events.Where(e => e.Timestamp >= fight.StartTime && e.Timestamp <= fight.EndTime)
+            .OrderBy(e => e.Timestamp).ToArray();
+        var casts = events.Where(e => e.Type == "begincast" && actors.ContainsKey(e.SourceId ?? 0)).ToArray();
+        var effects = events.Where(e => e.Type == "cast" && actors.ContainsKey(e.SourceId ?? 0)).ToArray();
+        var weathers = events.Where(e => e.WeatherId is > 0 || string.Equals(e.Type, "weatherchange", StringComparison.OrdinalIgnoreCase) || string.Equals(e.Type, "weather", StringComparison.OrdinalIgnoreCase)).ToArray();
+        var suppressed = drop == 0 ? null : casts.First(e => e.ResolvedAbilityId == drop);
+        var expected = new List<ReplayVisit>();
+        long previous = -1;
+
+        for (var bIdx = 0; bIdx < oracle.Boundaries.Length; bIdx++)
+        {
+            var b = oracle.Boundaries[bIdx];
+            if (!string.IsNullOrWhiteSpace(b.Pool))
+            {
+                var poolName = b.Pool!.Trim();
+                var poolEnd = bIdx;
+                while (poolEnd + 1 < oracle.Boundaries.Length
+                    && string.Equals(oracle.Boundaries[poolEnd + 1].Pool?.Trim(), poolName, StringComparison.Ordinal))
+                {
+                    poolEnd++;
+                }
+
+                var poolVisits = new List<(int Index, string Phase, long AtMs, long ElapsedMs)>();
+                for (var p = bIdx; p <= poolEnd; p++)
+                {
+                    var pb = oracle.Boundaries[p];
+                    if (!TryResolveBoundary(pb, previous, out var atMs, out var elapsedMs))
+                        continue;
+                    if (atMs <= previous)
+                        throw new FormatException($"Out of order oracle pool boundary: {pb.Phase}");
+                    poolVisits.Add((p, pb.Phase, atMs, elapsedMs));
+                }
+
+                poolVisits.Sort(static (left, right) =>
+                {
+                    var cmp = left.AtMs.CompareTo(right.AtMs);
+                    return cmp != 0 ? cmp : left.Index.CompareTo(right.Index);
+                });
+
+                foreach (var pv in poolVisits)
+                {
+                    expected.Add(new(pv.Phase, pv.AtMs, pv.ElapsedMs));
+                    previous = pv.AtMs;
+                }
+
+                bIdx = poolEnd;
+                continue;
+            }
+
+            if (!TryResolveBoundary(b, previous, out var resolvedAtMs, out var resolvedElapsedMs))
+                continue;
+            if (resolvedAtMs <= previous)
+                throw new FormatException($"Out of order oracle boundary: {b.Phase}");
+            previous = resolvedAtMs;
+            expected.Add(new(b.Phase, resolvedAtMs, resolvedElapsedMs));
+        }
+
+        return new PreparedReplay(actors, events, casts, effects, weathers, suppressed, [.. expected]);
+
+        bool TryResolveBoundary(ReplayBoundary boundary, long afterRelMs, out long atMs, out long elapsedMs)
+        {
+            atMs = 0;
+            elapsedMs = 0;
+            FflogsEncounterEvent? anchor = null;
+            if (boundary.Weather is > 0 and var weatherId)
+            {
+                anchor = weathers.FirstOrDefault(e => e.WeatherId == weatherId && e.Timestamp - fight.StartTime > afterRelMs);
+                if (anchor is null)
+                {
+                    if (boundary.Optional)
+                        return false;
+                    throw new FormatException($"Missing boundary '{boundary.Phase}' weather {weatherId} after {afterRelMs}ms.");
+                }
+            }
+            else if (boundary.Effect != 0)
+            {
+                anchor = effects.FirstOrDefault(e => e.ResolvedAbilityId == boundary.Effect && e.Timestamp - fight.StartTime > afterRelMs);
+                if (anchor is null)
+                {
+                    if (boundary.Optional)
+                        return false;
+                    throw new FormatException($"Missing boundary '{boundary.Phase}' effect {boundary.Effect} after {afterRelMs}ms.");
+                }
+            }
+            else if (boundary.Cast != 0)
+            {
+                anchor = casts.FirstOrDefault(e => e.ResolvedAbilityId == boundary.Cast && e.Timestamp - fight.StartTime > afterRelMs);
+                if (anchor is null)
+                {
+                    if (boundary.Optional)
+                        return false;
+                    throw new FormatException($"Missing boundary '{boundary.Phase}' cast {boundary.Cast} after {afterRelMs}ms.");
+                }
+            }
+
+            var t = anchor?.Timestamp ?? fight.StartTime;
+            long elapsed = 0;
+            if (boundary.Retirement is { } id)
+            {
+                var retire = events.LastOrDefault(e => e.Timestamp < t && e.Type == "targetabilityupdate" && e.Targetable == 0
+                    && actors.GetValueOrDefault(e.TargetId ?? 0) == id);
+                if (retire is null)
+                {
+                    if (boundary.Optional)
+                        return false;
+                    throw new FormatException($"Missing retirement of {id} for boundary '{boundary.Phase}'.");
+                }
+                t = retire.Timestamp;
+            }
+            else if (anchor is not null && ReferenceEquals(anchor, suppressed) && boundary.Recovery is { } backup)
+            {
+                var rec = casts.FirstOrDefault(e => e.Timestamp > anchor.Timestamp && e.ResolvedAbilityId == backup);
+                if (rec is null)
+                {
+                    if (boundary.Optional)
+                        return false;
+                    throw new FormatException($"Missing recovery cast {backup} for boundary '{boundary.Phase}'.");
+                }
+                t = rec.Timestamp;
+                elapsed = t - anchor.Timestamp;
+            }
+
+            atMs = t - fight.StartTime;
+            elapsedMs = elapsed;
+            return true;
+        }
+    }
+
+    private sealed record PreparedReplay(
+        Dictionary<long, long> Actors,
+        FflogsEncounterEvent[] Events,
+        FflogsEncounterEvent[] Casts,
+        FflogsEncounterEvent[] Effects,
+        FflogsEncounterEvent[] Weathers,
+        FflogsEncounterEvent? Suppressed,
+        ReplayVisit[] Expected);
 }

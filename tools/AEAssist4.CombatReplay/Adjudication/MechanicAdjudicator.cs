@@ -149,11 +149,19 @@ public sealed class MechanicAdjudicator
         int displacementActionsApplied,
         double totalMoveDistanceYalms,
         int sprintActivations,
-        double actionsInRaidBuffRatio)
+        double actionsInRaidBuffRatio,
+        double? actualGcdUptime = null,
+        int unforcedCastInterrupts = 0,
+        int wastedDisplacements = 0,
+        double stationaryTimeRatio = 0.0,
+        double leyLinesSpatialHasteEfficiency = 1.0,
+        double slidecastCoverageRatio = 1.0)
     {
         var safeActiveSec = Math.Max(0.1, activeDurationSec);
         var safeTargetableSec = Math.Max(0.1, bossTargetableSec);
-        var gcdUptime = Math.Clamp(totalGcdCount * 2.5 / safeTargetableSec, 0.0, 1.0);
+        var gcdUptime = actualGcdUptime.HasValue
+            ? Math.Clamp(actualGcdUptime.Value, 0.0, 1.0)
+            : Math.Clamp(totalGcdCount * 2.5 / safeTargetableSec, 0.0, 1.0);
 
         var scorecard = new FourDimScorecard
         {
@@ -180,6 +188,11 @@ public sealed class MechanicAdjudicator
             TotalMoveDistanceYalms = totalMoveDistanceYalms,
             SprintActivations = sprintActivations,
             ActionsInRaidBuffRatio = actionsInRaidBuffRatio,
+            UnforcedCastInterrupts = unforcedCastInterrupts,
+            WastedDisplacements = wastedDisplacements,
+            StationaryTimeRatio = Math.Clamp(stationaryTimeRatio, 0.0, 1.0),
+            LeyLinesSpatialHasteEfficiency = Math.Clamp(leyLinesSpatialHasteEfficiency, 0.0, 1.0),
+            SlidecastCoverageRatio = Math.Clamp(slidecastCoverageRatio, 0.0, 1.0),
         };
 
         var ghost = substitution.Ghost;

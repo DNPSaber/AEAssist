@@ -19,7 +19,7 @@ namespace AEAssist4.Scripting;
 public static class TimelineScriptShapeAnalyzer
 {
     /// <summary>形状规则版本（参与编译缓存哈希键计算）。</summary>
-    public const string ShapeRuleVersion = "shape-v4";
+    public const string ShapeRuleVersion = "shape-v5";
 
     private static readonly HashSet<string> WatchStarterMethods = new(StringComparer.Ordinal)
     {
@@ -1357,7 +1357,12 @@ public static class TimelineScriptShapeAnalyzer
                     or nameof(ITimelineJobContext.RequestTarget)
                     or nameof(ITimelineJobContext.FaceAway)
                     or nameof(ITimelineJobContext.StopFaceAway)
-                    or nameof(ITimelineJobContext.Notify))
+                    or nameof(ITimelineJobContext.Notify)
+                    or nameof(ITimelineJobContext.SetTurretPrePosition)
+                    or nameof(ITimelineJobContext.ClearTurretPrePosition)
+                    or nameof(ITimelineJobContext.SetTurretHoldPolicy)
+                    or nameof(ITimelineJobContext.SetPreferredAmAllies)
+                    or nameof(ITimelineJobContext.SetTargetSwitchPolicy))
                 {
                     return true;
                 }

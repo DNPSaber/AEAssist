@@ -31,7 +31,9 @@ public readonly record struct MicroMovementRequest(
     bool HasActiveHazard,
     Vector3 TargetPoint3D,
     Vector3 FallbackDirection3D = default,
-    float? LockedFacingRad = null)
+    float? LockedFacingRad = null,
+    bool AllowMoveWhileCasting = true,
+    bool IsTurretMode = false)
 {
     /// <summary>Empty micro movement request.</summary>
     public static MicroMovementRequest None => default;
@@ -44,13 +46,16 @@ public readonly record struct MicroMovementRequest(
         in SolverResult result,
         float playerY,
         bool hasActiveHazard,
-        float? lockedFacingRad = null) =>
+        float? lockedFacingRad = null,
+        bool isTurretMode = false) =>
         new(
-            IsActive: result.NeedsMove,
+            IsActive: isTurretMode ? result.MovePermittedNow : result.NeedsMove,
             HasActiveHazard: hasActiveHazard,
             TargetPoint3D: new Vector3(result.NextWaypoint.X, playerY, result.NextWaypoint.Y),
             FallbackDirection3D: Vector3.Zero,
-            LockedFacingRad: lockedFacingRad);
+            LockedFacingRad: lockedFacingRad,
+            AllowMoveWhileCasting: !isTurretMode || result.MovePermittedNow,
+            IsTurretMode: isTurretMode);
 }
 
 /// <summary>Macro navigation movement request submitted to <see cref="MovementArbiter"/> (zero allocation).</summary>

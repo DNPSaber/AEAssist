@@ -1637,6 +1637,8 @@ export function diagnoseFight(fight, focus = 'all', options = {}) {
 
   // GCD dead-zone state tracker
   const gcdSubmissions = []
+  // 每秒桶内记录实测 GCD 时长（取最大值，避免舞步 1s/1.5s 短 GCD 拉低阈值）。
+  const gcdDurationSamples = new Map()
   const disabledIntervals = []
   let activeDisableStart = null
   let rotEnabled = null
@@ -1718,6 +1720,11 @@ export function diagnoseFight(fight, focus = 'all', options = {}) {
     // Track GCD submissions & rotation disable windows for dead-zone detection
     if (ev.ev === 'sched.submit.ok' && ev.t >= 0 && isGcdSubmission(ev))
       gcdSubmissions.push(ev)
+    if (ev.ev === 'sched.no_decision' && typeof d.gcdDurMs === 'number' && d.gcdDurMs > 0 && ev.t >= 0) {
+      const bucket = Math.floor(ev.t / 1000)
+      if (d.gcdDurMs > (gcdDurationSamples.get(bucket) ?? 0))
+        gcdDurationSamples.set(bucket, d.gcdDurMs)
+    }
 
     if (ev.ev === 'combat.heartbeat') {
       if (d.aoeEnabled === false && aoeDisabledSamples.length === 0)
@@ -1775,18 +1782,44 @@ export function diagnoseFight(fight, focus = 'all', options = {}) {
 
   const overlapsDisabled = (a, b) => disabledIntervals.some(([da, db]) => Math.max(a, da) < Math.min(b, db))
 
-  // GCD dead zones > 3000ms while alive/in-combat
+  // GCD dead zone：按区间内实测 GCD 时长（+1.5s 余量）判定，至少 3000ms 门槛，避免等级同步/减速造成的长 GCD 误报。
+  const maxGcdDurationMs = (fromT, toT) => {
+    let max = 0
+    const first = Math.floor((fromT - 500) / 1000)
+    const last = Math.floor((toT + 500) / 1000)
+    for (let second = first; second <= last; second++) {
+      const value = gcdDurationSamples.get(second)
+      if (value !== undefined && value > max)
+        max = value
+    }
+    return max
+  }
+  const latestGcdDurationMs = (t) => {
+    if (gcdDurationSamples.size === 0)
+      return 0
+    for (let second = Math.floor(t / 1000); second >= 0; second--) {
+      const value = gcdDurationSamples.get(second)
+      if (value !== undefined)
+        return value
+    }
+    return 0
+  }
   const gcdDeadZones = []
   if (meta.hadCombat && gcdSubmissions.length >= 2) {
     for (let i = 1; i < gcdSubmissions.length; i++) {
       const prev = gcdSubmissions[i - 1]
       const curr = gcdSubmissions[i]
       const gapMs = curr.t - prev.t
-      if (gapMs > 3000 && !overlapsDisabled(prev.t, curr.t)) {
+      // 区间内没有采样（例如长时间无决策）时沿用之前最近一次的实测 GCD 时长。
+      const gcdMs = maxGcdDurationMs(prev.t, curr.t) || latestGcdDurationMs(curr.t)
+      const thresholdMs = Math.max(3000, gcdMs + 1500)
+      if (gapMs > thresholdMs && !overlapsDisabled(prev.t, curr.t)) {
         gcdDeadZones.push({
           fromT: prev.t,
           toT: curr.t,
           gapMs,
+          gcdMs: gcdMs || null,
+          thresholdMs,
           phase: curr.phase ?? prev.phase ?? null,
         })
       }
@@ -1924,7 +1957,7 @@ export function diagnoseFight(fight, focus = 'all', options = {}) {
       id: 'gcd_dead_zone',
       severity: 'warning',
       scopes: ['acr'],
-      title: `GCD dead zones > 3000ms while active (${gcdDeadZones.length}x, max ${Math.max(...gcdDeadZones.map(z => z.gapMs))}ms)`,
+      title: `GCD dead zones beyond active GCD window (${gcdDeadZones.length}x, max ${Math.max(...gcdDeadZones.map(z => z.gapMs))}ms)`,
       count: gcdDeadZones.length,
       samples: gcdDeadZones.slice(0, 5),
     })

@@ -558,4 +558,7 @@ public readonly struct GoalHintSpec
 
     /// <summary>是否为必达硬目标。</summary>
     public bool IsMandatory { get; init; }
+
+    /// <summary>是否要求精确站位占格（null 视为 true，保持既有行为兼容）。</summary>
+    public bool? RequiresExactOccupancy { get; init; }
 }

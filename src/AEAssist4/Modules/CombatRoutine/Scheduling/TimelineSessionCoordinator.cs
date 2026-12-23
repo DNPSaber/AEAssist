@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
@@ -34,6 +35,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
     private readonly Configuration? _configuration;
     private readonly ICombatFrameTargetSelector? _targetSelector;
     private readonly IToastGui? _toastGui;
+    private readonly ITimelineTurretGuidanceChannel? _turretGuidance;
     private readonly Action<string, TimelineNotifyKind> _notifySink;
     private readonly TimelineFightRecapTracker _recapTracker = new();
 
@@ -85,7 +87,8 @@ public sealed class TimelineSessionCoordinator : IDisposable
         RuntimePathLayout? pathLayout = null,
         Configuration? configuration = null,
         ICombatFrameTargetSelector? targetSelector = null,
-        IToastGui? toastGui = null)
+        IToastGui? toastGui = null,
+        ITimelineTurretGuidanceChannel? turretGuidance = null)
     {
         _timelineLoader = timelineLoader;
         _pluginInterface = pluginInterface;
@@ -97,6 +100,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
         _configuration = configuration;
         _targetSelector = targetSelector;
         _toastGui = toastGui;
+        _turretGuidance = turretGuidance;
         _notifySink = EmitTimelineNotification;
         _runtimeRoot = pathLayout?.RuntimeRoot
             ?? pluginInterface.AssemblyLocation?.Directory?.FullName
@@ -190,6 +194,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
             return false;
 
         _targetSelector?.ClearTimelinePhaseBoundOverrides();
+        _turretGuidance?.ClearPhaseBound();
         var phaseState = timeline.PhaseState;
         _lastObservedPhaseState = phaseState;
         _lastTrackedPhaseId = phaseState.PhaseId;
@@ -316,6 +321,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
         _timelineHoldsInterrupt = false;
         _timelineHoldsAoe = false;
         _targetSelector?.ClearAllTimelineOverrides();
+        _turretGuidance?.ClearAll();
         EmitHoldEdgesIfChanged(prevTimelineBurst, prevScopeBurst, prevInterrupt, "reload", prevPhaseId);
 
         _lastTerritoryId = territoryId;
@@ -422,6 +428,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
             _timelineHoldsInterrupt = false;
             _timelineHoldsAoe = false;
             _targetSelector?.ClearAllTimelineOverrides();
+            _turretGuidance?.ClearAll();
             EmitHoldEdgesIfChanged(preTickTimelineBurst, preTickScopeBurst, preTickInterrupt, "run_reset", timeline.PhaseState.PhaseId);
             _lastObservedRunGeneration = timeline.RunGeneration;
             _lastTrackedPhaseId = null;
@@ -431,7 +438,10 @@ public sealed class TimelineSessionCoordinator : IDisposable
         else
         {
             if (timeline.PhaseTransitionedThisTick)
+            {
                 _targetSelector?.ClearTimelinePhaseBoundOverrides();
+                _turretGuidance?.ClearPhaseBound();
+            }
             EmitHoldEdgesIfChanged(preTickTimelineBurst, preTickScopeBurst, preTickInterrupt, "scope", timeline.PhaseState.PhaseId);
         }
 
@@ -511,9 +521,11 @@ public sealed class TimelineSessionCoordinator : IDisposable
         if (scriptHost is not null)
         {
             scriptHost.EndFrame();
-            DrainScriptOutputs(scriptHost, active, dispatcher, combatElapsedMs, nowMs, phaseId);
+            DrainScriptOutputs(scriptHost, active, dispatcher, combatElapsedMs, nowMs, phaseId, phaseState.TransitionCount, timeline.RunGeneration);
             if (scriptHost.IsTripped && !_scriptTripRecorded)
             {
+                _targetSelector?.ClearAllTimelineOverrides();
+                _turretGuidance?.ClearAll(clearedByCircuitBreaker: true);
                 _recapTracker.RecordScriptTripped(combatElapsedMs, phaseId, scriptHost.TripReason ?? "script-tripped");
                 _scriptTripRecorded = true;
             }
@@ -544,6 +556,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
         _timelineHoldsAoe = false;
         _targetSelector?.ClearAllTimelineOverrides();
         _targetSelector?.SetTimelineSchedule(null);
+        _turretGuidance?.ClearAll();
         EmitHoldEdgesIfChanged(prevTB, prevSB, prevInt, "session_reset", prevPhaseId);
         CombatLog.Current?.UpdateTimelines(null, null);
 
@@ -667,7 +680,9 @@ public sealed class TimelineSessionCoordinator : IDisposable
         IBindingDispatcher dispatcher,
         long combatElapsedMs,
         long nowMs,
-        string? phaseId)
+        string? phaseId,
+        int entryTransitionCount,
+        long runGeneration)
     {
         var pendingMutations = scriptHost.PendingMutations;
         for (var i = 0; i < pendingMutations.Count; i++)
@@ -738,6 +753,62 @@ public sealed class TimelineSessionCoordinator : IDisposable
             _targetSelector?.SetTimelineRequestedTarget(scriptHost.PendingRequestedTargetId, expiresAtMs);
             if (CombatLog.IsActive)
                 EmitActionDispatch("target", "RequestTarget", scriptHost.PendingRequestedTargetId.ToString(CultureInfo.InvariantCulture), "script", phaseId);
+        }
+
+        if (scriptHost.PendingTurretPrePosClear)
+        {
+            _turretGuidance?.ClearPrePosition();
+            if (CombatLog.IsActive)
+                EmitActionDispatch("turret", "ClearTurretPrePosition", null, "script", phaseId);
+        }
+        else if (scriptHost.PendingTurretPrePosSet && scriptHost.PendingTurretPrePosTtlMs > 0)
+        {
+            var expiresAtMs = checked(nowMs + scriptHost.PendingTurretPrePosTtlMs);
+            var hint = new TurretPrePositionHint(
+                Active: true,
+                AnchorYalms: new Vector3(scriptHost.PendingTurretPrePosX, 0f, scriptHost.PendingTurretPrePosZ),
+                ToleranceYalms: scriptHost.PendingTurretPrePosTolerance,
+                MaxDetourYalms: scriptHost.PendingTurretPrePosMaxDetour,
+                PhaseBound: scriptHost.PendingTurretPrePosPhaseBound,
+                ExpiresAtMs: expiresAtMs,
+                EntryTransitionCount: entryTransitionCount);
+            _turretGuidance?.SetPrePosition(in hint, nowMs, runGeneration);
+            if (CombatLog.IsActive)
+                EmitActionDispatch("turret", "SetTurretPrePosition", FormattableString.Invariant($"{hint.AnchorYalms.X:F1},{hint.AnchorYalms.Z:F1}"), "script", phaseId);
+        }
+
+        if (scriptHost.PendingTurretHoldMode is { } holdMode && scriptHost.PendingTurretHoldTtlMs > 0)
+        {
+            var expiresAtMs = checked(nowMs + scriptHost.PendingTurretHoldTtlMs);
+            var hint = new TurretHoldPolicyHint(
+                Mode: holdMode,
+                PhaseBound: scriptHost.PendingTurretHoldPhaseBound,
+                ExpiresAtMs: expiresAtMs,
+                EntryTransitionCount: entryTransitionCount);
+            _turretGuidance?.SetHoldPolicy(in hint, nowMs, runGeneration);
+            if (CombatLog.IsActive)
+                EmitActionDispatch("turret", "SetTurretHoldPolicy", holdMode.ToString(), "script", phaseId);
+        }
+
+        if (scriptHost.PendingAmPreferredMask is { } amMask && scriptHost.PendingAmPreferredTtlMs > 0)
+        {
+            var expiresAtMs = checked(nowMs + scriptHost.PendingAmPreferredTtlMs);
+            var hint = new PreferredAmAlliesHint(
+                PreferredMask: amMask,
+                PreferClosestInMask: scriptHost.PendingAmPreferClosest,
+                PhaseBound: scriptHost.PendingAmPreferredPhaseBound,
+                ExpiresAtMs: expiresAtMs,
+                EntryTransitionCount: entryTransitionCount);
+            _turretGuidance?.SetPreferredAmAllies(in hint, nowMs, runGeneration);
+            if (CombatLog.IsActive)
+                EmitActionDispatch("turret", "SetPreferredAmAllies", amMask.ToString(), "script", phaseId);
+        }
+
+        if (scriptHost.PendingTargetSwitchPolicy is { } switchPolicy)
+        {
+            _targetSelector?.SetTimelineTargetSwitchPolicy(switchPolicy, scriptHost.PendingTargetSwitchMaxRangeYalms, scriptHost.PendingTargetSwitchPhaseBound);
+            if (CombatLog.IsActive)
+                EmitActionDispatch("target", "SetTargetSwitchPolicy", switchPolicy.ToString(), "script", phaseId);
         }
 
         scriptHost.ClearBufferedOutputs();
@@ -1159,6 +1230,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
         _timelineHoldsAoe = false;
         _targetSelector?.ClearAllTimelineOverrides();
         _targetSelector?.SetTimelineSchedule(null);
+        _turretGuidance?.ClearAll();
         EmitHoldEdgesIfChanged(prevTB, prevSB, prevInt, "compile_failed", prevPhaseId);
 
         _activeTimeline = null;

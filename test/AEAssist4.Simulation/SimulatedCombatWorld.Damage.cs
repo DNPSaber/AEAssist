@@ -525,6 +525,8 @@ public sealed partial class SimulatedCombatWorld
         _criticalAccumulator = 0;
         _directHitAccumulator = 0;
         MoveInterruptedCastCount = 0;
+        UnforcedMoveInterruptedCastCount = 0;
+        NextMoveInterruptIsEmergency = false;
         OutOfRangeFailureCount = 0;
         ResetPositionalStats();
     }

@@ -400,6 +400,18 @@ public static class FrameQuery
     /// <summary>实体血量百分比（0-100，向下取整）。最大值缺失或 &lt;= 0 时返回 null。</summary>
     public static int? HpPercent(in EntitySnapshot entity) => Percent(entity.CurrentHp, entity.MaxHp);
 
+    /// <summary>玩家有效生命百分比（HP% + 护盾%，夹在 0-200）；HP 读不到时返回 null。</summary>
+    public static int? EffectiveHpPercent(in PlayerSnapshot player) => EffectiveHpPercent(HpPercent(in player), player.ShieldPercent);
+
+    /// <summary>队友有效生命百分比（HP% + 护盾%，夹在 0-200）；HP 读不到时返回 null。</summary>
+    public static int? EffectiveHpPercent(in PartyMemberSnapshot member) => EffectiveHpPercent(HpPercent(in member), member.ShieldPercent);
+
+    /// <summary>实体有效生命百分比（HP% + 护盾%，夹在 0-200）；HP 读不到时返回 null。</summary>
+    public static int? EffectiveHpPercent(in EntitySnapshot entity) => EffectiveHpPercent(HpPercent(in entity), entity.ShieldPercent);
+
+    private static int? EffectiveHpPercent(int? hpPercent, uint? shieldPercent) =>
+        hpPercent is { } hp ? Math.Clamp(hp + (int)Math.Clamp(shieldPercent ?? 0u, 0u, 100u), 0, 200) : null;
+
     /// <summary>玩家魔力百分比（0-100，向下取整）。最大值缺失或 &lt;= 0 时返回 null。</summary>
     public static int? MpPercent(in PlayerSnapshot player) => Percent(player.CurrentMp, player.MaxMp);
 
@@ -430,6 +442,12 @@ public static class FrameQuery
             if (status.TargetObjectId == targetObjectId && status.CanDispel == true) return true;
         return false;
     }
+
+    /// <summary>当前帧是否允许读条职业继续站桩读条（无提示或处于原地/滑步棘轮档位时为 true）。</summary>
+    public static bool IsTurretCastAllowed<TFrame>(in TFrame frame) where TFrame : ICombatFrame
+        => !frame.WorldHints.CasterMobility.IsAvailable
+           || frame.WorldHints.CasterMobility.Regime is CasterMovementRegime.TurretHold
+               or CasterMovementRegime.SlidecastRatchet;
 
     /// <summary>按小队成员反查对应实体快照（含位置与 hitbox 等完整字段）；未命中返回 false。</summary>
     public static bool TryPartyEntity<TFrame>(in TFrame frame, in PartyMemberSnapshot member, out EntitySnapshot entity)

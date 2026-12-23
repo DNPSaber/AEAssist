@@ -317,7 +317,7 @@ public sealed class FrameworkActionTests
     public void UsesTheRoleInterruptOnTheCurrentTargetWithoutARotation(JobId job, JobRole role, byte syncedLevel,
         uint expectedAction, string expectedKey)
     {
-        var world = InterruptWorld(CastingEnemy(20, 1_200));
+        var world = InterruptWorld(CastingEnemy(20, 1_800));
         world.SetPlayer(world.Player with { Job = job, Role = role });
         world.SetEncounter(world.Encounter with { SyncedLevel = syncedLevel });
         world.SetCurrentTarget(20);
@@ -335,15 +335,16 @@ public sealed class FrameworkActionTests
     }
 
     [Theory]
-    [InlineData(false, true, false, 24, true, false, true, true, 1_200L)]
-    [InlineData(true, false, false, 24, true, false, true, true, 1_200L)]
-    [InlineData(true, true, true, 24, true, false, true, true, 1_200L)]
-    [InlineData(true, true, false, 23, true, false, true, true, 1_200L)]
-    [InlineData(true, true, false, 24, false, false, true, true, 1_200L)]
-    [InlineData(true, true, false, 24, true, true, true, true, 1_200L)]
-    [InlineData(true, true, false, 24, true, false, false, true, 1_200L)]
-    [InlineData(true, true, false, 24, true, false, true, false, 1_200L)]
-    [InlineData(true, true, false, 24, true, false, true, null, 1_200L)]
+    [InlineData(false, true, false, 24, true, false, true, true, 1_800L)]
+    [InlineData(true, false, false, 24, true, false, true, true, 1_800L)]
+    [InlineData(true, true, true, 24, true, false, true, true, 1_800L)]
+    [InlineData(true, true, false, 23, true, false, true, true, 1_800L)]
+    [InlineData(true, true, false, 24, false, false, true, true, 1_800L)]
+    [InlineData(true, true, false, 24, true, true, true, true, 1_800L)]
+    [InlineData(true, true, false, 24, true, false, false, true, 1_800L)]
+    [InlineData(true, true, false, 24, true, false, true, false, 1_800L)]
+    [InlineData(true, true, false, 24, true, false, true, null, 1_800L)]
+    [InlineData(true, true, false, 24, true, false, true, true, 699L)]
     [InlineData(true, true, false, 24, true, false, true, true, 0L)]
     public void SkipsInterruptWhenTheActionOrCastIsIneligible(bool autoInterrupt, bool enabled, bool paused,
         byte syncedLevel, bool inCombat, bool pvp, bool ready, bool? interruptible, long remainingMs)
@@ -360,10 +361,27 @@ public sealed class FrameworkActionTests
     }
 
     [Fact]
+    public void InterruptsAtTheMinimumRemainingCastWindow()
+    {
+        var world = InterruptWorld(CastingEnemy(20, 700));
+        world.SetCurrentTarget(20);
+
+        var attempt = Assert.Single(Run(world, new()
+        {
+            IsEnabled = true,
+            AutoInterrupt = true,
+        }));
+
+        Assert.Equal(HeadGraze, attempt.ActualId);
+        Assert.Equal(20UL, attempt.TargetObjectId);
+        Assert.Equal(ActionAttemptState.Confirmed, attempt.State);
+    }
+
+    [Fact]
     public void InterruptsCurrentTargetFirstThenFallsBackToEarliestReachableEngagedEnemy()
     {
         // 当前目标（20）在射程内且可打断时，即使其余敌人（21）剩余读条更短，也优先打断当前目标。
-        var worldPreferCurrent = InterruptWorld(CastingEnemy(20, 2_000, distance: 10), CastingEnemy(21, 600, distance: 5));
+        var worldPreferCurrent = InterruptWorld(CastingEnemy(20, 2_000, distance: 10), CastingEnemy(21, 1_800, distance: 5));
         worldPreferCurrent.SetCurrentTarget(20);
         worldPreferCurrent.SetEnemyList([20, 21]);
 
@@ -373,8 +391,8 @@ public sealed class FrameworkActionTests
         Assert.Equal(20UL, worldPreferCurrent.CurrentTargetObjectId);
 
         // 当前目标超距时回退到射程内、视线可达且剩余读条最短的敌对目标。
-        var worldFallback = InterruptWorld(CastingEnemy(20, 400, distance: 30), CastingEnemy(21, 600),
-            CastingEnemy(22, 800), CastingEnemy(23, 1_200), CastingEnemy(24, 2_000));
+        var worldFallback = InterruptWorld(CastingEnemy(20, 1_600, distance: 30), CastingEnemy(21, 1_700),
+            CastingEnemy(22, 1_800), CastingEnemy(23, 1_900), CastingEnemy(24, 2_500));
         worldFallback.SetCurrentTarget(20);
         worldFallback.SetEnemyList([21, 23, 24]);
         worldFallback.DeclareLineOfSightBlocked(21, true);

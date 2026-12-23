@@ -1,0 +1,13 @@
+# AEAssist4.CombatReplay.Core — 共享回放输入模型
+
+纯库（`net10.0`，零 Dalamud/Core 依赖），只引用 `AEAssist4.CombatRoutine.Contracts`，供 `tools/AEAssist4.CombatReplay`、`test/AEAssist4.Simulation`、`test/AEAssist4.Simulator` 与时间轴校验工具共用：
+
+- `FflogsBundleModels.cs` — FFLogs 缓存模型（`FflogsCachedFightBundle`、`FflogsEncounterEvent`、`ReplayAugmentDocument`、`ReplayActionHitRule`）。
+- `ReplayTimelineModels.cs` — 统一回放时间线（`ReplayFightTimeline`、`ReplayActorTrack`、`ReplayTimelineEvent`；离散事件可携带来源/目标血量字段）。
+- `ReplayInputLoader.cs` — FFLogs 缓存与 `combat-log-v1` 双输入加载器，产出 `ReplayFightTimeline`。
+
+约定：不要在其它工程里另建第二套 FFLogs bundle 或回放事件模型；新增回放输入字段先改这里，再同步 `tools/AEAssist4.CombatReplay` 与模拟世界驱动器。
+
+```powershell
+dotnet build src/AEAssist4.CombatReplay.Core -c Debug -p:Platform=x64
+```

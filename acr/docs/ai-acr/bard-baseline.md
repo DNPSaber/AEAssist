@@ -1,6 +1,14 @@
 # 吟游诗人 PvE 基线
 
-适用 100 级 PvE。循环键 `AEAssist.ACR.BardAI::ai.bard`，策略包位于 `Output/<配置>/ACR/BardAI/`（`BardAI.dll`），职业事实在宿主 `AEAssist4.Jobs.Bard`（`BardJobFacts` / `BardActions` / `BardJobStatusIds`）。基于 `PriorityChain` 与 `readonly ref struct BardContext` 实现零分配纯优先级调度。
+适用 1–100 级 PvE：100 级走完整循环，1–99 级走等级同步回退链。循环键 `AEAssist.ACR.BardAI::ai.bard`，策略包位于 `Output/<配置>/ACR/BardAI/`（`BardAI.dll`），职业事实在宿主 `AEAssist4.Jobs.Bard`（`BardJobFacts` / `BardActions` / `BardJobStatusIds`）。基于 `PriorityChain` 与 `readonly ref struct BardContext` 实现零分配纯优先级调度。
+
+## 等级同步回退链（1–99 级）
+
+- 入口按 `RoutineGuard.EffectiveLevel`（等级同步时取同步等级）路由：100 级继续走下文完整循环，1–99 级走 `BardLevelSyncGcdRules` / `BardLevelSyncOgcdRules`。
+- 动作形态按宿主替换链自动降级：强力射击/爆发射击、直线射击/辉煌箭、毒咬箭/烈毒咬箭、风蚀箭/狂风蚀箭、连珠箭/百首龙牙箭、广域群射/影噬箭、失血箭/碎心箭；`IsReady` 以实际解析 ID 为准，升级后的低级形态自然判为不可用。
+- GCD：倒计时尾窗预拉 → 纷乱箭强化 → 爆破/共鸣/绝峰（按解锁等级）→ 主副目标 DoT 与伶牙俐齿（56 级前按剩余时长手动补）→ 群攻（连珠箭/广域群射，包含 12 码扇形几何）→ 触发战技与填充。
+- oGCD：战歌循环（放浪神 → 贤者 → 军神，仅使用已解锁战歌）、爆发头（猛者 → 战斗之声 → 光明神的最终乐章 → 纷乱箭）、完美音调、九天连箭、侧风诱导箭、失血箭/死亡箭雨/碎心箭；保留显式 `bard.cut_song` / `bard.potion` 等停手期命令。
+- 未接入 100 级专有的起手序列开关、时间轴爆发窗强制对齐与倒计时自动爆发药；这些设置仅影响 100 级链路。
 
 ## 倒计时起手与开窗
 

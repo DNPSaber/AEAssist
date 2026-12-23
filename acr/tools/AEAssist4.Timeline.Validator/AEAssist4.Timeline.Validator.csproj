@@ -14,6 +14,7 @@
 
   <!-- 时间轴的数据面、下沉器、模拟世界与宿主装填链（单仓形态用 ProjectReference）。 -->
   <ItemGroup>
+    <ProjectReference Include="..\..\..\src\AEAssist4.CombatReplay.Core\AEAssist4.CombatReplay.Core.csproj" />
     <ProjectReference Include="..\..\..\src\AEAssist4.CombatRoutine.Contracts\AEAssist4.CombatRoutine.Contracts.csproj" />
     <ProjectReference Include="..\..\..\src\AEAssist4.Jobs\AEAssist4.Jobs.csproj" />
     <ProjectReference Include="..\..\..\src\AEAssist4.Scripting\AEAssist4.Scripting.csproj" />

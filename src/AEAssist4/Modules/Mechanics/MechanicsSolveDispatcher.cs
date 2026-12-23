@@ -1,4 +1,5 @@
 using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Framework.Log;
 
@@ -169,16 +170,22 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         Vector2 selfVelocityXZ,
         float selfFacingRad,
         ReadOnlySpan<TacticalAllyPose> allies,
-        bool playerInDangerHint)
+        bool playerInDangerHint,
+        bool turretModeEnabled = false,
+        ReadOnlySpan<BranchSafeRegion> branchRegions = default,
+        byte activeBranchMask = 0,
+        byte resolvedBranchId = 0)
     {
         EnsureStarted();
         var config = _configuration.Mechanics.Coop.ToSolverConfig();
+        if (turretModeEnabled)
+            config = config with { TurretModeEnabled = true, SlidecastWindowSec = 0.45f, MaxRatchetSteps = 2 };
 
         if (!_configuration.Mechanics.AsyncSolverEnabled || _asyncHost is null)
-            return SolveSync(in domain, hazards, in goal, in player, nowSec, in config, MechanicsSolveMode.SyncDirect);
+            return SolveSync(in domain, hazards, in goal, in player, nowSec, in config, MechanicsSolveMode.SyncDirect, branchRegions, activeBranchMask, resolvedBranchId);
 
-        // Fast safe-idle path when there are no hazards and no active goal constraint.
-        if (hazards.IsEmpty && goal.Kind == GoalKind.None && domain.ContainsWalkable(player.Position, nowSec))
+        // Fast safe-idle path when there are no hazards, no active goal, and no unresolved stochastic branch.
+        if (hazards.IsEmpty && goal.Kind == GoalKind.None && activeBranchMask == 0 && domain.ContainsWalkable(player.Position, nowSec))
         {
             _lastEdgeHash = 0UL;
             _wasInGuardFallback = false;
@@ -187,6 +194,10 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             var stay = new SolverResult
             {
                 NeedsMove = false,
+                PlanNeedsMove = false,
+                MovePermittedNow = false,
+                Regime = CasterMovementRegime.TurretHold,
+                SlackToDeadlineSec = float.PositiveInfinity,
                 TargetPoint = player.Position,
                 NextWaypoint = player.Position,
                 TimeUntilMandatoryMoveSec = float.PositiveInfinity,
@@ -216,6 +227,9 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         slot.SlidecastWindowActive = player.SlidecastWindowActive;
         slot.HasObservedAntiKnockbackImmunity = player.HasObservedAntiKnockbackImmunity;
         slot.AntiKnockbackImmunityRemainingSec = player.AntiKnockbackImmunityRemainingSec;
+        slot.EffectiveGcdSec = player.EffectiveGcdSec > 0.1f ? player.EffectiveGcdSec : 2.5f;
+        slot.HasActiveLeyLines = player.HasActiveLeyLines;
+        slot.ActiveLeyLinesCenterXZ = player.ActiveLeyLinesCenterXZ;
 
         var hc = Math.Min(hazards.Length, TacticalInputSlot.MaxHazards);
         for (var i = 0; i < hc; i++)
@@ -226,6 +240,12 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         for (var i = 0; i < ac; i++)
             slot.Allies[i] = allies[i];
         slot.AllyCount = ac;
+
+        var bc = Math.Min(branchRegions.Length, TacticalInputSlot.MaxBranches);
+        for (var i = 0; i < bc; i++)
+            slot.BranchRegions[i] = branchRegions[i];
+        slot.ActiveBranchMask = activeBranchMask;
+        slot.ResolvedBranchId = resolvedBranchId;
 
         var edgeHash = slot.ComputePreemptionEdgeHash();
         var priority = (edgeHash != _lastEdgeHash || playerInDangerHint)
@@ -273,7 +293,7 @@ public sealed class MechanicsSolveDispatcher : IDisposable
                     src: nameof(MechanicsSolveDispatcher));
             }
 
-            return SolveSync(in domain, hazards, in goal, in player, nowSec, in config, MechanicsSolveMode.AsyncBootstrapFallback);
+            return SolveSync(in domain, hazards, in goal, in player, nowSec, in config, MechanicsSolveMode.AsyncBootstrapFallback, branchRegions, activeBranchMask, resolvedBranchId);
         }
 
         _wasInGuardFallback = false;
@@ -283,7 +303,7 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             && activePlan.Epoch == _asyncHost.CurrentEpoch
             && activePlan.IsValid)
         {
-            var asyncResult = BuildResultFromPlan(activePlan, in guardDecision, in player);
+            var asyncResult = BuildResultFromPlan(activePlan, in guardDecision, in player, nowSec);
             CopyPlanDiagnostics(activePlan);
             LastSolveMode = MechanicsSolveMode.AsyncCommitted;
             LastResult = asyncResult;
@@ -292,7 +312,7 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         }
 
         // Bootstrap frame before the first async plan finishes committing.
-        return SolveSync(in domain, hazards, in goal, in player, nowSec, in config, MechanicsSolveMode.AsyncBootstrapFallback);
+        return SolveSync(in domain, hazards, in goal, in player, nowSec, in config, MechanicsSolveMode.AsyncBootstrapFallback, branchRegions, activeBranchMask, resolvedBranchId);
     }
 
     /// <summary>Clears the guard circuit-breaker and invalidates any in-flight async epoch (called on wipe/zone change/strategy switch).</summary>
@@ -350,9 +370,13 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         in SolverPlayerState player,
         float nowSec,
         in SolverConfig config,
-        MechanicsSolveMode mode)
+        MechanicsSolveMode mode,
+        ReadOnlySpan<BranchSafeRegion> branchRegions,
+        byte activeBranchMask,
+        byte resolvedBranchId)
     {
-        var res = _solver!.Solve(_workspace!, in domain, hazards, in goal, in player, nowSec, in config, _computeClock);
+        var res = _solver!.Solve(_workspace!, in domain, hazards, in goal, in player, nowSec, in config, _computeClock,
+            branchRegions, activeBranchMask, resolvedBranchId);
         var wps = _workspace!.RefinedWaypoints;
         var wc = Math.Min(wps.Length, _lastWaypoints.Length);
         for (var i = 0; i < wc; i++)
@@ -368,7 +392,8 @@ public sealed class MechanicsSolveDispatcher : IDisposable
     private static SolverResult BuildResultFromPlan(
         CommittedTrajectoryPlan plan,
         in RealtimeGuardDecision guard,
-        in SolverPlayerState player)
+        in SolverPlayerState player,
+        float nowSec)
     {
         var target = plan.SegmentCount > 0 ? plan.Segments[plan.SegmentCount - 1].EndXZ : plan.TargetPointXZ;
         var nextWp = guard.NeedsMove ? guard.TargetPointXZ : (plan.SegmentCount > 0 ? plan.Segments[0].EndXZ : player.Position);
@@ -376,16 +401,41 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         if (!needsMove)
             target = player.Position;
 
+        var elapsedSec = MathF.Max(0f, nowSec - plan.SolvedAtSec);
+        var timeUntilMandatory = (guard.NeedsMove || guard.ForceCancelCast)
+            ? 0f
+            : (float.IsFinite(plan.TimeUntilMandatoryMoveSec)
+                ? MathF.Max(0f, plan.TimeUntilMandatoryMoveSec - elapsedSec)
+                : float.PositiveInfinity);
+        var slackSec = float.IsFinite(plan.SlackToDeadlineSec)
+            ? plan.SlackToDeadlineSec - elapsedSec
+            : float.PositiveInfinity;
+        var regime = guard.ForceCancelCast ? CasterMovementRegime.EmergencyBreak : plan.Regime;
+
         return new SolverResult
         {
             NeedsMove = needsMove,
+            PlanNeedsMove = guard.NeedsMove || plan.PlanNeedsMove,
+            MovePermittedNow = guard.ForceCancelCast || guard.NeedsMove || plan.MovePermittedNow,
+            Regime = regime,
+            SlidecastStepsPlanned = plan.SlidecastStepsPlanned,
+            SlackToDeadlineSec = slackSec,
+            RequiredMoveDistanceYalms = plan.RequiredMoveDistanceYalms,
+            PreferredSlidecastDir = plan.PreferredSlidecastDir,
+            StayedInLeyLines = plan.StayedInLeyLines,
+            HasStochasticPrior = plan.HasStochasticPrior,
+            StochasticMoveProb = plan.StochasticMoveProb,
+            StochasticMoveDistanceP95Yalms = plan.StochasticMoveDistanceP95Yalms,
+            StochasticMoveDemandCvarGcds = plan.StochasticMoveDemandCvarGcds,
+            StochasticLeyLinesDwellProb = plan.StochasticLeyLinesDwellProb,
+            ExpectedInstantDemandMeanGcds = plan.ExpectedInstantDemandMeanGcds,
             TargetPoint = target,
             NextWaypoint = needsMove ? nextWp : player.Position,
             WaypointCount = needsMove ? plan.SegmentCount : 0,
             HasSippWait = plan.HasSippWait,
             WaitPoint = plan.WaitPointXZ,
             WaitDurationSec = plan.WaitDurationSec,
-            TimeUntilMandatoryMoveSec = needsMove ? 0f : float.PositiveInfinity,
+            TimeUntilMandatoryMoveSec = timeUntilMandatory,
             MustInterruptCast = guard.ForceCancelCast || plan.MustInterruptCast,
             WantAntiKnockback = guard.WantAntiKnockback || plan.WantAntiKnockback,
             WantSprint = guard.WantSprint || plan.WantSprint,

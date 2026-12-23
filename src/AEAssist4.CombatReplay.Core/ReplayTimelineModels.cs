@@ -126,6 +126,9 @@ public sealed class ReplayActorTrack
     /// <summary>实体出现时刻（相对开战毫秒）。</summary>
     public long SpawnAtMs { get; init; }
 
+    /// <summary>是否在开战时刻已被显式声明为在场（augment initialEntities / 日志开战快照）。</summary>
+    public bool PresentAtStart { get; init; }
+
     /// <summary>实体销毁时刻（相对开战毫秒，null 表示持续至战斗结束）。</summary>
     public long? DespawnAtMs { get; init; }
 
@@ -249,6 +252,18 @@ public sealed record ReplayTimelineEvent
 
     /// <summary>伤害量（Damage 事件有效）。</summary>
     public long Amount { get; init; }
+
+    /// <summary>来源当前血量（日志提供时随事件携带，供离线阶段血量触发消费）。</summary>
+    public long? SourceHp { get; init; }
+
+    /// <summary>来源最大血量（日志提供时随事件携带）。</summary>
+    public long? SourceMaxHp { get; init; }
+
+    /// <summary>目标当前血量（日志提供时随事件携带）。</summary>
+    public long? TargetHp { get; init; }
+
+    /// <summary>目标最大血量（日志提供时随事件携带）。</summary>
+    public long? TargetMaxHp { get; init; }
 
     /// <summary>事件名称或标签（ASCII）。</summary>
     public string? Label { get; init; }

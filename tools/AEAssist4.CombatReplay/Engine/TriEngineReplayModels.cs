@@ -210,6 +210,26 @@ public sealed record FourDimScorecard
     [JsonPropertyName("actionsInRaidBuffRatio")]
     public double ActionsInRaidBuffRatio { get; init; }
 
+    /// <summary>维度③：非紧急主动移动造成的读条打断次数。</summary>
+    [JsonPropertyName("unforcedCastInterrupts")]
+    public int UnforcedCastInterrupts { get; init; }
+
+    /// <summary>维度③：落地进活跃危险区的浪费位移次数。</summary>
+    [JsonPropertyName("wastedDisplacements")]
+    public int WastedDisplacements { get; init; }
+
+    /// <summary>维度③：整场保持静止的帧占比（0.0..1.0）。</summary>
+    [JsonPropertyName("stationaryTimeRatio")]
+    public double StationaryTimeRatio { get; init; }
+
+    /// <summary>维度③：黑魔纹激活期间实际处于 3.0y 圈内享受到加速的时间占比（0.0..1.0）。</summary>
+    [JsonPropertyName("leyLinesSpatialHasteEfficiency")]
+    public double LeyLinesSpatialHasteEfficiency { get; init; } = 1.0;
+
+    /// <summary>维度③：读条期间移动中成功利用滑步窗的占比（0.0..1.0）。</summary>
+    [JsonPropertyName("slidecastCoverageRatio")]
+    public double SlidecastCoverageRatio { get; init; } = 1.0;
+
     /// <summary>生存门禁是否通过（零非预期受击且零致死违例）。</summary>
     [JsonPropertyName("passedSurvivalGate")]
     public bool PassedSurvivalGate => UnplannedHits == 0 && FatalViolations == 0;
@@ -406,6 +426,14 @@ public sealed class TriEngineReplayReport
     /// <summary>Timeline 是否成功加载并参与本场闭环。</summary>
     [JsonPropertyName("timelineLoaded")]
     public bool TimelineLoaded { get; init; }
+
+    /// <summary>Timeline 职业 C# 脚本是否已成功加载。</summary>
+    [JsonPropertyName("timelineScriptLoaded")]
+    public bool TimelineScriptLoaded { get; init; }
+
+    /// <summary>Timeline 职业 C# 脚本是否发生熔断跳闸。</summary>
+    [JsonPropertyName("timelineScriptTripped")]
+    public bool TimelineScriptTripped { get; init; }
 
     /// <summary>是否因 StrictWipeOnFatal 提前终止。</summary>
     [JsonPropertyName("wipedEarly")]

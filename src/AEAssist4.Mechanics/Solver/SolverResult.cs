@@ -1,4 +1,5 @@
 using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
 
 namespace AEAssist4.Mechanics;
 
@@ -37,7 +38,18 @@ public readonly struct SolverConfig
         TimeStepSec = 0.25f,
         ArrivalDeadbandYalms = 0.25f,
         MaxNarrowGapRetries = 2,
-        MaxSippExpandedNodes = 2048
+        MaxSippExpandedNodes = 2048,
+        SlidecastWindowSec = 0.45f,
+        MaxRatchetSteps = 2,
+        TurretModeEnabled = false
+    };
+
+    /// <summary>读条职业炮台模式配置（启用 4 态读条门控与滑步棘轮）。</summary>
+    public static SolverConfig CasterTurret => Default with
+    {
+        TurretModeEnabled = true,
+        SlidecastWindowSec = 0.45f,
+        MaxRatchetSteps = 2
     };
 
     /// <summary>硬安全裕度。</summary>
@@ -66,6 +78,12 @@ public readonly struct SolverConfig
     public int MaxNarrowGapRetries { get; init; }
     /// <summary>单次 SIPP 最大展开节点上限。</summary>
     public int MaxSippExpandedNodes { get; init; }
+    /// <summary>滑步窗口时长（秒，默认 0.45s）。</summary>
+    public float SlidecastWindowSec { get; init; }
+    /// <summary>最大滑步棘轮步数（默认 2）。</summary>
+    public byte MaxRatchetSteps { get; init; }
+    /// <summary>是否启用读条职业 4 态炮台门控模式。</summary>
+    public bool TurretModeEnabled { get; init; }
 }
 
 /// <summary>求解器输入的玩家瞬时状态。</summary>
@@ -85,17 +103,49 @@ public readonly struct SolverPlayerState
     public bool HasObservedAntiKnockbackImmunity { get; init; }
     /// <summary>防击退免疫剩余秒数。</summary>
     public float AntiKnockbackImmunityRemainingSec { get; init; }
+    /// <summary>当前有效 GCD 时长（秒，默认 2.5s）。</summary>
+    public float EffectiveGcdSec { get; init; }
+    /// <summary>是否存在活跃己方黑魔纹。</summary>
+    public bool HasActiveLeyLines { get; init; }
+    /// <summary>活跃己方黑魔纹圆心坐标（X, Z）。</summary>
+    public Vector2 ActiveLeyLinesCenterXZ { get; init; }
 
     /// <summary>快速构造静止玩家状态。</summary>
     public static SolverPlayerState Standing(Vector2 position, float moveSpeedYalmsPerSec = 6.0f) =>
-        new() { Position = position, MoveSpeedYalmsPerSec = moveSpeedYalmsPerSec };
+        new() { Position = position, MoveSpeedYalmsPerSec = moveSpeedYalmsPerSec, EffectiveGcdSec = 2.5f };
 }
 
 /// <summary>混合几何求解器单帧输出。</summary>
 public readonly struct SolverResult
 {
-    /// <summary>是否需要移动。</summary>
+    /// <summary>当前帧是否允许/要求物理移动。</summary>
     public bool NeedsMove { get; init; }
+    /// <summary>几何规划层是否需要位移（不受读条门控抑制）。</summary>
+    public bool PlanNeedsMove { get; init; }
+    /// <summary>当前帧是否允许立即开始物理移动。</summary>
+    public bool MovePermittedNow { get; init; }
+    /// <summary>读条职业 4 态机动控制档位。</summary>
+    public CasterMovementRegime Regime { get; init; }
+    /// <summary>已规划的滑步棘轮步数（0 / 1 / 2）。</summary>
+    public byte SlidecastStepsPlanned { get; init; }
+    /// <summary>距快照死线的宽裕秒数（扣除路程与快照缓冲；无威胁为正无穷）。</summary>
+    public float SlackToDeadlineSec { get; init; }
+    /// <summary>完成目标所需的水平移动距离（yalms）。</summary>
+    public float RequiredMoveDistanceYalms { get; init; }
+    /// <summary>目标点是否保持在己方黑魔纹圆盘内。</summary>
+    public bool StayedInLeyLines { get; init; }
+    /// <summary>是否存在有效随机分支先验。</summary>
+    public bool HasStochasticPrior { get; init; }
+    /// <summary>未来随机窗强制走位概率。</summary>
+    public float StochasticMoveProb { get; init; }
+    /// <summary>未来随机窗 P95 强制位移距离（yalms）。</summary>
+    public float StochasticMoveDistanceP95Yalms { get; init; }
+    /// <summary>未来随机窗 CVaR-20% 瞬发 GCD 当量需求。</summary>
+    public float StochasticMoveDemandCvarGcds { get; init; }
+    /// <summary>此刻落下黑魔纹 20s 驻留概率估算。</summary>
+    public float StochasticLeyLinesDwellProb { get; init; }
+    /// <summary>未来随机窗均值瞬发 GCD 当量需求。</summary>
+    public float ExpectedInstantDemandMeanGcds { get; init; }
     /// <summary>最终目标安全点。</summary>
     public Vector2 TargetPoint { get; init; }
     /// <summary>第一步航点。</summary>

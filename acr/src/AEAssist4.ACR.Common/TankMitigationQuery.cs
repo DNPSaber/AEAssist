@@ -176,7 +176,8 @@ public static class TankMitigationQuery
     public static bool ShouldStackTankBuster(ICombatFrame frame, in MitigationRequest request)
     {
         if (request.Severity is TimelineEventSeverity.High or TimelineEventSeverity.Lethal
-            || request.IsMultiHit)
+            || request.IsMultiHit
+            || request.Forecast is { Lethal: true })
         {
             return true;
         }
@@ -195,7 +196,8 @@ public static class TankMitigationQuery
     public static bool ShouldStackPartyMitigation(in MitigationRequest request) =>
         request.Severity is TimelineEventSeverity.High or TimelineEventSeverity.Lethal
         || request.IsMultiHit
-        || request.MarkerKind == DamageMarkerKind.MultiHitStack;
+        || request.MarkerKind == DamageMarkerKind.MultiHitStack
+        || request.Forecast is { Lethal: true };
 
     /// <summary>检查施法者是否在自身雪仇范围内；当请求未给出施法者 ID（如纯特效/预测）时检查周围是否存在近身敌对单位。</summary>
     public static bool CanReprisalHit(ICombatFrame frame, ulong casterObjectId, float radiusYalms = ReprisalRadiusYalms)

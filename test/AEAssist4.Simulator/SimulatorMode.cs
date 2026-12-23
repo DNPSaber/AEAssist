@@ -16,5 +16,8 @@ public enum SimulatorMode : byte
     HeadlessSmoke,
 
     /// <summary><c>--ui-test</c>：启动离屏 OpenGL ImGui 自动化测试与截图验收管线。</summary>
-    UiTest
+    UiTest,
+
+    /// <summary><c>--replay-check</c>：不开窗口，用一份日志回放驱动模拟世界并打印时间轴阶段轨迹。</summary>
+    ReplayCheck
 }

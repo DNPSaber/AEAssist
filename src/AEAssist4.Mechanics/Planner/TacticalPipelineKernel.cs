@@ -31,7 +31,19 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
         var player = input.ToSolverPlayerState(useExtrapolatedPosition: true);
         var hazards = input.Hazards.AsSpan(0, Math.Clamp(input.HazardCount, 0, TacticalInputSlot.MaxHazards));
         var startSec = input.HasExplicitSolveOrigin ? input.SolveOriginTimeSec : input.NowSec;
-        var res = _solver.Solve(_workspace, in domain, hazards, in input.Goal, in player, startSec, in input.SolverConfig, _clock);
+        ReadOnlySpan<BranchSafeRegion> branches = input.BranchRegions;
+        var res = _solver.Solve(
+            _workspace,
+            in domain,
+            hazards,
+            in input.Goal,
+            in player,
+            startSec,
+            in input.SolverConfig,
+            _clock,
+            branches,
+            input.ActiveBranchMask,
+            input.ResolvedBranchId);
 
         if (cancel.IsCancellationRequested)
         {
@@ -42,6 +54,21 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
 
         output.Tier = res.Tier;
         output.NeedsMove = res.NeedsMove;
+        output.PlanNeedsMove = res.PlanNeedsMove;
+        output.MovePermittedNow = res.MovePermittedNow;
+        output.Regime = res.Regime;
+        output.SlidecastStepsPlanned = res.SlidecastStepsPlanned;
+        output.TimeUntilMandatoryMoveSec = res.TimeUntilMandatoryMoveSec;
+        output.SlackToDeadlineSec = res.SlackToDeadlineSec;
+        output.RequiredMoveDistanceYalms = res.RequiredMoveDistanceYalms;
+        output.PreferredSlidecastDir = res.PreferredSlidecastDir;
+        output.StayedInLeyLines = res.StayedInLeyLines;
+        output.HasStochasticPrior = res.HasStochasticPrior;
+        output.StochasticMoveProb = res.StochasticMoveProb;
+        output.StochasticMoveDistanceP95Yalms = res.StochasticMoveDistanceP95Yalms;
+        output.StochasticMoveDemandCvarGcds = res.StochasticMoveDemandCvarGcds;
+        output.StochasticLeyLinesDwellProb = res.StochasticLeyLinesDwellProb;
+        output.ExpectedInstantDemandMeanGcds = res.ExpectedInstantDemandMeanGcds;
         output.TargetPointXZ = res.TargetPoint;
         output.NextWaypointXZ = res.NextWaypoint;
         output.HasSippWait = res.HasSippWait;

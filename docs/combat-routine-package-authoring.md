@@ -23,6 +23,7 @@
 ### 自动 AoE 减伤与死刑减伤
 
 - **团伤减伤**：`rotation.Mitigation((frame, context, request) => action)`。开启宿主「自动减伤」后，框架按在线 `AoeActions.json`、已加载时间轴 `Events`（`Raidwide`/`MultiHit`/`Bleed`/`Stack`/`Spread`）识别副本敌方读条（3 秒前置窗），并按在线资源识别普通分摊、连续分摊（`MitigationRequest.MarkerKind == MultiHitStack`）与分散特效或 BossModReborn 预测。仅观察到特效时 `CasterObjectId` 与动作 ID 为 0，框架按观察时刻加 3 秒估算 `ImpactAtMs`。
+  - 宿主会在 `MitigationRequest.Forecast` 上附带本地玩家的存活预测（`PredictedDamage` / `EffectiveHp` / `Lethal`，致死判定含 5% 伤害浮动余量）。基线来自同动作历史实际受伤（按观测时减伤还原），再按当前覆盖命中时刻的玩家减伤、施法者伤害下降与护盾折算；没有同动作样本或非本地目标时为 `null`。循环可用它在常规减伤之外决定是否补个人盾或无敌。
   - 回调返回 `new MitigationAction(key, ActionTarget.Self)` 或（`CasterObjectId` 有效时）`ActionTarget.ForObjectId(request.CasterObjectId)`；`key` 必须是当前目录已声明的 oGCD。不适用时返回 `null`。同一读条或同批标记成功提交后去重。
   - 需要连续施放时，将前置动作的 `IsPreparation` 设为 `true`，并在包上显式声明 `ContractVersion` 为 2 或更高版本。宿主等待该动作确认，随后可针对仍在有效窗口内的同一机制重新调用回调，例如先上个人盾再转团盾，或坦克先开长减再补短减。后续动作走常规插槽检查，成功提交后去重。
 - **死刑减伤**：坦克循环通过 `rotation.TankBusterMitigation(callback, includePartyTargets: false)` 在 4.5 秒前置窗内接收宿主匹配的 `TankDeathSentence.json` 读条、已加载时间轴 `TankBuster` 事件、周围 Boss 对坦克的非可打断单体读条兜底、`TankBusterVfx.json` 特效或 BossModReborn 预测，确认目标位于 `MitigationRequest.TargetObjectId`（命中时间轴事件时附带 `DamageType`、`Severity` 与 `IsMultiHit`）。`includePartyTargets: true` 时在自身死刑与团伤之后额外处理指向队友的死刑。

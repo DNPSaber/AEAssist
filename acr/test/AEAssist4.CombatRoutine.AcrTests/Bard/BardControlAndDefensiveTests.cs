@@ -147,6 +147,65 @@ public sealed class BardControlAndDefensiveTests
     }
 
     [Fact]
+    public void LowLevelReplacementFormsResolveAdjustedIdsAndHeavyShotRemainsUnbannable()
+    {
+        BardAction[] replacementForms =
+        [
+            BardAction.HeavyShot,
+            BardAction.StraightShot,
+            BardAction.VenomousBite,
+            BardAction.Windbite,
+            BardAction.QuickNock,
+            BardAction.WideVolley,
+            BardAction.Bloodletter,
+        ];
+        foreach (var action in replacementForms)
+            Assert.True(BardActions.EntryOf(action).RequiresReplacementResolution);
+
+        Assert.False(BardActions.EntryOf(BardAction.BurstShot).RequiresReplacementResolution);
+        Assert.False(BardActions.EntryOf(BardAction.RefulgentArrow).RequiresReplacementResolution);
+
+        var mask = BardControl.ParseBannedActions(["heavy-shot", "burst-shot"]);
+        Assert.Equal(0UL, mask);
+        Assert.False(BardControl.IsBlockedBy(BardAction.HeavyShot, false, false, 1UL << (int)BardAction.HeavyShot));
+    }
+
+    [Fact]
+    public void DisablingRagingStrikesAtLevelSyncDoesNotBlockBattleVoice()
+    {
+        var (world, publisher) = CreateCombatWorld();
+        world.SetEncounter(world.Encounter with { IsLevelSynced = true, SyncedLevel = 70 });
+        world.SetGauge(new JobGaugePayload(JobGaugeKind.Bard, 1,
+            new BardGauge(BardSong.WanderersMinuet, 30_000, 0, 0,
+                BardCoda.None, BardCoda.None, BardCoda.None)));
+        var entry = new BardAiRotationEntry();
+        var control = new BardControl();
+        control.ApplySettings(burstDisabled: false, dotDisabled: false,
+            bannedMask: BardControl.ParseBannedActions(["raging-strikes"]));
+
+        var (_, ogcd) = Evaluate(world, publisher, entry, control);
+        Assert.Equal(BardActions.Of(BardAction.BattleVoice).Key, ogcd.Intent.ActionKey);
+    }
+
+    [Fact]
+    public void QuickNockCachedAoeTargetUsesConeRange()
+    {
+        var (world, publisher) = CreateCombatWorld();
+        world.SetEntities([
+            new(new EntitySnapshot(PlayerId, 0, CombatEntityCategory.Friendly, Vector3.Zero, 0.5f, 0,
+                false, false, null, null, true, false, false, null, 100, 100, 10_000, 10_000, null), "SimPlayer"),
+            new(new EntitySnapshot(TargetId, 1, CombatEntityCategory.Hostile, new Vector3(0, 0, 20), 1f, 0,
+                false, false, null, null, true, true, false, null, 100, 100, 0, 0, null, IsDummy: true), "Boss"),
+        ]);
+
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            Assert.True(FrameQuery.TryFindEntity(frame, TargetId, out var candidate));
+            Assert.False(BardTargeting.CanAim(frame, in candidate, BardActions.EntryOf(BardAction.QuickNock).Key));
+        }));
+    }
+
+    [Fact]
     public void DefensiveCommandsAndSelectMitigationHonorReadinessAndCoverage()
     {
         var (world, publisher) = CreateCombatWorld();

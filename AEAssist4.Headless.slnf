@@ -6,6 +6,7 @@
       "src\\AEAssist4.ImGuiEx\\AEAssist4.ImGuiEx.csproj",
       "src\\AEAssist4.Analyzers\\AEAssist4.Analyzers.csproj",
       "src\\AEAssist4.CombatRoutine.Contracts\\AEAssist4.CombatRoutine.Contracts.csproj",
+      "src\\AEAssist4.CombatReplay.Core\\AEAssist4.CombatReplay.Core.csproj",
       "src\\AEAssist4.Jobs\\AEAssist4.Jobs.csproj",
       "src\\AEAssist4.Scripting\\AEAssist4.Scripting.csproj",
       "src\\AEAssist4.Mechanics\\AEAssist4.Mechanics.csproj",

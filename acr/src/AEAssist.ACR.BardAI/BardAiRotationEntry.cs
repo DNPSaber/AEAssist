@@ -176,7 +176,7 @@ public sealed class BardAiRotationEntry
         if (frame.Player.JobId == JobId.Bard)
             PrepareFrame(frame, context, control);
 
-        if (!RoutineGuard.TryActiveLevel(frame, JobId.Bard, 100, 100, out _))
+        if (!RoutineGuard.TryActiveLevel(frame, JobId.Bard, 1, 100, out var level))
             return ResolverResult.NoDecision;
 
         var adviceState = new AdviceEvalState(this, context, control);
@@ -194,7 +194,12 @@ public sealed class BardAiRotationEntry
         }
 
         var ctx = BuildContext(frame, context, control);
-        var result = BardGcdRules.Evaluate(in ctx, out var ruleId);
+        ResolverResult result;
+        string? ruleId;
+        if (level < 100)
+            result = BardLevelSyncGcdRules.Evaluate(in ctx, out ruleId);
+        else
+            result = BardGcdRules.Evaluate(in ctx, out ruleId);
         _runtime.RecordDecision(frame.Header.SampledAtMs, ResolverLane.Gcd, ruleId, in result);
         return result.Outcome == ResolverOutcome.Execute ? result : ResolverResult.NoDecision;
     }
@@ -204,7 +209,7 @@ public sealed class BardAiRotationEntry
         if (frame.Player.JobId == JobId.Bard)
             PrepareFrame(frame, context, control);
 
-        if (!RoutineGuard.TryActiveLevel(frame, JobId.Bard, 100, 100, out _))
+        if (!RoutineGuard.TryActiveLevel(frame, JobId.Bard, 1, 100, out var level))
             return ResolverResult.NoDecision;
 
         var adviceState = new AdviceEvalState(this, context, control);
@@ -222,7 +227,12 @@ public sealed class BardAiRotationEntry
         }
 
         var ctx = BuildContext(frame, context, control);
-        var result = BardOgcdRules.Evaluate(in ctx, out var ruleId);
+        ResolverResult result;
+        string? ruleId;
+        if (level < 100)
+            result = BardLevelSyncOgcdRules.Evaluate(in ctx, out ruleId);
+        else
+            result = BardOgcdRules.Evaluate(in ctx, out ruleId);
         _runtime.RecordDecision(frame.Header.SampledAtMs, ResolverLane.Ogcd, ruleId, in result);
         return result.Outcome == ResolverOutcome.Execute ? result : ResolverResult.NoDecision;
     }
@@ -243,6 +253,8 @@ public sealed class BardAiRotationEntry
     {
         var targets = BardTargetAnalyzer.AnalyzeForTarget(frame, in candidate, _timeline, _runtime.GetTimelineNowMs(frame));
         var ctx = new BardContext(frame, context, control, _timeline, _runtime, targets, _settings, forecast);
+        if (RoutineGuard.EffectiveLevel(frame) < 100)
+            return BardLevelSyncGcdRules.Evaluate(in ctx, out ruleId);
         return BardGcdRules.Evaluate(in ctx, out ruleId);
     }
 
@@ -256,6 +268,8 @@ public sealed class BardAiRotationEntry
     {
         var targets = BardTargetAnalyzer.AnalyzeForTarget(frame, in candidate, _timeline, _runtime.GetTimelineNowMs(frame));
         var ctx = new BardContext(frame, context, control, _timeline, _runtime, targets, _settings, forecast);
+        if (RoutineGuard.EffectiveLevel(frame) < 100)
+            return BardLevelSyncOgcdRules.Evaluate(in ctx, out ruleId);
         return BardOgcdRules.Evaluate(in ctx, out ruleId);
     }
 

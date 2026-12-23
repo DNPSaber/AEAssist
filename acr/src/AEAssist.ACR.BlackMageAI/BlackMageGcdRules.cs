@@ -262,8 +262,18 @@ internal static class BlackMageGcdRules
             && !(ctx.Level >= AmplifierLevel && ctx.Ready(Amplifier))
             && !BlackMageOgcdRules.NeedsUrgentWeaveSlotInFire(in ctx);
 
+        var polyFloor = ctx.TrackerSnapshot.TurretLease.CachedPolyFloor;
+        var bypassPolyReserve = polyOvercapping
+            || ampOvercap
+            || dumpForEnd
+            || dumpForDowntime
+            || dumpForExpiringMedicated
+            || ctx.CastConstrained;
+        var holdForReserve = !bypassPolyReserve && polyFloor > 0 && gauge.PolyglotStacks <= polyFloor;
+
         return !holdForImminentBurst
             && !holdLastPolyForBuffTail
+            && !holdForReserve
             && (polyOvercapping || ampOvercap || dumpForBuff || dumpForExpiringMedicated || dumpForEnd || dumpForDowntime || dumpForAoeTrash)
             && ctx.CanCast(spendPoly)
             ? Hit(spendPoly)

@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -36,6 +37,9 @@ public sealed class FflogsV2Client : IDisposable
 {
     private const string TokenUrl = "https://www.fflogs.com/oauth/token";
     private const long ChunkWindowMs = 120_000L;
+    private const int DefaultMaxRateLimitRetries = 5;
+    private static readonly TimeSpan DefaultBaseRetryDelay = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan DefaultMaxRetryDelay = TimeSpan.FromSeconds(60);
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -72,22 +76,30 @@ public sealed class FflogsV2Client : IDisposable
 
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
+    private readonly Func<TimeSpan, CancellationToken, Task> _delayAsync;
     private string? _cachedToken;
     private DateTimeOffset _tokenExpiresAt;
+
+    /// <summary>最近一次 GraphQL 响应携带的速率限制配额快照。</summary>
+    public FflogsRateLimitSnapshot? LastRateLimit { get; private set; }
 
     /// <summary>构造默认 HttpClient 实例。</summary>
     public FflogsV2Client()
     {
         _http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
         _ownsHttp = true;
+        _delayAsync = Task.Delay;
     }
 
     /// <summary>构造注入自定义 <see cref="HttpMessageHandler"/> 的离线测试实例。</summary>
-    public FflogsV2Client(HttpMessageHandler handler)
+    public FflogsV2Client(
+        HttpMessageHandler handler,
+        Func<TimeSpan, CancellationToken, Task>? delayAsync = null)
     {
         ArgumentNullException.ThrowIfNull(handler);
         _http = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(60) };
         _ownsHttp = true;
+        _delayAsync = delayAsync ?? Task.Delay;
     }
 
     /// <inheritdoc />
@@ -229,7 +241,287 @@ public sealed class FflogsV2Client : IDisposable
         return refs;
     }
 
-    /// <summary>拉取单场战斗完整数据包（含敌友事件、坐标资源、Actor 表），自动读写本地缓存。</summary>
+    /// <summary>
+    /// 分页查询排行榜击杀记录，按 P05–P95 裁剪后分为 Q1..Q4 四分位时长桶并执行分层抽样（限制同报告最多 <paramref name="maxPerReport"/> 场）。
+    /// 返回选中的分层样本清单与每桶候补池（供 0 死亡职能筛选时同桶递补）。
+    /// </summary>
+    public async Task<(IReadOnlyList<FflogsRankedFightCandidate> Selected, IReadOnlyDictionary<string, IReadOnlyList<FflogsRankedFightCandidate>> BackfillPool)>
+        QueryStratifiedKillFightsAsync(
+            int encounterId,
+            FflogsRealm realm,
+            FflogsCredentials credentials,
+            int count = 20,
+            double trainRatio = 0.70,
+            int maxPerReport = 2,
+            int maxPages = 10,
+            string? requireRoleFilter = null,
+            CancellationToken cancellationToken = default)
+    {
+        if (count < 20)
+            throw new ArgumentOutOfRangeException(nameof(count), "Cohort count must be at least 20.");
+        if (maxPerReport is < 1 or > 2)
+            throw new ArgumentOutOfRangeException(nameof(maxPerReport), "maxPerReport must be 1 or 2.");
+        if (trainRatio is <= 0.0 or >= 1.0)
+            throw new ArgumentOutOfRangeException(nameof(trainRatio), "trainRatio must be between 0 and 1.");
+
+        var token = await GetAccessTokenAsync(credentials, cancellationToken).ConfigureAwait(false);
+        var endpoint = GetGraphQlEndpoint(realm);
+        var query = """
+            query($enc: Int!, $page: Int!) {
+              rateLimitData {
+                limitPerHour
+                pointsSpentThisHour
+                pointsResetIn
+              }
+              worldData {
+                encounter(id: $enc) {
+                  characterRankings(metric: dps, leaderboard: LogsOnly, page: $page)
+                }
+              }
+            }
+            """;
+
+        var pool = new List<FflogsRankedFightCandidate>(count * 4);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var pagesToFetch = Math.Max(1, maxPages);
+        var targetPoolSize = Math.Max(count * 3, 120);
+
+        for (var page = 1; page <= pagesToFetch; page++)
+        {
+            using var doc = await PostGraphQlAsync(endpoint, token, query, new { enc = encounterId, page }, cancellationToken).ConfigureAwait(false);
+
+            var hasMore = false;
+            var addedThisPage = 0;
+
+            if (doc.RootElement.TryGetProperty("data", out var data)
+                && data.TryGetProperty("worldData", out var wd)
+                && wd.TryGetProperty("encounter", out var enc)
+                && enc.ValueKind == JsonValueKind.Object
+                && enc.TryGetProperty("characterRankings", out var rankings)
+                && rankings.ValueKind == JsonValueKind.Object)
+            {
+                if (rankings.TryGetProperty("hasMorePages", out var moreEl) && moreEl.ValueKind == JsonValueKind.True)
+                    hasMore = true;
+
+                if (rankings.TryGetProperty("rankings", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in arr.EnumerateArray())
+                    {
+                        if (!item.TryGetProperty("report", out var rep) || rep.ValueKind != JsonValueKind.Object)
+                            continue;
+                        var code = TryGetString(rep, "code");
+                        if (string.IsNullOrWhiteSpace(code) || !rep.TryGetProperty("fightID", out var fidEl) || !fidEl.TryGetInt32(out var fid) || fid <= 0)
+                            continue;
+
+                        var key = $"{code}_{fid}";
+                        if (!seen.Add(key))
+                            continue;
+
+                        var durMs = item.TryGetProperty("duration", out var durEl) && durEl.TryGetInt64(out var d) ? d : 0L;
+                        var jobClass = TryGetString(item, "class");
+
+                        pool.Add(new FflogsRankedFightCandidate
+                        {
+                            ReportCode = code,
+                            FightId = fid,
+                            Realm = realm,
+                            DurationMs = durMs,
+                            JobClass = jobClass,
+                        });
+                        addedThisPage++;
+                    }
+                }
+            }
+
+            if (!hasMore || addedThisPage == 0 || pool.Count >= targetPoolSize)
+                break;
+        }
+
+        return StratifyKillCandidates(pool, count, trainRatio, maxPerReport, requireRoleFilter);
+    }
+
+    /// <summary>
+    /// 纯算法：对候选击杀记录执行 P05–P95 裁剪、Q1..Q4 四分位分桶、同报告上限（<paramref name="maxPerReport"/>）约束与 train/holdout 切分。
+    /// </summary>
+    public static (IReadOnlyList<FflogsRankedFightCandidate> Selected, IReadOnlyDictionary<string, IReadOnlyList<FflogsRankedFightCandidate>> BackfillPool)
+        StratifyKillCandidates(
+            IReadOnlyList<FflogsRankedFightCandidate> rawCandidates,
+            int count,
+            double trainRatio = 0.70,
+            int maxPerReport = 2,
+            string? requireRoleFilter = null)
+    {
+        ArgumentNullException.ThrowIfNull(rawCandidates);
+        if (count < 1)
+            throw new ArgumentOutOfRangeException(nameof(count), "count must be positive.");
+        if (maxPerReport is < 1 or > 2)
+            throw new ArgumentOutOfRangeException(nameof(maxPerReport), "maxPerReport must be 1 or 2.");
+
+        // 1. 去重并优先过滤可选职业/职能提示（仅在过滤后样本仍充足时硬筛，避免误清空候选池）。
+        var dedup = new List<FflogsRankedFightCandidate>(rawCandidates.Count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var c in rawCandidates)
+        {
+            if (string.IsNullOrWhiteSpace(c.ReportCode) || c.FightId <= 0)
+                continue;
+            if (!seen.Add($"{c.ReportCode}_{c.FightId}"))
+                continue;
+            dedup.Add(c);
+        }
+
+        if (!string.IsNullOrWhiteSpace(requireRoleFilter))
+        {
+            var matched = dedup.Where(c => string.IsNullOrWhiteSpace(c.JobClass) || MatchesRoleFilter(c.JobClass, requireRoleFilter)).ToList();
+            if (matched.Count >= count)
+                dedup = matched;
+        }
+
+        if (dedup.Count == 0)
+            return ([], new Dictionary<string, IReadOnlyList<FflogsRankedFightCandidate>>());
+
+        // 2. 按时长升序排列并裁剪至 P05–P95。
+        var sorted = dedup.OrderBy(static c => c.DurationMs).ThenBy(static c => c.ReportCode, StringComparer.Ordinal).ThenBy(static c => c.FightId).ToList();
+        List<FflogsRankedFightCandidate> trimmed;
+        if (sorted.Count >= 20)
+        {
+            var p05Idx = (int)Math.Floor(0.05 * (sorted.Count - 1));
+            var p95Idx = (int)Math.Ceiling(0.95 * (sorted.Count - 1));
+            trimmed = sorted.GetRange(p05Idx, Math.Max(1, p95Idx - p05Idx + 1));
+        }
+        else
+        {
+            trimmed = sorted;
+        }
+
+        // 3. 划分 Q1..Q4 四分位桶。
+        var bucketNames = new[] { "Q1", "Q2", "Q3", "Q4" };
+        var buckets = new Dictionary<string, List<FflogsRankedFightCandidate>>(4)
+        {
+            ["Q1"] = [],
+            ["Q2"] = [],
+            ["Q3"] = [],
+            ["Q4"] = [],
+        };
+
+        for (var i = 0; i < trimmed.Count; i++)
+        {
+            var bIdx = Math.Min(3, (int)((long)i * 4 / trimmed.Count));
+            var bName = bucketNames[bIdx];
+            buckets[bName].Add(trimmed[i] with { Bucket = bName });
+        }
+
+        // 4. 计算每桶目标配额（匹配文档：N=20 -> 5/5/5/5，N=30 -> 7/8/8/7）。
+        var quotas = ComputeBucketQuotas(count);
+        var targetTrainTotal = (int)Math.Round(count * Math.Clamp(trainRatio, 0.05, 0.95), MidpointRounding.AwayFromZero);
+        var targetHoldoutTotal = Math.Max(1, count - targetTrainTotal);
+        var holdoutQuotas = ComputeHoldoutQuotas(quotas, targetHoldoutTotal);
+
+        var reportCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var selected = new List<FflogsRankedFightCandidate>(count);
+        var backfillPool = new Dictionary<string, IReadOnlyList<FflogsRankedFightCandidate>>(4);
+
+        for (var b = 0; b < 4; b++)
+        {
+            var bName = bucketNames[b];
+            var quota = quotas[b];
+            var bHoldout = holdoutQuotas[b];
+            var bTrain = Math.Max(0, quota - bHoldout);
+            var candidatesInBucket = buckets[bName];
+            var poolRemainder = new List<FflogsRankedFightCandidate>();
+            var picked = 0;
+
+            foreach (var c in candidatesInBucket)
+            {
+                if (picked < quota && reportCounts.GetValueOrDefault(c.ReportCode) < maxPerReport)
+                {
+                    var split = picked < bTrain ? "train" : "holdout";
+                    selected.Add(c with { Split = split });
+                    reportCounts[c.ReportCode] = reportCounts.GetValueOrDefault(c.ReportCode) + 1;
+                    picked++;
+                }
+                else
+                {
+                    poolRemainder.Add(c);
+                }
+            }
+
+            backfillPool[bName] = poolRemainder;
+        }
+
+        return (selected, backfillPool);
+    }
+
+    /// <summary>原子写入 JSON 文件（先写 <c>*.tmp</c> 再 <c>File.Move(..., overwrite: true)</c>）。</summary>
+    public static void WriteJsonAtomic<T>(string path, T value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var fullPath = Path.GetFullPath(path);
+        var dir = Path.GetDirectoryName(fullPath);
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
+
+        var tmpPath = $"{fullPath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(tmpPath, JsonSerializer.Serialize(value, JsonOptions), Encoding.UTF8);
+            File.Move(tmpPath, fullPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tmpPath))
+            {
+                try { File.Delete(tmpPath); }
+                catch { }
+            }
+        }
+    }
+
+    /// <summary>异步原子写入 JSON 文件（先写 <c>*.tmp</c> 再 <c>File.Move(..., overwrite: true)</c>）。</summary>
+    public static async Task WriteJsonAtomicAsync<T>(string path, T value, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var fullPath = Path.GetFullPath(path);
+        var dir = Path.GetDirectoryName(fullPath);
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
+
+        var tmpPath = $"{fullPath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await File.WriteAllTextAsync(tmpPath, JsonSerializer.Serialize(value, JsonOptions), Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+            File.Move(tmpPath, fullPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tmpPath))
+            {
+                try { File.Delete(tmpPath); }
+                catch { }
+            }
+        }
+    }
+
+    /// <summary>判断 FFLogs 职业名是否匹配职能过滤条件（如 magic / melee / ranged / healer / tank）。</summary>
+    public static bool MatchesRoleFilter(string? jobName, string roleFilter)
+    {
+        if (string.IsNullOrWhiteSpace(jobName) || string.IsNullOrWhiteSpace(roleFilter))
+            return false;
+
+        var normJob = jobName.Trim().Replace(" ", string.Empty, StringComparison.Ordinal).ToLowerInvariant();
+        var normFilter = roleFilter.Trim().ToLowerInvariant();
+
+        return normFilter switch
+        {
+            "magic" or "caster" or "magicdps" => normJob is "blackmage" or "blm" or "summoner" or "smn" or "redmage" or "rdm" or "pictomancer" or "pct" or "bluemage" or "blu",
+            "melee" or "meleedps" => normJob is "monk" or "mnk" or "dragoon" or "drg" or "ninja" or "nin" or "samurai" or "sam" or "reaper" or "rpr" or "viper" or "vpr",
+            "ranged" or "physranged" or "rangeddps" => normJob is "bard" or "brd" or "machinist" or "mch" or "dancer" or "dnc",
+            "healer" => normJob is "whitemage" or "whm" or "scholar" or "sch" or "astrologian" or "ast" or "sage" or "sge",
+            "tank" => normJob is "paladin" or "pld" or "warrior" or "war" or "darkknight" or "drk" or "gunbreaker" or "gnb",
+            _ => string.Equals(normJob, normFilter, StringComparison.OrdinalIgnoreCase),
+        };
+    }
+
+    /// <summary>拉取单场战斗完整数据包（含敌友事件、坐标资源、Actor 表），自动读写本地缓存并校验 <c>CacheSchemaVersion &gt;= 2</c>。</summary>
     public async Task<FflogsCachedFightBundle> FetchFightBundleAsync(
         FflogsFightRef fightRef,
         FflogsCredentials credentials,
@@ -246,11 +538,18 @@ public sealed class FflogsV2Client : IDisposable
 
         if (!forceRefresh && cachePath is not null && File.Exists(cachePath))
         {
-            var cached = JsonSerializer.Deserialize<FflogsCachedFightBundle>(
-                await File.ReadAllTextAsync(cachePath, cancellationToken).ConfigureAwait(false),
-                JsonOptions);
-            if (cached is not null)
-                return cached;
+            try
+            {
+                var cached = JsonSerializer.Deserialize<FflogsCachedFightBundle>(
+                    await File.ReadAllTextAsync(cachePath, cancellationToken).ConfigureAwait(false),
+                    JsonOptions);
+                if (cached is not null && cached.CacheSchemaVersion >= FflogsCachedFightBundle.CurrentCacheSchemaVersion)
+                    return cached;
+            }
+            catch (JsonException)
+            {
+                // 缓存文件损坏时自动回退重新拉取。
+            }
         }
 
         var token = await GetAccessTokenAsync(credentials, cancellationToken).ConfigureAwait(false);
@@ -259,6 +558,11 @@ public sealed class FflogsV2Client : IDisposable
         // 1. 拉取战斗元数据与报告级 Actors 表。
         var metaQuery = """
             query($code: String!, $fightIDs: [Int!]) {
+              rateLimitData {
+                limitPerHour
+                pointsSpentThisHour
+                pointsResetIn
+              }
               reportData {
                 report(code: $code) {
                   masterData(translate: false) {
@@ -361,12 +665,7 @@ public sealed class FflogsV2Client : IDisposable
         };
 
         if (cachePath is not null)
-        {
-            var dir = Path.GetDirectoryName(Path.GetFullPath(cachePath));
-            if (!string.IsNullOrEmpty(dir))
-                Directory.CreateDirectory(dir);
-            await File.WriteAllTextAsync(cachePath, JsonSerializer.Serialize(bundle, JsonOptions), cancellationToken).ConfigureAwait(false);
-        }
+            await WriteJsonAtomicAsync(cachePath, bundle, cancellationToken).ConfigureAwait(false);
 
         return bundle;
     }
@@ -386,6 +685,11 @@ public sealed class FflogsV2Client : IDisposable
     {
         var query = """
             query($code: String!, $fightIDs: [Int!], $start: Float!, $end: Float!, $hostility: HostilityType!) {
+              rateLimitData {
+                limitPerHour
+                pointsSpentThisHour
+                pointsResetIn
+              }
               reportData {
                 report(code: $code) {
                   events(fightIDs: $fightIDs, startTime: $start, endTime: $end, limit: 10000, includeResources: true, useAbilityIDs: true, hostilityType: $hostility) {
@@ -455,12 +759,14 @@ public sealed class FflogsV2Client : IDisposable
         if (!string.IsNullOrEmpty(_cachedToken) && DateTimeOffset.UtcNow < _tokenExpiresAt)
             return _cachedToken;
 
-        using var req = new HttpRequestMessage(HttpMethod.Post, TokenUrl);
-        var basic = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{credentials.ClientId}:{credentials.ClientSecret}"));
-        req.Headers.Authorization = new AuthenticationHeaderValue("Basic", basic);
-        req.Content = new FormUrlEncodedContent([new KeyValuePair<string, string>("grant_type", "client_credentials")]);
-
-        using var resp = await _http.SendAsync(req, cancellationToken).ConfigureAwait(false);
+        using var resp = await SendWithResilienceAsync(() =>
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, TokenUrl);
+            var basic = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{credentials.ClientId}:{credentials.ClientSecret}"));
+            req.Headers.Authorization = new AuthenticationHeaderValue("Basic", basic);
+            req.Content = new FormUrlEncodedContent([new KeyValuePair<string, string>("grant_type", "client_credentials")]);
+            return req;
+        }, "OAuth", cancellationToken).ConfigureAwait(false);
         var body = await resp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         if (!resp.IsSuccessStatusCode)
             throw new HttpRequestException($"FFLogs OAuth failed: HTTP {(int)resp.StatusCode} {resp.ReasonPhrase}", inner: null, statusCode: resp.StatusCode);
@@ -480,12 +786,17 @@ public sealed class FflogsV2Client : IDisposable
         object variables,
         CancellationToken cancellationToken)
     {
-        using var req = new HttpRequestMessage(HttpMethod.Post, endpoint);
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        var payload = JsonSerializer.Serialize(new { query, variables });
-        req.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+        await ApplyDynamicThrottleAsync(cancellationToken).ConfigureAwait(false);
 
-        using var resp = await _http.SendAsync(req, cancellationToken).ConfigureAwait(false);
+        var payload = JsonSerializer.Serialize(new { query, variables });
+        using var resp = await SendWithResilienceAsync(() =>
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, endpoint);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            req.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+            return req;
+        }, "GraphQL", cancellationToken).ConfigureAwait(false);
+
         var body = await resp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         if (!resp.IsSuccessStatusCode)
             throw new HttpRequestException($"FFLogs GraphQL failed: HTTP {(int)resp.StatusCode} {resp.ReasonPhrase}", inner: null, statusCode: resp.StatusCode);
@@ -498,7 +809,147 @@ public sealed class FflogsV2Client : IDisposable
             throw new InvalidOperationException($"FFLogs GraphQL error: {msg}");
         }
 
+        UpdateRateLimit(doc.RootElement);
         return doc;
+    }
+
+    private async Task<HttpResponseMessage> SendWithResilienceAsync(
+        Func<HttpRequestMessage> requestFactory,
+        string operationName,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            using var req = requestFactory();
+            var resp = await _http.SendAsync(req, cancellationToken).ConfigureAwait(false);
+
+            // HTTP 503 维护页立即熔断，禁止长时间重试循环。
+            if (resp.StatusCode == HttpStatusCode.ServiceUnavailable)
+            {
+                var retryAfter = ParseRetryAfter(resp);
+                resp.Dispose();
+                throw new FflogsMaintenanceException(
+                    $"FFLogs {operationName} returned HTTP 503 (maintenance). Circuit breaker tripped; checkpoint and exit.",
+                    retryAfter);
+            }
+
+            // HTTP 429 按 Retry-After 或指数退避重试。
+            if (resp.StatusCode == HttpStatusCode.TooManyRequests && attempt < DefaultMaxRateLimitRetries)
+            {
+                var delay = ComputeBackoffDelay(resp, attempt);
+                resp.Dispose();
+                await _delayAsync(delay, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            return resp;
+        }
+    }
+
+    private void UpdateRateLimit(JsonElement root)
+    {
+        if (!root.TryGetProperty("data", out var data)
+            || !data.TryGetProperty("rateLimitData", out var rl)
+            || rl.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        var limit = rl.TryGetProperty("limitPerHour", out var lEl) && lEl.TryGetDouble(out var l) ? l : 0.0;
+        var spent = rl.TryGetProperty("pointsSpentThisHour", out var sEl) && sEl.TryGetDouble(out var s) ? s : 0.0;
+        var reset = rl.TryGetProperty("pointsResetIn", out var rEl) && rEl.TryGetInt32(out var r) ? r : 0;
+
+        if (limit > 0)
+            LastRateLimit = new FflogsRateLimitSnapshot(limit, spent, reset);
+    }
+
+    private async Task ApplyDynamicThrottleAsync(CancellationToken cancellationToken)
+    {
+        var rl = LastRateLimit;
+        if (rl is null || rl.LimitPerHour <= 0)
+            return;
+
+        var ratio = rl.UsageRatio;
+        TimeSpan delay;
+        if (ratio >= 0.99)
+        {
+            delay = TimeSpan.FromSeconds(Math.Clamp(rl.PointsResetInSec > 0 ? rl.PointsResetInSec : 30, 5, 60));
+        }
+        else if (ratio >= 0.95)
+        {
+            delay = TimeSpan.FromSeconds(5);
+        }
+        else if (ratio >= 0.80)
+        {
+            var pressure = (ratio - 0.80) / 0.15;
+            delay = TimeSpan.FromMilliseconds(500 + pressure * 2500);
+        }
+        else
+        {
+            return;
+        }
+
+        await _delayAsync(delay, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static TimeSpan ComputeBackoffDelay(HttpResponseMessage resp, int attempt)
+    {
+        var retryAfter = ParseRetryAfter(resp);
+        if (retryAfter.HasValue && retryAfter.Value > TimeSpan.Zero)
+            return retryAfter.Value > DefaultMaxRetryDelay ? DefaultMaxRetryDelay : retryAfter.Value;
+
+        var expSeconds = DefaultBaseRetryDelay.TotalSeconds * Math.Pow(2, attempt);
+        return TimeSpan.FromSeconds(Math.Min(DefaultMaxRetryDelay.TotalSeconds, expSeconds));
+    }
+
+    private static TimeSpan? ParseRetryAfter(HttpResponseMessage resp)
+    {
+        var ra = resp.Headers.RetryAfter;
+        if (ra is null)
+            return null;
+        if (ra.Delta.HasValue)
+            return ra.Delta.Value;
+        if (ra.Date.HasValue)
+        {
+            var delta = ra.Date.Value - DateTimeOffset.UtcNow;
+            return delta > TimeSpan.Zero ? delta : TimeSpan.Zero;
+        }
+
+        return null;
+    }
+
+    private static int[] ComputeBucketQuotas(int total)
+    {
+        var q = total / 4;
+        var rem = total % 4;
+        var quotas = new[] { q, q, q, q };
+        // 按 Q2, Q3, Q1, Q4 顺序分配余数（N=30 -> 7, 8, 8, 7）。
+        int[] order = [1, 2, 0, 3];
+        for (var i = 0; i < rem; i++)
+            quotas[order[i]]++;
+        return quotas;
+    }
+
+    private static int[] ComputeHoldoutQuotas(int[] bucketQuotas, int targetHoldoutTotal)
+    {
+        var holdout = new int[4];
+        var remaining = Math.Min(targetHoldoutTotal, bucketQuotas.Sum());
+        // 优先每桶至少留 1 场，再按 Q1, Q4, Q3, Q2 顺序分配剩余 Holdout 配额（N=20 -> 2/1/1/2，N=30 -> 2/2/3/2）。
+        int[] order = [0, 3, 2, 1];
+        var idx = 0;
+        var guard = 0;
+        while (remaining > 0 && guard++ < 1000)
+        {
+            var b = order[idx % 4];
+            idx++;
+            if (holdout[b] < Math.Max(0, bucketQuotas[b] - 1) || (bucketQuotas[b] > 0 && holdout[b] < bucketQuotas[b] && remaining == 1))
+            {
+                holdout[b]++;
+                remaining--;
+            }
+        }
+
+        return holdout;
     }
 
     private static string GetGraphQlEndpoint(FflogsRealm realm) => realm == FflogsRealm.Cn

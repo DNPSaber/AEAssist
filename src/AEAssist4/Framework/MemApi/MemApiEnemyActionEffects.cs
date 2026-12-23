@@ -16,27 +16,35 @@ namespace AEAssist4.Framework.MemApi;
 [Service(typeof(IMemApiEnemyActionEffects))]
 [SuppressMessage("AEAssist4", "AEAS0010",
     Justification = "The hook runs on the game thread, which is the framework thread; the channel is a same-thread ring buffer.")]
-internal sealed unsafe class MemApiEnemyActionEffects(IGameInteropProvider interop, IClock clock)
+internal sealed unsafe class MemApiEnemyActionEffects(IGameInteropProvider interop, IClock clock, IObjectTable? objectTable = null)
     : IMemApiEnemyActionEffects, IDisposable
 {
     private const int MinTargets = 4;
     private const int MaxTargets = 32;
+    private const int MaxDamageSamples = 256;
     private const byte DamageEffect = 3;
     private const byte BlockedDamageEffect = 5;
     private const byte ParriedDamageEffect = 6;
     private const byte AbsorbedDamageFlags = 6;
     private const byte EffectAtSource = 0x80;
+    private const byte HighDamageFlag = 0x40;
     private readonly Channel<EnemyActionEffect> _pending = Channel.CreateBounded<EnemyActionEffect>(
         new BoundedChannelOptions(64) { FullMode = BoundedChannelFullMode.DropOldest });
+    private readonly Channel<EnemyActionDamage> _pendingDamage = Channel.CreateBounded<EnemyActionDamage>(
+        new BoundedChannelOptions(MaxDamageSamples) { FullMode = BoundedChannelFullMode.DropOldest });
     private Hook<ActionEffectHandler.Delegates.Receive>? _hook;
     private ActionEffectObserver? _eventObserver;
     private bool _aoeStarted;
+    private bool _damageStarted;
     private volatile bool _captureActive;
+    private volatile bool _damageCaptureActive;
 
     internal delegate void ActionEffectObserver(uint source, Character* caster, Vector3* position,
         ActionEffectHandler.Header* header, ActionEffectHandler.TargetEffects* effects, GameObjectId* targets);
 
     public bool CaptureActive { set => _captureActive = value; }
+
+    public bool DamageSamplingActive { set => _damageCaptureActive = value; }
 
     internal bool IsHookActive => Volatile.Read(ref _hook) is not null;
 
@@ -60,6 +68,28 @@ internal sealed unsafe class MemApiEnemyActionEffects(IGameInteropProvider inter
         while (_pending.Reader.TryRead(out _)) { }
     }
 
+    public string? StartDamageSampling()
+    {
+        if (_damageStarted)
+            return null;
+
+        _damageStarted = true;
+        var error = EnsureHookInstalled();
+        if (error is not null)
+            _damageStarted = false;
+        return error;
+    }
+
+    public void StopDamageSampling()
+    {
+        _damageStarted = false;
+        _damageCaptureActive = false;
+        ReleaseHookIfUnused();
+        while (_pendingDamage.Reader.TryRead(out _)) { }
+    }
+
+    public bool TryReadDamage(out EnemyActionDamage damage) => _pendingDamage.Reader.TryRead(out damage);
+
     internal string? RegisterEventObserver(ActionEffectObserver? observer)
     {
         Volatile.Write(ref _eventObserver, observer);
@@ -80,6 +110,9 @@ internal sealed unsafe class MemApiEnemyActionEffects(IGameInteropProvider inter
     {
         if (_aoeStarted && _captureActive && TryReadDamagedTargets(source, header, effects, targets, clock.ElapsedMs, out var result))
             _pending.Writer.TryWrite(result);
+        if (_damageStarted && _damageCaptureActive && LocalPlayerId() is { } localPlayerId
+            && TryReadDamageHits(source, header, effects, targets, clock.ElapsedMs, localPlayerId, LocalPlayerShieldPercent(), out var damage))
+            _pendingDamage.Writer.TryWrite(damage);
 
         Volatile.Read(ref _eventObserver)?.Invoke(source, caster, position, header, effects, targets);
     }
@@ -101,14 +134,16 @@ internal sealed unsafe class MemApiEnemyActionEffects(IGameInteropProvider inter
         }
         catch (Exception exception)
         {
-            ReleaseHookIfUnused();
+            // 安装/启用中途失败：此时自身消费标志仍为真，ReleaseHookIfUnused 不会清掉半成品钩子。
+            _hook?.Dispose();
+            Volatile.Write(ref _hook, null);
             return exception.Message;
         }
     }
 
     private void ReleaseHookIfUnused()
     {
-        if (_aoeStarted || Volatile.Read(ref _eventObserver) is not null)
+        if (_aoeStarted || _damageStarted || Volatile.Read(ref _eventObserver) is not null)
             return;
 
         _hook?.Dispose();
@@ -120,10 +155,13 @@ internal sealed unsafe class MemApiEnemyActionEffects(IGameInteropProvider inter
     public void Dispose()
     {
         _aoeStarted = false;
+        _damageStarted = false;
         _captureActive = false;
+        _damageCaptureActive = false;
         Volatile.Write(ref _eventObserver, null);
         ReleaseHookIfUnused();
         while (_pending.Reader.TryRead(out _)) { }
+        while (_pendingDamage.Reader.TryRead(out _)) { }
     }
 
     private void Receive(uint source, Character* caster, Vector3* position, ActionEffectHandler.Header* header,
@@ -137,6 +175,9 @@ internal sealed unsafe class MemApiEnemyActionEffects(IGameInteropProvider inter
         {
             if (_aoeStarted && _captureActive && TryReadDamagedTargets(source, header, effects, targets, clock.ElapsedMs, out var result))
                 _pending.Writer.TryWrite(result);
+            if (_damageStarted && _damageCaptureActive && LocalPlayerId() is { } localPlayerId
+                && TryReadDamageHits(source, header, effects, targets, clock.ElapsedMs, localPlayerId, LocalPlayerShieldPercent(), out var damage))
+                _pendingDamage.Writer.TryWrite(damage);
             Volatile.Read(ref _eventObserver)?.Invoke(source, caster, position, header, effects, targets);
         }
         catch (Exception exception)
@@ -171,7 +212,7 @@ internal sealed unsafe class MemApiEnemyActionEffects(IGameInteropProvider inter
                 continue;
             foreach (ref readonly var effect in effectCopy[i].Effects)
                 if ((effect.Param4 & EffectAtSource) == 0 && effect.Type is DamageEffect or BlockedDamageEffect or ParriedDamageEffect
-                    && (effect.Value > 0 || (effect.Param0 & AbsorbedDamageFlags) == AbsorbedDamageFlags))
+                    && (DecodeDamage(in effect) > 0 || (effect.Param0 & AbsorbedDamageFlags) == AbsorbedDamageFlags))
                 {
                     damaged[count++] = targetIds[i];
                     break;
@@ -182,5 +223,71 @@ internal sealed unsafe class MemApiEnemyActionEffects(IGameInteropProvider inter
 
         result = new(source, action.ActionId, receivedAtMs, damaged[..count].ToArray());
         return true;
+    }
+
+    private uint LocalPlayerId() => objectTable?.LocalPlayer?.EntityId ?? 0;
+
+    private byte LocalPlayerShieldPercent() => objectTable?.LocalPlayer?.ShieldPercentage ?? 0;
+
+    // Value 只有 16 位；>= 65536 的伤害会置位 Param4 的 0x40 并把高 8 位放进 Param3。
+    internal static uint DecodeDamage(in ActionEffectHandler.Effect effect) =>
+        effect.Value + ((effect.Param4 & HighDamageFlag) != 0 ? (uint)effect.Param3 << 16 : 0u);
+
+    internal static bool TryReadDamageHits(uint source, ActionEffectHandler.Header* header,
+        ActionEffectHandler.TargetEffects* effects, GameObjectId* targets, long receivedAtMs, uint targetObjectId,
+        byte preHitShieldPercent, out EnemyActionDamage result)
+    {
+        result = default;
+        if (source == 0 || targetObjectId == 0)
+            return false;
+        Span<ActionEffectHandler.Header> headerCopy = stackalloc ActionEffectHandler.Header[1];
+        if (!NativeCaptureMemory.TryCopy(header, headerCopy)
+            || headerCopy[0] is not { ActionType: (byte)ActionType.Action, ActionId: > 0, NumTargets: >= 1 and <= MaxTargets } action)
+            return false;
+
+        Span<ActionEffectHandler.TargetEffects> effectCopy = stackalloc ActionEffectHandler.TargetEffects[action.NumTargets];
+        Span<ulong> targetIds = stackalloc ulong[action.NumTargets];
+        if (!NativeCaptureMemory.TryCopy(effects, effectCopy) || !NativeCaptureMemory.TryCopy((ulong*)targets, targetIds))
+            return false;
+
+        for (var i = 0; i < targetIds.Length; i++)
+        {
+            if (targetIds[i] != targetObjectId)
+                continue;
+            uint amount = 0;
+            var absorbed = false;
+            var blocked = false;
+            var parried = false;
+            var saw = false;
+            foreach (ref readonly var effect in effectCopy[i].Effects)
+            {
+                if ((effect.Param4 & EffectAtSource) != 0)
+                    continue;
+                switch (effect.Type)
+                {
+                    case DamageEffect:
+                        saw = true;
+                        if ((effect.Param0 & AbsorbedDamageFlags) == AbsorbedDamageFlags)
+                            absorbed = true;
+                        else
+                            amount += DecodeDamage(in effect);
+                        break;
+                    case BlockedDamageEffect:
+                        saw = true;
+                        blocked = true;
+                        break;
+                    case ParriedDamageEffect:
+                        saw = true;
+                        parried = true;
+                        break;
+                }
+            }
+            if (!saw || (amount == 0 && !absorbed && !blocked && !parried))
+                return false;
+
+            result = new(source, action.ActionId, receivedAtMs, targetObjectId, amount, absorbed, blocked, parried, preHitShieldPercent);
+            return true;
+        }
+        return false;
     }
 }

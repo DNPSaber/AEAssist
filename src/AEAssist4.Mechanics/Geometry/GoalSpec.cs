@@ -59,20 +59,30 @@ public readonly struct GoalSpec
     public float SoftMarginYalms { get; init; }
     /// <summary>目标到达死区半径。</summary>
     public float DeadbandYalms { get; init; }
+    /// <summary>是否要求精确站位占格（为 false 时允许大范围宽松锚点）。</summary>
+    public bool RequiresExactOccupancy { get; init; }
+    /// <summary>目标求值时玩家是否处于活跃黑魔纹圆盘内。</summary>
+    public bool IsInActiveLeyLines { get; init; }
 
     /// <summary>默认无目标规约。</summary>
     public static GoalSpec None(float softMarginYalms = 0.75f) => new()
     {
         Kind = GoalKind.None, DistanceWeight = 1.0f, EdgeSoftWeight = 2.0f,
-        SoftMarginYalms = softMarginYalms, DeadbandYalms = 0.25f
+        SoftMarginYalms = softMarginYalms, DeadbandYalms = 0.25f, RequiresExactOccupancy = false
     };
 
     /// <summary>创建固定点位锚点规约。</summary>
-    public static GoalSpec CreatePointAnchor(Vector2 anchor, float deadbandYalms = 0.35f, float anchorWeight = 2.5f, float distanceWeight = 1.0f) => new()
+    public static GoalSpec CreatePointAnchor(
+        Vector2 anchor,
+        float deadbandYalms = 0.35f,
+        float anchorWeight = 2.5f,
+        float distanceWeight = 1.0f,
+        bool requiresExactOccupancy = true) => new()
     {
         Kind = GoalKind.PointAnchor, TargetPosition = anchor, MaxRangeYalms = MathF.Max(0.1f, deadbandYalms),
         DistanceWeight = distanceWeight, UptimeWeight = anchorWeight, EdgeSoftWeight = 2.0f,
-        SoftMarginYalms = 0.75f, DeadbandYalms = MathF.Max(0.1f, deadbandYalms)
+        SoftMarginYalms = 0.75f, DeadbandYalms = MathF.Max(0.1f, deadbandYalms),
+        RequiresExactOccupancy = requiresExactOccupancy
     };
 
     /// <summary>创建近战目标攻击环规约。</summary>
@@ -106,7 +116,8 @@ public readonly struct GoalSpec
     {
         Kind = GoalKind.SoakDisk, TargetPosition = center, MaxRangeYalms = MathF.Max(0.1f, effectiveRadiusYalms),
         DistanceWeight = 1.0f, UptimeWeight = soakWeight, EdgeSoftWeight = 1.5f,
-        SoftMarginYalms = 0.6f, DeadbandYalms = MathF.Max(0.1f, effectiveRadiusYalms)
+        SoftMarginYalms = 0.6f, DeadbandYalms = MathF.Max(0.1f, effectiveRadiusYalms),
+        RequiresExactOccupancy = true
     };
 
     /// <summary>创建亲信 NPC 软势场参考目标。</summary>
@@ -118,9 +129,14 @@ public readonly struct GoalSpec
     };
 
     /// <summary>判断候选位置是否已满足当前目标要求。</summary>
-    public bool IsSatisfiedAt(Vector2 pos) => Kind switch
+    public bool IsSatisfiedAt(Vector2 pos) => IsSatisfiedAt(pos, IsInActiveLeyLines);
+
+    /// <summary>判断候选位置是否已满足当前目标要求（支持黑魔纹宽松锚点）。</summary>
+    public bool IsSatisfiedAt(Vector2 pos, bool inActiveLeyLines) => Kind switch
     {
         GoalKind.None => true,
+        GoalKind.PointAnchor when !RequiresExactOccupancy =>
+            Vector2.Distance(pos, TargetPosition) <= ((inActiveLeyLines || IsInActiveLeyLines) ? 6.0f : 4.0f),
         GoalKind.PointAnchor or GoalKind.SoakDisk => Vector2.Distance(pos, TargetPosition) <= MathF.Max(DeadbandYalms, MaxRangeYalms) + 0.02f,
         GoalKind.NpcOracleGoal => UptimeWeight <= 0f || Vector2.Distance(pos, TargetPosition) <= DeadbandYalms,
         GoalKind.MeleeTargetRing or GoalKind.RangedCircle => Vector2.Distance(pos, TargetPosition) is var d && d <= MaxRangeYalms + 0.02f && d >= MathF.Max(0f, MinRangeYalms - 0.02f),
@@ -151,6 +167,7 @@ public readonly struct GoalSpec
         var d = Vector2.Distance(candidate, TargetPosition);
         return Kind switch
         {
+            GoalKind.PointAnchor when !RequiresExactOccupancy => MathF.Max(0f, d - MathF.Max(DeadbandYalms, IsInActiveLeyLines ? 6.0f : 4.0f)),
             GoalKind.PointAnchor or GoalKind.NpcOracleGoal => MathF.Max(0f, d - DeadbandYalms),
             GoalKind.SoakDisk => d > MaxRangeYalms ? 10f + ((d - MaxRangeYalms) * 3f) : 0f,
             GoalKind.MeleeTargetRing or GoalKind.PositionalSector => MathF.Max(0f, d - MaxRangeYalms) + (MathF.Max(0f, MinRangeYalms - d) * 0.5f),

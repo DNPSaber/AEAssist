@@ -22,8 +22,20 @@ public sealed class CombinatorialSlotSolver
     public const float TabuLockDurationSec = 1.5f;
     /// <summary>高移速路过过滤阈值（y/s）。</summary>
     public const float PassThroughSpeedThresholdYps = 1.2f;
-    /// <summary>默认占位检测半径（y）。</summary>
+    /// <summary>默认占位检测半径（y，兼容别名，等同进入滞回半径）。</summary>
     public const float DefaultOccupancyRadiusYalms = 1.8f;
+    /// <summary>占位进入滞回半径（y）。</summary>
+    public const float DefaultOccupancyEnterRadiusYalms = 1.8f;
+    /// <summary>占位离开滞回半径（y）。</summary>
+    public const float DefaultOccupancyLeaveRadiusYalms = 2.2f;
+    /// <summary>法系炮台重绑定惯性惩罚代价。</summary>
+    public const float CasterRebindInertiaPenalty = 6.0f;
+    /// <summary>离开活跃黑魔纹圆盘惩罚代价。</summary>
+    public const float LeyLinesLeavePenalty = 12.0f;
+    /// <summary>法系读条/魔纹内礼让驻留额外阈值（秒）。</summary>
+    public const float CasterYieldDwellBonusSec = 0.25f;
+    /// <summary>黑魔纹有效求解半径（y）。</summary>
+    public const float EffectiveLeyLinesRadiusYalms = 2.85f;
     /// <summary>空槽可达余量（秒）。</summary>
     public const float MinEmptySlotReachMarginSec = 0.30f;
 
@@ -40,6 +52,7 @@ public sealed class CombinatorialSlotSolver
         public readonly float[] TabuUntilSec = new float[MaxSize];
         public readonly ulong[] TrackedAllyIds = new ulong[MaxSize];
         public readonly float[] AllySlotDwellSec = new float[MaxSize * MaxSize];
+        public readonly bool[] AllyOccupyingSlot = new bool[MaxSize * MaxSize];
 
         public void Reset()
         {
@@ -54,6 +67,7 @@ public sealed class CombinatorialSlotSolver
             Array.Clear(TabuUntilSec);
             Array.Clear(TrackedAllyIds);
             Array.Clear(AllySlotDwellSec);
+            Array.Clear(AllyOccupyingSlot);
         }
     }
 
@@ -163,22 +177,32 @@ public sealed class CombinatorialSlotSolver
         for (var i = 0; i < memberCount; i++)
             if (members[i].IsSelf) { selfIdx = i; break; }
 
-        // 构建代价矩阵（严格尊重 AllowedPartyMask）。
+        // 构建代价矩阵（严格尊重 AllowedPartyMask；不合法/阵亡/失能成员直接赋固定惩罚 10_000f）。
         Span<float> costs = stackalloc float[n * n];
         for (var m = 0; m < n; m++)
         {
             ref readonly var mem = ref members[m];
             var allowedMember = rule.AllowedPartyMask.IsEmpty || rule.AllowedPartyMask.Has(m);
+            var ineligible = !allowedMember || !mem.IsAlive || mem.IsIncapacitated;
             for (var s = 0; s < n; s++)
             {
+                if (ineligible)
+                {
+                    costs[(m * n) + s] = 10_000f;
+                    continue;
+                }
+
                 var cand = rule.Slots[s];
                 var cost = Vector2.Distance(mem.PositionXZ, cand.AnchorXZ);
-                if (!allowedMember || !mem.IsAlive || mem.IsIncapacitated) cost += 10_000f;
                 if (cand.AllowedPositions != PartyPositionMask.None && mem.PartyPosition != PartyPosition.None &&
                     (cand.AllowedPositions & mem.PartyPosition.ToMask()) == PartyPositionMask.None)
                     cost += 500f;
                 if (cand.PreferredPosition != PartyPosition.None && cand.PreferredPosition == mem.PartyPosition)
                     cost -= 25f;
+                if (mem.Role == JobRole.MagicDps && state.CommittedSelfSlot >= 0 && mem.IsSelf && s != state.CommittedSelfSlot)
+                    cost += CasterRebindInertiaPenalty;
+                if (mem.HasActiveLeyLines && Vector2.Distance(cand.AnchorXZ, mem.ActiveLeyLinesCenterXZ) > EffectiveLeyLinesRadiusYalms)
+                    cost += LeyLinesLeavePenalty;
                 cost += strategy.GetRoleRank(mem.PartyPosition) * 0.01f;
                 costs[(m * n) + s] = cost;
             }
@@ -234,6 +258,8 @@ public sealed class CombinatorialSlotSolver
                     else
                     {
                         var reqDwell = strategy.GetAsymmetricYieldDwellSec(members[selfIdx].PartyPosition);
+                        if (members[selfIdx].IsCasting || members[selfIdx].HasActiveLeyLines)
+                            reqDwell += CasterYieldDwellBonusSec;
                         var usurped = CheckAllyOccupyingSlot(state, members[..n], selfIdx, curSlot, reqDwell, out var passThrough, out var lowDwell);
                         var travelSec = Vector2.Distance(members[selfIdx].PositionXZ, rule.Slots[solvedSelfSlot].AnchorXZ) / members[selfIdx].EffectiveMoveSpeed;
                         var reachOk = (travelSec + exitMarginSec) <= (remaining - MinEmptySlotReachMarginSec);
@@ -299,18 +325,27 @@ public sealed class CombinatorialSlotSolver
             {
                 state.TrackedAllyIds[m] = id;
                 Array.Clear(state.AllySlotDwellSec, m * MaxSize, MaxSize);
+                Array.Clear(state.AllyOccupyingSlot, m * MaxSize, MaxSize);
             }
 
             var speed = members[m].VelocityXZ.Length();
             for (var s = 0; s < n; s++)
             {
                 var dist = Vector2.Distance(members[m].PositionXZ, rule.Slots[s].AnchorXZ);
-                var radius = MathF.Max(DefaultOccupancyRadiusYalms, rule.Slots[s].CoreRadiusYalms);
+                var enterRadius = MathF.Max(DefaultOccupancyEnterRadiusYalms, rule.Slots[s].CoreRadiusYalms);
+                var leaveRadius = MathF.Max(DefaultOccupancyLeaveRadiusYalms, rule.Slots[s].CoreRadiusYalms + 0.4f);
                 var cellIdx = (m * MaxSize) + s;
-                if (members[m].IsAlive && dist <= radius && speed <= PassThroughSpeedThresholdYps)
+                var withinRadius = state.AllyOccupyingSlot[cellIdx] ? dist <= leaveRadius : dist <= enterRadius;
+                if (members[m].IsAlive && withinRadius && speed <= PassThroughSpeedThresholdYps)
+                {
+                    state.AllyOccupyingSlot[cellIdx] = true;
                     state.AllySlotDwellSec[cellIdx] += dt;
+                }
                 else
+                {
+                    state.AllyOccupyingSlot[cellIdx] = false;
                     state.AllySlotDwellSec[cellIdx] = 0f;
+                }
             }
         }
     }

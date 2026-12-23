@@ -24,6 +24,9 @@ public interface ICombatFrameTargetSelector
     /// <summary>由时间轴向选敌仲裁槽提交受控独占目标请求（按绝对单调毫秒过期，切阶段自动清零）。</summary>
     void SetTimelineRequestedTarget(ulong entityObjectId, long expiresAtMs) { }
 
+    /// <summary>设置由时间轴脚本控制的硬目标切换策略（传 <see cref="TimelineTargetSwitchPolicy.Default"/> 恢复默认）。</summary>
+    void SetTimelineTargetSwitchPolicy(TimelineTargetSwitchPolicy policy, float maxRangeYalms = 0f, bool phaseBound = true) { }
+
     /// <summary>阶段切换时清空全部阶段绑定的时间轴选敌覆写与在途目标请求。</summary>
     void ClearTimelinePhaseBoundOverrides() { }
 

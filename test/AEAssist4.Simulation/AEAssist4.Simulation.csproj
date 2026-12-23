@@ -8,6 +8,7 @@
     <Platforms>x64</Platforms>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\AEAssist4.CombatReplay.Core\AEAssist4.CombatReplay.Core.csproj" />
     <ProjectReference Include="..\..\src\AEAssist4\AEAssist4.csproj" />
     <ProjectReference Include="..\..\src\AEAssist4.CombatRoutine.Contracts\AEAssist4.CombatRoutine.Contracts.csproj" />
     <!-- 职业定义契约（动作规格、量谱模型与效果声明）：世界与 ACR 包读同一份类型身份。 -->

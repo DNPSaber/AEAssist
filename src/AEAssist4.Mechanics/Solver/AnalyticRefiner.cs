@@ -88,7 +88,7 @@ internal static class AnalyticRefiner
             if (grad.LengthSquared() > 1e-6f)
             {
                 var next = domain.ClampWalkable(p - (Vector2.Normalize(grad) * (step * (1f - (iter * 0.1f)))), evalTimeSec);
-                if (EvaluateMinSdf(ws, next, evalTimeSec, cfg) >= 0f)
+                if (EvaluateMinSdfWithDynamicSweep(ws, next, evalTimeSec, cfg) >= 0f)
                     p = next;
             }
 
@@ -107,6 +107,39 @@ internal static class AnalyticRefiner
                 p = domain.ClampWalkable(ws.Hazards[worstIdx].AtTime(evalTimeSec).ProjectOutside(p, cfg.SafetyMarginYalms + 0.02f), evalTimeSec);
         }
         return p;
+    }
+
+    private static float EvaluateMinSdfWithDynamicSweep(SolverWorkspace ws, Vector2 p, float evalTimeSec, in SolverConfig cfg)
+    {
+        const int DynamicSubSamples = 4;
+        var minSdf = float.PositiveInfinity;
+        var horizonEnd = evalTimeSec + MathF.Max(0.1f, cfg.TerminalDwellSec);
+        for (var i = 0; i < ws.ActiveHazardCount; i++)
+        {
+            ref readonly var h = ref ws.Hazards[i];
+            if (h.EndSec <= evalTimeSec || h.StartSec - cfg.SnapshotCushionSec > horizonEnd)
+                continue;
+
+            if (h.IsMovingOrRotating && h.EndSec > h.StartSec + 1e-4f)
+            {
+                var winStart = MathF.Max(evalTimeSec, h.StartSec);
+                var winEnd = MathF.Min(horizonEnd, h.EndSec);
+                if (winEnd > winStart + 1e-4f)
+                {
+                    var span = winEnd - winStart;
+                    for (var k = 0; k < DynamicSubSamples; k++)
+                    {
+                        var t = winStart + (span * (k / (float)(DynamicSubSamples - 1)));
+                        minSdf = MathF.Min(minSdf, h.SignedDistanceAt(p, t) - cfg.SafetyMarginYalms);
+                    }
+                    continue;
+                }
+            }
+
+            if (h.StartSec - cfg.SnapshotCushionSec <= evalTimeSec)
+                minSdf = MathF.Min(minSdf, h.SignedDistanceAt(p, evalTimeSec) - cfg.SafetyMarginYalms);
+        }
+        return minSdf;
     }
 
     public static bool IsSegmentClear(

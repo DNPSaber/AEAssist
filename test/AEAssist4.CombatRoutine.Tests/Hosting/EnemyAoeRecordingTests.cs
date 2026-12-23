@@ -126,5 +126,13 @@ public sealed class EnemyAoeRecordingTests
         public void Stop() { CaptureActive = false; _effects.Clear(); }
         public bool TryRead(out EnemyActionEffect effect) => _effects.TryDequeue(out effect);
         public void Enqueue(uint action, long at, ulong[] targets, ulong caster = 20) => _effects.Enqueue(new(caster, action, at, targets));
+        public string? StartDamageSampling() => null;
+        public void StopDamageSampling() => DamageSamplingActive = false;
+        public bool DamageSamplingActive { get; set; }
+        public bool TryReadDamage(out EnemyActionDamage damage)
+        {
+            damage = default;
+            return false;
+        }
     }
 }

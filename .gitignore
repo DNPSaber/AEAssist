@@ -44,3 +44,6 @@ config/local/
 # Python 字节码缓存（脚本语法检查产物）。
 __pycache__/
 *.py[cod]
+
+# 副本机制脚本 Roslyn 编译缓存。
+data/duties/scripts/.cache/

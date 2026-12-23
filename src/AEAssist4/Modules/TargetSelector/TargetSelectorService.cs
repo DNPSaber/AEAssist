@@ -6,6 +6,7 @@ using AEAssist4.Framework.Log;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
 using AEAssist4.Framework.OnlineData;
+using AEAssist4.Mechanics;
 
 namespace AEAssist4.TargetSelector;
 
@@ -17,11 +18,13 @@ internal sealed class TargetSelectorService(
     IEnumerable<IDutyTargetRule> dutyRules,
     OnlineDataCenter? onlineData = null,
     CombatTimelineService? timeline = null,
-    StatusDamageGate? statusDamageGate = null) : ICombatFrameTargetSelector
+    StatusDamageGate? statusDamageGate = null,
+    MechanicsWorldHintsChannel? mechanicsHints = null) : ICombatFrameTargetSelector
 {
     private const long EvaluationIntervalMs = 150;
     private const long ManualSelectionHoldMs = 1_200;
     private const float RequestedTargetMaxRangeYalms = 30f;
+    private const float SelectionRangeYalms = 30f;
 
     private readonly EnemyTargetRanker _ranker = new(dutyRules, targets.CanAttackUnflaggedBattleNpc);
     private readonly Func<IReadOnlySet<uint>?>? _invincibleStatus = onlineData is null ? null : () => onlineData.InvincibleStatus;
@@ -37,7 +40,8 @@ internal sealed class TargetSelectorService(
     private (ulong ObjectId, uint DataId)? _automaticTarget;
     private (bool AutoSelectEnabled, bool PrioritizeAttackMarkers, TargetSelectorPriority Priority,
         ushort? ActiveFateId, bool InDeepDungeon, bool WaitingForDuty,
-        bool TimelineSuspended, TimelineTargetPriority TimelinePriority) _strategy;
+        bool TimelineSuspended, TimelineTargetPriority TimelinePriority,
+        TimelineTargetSwitchPolicy TimelineSwitchPolicy, float TimelineSwitchMaxRangeYalms) _strategy;
     private long _nextEvaluationAtMs;
     private long _preserveCurrentUntilMs;
     // AoE提供者是否在场。它在启用/暂停/停止/计划切换时会变，而"没有提供者"的那一帧
@@ -55,6 +59,9 @@ internal sealed class TargetSelectorService(
     private bool _timelinePriorityPhaseBound;
     private ulong _timelineRequestedTargetId;
     private long _timelineRequestedTargetExpiresAtMs;
+    private TimelineTargetSwitchPolicy _timelineSwitchPolicy = TimelineTargetSwitchPolicy.Default;
+    private float _timelineSwitchMaxRangeYalms;
+    private bool _timelineSwitchPolicyPhaseBound;
     private bool _lastSwitchTriggeredByDutyRule;
     private string? _lastSwitchDutyRuleNameKey;
 
@@ -86,6 +93,16 @@ internal sealed class TargetSelectorService(
         _nextEvaluationAtMs = 0;
     }
 
+    public void SetTimelineTargetSwitchPolicy(TimelineTargetSwitchPolicy policy, float maxRangeYalms = 0f, bool phaseBound = true)
+    {
+        var normalizedPolicy = Enum.IsDefined(policy) ? policy : TimelineTargetSwitchPolicy.Default;
+        var normalizedRange = float.IsFinite(maxRangeYalms) && maxRangeYalms > 0f ? maxRangeYalms : 0f;
+        _timelineSwitchPolicy = normalizedPolicy;
+        _timelineSwitchMaxRangeYalms = normalizedPolicy == TimelineTargetSwitchPolicy.Default ? 0f : normalizedRange;
+        _timelineSwitchPolicyPhaseBound = _timelineSwitchPolicy != TimelineTargetSwitchPolicy.Default && phaseBound;
+        _nextEvaluationAtMs = 0;
+    }
+
     public void ClearTimelinePhaseBoundOverrides()
     {
         if (_timelineAutoTargetSuspendPhaseBound)
@@ -98,6 +115,12 @@ internal sealed class TargetSelectorService(
             _timelinePriorityOverride = TimelineTargetPriority.Default;
             _timelinePriorityPhaseBound = false;
         }
+        if (_timelineSwitchPolicyPhaseBound)
+        {
+            _timelineSwitchPolicy = TimelineTargetSwitchPolicy.Default;
+            _timelineSwitchMaxRangeYalms = 0f;
+            _timelineSwitchPolicyPhaseBound = false;
+        }
         _timelineRequestedTargetId = 0;
         _timelineRequestedTargetExpiresAtMs = 0;
         _nextEvaluationAtMs = 0;
@@ -109,6 +132,9 @@ internal sealed class TargetSelectorService(
         _timelineAutoTargetSuspendPhaseBound = false;
         _timelinePriorityOverride = TimelineTargetPriority.Default;
         _timelinePriorityPhaseBound = false;
+        _timelineSwitchPolicy = TimelineTargetSwitchPolicy.Default;
+        _timelineSwitchMaxRangeYalms = 0f;
+        _timelineSwitchPolicyPhaseBound = false;
         _timelineRequestedTargetId = 0;
         _timelineRequestedTargetExpiresAtMs = 0;
         _nextEvaluationAtMs = 0;
@@ -188,7 +214,8 @@ internal sealed class TargetSelectorService(
         var provider = (canScoreAoe, canScoreAoe ? epoch : 0);
         var strategy = (settings.Enabled, settings.PrioritizeAttackMarkers, settings.Priority,
             frame.Encounter.ActiveFateId, inDeepDungeon, waitingForDuty,
-            _timelineAutoTargetSuspended, _timelinePriorityOverride);
+            _timelineAutoTargetSuspended, _timelinePriorityOverride,
+            _timelineSwitchPolicy, _timelineSwitchMaxRangeYalms);
         if (provider != _aoeProvider || strategy != _strategy)
         {
             _aoeProvider = provider;
@@ -223,11 +250,124 @@ internal sealed class TargetSelectorService(
         }
         var blockedChanged = RefreshBlockedTargets(frame, now);
 
+        var switchPolicy = _timelineSwitchPolicy;
+        var gazeActive = frame.WorldHints.ForbiddenDirectionsActive;
+        var prioritySpecOpt = settings.Enabled ? mechanicsHints?.LatestPriorityTarget : null;
+        var needCurrentValidity = prioritySpecOpt.HasValue
+            || switchPolicy is TimelineTargetSwitchPolicy.WaitCastEnd or TimelineTargetSwitchPolicy.LazyTurret
+                && (frame.Player.IsCasting == true || gazeActive);
+        var currentId = current ?? 0UL;
+        var currentAliveAndEligible = needCurrentValidity && current is > 0 && IsCurrentTargetAliveAndEligible(in frame, currentId, 0f);
+        var deferSwitchForCast = switchPolicy is TimelineTargetSwitchPolicy.WaitCastEnd or TimelineTargetSwitchPolicy.LazyTurret
+            && frame.Player.IsCasting == true
+            && currentAliveAndEligible;
+        var gazeDefer = switchPolicy is TimelineTargetSwitchPolicy.WaitCastEnd or TimelineTargetSwitchPolicy.LazyTurret
+            && gazeActive
+            && currentAliveAndEligible;
+        var deferNormalSwitch = deferSwitchForCast || gazeDefer;
+        var effectiveMaxRange = _timelineSwitchMaxRangeYalms > 0f
+            ? MathF.Min(SelectionRangeYalms, _timelineSwitchMaxRangeYalms)
+            : SelectionRangeYalms;
+
+        // 机制求解器优先目标分级抢占（>=1000 灭团级立即转火；100..999 等读条结束且覆盖炮台保持；<100 严格遵守软策略）。
+        var blockRankerSwitch = false;
+        if (prioritySpecOpt is { } prioritySpec
+            && TryResolvePriorityTarget(in frame, in prioritySpec, out var priorityEntity))
+        {
+            var priority = prioritySpec.Priority;
+            var onPriorityTarget = current == priorityEntity.ObjectId;
+            if (priority >= 1000)
+            {
+                if (onPriorityTarget)
+                {
+                    blockRankerSwitch = true;
+                    if (!canScoreAoe)
+                        return false;
+                }
+                else if (gazeActive && currentAliveAndEligible
+                    && (frame.WorldHints.MaxCastTimeMs != 0 || !frame.HoldCasts))
+                {
+                    _nextEvaluationAtMs = now;
+                    blockRankerSwitch = true;
+                    if (!canScoreAoe)
+                        return false;
+                }
+                else if (TryCommitPriorityTarget(in priorityEntity, current, now, priority, out selectedObjectId))
+                {
+                    return true;
+                }
+                else
+                {
+                    blockRankerSwitch = true;
+                }
+            }
+            else if (priority >= 100)
+            {
+                if (onPriorityTarget)
+                {
+                    blockRankerSwitch = true;
+                    if (!canScoreAoe)
+                        return false;
+                }
+                else if (frame.Player.IsCasting == true && currentAliveAndEligible)
+                {
+                    _nextEvaluationAtMs = now;
+                    blockRankerSwitch = true;
+                    if (!canScoreAoe)
+                        return false;
+                }
+                else if (gazeDefer)
+                {
+                    _nextEvaluationAtMs = now;
+                    blockRankerSwitch = true;
+                    if (!canScoreAoe)
+                        return false;
+                }
+                else if (now >= _preserveCurrentUntilMs)
+                {
+                    if (TryCommitPriorityTarget(in priorityEntity, current, now, priority, out selectedObjectId))
+                        return true;
+                    blockRankerSwitch = true;
+                }
+            }
+            else if (!_timelineAutoTargetSuspended)
+            {
+                if (onPriorityTarget)
+                {
+                    blockRankerSwitch = true;
+                    if (!canScoreAoe)
+                        return false;
+                }
+                else if (deferNormalSwitch)
+                {
+                    _nextEvaluationAtMs = now;
+                    blockRankerSwitch = true;
+                    if (!canScoreAoe)
+                        return false;
+                }
+                else if (now >= _preserveCurrentUntilMs
+                    && IsWithinRange(in frame, in priorityEntity, effectiveMaxRange)
+                    && !(switchPolicy == TimelineTargetSwitchPolicy.LazyTurret
+                        && currentAliveAndEligible
+                        && IsCurrentTargetAliveAndEligible(in frame, currentId, effectiveMaxRange)))
+                {
+                    if (TryCommitPriorityTarget(in priorityEntity, current, now, priority, out selectedObjectId))
+                        return true;
+                }
+            }
+        }
+
         // 时间轴显式目标仲裁槽：尊重无敌/不可选/视线阻挡/手动宽限期，独立于自动选敌暂缓生效。
-        if (hasActiveRequestedTarget && settings.Enabled && now >= _preserveCurrentUntilMs)
+        if (!blockRankerSwitch && hasActiveRequestedTarget && settings.Enabled && now >= _preserveCurrentUntilMs)
         {
             if (current == _timelineRequestedTargetId)
             {
+                if (!canScoreAoe)
+                    return false;
+            }
+            else if (deferNormalSwitch)
+            {
+                _nextEvaluationAtMs = now;
                 if (!canScoreAoe)
                     return false;
             }
@@ -237,7 +377,7 @@ internal sealed class TargetSelectorService(
             }
         }
 
-        var currentBlocked = !settings.KeepCurrentTarget && current is > 0 and var currentId && _blockedTargets.Contains(currentId);
+        var currentBlocked = !settings.KeepCurrentTarget && current is > 0 && _blockedTargets.Contains(currentId);
         var aoeTargetBlocked = _aoeDecision.IsValid && _blockedTargets.Contains(_aoeDecision.ObjectId);
         var automaticTargetDisengaged = inDeepDungeon && !settings.KeepCurrentTarget
             && _automaticTarget is { } tracked && tracked.ObjectId == current && !IsEngaged(frame, tracked.ObjectId);
@@ -273,8 +413,16 @@ internal sealed class TargetSelectorService(
         _aoeHostileCount = aoeDecision.IsValid ? liveHostileCount : 0;
         if (!settings.Enabled || _timelineAutoTargetSuspended)
             return false;
+        if (blockRankerSwitch)
+            return false;
         if (hasActiveRequestedTarget && current == _timelineRequestedTargetId)
             return false;
+
+        if (deferNormalSwitch)
+        {
+            _nextEvaluationAtMs = now;
+            return false;
+        }
 
         if (ranked is not { } candidate)
         {
@@ -309,6 +457,16 @@ internal sealed class TargetSelectorService(
             }
             return true;
         }
+        if (switchPolicy == TimelineTargetSwitchPolicy.LazyTurret
+            && current is > 0 and var lazyCurrentId
+            && candidate.ObjectId != lazyCurrentId)
+        {
+            var isExclusiveSwitch = _ranker.GetExclusiveTarget(frame) is { } exclusiveId
+                && exclusiveId == candidate.ObjectId;
+            if (!isExclusiveSwitch && IsCurrentTargetAliveAndEligible(in frame, lazyCurrentId, effectiveMaxRange))
+                return false;
+        }
+
         // 副本规则或客户端的攻击判定允许部分战斗 NPC 绕过敌对标志。
         var selected = candidate is { Category: CombatEntityCategory.Hostile, IsHostile: true }
             ? targets.TrySetHostileTarget(candidate.ObjectId, candidate.DataId, current)
@@ -374,6 +532,124 @@ internal sealed class TargetSelectorService(
                 CombatLog.Field("selectedId", entity.ObjectId),
                 CombatLog.Field("dataId", entity.DataId));
         }
+        return true;
+    }
+
+    private bool TryResolvePriorityTarget(in CombatFrame frame, in PriorityTargetSpec spec, out EntitySnapshot entity)
+    {
+        if (spec.EntityId != 0)
+        {
+            if (spec.EntityId != frame.Player.ObjectId
+                && TargetSelection.TryFindEntity(frame, spec.EntityId, out entity)
+                && IsEligiblePriorityEnemy(in frame, in entity)
+                && IsWithinRange(in frame, in entity, SelectionRangeYalms))
+            {
+                return true;
+            }
+            entity = default;
+            return false;
+        }
+
+        if (spec.DataId == 0)
+        {
+            entity = default;
+            return false;
+        }
+
+        var entities = frame.Entities.Span;
+        var bestIndex = -1;
+        var bestDistance = float.PositiveInfinity;
+        for (var i = 0; i < entities.Length; i++)
+        {
+            ref readonly var candidate = ref entities[i];
+            if (candidate.DataId != spec.DataId
+                || candidate.ObjectId == frame.Player.ObjectId
+                || !IsEligiblePriorityEnemy(in frame, in candidate))
+            {
+                continue;
+            }
+
+            var distOpt = FrameQuery.HitboxDistanceYalms(frame.Player, candidate);
+            if (distOpt is { } distance && (!float.IsFinite(distance) || distance > SelectionRangeYalms))
+                continue;
+
+            var effectiveDistance = distOpt ?? float.MaxValue;
+            if (bestIndex < 0 || effectiveDistance < bestDistance)
+            {
+                bestIndex = i;
+                bestDistance = effectiveDistance;
+            }
+        }
+
+        if (bestIndex >= 0)
+        {
+            entity = entities[bestIndex];
+            return true;
+        }
+
+        entity = default;
+        return false;
+    }
+
+    private bool IsEligiblePriorityEnemy(in CombatFrame frame, in EntitySnapshot entity)
+    {
+        if (entity.ObjectId == 0 || entity.ObjectId == frame.Player.ObjectId)
+            return false;
+        if (entity.Category != CombatEntityCategory.Hostile || entity.IsHostile != true)
+            return false;
+        if (entity.IsDead != false || entity.CurrentHp == 0 || entity.CurrentHp == 1 || entity.IsTargetable != true)
+            return false;
+        return !_excludedTargets.Contains(entity.ObjectId) && !_blockedTargets.Contains(entity.ObjectId);
+    }
+
+    private static bool IsWithinRange(in CombatFrame frame, in EntitySnapshot entity, float maxRangeYalms)
+    {
+        if (maxRangeYalms <= 0f)
+            return true;
+        return FrameQuery.HitboxDistanceYalms(frame.Player, entity) is not { } distance
+            || (float.IsFinite(distance) && distance <= maxRangeYalms);
+    }
+
+    private bool TryCommitPriorityTarget(in EntitySnapshot entity, ulong? current, long now, int priority, out ulong selectedObjectId)
+    {
+        selectedObjectId = 0;
+        if (!targets.TrySetHostileTarget(entity.ObjectId, entity.DataId, current))
+            return false;
+
+        _observedTarget = selectedObjectId = entity.ObjectId;
+        _automaticTarget = (entity.ObjectId, entity.DataId);
+        _preserveCurrentUntilMs = now;
+        if (CombatLog.IsActive)
+        {
+            CombatLog.Info(
+                CombatLogCategory.Target,
+                "target.switch",
+                nameof(TargetSelectorService),
+                null,
+                CombatLog.Field("kind", "mechanics_priority"),
+                CombatLog.Field("previousId", current ?? 0UL),
+                CombatLog.Field("selectedId", entity.ObjectId),
+                CombatLog.Field("dataId", entity.DataId),
+                CombatLog.Field("priority", priority));
+        }
+        return true;
+    }
+
+    private bool IsCurrentTargetAliveAndEligible(in CombatFrame frame, ulong currentId, float maxRangeYalms)
+    {
+        if (_excludedTargets.Contains(currentId) || _blockedTargets.Contains(currentId))
+            return false;
+        if (!TargetSelection.TryFindEntity(frame, currentId, out var entity))
+            return false;
+        if (entity.IsDead != false || entity.CurrentHp == 0 || entity.CurrentHp == 1 || entity.IsTargetable != true)
+            return false;
+        if (maxRangeYalms > 0f
+            && FrameQuery.HitboxDistanceYalms(frame.Player, entity) is { } distance
+            && (!float.IsFinite(distance) || distance > maxRangeYalms))
+        {
+            return false;
+        }
+
         return true;
     }
 

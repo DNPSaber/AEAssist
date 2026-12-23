@@ -15,7 +15,7 @@ internal sealed class BardTargeting(BardAiRotationEntry entry, BardControl contr
     public AoeTargetingDecision Select(ICombatFrame frame, ICallbackContext context, AoeTargetingContext targets)
     {
         if (!AoeTargetingHelper.CanEvaluateAoe(frame, in targets)
-            || !RoutineGuard.TryActiveLevel(frame, JobId.Bard, 100, 100, out _))
+            || !RoutineGuard.TryActiveLevel(frame, JobId.Bard, 1, 100, out _))
         {
             return default;
         }
@@ -124,6 +124,7 @@ internal sealed class BardTargeting(BardAiRotationEntry entry, BardControl contr
     internal static bool CanAim(ICombatFrame frame, in EntitySnapshot candidate, ActionCatalogKey key)
     {
         var maxRange = key == BardActions.EntryOf(BardAction.Ladonsbite).Key
+            || key == BardActions.EntryOf(BardAction.QuickNock).Key
             ? BardTargetAnalyzer.AoeConeRangeYalms
             : BardTargetAnalyzer.WeaponRangeYalms;
         return AoeTargetingHelper.CanAim(frame, in candidate, key, maxRange);

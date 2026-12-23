@@ -60,13 +60,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1  
 | `src/AEAssist4.ImGuiEx` | 浮岛控件、布局、主题、动效与 UI 自动化探针，不引用 Core；详见其 `AGENTS.md`。 |
 | `src/AEAssist4.Analyzers` | 14 条诊断（`AEAS0001`–`AEAS0004`、`AEAS0006`–`AEAS0015`，已移除 `AEAS0005`）+ 3 个 `IIncrementalGenerator`（DI 与每帧注册，`AEAS0007` 并入 `ModuleStartupGenerator`）。 |
 | `src/AEAssist4.CombatRoutine.Contracts` | 独立 ABI：包入口/版本握手、作者 UI、命令、宿主能力、帧快照、时间轴及 API schema。 |
+| `src/AEAssist4.CombatReplay.Core` | 共享回放输入核心（纯库）：FFLogs 缓存/`combat-log-v1` 模型与 `ReplayInputLoader`，统一产出 `ReplayFightTimeline`，供 `tools/AEAssist4.CombatReplay`、模拟世界回放与时间轴校验共用。 |
 | `src/AEAssist4.Jobs` | 内置职业事实纯库：`IJobDefinition`、`JobCatalog`、23 职业目录与 `Simulation/`/`Client/`。 |
 | `src/AEAssist4.Scripting` | 统一 Roslyn 动态编译、SemanticModel 安全扫描、负缓存与可回收 ALC（含时间轴 `scripts[]` 编译与计划提取）。 |
 | `src/AEAssist4.Mechanics` | 通用机制避险、声明式 JSON 引擎、分阶段槽位求解与惰性后台求解宿主纯库（零 Dalamud/Roslyn/Core）。 |
 | `src/AEAssist4.DutyFlow` | 通用副本流程状态机、进退本编排、战备确认与防卡死看门狗纯库（零 Dalamud/Core/Mechanics）。 |
 | `test/AEAssist4.Simulation` | 零 Dalamud/Lumina 依赖的模拟战斗世界，由虚拟时钟推进，回填帧并应答动作。 |
 | `test/AEAssist4.Simulator.Mocks` | Dalamud/MemApi 离线替身、`WorldGameObject` 与 `SimulatorEnvironment`。 |
-| `test/AEAssist4.Simulator` | 离线模拟器 WinExe 壳，支持 `--smoke` / `--combat-smoke` / `--headless-smoke` / `--ui-test`。 |
+| `test/AEAssist4.Simulator` | 离线模拟器 WinExe 壳，支持 `--smoke` / `--combat-smoke` / `--headless-smoke` / `--ui-test` / `--replay-check`。 |
 | `test/AEAssist4.HostTestKit` | 跨程序集无头 harness 公开测试面，供宿主与 ACR 测试共用。 |
 | `test/AEAssist4.CombatRoutine.Tests` | 宿主回归测试：契约、分析器、调度、线程、生命周期、选敌与 UI。 |
 

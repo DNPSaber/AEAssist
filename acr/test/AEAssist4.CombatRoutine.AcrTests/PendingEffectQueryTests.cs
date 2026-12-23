@@ -589,6 +589,99 @@ public sealed class PendingEffectQueryTests
             BaseFrame(3_900) with { Player = fullHp with { CurrentHp = 10 }, Events = otherCast }));
     }
 
+    [Fact]
+    public void TankMitigationPlannerUsesLethalForecastForInvulnerabilityAndStacking()
+    {
+        var invulnStatuses = new[] { PaladinJobFacts.HallowedGroundStatus };
+        var majorStatuses = new[] { PaladinJobFacts.SentinelStatus, PaladinJobFacts.GuardianStatus };
+        var selfSet = new TankSelfMitigationSet
+        {
+            ShortAction = PaladinActions.Sheltron,
+            ShortStatuses = [PaladinJobFacts.SheltronStatus, PaladinJobFacts.HolySheltronStatus],
+            RampartAction = PaladinActions.Rampart,
+            RampartStatus = PaladinJobFacts.RampartStatus,
+            MajorAction = PaladinActions.Sentinel,
+            MajorStatuses = majorStatuses,
+            SecondaryAction = PaladinActions.Bulwark,
+            SecondaryStatus = PaladinJobFacts.BulwarkStatus,
+            InvulnAction = PaladinActions.HallowedGround,
+            InvulnStatuses = invulnStatuses,
+            AllowInvuln = true
+        };
+        var frame = BaseFrame(2_000) with
+        {
+            Player = BasePlayer(JobId.Paladin, 100),
+            Encounter = BaseEncounter(),
+            Entities = new[] { HostileEntity(99, new(0, 0, 3)) with { IsBoss = true } },
+            ActionStates = new[] { ReadyState(PaladinActions.HallowedGround, PaladinActions.HallowedGround.CanonicalId) },
+            AutoMitigationEnabled = true
+        };
+        var request = new MitigationRequest(99, 100, 3_500)
+        {
+            MarkerKind = DamageMarkerKind.TankBuster,
+            MarkerTargetObjectId = PlayerId
+        };
+        Assert.Null(TankMitigationPlanner.SelectSelfTankBuster(frame, in request, in selfSet));
+
+        var lethal = request with { Forecast = new IncomingDamageForecast(120_000, 120_000, 100_000, 1) };
+        Assert.Equal(PaladinActions.HallowedGround.Key, TankMitigationPlanner.SelectSelfTankBuster(frame, in lethal, in selfSet)?.ActionKey);
+        Assert.True(TankMitigationQuery.ShouldStackTankBuster(frame, in lethal));
+        Assert.True(TankMitigationQuery.ShouldStackPartyMitigation(in lethal));
+
+        // 圣盾阵已覆盖但预测仍致死、长减不可用时，同样交无敌。
+        var sheltronOnFrame = frame with
+        {
+            Statuses = new[] { new StatusSnapshot(PlayerId, PaladinJobFacts.SheltronStatus, PlayerId, 20_000, 1) },
+        };
+        Assert.Equal(PaladinActions.HallowedGround.Key,
+            TankMitigationPlanner.SelectSelfTankBuster(sheltronOnFrame, in lethal, in selfSet)?.ActionKey);
+
+        // 已有长减（铁壁）、短减不可用且预测仍致死：同样交无敌，不能提前 return null。
+        var rampartOnFrame = frame with
+        {
+            Statuses = new[] { new StatusSnapshot(PlayerId, PaladinJobFacts.RampartStatus, PlayerId, 20_000, 1) },
+        };
+        Assert.Equal(PaladinActions.HallowedGround.Key,
+            TankMitigationPlanner.SelectSelfTankBuster(rampartOnFrame, in lethal, in selfSet)?.ActionKey);
+
+        // 距命中 1600ms 尚未进入最后兜底窗口：不交无敌。
+        var earlyLethal = lethal with { ImpactAtMs = 3_600 };
+        Assert.Null(TankMitigationPlanner.SelectSelfTankBuster(frame, in earlyLethal, in selfSet));
+
+        // 有在途短减（已提交待落地）时，预测未含该减伤，不据 Forecast 交无敌。
+        var pendingFrame = frame with
+        {
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                HistoryEntry(1, PaladinActions.Sheltron.Key, PaladinActions.Sheltron.CanonicalId, PlayerId, 1_900,
+                    ExecutionHistoryState.Submitted)
+            })
+        };
+        Assert.Null(TankMitigationPlanner.SelectSelfTankBuster(pendingFrame, in lethal, in selfSet));
+
+        // 已有长短双减且血量 50%：没有预测或预测存活时都不交无敌（低血量兜底只留给无减伤且无基线的场合）。
+        var lowHpFrame = frame with
+        {
+            Player = BasePlayer(JobId.Paladin, 100) with { CurrentHp = 50_000, MaxHp = 100_000 }
+        };
+        var coveredLowFrame = lowHpFrame with
+        {
+            Statuses = new[]
+            {
+                new StatusSnapshot(PlayerId, PaladinJobFacts.RampartStatus, PlayerId, 20_000, 1),
+                new StatusSnapshot(PlayerId, PaladinJobFacts.SheltronStatus, PlayerId, 20_000, 1),
+            }
+        };
+        Assert.Null(TankMitigationPlanner.SelectSelfTankBuster(coveredLowFrame, in request, in selfSet));
+        var safe = request with { Forecast = new IncomingDamageForecast(120_000, 40_000, 100_000, 1) };
+        Assert.Null(TankMitigationPlanner.SelectSelfTankBuster(coveredLowFrame, in safe, in selfSet));
+
+        // 无减伤也无基线：沿用低血量兜底；有基线且预测存活则不交无敌。
+        Assert.Equal(PaladinActions.HallowedGround.Key,
+            TankMitigationPlanner.SelectSelfTankBuster(lowHpFrame, in request, in selfSet)?.ActionKey);
+        Assert.Null(TankMitigationPlanner.SelectSelfTankBuster(lowHpFrame, in safe, in selfSet));
+    }
+
     private static ExecutionHistoryEntry HistoryEntry(
         long sequence,
         ActionCatalogKey key,

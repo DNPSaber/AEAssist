@@ -47,6 +47,16 @@
         "acr/config/timelines/_baseline/guides/ai.blm.md"
       ],
       "metrics": null
+    },
+    {
+      "kind": "turret-script-upgrade",
+      "claim": "Upgraded P01_P1..P05_P5 scripts with conservative-profile blm.* turret commands/facts, ITimelineJobContext turret/target guidance, P2.5 Ice Veil (17829) lazy target polling, and P4 duo-boss LazyTurret policy grounded in 17 train-split FRU fights.",
+      "sources": [
+        "artifacts/replays/fru-cohort/turret-analysis.json",
+        "artifacts/handoff/p2-caps/acr-capabilities.ai.blm.json",
+        "acr/src/AEAssist.ACR.BlackMageAI/BlackMageCommands.cs"
+      ],
+      "metrics": null
     }
   ],
   "unresolved": [

@@ -8,7 +8,7 @@ ACR 包半边仓库根，包含独立解决方案 `AEAssist.ACR.sln`、`Director
 
 | 目录 | 职责 |
 |---|---|
-| `src/AEAssist.ACR.BardAI` | 100 级 PvE 诗人包（`BardAI.dll`）：基于 `PriorityChain` 与 `BardContext` 的零分配纯优先级循环，含三大浮窗、`BardDebugPanel`、参数化时间轴命令与 5 项 `bard.*` 实时事实 |
+| `src/AEAssist.ACR.BardAI` | 1–100 级 PvE 诗人包（`BardAI.dll`）：100 级走完整 `PriorityChain` 优先级循环，1–99 级走等级同步回退链；含三大浮窗、`BardDebugPanel`、参数化时间轴命令与 6 项 `bard.*` 实时事实 |
 | `src/AEAssist.ACR.MachinistAI` | 1–100 级 PvE 机工士包（`MachinistAI.dll`）：单体与 AoE 循环、倒计时起手、减伤与目标评分 |
 | `src/AEAssist.ACR.PictomancerAI` | 绘灵法师包（`PictomancerAI.dll`）：画作调度、循环与减伤 |
 | `src/AEAssist.ACR.WhiteMageAI` | 1–100 级 PvE 白魔法师包（`WhiteMageAI.dll`）：治疗、驱散、团减与输出 |

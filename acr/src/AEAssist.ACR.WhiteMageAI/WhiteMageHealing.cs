@@ -300,7 +300,7 @@ internal sealed class WhiteMageHealing
             || HasStatus(frame, self, TemperanceStatus, impact) || HasStatus(frame, self, TemperancePartyStatus, impact)
             || PendingEffectQuery.IsActionOnDebounce(frame, Temperance.Key, 1_500)
             || PendingEffectQuery.IsActionOnDebounce(frame, Plenary.Key, 1_500))
-            return null;
+            return LethalSelfBenison(frame, request, impact, self);
 
         // 仅明确的连续分摊在铃铛冷却时优先节制。场上已有铃铛时不额外交节制。
         var stackWithoutBell = multiStack && !HasStatus(frame, self, BellStatus) && OnCooldown(frame, Bell);
@@ -322,7 +322,21 @@ internal sealed class WhiteMageHealing
         }
         if (request.Severity != TimelineEventSeverity.Low && impact < 20_000 && Ready(frame, Temperance))
             return new(Temperance.Key, ActionTarget.Self);
-        return null;
+        return LethalSelfBenison(frame, request, impact, self);
+    }
+
+    // 宿主预测按当前减伤与护盾会致死时，给自己补神祝祷（队伍减伤仍优先走常规分支）。
+    private static MitigationAction? LethalSelfBenison(ICombatFrame frame, in MitigationRequest request, long impact, ulong self)
+    {
+        if (request.Forecast is not { Lethal: true }
+            || !Ready(frame, Benison)
+            || HasStatus(frame, self, BenisonStatus, impact)
+            || PendingEffectQuery.IsActionOnDebounce(frame, Benison.Key, 1_500, self)
+            || PendingEffectQuery.IsActionOnDebounce(frame, Temperance.Key, 1_500)
+            || PendingEffectQuery.IsActionOnDebounce(frame, Plenary.Key, 1_500)
+            || PendingEffectQuery.IsActionOnDebounce(frame, Caress.Key, 1_500))
+            return null;
+        return new(Benison.Key, ActionTarget.Self);
     }
 
     private static ResolverResult? TryDetonateBell(ICombatFrame frame, HealerPartySnapshot party, bool incomingParty, long partyImpactMs)

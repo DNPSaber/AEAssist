@@ -32,6 +32,9 @@ public sealed class TimelineScriptHost : IDisposable
     /// <summary>受控目标请求允许的最大 TTL 上限（毫秒）。</summary>
     public const long MaxRequestedTargetTtlMs = 10_000;
 
+    /// <summary>炮台引导通道请求允许的最大 TTL 上限（毫秒）。</summary>
+    public const long MaxGuidanceTtlMs = 60_000;
+
     private const double LogMaxTokens = 5.0;
     private const double LogRefillPerMs = 1.0 / 1000.0;
 
@@ -79,6 +82,24 @@ public sealed class TimelineScriptHost : IDisposable
     private bool _pendingTargetPriorityPhaseBound;
     private ulong _pendingRequestedTargetId;
     private long _pendingRequestedTargetTtlMs;
+    private bool _pendingTurretPrePosSet;
+    private bool _pendingTurretPrePosClear;
+    private float _pendingTurretPrePosX;
+    private float _pendingTurretPrePosZ;
+    private float _pendingTurretPrePosTolerance;
+    private float _pendingTurretPrePosMaxDetour;
+    private long _pendingTurretPrePosTtlMs;
+    private bool _pendingTurretPrePosPhaseBound;
+    private TimelineTurretHoldMode? _pendingTurretHoldMode;
+    private long _pendingTurretHoldTtlMs;
+    private bool _pendingTurretHoldPhaseBound;
+    private PartyPositionMask? _pendingAmPreferredMask;
+    private bool _pendingAmPreferClosest;
+    private long _pendingAmPreferredTtlMs;
+    private bool _pendingAmPreferredPhaseBound;
+    private TimelineTargetSwitchPolicy? _pendingTargetSwitchPolicy;
+    private float _pendingTargetSwitchMaxRangeYalms;
+    private bool _pendingTargetSwitchPhaseBound;
 
     private TimelinePhaseState _currentPhaseState;
     private ITimelineFactSource? _currentFacts;
@@ -362,6 +383,60 @@ public sealed class TimelineScriptHost : IDisposable
     /// <summary>当前缓冲独占目标请求的 TTL（毫秒）。</summary>
     public long PendingRequestedTargetTtlMs => _pendingRequestedTargetTtlMs;
 
+    /// <summary>本帧是否缓冲了炮台预站位锚点写入请求。</summary>
+    public bool PendingTurretPrePosSet => _pendingTurretPrePosSet;
+
+    /// <summary>本帧是否缓冲了炮台预站位锚点清除请求。</summary>
+    public bool PendingTurretPrePosClear => _pendingTurretPrePosClear;
+
+    /// <summary>当前缓冲炮台预站位锚点 X 坐标（雅尔姆）。</summary>
+    public float PendingTurretPrePosX => _pendingTurretPrePosX;
+
+    /// <summary>当前缓冲炮台预站位锚点 Z 坐标（雅尔姆）。</summary>
+    public float PendingTurretPrePosZ => _pendingTurretPrePosZ;
+
+    /// <summary>当前缓冲炮台预站位锚点容差半径（雅尔姆）。</summary>
+    public float PendingTurretPrePosTolerance => _pendingTurretPrePosTolerance;
+
+    /// <summary>当前缓冲炮台预站位锚点最大绕行距离（雅尔姆）。</summary>
+    public float PendingTurretPrePosMaxDetour => _pendingTurretPrePosMaxDetour;
+
+    /// <summary>当前缓冲炮台预站位锚点的 TTL（毫秒）。</summary>
+    public long PendingTurretPrePosTtlMs => _pendingTurretPrePosTtlMs;
+
+    /// <summary>当前缓冲炮台预站位锚点是否绑定阶段边界。</summary>
+    public bool PendingTurretPrePosPhaseBound => _pendingTurretPrePosPhaseBound;
+
+    /// <summary>当前缓冲待更新的炮台站桩/微调移动软策略（null 表示本帧未请求）。</summary>
+    public TimelineTurretHoldMode? PendingTurretHoldMode => _pendingTurretHoldMode;
+
+    /// <summary>当前缓冲炮台站桩软策略的 TTL（毫秒）。</summary>
+    public long PendingTurretHoldTtlMs => _pendingTurretHoldTtlMs;
+
+    /// <summary>当前缓冲炮台站桩软策略是否绑定阶段边界。</summary>
+    public bool PendingTurretHoldPhaseBound => _pendingTurretHoldPhaseBound;
+
+    /// <summary>当前缓冲待更新的以太步推荐队友偏好掩码（null 表示本帧未请求）。</summary>
+    public PartyPositionMask? PendingAmPreferredMask => _pendingAmPreferredMask;
+
+    /// <summary>当前缓冲以太步推荐队友偏好是否优先选择掩码内最近队友。</summary>
+    public bool PendingAmPreferClosest => _pendingAmPreferClosest;
+
+    /// <summary>当前缓冲以太步推荐队友偏好的 TTL（毫秒）。</summary>
+    public long PendingAmPreferredTtlMs => _pendingAmPreferredTtlMs;
+
+    /// <summary>当前缓冲以太步推荐队友偏好是否绑定阶段边界。</summary>
+    public bool PendingAmPreferredPhaseBound => _pendingAmPreferredPhaseBound;
+
+    /// <summary>当前缓冲待更新的自动选敌切换时机策略（null 表示本帧未请求）。</summary>
+    public TimelineTargetSwitchPolicy? PendingTargetSwitchPolicy => _pendingTargetSwitchPolicy;
+
+    /// <summary>当前缓冲自动选敌切换策略的最大射程限制（雅尔姆；0 表示默认射程）。</summary>
+    public float PendingTargetSwitchMaxRangeYalms => _pendingTargetSwitchMaxRangeYalms;
+
+    /// <summary>当前缓冲自动选敌切换策略是否绑定阶段边界。</summary>
+    public bool PendingTargetSwitchPhaseBound => _pendingTargetSwitchPhaseBound;
+
     /// <summary>更新指定已声明策略选项的运行时取值（校验在允许值列表内）。</summary>
     public bool SetOptionValue(string key, string value)
     {
@@ -567,6 +642,24 @@ public sealed class TimelineScriptHost : IDisposable
         _pendingTargetPriorityPhaseBound = false;
         _pendingRequestedTargetId = 0;
         _pendingRequestedTargetTtlMs = 0;
+        _pendingTurretPrePosSet = false;
+        _pendingTurretPrePosClear = false;
+        _pendingTurretPrePosX = 0f;
+        _pendingTurretPrePosZ = 0f;
+        _pendingTurretPrePosTolerance = 0f;
+        _pendingTurretPrePosMaxDetour = 0f;
+        _pendingTurretPrePosTtlMs = 0;
+        _pendingTurretPrePosPhaseBound = false;
+        _pendingTurretHoldMode = null;
+        _pendingTurretHoldTtlMs = 0;
+        _pendingTurretHoldPhaseBound = false;
+        _pendingAmPreferredMask = null;
+        _pendingAmPreferClosest = false;
+        _pendingAmPreferredTtlMs = 0;
+        _pendingAmPreferredPhaseBound = false;
+        _pendingTargetSwitchPolicy = null;
+        _pendingTargetSwitchMaxRangeYalms = 0f;
+        _pendingTargetSwitchPhaseBound = false;
     }
 
     /// <inheritdoc />
@@ -1023,6 +1116,104 @@ public sealed class TimelineScriptHost : IDisposable
             }
             host._pendingRequestedTargetId = entityObjectId;
             host._pendingRequestedTargetTtlMs = Math.Min(ttlMs, MaxRequestedTargetTtlMs);
+        }
+
+        public void SetTurretPrePosition(float x, float z, float toleranceYalms = 1.5f, float maxDetourYalms = 0f, long ttlMs = 10_000, bool phaseBound = true)
+        {
+            if (!float.IsFinite(x) || !float.IsFinite(z) || !float.IsFinite(toleranceYalms) || !float.IsFinite(maxDetourYalms))
+            {
+                host.LogRateLimited(warning: true, "Dropped SetTurretPrePosition with non-finite coordinate or range.");
+                host.EmitActionDrop("SetTurretPrePosition", "non-finite-value");
+                return;
+            }
+            if (toleranceYalms < 0f || maxDetourYalms < 0f)
+            {
+                host.LogRateLimited(warning: true, "Dropped SetTurretPrePosition with negative tolerance or detour.");
+                host.EmitActionDrop("SetTurretPrePosition", "negative-range");
+                return;
+            }
+            if (ttlMs <= 0)
+            {
+                host.LogRateLimited(warning: true, $"Dropped SetTurretPrePosition with non-positive TTL {ttlMs}ms.");
+                host.EmitActionDrop("SetTurretPrePosition", "non-positive-ttl");
+                return;
+            }
+
+            host._pendingTurretPrePosSet = true;
+            host._pendingTurretPrePosClear = false;
+            host._pendingTurretPrePosX = x;
+            host._pendingTurretPrePosZ = z;
+            host._pendingTurretPrePosTolerance = toleranceYalms;
+            host._pendingTurretPrePosMaxDetour = maxDetourYalms;
+            host._pendingTurretPrePosTtlMs = Math.Min(ttlMs, MaxGuidanceTtlMs);
+            host._pendingTurretPrePosPhaseBound = phaseBound;
+        }
+
+        public void ClearTurretPrePosition()
+        {
+            host._pendingTurretPrePosSet = false;
+            host._pendingTurretPrePosClear = true;
+            host._pendingTurretPrePosX = 0f;
+            host._pendingTurretPrePosZ = 0f;
+            host._pendingTurretPrePosTolerance = 0f;
+            host._pendingTurretPrePosMaxDetour = 0f;
+            host._pendingTurretPrePosTtlMs = 0;
+            host._pendingTurretPrePosPhaseBound = false;
+        }
+
+        public void SetTurretHoldPolicy(TimelineTurretHoldMode mode, long ttlMs = 15_000, bool phaseBound = true)
+        {
+            if (!Enum.IsDefined(mode))
+            {
+                host.LogRateLimited(warning: true, $"Dropped invalid turret hold mode '{mode}'.");
+                host.EmitActionDrop("SetTurretHoldPolicy", "invalid-hold-mode");
+                return;
+            }
+            if (ttlMs <= 0)
+            {
+                host.LogRateLimited(warning: true, $"Dropped SetTurretHoldPolicy with non-positive TTL {ttlMs}ms.");
+                host.EmitActionDrop("SetTurretHoldPolicy", "non-positive-ttl");
+                return;
+            }
+
+            host._pendingTurretHoldMode = mode;
+            host._pendingTurretHoldTtlMs = Math.Min(ttlMs, MaxGuidanceTtlMs);
+            host._pendingTurretHoldPhaseBound = phaseBound;
+        }
+
+        public void SetPreferredAmAllies(PartyPositionMask preferredMask, bool preferClosestInMask = true, long ttlMs = 15_000, bool phaseBound = true)
+        {
+            if (ttlMs <= 0)
+            {
+                host.LogRateLimited(warning: true, $"Dropped SetPreferredAmAllies with non-positive TTL {ttlMs}ms.");
+                host.EmitActionDrop("SetPreferredAmAllies", "non-positive-ttl");
+                return;
+            }
+
+            host._pendingAmPreferredMask = preferredMask;
+            host._pendingAmPreferClosest = preferClosestInMask;
+            host._pendingAmPreferredTtlMs = Math.Min(ttlMs, MaxGuidanceTtlMs);
+            host._pendingAmPreferredPhaseBound = phaseBound;
+        }
+
+        public void SetTargetSwitchPolicy(TimelineTargetSwitchPolicy policy, float maxRangeYalms = 0f, bool phaseBound = true)
+        {
+            if (!Enum.IsDefined(policy))
+            {
+                host.LogRateLimited(warning: true, $"Dropped invalid target switch policy '{policy}'.");
+                host.EmitActionDrop("SetTargetSwitchPolicy", "invalid-switch-policy");
+                return;
+            }
+            if (!float.IsFinite(maxRangeYalms) || maxRangeYalms < 0f)
+            {
+                host.LogRateLimited(warning: true, $"Dropped SetTargetSwitchPolicy with invalid maxRangeYalms {maxRangeYalms}.");
+                host.EmitActionDrop("SetTargetSwitchPolicy", "invalid-range");
+                return;
+            }
+
+            host._pendingTargetSwitchPolicy = policy;
+            host._pendingTargetSwitchMaxRangeYalms = maxRangeYalms;
+            host._pendingTargetSwitchPhaseBound = phaseBound;
         }
 
         public void FaceAway(long durationMs)

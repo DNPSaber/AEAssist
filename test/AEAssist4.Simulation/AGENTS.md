@@ -9,12 +9,14 @@
 | `Profiles/` | 机制 profile 证据：`MechanicsEvidence`、`MechanicsUnresolved` |
 | `Schedules/` | Boss 时间轴模型与 JSON：`FightScheduleFile`、`lindwurm`/`m1s`/`m2s`/`m3s`/`m4s1`/`m4s2` 及 `responses/` 应对轴参考数据 |
 | `Melee/` | 职业无关近战副本驱动器：`MeleeEncounterDriver`、`MeleeEncounterScenario`、`MeleeEncounterPresets`、`MeleeEncounterReport`（配合根级 `MovementImperfectionProfile` 支持确定性种子不完美走位） |
+| `Replay/` | 上游日志回放驱动：`ReplayWorldPlayer`（消费 `AEAssist4.CombatReplay.Core` 的 `ReplayFightTimeline`）、`ReplayWorldSchedule`（去掉静态目标表）、`ReplayWorldPhaseVisit` |
 
 直属 `.cs` 顶层类型：
 - 世界与时基：`SimulatedCombatWorld`（`sealed partial`）、`SimulationMode`（`Full`/`MechanicsOnly` 无伤害模式）、`VirtualClock`、`SimEntity`、`SimulatedPlayer`、`SimObjectKind`、`StatusRuntime`、`QueuedFire`、`QueueBlocker`、`DiagnosticDamageEvent`、`DiagnosticStatusEvent`、`DiagnosticStatusChange`、`ProfileFingerprint`
 - 事件：`WorldEvent`、`WorldEventKind`、`WorldEventQueue`
 - 属性与队伍：`SimulatedCombatStats`、`SimulatedHitRates`、`SimulatedPartySpec`、`SimulatedSupportWindow`
 - 时间轴与布局：`FightSchedule`、`FightSegment`、`FightWindow`、`FightSchedules`、`FightScheduleLayout`、`TargetKeyframe`、`WorldTimelineTarget`
+- 回放：`ReplayWorldPlayer`、`ReplayWorldSchedule`、`ReplayWorldPhaseVisit`
 
 动作规格（`SimulatedActionSpec`）、量谱（`JobGaugeModel`）、状态/proc（`SimulatedAppliedStatus`/`SimulatedProcScript`/`SimulatedStatusProcChannel`）与钩子（`IJobSimulationHooks`）定义在 `AEAssist4.Jobs`。
 

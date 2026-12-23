@@ -5,6 +5,7 @@ using AEAssist4.Simulator;
 using AEAssist4.Simulator.Automation;
 using AEAssist4.Simulator.Mocks;
 using Xunit;
+using ReplayInputLoader = AEAssist4.CombatReplay.ReplayInputLoader;
 
 namespace AEAssist4.CombatRoutine.Tests;
 
@@ -16,9 +17,32 @@ public sealed class SimulatorCliAndVerifierTests
     [InlineData(SimulatorMode.CombatSmoke, "--combat-smoke")]
     [InlineData(SimulatorMode.HeadlessSmoke, "--HEADLESS-SMOKE")]
     [InlineData(SimulatorMode.UiTest, "--ui-test")]
+    [InlineData(SimulatorMode.ReplayCheck, "--replay-check")]
     public void ParseModeSelectsSingleUnattendedModeAndDefaultsToInteractive(SimulatorMode expected, params string[] args)
     {
         Assert.Equal(expected, Program.ParseMode(args));
+    }
+
+    [Fact]
+    public void ReplayCheckReadsEncounterScheduleAndPrintsWorldPhaseVisits()
+    {
+        using var directory = new TemporaryDirectory();
+        var fightPath = Path.Combine(directory.Path, "TEST_1.json");
+        var encounterPath = Path.Combine(directory.Path, "test.encounter.json");
+        File.WriteAllText(fightPath, ReplayWorldFixtures.FightJson(castTime: 6_000, fallbackCast: false));
+        File.WriteAllText(encounterPath, ReplayWorldFixtures.EncounterJson);
+
+        var schedule = Program.ParseSchedule([$"--encounter={encounterPath}"]);
+        Assert.NotNull(schedule);
+        Assert.NotNull(schedule!.Timeline.PhaseGraph);
+        Assert.Throws<ArgumentException>(() => Program.ParseSchedule(["--schedule=free", $"--encounter={encounterPath}"]));
+
+        var replay = ReplayInputLoader.LoadFromFflogsFiles(fightPath);
+        var summary = ReplayCheck.Run(replay, schedule);
+        Assert.Contains("replay-check ok", summary);
+        Assert.Contains("p1@0(0)", summary);
+        Assert.Contains("p5@9000(0)", summary);
+        Assert.Contains($"events={replay.Events.Count}/{replay.Events.Count}", summary);
     }
 
     [Fact]
@@ -28,6 +52,10 @@ public sealed class SimulatorCliAndVerifierTests
             Program.ParseMode(["--headless-smoke", "--ui-test"]));
         Assert.Contains("--headless-smoke", conflict.Message);
         Assert.Contains("--ui-test", conflict.Message);
+        var replayConflict = Assert.Throws<ArgumentException>(() =>
+            Program.ParseMode(["--replay-check", "--headless-smoke"]));
+        Assert.Contains("--replay-check", replayConflict.Message);
+        Assert.Contains("--headless-smoke", replayConflict.Message);
 
         Assert.Equal((byte)90, Program.ParseLevel(["--level=90"]));
         Assert.Throws<ArgumentException>(() => Program.ParseLevel(["--level=0"]));

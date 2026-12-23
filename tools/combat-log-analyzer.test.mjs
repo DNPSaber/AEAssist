@@ -446,6 +446,32 @@ test('diagnose suppresses GCD dead zone during combat.toggle disabled window and
   }
 })
 
+test('diagnose only flags GCD dead zones beyond the observed GCD duration', (t) => {
+  const dir = makeTempDir(t)
+  const jsonlPath = join(dir, '20261222_165219_T387_SMN_0018.jsonl')
+  const rows = [
+    { seq: 1, t: 0, m: 1000, lvl: 'inf', cat: 'combat', ev: 'combat.start', d: { schemaVersion: 1, fightId: 'gcd_window', startedAtUtc: '2026-12-22T16:52:19Z', territoryId: 387, jobId: 'Summoner', jobCode: 'SMN' } },
+    { seq: 2, t: 0, m: 1000, lvl: 'inf', cat: 'sched', ev: 'sched.no_decision', d: { gcdRemainMs: 0, gcdDurMs: 3450, forMs: 0 } },
+    { seq: 3, t: 1000, m: 2000, lvl: 'inf', cat: 'sched', ev: 'sched.submit.ok', d: { actionId: 172, kind: 'Gcd' } },
+    { seq: 4, t: 4450, m: 5450, lvl: 'inf', cat: 'sched', ev: 'sched.submit.ok', d: { actionId: 172, kind: 'Gcd' } },
+    { seq: 5, t: 7900, m: 8900, lvl: 'inf', cat: 'sched', ev: 'sched.submit.ok', d: { actionId: 172, kind: 'Gcd' } },
+    { seq: 6, t: 16000, m: 17000, lvl: 'inf', cat: 'sched', ev: 'sched.no_decision', d: { gcdRemainMs: 0, gcdDurMs: 3450, forMs: 5000 } },
+    { seq: 7, t: 16500, m: 17500, lvl: 'inf', cat: 'sched', ev: 'sched.submit.ok', d: { actionId: 172, kind: 'Gcd' } },
+    { seq: 8, t: 17000, m: 18000, lvl: 'inf', cat: 'combat', ev: 'combat.end', d: { endReason: 'combat_ended', hadCombat: true, durationMs: 17000 } },
+  ]
+  writeFileSync(jsonlPath, rows.map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8')
+
+  const [fight] = loadCombatLogs(jsonlPath)
+  const diag = diagnoseFight(fight, 'acr')
+  const finding = diag.findings.find(f => f.id === 'gcd_dead_zone')
+  assert.ok(finding)
+  assert.equal(finding.count, 1)
+  assert.equal(finding.samples[0].fromT, 7900)
+  assert.equal(finding.samples[0].toT, 16500)
+  assert.equal(finding.samples[0].gcdMs, 3450)
+  assert.equal(finding.samples[0].thresholdMs, 4950)
+})
+
 test('summary, diagnose, and html track AoE/Burst toggles and distinguish host toggle payloads', (t) => {
   const dir = makeTempDir(t)
   const jsonlPath = join(dir, '20261217_120000_T339_PLD_0001.jsonl')

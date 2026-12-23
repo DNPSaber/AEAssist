@@ -26,7 +26,7 @@ public sealed partial class CombatRoutineService
     }
 
     /// <summary>同步运行时解析得到的时间轴根目录，并在目录变化时标记重载。</summary>
-    internal void SetTimelinesDirectory(string directory) => _timelineCoordinator?.SetTimelinesDirectory(directory);
+    public void SetTimelinesDirectory(string directory) => _timelineCoordinator?.SetTimelinesDirectory(directory);
 
     public void ReloadTimeline()
     {

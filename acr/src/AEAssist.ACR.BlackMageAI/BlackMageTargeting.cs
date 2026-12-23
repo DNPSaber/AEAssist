@@ -15,18 +15,75 @@ internal sealed class BlackMageTargeting(BlackMagePolicy policy)
             || !BlackMagePolicy.TryState(frame, out var level, out _))
             return default;
 
+        var gauge = frame.JobGauge?.BlackMage ?? default;
+        var retargetMode = policy.GetActiveAddRetargetMode(frame);
+        if (retargetMode == BlmAddRetargetMode.Lazy
+            && ShouldHoldCurrentTargetForFireFinish(frame, level, in gauge, in targets))
+            return default;
+
         policy.RefreshTimeline();
         var actions = BlackMageActionTable.ForLevel(level);
-        return BestTarget(frame, context, targets, actions);
+        return BestTarget(frame, context, targets, actions, retargetMode);
     }
 
-    private AoeTargetingDecision BestTarget(ICombatFrame frame, ICallbackContext context, in AoeTargetingContext targets,
-        IReadOnlyList<SimulatedActionSpec> actions)
+    private bool ShouldHoldCurrentTargetForFireFinish(
+        ICombatFrame frame,
+        byte level,
+        in BlackMageGauge gauge,
+        in AoeTargetingContext targets)
+    {
+        if (targets.CurrentTargetObjectId == 0 || !gauge.InAstralFire)
+            return false;
+
+        var inFireFinish = (level >= FlareStarLevel && gauge.AstralSoulStacks >= 4)
+            || gauge.UmbralHearts == 0;
+        if (!inFireFinish)
+            return false;
+
+        var found = false;
+        uint currentDataId = 0;
+        foreach (ref readonly var enemy in targets.Enemies.Span)
+        {
+            if (enemy.ObjectId != targets.CurrentTargetObjectId)
+                continue;
+            if (enemy.IsDead != false || enemy.IsTargetable != true)
+                return false;
+            currentDataId = enemy.DataId;
+            found = true;
+            break;
+        }
+
+        if (!found)
+            return false;
+
+        var timeline = policy.RefreshTimeline();
+        var despawnMs = timeline.TargetDespawnMs(currentDataId);
+        if (despawnMs is null)
+            return true;
+
+        var gcdMs = frame.ExecutionWindow.GcdDurationMs is > 0 and var raw
+            ? Math.Clamp(raw, 1_500L, 3_000L)
+            : 2_500L;
+        var nowMs = frame.Encounter.CombatElapsedMs ?? 0L;
+        return despawnMs.Value - nowMs > gcdMs * 2L;
+    }
+
+    private AoeTargetingDecision BestTarget(
+        ICombatFrame frame,
+        ICallbackContext context,
+        in AoeTargetingContext targets,
+        IReadOnlyList<SimulatedActionSpec> actions,
+        BlmAddRetargetMode retargetMode)
     {
         var best = default(AoeTargetingDecision);
         var priority = double.NegativeInfinity;
         foreach (ref readonly var candidate in targets.Candidates.Span)
         {
+            if (retargetMode == BlmAddRetargetMode.BossOnly
+                && candidate.Entity.IsBoss != true
+                && candidate.Entity.ObjectId != targets.CurrentTargetObjectId)
+                continue;
+
             if (candidate.Entity.PositionYalms is not { } position)
                 continue;
 

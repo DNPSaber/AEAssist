@@ -610,9 +610,28 @@ public sealed partial class SimulatedCombatWorld
             effectPositionYalms,
             targetsLocalPlayer);
 
+    /// <summary>
+    /// 直接向帧事件流写入一条 NPC 读条开始事件（<see cref="CombatEventKind.CastStarted"/>），不改变实体读条状态。
+    /// 供日志回放里只观测到开始边、没有完成边的读条使用，避免实体差分伪造读条完成。
+    /// </summary>
+    public void EmitNpcCastStarted(ulong actorObjectId, uint actionId, ulong? targetObjectId = null)
+    {
+        if (actorObjectId == 0 || actorObjectId == _player.ObjectId || actionId == 0)
+            throw new ArgumentException("EmitNpcCastStarted requires a non-player NPC ObjectId and non-zero actionId.");
+        EmitFrameEvent(CombatEventKind.CastStarted, actorObjectId, actionId, targetObjectId);
+    }
+
     /// <summary>向帧事件流写入一条场地地形变化事件（<see cref="CombatEventKind.MapEffect"/>，格式与原生采集器一致）。</summary>
     public void EmitMapEffect(byte index, uint state)
         => EmitFrameEvent(CombatEventKind.MapEffect, 0, state, targetObjectId: null, auxiliaryValue: index);
+
+    /// <summary>向帧事件流写入一条动作时间轴播发事件（<see cref="CombatEventKind.PlayActionTimeline"/>）。</summary>
+    public void EmitPlayActionTimeline(ulong actorObjectId, uint actionTimelineId)
+    {
+        if (actorObjectId == 0 || actionTimelineId == 0)
+            throw new ArgumentException("EmitPlayActionTimeline requires a non-zero Actor ObjectId and timeline id.");
+        EmitFrameEvent(CombatEventKind.PlayActionTimeline, actorObjectId, actionTimelineId);
+    }
 
     /// <summary>向帧事件流写入一条场地地形变化事件（由 <paramref name="s1"/> 与 <paramref name="s2"/> 组合 32 位状态值）。</summary>
     public void EmitMapEffect(byte index, ushort s1, ushort s2)

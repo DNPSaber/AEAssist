@@ -90,16 +90,43 @@ internal static class CoarseSippPlanner
                     if (endBit < startBit)
                         continue;
 
-                    var midSec = nowSec + (((startBit + endBit) * 0.5f) * dt);
-                    var sdf = h.SignedDistanceAt(center, midSec) - cfg.SafetyMarginYalms;
-                    if (sdf < -cellRadius)
+                    if (h.IsMovingOrRotating && endBit > startBit)
                     {
-                        var mask = BuildRangeMask(startBit, endBit);
-                        cell.SafeTimeMask &= ~mask;
+                        // 动态旋转/移动危险：在重叠窗口内均匀采样 4 个子时刻（零堆分配）。
+                        const int DynamicSubSamples = 4;
+                        var winStart = nowSec + (startBit * dt);
+                        var winEnd = nowSec + (endBit * dt);
+                        var span = winEnd - winStart;
+                        var halfWidthSec = MathF.Max(dt * 0.5f, span / (2f * (DynamicSubSamples - 1)));
+                        for (var s = 0; s < DynamicSubSamples; s++)
+                        {
+                            var sampleSec = winStart + (span * (s / (float)(DynamicSubSamples - 1)));
+                            var sampleSdf = h.SignedDistanceAt(center, sampleSec) - cfg.SafetyMarginYalms;
+                            if (sampleSdf < 0f)
+                            {
+                                var subStart = Math.Clamp((int)MathF.Floor(MathF.Max(0f, sampleSec - halfWidthSec - nowSec) / dt), startBit, endBit);
+                                var subEnd = Math.Clamp((int)MathF.Ceiling(MathF.Max(0f, sampleSec + halfWidthSec - nowSec) / dt), startBit, endBit);
+                                cell.SafeTimeMask &= ~BuildRangeMask(subStart, subEnd);
+                            }
+                            else if (sampleSdf <= cellRadius)
+                            {
+                                cell.IsAmbiguous = true;
+                            }
+                        }
                     }
-                    else if (sdf <= cellRadius)
+                    else
                     {
-                        cell.IsAmbiguous = true;
+                        var midSec = nowSec + (((startBit + endBit) * 0.5f) * dt);
+                        var sdf = h.SignedDistanceAt(center, midSec) - cfg.SafetyMarginYalms;
+                        if (sdf < -cellRadius)
+                        {
+                            var mask = BuildRangeMask(startBit, endBit);
+                            cell.SafeTimeMask &= ~mask;
+                        }
+                        else if (sdf <= cellRadius)
+                        {
+                            cell.IsAmbiguous = true;
+                        }
                     }
                 }
             }
