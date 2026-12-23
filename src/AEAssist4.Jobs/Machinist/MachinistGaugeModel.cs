@@ -59,12 +59,13 @@ internal sealed class MachinistGaugeModel : JobGaugeModel
                 };
                 break;
             case SimulatedGaugeFieldId.RobotActive when effect.Kind == SimulatedGaugeEffectKind.Set:
+                // 只有召唤消耗电量。超档不影响召唤后重新积攒的电量和本轮召唤记录。
                 _gauge = g with
                 {
                     IsRobotActive = effect.Value != 0,
-                    RobotRemainingMs = effect.DurationMs,
-                    LastSummonBatteryPower = g.Battery,
-                    Battery = 0
+                    RobotRemainingMs = effect.Value != 0 ? effect.DurationMs : 0,
+                    LastSummonBatteryPower = effect.Value != 0 ? g.Battery : g.LastSummonBatteryPower,
+                    Battery = effect.Value != 0 ? (byte)0 : g.Battery
                 };
                 break;
         }

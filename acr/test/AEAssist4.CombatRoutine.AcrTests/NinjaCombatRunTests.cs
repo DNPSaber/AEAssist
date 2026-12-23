@@ -1721,6 +1721,306 @@ public sealed class NinjaCombatRunTests
             Assert.NotEqual(unexpectedKey, decision.Intent.ActionKey.Value);
     }
 
+    private static TimelineSchedule AllowedBurstWindow(long startMs, long endMs) =>
+        new(300_000, [], [], [], [new TimelineBurstWindow(startMs, endMs, TimelineBurstMode.Allowed)], [], null);
+
+    private static ActionStateSnapshot ReadyAction(ActionStateSnapshot state) => state with
+    {
+        Availability = Availability.Available,
+        IsUnlocked = true,
+        IsUsable = true,
+        IsOffCooldown = true,
+        CooldownRemainingMs = 0
+    };
+
+    private static ActionStateSnapshot OnCooldownAction(ActionStateSnapshot state, long remainingMs) => state with
+    {
+        IsUsable = false,
+        IsOffCooldown = false,
+        CooldownRemainingMs = remainingMs
+    };
+
+    [Fact]
+    public void TenChiJinYieldsToTrickAttackThatWillFitNarrowBurstWindow()
+    {
+        var frozen = LoadFrozenRotationWithTimeline(AllowedBurstWindow(65_000, 73_000));
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var ogcd = frozen.ResolverHandlers["Ogcd:ninja-ogcd"];
+
+        ActionStateSnapshot SetupBurstActions(ActionStateSnapshot s, bool kunaiReady) => s.ActionKey.Value switch
+        {
+            "trick-attack" => kunaiReady ? ReadyAction(s) : OnCooldownAction(s, 2_100),
+            "mug" or "assassinate" or "bunshin" or "kassatsu" or "tenri-jindo" or "true-north"
+                or "meisui" or "bloodbath" or "feint" or "shade-shift" or "second-wind" or "arms-length"
+                => OnCooldownAction(s, 60_000),
+            "ten-chi-jin" => ReadyAction(s),
+            _ => s
+        };
+
+        // 65–73s 窄窗内百雷铳还差 2.1s 转好：天地人此时开启会占满剩下的 5s，必须先让位。
+        var yieldingFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(20, 0), inCombat: true,
+            nowMs: 67_580, combatElapsedMs: 67_580, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: [new StatusSnapshot(1, ShadowWalkerStatusId, 1, 10_000, 1)],
+            actionOverride: s => SetupBurstActions(s, kunaiReady: false));
+        frozen.Update?.Invoke(yieldingFrame, lifecycleCtx);
+        AssertNotAction(ogcd(yieldingFrame, resolverCtx), "ten-chi-jin");
+
+        // 百雷铳转好后立刻优先补上，不被天地人挤掉。
+        var kunaiReadyFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(20, 0), inCombat: true,
+            nowMs: 69_700, combatElapsedMs: 69_700, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: [new StatusSnapshot(1, ShadowWalkerStatusId, 1, 8_000, 1)],
+            actionOverride: s => SetupBurstActions(s, kunaiReady: true));
+        frozen.Update?.Invoke(kunaiReadyFrame, lifecycleCtx);
+        var kunaiDecision = ogcd(kunaiReadyFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, kunaiDecision.Outcome);
+        Assert.Equal("trick-attack", kunaiDecision.Intent.ActionKey.Value);
+
+        // 百雷铳还早（30s）时天地人照常开启。
+        var earlyKunaiFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(20, 0), inCombat: true,
+            nowMs: 67_580, combatElapsedMs: 67_580, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: [new StatusSnapshot(1, ShadowWalkerStatusId, 1, 10_000, 1)],
+            actionOverride: s => s.ActionKey.Value == "trick-attack"
+                ? OnCooldownAction(s, 30_000)
+                : SetupBurstActions(s, kunaiReady: false));
+        frozen.Update?.Invoke(earlyKunaiFrame, lifecycleCtx);
+        var earlyDecision = ogcd(earlyKunaiFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, earlyDecision.Outcome);
+        Assert.Equal("ten-chi-jin", earlyDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void TenChiJinStillFiresWhenBurstWindowFitsBothTrickAttackAndTenChiJin()
+    {
+        var frozen = LoadFrozenRotationWithTimeline(AllowedBurstWindow(125_000, 145_000));
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var ogcd = frozen.ResolverHandlers["Ogcd:ninja-ogcd"];
+        var frame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(20, 0), inCombat: true,
+            nowMs: 129_500, combatElapsedMs: 129_500, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: [new StatusSnapshot(1, ShadowWalkerStatusId, 1, 10_000, 1)],
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "trick-attack" => OnCooldownAction(s, 2_000),
+                "mug" or "assassinate" or "bunshin" or "kassatsu" or "tenri-jindo" or "true-north"
+                    or "meisui" or "bloodbath" or "feint" or "shade-shift" or "second-wind" or "arms-length"
+                    => OnCooldownAction(s, 60_000),
+                "ten-chi-jin" => ReadyAction(s),
+                _ => s
+            });
+        frozen.Update?.Invoke(frame, lifecycleCtx);
+        var decision = ogcd(frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+        Assert.Equal("ten-chi-jin", decision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void SuitonPrepStartsOnlyInsideSixSecondKunaiLead()
+    {
+        var frozen = LoadFrozenRotationWithTimeline(AllowedBurstWindow(125_000, 140_000));
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:ninja-gcd"];
+
+        ActionStateSnapshot SetupGcdActions(ActionStateSnapshot s) => s.ActionKey.Value switch
+        {
+            "ten" => ReadyAction(s) with
+            {
+                CurrentCharges = 1,
+                MaximumCharges = 2,
+                NextChargeRemainingMs = 15_000
+            },
+            "trick-attack" => ReadyAction(s),
+            _ => ReadyAction(s)
+        };
+
+        // 距下一允许爆发窗还有 13s（百雷铳本身已转好）：不再提前 14s 铺水遁导致 20s 忍隐空放。
+        var earlyFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 112_000, combatElapsedMs: 112_000, canSubmitGcd: true, canSubmitOgcd: false,
+            actionOverride: SetupGcdActions);
+        frozen.Update?.Invoke(earlyFrame, lifecycleCtx);
+        var earlyDecision = gcd(earlyFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, earlyDecision.Outcome);
+        Assert.Equal("spinning-edge", earlyDecision.Intent.ActionKey.Value);
+
+        // 进入 6s 预备提前量后才起手水遁。
+        var prepFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 119_500, combatElapsedMs: 119_500, canSubmitGcd: true, canSubmitOgcd: false,
+            actionOverride: SetupGcdActions);
+        frozen.Update?.Invoke(prepFrame, lifecycleCtx);
+        var prepDecision = gcd(prepFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, prepDecision.Outcome);
+        Assert.Equal("ten", prepDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void DungeonTrashSkipsSuitonPrepAndTrickAttack()
+    {
+        var frozen = LoadFrozenRotationWithTimeline(AllowedBurstWindow(125_000, 140_000));
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:ninja-gcd"];
+        var ogcd = frozen.ResolverHandlers["Ogcd:ninja-ogcd"];
+
+        ActionStateSnapshot SetupTrashGcd(ActionStateSnapshot s) => s.ActionKey.Value switch
+        {
+            "ten" => ReadyAction(s) with
+            {
+                CurrentCharges = 1,
+                MaximumCharges = 2,
+                NextChargeRemainingMs = 15_000
+            },
+            "trick-attack" => ReadyAction(s),
+            _ => ReadyAction(s)
+        };
+
+        // 四本道中即使进入百雷铳 6s 提前量，也不为水遁/进攻其不备预铺结印，直接打群体循环。
+        var trashGcdFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 119_500, combatElapsedMs: 119_500, canSubmitGcd: true, canSubmitOgcd: false,
+            isDungeon: true, actionOverride: SetupTrashGcd);
+        frozen.Update?.Invoke(trashGcdFrame, lifecycleCtx);
+        var trashGcdDecision = gcd(trashGcdFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, trashGcdDecision.Outcome);
+        Assert.NotEqual("ten", trashGcdDecision.Intent.ActionKey.Value);
+
+        // 百雷铳就绪且带忍隐时，道中也不对群怪打单体攻其不备。
+        var trashOgcdFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 126_000, combatElapsedMs: 126_000, canSubmitGcd: false, canSubmitOgcd: true,
+            isDungeon: true,
+            statuses: [new StatusSnapshot(1, ShadowWalkerStatusId, 1, 10_000, 1)],
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "trick-attack" => ReadyAction(s),
+                "mug" or "assassinate" or "bunshin" or "kassatsu" or "ten-chi-jin" or "tenri-jindo"
+                    => OnCooldownAction(s, 60_000),
+                _ => s
+            });
+        frozen.Update?.Invoke(trashOgcdFrame, lifecycleCtx);
+        AssertNotAction(ogcd(trashOgcdFrame, resolverCtx), "trick-attack");
+    }
+
+    [Fact]
+    public void DungeonTrashStillOpensTenChiJinAndSpendsMudraAfterKunaiIsSkipped()
+    {
+        var frozen = LoadFrozenRotationWithTimeline(AllowedBurstWindow(125_000, 131_000));
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:ninja-gcd"];
+        var ogcd = frozen.ResolverHandlers["Ogcd:ninja-ogcd"];
+
+        // 先观察 2 秒静止，满足四人本小怪天地人的停稳门槛。
+        var settleFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 124_000, combatElapsedMs: 124_000, canSubmitGcd: false, canSubmitOgcd: false, isDungeon: true);
+        frozen.Update?.Invoke(settleFrame, lifecycleCtx);
+
+        // 窄窗只剩 5 秒且道中百雷铳被跳过：天地人不再为百雷铳让位。
+        var tcjFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 126_000, combatElapsedMs: 126_000, canSubmitGcd: false, canSubmitOgcd: true,
+            isDungeon: true,
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "ten-chi-jin" or "trick-attack" => ReadyAction(s),
+                "mug" or "assassinate" or "bunshin" or "kassatsu" or "tenri-jindo" or "true-north"
+                    or "meisui" or "bloodbath" or "feint" or "shade-shift" or "second-wind" or "arms-length"
+                    => OnCooldownAction(s, 60_000),
+                _ => s
+            });
+        frozen.Update?.Invoke(tcjFrame, lifecycleCtx);
+        var tcjDecision = ogcd(tcjFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, tcjDecision.Outcome);
+        Assert.Equal("ten-chi-jin", tcjDecision.Intent.ActionKey.Value);
+
+        // 道中带忍隐且百雷铳就绪（但被跳过）时，不保留最后一层结印给百雷铳，正常起手雷遁。
+        var mudraFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 126_000, combatElapsedMs: 126_000, canSubmitGcd: true, canSubmitOgcd: false,
+            isDungeon: true,
+            statuses: [new StatusSnapshot(1, ShadowWalkerStatusId, 1, 10_000, 1)],
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "ten" => ReadyAction(s) with
+                {
+                    CurrentCharges = 1,
+                    MaximumCharges = 2,
+                    NextChargeRemainingMs = 15_000
+                },
+                "trick-attack" => ReadyAction(s),
+                "mug" or "assassinate" or "bunshin" or "kassatsu" or "ten-chi-jin" or "tenri-jindo"
+                    => OnCooldownAction(s, 60_000),
+                _ => s
+            });
+        frozen.Update?.Invoke(mudraFrame, lifecycleCtx);
+        var mudraDecision = gcd(mudraFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, mudraDecision.Outcome);
+        Assert.Equal("ten", mudraDecision.Intent.ActionKey.Value);
+    }
+
+    private static FrozenRotation LoadFrozenRotationWithTimeline(TimelineSchedule schedule)
+    {
+        var assemblyPath = Path.Combine(BuiltPackageDirectory(), "NinjaAI.dll");
+        Assert.True(File.Exists(assemblyPath), $"Built package assembly not found: {assemblyPath}");
+        var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(assemblyPath);
+        var packageType = assembly.GetTypes().Single(t => typeof(IRoutinePackage).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface);
+        var package = (IRoutinePackage)Activator.CreateInstance(packageType)!;
+        ((ICombatRoutinePackageHost)package).Start(new ProbeHostAbilities(new StaticTimeline(schedule)));
+        var info = Assert.Single(package.GetRotations());
+        return package.CreateRotation(info.RotationId).Freeze();
+    }
+
+    private sealed class ProbeHostAbilities(ICombatTimeline timeline) : ICombatRoutineHostAbilities
+    {
+        public ICombatRoutineHostServices Services { get; } = new ProbeServices(timeline);
+        public IChatCommandHost Commands { get; } = new ProbeCommands();
+        public IInterPluginHost Ipc { get; } = new ProbeIpc();
+        public IGameChatHost Chat { get; } = new ProbeChat();
+        public IGameLogHost Log { get; } = new ProbeLog();
+
+        private sealed class ProbeServices(ICombatTimeline timeline) : ICombatRoutineHostServices
+        {
+            public T? Get<T>() where T : class => typeof(T) == typeof(ICombatTimeline) ? timeline as T : null;
+            public object? Get(Type serviceType) => serviceType == typeof(ICombatTimeline) ? timeline : null;
+        }
+
+        private sealed class ProbeCommands : IChatCommandHost
+        {
+            public ChatCommandRegistration Register(string command, ChatCommandHandler handler) => new ProbeRegistration(command);
+            public void Unregister(string command) { }
+        }
+
+        private sealed class ProbeRegistration(string command) : ChatCommandRegistration
+        {
+            public override string Command => command;
+            public override void Dispose() { }
+        }
+
+        private sealed class ProbeIpc : IInterPluginHost
+        {
+            public IpcSubscription Subscribe(string channel, IpcMessageHandler handler) => new ProbeSubscription(channel);
+            public void Unsubscribe(IpcSubscription subscription) { }
+            public void Send(string channel, string message) { }
+        }
+
+        private sealed class ProbeSubscription(string channel) : IpcSubscription
+        {
+            public override string Channel => channel;
+            public override void Dispose() { }
+        }
+
+        private sealed class ProbeChat : IGameChatHost
+        {
+            public void Print(string message) { }
+            public void ShowError(string message) { }
+            public void ShowToast(string message) { }
+        }
+
+        private sealed class ProbeLog : IGameLogHost
+        {
+            public void Debug(string message) { }
+            public void Info(string message) { }
+            public void Warning(string message) { }
+            public void Error(string message) { }
+        }
+    }
+
     private static FrozenRotation LoadFrozenRotation()
     {
         var assemblyPath = Path.Combine(BuiltPackageDirectory(), "NinjaAI.dll");

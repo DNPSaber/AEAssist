@@ -6,6 +6,7 @@ namespace AEAssist4.Jobs.Machinist;
 /// <summary>各同步等级的单体与AoE动作规格；野火和机械召唤只模拟状态、资源与时间。</summary>
 public static class MachinistActionSpecs
 {
+    private const ushort RobotRecastGroup = 2;
     private static readonly uint[] ConsumeReassemble = [Reassembled];
     private static readonly IReadOnlyList<SimulatedGaugeEffect> HeatGain = [SimulatedGaugeEffect.Add(SimulatedGaugeField.Heat, ComboHeat)];
     private static readonly IReadOnlyList<SimulatedGaugeEffect> BatteryGain = [SimulatedGaugeEffect.Add(SimulatedGaugeField.Battery, ToolBattery)];
@@ -146,16 +147,8 @@ public static class MachinistActionSpecs
             },
             Robot(RookAutoturret, RookAutoturretLevel, RookDurationMs),
             Upgrade(Robot(AutomatonQueen, AutomatonQueenLevel, QueenDurationMs), RookAutoturret),
-            Ability(RookOverdrive, RookAutoturretLevel, OverdriveRecastMs, 26) with
-            {
-                RangeYalms = OverdriveRangeYalms,
-                Preconditions = [SimulatedActionCondition.GaugeAtLeast(SimulatedGaugeField.RobotActive, 1)]
-            },
-            Upgrade(Ability(QueenOverdrive, AutomatonQueenLevel, OverdriveRecastMs, 26) with
-            {
-                RangeYalms = OverdriveRangeYalms,
-                Preconditions = [SimulatedActionCondition.GaugeAtLeast(SimulatedGaugeField.RobotActive, 1)]
-            }, RookOverdrive),
+            Overdrive(RookOverdrive, RookAutoturretLevel),
+            Upgrade(Overdrive(QueenOverdrive, AutomatonQueenLevel), RookOverdrive),
             Ability(GaussRound, GaussRoundLevel, ChargeShotRecastMs, DoubleCheckGroup, shotCharges) with { Potency = BasicChargeShotPotency },
             Ability(Ricochet, RicochetLevel, ChargeShotRecastMs, CheckmateGroup, shotCharges) with
             {
@@ -208,7 +201,7 @@ public static class MachinistActionSpecs
         };
 
     private static SimulatedActionSpec Robot(uint id, byte level, long durationMs)
-        => Ability(id, level, QueenRecastMs, 2, self: true) with
+        => Ability(id, level, QueenRecastMs, RobotRecastGroup, self: true) with
         {
             Preconditions =
             [
@@ -216,6 +209,15 @@ public static class MachinistActionSpecs
                 SimulatedActionCondition.GaugeEquals(SimulatedGaugeField.RobotActive, 0)
             ],
             GaugeEffects = [SimulatedGaugeEffect.Set(SimulatedGaugeField.RobotActive, 1, durationMs)]
+        };
+
+    // 超档和召唤共享复唱，指令生效后退出在场状态。宠物的逐击伤害不在模拟范围内。
+    private static SimulatedActionSpec Overdrive(uint id, byte level)
+        => Ability(id, level, OverdriveRecastMs, RobotRecastGroup) with
+        {
+            RangeYalms = OverdriveRangeYalms,
+            Preconditions = [SimulatedActionCondition.GaugeAtLeast(SimulatedGaugeField.RobotActive, 1)],
+            GaugeEffects = [SimulatedGaugeEffect.Set(SimulatedGaugeField.RobotActive, 0)]
         };
 
     private static SimulatedActionSpec Ability(uint id, byte level, long cooldownMs, ushort group, byte charges = 1, bool self = false)

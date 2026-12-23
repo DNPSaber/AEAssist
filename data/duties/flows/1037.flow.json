@@ -64,46 +64,82 @@
   ],
   "nodes": [
     {
-      "id": "wp_1_poprange",
+      "id": "wp_1_entrance",
       "kind": "PullAnchor",
       "position": {
-        "x": -100.224,
-        "y": 14.962,
-        "z": 49.635
+        "x": -57.606,
+        "y": 49.507,
+        "z": -142.17
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wp_2_poprange",
+      "id": "wp_2_maprange",
       "kind": "PullAnchor",
       "position": {
-        "x": -63.76,
-        "y": 14.047,
-        "z": -6.069
+        "x": -39.071,
+        "y": 49.226,
+        "z": -130.325
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "boss_1_d_f1d1_1037_final_boss",
+      "id": "wp_3_maprange",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 21.567,
+        "y": 41.186,
+        "z": -87.838
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_4_poprange",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 3.89,
+        "y": 29.55,
+        "z": -17.506
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_5_maprange",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -52.071,
+        "y": 17.322,
+        "z": -12.825
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "boss_1_d_f1d1_1037_b1",
       "kind": "BossArena",
       "position": {
-        "x": -49.046,
-        "y": 14.046,
-        "z": -13.284
+        "x": -42.771,
+        "y": 14.068,
+        "z": -17.289
       },
       "toleranceYalms": 3,
-      "bossKey": "d_f1d1_1037_final_boss",
+      "bossKey": "d_f1d1_1037_b1",
       "primaryBossDataId": 0,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
-          "x": -49.046,
-          "y": 14.046,
-          "z": -13.284
+          "x": -42.771,
+          "y": 14.068,
+          "z": -17.289
         },
         "radius": 20
       },

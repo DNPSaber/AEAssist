@@ -42,7 +42,7 @@ internal readonly struct MachinistMiniState
     public readonly byte Level;
     public readonly byte Heat;
     public readonly byte Battery;
-    public readonly byte NextGcdBatteryGain;
+    public readonly byte BatteryGainBeforeWeave;
     public readonly byte DrillCharges;
     public readonly byte ReassembleCharges;
     public readonly byte DoubleCheckCharges;
@@ -55,7 +55,7 @@ internal readonly struct MachinistMiniState
         byte level,
         byte heat,
         byte battery,
-        byte nextGcdBatteryGain,
+        byte batteryGainBeforeWeave,
         byte drillCharges,
         byte reassembleCharges,
         byte doubleCheckCharges,
@@ -93,7 +93,7 @@ internal readonly struct MachinistMiniState
         Level = level;
         Heat = heat;
         Battery = battery;
-        NextGcdBatteryGain = nextGcdBatteryGain;
+        BatteryGainBeforeWeave = batteryGainBeforeWeave;
         DrillCharges = drillCharges;
         ReassembleCharges = reassembleCharges;
         DoubleCheckCharges = doubleCheckCharges;
@@ -172,14 +172,14 @@ internal static class MachinistMicroRollout
 
         var gcdMs = (short)Math.Clamp(ctx.NormalGcdMs, 1_500L, 3_000L);
         var gcdRemMs = (short)Math.Clamp(ctx.OgcdNextGcdMs, 0L, short.MaxValue);
-        var batteryGain = (byte)Math.Clamp(MachinistPolicy.BatteryGain(nextGcd), 0, 100);
+        var batteryGain = (byte)ctx.BatteryGainBeforeWeave(nextGcd);
         var excavatorReady = MachinistPolicy.HasSelfStatus(ctx.Frame, MachinistJobFacts.ExcavatorReady);
 
         return new MachinistMiniState(
             level: ctx.Level,
             heat: ctx.HasGauge ? ctx.Gauge.Heat : (byte)0,
             battery: ctx.HasGauge ? ctx.Gauge.Battery : (byte)0,
-            nextGcdBatteryGain: batteryGain,
+            batteryGainBeforeWeave: batteryGain,
             drillCharges: (byte)Math.Clamp((int)(drillState?.CurrentCharges ?? 0), 0, (int)byte.MaxValue),
             reassembleCharges: (byte)Math.Clamp((int)(reassembleState?.CurrentCharges ?? 0), 0, (int)byte.MaxValue),
             doubleCheckCharges: (byte)Math.Clamp((int)(firstCharge?.CurrentCharges ?? 0), 0, (int)byte.MaxValue),
@@ -237,12 +237,12 @@ internal static class MachinistMicroRollout
 
         ref readonly var tune = ref MachinistTuning.Active;
         var endDumpMs = MachinistPolicy.DowntimeQueenDumpMs;
-        // 已知终战不足 2.5s 时人偶来不及出伤且会挤占末拍 180p 能力技插槽；其余终战直接结清电量，短停手则保留。
+        // 终战不足 2.5 秒时留出最后一个能力技插槽。
         if (state.FightRemainingMs < 2_500)
             return default;
-        if (state.FightRemainingMs <= endDumpMs)
-            return new(true, true);
-        if (state.EffectiveRemainingMs <= MachinistPolicy.DowntimeQueenHoldMs)
+        // 即使已到终战倾泻窗，也要先判断是否会更早失去全部可攻击目标。
+        if (state.EffectiveRemainingMs < state.FightRemainingMs
+            && state.EffectiveRemainingMs <= MachinistPolicy.DowntimeQueenHoldMs)
             return default;
         if (state.EffectiveRemainingMs <= endDumpMs)
             return new(true, true);
@@ -278,7 +278,7 @@ internal static class MachinistMicroRollout
         {
             // 若距团辅或爆发窗极近且下发非满溢技能仍可控，则保留至窗内；否则仅由过充规则在真会溢出时兜底。
             var strictHold = state.TimeToNextSupportMs <= leadDeferMs
-                && state.Battery + state.NextGcdBatteryGain <= MachinistJobFacts.GaugeMax;
+                && state.Battery + state.BatteryGainBeforeWeave <= MachinistJobFacts.GaugeMax;
             return new(!strictHold, false);
         }
 

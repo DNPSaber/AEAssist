@@ -89,7 +89,6 @@ internal readonly struct NinjaMiniState
 /// </summary>
 internal static class NinjaMicroRollout
 {
-    private const long SuitonPrepLeadMs = 14_000;
     private const int TenChiJinMinWindowMs = 3_200;
 
     /// <summary>从当前帧 GCD 上下文构造栈上紧凑推演状态。</summary>
@@ -116,7 +115,7 @@ internal static class NinjaMicroRollout
             withinMeleeRange: ctx.WithinMeleeRange,
             meleeReachable: NinjaPolicy.CanReach(ctx.Frame, SpinningEdge, ctx.Target, ctx.WithinMeleeRange),
             hasBunshin: hasBunshin,
-            hasBurstTarget: !ctx.Frame.BurstDisabled && !ctx.TrashDyingSave);
+            hasBurstTarget: !ctx.Frame.BurstDisabled && !ctx.TrashDyingSave && !ctx.Pack.IsDungeonTrash);
     }
 
     /// <summary>从当前帧 oGCD 上下文构造栈上紧凑推演状态。</summary>
@@ -144,7 +143,7 @@ internal static class NinjaMicroRollout
             withinMeleeRange: ctx.WithinMeleeRange,
             meleeReachable: ctx.MeleeReachable,
             hasBunshin: hasBunshin,
-            hasBurstTarget: ctx.BurstAllowed && !ctx.HoldLongTrashBurst);
+            hasBurstTarget: ctx.BurstAllowed && !ctx.HoldLongTrashBurst && !ctx.Pack.IsDungeonTrash);
     }
 
     /// <summary>计算结印充能距离完全满溢（两层上限）的剩余毫秒数。</summary>
@@ -210,7 +209,7 @@ internal static class NinjaMicroRollout
     {
         if (!state.HasBurstTarget
             || state.ShadowWalkerRemainingMs > 0
-            || state.EffectiveKunaiWaitMs <= SuitonPrepLeadMs
+            || state.EffectiveKunaiWaitMs <= NinjaPolicy.SuitonPrepLeadMs
             || nearCap)
         {
             return false;

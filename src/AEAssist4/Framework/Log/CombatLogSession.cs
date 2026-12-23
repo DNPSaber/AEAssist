@@ -109,24 +109,34 @@ public sealed partial class CombatLogSession : IDisposable
         var startedAtUtc = utcNow.ToString("O", CultureInfo.InvariantCulture);
         var fileStamp = utcNow.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
 
-        var fightSeq = ++_fightSequence;
         var rawJobCode = string.IsNullOrWhiteSpace(info.JobCode) ? "UNK" : info.JobCode.Trim().ToUpperInvariant();
         var jobCode = SanitizeFileToken(rawJobCode);
-        var fileName = $"{fileStamp}_T{info.TerritoryId}_{jobCode}_{fightSeq:D4}.jsonl";
-        var fightId = Path.GetFileNameWithoutExtension(fileName);
-        var filePath = Path.Combine(CombatsDirectory, fileName);
-
+        string fileName;
+        string filePath;
         CombatLogWriter writer;
-        try
+        for (var collisions = 0; ; collisions++)
         {
-            writer = new CombatLogWriter(filePath, _clock);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            CoreLogger.Warning($"Cannot start combat log: {ex.Message}");
-            return;
+            var fightSeq = ++_fightSequence;
+            fileName = $"{fileStamp}_T{info.TerritoryId}_{jobCode}_{fightSeq:D4}.jsonl";
+            filePath = Path.Combine(CombatsDirectory, fileName);
+            try
+            {
+                writer = new CombatLogWriter(filePath, _clock);
+                break;
+            }
+            catch (IOException) when (collisions < MaxRetainedFiles && File.Exists(filePath))
+            {
+                // 多个会话可能在同一秒开战，只有同名文件冲突才立即尝试下一序号。
+                continue;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                CoreLogger.Warning($"Cannot start combat log: {ex.Message}");
+                return;
+            }
         }
 
+        var fightId = Path.GetFileNameWithoutExtension(fileName);
         _openRetryGate.Reset();
         PruneOldFiles(CombatsDirectory, MaxRetainedFiles - 1, filePath);
 

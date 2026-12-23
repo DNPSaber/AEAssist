@@ -178,6 +178,7 @@ public sealed class BardStrategyBenchmarkTests
             combat.IsEnabled = false;
             combat.IsBurstEnabled = true;
             combat.IsAoeEnabled = true;
+            combat.IsAutoPotionEnabled = true;
             host.MockFramework.TriggerFrame();
             combat.IsEnabled = true;
 

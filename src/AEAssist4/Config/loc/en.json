@@ -1282,6 +1282,8 @@
   "dutyflow.debug.port_cycle": "Cycle Port: {0} -> {1} ({2})",
   "dutyflow.debug.watchdog": "Watchdog: {0} | Stuck: {1:F1}s | ToAbort: {2:F1}s | D/R/J: {3}/{4}/{5}",
   "dutyflow.debug.movement": "MoveOwner: {0} | Navex: {1} Plan={2} Degraded={3} Epoch={4}",
+  "dutyflow.debug.nav_detail": "NavReady: {0} | ConsecutiveFail: {1} (code {2}) | IPC: {3}",
+  "dutyflow.warn_navex_failed": "Pathfinding failed: target node unreachable, retried {0} times (status {1})",
   "dutyflow.debug.resume_mode": "Resume Mode",
   "dutyflow.resume.original_id": "By original node ID",
   "dutyflow.resume.nearest": "Nearest valid node",

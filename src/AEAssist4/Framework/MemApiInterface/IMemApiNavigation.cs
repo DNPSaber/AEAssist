@@ -63,6 +63,9 @@ public interface IMemApiNavigation
     /// <summary>当前正在执行的导航计划 ID；无活跃移动计划或不可用时返回 0。</summary>
     ulong CurrentPlanId { get; }
 
+    /// <summary>最近一次 Navex IPC 调用或通道缺失错误摘要；正常时为空串。</summary>
+    string LastIpcError => string.Empty;
+
     /// <summary>查询坐标是否位于地面可行走网格内；不可用时返回 false。</summary>
     bool QueryGroundContains(Vector3 point, float halfExtentY = 2.0f);
 

@@ -67,11 +67,11 @@ public static class TimelineLocale
         string? title = null;
         if (root.ValueKind == JsonValueKind.Object)
         {
-            if (root.TryGetProperty("title", out var titleEl)
-                && titleEl.ValueKind == JsonValueKind.String
-                && !string.IsNullOrWhiteSpace(titleEl.GetString()))
+            if (root.TryGetProperty("title", out var titleEl) && titleEl.ValueKind == JsonValueKind.String)
             {
-                title = titleEl.GetString();
+                var text = titleEl.GetString();
+                if (!string.IsNullOrWhiteSpace(text))
+                    title = text;
             }
 
             if (root.TryGetProperty("titleI18n", out var mapEl) && mapEl.ValueKind == JsonValueKind.Object)
@@ -79,13 +79,14 @@ public static class TimelineLocale
                 Dictionary<string, string>? map = null;
                 foreach (var entry in mapEl.EnumerateObject())
                 {
-                    if (string.IsNullOrWhiteSpace(entry.Name) || entry.Value.ValueKind != JsonValueKind.String)
+                    var key = entry.Name.Trim();
+                    if (key.Length == 0 || entry.Value.ValueKind != JsonValueKind.String)
                         continue;
                     var text = entry.Value.GetString();
                     if (string.IsNullOrWhiteSpace(text))
                         continue;
                     map ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                    map[entry.Name.Trim()] = text;
+                    map[key] = text;
                 }
 
                 if (map is not null)
@@ -114,7 +115,8 @@ public static class TimelineLocale
         Dictionary<string, string>? map = null;
         foreach (var entry in value.EnumerateObject())
         {
-            if (string.IsNullOrWhiteSpace(entry.Name))
+            var name = entry.Name;
+            if (string.IsNullOrWhiteSpace(name))
                 throw new FormatException($"{origin}: field '{propertyName}' cannot contain an empty locale key.");
 
             if (entry.Value.ValueKind != JsonValueKind.String
@@ -122,13 +124,12 @@ public static class TimelineLocale
                 || string.IsNullOrWhiteSpace(text))
             {
                 throw new FormatException(
-                    $"{origin}: field '{propertyName}.{entry.Name}' must be a non-empty string.");
+                    $"{origin}: field '{propertyName}.{name}' must be a non-empty string.");
             }
 
             map ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            var key = entry.Name.Trim();
-            if (!map.TryAdd(key, text))
-                throw new FormatException($"{origin}: field '{propertyName}' declares duplicate locale key '{entry.Name}'.");
+            if (!map.TryAdd(name.Trim(), text))
+                throw new FormatException($"{origin}: field '{propertyName}' declares duplicate locale key '{name}'.");
         }
 
         return map is null ? null : new ReadOnlyDictionary<string, string>(map);
@@ -140,7 +141,7 @@ public static class TimelineLocale
         Dictionary<string, string>? map = null;
         if (!string.IsNullOrWhiteSpace(zhCn))
         {
-            map ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             map[ZhCn] = zhCn;
         }
 
@@ -185,12 +186,20 @@ public static class TimelineLocale
             if (string.IsNullOrWhiteSpace(value))
                 continue;
 
-            if (string.Equals(key.Trim(), normalizedTarget, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(Normalize(key), normalizedTarget, StringComparison.Ordinal))
+            // 未知客户端语言回退到英文，未知映射键不能当作英文译文。
+            if (normalizedTarget == En)
             {
-                resolved = value;
-                return true;
+                var tag = key.AsSpan().Trim();
+                if (tag.Length > 3 && tag[2] is '-' or '_')
+                    tag = tag[..2];
+                if (!tag.Equals(En, StringComparison.OrdinalIgnoreCase))
+                    continue;
             }
+            else if (Normalize(key) != normalizedTarget)
+                continue;
+
+            resolved = value;
+            return true;
         }
 
         resolved = string.Empty;

@@ -79,7 +79,7 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
         var macro = dutyFlowActive ? _macro.LatestMacroRequest : MacroMovementRequest.None;
         var nowSec = _clock.ElapsedMs / 1000f;
 
-        if (macro.IsActive)
+        if (macro.IsActive && _configuration.Mechanics.ComputeIsEffectivelyActive())
             _patchSampler.UpdateFrame(player.Position, nowSec, activeNavexPlanId: _navigation.CurrentPlanId);
 
         _arbiter.Update(player.Position, in micro, in macro, nowSec);

@@ -1,0 +1,484 @@
+{
+  "schemaVersion": 1,
+  "territoryId": 973,
+  "contentFinderConditionId": 792,
+  "dutyKey": "d06dead_ends",
+  "displayName": "d06dead_ends",
+  "minLevel": 90,
+  "partySize": 4,
+  "supportsTrust": true,
+  "supportsDutySupport": true,
+  "supportsDutyFinder": true,
+  "allowZeroElevation": false,
+  "roleProfiles": [
+    {
+      "role": "Tank",
+      "pullPolicy": "SinglePack",
+      "maxHealerDistanceYalms": 20,
+      "followOffsetFromTankYalms": 4,
+      "dragAggroToTank": false,
+      "engageDistanceYalms": 18,
+      "waitForHealerMpRatio": 0.3,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Healer",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 30,
+      "followOffsetFromTankYalms": -6,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 22,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Melee",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -2.5,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 15,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Ranged",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -7,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Caster",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -8,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "pull_1",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 397.826,
+        "y": 500.038,
+        "z": 142.543
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_2",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 386.138,
+        "y": 500.683,
+        "z": 73.543
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "lgb_wp_3",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 349.542,
+        "y": 501.592,
+        "z": 29.646
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_4",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 312.946,
+        "y": 502.5,
+        "z": -14.251
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_5",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 283.853,
+        "y": 500.695,
+        "z": -106.719
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "boss_1_d061caustic_grebuloff",
+      "kind": "BossArena",
+      "position": {
+        "x": 266.458,
+        "y": 501.007,
+        "z": -175.438
+      },
+      "toleranceYalms": 3,
+      "bossKey": "d061caustic_grebuloff",
+      "primaryBossDataId": 0,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": 266.5,
+          "y": 501.007,
+          "z": -178
+        },
+        "radius": 19.41
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 18
+    },
+    {
+      "id": "chest_6",
+      "kind": "Interactable",
+      "position": {
+        "x": 266.5,
+        "y": 501.007,
+        "z": -195.243
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "wait_7",
+      "kind": "Wait",
+      "position": {
+        "x": 266.487,
+        "y": 500.4,
+        "z": -219.945
+      },
+      "toleranceYalms": 2.5,
+      "waitCondition": "None",
+      "waitThreshold": 0,
+      "waitTimeoutSec": 3
+    },
+    {
+      "id": "portal_8",
+      "kind": "Interactable",
+      "position": {
+        "x": 266.499,
+        "y": 500.4,
+        "z": -221.363
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2011767,
+      "interactableKind": "Portal",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15,
+      "expectedDestination": {
+        "x": -22.119,
+        "y": 0,
+        "z": 68.456
+      },
+      "transitionMinDisplacementYalms": 12,
+      "transitionTimeoutSec": 20
+    },
+    {
+      "id": "pull_9",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -22.119,
+        "y": 0,
+        "z": 68.456
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_10",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -6.595,
+        "y": 0,
+        "z": 6.638
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "chest_11",
+      "kind": "Interactable",
+      "position": {
+        "x": -17.828,
+        "y": 0,
+        "z": 12.315
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "pull_12",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 1.147,
+        "y": 0,
+        "z": -71.653
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_13",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -84.334,
+        "y": 0,
+        "z": -108.913
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "chest_14",
+      "kind": "Interactable",
+      "position": {
+        "x": -83.473,
+        "y": 0.739,
+        "z": -162.986
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "boss_2_d062peacekeeper",
+      "kind": "BossArena",
+      "position": {
+        "x": -104.274,
+        "y": 0.2,
+        "z": -198.703
+      },
+      "toleranceYalms": 3,
+      "bossKey": "d062peacekeeper",
+      "primaryBossDataId": 0,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": -105,
+          "y": 0.2,
+          "z": -210
+        },
+        "radius": 19.41
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 18
+    },
+    {
+      "id": "chest_15",
+      "kind": "Interactable",
+      "position": {
+        "x": -105,
+        "y": 0.2,
+        "z": -224.836
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "portal_16",
+      "kind": "Interactable",
+      "position": {
+        "x": -110.704,
+        "y": -7.855,
+        "z": -289.387
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2011768,
+      "interactableKind": "Portal",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15,
+      "expectedDestination": {
+        "x": -284.935,
+        "y": -599.998,
+        "z": 219.959
+      },
+      "transitionMinDisplacementYalms": 12,
+      "transitionTimeoutSec": 20
+    },
+    {
+      "id": "pull_17",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -295.565,
+        "y": -610.15,
+        "z": 114.994
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_18",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -307.245,
+        "y": -605,
+        "z": 55.613
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "chest_19",
+      "kind": "Interactable",
+      "position": {
+        "x": -301.48,
+        "y": -610.149,
+        "z": 92.01
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "pull_20",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -300.573,
+        "y": -600.601,
+        "z": 7.066
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_21",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -373.643,
+        "y": -587.49,
+        "z": -29.061
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "chest_22",
+      "kind": "Interactable",
+      "position": {
+        "x": -396.754,
+        "y": -587.49,
+        "z": -34.249
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "lgb_wp_23",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -381.006,
+        "y": -577,
+        "z": -107.09
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "boss_3_d063rala",
+      "kind": "BossArena",
+      "position": {
+        "x": -380.575,
+        "y": -577,
+        "z": -133.664
+      },
+      "toleranceYalms": 3,
+      "bossKey": "d063rala",
+      "primaryBossDataId": 0,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": -380,
+          "y": -577,
+          "z": -135
+        },
+        "radius": 19.41
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 18
+    },
+    {
+      "id": "chest_24",
+      "kind": "Interactable",
+      "position": {
+        "x": -380,
+        "y": -577,
+        "z": -146.309
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    }
+  ]
+}

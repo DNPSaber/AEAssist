@@ -679,7 +679,11 @@ public sealed class AcrStructureRefactorTests
     [Fact]
     public void MachinistActionsCatalogAndAcceptsMatchJobFacts()
     {
-        Assert.Equal(24, MachinistActions.Catalog.Entries.Count);
+        Assert.Equal(25, MachinistActions.Catalog.Entries.Count);
+        Assert.True(MachinistActions.Catalog.TryGetEntry(new("queen-overdrive"), out var overdrive));
+        Assert.Equal(MachinistJobFacts.RookOverdrive, overdrive.CanonicalId);
+        Assert.True(MachinistActions.Accepts(overdrive, MachinistJobFacts.QueenOverdrive));
+        Assert.False(MachinistActions.Accepts(MachinistActions.Robot, MachinistJobFacts.QueenOverdrive));
         Assert.True(MachinistActions.Catalog.TryGetEntry(MachinistActions.Potion.Key, out _));
         Assert.True(MachinistActions.Catalog.TryGetEntry(MachinistActions.Drill.Key, out var drill));
         Assert.Equal(MachinistJobFacts.Drill, drill.CanonicalId);

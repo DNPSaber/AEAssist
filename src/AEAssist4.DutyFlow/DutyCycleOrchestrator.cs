@@ -736,7 +736,7 @@ public sealed class DutyCycleOrchestrator
 
                 if (inDuty)
                 {
-                    EnterRunningDuty(in flowCtx);
+                    EnterRunningDuty(in flowCtx, startedAlreadyInDuty: true);
                     return BuildResult(default);
                 }
 
@@ -1019,7 +1019,7 @@ public sealed class DutyCycleOrchestrator
         }
     }
 
-    private void EnterRunningDuty(in DutyFlowContext flowCtx)
+    private void EnterRunningDuty(in DutyFlowContext flowCtx, bool startedAlreadyInDuty = false)
     {
         // 切图期间副本绑定标志可能先于区域更新，等落地后再按真实区域选流程。
         if (flowCtx.IsBetweenAreas || flowCtx.TerritoryId == 0u)
@@ -1037,12 +1037,21 @@ public sealed class DutyCycleOrchestrator
             _selectedConditionId = actual.ContentFinderConditionId;
         }
 
-        StartRunningDuty(_selectedDocument, in flowCtx);
+        StartRunningDuty(_selectedDocument, in flowCtx, startedAlreadyInDuty);
     }
 
-    private void StartRunningDuty(DutyFlowDocument doc, in DutyFlowContext flowCtx)
+    private void StartRunningDuty(DutyFlowDocument doc, in DutyFlowContext flowCtx, bool startedAlreadyInDuty)
     {
-        var validation = _flowEngine.Start(doc, flowCtx.PlayerRole, flowCtx.PlayerPosition, flowCtx.NowSec);
+        DutyFlowValidationResult validation;
+        var smartStartIdx = startedAlreadyInDuty && flowCtx.IsDutyStarted && doc.Nodes.Count > 1
+            ? FindMidDutyStartNodeIndex(doc, flowCtx.PlayerPosition)
+            : 0;
+
+        if (smartStartIdx > 0)
+            validation = _flowEngine.ResumeWithDocument(doc, flowCtx.PlayerRole, smartStartIdx, in flowCtx);
+        else
+            validation = _flowEngine.Start(doc, flowCtx.PlayerRole, flowCtx.PlayerPosition, flowCtx.NowSec);
+
         if (!validation.IsValid)
         {
             EnterError($"Duty flow '{doc.DutyKey}' cannot run: {FirstError(validation)}");
@@ -1053,6 +1062,34 @@ public sealed class DutyCycleOrchestrator
         _queueAttemptsWithoutQueue = 0;
 
         TransitionTo(DutyCycleState.RunningDuty, flowCtx.NowSec);
+    }
+
+    private static int FindMidDutyStartNodeIndex(DutyFlowDocument doc, Vector3 playerPos)
+    {
+        var node0Pos = doc.Nodes[0].Position.ToVector3();
+        var dy0 = MathF.Abs(playerPos.Y - node0Pos.Y);
+        var dx0 = playerPos.X - node0Pos.X;
+        var dz0 = playerPos.Z - node0Pos.Z;
+        if (dy0 <= 5f && (dx0 * dx0) + (dz0 * dz0) <= 60f * 60f)
+            return 0;
+
+        var bestIdx = 0;
+        var bestDistSq = float.MaxValue;
+        for (var i = 0; i < doc.Nodes.Count; i++)
+        {
+            var pos = doc.Nodes[i].Position.ToVector3();
+            if (MathF.Abs(playerPos.Y - pos.Y) > 5f)
+                continue;
+
+            var dSq = Vector3.DistanceSquared(playerPos, pos);
+            if (dSq < bestDistSq)
+            {
+                bestDistSq = dSq;
+                bestIdx = i;
+            }
+        }
+
+        return bestIdx;
     }
 
     private void OnDutyExited(float nowSec)

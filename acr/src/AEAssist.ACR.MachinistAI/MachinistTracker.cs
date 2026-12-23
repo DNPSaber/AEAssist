@@ -35,8 +35,10 @@ internal sealed class MachinistTracker
     private long _combatStartSampledAtMs = long.MinValue;
     private byte _lastOverheatStacks;
     private long _confirmedOverheatSequence;
+    private AttemptId? _confirmedOverheatAttempt;
     private long? _lastNormalGcdMs;
     private SelfBurstCadenceTracker _burstCadence;
+    private MachinistTargetTrend _targetTrend;
     private bool _hasReassembleTrackAttempt;
     private AttemptId _reassembleTrackAttemptId;
     private long _reassembleTrackCycle;
@@ -50,6 +52,12 @@ internal sealed class MachinistTracker
 
     /// <summary>最近两帧采样间隔（毫秒）。</summary>
     public long SampleGapMs => _sampleGapMs;
+
+    public bool MayLoseTarget(ulong targetId, long nowMs, long requiredMs, long extraHp = 0) =>
+        _targetTrend.MayExpireBefore(targetId, nowMs, requiredMs, extraHp);
+
+    public long? BossRemainingMs(ICombatFrame frame, ulong targetId) =>
+        _targetTrend.BossRemainingMs(frame, targetId);
 
     /// <summary>倒计时提前取消且尚未进战时暂停主动开怪。</summary>
     public bool IsCountdownCancelled => _countdownCancelled;
@@ -102,8 +110,12 @@ internal sealed class MachinistTracker
         if (overheatStacks < _lastOverheatStacks
             || (overheatStacks >= MachinistJobFacts.OverheatStacks && _lastOverheatStacks == 0))
         {
-            if (FrameQuery.TryFindLatestActiveAction(in frame, OverheatSpendKeys, OverheatSpendDebounceMs, out var latestHeat))
-                _confirmedOverheatSequence = Math.Max(_confirmedOverheatSequence, latestHeat.Sequence);
+            if (FrameQuery.TryFindLatestActiveAction(in frame, OverheatSpendKeys, OverheatSpendDebounceMs, out var latestHeat)
+                && latestHeat.Sequence > _confirmedOverheatSequence)
+            {
+                _confirmedOverheatSequence = latestHeat.Sequence;
+                _confirmedOverheatAttempt = latestHeat.AttemptId;
+            }
         }
         _lastOverheatStacks = overheatStacks;
 
@@ -203,9 +215,10 @@ internal sealed class MachinistTracker
 
         if (frame.Encounter.InCombat == true)
         {
-            ulong? targetId = TargetQuery.TryAttackTarget(frame, out var attackTarget, out _, MachinistJobFacts.WeaponRangeYalms)
-                ? attackTarget.ObjectId
-                : frame.CurrentTarget.ObjectId;
+            var hasTarget = TargetQuery.TryAttackTarget(frame, out var attackTarget, out _, MachinistJobFacts.WeaponRangeYalms);
+            ulong? targetId = hasTarget ? attackTarget.ObjectId : frame.CurrentTarget.ObjectId;
+            if (frame.Player.IsDead != true)
+                _targetTrend.Observe(frame, in attackTarget);
             var wildfireActive = (targetId is { } wfTid && IsWildfireActiveOn(frame, wfTid))
                 || (targetId is { } statusTid && FrameQuery.OwnedStatusRemaining(frame, statusTid, MachinistJobFacts.WildfireStatus) > 0);
             var barrelActive = MachinistPolicy.TryReadLevel(frame, out var level)
@@ -215,6 +228,7 @@ internal sealed class MachinistTracker
         }
         else
         {
+            _targetTrend = default;
             _burstCadence.ObserveOwnBurst(frame, false);
         }
 
@@ -225,7 +239,8 @@ internal sealed class MachinistTracker
     public bool IsLastOverheatStackSpent(ICombatFrame frame) =>
         StatusQuery.OwnedStacks(frame, frame.Player.ObjectId, MachinistJobFacts.OverheatedStatus) == 1
         && FrameQuery.TryFindLatestActiveAction(in frame, OverheatSpendKeys, OverheatSpendDebounceMs, out var latest)
-        && latest.Sequence > _confirmedOverheatSequence;
+        // 降到一层可能早于第四发的确认，同一次提交的确认序号虽更新，仍然只消耗一层。
+        && latest.Sequence > _confirmedOverheatSequence && latest.AttemptId != _confirmedOverheatAttempt;
 
     /// <summary>记录倒计时归零首发后暂缓再次施放整备的截止时刻。</summary>
     public void BeginCountdownPull(ICombatFrame frame, long normalGcdMs) =>
@@ -400,6 +415,7 @@ internal sealed class MachinistTracker
         _combatStartSampledAtMs = long.MinValue;
         _lastOverheatStacks = 0;
         _confirmedOverheatSequence = 0;
+        _confirmedOverheatAttempt = null;
         _lastNormalGcdMs = null;
         _burstCadence.Reset();
         ClearVolatileCombatMemory();
@@ -407,6 +423,7 @@ internal sealed class MachinistTracker
 
     private void ClearVolatileCombatMemory()
     {
+        _targetTrend = default;
         _wildfireTarget = null;
         _wildfireSequence = 0;
         _wildfireUntilMs = 0;

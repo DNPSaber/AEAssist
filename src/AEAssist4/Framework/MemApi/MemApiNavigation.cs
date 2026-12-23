@@ -1,5 +1,6 @@
 using System.Numerics;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Log;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Ipc;
 
@@ -17,6 +18,8 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
     private const int StateLoaded = 2;
 
     private readonly IDalamudPluginInterface _plugins;
+    private readonly HashSet<string> _loggedErrorChannels = new(StringComparer.Ordinal);
+    private string _lastIpcError = string.Empty;
     private int _loadedState;
     private bool _subscribed;
     private bool _disposed;
@@ -60,6 +63,8 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
 
     public bool IsAvailable => !_disposed && IsNavexLoaded();
 
+    public string LastIpcError => _lastIpcError;
+
     public long SessionEpoch =>
         IsAvailable ? InvokeFunc(ref _sessionEpoch, "Navex.Nav.SessionEpoch", 0L) : 0L;
 
@@ -94,9 +99,13 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
 
         try
         {
-            _planGetInfo ??= _plugins.GetIpcSubscriber<ulong, (int, int, int, int, int, Vector3?, List<Vector3>)>("Navex.Plan.GetInfo");
+            const string channel = "Navex.Plan.GetInfo";
+            _planGetInfo ??= _plugins.GetIpcSubscriber<ulong, (int, int, int, int, int, Vector3?, List<Vector3>)>(channel);
             if (_planGetInfo is not { HasFunction: true })
+            {
+                NoteIpcIssue(channel, "MissingChannel");
                 return null;
+            }
 
             var raw = _planGetInfo.InvokeFunc(planId);
             var state = raw.State is >= (int)NavigationPlanState.Invalid and <= (int)NavigationPlanState.StuckAborted
@@ -115,8 +124,9 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
                 raw.Destination,
                 waypoints);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            NoteIpcIssue("Navex.Plan.GetInfo", ex.GetType().Name);
             return null;
         }
     }
@@ -128,13 +138,16 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
 
         try
         {
-            _planRelease ??= _plugins.GetIpcSubscriber<ulong, object>("Navex.Plan.Release");
+            const string channel = "Navex.Plan.Release";
+            _planRelease ??= _plugins.GetIpcSubscriber<ulong, object>(channel);
             if (_planRelease is { HasAction: true })
                 _planRelease.InvokeAction(planId);
+            else
+                NoteIpcIssue(channel, "MissingChannel");
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Navex 卸载或通道不可用时零异常降级。
+            NoteIpcIssue("Navex.Plan.Release", ex.GetType().Name);
         }
     }
 
@@ -151,13 +164,16 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
 
         try
         {
-            _moveStop ??= _plugins.GetIpcSubscriber<object>("Navex.Move.Stop");
+            const string channel = "Navex.Move.Stop";
+            _moveStop ??= _plugins.GetIpcSubscriber<object>(channel);
             if (_moveStop is { HasAction: true })
                 _moveStop.InvokeAction();
+            else
+                NoteIpcIssue(channel, "MissingChannel");
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Navex 卸载或通道不可用时零异常降级。
+            NoteIpcIssue("Navex.Move.Stop", ex.GetType().Name);
         }
     }
 
@@ -168,13 +184,16 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
 
         try
         {
-            _moveSetPaused ??= _plugins.GetIpcSubscriber<bool, object>("Navex.Move.SetPaused");
+            const string channel = "Navex.Move.SetPaused";
+            _moveSetPaused ??= _plugins.GetIpcSubscriber<bool, object>(channel);
             if (_moveSetPaused is { HasAction: true })
                 _moveSetPaused.InvokeAction(paused);
+            else
+                NoteIpcIssue(channel, "MissingChannel");
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Navex 卸载或通道不可用时零异常降级。
+            NoteIpcIssue("Navex.Move.SetPaused", ex.GetType().Name);
         }
     }
 
@@ -198,8 +217,19 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
         Volatile.Write(ref _loadedState, StateUnknown);
     }
 
-    private void OnActivePluginsChanged(IActivePluginsChangedEventArgs _) =>
+    private void OnActivePluginsChanged(IActivePluginsChangedEventArgs _)
+    {
         Volatile.Write(ref _loadedState, StateUnknown);
+        _lastIpcError = string.Empty;
+        _loggedErrorChannels.Clear();
+    }
+
+    private void NoteIpcIssue(string channel, string detail)
+    {
+        _lastIpcError = $"{channel}: {detail}";
+        if (_loggedErrorChannels.Add(channel))
+            CoreLogger.Warning($"[NavexIPC] {channel}: {detail}");
+    }
 
     private bool IsNavexLoaded()
     {
@@ -233,10 +263,16 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
         try
         {
             cache ??= _plugins.GetIpcSubscriber<TResult>(channel);
-            return cache is { HasFunction: true } ? cache.InvokeFunc() : fallback;
+            if (cache is not { HasFunction: true })
+            {
+                NoteIpcIssue(channel, "MissingChannel");
+                return fallback;
+            }
+            return cache.InvokeFunc();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            NoteIpcIssue(channel, ex.GetType().Name);
             return fallback;
         }
     }
@@ -246,10 +282,16 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
         try
         {
             cache ??= _plugins.GetIpcSubscriber<T1, TResult>(channel);
-            return cache is { HasFunction: true } ? cache.InvokeFunc(arg1) : fallback;
+            if (cache is not { HasFunction: true })
+            {
+                NoteIpcIssue(channel, "MissingChannel");
+                return fallback;
+            }
+            return cache.InvokeFunc(arg1);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            NoteIpcIssue(channel, ex.GetType().Name);
             return fallback;
         }
     }
@@ -259,10 +301,16 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
         try
         {
             cache ??= _plugins.GetIpcSubscriber<T1, T2, TResult>(channel);
-            return cache is { HasFunction: true } ? cache.InvokeFunc(arg1, arg2) : fallback;
+            if (cache is not { HasFunction: true })
+            {
+                NoteIpcIssue(channel, "MissingChannel");
+                return fallback;
+            }
+            return cache.InvokeFunc(arg1, arg2);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            NoteIpcIssue(channel, ex.GetType().Name);
             return fallback;
         }
     }
@@ -272,10 +320,16 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
         try
         {
             cache ??= _plugins.GetIpcSubscriber<T1, T2, T3, TResult>(channel);
-            return cache is { HasFunction: true } ? cache.InvokeFunc(arg1, arg2, arg3) : fallback;
+            if (cache is not { HasFunction: true })
+            {
+                NoteIpcIssue(channel, "MissingChannel");
+                return fallback;
+            }
+            return cache.InvokeFunc(arg1, arg2, arg3);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            NoteIpcIssue(channel, ex.GetType().Name);
             return fallback;
         }
     }
@@ -285,10 +339,16 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
         try
         {
             cache ??= _plugins.GetIpcSubscriber<T1, T2, T3, T4, TResult>(channel);
-            return cache is { HasFunction: true } ? cache.InvokeFunc(arg1, arg2, arg3, arg4) : fallback;
+            if (cache is not { HasFunction: true })
+            {
+                NoteIpcIssue(channel, "MissingChannel");
+                return fallback;
+            }
+            return cache.InvokeFunc(arg1, arg2, arg3, arg4);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            NoteIpcIssue(channel, ex.GetType().Name);
             return fallback;
         }
     }

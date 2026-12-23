@@ -64,60 +64,60 @@
   ],
   "nodes": [
     {
-      "id": "wp_1_poprange",
+      "id": "wp_1",
       "kind": "PullAnchor",
       "position": {
-        "x": -0,
-        "y": 0.012,
-        "z": 118
+        "x": -1.084,
+        "y": 3.95,
+        "z": 304.552
       },
       "toleranceYalms": 2.5,
-      "clearRadiusYalms": 18,
+      "clearRadiusYalms": 14,
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wp_2_maprange",
+      "id": "lgb_wp_7",
       "kind": "PullAnchor",
       "position": {
         "x": 0,
         "y": 8,
-        "z": 64
+        "z": 262.069
       },
       "toleranceYalms": 2.5,
-      "clearRadiusYalms": 18,
+      "clearRadiusYalms": 16,
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wp_3_maprange",
+      "id": "lgb_wp_8",
       "kind": "PullAnchor",
       "position": {
-        "x": -4,
+        "x": 0,
         "y": 8,
-        "z": 24.046
+        "z": 215.633
       },
       "toleranceYalms": 2.5,
-      "clearRadiusYalms": 18,
+      "clearRadiusYalms": 16,
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wp_4_maprange",
+      "id": "lgb_wp_9",
       "kind": "PullAnchor",
       "position": {
-        "x": 1,
+        "x": 0,
         "y": 8,
-        "z": -43
+        "z": 152
       },
       "toleranceYalms": 2.5,
-      "clearRadiusYalms": 18,
+      "clearRadiusYalms": 16,
       "pullPolicy": "NpcTankLead"
     },
     {
       "id": "boss_1_d101chudo_yudo",
       "kind": "BossArena",
       "position": {
-        "x": 28.519,
-        "y": 3.983,
-        "z": -80.064
+        "x": -0.066,
+        "y": 0.031,
+        "z": 113.282
       },
       "toleranceYalms": 3,
       "bossKey": "d101chudo_yudo",
@@ -125,11 +125,119 @@
       "arenaBounds": {
         "shape": "Circle",
         "center": {
-          "x": 28.519,
-          "y": 3.983,
-          "z": -80.064
+          "x": 0,
+          "y": 0.031,
+          "z": 116
         },
-        "radius": 20
+        "radius": 19.7
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 18
+    },
+    {
+      "id": "lgb_wp_2",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 0,
+        "y": 8,
+        "z": 64
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "lgb_wp_3",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -4,
+        "y": 8,
+        "z": 24.046
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "lgb_wp_4",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 28,
+        "y": 8,
+        "z": -17.029
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "boss_2_d102koshchei",
+      "kind": "BossArena",
+      "position": {
+        "x": 57.308,
+        "y": 4,
+        "z": -80.118
+      },
+      "toleranceYalms": 3,
+      "bossKey": "d102koshchei",
+      "primaryBossDataId": 0,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": 44,
+          "y": 4,
+          "z": -80
+        },
+        "halfWidth": 13.5,
+        "halfDepth": 10.5,
+        "rotationRad": 0
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 18
+    },
+    {
+      "id": "lgb_wp_5",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 24,
+        "y": 8,
+        "z": -143.893
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "lgb_wp_6",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -0.032,
+        "y": 4.016,
+        "z": -213.61
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "boss_3_d103isgebind",
+      "kind": "BossArena",
+      "position": {
+        "x": -0.519,
+        "y": 0.04,
+        "z": -246.202
+      },
+      "toleranceYalms": 3,
+      "bossKey": "d103isgebind",
+      "primaryBossDataId": 0,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": 0,
+          "y": 0.04,
+          "z": -248
+        },
+        "radius": 23.7
       },
       "waitForParty": true,
       "partyGatherDistanceYalms": 18

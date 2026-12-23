@@ -64,24 +64,24 @@
   ],
   "nodes": [
     {
-      "id": "wp_1_poprange",
+      "id": "wp_1_entrance",
       "kind": "PullAnchor",
       "position": {
-        "x": -109.908,
-        "y": 10.153,
-        "z": -97.502
+        "x": 116.417,
+        "y": -9.665,
+        "z": 114.241
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wp_2_maprange",
+      "id": "wp_2_eventrange",
       "kind": "PullAnchor",
       "position": {
-        "x": -100.784,
-        "y": 14.707,
-        "z": -56.578
+        "x": 76.044,
+        "y": -5.898,
+        "z": 54.888
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
@@ -89,6 +89,102 @@
     },
     {
       "id": "wp_3_maprange",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 66.464,
+        "y": -2.543,
+        "z": -8.288
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "boss_1_d261wandil",
+      "kind": "BossArena",
+      "position": {
+        "x": 48.054,
+        "y": -2.5,
+        "z": -74.312
+      },
+      "toleranceYalms": 3,
+      "bossKey": "d261wandil",
+      "primaryBossDataId": 0,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": 56.19,
+          "y": -2.5,
+          "z": -88.565
+        },
+        "halfWidth": 18.1,
+        "halfDepth": 18.38,
+        "rotationRad": 0
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 18
+    },
+    {
+      "id": "wp_4_eventrange",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 3.623,
+        "y": -2.171,
+        "z": -126.72
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_5_eventrange",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -52.035,
+        "y": 2.654,
+        "z": -114.845
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "boss_2_d262yeti",
+      "kind": "BossArena",
+      "position": {
+        "x": -83.147,
+        "y": 10.5,
+        "z": -112.069
+      },
+      "toleranceYalms": 3,
+      "bossKey": "d262yeti",
+      "primaryBossDataId": 0,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": -83.147,
+          "y": 10.5,
+          "z": -112.069
+        },
+        "radius": 12
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 18
+    },
+    {
+      "id": "wp_6_maprange",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -55.222,
+        "y": 23.064,
+        "z": -48.9
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_7_maprange",
       "kind": "PullAnchor",
       "position": {
         "x": -57.458,
@@ -100,48 +196,12 @@
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wp_4_eventrange",
-      "kind": "PullAnchor",
-      "position": {
-        "x": -61.074,
-        "y": 34.676,
-        "z": 28.486
-      },
-      "toleranceYalms": 2.5,
-      "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "wp_5_maprange",
-      "kind": "PullAnchor",
-      "position": {
-        "x": -1.594,
-        "y": 37.444,
-        "z": 64.752
-      },
-      "toleranceYalms": 2.5,
-      "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "wp_6_poprange",
-      "kind": "PullAnchor",
-      "position": {
-        "x": 6.011,
-        "y": 40.068,
-        "z": 65.557
-      },
-      "toleranceYalms": 2.5,
-      "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "boss_1_d263fenrir",
+      "id": "boss_3_d263fenrir",
       "kind": "BossArena",
       "position": {
-        "x": -25.554,
+        "x": -29.985,
         "y": 40,
-        "z": 65.526
+        "z": 65.54
       },
       "toleranceYalms": 3,
       "bossKey": "d263fenrir",
@@ -149,11 +209,11 @@
       "arenaBounds": {
         "shape": "Circle",
         "center": {
-          "x": -25.554,
+          "x": -29.985,
           "y": 40,
-          "z": 65.526
+          "z": 65.54
         },
-        "radius": 20
+        "radius": 12
       },
       "waitForParty": true,
       "partyGatherDistanceYalms": 18

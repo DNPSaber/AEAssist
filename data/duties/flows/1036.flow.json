@@ -1,0 +1,472 @@
+{
+  "schemaVersion": 1,
+  "territoryId": 1036,
+  "contentFinderConditionId": 4,
+  "dutyKey": "d01sastasha",
+  "displayName": "d01sastasha",
+  "minLevel": 15,
+  "partySize": 4,
+  "supportsTrust": false,
+  "supportsDutySupport": true,
+  "supportsDutyFinder": true,
+  "allowZeroElevation": false,
+  "roleProfiles": [
+    {
+      "role": "Tank",
+      "pullPolicy": "SinglePack",
+      "maxHealerDistanceYalms": 20,
+      "followOffsetFromTankYalms": 4,
+      "dragAggroToTank": false,
+      "engageDistanceYalms": 18,
+      "waitForHealerMpRatio": 0.3,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Healer",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 30,
+      "followOffsetFromTankYalms": -6,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 22,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Melee",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -2.5,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 15,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Ranged",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -7,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Caster",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -8,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "wp_1",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 359.526,
+        "y": 45.882,
+        "z": -225.418
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead",
+      "label": "Entrance"
+    },
+    {
+      "id": "lgb_note_2",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 320.813,
+        "y": 47.862,
+        "z": -130.776
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead",
+      "label": "Blood-stained Note area"
+    },
+    {
+      "id": "lgb_cave_3",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 245,
+        "y": 38,
+        "z": -129
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "lgb_cave_4",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 181.17,
+        "y": 32.105,
+        "z": -128.069
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "lgb_cave_5",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 125.463,
+        "y": 29.261,
+        "z": -51.935
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "lgb_cave_6",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 94.598,
+        "y": 26.865,
+        "z": -68.584
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "coral_red_7",
+      "kind": "Interactable",
+      "label": "Red Coral",
+      "position": {
+        "x": 88.769,
+        "y": 31.136,
+        "z": -40.87
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000214,
+      "interactableKind": "Generic",
+      "requiresYesNo": true,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "coral_blue_8",
+      "kind": "Interactable",
+      "label": "Blue Coral",
+      "position": {
+        "x": 75.87,
+        "y": 35.101,
+        "z": -32.537
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000213,
+      "interactableKind": "Generic",
+      "requiresYesNo": true,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "coral_green_9",
+      "kind": "Interactable",
+      "label": "Green Coral",
+      "position": {
+        "x": 64.988,
+        "y": 33.673,
+        "z": -56.691
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000215,
+      "interactableKind": "Generic",
+      "requiresYesNo": true,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "lever_hidden_10",
+      "kind": "Interactable",
+      "label": "Hidden Switch",
+      "position": {
+        "x": 62.908,
+        "y": 33.97,
+        "z": -31.172
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000216,
+      "interactableKind": "Lever",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "boss_1_d011chopper",
+      "kind": "BossArena",
+      "label": "Chopper",
+      "position": {
+        "x": 79.2,
+        "y": 29.642,
+        "z": -48.3
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d011chopper",
+      "primaryBossDataId": 0,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": 79.2,
+          "y": 29.642,
+          "z": -48.3
+        },
+        "halfWidth": 22.5,
+        "halfDepth": 19.4,
+        "rotationRad": 0
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 18
+    },
+    {
+      "id": "lgb_door_11",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 59,
+        "y": 32,
+        "z": -35
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead",
+      "label": "Hidden Door"
+    },
+    {
+      "id": "lgb_wp_12",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 29.8,
+        "y": 33.6,
+        "z": 5.2
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "lgb_wp_13",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -0.139,
+        "y": 23.741,
+        "z": 18.125
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_14",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -26.1,
+        "y": 22.5,
+        "z": 55.4
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "lgb_gate_15",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -35.3,
+        "y": 24,
+        "z": 60.8
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead",
+      "label": "Waverider Gate"
+    },
+    {
+      "id": "boss_2_d012captain_madison",
+      "kind": "BossArena",
+      "label": "Captain Madison",
+      "position": {
+        "x": -39.113,
+        "y": 18.475,
+        "z": 125.326
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d012captain_madison",
+      "primaryBossDataId": 0,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": -39.113,
+          "y": 18.475,
+          "z": 125.326
+        },
+        "radius": 20
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 18
+    },
+    {
+      "id": "key_captain_16",
+      "kind": "Interactable",
+      "label": "Captains Quarters Key",
+      "position": {
+        "x": -100.625,
+        "y": 15.6,
+        "z": 137.151
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000250,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "door_captain_17",
+      "kind": "Interactable",
+      "label": "Captains Quarters Door",
+      "position": {
+        "x": -95.045,
+        "y": 20.513,
+        "z": 172.04
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000227,
+      "interactableKind": "Door",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "key_hole_18",
+      "kind": "Interactable",
+      "label": "Hole Key",
+      "position": {
+        "x": -95.515,
+        "y": 20,
+        "z": 177.198
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000255,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "door_hole_19",
+      "kind": "Interactable",
+      "label": "The Hole Gate",
+      "position": {
+        "x": -130.6,
+        "y": 16,
+        "z": 156.8
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000231,
+      "interactableKind": "Door",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "lgb_dock_20",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -160.973,
+        "y": 7.64,
+        "z": 210.551
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead",
+      "label": "Madison second encounter area"
+    },
+    {
+      "id": "pull_21",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -174.2,
+        "y": 6.1,
+        "z": 245.4
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "lgb_wp_22",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -240,
+        "y": 6,
+        "z": 265
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "lgb_wp_23",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -301.18,
+        "y": 5.577,
+        "z": 288.233
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "boss_3_d013denn_the_orcatoothed",
+      "kind": "BossArena",
+      "label": "Denn the Orcatoothed",
+      "position": {
+        "x": -320.225,
+        "y": 5.577,
+        "z": 327.335
+      },
+      "toleranceYalms": 2.5,
+      "bossKey": "d013denn_the_orcatoothed",
+      "primaryBossDataId": 0,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": -320.225,
+          "y": 5.577,
+          "z": 327.335
+        },
+        "halfWidth": 39.84,
+        "halfDepth": 48.12,
+        "rotationRad": 0
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 18
+    }
+  ]
+}

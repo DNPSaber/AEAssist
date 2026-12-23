@@ -9,7 +9,6 @@ namespace AEAssist.ACR.NinjaAI;
 internal static class NinjaGcdRules
 {
     private const long ProcMarginMs = 250;
-    private const long SuitonPrepLeadMs = 14_000;
     private const long PrePullMudraLeadMs = 3_500;
     private const long PrePullSuitonReleaseMs = 1_300;
     private const byte MeleeComboMasteryLevel = 94;
@@ -283,20 +282,22 @@ internal static class NinjaGcdRules
         var suitonPreventsCap = hasKnownFightEnd
             && !ctx.Frame.BurstDisabled
             && !ctx.TrashDyingSave
+            && !ctx.Pack.IsDungeonTrash
             && ctx.Level >= JinLevel
             && ctx.ShadowWalker == 0
             && !NinjaPolicy.HasStatus(ctx.Frame, HideStatus)
             && mudraCharges == 1
-            && effectiveKunaiWait > SuitonPrepLeadMs
-            && (effectiveKunaiWait - SuitonPrepLeadMs) + ctx.GcdMs < mudraNextChargeMs;
+            && effectiveKunaiWait > NinjaPolicy.SuitonPrepLeadMs
+            && (effectiveKunaiWait - NinjaPolicy.SuitonPrepLeadMs) + ctx.GcdMs < mudraNextChargeMs;
         var nearCapHorizon = hasKnownFightEnd ? ctx.GcdMs + 1_500 : 2L * ctx.GcdMs + 1_500;
         var nearCap = !suitonPreventsCap && NinjaPolicy.NearChargeCap(mudraState, nearCapHorizon);
         var needSuiton = !ctx.Frame.BurstDisabled
             && !ctx.TrashDyingSave
+            && !ctx.Pack.IsDungeonTrash
             && ctx.Level >= JinLevel
             && ctx.ShadowWalker == 0
             && !NinjaPolicy.HasStatus(ctx.Frame, HideStatus)
-            && effectiveKunaiWait <= SuitonPrepLeadMs
+            && effectiveKunaiWait <= NinjaPolicy.SuitonPrepLeadMs
             && ctx.FightRemainingMs > 10_000
             && !ctx.DowntimeSoon;
 
@@ -357,7 +358,7 @@ internal static class NinjaGcdRules
                 || (!ctx.WithinMeleeRange && !mini.MeleeReachable && ctx.RaijuStacks < 3)
                 || (!hasMultiChargePool
                     && !expectedHold
-                    && (ctx.ShadowWalker > 0 || effectiveKunaiWait > SuitonPrepLeadMs || ctx.Frame.BurstDisabled)
+                    && (ctx.ShadowWalker > 0 || effectiveKunaiWait > NinjaPolicy.SuitonPrepLeadMs || ctx.Frame.BurstDisabled)
                     && ctx.RaijuStacks < 3));
 
         if (shouldSpendMudra && (!reserveSuiton || isAreaMudra || ctx.DumpBeforeFightEnd))

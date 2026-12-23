@@ -17,14 +17,16 @@ namespace AEAssist4.DutyDataGen.Lumina;
 /// </summary>
 public static partial class Program
 {
-    private const uint ShortcutEObjId = 2000700;
-    private const uint ExitPointEObjId = 2000139;
-    private const uint BossBoundaryMarkerEObjId = 2002735;
-    private const uint BossGateEObjId = 2007457;
-    private const float SameFloorDeltaY = 5.0f;
-    private const float MaxClusterEdgeHorizY = 75.0f;
-    private const float MaxValidJumpHorizY = 120.0f;
-    private const float MinAnchorSpacingY = 8.0f;
+    internal const uint StartRingEObjId = 2000182;
+    internal const uint ShortcutEObjId = 2000700;
+    internal const uint ExitPointEObjId = 2000139;
+    internal const uint BossBoundaryMarkerEObjId = 2002735;
+    internal const uint ModernBossGateEObjId = 2002872;
+    internal const uint BossGateEObjId = 2007457;
+    internal const float SameFloorDeltaY = 5.0f;
+    internal const float MaxClusterEdgeHorizY = 75.0f;
+    internal const float MaxValidJumpHorizY = 120.0f;
+    internal const float MinAnchorSpacingY = 8.0f;
 
     public static int Main(string[] args)
     {
@@ -43,6 +45,7 @@ public static partial class Program
             {
                 "sync-metadata" => RunSyncMetadata(opts),
                 "extract-flows" => RunExtractFlows(opts),
+                "import-trust" => TrustImporter.Run(opts),
                 _ => UnknownCommand(cmd)
             };
         }
@@ -312,35 +315,36 @@ public static partial class Program
         var bgObjects = LoadLgbObjects(gameData, $"bg/{levelDir}/bg.lgb");
         var allPlan = pmObjects.Concat(peObjects).ToList();
 
-        var pops = allPlan.Where(o => o.AssetType == LayerEntryType.PopRange)
-            .Select(o => new RawAnchor("PopRange", o.InstanceId, 0u, ToSys(o.Transform.Translation), string.Empty, "PopRange", o.Name ?? string.Empty))
+        var pops = allPlan.Where(o => o.Obj.AssetType == LayerEntryType.PopRange)
+            .Select(o => new RawAnchor("PopRange", o.Obj.InstanceId, 0u, ToSys(o.Obj.Transform.Translation), string.Empty, "PopRange", o.LayerName))
             .Where(a => IsFinite(a.Pos))
             .ToList();
 
         var eobjs = new List<RawAnchor>();
-        foreach (var o in allPlan.Where(o => o.AssetType == LayerEntryType.EventObject))
+        foreach (var entryObj in allPlan.Where(o => o.Obj.AssetType == LayerEntryType.EventObject))
         {
+            var o = entryObj.Obj;
             var pos = ToSys(o.Transform.Translation);
             if (o.Object is not LayerCommon.EventInstanceObject eio || !IsFinite(pos))
                 continue;
             var baseId = eio.ParentData.BaseId;
             var name = eobjNameSheet.TryGetRow(baseId, out var nm) ? nm.Singular.ToString() : string.Empty;
             var kind = ClassifyEventObject(baseId, name, eobjSheet);
-            eobjs.Add(new RawAnchor("EventObject", o.InstanceId, baseId, pos, name, kind, o.Name ?? string.Empty));
+            eobjs.Add(new RawAnchor("EventObject", o.InstanceId, baseId, pos, name, kind, entryObj.LayerName));
         }
 
-        var eranges = allPlan.Where(o => o.AssetType == LayerEntryType.EventRange)
-            .Select(o => new RawAnchor("EventRange", o.InstanceId, 0u, ToSys(o.Transform.Translation), string.Empty, "EventRange", o.Name ?? string.Empty))
+        var eranges = allPlan.Where(o => o.Obj.AssetType == LayerEntryType.EventRange)
+            .Select(o => new RawAnchor("EventRange", o.Obj.InstanceId, 0u, ToSys(o.Obj.Transform.Translation), string.Empty, "EventRange", o.LayerName))
             .Where(a => IsFinite(a.Pos))
             .ToList();
 
-        var mranges = allPlan.Where(o => o.AssetType == LayerEntryType.MapRange)
-            .Select(o => new RawAnchor("MapRange", o.InstanceId, 0u, ToSys(o.Transform.Translation), string.Empty, "MapRange", o.Name ?? string.Empty))
+        var mranges = allPlan.Where(o => o.Obj.AssetType == LayerEntryType.MapRange)
+            .Select(o => new RawAnchor("MapRange", o.Obj.InstanceId, 0u, ToSys(o.Obj.Transform.Translation), string.Empty, "MapRange", o.LayerName))
             .Where(a => IsFinite(a.Pos))
             .ToList();
 
-        var colBoxes = bgObjects.Where(o => o.AssetType == LayerEntryType.CollisionBox)
-            .Select(o => ToSys(o.Transform.Translation))
+        var colBoxes = bgObjects.Where(o => o.Obj.AssetType == LayerEntryType.CollisionBox)
+            .Select(o => ToSys(o.Obj.Transform.Translation))
             .Where(IsFinite)
             .ToList();
 
@@ -453,23 +457,30 @@ public static partial class Program
         if (pops.Count == 0)
             return new ExtractionResult(null, "no_poprange_spawn", stats);
 
-        // Identify dungeon exit point (final boss room marker) and boss seal gates (2007457) / room markers (2002735).
+        // Identify dungeon exit point, verified entrance markers, boss seal gates (2007457/2002872) and markers (2002735).
         var exitPoint = eobjs.FirstOrDefault(e => e.BaseId == ExitPointEObjId);
+        var startRings = eobjs.Where(e => e.BaseId == StartRingEObjId).ToList();
         var shortcuts = eobjs.Where(e => e.BaseId == ShortcutEObjId).ToList();
         var portalOrLift = eobjs.Where(e => e.Kind is "Portal" or "Lift").ToList();
         var bossMarkers = eobjs.Where(e => e.BaseId == BossBoundaryMarkerEObjId).ToList();
-        var bossGates = eobjs.Where(e => e.BaseId == BossGateEObjId).ToList();
+        var bossGates = eobjs.Where(e =>
+            e.BaseId == BossGateEObjId
+            || (e.BaseId == ModernBossGateEObjId
+                && (e.LayerName.Contains("Boss", StringComparison.OrdinalIgnoreCase)
+                    || bossMarkers.Any(m => MathF.Abs(m.Pos.Y - e.Pos.Y) <= 8f && HorizDistSq(m.Pos, e.Pos) <= 35f * 35f))))
+            .ToList();
 
-        // Cluster boss gates / markers to find genuine BossArena centers.
-        var bossClusters = DetectBossArenas(bossMarkers, bossGates, pops, exitPoint, meta.DefaultArena);
+        // 1. Resolve true dungeon entrance strictly from verified EObj 2000182 / 2000700 markers (never farthest PopRange).
+        var trueEntrance = ResolveVerifiedEntrance(startRings, shortcuts, exitPoint);
+        if (trueEntrance is null)
+            return new ExtractionResult(null, "missing_verified_entrance_marker", stats);
 
-        // Entry spawn: prefer PopRange farthest from exitPoint (or first PopRange if no exitPoint).
-        var startPop = exitPoint is not null
-            ? pops.OrderByDescending(p => Vector3.DistanceSquared(p.Pos, exitPoint.Pos)).First()
-            : pops[0];
+        // 2. Cluster boss gates / markers to find genuine BossArena centers and explicit Boss1/2/3 layer ordering.
+        var bossClusters = DetectBossArenas(bossMarkers, bossGates, pops, meta.DefaultArena);
 
-        // Collect real ground anchors from planmap.lgb / planevent.lgb (exclude wipe-recovery Shortcut 2000700).
-        var allCandidates = new List<RawAnchor>();
+        // 3. Collect real ground anchors from planmap.lgb / planevent.lgb (exclude wipe-recovery Shortcut 2000700 from warp graph).
+        var entranceAnchor = new RawAnchor("Entrance", 0u, StartRingEObjId, trueEntrance.Value, "Entrance", "Entrance", "Entrance");
+        var allCandidates = new List<RawAnchor> { entranceAnchor };
         allCandidates.AddRange(pops);
         allCandidates.AddRange(mranges);
         allCandidates.AddRange(eranges);
@@ -477,65 +488,165 @@ public static partial class Program
         allCandidates.AddRange(bossMarkers);
         allCandidates.AddRange(eobjs.Where(e => e.Kind is "Door" or "Lever"));
 
+        // Inject each detected BossCluster center so staged pathfinding passes straight through each boss arena.
+        var bossCandidateIndices = new int[bossClusters.Count];
+        for (var i = 0; i < bossClusters.Count; i++)
+        {
+            bossCandidateIndices[i] = allCandidates.Count;
+            allCandidates.Add(new RawAnchor("BossCenter", 0u, 0u, bossClusters[i].Center, string.Empty, "BossCenter", bossClusters[i].LayerName));
+        }
+
         // Build real 3D elevation check: refuse dungeons where all extracted planmap points collapsed to Y=0.
         var nonZeroCount = allCandidates.Count(c => MathF.Abs(c.Pos.Y) > 0.01f);
         if (nonZeroCount == 0)
             return new ExtractionResult(null, "all_lgb_anchors_y_zero", stats);
 
-        // Build end target: exitPoint (preferred) or farthest boss arena center.
-        var endTarget = exitPoint?.Pos
-            ?? (bossClusters.Count > 0 ? bossClusters[^1].Center : allCandidates.OrderByDescending(c => Vector3.DistanceSquared(c.Pos, startPop.Pos)).First().Pos);
+        const int startIdx = 0;
 
-        // Cluster connected anchors into 3D floor-connected components (same floor |dY|<=5y, horizontal<=75y).
-        var nodes = allCandidates;
-        var startIdx = nodes.IndexOf(startPop);
-        var endIdx = FindClosestIndex(nodes, endTarget);
-        if (startIdx < 0 || endIdx < 0)
-            return new ExtractionResult(null, "cannot_locate_start_or_end", stats);
+        // 4. Build strictly directed verified warp edges from *_Gmck / *_Gimmick layers (never wildcard Portal->PopRange).
+        var verifiedWarps = BuildVerifiedWarpEdges(allCandidates);
 
-        // STRICT ZERO-FAKE-WARP: only allow real walking edges OR explicit Portal/Lift EventObjects with non-zero BaseId.
-        // Never allow dataId=0 EventRange or wipe-recovery Shortcut (2000700) to skip across a dungeon.
-        var path = FindConnectedPath(nodes, startIdx, endIdx, out var rejectReason);
-        if (path is null || path.Count < 2)
-            return new ExtractionResult(null, rejectReason, stats);
+        // 5. Compute shortest-path distances from true entrance over walkable + verified warp edges.
+        var (startDist, _) = ComputeShortestPaths(allCandidates, verifiedWarps, startIdx);
 
-        // Convert the ordered real 3D path into DutyFlowNode[] with explicit Shortcut/Transition nodes on real warps.
-        var flowNodes = new List<FlowNodeDto>();
-        var bossAdded = new HashSet<int>();
-        var seq = 0;
-
-        for (var i = 0; i < path.Count; i++)
+        // Keep only reachable boss clusters and sort by explicit layer boss index (if present), else graph distance.
+        var reachableBosses = new List<(BossCluster Cluster, int CandidateIdx, float GraphDist)>();
+        for (var i = 0; i < bossClusters.Count; i++)
         {
-            var cur = path[i];
-            var next = i + 1 < path.Count ? path[i + 1] : null;
+            var cIdx = bossCandidateIndices[i];
+            if (!float.IsPositiveInfinity(startDist[cIdx]))
+                reachableBosses.Add((bossClusters[i], cIdx, startDist[cIdx]));
+        }
 
-            // Check if this step is a warp jump to next.
-            var isWarpStep = next is not null && !IsWalkableEdge(cur.Anchor.Pos, next.Anchor.Pos);
+        reachableBosses.Sort(static (a, b) =>
+        {
+            if (a.Cluster.LayerBossOrder > 0 && b.Cluster.LayerBossOrder > 0 && a.Cluster.LayerBossOrder != b.Cluster.LayerBossOrder)
+                return a.Cluster.LayerBossOrder.CompareTo(b.Cluster.LayerBossOrder);
+            return a.GraphDist.CompareTo(b.GraphDist);
+        });
+
+        // Deduplicate boss rooms that landed within 30y of each other on the same floor.
+        var orderedBosses = new List<(BossCluster Cluster, int CandidateIdx)>();
+        foreach (var rb in reachableBosses)
+        {
+            if (orderedBosses.Any(ob => MathF.Abs(ob.Cluster.Center.Y - rb.Cluster.Center.Y) <= 8f && HorizDistSq(ob.Cluster.Center, rb.Cluster.Center) <= 30f * 30f))
+                continue;
+            orderedBosses.Add((rb.Cluster, rb.CandidateIdx));
+        }
+
+        // Check if exitPoint sits beyond the last ordered boss (or if no boss cluster was detected).
+        var exitIdx = exitPoint is not null ? FindClosestIndex(allCandidates, exitPoint.Pos) : -1;
+        var exitReachable = exitIdx >= 0 && !float.IsPositiveInfinity(startDist[exitIdx]);
+
+        // Completeness gate: for dungeons with 3+ known boss stages, reject truncated half-dungeon paths.
+        if (bossStages.Count >= 3 && orderedBosses.Count < 2)
+            return new ExtractionResult(null, $"incomplete_boss_chain_needs_capture(found={orderedBosses.Count},expected={bossStages.Count})", stats);
+
+        if (exitPoint is not null && !exitReachable)
+            return new ExtractionResult(null, "exit_unreachable_from_entrance_needs_capture", stats);
+
+        // Build staged waypoints: Entrance -> Boss 1 -> Boss 2 -> ... -> Final Boss.
+        var stageTargets = new List<(int CandidateIdx, BossCluster? Boss, int StageIdx)>();
+        for (var i = 0; i < orderedBosses.Count; i++)
+        {
+            var stageIdx = orderedBosses[i].Cluster.LayerBossOrder > 0
+                ? orderedBosses[i].Cluster.LayerBossOrder - 1
+                : i;
+            stageTargets.Add((orderedBosses[i].CandidateIdx, orderedBosses[i].Cluster, stageIdx));
+        }
+
+        if (exitReachable && (stageTargets.Count == 0 || HorizDistSq(allCandidates[stageTargets[^1].CandidateIdx].Pos, exitPoint!.Pos) > 55f * 55f || MathF.Abs(allCandidates[stageTargets[^1].CandidateIdx].Pos.Y - exitPoint.Pos.Y) > 10f))
+        {
+            var promotedCluster = new BossCluster(
+                exitPoint!.Pos,
+                meta.DefaultArena is { } a ? ToFlowArena(a, exitPoint.Pos.Y) : new FlowArenaBoundsDto { Shape = "Circle", Center = ToVec(exitPoint.Pos), Radius = 20f },
+                LayerName: "exit",
+                LayerBossOrder: bossStages.Count > 0 ? bossStages.Count : stageTargets.Count + 1);
+            stageTargets.Add((exitIdx, promotedCluster, Math.Max(0, bossStages.Count - 1)));
+        }
+
+        if (stageTargets.Count == 0)
+            return new ExtractionResult(null, "no_boss_arena_identified", stats);
+
+        // Stitch shortest path across every stage in order.
+        var stitched = new List<PathStep>();
+        var bossStepIndices = new Dictionary<int, (BossCluster Cluster, int StageIdx)>();
+        var curStart = startIdx;
+        for (var s = 0; s < stageTargets.Count; s++)
+        {
+            var target = stageTargets[s];
+            var seg = FindPathSegment(allCandidates, verifiedWarps, curStart, target.CandidateIdx);
+            if (seg is null || seg.Count == 0)
+                return new ExtractionResult(null, $"disconnected_stage_{s + 1}_needs_capture", stats);
+
+            var appendFrom = stitched.Count == 0 ? 0 : 1;
+            for (var k = appendFrom; k < seg.Count; k++)
+                stitched.Add(seg[k]);
+
+            if (target.Boss is not null && stitched.Count > 0)
+                bossStepIndices[stitched.Count - 1] = (target.Boss, target.StageIdx);
+
+            curStart = target.CandidateIdx;
+        }
+
+        if (stitched.Count < 2)
+            return new ExtractionResult(null, "disconnected_lgb_graph_needs_capture", stats);
+
+        // Convert ordered real 3D path into DutyFlowNode[] with explicit Transition / Interactable nodes on verified warps.
+        var flowNodes = new List<FlowNodeDto>();
+        var seq = 0;
+        var bossEmitted = 0;
+
+        for (var i = 0; i < stitched.Count; i++)
+        {
+            var cur = stitched[i];
+            var next = i + 1 < stitched.Count ? stitched[i + 1] : null;
+
+            if (bossStepIndices.TryGetValue(i, out var bossInfo))
+            {
+                bossEmitted++;
+                var stageName = bossInfo.StageIdx >= 0 && bossInfo.StageIdx < bossStages.Count
+                    ? bossStages[bossInfo.StageIdx]
+                    : $"{meta.DutyKey}_b{bossEmitted}";
+                flowNodes.Add(new FlowNodeDto
+                {
+                    Id = $"boss_{bossEmitted}_{SanitizeId(stageName)}",
+                    Kind = "BossArena",
+                    Position = ToVec(bossInfo.Cluster.Center),
+                    ToleranceYalms = 3f,
+                    BossKey = stageName,
+                    PrimaryBossDataId = 0u,
+                    ArenaBounds = bossInfo.Cluster.Bounds,
+                    WaitForParty = true,
+                    PartyGatherDistanceYalms = 18f
+                });
+                continue;
+            }
+
+            var isWarpStep = next is not null && (!IsWalkableEdge(cur.Anchor.Pos, next.Anchor.Pos) || verifiedWarps.Contains((cur.CandidateIdx, next.CandidateIdx)));
             if (isWarpStep && next is not null)
             {
-                var isShortcut = cur.Anchor.BaseId == ShortcutEObjId;
-                var kind = cur.Anchor.Kind is "Portal" or "Lift"
-                    ? "Interactable"
-                    : isShortcut ? "Shortcut" : "Transition";
+                var isExplicitPortalOrLift = cur.Anchor.BaseId != 0u && cur.Anchor.Kind is "Portal" or "Lift";
+                var kind = isExplicitPortalOrLift ? "Interactable" : "Transition";
 
                 var warpNode = new FlowNodeDto
                 {
                     Id = $"warp_{++seq}_{(cur.Anchor.BaseId != 0 ? cur.Anchor.BaseId.ToString() : cur.Anchor.Source.ToLowerInvariant())}",
                     Kind = kind,
                     Position = ToVec(cur.Anchor.Pos),
-                    ToleranceYalms = 2.5f,
-                    DataId = cur.Anchor.BaseId,
-                    InteractableKind = cur.Anchor.Kind is "Portal" ? "Portal" : cur.Anchor.Kind is "Lift" ? "Lift" : isShortcut ? "Shortcut" : "Generic",
+                    ToleranceYalms = isExplicitPortalOrLift ? 2.5f : 1.5f,
+                    DataId = isExplicitPortalOrLift ? cur.Anchor.BaseId : 0u,
+                    InteractableKind = cur.Anchor.Kind is "Portal" ? "Portal" : cur.Anchor.Kind is "Lift" ? "Lift" : "Generic",
                     RequiresYesNo = false,
-                    MaxInteractDistanceYalms = 3.5f,
-                    SearchRadiusYalms = 15f,
                     TransitionMinDisplacementYalms = 12f,
                     TransitionTimeoutSec = 20f,
                     ExpectedDestination = ToVec(next.Anchor.Pos)
                 };
-                if (kind == "Interactable")
+                if (isExplicitPortalOrLift)
                 {
                     warpNode.AllowInCombat = false;
+                    warpNode.MaxInteractDistanceYalms = 3.5f;
+                    warpNode.SearchRadiusYalms = 15f;
                     warpNode.InteractTimeoutSec = 15f;
                 }
 
@@ -543,36 +654,12 @@ public static partial class Program
                 continue;
             }
 
-            // Skip intermediate anchors that sit too close to the previous emitted non-boss node.
-            var matchedBossIdx = FindMatchingBossCluster(bossClusters, cur.Anchor.Pos, 18f);
-            if (matchedBossIdx >= 0 && bossAdded.Add(matchedBossIdx))
-            {
-                var bc = bossClusters[matchedBossIdx];
-                var stageName = matchedBossIdx < bossStages.Count ? bossStages[matchedBossIdx] : $"{meta.DutyKey}_b{matchedBossIdx + 1}";
-                flowNodes.Add(new FlowNodeDto
-                {
-                    Id = $"boss_{bossAdded.Count}_{SanitizeId(stageName)}",
-                    Kind = "BossArena",
-                    Position = ToVec(bc.Center),
-                    ToleranceYalms = 3f,
-                    BossKey = stageName,
-                    PrimaryBossDataId = 0u,
-                    ArenaBounds = bc.Bounds,
-                    WaitForParty = true,
-                    PartyGatherDistanceYalms = 18f
-                });
-                continue;
-            }
-
-            if (flowNodes.Count > 0)
+            if (i > 0 && flowNodes.Count > 0)
             {
                 var prev = flowNodes[^1];
                 var d = Vector3.Distance(prev.Position.ToVector3(), cur.Anchor.Pos);
-                if (d < MinAnchorSpacingY && i != path.Count - 1)
+                if (d < MinAnchorSpacingY && i != stitched.Count - 1)
                     continue;
-
-                // Ensure any long same-floor edge (>55y) is still within 120y without inventing fake Y=0.
-                // Since we only use real LGB anchors, we keep the node as-is.
             }
 
             flowNodes.Add(new FlowNodeDto
@@ -586,55 +673,23 @@ public static partial class Program
             });
         }
 
-        // Ensure every dungeon flow has at least one BossArena near exitPoint or final node.
-        if (!flowNodes.Any(n => n.Kind == "BossArena"))
+        // Trim any trailing PullAnchor nodes after the final BossArena.
+        var lastBossPos = flowNodes.FindLastIndex(n => n.Kind == "BossArena");
+        if (lastBossPos < 0)
+            return new ExtractionResult(null, "no_boss_arena_identified", stats);
+        if (lastBossPos < flowNodes.Count - 1)
+            flowNodes.RemoveRange(lastBossPos + 1, flowNodes.Count - 1 - lastBossPos);
+
+        // Hard sanity check: nodes[0] must actually start at the verified dungeon entrance.
+        if (flowNodes.Count == 0
+            || MathF.Sqrt(HorizDistSq(flowNodes[0].Position.ToVector3(), trueEntrance.Value)) > 45f
+            || MathF.Abs(flowNodes[0].Position.Y - trueEntrance.Value.Y) > 8f)
         {
-            if (bossClusters.Count > 0)
-            {
-                var last = bossClusters[^1];
-                if (flowNodes.Count > 0 && HorizDistSq(flowNodes[^1].Position.ToVector3(), last.Center) <= MaxValidJumpHorizY * MaxValidJumpHorizY)
-                {
-                    var stage = bossStages.Count > 0 ? bossStages[^1] : $"{meta.DutyKey}_boss";
-                    flowNodes.Add(new FlowNodeDto
-                    {
-                        Id = $"boss_1_{SanitizeId(stage)}",
-                        Kind = "BossArena",
-                        Position = ToVec(last.Center),
-                        ToleranceYalms = 3f,
-                        BossKey = stage,
-                        PrimaryBossDataId = 0u,
-                        ArenaBounds = last.Bounds,
-                        WaitForParty = true,
-                        PartyGatherDistanceYalms = 18f
-                    });
-                }
-            }
-            else if (exitPoint is not null && flowNodes.Count > 0)
-            {
-                // Promote final node to BossArena only if it is genuinely at the dungeon exit area.
-                var lastNode = flowNodes[^1];
-                if (lastNode.Kind == "PullAnchor" && HorizDistSq(lastNode.Position.ToVector3(), exitPoint.Pos) <= 45f * 45f)
-                {
-                    var stage = bossStages.Count > 0 ? bossStages[^1] : $"{meta.DutyKey}_final_boss";
-                    lastNode.Id = $"boss_1_{SanitizeId(stage)}";
-                    lastNode.Kind = "BossArena";
-                    lastNode.ToleranceYalms = 3f;
-                    lastNode.BossKey = stage;
-                    lastNode.PrimaryBossDataId = 0u;
-                    lastNode.ClearRadiusYalms = null;
-                    lastNode.PullPolicy = null;
-                    lastNode.ArenaBounds = meta.DefaultArena is { } a ? ToFlowArena(a, lastNode.Position.Y) : new FlowArenaBoundsDto { Shape = "Circle", Center = lastNode.Position, Radius = 20f };
-                    lastNode.WaitForParty = true;
-                    lastNode.PartyGatherDistanceYalms = 18f;
-                }
-            }
+            return new ExtractionResult(null, "start_node_not_at_verified_entrance", stats);
         }
 
         if (flowNodes.Count < 3)
             return new ExtractionResult(null, $"too_few_connected_nodes({flowNodes.Count})", stats);
-
-        if (!flowNodes.Any(n => n.Kind == "BossArena"))
-            return new ExtractionResult(null, "no_boss_arena_identified", stats);
 
         // Require non-zero elevation for real multi-node dungeon flows.
         if (flowNodes.All(n => MathF.Abs(n.Position.Y) <= 0.01f && (n.ExpectedDestination is null || MathF.Abs(n.ExpectedDestination.Y) <= 0.01f)))
@@ -660,7 +715,87 @@ public static partial class Program
         return new ExtractionResult(doc, string.Empty, stats);
     }
 
-    private static List<PathStep>? FindConnectedPath(List<RawAnchor> nodes, int startIdx, int endIdx, out string rejectReason)
+    internal static Vector3? ResolveVerifiedEntrance(
+        List<RawAnchor> startRings,
+        List<RawAnchor> shortcuts,
+        RawAnchor? exitPoint)
+    {
+        // Prefer an EObj 2000182 sitting together with an entrance shortcut 2000700 (within 45y horiz, |dY| <= 10y).
+        foreach (var sr in startRings)
+        {
+            if (shortcuts.Any(sc => MathF.Abs(sc.Pos.Y - sr.Pos.Y) <= 10f && HorizDistSq(sc.Pos, sr.Pos) <= 45f * 45f))
+                return sr.Pos;
+        }
+
+        // Next prefer an EObj 2000700 sufficiently separated from the final exit point.
+        foreach (var sc in shortcuts)
+        {
+            if (exitPoint is null || Vector3.Distance(sc.Pos, exitPoint.Pos) > 60f)
+                return sc.Pos;
+        }
+
+        // Finally fall back to EObj 2000182 separated from the final exit point.
+        foreach (var sr in startRings)
+        {
+            if (exitPoint is null || Vector3.Distance(sr.Pos, exitPoint.Pos) > 60f)
+                return sr.Pos;
+        }
+
+        return null;
+    }
+
+    internal static HashSet<(int FromIdx, int ToIdx)> BuildVerifiedWarpEdges(List<RawAnchor> candidates)
+    {
+        var warps = new HashSet<(int, int)>();
+        var gmck = new List<(int CandidateIdx, RawAnchor Anchor)>();
+
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            var a = candidates[i];
+            if (a.InstanceId == 0u)
+                continue;
+
+            var isGimmickLayer = (a.LayerName.Contains("Gmck", StringComparison.OrdinalIgnoreCase)
+                    || a.LayerName.Contains("Gimmick", StringComparison.OrdinalIgnoreCase))
+                && !a.LayerName.Contains("Route00", StringComparison.OrdinalIgnoreCase);
+            if (isGimmickLayer && (a.Source == "EventRange" || a.Source == "PopRange" || a.Kind is "Portal" or "Lift"))
+                gmck.Add((i, a));
+        }
+
+        gmck.Sort(static (x, y) => x.Anchor.InstanceId.CompareTo(y.Anchor.InstanceId));
+
+        for (var i = 0; i < gmck.Count; i++)
+        {
+            var (fromIdx, o1) = gmck[i];
+            if (o1.Source != "EventRange" && o1.Kind is not ("Portal" or "Lift"))
+                continue;
+
+            for (var j = i + 1; j < gmck.Count && j <= i + 4; j++)
+            {
+                var (toIdx, o2) = gmck[j];
+                if (o2.InstanceId - o1.InstanceId > 8u)
+                    break;
+                if (o2.Source == "EventRange")
+                    break; // Stop on intervening trigger range so each warp stays 1-to-1.
+                if (o2.Source != "PopRange")
+                    continue;
+
+                var dist = Vector3.Distance(o1.Pos, o2.Pos);
+                if (dist > 15f && (!IsWalkableEdge(o1.Pos, o2.Pos) || MathF.Abs(o1.Pos.Y - o2.Pos.Y) > 12f))
+                {
+                    warps.Add((fromIdx, toIdx));
+                    break;
+                }
+            }
+        }
+
+        return warps;
+    }
+
+    internal static (float[] Dist, int[] Prev) ComputeShortestPaths(
+        List<RawAnchor> nodes,
+        HashSet<(int FromIdx, int ToIdx)> verifiedWarps,
+        int startIdx)
     {
         var n = nodes.Count;
         var dist = new float[n];
@@ -670,6 +805,21 @@ public static partial class Program
         Array.Fill(prev, -1);
         dist[startIdx] = 0f;
 
+        Dictionary<int, List<int>>? outWarps = null;
+        if (verifiedWarps.Count > 0)
+        {
+            outWarps = new Dictionary<int, List<int>>();
+            foreach (var (from, to) in verifiedWarps)
+            {
+                if (!outWarps.TryGetValue(from, out var list))
+                {
+                    list = [];
+                    outWarps[from] = list;
+                }
+                list.Add(to);
+            }
+        }
+
         var pq = new PriorityQueue<int, float>();
         pq.Enqueue(startIdx, 0f);
 
@@ -678,29 +828,18 @@ public static partial class Program
             var u = pq.Dequeue();
             if (visited[u]) continue;
             visited[u] = true;
-            if (u == endIdx) break;
 
             var a = nodes[u];
-            // Only explicit Portal/Lift EventObjects with real BaseId != 0 may bridge disconnected areas.
-            var canWarpOut = a.BaseId != 0u && a.Kind is "Portal" or "Lift";
-
             for (var v = 0; v < n; v++)
             {
                 if (v == u || visited[v]) continue;
                 var b = nodes[v];
-                var walkable = IsWalkableEdge(a.Pos, b.Pos);
-                var warpable = canWarpOut && b.Source == "PopRange" && Vector3.Distance(a.Pos, b.Pos) > 12f;
-
-                if (!walkable && !warpable)
+                if (!IsWalkableEdge(a.Pos, b.Pos))
                     continue;
 
                 var hDist = MathF.Sqrt(HorizDistSq(a.Pos, b.Pos));
                 var dy = MathF.Abs(a.Pos.Y - b.Pos.Y);
-                var cost = walkable
-                    ? hDist + dy * 1.5f + 2f
-                    : 80f + hDist * 0.25f;
-
-                var nd = dist[u] + cost;
+                var nd = dist[u] + hDist + dy * 1.5f + 2f;
                 if (nd < dist[v])
                 {
                     dist[v] = nd;
@@ -708,97 +847,118 @@ public static partial class Program
                     pq.Enqueue(v, nd);
                 }
             }
+
+            if (outWarps is not null && outWarps.TryGetValue(u, out var targets))
+            {
+                for (var t = 0; t < targets.Count; t++)
+                {
+                    var v = targets[t];
+                    if (visited[v]) continue;
+                    var nd = dist[u] + 80f;
+                    if (nd < dist[v])
+                    {
+                        dist[v] = nd;
+                        prev[v] = u;
+                        pq.Enqueue(v, nd);
+                    }
+                }
+            }
         }
 
+        return (dist, prev);
+    }
+
+    internal static List<PathStep>? FindPathSegment(
+        List<RawAnchor> nodes,
+        HashSet<(int FromIdx, int ToIdx)> verifiedWarps,
+        int startIdx,
+        int endIdx)
+    {
+        var (dist, prev) = ComputeShortestPaths(nodes, verifiedWarps, startIdx);
         if (float.IsPositiveInfinity(dist[endIdx]))
-        {
-            rejectReason = "disconnected_lgb_graph_needs_capture";
             return null;
-        }
 
         var path = new List<PathStep>();
         for (var cur = endIdx; cur != -1; cur = prev[cur])
-            path.Add(new PathStep(nodes[cur]));
+            path.Add(new PathStep(cur, nodes[cur]));
         path.Reverse();
-        rejectReason = string.Empty;
         return path;
     }
 
-    private static bool IsWalkableEdge(Vector3 a, Vector3 b)
+    internal static bool IsWalkableEdge(Vector3 a, Vector3 b)
     {
         var h = MathF.Sqrt(HorizDistSq(a, b));
         if (h > MaxClusterEdgeHorizY) return false;
         var dy = MathF.Abs(a.Y - b.Y);
-        // Same floor OR genuine walkable ramp/staircase (slope <= 1.0).
+        if (dy > 15f) return false;
         return dy <= SameFloorDeltaY || dy <= h;
     }
 
-    private static List<BossCluster> DetectBossArenas(
+    internal static List<BossCluster> DetectBossArenas(
         List<RawAnchor> bossMarkers,
         List<RawAnchor> bossGates,
         List<RawAnchor> pops,
-        RawAnchor? exitPoint,
         ArenaDto? defaultArena)
     {
         var clusters = new List<BossCluster>();
         var usedGates = new HashSet<int>();
 
-        // Group boss seal gates (2007457) that sit within 55y of each other and same floor (|dY|<=8y).
+        // Group boss seal gates (2007457 / 2002872) that sit within 58y horizontally on the same floor (|dY|<=8y).
         for (var i = 0; i < bossGates.Count; i++)
         {
             if (usedGates.Contains(i)) continue;
-            var group = new List<Vector3> { bossGates[i].Pos };
+            var group = new List<RawAnchor> { bossGates[i] };
             usedGates.Add(i);
 
             for (var j = i + 1; j < bossGates.Count; j++)
             {
                 if (usedGates.Contains(j)) continue;
                 var p = bossGates[j].Pos;
-                if (group.Any(g => MathF.Abs(g.Y - p.Y) <= 8f && MathF.Sqrt(HorizDistSq(g, p)) <= 55f))
+                if (group.Any(g => MathF.Abs(g.Pos.Y - p.Y) <= 8f && MathF.Sqrt(HorizDistSq(g.Pos, p)) <= 58f))
                 {
-                    group.Add(p);
+                    group.Add(bossGates[j]);
                     usedGates.Add(j);
                 }
             }
 
-            if (group.Count < 2) continue;
-            var avg = group.Aggregate(Vector3.Zero, static (acc, v) => acc + v) / group.Count;
-            var maxR = group.Max(g => MathF.Sqrt(HorizDistSq(g, avg)));
+            if (group.Count == 1)
+            {
+                var only = group[0];
+                if (!bossMarkers.Any(m => MathF.Abs(m.Pos.Y - only.Pos.Y) <= 8f && HorizDistSq(m.Pos, only.Pos) <= 35f * 35f))
+                    continue;
+            }
+
+            var avg = group.Aggregate(Vector3.Zero, static (acc, a) => acc + a.Pos) / group.Count;
+            var maxR = group.Max(g => MathF.Sqrt(HorizDistSq(g.Pos, avg)));
             var radius = Math.Clamp(maxR, 12f, 30f);
 
-            // Refine center using nearby PopRange or BossBoundaryMarker if present.
             var nearbyPop = pops.Where(p => MathF.Abs(p.Pos.Y - avg.Y) <= 8f && MathF.Sqrt(HorizDistSq(p.Pos, avg)) <= radius + 5f)
                 .OrderBy(p => HorizDistSq(p.Pos, avg))
                 .FirstOrDefault();
             var center = nearbyPop is not null ? new Vector3(avg.X, nearbyPop.Pos.Y, avg.Z) : avg;
+            var layerName = group.Select(g => g.LayerName).FirstOrDefault(l => ParseBossOrder(l) > 0) ?? group[0].LayerName;
+            var bossOrder = ParseBossOrder(layerName);
 
             clusters.Add(new BossCluster(center, new FlowArenaBoundsDto
             {
                 Shape = "Circle",
                 Center = ToVec(center),
                 Radius = MathF.Round(radius, 1)
-            }));
+            }, layerName, bossOrder));
         }
 
-        // Fallback: use boss boundary markers (2002735) when no seal gates exist.
-        if (clusters.Count == 0 && bossMarkers.Count > 0)
+        // Supplement any boss boundary markers (2002735) not already covered by a gate cluster.
+        foreach (var m in bossMarkers)
         {
-            foreach (var m in bossMarkers)
+            if (clusters.Any(c => HorizDistSq(c.Center, m.Pos) < 35f * 35f && MathF.Abs(c.Center.Y - m.Pos.Y) < 8f))
+                continue;
+            clusters.Add(new BossCluster(m.Pos, new FlowArenaBoundsDto
             {
-                if (clusters.Any(c => HorizDistSq(c.Center, m.Pos) < 35f * 35f && MathF.Abs(c.Center.Y - m.Pos.Y) < 8f))
-                    continue;
-                clusters.Add(new BossCluster(m.Pos, new FlowArenaBoundsDto
-                {
-                    Shape = "Circle",
-                    Center = ToVec(m.Pos),
-                    Radius = 20f
-                }));
-            }
+                Shape = "Circle",
+                Center = ToVec(m.Pos),
+                Radius = 20f
+            }, m.LayerName, ParseBossOrder(m.LayerName)));
         }
-
-        // Sort clusters so final boss near exitPoint is last.
-        if (exitPoint is not null && clusters.Count > 1)
-            clusters.Sort((a, b) => Vector3.DistanceSquared(b.Center, exitPoint.Pos).CompareTo(Vector3.DistanceSquared(a.Center, exitPoint.Pos)));
 
         // If we have a verified defaultArena from metadata, apply it to the closest matching cluster.
         if (defaultArena is not null && clusters.Count > 0)
@@ -818,16 +978,16 @@ public static partial class Program
         return clusters;
     }
 
-    private static int FindMatchingBossCluster(List<BossCluster> clusters, Vector3 pos, float maxDistY)
+    private static int ParseBossOrder(string? layerName)
     {
-        var maxSq = maxDistY * maxDistY;
-        for (var i = 0; i < clusters.Count; i++)
-        {
-            if (MathF.Abs(clusters[i].Center.Y - pos.Y) <= 8f && HorizDistSq(clusters[i].Center, pos) <= maxSq)
-                return i;
-        }
-        return -1;
+        if (string.IsNullOrEmpty(layerName))
+            return 0;
+        var m = BossLayerRegex().Match(layerName);
+        return m.Success && int.TryParse(m.Groups[1].Value, out var order) ? order : 0;
     }
+
+    [GeneratedRegex(@"Boss0?([1-9])", RegexOptions.IgnoreCase)]
+    private static partial Regex BossLayerRegex();
 
     private static readonly string[] LiftTokens = ["\u5347\u964d", "\u7535\u68af", "Lift", "Elevator"];
     private static readonly string[] PortalTokens = ["\u4f20\u9001", "\u9b54\u6cd5\u9635", "\u9b54\u529b\u5954\u6d41", "Portal", "Teleporter", "Aetherial Flow"];
@@ -855,15 +1015,15 @@ public static partial class Program
         return false;
     }
 
-    private static List<LayerCommon.InstanceObject> LoadLgbObjects(GameData gameData, string path)
+    internal static List<(string LayerName, LayerCommon.InstanceObject Obj)> LoadLgbObjects(GameData gameData, string path)
     {
         if (!gameData.FileExists(path)) return [];
         var lgb = gameData.GetFile<LgbFile>(path);
         if (lgb is null) return [];
-        return lgb.Layers.SelectMany(l => l.InstanceObjects).ToList();
+        return lgb.Layers.SelectMany(l => l.InstanceObjects.Select(o => (l.Name ?? string.Empty, o))).ToList();
     }
 
-    private static GameData OpenGameData(string gameDir)
+    internal static GameData OpenGameData(string gameDir)
     {
         var sqpack = Directory.Exists(Path.Combine(gameDir, "sqpack"))
             ? Path.Combine(gameDir, "sqpack")
@@ -880,7 +1040,7 @@ public static partial class Program
         });
     }
 
-    private static List<DawnEntry> LoadDawnEntries(GameData gameData)
+    internal static List<DawnEntry> LoadDawnEntries(GameData gameData)
     {
         var dawn = gameData.GetExcelSheet<DawnContent>()!;
         var seenCfc = new HashSet<uint>();
@@ -964,11 +1124,16 @@ public static partial class Program
         using var doc = JsonDocument.Parse(File.ReadAllText(full));
         if (!doc.RootElement.TryGetProperty("stages", out var stages) || stages.ValueKind != JsonValueKind.Array)
             return [];
-        return stages.EnumerateArray()
+        var all = stages.EnumerateArray()
             .Select(s => s.TryGetProperty("stageId", out var id) ? id.GetString() ?? "" : "")
             .Where(s => !string.IsNullOrWhiteSpace(s))
             .ToList();
+        var bossesOnly = all.Where(s => !TrashStageRegex().IsMatch(s)).ToList();
+        return bossesOnly.Count > 0 ? bossesOnly : all;
     }
+
+    [GeneratedRegex(@"^d\d{2}0", RegexOptions.IgnoreCase)]
+    private static partial Regex TrashStageRegex();
 
     private static bool UpdateMechanicsTerritoryId(string path, uint oldTerr, uint newTerr)
     {
@@ -1013,7 +1178,7 @@ public static partial class Program
         foreach (var r in rest) arr.Add(r);
     }
 
-    private static FlowArenaBoundsDto ToFlowArena(ArenaDto a, float y) => a.Shape switch
+    internal static FlowArenaBoundsDto ToFlowArena(ArenaDto a, float y) => a.Shape switch
     {
         1 => new FlowArenaBoundsDto { Shape = "Circle", Center = new Vec3Dto(a.CenterX, y, a.CenterZ), Radius = MathF.Round(a.HalfWidthOrRadius, 2) },
         2 => new FlowArenaBoundsDto { Shape = "Rect", Center = new Vec3Dto(a.CenterX, y, a.CenterZ), HalfWidth = MathF.Round(a.HalfWidthOrRadius, 2), HalfDepth = MathF.Round(a.HalfLength > 0f ? a.HalfLength : a.HalfWidthOrRadius, 2), RotationRad = MathF.Round(a.RotationRad, 4) },
@@ -1032,12 +1197,12 @@ public static partial class Program
         return bestIdx;
     }
 
-    private static Vector3 ToSys(global::Lumina.Data.Parsing.Common.Vector3 v) => new(v.X, v.Y, v.Z);
-    private static Vec3Dto ToVec(Vector3 v) => new(v.X, v.Y, v.Z);
-    private static bool IsFinite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
-    private static float HorizDistSq(Vector3 a, Vector3 b) => (a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z);
+    internal static Vector3 ToSys(global::Lumina.Data.Parsing.Common.Vector3 v) => new(v.X, v.Y, v.Z);
+    internal static Vec3Dto ToVec(Vector3 v) => new(v.X, v.Y, v.Z);
+    internal static bool IsFinite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
+    internal static float HorizDistSq(Vector3 a, Vector3 b) => (a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z);
 
-    private static string SanitizeId(string raw)
+    internal static string SanitizeId(string raw)
     {
         var s = NonIdChars().Replace(raw.ToLowerInvariant(), "_").Trim('_');
         return string.IsNullOrEmpty(s) ? "node" : s;
@@ -1046,7 +1211,7 @@ public static partial class Program
     [GeneratedRegex("[^a-z0-9_]+")]
     private static partial Regex NonIdChars();
 
-    private static string RequireOption(Dictionary<string, string> opts, string key)
+    internal static string RequireOption(Dictionary<string, string> opts, string key)
     {
         if (!opts.TryGetValue(key, out var val) || string.IsNullOrWhiteSpace(val))
             throw new ArgumentException($"Missing required option --{key}");
@@ -1081,13 +1246,14 @@ public static partial class Program
         Console.WriteLine("Usage:");
         Console.WriteLine("  sync-metadata --game <ffxiv-game-dir> --data <data/duties>");
         Console.WriteLine("  extract-flows --game <ffxiv-game-dir> --data <data/duties> [--skip-territories 1040] [--report <json>]");
+        Console.WriteLine("  import-trust --game <ffxiv-game-dir> --data <data/duties> --trust-dir <dir> --audit <json> [--report <json>]");
     }
 
-    private sealed record DawnEntry(uint RowId, uint TerritoryId, uint ContentFinderConditionId, int MinLevel, int PartySize, bool IsTrial, bool SupportsTrust, string BgPath, string ZhName);
-    private sealed record ArenaDto(int Shape, float CenterX, float CenterZ, float HalfWidthOrRadius, float HalfLength, float RotationRad);
+    internal sealed record DawnEntry(uint RowId, uint TerritoryId, uint ContentFinderConditionId, int MinLevel, int PartySize, bool IsTrial, bool SupportsTrust, string BgPath, string ZhName);
+    internal sealed record ArenaDto(int Shape, float CenterX, float CenterZ, float HalfWidthOrRadius, float HalfLength, float RotationRad);
     private sealed record DutyMetaInfo(string DutyKey, uint TerritoryId, string? MechanicsFile, ArenaDto? DefaultArena);
-    private sealed record RawAnchor(string Source, uint InstanceId, uint BaseId, Vector3 Pos, string EObjName, string Kind, string LayerName);
-    private sealed record PathStep(RawAnchor Anchor);
-    private sealed record BossCluster(Vector3 Center, FlowArenaBoundsDto Bounds);
+    internal sealed record RawAnchor(string Source, uint InstanceId, uint BaseId, Vector3 Pos, string EObjName, string Kind, string LayerName);
+    internal sealed record PathStep(int CandidateIdx, RawAnchor Anchor);
+    internal sealed record BossCluster(Vector3 Center, FlowArenaBoundsDto Bounds, string LayerName, int LayerBossOrder);
     private sealed record ExtractionResult(FlowDocumentDto? Document, string RejectReason, string Stats);
 }

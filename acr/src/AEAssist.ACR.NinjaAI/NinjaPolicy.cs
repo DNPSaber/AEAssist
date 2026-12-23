@@ -23,6 +23,8 @@ internal sealed class NinjaPolicy
     internal const long BurstHoldArriveThresholdMs = 600;
     internal const long MudraRollbackWindowMs = 900;
     internal const long TransitionGraceMs = 1_200;
+    /// <summary>水遁预备提前量：在百雷铳/攻其不备真正可用前约 6 秒内铺设忍隐，避免 20 秒忍隐在等待窗口时过期。</summary>
+    internal const long SuitonPrepLeadMs = 6_000;
     private const long StationaryDotonThresholdMs = 1_500;
 
     private static readonly uint[] TenChiJinTerminalIds =

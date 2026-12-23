@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "territoryId": 1330,
-  "contentFinderConditionId": 13,
-  "dutyKey": "d11dzemael_darkhold",
-  "displayName": "d11dzemael_darkhold",
-  "minLevel": 44,
+  "territoryId": 1048,
+  "contentFinderConditionId": 830,
+  "dutyKey": "t_w1d5_1048",
+  "displayName": "t_w1d5_1048",
+  "minLevel": 50,
   "partySize": 4,
   "supportsTrust": false,
   "supportsDutySupport": true,
@@ -64,96 +64,65 @@
   ],
   "nodes": [
     {
-      "id": "wp_1_poprange",
-      "kind": "PullAnchor",
+      "id": "boss_1_t_w1d5_1048_b1",
+      "kind": "BossArena",
       "position": {
-        "x": -254.222,
-        "y": -25.395,
-        "z": -29.71
+        "x": -771.554,
+        "y": -400.059,
+        "z": -600.157
       },
-      "toleranceYalms": 2.5,
-      "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
+      "toleranceYalms": 3,
+      "bossKey": "t_w1d5_1048_b1",
+      "primaryBossDataId": 0,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": -771.906,
+          "y": -400.059,
+          "z": -600.102
+        },
+        "radius": 20
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 18
     },
     {
-      "id": "wp_2_maprange",
-      "kind": "PullAnchor",
+      "id": "trans_1",
+      "kind": "Transition",
+      "label": "cutscene_transition",
       "position": {
-        "x": -215.19,
-        "y": -19.226,
-        "z": 9.878
+        "x": -771.554,
+        "y": -400.059,
+        "z": -600.157
       },
       "toleranceYalms": 2.5,
-      "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "wp_3_maprange",
-      "kind": "PullAnchor",
-      "position": {
-        "x": -190.754,
-        "y": -29.272,
-        "z": 48.918
-      },
-      "toleranceYalms": 2.5,
-      "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "wp_4_maprange",
-      "kind": "PullAnchor",
-      "position": {
-        "x": -136.142,
-        "y": -22.009,
-        "z": 9.118
-      },
-      "toleranceYalms": 2.5,
-      "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "warp_5_2000474",
-      "kind": "Interactable",
-      "position": {
-        "x": -96.8,
-        "y": -30.124,
-        "z": -39.022
-      },
-      "toleranceYalms": 2.5,
-      "dataId": 2000474,
-      "interactableKind": "Portal",
-      "requiresYesNo": false,
-      "allowInCombat": false,
-      "maxInteractDistanceYalms": 3.5,
-      "searchRadiusYalms": 15,
-      "interactTimeoutSec": 15,
       "expectedDestination": {
-        "x": 79.135,
-        "y": -39,
-        "z": -173.461
+        "x": -703.981,
+        "y": -185.66,
+        "z": 479.987
       },
       "transitionMinDisplacementYalms": 12,
       "transitionTimeoutSec": 20
     },
     {
-      "id": "boss_1_d113batraal",
+      "id": "boss_2_t_w1d5_1048_b2",
       "kind": "BossArena",
       "position": {
-        "x": 79.135,
-        "y": -39,
-        "z": -173.461
+        "x": -699.043,
+        "y": -185.66,
+        "z": 480.347
       },
       "toleranceYalms": 3,
-      "bossKey": "d113batraal",
+      "bossKey": "t_w1d5_1048_b2",
       "primaryBossDataId": 0,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
-          "x": 48,
-          "y": -39,
-          "z": 78
+          "x": -703.981,
+          "y": -185.66,
+          "z": 479.987
         },
-        "radius": 19.5
+        "radius": 20
       },
       "waitForParty": true,
       "partyGatherDistanceYalms": 18

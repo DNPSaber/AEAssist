@@ -73,7 +73,7 @@ public sealed class CombatLogWriter : IDisposable
         // 开放 FileShare.ReadWrite | FileShare.Delete，允许打包脚本与实时分析器在战斗进行中读取日志。
         _stream = new FileStream(
             filePath,
-            FileMode.Create,
+            FileMode.CreateNew,
             FileAccess.Write,
             FileShare.ReadWrite | FileShare.Delete,
             bufferSize: 64 * 1024,

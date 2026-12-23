@@ -168,7 +168,7 @@ internal sealed class GitHubContributorsService : IDisposable
         var loaded = await _cacheStore.LoadAsync(cancellationToken);
         Volatile.Write(ref _cacheRevision, loaded.Revision);
         var doc = loaded.Payload;
-        if (doc.Items.Count == 0)
+        if (doc.Items is not { Count: > 0 })
             return;
 
         Volatile.Write(ref _etag, EntityTagHeaderValue.TryParse(doc.ETag, out var parsedTag) ? parsedTag : null);
@@ -321,8 +321,7 @@ internal sealed class GitHubContributorsService : IDisposable
         var valid = new List<GitHubContributor>(Math.Min(rawItems.Count, MaxContributors));
         foreach (var item in rawItems)
         {
-            var author = item.Author;
-            if (author is null || author.Id <= 0 || item.Total <= 0 || string.IsNullOrWhiteSpace(author.Login))
+            if (item is null || item.Author is not { } author || author.Id <= 0 || item.Total <= 0 || string.IsNullOrWhiteSpace(author.Login))
                 continue;
 
             var login = author.Login.Trim();
@@ -365,7 +364,7 @@ internal sealed class GitHubContributorsService : IDisposable
         var valid = new List<GitHubContributor>(Math.Min(rawItems.Count, MaxContributors));
         foreach (var item in rawItems)
         {
-            if (item.Id <= 0 || item.Contributions <= 0 || string.IsNullOrWhiteSpace(item.Login))
+            if (item is null || item.Id <= 0 || item.Contributions <= 0 || string.IsNullOrWhiteSpace(item.Login))
                 continue;
             if (!string.Equals(item.Type, "User", StringComparison.OrdinalIgnoreCase)
                 || item.Login.EndsWith("[bot]", StringComparison.OrdinalIgnoreCase))
@@ -581,7 +580,7 @@ internal sealed class GitHubContributorsService : IDisposable
             if (!changed)
                 return current.Contributors;
 
-            var updated = builder.ToImmutable();
+            var updated = builder.DrainToImmutable();
             var next = current with { Contributors = updated };
             if (ReferenceEquals(Interlocked.CompareExchange(ref _snapshot, next, current), current))
                 return updated;
@@ -604,13 +603,13 @@ internal sealed class GitHubContributorsService : IDisposable
         await _cacheStore.SaveAsync(new CachedContributorsDocument(records, etag, updatedAtUtc), Interlocked.Increment(ref _cacheRevision), cancellationToken);
     }
 
-    private ImmutableArray<GitHubContributor> AttachCachedAvatars(IReadOnlyList<CachedContributorRecord> items)
+    private ImmutableArray<GitHubContributor> AttachCachedAvatars(List<CachedContributorRecord> items)
     {
         var builder = ImmutableArray.CreateBuilder<GitHubContributor>(items.Count);
         for (var i = 0; i < items.Count; i++)
         {
             var item = items[i];
-            if (item.Id <= 0 || item.Contributions <= 0 || string.IsNullOrWhiteSpace(item.Login))
+            if (item is null || item.Id <= 0 || item.Contributions <= 0 || string.IsNullOrWhiteSpace(item.Login))
                 continue;
             if (!IsAllowedHttpsHost(item.HtmlUrl, "github.com")
                 || !IsAllowedHttpsHost(item.AvatarUrl, "avatars.githubusercontent.com"))
@@ -627,7 +626,7 @@ internal sealed class GitHubContributorsService : IDisposable
                 FindCachedAvatarPath(item.Id)));
         }
 
-        return builder.ToImmutable();
+        return builder.DrainToImmutable();
     }
 
     private ImmutableArray<GitHubContributor> AttachCachedAvatars(ImmutableArray<GitHubContributor> items)
@@ -642,7 +641,7 @@ internal sealed class GitHubContributorsService : IDisposable
             builder.Add(item with { AvatarFilePath = path });
         }
 
-        return builder.ToImmutable();
+        return builder.MoveToImmutable();
     }
 
     private string? FindCachedAvatarPath(long contributorId)

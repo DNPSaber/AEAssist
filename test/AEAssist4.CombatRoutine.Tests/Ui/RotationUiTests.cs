@@ -217,6 +217,75 @@ public sealed class RotationUiTests
         Assert.Throws<ArgumentException>(() => service.CreateSession(new(new("package"), new("invalid")), PackageSessionKey.Create("rotation"), directory.Path, Definition() with { Hotkeys = [new("bad", "bad", new(66), new(BindingKind.Command, "missing"))] }, new HashSet<string>()));
     }
 
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"values":null}""")]
+    public async Task MissingUiDictionariesRecoverFromBackup(string invalidPayload)
+    {
+        using var directory = new TemporaryDirectory();
+        var identity = new RotationIdentity(new("package"), new("rotation"));
+        await CheckAsync(RotationUiService.ControlPanelFile, new RotationUiService.ValueFile(identity, new()));
+        await CheckAsync(RotationUiService.HostPreferencesFile, new RotationUiService.PreferenceFile(identity, new()));
+        await CheckAsync(RotationUiService.HotkeysFile, new RotationUiService.HotkeyFile(identity, new()));
+
+        async Task CheckAsync<T>(string file, T payload)
+        {
+            var path = Path.Combine(directory.Path, file);
+            var token = TestContext.Current.CancellationToken;
+            var store = new AtomicJsonStore<T>(path, 1, payload);
+            await using var lifetime = store.ConfigureAwait(true);
+            await store.SaveAsync(payload, 1, token);
+            File.Move(path, path + ".bak");
+            var invalid = $$"""{"formatVersion":1,"revision":2,"payload":{{invalidPayload}}}""";
+            await File.WriteAllTextAsync(path, invalid, token).ConfigureAwait(true);
+            var loaded = await store.LoadAsync(token);
+            Assert.Equal(AtomicJsonRecoveryKind.Backup, loaded.Recovery);
+            Assert.Equal(1, loaded.Revision);
+        }
+    }
+
+    [Fact]
+    public async Task NullOverridesKeepDefaultsAndOtherBindingsAndPreferences()
+    {
+        using var directory = new TemporaryDirectory();
+        var identity = new RotationIdentity(new("package"), new("rotation"));
+        const string first = "custom.hotkey.1";
+        const string second = "custom.hotkey.2";
+        var file = new RotationUiService.HotkeyFile(identity,
+            new() { ["command"] = null!, [first] = null!, [second] = new(true, new(66)) },
+            [new(first, 10, "One"), new(second, 20, "Two")]);
+        await WriteAsync(RotationUiService.HotkeysFile, file);
+        var preferences = new RotationUiService.PreferenceFile(identity, new()
+        {
+            [nameof(HostPreferenceKey.AllowMovementActions)] = null!,
+            [nameof(HostPreferenceKey.TargetSwitchDelayMs)] = new(SettingValueKind.FiniteDouble, Number: 350),
+        });
+        await WriteAsync(RotationUiService.HostPreferencesFile, preferences);
+
+        using var service = new RotationUiService();
+        await using var session = service.CreateSession(identity, PackageSessionKey.Create("rotation"),
+            directory.Path, Definition(), new HashSet<string> { "command" });
+        for (var i = 0; i < 100; i++)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+            session.PublishFrame();
+            if (session.CustomHotkeys.Count == 2 && session.ReadPreference(HostPreferenceKey.TargetSwitchDelayMs, SettingValueKind.FiniteDouble).Value.Number == 350)
+                break;
+        }
+        Assert.True(session.ReadPreference(HostPreferenceKey.AllowMovementActions, SettingValueKind.Bool).Value.Bool);
+        Assert.Equal(350, session.ReadPreference(HostPreferenceKey.TargetSwitchDelayMs, SettingValueKind.FiniteDouble).Value.Number);
+        Assert.Equal((true, new HotkeyChord(65, Control: true)), session.ReadHotkey("command"));
+        Assert.Equal((true, default(HotkeyChord)), session.ReadHotkey(first));
+        Assert.Equal((true, new HotkeyChord(66)), session.ReadHotkey(second));
+
+        async Task WriteAsync<T>(string name, T payload)
+        {
+            var store = new AtomicJsonStore<T>(Path.Combine(directory.Path, name), 1, payload);
+            await using var lifetime = store.ConfigureAwait(true);
+            await store.SaveAsync(payload, 1, TestContext.Current.CancellationToken);
+        }
+    }
+
     [Fact]
     public async Task HotkeyOverridePersistsAndIsUsedByReloadedSession()
     {

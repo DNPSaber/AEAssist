@@ -390,9 +390,16 @@ public sealed class AoeTargetingAllJobsTests
         Assert.Equal(3, decision.HitCount);
     }
 
-    [Fact]
-    public void MachinistSelectsBestCheckmateClusterDuringWeave()
+    [Theory]
+    [InlineData(MachinistJobFacts.Checkmate, 0)]
+    [InlineData(MachinistJobFacts.Checkmate, 6_000)]
+    [InlineData(MachinistJobFacts.Checkmate, 500)]
+    [InlineData(MachinistJobFacts.DoubleCheck, 0)]
+    [InlineData(MachinistJobFacts.DoubleCheck, 6_000)]
+    [InlineData(MachinistJobFacts.DoubleCheck, 500)]
+    public void MachinistFiresChargedShotAtSelectedClusterRegardlessOfWildfire(uint actionId, int wildfireMs)
     {
+        var action = actionId == MachinistJobFacts.Checkmate ? MachinistActions.Ricochet : MachinistActions.Gauss;
         var solo = Enemy(PrimaryId, new(-15, 0, 10));
         var clusterA = Enemy(ClusterA, new(15, 0, 10));
         var clusterB = Enemy(ClusterB, new(15, 0, 12));
@@ -404,7 +411,8 @@ public sealed class AoeTargetingAllJobsTests
             playerPos: Vector3.Zero,
             currentTargetId: PrimaryId,
             enemies: enemies,
-            actions: [Ready(MachinistActions.Ricochet, MachinistJobFacts.Checkmate)],
+            actions: [Ready(action, actionId)],
+            statuses: wildfireMs > 0 ? [EnemyStatus(PrimaryId, MachinistJobFacts.WildfireStatus, wildfireMs)] : [],
             gauge: new JobGaugePayload(JobGaugeKind.Machinist, 1, null)
             {
                 Machinist = new MachinistGauge(0, 0, false, false, 0, 0, 0)
@@ -414,10 +422,19 @@ public sealed class AoeTargetingAllJobsTests
             canSubmitOgcd: true);
 
         var (_, rotation) = LoadRotation("MachinistAI");
-        var decision = rotation.AoeTargeting!(frame, new ResolverContext(1, default), Targets(enemies, PrimaryId));
+        var context = new ResolverContext(1, default);
+        var decision = rotation.AoeTargeting!(frame, context, Targets(enemies, PrimaryId));
         Assert.True(decision.IsValid);
-        Assert.Equal(MachinistActions.Ricochet.Key, decision.ActionKey);
+        Assert.Equal(action.Key, decision.ActionKey);
         Assert.Equal(3, decision.HitCount);
+        Assert.True(decision.ObjectId is ClusterA or ClusterB or ClusterC);
+
+        // 野火挂在落单的当前目标上。执行能力技时仍应采用三目标建议。
+        var ogcd = Assert.Single(rotation.Resolvers, r => r.Lane == ResolverLane.Ogcd);
+        var result = rotation.ResolverHandlers[ogcd.Key](frame with { AoeTargeting = decision }, context);
+        Assert.Equal(ResolverOutcome.Execute, result.Outcome);
+        Assert.Equal(action.Key, result.Intent.ActionKey);
+        Assert.Equal(ActionTarget.ForObjectId(decision.ObjectId), result.Intent.Target);
     }
 
     [Fact]

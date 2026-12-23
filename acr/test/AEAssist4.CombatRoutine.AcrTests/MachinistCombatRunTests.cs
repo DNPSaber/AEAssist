@@ -23,7 +23,7 @@ namespace AEAssist4.CombatRoutine.Tests;
 
 /// <summary>通过生产包加载、决策、提交与确认验收机工的单体、AoE循环和等级同步。</summary>
 [Collection("CoreLogger Dalamud sink")]
-public sealed class MachinistCombatRunTests
+public sealed partial class MachinistCombatRunTests
 {
     private const ulong DummyId = 10;
     private const string PackageFolder = "MachinistAI";
@@ -1188,6 +1188,9 @@ public sealed class MachinistCombatRunTests
         };
 
     private static void InMachinistRotation(Action<IRotationCallbackHost, string, string> run, TimelineSchedule? timeline = null)
+        => InMachinistRotation(run, timeline is null ? null : new MachinistLiveTimeline(timeline));
+
+    private static void InMachinistRotation(Action<IRotationCallbackHost, string, string> run, ICombatTimeline? timeline)
     {
         var world = new SimulatedCombatWorld();
         Seed(world);
@@ -1202,7 +1205,7 @@ public sealed class MachinistCombatRunTests
             if (timeline is not null)
             {
                 overrides.RemoveAll<ICombatTimeline>();
-                overrides.AddSingleton<ICombatTimeline>(new StaticCombatTimeline(timeline));
+                overrides.AddSingleton<ICombatTimeline>(timeline);
             }
         });
 
@@ -1319,12 +1322,13 @@ public sealed class MachinistCombatRunTests
     [InlineData(20, 2_300, 20_000, true)]
     [InlineData(50, 7_000, 20_000, true)]
     [InlineData(20, 12_000, 20_000, true)]
-    [InlineData(20, 7_000, 4_000, false)]
+    [InlineData(20, 7_000, 4_000, true)]
     [InlineData(50, 12_000, 20_000, false)]
     public void ReservesFreeHyperchargeWhenSpendingItWouldDelayWildfire(
         byte heat, long wildfireCooldownMs, long freeHeatRemainingMs, bool reserve)
     {
-        var trace = Run(25_000, enableBurst: true, prepare: world =>
+        var rebuildHeat = heat < HeatCost && freeHeatRemainingMs < wildfireCooldownMs;
+        var trace = Run(rebuildHeat ? 28_000 : 25_000, enableBurst: true, prepare: world =>
         {
             var player = SimulatedPlayer.Default.ObjectId;
             world.SetStatuses([new StatusSnapshot(player, Hypercharged, player, freeHeatRemainingMs, 0)]);
@@ -1347,7 +1351,16 @@ public sealed class MachinistCombatRunTests
         }
 
         var wildfire = Assert.Single(trace, x => x.Id == Wildfire);
-        Assert.InRange(wildfire.Ms, wildfireCooldownMs, wildfireCooldownMs + BaseGcdMs);
+        if (rebuildHeat)
+        {
+            // 免费状态在野火前消失，需先从 20 热打完两套连击攒到 50 热。
+            Assert.Equal(6, trace.Count(x => x.Ms < wildfire.Ms && ComboActions.Contains(x.Id)));
+            Assert.InRange(wildfire.Ms, 6 * BaseGcdMs, 7 * BaseGcdMs);
+        }
+        else
+        {
+            Assert.InRange(wildfire.Ms, wildfireCooldownMs, wildfireCooldownMs + BaseGcdMs);
+        }
         Assert.InRange(firstHeat.Ms - wildfire.Ms, 1, 1_000);
         Assert.Equal(6, trace.Count(x => x.Kind == SimulatedActionKind.Gcd
             && x.Ms > wildfire.Ms && x.Ms < wildfire.Ms + WildfireDurationMs));
@@ -2628,15 +2641,16 @@ public sealed class MachinistCombatRunTests
             world.PutOnRecast(Ricochet, ChargeShotRecastMs);
         }
 
-        // 1. 已知终战剩 5s：倾泻人偶、双将/将死，并允许部分过热（>=3.5s）；不开野火。
+        // 1. 已知终战剩 5s 时人偶首击来不及，保留直伤插槽，允许部分过热，不开野火。
         var fightEndSchedule = new TimelineSchedule(5_000, [], [], [], []);
         var fightEndTrace = Run(4_800, enableBurst: true, party: party, timeline: fightEndSchedule,
             prepare: w => SetupCommon(w),
             onFrame: (w, _) => w.SetEncounter(w.Encounter with { CombatElapsedMs = w.MonotonicTimeMs }));
         Assert.DoesNotContain(fightEndTrace, x => x.Id == Wildfire);
-        Assert.Contains(fightEndTrace, x => x.Id == AutomatonQueen);
+        Assert.DoesNotContain(fightEndTrace, x => x.Id == AutomatonQueen);
         Assert.Contains(fightEndTrace, x => x.Id == Hypercharge);
         Assert.Contains(fightEndTrace, x => x.Id == DoubleCheck);
+        Assert.Contains(fightEndTrace, x => x.Id == Checkmate);
 
         // 2. Boss 暂离剩 5s 但战斗继续（240s）：保留热量（<7.5s）与电量（<=7.5s），不开野火。
         var downtimeSchedule = new TimelineSchedule(240_000,
@@ -3890,6 +3904,30 @@ public sealed class MachinistCombatRunTests
     }
 
     [Fact]
+    public void SummonAndOverdriveUseOneRecastWithoutSpendingNewBattery()
+    {
+        var world = new SimulatedCombatWorld();
+        Seed(world);
+        world.SetGauge(BatteryGauge(80));
+        world.Advance(BaseGcdMs);
+        var self = ResolvedActionTarget.ForObjectId(world.Player.ObjectId);
+        var enemy = ResolvedActionTarget.ForObjectId(DummyId);
+        Assert.True(world.TryUseAction(AutomatonQueen, MemActionKind.Action, self).Succeeded, world.LastFailureReason);
+        Assert.Equal(QueenRecastMs, world.GetCooldownMs(QueenOverdrive));
+        world.Advance(BaseGcdMs);
+        Assert.True(world.TryUseAction(AirAnchor, MemActionKind.Action, enemy).Succeeded, world.LastFailureReason);
+        world.Advance(QueenRecastMs - BaseGcdMs);
+        Assert.True(world.TryUseAction(QueenOverdrive, MemActionKind.Action, enemy).Succeeded, world.LastFailureReason);
+        Assert.Equal(OverdriveRecastMs, world.GetCooldownMs(AutomatonQueen));
+        world.Advance(1_000);
+        Assert.True(world.TryReadGauge(out var gauge));
+        Assert.False(gauge.Machinist!.Value.IsRobotActive);
+        Assert.Equal(ToolBattery, gauge.Machinist.Value.Battery);
+        Assert.Equal(80, gauge.Machinist.Value.LastSummonBatteryPower);
+        Assert.False(world.TryUseAction(QueenOverdrive, MemActionKind.Action, enemy).Succeeded);
+    }
+
+    [Fact]
     public void JobWorldExposesPotionLookupAndUpdatedSimulationSpecs()
     {
         var pack = JobCatalog.For(JobId.Machinist)!;
@@ -4322,17 +4360,19 @@ public sealed class MachinistCombatRunTests
         }));
     }
 
-    [Fact]
-    public void PotionCanUseFirstWeaveWhenAirAnchorPreventsWildfirePairing()
+    // 旧职业开关与宿主相反。空气锚阻止野火配对时，只有宿主开关能允许第一插喝药。
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PotionCanUseFirstWeaveWhenAirAnchorPreventsWildfirePairing(bool autoPotion)
     {
-        var scenario = new PotionScenario();
+        var scenario = new PotionScenario(legacyPotion: !autoPotion);
         scenario.PrepareWildfirePair(airAnchorRemainingMs: 3_000);
         Assert.True(scenario.Publisher.TryPublish(frame =>
         {
             var window = OpenMachinistWindow() with { GcdRemainingMs = 1_200 };
-            var result = scenario.Resolve(frame with { ExecutionWindow = window });
-            Assert.Equal(ResolverOutcome.Execute, result.Outcome);
-            Assert.Equal("potion", result.Intent.ActionKey.Value);
+            var result = scenario.Resolve(frame with { ExecutionWindow = window }, autoPotion);
+            Assert.Equal(autoPotion, result.Outcome == ResolverOutcome.Execute && result.Intent.ActionKey == MachinistActions.Potion.Key);
         }));
     }
 
@@ -4525,16 +4565,19 @@ public sealed class MachinistCombatRunTests
     {
         private readonly FrozenRotation _rotation = LoadFrozenMachinistRotation();
         private readonly ResolverCallback _ogcd;
-        private readonly ResolverContext _context = new(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
-        {
-            ["potion"] = SettingValue.FromBool(true),
-        });
+        private readonly ResolverContext _context;
 
         public SimulatedCombatWorld World { get; } = new();
         public CombatFramePublisher Publisher { get; }
 
-        public PotionScenario()
+        public PotionScenario(bool? legacyPotion = null)
         {
+            _context = legacyPotion is { } enabled
+                ? new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+                {
+                    ["potion"] = SettingValue.FromBool(enabled),
+                })
+                : new ResolverContext(1, default);
             var ogcdKey = _rotation.Resolvers.Single(static r => r.Lane == ResolverLane.Ogcd).Key;
             _ogcd = _rotation.ResolverHandlers[ogcdKey];
             Seed(World);
@@ -4578,7 +4621,8 @@ public sealed class MachinistCombatRunTests
         }
 
         public void Observe(CombatFrame frame) => _rotation.Update?.Invoke(frame, new LifecycleContext(1, default));
-        public ResolverResult Resolve(CombatFrame frame) => _ogcd(frame with { AutoPotionEnabled = true }, _context);
+        public ResolverResult Resolve(CombatFrame frame, bool autoPotion = true) =>
+            _ogcd(frame with { AutoPotionEnabled = autoPotion }, _context);
     }
 
     private static FrozenRotation LoadFrozenMachinistRotation()
@@ -4683,7 +4727,7 @@ public sealed class MachinistCombatRunTests
                         overrides.RemoveAt(i);
                 }
 
-                overrides.AddSingleton<ICombatTimeline>(new StaticCombatTimeline(timeline));
+                overrides.AddSingleton<ICombatTimeline>(new MachinistLiveTimeline(timeline));
             }
         });
         try
@@ -4862,10 +4906,22 @@ public sealed class MachinistCombatRunTests
                 PressedKeys: NoKeys, Control: false, Shift: false, Alt: false);
     }
 
-    private sealed class StaticCombatTimeline(TimelineSchedule? current) : ICombatTimeline
+    private sealed class MachinistLiveTimeline(
+        TimelineSchedule? current, TimelineBurstState state = default, long? hpForecastMs = null) : ICombatTimeline
     {
         public TimelineSchedule? Current => current;
         public TimelinePhaseState PhaseState => default;
+        public TimelineBurstState BurstState { get; set; } = state;
+        public TimelineDowntimeForecast DowntimeForecast { get; } = hpForecastMs is { } at
+            ? new TimelineDowntimeForecast
+            {
+                IsValid = true,
+                DowntimeAtMs = at,
+                WindowFlags = TimelineWindowFlags.Untargetable,
+                Source = TimelineDowntimeForecastSource.HpThreshold,
+                TargetPhaseId = "retire",
+            }
+            : default;
     }
 
     private sealed record BmrHooks(Func<int> SpecialModeType, Func<float> SpecialModeIn, Func<float> PredictedKnockbackIn);

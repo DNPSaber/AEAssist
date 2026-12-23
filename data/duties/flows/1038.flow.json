@@ -1,0 +1,442 @@
+{
+  "schemaVersion": 1,
+  "territoryId": 1038,
+  "contentFinderConditionId": 3,
+  "dutyKey": "d_w1d1_1038",
+  "displayName": "d_w1d1_1038",
+  "minLevel": 17,
+  "partySize": 4,
+  "supportsTrust": false,
+  "supportsDutySupport": true,
+  "supportsDutyFinder": true,
+  "allowZeroElevation": false,
+  "roleProfiles": [
+    {
+      "role": "Tank",
+      "pullPolicy": "SinglePack",
+      "maxHealerDistanceYalms": 20,
+      "followOffsetFromTankYalms": 4,
+      "dragAggroToTank": false,
+      "engageDistanceYalms": 18,
+      "waitForHealerMpRatio": 0.3,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Healer",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 30,
+      "followOffsetFromTankYalms": -6,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 22,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Melee",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -2.5,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 15,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Ranged",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -7,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Caster",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -8,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "generic_1",
+      "kind": "Interactable",
+      "position": {
+        "x": 52.002,
+        "y": -8.74,
+        "z": -136.602
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000169,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15,
+      "label": "Firesand 1"
+    },
+    {
+      "id": "generic_2",
+      "kind": "Interactable",
+      "position": {
+        "x": 53.101,
+        "y": -3.845,
+        "z": -153.826
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000172,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15,
+      "label": "Firesand 2"
+    },
+    {
+      "id": "generic_5",
+      "kind": "Interactable",
+      "position": {
+        "x": 43.821,
+        "y": -8.848,
+        "z": -128.329
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2001536,
+      "interactableKind": "Generic",
+      "requiresYesNo": true,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15,
+      "label": "Blasting Cap 1"
+    },
+    {
+      "id": "lever_6",
+      "kind": "Interactable",
+      "position": {
+        "x": 41.374,
+        "y": -9.25,
+        "z": -135.239
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000170,
+      "interactableKind": "Lever",
+      "requiresYesNo": true,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15,
+      "label": "Blasting Device 1"
+    },
+    {
+      "id": "boss_1_d_w1d1_1038_b1",
+      "kind": "BossArena",
+      "position": {
+        "x": 43.028,
+        "y": -9.925,
+        "z": -88.332
+      },
+      "toleranceYalms": 3,
+      "bossKey": "d_w1d1_1038_b1",
+      "primaryBossDataId": 0,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": 43.043,
+          "y": -9.925,
+          "z": -89.593
+        },
+        "radius": 14.7
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 18
+    },
+    {
+      "id": "generic_7",
+      "kind": "Interactable",
+      "position": {
+        "x": 42.904,
+        "y": -9.979,
+        "z": -69.087
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000178,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15,
+      "label": "Tiny Key"
+    },
+    {
+      "id": "lgb_wp_8",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 67.596,
+        "y": -11.494,
+        "z": -86.921
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "lgb_wp_9",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 67.003,
+        "y": -26.093,
+        "z": -14.241
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "lgb_wp_10",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 61.119,
+        "y": -37.912,
+        "z": 13.439
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_11",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 91.103,
+        "y": -42.208,
+        "z": 40.604
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "generic_12",
+      "kind": "Interactable",
+      "position": {
+        "x": 91.103,
+        "y": -42.208,
+        "z": 40.604
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2001531,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15,
+      "label": "Firesand 3"
+    },
+    {
+      "id": "generic_13",
+      "kind": "Interactable",
+      "position": {
+        "x": 14.572,
+        "y": -42.069,
+        "z": 43.503
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000179,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15,
+      "label": "Firesand 4"
+    },
+    {
+      "id": "generic_16",
+      "kind": "Interactable",
+      "position": {
+        "x": 58.853,
+        "y": -37.774,
+        "z": 55.077
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2001537,
+      "interactableKind": "Generic",
+      "requiresYesNo": true,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15,
+      "label": "Blasting Cap 2"
+    },
+    {
+      "id": "lever_17",
+      "kind": "Interactable",
+      "position": {
+        "x": 56.726,
+        "y": -38,
+        "z": 47.99
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000180,
+      "interactableKind": "Lever",
+      "requiresYesNo": true,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15,
+      "label": "Blasting Device 2"
+    },
+    {
+      "id": "generic_18",
+      "kind": "Interactable",
+      "position": {
+        "x": 38.065,
+        "y": -38.713,
+        "z": 60.512
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2001532,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15,
+      "label": "Firesand 5"
+    },
+    {
+      "id": "boss_2_d_w1d1_1038_b2",
+      "kind": "BossArena",
+      "position": {
+        "x": 34.014,
+        "y": -38,
+        "z": 113.447
+      },
+      "toleranceYalms": 3,
+      "bossKey": "d_w1d1_1038_b2",
+      "primaryBossDataId": 0,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": 26.463,
+          "y": -38,
+          "z": 112.578
+        },
+        "radius": 21
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 18
+    },
+    {
+      "id": "generic_19",
+      "kind": "Interactable",
+      "position": {
+        "x": 8.32,
+        "y": -38,
+        "z": 113.13
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2001533,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15,
+      "label": "Firesand 6"
+    },
+    {
+      "id": "generic_22",
+      "kind": "Interactable",
+      "position": {
+        "x": 1.826,
+        "y": -37.62,
+        "z": 112.847
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2001538,
+      "interactableKind": "Generic",
+      "requiresYesNo": true,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15,
+      "label": "Blasting Cap 3"
+    },
+    {
+      "id": "lever_23",
+      "kind": "Interactable",
+      "position": {
+        "x": 4.299,
+        "y": -36.846,
+        "z": 110.489
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2001534,
+      "interactableKind": "Lever",
+      "requiresYesNo": true,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15,
+      "label": "Blasting Device 3"
+    },
+    {
+      "id": "lgb_wp_24",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -53.945,
+        "y": -43.637,
+        "z": 112.041
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "lgb_wp_25",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -92.553,
+        "y": -54.57,
+        "z": 51.276
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "boss_3_d_w1d1_1038_b3",
+      "kind": "BossArena",
+      "position": {
+        "x": -99.648,
+        "y": -57.878,
+        "z": 2.041
+      },
+      "toleranceYalms": 3,
+      "bossKey": "d_w1d1_1038_b3",
+      "primaryBossDataId": 0,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": -99.876,
+          "y": -57.878,
+          "z": 6.566
+        },
+        "radius": 20
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 18
+    }
+  ]
+}

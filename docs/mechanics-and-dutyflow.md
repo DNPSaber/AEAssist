@@ -42,7 +42,7 @@
 | 声明式机制 JSON | `data/duties/mechanics/*.mechanics.json` | **131** 份文件，**3,544** 条规则（3,543 条阶段规则 + 1 条全局规则；`d12aurum_vale` 与 `d02shisui_of_the_violet_tides` 已同步新 `territoryId`；0 `trigger.id == 0`、0 `Circle(6f)` 假兜底） |
 | 绝本多攻略 presets | `data/duties/strategies/*.strategies.json` | **6** 份（`ucob`/`uwu`/`tea`/`dsw2`/`top`/`fru`） |
 | 标点 presets | `data/duties/waymarks/*.waymarks.json` | **6** 份，均已修正为真实 CFC `mapId`（`ucob=280`、`uwu=539`、`tea=694`、`dsw2=788`、`top=908`、`fru=1006`） |
-| 3D 流程 JSON | `data/duties/flows/*.flow.json` | **30** 份（共 **240** 节点）：保留人工精校实测 `1040.flow.json`（27 节点），另由真实 LGB 提取新增 **29** 份（16 份无传送连续步行迷宫草稿、6 份含真实 `Portal`/`Lift` 节点骨架、7 份单场地主线讨伐战）；均 0 Error / 0 Warning |
+| 3D 流程 JSON | `data/duties/flows/*.flow.json` | **49** 份（共 **1,003** 节点、**132** 场首领、**54** 处传送/转场；0 Error / 0 Warning）：保留人工精校实测 `1040.flow.json`（27 节点），36 份经 `tools/AEAssist4.DutyDataGen.Lumina import-trust` 融合旧版 `TrustConfig` 与 Lumina 图层生成并分片精校，另保留 12 份既有非 `TrustConfig` `DawnContent` 流程（7 份单场地主线讨伐战 + 5 份迷宫草稿） |
 | 非编译绝本脚本 | `data/duties/scripts/<key>/*EncounterScript.cs` | **6** 份（`ucob`/`uwu`/`tea`/`dsw2`/`top`/`fru`，基于 `IEncounterScript`） |
 
 **已知边界与诚实缺口**：
@@ -54,7 +54,7 @@
 - 返回节点只在脱战后使用返回；读条被打断会重试，限时内用不了（例如复唱中）时，写明落点的节点改为步行，否则停止并说明原因。
 - 排本前可吃所选食物，剩余不足 `FoodRefreshRemainingSec`（默认 300 秒）时补吃；背包没有或 30 秒内没有出现进食增益时，界面与日志会说明，但不中断循环。精炼药、经验卷轴与魔晶石精炼仍未接入。
 - 返回与进食已在游戏内实测（基于 `eac581e6`）；副本内确认框依据 FFXIVClientStructs 实现，尚未在游戏内触发过。
-- 其余 **46** 条 `DawnContent` 副本因静态 LGB 图不连通、缺静态首领落点、跨多区讨伐（`1048`）或陡峭高差缺中间传送（`933`）未强行合成假文件，留待游戏内 `DutyFlowRecorder` 实采 + Studio 可视化编辑器微调补齐；新增的 29 份草稿中未从静态 LGB 获知首领 `DataId` 的节点当前为 `primaryBossDataId: 0`，需实采核对。
+- 其余 **27** 条 `DawnContent` 副本（`76 - 49`）留待游戏内 `DutyFlowRecorder` 实采 + Studio 可视化编辑器微调补齐；除 `1040.flow.json` 外其余流程的首领节点当前为 `primaryBossDataId: 0`（服务端动态刷怪走场地战斗兜底），`1063.flow.json` 保留 2 处运行时掉落密钥 `dataId: 0`。
 - `DutyFlowValidator` 已加固：豁免 `Interactable(Portal|Lift)`、校验传送节点 `ExpectedDestination` 到下一非传送节点水平跳距 `<= 120y`、缺 `ExpectedDestination` 报 Warning `DF_TRANSITION_MISSING_DEST`、非传送相邻节点陡峭竖直落差 `|ΔY| > 15f && |ΔY| > horizontalDist` 报 Warning `DF_LARGE_ELEVATION_STEP`。
 - `dmu` 因未能核实无碰撞真实 `TerritoryId` 已从索引排除；`dsw1`（同处 `968/788`）已并入 `dsw2` 的 `P1_Door` 阶段。
 - `TacticalPipelineKernel` 当前为单阶段轨迹内核，未整体搬运旧版多阶段耦合巨型规划器；后续按实测需要增量演进。

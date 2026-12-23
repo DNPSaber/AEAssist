@@ -4,6 +4,7 @@ using AEAssist4.Framework.Windows;
 using AEAssist4.Framework.Services;
 
 using System.Diagnostics.CodeAnalysis;
+using System.Text.Json.Serialization;
 namespace AEAssist4.CombatRoutine.Ui;
 
 // 持久化部分：RotationUiService 的 partial，承载五个 AtomicJsonStore 的读写与恢复。
@@ -397,7 +398,10 @@ private void ApplyRecoveredValues()
             {
                 var loaded = _preferenceLoad.Result;
                 _preferenceRevision = loaded.Revision;
-                if (loaded.Payload.Owner == Owner.Rotation) foreach (var pair in loaded.Payload.Values) if (TryPreference(pair.Key, pair.Value, out var key, out var value)) _preferences[key] = value;
+                if (loaded.Payload.Owner == Owner.Rotation)
+                    foreach (var pair in loaded.Payload.Values)
+                        if (pair.Value is not null && TryPreference(pair.Key, pair.Value, out var key, out var value))
+                            _preferences[key] = value;
                 MarkDeclarationsChanged();
                 _preferencesRecovered = true;
             }
@@ -408,7 +412,8 @@ private void ApplyRecoveredValues()
                 if (loaded.Payload.Owner == Owner.Rotation)
                 {
                     foreach (var item in Definition.Hotkeys)
-                        _hotkeys[item.Key] = loaded.Payload.Values.GetValueOrDefault(item.Key, new(item.DefaultEnabled, item.DefaultChord));
+                        if (loaded.Payload.Values.TryGetValue(item.Key, out var stored) && stored is not null)
+                            _hotkeys[item.Key] = stored;
 
                     RestoreCustomHotkeys(loaded.Payload.CustomHotkeys, loaded.Payload.Values);
                 }
@@ -439,7 +444,7 @@ private void ApplyRecoveredValues()
                 SyncCapsule();
             }
         }
-        private void RestoreCustomHotkeys(IReadOnlyList<CustomHotkeyDefinition>? storedCustomHotkeys, IReadOnlyDictionary<string, HotkeyOverride> storedOverrides)
+        private void RestoreCustomHotkeys(List<CustomHotkeyDefinition>? storedCustomHotkeys, Dictionary<string, HotkeyOverride> storedOverrides)
         {
             _customHotkeys.Clear();
             _customHotkeysByKey.Clear();
@@ -455,7 +460,7 @@ private void ApplyRecoveredValues()
                 var entry = storedCustomHotkeys[i];
                 if (entry is null || entry.ActionId == 0 || !CustomHotkeyDefinition.IsCustomKey(entry.Key))
                     continue;
-                if (_customHotkeysByKey.ContainsKey(entry.Key) || Definition.Hotkeys.Any(h => string.Equals(h.Key, entry.Key, StringComparison.Ordinal)))
+                if (_hotkeys.ContainsKey(entry.Key))
                     continue;
 
                 if (int.TryParse(entry.Key.AsSpan(CustomHotkeyDefinition.KeyPrefix.Length), out var seq) && seq > maxSequence)
@@ -467,9 +472,7 @@ private void ApplyRecoveredValues()
                 var normalized = new CustomHotkeyDefinition(entry.Key, entry.ActionId, label, kind, slot, entry.CombatOnly);
                 _customHotkeys.Add(normalized);
                 _customHotkeysByKey[normalized.Key] = normalized;
-                _hotkeys[normalized.Key] = storedOverrides.TryGetValue(normalized.Key, out var value)
-                    ? value
-                    : new(Enabled: true, default);
+                _hotkeys[normalized.Key] = storedOverrides.GetValueOrDefault(normalized.Key) ?? new(Enabled: true, default);
             }
 
             _nextCustomHotkeySequence = Math.Max(_nextCustomHotkeySequence, maxSequence + 1);
@@ -500,17 +503,24 @@ private void ApplyRecoveredValues()
     }
 
     private static bool TryPreference(string name, StoredValue stored, out HostPreferenceKey key, out SettingValue value) { value = default; return Enum.TryParse(name, false, out key) && stored.TryValue(out value) && Defaults.Validate(key, value, out value); }
+    // 缺失整个字典时让 AtomicJsonStore 尝试备份，单条无效值在恢复时单独跳过。
     // 内部结构：控件/设定的持久化文件。
     public sealed record ValueFile(
         RotationIdentity Owner,
         // 设定键 → 落盘值。
-        Dictionary<string, StoredValue> Values);
+        Dictionary<string, StoredValue> Values) : IJsonOnDeserialized
+    {
+        void IJsonOnDeserialized.OnDeserialized() => ArgumentNullException.ThrowIfNull(Values);
+    }
 
     // 内部结构：宿主偏好的持久化文件。
     public sealed record PreferenceFile(
         RotationIdentity Owner,
         // 偏好键 → 落盘值。
-        Dictionary<string, StoredValue> Values);
+        Dictionary<string, StoredValue> Values) : IJsonOnDeserialized
+    {
+        void IJsonOnDeserialized.OnDeserialized() => ArgumentNullException.ThrowIfNull(Values);
+    }
 
     // 内部结构：热键持久化文件。
     public sealed record HotkeyFile(
@@ -518,7 +528,10 @@ private void ApplyRecoveredValues()
         // 热键 key → 覆盖项。
         Dictionary<string, HotkeyOverride> Values,
         // 用户自定义技能热键（旧存档缺省为 null）。
-        List<CustomHotkeyDefinition>? CustomHotkeys = null);
+        List<CustomHotkeyDefinition>? CustomHotkeys = null) : IJsonOnDeserialized
+    {
+        void IJsonOnDeserialized.OnDeserialized() => ArgumentNullException.ThrowIfNull(Values);
+    }
 
     // 内部结构：热键覆盖（启用 + 键位）。
     public sealed record HotkeyOverride(

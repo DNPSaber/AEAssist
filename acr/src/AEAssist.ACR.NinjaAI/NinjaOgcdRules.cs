@@ -74,6 +74,48 @@ internal static class NinjaOgcdRules
         && !ctx.HoldLongTrashBurst
         && !ctx.HoldShortTrashBurst;
 
+    // 天地人三连 + 天理人道从开启到收尾约 4.5–6 秒；百雷铳/攻其不备在此期间转好会占满窄爆发窗，
+    // 因此百雷铳在「即将可用」或「还需水遁铺垫」的 6 秒内时优先留给百雷铳，开启窗内仍来得及落地的场景同样让位。
+    private const long TcjWeaveTailMs = 6_000;
+    private const long TcjKunaiReserveMarginMs = 1_000;
+    private const long SuitonPrepDurationMs = 4_000;
+    private const long KunaiLandingMs = 700;
+
+    private static bool ShouldYieldTenChiJinToKunai(in NinjaOgcdContext ctx)
+    {
+        if (ctx.Level < TrickAttackLevel || ctx.Pack.IsDungeonTrash)
+            return false;
+
+        var kunaiCd = Math.Max(0L, ctx.KunaiCd);
+        if (kunaiCd > TcjWeaveTailMs + TcjKunaiReserveMarginMs)
+            return false;
+
+        // 水遁铺设可与百雷铳冷却并行，二者都完成后才能落地。
+        var needsShadowWalker = ctx.ShadowWalker <= 0 && !NinjaPolicy.HasStatus(ctx.Frame, HideStatus);
+        var kunaiReadyIn = needsShadowWalker ? Math.Max(kunaiCd, SuitonPrepDurationMs) : kunaiCd;
+        if (kunaiReadyIn > TcjWeaveTailMs + TcjKunaiReserveMarginMs)
+            return false;
+
+        // 时间轴允许窗内打不完 TCJ + 百雷铳、但百雷铳自己来得及落地时，让位给百雷铳；窗内两者都放得下则不拦。
+        if (ctx.Timeline is { HasBurstWindows: true })
+        {
+            var windowRemaining = ctx.BurstClock.TimelineWindowRemainingMs;
+            if (windowRemaining > 0)
+            {
+                if (windowRemaining < kunaiReadyIn + KunaiLandingMs)
+                    return false;
+                if (windowRemaining >= TcjWeaveTailMs + kunaiReadyIn + KunaiLandingMs)
+                    return false;
+            }
+            else if (!ctx.InBurst)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static ulong GetEffectiveSuppressedOgcdMask(in NinjaOgcdContext ctx)
     {
         if (!NinjaResidualOverride.HasSuppressRules || !IsResidualOgcdEnabled(in ctx))
@@ -263,6 +305,7 @@ internal static class NinjaOgcdRules
             return ResolverResult.NoDecision;
 
         if (ctx.BurstAllowed && !ctx.HoldBurstForRaid && !ctx.HoldShortTrashBurst
+            && !ctx.Pack.IsDungeonTrash
             && !ctx.IsMeisuiPending
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, TrickAttack.Key, NinjaPolicy.TransitionGraceMs)
             && (ctx.ShadowWalker > 0 || NinjaPolicy.HasStatus(ctx.Frame, HideStatus))
@@ -333,6 +376,7 @@ internal static class NinjaOgcdRules
             && !NinjaPolicy.IsKassatsuPending(ctx.Frame)
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, TenChiJin.Key, NinjaPolicy.TransitionGraceMs)
             && (ctx.InBurst || ctx.KunaiCd > 15_000 || ctx.DumpBeforeFightEnd)
+            && !ShouldYieldTenChiJinToKunai(in ctx)
             && ctx.Target is { } tcjTarget
             && TargetQuery.CanReach(ctx.Frame, ThrowingDagger.Key, tcjTarget.ObjectId, ctx.Distance is <= RangedReach)
             && NinjaPolicy.Ready(ctx.Frame, TenChiJin))

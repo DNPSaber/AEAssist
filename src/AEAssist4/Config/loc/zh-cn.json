@@ -1282,6 +1282,8 @@
   "dutyflow.debug.port_cycle": "外层端口：{0} -> {1} ({2})",
   "dutyflow.debug.watchdog": "防卡死：{0} | 停滞：{1:F1}s | 距中止：{2:F1}s | 微偏/重算/跳：{3}/{4}/{5}",
   "dutyflow.debug.movement": "运动持锁：{0} | Navex：{1} Plan={2} 降级={3} Epoch={4}",
+  "dutyflow.debug.nav_detail": "导航就绪：{0} | 连续失败：{1} (状态码 {2}) | IPC：{3}",
+  "dutyflow.warn_navex_failed": "寻路失败：当前目标节点不可达，已连续重试 {0} 次（状态码 {1}）",
   "dutyflow.debug.resume_mode": "续接模式",
   "dutyflow.resume.original_id": "按原节点 ID 续接",
   "dutyflow.resume.nearest": "自动匹配最近有效节点",

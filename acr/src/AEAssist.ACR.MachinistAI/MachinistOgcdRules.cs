@@ -69,8 +69,11 @@ internal static class MachinistOgcdRules
     [
         PriorityPhase<MachinistContext>.Rule("mch.ogcd.channel-guard", ChannelGuardRule),
         PriorityPhase<MachinistContext>.Rule("mch.ogcd.wildfire-hypercharge", WildfireHyperchargeRule, CanEvaluateCombat),
-        // 下一拍会截断电量时优先保住召唤槽，避免爆发药或枪管加热占掉最后一次插入。
-        PriorityPhase<MachinistContext>.Rule("mch.ogcd.automaton-queen-overcap", AutomatonQueenOvercapRule, CanEvaluateQueen),
+        // 即使电量将溢出，也不能挤掉最后一次能完整结算的野火。
+        PriorityPhase<MachinistContext>.Rule("mch.ogcd.wildfire-last-weave", LastWildfireRule, CanEvaluateCombat),
+        PriorityPhase<MachinistContext>.Rule("mch.ogcd.queen-overdrive", QueenOverdriveRule, CanEvaluateCombat),
+        // 即将溢电或只剩最后一次完整收尾机会时优先召唤，避免爆发药或枪管加热占掉最后一次插入。
+        PriorityPhase<MachinistContext>.Rule("mch.ogcd.automaton-queen-priority", PriorityQueenRule, CanEvaluateQueen),
         PriorityPhase<MachinistContext>.Rule("mch.ogcd.potion", BurstPotionRule, CanEvaluateCombat),
         PriorityPhase<MachinistContext>.Rule("mch.ogcd.charge-cap-pre-barrel", CappedChargeShotPreBarrelRule, CanEvaluateMaxChargePreBarrel),
         PriorityPhase<MachinistContext>.Table(CanEvaluateCombat, BarrelAndQueenRules),
@@ -96,10 +99,20 @@ internal static class MachinistOgcdRules
             ? Self(MachinistActions.Hypercharge)
             : ResolverResult.NoDecision;
 
+    private static ResolverResult LastWildfireRule(in MachinistContext ctx) =>
+        ctx.LastWildfireWeave ? WildfireRule(in ctx) : ResolverResult.NoDecision;
+
+    private static ResolverResult QueenOverdriveRule(in MachinistContext ctx) =>
+        MachinistOverdrive.ShouldUse(in ctx)
+            ? IntentBuild.Ogcd(MachinistOverdrive.Key, target: ActionTarget.ForObjectId(ctx.Attack.Target.ObjectId))
+            : ResolverResult.NoDecision;
+
     private static bool CanUseBarrel(in MachinistContext ctx) =>
         ctx.Burst && !ctx.SaveDyingTrash
         && ctx.TimelineBurstAllowed && ctx.UptimeRemainingMs >= DowntimeBarrelMinMs
-        && !ctx.FreeHeat && !ctx.OgcdFullMetal && Ready(ctx.Frame, MachinistActions.Barrel);
+        && !ctx.FreeHeat && !ctx.OgcdFullMetal && Ready(ctx.Frame, MachinistActions.Barrel)
+        && !ctx.DeferOnTransientPack(DowntimeBarrelMinMs)
+        && !MachinistBarrelPlanner.ShouldDelay(in ctx, DowntimeBarrelMinMs);
 
     private static ResolverResult BarrelStabilizerRule(in MachinistContext ctx) =>
         CanUseBarrel(in ctx)
@@ -114,12 +127,13 @@ internal static class MachinistOgcdRules
 
     private static ResolverResult AutomatonQueenRule(in MachinistContext ctx) =>
         ctx.CanSummon && !ctx.SaveDyingTrash && ctx.QueenDispatch.SummonNow
+            // 紧急召唤已有独立优先级。普通召唤不能拿走当前野火最后一个可用的晚插位。
+            && (ctx.HasSecondWeave || !ctx.CanSubmitWildfire)
             ? Self(MachinistActions.Robot)
             : ResolverResult.NoDecision;
 
-    private static ResolverResult AutomatonQueenOvercapRule(in MachinistContext ctx) =>
-        ctx.QueenDispatch.PreventBatteryOvercap
-        && ctx.Gauge.Battery + BatteryGain(ctx.NextGcd) > MachinistJobFacts.GaugeMax
+    private static ResolverResult PriorityQueenRule(in MachinistContext ctx) =>
+        ctx.QueenDispatch.PrioritizeSummon
             ? Self(MachinistActions.Robot)
             : ResolverResult.NoDecision;
 
@@ -144,7 +158,8 @@ internal static class MachinistOgcdRules
     private static ResolverResult ReassembleRule(in MachinistContext ctx)
     {
         var nextGcd = ctx.NextGcd;
-        if ((ctx.Coverage.IsPack && ctx.OgcdFullMetal) || !ReassembleTargetReady(in ctx, nextGcd))
+        if ((ctx.Coverage.IsPack && ctx.OgcdFullMetal) || !ReassembleTargetReady(in ctx, nextGcd)
+            || !ctx.CanSpendReassemble)
             return ResolverResult.NoDecision;
 
         // 2+ 目标下若下一发是单体空气锚／钻头，且整备未满层也不会在飞锯／掘地前溢出，则留给顺劈工具技（+257p/+515p）。
@@ -182,7 +197,11 @@ internal static class MachinistOgcdRules
         if (IsTool(nextGcd) && !support.InSupportWindow && support.HasPartyCoordination)
         {
             var mini = MachinistMicroRollout.FromContext(in ctx, nextGcd, support);
-            if (MachinistMicroRollout.ShouldDeferReassembleForSupport(in mini, nextGcdIsPreSupportTool: true))
+            // 满层整备能随飞锯进团辅时提前插入，避免拖到下一件工具才开始回转。
+            var sawInSupport = nextGcd == MachinistActions.ChainSaw && mini.ReassembleCharges >= 2
+                && ctx.OgcdNextGcdMs >= support.TimeToNextSupportMs;
+            if (MachinistMicroRollout.ShouldDeferReassembleForSupport(in mini,
+                    nextGcdIsPreSupportTool: !sawInSupport))
                 return ResolverResult.NoDecision;
         }
 

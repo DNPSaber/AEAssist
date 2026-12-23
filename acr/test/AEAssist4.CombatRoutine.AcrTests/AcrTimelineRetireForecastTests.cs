@@ -113,6 +113,24 @@ public sealed class AcrTimelineRetireForecastTests
 
         Assert.Equal(60_001, view.NextDowntimeStartMs(60_000));
         Assert.Equal(1, view.NextDowntimeInMs(60_000));
+        Assert.Null(view.NextDowntimeStartMs(60_000, 60_001));
+    }
+
+    [Theory]
+    [InlineData(68_000, 95_000)]
+    [InlineData(69_000, 95_000)]
+    [InlineData(75_000, 95_000)]
+    [InlineData(75_001, 75_001)]
+    [InlineData(96_000, 95_000)]
+    public void HostForecast_AfterReturnOnlyConsidersStrictlyLaterStops(long forecastMs, long expectedMs)
+    {
+        var view = ViewWith(Forecast(forecastMs),
+            new TimelinePhaseScript(68_000, 7_000, TimelineWindowFlags.Untargetable),
+            new TimelinePhaseScript(95_000, 5_000, TimelineWindowFlags.ActionLocked));
+
+        Assert.Equal(68_000, view.NextDowntimeStartMs(60_000));
+        Assert.Equal(expectedMs, view.NextDowntimeStartMs(60_000, 75_000));
+        Assert.Null(view.NextDowntimeStartMs(60_000, 100_000));
     }
 
     [Fact]

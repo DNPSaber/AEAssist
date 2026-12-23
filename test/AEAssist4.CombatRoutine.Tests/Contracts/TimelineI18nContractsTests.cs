@@ -55,6 +55,25 @@ public sealed class TimelineI18nContractsTests
         Assert.Equal(string.Empty, TimelineLocale.Resolve(null, null, "en"));
     }
 
+    [Theory]
+    [InlineData(" EN ", "ja", "Target")]
+    [InlineData("en-US", "en", "Target")]
+    [InlineData(" En_gb ", "ja", "Target")]
+    [InlineData("zh-Hans", "en", "Target")]
+    [InlineData("ja-JP", "ja", "Target")]
+    [InlineData("de", "en", "fallback")]
+    [InlineData("english", "ja", "fallback")]
+    public void ResolveDoesNotTreatUnknownMapKeysAsEnglish(string locale, string language, string expected)
+    {
+        var map = new Dictionary<string, string>
+        {
+            ["fr-FR"] = "French",
+            [locale] = "Target",
+        };
+
+        Assert.Equal(expected, TimelineLocale.Resolve(map, "fallback", language));
+    }
+
     [Fact]
     public void EncounterAndJobSchemaV4AcceptAndResolveI18nFields()
     {

@@ -11,7 +11,7 @@ public static class MachinistJobFacts
     /// <c>AcrTests</c> 的哈希对账测试会把分叉钉红。
     /// </para>
     /// </summary>
-    public const string FactsHash = "9b9465d0515affb408d0982734d28ce7bec5357966fd0e66e9a2bb9e79f22660";
+    public const string FactsHash = "cb3e75cd93aaf7025f6867ba93aa08f1406a12e5285525d7c476ef4ba690139c";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;
@@ -83,6 +83,7 @@ public static class MachinistJobFacts
     public const byte AutomatonQueenLevel = 80;
     public const byte ScattergunLevel = 82;
     public const byte EnhancedReassembleLevel = 84;
+    public const byte QueensGambitLevel = 86;
     public const byte EnhancedTacticianLevel = 88;
     public const byte ChainSawLevel = 90;
     public const byte ChargeShotMasteryLevel = 92;

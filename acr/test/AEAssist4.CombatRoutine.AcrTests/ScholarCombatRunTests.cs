@@ -1835,8 +1835,7 @@ public sealed class ScholarCombatRunTests
 
         StatusSnapshot[] LiveUnionStatuses(params StatusSnapshot[] extra) =>
         [
-            // 真机常驻/引导状态剩余时间可能报 0ms，且目标状态来源为小仙女 ObjectId。
-            new StatusSnapshot(1, ScholarJobFacts.FeyUnionCasterStatus, 1, 0, 1),
+            // 真机引导状态剩余时间可能报 0ms；目标身上的“异想的融光”来源是小仙女 ObjectId，本用例不提供学者自身的施放侧状态。
             new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, petSourceId, 0, 1),
             .. extra
         ];
@@ -1960,6 +1959,109 @@ public sealed class ScholarCombatRunTests
             Assert.NotEqual(ScholarActions.DissolveUnion.Key, healOff.Intent.ActionKey);
             return true;
         }, timeline);
+    }
+
+    [Fact]
+    public void DissolveUnionUsesTargetStatusAndPetOwnership()
+    {
+        const ulong ownPetId = 9001;
+        const ulong otherScholarPetId = 9002;
+        const ulong otherScholarId = 777;
+        var ownTankFull = Ally(FirstAlly, 2, 100, 4);
+        var ownTankHurt = Ally(FirstAlly, 2, 80, 4);
+        var ownTankLow = Ally(FirstAlly, 2, 60, 4);
+        var otherTankFull = Ally(FirstAlly + 1, 3, 100, 5);
+        var otherTankHurt = Ally(FirstAlly + 1, 3, 80, 5);
+        var idleBoss = HostileWithHp(Enemy, 10, 100_000, 100_000, isBoss: true).Snapshot with
+        {
+            CurrentTargetObjectId = FirstAlly
+        };
+        var ownPet = WithOwner(Entity(ownPetId, CombatEntityCategory.Friendly, new Vector3(2, 0, 0), 100), 1);
+        var otherPet = WithOwner(Entity(otherScholarPetId, CombatEntityCategory.Friendly, new Vector3(3, 0, 0), 100), otherScholarId);
+
+        InRotation(World(100, ownTankFull), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            CombatFrame Frame(PartyMemberSnapshot first, PartyMemberSnapshot second, StatusSnapshot[] statuses) =>
+                BuildScholarResolveFrame(
+                    rotation.ActionCatalog,
+                    allies: [first, second],
+                    enemies: [idleBoss],
+                    statuses: statuses,
+                    gauge: new ScholarGauge(0, 40, 0, ScholarDismissedFairy.None) { HasPet = true },
+                    canSubmitGcd: false,
+                    canSubmitOgcd: true,
+                    cooldownsMs: new()
+                    {
+                        ["aetherflow"] = 30_000,
+                        ["chain-stratagem"] = 60_000,
+                        ["dissipation"] = 30_000,
+                        ["excogitation"] = 30_000,
+                        ["recitation"] = 60_000,
+                        ["protraction"] = 60_000
+                    }) with
+                {
+                    Header = new(2_000, 1, 1),
+                    Entities = new[]
+                    {
+                        Self().Snapshot, PartyEntity(first).Snapshot, PartyEntity(second).Snapshot,
+                        ownPet.Snapshot, otherPet.Snapshot
+                    }
+                };
+
+            // 学者自身没有 1222，目标身上的 1223 来源是自己的小仙女：满血应解除。
+            var ownFull = rotation.Resolve(
+                Frame(ownTankFull, otherTankFull, [new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, ownPetId, 0, 1)]),
+                ogcdKey,
+                epoch);
+            Assert.Equal(ResolverOutcome.Execute, ownFull.Outcome);
+            Assert.Equal(ScholarActions.DissolveUnion.Key, ownFull.Intent.ActionKey);
+
+            // 自己的连线目标仍需治疗，即使另一名学者的连线目标满血也不解除。
+            var ownStillHurt = rotation.Resolve(
+                Frame(ownTankHurt, otherTankFull,
+                [
+                    new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, ownPetId, 0, 1),
+                    new StatusSnapshot(FirstAlly + 1, ScholarJobFacts.FeyUnionTargetStatus, otherScholarPetId, 0, 1)
+                ]),
+                ogcdKey,
+                epoch);
+            Assert.NotEqual(ScholarActions.DissolveUnion.Key, ownStillHurt.Intent.ActionKey);
+
+            // 只有另一名学者的满血连线：不需要也不应由自己解除。
+            var foreignOnly = rotation.Resolve(
+                Frame(ownTankFull, otherTankFull,
+                    [new StatusSnapshot(FirstAlly + 1, ScholarJobFacts.FeyUnionTargetStatus, otherScholarPetId, 0, 1)]),
+                ogcdKey,
+                epoch);
+            Assert.NotEqual(ScholarActions.DissolveUnion.Key, foreignOnly.Intent.ActionKey);
+
+            // 自己的目标满血、另一名学者的目标残血：只看自己的连线，应解除。
+            var ownFullOtherHurt = rotation.Resolve(
+                Frame(ownTankFull, otherTankHurt,
+                [
+                    new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, ownPetId, 0, 1),
+                    new StatusSnapshot(FirstAlly + 1, ScholarJobFacts.FeyUnionTargetStatus, otherScholarPetId, 0, 1)
+                ]),
+                ogcdKey,
+                epoch);
+            Assert.Equal(ResolverOutcome.Execute, ownFullOtherHurt.Outcome);
+            Assert.Equal(ScholarActions.DissolveUnion.Key, ownFullOtherHurt.Intent.ActionKey);
+
+            // 施放侧 1222 挂在小仙女身上时，也不能在已有连线期间重新起链。
+            var alreadyTethered = rotation.Resolve(
+                Frame(ownTankLow, otherTankFull,
+                    [new StatusSnapshot(ownPetId, ScholarJobFacts.FeyUnionCasterStatus, ownPetId, 0, 1)]),
+                ogcdKey,
+                epoch);
+            Assert.NotEqual(ScholarActions.Aetherpact.Key, alreadyTethered.Intent.ActionKey);
+            return true;
+        });
     }
 
     [Fact]
@@ -2182,6 +2284,9 @@ public sealed class ScholarCombatRunTests
 
     private static SimEntity PartyEntity(PartyMemberSnapshot member) =>
         Entity(member.ObjectId, CombatEntityCategory.PartyMember, member.PositionYalms!.Value, member.CurrentHp!.Value);
+
+    private static SimEntity WithOwner(SimEntity entity, ulong ownerObjectId) =>
+        entity with { Snapshot = entity.Snapshot with { OwnerObjectId = ownerObjectId } };
 
     private static SimEntity Entity(ulong id, CombatEntityCategory category, Vector3 position, uint hp, bool dummy = false) =>
         new(new(id, (uint)id, category, position, 0.5f, 0, null, false, null, null, true,

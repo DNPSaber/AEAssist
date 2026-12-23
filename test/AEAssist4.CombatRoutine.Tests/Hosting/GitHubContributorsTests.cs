@@ -22,6 +22,7 @@ public sealed class GitHubContributorsTests
     {
         const string json = """
         [
+          null,
           {
             "id": 20,
             "login": "SecondAuthor",
@@ -64,6 +65,28 @@ public sealed class GitHubContributorsTests
         Assert.Equal(120, parsed[0].Contributions);
         Assert.Equal("SecondAuthor", parsed[1].Login);
         Assert.Equal(15, parsed[1].Contributions);
+    }
+
+    [Fact]
+    public async Task RestoreIgnoresNullCacheItemsAndKeepsValidContributors()
+    {
+        using var dir = new TemporaryDirectory();
+        using var handler = new StubHandler(_ => throw new InvalidOperationException());
+        using var client = new HttpClient(handler, disposeHandler: false);
+        using var service = new GitHubContributorsService(dir.Path, client);
+        var path = Path.Combine(dir.Path, "GitHubContributors.json");
+        await File.WriteAllTextAsync(path, """
+            {"formatVersion":1,"revision":1,"payload":{"items":null}}
+            """, TestCancellation);
+        await service.RestoreFromCacheAsync(TestCancellation);
+        Assert.Empty(service.Snapshot.Contributors);
+
+        await File.WriteAllTextAsync(path, """
+            {"formatVersion":1,"revision":2,"payload":{"items":[null,
+              {"id":1,"login":"Alice","contributions":5,"avatarUrl":"https://avatars.githubusercontent.com/u/1","htmlUrl":"https://github.com/Alice"}]}}
+            """, TestCancellation);
+        await service.RestoreFromCacheAsync(TestCancellation);
+        Assert.Equal("Alice", Assert.Single(service.Snapshot.Contributors).Login);
     }
 
     [Fact]
@@ -213,6 +236,7 @@ public sealed class GitHubContributorsTests
     {
         const string graphJson = """
         [
+          null,
           {
             "total": 1,
             "author": {

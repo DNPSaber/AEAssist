@@ -102,6 +102,15 @@ public sealed class MacroNavexController
     /// <summary>Effective arrival tolerance in yalms.</summary>
     public float ArrivalToleranceYalms => _arrivalToleranceYalms;
 
+    /// <summary>Consecutive failed pathfinding attempts for the current destination.</summary>
+    public int ConsecutiveFailures { get; private set; }
+
+    /// <summary>Last Navex pathfinding status code reported by <see cref="IMemApiNavigation.PlanGetInfo"/>.</summary>
+    public int LastPathStatus { get; private set; }
+
+    /// <summary>Most recent destination whose navigation plan failed.</summary>
+    public Vector3? LastFailedDestination { get; private set; }
+
     /// <summary>Whether there is an active unreached target.</summary>
     public bool HasActiveTarget => _destination.HasValue
         && _status is MacroNavigationStatus.Planning
@@ -150,10 +159,14 @@ public sealed class MacroNavexController
             _ => false
         };
 
+        var started = false;
         if (retargeted || forceReplan || needsRestart)
+        {
             StartMoveTo(destination, NavigationMoveMode.Ground, toleranceYalms);
+            started = true;
+        }
 
-        return Update(currentPos, nowSec);
+        return UpdateCore(currentPos, nowSec, alreadyPolledThisFrame: started);
     }
 
     /// <summary>Starts or switches macro navigation toward <paramref name="destination"/>.</summary>
@@ -187,20 +200,47 @@ public sealed class MacroNavexController
         var planId = _navigation.MoveTo(destination, mode, clampedTolerance);
         if (planId == 0)
         {
-            _status = MacroNavigationStatus.DegradedStraightLine;
+            _status = MacroNavigationStatus.Failed;
+            LastPathStatus = -1;
+            LastFailedDestination = destination;
+            ConsecutiveFailures++;
             return false;
         }
 
         _activePlanId = planId;
         var info = _navigation.PlanGetInfo(planId);
-        _status = info is { State: NavigationPlanState.PlanFailed }
-            ? MacroNavigationStatus.Failed
-            : info is { State: NavigationPlanState.Arrived }
-                ? MacroNavigationStatus.Arrived
-                : info is { State: NavigationPlanState.Planning }
-                    ? MacroNavigationStatus.Planning
-                    : MacroNavigationStatus.Moving;
-        return _status != MacroNavigationStatus.Failed;
+        if (info is { } snap)
+        {
+            LastPathStatus = snap.PathStatus;
+            _status = MapPlanState(snap.State, preemptedByArbiter: false);
+            if (_status is MacroNavigationStatus.Failed or MacroNavigationStatus.StuckAborted)
+            {
+                _navigation.PlanRelease(planId);
+                _activePlanId = 0;
+                LastFailedDestination = destination;
+                ConsecutiveFailures++;
+                return false;
+            }
+
+            if (_status == MacroNavigationStatus.Arrived)
+            {
+                _navigation.PlanRelease(planId);
+                _activePlanId = 0;
+                ConsecutiveFailures = 0;
+                return true;
+            }
+
+            if (_status == MacroNavigationStatus.Moving)
+                ConsecutiveFailures = 0;
+        }
+        else
+        {
+            _status = _navigation.CurrentPlanId == planId
+                ? MacroNavigationStatus.Moving
+                : MacroNavigationStatus.Planning;
+        }
+
+        return true;
     }
 
     /// <summary>Replans the current destination (used after stuck recovery, epoch changes, or micro handover).</summary>
@@ -268,13 +308,19 @@ public sealed class MacroNavexController
         _isPaused = false;
         _preemptedByArbiter = false;
         _status = MacroNavigationStatus.Idle;
+        ConsecutiveFailures = 0;
+        LastPathStatus = 0;
+        LastFailedDestination = null;
     }
 
     /// <summary>Advances macro navigation state for the current frame.</summary>
-    public MacroNavigationStep Update(Vector3 currentPos, float nowSec)
+    public MacroNavigationStep Update(Vector3 currentPos, float nowSec) =>
+        UpdateCore(currentPos, nowSec, alreadyPolledThisFrame: false);
+
+    private MacroNavigationStep UpdateCore(Vector3 currentPos, float nowSec, bool alreadyPolledThisFrame)
     {
         _nowSec = nowSec;
-        var epochChanged = CheckSessionEpochChanged();
+        var epochChanged = !alreadyPolledThisFrame && CheckSessionEpochChanged();
 
         if (_destination is not { } dest)
         {
@@ -288,6 +334,7 @@ public sealed class MacroNavexController
             _isPaused = false;
             _preemptedByArbiter = false;
             _status = MacroNavigationStatus.Arrived;
+            ConsecutiveFailures = 0;
             return new MacroNavigationStep(_status, false, dest, 0UL, 0, Vector3.Zero, epochChanged);
         }
 
@@ -325,16 +372,50 @@ public sealed class MacroNavexController
                 epochChanged);
         }
 
+        if (alreadyPolledThisFrame)
+        {
+            return new MacroNavigationStep(
+                _status,
+                false,
+                dest,
+                _activePlanId,
+                0,
+                Vector3.Zero,
+                epochChanged);
+        }
+
         var info = _navigation.PlanGetInfo(_activePlanId);
         if (info is null)
         {
+            // 若 Navex 仍在执行当前计划（例如 Plan.GetInfo 通道暂时未就绪或签名异常），不要误判失败并中止移动。
+            if (_navigation.CurrentPlanId == _activePlanId)
+            {
+                _status = _isPaused ? MacroNavigationStatus.Paused : MacroNavigationStatus.Moving;
+                ConsecutiveFailures = 0;
+                return new MacroNavigationStep(_status, false, dest, _activePlanId, 0, Vector3.Zero, epochChanged);
+            }
+
             _activePlanId = 0;
             _status = _preemptedByArbiter ? MacroNavigationStatus.UserCanceled : MacroNavigationStatus.Failed;
             _preemptedByArbiter = false;
+            if (_status == MacroNavigationStatus.Failed)
+            {
+                LastFailedDestination = dest;
+                ConsecutiveFailures++;
+            }
             return new MacroNavigationStep(_status, false, dest, 0UL, 0, Vector3.Zero, epochChanged);
         }
 
+        LastPathStatus = info.Value.PathStatus;
         _status = MapPlanState(info.Value.State, _preemptedByArbiter);
+        if (_status is MacroNavigationStatus.Moving or MacroNavigationStatus.Arrived)
+            ConsecutiveFailures = 0;
+        else if (_status is MacroNavigationStatus.Failed or MacroNavigationStatus.StuckAborted)
+        {
+            LastFailedDestination = dest;
+            ConsecutiveFailures++;
+        }
+
         if (_status is MacroNavigationStatus.Arrived
             or MacroNavigationStatus.Failed
             or MacroNavigationStatus.UserCanceled

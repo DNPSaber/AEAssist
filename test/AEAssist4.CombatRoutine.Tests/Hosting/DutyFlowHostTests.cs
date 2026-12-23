@@ -649,6 +649,63 @@ public sealed class DutyFlowHostTests : IDisposable
     private static PartyMemberSnapshot Member(byte slot, ulong id, Vector3 position) =>
         new(slot, id, null, 90, 100, 100, 10_000, 10_000, false) { PositionYalms = position };
 
+    [Fact]
+    public void StartingAlreadyInDutyOnLowerFloorAttachesToMatchingFloorNode()
+    {
+        WriteFlow("""
+            { "id": "floor1_start", "kind": "PullAnchor", "position": { "x": 0, "y": 300, "z": 0 } },
+            { "id": "warp_down", "kind": "Transition", "position": { "x": 30, "y": 300, "z": 0 },
+              "expectedDestination": { "x": 0, "y": -120, "z": 0 } },
+            { "id": "floor2_anchor", "kind": "PullAnchor", "position": { "x": 0, "y": -120, "z": 0 } },
+            { "id": "floor2_boss", "kind": "BossArena", "position": { "x": 20, "y": -120, "z": 0 }, "primaryBossDataId": 272 }
+            """);
+        _world.SetPlayer(_world.Player with { PositionYalms = new Vector3(2f, -120f, 0f) });
+        Inside(started: true);
+        _duty.StartCycle();
+        Frame();
+
+        Assert.Equal(DutyCycleState.RunningDuty, _duty.CycleState);
+        Assert.Equal(2, _duty.CurrentNodeIndex);
+    }
+
+    [Fact]
+    public void RepeatedNavexFailureLogsTraceErrorAndProjectsDebugTelemetry()
+    {
+        _navigation.IsAvailable = true;
+        _navigation.IsGroundReady = true;
+        _navigation.CustomPathPlanner = (_, _) => null;
+        _duty.StartCycle();
+        RunUntil(DutyCycleState.EnteringDuty);
+        Inside(started: true);
+        RunSeconds(2.5f);
+
+        var trace = _provider.GetRequiredService<DutyFlowTraceBuffer>();
+        var entries = new DutyFlowTraceEntry[DutyFlowTraceBuffer.Capacity];
+        var count = trace.CopyRecent(entries, entries.Length);
+        var hasNavError = false;
+        for (var i = 0; i < count; i++)
+        {
+            if (entries[i].EventKind == DutyFlowTraceEventKind.Error
+                && entries[i].Detail.Contains("Navex path failed", StringComparison.Ordinal))
+            {
+                hasNavError = true;
+                break;
+            }
+        }
+
+        Assert.True(hasNavError);
+
+        var debugProvider = _provider.GetServices<IDebugStateProvider>()
+            .Single(p => p.Sections.Any(s => s.Name == DutyFlowDebugStateProvider.SectionName));
+        var node = new JsonObject();
+        Assert.True(debugProvider.Project(DutyFlowDebugStateProvider.SectionName, node, DebugProjectionLimits.Default));
+        var movement = node["movement"]!.AsObject();
+        Assert.True(movement["navexAvailable"]!.GetValue<bool>());
+        Assert.True(movement["isGroundReady"]!.GetValue<bool>());
+        Assert.True(movement["consecutiveFailures"]!.GetValue<int>() >= 2);
+        Assert.Equal(-1, movement["lastPathStatus"]!.GetValue<int>());
+    }
+
     private void WriteFlow(string nodes) =>
         File.WriteAllText(Path.Combine(_flows, "1040.flow.json"), $$"""
             { "schemaVersion": 1, "territoryId": 1040, "contentFinderConditionId": 6, "dutyKey": "test",

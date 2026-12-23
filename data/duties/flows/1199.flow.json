@@ -1,0 +1,520 @@
+{
+  "schemaVersion": 1,
+  "territoryId": 1199,
+  "contentFinderConditionId": 827,
+  "dutyKey": "d06alexandria",
+  "displayName": "d06alexandria",
+  "minLevel": 100,
+  "partySize": 4,
+  "supportsTrust": true,
+  "supportsDutySupport": true,
+  "supportsDutyFinder": true,
+  "allowZeroElevation": false,
+  "roleProfiles": [
+    {
+      "role": "Tank",
+      "pullPolicy": "SinglePack",
+      "maxHealerDistanceYalms": 20,
+      "followOffsetFromTankYalms": 4,
+      "dragAggroToTank": false,
+      "engageDistanceYalms": 18,
+      "waitForHealerMpRatio": 0.3,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Healer",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 30,
+      "followOffsetFromTankYalms": -6,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 22,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Melee",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -2.5,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 15,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Ranged",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -7,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Caster",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -8,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "wait_1",
+      "kind": "Wait",
+      "position": {
+        "x": 63.847,
+        "y": 504.927,
+        "z": 203.278
+      },
+      "toleranceYalms": 2.5,
+      "waitCondition": "None",
+      "waitThreshold": 0,
+      "waitTimeoutSec": 3
+    },
+    {
+      "id": "wait_2",
+      "kind": "Wait",
+      "position": {
+        "x": 46.623,
+        "y": 504.971,
+        "z": 187.595
+      },
+      "toleranceYalms": 2.5,
+      "waitCondition": "None",
+      "waitThreshold": 0,
+      "waitTimeoutSec": 3
+    },
+    {
+      "id": "pull_3",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -6.917,
+        "y": 492.663,
+        "z": 114.557
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 19.165,
+          "y": 499.131,
+          "z": 148.256
+        }
+      ],
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wait_4",
+      "kind": "Wait",
+      "position": {
+        "x": -22.474,
+        "y": 492.67,
+        "z": 115.105
+      },
+      "toleranceYalms": 2.5,
+      "waitCondition": "None",
+      "waitThreshold": 0,
+      "waitTimeoutSec": 3
+    },
+    {
+      "id": "pull_5",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -115.129,
+        "y": 500.856,
+        "z": 85.931
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -86.764,
+          "y": 497.843,
+          "z": 113.406
+        }
+      ],
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_6",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -115.087,
+        "y": 506.422,
+        "z": 38.606
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_7",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -119.049,
+        "y": 506.422,
+        "z": 21.899
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_8",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -116.515,
+        "y": 506.422,
+        "z": -20.179
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -117.222,
+          "y": 506.422,
+          "z": -6.475
+        }
+      ],
+      "clearRadiusYalms": 14,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_22",
+      "kind": "Transition",
+      "label": "area_transition",
+      "position": {
+        "x": -116.515,
+        "y": 506.422,
+        "z": -20.179
+      },
+      "toleranceYalms": 2.5,
+      "expectedDestination": {
+        "x": 851.912,
+        "y": 46,
+        "z": 829.069
+      },
+      "transitionMinDisplacementYalms": 12,
+      "transitionTimeoutSec": 20
+    },
+    {
+      "id": "boss_1_d061antivirus_x",
+      "kind": "BossArena",
+      "position": {
+        "x": 851.912,
+        "y": 46,
+        "z": 829.069
+      },
+      "toleranceYalms": 3,
+      "bossKey": "d061antivirus_x",
+      "primaryBossDataId": 0,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": 852,
+          "y": 46,
+          "z": 823
+        },
+        "halfWidth": 22.5,
+        "halfDepth": 17.5,
+        "rotationRad": 0
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 18
+    },
+    {
+      "id": "wait_9",
+      "kind": "Wait",
+      "position": {
+        "x": 852.2,
+        "y": 46,
+        "z": 810.64
+      },
+      "toleranceYalms": 2.5,
+      "waitCondition": "None",
+      "waitThreshold": 0,
+      "waitTimeoutSec": 8
+    },
+    {
+      "id": "pull_10",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 791.308,
+        "y": 33.485,
+        "z": 733.51
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 811.226,
+          "y": 40.369,
+          "z": 765.591
+        }
+      ],
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_11",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 746.606,
+        "y": 33.629,
+        "z": 733.45
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 769.311,
+          "y": 33.55,
+          "z": 734.441
+        }
+      ],
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_12",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 791.297,
+        "y": 42.359,
+        "z": 677.194
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 791.661,
+          "y": 44.648,
+          "z": 692.954
+        }
+      ],
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_13",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 744.184,
+        "y": 64.791,
+        "z": 609.377
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 784.701,
+          "y": 49.078,
+          "z": 629.342
+        },
+        {
+          "x": 746.663,
+          "y": 64.787,
+          "z": 615.708
+        }
+      ],
+      "clearRadiusYalms": 14,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_14",
+      "kind": "Transition",
+      "label": "area_transition",
+      "position": {
+        "x": 744.2,
+        "y": 64.8,
+        "z": 609.4
+      },
+      "toleranceYalms": 2.5,
+      "expectedDestination": {
+        "x": -532.727,
+        "y": -466,
+        "z": -358.82
+      },
+      "transitionMinDisplacementYalms": 12,
+      "transitionTimeoutSec": 20
+    },
+    {
+      "id": "wp_15",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -532.727,
+        "y": -466,
+        "z": -358.82
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 14,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "boss_2_d062amalgam",
+      "kind": "BossArena",
+      "position": {
+        "x": -533.41,
+        "y": -466,
+        "z": -375.852
+      },
+      "toleranceYalms": 3,
+      "bossKey": "d062amalgam",
+      "primaryBossDataId": 0,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": -533,
+          "y": -466,
+          "z": -373
+        },
+        "halfWidth": 23,
+        "halfDepth": 23,
+        "rotationRad": 0
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 18
+    },
+    {
+      "id": "wait_16",
+      "kind": "Wait",
+      "position": {
+        "x": -533.164,
+        "y": -466,
+        "z": -386.668
+      },
+      "toleranceYalms": 2.5,
+      "waitCondition": "None",
+      "waitThreshold": 0,
+      "waitTimeoutSec": 3
+    },
+    {
+      "id": "pull_17",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -582.73,
+        "y": -470.426,
+        "z": -431.978
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -550.129,
+          "y": -470.186,
+          "z": -428.826
+        }
+      ],
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_18",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -577.434,
+        "y": -468.021,
+        "z": -469.877
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "lgb_wp_23",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -624.94,
+        "y": -467.909,
+        "z": -508.71
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "lgb_wp_24",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -637.893,
+        "y": -467.483,
+        "z": -538.053
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_19",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -691.89,
+        "y": -470.964,
+        "z": -556.709
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -603.921,
+          "y": -465.412,
+          "z": -506.891
+        },
+        {
+          "x": -658.282,
+          "y": -469.802,
+          "z": -541.349
+        }
+      ],
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_20",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -729.585,
+        "y": -478.539,
+        "z": -586.649
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_21",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -755.408,
+        "y": -477.025,
+        "z": -614.826
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 14,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "boss_3_d063eliminator",
+      "kind": "BossArena",
+      "position": {
+        "x": -758.822,
+        "y": -474,
+        "z": -649.47
+      },
+      "toleranceYalms": 3,
+      "bossKey": "d063eliminator",
+      "primaryBossDataId": 0,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": -759,
+          "y": -474,
+          "z": -648
+        },
+        "halfWidth": 15.5,
+        "halfDepth": 15.5,
+        "rotationRad": 0
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 18
+    }
+  ]
+}

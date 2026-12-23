@@ -106,7 +106,7 @@ internal readonly ref struct NinjaGcdContext(
         !DumpBeforeFightEnd
         && !DowntimeSoon
         && !Frame.BurstDisabled
-        && !TrashDyingSave
+        && !Pack.IsDungeonTrash
         && !HoldBurstForRaid
         && (Timeline?.IsBurstAllowed(TimelineNowMs) ?? true)
         && Level >= TrickAttackLevel

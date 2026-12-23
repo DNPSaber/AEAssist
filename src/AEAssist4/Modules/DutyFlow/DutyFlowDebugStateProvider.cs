@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using AEAssist4.Config;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Diagnostics;
+using AEAssist4.Framework.MemApi;
 using AEAssist4.Movement;
 
 namespace AEAssist4.DutyFlow;
@@ -20,6 +21,7 @@ public sealed class DutyFlowDebugStateProvider : IDebugStateProvider
     private readonly DutyFlowTraceBuffer _trace;
     private readonly MovementArbiter _movementArbiter;
     private readonly MacroNavexController _navex;
+    private readonly IMemApiNavigation? _navigation;
 
     /// <summary>构造 DutyFlow 调试状态提供者。</summary>
     public DutyFlowDebugStateProvider(
@@ -27,13 +29,15 @@ public sealed class DutyFlowDebugStateProvider : IDebugStateProvider
         DutyFlowService service,
         DutyFlowTraceBuffer trace,
         MovementArbiter movementArbiter,
-        MacroNavexController navex)
+        MacroNavexController navex,
+        IMemApiNavigation? navigation = null)
     {
         _configuration = configuration;
         _service = service;
         _trace = trace;
         _movementArbiter = movementArbiter;
         _navex = navex;
+        _navigation = navigation;
     }
 
     /// <inheritdoc />
@@ -163,10 +167,15 @@ public sealed class DutyFlowDebugStateProvider : IDebugStateProvider
         target["movement"] = new JsonObject
         {
             ["owner"] = _movementArbiter.Owner.ToString(),
+            ["navexAvailable"] = _navigation?.IsAvailable ?? false,
+            ["isGroundReady"] = _navigation?.IsGroundReady ?? false,
             ["navexStatus"] = _navex.Status.ToString(),
             ["activePlanId"] = _navex.ActivePlanId,
             ["isDegradedMode"] = _navex.IsDegradedMode,
             ["isPaused"] = _navex.IsPaused,
+            ["consecutiveFailures"] = _navex.ConsecutiveFailures,
+            ["lastPathStatus"] = _navex.LastPathStatus,
+            ["lastIpcError"] = _navigation?.LastIpcError ?? string.Empty,
             ["sessionEpoch"] = _navex.LastKnownSessionEpoch,
             ["arrivalToleranceYalms"] = _navex.ArrivalToleranceYalms,
             ["destination"] = _navex.CurrentDestination is { } dest

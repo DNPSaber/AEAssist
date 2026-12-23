@@ -39,6 +39,7 @@ internal sealed class DutyFlowModule : IModule
     private readonly DutyFlowStudioLauncher? _studioLauncher;
     private readonly ILocalization? _localization;
     private readonly RuntimePathLayout? _pathLayout;
+    private readonly IMemApiNavigation? _navigation;
 
     private readonly Action _drawCoreCard;
     private readonly Action _drawDebugCard;
@@ -80,7 +81,8 @@ internal sealed class DutyFlowModule : IModule
         DutyFlowRecorder? recorder = null,
         DutyFlowStudioLauncher? studioLauncher = null,
         ILocalization? localization = null,
-        RuntimePathLayout? pathLayout = null)
+        RuntimePathLayout? pathLayout = null,
+        IMemApiNavigation? navigation = null)
     {
         _configuration = configuration;
         _pluginInterface = pluginInterface;
@@ -97,6 +99,7 @@ internal sealed class DutyFlowModule : IModule
         _studioLauncher = studioLauncher;
         _localization = localization;
         _pathLayout = pathLayout;
+        _navigation = navigation;
 
         _drawCoreCard = DrawCoreCardContent;
         _drawDebugCard = DrawDebugCardContent;
@@ -274,6 +277,9 @@ internal sealed class DutyFlowModule : IModule
             _service.TotalNodes,
             _movementArbiter.Owner.ToString())); // 状态：{0} | 节点：{1}/{2} | 移动：{3}
 
+        if (enabled && _service.CycleState == DutyCycleState.RunningDuty && _navex is { Status: MacroNavigationStatus.Failed, ConsecutiveFailures: >= 2 })
+            UiText.Wrapped(App.Loc("dutyflow.warn_navex_failed", _navex.ConsecutiveFailures, _navex.LastPathStatus)); // 寻路失败：当前目标节点不可达，已连续重试 {0} 次（状态码 {1}）
+
         if (_service.ErrorDetail.Length > 0)
             UiText.Wrapped(App.Loc("dutyflow.stopped_reason", _service.ErrorDetail)); // 停止原因：{0}
 
@@ -381,6 +387,13 @@ internal sealed class DutyFlowModule : IModule
             navexPlanId,
             navexDegraded,
             _navex?.LastKnownSessionEpoch ?? 0L)); // 运动持锁：{0} | Navex：{1} Plan={2} 降级={3} Epoch={4}
+
+        UiText.Label(App.Loc(
+            "dutyflow.debug.nav_detail",
+            _navigation is { IsAvailable: true, IsGroundReady: true } ? "Yes" : "No",
+            _navex?.ConsecutiveFailures ?? 0,
+            _navex?.LastPathStatus ?? 0,
+            string.IsNullOrEmpty(_navigation?.LastIpcError) ? "OK" : _navigation.LastIpcError)); // 导航就绪：{0} | 连续失败：{1} (状态码 {2}) | IPC：{3}
 
         UiLayout.Divider();
 

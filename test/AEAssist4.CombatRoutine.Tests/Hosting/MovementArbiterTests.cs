@@ -259,11 +259,71 @@ public sealed class MovementArbiterTests
         Assert.True(arbiter.Update(new Vector3(0f, -18.8f, 1f), MicroMovementRequest.None, in macro, nowSec: 2f).WithinArrivalDeadband);
     }
 
+    [Fact]
+    public void MoveToReturningZeroWhenNavexIsReadyMarksFailedWithoutStraightLineFallback()
+    {
+        var world = new SimulatedCombatWorld();
+        var movement = new MockMemApiMovement(world);
+        var navigation = new RejectingPlanNavigationStub();
+        var ctrl = new MacroNavexController(navigation);
+        var arbiter = new MovementArbiter(movement, navigation, ctrl);
+        var macro = new MacroMovementRequest(true, new Vector3(30f, 0f, 0f), StopDistanceYalms: 2f);
+
+        var decision = arbiter.Update(Vector3.Zero, MicroMovementRequest.None, in macro, nowSec: 1f);
+        Assert.Equal(MacroNavigationStatus.Failed, ctrl.Status);
+        Assert.False(ctrl.IsDegradedMode);
+        Assert.Equal(1, ctrl.ConsecutiveFailures);
+        Assert.Equal(-1, ctrl.LastPathStatus);
+        Assert.False(decision.LocalMovementActive);
+        Assert.False(movement.IsOverrideActive);
+    }
+
+    [Fact]
+    public void TransientNullPlanInfoWhileCurrentPlanMatchesDoesNotCancelActivePlan()
+    {
+        var world = new SimulatedCombatWorld();
+        var navigation = new DelayedStopNavigationStub { ReturnNullPlanInfo = true };
+        var ctrl = new MacroNavexController(navigation);
+
+        Assert.True(ctrl.StartMoveTo(new Vector3(25f, 0f, 0f), toleranceYalms: 2f));
+        Assert.Equal(42UL, ctrl.ActivePlanId);
+        Assert.Equal(MacroNavigationStatus.Moving, ctrl.Status);
+
+        var step = ctrl.Update(Vector3.Zero, nowSec: 1f);
+        Assert.Equal(MacroNavigationStatus.Moving, step.Status);
+        Assert.Equal(42UL, step.ActivePlanId);
+        Assert.Equal(0, ctrl.ConsecutiveFailures);
+        Assert.Equal(0, navigation.MoveStopCalls);
+    }
+
+    /// <summary>模拟 Navex 在线且地面就绪但 MoveTo 返回 0 的测试替身。</summary>
+    private sealed class RejectingPlanNavigationStub : IMemApiNavigation
+    {
+        public bool IsAvailable => true;
+        public long SessionEpoch => 1;
+        public bool IsGroundReady => true;
+        public ulong CurrentPlanId => 0;
+
+        public bool QueryGroundContains(Vector3 point, float halfExtentY = 2.0f) => false;
+        public Vector3? QueryGroundNearestPoint(Vector3 point, Vector3 halfExtents) => null;
+        public bool QueryGroundIsConnected(Vector3 from, Vector3 to) => false;
+        public bool QueryGroundHasLineOfSight(Vector3 from, Vector3 to) => false;
+        public ulong PlanCreate(Vector3 from, Vector3 to, NavigationMoveMode mode = NavigationMoveMode.Ground, float tolerance = 0.25f) => 0;
+        public bool PlanCancel(ulong planId) => false;
+        public NavigationPlanInfo? PlanGetInfo(ulong planId) => null;
+        public void PlanRelease(ulong planId) { }
+        public ulong MoveTo(Vector3 destination, NavigationMoveMode mode = NavigationMoveMode.Ground, float tolerance = 0.25f) => 0;
+        public bool MoveExecute(ulong planId) => false;
+        public void MoveStop() { }
+        public void MoveSetPaused(bool paused) { }
+    }
+
     /// <summary>模拟 Navex 异步延迟清理 CurrentPlanId 的测试替身。</summary>
     private sealed class DelayedStopNavigationStub : IMemApiNavigation
     {
         private ulong _planId;
 
+        public bool ReturnNullPlanInfo { get; set; }
         public bool IsAvailable => true;
         public long SessionEpoch => 1;
         public bool IsGroundReady => true;
@@ -279,7 +339,7 @@ public sealed class MovementArbiterTests
         public ulong PlanCreate(Vector3 from, Vector3 to, NavigationMoveMode mode = NavigationMoveMode.Ground, float tolerance = 0.25f) => 0;
         public bool PlanCancel(ulong planId) => true;
         public NavigationPlanInfo? PlanGetInfo(ulong planId) =>
-            planId == 42UL ? new NavigationPlanInfo { State = NavigationPlanState.Moving, Waypoints = [] } : null;
+            !ReturnNullPlanInfo && planId == 42UL ? new NavigationPlanInfo { State = NavigationPlanState.Moving, Waypoints = [] } : null;
         public void PlanRelease(ulong planId) { }
         public ulong MoveTo(Vector3 destination, NavigationMoveMode mode = NavigationMoveMode.Ground, float tolerance = 0.25f) => _planId = 42UL;
         public bool MoveExecute(ulong planId) => false;

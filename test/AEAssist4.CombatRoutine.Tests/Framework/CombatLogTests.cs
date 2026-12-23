@@ -303,6 +303,32 @@ public sealed class CombatLogTests : IDisposable
     }
 
     [Fact]
+    public void SessionsSharingALogDirectoryPreserveEachFightWhenFileNamesCollide()
+    {
+        var paths = new string[3];
+        for (var i = 0; i < paths.Length; i++)
+        {
+            using var session = new CombatLogSession(_tempDir, "1.0.0");
+            var start = CreateStartInfo(101, "SCH", 100) with { RuntimeSessionId = i + 1 };
+            session.BeginFight(start);
+            Assert.NotNull(session.ActiveFilePath);
+            paths[i] = session.ActiveFilePath;
+            session.EndFight(CombatEndReason.CombatEnded);
+        }
+
+        Assert.Distinct(paths);
+        for (var i = 0; i < paths.Length; i++)
+        {
+            var lines = File.ReadAllLines(paths[i]);
+            Assert.Equal(2, lines.Length);
+            using var record = JsonDocument.Parse(lines[0]);
+            var fields = record.RootElement.GetProperty("d");
+            Assert.Equal(i + 1, fields.GetProperty("runtimeSessionId").GetInt32());
+            Assert.Equal(Path.GetFileNameWithoutExtension(paths[i]), fields.GetProperty("fightId").GetString());
+        }
+    }
+
+    [Fact]
     public void RetentionPolicyPrunesOldestFilesAndPreservesActiveFile()
     {
         var clock = new FakeClock(0);
