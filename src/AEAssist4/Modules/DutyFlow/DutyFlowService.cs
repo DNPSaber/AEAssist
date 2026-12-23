@@ -598,6 +598,26 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, ID
         return saveResult;
     }
 
+    /// <summary>原子保存原始录制数据，供离线工具重新生成流程。</summary>
+    public DutyFlowRecordSaveResult SaveRecordingRaw()
+    {
+        if (_recorder is null)
+            return new DutyFlowRecordSaveResult(false, string.Empty, "Recorder unavailable.", []);
+
+        var flowsDir = ResolveFlowsDirectory();
+        if (string.IsNullOrWhiteSpace(flowsDir))
+            return new DutyFlowRecordSaveResult(false, string.Empty, "Flows directory unresolved.", []);
+
+        var runPlan = _configuration.DutyFlow.GetActiveRunPlan();
+        var saveResult = _recorder.ValidateAndSaveRecording(flowsDir, runPlan.EntryMode);
+        if (saveResult.Succeeded)
+            PushTrace(DutyFlowTraceEventKind.State, $"Raw recording saved: {saveResult.FilePath}");
+        else
+            PushTrace(DutyFlowTraceEventKind.Error, saveResult.ErrorMessage);
+
+        return saveResult;
+    }
+
     /// <inheritdoc />
     public void OnFrameworkUpdate()
     {

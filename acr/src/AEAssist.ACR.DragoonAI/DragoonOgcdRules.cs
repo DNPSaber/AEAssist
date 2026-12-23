@@ -278,7 +278,9 @@ internal static class DragoonOgcdRules
     private static ResolverResult DragonfireDiveBurst(in DragoonOgcdContext ctx)
     {
         var raidSoon = ctx.BurstClock.ExpectedInMs is > 0 and <= 15_000;
-        if (ctx.DashSafe && ctx.Level >= DragonfireDiveLevel && !ctx.Frame.BurstDisabled && !ctx.HoldLongTrashBurst
+        // 龙炎冲是长冷却突进爆发：四人本非 Boss 小怪阶段一律不使用，留待首领战。
+        if (ctx.DashSafe && ctx.Level >= DragonfireDiveLevel && !ctx.Frame.BurstDisabled && !ctx.Pack.IsDungeonTrash
+            && !ctx.HoldLongTrashBurst
             && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance)
             && !ctx.OpenerWaitingPowerSurge && !ctx.LitanyBurstHold && !ctx.DowntimeBurstHold
             && !ctx.WaitForCoreBuffs && !ctx.StardiverSingleWeaveBusy

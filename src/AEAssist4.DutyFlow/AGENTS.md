@@ -27,3 +27,16 @@
 ```powershell
 dotnet build src/AEAssist4.DutyFlow -c Debug -p:Platform=x64
 ```
+
+## 录制数据与离线生成职责
+
+- `DutyFlowRecording.cs` 定义原始采样和事件，序列化统一使用 `DutyFlowSchema.cs` 中的 `DutyFlowJsonContext`。
+- `DutyFlowRecordingImporter.cs` 将原始录制按时间切段、抽稀并校验生成的流程。主路径为宿主录制、导出 `*.recording.json`、DutyDataGen 离线生成 `*.flow.json`。保留直接保存流程的能力，不引入 FFLogs 或旧版配置迁移依赖。
+- `InCombat` 采样视为战斗窗口：结束当前路段且不进入路线，脱战后从新的非战斗采样重新开始。
+- 首领交战/击杀事件只记为候选（报告 `BossCandidates` 与警告），不自动生成 `BossArena`。只有 `ManualMark(BossArena)` 生成无边界占位并计入 `BossArenaManualRequired`，场地边界必须在 Studio 人工配置。
+- 生成路线的 `ClearRadiusYalms` 由 `RouteClearRadiusYalms` 控制，默认 18，与录制器直接保存的路点一致。
+- 路线按 `MaxRouteSegmentYalms`（默认 80）以水平距离切成多个 `PullAnchor`，段末点为 `Position`、段内点为 `Waypoints`，保证不触发校验器 120y 相邻节点上限。
+- 同毫秒排序：仅 `Transition` 事件先于同毫秒采样处理；其余事件让同毫秒采样先进入路线。
+- 抽稀、跨区/瞬移判断与转场落点查找用 3D 距离；最大分段、去重与校验器相邻节点限制保持水平距离。
+- 录制器只能自动观测经 DutyFlow 端口触发的交互；纯手动点击的门/开关需录制时用「标交互」/「标捷径」补记。
+- 动态地形检测与导航网格扫描尚未实现，留作后续方向。

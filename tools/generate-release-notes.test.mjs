@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { collectNotes, parseCommit } from './commit-policy.mjs'
-import { formatMarkdown, generate } from './generate-release-notes.mjs'
+import { formatMarkdown, generate, keepRecentReleases } from './generate-release-notes.mjs'
 
 // 临时 Git 操作不得使用调用方（如 Git Hook）的索引、工作树或分支。
 for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES'])
@@ -246,4 +246,16 @@ test('formatMarkdown groups categories for Discord and --markdown exports cleanl
     cwd: repo, encoding: 'utf8', stdio: 'pipe',
   })
   assert.equal(stdoutMd, fileContent)
+})
+
+test('keepRecentReleases retains only the 3 newest numeric versions', () => {
+  const input = {
+    '1.0.9': [{ category: 'fix', zh: 'a', en: 'a' }],
+    '1.0.10': [{ category: 'fix', zh: 'b', en: 'b' }],
+    '1.2.0': [{ category: 'feature', zh: 'c', en: 'c' }],
+    '1.1.5': [{ category: 'job', zh: 'd', en: 'd' }],
+    '1.0.2': [{ category: 'fix', zh: 'e', en: 'e' }],
+    invalid: [],
+  }
+  assert.deepEqual(Object.keys(keepRecentReleases(input, 3)), ['1.2.0', '1.1.5', '1.0.10'])
 })

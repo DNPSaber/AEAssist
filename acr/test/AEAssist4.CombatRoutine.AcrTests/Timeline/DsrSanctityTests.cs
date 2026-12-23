@@ -83,7 +83,17 @@ public sealed class DsrSanctityTests
             {
                 var interpreter = new TimelineInterpreter();
                 Assert.Equal(TimelineRejectionReason.None, interpreter.Publish(publication, publication.OwnerSessionKey));
-                interpreter.Tick(Frame(0, []), scriptHost: host);
+                // 检查点重开时骑神托尔丹在拉怪首帧出现，应经由 actor-spawn 直接进入骑神阶段。
+                interpreter.Tick(Frame(0, [new EntitySnapshot
+                {
+                    ObjectId = 99,
+                    DataId = 12604,
+                    BattleNpcNameId = 3632,
+                    IsTargetable = true,
+                    IsHostile = true,
+                    InCombat = true,
+                }]), scriptHost: host);
+                Assert.Equal("p1", interpreter.PhaseState.PhaseId);
                 return interpreter;
             }
 
@@ -101,6 +111,31 @@ public sealed class DsrSanctityTests
         finally
         {
             cache.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void DoorTimelineLeavesSecondFaithAndHoliestHallowingToMechanicHandling()
+    {
+        var baseline = Path.Combine(RepositoryRoots.Find(), "config/timelines/_baseline");
+        using var encounter = JsonDocument.Parse(File.ReadAllText(Path.Combine(baseline, "encounters/ultimate/dsr.encounter.json")));
+        var schedule = TimelineScheduleReader.Read(encounter.RootElement.GetProperty("schedule"), "dsr");
+        var door = schedule.PhaseGraph!.Phases.Single(phase => phase.Id == "p1-door");
+
+        var firstFaith = door.Events.Single(ev => ev.Id == "p1-door_25308_1");
+        Assert.Equal(TimelineEncounterEventKind.Knockback, firstFaith.Kind);
+        Assert.Contains("knockback-immune-valid", firstFaith.Tags);
+
+        var secondFaith = door.Events.Single(ev => ev.Id == "p1-door_25308_2");
+        Assert.Equal(TimelineEncounterEventKind.Mechanic, secondFaith.Kind);
+        Assert.DoesNotContain("knockback-immune-valid", secondFaith.Tags);
+
+        foreach (var id in new[] { "p1-door_25296_1", "p1-door_25296_2" })
+        {
+            var hallowing = door.Events.Single(ev => ev.Id == id);
+            Assert.Equal(TimelineEncounterEventKind.Mechanic, hallowing.Kind);
+            Assert.Equal(TimelineDamageType.Unknown, hallowing.DamageType);
+            Assert.Equal(TimelineEventSeverity.Low, hallowing.Severity);
         }
     }
 

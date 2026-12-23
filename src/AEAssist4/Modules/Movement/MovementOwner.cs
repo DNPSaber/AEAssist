@@ -1,4 +1,5 @@
 using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Mechanics;
 
 namespace AEAssist4.Movement;
@@ -9,14 +10,8 @@ public enum MovementOwner : byte
     /// <summary>No automated movement active; input is completely idle.</summary>
     None = 0,
 
-    /// <summary>Macro navigation (Navex or degraded straight line) holds movement sovereignty.</summary>
+    /// <summary>Macro navigation (Navex waypoint planning or degraded straight line) holds movement sovereignty.</summary>
     MacroNavex = 1,
-
-    /// <summary>
-    /// RMIWalk mutex handover pending: MoveStop() was sent to Navex and we wait for
-    /// CurrentPlanId == 0 before driving IMemApiMovement locally.
-    /// </summary>
-    HandoverPending = 2,
 
     /// <summary>Micro geometric avoidance solver holds movement sovereignty.</summary>
     MicroSolver = 3,
@@ -33,7 +28,11 @@ public readonly record struct MicroMovementRequest(
     Vector3 FallbackDirection3D = default,
     float? LockedFacingRad = null,
     bool AllowMoveWhileCasting = true,
-    bool IsTurretMode = false)
+    bool IsTurretMode = false,
+    bool AllowEmergencyBreak = false,
+    bool NeedStopBeforeNextCast = false,
+    int StopFlushMarginMs = 60,
+    int PlannedNextCastMs = 0)
 {
     /// <summary>Empty micro movement request.</summary>
     public static MicroMovementRequest None => default;
@@ -47,7 +46,10 @@ public readonly record struct MicroMovementRequest(
         float playerY,
         bool hasActiveHazard,
         float? lockedFacingRad = null,
-        bool isTurretMode = false) =>
+        bool isTurretMode = false,
+        bool needStopBeforeNextCast = false,
+        int stopFlushMarginMs = 60,
+        int plannedNextCastMs = 0) =>
         new(
             IsActive: isTurretMode ? result.MovePermittedNow : result.NeedsMove,
             HasActiveHazard: hasActiveHazard,
@@ -55,7 +57,11 @@ public readonly record struct MicroMovementRequest(
             FallbackDirection3D: Vector3.Zero,
             LockedFacingRad: lockedFacingRad,
             AllowMoveWhileCasting: !isTurretMode || result.MovePermittedNow,
-            IsTurretMode: isTurretMode);
+            IsTurretMode: isTurretMode,
+            AllowEmergencyBreak: !isTurretMode || result.Regime == CasterMovementRegime.EmergencyBreak || result.MustInterruptCast,
+            NeedStopBeforeNextCast: needStopBeforeNextCast,
+            StopFlushMarginMs: stopFlushMarginMs,
+            PlannedNextCastMs: plannedNextCastMs);
 }
 
 /// <summary>Macro navigation movement request submitted to <see cref="MovementArbiter"/> (zero allocation).</summary>
@@ -64,7 +70,7 @@ public readonly record struct MicroMovementRequest(
 /// <param name="StopDistanceYalms">Arrival distance; the arbiter deadband applies when smaller.</param>
 /// <param name="ForceReplan">Discard the running plan and plan again.</param>
 /// <param name="ShouldJump">Try one jump this frame to get unstuck.</param>
-/// <param name="DeflectDirection3D">Sidestep direction, applied only while moving without Navex.</param>
+/// <param name="DeflectDirection3D">Sidestep direction applied during macro movement (both Navex waypoint following and degraded straight-line mode).</param>
 public readonly record struct MacroMovementRequest(
     bool IsActive,
     Vector3 Destination3D,
@@ -81,7 +87,7 @@ public readonly record struct MacroMovementRequest(
 public readonly record struct MovementArbiterDecision(
     MovementOwner Owner,
     bool LocalMovementActive,
-    bool NavexStopRequested,
     bool WithinArrivalDeadband,
     float RemainingHysteresisSec,
-    bool FacingApplied = false);
+    bool FacingApplied = false,
+    bool StopFlushActive = false);

@@ -979,6 +979,7 @@ public sealed class TimelineV4Wave2RuntimeTests
         public uint? Determination => 1500;
         public bool IsUnlocked(uint spellId) => true;
         public bool IsReady(uint spellId) => spellId != SharedCombatFacts.SprintActionId || isSprintReady();
+        public bool AreUseConditionsMet(uint spellId, bool targetSelf = false) => true;
         public bool IsLevelEnough(uint spellId) => true;
         public bool IsActionOffCooldown(uint spellId) => spellId != SharedCombatFacts.SprintActionId || isSprintReady();
         public bool IsResourceSufficient(uint spellId) => true;

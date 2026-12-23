@@ -5,9 +5,9 @@ using AEAssist4.Timeline.Validator.Generation.Encounter;
 
 namespace AEAssist4.Timeline.Validator.Validation;
 
-/// <summary>独立的击杀回放判据；只从日志取边界，绝不由待测轴补造事件。</summary>
+/// <summary>独立的击杀回放判据；只从日志取边界，绝不由待测轴补造事件。<see cref="InitialDataIds"/> 声明检查点重开的日志在开战时已存在的战斗实体（DataId），回放开始前按日志演员表预置。</summary>
 public sealed record ReplayOracle(int EncounterId, string[] Fights, Dictionary<long, uint> DataIds, ReplayBoundary[] Boundaries,
-    string[]? Holdout = null, string[]? Confirmation = null);
+    string[]? Holdout = null, string[]? Confirmation = null, uint[]? InitialDataIds = null);
 
 /// <summary>开场、指定读条/效果/天气，或该边界前某个演员最后一次不可选中；支持 <c>Pool</c> 乱序池组与 <c>Optional</c> 快杀可选跳过。</summary>
 public sealed record ReplayBoundary(
@@ -109,11 +109,28 @@ public static class EncounterReplay
         var tracker = new EncounterPhaseTracker();
         tracker.SetGraph(graph);
         var actual = new List<ReplayVisit>();
+        var lastTransitions = -1;
         var entities = new Dictionary<(long Id, long Instance), EntitySnapshot>();
         var activeStatuses = new Dictionary<(ulong TargetObjectId, uint StatusId), StatusSnapshot>();
         var frameEvents = new List<CombatEvent>();
         ulong seqCounter = 0;
         byte currentWeatherId = 1;
+
+        // 检查点重开的日志里，检查点阶段的 Boss 在开战前已经存在；按日志实体表预置这些实体，
+        // 让首个 Tick 能由初始阶段经 spawn 边同刻进入检查点阶段，与游戏内拉怪首帧一致。
+        if (oracle.InitialDataIds is { Length: > 0 } initialDataIds)
+        {
+            foreach (var dataId in initialDataIds)
+            {
+                foreach (var (actorId, game) in actors)
+                {
+                    if (oracle.DataIds.GetValueOrDefault(game) != dataId)
+                        continue;
+                    EnsureEntity(actorId, null, out _);
+                    break;
+                }
+            }
+        }
 
         Tick(0);
         long lastMs = 0;
@@ -261,8 +278,12 @@ public static class EncounterReplay
                     frameEvents.ToArray()),
             };
             var state = tracker.Tick(in frame);
-            if (state.PhaseId is { } phase && (actual.Count == 0 || actual[^1].Phase != phase || state.TransitionCount >= actual.Count))
+            if (state.PhaseId is { } phase
+                && (actual.Count == 0 || actual[^1].Phase != phase || state.TransitionCount != lastTransitions))
+            {
                 actual.Add(new(phase, ms, state.PhaseElapsedMs));
+                lastTransitions = state.TransitionCount;
+            }
             frameEvents.Clear();
             // 日志只能证明读条开始，不能把结算伪造成开始，也不能无限持有上次读条。
             foreach (var (key, s) in entities)
@@ -278,6 +299,13 @@ public static class EncounterReplay
             || oracle.DataIds is null)
             throw new FormatException("Invalid replay oracle or kill.");
         var actors = fight.Actors.Where(a => a.Type is "NPC" or "Boss" && a.Id > 0).ToDictionary(a => a.Id, a => a.GameId);
+        if (oracle.InitialDataIds is { Length: > 0 } initialDataIds)
+        {
+            var available = actors.Values.Select(game => oracle.DataIds.GetValueOrDefault(game)).ToHashSet();
+            foreach (var dataId in initialDataIds)
+                if (dataId == 0 || !available.Contains(dataId))
+                    throw new FormatException($"Replay oracle initial data id {dataId} is not present among fight actors.");
+        }
         var events = fight.Events.Where(e => e.Timestamp >= fight.StartTime && e.Timestamp <= fight.EndTime)
             .OrderBy(e => e.Timestamp).ToArray();
         var casts = events.Where(e => e.Type == "begincast" && actors.ContainsKey(e.SourceId ?? 0)).ToArray();

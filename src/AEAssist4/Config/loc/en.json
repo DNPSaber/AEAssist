@@ -1,4 +1,6 @@
 {
+  "actions.clip_gcd_on_manual_movement": "Clip GCD for movement skills",
+  "actions.clip_gcd_on_manual_movement_hint": "With manual action queuing enabled, En Avant, Aetherial Shift, Elusive Jump, Hells' Ingress, Hells' Egress and Smudge can fire immediately without waiting for a weave window, delaying the next GCD.",
   "module.home": "Home",
   "module.combat": "Combat Routine",
   "module.actions": "Common Actions",
@@ -1304,6 +1306,8 @@
   "dutyflow.recorder.mark_shortcut": "Mark Shortcut",
   "dutyflow.recorder.save": "Validate & Save",
   "dutyflow.recorder.saved": "Validated & saved: {0}",
+  "dutyflow.recorder.save_raw": "Save Raw Recording",
+  "dutyflow.recorder.saved_raw": "Raw recording saved: {0}",
   "command.trust_paused": "DutyFlow paused",
   "command.trust_resumed": "DutyFlow resumed",
   "command.trust_reloaded": "Reloaded & resumed: {0}",

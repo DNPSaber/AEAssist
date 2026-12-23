@@ -174,12 +174,13 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         bool turretModeEnabled = false,
         ReadOnlySpan<BranchSafeRegion> branchRegions = default,
         byte activeBranchMask = 0,
-        byte resolvedBranchId = 0)
+        byte resolvedBranchId = 0,
+        TimelineTurretHoldMode holdPolicyMode = TimelineTurretHoldMode.Default)
     {
         EnsureStarted();
         var config = _configuration.Mechanics.Coop.ToSolverConfig();
         if (turretModeEnabled)
-            config = config with { TurretModeEnabled = true, SlidecastWindowSec = 0.45f, MaxRatchetSteps = 2 };
+            config = config with { TurretModeEnabled = true, SlidecastWindowSec = 0.45f, MaxRatchetSteps = 4, HoldPolicyMode = holdPolicyMode };
 
         if (!_configuration.Mechanics.AsyncSolverEnabled || _asyncHost is null)
             return SolveSync(in domain, hazards, in goal, in player, nowSec, in config, MechanicsSolveMode.SyncDirect, branchRegions, activeBranchMask, resolvedBranchId);
@@ -269,7 +270,8 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             SlidecastWindowActive = player.SlidecastWindowActive,
             LatencyBudget = budget,
             WalkableDomain = domain,
-            Goal = goal
+            Goal = goal,
+            TurretModeEnabled = turretModeEnabled
         };
         var guardDecision = _guard!.Evaluate(
             in guardInput,
@@ -389,7 +391,7 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         return res;
     }
 
-    private static SolverResult BuildResultFromPlan(
+    internal static SolverResult BuildResultFromPlan(
         CommittedTrajectoryPlan plan,
         in RealtimeGuardDecision guard,
         in SolverPlayerState player,
@@ -397,10 +399,6 @@ public sealed class MechanicsSolveDispatcher : IDisposable
     {
         var target = plan.SegmentCount > 0 ? plan.Segments[plan.SegmentCount - 1].EndXZ : plan.TargetPointXZ;
         var nextWp = guard.NeedsMove ? guard.TargetPointXZ : (plan.SegmentCount > 0 ? plan.Segments[0].EndXZ : player.Position);
-        var needsMove = guard.NeedsMove || plan.NeedsMove;
-        if (!needsMove)
-            target = player.Position;
-
         var elapsedSec = MathF.Max(0f, nowSec - plan.SolvedAtSec);
         var timeUntilMandatory = (guard.NeedsMove || guard.ForceCancelCast)
             ? 0f
@@ -411,12 +409,18 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             ? plan.SlackToDeadlineSec - elapsedSec
             : float.PositiveInfinity;
         var regime = guard.ForceCancelCast ? CasterMovementRegime.EmergencyBreak : plan.Regime;
+        var emergencyAllowed = guard.ForceCancelCast || regime == CasterMovementRegime.EmergencyBreak;
+        var castBlocksMove = player.IsCasting && !player.SlidecastWindowActive && !emergencyAllowed;
+        var movePermittedNow = (guard.ForceCancelCast || guard.NeedsMove || plan.MovePermittedNow) && !castBlocksMove;
+        var needsMove = (guard.NeedsMove || plan.NeedsMove) && !castBlocksMove;
+        if (!needsMove)
+            target = player.Position;
 
         return new SolverResult
         {
             NeedsMove = needsMove,
             PlanNeedsMove = guard.NeedsMove || plan.PlanNeedsMove,
-            MovePermittedNow = guard.ForceCancelCast || guard.NeedsMove || plan.MovePermittedNow,
+            MovePermittedNow = movePermittedNow,
             Regime = regime,
             SlidecastStepsPlanned = plan.SlidecastStepsPlanned,
             SlackToDeadlineSec = slackSec,

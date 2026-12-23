@@ -324,7 +324,7 @@ try {
             $env:AEAssistReleaseVersion = $targetVersion
             $env:AEAssistReleaseBump = $Bump
             $env:AEAssistRepoSlug = $effectiveRepoSlug
-            $code = Invoke-Logged -Title '构建与打包 (build-release.bat)' -LogPath $buildLog -Action { cmd.exe /c build-release.bat }
+            $code = Invoke-Logged -Title '构建与打包 (build-release.bat full)' -LogPath $buildLog -Action { cmd.exe /c build-release.bat full }
         } finally {
             $env:AEAssistNotesMode = $previousNotesMode
             $env:AEAssistVersionFile = $previousVersionFile

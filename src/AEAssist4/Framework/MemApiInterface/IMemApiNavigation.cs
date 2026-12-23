@@ -48,7 +48,7 @@ public readonly record struct NavigationPlanInfo(
     Vector3? Destination,
     IReadOnlyList<Vector3> Waypoints);
 
-/// <summary>封装 Navex 完整 IPC 能力的寻路导航 MemApi 接口（未安装 Navex 时零异常降级）。</summary>
+/// <summary>封装 Navex 状态查询、地面空间查询与纯路径规划 IPC 的导航 MemApi 接口（仅获取路点，不执行移动；未安装 Navex 时零异常降级）。</summary>
 public interface IMemApiNavigation
 {
     /// <summary>Navex 插件当前是否已加载且可用。</summary>
@@ -59,9 +59,6 @@ public interface IMemApiNavigation
 
     /// <summary>当前区域地面导航网格是否已构建就绪；不可用时返回 false。</summary>
     bool IsGroundReady { get; }
-
-    /// <summary>当前正在执行的导航计划 ID；无活跃移动计划或不可用时返回 0。</summary>
-    ulong CurrentPlanId { get; }
 
     /// <summary>最近一次 Navex IPC 调用或通道缺失错误摘要；正常时为空串。</summary>
     string LastIpcError => string.Empty;
@@ -84,21 +81,9 @@ public interface IMemApiNavigation
     /// <summary>取消指定导航计划；不可用或取消失败返回 false。</summary>
     bool PlanCancel(ulong planId);
 
-    /// <summary>查询指定导航计划的执行状态与剩余路点；计划不存在或不可用时返回 null。</summary>
+    /// <summary>查询指定导航计划的状态与路点快照；计划不存在或不可用时返回 null。</summary>
     NavigationPlanInfo? PlanGetInfo(ulong planId);
 
     /// <summary>释放指定导航计划占用的资源。</summary>
     void PlanRelease(ulong planId);
-
-    /// <summary>规划并直接移动至目标点，返回计划 ID（失败或不可用返回 0）。</summary>
-    ulong MoveTo(Vector3 destination, NavigationMoveMode mode = NavigationMoveMode.Ground, float tolerance = 0.25f);
-
-    /// <summary>开始执行已就绪的导航计划；不可用或执行失败返回 false。</summary>
-    bool MoveExecute(ulong planId);
-
-    /// <summary>立即停止当前导航移动。</summary>
-    void MoveStop();
-
-    /// <summary>暂停或恢复当前导航移动。</summary>
-    void MoveSetPaused(bool paused);
 }

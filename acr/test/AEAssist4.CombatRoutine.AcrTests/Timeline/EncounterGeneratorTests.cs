@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AEAssist4.CombatRoutine.Tests;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Timeline.Validator.Generation.Encounter;
 using AEAssist4.Timeline.Validator.Validation;
@@ -35,6 +36,51 @@ public sealed class EncounterGeneratorTests
         Assert.True(EncounterReplay.Replay(Graph(0), oracle, fight).Passed);
         Assert.False(EncounterReplay.Replay(Graph(0), oracle, fight, 10001).Passed);
         Assert.True(EncounterReplay.Replay(Graph(20000), oracle, fight, 10001).Passed);
+    }
+
+    [Fact]
+    public void ReplayEntersCheckpointPhaseOnThePullFrameThroughActorSpawn()
+    {
+        const long start = 1_000_000;
+        var fight = new FflogsCachedFightBundle
+        {
+            ReportCode = "checkpoint",
+            FightId = 1,
+            EncounterId = 101,
+            StartTime = start,
+            EndTime = start + 30_000,
+            Actors = StandardActors,
+            Events =
+            [
+                new() { Timestamp = start + 4_000, Type = "begincast", SourceId = 99, AbilityGameId = 20001, AbilityName = "Opening" },
+                new() { Timestamp = start + 10_000, Type = "begincast", SourceId = 99, AbilityGameId = 20002, AbilityName = "Next" },
+            ],
+        };
+        // 检查点重开的日志只保留检查点后的轨迹，且骑神的首个敌方事件晚于开战约 4 秒：
+        // 由 initialDataIds 预置骑神实体，首个 Tick 经 spawn 同刻进入检查点阶段。
+        var oracle = new ReplayOracle(101, ["checkpoint_1"], new() { [12345] = 12345 },
+            [new("p1"), new("p2", 20002)], InitialDataIds: [12345]);
+        var withoutEntity = new ReplayOracle(101, ["checkpoint_1"], new() { [12345] = 12345 },
+            [new("p1"), new("p2", 20002)]);
+        var graph = new TimelinePhaseGraph("door", [
+            new("door", null, null, [], [], [new("p1", TimelinePhaseTrigger.ActorSpawn(0, 12345))], []),
+            new("p1", null, null, [], [], [new("p2", TimelinePhaseTrigger.AbilityCast(20002))], []),
+            new("p2", null, null, [], [], [], []),
+        ]);
+        var result = EncounterReplay.Replay(graph, oracle, fight);
+        Assert.True(result.Passed, string.Join(" ", result.Actual.Select(v => $"{v.Phase}@{v.AtMs}")));
+        Assert.False(EncounterReplay.Replay(graph, withoutEntity, fight).Passed);
+        Assert.Throws<FormatException>(() => EncounterReplay.Replay(graph, oracle with { InitialDataIds = [99999u] }, fight));
+    }
+
+    [Fact]
+    public void DsrReplayOraclePreseedsTheCheckpointBoss()
+    {
+        var path = Path.Combine(RepositoryRoots.Find(), "config", "timelines", "tools", "specs", "ultimate", "dsr.replay.json");
+        var oracle = EncounterAuthoringJson.Deserialize<ReplayOracle>(File.ReadAllText(path));
+        Assert.Equal([12604u], oracle.InitialDataIds);
+        Assert.Equal("p1", oracle.Boundaries[0].Phase);
+        Assert.Equal(12604u, oracle.DataIds[12604]);
     }
 
     [Fact]

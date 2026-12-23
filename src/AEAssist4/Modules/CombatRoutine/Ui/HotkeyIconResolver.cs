@@ -33,6 +33,34 @@ internal static class HotkeyIconResolver
             ? iconActionId
             : binding is { Kind: BindingKind.PriorityRequest } request ? CanonicalIdFor(definition, catalog, request) : 0;
 
+    // 按规范动作 id 查目录条目的目标兼容类别：供热键图标区分是否需要避开目标相关的原生条件判定。
+    internal static ActionTargetCompatibility? TargetCompatibilityFor(ActionCatalog catalog, uint actionId)
+    {
+        if (actionId == 0)
+            return null;
+        var entries = catalog.Entries;
+        for (var index = 0; index < entries.Count; index++)
+            if (entries[index].CanonicalId == actionId)
+                return entries[index].TargetCompatibility;
+        return null;
+    }
+
+    // 游戏动作表目标标记 → 目录目标兼容类别：用于未在动作目录中声明的热键动作（如用户自定义技能热键）。
+    internal static ActionTargetCompatibility? CompatibilityFromTargetInfo(ActionTargetInfo info)
+    {
+        if (info.TargetArea)
+            return ActionTargetCompatibility.Ground;
+        if (info.CanTargetDead)
+            return ActionTargetCompatibility.DeadPartyMember;
+        if (!info.CanTargetHostile && (info.CanTargetParty || info.CanTargetAlly))
+            return ActionTargetCompatibility.Friendly;
+        if (info.CanTargetHostile)
+            return ActionTargetCompatibility.Hostile;
+        if (info.CanTargetSelf)
+            return ActionTargetCompatibility.Self;
+        return null;
+    }
+
     // 图标纹理。顺序：`IconFile` → `IconId` → 动作 id 对应的游戏技能图标。
     // 返回的共享纹理句柄只在当前绘制帧有效；调用点每次绘制重新解析，不缓存结果。
     internal static ImTextureID? Resolve(IMemApiIcon icons, string? iconFile, uint iconId, uint actionId, string? resourcesDirectory = null)

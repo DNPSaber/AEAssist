@@ -77,6 +77,9 @@ public sealed class CombatScheduler
     private bool _settleDeliver;
     private bool _settleHoldCasts;
     private bool _acrDeclaresSwiftcast;
+    private bool _stopFlushNeedStopBeforeNextCast;
+    private int _stopFlushMarginMs = Movement.MovementArbiter.DefaultStopFlushMarginMs;
+    private int _stopFlushPlannedNextCastMs;
 
 
     public CombatScheduler(bool diagnosticsEnabled = true) : this(diagnosticsEnabled, null) { }
@@ -158,6 +161,22 @@ public sealed class CombatScheduler
     // 当前 GCD 周期内已提交的 GCD 实际动作 ID（供近战身位广播第一层使用）。
     internal uint LastGcdActionId => _lastGcdActionId;
 
+    /// <summary>Updates pre-cast stop-flush handshake state from movement arbitration (zero allocation).</summary>
+    public void SetStopFlushState(
+        bool needStopBeforeNextCast,
+        int stopFlushMarginMs = Movement.MovementArbiter.DefaultStopFlushMarginMs,
+        int plannedNextCastMs = 0)
+    {
+        _stopFlushNeedStopBeforeNextCast = needStopBeforeNextCast;
+        _stopFlushMarginMs = Movement.MovementArbiter.ClampStopFlushMarginMs(stopFlushMarginMs);
+        _stopFlushPlannedNextCastMs = plannedNextCastMs;
+    }
+
+    internal bool IsStopFlushDeferringCast(in ExecutionHostState state) =>
+        _stopFlushNeedStopBeforeNextCast
+        && _stopFlushPlannedNextCastMs > 0
+        && state.GcdRemainingMs > _stopFlushMarginMs;
+
     // 仅测试与 Benchmark 使用；生产路径由 InstallPublication 装载。
     public void RegisterPlans(IEnumerable<PlanDefinition> plans) => _plan.RegisterPlans(plans);
 
@@ -202,6 +221,9 @@ public sealed class CombatScheduler
         _diagnostics.SetCastSettleHoldOnly(false);
         _diagnostics.ResetGates();
         _acrDeclaresSwiftcast = false;
+        _stopFlushNeedStopBeforeNextCast = false;
+        _stopFlushMarginMs = Movement.MovementArbiter.DefaultStopFlushMarginMs;
+        _stopFlushPlannedNextCastMs = 0;
         _epoch++;
     }
 
@@ -409,6 +431,9 @@ public sealed class CombatScheduler
         _plan.ClearActivation();
         _diagnostics.ResetGates();
         _acrDeclaresSwiftcast = false;
+        _stopFlushNeedStopBeforeNextCast = false;
+        _stopFlushMarginMs = Movement.MovementArbiter.DefaultStopFlushMarginMs;
+        _stopFlushPlannedNextCastMs = 0;
         _epoch++;
     }
 
@@ -460,6 +485,9 @@ public sealed class CombatScheduler
         _attempts.Reset();
         _diagnostics.ResetGates();
         _acrDeclaresSwiftcast = false;
+        _stopFlushNeedStopBeforeNextCast = false;
+        _stopFlushMarginMs = Movement.MovementArbiter.DefaultStopFlushMarginMs;
+        _stopFlushPlannedNextCastMs = 0;
         _epoch++;
         Enter(rotation);
     }
@@ -678,7 +706,8 @@ public sealed class CombatScheduler
         if (!enabled || paused || _stopped)
             return LastResult;
 
-        var castGate = new CastSubmissionGate(hostState.HoldCasts, hostState.MaxCastTimeMs, _diagnostics, hostState.NowMs, hostState.ForceCancelCast);
+        var stopFlushHoldCasts = IsStopFlushDeferringCast(in effectiveHostState);
+        var castGate = new CastSubmissionGate(hostState.HoldCasts || stopFlushHoldCasts, hostState.MaxCastTimeMs, _diagnostics, hostState.NowMs, hostState.ForceCancelCast);
         var decision = SelectIntent(in frame, in packageFrame, effectiveHostState, host, rotation, castGate);
         if (decision.StopFrame || decision.Intent is not { } intent)
         {
@@ -704,7 +733,8 @@ public sealed class CombatScheduler
         bool StopFrame,
         IncomingMitigation? Mitigation = null,
         FrozenSubmission? FrozenAction = null,
-        bool MitigationPreparation = false);
+        bool MitigationPreparation = false,
+        bool ClipGcd = false);
 
     // 本帧意图的决策来源：决定提交后的反馈路径。
     private enum DecisionSource : byte
@@ -964,9 +994,10 @@ public sealed class CombatScheduler
         }
 
         if (host is IManualActionExecutionHost manualHost
-            && _manualActions.Select(LastWindow, hostState, manualHost, _attempts, _actions, castGate) is { } manual)
+            && _manualActions.Select(LastWindow, hostState, manualHost, _attempts, _actions, castGate,
+                allowClipGcd: _settings?.ClipGcdOnManualMovement == true) is { } manual)
         {
-            decision = new(manual.Intent, DecisionSource.ManualAction, null, false, FrozenAction: manual.Frozen);
+            decision = new(manual.Intent, DecisionSource.ManualAction, null, false, FrozenAction: manual.Frozen, ClipGcd: manual.ClipGcd);
             return true;
         }
 
@@ -1436,7 +1467,7 @@ public sealed class CombatScheduler
             return Fail(ContractErrorCode.DeadlineExpired, intent);
         var allowed = decision.Source switch
         {
-            DecisionSource.ManualAction => ManualActionQueue.Allows(intent, currentWindow, state),
+            DecisionSource.ManualAction => ManualActionQueue.Allows(intent, currentWindow, state, decision.ClipGcd),
             DecisionSource.FrameworkAction or DecisionSource.DutyAction or DecisionSource.Mitigation or DecisionSource.TankBusterMitigation
                 => ExecutionWindowGates.AllowsFrameworkAction(intent, currentWindow, state),
             DecisionSource.HardSprint

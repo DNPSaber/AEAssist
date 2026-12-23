@@ -78,7 +78,21 @@ internal readonly record struct BlackMageTurretLeaseSnapshot(
     float AmMinDistanceYalms,
     BlmTurretMode TurretMode,
     BlmAddRetargetMode AddRetargetMode,
-    long LeyLinesDisplacedDurationMs);
+    long LeyLinesDisplacedDurationMs,
+    bool PlanUsesSlidecastChain = false,
+    byte PlanSlidecastChainK = 0,
+    int PlanSlidecastCastMs = 0,
+    bool PlanAllDowntime = false);
+
+/// <summary>单帧 <see cref="MovementPlanIntent"/> 规划结果与 <see cref="CasterMoveCommitment"/> 值快照（零堆分配）。</summary>
+internal readonly record struct BlmMovementPlanEval(
+    bool HasPlan,
+    bool AllDowntime,
+    int DemandInstantGcds,
+    bool UsesSlidecastChain,
+    byte SlidecastChainK,
+    int PlannedSlidecastCastMs,
+    CasterMoveCommitment Commitment);
 
 /// <summary>黑魔法师跨帧追踪器的只读值快照，供纯求值阶段零可变写入地读取。</summary>
 internal readonly record struct BlackMageTrackerSnapshot(
@@ -246,6 +260,13 @@ internal sealed class BlackMageTracker
     private bool _reserveBlocksGreedySwift;
     private bool _reserveBlocksGreedyTriple;
 
+    // 移动计划协作规划缓存与最新移动承诺（零堆分配）。
+    private CasterMoveCommitment _latestCommitment;
+    private bool _planUsesSlidecastChain;
+    private byte _planSlidecastChainK;
+    private int _planSlidecastCastMs;
+    private bool _planAllDowntime;
+
     // 时间轴脚本标量租约（TTL 到期惰性失效，Reset 与 RestoreScriptDefaults 归零）。
     private int _reserveMinInstants;
     private long _reserveUntilMs = long.MinValue;
@@ -300,6 +321,11 @@ internal sealed class BlackMageTracker
         _cachedPolyFloor = 0;
         _reserveBlocksGreedySwift = false;
         _reserveBlocksGreedyTriple = false;
+        _latestCommitment = default;
+        _planUsesSlidecastChain = false;
+        _planSlidecastChainK = 0;
+        _planSlidecastCastMs = 0;
+        _planAllDowntime = false;
 
         RestoreScriptDefaults();
     }
@@ -394,13 +420,53 @@ internal sealed class BlackMageTracker
             ? _addRetargetMode
             : BlmAddRetargetMode.Default;
 
+    /// <summary>获取当前自身爆发节拍只读快照。</summary>
+    internal SelfBurstCadenceSnapshot BurstCadenceSnapshot => _burstCadence.Snapshot;
+
+    /// <summary>获取最近一次计算得到的零分配移动承诺。</summary>
+    internal CasterMoveCommitment LatestCommitment => _latestCommitment;
+
+    /// <summary>在不改动战斗追踪状态的前提下刷新最新移动承诺（零堆分配）。</summary>
+    internal CasterMoveCommitment RefreshCommitment(
+        ICombatFrame frame,
+        byte playerBuffs,
+        long dotRemainingMs,
+        bool hasAttackTarget)
+    {
+        var level = frame.Player.Level ?? 0;
+        var gcdMs = frame.ExecutionWindow.GcdDurationMs is > 0 and var rawGcd
+            ? (int)Math.Clamp(rawGcd, 1_500L, 3_000L)
+            : 2_500;
+        var gauge = frame.JobGauge?.BlackMage;
+        var eval = EvaluateMovementPlan(frame, level, gauge, playerBuffs, dotRemainingMs, gcdMs, hasAttackTarget);
+        _latestCommitment = eval.Commitment;
+        _planUsesSlidecastChain = eval.UsesSlidecastChain;
+        _planSlidecastChainK = eval.SlidecastChainK;
+        _planSlidecastCastMs = eval.PlannedSlidecastCastMs;
+        _planAllDowntime = eval.AllDowntime;
+        return _latestCommitment;
+    }
+
+    /// <summary>计算当前时间轴推进毫秒数（无副作用只读辅助）。</summary>
+    internal long TimelineNowMs(ICombatFrame frame)
+    {
+        if (frame.Encounter.InCombat != true)
+            return 0;
+        if (frame.Encounter.CombatElapsedMs is { } elapsed)
+            return Math.Max(0, elapsed);
+        return _combatStartSampledAtMs != long.MinValue
+            ? Math.Max(0, frame.Header.SampledAtMs - _combatStartSampledAtMs)
+            : 0;
+    }
+
     /// <summary>在每帧更新时观测战斗起止、自身爆发节拍、冰相回蓝/灵极心窗口、切冰切火宽限、星灵移位回落、CVaR 瞬发预留与移动/失目标状态。</summary>
     public void Observe(
         ICombatFrame frame,
         bool hasAttackTarget,
         AcrTimelineView? timeline = null,
         byte playerBuffs = 0,
-        long dotRemainingMs = 0)
+        long dotRemainingMs = 0,
+        bool inHighBuff = false)
     {
         var inCombat = frame.Encounter.InCombat == true;
         if (inCombat && !_inCombat)
@@ -563,7 +629,7 @@ internal sealed class BlackMageTracker
         }
 
         _motion.Observe(frame, hasAttackTarget);
-        UpdateCvarReserveScalars(frame, nowMs, timeline, playerBuffs, dotRemainingMs);
+        UpdateCvarReserveScalars(frame, nowMs, timeline, playerBuffs, dotRemainingMs, inHighBuff, hasAttackTarget);
     }
 
     /// <summary>在决策提交后记录星灵移位或瞬发冰相/切相法术的待生效窗口，并清除匹配的一次性魔纹/回跳/搬圈请求。</summary>
@@ -703,7 +769,11 @@ internal sealed class BlackMageTracker
             AmMinDistanceYalms: amPolicyActive ? _amMinDistanceYalms : float.NaN,
             TurretMode: turretModeActive ? _turretMode : BlmTurretMode.Conservative,
             AddRetargetMode: addRetargetActive ? _addRetargetMode : BlmAddRetargetMode.Default,
-            LeyLinesDisplacedDurationMs: displacedMs);
+            LeyLinesDisplacedDurationMs: displacedMs,
+            PlanUsesSlidecastChain: _planUsesSlidecastChain,
+            PlanSlidecastChainK: _planSlidecastChainK,
+            PlanSlidecastCastMs: _planSlidecastCastMs,
+            PlanAllDowntime: _planAllDowntime);
 
         return new BlackMageTrackerSnapshot(
             _combatStartSampledAtMs,
@@ -767,8 +837,22 @@ internal sealed class BlackMageTracker
         long nowMs,
         AcrTimelineView? timeline,
         byte playerBuffs,
-        long dotRemainingMs)
+        long dotRemainingMs,
+        bool inHighBuff,
+        bool hasAttackTarget)
     {
+        var level = frame.Player.Level ?? 0;
+        var gcdMs = frame.ExecutionWindow.GcdDurationMs is > 0 and var rawGcd
+            ? (int)Math.Clamp(rawGcd, 1_500L, 3_000L)
+            : 2_500;
+        var gauge = frame.JobGauge?.BlackMage;
+        var planEval = EvaluateMovementPlan(frame, level, gauge, playerBuffs, dotRemainingMs, gcdMs, hasAttackTarget);
+        _latestCommitment = planEval.Commitment;
+        _planUsesSlidecastChain = planEval.UsesSlidecastChain;
+        _planSlidecastChainK = planEval.SlidecastChainK;
+        _planSlidecastCastMs = planEval.PlannedSlidecastCastMs;
+        _planAllDowntime = planEval.AllDowntime;
+
         var scriptReserveMin = _reserveUntilMs != long.MinValue && nowMs <= _reserveUntilMs
             ? _reserveMinInstants
             : 0;
@@ -777,7 +861,8 @@ internal sealed class BlackMageTracker
         if (hasStoch)
             _lastStochasticWindowSeenMs = nowMs;
 
-        if (!hasStoch && scriptReserveMin <= 0)
+        // 上天/全段重叠不可选中窗口：不预留任何瞬发资源。
+        if (planEval.HasPlan && planEval.AllDowntime)
         {
             _cachedInstantFloor = 0;
             _cachedPolyFloor = 0;
@@ -786,10 +871,15 @@ internal sealed class BlackMageTracker
             return;
         }
 
-        var level = frame.Player.Level ?? 0;
-        var gcdMs = frame.ExecutionWindow.GcdDurationMs is > 0 and var rawGcd
-            ? (int)Math.Clamp(rawGcd, 1_500L, 3_000L)
-            : 2_500;
+        if (!hasStoch && !planEval.HasPlan && scriptReserveMin <= 0)
+        {
+            _cachedInstantFloor = 0;
+            _cachedPolyFloor = 0;
+            _reserveBlocksGreedySwift = false;
+            _reserveBlocksGreedyTriple = false;
+            return;
+        }
+
         var timelineNowMs = frame.Encounter.InCombat != true
             ? 0L
             : frame.Encounter.CombatElapsedMs is { } elapsed
@@ -823,9 +913,9 @@ internal sealed class BlackMageTracker
             ? (int)Math.Ceiling(alpha * Math.Max(0f, mob.StochasticMoveDemandCvarGcds)
                 + (1.0 - alpha) * Math.Max(0f, mob.ExpectedInstantDemandMeanGcds))
             : 0;
-        var rInst = Math.Max(scriptReserveMin, Math.Min(rMax, stochMin));
+        var demandSourceMin = planEval.HasPlan ? planEval.DemandInstantGcds : stochMin;
+        var rInst = Math.Max(scriptReserveMin, Math.Min(rMax, demandSourceMin));
 
-        var gauge = frame.JobGauge?.BlackMage;
         var polyglot = gauge?.PolyglotStacks ?? 0;
         var maxPoly = MaxPolyglotForLevel(level);
         var tripleCharges = level >= TriplecastLevel
@@ -837,27 +927,388 @@ internal sealed class BlackMageTracker
             ? (playerBuffs & BlackMagePolicy.TriplecastStacksMask) >> BlackMagePolicy.TriplecastStacksShift
             : 0;
         var swiftReady = level >= SwiftcastLevel && !swiftActive && BlackMagePolicy.Ready(frame, Swiftcast);
-        var paradoxReady = level >= ParadoxLevel && gauge is { IsParadoxActive: true };
-        var firestarter = (playerBuffs & BlackMagePolicy.BuffFirestarter) != 0;
+        var swiftAvail = (swiftActive ? 1 : 0) + (swiftReady ? 1 : 0);
+        var tripleStacks = tripleCharges * 3 + tripleActiveStacks;
+        var paradoxReady = level >= ParadoxLevel && gauge is { IsParadoxActive: true } ? 1 : 0;
+        var f3pReady = (playerBuffs & BlackMagePolicy.BuffFirestarter) != 0 ? 1 : 0;
         var thunderhead = (playerBuffs & BlackMagePolicy.BuffThunderhead) != 0;
         var lowDot = dotRemainingMs <= (long)Math.Round(tune.MoveThunderMaxRemainingMs);
-        var procInstants = (paradoxReady ? 1.0 : 0.0)
-            + (firestarter ? 1.0 : 0.0)
-            + (thunderhead && lowDot ? 0.5 : 0.0);
-        var activeInstants = (swiftActive ? 1 : 0) + tripleActiveStacks;
-        var iAvail = polyglot + tripleCharges * 3 + (swiftReady ? 1 : 0) + activeInstants + procInstants;
+        var thunderUrgent = thunderhead && lowDot ? 1 : 0;
+        var nextFireIVCost = (gauge?.UmbralHearts ?? 0) > 0 ? FireIVMpCost : FireIVMpCost * 2;
+        var despairReady = level >= FlareStarLevel
+            && gauge is { InAstralFire: true } afGauge
+            && (frame.Player.CurrentMp ?? 0) >= DespairMinMp
+            && ((frame.Player.CurrentMp ?? 0) < nextFireIVCost
+                || afGauge.AstralSoulStacks >= AstralSoulCap)
+            ? 1
+            : 0;
+        var nonPolyInstants = tripleStacks + swiftAvail + paradoxReady + f3pReady + thunderUrgent + despairReady;
+        var iAvail = polyglot + nonPolyInstants;
 
-        var pMove = hasStoch ? Math.Clamp(mob.StochasticMoveProb, 0f, 1f) : 0f;
+        var overcapWindowMs = Math.Max(5_000L, (long)(gcdMs * tune.PolyOvercapWindowGcds));
+        var enochianRemMs = gauge?.EnochianRemainingMs ?? 0;
+        var polyOvercapping = maxPoly > 0 && polyglot >= maxPoly && enochianRemMs > 0 && enochianRemMs <= overcapWindowMs;
+        var endDumpWindowMs = Math.Max(overcapWindowMs, (long)polyglot * gcdMs + gcdMs);
+        var dumpForEnd = fightRemainingMs <= endDumpWindowMs
+            || (fightEnding && polyglot > 0 && (gauge is not { InAstralFire: true } || (frame.Player.CurrentMp ?? 0) < FireIVMpCost));
+        var polyDowntimeMaxMs = (long)Math.Round(tune.PolyDowntimeDumpMaxMs);
+        var dumpForDowntime = downtimeSoon
+            || (maxPoly > 0
+                && polyglot >= maxPoly
+                && nextDowntimeMs > 0
+                && nextDowntimeMs <= polyDowntimeMaxMs
+                && enochianRemMs > 0
+                && enochianRemMs <= nextDowntimeMs + 5_000);
+        var plan = frame.WorldHints.MovementPlan;
+        var inUntargetableWindow = !hasAttackTarget
+            || (plan.IsAvailable && plan.CurrentlyUntargetable)
+            || nextDowntimeMs == 0
+            || frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: 0, NextDowntimeEndInMs: > 0 };
+
+        var downtimePassiveRegen = 0.0;
+        if (!planEval.HasPlan
+            && frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: { } dtStart and >= 0, NextDowntimeEndInMs: { } dtEnd }
+            && dtEnd > dtStart)
+        {
+            var horizonMs = mob.StochasticWindowHorizonMs > 0 ? mob.StochasticWindowHorizonMs : long.MaxValue;
+            if (dtStart <= horizonMs)
+                downtimePassiveRegen = (dtEnd - dtStart) / (double)EnochianTimerMs;
+        }
+
         var polyCap = Math.Max(0, maxPoly - 1);
-        var polyFloor = Math.Min(polyCap, Math.Clamp((int)Math.Round(1.5f * pMove), 0, 2));
-        if (scriptReserveMin > 0 && _reservePrefer == BlmReservePrefer.Xenoglossy)
-            polyFloor = Math.Min(polyCap, Math.Max(polyFloor, Math.Min(scriptReserveMin, 2)));
+        int polyFloor;
+        if (inHighBuff || polyOvercapping || dumpForEnd || dumpForDowntime || inUntargetableWindow)
+        {
+            polyFloor = 0;
+        }
+        else if (planEval.HasPlan)
+        {
+            polyFloor = Math.Clamp(planEval.DemandInstantGcds - nonPolyInstants, 0, polyCap);
+            if (scriptReserveMin > 0 && _reservePrefer == BlmReservePrefer.Xenoglossy)
+                polyFloor = Math.Min(polyCap, Math.Max(polyFloor, Math.Min(scriptReserveMin, 2)));
+        }
+        else
+        {
+            var demandCvar = hasStoch ? Math.Max(0.0, mob.StochasticMoveDemandCvarGcds) : 0.0;
+            var netDemand = (int)Math.Ceiling(Math.Max(0.0, demandCvar - downtimePassiveRegen));
+            polyFloor = Math.Clamp(netDemand - nonPolyInstants, 0, polyCap);
+            if (scriptReserveMin > 0 && _reservePrefer == BlmReservePrefer.Xenoglossy)
+                polyFloor = Math.Min(polyCap, Math.Max(polyFloor, Math.Min(scriptReserveMin, 2)));
+        }
 
         var dRes = Math.Max(0.0, rInst - iAvail);
         _cachedInstantFloor = rInst;
         _cachedPolyFloor = polyFloor;
         _reserveBlocksGreedySwift = rInst > 0 && iAvail <= rInst + 1.0;
         _reserveBlocksGreedyTriple = dRes > 0.0;
+    }
+
+    /// <summary>评估 <see cref="MovementPlanIntent"/> 的目标可选中感知瞬发需求、k=1..4 滑步链与零分配移动承诺。</summary>
+    internal static BlmMovementPlanEval EvaluateMovementPlan(
+        ICombatFrame frame,
+        byte level,
+        BlackMageGauge? gauge,
+        byte playerBuffs,
+        long dotRemainingMs,
+        int gcdMs,
+        bool hasAttackTarget)
+    {
+        var plan = frame.WorldHints.MovementPlan;
+        var hasValidTarget = plan.IsAvailable ? plan.HasValidTarget : hasAttackTarget;
+
+        var polyglot = gauge?.PolyglotStacks ?? 0;
+        var maxPoly = MaxPolyglotForLevel(level);
+        var tripleAction = level >= TriplecastLevel ? FrameQuery.Action(frame, Triplecast.Key) : null;
+        var tripleCharges = tripleAction?.CurrentCharges ?? 0;
+        var swiftActive = (playerBuffs & BlackMagePolicy.BuffSwiftcast) != 0;
+        var tripleActive = (playerBuffs & BlackMagePolicy.BuffTriplecast) != 0;
+        var tripleActiveStacks = tripleActive
+            ? (playerBuffs & BlackMagePolicy.TriplecastStacksMask) >> BlackMagePolicy.TriplecastStacksShift
+            : 0;
+        var swiftAction = level >= SwiftcastLevel ? FrameQuery.Action(frame, Swiftcast.Key) : null;
+        var swiftReady = level >= SwiftcastLevel && !swiftActive && BlackMagePolicy.Ready(frame, Swiftcast);
+        var swiftAvail = (swiftActive ? 1 : 0) + (swiftReady ? 1 : 0);
+        var tripleStacks = tripleCharges * 3 + tripleActiveStacks;
+
+        var paradoxReady = level >= ParadoxLevel && gauge is { IsParadoxActive: true } ? 1 : 0;
+        var f3pReady = (playerBuffs & BlackMagePolicy.BuffFirestarter) != 0 ? 1 : 0;
+        var thunderhead = (playerBuffs & BlackMagePolicy.BuffThunderhead) != 0;
+        var lowDot = dotRemainingMs <= (long)Math.Round(BlackMageTuning.Active.MoveThunderMaxRemainingMs);
+        var thunderUrgent = thunderhead && lowDot ? 1 : 0;
+        var nextFireIVCost = (gauge?.UmbralHearts ?? 0) > 0 ? FireIVMpCost : FireIVMpCost * 2;
+        var despairReady = level >= FlareStarLevel
+            && gauge is { InAstralFire: true } afGauge
+            && (frame.Player.CurrentMp ?? 0) >= DespairMinMp
+            && ((frame.Player.CurrentMp ?? 0) < nextFireIVCost
+                || afGauge.AstralSoulStacks >= AstralSoulCap)
+            ? 1
+            : 0;
+
+        // 无有效目标时屏蔽全部需目标瞬发 GCD（异言/悖论/火苗/雷/绝望）。
+        var maskedPoly = hasValidTarget ? polyglot : 0;
+        var maskedParadox = hasValidTarget ? paradoxReady : 0;
+        var maskedF3p = hasValidTarget ? f3pReady : 0;
+        var maskedThunder = hasValidTarget ? thunderUrgent : 0;
+        var maskedDespair = hasValidTarget ? despairReady : 0;
+
+        var availableInstantGcds = (byte)Math.Clamp(
+            tripleStacks + swiftAvail + maskedPoly + maskedParadox + maskedF3p + maskedThunder + maskedDespair,
+            0,
+            255);
+        var breakdown = (byte)(
+            Math.Clamp(maskedPoly, 0, 3)
+            | (Math.Clamp(tripleCharges + (tripleActive ? 1 : 0), 0, 3) << 2)
+            | (swiftAvail > 0 ? (1 << 4) : 0)
+            | (maskedParadox > 0 ? (1 << 5) : 0)
+            | (maskedF3p > 0 ? (1 << 6) : 0)
+            | ((maskedThunder > 0 || maskedDespair > 0) ? (1 << 7) : 0));
+
+        // 计算跨上天被动 CD / 通晓回复（仅用于上天后的位移段）。
+        var postDowntimeRegen = 0.0;
+        var dtStart = plan.IsAvailable ? plan.NextUntargetableInMs : -1;
+        var dtDuration = plan.IsAvailable ? plan.NextUntargetableDurationMs : 0;
+        var dtEnd = dtStart >= 0 && dtDuration > 0 ? dtStart + dtDuration : -1;
+        if (plan.IsAvailable && dtDuration > 0)
+        {
+            double dtMs = dtDuration;
+            var keepingAspect = gauge is { IsEnochianActive: true } aspectGauge
+                && (aspectGauge.InAstralFire || aspectGauge.InUmbralIce);
+            var polyRegen = keepingAspect
+                ? Math.Min(Math.Max(0, maxPoly - polyglot), dtMs / (double)EnochianTimerMs)
+                : 0.0;
+
+            var swiftCdMs = swiftAction?.CooldownRemainingMs is > 0 and var scd ? scd : 0L;
+            var swiftRegen = level >= SwiftcastLevel && !swiftReady && !swiftActive
+                ? (swiftCdMs > 0 ? (dtMs >= swiftCdMs ? 1.0 : 0.0) : Math.Min(1.0, dtMs / 40_000.0))
+                : 0.0;
+
+            var maxMissingTriple = level >= TriplecastLevel ? Math.Max(0, 2 - tripleCharges) : 0;
+            var tripleRegen = 0.0;
+            if (maxMissingTriple > 0)
+            {
+                var tripleNextCdMs = tripleAction?.NextChargeRemainingMs is > 0 and var tcd
+                    ? tcd
+                    : (tripleAction?.CooldownRemainingMs is > 0 and var trcd ? trcd : 0L);
+                if (tripleNextCdMs > 0)
+                {
+                    var gained = dtMs >= tripleNextCdMs
+                        ? Math.Min(maxMissingTriple, 1 + (int)((dtMs - tripleNextCdMs) / 60_000.0))
+                        : 0;
+                    tripleRegen = gained * 3.0;
+                }
+                else
+                {
+                    tripleRegen = Math.Min(maxMissingTriple, dtMs / 60_000.0) * 3.0;
+                }
+            }
+
+            postDowntimeRegen = polyRegen + swiftRegen + tripleRegen;
+        }
+
+        var hasPlan = plan.IsAvailable && (plan.CurrentlyUntargetable || plan.SegmentCount > 0);
+        var anyTargetableSegment = false;
+        var hasChosenSeg = false;
+        var chosenStartMs = int.MaxValue;
+        var chosenDeadlineMs = int.MaxValue;
+        var chosenIsContinuous = false;
+        var chosenIsSlidecast = false;
+        var chosenCastMs = 0;
+        byte chosenK = 0;
+        var preDtDemand = 0.0;
+        var postDtDemand = 0.0;
+
+        if (plan.IsAvailable && plan.SegmentCount > 0 && !plan.CurrentlyUntargetable)
+        {
+            for (var i = 0; i < plan.SegmentCount; i++)
+            {
+                var seg = plan.GetSegment(i);
+                if (seg.Probability <= 0f || (seg.Flags & MovementSegmentFlags.OverlapsUntargetable) != 0)
+                    continue;
+
+                anyTargetableSegment = true;
+                var isContinuous = (seg.Flags & MovementSegmentFlags.ContinuousRequired) != 0
+                    || seg.MaxSingleStopMs == 0;
+                var segMoveMs = Math.Max(0f, seg.DistanceYalms) / BlackMageContext.PlayerMoveSpeedYps * 1_000.0;
+                var segCastMs = 0;
+                byte segK = 0;
+                var slidecastOk = !isContinuous
+                    && TryPlanSlidecastChain(in seg, gcdMs, segMoveMs, out segCastMs, out segK);
+
+                var segInstantGcds = slidecastOk
+                    ? 0.0
+                    : Math.Max(1.0, Math.Ceiling(segMoveMs / Math.Max(1_500.0, gcdMs)))
+                        * Math.Clamp(seg.Probability, 0f, 1f);
+                var isPostDt = dtEnd > 0 && seg.StartEarliestMs >= dtEnd;
+                if (isPostDt)
+                    postDtDemand += segInstantGcds;
+                else
+                    preDtDemand += segInstantGcds;
+
+                if (!hasChosenSeg
+                    || seg.StartEarliestMs < chosenStartMs
+                    || (seg.StartEarliestMs == chosenStartMs && seg.DeadlineMs < chosenDeadlineMs))
+                {
+                    hasChosenSeg = true;
+                    chosenStartMs = seg.StartEarliestMs;
+                    chosenDeadlineMs = seg.DeadlineMs;
+                    chosenIsContinuous = isContinuous;
+                    chosenIsSlidecast = slidecastOk;
+                    chosenCastMs = slidecastOk ? segCastMs : 0;
+                    chosenK = slidecastOk ? segK : (byte)0;
+                }
+            }
+        }
+
+        var allDowntime = hasPlan && (plan.CurrentlyUntargetable || !anyTargetableSegment);
+        var netPostDtDemand = Math.Max(0.0, postDtDemand - postDowntimeRegen);
+        var totalPlanDemand = allDowntime ? 0 : (int)Math.Ceiling(preDtDemand + netPostDtDemand);
+
+        var llActive = (playerBuffs & BlackMagePolicy.BuffLeyLines) != 0;
+        var llInCircle = (playerBuffs & BlackMagePolicy.BuffCircleOfPower) != 0;
+        var llRemainingMs = llActive
+            ? Math.Max(0L, FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, LeyLinesStatus) ?? 0L)
+            : 0L;
+        var btlReady = level >= BetweenTheLinesLevel && llActive && !llInCircle && BlackMagePolicy.Ready(frame, BetweenTheLines);
+        var retraceReady = level >= RetraceLevel && llActive && !llInCircle && BlackMagePolicy.Ready(frame, Retrace);
+        var amReady = level >= AetherialManipulationLevel
+            && !frame.WorldHints.ForbiddenDirectionsActive
+            && BlackMagePolicy.Ready(frame, AetherialManipulation);
+
+        var flags = CasterMoveCommitmentFlags.IsValid;
+        if (amReady || btlReady || retraceReady)
+            flags |= CasterMoveCommitmentFlags.CanWeaveTeleport;
+        if (btlReady)
+            flags |= CasterMoveCommitmentFlags.SelfAnchorReturnReady;
+        if (amReady)
+            flags |= CasterMoveCommitmentFlags.DashToAllyReady;
+
+        int plannedNextCastMs;
+        const int stopFlushMarginMs = 60;
+        if (hasChosenSeg)
+        {
+            if (chosenIsContinuous)
+            {
+                plannedNextCastMs = 0;
+            }
+            else if (chosenIsSlidecast)
+            {
+                plannedNextCastMs = chosenCastMs;
+                flags |= CasterMoveCommitmentFlags.RequestSlidecastAdvance | CasterMoveCommitmentFlags.NeedStopBeforeNextCast;
+            }
+            else
+            {
+                plannedNextCastMs = 0;
+            }
+        }
+        else if (frame.Player.IsCasting == true)
+        {
+            plannedNextCastMs = (int)Math.Clamp(frame.Player.CastRemainingMs ?? 0L, 0L, int.MaxValue);
+            flags |= CasterMoveCommitmentFlags.RequestSlidecastAdvance | CasterMoveCommitmentFlags.NeedStopBeforeNextCast;
+        }
+        else
+        {
+            plannedNextCastMs = (swiftActive || tripleActive) ? 0 : 2_000;
+            if (plannedNextCastMs > 0)
+            {
+                var slidecastRegime = frame.WorldHints.CasterMobility.IsAvailable
+                    && frame.WorldHints.CasterMobility.Regime == CasterMovementRegime.SlidecastRatchet;
+                if (slidecastRegime || frame.Player.IsMoving == true)
+                    flags |= CasterMoveCommitmentFlags.NeedStopBeforeNextCast;
+                if (slidecastRegime)
+                    flags |= CasterMoveCommitmentFlags.RequestSlidecastAdvance;
+            }
+        }
+
+        var commitment = new CasterMoveCommitment
+        {
+            PlannedNextCastMs = plannedNextCastMs,
+            StopFlushMarginMs = stopFlushMarginMs,
+            SelfAnchorRemainingMs = (int)Math.Clamp(llRemainingMs, 0L, int.MaxValue),
+            AvailableInstantGcds = availableInstantGcds,
+            InstantGcdBreakdown = breakdown,
+            Flags = flags,
+            Reserved = 0,
+        };
+
+        return new BlmMovementPlanEval(
+            HasPlan: hasPlan,
+            AllDowntime: allDowntime,
+            DemandInstantGcds: totalPlanDemand,
+            UsesSlidecastChain: chosenIsSlidecast,
+            SlidecastChainK: chosenK,
+            PlannedSlidecastCastMs: chosenCastMs,
+            Commitment: commitment);
+    }
+
+    private static bool TryPlanSlidecastChain(
+        in MovementSegment seg,
+        int gcdMs,
+        double segMoveMs,
+        out int candidateCastMs,
+        out byte k)
+    {
+        const int slidecastMs = 450;
+        var availableMs = seg.DeadlineMs > seg.StartEarliestMs
+            ? seg.DeadlineMs - seg.StartEarliestMs
+            : int.MaxValue;
+
+        // 优先零成本 F4(2000ms) 滑步链，其次半读条 AF3 冰三/UI3 火三(1750ms) 滑步链（k = 1..4）。
+        if (TryFitSlidecastCandidate(2_000, slidecastMs, seg.MaxSingleStopMs, gcdMs, segMoveMs, availableMs, out k))
+        {
+            candidateCastMs = 2_000;
+            return true;
+        }
+
+        if (TryFitSlidecastCandidate(1_750, slidecastMs, seg.MaxSingleStopMs, gcdMs, segMoveMs, availableMs, out k))
+        {
+            candidateCastMs = 1_750;
+            return true;
+        }
+
+        candidateCastMs = 0;
+        k = 0;
+        return false;
+    }
+
+    private static bool TryFitSlidecastCandidate(
+        int castMs,
+        int slidecastMs,
+        int maxSingleStopMs,
+        int gcdMs,
+        double segMoveMs,
+        int availableMs,
+        out byte k)
+    {
+        var lockedMs = Math.Max(0, castMs - slidecastMs);
+        if (maxSingleStopMs < lockedMs)
+        {
+            k = 0;
+            return false;
+        }
+
+        var freeMsPerCast = Math.Min(gcdMs, slidecastMs + Math.Max(0, gcdMs - castMs));
+        if (freeMsPerCast <= 0)
+        {
+            k = 0;
+            return false;
+        }
+
+        var neededK = segMoveMs <= 0.0 ? 1 : (int)Math.Ceiling(segMoveMs / freeMsPerCast);
+        if (neededK is < 1 or > 4)
+        {
+            k = 0;
+            return false;
+        }
+
+        var chainDurationMs = (neededK - 1) * gcdMs + lockedMs;
+        if (availableMs < chainDurationMs)
+        {
+            k = 0;
+            return false;
+        }
+
+        k = (byte)neededK;
+        return true;
     }
 
     private void ObserveCompletedEvents(

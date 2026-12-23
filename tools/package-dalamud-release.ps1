@@ -129,23 +129,49 @@ function Test-ForbiddenHostAssembly {
     return $false
 }
 
+function Copy-IfChanged {
+    param(
+        [Parameter(Mandatory)][System.IO.FileInfo]$Source,
+        [Parameter(Mandatory)][string]$DestinationPath
+    )
+    if (Test-Path -LiteralPath $DestinationPath) {
+        $dstInfo = [System.IO.FileInfo]::new($DestinationPath)
+        if ($dstInfo.Length -eq $Source.Length -and $dstInfo.LastWriteTimeUtc -eq $Source.LastWriteTimeUtc) {
+            return
+        }
+    } else {
+        $targetDir = Split-Path -Parent $DestinationPath
+        if (-not (Test-Path -LiteralPath $targetDir)) {
+            [void][System.IO.Directory]::CreateDirectory($targetDir)
+        }
+    }
+    [System.IO.File]::Copy($Source.FullName, $DestinationPath, $true)
+}
+
 function Copy-FilteredTree {
     param(
         [Parameter(Mandatory)][string]$SourceDir,
         [Parameter(Mandatory)][string]$DestDir,
+        [Parameter(Mandatory)][System.Collections.Generic.HashSet[string]]$ExpectedRelPaths,
+        [Parameter(Mandatory)][string]$StageRootFull,
         [string[]]$ExcludedExtensions = @(),
         [string[]]$ExcludedDirNames = @(".cache", "Log"),
         [switch]$ExcludeHostAssemblies
     )
 
     $srcFull = (Resolve-Path -LiteralPath $SourceDir).Path.TrimEnd('\', '/')
-    New-Item -ItemType Directory -Force -Path $DestDir | Out-Null
+    if (-not (Test-Path -LiteralPath $DestDir)) {
+        [void][System.IO.Directory]::CreateDirectory($DestDir)
+    }
+
+    $excludedDirSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($d in $ExcludedDirNames) { [void]$excludedDirSet.Add($d) }
 
     Get-ChildItem -LiteralPath $srcFull -Recurse -File | ForEach-Object {
         $rel = $_.FullName.Substring($srcFull.Length).TrimStart('\', '/')
         $segments = $rel -split '[\\/]'
-        foreach ($dirName in $ExcludedDirNames) {
-            if (@($segments | Where-Object { $_ -ieq $dirName }).Count -gt 0) {
+        for ($i = 0; $i -lt $segments.Length - 1; $i++) {
+            if ($excludedDirSet.Contains($segments[$i])) {
                 return
             }
         }
@@ -159,19 +185,18 @@ function Copy-FilteredTree {
             return
         }
         $targetPath = Join-Path $DestDir $rel
-        $targetDir = Split-Path -Parent $targetPath
-        if (-not (Test-Path -LiteralPath $targetDir)) {
-            New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
-        }
-        Copy-Item -LiteralPath $_.FullName -Destination $targetPath -Force
+        $stageRel = $targetPath.Substring($StageRootFull.Length).TrimStart('\', '/') -replace '\\', '/'
+        [void]$ExpectedRelPaths.Add($stageRel)
+        Copy-IfChanged -Source $_ -DestinationPath $targetPath
     }
 }
 
 $StageRoot = Join-Path $ConfigurationDir "DalamudPackage"
-if (Test-Path -LiteralPath $StageRoot) {
-    Remove-Item -LiteralPath $StageRoot -Recurse -Force
+if (-not (Test-Path -LiteralPath $StageRoot)) {
+    [void][System.IO.Directory]::CreateDirectory($StageRoot)
 }
-New-Item -ItemType Directory -Force -Path $StageRoot | Out-Null
+$StageRootFull = (Resolve-Path -LiteralPath $StageRoot).Path.TrimEnd('\', '/')
+$ExpectedRelPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 
 # 1. Flat plugin root: AEAssist4.dll, AEAssist4.json, AEAssist4.deps.json, managed deps, pack-combat-logs.bat, images/icon.png.
 $RootAllowedExtensions = if ($IncludePdb) { @(".dll", ".json", ".bat", ".pdb") } else { @(".dll", ".json", ".bat") }
@@ -179,16 +204,21 @@ Get-ChildItem -LiteralPath $PluginSrcDir -File | ForEach-Object {
     if ($RootAllowedExtensions -notcontains $_.Extension.ToLowerInvariant()) { return }
     if ($_.Name -like "*.tmp-*" -or $_.Extension -ieq ".log") { return }
     if (Test-ForbiddenHostAssembly $_.Name) { return }
-    Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $StageRoot $_.Name) -Force
+    $targetPath = Join-Path $StageRoot $_.Name
+    [void]$ExpectedRelPaths.Add($_.Name)
+    Copy-IfChanged -Source $_ -DestinationPath $targetPath
 }
 
-$ImagesDest = Join-Path $StageRoot "images"
-New-Item -ItemType Directory -Force -Path $ImagesDest | Out-Null
-Copy-Item -LiteralPath (Join-Path $PluginSrcDir "images\icon.png") -Destination (Join-Path $ImagesDest "icon.png") -Force
+$IconSrc = Get-Item -LiteralPath (Join-Path $PluginSrcDir "images\icon.png")
+$IconDest = Join-Path $StageRoot "images\icon.png"
+[void]$ExpectedRelPaths.Add("images/icon.png")
+Copy-IfChanged -Source $IconSrc -DestinationPath $IconDest
 
 # 2. Bundled built-in ACR packages (skip external repo-managed packages containing .acr-source.json).
 $AcrDestRoot = Join-Path $StageRoot "ACR"
-New-Item -ItemType Directory -Force -Path $AcrDestRoot | Out-Null
+if (-not (Test-Path -LiteralPath $AcrDestRoot)) {
+    [void][System.IO.Directory]::CreateDirectory($AcrDestRoot)
+}
 $AcrAllowedExtensions = if ($IncludePdb) { @(".dll", ".json", ".pdb") } else { @(".dll", ".json") }
 $AcrForbiddenCore = @(
     "AEAssist4.dll",
@@ -207,38 +237,40 @@ if ($AcrPackages.Count -eq 0) {
 foreach ($pkg in $AcrPackages) {
     $pkgSrcFull = (Resolve-Path -LiteralPath $pkg.FullName).Path.TrimEnd('\', '/')
     $pkgDest = Join-Path $AcrDestRoot $pkg.Name
-    New-Item -ItemType Directory -Force -Path $pkgDest | Out-Null
+    if (-not (Test-Path -LiteralPath $pkgDest)) {
+        [void][System.IO.Directory]::CreateDirectory($pkgDest)
+    }
     Get-ChildItem -LiteralPath $pkgSrcFull -Recurse -File | ForEach-Object {
         if ($_.Name -ieq ".acr-source.json" -or $_.Name -like "*.tmp-*") { return }
         if ($AcrAllowedExtensions -notcontains $_.Extension.ToLowerInvariant()) { return }
         if (($AcrForbiddenCore -contains $_.Name) -or (Test-ForbiddenHostAssembly $_.Name)) { return }
         $rel = $_.FullName.Substring($pkgSrcFull.Length).TrimStart('\', '/')
         $targetPath = Join-Path $pkgDest $rel
-        $targetDir = Split-Path -Parent $targetPath
-        if (-not (Test-Path -LiteralPath $targetDir)) {
-            New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
-        }
-        Copy-Item -LiteralPath $_.FullName -Destination $targetPath -Force
+        $stageRel = $targetPath.Substring($StageRootFull.Length).TrimStart('\', '/') -replace '\\', '/'
+        [void]$ExpectedRelPaths.Add($stageRel)
+        Copy-IfChanged -Source $_ -DestinationPath $targetPath
     }
 }
 
 # 3. Bundled official baseline timelines (Timelines/_baseline/).
-Copy-FilteredTree -SourceDir $TimelinesBaselineSrcDir -DestDir (Join-Path $StageRoot "Timelines\_baseline") -ExcludedExtensions @(".pdb", ".xml")
+Copy-FilteredTree -SourceDir $TimelinesBaselineSrcDir -DestDir (Join-Path $StageRoot "Timelines\_baseline") -ExpectedRelPaths $ExpectedRelPaths -StageRootFull $StageRootFull -ExcludedExtensions @(".pdb", ".xml")
 
 # 4. Bundled declarative duty data (Duties/).
-Copy-FilteredTree -SourceDir $DutiesSrcDir -DestDir (Join-Path $StageRoot "Duties") -ExcludedExtensions @(".pdb", ".xml")
+Copy-FilteredTree -SourceDir $DutiesSrcDir -DestDir (Join-Path $StageRoot "Duties") -ExpectedRelPaths $ExpectedRelPaths -StageRootFull $StageRootFull -ExcludedExtensions @(".pdb", ".xml")
 
 # 5. Bundled TimelineSkills (TimelineSkills/). Note: cli/ intentionally carries Dalamud/FFXIVClientStructs/Lumina for offline L5 validation.
 $SkillsExcludedExt = if ($IncludePdb) { @(".xml") } else { @(".xml", ".pdb") }
-Copy-FilteredTree -SourceDir $TimelineSkillsSrcDir -DestDir (Join-Path $StageRoot "TimelineSkills") -ExcludedExtensions $SkillsExcludedExt
+Copy-FilteredTree -SourceDir $TimelineSkillsSrcDir -DestDir (Join-Path $StageRoot "TimelineSkills") -ExpectedRelPaths $ExpectedRelPaths -StageRootFull $StageRootFull -ExcludedExtensions $SkillsExcludedExt
 
-# 6. Final hygiene sweep on staged tree.
-# Note: in Windows PowerShell 5.1, Get-ChildItem -LiteralPath ignores -Include and returns every file; always filter with Where-Object.
-Get-ChildItem -LiteralPath $StageRoot -Recurse -Directory -Filter "Log" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
-Get-ChildItem -LiteralPath $StageRoot -Recurse -Directory -Filter ".cache" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
-Get-ChildItem -LiteralPath $StageRoot -Recurse -File -ErrorAction SilentlyContinue |
-    Where-Object { $_.Extension -ieq ".log" -or $_.Name -like "*.tmp-*" } |
-    Remove-Item -Force
+# 6. Final hygiene sweep on staged tree (remove stale files no longer in source + transient dirs/logs).
+Get-ChildItem -LiteralPath $StageRootFull -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+    $stageRel = $_.FullName.Substring($StageRootFull.Length).TrimStart('\', '/') -replace '\\', '/'
+    if (-not $ExpectedRelPaths.Contains($stageRel) -or $_.Extension -ieq ".log" -or $_.Name -like "*.tmp-*") {
+        Remove-Item -LiteralPath $_.FullName -Force
+    }
+}
+Get-ChildItem -LiteralPath $StageRootFull -Recurse -Directory -Filter "Log" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
+Get-ChildItem -LiteralPath $StageRootFull -Recurse -Directory -Filter ".cache" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
 
 # 7. Create FLAT ZIP with POSIX forward-slash entry paths (cross-platform safe under Windows PowerShell 5.1).
 $ZipDir = Split-Path -Parent $EffectiveOutZip

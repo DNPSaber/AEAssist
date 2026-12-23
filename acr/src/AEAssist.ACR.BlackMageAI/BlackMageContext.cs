@@ -14,6 +14,8 @@ internal readonly ref struct BlackMageContext
 {
     private const long ManafontEffectGraceMs = 1_500;
     private const int DungeonBossFinishHpPercent = 5;
+    internal const float PlayerMoveSpeedYps = 6.0f;
+    internal const float SlidecastWindowSec = 0.45f;
 
     private readonly BlackMageGauge _gauge;
     private readonly EntitySnapshot _target;
@@ -731,6 +733,76 @@ internal readonly ref struct BlackMageContext
             return false;
 
         return castLimitMs is not { } limit || castTimeMs is not > 0 || castTimeMs <= limit;
+    }
+
+    /// <summary>计算候选法术在当前 GCD 下零成本可移动时长（秒）：瞬发为整段 GCD，读条为 0.45s 滑步 + 读条后间隙。</summary>
+    internal static float ComputeFreeMoveSec(long castTimeMs, int gcdMs)
+    {
+        var gcdSec = Math.Max(1.5f, gcdMs * 0.001f);
+        if (castTimeMs <= 0)
+            return gcdSec;
+
+        var castSec = castTimeMs * 0.001f;
+        var postCastGapSec = Math.Max(0f, gcdSec - castSec);
+        return Math.Min(gcdSec, SlidecastWindowSec + postCastGapSec);
+    }
+
+    /// <summary>计算候选法术在当前 GCD 下零成本可移动距离（yalms）。</summary>
+    internal static float ComputeFreeMoveYalms(long castTimeMs, int gcdMs, float moveSpeedYps = PlayerMoveSpeedYps) =>
+        ComputeFreeMoveSec(castTimeMs, gcdMs) * moveSpeedYps;
+
+    /// <summary>判断候选法术在当前 GCD 下是否存在可容纳单次能力技的半读条间隙（>= 700ms）。</summary>
+    internal static bool HasHalfCastWeaveGap(long castTimeMs, int gcdMs) =>
+        castTimeMs > 0 && Math.Max(0L, gcdMs - castTimeMs) >= 700L;
+
+    /// <summary>解析候选法术在当前元素与瞬发状态下的有效读条毫秒数（计入 AF3 冰三 / UI3 火三 1750ms 半读条）。</summary>
+    internal static long ResolveEffectiveCastTimeMs(
+        ICombatFrame frame,
+        byte level,
+        in BlackMageGauge gauge,
+        ActionCatalogEntry spell,
+        bool instantReady,
+        bool firestarter,
+        bool thunderhead)
+    {
+        if (instantReady || IsKnownInstantSpell(spell, level, thunderhead, firestarter))
+            return 0;
+
+        var baseCastMs = FrameQuery.Action(frame, spell.Key)?.CastTimeMs ?? 0;
+        if (baseCastMs <= 0)
+            return 0;
+
+        var isHalfCast = (spell == BlizzardIII && gauge.InAstralFire && gauge.AstralFireStacks >= ElementStackCap)
+            || (spell == FireIII && gauge.InUmbralIce && gauge.UmbralIceStacks >= ElementStackCap);
+        return isHalfCast ? Math.Min(baseCastMs, (baseCastMs + 1) / 2) : baseCastMs;
+    }
+
+    /// <summary>计算当前上下文下候选法术的零成本可移动时长（秒）。</summary>
+    internal float FreeMoveSec(ActionCatalogEntry spell)
+    {
+        var castMs = ResolveEffectiveCastTimeMs(Frame, Level, in _gauge, spell, InstantReady, Firestarter, Thunderhead);
+        return ComputeFreeMoveSec(castMs, GcdMs);
+    }
+
+    /// <summary>判断给定非紧急位移需求是否可被候选法术的滑步 + 读条后间隙零成本覆盖。</summary>
+    internal bool CanCoverNonUrgentMoveWithSlidecast(ActionCatalogEntry spell)
+    {
+        var mob = Frame.WorldHints.CasterMobility;
+        if (!mob.IsAvailable || mob.Regime == CasterMovementRegime.EmergencyBreak)
+            return false;
+
+        if (mob.RequiredMoveDistanceYalms <= 0f && mob.RequiredMoveDurationMs <= 0)
+            return true;
+
+        var castMs = ResolveEffectiveCastTimeMs(Frame, Level, in _gauge, spell, InstantReady, Firestarter, Thunderhead);
+        var freeSec = ComputeFreeMoveSec(castMs, GcdMs);
+        var requiredSec = mob.RequiredMoveDurationMs > 0
+            ? mob.RequiredMoveDurationMs * 0.001f
+            : 0f;
+        if (mob.RequiredMoveDistanceYalms > 0f)
+            requiredSec = Math.Max(requiredSec, mob.RequiredMoveDistanceYalms / PlayerMoveSpeedYps);
+
+        return requiredSec <= freeSec;
     }
 
     /// <summary>判断在当前等级与触发状态下的真实固有无损瞬发技能。</summary>

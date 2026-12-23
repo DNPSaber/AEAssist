@@ -5,9 +5,23 @@ using static AEAssist4.Jobs.Dancer.DancerJobFacts;
 
 namespace AEAssist.ACR.DancerAI;
 
-/// <summary>舞者统一控制面减伤与防击退命名命令。</summary>
+/// <summary>舞者时间轴的伶俐管理、减伤与通用命令。</summary>
 internal static class DancerCommands
 {
+    public const string SetSaberDanceThreshold = "dnc.set_saber_dance_threshold";
+    public const string RestoreThreshold = "restore";
+
+    public static readonly CommandSpec SpecSaberDanceThreshold = new(
+        "Temporarily override the non-burst Saber Dance threshold for the current combat phase. Does not change saved settings.",
+        Category: "gauge",
+        Parameters:
+        [
+            new CommandParameterSpec("value", TimelineValueKind.Utf8String,
+                AllowedValues: [.. DancerSettings.SaberDanceOptions.Select(static option => option.Key), RestoreThreshold],
+                Description: "50 to 90 in steps of 5, auto for automatic pooling, or restore to use the player's current setting.")
+        ],
+        UsageExample: "context.InvokeCommand(\"dnc.set_saber_dance_threshold\", \"value\", TimelineValue.FromUtf8String(\"50\"));");
+
     public static readonly CommandSpec SpecShieldSamba = AcrCommonCommands.MitigationSpec(
         "Trigger Shield Samba party mitigation (15% damage reduction for 15s).", "mit.party.shield_samba");
 

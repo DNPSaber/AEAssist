@@ -40,8 +40,9 @@ public readonly struct SolverConfig
         MaxNarrowGapRetries = 2,
         MaxSippExpandedNodes = 2048,
         SlidecastWindowSec = 0.45f,
-        MaxRatchetSteps = 2,
-        TurretModeEnabled = false
+        MaxRatchetSteps = 4,
+        TurretModeEnabled = false,
+        HoldPolicyMode = TimelineTurretHoldMode.Default
     };
 
     /// <summary>读条职业炮台模式配置（启用 4 态读条门控与滑步棘轮）。</summary>
@@ -49,7 +50,7 @@ public readonly struct SolverConfig
     {
         TurretModeEnabled = true,
         SlidecastWindowSec = 0.45f,
-        MaxRatchetSteps = 2
+        MaxRatchetSteps = 4
     };
 
     /// <summary>硬安全裕度。</summary>
@@ -80,10 +81,12 @@ public readonly struct SolverConfig
     public int MaxSippExpandedNodes { get; init; }
     /// <summary>滑步窗口时长（秒，默认 0.45s）。</summary>
     public float SlidecastWindowSec { get; init; }
-    /// <summary>最大滑步棘轮步数（默认 2）。</summary>
+    /// <summary>最大滑步棘轮步数（默认 4）。</summary>
     public byte MaxRatchetSteps { get; init; }
     /// <summary>是否启用读条职业 4 态炮台门控模式。</summary>
     public bool TurretModeEnabled { get; init; }
+    /// <summary>时间轴对读条职业站桩与移动的软引导策略（默认 Default，绝不覆盖 EmergencyBreak）。</summary>
+    public TimelineTurretHoldMode HoldPolicyMode { get; init; }
 }
 
 /// <summary>求解器输入的玩家瞬时状态。</summary>
@@ -109,6 +112,13 @@ public readonly struct SolverPlayerState
     public bool HasActiveLeyLines { get; init; }
     /// <summary>活跃己方黑魔纹圆心坐标（X, Z）。</summary>
     public Vector2 ActiveLeyLinesCenterXZ { get; init; }
+
+    /// <summary>当前读条总时长（秒，0 表示未知或瞬发）。</summary>
+    public float CurrentCastTotalSec { get; init; }
+    /// <summary>下一步计划动作的读条时长（秒，null 表示未知，0 表示瞬发）。</summary>
+    public float? NextCastDurationSec { get; init; }
+    /// <summary>下一发硬读条前的刹停冲刷余量（秒，0 表示采用默认 0.06s）。</summary>
+    public float StopFlushMarginSec { get; init; }
 
     /// <summary>快速构造静止玩家状态。</summary>
     public static SolverPlayerState Standing(Vector2 position, float moveSpeedYalmsPerSec = 6.0f) =>

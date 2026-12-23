@@ -90,7 +90,12 @@ internal static class BlackMageOgcdRules
         if (!ctx.TrackerSnapshot.TurretLease.BtlRequested && ctx.LeyLinesRemainingMs < minRemMs)
             return ResolverResult.NoDecision;
 
-        return SelfOgcd(BetweenTheLines, allowIdle: true);
+        var urgent = mob.Regime == CasterMovementRegime.EmergencyBreak
+            || ctx.LeyLinesRemainingMs <= 6_000L;
+        if (!urgent && !ctx.Frame.ExecutionWindow.CanSubmitOgcd)
+            return ResolverResult.NoDecision;
+
+        return SelfOgcd(BetweenTheLines, allowIdle: urgent);
     }
 
     // 0.2. 以太步：规划瞬发/紧急逃生且推荐安全队友净收益达标时飞跃队友（凝视/禁用/不安全绝不触发）。
@@ -173,7 +178,12 @@ internal static class BlackMageOgcdRules
             return ResolverResult.NoDecision;
         }
 
-        return SelfOgcd(Retrace, allowIdle: true);
+        var urgent = mob.Regime == CasterMovementRegime.EmergencyBreak
+            || ctx.LeyLinesRemainingMs <= 6_000L;
+        if (!urgent && !ctx.Frame.ExecutionWindow.CanSubmitOgcd)
+            return ResolverResult.NoDecision;
+
+        return SelfOgcd(Retrace, allowIdle: urgent);
     }
 
     // 1. 魔泉：星极火耗尽魔力且不覆盖 6 层星极魂时立即补满 10000 MP + 3 灵极心 + 悖论 + 云砧；无插槽时优先打无损瞬发开窗防卡 GCD。
@@ -262,10 +272,10 @@ internal static class BlackMageOgcdRules
         if (ctx.InHighBuff && ctx.Gauge.PolyglotStacks >= 2)
             return ResolverResult.NoDecision;
 
-        if (IsSwiftcastReady(in ctx))
+        if (CanSpendGreedySwift(in ctx) && IsSwiftcastReady(in ctx))
             return SelfOgcd(Swiftcast, allowIdle: false);
 
-        if (IsTriplecastReady(in ctx))
+        if (CanSpendGreedyTriple(in ctx) && IsTriplecastReady(in ctx))
             return SelfOgcd(Triplecast, allowIdle: false);
 
         return ResolverResult.NoDecision;
@@ -337,9 +347,9 @@ internal static class BlackMageOgcdRules
             return ResolverResult.NoDecision;
         }
 
-        if (IsSwiftcastReady(in ctx))
+        if (CanSpendGreedySwift(in ctx) && IsSwiftcastReady(in ctx))
             return SelfOgcd(Swiftcast);
-        if (IsTriplecastReady(in ctx))
+        if (CanSpendGreedyTriple(in ctx) && IsTriplecastReady(in ctx))
             return SelfOgcd(Triplecast);
         return ResolverResult.NoDecision;
     }
@@ -348,9 +358,11 @@ internal static class BlackMageOgcdRules
     private static bool StarSpiritInstantAvailable(in BlackMageContext ctx)
     {
         if (ctx.Level >= FlareStarLevel)
-            return ctx.InstantReady || IsSwiftcastReady(in ctx) || IsTriplecastReady(in ctx);
+            return ctx.InstantReady
+                || (CanSpendGreedySwift(in ctx) && IsSwiftcastReady(in ctx))
+                || (CanSpendGreedyTriple(in ctx) && IsTriplecastReady(in ctx));
         if (ctx.Level >= TriplecastLevel)
-            return ctx.TriplecastActive || IsTriplecastReady(in ctx);
+            return ctx.TriplecastActive || (CanSpendGreedyTriple(in ctx) && IsTriplecastReady(in ctx));
         return false;
     }
 
@@ -433,16 +445,16 @@ internal static class BlackMageOgcdRules
 
         if (ctx.Level >= FlareStarLevel)
         {
-            if (IsSwiftcastReady(in ctx))
+            if (CanSpendGreedySwift(in ctx) && IsSwiftcastReady(in ctx))
                 return SelfOgcd(Swiftcast, allowIdle: true);
-            if (IsTriplecastReady(in ctx))
+            if (CanSpendGreedyTriple(in ctx) && IsTriplecastReady(in ctx))
                 return SelfOgcd(Triplecast, allowIdle: true);
         }
         else
         {
-            if (IsTriplecastReady(in ctx))
+            if (CanSpendGreedyTriple(in ctx) && IsTriplecastReady(in ctx))
                 return SelfOgcd(Triplecast, allowIdle: true);
-            if (IsSwiftcastReady(in ctx))
+            if (CanSpendGreedySwift(in ctx) && IsSwiftcastReady(in ctx))
                 return SelfOgcd(Swiftcast, allowIdle: true);
         }
 
@@ -663,10 +675,11 @@ internal static class BlackMageOgcdRules
 
         var swiftReady = IsSwiftcastReady(in ctx);
         var hasReadyInstantForMovement = HasReadyInstantForMovement(in ctx);
+        var needsMultiGcdMove = RequiresMultiGcdMovement(in ctx);
 
         if (ctx.Moving)
         {
-            var preferSwiftOverTriple = !ctx.HasFireCastAhead && swiftReady;
+            var preferSwiftOverTriple = swiftReady && !needsMultiGcdMove;
             if (!hasReadyInstantForMovement && !ctx.TransposePending
                 && !(ctx.IsDungeonTrash && ctx.SaveBurst && ctx.PackDying)
                 && !preferSwiftOverTriple)
@@ -675,20 +688,21 @@ internal static class BlackMageOgcdRules
         }
 
         EvaluateStationaryNextGcd(in ctx, hasReadyInstantForMovement, out var nextGcdNeedsCast, out var nextGcdBlockedByMaxCastTime, out var nextGcdCastMs, out var nextGcdKey);
+        if (!nextGcdBlockedByMaxCastTime && SlidecastCoversNonUrgentMove(in ctx, nextGcdCastMs))
+            return ResolverResult.NoDecision;
+
         var windowRescueInstant = NeedsWindowEndInstant(in ctx, hasReadyInstantForMovement);
         var castBlockedInstantNeeded = (nextGcdBlockedByMaxCastTime && !hasReadyInstantForMovement || windowRescueInstant)
             && !ctx.TransposePending
             && !(ctx.IsDungeonTrash && ctx.SaveBurst && ctx.PackDying);
+        var preferSwiftForSingleCastBlock = swiftReady && !needsMultiGcdMove && nextGcdBlockedByMaxCastTime && !windowRescueInstant;
 
         if (ctx.InCombat && !(ctx.IsDungeonTrash && ctx.SaveBurst && ctx.PackDying) && !ctx.IsUntimedDungeonBossFinish)
         {
             var tripleAction = FrameQuery.Action(ctx.Frame, Triplecast.Key);
             var hasSpareCharge = (tripleAction?.CurrentCharges ?? 0) >= 2;
             var willCap = WillCap(ctx.Frame, Triplecast, Math.Max(7_500L, (long)(ctx.GcdMs * BlackMageTuning.Active.TripleCapGuardGcds)));
-            var blockGreedyTriple = ctx.TrackerSnapshot.TurretLease.ReserveBlocksGreedyTriple
-                && !willCap
-                && !ctx.OgcdDowntimeImminent
-                && ctx.FightRemainingMs > 20_000;
+            var blockGreedyTriple = !CanSpendGreedyTriple(in ctx);
 
             // 灵极冰 I 下发为 3.5s 冰三且即刻冷却时，交三连咏唱加速冰三 + 冰四（CVaR/脚本预留缺口期暂缓非防溢出加速）。
             var ui1BlizzardSpeedup = !blockGreedyTriple
@@ -712,7 +726,7 @@ internal static class BlackMageOgcdRules
                 && ctx.Frame.ExecutionWindow.CanSubmitOgcd;
             var buffTailSnap = IsBuffTailCastSnapshotNeeded(in ctx, nextGcdCastMs, nextGcdKey, requireHighValue: false);
 
-            var shouldBurstTriple = (nextGcdNeedsCast || nextGcdBlockedByMaxCastTime)
+            var shouldBurstTriple = (nextGcdNeedsCast || (nextGcdBlockedByMaxCastTime && !preferSwiftForSingleCastBlock))
                 && !ctx.OgcdDowntimeImminent
                 && !blockGreedyTriple
                 && ctx.FightRemainingMs > Math.Max(5_500L, ctx.GcdMs * 5L / 2)
@@ -729,7 +743,7 @@ internal static class BlackMageOgcdRules
                 return SelfOgcd(Triplecast, allowIdle: nextGcdBlockedByMaxCastTime);
         }
 
-        if (castBlockedInstantNeeded && !swiftReady)
+        if (castBlockedInstantNeeded && (!swiftReady || needsMultiGcdMove))
             return SelfOgcd(Triplecast, allowIdle: true);
 
         return ResolverResult.NoDecision;
@@ -750,6 +764,9 @@ internal static class BlackMageOgcdRules
         }
 
         EvaluateStationaryNextGcd(in ctx, hasReadyInstantForMovement, out var nextGcdNeedsCast, out var nextGcdBlockedByMaxCastTime, out var nextGcdCastMs, out var nextGcdKey);
+        if (!nextGcdBlockedByMaxCastTime && SlidecastCoversNonUrgentMove(in ctx, nextGcdCastMs))
+            return ResolverResult.NoDecision;
+
         var windowRescueInstant = NeedsWindowEndInstant(in ctx, hasReadyInstantForMovement);
         var castBlockedInstantNeeded = (nextGcdBlockedByMaxCastTime && !hasReadyInstantForMovement || windowRescueInstant)
             && !ctx.TransposePending
@@ -761,7 +778,7 @@ internal static class BlackMageOgcdRules
         if (ctx.InCombat && !(ctx.IsDungeonTrash && ctx.SaveBurst && ctx.PackDying) && !ctx.IsUntimedDungeonBossFinish
             && !ctx.OgcdDowntimeImminent
             && ctx.Frame.ExecutionWindow.CanSubmitOgcd
-            && !(ctx.TrackerSnapshot.TurretLease.ReserveBlocksGreedySwift && ctx.FightRemainingMs > 12_000))
+            && CanSpendGreedySwift(in ctx))
         {
             // 已在灵极冰 I 且下发为 3.5s 冰三：交即刻消除 1.0s 读条税。
             if (ctx.Gauge.InUmbralIce
@@ -864,6 +881,70 @@ internal static class BlackMageOgcdRules
             return SelfOgcd(Transpose);
 
         return ResolverResult.NoDecision;
+    }
+
+    private static bool CanSpendGreedySwift(in BlackMageContext ctx) =>
+        !(ctx.TrackerSnapshot.TurretLease.ReserveBlocksGreedySwift
+            && !ctx.OgcdDowntimeImminent
+            && ctx.FightRemainingMs > 12_000);
+
+    private static bool CanSpendGreedyTriple(in BlackMageContext ctx)
+    {
+        if (!ctx.TrackerSnapshot.TurretLease.ReserveBlocksGreedyTriple
+            || ctx.OgcdDowntimeImminent
+            || ctx.FightRemainingMs <= 20_000)
+        {
+            return true;
+        }
+
+        var capGuardMs = Math.Max(7_500L, (long)(ctx.GcdMs * BlackMageTuning.Active.TripleCapGuardGcds));
+        return WillCap(ctx.Frame, Triplecast, capGuardMs);
+    }
+
+    private static bool RequiresMultiGcdMovement(in BlackMageContext ctx)
+    {
+        var mob = ctx.Frame.WorldHints.CasterMobility;
+        if (!mob.IsAvailable)
+            return false;
+
+        if (mob.RequiredMoveDurationMs > ctx.GcdMs)
+            return true;
+
+        if (mob.RequiredMoveDistanceYalms > 0f)
+        {
+            var singleInstantReachYalms = ctx.GcdMs * 0.001f * BlackMageContext.PlayerMoveSpeedYps;
+            if (mob.RequiredMoveDistanceYalms > singleInstantReachYalms)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool SlidecastCoversNonUrgentMove(in BlackMageContext ctx, long castMs)
+    {
+        if (ctx.Frame.WorldHints.MovementPlan.IsAvailable
+            && ctx.TrackerSnapshot.TurretLease.PlanUsesSlidecastChain
+            && castMs <= ctx.TrackerSnapshot.TurretLease.PlanSlidecastCastMs)
+        {
+            return true;
+        }
+
+        var mob = ctx.Frame.WorldHints.CasterMobility;
+        if (!mob.IsAvailable
+            || mob.Regime != CasterMovementRegime.SlidecastRatchet
+            || (mob.RequiredMoveDistanceYalms <= 0f && mob.RequiredMoveDurationMs <= 0))
+        {
+            return false;
+        }
+
+        var freeSec = BlackMageContext.ComputeFreeMoveSec(castMs, ctx.GcdMs);
+        var requiredSec = mob.RequiredMoveDurationMs > 0
+            ? mob.RequiredMoveDurationMs * 0.001f
+            : 0f;
+        if (mob.RequiredMoveDistanceYalms > 0f)
+            requiredSec = Math.Max(requiredSec, mob.RequiredMoveDistanceYalms / BlackMageContext.PlayerMoveSpeedYps);
+
+        return requiredSec <= freeSec;
     }
 
     private static bool IsSwiftcastReady(in BlackMageContext ctx) =>

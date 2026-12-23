@@ -336,7 +336,8 @@ public sealed record RotationHotkey(
     public string? IconFile { get; init; }
 
     /// <summary>
-    /// 图标来源动作 ID（0 表示未指定；优先级低于 <see cref="IconId"/>、高于绑定反查），仅作展示标识；使用 <c>init</c> 保持主构造签名兼容。
+    /// 图标来源动作 ID（0 表示未指定；优先级低于 <see cref="IconId"/>、高于绑定反查），仅作展示标识；
+    /// 浮层热键图标按该动作（或绑定反查动作）的当前可用性决定是否压暗；使用 <c>init</c> 保持主构造签名兼容。
     /// </summary>
     public uint IconActionId { get; init; }
 }

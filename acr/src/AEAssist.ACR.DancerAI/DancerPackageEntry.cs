@@ -33,6 +33,7 @@ public sealed class DancerPackageEntry : IRoutinePackage, ICombatRoutinePackageH
             .ActionCatalog(DancerActions.Catalog)
             .Ui(DancerSettings.Ui)
             .StandalonePanels(debugPanel)
+            .Command(DancerCommands.SetSaberDanceThreshold, policy.SaberDanceThreshold.Set, DancerCommands.SpecSaberDanceThreshold)
             .Command("mit.party.shield_samba", DancerCommands.MitPartyShieldSamba, DancerCommands.SpecShieldSamba)
             .Command("mit.party.improvisation", DancerCommands.MitPartyImprovisation, DancerCommands.SpecImprovisation)
             .Command("mit.party.curing_waltz", DancerCommands.MitPartyCuringWaltz, DancerCommands.SpecCuringWaltz)
@@ -46,9 +47,9 @@ public sealed class DancerPackageEntry : IRoutinePackage, ICombatRoutinePackageH
                 policy.Reset();
                 debugMonitor.Reset();
             })
-            .OnUpdate((frame, _) =>
+            .OnUpdate((frame, context) =>
             {
-                policy.Observe(frame);
+                policy.Observe(frame, context.ExecutionEpoch);
                 debugMonitor.Observe(frame, DancerDebugPanel.SampleMetrics);
             })
             .Resolver(ResolverLane.Pull, "dancer-pull", (frame, context) =>

@@ -14,7 +14,7 @@ internal readonly record struct BlackMagePackState(
     bool PackDying);
 
 /// <summary>国服 7.58 黑魔法师跨帧运行态、共享前瞻查询与 GCD/oGCD 入口调度。</summary>
-internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
+internal sealed class BlackMagePolicy
 {
     internal const byte BuffSwiftcast = 1 << 0;
     internal const byte BuffTriplecast = 1 << 1;
@@ -61,6 +61,8 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
                 state.IgnoreWorldMaxCastTime,
                 out matchedRuleId);
 
+    private readonly ICombatTimeline? _timelineSource;
+    private readonly ICasterMoveCommitmentChannel? _commitmentChannel;
     private readonly AcrTimelineView _timeline = new();
     private readonly BlackMageTracker _tracker = new();
     private bool _hasObservedCircleOfPowerStatus;
@@ -72,8 +74,22 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
     private FrameSliceMemo<EntitySnapshot, bool> _leyLinesPackMemo;
     private GcdForecastMemo _gcdForecastMemo;
 
+    public BlackMagePolicy(ICombatTimeline? timelineSource = null)
+        : this(timelineSource, null)
+    {
+    }
+
+    public BlackMagePolicy(ICombatTimeline? timelineSource, ICasterMoveCommitmentChannel? commitmentChannel)
+    {
+        _timelineSource = timelineSource;
+        _commitmentChannel = commitmentChannel;
+    }
+
     /// <summary>暴露黑魔法师跨帧追踪器供命名命令写入零分配脚本租约。</summary>
     internal BlackMageTracker Tracker => _tracker;
+
+    /// <summary>暴露最近一次发布的移动承诺供测试与调试读取。</summary>
+    internal CasterMoveCommitment LatestCommitment => _tracker.LatestCommitment;
 
     /// <summary>是否已在本场战斗中观测到魔纹加速状态（738），供兼容旧纯旋转单测。</summary>
     internal bool HasObservedCircleOfPowerStatus => _hasObservedCircleOfPowerStatus;
@@ -83,6 +99,7 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
     {
         _timeline.Reset();
         _tracker.Reset();
+        _commitmentChannel?.Clear();
         _hasObservedCircleOfPowerStatus = false;
         _packMemo.Reset();
         _raidMemo.Reset();
@@ -93,14 +110,67 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
         _gcdForecastMemo.Reset();
     }
 
-    /// <summary>在每帧更新时观测战斗状态、咏唱回蓝事件、移动防抖、CVaR 预留与时间轴。</summary>
+    /// <summary>在每帧更新时观测战斗状态、咏唱回蓝事件、移动防抖、CVaR 预留、时间轴并发布移动承诺。</summary>
     public void Observe(ICombatFrame frame)
     {
-        _timeline.Refresh(timelineSource);
+        _timeline.Refresh(_timelineSource);
         var buffs = GetPlayerBuffMask(frame);
         var hasAttackTarget = TryAttackTarget(frame, null, out var target, out _);
         var dotRemainingMs = hasAttackTarget ? GetDotRemainingMs(frame, target.ObjectId) : 0;
-        _tracker.Observe(frame, hasAttackTarget, _timeline, buffs, dotRemainingMs);
+        var inHighBuff = false;
+        if (hasAttackTarget)
+        {
+            var level = frame.Player.Level ?? 0;
+            var timelineNowMs = _tracker.TimelineNowMs(frame);
+            var inOwnBurst = (buffs & BuffLeyLines) != 0 || FrameQuery.RecentlyUsedAction(frame, Amplifier.Key, 20_000);
+            long? ampCd = level >= AmplifierLevel
+                && FrameQuery.Action(frame, Amplifier.Key) is { IsUnlocked: true, CooldownRemainingMs: { } cd }
+                    ? Math.Max(0L, cd)
+                    : null;
+            var cadence = _tracker.BurstCadenceSnapshot;
+            inHighBuff = ReadBurstWindow(frame, in target, timelineNowMs, in cadence, inOwnBurst, ampCd).InActiveBurst;
+        }
+
+        _tracker.Observe(frame, hasAttackTarget, _timeline, buffs, dotRemainingMs, inHighBuff);
+        var commitment = _tracker.LatestCommitment;
+        if (commitment.IsValid)
+            _commitmentChannel?.Publish(in commitment, frame.Header.SampledAtMs);
+    }
+
+    /// <summary>计算候选法术在指定 GCD 时长下的零成本可移动时长（秒，含 0.45s 滑步与读条后间隙）。</summary>
+    internal static float FreeMoveSec(long castTimeMs, int gcdMs) =>
+        BlackMageContext.ComputeFreeMoveSec(castTimeMs, gcdMs);
+
+    /// <summary>计算候选法术在指定 GCD 时长下的零成本可移动距离（yalms）。</summary>
+    internal static float FreeMoveYalms(long castTimeMs, int gcdMs) =>
+        BlackMageContext.ComputeFreeMoveYalms(castTimeMs, gcdMs);
+
+    /// <summary>判断非紧急位移是否可由当前候选法术的滑步 + 读条后间隙零成本覆盖。</summary>
+    internal bool CanCoverNonUrgentMove(
+        ICombatFrame frame,
+        byte level,
+        in BlackMageGauge gauge,
+        ActionCatalogEntry spell,
+        int gcdMs)
+    {
+        var mob = frame.WorldHints.CasterMobility;
+        if (!mob.IsAvailable || mob.Regime == CasterMovementRegime.EmergencyBreak)
+            return false;
+
+        var buffs = GetPlayerBuffMask(frame);
+        var instantReady = (buffs & (BuffSwiftcast | BuffTriplecast)) != 0;
+        var firestarter = (buffs & BuffFirestarter) != 0;
+        var thunderhead = (buffs & BuffThunderhead) != 0;
+        var castMs = BlackMageContext.ResolveEffectiveCastTimeMs(
+            frame, level, in gauge, spell, instantReady, firestarter, thunderhead);
+        var freeSec = BlackMageContext.ComputeFreeMoveSec(castMs, gcdMs);
+        var requiredSec = mob.RequiredMoveDurationMs > 0
+            ? mob.RequiredMoveDurationMs * 0.001f
+            : 0f;
+        if (mob.RequiredMoveDistanceYalms > 0f)
+            requiredSec = Math.Max(requiredSec, mob.RequiredMoveDistanceYalms / BlackMageContext.PlayerMoveSpeedYps);
+
+        return requiredSec <= freeSec;
     }
 
     /// <summary>查询当前帧生效的非 Boss 小怪转火模式。</summary>
@@ -110,7 +180,7 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
     /// <summary>评估脱战拉怪前的星灵移位/灵极魂维持决策。</summary>
     public ResolverResult Pull(ICombatFrame frame, ICallbackContext? context = null)
     {
-        _timeline.Refresh(timelineSource);
+        _timeline.Refresh(_timelineSource);
         var result = PickPull(frame, context);
         _tracker.TrackPostDecision(frame, in result);
         return result;
@@ -123,7 +193,7 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
     /// <summary>评估当前帧 GCD 动作并输出命中的稳定规则标识。</summary>
     public ResolverResult Gcd(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId)
     {
-        _timeline.Refresh(timelineSource);
+        _timeline.Refresh(_timelineSource);
         var adviceState = new AdviceEvalState(this, context, ActionKind.Gcd);
         var result = AoeTargetingHelper.TryResolveAdvice(
                 frame,
@@ -142,6 +212,7 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
                 ignoreWorldMaxCastTime: false,
                 out matchedRuleId);
         _tracker.TrackPostDecision(frame, in result);
+        PublishDecisionCommitment(frame);
         return result;
     }
 
@@ -152,7 +223,7 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
     /// <summary>评估当前帧 oGCD 动作并输出命中的稳定规则标识。</summary>
     public ResolverResult Ogcd(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId)
     {
-        _timeline.Refresh(timelineSource);
+        _timeline.Refresh(_timelineSource);
         var adviceState = new AdviceEvalState(this, context, ActionKind.Ogcd);
         var result = AoeTargetingHelper.TryResolveAdvice(
                 frame,
@@ -164,6 +235,7 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
             ? suggested
             : PickOgcd(frame, aimedAt: null, circleHits: null, context, out matchedRuleId);
         _tracker.TrackPostDecision(frame, in result, matchedRuleId);
+        PublishDecisionCommitment(frame);
         return result;
     }
 
@@ -174,11 +246,27 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
     /// <summary>在不可正常织入但允许空闲能力技时评估脱战/移动空闲 oGCD 动作并输出规则标识。</summary>
     public ResolverResult IdleOgcd(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId)
     {
-        _timeline.Refresh(timelineSource);
+        _timeline.Refresh(_timelineSource);
         var rawResult = PickOgcd(frame, aimedAt: null, circleHits: null, context, out var rawRuleId);
         var result = AcrResolverRouter.FilterIdleOgcd(in rawResult, rawRuleId, out matchedRuleId);
         _tracker.TrackPostDecision(frame, in result, matchedRuleId);
+        PublishDecisionCommitment(frame);
         return result;
+    }
+
+    private void PublishDecisionCommitment(ICombatFrame frame)
+    {
+        if (_commitmentChannel is null)
+            return;
+        var commitment = _tracker.LatestCommitment;
+        if (!commitment.IsValid)
+        {
+            var buffs = GetPlayerBuffMask(frame);
+            var hasTarget = TryAttackTarget(frame, null, out var target, out _);
+            var dotRemainingMs = hasTarget ? GetDotRemainingMs(frame, target.ObjectId) : 0;
+            commitment = _tracker.RefreshCommitment(frame, buffs, dotRemainingMs, hasTarget);
+        }
+        _commitmentChannel.Publish(in commitment, frame.Header.SampledAtMs);
     }
 
     /// <summary>路由 GCD 决策与目标前瞻评估至 <see cref="BlackMageGcdRules.Evaluate"/>。</summary>
@@ -348,7 +436,7 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
 
     internal AcrTimelineView RefreshTimeline()
     {
-        _timeline.Refresh(timelineSource);
+        _timeline.Refresh(_timelineSource);
         return _timeline;
     }
 

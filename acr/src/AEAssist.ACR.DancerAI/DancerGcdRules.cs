@@ -461,11 +461,12 @@ internal static class DancerGcdRules
                 : ResolverResult.NoDecision;
     }
 
-    // 常规防溢出剑舞（>= 80）
+    // 常规剑舞按自动或手动阈值判断，始终让出强对齐预留的技巧舞步窗口。
     private static ResolverResult SaberDanceRule(in DancerGcdContext ctx)
     {
         var mini = DancerMicroRollout.FromContext(in ctx);
-        return DancerMicroRollout.CanSpendSaberDance(in mini) && !ReserveTechnicalStep(in ctx)
+        var threshold = ctx.Policy.SaberDanceThreshold.Read(ctx.Frame, ctx.CallbackContext);
+        return DancerMicroRollout.CanSpendSaberDance(in mini, threshold) && !ReserveTechnicalStep(in ctx)
             && PickSaberDance(ctx.Frame, in ctx.Target, ctx.Native, ctx.Forecast) is { } saber
                 ? Hit(saber)
                 : ResolverResult.NoDecision;

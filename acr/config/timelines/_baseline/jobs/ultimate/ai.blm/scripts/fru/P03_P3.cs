@@ -104,8 +104,7 @@ public sealed class P03_P3Script : ITimelineJobScript
             (ArgMinCharges, TimelineValue.FromInt64(3)),
             (ArgDurationMs, TimelineValue.FromInt64(42_000)),
             (ArgPrefer, TimelineValue.FromUtf8String(PreferTriple)),
-            (ArgAllowPolyOvercap, TimelineValue.FromBool(true)));
-        ctx.SetTurretHoldPolicy(TimelineTurretHoldMode.AllowSlidecast, ttlMs: 18_000, phaseBound: true);
+            (ArgAllowPolyOvercap, TimelineValue.FromBool(false)));
     }
 
     private static void BurstAfterRelativity(in CombatFrame frame, ITimelineJobContext ctx)
@@ -131,7 +130,6 @@ public sealed class P03_P3Script : ITimelineJobScript
         {
             ctx.InvokeCommand(CmdUseRetrace, ArgWindowMs, TimelineValue.FromInt64(3_000));
         }
-        ctx.SetTurretHoldPolicy(TimelineTurretHoldMode.PreferStay, ttlMs: 18_000, phaseBound: true);
     }
 
     private static void PrepApocalypse(in CombatFrame frame, ITimelineJobContext ctx)
@@ -141,7 +139,7 @@ public sealed class P03_P3Script : ITimelineJobScript
             (ArgMinCharges, TimelineValue.FromInt64(3)),
             (ArgDurationMs, TimelineValue.FromInt64(40_000)),
             (ArgPrefer, TimelineValue.FromUtf8String(PreferAny)),
-            (ArgAllowPolyOvercap, TimelineValue.FromBool(true)));
+            (ArgAllowPolyOvercap, TimelineValue.FromBool(false)));
         ctx.InvokeCommand(
             CmdHoldLeyLines,
             (ArgDurationMs, TimelineValue.FromInt64(25_000)),
@@ -154,7 +152,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             CmdSetAddRetargetMode,
             (ArgMode, TimelineValue.FromUtf8String(ModeBossOnly)),
             (ArgDurationMs, TimelineValue.FromInt64(90_000)));
-        ctx.SetTurretHoldPolicy(TimelineTurretHoldMode.AllowSlidecast, ttlMs: 18_000, phaseBound: true);
     }
 
     private static void FinalBurnP3(in CombatFrame frame, ITimelineJobContext ctx)
@@ -166,6 +163,5 @@ public sealed class P03_P3Script : ITimelineJobScript
             (ArgMode, TimelineValue.FromUtf8String(ModeConservative)),
             (ArgMinDistanceYalms, TimelineValue.FromFiniteDouble(6.0)),
             (ArgDurationMs, TimelineValue.FromInt64(45_000)));
-        ctx.SetTurretHoldPolicy(TimelineTurretHoldMode.PreferStay, ttlMs: 40_000, phaseBound: true);
     }
 }

@@ -114,7 +114,7 @@ public sealed class P05_P5Script : ITimelineJobScript
             (ArgMinCharges, TimelineValue.FromInt64(3)),
             (ArgDurationMs, TimelineValue.FromInt64(26_000)),
             (ArgPrefer, TimelineValue.FromUtf8String(PreferTriple)),
-            (ArgAllowPolyOvercap, TimelineValue.FromBool(true)));
+            (ArgAllowPolyOvercap, TimelineValue.FromBool(false)));
         ctx.InvokeCommand(
             CmdHoldLeyLines,
             (ArgDurationMs, TimelineValue.FromInt64(22_000)),
@@ -124,7 +124,6 @@ public sealed class P05_P5Script : ITimelineJobScript
             (ArgMode, TimelineValue.FromUtf8String(ModePreferMove)),
             (ArgMinRemainingMs, TimelineValue.FromInt64(5_000)),
             (ArgDurationMs, TimelineValue.FromInt64(25_000)));
-        ctx.SetTurretHoldPolicy(TimelineTurretHoldMode.AllowSlidecast, ttlMs: 20_000, phaseBound: true);
     }
 
     private static void PrepPolarizingStrikes(in CombatFrame frame, ITimelineJobContext ctx)
@@ -134,13 +133,12 @@ public sealed class P05_P5Script : ITimelineJobScript
             (ArgMinCharges, TimelineValue.FromInt64(2)),
             (ArgDurationMs, TimelineValue.FromInt64(22_000)),
             (ArgPrefer, TimelineValue.FromUtf8String(PreferAny)),
-            (ArgAllowPolyOvercap, TimelineValue.FromBool(true)));
+            (ArgAllowPolyOvercap, TimelineValue.FromBool(false)));
         ctx.InvokeCommand(
             CmdSetAmPolicy,
             (ArgMode, TimelineValue.FromUtf8String(ModeConservative)),
             (ArgMinDistanceYalms, TimelineValue.FromFiniteDouble(6.0)),
             (ArgDurationMs, TimelineValue.FromInt64(35_000)));
-        ctx.SetTurretHoldPolicy(TimelineTurretHoldMode.AllowSlidecast, ttlMs: 18_000, phaseBound: true);
     }
 
     private static void HandlePandorasBox(in CombatFrame frame, ITimelineJobContext ctx)
@@ -154,7 +152,6 @@ public sealed class P05_P5Script : ITimelineJobScript
             CmdSetAddRetargetMode,
             (ArgMode, TimelineValue.FromUtf8String(ModeBossOnly)),
             (ArgDurationMs, TimelineValue.FromInt64(120_000)));
-        ctx.SetTurretHoldPolicy(TimelineTurretHoldMode.PreferStay, ttlMs: 14_000, phaseBound: true);
         ctx.SetPreferredAmAllies(PreferredAllies, preferClosestInMask: true, ttlMs: 120_000, phaseBound: true);
     }
 
@@ -171,6 +168,5 @@ public sealed class P05_P5Script : ITimelineJobScript
             (ArgMode, TimelineValue.FromUtf8String(ModeConservative)),
             (ArgMinDistanceYalms, TimelineValue.FromFiniteDouble(6.0)),
             (ArgDurationMs, TimelineValue.FromInt64(45_000)));
-        ctx.SetTurretHoldPolicy(TimelineTurretHoldMode.PreferStay, ttlMs: 40_000, phaseBound: true);
     }
 }

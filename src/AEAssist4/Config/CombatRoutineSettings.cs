@@ -43,6 +43,9 @@ public sealed class CombatRoutineSettings
     public bool AllowTripleWeave { get; set; }
     // 将 PvE 战斗中手动按下的热栏技能交给 ACR 调度。
     public bool QueueManualActions { get; set; }
+
+    // 允许手动插队的固定方向位移技能卡 GCD。
+    public bool ClipGcdOnManualMovement { get; set; }
     // 是否启用 BossModReborn 实时联动（走位停手、减伤与防击退预测、位移安全与凝视保护）。
     public bool BossModIntegrationEnabled { get; set; } = true;
     // BMR 团伤预测提前触发减伤窗口（秒）；未设置时使用默认值 3.0。

@@ -62,6 +62,31 @@ public sealed class CrossAcrPitfallInvariantsTests
         }
     }
 
+    // 宿主按图标动作在动作目录里的目标兼容类别决定是否避开目标相关判定：
+    // 所有职业带图标动作的热键都必须能在自身目录里查到对应条目，否则会退回按当前目标判定。
+    [Fact]
+    public void AllAcrIconHotkeysResolveCatalogActionMetadata()
+    {
+        var acrRoot = Path.Combine(RepositoryRoots.OutputRoot(), "Output", RepositoryRoots.Configuration, "ACR");
+        var folders = Directory.GetDirectories(acrRoot);
+        Assert.Equal(23, folders.Length);
+
+        foreach (var folderPath in folders)
+        {
+            var folder = Path.GetFileName(folderPath);
+            var frozen = LoadFrozenRotation(folder, folder + ".dll", out _);
+            var ui = frozen.Ui;
+            Assert.NotNull(ui);
+            foreach (var hotkey in ui.Hotkeys)
+            {
+                if (hotkey.IconActionId == 0)
+                    continue;
+                var resolved = frozen.ActionCatalog.Entries.Any(e => e.CanonicalId == hotkey.IconActionId);
+                Assert.True(resolved, $"{folder} hotkey '{hotkey.Key}' icon action {hotkey.IconActionId} is not in its catalog.");
+            }
+        }
+    }
+
     [Fact]
     public void ActionCatalogMetadata_NinKunaisBaneAreaDamage()
     {

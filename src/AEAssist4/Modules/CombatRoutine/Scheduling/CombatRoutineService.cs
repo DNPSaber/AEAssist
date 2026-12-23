@@ -55,6 +55,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
     private readonly bool _ownsBossModReborn;
     private readonly IWorldHintsProvider _worldHintsProvider;
     private readonly ICombatFrameConsumer[] _frameConsumers;
+    private readonly ICasterMoveCommitmentChannel? _moveCommitment;
+    private readonly AEAssist4.Movement.IMicroMovementSource? _microMovement;
     private bool _frameConsumersNotified;
     private readonly CombatRoutineIpcProvider _ipcProvider;
     private readonly OnlineDataCenter? _onlineData;
@@ -166,8 +168,12 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         IWorldHintsProvider? worldHintsProvider = null,
         IEnumerable<ICombatFrameConsumer>? frameConsumers = null,
         IExternalWorldHintsSource? externalWorldHints = null,
-        IncomingDamageForecastTracker? damageForecast = null)
+        IncomingDamageForecastTracker? damageForecast = null,
+        ICasterMoveCommitmentChannel? moveCommitment = null,
+        AEAssist4.Movement.IMicroMovementSource? microMovement = null)
     {
+        _moveCommitment = moveCommitment;
+        _microMovement = microMovement;
         _actions = actions;
         _faceAway = new TimelineFaceAwayController(combat);
         _data = data;
@@ -788,6 +794,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             || betweenAreas)
         {
             _burstSuppressedUntilMs = long.MinValue;
+            _moveCommitment?.Clear();
+            _execution.SetStopFlushState(false);
         }
         _burstScope = currentBurstScope;
         _burstObservedInCombat = inCombatNow;
@@ -898,6 +906,39 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                 IsBackdashSafe = false
             };
         }
+        if (executionEnabled && !IsStopped
+            && !effectiveWorldHints.NextDowntimeInMs.HasValue
+            && _timelineSnapshot?.DowntimeForecast is { IsValid: true } downtimeForecast
+            && frame.Encounter.CombatElapsedMs is { } combatElapsedMs)
+        {
+            var dtInMs = Math.Max(0L, downtimeForecast.DowntimeAtMs - combatElapsedMs);
+            var plan = effectiveWorldHints.MovementPlan;
+            if (plan.IsAvailable && plan.NextUntargetableInMs < 0)
+            {
+                var untargInMs = (int)Math.Min(int.MaxValue, dtInMs);
+                var tFlags = plan.TargetabilityFlags;
+                if (untargInMs <= plan.HorizonMs)
+                    tFlags |= TargetabilityFlags.UntargetableSoon;
+                Span<MovementSegment> segs = stackalloc MovementSegment[MovementPlanIntent.MaxSegments];
+                var segCount = Math.Min((int)plan.SegmentCount, MovementPlanIntent.MaxSegments);
+                for (var i = 0; i < segCount; i++)
+                    segs[i] = plan.GetSegment(i);
+                plan = MovementPlanIntent.Create(
+                    untargInMs,
+                    plan.NextUntargetableDurationMs,
+                    plan.HorizonMs,
+                    tFlags,
+                    plan.IntentFlags,
+                    segs[..segCount]);
+            }
+
+            effectiveWorldHints = effectiveWorldHints with
+            {
+                IsAvailable = true,
+                NextDowntimeInMs = dtInMs,
+                MovementPlan = plan
+            };
+        }
         if (frame.WorldHints != effectiveWorldHints)
             frame = frame with { WorldHints = effectiveWorldHints };
         var actionsSuppressed = _noCastingStatusId.HasValue || worldHintsOutput.SuppressActions || externalNoCasting;
@@ -919,6 +960,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             executionEnabled,
             actionsSuppressed);
         _execution.SetCastSettleHold(castSettleHold, worldHintsOutput.HoldCasts);
+        SyncStopFlushState(frame.Header.SampledAtMs, executionEnabled && !IsPaused && !IsStopped);
 
         var gcdRemainingMs = _actions.GetRemainingGCDMs();
         var gcdDurationMs = _actions.GetGCDDurationMs();
@@ -1523,6 +1565,42 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         return (isAnyCasting, castSettleHold);
     }
 
+    private void SyncStopFlushState(long sampledAtMs, bool active)
+    {
+        if (!active)
+        {
+            _execution.SetStopFlushState(false);
+            return;
+        }
+
+        if (_microMovement is not null)
+        {
+            var micro = _microMovement.LatestMicroRequest;
+            if (micro.AllowEmergencyBreak)
+            {
+                _execution.SetStopFlushState(false);
+                return;
+            }
+
+            if (micro.NeedStopBeforeNextCast && micro.PlannedNextCastMs > 0)
+            {
+                _execution.SetStopFlushState(true, micro.StopFlushMarginMs, micro.PlannedNextCastMs);
+                return;
+            }
+        }
+
+        if (_moveCommitment is not null
+            && _moveCommitment.TryGetLatest(sampledAtMs, out var commitment)
+            && commitment.NeedStopBeforeNextCast
+            && commitment.PlannedNextCastMs > 0)
+        {
+            _execution.SetStopFlushState(true, commitment.StopFlushMarginMs, commitment.PlannedNextCastMs);
+            return;
+        }
+
+        _execution.SetStopFlushState(false);
+    }
+
     private void ResetCastTracking(bool clearHold = true)
     {
         _trackedCastActionId = 0;
@@ -1804,6 +1882,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
 
         // rotation 切换是 publication 边界：先去掉旧包状态，才能允许其 session 关闭和 ALC 回收。
         _execution.UnloadPublication();
+        _moveCommitment?.Clear();
+        _execution.SetStopFlushState(false);
         ResetCastTracking();
         _targetOutlineController?.Clear();
         _hotbarPresses.Reset();

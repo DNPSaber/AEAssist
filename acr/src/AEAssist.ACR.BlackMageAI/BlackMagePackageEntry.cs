@@ -37,7 +37,9 @@ public sealed class BlackMagePackageEntry : IRoutinePackage, ICombatRoutinePacka
         if (rotationId.Value != "ai.blm")
             throw new ArgumentOutOfRangeException(nameof(rotationId));
 
-        var policy = new BlackMagePolicy(_host?.Services.Get<ICombatTimeline>());
+        var policy = new BlackMagePolicy(
+            _host?.Services.Get<ICombatTimeline>(),
+            _host?.Services.Get<ICasterMoveCommitmentChannel>());
         var commands = new BlackMageCommands(policy.Tracker);
         var targeting = new BlackMageTargeting(policy);
         var debugMonitor = new AcrDebugMonitor<BlackMageDebugMetrics>();

@@ -873,6 +873,7 @@ public sealed class AuditRemediationHostRegressionTests
         public bool IsActionOffCooldown(uint actionId) => inner.IsActionOffCooldown(actionId);
         public bool IsResourceSufficient(uint actionId) => inner.IsResourceSufficient(actionId);
         public bool IsReady(uint actionId) => inner.IsReady(actionId);
+        public bool AreUseConditionsMet(uint actionId, bool targetSelf = false) => inner.AreUseConditionsMet(actionId, targetSelf);
         public bool IsReadyOnTarget(uint actionId, ulong targetObjectId) => inner.IsReadyOnTarget(actionId, targetObjectId);
         public PhantomActionSlots ReadPhantomActions() => inner.ReadPhantomActions();
         public bool CanQueueGcd(uint actionId, float cooldownRemainingMs, ulong targetObjectId = 0xE000_0000) => inner.CanQueueGcd(actionId, cooldownRemainingMs, targetObjectId);

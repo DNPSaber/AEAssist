@@ -79,6 +79,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
     private readonly MechanicsWorldHintsChannel _hintsChannel;
     private readonly MechanicsUnplannedHitTracker _unplannedHits;
     private readonly ITimelineTurretGuidanceChannel? _turretGuidance;
+    private readonly ICasterMoveCommitmentChannel? _moveCommitment;
     private readonly EncounterMechanicSink _sink = new();
     private readonly BossArenaGate _arenaGate = new();
     private readonly CombinatorialSlotSolver _slotSolver = new();
@@ -122,7 +123,8 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         MechanicsSolveDispatcher solveDispatcher,
         MechanicsWorldHintsChannel hintsChannel,
         MechanicsUnplannedHitTracker unplannedHits,
-        ITimelineTurretGuidanceChannel? turretGuidance = null)
+        ITimelineTurretGuidanceChannel? turretGuidance = null,
+        ICasterMoveCommitmentChannel? moveCommitment = null)
     {
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _encounterHost = encounterHost ?? throw new ArgumentNullException(nameof(encounterHost));
@@ -131,6 +133,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         _hintsChannel = hintsChannel ?? throw new ArgumentNullException(nameof(hintsChannel));
         _unplannedHits = unplannedHits ?? throw new ArgumentNullException(nameof(unplannedHits));
         _turretGuidance = turretGuidance;
+        _moveCommitment = moveCommitment;
     }
 
     /// <summary>Latest micro-movement and facing-lock request for <see cref="MovementArbiter"/>.</summary>
@@ -275,6 +278,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             _slotSolver.ResetAllStages();
             _allyKinematics.Reset();
             _coopResolver.Reset();
+            _moveCommitment?.Clear();
             _isLeyLinesDisplaced = false;
             _leyLinesDisplacedSinceMs = 0L;
             _slotDebugCount = 0;
@@ -451,6 +455,42 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             hasPreferredAm = _turretGuidance.TryGetPreferredAmAllies(nowMs, out preferredAmHint);
         }
 
+        var hasValidTarget = FrameQuery.HasAttackableTarget(in frame);
+        var hasAttackableHostile = hasValidTarget || HasAnyAttackableHostile(entities);
+        var currentlyUntargetable = inCombat && !hasAttackableHostile;
+        var targetabilityFlags = TargetabilityFlags.None;
+        if (hasValidTarget)
+            targetabilityFlags |= TargetabilityFlags.HasValidTarget;
+        if (currentlyUntargetable)
+            targetabilityFlags |= TargetabilityFlags.CurrentlyUntargetable;
+
+        // Universal zero-DPS-cost downtime interior recovery: when a turret caster has no valid target,
+        // no active hazards/goals/Ley Lines, and is stranded near a bounded arena wall (< 3.5y inset),
+        // gently step off the wall back inside healer range (r <= 11.5y).
+        if (isTurretMode
+            && !hasValidTarget
+            && !_sink.HasGoal
+            && !hasSlotGoal
+            && goal.Kind == GoalKind.None
+            && !isInsideActiveLeyLines
+            && holdPolicyMode != TimelineTurretHoldMode.PreferStay
+            && activeHazards.Length == 0
+            && !domain.Arena.IsUnbounded
+            && domain.Arena.SignedDistanceInside(playerXZ, applyPlayerInset: true) < 3.5f)
+        {
+            goal = GoalSpec.CreatePointAnchor(domain.Arena.Center, deadbandYalms: 11.5f, anchorWeight: 1.0f);
+        }
+
+        CasterMoveCommitment commitment = default;
+        var hasCommitment = _moveCommitment is not null
+            && isTurretMode
+            && _moveCommitment.TryGetLatest(nowMs, out commitment)
+            && commitment.IsValid;
+
+        var castTotalSec = 0f;
+        if (isCasting && FrameQuery.TryFindEntity(frame, frame.Player.ObjectId, out var selfEnt) && selfEnt.CastTotalMs is { } totMs && totMs > 0)
+            castTotalSec = totMs / 1000f;
+
         var castRemainingMs = frame.Player.CastRemainingMs;
         var playerState = new SolverPlayerState
         {
@@ -463,7 +503,12 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             AntiKnockbackImmunityRemainingSec = antiKbRemSec,
             EffectiveGcdSec = effectiveGcdSec,
             HasActiveLeyLines = hasLeyLinesCenter,
-            ActiveLeyLinesCenterXZ = leyLinesCenterXZ
+            ActiveLeyLinesCenterXZ = leyLinesCenterXZ,
+            CurrentCastTotalSec = castTotalSec,
+            NextCastDurationSec = hasCommitment ? Math.Max(0, commitment.PlannedNextCastMs) / 1000f : null,
+            StopFlushMarginSec = hasCommitment && commitment.StopFlushMarginMs > 0
+                ? commitment.StopFlushMarginMs / 1000f
+                : 0f
         };
         var playerInDangerHint = IsPointInsideAnyHazard(activeHazards, playerXZ, nowSec, settings.Coop.SafetyMarginYalms);
         var result = _solveDispatcher.SolveFrame(
@@ -481,7 +526,8 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             turretModeEnabled: isTurretMode,
             branchRegions: _sink.BranchRegions,
             activeBranchMask: _sink.ActiveBranchMask,
-            resolvedBranchId: _sink.ResolvedBranchId);
+            resolvedBranchId: _sink.ResolvedBranchId,
+            holdPolicyMode: holdPolicyMode);
 
         // Track continuous duration spent outside the active Ley Lines disk.
         if (!hasLeyLinesCenter || Vector2.Distance(playerXZ, leyLinesCenterXZ) <= LeyLinesDisplacedResetRadiusYalms)
@@ -540,6 +586,17 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         LastTakeoverActive = takeoverActive;
         LastTakeoverReason = takeoverReason;
 
+        // Hard safety invariant: EmergencyBreak (slackSec < 0) unconditionally vetoes CasterMoveCommitment.
+        var emergencyVeto = result.Regime == CasterMovementRegime.EmergencyBreak
+            || result.MustInterruptCast
+            || result.SlackToDeadlineSec < 0f;
+        var reqNeedStop = !emergencyVeto
+            && hasCommitment
+            && commitment.NeedStopBeforeNextCast
+            && commitment.PlannedNextCastMs > 0;
+        var reqMarginMs = reqNeedStop ? commitment.StopFlushMarginMs : 60;
+        var reqPlannedCastMs = reqNeedStop ? commitment.PlannedNextCastMs : 0;
+
         if (controlMove)
         {
             if (takeoverActive)
@@ -549,7 +606,10 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
                     playerPos3D.Y,
                     hasActiveHazard: true,
                     lockedFacingRad: _sink.LockedFacingRad,
-                    isTurretMode: isTurretMode);
+                    isTurretMode: isTurretMode,
+                    needStopBeforeNextCast: reqNeedStop,
+                    stopFlushMarginMs: reqMarginMs,
+                    plannedNextCastMs: reqPlannedCastMs);
             }
             else
             {
@@ -566,6 +626,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             var teleportSafe = false;
             if (isTurretMode
                 && !movementProhibited
+                && (activeHazards.Length > 0 || goalIsMandatory)
                 && result.Regime is CasterMovementRegime.PlannedInstant or CasterMovementRegime.EmergencyBreak
                 && (result.RequiredMoveDistanceYalms >= MinTeleportTriggerDistYalms || wouldMissSprintDeadline))
             {
@@ -588,10 +649,28 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
                     out teleportGain);
             }
 
+            // Align Ley Lines center / BtL chord safety window with the solver's L0 lookahead horizon so
+            // cast-deferred hazards (e.g., 5.7s Donut casts) cannot look safe to BtL while the solver walks BLM out.
+            var leyLinesSafetyHorizonSec = MathF.Max(
+                LeyLinesCenterSafeHorizonSec,
+                settings.Coop.ToSolverConfig().L0HorizonSafeSec);
+            var solverLeavingLeyLines = hasLeyLinesCenter
+                && IsSolverLeavingLeyLines(in result, leyLinesCenterXZ, EffectiveLeyLinesRadiusYalms);
             var isLeyLinesCenterSafe = hasLeyLinesCenter
                 && domain.ContainsWalkable(leyLinesCenterXZ, nowSec)
-                && EvaluateMinHazardSdfOverWindow(activeHazards, leyLinesCenterXZ, nowSec, nowSec + LeyLinesCenterSafeHorizonSec, settings.Coop.SafetyMarginYalms) >= 0f;
-            var isBetweenTheLinesPathSafe = hasLeyLinesCenter && isLeyLinesCenterSafe && !movementProhibited;
+                && EvaluateMinHazardSdfOverWindow(activeHazards, leyLinesCenterXZ, nowSec, nowSec + leyLinesSafetyHorizonSec, settings.Coop.SafetyMarginYalms) >= 0f;
+            var isBetweenTheLinesPathSafe = hasLeyLinesCenter
+                && isLeyLinesCenterSafe
+                && !movementProhibited
+                && !solverLeavingLeyLines
+                && IsSegmentSafeForTeleport(
+                    in domain,
+                    activeHazards,
+                    playerXZ,
+                    leyLinesCenterXZ,
+                    nowSec,
+                    nowSec + leyLinesSafetyHorizonSec,
+                    settings.Coop.SafetyMarginYalms);
 
             var hintsCtx = new MechanicsSolverHintsContext
             {
@@ -622,7 +701,16 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
                 ActiveLeyLinesRadiusYalms = EffectiveLeyLinesRadiusYalms,
                 IsLeyLinesCenterSafe = isLeyLinesCenterSafe,
                 IsBetweenTheLinesPathSafe = isBetweenTheLinesPathSafe,
-                LeyLinesDisplacedDurationMs = leyLinesDisplacedDurationMs
+                LeyLinesDisplacedDurationMs = leyLinesDisplacedDurationMs,
+                NextUntargetableInMs = frame.WorldHints.NextDowntimeInMs is { } dtIn && dtIn >= 0L
+                    ? (int)Math.Min(int.MaxValue, dtIn)
+                    : -1,
+                NextUntargetableDurationMs = frame.WorldHints.NextDowntimeInMs is { } dtStart
+                    && frame.WorldHints.NextDowntimeEndInMs is { } dtEnd
+                    && dtEnd > dtStart
+                    ? (int)Math.Min(int.MaxValue, dtEnd - dtStart)
+                    : 0,
+                TargetabilityFlags = targetabilityFlags
             };
 
             _hintsChannel.PublishFromSolver(in result, in hintsCtx, _sink.PriorityTarget);
@@ -1138,6 +1226,40 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         return false;
     }
 
+    internal static bool IsSolverLeavingLeyLines(
+        in SolverResult result,
+        Vector2 leyLinesCenterXZ,
+        float effectiveRadiusYalms) =>
+        (result.PlanNeedsMove || result.NeedsMove || result.Regime != CasterMovementRegime.TurretHold)
+        && Vector2.Distance(result.TargetPoint, leyLinesCenterXZ) > effectiveRadiusYalms;
+
+    internal static bool IsSegmentSafeForTeleport(
+        in WalkableDomain domain,
+        ReadOnlySpan<HazardPrimitive> hazards,
+        Vector2 startXZ,
+        Vector2 endXZ,
+        float fromSec,
+        float toSec,
+        float margin)
+    {
+        if (!domain.ContainsWalkable(endXZ, fromSec))
+            return false;
+
+        var dist = Vector2.Distance(startXZ, endXZ);
+        var steps = Math.Clamp((int)MathF.Ceiling(dist / 0.5f), 2, 64);
+        for (var i = 0; i <= steps; i++)
+        {
+            var t = i / (float)steps;
+            var p = Vector2.Lerp(startXZ, endXZ, t);
+            if (!domain.ContainsWalkable(p, fromSec))
+                return false;
+            if (EvaluateMinHazardSdfOverWindow(hazards, p, fromSec, toSec, margin) < 0f)
+                return false;
+        }
+
+        return true;
+    }
+
     private static float EvaluateMinHazardSdfOverWindow(
         ReadOnlySpan<HazardPrimitive> hazards,
         Vector2 pointXZ,
@@ -1351,6 +1473,18 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         for (var i = 0; i < entities.Length; i++)
         {
             if (entities[i].Category == CombatEntityCategory.Hostile && entities[i].IsDead != true)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool HasAnyAttackableHostile(ReadOnlySpan<EntitySnapshot> entities)
+    {
+        for (var i = 0; i < entities.Length; i++)
+        {
+            ref readonly var e = ref entities[i];
+            if (e.IsHostile == true && e.IsTargetable == true && e.IsDead == false)
                 return true;
         }
 

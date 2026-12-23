@@ -272,7 +272,6 @@ public sealed class MechanicsArenaBoundsTests
         public bool IsAvailable => false;
         public long SessionEpoch => 0;
         public bool IsGroundReady => false;
-        public ulong CurrentPlanId => 0;
         public bool QueryGroundContains(Vector3 point, float halfExtentY = 2.0f) => false;
         public Vector3? QueryGroundNearestPoint(Vector3 point, Vector3 halfExtents) => null;
         public bool QueryGroundIsConnected(Vector3 from, Vector3 to) => false;
@@ -281,9 +280,5 @@ public sealed class MechanicsArenaBoundsTests
         public bool PlanCancel(ulong planId) => false;
         public NavigationPlanInfo? PlanGetInfo(ulong planId) => null;
         public void PlanRelease(ulong planId) { }
-        public ulong MoveTo(Vector3 destination, NavigationMoveMode mode = NavigationMoveMode.Ground, float tolerance = 0.25f) => 0;
-        public bool MoveExecute(ulong planId) => false;
-        public void MoveStop() { }
-        public void MoveSetPaused(bool paused) { }
     }
 }

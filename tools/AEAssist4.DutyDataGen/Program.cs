@@ -13,6 +13,9 @@ public static class Program
     /// <summary>CLI 主入口。</summary>
     public static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0].Equals("generate-from-recording", System.StringComparison.OrdinalIgnoreCase))
+            return RecordingCommand.Run(args);
+
         if (args.Length == 0)
         {
             PrintUsage();
@@ -144,6 +147,7 @@ public static class Program
         Console.WriteLine("Usage:");
         Console.WriteLine("  validate --data <dir>");
         Console.WriteLine("  export-metadata --maplist <maplist.json> --out <duties.json>");
+        RecordingCommand.PrintUsage();
     }
 
     private static Dictionary<string, string> ParseOptions(string[] args)

@@ -3,9 +3,11 @@ using AEAssist4.Framework.Log;
 
 namespace AEAssist4.Framework;
 
-// 由构建脚本随 Core 嵌入；展示顺序按数字版本而非字符串排序。
+// 由构建脚本随 Core 嵌入；展示顺序按数字版本而非字符串排序，最多保留最近 3 次发布。
 internal sealed record ReleaseNotes(Version Version, ReleaseNote[] Items)
 {
+    private const int MaxRecentReleases = 3;
+
     internal static Version? Parse(string? value) =>
         Version.TryParse(value, out var version) && version.Build >= 0 && version.Revision == -1 ? version : null;
 
@@ -34,7 +36,7 @@ internal sealed record ReleaseNotes(Version Version, ReleaseNote[] Items)
                 history.Add(new(version, items.Where(item => item != null && !string.IsNullOrWhiteSpace(item.Zh)
                     && !string.IsNullOrWhiteSpace(item.En)).ToArray()));
         }
-        return history.OrderByDescending(entry => entry.Version).ToArray();
+        return history.OrderByDescending(entry => entry.Version).Take(MaxRecentReleases).ToArray();
     }
 
     private const int MaxPrefixLength = 24;

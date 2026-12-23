@@ -13,6 +13,7 @@ internal readonly record struct DancerTrackerSnapshot(
     byte PendingStepBaseCompleted,
     uint PendingStepActionId,
     long PendingStepDispatchedAtMs,
+    long LastStepGaugeChangedAtMs,
     ActionReadinessReservation? TechnicalStepWait,
     ActionReadinessReservation? SharedDanceWait,
     ActionReadinessReservation? FlourishWait,
@@ -33,7 +34,10 @@ internal readonly record struct DancerTrackerSnapshot(
             return true;
         }
 
-        return DancerTracker.HasRecentActiveStepInHistory(frame, stepActionId, DancerTracker.StepRollbackMs);
+        // 量谱推进之前的历史舞步已被当前 CompletedSteps 消化，不能当成下一步的在途记录；
+        // 只保留量谱最近一次变化之后新派发的舞步，兼容未经过 CommitGcdDecision 的起手 plan 路径。
+        return DancerTracker.HasRecentActiveStepInHistory(
+            frame, stepActionId, DancerTracker.StepRollbackMs, LastStepGaugeChangedAtMs);
     }
 
     /// <summary>计算当前生效的已完成舞步数（本地已派发未回包时前瞻 +1）。</summary>
@@ -84,6 +88,10 @@ internal sealed class DancerTracker
     private byte _pendingStepBaseCompleted;
     private uint _pendingStepActionId;
     private long _pendingStepDispatchedAtMs;
+    private (bool IsDancing, byte CompletedSteps, uint NextStepActionId) _lastStepGauge;
+    private bool _wasDancing;
+    private bool _hasObservedStepGauge;
+    private long _lastStepGaugeChangedAtMs = long.MinValue;
     private SelfBurstCadenceTracker _burstCadence;
 
     /// <summary>重置所有跨帧追踪状态。</summary>
@@ -94,6 +102,10 @@ internal sealed class DancerTracker
         _lastWeaponskillGcdMs = null;
         _burstCadence.Reset();
         ClearPendingStep();
+        _lastStepGauge = default;
+        _wasDancing = false;
+        _hasObservedStepGauge = false;
+        _lastStepGaugeChangedAtMs = long.MinValue;
         _technicalStepWait = null;
         _sharedDanceWait = null;
         _flourishWait = null;
@@ -125,6 +137,18 @@ internal sealed class DancerTracker
         _technicalStepWait = KeepCurrentWait(_technicalStepWait, frame, inCombat);
         _sharedDanceWait = KeepCurrentWait(_sharedDanceWait, frame, inCombat);
         _flourishWait = KeepCurrentWait(_flourishWait, frame, inCombat);
+
+        if (frame.JobGauge?.Dancer is { } currentStepGauge)
+        {
+            var stepGauge = (currentStepGauge.IsDancing, currentStepGauge.CompletedSteps, currentStepGauge.NextStepActionId);
+            if (currentStepGauge.IsDancing && _hasObservedStepGauge
+                && (!_wasDancing || stepGauge != _lastStepGauge))
+                _lastStepGaugeChangedAtMs = frame.Header.SampledAtMs;
+
+            _wasDancing = currentStepGauge.IsDancing;
+            _lastStepGauge = stepGauge;
+            _hasObservedStepGauge = true;
+        }
 
         var inOwnBurst = inCombat
             && (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, TechnicalFinishStatus) > 0
@@ -211,6 +235,7 @@ internal sealed class DancerTracker
         _pendingStepBaseCompleted,
         _pendingStepActionId,
         _pendingStepDispatchedAtMs,
+        _lastStepGaugeChangedAtMs,
         _technicalStepWait,
         _sharedDanceWait,
         _flourishWait,
@@ -243,7 +268,8 @@ internal sealed class DancerTracker
         return false;
     }
 
-    internal static bool HasRecentActiveStepInHistory(ICombatFrame frame, uint stepActionId, long windowMs)
+    internal static bool HasRecentActiveStepInHistory(
+        ICombatFrame frame, uint stepActionId, long windowMs, long gaugeChangedAtMs)
     {
         var entries = frame.ExecutionHistory.Entries.Span;
         if (entries.IsEmpty)
@@ -256,7 +282,8 @@ internal sealed class DancerTracker
         for (var i = entries.Length - 1; i >= 0; i--)
         {
             ref readonly var entry = ref entries[i];
-            if (entry.OccurredAtMs < sinceMs)
+            // 确认历史与量谱可能在同一帧采样（同一毫秒）落地；等于水位说明该舞步已反映在量谱里。
+            if (entry.OccurredAtMs < sinceMs || entry.OccurredAtMs <= gaugeChangedAtMs)
                 continue;
             if (entry.AttemptId != default && ContainsAttempt(seenAttempts[..seenCount], entry.AttemptId))
                 continue;

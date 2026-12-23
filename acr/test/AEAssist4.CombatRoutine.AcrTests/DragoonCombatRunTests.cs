@@ -708,6 +708,50 @@ public sealed class DragoonCombatRunTests
     }
 
     [Fact]
+    public void DungeonTrashNeverUsesDragonfireDiveButBossStillDoes()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gauge = new DragoonGauge(0, 0, true, 12_000);
+
+        // 除龙炎冲外全部能力技压进长冷却，隔离出龙炎冲这一条规则。
+        static ActionStateSnapshot OnlyDragonfireDive(ActionStateSnapshot state) =>
+            state.ActionKey.Value == "dragonfire-dive"
+                ? state
+                : state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 45_000 };
+
+        var pack = BuildLineHostilePack(3, inCombat: true, hp: 100_000, maxHp: 100_000);
+        var trashFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 10_000, combatElapsedMs: 10_000, canSubmitGcd: false, canSubmitOgcd: true,
+            isDungeon: true, inBossBattle: false, entities: pack,
+            statuses: [new(1, PowerSurgeStatus, 1, 20_000, 1)],
+            comboLastActionId: SonicThrustId,
+            actionOverride: OnlyDragonfireDive);
+        frozen.Update?.Invoke(trashFrame, lifecycleCtx);
+        var trashDecision = frozen.ResolverHandlers["Ogcd:dragoon-ogcd"](trashFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, trashDecision.Outcome);
+
+        // 同一组就绪条件放到四人本首领战：龙炎冲照常使用，证明门控只落在小怪阶段。
+        var boss = new EntitySnapshot[]
+        {
+            new(7, 7, CombatEntityCategory.Hostile, new Vector3(0f, 0f, 2f), 0.5f, 0f,
+                false, false, null, null, true, true, false, true, 200_000, 1_000_000, 0, 0, null)
+            { IsBoss = true }
+        };
+        var bossFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 10_000, combatElapsedMs: 10_000, canSubmitGcd: false, canSubmitOgcd: true,
+            isDungeon: true, inBossBattle: true, entities: boss,
+            statuses: [new(1, PowerSurgeStatus, 1, 20_000, 1)],
+            comboLastActionId: SonicThrustId,
+            actionOverride: OnlyDragonfireDive);
+        frozen.Update?.Invoke(bossFrame, lifecycleCtx);
+        var bossDecision = frozen.ResolverHandlers["Ogcd:dragoon-ogcd"](bossFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, bossDecision.Outcome);
+        Assert.Equal("dragonfire-dive", bossDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
     public void EmptyResolverContextFallsBackWithoutThrowing()
     {
         var frozen = LoadFrozenRotation();

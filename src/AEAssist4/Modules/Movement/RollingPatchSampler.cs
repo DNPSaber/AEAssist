@@ -30,7 +30,6 @@ public sealed class RollingPatchSampler
 
     private readonly IMemApiNavigation _navigation;
     private readonly RollingWalkablePatch _patch;
-    private readonly Vector2[] _waypointScratch = new Vector2[64];
     private int _maxProbesPerFrame;
     private int _lastValidationQueries;
     private RollingPatchSampleStats _lastFrameStats;
@@ -66,7 +65,7 @@ public sealed class RollingPatchSampler
     public RollingPatchSampleStats UpdateFrame(
         Vector3 playerPos3D,
         float nowSec,
-        ulong activeNavexPlanId = 0,
+        ReadOnlySpan<Vector2> activeWaypointsXZ = default,
         ReadOnlySpan<Vector2> fallbackEntitiesXZ = default,
         Vector2? blockedDirectionHint = null)
     {
@@ -82,28 +81,11 @@ public sealed class RollingPatchSampler
 
         if (navexReady)
         {
-            var planId = activeNavexPlanId != 0 ? activeNavexPlanId : _navigation.CurrentPlanId;
-            if (planId != 0)
+            if (!activeWaypointsXZ.IsEmpty)
             {
-                var info = _navigation.PlanGetInfo(planId);
-                if (info is { Waypoints.Count: > 0 })
-                {
-                    var waypoints = info.Value.Waypoints;
-                    var start = Math.Clamp(info.Value.CurrentStep, 0, waypoints.Count - 1);
-                    var count = 0;
-                    for (var i = start; i < waypoints.Count && count < _waypointScratch.Length; i++)
-                    {
-                        var wp = waypoints[i];
-                        _waypointScratch[count++] = new Vector2(wp.X, wp.Z);
-                    }
-
-                    if (count > 0)
-                    {
-                        prefilled = _patch.PrefillFromNavexPolyline(
-                            _waypointScratch.AsSpan(0, count),
-                            RollingWalkablePatch.DefaultNavexCapsuleRadiusYalms);
-                    }
-                }
+                prefilled = _patch.PrefillFromNavexPolyline(
+                    activeWaypointsXZ,
+                    RollingWalkablePatch.DefaultNavexCapsuleRadiusYalms);
             }
 
             Span<Vector2> dirtyCells = stackalloc Vector2[MaxAllowedProbesPerFrame];

@@ -12,8 +12,6 @@ public enum MovementLockReason : byte
     ManualOverride = 1,
     /// <summary>Waiting for manual-override release hysteresis.</summary>
     ManualHysteresis = 2,
-    /// <summary>Waiting for Navex to clear its active plan before micro handover.</summary>
-    HandoverWaitingNavex = 3,
     /// <summary>Micro avoidance solver is actively driving movement.</summary>
     MicroHazard = 4,
     /// <summary>Micro avoidance solver is holding a facing lock.</summary>
@@ -21,7 +19,9 @@ public enum MovementLockReason : byte
     /// <summary>Brief hold window after hazard clearance.</summary>
     MicroHoldClear = 6,
     /// <summary>Macro navigation (DutyFlow / Navex) holds ownership.</summary>
-    MacroNavex = 7
+    MacroNavex = 7,
+    /// <summary>Pre-cast stop flush active to zero velocity before next hardcast GCD.</summary>
+    MicroStopFlush = 8
 }
 
 /// <summary>
@@ -51,8 +51,20 @@ public sealed class MovementArbiter
     /// <summary>Default arrival deadband (0.30y).</summary>
     public const float DefaultArrivalDeadbandYalms = 0.30f;
 
+    /// <summary>Default stop-flush lead margin before the next hardcast GCD (60ms).</summary>
+    public const int DefaultStopFlushMarginMs = 60;
+
+    /// <summary>Minimum allowed stop-flush lead margin (35ms).</summary>
+    public const int MinStopFlushMarginMs = 35;
+
+    /// <summary>Maximum allowed stop-flush lead margin (100ms).</summary>
+    public const int MaxStopFlushMarginMs = 100;
+
+    /// <summary>Clamps stop-flush margin to [35, 100] milliseconds.</summary>
+    public static int ClampStopFlushMarginMs(int marginMs) =>
+        Math.Clamp(marginMs, MinStopFlushMarginMs, MaxStopFlushMarginMs);
+
     private readonly IMemApiMovement _movement;
-    private readonly IMemApiNavigation _navigation;
     private readonly MacroNavexController _macroController;
 
     private MovementOwner _owner = MovementOwner.None;
@@ -69,7 +81,7 @@ public sealed class MovementArbiter
         MacroNavexController? macroController = null)
     {
         _movement = movement ?? throw new ArgumentNullException(nameof(movement));
-        _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
+        ArgumentNullException.ThrowIfNull(navigation);
         _macroController = macroController ?? new MacroNavexController(navigation);
     }
 
@@ -81,6 +93,9 @@ public sealed class MovementArbiter
 
     /// <summary>Reason corresponding to the current <see cref="Owner"/> lock.</summary>
     public MovementLockReason LastLockReason { get; private set; } = MovementLockReason.Idle;
+
+    /// <summary>Whether pre-cast stop flush is actively halting movement this frame.</summary>
+    public bool IsStopFlushActive { get; private set; }
 
     /// <summary>Arrival deadband radius clamped to [0.25, 0.40] yalms.</summary>
     public float ArrivalDeadbandYalms
@@ -109,18 +124,13 @@ public sealed class MovementArbiter
     public void Reset()
     {
         _movement.Stop();
-        if (_navigation.IsAvailable && _navigation.CurrentPlanId != 0)
-        {
-            _macroController.NotifyArbitrationPreempted();
-            _navigation.MoveStop();
-        }
-
         ReleaseMacroTarget();
         _owner = MovementOwner.None;
         _userOverrideUntilSec = float.NegativeInfinity;
         _microHoldUntilSec = float.NegativeInfinity;
         LastDecision = default;
         LastLockReason = MovementLockReason.Idle;
+        IsStopFlushActive = false;
     }
 
     /// <summary>
@@ -129,7 +139,7 @@ public sealed class MovementArbiter
     /// </summary>
     public void ReleaseMicroOwnership()
     {
-        if (_owner is not (MovementOwner.MicroSolver or MovementOwner.HandoverPending))
+        if (_owner != MovementOwner.MicroSolver)
             return;
 
         _movement.Stop();
@@ -137,6 +147,7 @@ public sealed class MovementArbiter
         _microHoldUntilSec = float.NegativeInfinity;
         LastDecision = default;
         LastLockReason = MovementLockReason.Idle;
+        IsStopFlushActive = false;
     }
 
     /// <summary>Executes single-frame movement and facing arbitration.</summary>
@@ -144,18 +155,22 @@ public sealed class MovementArbiter
         Vector3 playerPos3D,
         in MicroMovementRequest micro,
         in MacroMovementRequest macro,
-        float nowSec)
+        float nowSec,
+        bool isCastingOutsideSlidecast = false,
+        float gcdRemainingMs = float.PositiveInfinity)
     {
+        IsStopFlushActive = false;
+
         // 1. Highest priority: user manual movement input + hysteresis lock.
         if (_movement.IsManualMovementActive())
         {
             _userOverrideUntilSec = nowSec + _userOverrideHysteresisSec;
-            var navexStopped = ReleaseAllAutomatedMovement();
+            _movement.Stop();
+            _macroController.NotifyArbitrationPreempted();
             _owner = MovementOwner.UserManualOverride;
             return Record(new MovementArbiterDecision(
                 _owner,
                 LocalMovementActive: false,
-                NavexStopRequested: navexStopped,
                 WithinArrivalDeadband: false,
                 RemainingHysteresisSec: _userOverrideHysteresisSec), MovementLockReason.ManualOverride);
         }
@@ -166,7 +181,6 @@ public sealed class MovementArbiter
             return Record(new MovementArbiterDecision(
                 _owner,
                 LocalMovementActive: false,
-                NavexStopRequested: false,
                 WithinArrivalDeadband: false,
                 RemainingHysteresisSec: MathF.Max(0f, _userOverrideUntilSec - nowSec)), MovementLockReason.ManualHysteresis);
         }
@@ -178,51 +192,14 @@ public sealed class MovementArbiter
         var wantsMicro = micro.IsActive || wantsFacing;
         var holdAfterClearSec = micro.IsTurretMode ? DefaultTurretMicroHoldAfterClearSec : _microHoldAfterClearSec;
 
-        // 2. HandoverPending: wait until Navex clears CurrentPlanId before touching local movement.
-        if (_owner == MovementOwner.HandoverPending)
-        {
-            if (_navigation.IsAvailable && _navigation.CurrentPlanId != 0)
-            {
-                _movement.Stop();
-                return Record(new MovementArbiterDecision(
-                    MovementOwner.HandoverPending,
-                    LocalMovementActive: false,
-                    NavexStopRequested: false,
-                    WithinArrivalDeadband: false,
-                    RemainingHysteresisSec: 0f), MovementLockReason.HandoverWaitingNavex);
-            }
-
-            _owner = MovementOwner.MicroSolver;
-            _microHoldUntilSec = nowSec + holdAfterClearSec;
-            return DriveMicroMovement(playerPos3D, in micro, nowSec, holdAfterClearSec);
-        }
-
-        // 3. Micro solver movement or facing lock preempts macro navigation.
+        // 2. Micro solver movement or facing lock preempts macro navigation on the same frame
+        //    (all movement is executed locally via IMemApiMovement, so no handover wait is needed).
         if (wantsMicro)
         {
             if (!macro.IsActive)
                 ReleaseMacroTarget();
-
-            var navexHasPlan = _navigation.IsAvailable && _navigation.CurrentPlanId != 0;
-            if (_owner == MovementOwner.MacroNavex || navexHasPlan)
-            {
-                _movement.Stop();
-                var navexStopped = false;
-                if (navexHasPlan)
-                {
-                    _macroController.NotifyArbitrationPreempted();
-                    _navigation.MoveStop();
-                    navexStopped = true;
-                }
-
-                _owner = MovementOwner.HandoverPending;
-                return Record(new MovementArbiterDecision(
-                    MovementOwner.HandoverPending,
-                    LocalMovementActive: false,
-                    NavexStopRequested: navexStopped,
-                    WithinArrivalDeadband: false,
-                    RemainingHysteresisSec: 0f), MovementLockReason.HandoverWaitingNavex);
-            }
+            else if (_owner == MovementOwner.MacroNavex)
+                _macroController.NotifyArbitrationPreempted();
 
             if (_owner != MovementOwner.MicroSolver)
             {
@@ -233,10 +210,10 @@ public sealed class MovementArbiter
             if (micro.HasActiveHazard)
                 _microHoldUntilSec = MathF.Max(_microHoldUntilSec, nowSec + holdAfterClearSec);
 
-            return DriveMicroMovement(playerPos3D, in micro, nowSec, holdAfterClearSec);
+            return DriveMicroMovement(playerPos3D, in micro, nowSec, holdAfterClearSec, isCastingOutsideSlidecast, gcdRemainingMs);
         }
 
-        // 4. Active hazard while stationary keeps ownership briefly without issuing fake movement.
+        // 3. Active hazard while stationary keeps ownership briefly without issuing fake movement.
         if (_owner == MovementOwner.MicroSolver)
         {
             if (micro.HasActiveHazard)
@@ -249,7 +226,6 @@ public sealed class MovementArbiter
                 return Record(new MovementArbiterDecision(
                     MovementOwner.MicroSolver,
                     LocalMovementActive: false,
-                    NavexStopRequested: false,
                     WithinArrivalDeadband: true,
                     RemainingHysteresisSec: remainingHold), MovementLockReason.MicroHoldClear);
             }
@@ -258,31 +234,45 @@ public sealed class MovementArbiter
             _owner = MovementOwner.None;
         }
 
-        // 5. Macro navigation (Navex or degraded straight line). The arbiter is the only caller that starts plans.
+        // 4. Macro navigation (Navex waypoint planning or degraded straight line), executed 100% locally.
         if (macro.IsActive)
         {
             var stopDistance = MathF.Max(_arrivalDeadbandYalms, macro.StopDistanceYalms);
             _owner = MovementOwner.MacroNavex;
             var step = _macroController.Follow(playerPos3D, macro.Destination3D, stopDistance, macro.ForceReplan, nowSec);
 
-            if (step.Status == MacroNavigationStatus.Arrived
-                && MacroNavexController.IsWithinArrival(playerPos3D, macro.Destination3D, stopDistance))
+            if (step.Status == MacroNavigationStatus.Arrived)
             {
                 _movement.Stop();
                 return Record(new MovementArbiterDecision(
                     MovementOwner.MacroNavex,
                     LocalMovementActive: false,
-                    NavexStopRequested: false,
                     WithinArrivalDeadband: true,
                     RemainingHysteresisSec: 0f), MovementLockReason.MacroNavex);
             }
 
-            if (step.IsDegraded)
+            if (macro.DeflectDirection3D.LengthSquared() > 1e-6f
+                && step.Status is MacroNavigationStatus.Moving or MacroNavigationStatus.DegradedStraightLine)
             {
-                if (macro.DeflectDirection3D.LengthSquared() > 1e-6f)
-                    _movement.MoveInDirection(macro.DeflectDirection3D);
+                _movement.MoveInDirection(macro.DeflectDirection3D);
+            }
+            else if (step.Status == MacroNavigationStatus.Moving && step.NextWaypoint is { } nextWaypoint)
+            {
+                if (!step.IsFinalWaypoint)
+                {
+                    _movement.MoveTowards(nextWaypoint, MacroNavexController.IntermediateWaypointMoveTowardsToleranceYalms);
+                }
                 else
-                    _movement.MoveTowards(macro.Destination3D, stopDistance);
+                {
+                    var finalTol = MacroNavexController.HorizontalDistance(nextWaypoint, macro.Destination3D) > 0.1f
+                        ? MathF.Min(stopDistance, MacroNavexController.FinalWaypointTightToleranceYalms)
+                        : stopDistance;
+                    _movement.MoveTowards(nextWaypoint, finalTol);
+                }
+            }
+            else if (step.IsDegraded)
+            {
+                _movement.MoveTowards(macro.Destination3D, stopDistance);
             }
             else
             {
@@ -295,19 +285,17 @@ public sealed class MovementArbiter
             return Record(new MovementArbiterDecision(
                 MovementOwner.MacroNavex,
                 LocalMovementActive: _movement.IsOverrideActive,
-                NavexStopRequested: false,
                 WithinArrivalDeadband: false,
                 RemainingHysteresisSec: 0f), MovementLockReason.MacroNavex);
         }
 
-        // 6. Idle: release all movement overrides and the plan this arbiter started.
+        // 5. Idle: release all movement overrides and any pending plan started by this arbiter.
         ReleaseMacroTarget();
         _movement.Stop();
         _owner = MovementOwner.None;
         return Record(new MovementArbiterDecision(
             MovementOwner.None,
             LocalMovementActive: false,
-            NavexStopRequested: false,
             WithinArrivalDeadband: true,
             RemainingHysteresisSec: 0f), MovementLockReason.Idle);
     }
@@ -319,7 +307,13 @@ public sealed class MovementArbiter
         return decision;
     }
 
-    private MovementArbiterDecision DriveMicroMovement(Vector3 playerPos3D, in MicroMovementRequest micro, float nowSec, float holdAfterClearSec)
+    private MovementArbiterDecision DriveMicroMovement(
+        Vector3 playerPos3D,
+        in MicroMovementRequest micro,
+        float nowSec,
+        float holdAfterClearSec,
+        bool isCastingOutsideSlidecast,
+        float gcdRemainingMs)
     {
         if (micro.HasActiveHazard)
             _microHoldUntilSec = MathF.Max(_microHoldUntilSec, nowSec + holdAfterClearSec);
@@ -332,13 +326,31 @@ public sealed class MovementArbiter
         }
 
         var remaining = MathF.Max(0f, _microHoldUntilSec - nowSec);
-        if (!micro.IsActive || !micro.AllowMoveWhileCasting)
+        if (micro.NeedStopBeforeNextCast
+            && micro.PlannedNextCastMs > 0
+            && !micro.AllowEmergencyBreak
+            && float.IsFinite(gcdRemainingMs)
+            && gcdRemainingMs <= ClampStopFlushMarginMs(micro.StopFlushMarginMs))
+        {
+            _movement.Stop();
+            IsStopFlushActive = true;
+            return Record(new MovementArbiterDecision(
+                MovementOwner.MicroSolver,
+                LocalMovementActive: false,
+                WithinArrivalDeadband: false,
+                RemainingHysteresisSec: remaining,
+                FacingApplied: facingApplied,
+                StopFlushActive: true), MovementLockReason.MicroStopFlush);
+        }
+
+        if (!micro.IsActive
+            || !micro.AllowMoveWhileCasting
+            || (micro.IsTurretMode && isCastingOutsideSlidecast && !micro.AllowEmergencyBreak))
         {
             _movement.Stop();
             return Record(new MovementArbiterDecision(
                 MovementOwner.MicroSolver,
                 LocalMovementActive: false,
-                NavexStopRequested: false,
                 WithinArrivalDeadband: true,
                 RemainingHysteresisSec: remaining,
                 FacingApplied: facingApplied), facingApplied ? MovementLockReason.MicroFacing : MovementLockReason.MicroHoldClear);
@@ -353,7 +365,6 @@ public sealed class MovementArbiter
                 return Record(new MovementArbiterDecision(
                     MovementOwner.MicroSolver,
                     LocalMovementActive: _movement.IsOverrideActive,
-                    NavexStopRequested: false,
                     WithinArrivalDeadband: false,
                     RemainingHysteresisSec: remaining,
                     FacingApplied: facingApplied), MovementLockReason.MicroHazard);
@@ -363,7 +374,6 @@ public sealed class MovementArbiter
             return Record(new MovementArbiterDecision(
                 MovementOwner.MicroSolver,
                 LocalMovementActive: false,
-                NavexStopRequested: false,
                 WithinArrivalDeadband: true,
                 RemainingHysteresisSec: remaining,
                 FacingApplied: facingApplied), facingApplied ? MovementLockReason.MicroFacing : MovementLockReason.MicroHoldClear);
@@ -373,7 +383,6 @@ public sealed class MovementArbiter
         return Record(new MovementArbiterDecision(
             MovementOwner.MicroSolver,
             LocalMovementActive: _movement.IsOverrideActive,
-            NavexStopRequested: false,
             WithinArrivalDeadband: false,
             RemainingHysteresisSec: remaining,
             FacingApplied: facingApplied), MovementLockReason.MicroHazard);
@@ -383,20 +392,6 @@ public sealed class MovementArbiter
     {
         if (_macroController.CurrentDestination is not null)
             _macroController.Stop();
-    }
-
-    private bool ReleaseAllAutomatedMovement()
-    {
-        _movement.Stop();
-        var stoppedNavex = false;
-        if (_navigation.IsAvailable && _navigation.CurrentPlanId != 0)
-        {
-            _macroController.NotifyArbitrationPreempted();
-            _navigation.MoveStop();
-            stoppedNavex = true;
-        }
-
-        return stoppedNavex;
     }
 
     private static float HorizontalDistance(Vector3 a, Vector3 b)

@@ -54,6 +54,19 @@ function formatMarkdownItem(text) {
   return match ? `- **${match[1]}**：${match[2]}` : `- ${trimmed}`
 }
 
+export function keepRecentReleases(releases, limit = 3) {
+  const compareDesc = (a, b) => {
+    const va = parseVersion(a)
+    const vb = parseVersion(b)
+    return vb[0] - va[0] || vb[1] - va[1] || vb[2] - va[2]
+  }
+  const kept = Object.keys(releases)
+    .filter(version => versionPattern.test(version))
+    .sort(compareDesc)
+    .slice(0, limit)
+  return Object.fromEntries(kept.map(version => [version, releases[version]]))
+}
+
 export function formatMarkdown(version, notes = []) {
   const orderedNotes = ordered(notes)
   const lines = [`## AEAssist4 v${version} 更新日志`]
@@ -182,7 +195,7 @@ if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
       }
     }
     if (cli.output) {
-      const text = JSON.stringify(releases) + '\n'
+      const text = JSON.stringify(keepRecentReleases(releases, 3)) + '\n'
       if (!existsSync(cli.output) || readFileSync(cli.output, 'utf8') !== text) writeFileSync(cli.output, text)
     }
     if (cli.check) {
@@ -192,7 +205,7 @@ if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
       if (resolvedMarkdownPath) console.log('已导出更新日志（Markdown）：' + resolvedMarkdownPath)
       if (!notes.length) console.warn('本次没有公开条目，界面将显示维护提示。')
     } else if (!cli.output && !cli.markdownPath) {
-      console.log(JSON.stringify(releases, null, 2))
+      console.log(JSON.stringify(keepRecentReleases(releases, 3), null, 2))
     }
   } catch (error) {
     console.error(error.message)

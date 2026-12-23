@@ -67,10 +67,12 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
     private GcdForecastMemo _gcdForecastMemo;
 
     internal AcrTimelineView Timeline => _timeline;
+    internal DancerSaberDanceOverride SaberDanceThreshold { get; } = new(timelineSource);
 
     /// <summary>重置跨帧追踪态、时间轴视图与单帧缓存。</summary>
     public void Reset()
     {
+        SaberDanceThreshold.Reset();
         _timeline.Reset();
         _tracker.Reset();
         _packMemo.Reset();
@@ -80,9 +82,10 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
     }
 
     /// <summary>在每帧更新时刷新时间轴视图并推进跨帧入战时钟。</summary>
-    public void Observe(ICombatFrame frame)
+    public void Observe(ICombatFrame frame, long epoch)
     {
         _timeline.Refresh(timelineSource);
+        SaberDanceThreshold.Observe(frame, epoch);
         _tracker.Observe(frame);
     }
 
@@ -181,7 +184,9 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
             : (frame.CurrentTarget.ObjectId ?? 0UL);
         var saveBurst = !frame.DungeonSaveBurstDisabled;
         var strongAlign = SettingQuery.ReadBoolOrDefault(context, DancerSettings.StrongAlign, false);
-        var extraFlags = (saveBurst ? 1UL : 0UL) | (aimedAt.HasValue ? 2UL : 0UL) | (strongAlign ? 4UL : 0UL);
+        var threshold = SaberDanceThreshold.Read(frame, context).GetValueOrDefault();
+        var extraFlags = (saveBurst ? 1UL : 0UL) | (aimedAt.HasValue ? 2UL : 0UL) | (strongAlign ? 4UL : 0UL)
+            | ((ulong)threshold << 3);
         var state = new GcdForecastState(this, context, aimedAt);
         return _gcdForecastMemo.GetOrEvaluate(
             frame,
@@ -688,7 +693,7 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
 
         if (member.ObjectId == 0
             || member.ObjectId == frame.Player.ObjectId
-            || member.IsDead != false
+            || member.IsDead == true
             || PartyQuery.IsBlocked(frame, member.ObjectId))
         {
             return false;

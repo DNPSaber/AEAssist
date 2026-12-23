@@ -32,26 +32,46 @@ if (-not (Test-Path -LiteralPath (Join-Path $EffectiveSourceDir "timeline-repo.j
 # `_baseline` is the only build-owned repository. Third-party repositories a developer installed
 # next to it are preserved, so re-running the build never deletes hand-installed timelines.
 $Destination = Join-Path $EffectiveDestinationRoot "_baseline"
-if (Test-Path -LiteralPath $Destination) {
-    Remove-Item -LiteralPath $Destination -Recurse -Force
-}
 New-Item -ItemType Directory -Force -Path $Destination | Out-Null
 
-foreach ($child in @("timeline-repo.json", "encounters", "i18n")) {
-    $srcChild = Join-Path $EffectiveSourceDir $child
+function Invoke-RobocopyMirror {
+    param(
+        [Parameter(Mandatory)][string]$From,
+        [Parameter(Mandatory)][string]$To
+    )
+    New-Item -ItemType Directory -Force -Path $To | Out-Null
+    & robocopy $From $To /MIR /XD ".cache" /XF "*.tmp-*" /NFL /NDL /NJH /NJS /NC /NS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) {
+        throw "robocopy failed ($LASTEXITCODE): $From -> $To"
+    }
+}
+
+$ManifestSrc = Join-Path $EffectiveSourceDir "timeline-repo.json"
+$ManifestDst = Join-Path $Destination "timeline-repo.json"
+$ManifestSrcInfo = Get-Item -LiteralPath $ManifestSrc
+$NeedManifestCopy = -not (Test-Path -LiteralPath $ManifestDst)
+if (-not $NeedManifestCopy) {
+    $ManifestDstInfo = Get-Item -LiteralPath $ManifestDst
+    $NeedManifestCopy = ($ManifestDstInfo.Length -ne $ManifestSrcInfo.Length) -or ($ManifestDstInfo.LastWriteTimeUtc -ne $ManifestSrcInfo.LastWriteTimeUtc)
+}
+if ($NeedManifestCopy) {
+    Copy-Item -LiteralPath $ManifestSrc -Destination $ManifestDst -Force
+}
+
+foreach ($dirName in @("encounters", "i18n")) {
+    $srcChild = Join-Path $EffectiveSourceDir $dirName
     if (-not (Test-Path -LiteralPath $srcChild)) {
         throw "Official baseline timeline content missing: $srcChild"
     }
-    Copy-Item -LiteralPath $srcChild -Destination $Destination -Recurse -Force
+    Invoke-RobocopyMirror -From $srcChild -To (Join-Path $Destination $dirName)
 }
 $JobsSource = Join-Path $EffectiveSourceDir "jobs"
+$JobsDest = Join-Path $Destination "jobs"
 if (Test-Path -LiteralPath $JobsSource) {
-    Copy-Item -LiteralPath $JobsSource -Destination $Destination -Recurse -Force
+    Invoke-RobocopyMirror -From $JobsSource -To $JobsDest
+} elseif (Test-Path -LiteralPath $JobsDest) {
+    Remove-Item -LiteralPath $JobsDest -Recurse -Force
 }
-
-# Strip any transient caches/temp files.
-Get-ChildItem -LiteralPath $Destination -Recurse -Directory -Filter ".cache" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
-Get-ChildItem -LiteralPath $Destination -Recurse -File -Filter "*.tmp-*" -ErrorAction SilentlyContinue | Remove-Item -Force
 
 if (-not (Test-Path -LiteralPath (Join-Path $Destination "timeline-repo.json"))) {
     throw "Staged dev timeline repository is incomplete: $Destination"

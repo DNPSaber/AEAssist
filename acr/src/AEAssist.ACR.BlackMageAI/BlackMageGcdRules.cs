@@ -38,11 +38,12 @@ internal static class BlackMageGcdRules
 
     private static readonly PriorityRule<BlackMageContext>[] MovementFallbackRules =
     [
-        new("blm.gcd.movement-polyglot", MovementPolyglot),
-        new("blm.gcd.movement-paradox", MovementParadox),
         new("blm.gcd.movement-af-thunder", MovementAfThunder),
+        new("blm.gcd.movement-paradox", MovementParadox),
         new("blm.gcd.movement-firestarter", MovementFirestarter),
         new("blm.gcd.movement-thunder", MovementThunder),
+        new("blm.gcd.movement-despair", MovementDespair),
+        new("blm.gcd.movement-polyglot", MovementPolyglot),
         new("blm.gcd.movement-umbral-soul", MovementUmbralSoul),
         new("blm.gcd.movement-thunder-fallback", MovementThunderFallback),
         new("blm.gcd.movement-scathe", MovementScathe),
@@ -263,7 +264,8 @@ internal static class BlackMageGcdRules
             && !BlackMageOgcdRules.NeedsUrgentWeaveSlotInFire(in ctx);
 
         var polyFloor = ctx.TrackerSnapshot.TurretLease.CachedPolyFloor;
-        var bypassPolyReserve = polyOvercapping
+        var bypassPolyReserve = inHighBuff
+            || polyOvercapping
             || ampOvercap
             || dumpForEnd
             || dumpForDowntime
@@ -445,6 +447,7 @@ internal static class BlackMageGcdRules
                 && ctx.FightRemainingMs > 20_000
                 && FrameQuery.Action(ctx.Frame, LeyLines.Key) is { CurrentCharges: >= 1 };
             var earlyParadoxForUrgentWeave = !ctx.InstantReady
+                && !ctx.Moving
                 && gauge.AstralSoulStacks < AstralSoulCap
                 && mp is { } curMp && curMp >= ParadoxAfMpCost
                 && !(ctx.RaidBuffLeftMs > 0 && ctx.RaidBuffLeftMs <= mini.FireIVCastMs + 700)
@@ -808,6 +811,25 @@ internal static class BlackMageGcdRules
         && ctx.CanUse(moveThunder)
             ? Hit(moveThunder)
             : ResolverResult.NoDecision;
+
+    private static ResolverResult MovementDespair(in BlackMageContext ctx)
+    {
+        if (ctx.IsForecastLosslessInstant
+            || ctx.Level < FlareStarLevel
+            || !ctx.Gauge.InAstralFire
+            || ctx.AoeOrCleave
+            || ctx.PreserveFireMp
+            || ctx.Mp is not { } mp
+            || mp < DespairMinMp)
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        var fireTailOrMaxSoul = mp < ctx.NextFireIVCost || ctx.Gauge.AstralSoulStacks >= AstralSoulCap;
+        return fireTailOrMaxSoul && ctx.CanCast(Despair)
+            ? Hit(Despair)
+            : ResolverResult.NoDecision;
+    }
 
     private static ResolverResult MovementUmbralSoul(in BlackMageContext ctx) =>
         ctx.Gauge.InUmbralIce

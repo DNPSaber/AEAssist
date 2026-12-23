@@ -76,8 +76,28 @@ public sealed class TriEngineReplayOptions
     /// <summary>是否强制关闭标点（验证无标点零影响运行）。</summary>
     public bool DisableWaymarks { get; init; }
 
-    /// <summary>仿真步长（毫秒，默认 50ms）。</summary>
+    /// <summary>仿真步长（毫秒，默认 50ms；高保真模式覆盖为 17ms）。</summary>
     public long StepMs { get; init; } = 50L;
+
+    /// <summary>高保真模式默认仿真步长（毫秒，约 60Hz）。</summary>
+    public const long HighFidelityStepMs = 17L;
+
+    /// <summary>高保真模式停步冲刷延迟帧数。</summary>
+    public const int HighFidelityStopFlushFrames = 2;
+
+    /// <summary>是否启用高保真 60Hz 回放模式（StepMs=17ms、2 帧停步冲刷延迟、移除滑步窗外压制掩蔽）。</summary>
+    public bool HighFidelity { get; init; }
+
+    /// <summary>停步冲刷延迟帧数（默认 0；高保真模式默认为 2 帧）。</summary>
+    public int StopFlushFrames { get; init; }
+
+    /// <summary>解析当前配置实际生效的仿真步长（毫秒）。</summary>
+    public long ResolveEffectiveStepMs() =>
+        Math.Max(10L, HighFidelity ? HighFidelityStepMs : StepMs);
+
+    /// <summary>解析当前配置实际生效的停步冲刷延迟帧数。</summary>
+    public int ResolveEffectiveStopFlushFrames() =>
+        StopFlushFrames > 0 ? StopFlushFrames : (HighFidelity ? HighFidelityStopFlushFrames : 0);
 
     /// <summary>最多仿真时长（毫秒，0 表示跑完剧本全长）。</summary>
     public long MaxSimDurationMs { get; init; }
@@ -229,6 +249,14 @@ public sealed record FourDimScorecard
     /// <summary>维度③：读条期间移动中成功利用滑步窗的占比（0.0..1.0）。</summary>
     [JsonPropertyName("slidecastCoverageRatio")]
     public double SlidecastCoverageRatio { get; init; } = 1.0;
+
+    /// <summary>维度③：存在活跃空间危险原语的帧占比（0.0..1.0）。</summary>
+    [JsonPropertyName("hazardActiveFrameRatio")]
+    public double HazardActiveFrameRatio { get; init; }
+
+    /// <summary>维度③：回放宿主压制移动请求的帧数（非高保真滑步窗外压制或策略拒移）。</summary>
+    [JsonPropertyName("harnessSuppressedMoveFrames")]
+    public long HarnessSuppressedMoveFrames { get; init; }
 
     /// <summary>生存门禁是否通过（零非预期受击且零致死违例）。</summary>
     [JsonPropertyName("passedSurvivalGate")]

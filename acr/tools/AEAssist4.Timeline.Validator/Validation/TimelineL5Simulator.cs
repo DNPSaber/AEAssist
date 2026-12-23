@@ -1746,8 +1746,13 @@ public static class TimelineL5Simulator
         Func<long> combatStartOffset) : IBindingDispatcher
     {
         public BindingDispatchResult Dispatch(Binding binding, PackageSessionKey? sessionKey = null, string? invokerKey = null)
+            => Dispatch(binding, sessionKey, invokerKey, null);
+
+        // 接口的默认实现会退回无参重载，记录派发结果时也必须把脚本参数传给实际命令。
+        public BindingDispatchResult Dispatch(Binding binding, PackageSessionKey? sessionKey, string? invokerKey,
+            IReadOnlyDictionary<string, TimelineValue>? arguments)
         {
-            var result = inner.Dispatch(binding, sessionKey, invokerKey);
+            var result = inner.Dispatch(binding, sessionKey, invokerKey, arguments);
             dispatches.Add(new RecordedDispatch(world.MonotonicTimeMs - combatStartOffset(), binding.Kind, binding.Name, result.Outcome));
             return result;
         }

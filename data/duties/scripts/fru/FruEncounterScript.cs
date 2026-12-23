@@ -180,6 +180,18 @@ public sealed class FruEncounterScript : EncounterModule, IEncounterScript
                 var angle = (safeAxis * (MathF.PI * 0.25f)) + (isGroup2 ? MathF.PI : 0f);
                 var dist = _mechanicKind == 1 ? 13f : 17.5f;
                 var safeSpot = center + (MechanicsMath.DirectionFromFacing(angle) * dist);
+                var resolveInSec = _resolveSec > nowSec ? _resolveSec - nowSec : 5f;
+                sink.SubmitBranchSafeRegion(new BranchSafeRegion
+                {
+                    BranchId = (byte)safeAxis,
+                    IsValid = true,
+                    SlidecastAllowanceSteps = 2,
+                    SafeCenterXZ = safeSpot,
+                    SafeRadiusYalms = 1.5f,
+                    Probability = 1f,
+                    ResolveInSec = resolveInSec
+                });
+                sink.SetBranchState(activeBranchMask: (byte)(1 << safeAxis), resolvedBranchId: 0);
                 sink.SubmitGoal(new GoalHintSpec
                 {
                     Kind = GoalHintKind.PointAnchor,
@@ -195,6 +207,35 @@ public sealed class FruEncounterScript : EncounterModule, IEncounterScript
 
             if (_mechanicKind != 0)
             {
+                if (_lineCount < 3)
+                {
+                    var pos = world.Player.PartyPosition;
+                    var isGroup2 = pos switch
+                    {
+                        PartyPosition.ST or PartyPosition.H2 or PartyPosition.D2 or PartyPosition.D4 => true,
+                        PartyPosition.MT or PartyPosition.H1 or PartyPosition.D1 or PartyPosition.D3 => false,
+                        _ => world.PlayerSlot >= 4
+                    };
+                    var dist = _mechanicKind == 1 ? 13f : 17.5f;
+                    var resolveInSec = _resolveSec > nowSec ? _resolveSec - nowSec : 6f;
+                    for (var axis = 0; axis < 4; axis++)
+                    {
+                        var angle = (axis * (MathF.PI * 0.25f)) + (isGroup2 ? MathF.PI : 0f);
+                        var spot = center + (MechanicsMath.DirectionFromFacing(angle) * dist);
+                        sink.SubmitBranchSafeRegion(new BranchSafeRegion
+                        {
+                            BranchId = (byte)axis,
+                            IsValid = true,
+                            SlidecastAllowanceSteps = 2,
+                            SafeCenterXZ = spot,
+                            SafeRadiusYalms = 2.0f,
+                            Probability = 0.25f,
+                            ResolveInSec = resolveInSec
+                        });
+                    }
+                    sink.SetBranchState(activeBranchMask: 0b0000_1111, resolvedBranchId: 0);
+                }
+
                 sink.SubmitDebuffWave(new DebuffWaveSpec
                 {
                     WaveId = _mechanicKind == 1 ? AidSinboundFire : AidSinboundThunder,
@@ -278,13 +319,16 @@ public sealed class FruEncounterScript : EncounterModule, IEncounterScript
             var isFire = _isFire[round];
             var sideSign = (round & 1) != 0 ? 1f : -1f;
             var resolveSec = _nextResolveSec > nowSec ? _nextResolveSec : nowSec + 3f;
+            var resolveInSec = resolveSec - nowSec;
 
             // Consume _tetherTargets[round] to resolve live tether target anchor and participant mask.
             var targetId = _tetherTargets[round];
             var tetherSpot = center + new Vector2(sideSign * 5.5f, 0f);
             var targetMask = PartyBitMask.All8;
+            var hasLiveTether = false;
             if (world.TryFindActor(targetId, out var tetherActor))
             {
+                hasLiveTether = true;
                 tetherSpot = tetherActor.PosXZ;
                 if (world.TryFindPartySlot(targetId, out var tSlot))
                     targetMask = PartyBitMask.FromSlot(tSlot);
@@ -298,6 +342,46 @@ public sealed class FruEncounterScript : EncounterModule, IEncounterScript
                     Label = isFire ? "FOF-FIRE" : "FOF-LTN",
                     ExpiresAtSec = resolveSec
                 });
+            }
+
+            if (!hasLiveTether || _tetherCount < 2)
+            {
+                sink.SubmitBranchSafeRegion(new BranchSafeRegion
+                {
+                    BranchId = 0,
+                    IsValid = true,
+                    SlidecastAllowanceSteps = 2,
+                    SafeCenterXZ = center + new Vector2(-5.5f, 0f),
+                    SafeRadiusYalms = 2.0f,
+                    Probability = 0.5f,
+                    ResolveInSec = resolveInSec
+                });
+                sink.SubmitBranchSafeRegion(new BranchSafeRegion
+                {
+                    BranchId = 1,
+                    IsValid = true,
+                    SlidecastAllowanceSteps = 2,
+                    SafeCenterXZ = center + new Vector2(5.5f, 0f),
+                    SafeRadiusYalms = 2.0f,
+                    Probability = 0.5f,
+                    ResolveInSec = resolveInSec
+                });
+                sink.SetBranchState(activeBranchMask: 0b0000_0011, resolvedBranchId: 0);
+            }
+            else
+            {
+                var sideBranch = sideSign < 0f ? (byte)0 : (byte)1;
+                sink.SubmitBranchSafeRegion(new BranchSafeRegion
+                {
+                    BranchId = sideBranch,
+                    IsValid = true,
+                    SlidecastAllowanceSteps = 2,
+                    SafeCenterXZ = tetherSpot,
+                    SafeRadiusYalms = 2.0f,
+                    Probability = 1f,
+                    ResolveInSec = resolveInSec
+                });
+                sink.SetBranchState(activeBranchMask: (byte)(1 << sideBranch), resolvedBranchId: 0);
             }
 
             var roleOrder = Module.ActiveStrategy.RolePriorityOrder;
@@ -513,6 +597,26 @@ public sealed class FruEncounterScript : EncounterModule, IEncounterScript
             var allowedMask = chainedMask.Bits != 0UL
                 ? (chainedMask & ~_puddleBaiters)
                 : (PartyBitMask.All8 & ~_puddleBaiters);
+
+            var lrResolveInSec = resolveSec - nowSec;
+            var lrBranchRadius = isGame8 ? 12.5f : 16.0f;
+            const float lrProb = 0.25f;
+            for (var b = 0; b < 4; b++)
+            {
+                var deg = 45f + (b * 90f);
+                var rad = deg * (MathF.PI / 180f);
+                sink.SubmitBranchSafeRegion(new BranchSafeRegion
+                {
+                    BranchId = (byte)b,
+                    IsValid = true,
+                    SlidecastAllowanceSteps = 2,
+                    SafeCenterXZ = center + (MechanicsMath.DirectionFromFacing(rad) * lrBranchRadius),
+                    SafeRadiusYalms = 4.0f,
+                    Probability = lrProb,
+                    ResolveInSec = lrResolveInSec
+                });
+            }
+            sink.SetBranchState(activeBranchMask: 0b0000_1111, resolvedBranchId: 0);
 
             sink.SubmitSlotAssignment(new SlotAssignmentSpec
             {

@@ -100,8 +100,7 @@ public sealed class P04_P4Script : ITimelineJobScript
             (ArgMinCharges, TimelineValue.FromInt64(3)),
             (ArgDurationMs, TimelineValue.FromInt64(35_000)),
             (ArgPrefer, TimelineValue.FromUtf8String(PreferTriple)),
-            (ArgAllowPolyOvercap, TimelineValue.FromBool(true)));
-        ctx.SetTurretHoldPolicy(TimelineTurretHoldMode.AllowSlidecast, ttlMs: 20_000, phaseBound: true);
+            (ArgAllowPolyOvercap, TimelineValue.FromBool(false)));
     }
 
     private static void ReleaseAfterDarklit(in CombatFrame frame, ITimelineJobContext ctx)
@@ -118,7 +117,6 @@ public sealed class P04_P4Script : ITimelineJobScript
             (ArgMode, TimelineValue.FromUtf8String(ModeConservative)),
             (ArgMinDistanceYalms, TimelineValue.FromFiniteDouble(6.0)),
             (ArgDurationMs, TimelineValue.FromInt64(60_000)));
-        ctx.SetTurretHoldPolicy(TimelineTurretHoldMode.PreferStay, ttlMs: 14_000, phaseBound: true);
     }
 
     private static void PrepCrystallizeTime(in CombatFrame frame, ITimelineJobContext ctx)
@@ -140,8 +138,7 @@ public sealed class P04_P4Script : ITimelineJobScript
             (ArgMinCharges, TimelineValue.FromInt64(4)),
             (ArgDurationMs, TimelineValue.FromInt64(50_000)),
             (ArgPrefer, TimelineValue.FromUtf8String(PreferTriple)),
-            (ArgAllowPolyOvercap, TimelineValue.FromBool(true)));
-        ctx.SetTurretHoldPolicy(TimelineTurretHoldMode.ImmediateMove, ttlMs: 20_000, phaseBound: true);
+            (ArgAllowPolyOvercap, TimelineValue.FromBool(false)));
         ctx.SetPreferredAmAllies(PreferredAllies, preferClosestInMask: true, ttlMs: 90_000, phaseBound: true);
     }
 
@@ -154,6 +151,5 @@ public sealed class P04_P4Script : ITimelineJobScript
             (ArgMode, TimelineValue.FromUtf8String(ModeConservative)),
             (ArgMinDistanceYalms, TimelineValue.FromFiniteDouble(6.0)),
             (ArgDurationMs, TimelineValue.FromInt64(30_000)));
-        ctx.SetTurretHoldPolicy(TimelineTurretHoldMode.PreferStay, ttlMs: 25_000, phaseBound: true);
     }
 }

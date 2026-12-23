@@ -8,6 +8,10 @@ namespace AEAssist4.CombatRoutine;
 // 热栏按键只保存短期意图；每帧允许另一条 lane 和常规循环在等待期间继续运行。
 internal sealed class ManualActionQueue
 {
+    // 前冲步、以太变移、回避跳跃、地狱入境、地狱出境与速涂：按面向释放的位移能力技，允许卡 GCD 立即提交。
+    internal static bool IsClipGcdMovementAction(uint actionId)
+        => MovementActionCatalog.TryGet(actionId, out var spec) && spec.AllowManualClipGcd;
+
     public const string Source = "manual-hotbar";
     private const int Capacity = 4;
     private readonly List<(ManualActionPress Press, ActionIntent Intent)> _pending = new(Capacity);
@@ -110,8 +114,9 @@ internal sealed class ManualActionQueue
         return true;
     }
 
-    public (ActionIntent Intent, FrozenSubmission Frozen)? Select(in ExecutionWindow window, in ExecutionHostState state,
-        IManualActionExecutionHost host, AttemptLedger attempts, IMemApiAction? actions, CastSubmissionGate castGate = default)
+    public (ActionIntent Intent, FrozenSubmission Frozen, bool ClipGcd)? Select(in ExecutionWindow window, in ExecutionHostState state,
+        IManualActionExecutionHost host, AttemptLedger attempts, IMemApiAction? actions, CastSubmissionGate castGate = default,
+        bool allowClipGcd = false)
     {
         for (var i = 0; i < _pending.Count;)
         {
@@ -132,7 +137,8 @@ internal sealed class ManualActionQueue
                 _pending.RemoveAt(i);
                 continue;
             }
-            if (!Allows(intent, window, state) || attempts.HasSubmittedAction(press.ActualId))
+            var clipGcd = allowClipGcd && !press.IsGcd && IsClipGcdMovementAction(press.ActualId);
+            if (!Allows(intent, window, state, clipGcd) || attempts.HasSubmittedAction(press.ActualId))
             {
                 i++;
                 continue;
@@ -154,7 +160,7 @@ internal sealed class ManualActionQueue
                 return (intent, new FrozenSubmission(ErrorCode.None, press.ActualId, press.Target)
                 {
                     ExpectedCastTimeMs = castTime ?? actions?.GetCastTimeMs(press.ActualId) ?? 0
-                });
+                }, clipGcd);
             if (CombatLog.IsActive)
             {
                 CombatLog.Debug(
@@ -175,6 +181,14 @@ internal sealed class ManualActionQueue
         press.IsGcd ? ActionKind.Gcd : ActionKind.Ogcd, press.IsGcd ? ActionLane.Gcd : ActionLane.Ogcd,
         ActionTarget.ForObjectId(press.Target.ObjectId), DeadlineMs: press.PressedAtMs + ManualActionPress.LifetimeMs, Source: Source);
 
-    public static bool Allows(in ActionIntent intent, in ExecutionWindow window, in ExecutionHostState state)
-        => window.PrePullOpenMs is not > 0 && state.AnimationLockMs <= 0 && ExecutionWindowGates.Allows(intent, window);
+    public static bool Allows(in ActionIntent intent, in ExecutionWindow window, in ExecutionHostState state, bool clipGcd = false)
+    {
+        if (window.PrePullOpenMs is > 0 || state.AnimationLockMs > 0)
+            return false;
+        // 卡 GCD 只保留游戏可执行前提：不等插入容量/时机、回包栅栏与 plan 周期关闸。
+        if (clipGcd && intent.Lane == ActionLane.Ogcd)
+            return !state.ActionsSuppressed && !state.IsCasting && window.AnimationLockRemainingMs is not > 0
+                && (window.OgcdQueueOpen || window.ClosedForCycle);
+        return ExecutionWindowGates.Allows(intent, window);
+    }
 }

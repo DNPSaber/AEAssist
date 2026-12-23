@@ -6,7 +6,10 @@ rem  Order is fixed: host AEAssist4.sln first, then acr\AEAssist.ACR.sln.
 rem  ACR packages consume the host build output, so the host must be newer.
 rem
 rem  Usage:
-rem    build-release.bat                        incremental build, Release/x64
+rem    build-release.bat                        incremental build, Release/x64 (skips CLI smoke and zip)
+rem    build-release.bat full                   full build including CLI smoke and zip (used by publish-release.ps1)
+rem    build-release.bat smoke                  alias for full
+rem    build-release.bat restore                force NuGet restore before building
 rem    build-release.bat clean                  dotnet clean both solutions first
 rem    build-release.bat pause                  keep the window open at the end
 rem    build-release.bat /p:NuGetAudit=false    extra args go to dotnet build
@@ -24,6 +27,8 @@ set "CONFIG=Release"
 set "PLATFORM=x64"
 set "EXITCODE=0"
 set "DO_CLEAN=0"
+set "DO_SMOKE=0"
+set "FORCE_RESTORE=0"
 set "EXTRA="
 
 rem Pause is opt-in ("pause" argument) so automation never blocks on stdin.
@@ -33,6 +38,21 @@ set "INTERACTIVE=0"
 if "%~1"=="" goto run
 if /i "%~1"=="clean" (
   set "DO_CLEAN=1"
+  shift
+  goto parse
+)
+if /i "%~1"=="full" (
+  set "DO_SMOKE=1"
+  shift
+  goto parse
+)
+if /i "%~1"=="smoke" (
+  set "DO_SMOKE=1"
+  shift
+  goto parse
+)
+if /i "%~1"=="restore" (
+  set "FORCE_RESTORE=1"
   shift
   goto parse
 )
@@ -53,12 +73,21 @@ if errorlevel 1 (
   goto done
 )
 
+set "HOST_RESTORE_ARG="
+if "%DO_CLEAN%"=="0" if "%FORCE_RESTORE%"=="0" if exist "src\AEAssist4\obj\project.assets.json" set "HOST_RESTORE_ARG=--no-restore"
+set "ACR_RESTORE_ARG="
+if "%DO_CLEAN%"=="0" if "%FORCE_RESTORE%"=="0" if exist "acr\src\AEAssist.ACR.BardAI\obj\project.assets.json" if exist "acr\tools\AEAssist4.Timeline.Validator\obj\project.assets.json" set "ACR_RESTORE_ARG=--no-restore"
+set "SKILLS_SMOKE_ARG=-SkipSmoke"
+if "%DO_SMOKE%"=="1" set "SKILLS_SMOKE_ARG="
+
 echo ============================================================
 echo  AEAssist4 Release build
-echo    repo   : %CD%
-echo    config : %CONFIG% / %PLATFORM%
-echo    clean  : %DO_CLEAN%
-echo    extra  : %EXTRA%
+echo    repo    : %CD%
+echo    config  : %CONFIG% / %PLATFORM%
+echo    clean   : %DO_CLEAN%
+echo    smoke   : %DO_SMOKE%
+echo    restore : host=%HOST_RESTORE_ARG% acr=%ACR_RESTORE_ARG%
+echo    extra   : %EXTRA%
 echo ============================================================
 
 if "%DO_CLEAN%"=="1" (
@@ -85,8 +114,8 @@ if exist "Output\%CONFIG%\AEAssist4\Core" rmdir /s /q "Output\%CONFIG%\AEAssist4
 if exist "Output\%CONFIG%\AEAssist4\AEAssist4.Loader.*" del /f /q "Output\%CONFIG%\AEAssist4\AEAssist4.Loader.*"
 
 echo.
-echo === [1/5] AEAssist4.sln (host: AEAssist4 / ImGuiEx / Analyzers / Contracts / Jobs / Mechanics / DutyFlow / Scripting / Simulation / Mocks) ===
-dotnet build AEAssist4.sln -c %CONFIG% -p:Platform=%PLATFORM% -nologo -v:m %EXTRA%
+echo === [1/5] AEAssist4.sln (host: AEAssist4 / ImGuiEx / Analyzers / Contracts / Jobs / Mechanics / DutyFlow / Scripting / Simulation / Mocks / Studio) ===
+dotnet build AEAssist4.sln -c %CONFIG% -p:Platform=%PLATFORM% %HOST_RESTORE_ARG% -nologo -v:m %EXTRA%
 if errorlevel 1 (
   echo.
   echo [ERR] host build failed; acr build skipped because it consumes host output.
@@ -95,18 +124,8 @@ if errorlevel 1 (
 )
 
 echo.
-echo === [1b/5] tools\AEAssist4.Studio (interactive DutyFlow and replay studio) ===
-dotnet build tools\AEAssist4.Studio\AEAssist4.Studio.csproj -c %CONFIG% -p:Platform=%PLATFORM% -nologo -v:m %EXTRA%
-if errorlevel 1 (
-  echo.
-  echo [ERR] AEAssist4.Studio build failed.
-  set "EXITCODE=1"
-  goto done
-)
-
-echo.
 echo === [2/5] acr\AEAssist.ACR.sln (ACR: all ACR entry packages / Common / tools) ===
-dotnet build acr\AEAssist.ACR.sln -c %CONFIG% -p:Platform=%PLATFORM% -nologo -v:m %EXTRA%
+dotnet build acr\AEAssist.ACR.sln -c %CONFIG% -p:Platform=%PLATFORM% %ACR_RESTORE_ARG% -nologo -v:m %EXTRA%
 if errorlevel 1 (
   echo.
   echo [ERR] acr build failed.
@@ -128,7 +147,7 @@ if exist "Output\Tools\Timeline.Validator\AEAssist4.Timeline.Validator.dll" (
 
 echo.
 echo === [3/5] Package TimelineSkills bundle ===
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\package-timeline-skills.ps1 -Configuration %CONFIG%
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\package-timeline-skills.ps1 -Configuration %CONFIG% %SKILLS_SMOKE_ARG%
 if errorlevel 1 (
   echo.
   echo [ERR] TimelineSkills packaging failed.
@@ -147,9 +166,8 @@ if errorlevel 1 (
 )
 
 if exist "data\duties\manifest.json" (
-  powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $src=(Resolve-Path 'data\duties').Path; $dst=Join-Path $PWD 'Output\%CONFIG%\Duties'; if (Test-Path $dst) { Remove-Item -Recurse -Force $dst }; New-Item -ItemType Directory -Force -Path $dst | Out-Null; Get-ChildItem -Path $src -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/]\.cache([\\/]|$)' -and $_.Name -notlike '*.tmp-*' } | ForEach-Object { $rel=$_.FullName.Substring($src.Length).TrimStart('\','/'); $to=Join-Path $dst $rel; $dir=Split-Path -Parent $to; if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }; Copy-Item -Path $_.FullName -Destination $to -Force }"
-  if errorlevel 1 (
-    echo.
+  robocopy "data\duties" "Output\%CONFIG%\Duties" /MIR /XD ".cache" /XF "*.tmp-*" /NFL /NDL /NJH /NJS /NC /NS /NP >nul
+  if errorlevel 8 (
     echo [ERR] dev Duties staging failed.
     set "EXITCODE=1"
     goto done
@@ -160,14 +178,19 @@ if exist "data\duties\manifest.json" (
   goto done
 )
 
-echo.
-echo === [5/5] Package Dalamud plugin zip and pluginmaster.json ===
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\package-dalamud-release.ps1 -Configuration %CONFIG%
-if errorlevel 1 (
+if "%DO_SMOKE%"=="1" (
   echo.
-  echo [ERR] Dalamud release packaging failed.
-  set "EXITCODE=1"
-  goto done
+  echo === [5/5] Package Dalamud plugin zip and pluginmaster.json ===
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools\package-dalamud-release.ps1 -Configuration %CONFIG%
+  if errorlevel 1 (
+    echo.
+    echo [ERR] Dalamud release packaging failed.
+    set "EXITCODE=1"
+    goto done
+  )
+) else (
+  echo.
+  echo === [5/5] Skipped zip packaging in fast mode ^(run "build-release.bat full" to package AEAssist4.zip^) ===
 )
 
 echo.
@@ -178,8 +201,12 @@ echo    ACR     Output\%CONFIG%\ACR\  (23 built-in ACR packages)
 echo    axes    Output\%CONFIG%\Timelines\_baseline\  (also used by the Simulator)
 echo    duties  Output\%CONFIG%\Duties\  (declarative mechanics/strategies/waymarks/flows)
 echo    skills  Output\%CONFIG%\TimelineSkills\
-echo    zip     Output\%CONFIG%\AEAssist4.zip  (flat Dalamud custom repo package)
+if "%DO_SMOKE%"=="1" (
+echo    zip     Output\%CONFIG%\AEAssist4.zip  ^(flat Dalamud custom repo package^)
 echo    master  Output\%CONFIG%\pluginmaster.json
+) else (
+echo    zip     skipped ^(fast mode; pass "full" to create AEAssist4.zip and pluginmaster.json^)
+)
 echo    sim     Output\%CONFIG%\Simulator\
 echo    tools   Output\Tools\
 echo ============================================================

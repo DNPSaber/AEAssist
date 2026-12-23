@@ -9,8 +9,11 @@ namespace AEAssist4.Mechanics;
 /// </summary>
 public sealed class HybridAvoidanceSolver
 {
-    private const float MaxSingleSlidecastStepYalms = 2.60f;
-    private const float MaxTwoStepRatchetDistYalms = 5.20f;
+    private const float OuterRimAvoidanceDistanceYalms = 5.0f;
+    private const float OuterRimAvoidanceWeight = 1.5f;
+    private const float DefaultStopFlushMarginSec = 0.060f;
+    private const float MinStopFlushMarginSec = 0.035f;
+    private const float MaxStopFlushMarginSec = 0.100f;
     private const float EffectiveLeyLinesRadiusYalms = 2.85f;
     private const float LeyLinesRingRadiusYalms = 2.80f;
     private const float LeyLinesStayToleranceYalms = 0.02f;
@@ -18,6 +21,7 @@ public sealed class HybridAvoidanceSolver
     private const float LeyLinesEdgeSoftWeightScale = 0.15f;
     private const float SlidecastBudgetPenalty = 15.0f;
     private const float BeyondRatchetPenalty = 6.0f;
+    private const float PreferStaySoftSlackBonusSec = 0.25f;
     private const float MinimaxWorstCaseAlpha = 0.65f;
     private const float MinimaxMovePenaltyWeight = 0.05f;
     private const float MinimaxTieBreakRawDistWeight = 0.01f;
@@ -142,6 +146,10 @@ public sealed class HybridAvoidanceSolver
         var anyInLeyLines = false;
         var anyWithinSlidecast = false;
         var llRadiusWithTol = EffectiveLeyLinesRadiusYalms + LeyLinesStayToleranceYalms;
+        var slideWin = ResolveSlideWindow(in config);
+        ComputeRatchetStepCaps(in player, in config, speed, slideWin, effectiveGcdSec, out var singleStepCap, out var subsequentStepCap);
+        var maxRatchetSteps = Math.Max(1, (int)config.MaxRatchetSteps);
+        var maxRatchetCap = singleStepCap + ((maxRatchetSteps - 1) * subsequentStepCap);
 
         for (var i = 0; i < candCount; i++)
         {
@@ -166,7 +174,7 @@ public sealed class HybridAvoidanceSolver
 
             if (player.HasActiveLeyLines && Vector2.Distance(c, player.ActiveLeyLinesCenterXZ) <= llRadiusWithTol)
                 anyInLeyLines = true;
-            if (dist <= MaxSingleSlidecastStepYalms)
+            if (dist <= singleStepCap)
                 anyWithinSlidecast = true;
         }
 
@@ -191,9 +199,15 @@ public sealed class HybridAvoidanceSolver
                 var extra = 0f;
                 if (player.HasActiveLeyLines && anyInLeyLines && !inLl)
                     extra += LeyLinesCliffPenalty;
-                if (anyWithinSlidecast && dist > MaxSingleSlidecastStepYalms)
+                if (!inLl && !domain.Arena.IsUnbounded)
+                {
+                    var distToEdge = domain.Arena.SignedDistanceInside(c, applyPlayerInset: true);
+                    if (distToEdge < OuterRimAvoidanceDistanceYalms)
+                        extra += OuterRimAvoidanceWeight * (OuterRimAvoidanceDistanceYalms - distToEdge);
+                }
+                if (anyWithinSlidecast && dist > singleStepCap)
                     extra += SlidecastBudgetPenalty;
-                if (dist > MaxTwoStepRatchetDistYalms)
+                if (dist > maxRatchetCap)
                     extra += BeyondRatchetPenalty;
 
                 var evalGoal = inLl ? llGoal : (player.HasActiveLeyLines ? goal with { IsInActiveLeyLines = true } : goal);
@@ -215,8 +229,7 @@ public sealed class HybridAvoidanceSolver
             var dist = Vector2.Distance(player.Position, bestPt);
             var planNeedsMove = dist > config.ArrivalDeadbandYalms;
             if (planNeedsMove) { workspace.Waypoints[0] = bestPt; workspace.WaypointCount = 1; }
-            var timeLeft = float.IsFinite(earliestThreatSec) ? MathF.Max(0f, earliestThreatSec - nowSec - config.SnapshotCushionSec) : float.PositiveInfinity;
-            var wantSprint = planNeedsMove && float.IsFinite(timeLeft) && (dist / speed) > timeLeft && (dist / config.SprintSpeedYalmsPerSec) <= timeLeft;
+            var wantSprint = ComputeWantSprint(planNeedsMove, dist, earliestThreatSec, nowSec, speed, in config);
             var l0Stoch = ComputeStochasticSummary(bestPt, in player, speed, effectiveGcdSec, in config, branchRegions, activeBranchMask, resolvedBranchId);
             return BuildResult(
                 workspace, in domain, in player, in config, nowSec, speed,
@@ -255,12 +268,20 @@ public sealed class HybridAvoidanceSolver
                 var waitDur = hasWait ? workspace.CorridorDepartTimes[1] - workspace.CorridorArrivalTimes[0] : 0f;
                 var waitPt = hasWait ? CoarseSippPlanner.GetCellCenter(workspace, workspace.CorridorCells[0]) : player.Position;
                 var planNeedsMove = Vector2.Distance(player.Position, finalPt) > config.ArrivalDeadbandYalms;
+                var pathLen = 0f;
+                var prevWp = player.Position;
+                for (var wi = 0; wi < wpCount; wi++)
+                {
+                    pathLen += Vector2.Distance(prevWp, workspace.Waypoints[wi]);
+                    prevWp = workspace.Waypoints[wi];
+                }
+                var l2WantSprint = ComputeWantSprint(planNeedsMove, pathLen, earliestThreatSec, nowSec, speed, in config);
                 var l2Stoch = ComputeStochasticSummary(finalPt, in player, speed, effectiveGcdSec, in config, branchRegions, activeBranchMask, resolvedBranchId);
                 return BuildResult(
                     workspace, in domain, in player, in config, nowSec, speed,
                     planNeedsMove: planNeedsMove, target: finalPt, nextWp: planNeedsMove ? nextWp : player.Position, wpCount: wpCount,
                     hasWait: hasWait, waitPt: waitPt, waitDur: waitDur,
-                    deadlineSec: earliestThreatSec, wantSprint: false,
+                    deadlineSec: earliestThreatSec, wantSprint: l2WantSprint,
                     tier: SolveTier.L2AnalyticRefined, minSdf: finalSdf, evaluated: evaluated,
                     expanded: expandedTotal, retries: retries, startUs: startUs, clock: computeClock, in l2Stoch);
             }
@@ -597,6 +618,9 @@ public sealed class HybridAvoidanceSolver
                 candidates[candCount++] = (projPts[i] + projPts[j]) * 0.5f;
         }
 
+        var speed = player.MoveSpeedYalmsPerSec > 0.1f ? player.MoveSpeedYalmsPerSec : cfg.DefaultPlayerSpeedYalmsPerSec;
+        var slideWin = ResolveSlideWindow(in cfg);
+        var singleSlideAllowance = speed * slideWin;
         var selfInLl = player.HasActiveLeyLines
             && Vector2.Distance(player.Position, player.ActiveLeyLinesCenterXZ) <= EffectiveLeyLinesRadiusYalms + LeyLinesStayToleranceYalms;
         var bestScore = float.PositiveInfinity;
@@ -624,7 +648,7 @@ public sealed class HybridAvoidanceSolver
                 ref readonly var r = ref branchRegions[activeIdx[bi]];
                 var dist = r.DistanceToSafeRegion(c);
                 var scSteps = r.SlidecastAllowanceSteps > 0 ? r.SlidecastAllowanceSteps : (byte)1;
-                var dSc = MaxSingleSlidecastStepYalms * scSteps;
+                var dSc = singleSlideAllowance * scSteps;
                 var excess = MathF.Max(0f, dist - dSc);
                 var prob = r.Probability > 0f ? r.Probability : 1f;
 
@@ -701,7 +725,7 @@ public sealed class HybridAvoidanceSolver
             var d = r.DistanceToSafeRegion(evalPos);
             var p = r.Probability > 0f ? r.Probability : 1f;
             var scSteps = r.SlidecastAllowanceSteps > 0 ? r.SlidecastAllowanceSteps : (byte)1;
-            var scAllowance = MaxSingleSlidecastStepYalms * scSteps;
+            var scAllowance = speed * ResolveSlideWindow(in cfg) * scSteps;
             var reqGcds = r.EstimatedInstantGcds > 0f
                 ? r.EstimatedInstantGcds
                 : (d <= scAllowance ? 0f : (d - scAllowance) / distPerGcd);
@@ -873,7 +897,7 @@ public sealed class HybridAvoidanceSolver
         var slackSec = float.IsFinite(deadlineSec)
             ? deadlineSec - nowSec - config.SnapshotCushionSec - travelSec
             : float.PositiveInfinity;
-        var slideWin = Math.Clamp(config.SlidecastWindowSec > 0f ? config.SlidecastWindowSec : 0.45f, 0.25f, 0.50f);
+        var slideWin = ResolveSlideWindow(in config);
         var castWaitSec = player.IsCasting ? MathF.Max(0f, player.RemainingCastSec - slideWin) : 0f;
         var sCur = slackSec - castWaitSec;
         var stayedInLeyLines = player.HasActiveLeyLines
@@ -914,41 +938,66 @@ public sealed class HybridAvoidanceSolver
             mustInterrupt = false;
             timeUntilMove = float.PositiveInfinity;
         }
-        else if (sCur >= 0f && TryPlanSlidecastRatchet(ws, in domain, in player, in config, nowSec, speed, slideWin, castWaitSec, dist, preferredDir, deadlineSec, out slideSteps))
+        else if (slackSec < 0f)
         {
-            // R1 SlidecastRatchet：1 步或 2 步滑步棘轮可达；读条未进滑步窗时先锁移动、仅预报计划。
-            regime = CasterMovementRegime.SlidecastRatchet;
-            movePermittedNow = !player.IsCasting || player.SlidecastWindowActive;
-            needsMove = movePermittedNow;
-            mustInterrupt = false;
-            timeUntilMove = float.IsFinite(slackSec) ? MathF.Max(0f, slackSec + slideWin) : float.PositiveInfinity;
-        }
-        else if (sCur >= 0f && player.IsCasting && !player.SlidecastWindowActive && slackSec > 0f)
-        {
-            // R0 TurretHold：正在读条且非滑步窗，剩余宽裕足够等待当前读条完成（且非 1-2 步滑步棘轮解）。
-            regime = CasterMovementRegime.TurretHold;
-            movePermittedNow = false;
-            needsMove = false;
-            mustInterrupt = false;
-            timeUntilMove = float.IsFinite(slackSec) ? MathF.Max(0f, slackSec + slideWin) : float.PositiveInfinity;
-        }
-        else if (slackSec < 0f || (player.IsCasting && !player.SlidecastWindowActive && castWaitSec > slackSec))
-        {
-            // R3 EmergencyBreak：死线不足或当前读条无法完成，立刻打断逃生。
+            // R3 EmergencyBreak：死线已不足，任何 HoldPolicyMode 都绝不能覆盖逃生。
             regime = CasterMovementRegime.EmergencyBreak;
             movePermittedNow = true;
             needsMove = true;
             mustInterrupt = player.IsCasting && !player.SlidecastWindowActive;
             timeUntilMove = 0f;
         }
-        else
+        else if (config.HoldPolicyMode == TimelineTurretHoldMode.ImmediateMove)
         {
-            // R2 PlannedInstant：宽裕非负但不适合滑步棘轮，规划瞬发 GCD/位移。
+            // ImmediateMove：跳过站桩与滑步棘轮滞后，立即切入 PlannedInstant（仍不打断非紧急读条）。
             regime = CasterMovementRegime.PlannedInstant;
             movePermittedNow = !player.IsCasting || player.SlidecastWindowActive;
             needsMove = movePermittedNow;
             mustInterrupt = false;
             timeUntilMove = 0f;
+        }
+        else
+        {
+            var holdSlack = config.HoldPolicyMode == TimelineTurretHoldMode.PreferStay && slackSec > 0f
+                ? sCur + PreferStaySoftSlackBonusSec
+                : sCur;
+
+            if (holdSlack >= 0f && TryPlanSlidecastRatchet(ws, in domain, in player, in config, nowSec, speed, slideWin, castWaitSec, dist, preferredDir, deadlineSec, out slideSteps))
+            {
+                // R1 SlidecastRatchet：1..MaxRatchetSteps 步滑步棘轮可达；读条未进滑步窗时先锁移动、仅预报计划。
+                regime = CasterMovementRegime.SlidecastRatchet;
+                movePermittedNow = !player.IsCasting || player.SlidecastWindowActive;
+                needsMove = movePermittedNow;
+                mustInterrupt = false;
+                timeUntilMove = float.IsFinite(slackSec) ? MathF.Max(0f, slackSec + slideWin) : float.PositiveInfinity;
+            }
+            else if (holdSlack >= 0f && player.IsCasting && !player.SlidecastWindowActive && slackSec > 0f)
+            {
+                // R0 TurretHold：正在读条且非滑步窗，剩余宽裕足够等待当前读条完成（且非 1-2 步滑步棘轮解）。
+                regime = CasterMovementRegime.TurretHold;
+                movePermittedNow = false;
+                needsMove = false;
+                mustInterrupt = false;
+                timeUntilMove = float.IsFinite(slackSec) ? MathF.Max(0f, slackSec + slideWin) : float.PositiveInfinity;
+            }
+            else if (player.IsCasting && !player.SlidecastWindowActive && castWaitSec > slackSec)
+            {
+                // R3 EmergencyBreak：当前读条无法在死线前完成，立刻打断逃生。
+                regime = CasterMovementRegime.EmergencyBreak;
+                movePermittedNow = true;
+                needsMove = true;
+                mustInterrupt = true;
+                timeUntilMove = 0f;
+            }
+            else
+            {
+                // R2 PlannedInstant：宽裕非负但不适合滑步棘轮，规划瞬发 GCD/位移。
+                regime = CasterMovementRegime.PlannedInstant;
+                movePermittedNow = !player.IsCasting || player.SlidecastWindowActive;
+                needsMove = movePermittedNow;
+                mustInterrupt = false;
+                timeUntilMove = 0f;
+            }
         }
 
         return new SolverResult
@@ -986,6 +1035,87 @@ public sealed class HybridAvoidanceSolver
         };
     }
 
+    /// <summary>计算单次读条周期内的锁定时间、可自由移动时间与单步可达距离（零堆分配）。</summary>
+    public static void ComputeCastMoveBudget(
+        float castSec,
+        float gcdSec,
+        float slideWinSec,
+        float speedYps,
+        out float lockedSec,
+        out float freeMoveSec,
+        out float stepReachYalms)
+    {
+        var safeCast = MathF.Max(0f, castSec);
+        var safeGcd = MathF.Max(0f, gcdSec);
+        var safeSlide = MathF.Max(0f, slideWinSec);
+        var safeSpeed = MathF.Max(0f, speedYps);
+        lockedSec = MathF.Max(0f, safeCast - safeSlide);
+        freeMoveSec = safeCast <= 0f
+            ? safeGcd
+            : (safeCast >= safeGcd
+                ? safeSlide
+                : MathF.Min(safeGcd, safeGcd - safeCast + safeSlide));
+        stepReachYalms = safeSpeed * freeMoveSec;
+    }
+
+    private static float ResolveSlideWindow(in SolverConfig config) =>
+        Math.Clamp(config.SlidecastWindowSec > 0f ? config.SlidecastWindowSec : 0.45f, 0.25f, 0.50f);
+
+    private static bool ComputeWantSprint(
+        bool planNeedsMove,
+        float pathDistance,
+        float earliestThreatSec,
+        float nowSec,
+        float speed,
+        in SolverConfig config)
+    {
+        if (!planNeedsMove || !float.IsFinite(earliestThreatSec))
+            return false;
+        var timeLeft = MathF.Max(0f, earliestThreatSec - nowSec - config.SnapshotCushionSec);
+        return (pathDistance / speed) > timeLeft && (pathDistance / config.SprintSpeedYalmsPerSec) <= timeLeft;
+    }
+
+    private static float ComputeStepReach(
+        float castTotalSec,
+        bool hasNextHardcast,
+        float gcdSec,
+        float slideWin,
+        float speed,
+        float stopFlushSec)
+    {
+        ComputeCastMoveBudget(castTotalSec, gcdSec, slideWin, speed, out _, out var rawFreeMoveSec, out _);
+        if (!hasNextHardcast)
+            return speed * rawFreeMoveSec;
+
+        var postCastGap = MathF.Max(0f, rawFreeMoveSec - slideWin);
+        var effFreeMoveSec = slideWin + MathF.Max(0f, postCastGap - stopFlushSec);
+        return speed * effFreeMoveSec;
+    }
+
+    private static void ComputeRatchetStepCaps(
+        in SolverPlayerState player,
+        in SolverConfig config,
+        float speed,
+        float slideWin,
+        float gcdSec,
+        out float step1Cap,
+        out float subsequentStepCap)
+    {
+        var pureSlideCap = speed * slideWin;
+        var stopFlushSec = player.StopFlushMarginSec > 0f
+            ? Math.Clamp(player.StopFlushMarginSec, MinStopFlushMarginSec, MaxStopFlushMarginSec)
+            : DefaultStopFlushMarginSec;
+        var hasNextHardcast = player.NextCastDurationSec is > 0f;
+
+        step1Cap = player.CurrentCastTotalSec > 0f
+            ? ComputeStepReach(player.CurrentCastTotalSec, hasNextHardcast, gcdSec, slideWin, speed, stopFlushSec)
+            : pureSlideCap;
+
+        subsequentStepCap = player.NextCastDurationSec is { } nextCastSec && nextCastSec > 0f
+            ? ComputeStepReach(nextCastSec, hasNextHardcast: true, gcdSec, slideWin, speed, stopFlushSec)
+            : pureSlideCap;
+    }
+
     private static bool TryPlanSlidecastRatchet(
         SolverWorkspace ws,
         in WalkableDomain domain,
@@ -1000,26 +1130,84 @@ public sealed class HybridAvoidanceSolver
         float deadlineSec,
         out byte steps)
     {
-        var singleStepCap = MathF.Min(speed * slideWin, MaxSingleSlidecastStepYalms);
-        if (dist <= singleStepCap)
+        var gcdSec = player.EffectiveGcdSec > 0.1f ? player.EffectiveGcdSec : 2.5f;
+        ComputeRatchetStepCaps(in player, in config, speed, slideWin, gcdSec, out var step1Cap, out var subsequentStepCap);
+        if (dist <= step1Cap)
         {
             steps = 1;
             return true;
         }
 
-        if (config.MaxRatchetSteps >= 2 && dist <= MaxTwoStepRatchetDistYalms && preferredDir.LengthSquared() > 0.5f)
+        var maxSteps = Math.Max(1, (int)config.MaxRatchetSteps);
+        if (maxSteps < 2 || preferredDir.LengthSquared() <= 0.5f)
         {
-            var gcdSec = player.EffectiveGcdSec > 0.1f ? player.EffectiveGcdSec : 2.5f;
-            var step1Dist = MathF.Min(dist * 0.5f, singleStepCap);
-            var remainingDist = MathF.Max(0f, dist - step1Dist);
-            var midPt = player.Position + (preferredDir * step1Dist);
-            var midTime = nowSec + castWaitSec + gcdSec;
-            var totalTime = castWaitSec + gcdSec + (remainingDist / speed);
-            var fitsDeadline = !float.IsFinite(deadlineSec) || (nowSec + totalTime <= deadlineSec - config.SnapshotCushionSec);
+            steps = 0;
+            return false;
+        }
 
-            if (fitsDeadline && IsPointSafeAt(ws, in domain, midPt, midTime, config))
+        var maxTotalDist = step1Cap + ((maxSteps - 1) * subsequentStepCap);
+        if (dist > maxTotalDist)
+        {
+            steps = 0;
+            return false;
+        }
+
+        var effectiveDeadline = float.IsFinite(deadlineSec)
+            ? deadlineSec - config.SnapshotCushionSec
+            : float.PositiveInfinity;
+
+        for (var k = 2; k <= maxSteps; k++)
+        {
+            var kCap = step1Cap + ((k - 1) * subsequentStepCap);
+            if (dist > kCap)
+                continue;
+
+            var ok = true;
+            var prevPt = player.Position;
+            var travelled = 0f;
+            var stepShare = dist / k;
+
+            for (var j = 1; j <= k; j++)
             {
-                steps = 2;
+                var stepCap = j == 1 ? step1Cap : subsequentStepCap;
+                var moveDist = j == k
+                    ? MathF.Max(0f, dist - travelled)
+                    : MathF.Min(stepCap, MathF.Min(stepShare, dist - travelled));
+                var remainingAfterCap = (k - j) * subsequentStepCap;
+                var minNeededNow = MathF.Max(0f, (dist - travelled) - remainingAfterCap);
+                if (moveDist < minNeededNow)
+                    moveDist = MathF.Min(stepCap, minNeededNow);
+
+                var nextTravelled = travelled + moveDist;
+                var nextPt = player.Position + (preferredDir * nextTravelled);
+                var hopTime = nowSec + castWaitSec + ((j - 1) * gcdSec);
+                var legEndTime = hopTime + (moveDist / speed);
+
+                if (float.IsFinite(effectiveDeadline) && legEndTime > effectiveDeadline)
+                {
+                    ok = false;
+                    break;
+                }
+
+                if (j < k && !IsPointSafeAt(ws, in domain, nextPt, hopTime + gcdSec, config))
+                {
+                    ok = false;
+                    break;
+                }
+
+                if (!AnalyticRefiner.IsSegmentClear(ws, in domain, prevPt, nextPt, hopTime, legEndTime, config))
+                {
+                    ok = false;
+                    break;
+                }
+
+                prevPt = nextPt;
+                travelled = nextTravelled;
+            }
+
+            if (ok)
+            {
+                steps = (byte)k;
                 return true;
             }
         }

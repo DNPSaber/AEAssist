@@ -490,6 +490,16 @@ internal sealed class DutyFlowModule : IModule
                 _controlFeedbackIsError = !res.Succeeded;
                 _availableFlows = _service.GetAvailableFlows(forceReload: false);
             }
+
+            UiLayout.SameLine();
+            if (ScaledButton.Draw(App.Loc("dutyflow.recorder.save_raw"))) // 保存原始录制
+            {
+                var res = _service.SaveRecordingRaw();
+                _controlFeedback = res.Succeeded
+                    ? App.Loc("dutyflow.recorder.saved_raw", res.FilePath) // 原始录制已保存：{0}
+                    : res.ErrorMessage;
+                _controlFeedbackIsError = !res.Succeeded;
+            }
         }
 
         if (!string.IsNullOrEmpty(_recorder.LastStatusMessage))

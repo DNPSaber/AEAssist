@@ -11,7 +11,7 @@
    - `src/AEAssist4.DutyFlow/`：单一纯数据驱动流程状态机（`DutyFlowEngine`）、外层进退本状态机（`DutyCycleOrchestrator`）、战备确认状态机（`PrepAndRecoveryPlanner`）、三段式防卡死看门狗（`StuckWatchdog`）与静态校验器（`DutyFlowValidator`）。
    - `src/AEAssist4.Scripting/`：统一 Roslyn 隔离编译与安全扫描底座（`RoslynScriptCompiler` + 严格 O(1) 无锁内存负缓存 + `ScriptSafetyScanner` SemanticModel 白名单 + `CollectibleScriptLoadContext` 拒绝解析 Core），同时保留时间轴 `scripts[]` 编译与确定性计划提取能力。
 2. **薄宿主惰性模块层（`src/AEAssist4/Modules/`）**
-   - `Modules/Movement/`（命名空间 `AEAssist4.Movement`，8 个文件）：`MovementService`（`UpdatePriorities.MovementArbitration = 11`）、`MovementArbiter`、`MacroNavexController`、`RollingPatchSampler`、`MovementOwner`、`MovementModuleStartup` 等。避险与副本流程分别经 `IMicroMovementSource` / `IMacroMovementSource` 声明意图，只有仲裁器能启动寻路；同一目标不重复算路，失败后按 1 秒间隔重试。优先级固定为 `UserManual > Mechanics(微观) > DutyFlow(宏观)`；主动抢占显式通知 `MacroNavexController.NotifyArbitrationPreempted()`。`MovementArbiter` 暴露 `LastDecision`、`LastLockReason` 与 `ReleaseMicroOwnership()`（仅释放 `MicroSolver`/`HandoverPending`，不扰动手动或宏观寻路）。
+   - `Modules/Movement/`（命名空间 `AEAssist4.Movement`，8 个文件）：`MovementService`（`UpdatePriorities.MovementArbitration = 11`）、`MovementArbiter`、`MacroNavexController`、`RollingPatchSampler`、`MovementOwner`、`MovementModuleStartup` 等。避险与副本流程分别经 `IMicroMovementSource` / `IMacroMovementSource` 声明意图，仅通过 Navex `Plan.Create` → 轮询 `Plan.GetInfo` → 拷出路点 → `Plan.Release` 获取路径点，全部物理移动 100% 由宿主经 `IMemApiMovement`（原生 `RMIWalk`）本地执行；同一目标不重复算路，失败后按 1 秒间隔重试。优先级固定为 `UserManual > Mechanics(微观) > DutyFlow(宏观)`；主动抢占同帧显式通知 `MacroNavexController.NotifyArbitrationPreempted()` 并释放挂起计划（无需等待握手）。`MovementArbiter` 暴露 `LastDecision`、`LastLockReason` 与 `ReleaseMicroOwnership()`（仅释放 `MicroSolver`，不扰动手动或宏观寻路）。
    - `Modules/Mechanics/`（命名空间 `AEAssist4.Mechanics`，17 个文件）：`MechanicsCoordinator`、`MechanicsSolveDispatcher`、`EncounterHost`、`EncounterScriptCompiler`、`EncounterMechanicSink`、`BossArenaGate`、`AutoHazardSensor`、`CompositeWorldHintsProvider`、`MechanicsWorldHintsChannel`、`MechanicsSolverHintsAdapter`、`MechanicsUnplannedHitTracker`、`RadarRenderSnapshot`、`MechanicsRadarOverlayRenderer`、`MechanicsSceneGuideOverlayRenderer`、`MechanicsDebugStateProvider`、`MechanicsModule`、`MechanicsModuleStartup`（`ModuleOrder.Mechanics = 185`）。
    - `Modules/DutyFlow/`（命名空间 `AEAssist4.DutyFlow`，11 个文件）：`DutyFlowService`（`UpdatePriorities.DutyFlowFrameUpdate = 10`）、`DutyFlowWorldSensor`、`DutyFlowWorldState`、`DutyFlowPortAdapters`、`DutyFlowTraceBuffer`、`DutyFlowRecorder`、`DutyFlowStudioLauncher`、`DutyFlowOverlayRenderer`、`DutyFlowDebugStateProvider`、`DutyFlowModule`、`DutyFlowModuleStartup`（`ModuleOrder.DutyFlow = 190`）。
 3. **非编译纯数据层（`data/duties/`）**
@@ -25,7 +25,7 @@
 - **同一份世界状态**：`MechanicsCoordinator` 与 `DutyFlowWorldSensor` 都实现 `ICombatFrameConsumer`，由 `CombatRoutineService` 每帧分发同一份 `CombatFrame`（含 NPC 队友与敌人）；消费方不得自行重扫或另判副本状态。门、钥匙等物件不在帧内，仍经 `IMemApiWorldInteraction` 读取。
 - **首领场地边界只在首领战内生效**：`BossArenaGate` 要求本场战斗已与首领交战，且玩家在该场地内（容许越出 1y）；赶路、清小怪或在其他房间时按无边界处理，雷达也不画场地。首领转阶段暂时消失时保持生效，脱战后清除。
 - **副本流程控制、默认编队与热重载**：重启后不自动恢复，默认只跑 1 次。编队默认 `DutyRosterStrategy.GameDefault = 3`（不提供 NPC 选择 UI，沿用游戏编队；`MemApiDutyControl.ApplyPreferredTrustMembers` 已修复越界并按成员计数安全填充）。支持入口方式（剧情辅助器 / 亲信战友 / 常规任务搜索器）与目标副本选择（`DutySelectionMode.AutoByLevel` 默认 / `SpecificDuty`），`TrySelectDutyForLevel` 强制校验 `SupportsEntryMode` 不匹配立即报错。`DutyFlowService` 提供 `PauseCycle()`（平移相对起始时间戳并重置看门狗、发 `MacroMovementRequest.None`，不清 `_catalog`、不调 `_arbiter.Reset`）、`ResumeCycle()`、`AbortCycle()`（排本中取消排本；副本内原地停止不退本并保留 `DutyFlowTraceBuffer` 64 条环形记录）、`ReloadAndResume(DutyFlowResumeMode, int)`（支持 `ByOriginalNodeId`、`NearestValidNode`［跟踪当场已击败首领与 `|ΔY| <= 5y`］、`ManualNodeIndex` 及副本内原地接管）；`DutyFlowCatalog.TryReloadAtomic` 先在临时表解析校验，失败保留上一合法版本。聊天命令同步接通 `/ae trust pause`、`/ae trust resume`、`/ae trust reload` 与 `/ae trust step <index>`。
-- **游戏内实采录制器（`DutyFlowRecorder`）**：默认关闭零开销；开启后按水平位移 `>= 42y` 或 `|ΔY| >= 3y` 自动采样 3D 路点，记录交互过的 `EventObject`（含 `DataId` 与 `YesNo`）、单帧瞬移/跨区与首领生命周期，支持手动打标（路点/交互/首领/捷径）与一键经 `DutyFlowValidator.Validate` 校验后原子落盘 `<flowsDir>/<territoryId>.flow.json` 并触发原子热重载。
+- **游戏内实采录制器（`DutyFlowRecorder`）**：默认关闭零开销；开启后按水平位移 `>= 42y` 或 `|ΔY| >= 3y` 自动采样 3D 路点，记录交互过的 `EventObject`（含 `DataId` 与 `YesNo`）、单帧瞬移/跨区与首领生命周期，支持手动打标（路点/交互/首领/捷径）与一键经 `DutyFlowValidator.Validate` 校验后原子落盘 `<flowsDir>/<territoryId>.flow.json` 并触发原子热重载；同时可导出原始录制（`<territoryId>.recording.json`），供离线工具重新生成流程。
 - **合法移动（`MemApiMovement`）**：基于主线程原生 `RMIWalk` Hook 写入相机投影输入，配合 `SetFacing(radians)` 执行凝视/强移/回返预锁向与 `IsManualMovementActive()` 原生人工抢占检测；**零 WASD 键位轮询、零 `/automove`、零 `SetPos` 瞬移**。
 - **黑板归位**：已移除全局共享黑板服务与契约。时间轴跨阶段黑板归位为 `TimelineInterpreter` 专属的单局 `TimelineBlackboard`（随 `RunGeneration` 原子清空，写 `enc.bb.write` / `enc.bb.reset`）；`EncounterHost` 拥有单局私有 `EncounterRunState`（切图/团灭/会话切换原子复位并解除熔断）。
 - **安全脚本隔离**：非编译扩展脚本通过 `RoslynScriptCompiler` + `ScriptSafetyPolicy.CreateTrustPolicy()` 在 Emit 前基于 Roslyn `SemanticModel` 执行白名单检查（穿透 `using` 别名与 `global::`，阻断 `unsafe`/`dynamic`/`extern`/`SetPos`/`System.IO` 等），失败结果立即进入内存负缓存，杜绝 60fps 主线程重复编译；后台预热按请求代号序列化防切本竞态。
@@ -79,3 +79,17 @@ dotnet build src/AEAssist4.Scripting -c Debug -p:Platform=x64
 # 离线纯数据严格校验
 dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate --data data/duties
 ```
+
+## DutyFlow 录制器与离线生成
+
+录制优先的目标工作流是开启 `DutyFlowRecorder` 跑完副本，保存原始采样和事件到 `<territoryId>.recording.json`，再用离线工具生成可编辑的流程。原有直接保存 `*.flow.json` 的入口继续保留。原始录制和生成结果请使用不同的路径，方便调整采样间距后重新生成。
+
+```powershell
+dotnet run --project tools/AEAssist4.DutyDataGen -p:Platform=x64 -- generate-from-recording --recording 42.recording.json --out 42.flow.json --report 42.report.json --route-step 8 --clear-radius 18 --max-segment 80
+```
+
+默认沿用录制中的入口能力。指定 `--entry-mode trust|dutysupport|dutyfinder` 时设置对应的亲信/剧情辅助器入口能力，任务搜索器保持开启。工具按时间合并采样和事件：同一毫秒内，采样先于交互/手动标记事件进入路线，而转场事件先于同毫秒的落点采样处理。路线抽稀、跨区/瞬移判断与转场落点查找使用 3D 距离（与录制器一致，楼梯和垂直落差不会被忽略），相邻节点上限与去重仍按水平距离，与校验器语义一致。连续路线按 `--max-segment`（默认 80y，对应 `MaxRouteSegmentYalms`）切成多个 `PullAnchor`：每段末点为节点 `Position`，段内点作为 `Waypoints`，保证相邻节点水平距离不超过该值，从而不会触发校验器 120y 的 `DF_DISCONTINUOUS_NODES`；单个采样间隔就超过上限时（例如战斗窗口后的断点）沿直线插入中间节点。处于战斗中的采样（清小怪或首领战走位）不会生成路线：遇到战斗采样即结束当前路段，脱战后从下一条非战斗采样重新开始。生成路线的 `ClearRadiusYalms` 默认 18，与录制器直接保存的路点一致，可用 `--clear-radius` 调整。转场没有记录落点时，取其后第一条跨区或位移达到瞬移阈值的采样作为落点。校验有错误时仍写出流程和指定的报告并返回 1，仅有警告时返回 0。参数或输入错误返回 2。
+
+首领交战/击杀事件只作为首领候选写入报告的 `BossCandidates` 和警告，不会自动生成 `BossArena`，以免普通小怪、灭团或未击杀脱战被误判。需要首领节点时，请在录制中手动标记 `BossArena`，或在 Studio 中补配；手动标记只生成无边界的 `BossArena` 占位，并计入 `BossArenaManualRequired`，需在 Studio 逐个配置场地边界。请同时检查转场落点并重新校验。动态地形变化检测和导航网格扫描留待后续实现。此流程不依赖 FFLogs 或旧版配置迁移。
+
+已知边界：录制器目前只能自动观测经 DutyFlow 端口触发的交互。玩家纯手动点击门、开关等物件不会自动进入原始事件，录制时需在对应位置点「标交互」/「标捷径」按钮补记，否则生成的流程会缺少该交互节点。静止不动时，同状态且位置完全相同的采样不会重复追加；进出战斗或跨区等状态变化仍会强制记录，停止录制时也会补一条最终采样。

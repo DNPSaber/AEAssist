@@ -49,4 +49,7 @@ public interface IMechanicSink
 
     /// <summary>更新当前随机分支可见性位掩码与已锁定的分支 ID。</summary>
     void SetBranchState(byte activeBranchMask, byte resolvedBranchId = 0);
+
+    /// <summary>提交单个随机分支（0..7）的安全区描述。</summary>
+    void SubmitBranchSafeRegion(in BranchSafeRegion region) { }
 }

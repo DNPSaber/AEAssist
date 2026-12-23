@@ -143,6 +143,24 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         return am != null && am->GetActionStatus(ActionType.Action, spellId) == 0;
     }
 
+    // 只查使用条件：关掉复唱与读条/动画锁两项，让“冷却中”由调用方自己的冷却读数负责，
+    // 避免公共复唱把整排热键图标误判成条件不满足。
+    public unsafe bool AreUseConditionsMet(uint spellId, bool targetSelf = false)
+    {
+        var am = ReadableInstance();
+        if (am == null)
+            return false;
+        var targetId = 0xE000_0000UL;
+        if (targetSelf)
+        {
+            if (_objectTable.LocalPlayer is not { } player)
+                return false;
+            targetId = player.EntityId;
+        }
+        return am->GetActionStatus(ActionType.Action, am->GetAdjustedActionId(spellId), targetId,
+            checkRecastActive: false, checkCastingActive: false) == 0;
+    }
+
     public unsafe bool IsReadyOnTarget(uint spellId, ulong targetObjectId)
     {
         var manager = ReadableInstance();

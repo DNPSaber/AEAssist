@@ -72,11 +72,34 @@ public sealed class TriEngineReplayRunner
         }
     }
 
+    /// <summary>判定当前避险请求是否属于允许强断读条的紧急中断（排除普通 HazardAvoidance 掩蔽）。</summary>
+    public static bool IsEmergencyCastInterrupt(bool forceCancelCast, CasterMovementRegime regime) =>
+        forceCancelCast || regime == CasterMovementRegime.EmergencyBreak;
+
+    /// <summary>推进一帧停步冲刷状态机，返回写入模拟世界的 <c>IsMoving</c> 标志。</summary>
+    public static bool StepStopFlushIsMoving(bool movedThisFrame, int stopFlushFrames, ref int remainingStopFlushFrames)
+    {
+        if (movedThisFrame)
+        {
+            remainingStopFlushFrames = Math.Max(0, stopFlushFrames);
+            return true;
+        }
+
+        if (remainingStopFlushFrames > 0)
+        {
+            remainingStopFlushFrames--;
+            return true;
+        }
+
+        return false;
+    }
+
     private static TriEngineReplayReport RunCore(EncounterTape tape, TriEngineReplayOptions options)
     {
         var wallSw = Stopwatch.StartNew();
         var timeline = tape.Timeline;
-        var stepMs = Math.Max(10L, options.StepMs);
+        var stepMs = options.ResolveEffectiveStepMs();
+        var effectiveStopFlushFrames = options.ResolveEffectiveStopFlushFrames();
         var stepSec = stepMs * 0.001f;
         var totalDurationMs = options.MaxSimDurationMs > 0
             ? Math.Min(Math.Max(stepMs, timeline.DurationMs), options.MaxSimDurationMs)
@@ -339,11 +362,18 @@ public sealed class TriEngineReplayRunner
             var outOfRangeLossMs = 0L;
             var actionsInRaidBuff = 0;
             var realGcdCount = 0;
-            var sumGcdRecastSec = 0.0;
             var prevWorldWeightedPotency = 0.0;
             var customWeightedPotency = 0.0;
             var stationaryFrames = 0L;
             var totalFrames = 0L;
+            var hazardActiveFrames = 0L;
+            var harnessSuppressedMoveFrames = 0L;
+            var stopFlushRemainingFrames = 0;
+            var lastCancelledCastCount = world.CancelledCastCount;
+            var lastInterruptCountForUptime = 0;
+            var lastUseTargetLogForUptime = 0;
+            var unsettledCastTargetableMs = 0.0;
+            var committedGcdActiveMs = 0.0;
             var slidecastSteps = 0L;
             var leyLines = default(LeyLinesFieldState);
             long tickIndex = 0L;
@@ -868,13 +898,7 @@ public sealed class TriEngineReplayRunner
 
                     var isGcd = gcdActionIds.Contains(usedActionId);
                     if (isGcd)
-                    {
                         realGcdCount++;
-                        var baseRecastSec = (gcdRecastByActionId.TryGetValue(usedActionId, out var recMs) ? recMs : 2500L) * 0.001;
-                        if (world.HasPlayerStatus(StatusCircleOfPower))
-                            baseRecastSec *= LeyLinesHasteMultiplier;
-                        sumGcdRecastSec += baseRecastSec;
-                    }
 
                     var barDurationMs = isGcd && gcdRecastByActionId.TryGetValue(usedActionId, out var rMs) ? rMs : 600L;
                     substituteCastBars.Add(new GanttBarItem(elapsedMs, elapsedMs + barDurationMs, $"Action {usedActionId}", usedActionId, isGcd ? "gcd" : "ogcd", inBuff));
@@ -990,13 +1014,15 @@ public sealed class TriEngineReplayRunner
                 {
                     var micro = coordinator.LatestMicroRequest;
                     var hintsOut = hintsChannel.LatestOutput;
-                    isEmergencyInterrupt = hintsOut.ForceCancelCast
-                        || coordinator.LastTakeoverReason == MechanicsTakeoverReason.HazardAvoidance
-                        || hintsOut.WorldHints.CasterMobility.Regime == CasterMovementRegime.EmergencyBreak;
+                    isEmergencyInterrupt = IsEmergencyCastInterrupt(
+                        hintsOut.ForceCancelCast,
+                        hintsOut.WorldHints.CasterMobility.Regime);
                     var castingOutsideSlidecast = world.CurrentCastingActionId() != 0
                         && world.CastRemainingMs is { } activeCastRem
                         && activeCastRem > world.EffectiveSlidecastWindowMs;
-                    var allowPhysicallyMove = micro.AllowMoveWhileCasting || !castingOutsideSlidecast;
+                    var allowPhysicallyMove = options.HighFidelity
+                        ? micro.AllowMoveWhileCasting
+                        : (micro.AllowMoveWhileCasting || !castingOutsideSlidecast);
                     var speed = sprintBuffRemSec > 0f ? SprintMoveSpeed : DefaultMoveSpeed;
                     if (micro.IsActive)
                     {
@@ -1005,10 +1031,10 @@ public sealed class TriEngineReplayRunner
                         moveTargetX = dstXZ.X;
                         moveTargetZ = dstXZ.Y;
 
+                        var delta = dstXZ - curXZ;
+                        var dist = delta.Length();
                         if (allowPhysicallyMove)
                         {
-                            var delta = dstXZ - curXZ;
-                            var dist = delta.Length();
                             if (dist > 0.05f)
                             {
                                 var stepDist = MathF.Min(dist, speed * stepSec);
@@ -1018,6 +1044,10 @@ public sealed class TriEngineReplayRunner
                                 totalMoveDistance += stepDist;
                                 moved = true;
                             }
+                        }
+                        else if (dist > 0.05f)
+                        {
+                            harnessSuppressedMoveFrames++;
                         }
                     }
                     else if (micro.LockedFacingRad is { } lockFacing)
@@ -1033,6 +1063,16 @@ public sealed class TriEngineReplayRunner
                     }
                 }
 
+                for (var h = 0; h < previousHazards.Count; h++)
+                {
+                    var hz = previousHazards[h];
+                    if (nowSec >= hz.StartSec - 0.15f && nowSec <= hz.EndSec + 0.15f)
+                    {
+                        hazardActiveFrames++;
+                        break;
+                    }
+                }
+
                 totalFrames++;
                 if (!moved)
                 {
@@ -1045,14 +1085,37 @@ public sealed class TriEngineReplayRunner
                     slidecastSteps++;
                 }
 
+                var effectiveIsMoving = StepStopFlushIsMoving(moved, effectiveStopFlushFrames, ref stopFlushRemainingFrames);
                 world.NextMoveInterruptIsEmergency = moved && isEmergencyInterrupt;
                 world.SetPlayer(world.Player with
                 {
                     PositionYalms = playerPos,
                     FacingRadians = playerFacing,
-                    IsMoving = moved,
+                    IsMoving = effectiveIsMoving,
                 });
                 quantizer.RecordClientSample(simNowMs, new Vector2(playerPos.X, playerPos.Z), playerFacing, moved);
+
+                var gcdCompletedThisTick = false;
+                while (lastUseTargetLogForUptime < world.UseTargetLog.Count)
+                {
+                    var (_, usedId, _) = world.UseTargetLog[lastUseTargetLogForUptime++];
+                    if (gcdActionIds.Contains(usedId))
+                        gcdCompletedThisTick = true;
+                }
+
+                if (gcdCompletedThisTick)
+                {
+                    committedGcdActiveMs += unsettledCastTargetableMs;
+                    unsettledCastTargetableMs = 0.0;
+                }
+
+                if (world.MoveInterruptedCastCount > lastInterruptCountForUptime
+                    || world.CancelledCastCount > lastCancelledCastCount)
+                {
+                    lastInterruptCountForUptime = world.MoveInterruptedCastCount;
+                    lastCancelledCastCount = world.CancelledCastCount;
+                    unsettledCastTargetableMs = 0.0;
+                }
 
                 if (primaryBoss is not null && primaryBossTargetable && bossPosXZ.HasValue)
                 {
@@ -1060,6 +1123,12 @@ public sealed class TriEngineReplayRunner
                     var distToBoss = Vector2.Distance(new Vector2(playerPos.X, playerPos.Z), bossPosXZ.Value);
                     if (subRole == JobRole.MeleeDps && distToBoss > bossHitbox + DefaultBossMeleeBonus)
                         outOfRangeLossMs += stepMs;
+
+                    var curCastActionId = world.CurrentCastingActionId();
+                    if (curCastActionId != 0 && gcdActionIds.Contains(curCastActionId))
+                        unsettledCastTargetableMs += stepMs;
+                    else if (world.GetRemainingGCDMs() > 0f)
+                        committedGcdActiveMs += stepMs;
                 }
 
                 if (traceFrames is not null && traceActors is not null)
@@ -1114,7 +1183,13 @@ public sealed class TriEngineReplayRunner
             var activeSec = Math.Max(0.1, (wipedAtMs ?? totalDurationMs) * 0.001);
             var totalActions = world.UseTargetLog.Count;
             var inBuffRatio = totalActions > 0 ? (double)actionsInRaidBuff / totalActions : 0.0;
-            var actualGcdUptime = Math.Clamp(sumGcdRecastSec / Math.Max(0.1, bossTargetableSec), 0.0, 1.0);
+            var activeGcdMs = committedGcdActiveMs + unsettledCastTargetableMs;
+            var actualGcdUptime = bossTargetableSec > 0.0
+                ? Math.Clamp(activeGcdMs / (bossTargetableSec * 1000.0), 0.0, 1.0)
+                : 0.0;
+            var hazardActiveFrameRatio = totalFrames > 0
+                ? Math.Clamp((double)hazardActiveFrames / totalFrames, 0.0, 1.0)
+                : 0.0;
             var stationaryTimeRatio = totalFrames > 0 ? (double)stationaryFrames / totalFrames : 1.0;
             var leyLinesHasteEff = leyLines.TotalActiveMs > 0
                 ? Math.Clamp((double)leyLines.TotalHasteInCircleMs / leyLines.TotalActiveMs, 0.0, 1.0)
@@ -1146,6 +1221,12 @@ public sealed class TriEngineReplayRunner
                 stationaryTimeRatio: stationaryTimeRatio,
                 leyLinesSpatialHasteEfficiency: leyLinesHasteEff,
                 slidecastCoverageRatio: slidecastCoverageRatio);
+
+            scorecard = scorecard with
+            {
+                HazardActiveFrameRatio = hazardActiveFrameRatio,
+                HarnessSuppressedMoveFrames = harnessSuppressedMoveFrames,
+            };
 
             wallSw.Stop();
 

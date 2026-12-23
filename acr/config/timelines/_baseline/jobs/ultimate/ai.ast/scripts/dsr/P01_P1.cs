@@ -6,7 +6,10 @@ public sealed class P01_P1Script : ITimelineJobScript
 {
     public void Configure(ITimelineJobPlan plan)
     {
-        plan.Phases("p1");
+        plan.Phases("p1-door", "p1");
+
+        plan.AllowBurstWindow("p1-door", 4500, 24500);
+        plan.AllowBurstWindow("p1-door", 124500, 144500);
 
         plan.OnPhaseEnter("p1")
             .Note("进入战斗：关闭自动治疗与地星绑定，由时间轴精确安排减伤", "On combat start: disable auto-heal & Earthly Star so timeline controls mitigation")

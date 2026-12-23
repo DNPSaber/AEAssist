@@ -11,6 +11,70 @@ public sealed record MatrixVariantSpec(
     TriEngineReplayOptions Options,
     bool IsHoldout = false);
 
+/// <summary>单场战斗回放评分卡摘要（持久化于矩阵报告 JSON）。</summary>
+public sealed record FightScorecardSummary
+{
+    /// <summary>战斗唯一标识。</summary>
+    [JsonPropertyName("fightId")]
+    public string FightId { get; init; } = string.Empty;
+
+    /// <summary>原 0 死亡真人职业名称。</summary>
+    [JsonPropertyName("ghostJob")]
+    public string GhostJob { get; init; } = string.Empty;
+
+    /// <summary>替身职业名称。</summary>
+    [JsonPropertyName("substituteJob")]
+    public string SubstituteJob { get; init; } = string.Empty;
+
+    /// <summary>是否为同职能/同法系对照。</summary>
+    [JsonPropertyName("isSameRole")]
+    public bool IsSameRole { get; init; }
+
+    /// <summary>可规避非预期受击次数。</summary>
+    [JsonPropertyName("unplannedHits")]
+    public int UnplannedHits { get; init; }
+
+    /// <summary>致死违例次数。</summary>
+    [JsonPropertyName("fatalViolations")]
+    public int FatalViolations { get; init; }
+
+    /// <summary>非紧急主动移动造成的读条打断次数。</summary>
+    [JsonPropertyName("unforcedInterrupts")]
+    public int UnforcedInterrupts { get; init; }
+
+    /// <summary>总读条打断次数。</summary>
+    [JsonPropertyName("totalInterrupts")]
+    public int TotalInterrupts { get; init; }
+
+    /// <summary>累计移动距离（yalms）。</summary>
+    [JsonPropertyName("moveDist")]
+    public double MoveDist { get; init; }
+
+    /// <summary>黑魔纹空间加速效率（0.0..1.0）。</summary>
+    [JsonPropertyName("llHasteEff")]
+    public double LlHasteEff { get; init; } = 1.0;
+
+    /// <summary>原始每秒有效威力（未扣受击惩罚）。</summary>
+    [JsonPropertyName("epps")]
+    public double Epps { get; init; }
+
+    /// <summary>计入非预期受击伤害降低/致死惩罚后的生存校正每秒有效威力。</summary>
+    [JsonPropertyName("survivalAdjustedEpps")]
+    public double SurvivalAdjustedEpps { get; init; }
+
+    /// <summary>活跃空间危险原语帧占比（0.0..1.0）。</summary>
+    [JsonPropertyName("hazardFrameRatio")]
+    public double HazardFrameRatio { get; init; }
+
+    /// <summary>相对真人 GCD 差值（替身 - 真人）。</summary>
+    [JsonPropertyName("deltaGcdVsGhost")]
+    public int DeltaGcdVsGhost { get; init; }
+
+    /// <summary>回放宿主压制移动请求的帧数。</summary>
+    [JsonPropertyName("harnessSuppressedMoveFrames")]
+    public long HarnessSuppressedMoveFrames { get; init; }
+}
+
 /// <summary>单组实验在多场剧本上的聚合帕累托评分（V2.0 BLM 炮台 CVaR-20% 指标）。</summary>
 public sealed record MatrixVariantSummary
 {
@@ -58,6 +122,14 @@ public sealed record MatrixVariantSummary
     [JsonPropertyName("meanEffectivePotencyPerSec")]
     public double MeanEffectivePotencyPerSec { get; init; }
 
+    /// <summary>计入非预期受击伤害降低/致死惩罚后的最差 20% 场次生存校正 EPPS（CVaR-20%）。</summary>
+    [JsonPropertyName("cvar20SurvivalAdjustedEpps")]
+    public double Cvar20SurvivalAdjustedEpps { get; init; }
+
+    /// <summary>计入非预期受击伤害降低/致死惩罚后的平均生存校正 EPPS。</summary>
+    [JsonPropertyName("meanSurvivalAdjustedEpps")]
+    public double MeanSurvivalAdjustedEpps { get; init; }
+
     /// <summary>黑魔纹激活期间处于 3.0y 圈内享受到加速的平均占比。</summary>
     [JsonPropertyName("meanLeyLinesHasteEfficiency")]
     public double MeanLeyLinesHasteEfficiency { get; init; } = 1.0;
@@ -82,13 +154,33 @@ public sealed record MatrixVariantSummary
     [JsonPropertyName("totalCastInterrupts")]
     public int TotalCastInterrupts { get; init; }
 
-    /// <summary>平均相对真人 GCD 差值。</summary>
+    /// <summary>平均相对真人 GCD 差值（全部混合职业场次）。</summary>
     [JsonPropertyName("meanDeltaGcdVsGhost")]
     public double MeanDeltaGcdVsGhost { get; init; }
+
+    /// <summary>平均相对真人 GCD 差值（仅同职能/同法系对照场次）。</summary>
+    [JsonPropertyName("meanDeltaGcdSameRole")]
+    public double? MeanDeltaGcdSameRole { get; init; }
+
+    /// <summary>同职能/同法系对照场次数量。</summary>
+    [JsonPropertyName("sameRoleFightCount")]
+    public int SameRoleFightCount { get; init; }
+
+    /// <summary>平均相对真人 GCD 差值（仅跨职能对照场次）。</summary>
+    [JsonPropertyName("meanDeltaGcdCrossRole")]
+    public double? MeanDeltaGcdCrossRole { get; init; }
+
+    /// <summary>跨职能对照场次数量。</summary>
+    [JsonPropertyName("crossRoleFightCount")]
+    public int CrossRoleFightCount { get; init; }
 
     /// <summary>参与评测的剧本/场景数。</summary>
     [JsonPropertyName("tapeCount")]
     public int TapeCount { get; init; }
+
+    /// <summary>单场战斗回放评分卡明细列表。</summary>
+    [JsonPropertyName("fightScorecards")]
+    public IReadOnlyList<FightScorecardSummary> FightScorecards { get; init; } = [];
 
     /// <summary>对应的 Holdout 评测汇总（仅 train-holdout 模式填充）。</summary>
     [JsonPropertyName("holdoutSummary")]
@@ -190,6 +282,24 @@ public sealed class TriAxisMatrixRunner
     /// <summary>最大允许泛化差距阈值（超过 3.0% 触发过拟合告警拒绝晋升）。</summary>
     public const double MaxGeneralizationGap = 0.03;
 
+    /// <summary>单次可规避非预期受击对应的伤害降低惩罚系数（约 10%）。</summary>
+    public const double UnplannedHitPenaltyRate = 0.10;
+
+    /// <summary>单次致死违例对应的惩罚系数（约 35%）。</summary>
+    public const double FatalViolationPenaltyRate = 0.35;
+
+    /// <summary>计算计入非预期受击/致死违例惩罚后的生存校正 EPPS。</summary>
+    public static double ComputeSurvivalAdjustedEpps(double rawEpps, int unplannedHits, int fatalViolations)
+    {
+        if (rawEpps <= 0.0)
+            return 0.0;
+        var clampedFatal = Math.Max(0, fatalViolations);
+        var nonFatalHits = Math.Max(0, unplannedHits - clampedFatal);
+        var mult = Math.Pow(1.0 - UnplannedHitPenaltyRate, nonFatalHits)
+            * Math.Pow(1.0 - FatalViolationPenaltyRate, clampedFatal);
+        return rawEpps * mult;
+    }
+
     private readonly TriEngineReplayRunner _runner;
     private readonly Func<EncounterTape, TriEngineReplayOptions, TriEngineReplayReport>? _customExecutor;
 
@@ -230,7 +340,7 @@ public sealed class TriAxisMatrixRunner
 
         summaries.Sort(CompareParetoV2);
         var winner = summaries[0];
-        var promoted = winner.AllSurvived && winner.TotalUnforcedCastInterrupts == 0 && !winner.AnyScriptTripped && winner.AllScriptsLoaded;
+        var promoted = EvaluateHardGateFailure(winner, "train") is null;
         var reason = promoted
             ? "survived+best-pareto-v2"
             : "hard-gate-failed-best-available";
@@ -302,10 +412,14 @@ public sealed class TriAxisMatrixRunner
         // Stage 1 严格仅使用训练集评分排序，杜绝依据 Holdout 反向调序。
         results.Sort(CompareParetoV2);
         var winner = results[0];
-        var promoted = !winner.OverfitAlert && winner.AllScriptsLoaded;
+        var holdoutFailure = winner.HoldoutSummary is not null
+            ? EvaluateHardGateFailure(winner.HoldoutSummary, "holdout")
+            : null;
+        var trainFailure = EvaluateHardGateFailure(winner, "train");
+        var promoted = !winner.OverfitAlert && holdoutFailure is null && trainFailure is null;
         var winnerReason = winner.OverfitAlert
             ? winner.RejectionReason ?? "overfit-alert"
-            : (!winner.AllScriptsLoaded ? "train-script-not-loaded" : "train-selected+holdout-verified");
+            : holdoutFailure ?? trainFailure ?? "train-selected+holdout-verified";
 
         return new TriAxisMatrixReport
         {
@@ -422,14 +536,19 @@ public sealed class TriAxisMatrixRunner
 
         overallSummaries.Sort(CompareParetoV2);
         var winner = overallSummaries[0];
+        var cvFailure = EvaluateHardGateFailure(winner, "cv");
+        var promoted = !winner.OverfitAlert && cvFailure is null;
+        var winnerReason = winner.OverfitAlert
+            ? winner.RejectionReason ?? "cv-overfit-alert"
+            : cvFailure ?? "cv-verified";
 
         return new TriAxisMatrixReport
         {
             Axis = axis,
             EvaluationMode = $"{folds}-fold-cv",
             WinnerLabel = winner.Label,
-            WinnerReason = winner.OverfitAlert ? winner.RejectionReason ?? "cv-overfit-alert" : "cv-verified",
-            Promoted = !winner.OverfitAlert,
+            WinnerReason = winnerReason,
+            Promoted = promoted,
             OverfitAlert = winner.OverfitAlert,
             GeneralizationGap = winner.GeneralizationGap,
             Variants = overallSummaries,
@@ -445,7 +564,9 @@ public sealed class TriAxisMatrixRunner
     /// </summary>
     public static int CompareParetoV2(MatrixVariantSummary a, MatrixVariantSummary b)
     {
-        var c = b.AllSurvived.CompareTo(a.AllSurvived);
+        var aSurvived = IsCleanSurvival(a);
+        var bSurvived = IsCleanSurvival(b);
+        var c = bSurvived.CompareTo(aSurvived);
         if (c != 0) return c;
         c = (b.TotalUnforcedCastInterrupts == 0).CompareTo(a.TotalUnforcedCastInterrupts == 0);
         if (c != 0) return c;
@@ -457,9 +578,14 @@ public sealed class TriAxisMatrixRunner
         if (c != 0) return c;
         c = a.TotalWastedDisplacements.CompareTo(b.TotalWastedDisplacements);
         if (c != 0) return c;
-        c = QuantizeDesc(b.Cvar20EffectivePotencyPerSec, a.Cvar20EffectivePotencyPerSec, 0.5);
+        // 未通过生存硬门禁且已填充生存校正 EPPS 时，优先按生存校正 EPPS 比较。
+        var bCvar = !bSurvived && b.Cvar20SurvivalAdjustedEpps > 0.0 ? b.Cvar20SurvivalAdjustedEpps : b.Cvar20EffectivePotencyPerSec;
+        var aCvar = !aSurvived && a.Cvar20SurvivalAdjustedEpps > 0.0 ? a.Cvar20SurvivalAdjustedEpps : a.Cvar20EffectivePotencyPerSec;
+        c = QuantizeDesc(bCvar, aCvar, 0.5);
         if (c != 0) return c;
-        c = QuantizeDesc(b.MeanEffectivePotencyPerSec, a.MeanEffectivePotencyPerSec, 0.5);
+        var bMean = !bSurvived && b.MeanSurvivalAdjustedEpps > 0.0 ? b.MeanSurvivalAdjustedEpps : b.MeanEffectivePotencyPerSec;
+        var aMean = !aSurvived && a.MeanSurvivalAdjustedEpps > 0.0 ? a.MeanSurvivalAdjustedEpps : a.MeanEffectivePotencyPerSec;
+        c = QuantizeDesc(bMean, aMean, 0.5);
         if (c != 0) return c;
         c = QuantizeDesc(b.MeanLeyLinesHasteEfficiency, a.MeanLeyLinesHasteEfficiency, 0.01);
         if (c != 0) return c;
@@ -559,6 +685,36 @@ public sealed class TriAxisMatrixRunner
             ? reports.All(static r => r.TimelineLoaded && r.TimelineScriptLoaded)
             : reports.All(static r => !r.TimelineLoaded || r.TimelineScriptLoaded);
         var eppsValues = reports.Select(static r => r.Scorecard.EffectivePotencyPerSec).ToArray();
+        var fightScorecards = reports.Select(static r =>
+        {
+            var isSameRole = IsSameRoleComparison(r);
+            var adjustedEpps = ComputeSurvivalAdjustedEpps(
+                r.Scorecard.EffectivePotencyPerSec,
+                r.Scorecard.UnplannedHits,
+                r.Scorecard.FatalViolations);
+            return new FightScorecardSummary
+            {
+                FightId = r.FightKey,
+                GhostJob = r.GhostComparison.GhostJob,
+                SubstituteJob = r.GhostComparison.SubstituteJob,
+                IsSameRole = isSameRole,
+                UnplannedHits = r.Scorecard.UnplannedHits,
+                FatalViolations = r.Scorecard.FatalViolations,
+                UnforcedInterrupts = r.Scorecard.UnforcedCastInterrupts,
+                TotalInterrupts = r.Scorecard.CastInterrupts,
+                MoveDist = r.Scorecard.TotalMoveDistanceYalms,
+                LlHasteEff = r.Scorecard.LeyLinesSpatialHasteEfficiency,
+                Epps = r.Scorecard.EffectivePotencyPerSec,
+                SurvivalAdjustedEpps = adjustedEpps,
+                HazardFrameRatio = r.Scorecard.HazardActiveFrameRatio,
+                DeltaGcdVsGhost = r.GhostComparison.DeltaGcdCount,
+                HarnessSuppressedMoveFrames = r.Scorecard.HarnessSuppressedMoveFrames,
+            };
+        }).ToList();
+
+        var adjustedEppsValues = fightScorecards.Select(static f => f.SurvivalAdjustedEpps).ToArray();
+        var sameRoleScorecards = fightScorecards.Where(static f => f.IsSameRole).ToList();
+        var crossRoleScorecards = fightScorecards.Where(static f => !f.IsSameRole).ToList();
 
         return new MatrixVariantSummary
         {
@@ -573,6 +729,8 @@ public sealed class TriAxisMatrixRunner
             TotalWastedDisplacements = reports.Sum(static r => r.Scorecard.WastedDisplacements),
             Cvar20EffectivePotencyPerSec = ComputeCvar20(eppsValues),
             MeanEffectivePotencyPerSec = eppsValues.Average(),
+            Cvar20SurvivalAdjustedEpps = ComputeCvar20(adjustedEppsValues),
+            MeanSurvivalAdjustedEpps = adjustedEppsValues.Average(),
             MeanLeyLinesHasteEfficiency = reports.Average(static r => r.Scorecard.LeyLinesSpatialHasteEfficiency),
             MeanStationaryTimeRatio = reports.Average(static r => r.Scorecard.StationaryTimeRatio),
             TotalMoveDistanceYalms = reports.Sum(static r => r.Scorecard.TotalMoveDistanceYalms),
@@ -580,8 +738,28 @@ public sealed class TriAxisMatrixRunner
             MeanMitigationCoverageRate = reports.Average(static r => r.Scorecard.MitigationCoverageRate),
             TotalCastInterrupts = reports.Sum(static r => r.Scorecard.CastInterrupts),
             MeanDeltaGcdVsGhost = reports.Average(static r => (double)r.GhostComparison.DeltaGcdCount),
+            MeanDeltaGcdSameRole = sameRoleScorecards.Count > 0 ? sameRoleScorecards.Average(static f => (double)f.DeltaGcdVsGhost) : null,
+            SameRoleFightCount = sameRoleScorecards.Count,
+            MeanDeltaGcdCrossRole = crossRoleScorecards.Count > 0 ? crossRoleScorecards.Average(static f => (double)f.DeltaGcdVsGhost) : null,
+            CrossRoleFightCount = crossRoleScorecards.Count,
             TapeCount = reports.Count,
+            FightScorecards = fightScorecards,
         };
+    }
+
+    private static bool IsSameRoleComparison(TriEngineReplayReport report)
+    {
+        var diff = report.GhostComparison;
+        if (Enum.TryParse<JobId>(diff.GhostJob, ignoreCase: true, out var ghostJob)
+            && Enum.TryParse<JobId>(diff.SubstituteJob, ignoreCase: true, out var subJob))
+        {
+            var ghostRole = ReplayInputLoader.ResolveJobRole(ghostJob);
+            var subRole = ReplayInputLoader.ResolveJobRole(subJob);
+            if (ghostRole != JobRole.None && subRole != JobRole.None)
+                return ghostRole == subRole;
+        }
+
+        return diff.Fidelity is SubstitutionFidelity.ExactJob or SubstitutionFidelity.SameSubRole;
     }
 
     private static double ComputeGeneralizationGap(double trainMeanEpps, double holdoutMeanEpps)
@@ -591,16 +769,27 @@ public sealed class TriAxisMatrixRunner
         return (trainMeanEpps - holdoutMeanEpps) / trainMeanEpps;
     }
 
+    private static bool IsCleanSurvival(MatrixVariantSummary summary) =>
+        summary.AllSurvived && summary.TotalUnplannedHits == 0 && summary.TotalFatalViolations == 0;
+
+    private static string? EvaluateHardGateFailure(MatrixVariantSummary summary, string scope)
+    {
+        if (!IsCleanSurvival(summary))
+            return $"{scope}-survival-failed(hits={summary.TotalUnplannedHits},fatal={summary.TotalFatalViolations})";
+        if (summary.TotalUnforcedCastInterrupts > 0)
+            return $"{scope}-unforced-interrupts({summary.TotalUnforcedCastInterrupts})";
+        if (summary.AnyScriptTripped)
+            return $"{scope}-script-tripped";
+        if (!summary.AllScriptsLoaded)
+            return $"{scope}-script-not-loaded";
+        return null;
+    }
+
     private static (bool OverfitAlert, string? Reason) EvaluateHoldoutGate(MatrixVariantSummary holdout, double gap)
     {
-        if (!holdout.AllSurvived)
-            return (true, $"holdout-survival-failed(hits={holdout.TotalUnplannedHits},fatal={holdout.TotalFatalViolations})");
-        if (holdout.TotalUnforcedCastInterrupts > 0)
-            return (true, $"holdout-unforced-interrupts({holdout.TotalUnforcedCastInterrupts})");
-        if (holdout.AnyScriptTripped)
-            return (true, "holdout-script-tripped");
-        if (!holdout.AllScriptsLoaded)
-            return (true, "holdout-script-not-loaded");
+        var hardFailure = EvaluateHardGateFailure(holdout, "holdout");
+        if (hardFailure is not null)
+            return (true, hardFailure);
         if (gap > MaxGeneralizationGap)
             return (true, $"overfit-gap({gap:P2}>{MaxGeneralizationGap:P2})");
         return (false, null);
@@ -640,6 +829,8 @@ public sealed class TriAxisMatrixRunner
         StrategySelection = src.StrategySelection,
         DisableWaymarks = src.DisableWaymarks,
         StepMs = src.StepMs,
+        HighFidelity = src.HighFidelity,
+        StopFlushFrames = src.StopFlushFrames,
         MaxSimDurationMs = src.MaxSimDurationMs,
         SimulatedComputeLatencyMs = src.SimulatedComputeLatencyMs,
         NetworkProfile = src.NetworkProfile,
@@ -670,6 +861,8 @@ public sealed class TriAxisMatrixRunner
         StrategySelection = src.StrategySelection,
         DisableWaymarks = src.DisableWaymarks,
         StepMs = src.StepMs,
+        HighFidelity = src.HighFidelity,
+        StopFlushFrames = src.StopFlushFrames,
         MaxSimDurationMs = src.MaxSimDurationMs,
         SimulatedComputeLatencyMs = src.SimulatedComputeLatencyMs,
         NetworkProfile = src.NetworkProfile,

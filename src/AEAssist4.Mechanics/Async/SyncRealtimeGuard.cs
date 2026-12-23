@@ -51,6 +51,8 @@ public readonly struct RealtimeGuardInput
     public WalkableDomain WalkableDomain { get; init; }
     /// <summary>当前目标规约。</summary>
     public GoalSpec Goal { get; init; }
+    /// <summary>是否启用读条职业炮台模式（护栏回退时保留 4 态读条门控）。</summary>
+    public bool TurretModeEnabled { get; init; }
 }
 
 /// <summary>同步实时护栏单帧输出。</summary>
@@ -170,7 +172,7 @@ public sealed class SyncRealtimeGuard
         if (!_hasActivePlan || !_activePlan.EvaluateAt(input.NowSec, out var sample))
         {
             if (selfUnsafe || lateMismatch)
-                return BuildReflex(in input, frameHazards, lateMismatch ? RealtimeGuardReason.LateCommitMismatch : RealtimeGuardReason.ImminentHazardReflexFallback, gazeActive, gazeFacing);
+                return BuildReflex(in input, frameHazards, lateMismatch ? RealtimeGuardReason.LateCommitMismatch : RealtimeGuardReason.ImminentHazardReflexFallback, gazeActive, gazeFacing, input.TurretModeEnabled);
 
             return new RealtimeGuardDecision
             {
@@ -183,11 +185,11 @@ public sealed class SyncRealtimeGuard
         var stalenessMs = Math.Max(0L, input.SampledAtMs - _activePlan.InputSampledAtMs);
         var err = Vector2.Distance(input.SelfPositionXZ, sample.PositionXZ);
         if (stalenessMs > MaxAllowedStalenessMs)
-            return BuildReflex(in input, frameHazards, RealtimeGuardReason.PlanStaleFallback, gazeActive, gazeFacing);
+            return BuildReflex(in input, frameHazards, RealtimeGuardReason.PlanStaleFallback, gazeActive, gazeFacing, input.TurretModeEnabled);
         if (err > MaxTrackingDeviationYalms)
-            return BuildReflex(in input, frameHazards, RealtimeGuardReason.TrackingDeviationFallback, gazeActive, gazeFacing);
+            return BuildReflex(in input, frameHazards, RealtimeGuardReason.TrackingDeviationFallback, gazeActive, gazeFacing, input.TurretModeEnabled);
         if (selfUnsafe)
-            return BuildReflex(in input, frameHazards, RealtimeGuardReason.ImminentHazardReflexFallback, gazeActive, gazeFacing);
+            return BuildReflex(in input, frameHazards, RealtimeGuardReason.ImminentHazardReflexFallback, gazeActive, gazeFacing, input.TurretModeEnabled);
 
         var needsMove = !sample.IsWaiting && Vector2.Distance(input.SelfPositionXZ, sample.PositionXZ) > 0.25f;
         return new RealtimeGuardDecision
@@ -254,10 +256,10 @@ public sealed class SyncRealtimeGuard
         return true;
     }
 
-    private RealtimeGuardDecision BuildReflex(in RealtimeGuardInput input, ReadOnlySpan<HazardPrimitive> hazards, RealtimeGuardReason reason, bool gazeActive, float gazeFacing)
+    private RealtimeGuardDecision BuildReflex(in RealtimeGuardInput input, ReadOnlySpan<HazardPrimitive> hazards, RealtimeGuardReason reason, bool gazeActive, float gazeFacing, bool turretModeEnabled = false)
     {
         var ps = new SolverPlayerState { Position = input.SelfPositionXZ, MoveSpeedYalmsPerSec = input.MoveSpeedYalmsPerSec > 0.1f ? input.MoveSpeedYalmsPerSec : 6.0f, IsCasting = input.IsCasting, RemainingCastSec = input.RemainingCastSec, SlidecastWindowActive = input.SlidecastWindowActive };
-        var cfg = SolverConfig.Default with { SafetyMarginYalms = input.LatencyBudget.SpatialMarginYalms, SnapshotCushionSec = input.LatencyBudget.ComputeExitMarginSec(true), MaxSippExpandedNodes = 256, MaxNarrowGapRetries = 1 };
+        var cfg = (turretModeEnabled ? SolverConfig.CasterTurret : SolverConfig.Default) with { SafetyMarginYalms = input.LatencyBudget.SpatialMarginYalms, SnapshotCushionSec = input.LatencyBudget.ComputeExitMarginSec(true), MaxSippExpandedNodes = 256, MaxNarrowGapRetries = 1 };
         var domain = input.WalkableDomain;
         var goal = input.Goal;
         var res = _reflexSolver.Solve(_reflexWorkspace, in domain, hazards, in goal, in ps, input.NowSec, in cfg);

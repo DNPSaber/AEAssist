@@ -13,7 +13,7 @@ internal enum MovementActionKind : byte
     GroundTeleport = 4,
 }
 
-/// <summary>单个 PvE 位移技能的静态安全判定元数据。</summary>
+/// <summary>单个 PvE 位移技能的静态安全判定元数据；AllowManualClipGcd 标记手动按下时允许卡 GCD 立即释放的面向位移技能。</summary>
 internal readonly record struct MovementActionSpec(
     uint ActionId,
     JobId Job,
@@ -21,7 +21,8 @@ internal readonly record struct MovementActionSpec(
     float RangeYalms = 0f,
     bool Backwards = false,
     uint OwnedObjectDataId = 0,
-    bool DealsDamage = false);
+    bool DealsDamage = false,
+    bool AllowManualClipGcd = false);
 
 /// <summary>全职业 PvE 位移技能目录与落点计算辅助（零堆分配）。</summary>
 internal static class MovementActionCatalog
@@ -59,7 +60,7 @@ internal static class MovementActionCatalog
         new(96, JobId.Dragoon, MovementActionKind.TargetDash, DealsDamage: true),
         new(16480, JobId.Dragoon, MovementActionKind.TargetDash, DealsDamage: true),
         new(36951, JobId.Dragoon, MovementActionKind.TargetDash),
-        new(94, JobId.Dragoon, MovementActionKind.FixedDash, RangeYalms: 15f, Backwards: true),
+        new(94, JobId.Dragoon, MovementActionKind.FixedDash, RangeYalms: 15f, Backwards: true, AllowManualClipGcd: true),
     ];
 
     private static readonly MovementActionSpec[] NinjaSpecs =
@@ -76,8 +77,8 @@ internal static class MovementActionCatalog
 
     private static readonly MovementActionSpec[] ReaperSpecs =
     [
-        new(24401, JobId.Reaper, MovementActionKind.FixedDash, RangeYalms: 15f, Backwards: false),
-        new(24402, JobId.Reaper, MovementActionKind.FixedDash, RangeYalms: 15f, Backwards: true),
+        new(24401, JobId.Reaper, MovementActionKind.FixedDash, RangeYalms: 15f, Backwards: false, AllowManualClipGcd: true),
+        new(24402, JobId.Reaper, MovementActionKind.FixedDash, RangeYalms: 15f, Backwards: true, AllowManualClipGcd: true),
         new(24403, JobId.Reaper, MovementActionKind.ObjectTeleport, OwnedObjectDataId: HellsGateDataId),
     ];
 
@@ -93,7 +94,12 @@ internal static class MovementActionCatalog
 
     private static readonly MovementActionSpec[] DancerSpecs =
     [
-        new(16010, JobId.Dancer, MovementActionKind.FixedDash, RangeYalms: 10f, Backwards: false),
+        new(16010, JobId.Dancer, MovementActionKind.FixedDash, RangeYalms: 10f, Backwards: false, AllowManualClipGcd: true),
+    ];
+
+    private static readonly MovementActionSpec[] WhiteMageSpecs =
+    [
+        new(37008, JobId.WhiteMage, MovementActionKind.FixedDash, RangeYalms: 15f, AllowManualClipGcd: true),
     ];
 
     private static readonly MovementActionSpec[] BlackMageSpecs =
@@ -115,7 +121,7 @@ internal static class MovementActionCatalog
 
     private static readonly MovementActionSpec[] PictomancerSpecs =
     [
-        new(34684, JobId.Pictomancer, MovementActionKind.FixedDash, RangeYalms: 15f, Backwards: false),
+        new(34684, JobId.Pictomancer, MovementActionKind.FixedDash, RangeYalms: 15f, Backwards: false, AllowManualClipGcd: true),
     ];
 
     private static readonly MovementActionSpec[] SageSpecs =
@@ -208,6 +214,9 @@ internal static class MovementActionCatalog
             case 34684:
                 spec = PictomancerSpecs[0];
                 return true;
+            case 37008:
+                spec = WhiteMageSpecs[0];
+                return true;
             case 24295:
                 spec = SageSpecs[0];
                 return true;
@@ -241,6 +250,7 @@ internal static class MovementActionCatalog
         JobId.Summoner => SummonerSpecs,
         JobId.RedMage => RedMageSpecs,
         JobId.Pictomancer => PictomancerSpecs,
+        JobId.WhiteMage => WhiteMageSpecs,
         JobId.Sage => SageSpecs,
         JobId.BlueMage => BlueMageSpecs,
         _ => ReadOnlySpan<MovementActionSpec>.Empty
@@ -266,6 +276,7 @@ internal static class MovementActionCatalog
                 return true;
             case JobId.Reaper:
             case JobId.Pictomancer:
+            case JobId.WhiteMage:
             case null:
                 range = 15f;
                 backwards = false;

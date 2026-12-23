@@ -5,7 +5,7 @@ using AEAssist4.Simulation;
 namespace AEAssist4.Simulator.Mocks;
 
 /// <summary>
-/// IMemApiNavigation 的离线模拟实现：支持可配置可行走边界、圆形障碍物、自定义路径规划器与 <see cref="SessionEpoch"/> 递增。
+/// IMemApiNavigation 的离线模拟实现：支持可配置可行走边界、圆形障碍物、自定义路径规划器、异步规划延迟与 <see cref="SessionEpoch"/> 递增。
 /// </summary>
 public sealed class MockMemApiNavigation(SimulatedCombatWorld world) : IMemApiNavigation
 {
@@ -13,8 +13,9 @@ public sealed class MockMemApiNavigation(SimulatedCombatWorld world) : IMemApiNa
 
     private readonly List<CircleObstacle> _obstacles = [];
     private readonly Dictionary<ulong, NavigationPlanInfo> _plans = [];
+    private readonly Dictionary<ulong, (Vector3 Destination, IReadOnlyList<Vector3>? Waypoints)> _pendingResults = [];
+    private readonly SimulatedCombatWorld _world = world;
     private ulong _nextPlanId = 1;
-    private ulong _currentPlanId;
 
     /// <summary>模拟 Navex 插件是否加载可用（置 false 测试零异常降级）。</summary>
     public bool IsAvailable { get; set; } = true;
@@ -40,10 +41,17 @@ public sealed class MockMemApiNavigation(SimulatedCombatWorld world) : IMemApiNa
     /// <summary>累计发出的空间查询次数（用于测试限流与局部缓存命中率）。</summary>
     public int SpatialQueryCount { get; private set; }
 
-    /// <summary>累计调用 <see cref="MoveStop"/> 的次数。</summary>
-    public int MoveStopCount { get; private set; }
+    /// <summary>累计成功创建纯规划计划的次数。</summary>
+    public int PlanCreateCount { get; private set; }
 
-    public ulong CurrentPlanId => IsAvailable ? _currentPlanId : 0UL;
+    /// <summary>累计释放计划的次数。</summary>
+    public int PlanReleaseCount { get; private set; }
+
+    /// <summary>当前仍保留在模拟计划存储中的未释放计划数。</summary>
+    public int ActivePlanCount => _plans.Count;
+
+    /// <summary>置 true 时 <see cref="PlanCreate"/> 返回 Planning 状态，需显式调用 <see cref="CompletePendingPlan"/> 或 <see cref="FailPendingPlan"/>。</summary>
+    public bool DeferPlanCompletion { get; set; }
 
     /// <summary>递增会话纪元以模拟切图或 NavMesh 重建。</summary>
     public long BumpSessionEpoch() => ++SessionEpoch;
@@ -144,8 +152,23 @@ public sealed class MockMemApiNavigation(SimulatedCombatWorld world) : IMemApiNa
         if (!IsAvailable || !IsGroundReady)
             return 0UL;
 
+        PlanCreateCount++;
         var planId = _nextPlanId++;
         var waypoints = BuildWaypoints(from, to);
+        if (DeferPlanCompletion)
+        {
+            _pendingResults[planId] = (to, waypoints);
+            _plans[planId] = new NavigationPlanInfo(
+                NavigationPlanState.Planning,
+                PathStatus: -1,
+                CurrentStep: 0,
+                TotalSteps: 0,
+                CurrentAction: 0,
+                Destination: to,
+                Waypoints: Array.Empty<Vector3>());
+            return planId;
+        }
+
         if (waypoints is null)
         {
             _plans[planId] = new NavigationPlanInfo(
@@ -175,9 +198,8 @@ public sealed class MockMemApiNavigation(SimulatedCombatWorld world) : IMemApiNa
         if (!IsAvailable || planId == 0 || !_plans.TryGetValue(planId, out var info))
             return false;
 
+        _pendingResults.Remove(planId);
         _plans[planId] = info with { State = NavigationPlanState.Canceled };
-        if (_currentPlanId == planId)
-            _currentPlanId = 0;
         return true;
     }
 
@@ -192,77 +214,61 @@ public sealed class MockMemApiNavigation(SimulatedCombatWorld world) : IMemApiNa
     {
         if (planId == 0)
             return;
+
+        PlanReleaseCount++;
+        _pendingResults.Remove(planId);
         _plans.Remove(planId);
-        if (_currentPlanId == planId)
-            _currentPlanId = 0;
     }
 
-    public ulong MoveTo(Vector3 destination, NavigationMoveMode mode = NavigationMoveMode.Ground, float tolerance = 0.25f)
+    /// <summary>测试辅助：将处于 <see cref="NavigationPlanState.Planning"/> 的延迟计划推进为 Ready 或 PlanFailed。</summary>
+    public bool CompletePendingPlan(ulong planId)
     {
-        if (!IsAvailable || !IsGroundReady)
-            return 0UL;
-
-        var planId = PlanCreate(world.Player.PositionYalms, destination, mode, tolerance);
-        if (planId == 0)
-            return 0UL;
-
-        MoveExecute(planId);
-        return planId;
-    }
-
-    public bool MoveExecute(ulong planId)
-    {
-        if (!IsAvailable || planId == 0 || !_plans.TryGetValue(planId, out var info))
-            return false;
-        if (info.State is not (NavigationPlanState.Ready or NavigationPlanState.Paused))
+        if (!IsAvailable || planId == 0 || !_plans.TryGetValue(planId, out var info) || info.State != NavigationPlanState.Planning)
             return false;
 
-        _plans[planId] = info with { State = NavigationPlanState.Moving };
-        _currentPlanId = planId;
+        if (!_pendingResults.Remove(planId, out var pending))
+            return false;
+
+        if (pending.Waypoints is null)
+        {
+            _plans[planId] = new NavigationPlanInfo(
+                NavigationPlanState.PlanFailed,
+                PathStatus: -1,
+                CurrentStep: 0,
+                TotalSteps: 0,
+                CurrentAction: 0,
+                Destination: pending.Destination,
+                Waypoints: Array.Empty<Vector3>());
+            return true;
+        }
+
+        _plans[planId] = new NavigationPlanInfo(
+            NavigationPlanState.Ready,
+            PathStatus: 1,
+            CurrentStep: 0,
+            TotalSteps: pending.Waypoints.Count,
+            CurrentAction: 0,
+            Destination: pending.Destination,
+            Waypoints: pending.Waypoints);
         return true;
     }
 
-    public void MoveStop()
+    /// <summary>测试辅助：将处于 <see cref="NavigationPlanState.Planning"/> 的延迟计划标记为规划失败。</summary>
+    public bool FailPendingPlan(ulong planId, int pathStatus = -1)
     {
-        MoveStopCount++;
-        if (_currentPlanId != 0 && _plans.TryGetValue(_currentPlanId, out var info))
-            _plans[_currentPlanId] = info with { State = NavigationPlanState.Canceled };
-        _currentPlanId = 0;
-    }
+        if (!IsAvailable || planId == 0 || !_plans.TryGetValue(planId, out var info) || info.State != NavigationPlanState.Planning)
+            return false;
 
-    public void MoveSetPaused(bool paused)
-    {
-        if (!IsAvailable || _currentPlanId == 0 || !_plans.TryGetValue(_currentPlanId, out var info))
-            return;
-
-        if (paused && info.State == NavigationPlanState.Moving)
-            _plans[_currentPlanId] = info with { State = NavigationPlanState.Paused };
-        else if (!paused && info.State == NavigationPlanState.Paused)
-            _plans[_currentPlanId] = info with { State = NavigationPlanState.Moving };
-    }
-
-    /// <summary>测试辅助：将当前活跃计划标记为已到达并释放当前计划 ID。</summary>
-    public void CompleteCurrentMove()
-    {
-        if (_currentPlanId == 0 || !_plans.TryGetValue(_currentPlanId, out var info))
-            return;
-
-        _plans[_currentPlanId] = info with
+        _pendingResults.Remove(planId);
+        _plans[planId] = info with
         {
-            State = NavigationPlanState.Arrived,
-            CurrentStep = info.TotalSteps
+            State = NavigationPlanState.PlanFailed,
+            PathStatus = pathStatus,
+            CurrentStep = 0,
+            TotalSteps = 0,
+            Waypoints = Array.Empty<Vector3>()
         };
-        _currentPlanId = 0;
-    }
-
-    /// <summary>测试辅助：以指定终态（如 <see cref="NavigationPlanState.UserCanceled"/> 或 <see cref="NavigationPlanState.StuckAborted"/>）中止当前移动。</summary>
-    public void AbortCurrentMove(NavigationPlanState terminalState)
-    {
-        if (_currentPlanId == 0 || !_plans.TryGetValue(_currentPlanId, out var info))
-            return;
-
-        _plans[_currentPlanId] = info with { State = terminalState };
-        _currentPlanId = 0;
+        return true;
     }
 
     private IReadOnlyList<Vector3>? BuildWaypoints(Vector3 from, Vector3 to)

@@ -537,6 +537,7 @@ public static class Program
             PacksDirectory = ResolvePacksDirectory(args.GetValueOrDefault("packs")),
             StrategyPresetId = strategy,
             DisableWaymarks = disableWaymarks,
+            HighFidelity = args.ContainsKey("high-fidelity"),
             AdjudicationMode = string.Equals(args.GetValueOrDefault("mode"), "strict", StringComparison.OrdinalIgnoreCase)
                 ? AdjudicationMode.StrictWipeOnFatal
                 : AdjudicationMode.ContinueAndPenalize,
@@ -601,6 +602,7 @@ public static class Program
                 PacksDirectory = packsDir,
                 StrategyPresetId = s,
                 DisableWaymarks = disableWaymarks,
+                HighFidelity = args.ContainsKey("high-fidelity"),
                 MaxSimDurationMs = maxMs,
                 CaptureFrameTrace = false,
             })).ToList();
@@ -735,6 +737,7 @@ public static class Program
             PacksDirectory = ResolvePacksDirectory(args.GetValueOrDefault("packs")),
             StrategyPresetId = strategy,
             DisableWaymarks = disableWaymarks,
+            HighFidelity = args.ContainsKey("high-fidelity"),
             MaxSimDurationMs = args.TryGetValue("max-ms", out var maxMsStr) && long.TryParse(maxMsStr, out var mm) ? mm : 0L,
             Perturbation = pert,
             CaptureFrameTrace = false,
@@ -794,6 +797,7 @@ public static class Program
             if (!opts.EnableTrust) psi.ArgumentList.Add("--no-trust");
             if (!opts.EnableTimeline) psi.ArgumentList.Add("--no-timeline");
             if (opts.DisableWaymarks) psi.ArgumentList.Add("--no-waymarks");
+            if (opts.HighFidelity) psi.ArgumentList.Add("--high-fidelity");
             if (!string.IsNullOrWhiteSpace(opts.AcrDirectory))
             {
                 psi.ArgumentList.Add("--acr-dir");
@@ -1015,8 +1019,8 @@ public static class Program
               fetch                 --report <url|code:fightId> | --encounter <id> [--realm cn|global] [--out-dir <dir>] [--force]
               fetch-cohort          --encounter <id> [--encounter-key <slug>] [--realm cn|global] [--count >=20] [--train-ratio 0.70] [--max-per-report 2] [--require-zero-death-role <role>] [--out-dir <dir>] [--manifest <path>] [--credentials <path>] [--resume] [--force]
               mine-turret-analysis  --cohort <cohort.json> --split train --encounter <slug> --encounter-timeline <path> --out <turret-analysis.json> [--job <JobId>] [--bucket-ms 1000] [--no-waymarks]
-              tri-replay            --fflogs <path> | --combat-log <path> [--encounter <key>] [--job <JobId>] [--strategy <id>] [--no-waymarks] [--acr-dir <dir>] [--out-report <path>]
-              matrix                (--fflogs <path> | --cohort <cohort.json>) [--mode standard|train-holdout|cv] [--folds 5] [--encounter <key>] [--strategies game8,cn-pug,naur] [--expand-perspectives] [--with-perturbations] [--workers <N>] [--worker-single] [--out <path>]
+              tri-replay            --fflogs <path> | --combat-log <path> [--encounter <key>] [--job <JobId>] [--strategy <id>] [--no-waymarks] [--high-fidelity] [--acr-dir <dir>] [--out-report <path>]
+              matrix                (--fflogs <path> | --cohort <cohort.json>) [--mode standard|train-holdout|cv] [--folds 5] [--encounter <key>] [--strategies game8,cn-pug,naur] [--expand-perspectives] [--with-perturbations] [--high-fidelity] [--workers <N>] [--worker-single] [--out <path>]
               waymarks              --encounter <key> [--strategy <id>]
               replay                --fflogs <path> [--augment <path>] [--module <key>] [--pos D1] [--strategy game8] [--out-report <path>] [--out-log <path>] [--out-trace <path>]
               replay-log            --combat-log <path> [--module <key>] [--pos D1] [--strategy game8] [--out-report <path>] [--out-trace <path>]

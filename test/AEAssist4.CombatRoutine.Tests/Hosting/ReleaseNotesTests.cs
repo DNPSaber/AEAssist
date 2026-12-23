@@ -21,20 +21,58 @@ public sealed class ReleaseNotesTests
         Assert.Null(notes[0].Items[1].Category);
     }
 
-    [Theory]
-    [InlineData(null, false, false, "1.0.3")]
-    [InlineData("1.0.1", false, true, "1.0.1")]
-    [InlineData("1.0.3", false, false, "1.0.3")]
-    [InlineData("1.0.10", false, false, "1.0.10")]
-    [InlineData("1.0.1", true, false, "1.0.1")]
-    [InlineData(null, true, false, null)]
-    public void OnlyUpgradesScheduleNotesAndConstructionDoesNotMarkThemRead(
-        string? previous, bool debug, bool expectedPending, string? expectedBaseline)
+    [Fact]
+    public void CatalogKeepsOnlyThreeMostRecentReleases()
     {
+        using var stream = new MemoryStream("""
+            {"1.0.1":[],"1.0.2":[],"1.0.9":[],"1.0.10":[],"1.2.0":[]}
+            """u8.ToArray());
+        var notes = ReleaseNotes.Read(stream, new Version(1, 2, 0));
+        Assert.Equal(["1.2.0", "1.0.10", "1.0.9"], notes.Select(r => r.Version.ToString()));
+    }
+
+    private static Version LatestEmbeddedVersion()
+    {
+        var loaded = ReleaseNotes.Load(new Version(int.MaxValue, int.MaxValue, int.MaxValue));
+        Assert.NotEmpty(loaded);
+        return loaded[0].Version;
+    }
+
+    private static string PreviousMinorOrPatch(Version version) =>
+        version.Build > 0
+            ? $"{version.Major}.{version.Minor}.{version.Build - 1}"
+            : version.Minor > 0
+                ? $"{version.Major}.{version.Minor - 1}.0"
+                : $"{version.Major - 1}.0.0";
+
+    private static string NextPatch(Version version) =>
+        $"{version.Major}.{version.Minor}.{version.Build + 1}";
+
+    [Theory]
+    [InlineData("none", false, false)]
+    [InlineData("older", false, true)]
+    [InlineData("current", false, false)]
+    [InlineData("newer", false, false)]
+    [InlineData("older", true, false)]
+    [InlineData("none", true, false)]
+    public void OnlyUpgradesScheduleNotesAndConstructionDoesNotMarkThemRead(
+        string previousKind, bool debug, bool expectedPending)
+    {
+        var current = LatestEmbeddedVersion();
+        var previous = previousKind switch
+        {
+            "none" => null,
+            "older" => PreviousMinorOrPatch(current),
+            "current" => current.ToString(),
+            "newer" => NextPatch(current),
+            _ => throw new ArgumentOutOfRangeException(nameof(previousKind), previousKind, null),
+        };
+        var expectedBaseline = previous ?? (debug ? null : current.ToString());
+
         using var directory = new TemporaryDirectory();
         var config = new Configuration { LastSeenReleaseVersion = previous };
         var page = new ReleaseNotesPage(config, new MockPluginInterface(null!, directory.Path),
-            new StubLocalization(), new CoreVersionInfo("v1.0.3", "1.0.3", debug));
+            new StubLocalization(), new CoreVersionInfo($"v{current}", current.ToString(), debug));
         Assert.Equal(expectedPending, page.Pending);
         Assert.Equal(expectedBaseline, config.LastSeenReleaseVersion);
     }
@@ -42,10 +80,12 @@ public sealed class ReleaseNotesTests
     [Fact]
     public void UpgradeFromPreviousVersionSurvivesReloadBeforeFirstDraw()
     {
+        var current = LatestEmbeddedVersion();
+        var previous = PreviousMinorOrPatch(current);
         using var directory = new TemporaryDirectory();
-        var version = new CoreVersionInfo("v1.0.3", "1.0.3", false);
+        var version = new CoreVersionInfo($"v{current}", current.ToString(), false);
         var plugin = new MockPluginInterface(null!, directory.Path);
-        var config = new Configuration { LastSeenReleaseVersion = "1.0.1" };
+        var config = new Configuration { LastSeenReleaseVersion = previous };
         config.Save(plugin);
 
         var first = new ReleaseNotesPage(config, plugin, new StubLocalization(), version);
@@ -53,7 +93,7 @@ public sealed class ReleaseNotesTests
 
         var reloadedPlugin = new MockPluginInterface(null!, directory.Path);
         var saved = Assert.IsType<Configuration>(reloadedPlugin.GetPluginConfig());
-        Assert.Equal("1.0.1", saved.LastSeenReleaseVersion);
+        Assert.Equal(previous, saved.LastSeenReleaseVersion);
         Assert.True(new ReleaseNotesPage(saved, reloadedPlugin, new StubLocalization(), version).Pending);
     }
 

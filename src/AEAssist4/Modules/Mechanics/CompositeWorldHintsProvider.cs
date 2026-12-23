@@ -147,7 +147,49 @@ public sealed class CompositeWorldHintsProvider : IWorldHintsProvider
         if (_mechanicsChannel.IsMechanicsSolverActive)
         {
             ResetFallbackIfNeeded();
-            return _mechanicsChannel.LatestOutput with { IsExclusive = true };
+            var output = _mechanicsChannel.LatestOutput with { IsExclusive = true };
+            var plan = output.WorldHints.MovementPlan;
+            if (plan.IsAvailable
+                && plan.NextUntargetableInMs < 0
+                && frame.WorldHints.NextDowntimeInMs is { } dtIn
+                && dtIn >= 0L)
+            {
+                var untargInMs = (int)Math.Min(int.MaxValue, dtIn);
+                var untargDurMs = frame.WorldHints.NextDowntimeEndInMs is { } dtEnd && dtEnd > dtIn
+                    ? (int)Math.Min(int.MaxValue, dtEnd - dtIn)
+                    : 0;
+                var segCount = Math.Min((int)plan.SegmentCount, MovementPlanIntent.MaxSegments);
+                Span<MovementSegment> segs = stackalloc MovementSegment[MovementPlanIntent.MaxSegments];
+                for (var i = 0; i < segCount; i++)
+                {
+                    var seg = plan.GetSegment(i);
+                    if (MechanicsSolverHintsAdapter.OverlapsUntargetableWindow(seg.StartEarliestMs, seg.DeadlineMs, untargInMs, untargDurMs))
+                        seg = seg with { Flags = seg.Flags | MovementSegmentFlags.OverlapsUntargetable };
+                    segs[i] = seg;
+                }
+
+                var tFlags = plan.TargetabilityFlags;
+                if (untargInMs <= plan.HorizonMs)
+                    tFlags |= TargetabilityFlags.UntargetableSoon;
+                var enrichedPlan = MovementPlanIntent.Create(
+                    untargInMs,
+                    untargDurMs,
+                    plan.HorizonMs,
+                    tFlags,
+                    plan.IntentFlags,
+                    segs[..segCount]);
+                output = output with
+                {
+                    WorldHints = output.WorldHints with
+                    {
+                        NextDowntimeInMs = untargInMs,
+                        NextDowntimeEndInMs = untargDurMs > 0 ? (long)untargInMs + untargDurMs : null,
+                        MovementPlan = enrichedPlan,
+                    }
+                };
+            }
+
+            return output;
         }
 
         if (_fallbackProvider is null || !_fallbackProvider.IsActiveFor(in frame))

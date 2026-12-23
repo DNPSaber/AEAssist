@@ -1,15 +1,15 @@
 using System.Numerics;
 using AEAssist4.Framework.MemApi;
-using AEAssist4.Simulation;
-using AEAssist4.Simulator.Mocks;
 using AEAssist4.Mechanics;
 using AEAssist4.Movement;
+using AEAssist4.Simulation;
+using AEAssist4.Simulator.Mocks;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests.Hosting;
 
 /// <summary>
-/// 宏观导航控制器、滚动局部地形限流采样器与单一运动主权仲裁器（用户抢占、RMIWalk 握手、微观保持与死区防抖）测试。
+/// 宏观纯算路导航控制器、滚动局部地形限流采样器与单一运动主权仲裁器（用户抢占、同帧微观抢占、本地路点跟随、超时释放与死区防抖）测试。
 /// </summary>
 public sealed class MovementArbiterTests
 {
@@ -22,20 +22,20 @@ public sealed class MovementArbiterTests
         var navigation = new MockMemApiNavigation(world);
         var arbiter = new MovementArbiter(movement, navigation);
 
-        // 先启动 Navex 宏观寻路。
-        var planId = navigation.MoveTo(new Vector3(30f, 0f, 0f));
-        Assert.NotEqual(0UL, planId);
+        // 先启动纯算路宏观寻路：Navex 计划立即可用并立即释放，移动由本地 IMemApiMovement 接管。
         var macro = new MacroMovementRequest(IsActive: true, Destination3D: new Vector3(30f, 0f, 0f));
         var d0 = arbiter.Update(Vector3.Zero, MicroMovementRequest.None, in macro, nowSec: 1.0f);
         Assert.Equal(MovementOwner.MacroNavex, d0.Owner);
+        Assert.True(d0.LocalMovementActive);
+        Assert.True(movement.IsOverrideActive);
+        Assert.Equal(0, navigation.ActivePlanCount);
 
-        // 用户按下手动移动键：立即抢占、停止 Navex 与本地移动。
+        // 用户按下手动移动键：立即抢占并停止本地移动。
         movement.SimulatedUserManualOverride = true;
         var d1 = arbiter.Update(Vector3.Zero, new MicroMovementRequest(true, true, new Vector3(5f, 0f, 0f)), in macro, nowSec: 1.2f);
         Assert.Equal(MovementOwner.UserManualOverride, d1.Owner);
-        Assert.True(d1.NavexStopRequested);
-        Assert.Equal(0UL, navigation.CurrentPlanId);
         Assert.False(movement.IsOverrideActive);
+        Assert.Equal(0, navigation.ActivePlanCount);
 
         // 松键后 0.25s（< 0.4s）：仍保持 UserManualOverride 迟滞锁，不抢回移动。
         movement.SimulatedUserManualOverride = false;
@@ -51,39 +51,33 @@ public sealed class MovementArbiterTests
     }
 
     [Fact]
-    public void MacroToMicroTransitionEntersHandoverPendingUntilNavexPlanClearsToZero()
+    public void MacroToMicroTransitionPreemptsImmediatelyAndReleasesPendingPlan()
     {
         var world = new SimulatedCombatWorld();
         world.SetPlayer(world.Player with { PositionYalms = Vector3.Zero });
         var movement = new MockMemApiMovement(world);
-        var delayedNav = new DelayedStopNavigationStub();
-
-        var arbiter = new MovementArbiter(movement, delayedNav);
+        var navigation = new MockMemApiNavigation(world) { DeferPlanCompletion = true };
+        var macroCtrl = new MacroNavexController(navigation);
+        var arbiter = new MovementArbiter(movement, navigation, macroCtrl);
         var macro = new MacroMovementRequest(IsActive: true, Destination3D: new Vector3(20f, 0f, 0f));
 
+        // 发起异步算路：挂起中不触发本地移动，Navex 侧保有 1 个未释放计划。
         var dMacro = arbiter.Update(Vector3.Zero, MicroMovementRequest.None, in macro, nowSec: 0f);
         Assert.Equal(MovementOwner.MacroNavex, dMacro.Owner);
+        Assert.Equal(MacroNavigationStatus.Planning, macroCtrl.Status);
+        Assert.NotEqual(0UL, macroCtrl.ActivePlanId);
+        Assert.Equal(1, navigation.ActivePlanCount);
         Assert.False(movement.IsOverrideActive);
 
-        // 走廊遭遇 AOE 切微观：必须先调 MoveStop() 并进入 HandoverPending，同帧绝不写 IMemApiMovement。
+        // 走廊遭遇 AOE 切微观：同帧直接抢占并立即释放挂起中的 Navex 计划，无需等待握手帧。
         var micro = new MicroMovementRequest(IsActive: true, HasActiveHazard: true, TargetPoint3D: new Vector3(0f, 0f, 5f));
-        var dHandover1 = arbiter.Update(Vector3.Zero, in micro, in macro, nowSec: 0.05f);
-        Assert.Equal(MovementOwner.HandoverPending, dHandover1.Owner);
-        Assert.True(dHandover1.NavexStopRequested);
-        Assert.Equal(1, delayedNav.MoveStopCalls);
-        Assert.False(movement.IsOverrideActive);
-
-        // 下一帧若 Navex 仍未释放 CurrentPlanId（仍 != 0），继续停留在 HandoverPending，严禁双写 RMIWalk。
-        var dHandover2 = arbiter.Update(Vector3.Zero, in micro, in macro, nowSec: 0.10f);
-        Assert.Equal(MovementOwner.HandoverPending, dHandover2.Owner);
-        Assert.False(movement.IsOverrideActive);
-
-        // Navex 确认清零 CurrentPlanId == 0：本帧正式切入 MicroSolver 驱动本地移动。
-        delayedNav.ConfirmStopped();
-        var dMicro = arbiter.Update(Vector3.Zero, in micro, in macro, nowSec: 0.15f);
+        var dMicro = arbiter.Update(Vector3.Zero, in micro, in macro, nowSec: 0.05f);
         Assert.Equal(MovementOwner.MicroSolver, dMicro.Owner);
         Assert.True(dMicro.LocalMovementActive);
         Assert.True(movement.IsOverrideActive);
+        Assert.Equal(0UL, macroCtrl.ActivePlanId);
+        Assert.Equal(0, navigation.ActivePlanCount);
+        Assert.Equal(1, navigation.PlanReleaseCount);
     }
 
     [Fact]
@@ -117,13 +111,14 @@ public sealed class MovementArbiterTests
         // 3. 脱险后 0.3s（< 0.5s）：仍必须保持 MicroSolver，不交回 MacroNavex。
         var dHold = arbiter.Update(nearTarget, MicroMovementRequest.None, in macro, nowSec: 1.5f);
         Assert.Equal(MovementOwner.MicroSolver, dHold.Owner);
-        Assert.Equal(0UL, navigation.CurrentPlanId);
+        Assert.Equal(0, navigation.PlanCreateCount);
 
-        // 4. 脱险满 0.5s（t = 1.75s >= 1.2 + 0.5）：交回 MacroNavex 并恢复宏观寻路。
+        // 4. 脱险满 0.5s（t = 1.75s >= 1.2 + 0.5）：交回 MacroNavex，获取路点并立即释放计划、在本地启动移动。
         var dYield = arbiter.Update(nearTarget, MicroMovementRequest.None, in macro, nowSec: 1.75f);
         Assert.Equal(MovementOwner.MacroNavex, dYield.Owner);
-        Assert.False(movement.IsOverrideActive);
-        Assert.NotEqual(0UL, navigation.CurrentPlanId);
+        Assert.True(movement.IsOverrideActive);
+        Assert.Equal(1, navigation.PlanCreateCount);
+        Assert.Equal(0, navigation.ActivePlanCount);
     }
 
     [Fact]
@@ -135,14 +130,21 @@ public sealed class MovementArbiterTests
         navigation.AddObstacleCircle(new Vector3(6f, 0f, 0f), radius: 1.5f);
         navigation.CustomPathPlanner = (_, _) => [new Vector3(-6f, 0f, 0f), new Vector3(4f, 0f, 0f)];
 
-        var planId = navigation.MoveTo(new Vector3(4f, 0f, 0f));
+        var macroCtrl = new MacroNavexController(navigation);
+        Assert.True(macroCtrl.StartMoveTo(Vector3.Zero, new Vector3(4f, 0f, 0f)));
+        Assert.Equal(0, navigation.ActivePlanCount);
+
+        Span<Vector2> waypointsXZ = stackalloc Vector2[16];
+        var wpCount = macroCtrl.CopyActiveWaypointsXZ(waypointsXZ);
+        Assert.Equal(2, wpCount);
+
         var patch = new RollingWalkablePatch();
         // 即使传入超限值 20，内部也硬限幅至 <= 8。
         var sampler = new RollingPatchSampler(navigation, patch, maxProbesPerFrame: 20);
         Assert.Equal(RollingPatchSampler.MaxAllowedProbesPerFrame, sampler.MaxProbesPerFrame);
 
         var beforeQueries = navigation.SpatialQueryCount;
-        var stats = sampler.UpdateFrame(Vector3.Zero, nowSec: 1.0f, activeNavexPlanId: planId);
+        var stats = sampler.UpdateFrame(Vector3.Zero, nowSec: 1.0f, activeWaypointsXZ: waypointsXZ[..wpCount]);
         var frameQueries = navigation.SpatialQueryCount - beforeQueries;
 
         Assert.True(stats.NavexActive);
@@ -179,16 +181,18 @@ public sealed class MovementArbiterTests
         var navigation = new MockMemApiNavigation(world);
         var ctrl = new MacroNavexController(navigation);
 
-        Assert.True(ctrl.StartMoveTo(new Vector3(10f, 0f, 0f)));
-        var firstPlanId = ctrl.ActivePlanId;
-        Assert.NotEqual(0UL, firstPlanId);
+        Assert.True(ctrl.StartMoveTo(Vector3.Zero, new Vector3(10f, 0f, 0f)));
+        Assert.Equal(1, navigation.PlanCreateCount);
+        Assert.Equal(0, navigation.ActivePlanCount);
+        Assert.Equal(MacroNavigationStatus.Moving, ctrl.Status);
 
-        // SessionEpoch 变更后自动失效旧计划并重算新计划。
+        // SessionEpoch 变更后自动失效缓存路点并重算新计划。
         navigation.BumpSessionEpoch();
         var epochStep = ctrl.Update(Vector3.Zero, nowSec: 1f);
         Assert.True(epochStep.SessionEpochChanged);
-        Assert.NotEqual(firstPlanId, ctrl.ActivePlanId);
-        Assert.NotEqual(0UL, ctrl.ActivePlanId);
+        Assert.Equal(2, navigation.PlanCreateCount);
+        Assert.Equal(0, navigation.ActivePlanCount);
+        Assert.Equal(MacroNavigationStatus.Moving, epochStep.Status);
 
         // Navex 下线后降级为直线方向提示。
         navigation.IsAvailable = false;
@@ -206,28 +210,30 @@ public sealed class MovementArbiterTests
     public void RepeatedSameDestinationKeepsOnePlanAndANewDestinationReplansOnce()
     {
         var world = new SimulatedCombatWorld();
+        var movement = new MockMemApiMovement(world);
         var navigation = new MockMemApiNavigation(world);
         var plans = 0;
         navigation.CustomPathPlanner = (from, to) => { plans++; return [from, to]; };
-        var arbiter = new MovementArbiter(new MockMemApiMovement(world), navigation);
+        var arbiter = new MovementArbiter(movement, navigation);
 
         var first = new MacroMovementRequest(true, new Vector3(30f, 0f, 0f), StopDistanceYalms: 2f);
         for (var frame = 0; frame < 60; frame++)
             arbiter.Update(Vector3.Zero, MicroMovementRequest.None, in first, nowSec: frame / 60f);
         Assert.Equal(1, plans);
-        Assert.Equal(0, navigation.MoveStopCount);
+        Assert.Equal(0, navigation.ActivePlanCount);
 
         var second = first with { Destination3D = new Vector3(0f, 0f, 30f) };
         for (var frame = 60; frame < 120; frame++)
             arbiter.Update(Vector3.Zero, MicroMovementRequest.None, in second, nowSec: frame / 60f);
         Assert.Equal(2, plans);
 
-        // 看门狗要求重算时重算一次；意图消失后停止由仲裁启动的计划。
+        // 看门狗要求重算时重算一次；意图消失后停止本地移动并清理计划。
         var replan = second with { ForceReplan = true };
         arbiter.Update(Vector3.Zero, MicroMovementRequest.None, in replan, nowSec: 3f);
         Assert.Equal(3, plans);
         arbiter.Update(Vector3.Zero, MicroMovementRequest.None, MacroMovementRequest.None, nowSec: 3.1f);
-        Assert.Equal(0UL, navigation.CurrentPlanId);
+        Assert.False(movement.IsOverrideActive);
+        Assert.Equal(0, navigation.ActivePlanCount);
     }
 
     [Fact]
@@ -244,6 +250,7 @@ public sealed class MovementArbiterTests
             arbiter.Update(Vector3.Zero, MicroMovementRequest.None, in macro, nowSec: frame / 60f);
 
         Assert.InRange(attempts, 2, 4);
+        Assert.Equal(0, navigation.ActivePlanCount);
     }
 
     [Fact]
@@ -255,12 +262,13 @@ public sealed class MovementArbiterTests
         var macro = new MacroMovementRequest(true, new Vector3(0f, -18.8f, 0f), StopDistanceYalms: 2f);
 
         Assert.False(arbiter.Update(Vector3.Zero, MicroMovementRequest.None, in macro, nowSec: 1f).WithinArrivalDeadband);
-        Assert.NotEqual(0UL, navigation.CurrentPlanId);
+        Assert.Equal(1, navigation.PlanCreateCount);
+        Assert.Equal(0, navigation.ActivePlanCount);
         Assert.True(arbiter.Update(new Vector3(0f, -18.8f, 1f), MicroMovementRequest.None, in macro, nowSec: 2f).WithinArrivalDeadband);
     }
 
     [Fact]
-    public void MoveToReturningZeroWhenNavexIsReadyMarksFailedWithoutStraightLineFallback()
+    public void PlanCreateReturningZeroWhenNavexIsReadyMarksFailedWithoutStraightLineFallback()
     {
         var world = new SimulatedCombatWorld();
         var movement = new MockMemApiMovement(world);
@@ -279,30 +287,116 @@ public sealed class MovementArbiterTests
     }
 
     [Fact]
-    public void TransientNullPlanInfoWhileCurrentPlanMatchesDoesNotCancelActivePlan()
+    public void AsyncPlanningPollsUntilReadyReleasesPlanAndFollowsMultiSegmentWaypointsLocally()
     {
         var world = new SimulatedCombatWorld();
-        var navigation = new DelayedStopNavigationStub { ReturnNullPlanInfo = true };
+        world.SetPlayer(world.Player with { PositionYalms = Vector3.Zero });
+        var movement = new MockMemApiMovement(world);
+        var navigation = new MockMemApiNavigation(world)
+        {
+            DeferPlanCompletion = true,
+            CustomPathPlanner = (_, _) => [new Vector3(0f, 0f, 0f), new Vector3(10f, 0f, 0f), new Vector3(10f, 0f, 10f)]
+        };
         var ctrl = new MacroNavexController(navigation);
+        var arbiter = new MovementArbiter(movement, navigation, ctrl);
+        var dest = new Vector3(10f, 0f, 10f);
+        var macro = new MacroMovementRequest(IsActive: true, Destination3D: dest, StopDistanceYalms: 0.35f);
 
-        Assert.True(ctrl.StartMoveTo(new Vector3(25f, 0f, 0f), toleranceYalms: 2f));
-        Assert.Equal(42UL, ctrl.ActivePlanId);
+        // 发起异步规划：保持 Planning，本地移动关闭。
+        var d0 = arbiter.Update(world.Player.PositionYalms, MicroMovementRequest.None, in macro, nowSec: 0f);
+        Assert.Equal(MacroNavigationStatus.Planning, ctrl.Status);
+        var pendingId = ctrl.ActivePlanId;
+        Assert.NotEqual(0UL, pendingId);
+        Assert.False(d0.LocalMovementActive);
+        Assert.False(movement.IsOverrideActive);
+
+        // Navex 完成算路：下一帧拷贝路点后立即调用 PlanRelease，ActivePlanCount 归零，本地沿拐点开始移动。
+        Assert.True(navigation.CompletePendingPlan(pendingId));
+        var d1 = arbiter.Update(world.Player.PositionYalms, MicroMovementRequest.None, in macro, nowSec: 0.05f);
         Assert.Equal(MacroNavigationStatus.Moving, ctrl.Status);
+        Assert.Equal(0UL, ctrl.ActivePlanId);
+        Assert.Equal(0, navigation.ActivePlanCount);
+        Assert.Equal(1, navigation.PlanReleaseCount);
+        Assert.True(d1.LocalMovementActive);
 
-        var step = ctrl.Update(Vector3.Zero, nowSec: 1f);
-        Assert.Equal(MacroNavigationStatus.Moving, step.Status);
-        Assert.Equal(42UL, step.ActivePlanId);
-        Assert.Equal(0, ctrl.ConsecutiveFailures);
-        Assert.Equal(0, navigation.MoveStopCalls);
+        var visitedCorner = false;
+        var t = 0.1f;
+        for (var i = 0; i < 400 && ctrl.Status != MacroNavigationStatus.Arrived; i++)
+        {
+            movement.Step(20);
+            t += 0.02f;
+            arbiter.Update(world.Player.PositionYalms, MicroMovementRequest.None, in macro, nowSec: t);
+            if (MacroNavexController.HorizontalDistance(world.Player.PositionYalms, new Vector3(10f, 0f, 0f)) <= 1.0f)
+                visitedCorner = true;
+        }
+
+        Assert.True(visitedCorner);
+        Assert.Equal(MacroNavigationStatus.Arrived, ctrl.Status);
+        Assert.False(movement.IsOverrideActive);
+        Assert.True(MacroNavexController.HorizontalDistance(world.Player.PositionYalms, dest) <= 0.40f);
     }
 
-    /// <summary>模拟 Navex 在线且地面就绪但 MoveTo 返回 0 的测试替身。</summary>
+    [Fact]
+    public void StalledPlanningReleasesPlanAfterTimeoutAndMarksFailed()
+    {
+        var world = new SimulatedCombatWorld();
+        var movement = new MockMemApiMovement(world);
+        var navigation = new MockMemApiNavigation(world) { DeferPlanCompletion = true };
+        var ctrl = new MacroNavexController(navigation);
+        var arbiter = new MovementArbiter(movement, navigation, ctrl);
+        var macro = new MacroMovementRequest(IsActive: true, Destination3D: new Vector3(20f, 0f, 0f));
+
+        arbiter.Update(Vector3.Zero, MicroMovementRequest.None, in macro, nowSec: 1.0f);
+        Assert.Equal(MacroNavigationStatus.Planning, ctrl.Status);
+        Assert.Equal(1, navigation.ActivePlanCount);
+
+        arbiter.Update(Vector3.Zero, MicroMovementRequest.None, in macro, nowSec: 1.0f + MacroNavexController.PlanningTimeoutSec + 0.1f);
+        Assert.Equal(MacroNavigationStatus.Failed, ctrl.Status);
+        Assert.Equal(0UL, ctrl.ActivePlanId);
+        Assert.Equal(0, navigation.ActivePlanCount);
+        Assert.Equal(1, navigation.PlanReleaseCount);
+        Assert.False(movement.IsOverrideActive);
+    }
+
+    [Fact]
+    public void MacroDeflectOverridesLocalDirectionWhileMovingAlongNavexPath()
+    {
+        var world = new SimulatedCombatWorld();
+        var movement = new MockMemApiMovement(world);
+        var navigation = new MockMemApiNavigation(world);
+        var ctrl = new MacroNavexController(navigation);
+        var arbiter = new MovementArbiter(movement, navigation, ctrl);
+
+        var deflectDir = new Vector3(0f, 0f, 1f);
+        var macro = new MacroMovementRequest(
+            IsActive: true,
+            Destination3D: new Vector3(20f, 0f, 0f),
+            DeflectDirection3D: deflectDir);
+
+        var dMoving = arbiter.Update(Vector3.Zero, MicroMovementRequest.None, in macro, nowSec: 0f);
+        Assert.Equal(MacroNavigationStatus.Moving, ctrl.Status);
+        Assert.True(dMoving.LocalMovementActive);
+        Assert.NotNull(movement.DesiredDirection);
+        Assert.InRange(movement.DesiredDirection!.Value.Z, 0.99f, 1.01f);
+
+        // 算路失败时不盲目执行偏移移动。
+        navigation.CustomPathPlanner = (_, _) => null;
+        var failedMacro = new MacroMovementRequest(
+            IsActive: true,
+            Destination3D: new Vector3(40f, 0f, 0f),
+            DeflectDirection3D: deflectDir);
+        var dFailed = arbiter.Update(Vector3.Zero, MicroMovementRequest.None, in failedMacro, nowSec: 1f);
+        Assert.Equal(MacroNavigationStatus.Failed, ctrl.Status);
+        Assert.False(dFailed.LocalMovementActive);
+        Assert.False(movement.IsOverrideActive);
+    }
+
+    /// <summary>模拟 Navex 在线且地面就绪但 PlanCreate 返回 0 的测试替身。</summary>
     private sealed class RejectingPlanNavigationStub : IMemApiNavigation
     {
         public bool IsAvailable => true;
         public long SessionEpoch => 1;
         public bool IsGroundReady => true;
-        public ulong CurrentPlanId => 0;
 
         public bool QueryGroundContains(Vector3 point, float halfExtentY = 2.0f) => false;
         public Vector3? QueryGroundNearestPoint(Vector3 point, Vector3 halfExtents) => null;
@@ -312,38 +406,5 @@ public sealed class MovementArbiterTests
         public bool PlanCancel(ulong planId) => false;
         public NavigationPlanInfo? PlanGetInfo(ulong planId) => null;
         public void PlanRelease(ulong planId) { }
-        public ulong MoveTo(Vector3 destination, NavigationMoveMode mode = NavigationMoveMode.Ground, float tolerance = 0.25f) => 0;
-        public bool MoveExecute(ulong planId) => false;
-        public void MoveStop() { }
-        public void MoveSetPaused(bool paused) { }
-    }
-
-    /// <summary>模拟 Navex 异步延迟清理 CurrentPlanId 的测试替身。</summary>
-    private sealed class DelayedStopNavigationStub : IMemApiNavigation
-    {
-        private ulong _planId;
-
-        public bool ReturnNullPlanInfo { get; set; }
-        public bool IsAvailable => true;
-        public long SessionEpoch => 1;
-        public bool IsGroundReady => true;
-        public ulong CurrentPlanId => _planId;
-        public int MoveStopCalls { get; private set; }
-
-        public void ConfirmStopped() => _planId = 0;
-
-        public bool QueryGroundContains(Vector3 point, float halfExtentY = 2.0f) => true;
-        public Vector3? QueryGroundNearestPoint(Vector3 point, Vector3 halfExtents) => point;
-        public bool QueryGroundIsConnected(Vector3 from, Vector3 to) => true;
-        public bool QueryGroundHasLineOfSight(Vector3 from, Vector3 to) => true;
-        public ulong PlanCreate(Vector3 from, Vector3 to, NavigationMoveMode mode = NavigationMoveMode.Ground, float tolerance = 0.25f) => 0;
-        public bool PlanCancel(ulong planId) => true;
-        public NavigationPlanInfo? PlanGetInfo(ulong planId) =>
-            !ReturnNullPlanInfo && planId == 42UL ? new NavigationPlanInfo { State = NavigationPlanState.Moving, Waypoints = [] } : null;
-        public void PlanRelease(ulong planId) { }
-        public ulong MoveTo(Vector3 destination, NavigationMoveMode mode = NavigationMoveMode.Ground, float tolerance = 0.25f) => _planId = 42UL;
-        public bool MoveExecute(ulong planId) => false;
-        public void MoveStop() => MoveStopCalls++;
-        public void MoveSetPaused(bool paused) { }
     }
 }

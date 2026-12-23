@@ -13,10 +13,67 @@
   "zone": 59,
   "patch": "6.1",
   "schedule": {
-    "lengthMs": 1121000,
+    "lengthMs": 1267520,
     "segments": [],
     "dotBlacklist": [],
     "targets": [
+      {
+        "id": "door_adelphel",
+        "dataId": 12601,
+        "bnpcNameId": 3634,
+        "name": "Ser Adelphel",
+        "nameI18n": {
+          "zh-CN": "圣骑士阿代尔斐尔",
+          "en": "Ser Adelphel"
+        },
+        "role": "focus",
+        "spawnMs": 0,
+        "despawnMs": 146520,
+        "targetable": [
+          [
+            0,
+            146520
+          ]
+        ]
+      },
+      {
+        "id": "door_grinnaux",
+        "dataId": 12602,
+        "bnpcNameId": 3639,
+        "name": "Ser Grinnaux",
+        "nameI18n": {
+          "zh-CN": "圣骑士格里诺",
+          "en": "Ser Grinnaux"
+        },
+        "role": "focus",
+        "spawnMs": 0,
+        "despawnMs": 146520,
+        "targetable": [
+          [
+            0,
+            146520
+          ]
+        ]
+      },
+      {
+        "id": "door_charibert",
+        "dataId": 12603,
+        "bnpcNameId": 3642,
+        "name": "Ser Charibert",
+        "nameI18n": {
+          "zh-CN": "圣骑士沙里贝尔",
+          "en": "Ser Charibert"
+        },
+        "role": "aoe",
+        "spawnMs": 0,
+        "despawnMs": 146520,
+        "targetable": [
+          [
+            0,
+            146520
+          ]
+        ]
+      },
       {
         "id": "king_thordan",
         "dataId": 12604,
@@ -27,20 +84,20 @@
           "en": "King Thordan"
         },
         "role": "focus",
-        "spawnMs": 0,
-        "despawnMs": 178324,
+        "spawnMs": 146520,
+        "despawnMs": 324844,
         "targetable": [
           [
-            0,
-            33762
+            146520,
+            180282
           ],
           [
-            64946,
-            101891
+            211466,
+            248411
           ],
           [
-            152528,
-            178324
+            299048,
+            324844
           ]
         ]
       },
@@ -54,12 +111,12 @@
           "en": "Ser Charibert"
         },
         "role": "focus",
-        "spawnMs": 406006,
-        "despawnMs": 443662,
+        "spawnMs": 552526,
+        "despawnMs": 590182,
         "targetable": [
           [
-            406006,
-            443662
+            552526,
+            590182
           ]
         ]
       },
@@ -73,12 +130,12 @@
           "en": "Nidhogg"
         },
         "role": "focus",
-        "spawnMs": 185452,
-        "despawnMs": 299324,
+        "spawnMs": 331972,
+        "despawnMs": 445844,
         "targetable": [
           [
-            185452,
-            299324
+            331972,
+            445844
           ]
         ]
       },
@@ -92,12 +149,12 @@
           "en": "Left Eye"
         },
         "role": "focus",
-        "spawnMs": 311707,
-        "despawnMs": 385838,
+        "spawnMs": 458227,
+        "despawnMs": 532358,
         "targetable": [
           [
-            311707,
-            385838
+            458227,
+            532358
           ]
         ]
       },
@@ -111,12 +168,12 @@
           "en": "Right Eye"
         },
         "role": "focus",
-        "spawnMs": 314651,
-        "despawnMs": 385838,
+        "spawnMs": 461171,
+        "despawnMs": 532358,
         "targetable": [
           [
-            314651,
-            385838
+            461171,
+            532358
           ]
         ]
       },
@@ -130,12 +187,12 @@
           "en": "Spear of the Fury"
         },
         "role": "focus",
-        "spawnMs": 443572,
-        "despawnMs": 457023,
+        "spawnMs": 590092,
+        "despawnMs": 603543,
         "targetable": [
           [
-            443572,
-            457023
+            590092,
+            603543
           ]
         ]
       },
@@ -149,12 +206,12 @@
           "en": "King Thordan"
         },
         "role": "focus",
-        "spawnMs": 470640,
-        "despawnMs": 645000,
+        "spawnMs": 617160,
+        "despawnMs": 791520,
         "targetable": [
           [
-            470640,
-            645000
+            617160,
+            791520
           ]
         ]
       },
@@ -168,24 +225,24 @@
           "en": "Nidhogg"
         },
         "role": "focus",
-        "spawnMs": 653013,
-        "despawnMs": 815392,
+        "spawnMs": 799533,
+        "despawnMs": 961912,
         "targetable": [
           [
-            653013,
-            694061
+            799533,
+            840581
           ],
           [
-            695268,
-            705063
+            841788,
+            851583
           ],
           [
-            708154,
-            797213
+            854674,
+            943733
           ],
           [
-            811750,
-            815392
+            958270,
+            961912
           ]
         ]
       },
@@ -199,24 +256,24 @@
           "en": "Hraesvelgr"
         },
         "role": "focus",
-        "spawnMs": 653013,
-        "despawnMs": 815392,
+        "spawnMs": 799533,
+        "despawnMs": 961912,
         "targetable": [
           [
-            653013,
-            719003
+            799533,
+            865523
           ],
           [
-            720164,
-            729954
+            866684,
+            876474
           ],
           [
-            735192,
-            797213
+            881712,
+            943733
           ],
           [
-            811750,
-            815392
+            958270,
+            961912
           ]
         ]
       },
@@ -230,19 +287,444 @@
           "en": "Dragon-king Thordan"
         },
         "role": "focus",
-        "spawnMs": 867546,
-        "despawnMs": 1077297,
+        "spawnMs": 1014066,
+        "despawnMs": 1223817,
         "targetable": [
           [
-            867546,
-            1077297
+            1014066,
+            1223817
           ]
         ]
       }
     ],
     "phaseGraph": {
-      "initialPhaseId": "p1",
+      "initialPhaseId": "p1-door",
       "phases": [
+        {
+          "id": "p1-door",
+          "name": "P1 教皇厅（门神）",
+          "nameI18n": {
+            "zh-CN": "P1 教皇厅（门神）",
+            "en": "P1 The Vault (Door Boss)"
+          },
+          "expectedDurationMs": 146520,
+          "events": [
+            {
+              "id": "p1-door_25300_1",
+              "offsetMs": 5460,
+              "actionId": 25300,
+              "name": "至圣",
+              "nameI18n": {
+                "zh-CN": "至圣",
+                "en": "Holiest of Holy"
+              },
+              "castMs": 4000,
+              "impactOffsetMs": 3965,
+              "kind": "Raidwide",
+              "damageType": "Magical",
+              "severity": "High"
+            },
+            {
+              "id": "p1-door_25306_1",
+              "offsetMs": 17560,
+              "actionId": 25306,
+              "name": "无维空间",
+              "nameI18n": {
+                "zh-CN": "无维空间",
+                "en": "Empty Dimension"
+              },
+              "castMs": 5000,
+              "impactOffsetMs": 4965,
+              "kind": "Mechanic",
+              "damageType": "Magical",
+              "severity": "High",
+              "skippable": true
+            },
+            {
+              "id": "p1-door_25307_1",
+              "offsetMs": 17560,
+              "actionId": 25307,
+              "name": "全维空间",
+              "nameI18n": {
+                "zh-CN": "全维空间",
+                "en": "Full Dimension"
+              },
+              "castMs": 5000,
+              "impactOffsetMs": 4965,
+              "kind": "Mechanic",
+              "damageType": "Magical",
+              "severity": "High",
+              "skippable": true
+            },
+            {
+              "id": "p1-door_25309_1",
+              "offsetMs": 22660,
+              "actionId": 25309,
+              "name": "苍穹炽焰",
+              "nameI18n": {
+                "zh-CN": "苍穹炽焰",
+                "en": "Heavensblaze"
+              },
+              "castMs": 5000,
+              "impactOffsetMs": 4965,
+              "kind": "MultiHit",
+              "damageType": "Magical",
+              "severity": "High"
+            },
+            {
+              "id": "p1-door_25302_1",
+              "offsetMs": 38060,
+              "actionId": 25302,
+              "name": "多维空间斩",
+              "nameI18n": {
+                "zh-CN": "多维空间斩",
+                "en": "Hyperdimensional Slash"
+              },
+              "castMs": 5000,
+              "impactOffsetMs": 4965,
+              "kind": "MultiHit",
+              "damageType": "Magical",
+              "severity": "High"
+            },
+            {
+              "id": "p1-door_25308_1",
+              "offsetMs": 55160,
+              "actionId": 25308,
+              "name": "坚定信仰",
+              "nameI18n": {
+                "zh-CN": "坚定信仰",
+                "en": "Faith Unmoving"
+              },
+              "castMs": 4000,
+              "impactOffsetMs": 3965,
+              "kind": "Knockback",
+              "damageType": "Physical",
+              "severity": "Medium",
+              "tags": [
+                "knockback-immune-valid"
+              ]
+            },
+            {
+              "id": "p1-door_25300_2",
+              "offsetMs": 56160,
+              "actionId": 25300,
+              "name": "至圣",
+              "nameI18n": {
+                "zh-CN": "至圣",
+                "en": "Holiest of Holy"
+              },
+              "castMs": 4000,
+              "impactOffsetMs": 3965,
+              "kind": "Raidwide",
+              "damageType": "Magical",
+              "severity": "High"
+            },
+            {
+              "id": "p1-door_25295_1",
+              "offsetMs": 63760,
+              "actionId": 25295,
+              "name": "明光散裂",
+              "nameI18n": {
+                "zh-CN": "明光散裂",
+                "en": "Bright Flare"
+              },
+              "castMs": 1000,
+              "impactOffsetMs": 965,
+              "kind": "Mechanic",
+              "damageType": "Magical",
+              "severity": "Medium"
+            },
+            {
+              "id": "p1-door_25296_1",
+              "offsetMs": 71260,
+              "actionId": 25296,
+              "name": "至圣祥光",
+              "nameI18n": {
+                "zh-CN": "至圣祥光",
+                "en": "Holiest Hallowing"
+              },
+              "castMs": 4000,
+              "impactOffsetMs": 3965,
+              "kind": "Mechanic",
+              "damageType": "Unknown",
+              "severity": "Low"
+            },
+            {
+              "id": "p1-door_25310_1",
+              "offsetMs": 80260,
+              "actionId": 25310,
+              "name": "天火",
+              "nameI18n": {
+                "zh-CN": "天火",
+                "en": "Heavensflame"
+              },
+              "castMs": 7000,
+              "impactOffsetMs": 6965,
+              "kind": "Raidwide",
+              "damageType": "Magical",
+              "severity": "High"
+            },
+            {
+              "id": "p1-door_25308_2",
+              "offsetMs": 81360,
+              "actionId": 25308,
+              "name": "坚定信仰",
+              "nameI18n": {
+                "zh-CN": "坚定信仰",
+                "en": "Faith Unmoving"
+              },
+              "castMs": 4000,
+              "impactOffsetMs": 3965,
+              "kind": "Mechanic",
+              "damageType": "Physical",
+              "severity": "Medium"
+            },
+            {
+              "id": "p1-door_25296_2",
+              "offsetMs": 89460,
+              "actionId": 25296,
+              "name": "至圣祥光",
+              "nameI18n": {
+                "zh-CN": "至圣祥光",
+                "en": "Holiest Hallowing"
+              },
+              "castMs": 4000,
+              "impactOffsetMs": 3965,
+              "kind": "Mechanic",
+              "damageType": "Unknown",
+              "severity": "Low"
+            },
+            {
+              "id": "p1-door_25300_3",
+              "offsetMs": 97660,
+              "actionId": 25300,
+              "name": "至圣",
+              "nameI18n": {
+                "zh-CN": "至圣",
+                "en": "Holiest of Holy"
+              },
+              "castMs": 4000,
+              "impactOffsetMs": 3965,
+              "kind": "Raidwide",
+              "damageType": "Magical",
+              "severity": "High"
+            },
+            {
+              "id": "p1-door_25306_2",
+              "offsetMs": 98460,
+              "actionId": 25306,
+              "name": "无维空间",
+              "nameI18n": {
+                "zh-CN": "无维空间",
+                "en": "Empty Dimension"
+              },
+              "castMs": 5000,
+              "impactOffsetMs": 4965,
+              "kind": "Mechanic",
+              "damageType": "Magical",
+              "severity": "High",
+              "skippable": true
+            },
+            {
+              "id": "p1-door_25307_2",
+              "offsetMs": 98460,
+              "actionId": 25307,
+              "name": "全维空间",
+              "nameI18n": {
+                "zh-CN": "全维空间",
+                "en": "Full Dimension"
+              },
+              "castMs": 5000,
+              "impactOffsetMs": 4965,
+              "kind": "Mechanic",
+              "damageType": "Magical",
+              "severity": "High",
+              "skippable": true
+            },
+            {
+              "id": "p1-door_25314_1",
+              "offsetMs": 107160,
+              "actionId": 25314,
+              "name": "战女神之枪",
+              "nameI18n": {
+                "zh-CN": "战女神之枪",
+                "en": "Spear of the Fury"
+              },
+              "castMs": 10000,
+              "impactOffsetMs": 9965,
+              "kind": "Mechanic",
+              "damageType": "Magical",
+              "severity": "Low"
+            },
+            {
+              "id": "p1-door_25316_1",
+              "offsetMs": 107660,
+              "actionId": 25316,
+              "name": "纯洁心灵",
+              "nameI18n": {
+                "zh-CN": "纯洁心灵",
+                "en": "Pure of Heart"
+              },
+              "castMs": 35500,
+              "impactOffsetMs": 35465,
+              "kind": "Mechanic",
+              "damageType": "Magical",
+              "severity": "Low"
+            },
+            {
+              "id": "p1-door_25370_1",
+              "offsetMs": 128460,
+              "actionId": 25370,
+              "name": "苍穹刻印",
+              "nameI18n": {
+                "zh-CN": "苍穹刻印",
+                "en": "Skyblind"
+              },
+              "castMs": 2500,
+              "impactOffsetMs": 2465,
+              "kind": "Mechanic",
+              "damageType": "Magical",
+              "severity": "Medium"
+            },
+            {
+              "id": "p1-door_25370_2",
+              "offsetMs": 133660,
+              "actionId": 25370,
+              "name": "苍穹刻印",
+              "nameI18n": {
+                "zh-CN": "苍穹刻印",
+                "en": "Skyblind"
+              },
+              "castMs": 2500,
+              "impactOffsetMs": 2465,
+              "kind": "Mechanic",
+              "damageType": "Magical",
+              "severity": "Medium"
+            },
+            {
+              "id": "p1-door_25370_3",
+              "offsetMs": 138560,
+              "actionId": 25370,
+              "name": "苍穹刻印",
+              "nameI18n": {
+                "zh-CN": "苍穹刻印",
+                "en": "Skyblind"
+              },
+              "castMs": 2500,
+              "impactOffsetMs": 2465,
+              "kind": "Mechanic",
+              "damageType": "Magical",
+              "severity": "Medium"
+            },
+            {
+              "id": "p1-door_25370_4",
+              "offsetMs": 143560,
+              "actionId": 25370,
+              "name": "苍穹刻印",
+              "nameI18n": {
+                "zh-CN": "苍穹刻印",
+                "en": "Skyblind"
+              },
+              "castMs": 2500,
+              "impactOffsetMs": 2465,
+              "kind": "Mechanic",
+              "damageType": "Magical",
+              "severity": "Medium"
+            }
+          ],
+          "transitions": [
+            {
+              "targetPhaseId": "p1",
+              "priority": 3,
+              "trigger": {
+                "kind": "actor-spawn",
+                "entityDataId": 12604
+              }
+            },
+            {
+              "targetPhaseId": "p1",
+              "priority": 2,
+              "entryOffsetMs": 9241,
+              "trigger": {
+                "kind": "ability-cast",
+                "actionId": 25544,
+                "occurrence": 1
+              }
+            },
+            {
+              "targetPhaseId": "p1",
+              "priority": 1,
+              "entryOffsetMs": 26698,
+              "trigger": {
+                "kind": "ability-cast",
+                "actionId": 25555,
+                "occurrence": 1
+              }
+            },
+            {
+              "targetPhaseId": "p1",
+              "priority": 0,
+              "entryOffsetMs": 52244,
+              "trigger": {
+                "kind": "ability-cast",
+                "actionId": 25567,
+                "occurrence": 1
+              }
+            }
+          ],
+          "syncPoints": [
+            {
+              "expectedOffsetMs": 5460,
+              "windowBeforeMs": 3000,
+              "windowAfterMs": 3000,
+              "trigger": {
+                "kind": "ability-cast",
+                "actionId": 25300,
+                "occurrence": 1
+              }
+            },
+            {
+              "expectedOffsetMs": 55160,
+              "windowBeforeMs": 3000,
+              "windowAfterMs": 3000,
+              "trigger": {
+                "kind": "ability-cast",
+                "actionId": 25308,
+                "occurrence": 1
+              }
+            },
+            {
+              "expectedOffsetMs": 80260,
+              "windowBeforeMs": 3000,
+              "windowAfterMs": 3000,
+              "trigger": {
+                "kind": "ability-cast",
+                "actionId": 25310,
+                "occurrence": 1
+              }
+            },
+            {
+              "expectedOffsetMs": 107160,
+              "windowBeforeMs": 3000,
+              "windowAfterMs": 3000,
+              "trigger": {
+                "kind": "ability-cast",
+                "actionId": 25314,
+                "occurrence": 1
+              }
+            },
+            {
+              "expectedOffsetMs": 128460,
+              "windowBeforeMs": 3000,
+              "windowAfterMs": 3000,
+              "trigger": {
+                "kind": "ability-cast",
+                "actionId": 25370,
+                "occurrence": 1
+              }
+            }
+          ]
+        },
         {
           "id": "p1",
           "name": "P1 骑神托尔丹",
@@ -3822,7 +4304,21 @@
   "evidence": [
     {
       "kind": "phase-spec",
-      "claim": "Phase segmentation authored by AEAssist4 · FFLogs CN: p1 -> p2 -> p3 -> p4 -> p4-end -> p5 -> p5-end -> p6 -> p7 (9 phases, 187 events).",
+      "claim": "教皇厅（门神）段 p1-door 由人工按实测回放补入：开战 0s 起算，21 条事件、5 个校时点，阶段预估 146.5s；与检查点后段（FFLogs 1076）按段合并，检查点后段阶段 ID 与偏移保持不变。",
+      "sources": [
+        "dsr-door"
+      ],
+      "metrics": {
+        "p1-door.events": 21,
+        "p1-door.syncPoints": 5,
+        "p1-door.expectedDurationMs": 146520,
+        "p1-door.minDurationMs": 144870,
+        "p1-door.maxDurationMs": 150660
+      }
+    },
+    {
+      "kind": "phase-spec",
+      "claim": "Phase segmentation authored by AEAssist4 · FFLogs CN（检查点后段）: p1 -> p2 -> p3 -> p4 -> p4-end -> p5 -> p5-end -> p6 -> p7 (9 phases, 187 events).",
       "sources": [
         "aeassist4-encounter-analysis-v1",
         "dsr"
@@ -3880,7 +4376,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p1 P1 骑神托尔丹 starts at 0.0s (initial phase): 按检查点后开战计时。龙眼和双龙以真实施法定位，不以单眼或单龙低血量跳过另一目标。沙里贝尔退场最后一次血量可能滞后近 1 秒（检查集 13.08%），以 20% 配合不可选中边沿排除满血短暂消失。",
+      "claim": "p1 P1 骑神托尔丹 starts at 0.0s (检查点起算): 按检查点后开战计时。龙眼和双龙以真实施法定位，不以单眼或单龙低血量跳过另一目标。沙里贝尔退场最后一次血量可能滞后近 1 秒（检查集 13.08%），以 20% 配合不可选中边沿排除满血短暂消失。",
       "sources": [
         "dsr"
       ],
@@ -4071,6 +4567,12 @@
       "kind": "unconverged-timing",
       "detail": "Event 死亡轮回剑 in p7 has high timing variance sigma_t=37132ms.",
       "currentDefault": "Using median offset 111154ms."
+    },
+    {
+      "id": "door-focus-concurrency-12603",
+      "kind": "target-role-demoted",
+      "detail": "门神段 12601/12602/12603 同时在场，而焦点目标最多 2 个可选中；尚无三者的可选中边沿观测，暂将 12603 记为 aoe。",
+      "currentDefault": "door_charibert role=aoe, targetable=[0,146520]。"
     }
   ]
 }

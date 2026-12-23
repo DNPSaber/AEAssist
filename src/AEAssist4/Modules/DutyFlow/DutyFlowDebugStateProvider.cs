@@ -171,6 +171,8 @@ public sealed class DutyFlowDebugStateProvider : IDebugStateProvider
             ["isGroundReady"] = _navigation?.IsGroundReady ?? false,
             ["navexStatus"] = _navex.Status.ToString(),
             ["activePlanId"] = _navex.ActivePlanId,
+            ["waypointCount"] = _navex.WaypointCount,
+            ["waypointIndex"] = _navex.CurrentWaypointIndex,
             ["isDegradedMode"] = _navex.IsDegradedMode,
             ["isPaused"] = _navex.IsPaused,
             ["consecutiveFailures"] = _navex.ConsecutiveFailures,

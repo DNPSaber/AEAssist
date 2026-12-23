@@ -200,7 +200,6 @@ public sealed class MovementAndDutyMemApiTests
         Assert.False(prodNav.IsAvailable);
         Assert.Equal(0L, prodNav.SessionEpoch);
         Assert.False(prodNav.IsGroundReady);
-        Assert.Equal(0UL, prodNav.CurrentPlanId);
         Assert.False(prodNav.QueryGroundContains(Vector3.Zero));
         Assert.Null(prodNav.QueryGroundNearestPoint(Vector3.Zero, new Vector3(2f)));
         Assert.False(prodNav.QueryGroundIsConnected(Vector3.Zero, Vector3.UnitX));
@@ -208,13 +207,9 @@ public sealed class MovementAndDutyMemApiTests
         Assert.Equal(0UL, prodNav.PlanCreate(Vector3.Zero, Vector3.UnitX));
         Assert.False(prodNav.PlanCancel(1));
         Assert.Null(prodNav.PlanGetInfo(1));
-        Assert.Equal(0UL, prodNav.MoveTo(Vector3.UnitX));
-        Assert.False(prodNav.MoveExecute(1));
         prodNav.PlanRelease(1);
-        prodNav.MoveStop();
-        prodNav.MoveSetPaused(true);
 
-        // 模拟 Navex：可行走边界、障碍物、LOS、计划状态机与 SessionEpoch。
+        // 模拟 Navex：可行走边界、障碍物、LOS、纯规划计划生命周期与 SessionEpoch。
         var mockNav = new MockMemApiNavigation(world)
         {
             WalkableMinXZ = new Vector2(-20f, -20f),
@@ -231,16 +226,16 @@ public sealed class MovementAndDutyMemApiTests
         Assert.NotNull(nearest);
         Assert.True(mockNav.QueryGroundContains(nearest!.Value));
 
-        var planId = mockNav.MoveTo(new Vector3(0f, 0f, 10f));
+        var planId = mockNav.PlanCreate(Vector3.Zero, new Vector3(0f, 0f, 10f));
         Assert.NotEqual(0UL, planId);
-        Assert.Equal(planId, mockNav.CurrentPlanId);
-        Assert.Equal(NavigationPlanState.Moving, mockNav.PlanGetInfo(planId)?.State);
+        Assert.Equal(1, mockNav.ActivePlanCount);
+        Assert.Equal(NavigationPlanState.Ready, mockNav.PlanGetInfo(planId)?.State);
 
-        mockNav.MoveSetPaused(true);
-        Assert.Equal(NavigationPlanState.Paused, mockNav.PlanGetInfo(planId)?.State);
-        mockNav.MoveStop();
-        Assert.Equal(0UL, mockNav.CurrentPlanId);
+        Assert.True(mockNav.PlanCancel(planId));
         Assert.Equal(NavigationPlanState.Canceled, mockNav.PlanGetInfo(planId)?.State);
+        mockNav.PlanRelease(planId);
+        Assert.Equal(0, mockNav.ActivePlanCount);
+        Assert.Null(mockNav.PlanGetInfo(planId));
 
         var epochBefore = mockNav.SessionEpoch;
         Assert.Equal(epochBefore + 1, mockNav.BumpSessionEpoch());

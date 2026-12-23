@@ -33,7 +33,8 @@
   - 距停手或终战只够再打一发战技时，若结束动作在预留窗口内转好且能赶在停手前打出，可等它替代普通填充。已就绪的爆发战技和临期抢救仍优先。
   - 临近技巧舞步时，计入预留等待时间，再检查是否来得及完成标准舞步（起舞、两步与收尾共 5 秒）或结束动作（一个常规 GCD）。正好来得及时允许出手。标准舞步仍需在停手或终战前留出超过 6.5 秒。
   - 爆发期内常规顺序为 **拂晓舞**（Lv100，1000p）→ **提拉纳**（防 50 伶俐溢出：`Esprit <= 50` 才优先打提拉纳，否则先打剑舞/拂晓舞泄伶俐）→ **流星舞**（600p 必暴直）→ **结束动作**（Lv96，850p）→ **剑舞**（540p）→ **落幕舞**（Lv92，540p）。
-  - 非爆发期常规剑舞的防溢出阈值为 80 伶俐。若微前瞻判断可以在 30 秒内开启技巧舞步，阈值提高到 90。开启强对齐时，剑舞仍需让出已为技巧舞步预留的窗口。平稳期可保留 4 层幻扇，持有能持续到下个 GCD 的逆瀑泻、坠喷泉、升风车或落血雨预备时，才用扇舞·序或扇舞·破腾出一层。扇舞·急及临期扇舞·终仍优先。
+  - 非爆发期剑舞默认使用自动阈值。通常攒到 80 点伶俐，预计 30 秒内能开启技巧舞步时提高到 90 点，关闭爆发时降到 70 点。手动选择后，伶俐达到所选数值即可使用常规剑舞，技巧舞步前也沿用该值。两种模式均保留 90 点防溢出、爆发、停手前和终战倾泻规则，并让出强对齐预留的技巧舞步窗口。
+  - 平稳期可保留 4 层幻扇，持有能持续到下个 GCD 的逆瀑泻、坠喷泉、升风车或落血雨预备时，才用扇舞·序或扇舞·破腾出一层。扇舞·急及临期扇舞·终仍优先。
   - 爆发、终战、停手前、关闭爆发或 AoE、未解锁技巧舞步时，按原有倾泻规则消耗幻扇；爆发/收尾期满 4 扇且无产羽预备时若扇舞·终就绪，先打 460p 扇舞·终再泄 180p 幻扇。
   - 即兴表演引导期间通过 `ChannelGuard` 保护引导不被常规战技/能力技/打断技误中断，同时保留 `ImprovisedFinish` 在目标可攻击或临期时的优先收尾（含空闲窗口让位）；非爆发双插即兴的最小 GCD 余量按 `max(1300ms, 2 * weaveLock + latency + safety)` 动态计算避免卡 GCD。
 - **AoE 与目标覆盖**：
@@ -46,6 +47,7 @@
   - `countdown-pull`（倒计时双色标准舞步开怪，默认开启）
   - `auto-pre-dance`（脱战自动预跳标准舞步，默认关闭，不入浮层）
   - `auto-partner`（自动闭式舞姿，默认开启，按近战 > 远敏 > 法系 > 防护自动指定舞伴）
+  - `saber-dance-threshold`（剑舞阈值）位于「循环设置 → 战斗与舞伴」。默认选「自动」（`auto`），可选 50–90 点，每档 5 点。手动选 80 点时，技巧舞步前也不会提高到 90 点。
   - `auto-improvisation`（自动即兴表演，默认开启：非爆发双插填充窗自动开启即兴表演并立刻转为即兴表演结束套盾；停手空窗自动引导并在临期或恢复可攻击时结束）
   - `potion`（双数分钟爆发使用巧力药，默认关闭，入 `controls` 浮层：在技巧舞步前夕或爆发窗口内经 `BurstPotionGuard` 对首领/木桩自动饮用巧力之宝药）
   - `strong-align`（强对齐，默认关闭）在「AI 控制」和「循环设置 → 战斗与舞伴」共用同一开关。战斗中技巧舞步即将就绪时，暂缓普通填充和常规剑舞，从下次可出手时算起最多等 0.6 个 GCD（上限 1.5 秒）。保留临期抢救、目标距离、爆发和 AoE 开关、时间轴、停手与队友团辅检查。
@@ -54,12 +56,23 @@
   - `dungeon-save-burst`（副本道中保留爆发，默认开启：四人本小怪残血收尾及无轴四人本 Boss `<= 5%` 血量时保留技巧舞步、标准舞步、进攻之探戈、百花争艳与即兴表演）
   - **模式预设与调试面板**：提供 `preset.high_end`（高难预设：开启倒计时开怪，关闭脱战预跳 `auto-pre-dance` 与道中留爆发）与 `preset.dungeon`（四人本预设：开启 `auto-pre-dance` 与道中留爆发，关闭 `potion`）；独立调试面板 `dnc.debug`（`DancerDebugPanel`）展示伶俐与幻扇进度条、标准/技巧舞步与进攻之探戈状态、舞伴及近期 24 条决策轨迹。
 - **标准化控制面命令（`DancerCommands`）**：
+  - `dnc.set_saber_dance_threshold` 在战斗中临时调整当前阶段的非爆发期剑舞阈值。必填参数 `value` 使用 `TimelineValue.FromUtf8String`，可选 `"50"` 至 `"90"`（每档 5 点）、`"auto"` 或 `"restore"`。数值档位和自动策略与循环设置一致，保留强对齐、爆发和防溢出保护。
+  - `"auto"` 临时启用自动策略。`"restore"` 立即恢复玩家当前的设置。后一次有效指令替换前一次覆盖，错误参数不会清除已有覆盖。切换阶段、换轴或脱战时覆盖自动失效，全程不写入玩家配置。
+  - 例如在已声明 `p1` 的职业脚本中，从第 35 秒起将阈值降到 50 点，第 55 秒恢复玩家设置。脚本回调也可调用 `context.InvokeCommand`，参数相同。
+
+    ```csharp
+    plan.AtPhaseTime("p1", 35_000)
+        .UseCommand("dnc.set_saber_dance_threshold", "value", TimelineValue.FromUtf8String("50"));
+    plan.AtPhaseTime("p1", 55_000)
+        .UseCommand("dnc.set_saber_dance_threshold", "value", TimelineValue.FromUtf8String("restore"));
+    ```
+
   - `mit.party.shield_samba`（防守之桑巴）
   - `mit.party.improvisation`（即兴表演 / 即兴表演结束）
   - `mit.party.curing_waltz`（治疗之华尔兹）
   - `util.anti_kb`（亲疏自行）
   - `util.interrupt`（伤头打断）
-- **自动减伤（`DancerMitigation`）**：先以 `ChannelGuard.IsChanneling(frame, ChannelGuard.DancerImprovisationStatus)` 守卫即兴表演引导状态（引导期间且非起舞时仅允许收尾 `即兴表演结束`，阻止其他减伤打断引导）；识别团伤时优先检查远敏互斥减伤（策动/行吟/防守之桑巴）避免顶掉，可用时施放防守之桑巴；若桑巴冷却且无远敏团减覆盖则补即兴表演并在下一窗口转即兴表演结束，或在临近命中且小队掉血时补治疗之华尔兹。
+- **自动减伤（`DancerMitigation`）**：先以 `ChannelGuard.IsChanneling(frame, ChannelGuard.DancerImprovisationStatus)` 守卫即兴表演引导状态（引导期间且非起舞时仅允许收尾 `即兴表演结束`，阻止其他减伤打断引导）；识别团伤时优先检查远敏互斥减伤（策动/行吟/防守之桑巴）避免顶掉，可用时施放防守之桑巴；若桑巴冷却且无远敏团减覆盖则补即兴表演并在下一窗口转即兴表演结束，或在临近命中且自身或舞伴周围 5 米内小队掉血时补治疗之华尔兹。
 - **时间轴与团辅感知**：通过 `AcrTimelineView` 消费 `BurstWindows`、停手窗口（`NextDowntimeInMs`，无轴时回退消费 `WorldHints.NextDowntimeInMs`）与终战倾泻（`FightRemainingMs <= 12s`），并结合 `RaidBuffQuery` 感知队友高增伤团辅。内置 `DancerJobDefinition` 对外提供 `esprit`、`feathers`、`completedSteps`、`isDancing`、`nextStepActionId` 五项时间轴与调试字段。
 
 ## Phase 4 微前瞻与 16 维 Route B 快照

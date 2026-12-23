@@ -238,6 +238,31 @@ public class SimulatedActionTableTests
         Assert.False(world.IsReady(16496));
     }
 
+    // 使用条件判定忽略复唱/读条/动画锁，但资源、等级与动作前提照常参与：热键图标据此与独立冷却分开压暗。
+    [Fact]
+    public void UseConditionsIgnoreRecastButFollowResourcesAndPreconditions()
+    {
+        const uint actionId = 101;   // raging-strikes
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(SimulatedPlayer.Default with { Level = 100, CurrentMp = 10_000, MaxMp = 10_000 });
+        world.Declare(SimulatedActionSpec.Ogcd(actionId) with { RecastMs = 120_000, ResourceCost = 2_000, Level = 100 });
+        world.PutOnRecast(actionId, 30_000);
+
+        Assert.False(world.IsReady(actionId));              // 复唱中：就绪判定为 false
+        Assert.True(world.AreUseConditionsMet(actionId));   // 使用条件忽略复唱
+
+        world.SetPlayer(SimulatedPlayer.Default with { Level = 100, CurrentMp = 1_000, MaxMp = 10_000 });
+        Assert.False(world.AreUseConditionsMet(actionId));  // 资源不足
+
+        world.SetPlayer(SimulatedPlayer.Default with { Level = 99, CurrentMp = 10_000, MaxMp = 10_000 });
+        Assert.False(world.AreUseConditionsMet(actionId));  // 等级不足
+
+        world.SetPlayer(SimulatedPlayer.Default with { Level = 100, CurrentMp = 10_000, MaxMp = 10_000 });
+        world.Declare(SimulatedActionSpec.Ogcd(7404) with { Preconditions = [SimulatedActionCondition.SongActive()] });
+        world.SetGauge(new JobGaugePayload(JobGaugeKind.Bard, 1, default(BardGauge)));
+        Assert.False(world.AreUseConditionsMet(7404));      // 动作前提不满足
+    }
+
     // `OwnsStatus` 须校验施加者为玩家自己（与 `FrameQuery` 对齐），施加者为他人或 null 时均不满足。
     [Fact]
     public void OwnsStatusRequiresThePlayerAsTheSource()

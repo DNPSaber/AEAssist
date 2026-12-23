@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "encounterId": "dsr-door",
+  "title": "幻想龙诗绝境战（教皇厅门神段）",
+  "author": "AEAssist4 · 人工实测",
+  "notes": "检查点之前的教皇厅（门神）段；FFLogs 1076 只从检查点后（骑神）起算，门神段单独按本规格记录，合并时保留检查点后段的 p1..p7 不变（不重命名，避免影响 21 份职业轴）。事件偏移按 2026-12-21 A Realm Recorded 回放的两个完整门神尝试复核，并与 ACT 日志对齐：以 25300 至圣读条为锚，0/12.1/17.2/32.6/49.7/50.7/58.3/65.8/74.8/75.9/84.0/92.2/93.0s，随后 25314/25316（101.7/102.2s，快慢分支）与 25370×4（123.0/128.2/133.1/138.1s）；读条起点按 5.46s 接回开战。25306 无维空间 / 25307 全维空间 为随机二选一。门神段结束（King Thordan 出现，12604）到 p1 首个读条 25544 约 10.7–11.5s，p1 的零点是 25544 读条前 9241ms；检查点重开时 12604 生成即在拉怪第 0 帧进入 p1（entryOffsetMs 0）。",
+  "phases": [
+    {
+      "id": "p1-door",
+      "name": "P1 教皇厅（门神）",
+      "rationale": "检查点之前（攻略 P1），开战即为门神段；以 25300 至圣读条（开战后约 5.46s）为锚。",
+      "transitions": [
+        {
+          "to": "p1",
+          "priority": 3,
+          "trigger": {
+            "kind": "actor-spawn",
+            "entityDataId": 12604
+          }
+        },
+        {
+          "to": "p1",
+          "priority": 2,
+          "entryOffsetMs": 9241,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 25544,
+            "occurrence": 1
+          }
+        },
+        {
+          "to": "p1",
+          "priority": 1,
+          "entryOffsetMs": 26698,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 25555,
+            "occurrence": 1
+          }
+        },
+        {
+          "to": "p1",
+          "priority": 0,
+          "entryOffsetMs": 52244,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 25567,
+            "occurrence": 1
+          }
+        }
+      ]
+    }
+  ]
+}

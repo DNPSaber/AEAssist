@@ -99,10 +99,10 @@ internal sealed class HotkeyIconSkin
     }
 
     // 画一个格子并返回是否被点及图标区域（便于调用方零分配叠加状态）。
-    // coolingDown 只影响不可用样式；clickBlocked 决定点击、手型与按下动画是否响应（禁用态始终不响应）。
+    // unavailable 只影响不可用样式（冷却、未解锁或使用条件不满足）；clickBlocked 决定点击、手型与按下动画是否响应（禁用态始终不响应）。
     // allowFrameOverflow 仅在顶层浮层传 true 以放开窗口裁剪，嵌入卡片/滚动容器时保持默认裁剪。
     internal TileDrawResult Draw(string id, Vector2 cell, ImTextureID? icon, string? label, string badge, bool enabled,
-        bool active, bool troubled, Vector4? face = null, bool coolingDown = false, bool clickBlocked = false,
+        bool active, bool troubled, Vector4? face = null, bool unavailable = false, bool clickBlocked = false,
         bool allowFrameOverflow = false)
     {
         var buttonId = id.StartsWith("##", StringComparison.Ordinal) ? id : "##" + id;
@@ -111,7 +111,7 @@ internal sealed class HotkeyIconSkin
         var max = ImGui.GetItemRectMax();
         var hovered = ImGui.IsItemHovered();
         var held = ImGui.IsItemActive();
-        // 禁用（黑色禁用框）永远不可交互；冷却中是否阻断点击由上层按冷却阈值传入 clickBlocked。
+        // 禁用（黑色禁用框）永远不可交互；不可用样式的点击是否阻断由上层按冷却阈值传入 clickBlocked。
         var interactive = IsInteractive(enabled, clickBlocked);
         if (hovered && interactive)
             UiMouse.Hand();
@@ -132,9 +132,9 @@ internal sealed class HotkeyIconSkin
         var frame = icon.HasValue ? Frame(enabled, active) : null;
         if (icon is { } handle)
         {
-            // 冷却或禁用的图标压暗并半透明；按住时逐渐压暗作为按下反馈。冷却优先于按下反馈，压过意图明确的灰。
+            // 不可用或禁用的图标压暗并半透明；按住时逐渐压暗作为按下反馈。不可用样式优先于按下反馈，压过意图明确的灰。
             var shade = (uint)Math.Clamp(255f - 55f * pressT, 0f, 255f);
-            var tint = coolingDown || (!enabled && frame is null)
+            var tint = unavailable || (!enabled && frame is null)
                 ? MutedTint
                 : 0xFF000000u | (shade << 16) | (shade << 8) | shade;
             // 图标铺满格子完整显示；框体贴图随后绘制在其上，底部投影已移到格子外，不会压在图标上透色。
@@ -143,11 +143,11 @@ internal sealed class HotkeyIconSkin
         else
         {
             var fill = face ?? UiColors.Mix(UiColors.IslandTile, UiColors.IslandTileHovered, hoverT);
-            if (!enabled || coolingDown)
+            if (!enabled || unavailable)
                 fill.W *= 0.6f;
             drawList.AddRectFilled(drawMin, drawMax, ImGui.GetColorU32(fill), rounding);
             if (!string.IsNullOrEmpty(label))
-                DrawLabel(drawList, min, max, label, enabled && !coolingDown, scale);
+                DrawLabel(drawList, min, max, label, enabled && !unavailable, scale);
         }
 
         if (frame is { } border)

@@ -7,7 +7,7 @@ using Dalamud.Plugin.Ipc;
 namespace AEAssist4.Framework.MemApi;
 
 /// <summary>
-/// Navex IPC 导航网关适配器（集中管理全部 Navex.* 订阅器并缓存复用，未安装 Navex 时零异常降级）。
+/// Navex IPC 导航网关适配器（仅管理 Nav.* / Query.Ground.* / Plan.* 订阅器并缓存复用，不执行移动；未安装 Navex 时零异常降级）。
 /// </summary>
 [Service(typeof(IMemApiNavigation))]
 internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
@@ -40,13 +40,6 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
     private ICallGateSubscriber<ulong, (int State, int PathStatus, int CurrentStep, int TotalSteps, int CurrentAction, Vector3? Destination, List<Vector3> Waypoints)>? _planGetInfo;
     private ICallGateSubscriber<ulong, object>? _planRelease;
 
-    // Move.*
-    private ICallGateSubscriber<Vector3, int, float, ulong>? _moveTo;
-    private ICallGateSubscriber<ulong, bool>? _moveExecute;
-    private ICallGateSubscriber<object>? _moveStop;
-    private ICallGateSubscriber<bool, object>? _moveSetPaused;
-    private ICallGateSubscriber<ulong>? _currentPlanId;
-
     public MemApiNavigation(IDalamudPluginInterface plugins)
     {
         _plugins = plugins;
@@ -70,9 +63,6 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
 
     public bool IsGroundReady =>
         IsAvailable && InvokeFunc(ref _isGroundReady, "Navex.Nav.IsGroundReady", false);
-
-    public ulong CurrentPlanId =>
-        IsAvailable ? InvokeFunc(ref _currentPlanId, "Navex.Move.CurrentPlanID", 0UL) : 0UL;
 
     public bool QueryGroundContains(Vector3 point, float halfExtentY = 2.0f) =>
         IsAvailable && InvokeFunc(ref _groundContains, "Navex.Query.Ground.Contains", point, halfExtentY, false);
@@ -148,52 +138,6 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
         catch (Exception ex)
         {
             NoteIpcIssue("Navex.Plan.Release", ex.GetType().Name);
-        }
-    }
-
-    public ulong MoveTo(Vector3 destination, NavigationMoveMode mode = NavigationMoveMode.Ground, float tolerance = 0.25f) =>
-        IsAvailable ? InvokeFunc(ref _moveTo, "Navex.Move.To", destination, (int)mode, tolerance, 0UL) : 0UL;
-
-    public bool MoveExecute(ulong planId) =>
-        planId != 0 && IsAvailable && InvokeFunc(ref _moveExecute, "Navex.Move.Execute", planId, false);
-
-    public void MoveStop()
-    {
-        if (!IsAvailable)
-            return;
-
-        try
-        {
-            const string channel = "Navex.Move.Stop";
-            _moveStop ??= _plugins.GetIpcSubscriber<object>(channel);
-            if (_moveStop is { HasAction: true })
-                _moveStop.InvokeAction();
-            else
-                NoteIpcIssue(channel, "MissingChannel");
-        }
-        catch (Exception ex)
-        {
-            NoteIpcIssue("Navex.Move.Stop", ex.GetType().Name);
-        }
-    }
-
-    public void MoveSetPaused(bool paused)
-    {
-        if (!IsAvailable)
-            return;
-
-        try
-        {
-            const string channel = "Navex.Move.SetPaused";
-            _moveSetPaused ??= _plugins.GetIpcSubscriber<bool, object>(channel);
-            if (_moveSetPaused is { HasAction: true })
-                _moveSetPaused.InvokeAction(paused);
-            else
-                NoteIpcIssue(channel, "MissingChannel");
-        }
-        catch (Exception ex)
-        {
-            NoteIpcIssue("Navex.Move.SetPaused", ex.GetType().Name);
         }
     }
 
@@ -307,25 +251,6 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
                 return fallback;
             }
             return cache.InvokeFunc(arg1, arg2);
-        }
-        catch (Exception ex)
-        {
-            NoteIpcIssue(channel, ex.GetType().Name);
-            return fallback;
-        }
-    }
-
-    private TResult InvokeFunc<T1, T2, T3, TResult>(ref ICallGateSubscriber<T1, T2, T3, TResult>? cache, string channel, T1 arg1, T2 arg2, T3 arg3, TResult fallback)
-    {
-        try
-        {
-            cache ??= _plugins.GetIpcSubscriber<T1, T2, T3, TResult>(channel);
-            if (cache is not { HasFunction: true })
-            {
-                NoteIpcIssue(channel, "MissingChannel");
-                return fallback;
-            }
-            return cache.InvokeFunc(arg1, arg2, arg3);
         }
         catch (Exception ex)
         {

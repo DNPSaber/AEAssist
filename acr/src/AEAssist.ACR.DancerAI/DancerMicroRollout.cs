@@ -131,6 +131,9 @@ internal readonly struct DancerMiniState
 /// <summary>舞者栈上零分配确定性微前瞻与爆发对齐/舞步截断推演工具。</summary>
 internal static class DancerMicroRollout
 {
+    // 到达此值后由高优先级防溢出规则接管，也是手动阈值上限。
+    internal const byte SaberDanceCapThreshold = 90;
+
     /// <summary>从 GCD 上下文采集栈上微前瞻状态（零堆分配）。</summary>
     public static DancerMiniState FromContext(in DancerGcdContext ctx, long? startMs = null)
     {
@@ -365,7 +368,7 @@ internal static class DancerMicroRollout
             && state.FightRemainingMs <= 6 * state.GcdDurationMs
             && state.TechCdMs + TechTimeToFinishMs >= state.FightRemainingMs;
 
-        return state.Esprit >= 90
+        return state.Esprit >= SaberDanceCapThreshold
             || effectiveInBurst
             || state.FightEnding
             || state.DowntimeImminent
@@ -373,7 +376,7 @@ internal static class DancerMicroRollout
     }
 
     /// <summary>判断当前是否允许释放剑舞（防溢出、爆发对齐与终战无后续爆发时倾泻）。</summary>
-    public static bool CanSpendSaberDance(in DancerMiniState state)
+    public static bool CanSpendSaberDance(in DancerMiniState state, byte? manualThreshold)
     {
         if (state.Level < SaberDanceLevel || state.Esprit < EspritCost)
             return false;
@@ -381,11 +384,15 @@ internal static class DancerMicroRollout
         if (CanSpendBurstOrCapSaberDance(in state))
             return true;
 
+        // 手动档只替代平稳期的蓄能策略，不改变爆发、停手和终战倾泻。
+        if (manualThreshold is { } selected)
+            return state.Esprit >= selected;
+
         var preTechHoldMs = (int)Math.Round(DancerTuning.Active.PreTechEspritHoldMs);
         var holdBeforeTech = preTechHoldMs > 0 && ShouldHoldForImminentTech(in state, preTechHoldMs);
         var threshold = holdBeforeTech
-            ? (byte)90
-            : (byte)Math.Clamp((int)Math.Round(DancerTuning.Active.EspritSpendOutsideBurst), 50, 100);
+            ? SaberDanceCapThreshold
+            : (byte)Math.Clamp((int)Math.Round(DancerTuning.Active.EspritSpendOutsideBurst), EspritCost, EspritCap);
 
         return state.Esprit >= threshold
             || (state.BurstDisabled && state.Esprit >= 70);

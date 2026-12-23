@@ -246,6 +246,18 @@ internal sealed class ActionsModule : IModule
         }
         UiTooltip.ForLast(App.Loc("actions.queue_manual_hint")); // 手动技能插队说明
 
+        using (UiLayout.Indent())
+        using (UiLayout.Disabled(!settings.QueueManualActions))
+        {
+            var clipGcdOnManualMovement = settings.ClipGcdOnManualMovement;
+            if (ConfigCheckbox.Draw(App.Loc("actions.clip_gcd_on_manual_movement"), ref clipGcdOnManualMovement)) // 位移技能允许卡 GCD
+            {
+                settings.ClipGcdOnManualMovement = clipGcdOnManualMovement;
+                _changed = true;
+            }
+            UiTooltip.ForLast(App.Loc("actions.clip_gcd_on_manual_movement_hint")); // 开启手动技能插队后，前冲步、以太变移、回避跳跃、地狱入境、地狱出境与速涂可不等插入窗口立即释放（会推迟下一发 GCD）。
+        }
+
         var autoInterrupt = settings.AutoInterrupt;
         if (ConfigCheckbox.Draw(App.Loc("actions.auto_interrupt"), ref autoInterrupt)) // 自动打断读条
         {

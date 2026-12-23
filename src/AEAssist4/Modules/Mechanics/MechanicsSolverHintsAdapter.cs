@@ -7,6 +7,9 @@ namespace AEAssist4.Mechanics;
 /// <summary>Per-frame auxiliary context for converting <see cref="SolverResult"/> into <see cref="WorldHintsFrameOutput"/>.</summary>
 public readonly struct MechanicsSolverHintsContext
 {
+    /// <summary>Initializes default hint context values.</summary>
+    public MechanicsSolverHintsContext() { }
+
     /// <summary>Monotonic frame timestamp in milliseconds.</summary>
     public long SampledAtMs { get; init; }
 
@@ -115,6 +118,21 @@ public readonly struct MechanicsSolverHintsContext
     /// <summary>External prior mean instant GCD demand.</summary>
     public float ExpectedInstantDemandMeanGcds { get; init; }
 
+    /// <summary>Milliseconds until the next untargetable/downtime window (-1 if unknown/none).</summary>
+    public int NextUntargetableInMs { get; init; } = -1;
+
+    /// <summary>Estimated duration of the next untargetable/downtime window in milliseconds.</summary>
+    public int NextUntargetableDurationMs { get; init; }
+
+    /// <summary>Forward horizon covered by <see cref="MovementPlanIntent"/> in milliseconds.</summary>
+    public int MovementPlanHorizonMs { get; init; } = 15_000;
+
+    /// <summary>Current and lookahead targetability flags for <see cref="MovementPlanIntent"/>.</summary>
+    public TargetabilityFlags TargetabilityFlags { get; init; }
+
+    /// <summary>Whether movement is driven solely by add range rather than a lethal mechanic.</summary>
+    public bool IsMoveToAddOnly { get; init; }
+
     /// <summary>Creates a context with default lead windows.</summary>
     public static MechanicsSolverHintsContext Create(long sampledAtMs, bool isMovingToSafety = false) => new()
     {
@@ -123,7 +141,9 @@ public readonly struct MechanicsSolverHintsContext
         KnockbackLeadMs = 3_000,
         RaidwideLeadMs = 5_000,
         TankBusterLeadMs = 5_000,
-        HasActiveModule = true
+        HasActiveModule = true,
+        NextUntargetableInMs = -1,
+        MovementPlanHorizonMs = 15_000
     };
 }
 
@@ -264,17 +284,33 @@ public static class MechanicsSolverHintsAdapter
             SlidecastStepsPlanned = result.SlidecastStepsPlanned
         };
 
+        if (context.IsMoveToAddOnly)
+            mobilityFlags |= CasterMobilityFlags.IsMoveToAddOnly;
+
+        var movementPlan = BuildMovementPlan(
+            in result,
+            in context,
+            mandatoryMoveMs,
+            moveDurationMs,
+            hasStochastic,
+            stochMoveProb);
+
         var worldHints = new WorldHints
         {
             IsAvailable = true,
             MaxCastTimeMs = maxCastTimeMs,
+            NextDowntimeInMs = context.NextUntargetableInMs >= 0 ? context.NextUntargetableInMs : null,
+            NextDowntimeEndInMs = context.NextUntargetableInMs >= 0 && context.NextUntargetableDurationMs > 0
+                ? (long)context.NextUntargetableInMs + context.NextUntargetableDurationMs
+                : null,
             ImminentSpecialMode = context.ImminentSpecialMode,
             ForbiddenDirectionsActive = context.ForbiddenDirectionsActive,
             IsPositionSafe = isPositionSafe,
             IsDashSafe = noMoveMode ? false : context.IsDashSafe,
             IsFixedDashSafe = noMoveMode ? false : context.IsFixedDashSafe,
             IsBackdashSafe = noMoveMode ? false : context.IsBackdashSafe,
-            CasterMobility = casterMobility
+            CasterMobility = casterMobility,
+            MovementPlan = movementPlan
         };
 
         return new WorldHintsFrameOutput(
@@ -291,6 +327,77 @@ public static class MechanicsSolverHintsAdapter
             TankBusterPlayersMask: context.TankBusterPlayersMask,
             HasActiveModule: context.HasActiveModule,
             IsExclusive: true);
+    }
+
+    private static MovementPlanIntent BuildMovementPlan(
+        in SolverResult result,
+        in MechanicsSolverHintsContext context,
+        int mandatoryMoveMs,
+        int moveDurationMs,
+        bool hasStochastic,
+        float stochMoveProb)
+    {
+        var horizonMs = context.MovementPlanHorizonMs > 0 ? context.MovementPlanHorizonMs : 15_000;
+        var nextUntargInMs = context.NextUntargetableInMs >= 0 ? context.NextUntargetableInMs : -1;
+        var nextUntargDurMs = Math.Max(0, context.NextUntargetableDurationMs);
+
+        var targetFlags = context.TargetabilityFlags;
+        if (nextUntargInMs >= 0 && nextUntargInMs <= horizonMs)
+            targetFlags |= TargetabilityFlags.UntargetableSoon;
+
+        var intentFlags = MovementIntentFlags.IsAvailable;
+        if (hasStochastic)
+            intentFlags |= MovementIntentFlags.HasStochasticBranches;
+
+        Span<MovementSegment> segments = stackalloc MovementSegment[MovementPlanIntent.MaxSegments];
+        var segCount = 0;
+
+        if ((result.PlanNeedsMove || result.NeedsMove) && result.RequiredMoveDistanceYalms > 0f)
+        {
+            var startEarliestMs = 0;
+            var deadlineMs = mandatoryMoveMs >= 0 ? Math.Max(mandatoryMoveMs, moveDurationMs) : moveDurationMs;
+            var maxSingleStopMs = result.Regime == CasterMovementRegime.EmergencyBreak
+                ? 0
+                : (mandatoryMoveMs >= 0 ? Math.Max(0, mandatoryMoveMs) : horizonMs);
+            var segFlags = MovementSegmentFlags.None;
+            if (result.Regime == CasterMovementRegime.EmergencyBreak)
+                segFlags |= MovementSegmentFlags.ContinuousRequired;
+            if (context.IsMoveToAddOnly)
+                segFlags |= MovementSegmentFlags.IsAddRangeOnly;
+            if (hasStochastic && !result.NeedsMove)
+                segFlags |= MovementSegmentFlags.IsStochastic;
+            if (OverlapsUntargetableWindow(startEarliestMs, deadlineMs, nextUntargInMs, nextUntargDurMs))
+                segFlags |= MovementSegmentFlags.OverlapsUntargetable;
+
+            segments[segCount++] = new MovementSegment
+            {
+                StartEarliestMs = startEarliestMs,
+                DeadlineMs = deadlineMs,
+                DistanceYalms = result.RequiredMoveDistanceYalms,
+                MaxSingleStopMs = maxSingleStopMs,
+                Probability = hasStochastic && !result.NeedsMove ? Math.Clamp(stochMoveProb, 0f, 1f) : 1.0f,
+                BranchMask = 0,
+                Flags = segFlags,
+            };
+        }
+
+        return MovementPlanIntent.Create(
+            nextUntargInMs,
+            nextUntargDurMs,
+            horizonMs,
+            targetFlags,
+            intentFlags,
+            segments[..segCount]);
+    }
+
+    internal static bool OverlapsUntargetableWindow(int segStartMs, int segDeadlineMs, int untargStartMs, int untargDurationMs)
+    {
+        if (untargStartMs < 0 || untargDurationMs <= 0)
+            return false;
+
+        var segEndMs = Math.Max(segStartMs, segDeadlineMs);
+        var untargEndMs = (long)untargStartMs + untargDurationMs;
+        return segStartMs < untargEndMs && segEndMs > untargStartMs;
     }
 
     private static long? ComputeImpactAtMs(long sampledAtMs, float? remainingSec, long leadMs, bool forceInclude)
