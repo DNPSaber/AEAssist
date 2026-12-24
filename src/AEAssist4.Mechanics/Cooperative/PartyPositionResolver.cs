@@ -209,7 +209,7 @@ public sealed class PartyPositionResolver
         {
             JobId.Warrior or JobId.Marauder => 10, JobId.DarkKnight => 11, JobId.Gunbreaker => 12, JobId.Paladin or JobId.Gladiator => 13,
             JobId.WhiteMage or JobId.Conjurer => 20, JobId.Astrologian => 21, JobId.Scholar => 22, JobId.Sage => 23,
-            JobId.Samurai => 30, JobId.Monk or JobId.Pugilist => 31, JobId.Reaper => 32, JobId.Viper => 33, JobId.Dragoon or JobId.Lancer => 34, JobId.Ninja or JobId.Rogue => 35,
+            JobId.Samurai => 30, JobId.Monk or JobId.Pugilist => 31, JobId.Reaper => 32, JobId.Viper => 33, JobId.Dragoon or JobId.Lancer => 34, JobId.Ninja or JobId.Rogue => 35, JobId.Beastmaster => 36,
             JobId.Bard or JobId.Archer => 40, JobId.Machinist => 41, JobId.Dancer => 42,
             JobId.BlackMage or JobId.Thaumaturge => 50, JobId.Pictomancer => 51, JobId.Summoner or JobId.Arcanist => 52, JobId.RedMage => 53, JobId.BlueMage => 54,
             _ => 90 + ((int)id & 0xFF)

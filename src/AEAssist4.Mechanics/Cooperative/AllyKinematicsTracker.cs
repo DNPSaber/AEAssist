@@ -78,7 +78,8 @@ public sealed class AllyKinematicsTracker
     private readonly float _windowSec;
 
     /// <summary>初始化追踪器。</summary>
-    public AllyKinematicsTracker(float windowSec = 0.4f) => _windowSec = Math.Clamp(windowSec, 0.3f, 0.5f);
+    public AllyKinematicsTracker(float windowSec = 0.4f) =>
+        _windowSec = float.IsFinite(windowSec) ? Math.Clamp(windowSec, 0.3f, 0.5f) : 0.4f;
 
     /// <summary>滑动窗口时长（秒）。</summary>
     public float WindowSec => _windowSec;
@@ -158,7 +159,24 @@ public sealed class AllyKinematicsTracker
                 : hazard with { FacingRadians = hazard.FacingRadians + (owner.AngularVelocityAroundBoss * dtSec) };
         }
         var delta = futureOwnerPos - owner.Position;
-        return hazard with { Origin = hazard.Origin + delta, SecondaryPoint = hazard.Kind == HazardKind.Capsule ? hazard.SecondaryPoint + delta : hazard.SecondaryPoint };
+        if (hazard.Kind == HazardKind.Capsule)
+        {
+            // 若起点更靠近队友（或两侧距老板更远），仅平移归属队友的端点，保持固定端不动（MECH-044）。
+            var dStart = Vector2.DistanceSquared(hazard.Origin, owner.Position);
+            var dEnd = Vector2.DistanceSquared(hazard.SecondaryPoint, owner.Position);
+            return dStart <= dEnd
+                ? hazard with { Origin = hazard.Origin + delta }
+                : hazard with { SecondaryPoint = hazard.SecondaryPoint + delta };
+        }
+        if (hazard.Kind == HazardKind.Polygon && hazard.VertexCount > 0)
+        {
+            var poly = hazard.PolygonVertices;
+            var vc = Math.Min((int)hazard.VertexCount, 8);
+            for (var i = 0; i < vc; i++)
+                poly[i] += delta;
+            return hazard with { Origin = hazard.Origin + delta, PolygonVertices = poly };
+        }
+        return hazard with { Origin = hazard.Origin + delta };
     }
 
     /// <summary>计算队友运动对玩家处 SDF 的清理速率。</summary>

@@ -117,6 +117,26 @@
       "pullPolicy": "NpcTankLead"
     },
     {
+      "id": "gate_runstop_headgate",
+      "kind": "Interactable",
+      "label": "Runstop Headgate",
+      "position": {
+        "x": 105.56,
+        "y": -0.13,
+        "z": 12.14
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2001462,
+      "interactableKind": "Door",
+      "optional": true,
+      "missingSkipTimeoutSec": 2,
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
       "id": "boss_1_d_s1d2_1041_b1",
       "kind": "BossArena",
       "position": {
@@ -161,6 +181,19 @@
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_comet_chasers",
+      "kind": "PullAnchor",
+      "label": "Comet Chasers cliff pack",
+      "position": {
+        "x": 28.122,
+        "y": 13.503,
+        "z": -54.972
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 15,
       "pullPolicy": "NpcTankLead"
     },
     {
@@ -244,6 +277,24 @@
       },
       "waitForParty": true,
       "partyGatherDistanceYalms": 18
+    },
+    {
+      "id": "gate_longstop_gutgate",
+      "kind": "Interactable",
+      "label": "Longstop Gutgate",
+      "position": {
+        "x": -90.04,
+        "y": 10.93,
+        "z": -95.78
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2001466,
+      "interactableKind": "Door",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
     },
     {
       "id": "lgb_wp_10",

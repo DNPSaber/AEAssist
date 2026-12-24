@@ -16,6 +16,8 @@ public static class UiImage
     /// <summary>按逻辑像素的边长画一张正方形图片。</summary>
     public static void Scaled(ImTextureID handle, float logicalSize)
     {
+        if (!(logicalSize > 0f) || !float.IsFinite(logicalSize))
+            return;
         var size = logicalSize * ImGuiHelpers.GlobalScale;
         ImGui.Image(handle, new Vector2(size, size));
     }

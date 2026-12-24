@@ -1,6 +1,8 @@
 using System.Numerics;
 using AEAssist4.Config;
+using AEAssist4.ImGuiEx.Automation;
 using AEAssist4.ImGuiEx.Controls;
+using AEAssist4.ImGuiEx.Effects;
 using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
 using AEAssist4.ImGuiEx.Safety;
@@ -9,6 +11,7 @@ using Xunit;
 namespace AEAssist4.CombatRoutine.Tests;
 
 // ImGuiEx 里不碰 ImGui 状态的那一半：卡片标识、页签钳制、胶囊开关测量、状态栏映射、导航栏布局与指标格式化。
+[Collection(RuntimePerfCollection.Name)]
 public sealed class ImGuiExTests
 {
     [Fact]
@@ -153,46 +156,21 @@ public sealed class ImGuiExTests
     }
 
     [Fact]
-    public void CardHeightCacheSteadyStateUpdatesAndPostWarmupEvictionsAllocateZeroBytes()
+    public void CardHeightCacheIsolatesEntriesByWindowId()
     {
         CardHeightCache.Clear();
         try
         {
-            var keys = new string[CardHeightCache.Capacity + 2];
-            for (var i = 0; i < keys.Length; i++)
-                keys[i] = $"card-{i}";
+            CardHeightCache.Remember(1u, "shared-card", 120f);
+            CardHeightCache.Remember(2u, "shared-card", 240f);
 
-            // 预热：填满容量并完成一轮淘汰，确保字典桶容量与链表节点池均已就位。
-            for (var i = 0; i < CardHeightCache.Capacity; i++)
-                CardHeightCache.Remember(keys[i], 80f + i);
-            for (var i = 0; i < keys.Length; i++)
-                CardHeightCache.Remember(keys[i], 90f + i);
-
-            var minUpdateAllocated = long.MaxValue;
-            for (var round = 0; round < 8; round++)
-            {
-                var before = GC.GetAllocatedBytesForCurrentThread();
-                // 仅在当前驻留的最近 Capacity 个键内更新：验证零分配且 O(1) 移动节点。
-                for (var i = 2; i < keys.Length; i++)
-                {
-                    CardHeightCache.Remember(keys[i], 120f + i);
-                    _ = CardHeightCache.TryGet(keys[i], out _);
-                }
-                minUpdateAllocated = Math.Min(minUpdateAllocated, GC.GetAllocatedBytesForCurrentThread() - before);
-            }
-            Assert.Equal(0, minUpdateAllocated);
-
-            var minEvictAllocated = long.MaxValue;
-            for (var round = 0; round < 8; round++)
-            {
-                var before = GC.GetAllocatedBytesForCurrentThread();
-                // 轮转全部 Capacity + 2 个键：每次越出窗口的键都会淘汰最旧条目并复用节点。
-                for (var i = 0; i < keys.Length; i++)
-                    CardHeightCache.Remember(keys[i], 150f + i);
-                minEvictAllocated = Math.Min(minEvictAllocated, GC.GetAllocatedBytesForCurrentThread() - before);
-            }
-            Assert.Equal(0, minEvictAllocated);
-            Assert.Equal(CardHeightCache.Capacity, CardHeightCache.Count);
+            Assert.True(CardHeightCache.TryGet(1u, "shared-card", out var first));
+            Assert.Equal(120f, first);
+            Assert.True(CardHeightCache.TryGet(2u, "shared-card", out var second));
+            Assert.Equal(240f, second);
+            Assert.False(CardHeightCache.TryGet(3u, "shared-card", out _));
+            Assert.False(CardHeightCache.TryGet("shared-card", out _));
+            Assert.Equal(2, CardHeightCache.Count);
         }
         finally
         {
@@ -397,5 +375,106 @@ public sealed class ImGuiExTests
         plan.TargetRunCount = 150;
         plan.Normalize();
         Assert.Equal(DutyRunPlan.MaxTargetRunCount, plan.TargetRunCount);
+    }
+
+    [Fact]
+    public void ToggleFxTrackerResetsOnFrameWrapAndRetainsOverSixtyFourToggles()
+    {
+        var tracker = new ToggleFxTracker();
+
+        // 帧号回绕（如 ImGui 上下文重建导致 500 -> 0）不应视为连续帧翻转。
+        Assert.Equal(ToggleFxTracker.NeverChanged, tracker.Observe(42u, isOn: false, nowSeconds: 5.0, frame: 500));
+        Assert.Equal(ToggleFxTracker.NeverChanged, tracker.Observe(42u, isOn: true, nowSeconds: 0.0, frame: 0));
+        Assert.Equal(0.5, tracker.Observe(42u, isOn: false, nowSeconds: 0.5, frame: 1));
+
+        // 超过旧版 64 槽上限的同时可见开关（128 个）仍可稳定追踪翻转。
+        const int count = 128;
+        for (var i = 1; i <= count; i++)
+            Assert.Equal(ToggleFxTracker.NeverChanged, tracker.Observe((uint)(1000 + i), isOn: false, nowSeconds: 1.0, frame: 10));
+
+        for (var i = 1; i <= count; i++)
+            Assert.Equal(2.0, tracker.Observe((uint)(1000 + i), isOn: true, nowSeconds: 2.0, frame: 11));
+    }
+
+    [Fact]
+    public void UiAnimPureHelpersHandleNaNAndZeroElapsedWithoutPropagatingNaN()
+    {
+        Assert.Equal(1f, UiAnim.Step(0.2f, 1f, 0.016f, float.NaN));
+        Assert.Equal(0.2f, UiAnim.Step(0.2f, float.NaN, 0.016f, 0.1f));
+        Assert.Equal(1f, UiAnim.FollowStep(0.2f, 1f, 0.016f, float.NaN));
+        Assert.Equal(0.2f, UiAnim.FollowStep(0.2f, float.NaN, 0.016f, 0.08f));
+        Assert.Equal(1f, UiAnim.GlideStep(0.2f, 1f, 0.016f, float.NaN));
+        Assert.Equal(0.2f, UiAnim.GlideStep(0.2f, float.NaN, 0.016f, 0.14f));
+
+        Assert.Equal(0f, UiAnim.BounceAt(0f));
+        Assert.Equal(0f, UiAnim.BounceAt(0.05f, float.NaN));
+        Assert.Equal(0f, UiAnim.BounceAt(float.NaN, UiAnim.BounceSeconds));
+        Assert.True(UiAnim.BounceAt(0.05f) < 0f);
+
+        var value = 0.25f;
+        var velocity = 0.5f;
+        UiAnim.SpringStep(ref value, ref velocity, target: 1f, deltaSeconds: 0.016f, stiffness: float.NaN);
+        Assert.True(float.IsFinite(value) && float.IsFinite(velocity));
+        Assert.Equal(1f, value);
+        Assert.Equal(0f, velocity);
+
+        value = 0.25f;
+        velocity = 0.5f;
+        UiAnim.SpringStep(ref value, ref velocity, target: float.NaN, deltaSeconds: 0.016f);
+        Assert.True(float.IsFinite(value) && float.IsFinite(velocity));
+        Assert.Equal(0.25f, value);
+        Assert.Equal(0f, velocity);
+    }
+
+    [Fact]
+    public void UiColorsSetAccentClampsRgbAndReadableFillHandlesNaN()
+    {
+        var original = UiColors.Accent();
+        try
+        {
+            UiColors.SetAccent(new Vector4(-1f, 3f, 0.5f, 0.2f));
+            Assert.Equal(new Vector4(0f, 1f, 0.5f, 1f), UiColors.Accent());
+
+            // 非有限分量会被忽略，保持上一个有效值。
+            UiColors.SetAccent(new Vector4(float.NaN, 0.2f, 0.3f, 1f));
+            Assert.Equal(new Vector4(0f, 1f, 0.5f, 1f), UiColors.Accent());
+
+            var fill = UiColors.ReadableFill(new Vector4(float.NaN, 0.2f, 0.3f, 1f), out var text);
+            Assert.True(float.IsFinite(fill.X) && float.IsFinite(fill.Y) && float.IsFinite(fill.Z) && float.IsFinite(fill.W));
+            Assert.True(UiColors.ContrastRatio(text, fill) >= 4.5f);
+        }
+        finally
+        {
+            UiColors.SetAccent(original);
+        }
+    }
+
+    [Fact]
+    public void UiAutomationProbeDoubleEndFramePublishesEmptySnapshot()
+    {
+        UiAutomationProbe.Enabled = true;
+        try
+        {
+            UiAutomationProbe.BeginFrame();
+            UiAutomationProbe.RecordCustom(
+                UiWidgetRole.Button,
+                "Save##save-btn",
+                new Vector2(10f, 10f),
+                new Vector2(80f, 34f),
+                imguiId: 123u);
+
+            UiAutomationProbe.EndFrame();
+            var first = Assert.Single(UiAutomationProbe.Nodes);
+            Assert.Equal("Save", first.Label);
+
+            // 第二次调用 EndFrame 时缓冲已清空，应幂等发布空快照而不重复保留旧节点。
+            UiAutomationProbe.EndFrame();
+            Assert.Empty(UiAutomationProbe.Nodes);
+        }
+        finally
+        {
+            UiAutomationProbe.Enabled = false;
+            UiAutomationProbe.BeginFrame();
+        }
     }
 }

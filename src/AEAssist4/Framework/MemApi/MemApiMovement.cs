@@ -23,7 +23,8 @@ namespace AEAssist4.Framework.MemApi;
     Justification = "RMIWalk hook executes on the game main thread; no background threads or blocking waits are used.")]
 internal sealed unsafe class MemApiMovement(
     IGameInteropProvider interop,
-    IObjectTable objectTable) : IMemApiMovement, IDisposable
+    IObjectTable objectTable,
+    IFramework? framework = null) : IMemApiMovement, IDisposable
 {
     // FFXIV 角色基础移动速度常量（雅尔姆/秒）。
     private const float BaseRunSpeedYalms = 6.0f;
@@ -48,14 +49,14 @@ internal sealed unsafe class MemApiMovement(
 
     private Hook<RmiWalkDelegate>? _rmiWalkHook;
     private bool _rmiWalkAttempted;
-    private bool _overrideActive;
-    private bool _userManualInputInHook;
+    private volatile bool _overrideActive;
+    private volatile bool _userManualInputInHook;
     private Vector3? _desiredDirection;
     private Vector3? _desiredDestination;
     private Vector2 _smoothedWorldDir;
     private bool _hasSmoothedWorldDir;
     private float _arrivalToleranceYalms = 0.3f;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     // 水平方向平滑阈值：小于 ~1.5° 视为墙体微抖直接忽略，大于 45° 立即吸附以保证闪避与急转响应。
     private const float DirectionDeadbandCos = 0.99965f;
@@ -153,8 +154,11 @@ internal sealed unsafe class MemApiMovement(
         ClearOverrideState();
 
         // Hook 禁用统一在主线程外部执行，绝不在 OnRmiWalk Detour 栈内自禁。
-        if (_rmiWalkHook is { IsEnabled: true })
-            _rmiWalkHook.Disable();
+        if ((framework is null || framework.IsInFrameworkUpdateThread)
+            && Volatile.Read(ref _rmiWalkHook) is { IsEnabled: true } hook)
+        {
+            hook.Disable();
+        }
     }
 
     public bool TryJump()
@@ -324,13 +328,9 @@ internal sealed unsafe class MemApiMovement(
     {
         if (_disposed)
             return;
-        Stop();
         _disposed = true;
-        if (_rmiWalkHook is not null)
-        {
-            _rmiWalkHook.Dispose();
-            _rmiWalkHook = null;
-        }
+        ClearOverrideState();
+        Interlocked.Exchange(ref _rmiWalkHook, null)?.Dispose();
     }
 
     private void ClearOverrideState()
@@ -352,13 +352,13 @@ internal sealed unsafe class MemApiMovement(
         }
 
         _overrideActive = true;
-        if (_rmiWalkHook is { IsEnabled: false })
-            _rmiWalkHook.Enable();
+        if (Volatile.Read(ref _rmiWalkHook) is { IsEnabled: false } hook)
+            hook.Enable();
     }
 
     private bool EnsureRmiWalkHook()
     {
-        if (_rmiWalkHook is not null)
+        if (Volatile.Read(ref _rmiWalkHook) is not null)
             return true;
         if (_rmiWalkAttempted)
             return false;
@@ -372,7 +372,7 @@ internal sealed unsafe class MemApiMovement(
                 hook.Dispose();
                 return false;
             }
-            _rmiWalkHook = hook;
+            Volatile.Write(ref _rmiWalkHook, hook);
             return true;
         }
         catch (Exception ex)
@@ -391,13 +391,14 @@ internal sealed unsafe class MemApiMovement(
         byte* a6,
         byte bAdditiveUnk)
     {
-        var hook = _rmiWalkHook;
+        var hook = Volatile.Read(ref _rmiWalkHook);
         if (hook is null)
             return;
 
         hook.Original(self, sumLeft, sumForward, sumTurnLeft, haveBackwardOrStrafe, a6, bAdditiveUnk);
 
-        if (!_overrideActive || bAdditiveUnk != 0 || sumLeft == null || sumForward == null || sumTurnLeft == null)
+        if ((framework is not null && !framework.IsInFrameworkUpdateThread)
+            || !_overrideActive || bAdditiveUnk != 0 || sumLeft == null || sumForward == null || sumTurnLeft == null)
             return;
 
         // 仅在主移动结算通道（bAdditiveUnk == 0）注入移动，优先尊重原始手动输入。

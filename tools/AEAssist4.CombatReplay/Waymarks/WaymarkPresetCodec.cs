@@ -93,35 +93,6 @@ public static class WaymarkPresetCodec
         return JsonSerializer.Serialize(NormalizeSlotIds(preset), WriteOptions);
     }
 
-    /// <summary>从 8 槽 <see cref="FieldMarkerState"/> 数组构造标准预设文档。</summary>
-    public static WaymarkPresetDocument FromFieldMarkerStates(
-        string name,
-        uint mapId,
-        ReadOnlySpan<FieldMarkerState> markers)
-    {
-        var slots = new WaymarkSlotJson[IMemApiFieldMarkers.SlotCount];
-        for (var i = 0; i < slots.Length; i++)
-        {
-            slots[i] = i < markers.Length
-                ? WaymarkSlotJson.FromFieldMarkerState(i, markers[i])
-                : new WaymarkSlotJson { Id = i, Active = false };
-        }
-
-        return new WaymarkPresetDocument
-        {
-            Name = name,
-            MapId = mapId,
-            A = slots[0],
-            B = slots[1],
-            C = slots[2],
-            D = slots[3],
-            One = slots[4],
-            Two = slots[5],
-            Three = slots[6],
-            Four = slots[7],
-        };
-    }
-
     private static WaymarkPresetDocument NormalizeSlotIds(WaymarkPresetDocument preset) => preset with
     {
         A = NormalizeSlot(preset.A, 0),

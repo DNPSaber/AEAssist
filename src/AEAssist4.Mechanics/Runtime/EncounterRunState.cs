@@ -244,23 +244,35 @@ public sealed class EncounterRunState
         if (markers.Length <= 1)
             return;
 
-        Span<float> angles = stackalloc float[markers.Length];
-        for (var i = 0; i < markers.Length; i++)
-            angles[i] = MechanicsMath.ClockwiseAngleAround(centerXZ, refNorthDirXZ, markers[i].PosXZ);
-
-        for (var i = 1; i < markers.Length; i++)
+        var len = markers.Length;
+        float[]? pooled = null;
+        Span<float> angles = len <= 64
+            ? stackalloc float[len]
+            : (pooled = System.Buffers.ArrayPool<float>.Shared.Rent(len)).AsSpan(0, len);
+        try
         {
-            var km = markers[i];
-            var ka = angles[i];
-            var j = i - 1;
-            while (j >= 0 && (angles[j] > ka + 1e-5f || (MathF.Abs(angles[j] - ka) <= 1e-5f && markers[j].SpawnOrder > km.SpawnOrder)))
+            for (var i = 0; i < len; i++)
+                angles[i] = MechanicsMath.ClockwiseAngleAround(centerXZ, refNorthDirXZ, markers[i].PosXZ);
+
+            for (var i = 1; i < len; i++)
             {
-                markers[j + 1] = markers[j];
-                angles[j + 1] = angles[j];
-                j--;
+                var km = markers[i];
+                var ka = angles[i];
+                var j = i - 1;
+                while (j >= 0 && (angles[j] > ka + 1e-5f || (MathF.Abs(angles[j] - ka) <= 1e-5f && markers[j].SpawnOrder > km.SpawnOrder)))
+                {
+                    markers[j + 1] = markers[j];
+                    angles[j + 1] = angles[j];
+                    j--;
+                }
+                markers[j + 1] = km;
+                angles[j + 1] = ka;
             }
-            markers[j + 1] = km;
-            angles[j + 1] = ka;
+        }
+        finally
+        {
+            if (pooled is not null)
+                System.Buffers.ArrayPool<float>.Shared.Return(pooled);
         }
     }
 
@@ -330,8 +342,6 @@ public sealed class EncounterRunState
     public float GetFloat(string key, float defaultValue = 0f) => TryGetSlot(_floatKeys, _floatValues, _floatCount, MechanicsMath.Fnv1a64(key), out var v) ? v : defaultValue;
     /// <summary>写入二维向量。</summary>
     public bool SetVector2(string key, Vector2 value) => UpsertSlot(_vecKeys, _vecValues, ref _vecCount, MechanicsMath.Fnv1a64(key), value);
-    /// <summary>读取二维向量。</summary>
-    public Vector2 GetVector2(string key, Vector2 defaultValue = default) => TryGetSlot(_vecKeys, _vecValues, _vecCount, MechanicsMath.Fnv1a64(key), out var v) ? v : defaultValue;
     /// <summary>写入实体 ID。</summary>
     public bool SetEntityId(string key, ulong value) => UpsertSlot(_entityKeys, _entityValues, ref _entityCount, MechanicsMath.Fnv1a64(key), value);
     /// <summary>读取实体 ID。</summary>

@@ -272,6 +272,23 @@
       "pullPolicy": "NpcTankLead"
     },
     {
+      "id": "chest_1",
+      "kind": "Interactable",
+      "position": {
+        "x": 132.96,
+        "y": -8.7,
+        "z": 187.63
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
       "id": "pull_10",
       "kind": "PullAnchor",
       "position": {
@@ -337,6 +354,23 @@
       ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "chest_2",
+      "kind": "Interactable",
+      "position": {
+        "x": 46.85,
+        "y": -11,
+        "z": 78.8
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
     },
     {
       "id": "lgb_wp_13",
@@ -465,6 +499,23 @@
       "pullPolicy": "NpcTankLead"
     },
     {
+      "id": "chest_3",
+      "kind": "Interactable",
+      "position": {
+        "x": 41.42,
+        "y": -60,
+        "z": -302.41
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
       "id": "pull_18",
       "kind": "PullAnchor",
       "position": {
@@ -559,6 +610,23 @@
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "chest_4",
+      "kind": "Interactable",
+      "position": {
+        "x": -6.87,
+        "y": -57,
+        "z": -424.79
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
     },
     {
       "id": "tc_wp_23a",

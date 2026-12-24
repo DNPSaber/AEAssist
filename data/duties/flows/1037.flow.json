@@ -314,6 +314,20 @@
       "interactTimeoutSec": 15
     },
     {
+      "id": "wait_galvanth_barrier",
+      "kind": "Wait",
+      "label": "Wait for barrier dissolve",
+      "position": {
+        "x": -85.41,
+        "y": 15.047,
+        "z": 6.492
+      },
+      "toleranceYalms": 2.5,
+      "waitCondition": "None",
+      "waitThreshold": 0,
+      "waitTimeoutSec": 3
+    },
+    {
       "id": "wp_8_galvanth_approach",
       "kind": "PullAnchor",
       "position": {
@@ -322,13 +336,6 @@
         "z": -6.069
       },
       "toleranceYalms": 2.5,
-      "waypoints": [
-        {
-          "x": -85.742,
-          "y": 15.046,
-          "z": 5.485
-        }
-      ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
     },

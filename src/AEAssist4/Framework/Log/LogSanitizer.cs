@@ -11,7 +11,7 @@ public static partial class LogSanitizer
     public const string UserPlaceholder = "[USER]";
     public const string TokenPlaceholder = "[REDACTED_TOKEN]";
 
-    private readonly record struct SensitiveEntry(string Value, string Replacement);
+    private readonly record struct SensitiveEntry(string Value, string Replacement, bool MatchWholeWord);
 
     private static volatile SensitiveEntry[] _runtimeEntries = [];
 
@@ -21,18 +21,18 @@ public static partial class LogSanitizer
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var entries = new List<SensitiveEntry>(1 + partyMemberNames.Length);
 
-        var normalizedLocal = NormalizeCandidate(localPlayerName);
+        var normalizedLocal = NormalizeCandidate(localPlayerName, out var localWholeWord);
         if (normalizedLocal is not null && seen.Add(normalizedLocal))
-            entries.Add(new SensitiveEntry(normalizedLocal, PlayerPlaceholder));
+            entries.Add(new SensitiveEntry(normalizedLocal, PlayerPlaceholder, localWholeWord));
 
         var partyIndex = 1;
         for (var i = 0; i < partyMemberNames.Length; i++)
         {
-            var normalizedParty = NormalizeCandidate(partyMemberNames[i]);
+            var normalizedParty = NormalizeCandidate(partyMemberNames[i], out var partyWholeWord);
             if (normalizedParty is null || !seen.Add(normalizedParty))
                 continue;
 
-            entries.Add(new SensitiveEntry(normalizedParty, $"{PartyPlaceholderPrefix}{partyIndex}]"));
+            entries.Add(new SensitiveEntry(normalizedParty, $"{PartyPlaceholderPrefix}{partyIndex}]", partyWholeWord));
             partyIndex++;
         }
 
@@ -76,6 +76,7 @@ public static partial class LogSanitizer
 
         var hasTokenMarker = message.IndexOf("Bearer ", StringComparison.OrdinalIgnoreCase) >= 0
             || message.IndexOf("X-AEAssist-Token", StringComparison.OrdinalIgnoreCase) >= 0
+            || message.IndexOf("token=", StringComparison.OrdinalIgnoreCase) >= 0
             || message.IndexOf("ghp_", StringComparison.OrdinalIgnoreCase) >= 0
             || message.IndexOf("github_pat_", StringComparison.OrdinalIgnoreCase) >= 0
             || message.IndexOf("gho_", StringComparison.OrdinalIgnoreCase) >= 0
@@ -90,7 +91,7 @@ public static partial class LogSanitizer
         if (hasRuntimeMatch)
         {
             for (var i = 0; i < entries.Length; i++)
-                result = ReplaceOrdinalIgnoreCase(result, entries[i].Value, entries[i].Replacement);
+                result = ReplaceOrdinalIgnoreCase(result, entries[i].Value, entries[i].Replacement, entries[i].MatchWholeWord);
         }
 
         if (hasPathMarker)
@@ -104,6 +105,7 @@ public static partial class LogSanitizer
         {
             result = BearerTokenRegex().Replace(result, $"$1{TokenPlaceholder}");
             result = AeAssistTokenRegex().Replace(result, $"$1{TokenPlaceholder}");
+            result = QueryTokenRegex().Replace(result, $"$1{TokenPlaceholder}");
             result = GitHubTokenRegex().Replace(result, TokenPlaceholder);
             result = GitHubPatRegex().Replace(result, TokenPlaceholder);
         }
@@ -111,8 +113,9 @@ public static partial class LogSanitizer
         return result;
     }
 
-    private static string? NormalizeCandidate(string? candidate)
+    private static string? NormalizeCandidate(string? candidate, out bool matchWholeWord)
     {
+        matchWholeWord = false;
         if (string.IsNullOrWhiteSpace(candidate))
             return null;
 
@@ -131,7 +134,8 @@ public static partial class LogSanitizer
             }
         }
 
-        // 中文名或含空格的全名至少 2 字符；单词型纯 ASCII 名至少 3 字符，避免误伤 ok/id/ms/on 等短词。
+        // 中文名或含空格的全名至少 2 字符；单词型纯 ASCII 名至少 3 字符，且按 ASCII 词边界匹配避免误伤 MaxHp/CombatEnded。
+        matchWholeWord = !hasNonAsciiOrSpace;
         var minLength = hasNonAsciiOrSpace ? 2 : 3;
         return trimmed.Length >= minLength ? trimmed : null;
     }
@@ -147,24 +151,46 @@ public static partial class LogSanitizer
         return text.Length > 0;
     }
 
-    private static string ReplaceOrdinalIgnoreCase(string input, string search, string replacement)
+    private static string ReplaceOrdinalIgnoreCase(string input, string search, string replacement, bool matchWholeWord)
     {
         var idx = input.IndexOf(search, StringComparison.OrdinalIgnoreCase);
         if (idx < 0)
             return input;
 
-        var sb = new StringBuilder(input.Length);
+        StringBuilder? sb = null;
         var start = 0;
         while (idx >= 0)
         {
-            sb.Append(input, start, idx - start);
-            sb.Append(replacement);
-            start = idx + search.Length;
-            idx = input.IndexOf(search, start, StringComparison.OrdinalIgnoreCase);
+            var isMatch = !matchWholeWord || IsAsciiWordBoundaryMatch(input, idx, search.Length);
+            if (isMatch)
+            {
+                sb ??= new StringBuilder(input.Length);
+                sb.Append(input, start, idx - start);
+                sb.Append(replacement);
+                start = idx + search.Length;
+                idx = input.IndexOf(search, start, StringComparison.OrdinalIgnoreCase);
+            }
+            else
+            {
+                idx = input.IndexOf(search, idx + 1, StringComparison.OrdinalIgnoreCase);
+            }
         }
+
+        if (sb is null)
+            return input;
 
         sb.Append(input, start, input.Length - start);
         return sb.ToString();
+    }
+
+    private static bool IsAsciiWordBoundaryMatch(string input, int index, int length)
+    {
+        if (index > 0 && char.IsAsciiLetterOrDigit(input[index - 1]))
+            return false;
+        var end = index + length;
+        if (end < input.Length && char.IsAsciiLetterOrDigit(input[end]))
+            return false;
+        return true;
     }
 
     // 匹配 Windows C:\Users\<user> 或 C:/Users/<user>，跳过已脱敏的 [USER]。
@@ -184,6 +210,9 @@ public static partial class LogSanitizer
 
     [GeneratedRegex(@"(X-AEAssist-Token\s*[:=]\s*)(?!\[REDACTED_TOKEN\])[A-Za-z0-9._~+/=-]{8,}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AeAssistTokenRegex();
+
+    [GeneratedRegex(@"([?&]token=)(?!\[REDACTED_TOKEN\])[^&#\s]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex QueryTokenRegex();
 
     [GeneratedRegex(@"\b(?:ghp|gho|ghu|ghs)_[A-Za-z0-9]{16,}\b", RegexOptions.CultureInvariant)]
     private static partial Regex GitHubTokenRegex();

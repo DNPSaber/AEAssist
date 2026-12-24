@@ -70,8 +70,66 @@ public sealed class StudioToolsServiceTests
         }
 
         var extractDir = Path.Combine(root.Path, "out");
-        Assert.Throws<InvalidDataException>(() => StudioToolsService.ExtractArchiveSafely(zipPath, extractDir));
+        Assert.Throws<InvalidDataException>(() => StudioToolsService.ExtractArchiveSafely(zipPath, extractDir, TestContext.Current.CancellationToken));
         Assert.False(File.Exists(Path.Combine(root.Path, "escape.txt")));
+    }
+
+    [Theory]
+    [InlineData(@"..\escape.txt")]
+    [InlineData(@"C:\escape.txt")]
+    [InlineData("/escape.txt")]
+    public void SafeExtractRejectsBackslashAndRootedPaths(string entryName)
+    {
+        using var root = new TemporaryDirectory();
+        var zipPath = Path.Combine(root.Path, "evil-path.zip");
+        using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            var entry = archive.CreateEntry(entryName);
+            using var stream = entry.Open();
+            var data = Encoding.UTF8.GetBytes("bad");
+            stream.Write(data, 0, data.Length);
+        }
+
+        var extractDir = Path.Combine(root.Path, "out");
+        Assert.Throws<InvalidDataException>(() => StudioToolsService.ExtractArchiveSafely(zipPath, extractDir, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void SafeExtractRejectsOversizedDeclaredEntryLength()
+    {
+        using var root = new TemporaryDirectory();
+        var zipPath = Path.Combine(root.Path, "bomb.zip");
+        using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            var entry = archive.CreateEntry("payload.bin", CompressionLevel.NoCompression);
+            using var stream = entry.Open();
+            stream.WriteByte(0x42);
+        }
+
+        // 将本地头与中央目录头中的 uncompressed size 篡改为 600MB（超过 512MB 单文件上限）。
+        var bytes = File.ReadAllBytes(zipPath);
+        const uint spoofedSize = 600u * 1024u * 1024u;
+        var patched = 0;
+        for (var i = 0; i <= bytes.Length - 28; i++)
+        {
+            // Local file header signature: 0x04034b50 -> uncompressed size at +22
+            if (bytes[i] == 0x50 && bytes[i + 1] == 0x4B && bytes[i + 2] == 0x03 && bytes[i + 3] == 0x04)
+            {
+                BitConverter.TryWriteBytes(bytes.AsSpan(i + 22, 4), spoofedSize);
+                patched++;
+            }
+            // Central directory header signature: 0x02014b50 -> uncompressed size at +24
+            else if (bytes[i] == 0x50 && bytes[i + 1] == 0x4B && bytes[i + 2] == 0x01 && bytes[i + 3] == 0x02)
+            {
+                BitConverter.TryWriteBytes(bytes.AsSpan(i + 24, 4), spoofedSize);
+                patched++;
+            }
+        }
+        Assert.Equal(2, patched);
+        File.WriteAllBytes(zipPath, bytes);
+
+        var extractDir = Path.Combine(root.Path, "out");
+        Assert.Throws<InvalidDataException>(() => StudioToolsService.ExtractArchiveSafely(zipPath, extractDir, TestContext.Current.CancellationToken));
     }
 
     [Fact]

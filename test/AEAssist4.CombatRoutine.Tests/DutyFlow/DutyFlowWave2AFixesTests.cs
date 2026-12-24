@@ -254,6 +254,7 @@ public sealed class DutyFlowWave2AFixesTests
 
         // 超过 15s 占用上限后不再无限冻结，最终在 180s 后触发 StuckAbort 防止永久挂死。
         DutyFlowStepResult finalStep = default;
+        var abortTime = -1f;
         for (var t = 11f; t <= 205f; t += 1f)
         {
             finalStep = engine.Tick(new DutyFlowContext
@@ -263,11 +264,15 @@ public sealed class DutyFlowWave2AFixesTests
                 PlayerPosition = new Vector3(0f, 1f, 0f)
             });
             if (finalStep.ShouldAbortDuty)
+            {
+                abortTime = t;
                 break;
+            }
         }
 
         Assert.True(finalStep.ShouldAbortDuty);
         Assert.Equal(DutyFlowFailureReason.StuckAbort, finalStep.FailureReason);
+        Assert.InRange(abortTime, 180f, 200f);
     }
 
     [Fact]
@@ -366,6 +371,7 @@ public sealed class DutyFlowWave2AFixesTests
 
         // 模拟交互弹出非 YesNo 对话框或被占用锁死：IsPlayerBusy 恒为 true、IsYesNoOpen 为 false。
         DutyFlowStepResult last = default;
+        var failTime = -1f;
         for (var t = 2f; t <= 25f; t += 1f)
         {
             last = engine.Tick(new DutyFlowContext
@@ -375,11 +381,16 @@ public sealed class DutyFlowWave2AFixesTests
                 PlayerPosition = new Vector3(1f, 1f, 0f), NearbyActors = new[] { actor }
             });
             if (last.State == DutyFlowState.Failed)
+            {
+                failTime = t;
                 break;
+            }
         }
 
         Assert.Equal(DutyFlowState.Failed, last.State);
         Assert.Equal(DutyFlowFailureReason.InteractTimeout, last.FailureReason);
+        // 连续占用从 t=2s 起算，上限为 max(InteractTimeoutSec=10s, InteractBusyTimeoutMinSec=15s)=15s，于 17s 触发超时。
+        Assert.Equal(17f, failTime);
     }
 
     [Fact]

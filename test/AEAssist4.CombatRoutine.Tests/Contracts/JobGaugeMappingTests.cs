@@ -73,16 +73,35 @@ public sealed class JobGaugeMappingTests
         Assert.Equal(expectedRemainingMs, payload.Sage?.AddersgallRemainingMs);
     }
 
-    // 没有量谱分区的职业一律报"没有量谱"：基础职业、能工采集匠、以及游戏侧就没有分区的青魔。
+    // 没有量谱分区的职业一律报"没有量谱"：部分基础职业、能工采集匠、以及游戏侧就没有分区的青魔。
     [Theory]
     [InlineData(JobId.BlueMage)]
     [InlineData(JobId.Gladiator)]
-    [InlineData(JobId.Arcanist)]
+    [InlineData(JobId.Marauder)]
+    [InlineData(JobId.Archer)]
     [InlineData(JobId.Rogue)]
     [InlineData(JobId.Carpenter)]
     [InlineData(JobId.Miner)]
     public void JobsWithoutAGaugePartitionReportNoGauge(JobId job)
         => Assert.False(JobGaugeMapping.TryBuild(job, new FakeJobGauge(), out _));
+
+    // 游戏内格斗家、咒术师、秘术师原生具备对应特职量谱分区，宿主直接按对应特职槽位读取真实量谱。
+    [Theory]
+    [InlineData(JobId.Pugilist, JobGaugeKind.Monk)]
+    [InlineData(JobId.Thaumaturge, JobGaugeKind.BlackMage)]
+    [InlineData(JobId.Arcanist, JobGaugeKind.Summoner)]
+    public void BaseClassesWithLiveGaugeBuildMatchingPayload(JobId baseClass, JobGaugeKind expectedKind)
+    {
+        var gauges = new FakeJobGauge();
+        Assert.True(JobGaugeMapping.TryBuild(baseClass, gauges, out var payload), baseClass.ToString());
+        Assert.Equal(expectedKind, payload.Kind);
+        Assert.Equal(1, FilledSlotCount(payload));
+
+        var source = new MappingSource(baseClass, gauges);
+        CombatFrame published = default;
+        Assert.True(new CombatFramePublisher(source, new TargetMemory()).TryPublish(frame => published = frame), baseClass.ToString());
+        Assert.Equal(expectedKind, published.JobGauge?.Kind);
+    }
 
     // 来源抛异常时当帧视为无量谱而不向上抛出（防止发布器整帧跳过丢失其他分区）。
     [Fact]

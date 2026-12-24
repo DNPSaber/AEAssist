@@ -11,6 +11,11 @@ public class CombatTimeline
     private readonly uint[] _dotBlacklist;
     private readonly TimelineBurstWindow[] _burstWindows;
     private readonly TimelineEncounterEvent[] _events;
+    private readonly IReadOnlyList<TimelineSegment> _windowsView;
+    private readonly IReadOnlyList<TimelineTarget> _targetsView;
+    private readonly IReadOnlyList<uint> _dotBlacklistView;
+    private readonly IReadOnlyList<TimelineBurstWindow> _burstWindowsView;
+    private readonly IReadOnlyList<TimelineEncounterEvent> _eventsView;
 
     /// <summary>空时间轴：没有任何窗口、目标或黑名单，所有查询都返回“不知道”。</summary>
     public static CombatTimeline Empty { get; } = new([], null);
@@ -29,6 +34,11 @@ public class CombatTimeline
         _dotBlacklist = dotBlacklist is null ? [] : dotBlacklist.ToArray();
         _burstWindows = burstWindows is null ? [] : burstWindows.ToArray();
         _events = [];
+        _windowsView = Array.AsReadOnly(_windows);
+        _targetsView = Array.AsReadOnly(_targets);
+        _dotBlacklistView = Array.AsReadOnly(_dotBlacklist);
+        _burstWindowsView = Array.AsReadOnly(_burstWindows);
+        _eventsView = Array.AsReadOnly(_events);
         FightEndMs = fightEndMs;
     }
 
@@ -57,6 +67,11 @@ public class CombatTimeline
             _dotBlacklist[index] = schedule.DotBlacklist[index].DataId;
         _burstWindows = schedule.BurstWindows.ToArray();
         _events = schedule.Events.ToArray();
+        _windowsView = Array.AsReadOnly(_windows);
+        _targetsView = Array.AsReadOnly(_targets);
+        _dotBlacklistView = Array.AsReadOnly(_dotBlacklist);
+        _burstWindowsView = Array.AsReadOnly(_burstWindows);
+        _eventsView = Array.AsReadOnly(_events);
         PhaseGraph = schedule.PhaseGraph;
 
         FightEndMs = schedule.LengthMs > 0 ? schedule.LengthMs : null;
@@ -67,19 +82,19 @@ public class CombatTimeline
         => schedule is null ? Empty : new CombatTimeline(schedule);
 
     /// <summary>限制窗口，按构造顺序；查询不要求有序。</summary>
-    public IReadOnlyList<TimelineSegment> Windows => _windows;
+    public IReadOnlyList<TimelineSegment> Windows => _windowsView;
 
     /// <summary>目标表；空表示没有声明目标。</summary>
-    public IReadOnlyList<TimelineTarget> Targets => _targets;
+    public IReadOnlyList<TimelineTarget> Targets => _targetsView;
 
     /// <summary>无法被施加 DoT 的 data id。</summary>
-    public IReadOnlyList<uint> DotBlacklist => _dotBlacklist;
+    public IReadOnlyList<uint> DotBlacklist => _dotBlacklistView;
 
     /// <summary>时间轴声明的爆发允许/禁止时段；空表示没有声明。</summary>
-    public IReadOnlyList<TimelineBurstWindow> BurstWindows => _burstWindows;
+    public IReadOnlyList<TimelineBurstWindow> BurstWindows => _burstWindowsView;
 
     /// <summary>时间轴声明的机制事件表。</summary>
-    public IReadOnlyList<TimelineEncounterEvent> Events => _events;
+    public IReadOnlyList<TimelineEncounterEvent> Events => _eventsView;
 
     /// <summary>时间轴声明的可选阶段图。</summary>
     public TimelinePhaseGraph? PhaseGraph { get; }

@@ -157,8 +157,8 @@ public sealed class ReplayActorTrack
         if (atMs <= Waypoints[0].AtMs || Waypoints.Count == 1)
         {
             var first = Waypoints[0];
-            posXZ = new Vector2(first.X, first.Z);
-            facingRad = first.FacingRad;
+            posXZ = new Vector2(FiniteOrZero(first.X), FiniteOrZero(first.Z));
+            facingRad = FiniteOrZero(first.FacingRad);
             isMoving = false;
             isTargetable = first.IsTargetable;
             return;
@@ -167,8 +167,8 @@ public sealed class ReplayActorTrack
         var last = Waypoints[^1];
         if (atMs >= last.AtMs)
         {
-            posXZ = new Vector2(last.X, last.Z);
-            facingRad = last.FacingRad;
+            posXZ = new Vector2(FiniteOrZero(last.X), FiniteOrZero(last.Z));
+            facingRad = FiniteOrZero(last.FacingRad);
             isMoving = false;
             isTargetable = last.IsTargetable;
             return;
@@ -187,16 +187,18 @@ public sealed class ReplayActorTrack
 
         var a = Waypoints[lo];
         var b = Waypoints[hi];
-        var span = Math.Max(1L, b.AtMs - a.AtMs);
-        var t = Math.Clamp((float)(atMs - a.AtMs) / span, 0f, 1f);
-        var ax = new Vector2(a.X, a.Z);
-        var bx = new Vector2(b.X, b.Z);
+        var span = Math.Max(1.0, (double)b.AtMs - a.AtMs);
+        var t = (float)Math.Clamp(((double)atMs - a.AtMs) / span, 0.0, 1.0);
+        var ax = new Vector2(FiniteOrZero(a.X), FiniteOrZero(a.Z));
+        var bx = new Vector2(FiniteOrZero(b.X), FiniteOrZero(b.Z));
         posXZ = Vector2.Lerp(ax, bx, t);
         var delta = bx - ax;
         isMoving = delta.LengthSquared() > 0.0025f;
-        facingRad = isMoving ? MathF.Atan2(delta.X, delta.Y) : a.FacingRad;
+        facingRad = isMoving ? MathF.Atan2(delta.X, delta.Y) : FiniteOrZero(a.FacingRad);
         isTargetable = a.IsTargetable;
     }
+
+    private static float FiniteOrZero(float value) => float.IsFinite(value) ? value : 0f;
 }
 
 /// <summary>统一时间线中的单条离散事件。</summary>

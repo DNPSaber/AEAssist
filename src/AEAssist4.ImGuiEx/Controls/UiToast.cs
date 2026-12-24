@@ -51,9 +51,9 @@ public static class UiToast
         if (!state.IsVisible(nowMs))
             return false;
 
-        // 快消失时淡出，不是到点直接没掉。
+        // 快消失时淡出，不是到点直接没掉；固定 ID 避免连续提示切换文案时重新淡入。
         using var fade = Dalamud.Interface.Utility.Raii.ImRaii.PushStyle(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * FadeOut(state.RemainingMs(nowMs)));
-        StatusBadge.Success(state.Message);
+        StatusBadge.Draw(state.Message, AEAssist4.ImGuiEx.Safety.UiColors.Success, "##ui-toast");
         return true;
     }
 
@@ -68,16 +68,5 @@ public static class UiToast
 
         ImGui.SameLine();
         return Draw(ref state, nowMs);
-    }
-
-    /// <summary>根据显式过期时间戳与当前单调毫秒数绘制内联提示，未过期且非空时返回 true。</summary>
-    public static bool Draw(string? message, long expiresAtMs, long nowMs)
-    {
-        if (string.IsNullOrEmpty(message) || !IsActive(expiresAtMs, nowMs))
-            return false;
-
-        using var fade = Dalamud.Interface.Utility.Raii.ImRaii.PushStyle(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * FadeOut(expiresAtMs - nowMs));
-        StatusBadge.Success(message);
-        return true;
     }
 }

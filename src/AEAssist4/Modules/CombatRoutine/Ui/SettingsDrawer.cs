@@ -89,12 +89,12 @@ internal sealed class SettingsDrawer
         _hostWindows = hostWindows;
     }
 
-    // 纯函数：各页签想要的宽度与最高高度（逻辑像素）。循环页是一列设置行；热键页每行有改键、清除、启用几个按钮，最宽。
+    // 纯函数：各页签想要的宽度与最高高度（逻辑像素）。循环页是一列设置行；热键页精简为 4 要素后收窄至 560。
     internal static float TabWidth(int tab) => tab switch
     {
-        TabHotkeys => 700f,
-        TabStyle => 580f,
-        TabChangelog => 560f,
+        TabHotkeys => 560f,
+        TabStyle => 540f,
+        TabChangelog => 520f,
         _ => Width,
     };
 
@@ -120,6 +120,7 @@ internal sealed class SettingsDrawer
     // 换 ACR 时收起并清掉筛选，免得上一个职业的搜索词留在新职业上。
     public void Reset()
     {
+        _lastSession = null;
         _open = false;
         _progress = 0f;
         _search = string.Empty;
@@ -228,7 +229,8 @@ internal sealed class SettingsDrawer
         using var window = UiWindow.Begin(
             WindowId,
             ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoCollapse
-            | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
+            | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse
+            | (!_open ? ImGuiWindowFlags.NoInputs : ImGuiWindowFlags.None));
         if (!window.Visible)
             return;
 
@@ -353,6 +355,25 @@ internal sealed class SettingsDrawer
         }
     }
 
+    /// <summary>在主窗口内嵌绘制当前 ACR 现代循环设置（共用搜索、已改标记、单项恢复与滑动开关）。</summary>
+    public int DrawRotationSettingsEmbedded(IRotationUiSession session, ref string search, ref bool onlyModified, Vector4 accent, float scale)
+    {
+        _accent = accent;
+        var prevSearch = _search;
+        var prevOnlyMod = _onlyModified;
+        _search = search;
+        _onlyModified = onlyModified;
+
+        var rows = DrawGroup(session, session.Definition.Controls, settings: false, App.Loc("combat.hub_controls_group"), scale); // 控制开关
+        rows += DrawGroup(session, session.Definition.Settings, settings: true, App.Loc("combat.hub_settings_group"), scale); // 高级设置
+
+        search = _search;
+        onlyModified = _onlyModified;
+        _search = prevSearch;
+        _onlyModified = prevOnlyMod;
+        return rows;
+    }
+
     // 画一组设置（公开控件或私有设置），按分段出小标题；返回实际画出的行数。分段里没有命中的行时连标题也不画。
     private int DrawGroup(IRotationUiSession session, IReadOnlyList<UiControl> definitions, bool settings, string fallbackTitle, float scale)
     {
@@ -361,8 +382,10 @@ internal sealed class SettingsDrawer
 
         var snapshot = settings ? session.Snapshot.Settings : session.Snapshot.Controls;
         var rows = 0;
-        foreach (var section in UiSections.Group(definitions))
+        var sections = RotationUiService.GetCachedSections(session, definitions);
+        for (var sectionIndex = 0; sectionIndex < sections.Count; sectionIndex++)
         {
+            var section = sections[sectionIndex];
             var title = section.Key is { } key ? AcrComponentRenderer.LocalizeLabel(key) : fallbackTitle;
             var titleDrawn = false;
             for (var index = 0; index < section.Controls.Count; index++)
@@ -403,7 +426,6 @@ internal sealed class SettingsDrawer
         // 开关、滑块、整数放在行的右侧；下拉的选项名往往很长，放到标题下面占满一行；
         // 文本、列表和按钮这类占地方的控件放到行的外面。
         var inline = found && definition.Kind is UiControlKind.Toggle or UiControlKind.Slider or UiControlKind.Integer;
-        inline &= found;
         var stacked = found && definition.Kind == UiControlKind.Select;
 
         string? sub = description;
@@ -547,11 +569,11 @@ internal sealed class SettingsDrawer
 
     private void DrawFooter(IRotationUiSession session, float rowHeight, float scale)
     {
-        // 左下角：打开宿主的两扇窗口（强调色实心底，和面板里的其他按钮区分开）。
+        // 左下角：降级为 Ghost / Bordered 次级入口，避免视觉权重压过设置主体。
         var any = false;
         if (_hostWindows is { CanOpenMain: true } main)
         {
-            if (IslandButton.Draw("##drawer-open-main", App.Loc("combat.drawer_open_main"), IslandButtonKind.Primary, _accent)) // 主界面
+            if (IslandButton.Draw("##drawer-open-main", App.Loc("combat.drawer_open_main"), IslandButtonKind.Bordered, _accent, rowHeight: rowHeight)) // 主界面
                 main.ToggleMain();
             UiTooltip.ForLast(App.Loc(main.IsMainOpen ? "combat.drawer_close_main_tip" : "combat.drawer_open_main_tip")); // 关闭 / 打开 AEAssist 主界面
             any = true;
@@ -561,7 +583,7 @@ internal sealed class SettingsDrawer
         {
             if (any)
                 ImGui.SameLine(0f, 6f * scale);
-            if (IslandButton.Draw("##drawer-open-config", App.Loc("combat.drawer_open_config"), IslandButtonKind.Primary, _accent)) // 宿主设置
+            if (IslandButton.Draw("##drawer-open-config", App.Loc("combat.drawer_open_config"), IslandButtonKind.Ghost, _accent, rowHeight: rowHeight)) // 宿主设置
                 config.ToggleConfig();
             UiTooltip.ForLast(App.Loc(config.IsConfigOpen ? "combat.drawer_close_config_tip" : "combat.drawer_open_config_tip")); // 关闭 / 打开宿主设置窗口
             any = true;

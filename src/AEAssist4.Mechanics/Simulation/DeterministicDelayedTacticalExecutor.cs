@@ -24,6 +24,7 @@ public sealed class DeterministicDelayedTacticalExecutor : ITacticalComputeExecu
 
     private readonly ITacticalSolveKernel _kernel;
     private readonly Func<long> _virtualNowMsProvider;
+    private readonly IMechanicLogger _logger;
     private readonly SolveCancellationSource _cancellation = new();
     private readonly TacticalInputSlot _writeSlot = new();
     private readonly CommittedTrajectoryPlan _activePlan = new();
@@ -34,6 +35,9 @@ public sealed class DeterministicDelayedTacticalExecutor : ITacticalComputeExecu
     private int _scriptedCycleIndex;
     private ulong _epoch = 1;
     private long _latestGeneration;
+    private long _lastPreemptionEdgeHash;
+    private bool _p0InFlight;
+    private long _lastP0CancelGen;
     private long _completedSolveCount;
     private long _preemptedSolveCount;
     private long _failedSolveCount;
@@ -48,17 +52,24 @@ public sealed class DeterministicDelayedTacticalExecutor : ITacticalComputeExecu
         Func<long> virtualNowMsProvider,
         ITacticalSolveKernel? kernel = null,
         long defaultLatencyMs = DefaultSimulatedComputeLatencyMs,
-        IReadOnlyList<long>? scriptedLatencySequenceMs = null)
+        IReadOnlyList<long>? scriptedLatencySequenceMs = null,
+        IMechanicLogger? logger = null,
+        bool useEdgeTriggeredPreemption = false)
     {
         ArgumentNullException.ThrowIfNull(virtualNowMsProvider);
         if (defaultLatencyMs < 0) throw new ArgumentOutOfRangeException(nameof(defaultLatencyMs));
         _virtualNowMsProvider = virtualNowMsProvider;
         _kernel = kernel ?? new TacticalPipelineKernel();
+        _logger = logger ?? NullMechanicLogger.Instance;
+        UseEdgeTriggeredPreemption = useEdgeTriggeredPreemption;
         DefaultLatencyMs = defaultLatencyMs;
         _estimatedSolveLatencyMs = Math.Clamp(defaultLatencyMs, 8f, 25f);
         _scriptedCycle = scriptedLatencySequenceMs;
         for (var i = 0; i < DeliveryQueueCapacity; i++) _queue[i] = new PendingDeliverySlot();
     }
+
+    /// <summary>是否启用与生产 <see cref="AsyncTacticalComputeHost"/> 一致的边沿触发 P0 抢占。</summary>
+    public bool UseEdgeTriggeredPreemption { get; set; }
 
     /// <summary>默认虚拟延迟（毫秒）。</summary>
     public long DefaultLatencyMs { get; set; }
@@ -94,6 +105,8 @@ public sealed class DeterministicDelayedTacticalExecutor : ITacticalComputeExecu
     {
         _epoch = 1; _latestGeneration = 0; _completedSolveCount = 0; _preemptedSolveCount = 0;
         _failedSolveCount = 0; _lastSolveDurationUs = 0;
+        _lastPreemptionEdgeHash = 0; _p0InFlight = false; _lastP0CancelGen = 0;
+        if (!_disposed) _cancellation.AdvanceGeneration();
         _estimatedSolveLatencyMs = Math.Clamp(DefaultLatencyMs, 8f, 25f);
         _hasActivePlan = false; _hasUnreadActivePlan = false; _activePlan.Clear();
         _scriptedLatencyQueue.Clear(); _scriptedCycleIndex = 0;
@@ -108,7 +121,28 @@ public sealed class DeterministicDelayedTacticalExecutor : ITacticalComputeExecu
     {
         if (_disposed) return _latestGeneration;
         var gen = ++_latestGeneration;
-        var cancelGen = priority == ComputeTriggerPriority.P0Critical ? PreemptPending() : _cancellation.CurrentGeneration;
+        long cancelGen;
+        if (UseEdgeTriggeredPreemption)
+        {
+            var edgeHash = unchecked((long)_writeSlot.ComputePreemptionEdgeHash());
+            var isEdge = edgeHash != _lastPreemptionEdgeHash;
+            if (priority == ComputeTriggerPriority.P0Critical && (isEdge || !_p0InFlight))
+            {
+                _lastPreemptionEdgeHash = edgeHash;
+                cancelGen = PreemptPending();
+                _lastP0CancelGen = cancelGen;
+                _p0InFlight = true;
+            }
+            else
+            {
+                if (isEdge) _lastPreemptionEdgeHash = edgeHash;
+                cancelGen = _cancellation.CurrentGeneration;
+            }
+        }
+        else
+        {
+            cancelGen = priority == ComputeTriggerPriority.P0Critical ? PreemptPending() : _cancellation.CurrentGeneration;
+        }
         var estSec = EstimatedSolveLatencySec;
         var simMs = NextLatencyMs();
 
@@ -128,7 +162,14 @@ public sealed class DeterministicDelayedTacticalExecutor : ITacticalComputeExecu
 
         var token = _cancellation.CreateToken(cancelGen);
         try { _kernel.Solve(_writeSlot, slot.Plan, ref token); }
-        catch { slot.Plan.Clear(); slot.Occupied = false; _failedSolveCount++; return gen; }
+        catch (Exception ex)
+        {
+            _logger.Log(MechanicLogLevel.Warning, $"[DeterministicDelayedTacticalExecutor] Kernel exception on gen={gen}: {ex.GetType().Name}: {ex.Message}");
+            if (priority == ComputeTriggerPriority.P0Critical && cancelGen >= _lastP0CancelGen) _p0InFlight = false;
+            slot.Plan.Clear(); slot.Occupied = false; _failedSolveCount++; return gen;
+        }
+
+        if (priority == ComputeTriggerPriority.P0Critical && cancelGen >= _lastP0CancelGen) _p0InFlight = false;
 
         if (token.IsCancellationRequested || slot.Plan.WasPreempted || !slot.Plan.IsValid)
         {
@@ -189,7 +230,7 @@ public sealed class DeterministicDelayedTacticalExecutor : ITacticalComputeExecu
     /// <inheritdoc />
     public void InvalidateEpoch()
     {
-        _epoch++; _cancellation.AdvanceGeneration();
+        _epoch++; _lastPreemptionEdgeHash = 0; _p0InFlight = false; _lastP0CancelGen = 0; _cancellation.AdvanceGeneration();
         _hasActivePlan = false; _hasUnreadActivePlan = false; _activePlan.Clear();
         for (var i = 0; i < DeliveryQueueCapacity; i++)
         {

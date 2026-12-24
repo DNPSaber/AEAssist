@@ -6,7 +6,7 @@ using AEAssist4.Jobs.BlackMage;
 using AEAssist4.Simulation;
 using Xunit;
 
-namespace AEAssist4.CombatRoutine.Tests.Replay;
+namespace AEAssist4.CombatRoutine.Tests.Simulation;
 
 /// <summary>
 /// P1 空间回放保真度回归测试：验证 <see cref="SimulatedCombatWorld.UseTargetLog"/> 友好目标记录、

@@ -55,12 +55,8 @@ public sealed class CombatReplayOptions
     /// <summary>副本纯数据目录（默认自动探测 <c>data/duties</c>）。</summary>
     public string? DutiesDirectory { get; init; }
 
-    /// <summary>兼容旧参数的目录别名（等同于 <see cref="DutiesDirectory"/>）。</summary>
-    public string? PacksDirectory
-    {
-        get => DutiesDirectory;
-        init => DutiesDirectory = value;
-    }
+    /// <summary>可选用户覆写脚本文件或目录（注入离线 overlay 供 <see cref="EncounterHost"/> 编译执行）。</summary>
+    public string? CustomScriptPath { get; init; }
 
     /// <summary>可选攻略方案选择（含预设 ID 与细粒度选项覆写）。</summary>
     public DutyStrategySelection? StrategySelection { get; init; }

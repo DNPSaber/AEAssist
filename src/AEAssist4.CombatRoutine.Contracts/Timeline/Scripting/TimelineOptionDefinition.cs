@@ -22,10 +22,32 @@ public sealed record TimelineOptionDefinition
         ArgumentException.ThrowIfNullOrWhiteSpace(defaultValue);
         ArgumentNullException.ThrowIfNull(allowedValues);
 
+        var copy = allowedValues.ToArray();
+        if (copy.Length == 0)
+            throw new ArgumentException("AllowedValues must not be empty.", nameof(allowedValues));
+        if (copy.Length > MaxAllowedValues)
+            throw new ArgumentException($"AllowedValues cannot exceed {MaxAllowedValues} entries.", nameof(allowedValues));
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var containsDefault = false;
+        for (var i = 0; i < copy.Length; i++)
+        {
+            var value = copy[i];
+            if (string.IsNullOrWhiteSpace(value))
+                throw new ArgumentException($"AllowedValues entry at index {i} must not be blank.", nameof(allowedValues));
+            if (!seen.Add(value))
+                throw new ArgumentException($"AllowedValues contains duplicate value '{value}'.", nameof(allowedValues));
+            if (string.Equals(value, defaultValue, StringComparison.Ordinal))
+                containsDefault = true;
+        }
+
+        if (!containsDefault)
+            throw new ArgumentException($"DefaultValue '{defaultValue}' must be contained in AllowedValues.", nameof(defaultValue));
+
         Key = key;
         Label = label;
         DefaultValue = defaultValue;
-        AllowedValues = allowedValues.ToArray();
+        AllowedValues = Array.AsReadOnly(copy);
         Description = string.IsNullOrWhiteSpace(description) ? null : description;
     }
 
@@ -43,4 +65,43 @@ public sealed record TimelineOptionDefinition
 
     /// <summary>可选参数说明文本。</summary>
     public string? Description { get; }
+
+    /// <summary>按值比较策略参数定义及可选值列表。</summary>
+    public bool Equals(TimelineOptionDefinition? other)
+    {
+        if (ReferenceEquals(this, other))
+            return true;
+        if (other is null)
+            return false;
+
+        if (!string.Equals(Key, other.Key, StringComparison.Ordinal)
+            || !string.Equals(Label, other.Label, StringComparison.Ordinal)
+            || !string.Equals(DefaultValue, other.DefaultValue, StringComparison.Ordinal)
+            || !string.Equals(Description, other.Description, StringComparison.Ordinal)
+            || AllowedValues.Count != other.AllowedValues.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < AllowedValues.Count; i++)
+        {
+            if (!string.Equals(AllowedValues[i], other.AllowedValues[i], StringComparison.Ordinal))
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>计算策略参数定义及可选值列表的值哈希。</summary>
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Key, StringComparer.Ordinal);
+        hash.Add(Label, StringComparer.Ordinal);
+        hash.Add(DefaultValue, StringComparer.Ordinal);
+        hash.Add(Description, StringComparer.Ordinal);
+        hash.Add(AllowedValues.Count);
+        for (var i = 0; i < AllowedValues.Count; i++)
+            hash.Add(AllowedValues[i], StringComparer.Ordinal);
+        return hash.ToHashCode();
+    }
 }

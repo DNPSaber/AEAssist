@@ -32,15 +32,15 @@ public interface IMemApiAction
 
     // ── 可用性 ──────────────────────────────────────────────────────
 
-    /// <summary>技能是否已解锁</summary>
+    /// <summary>技能是否已解锁（按传入的原始动作 ID 查询原生状态 != 559；等级同步判定请同时调用 <see cref="IsLevelEnough"/>）。</summary>
     bool IsUnlocked(uint spellId);
-    /// <summary>技能是否可用 (CD 就绪且资源足够)</summary>
+    /// <summary>技能是否可用 (CD 就绪且资源足够；按传入 ID 直接查询原生状态)。</summary>
     bool IsReady(uint spellId);
-    /// <summary>技能使用条件是否满足（资源、连击、状态等前置条件）；忽略复唱计时与读条/动画锁。
+    /// <summary>技能使用条件是否满足（按替换后动作 ID 检查资源、连击、状态等前置条件）；忽略复唱计时与读条/动画锁。
     /// <paramref name="targetSelf"/> 为 true 时以本地玩家自身为目标检查。</summary>
     bool AreUseConditionsMet(uint spellId, bool targetSelf = false);
 
-    /// <summary>以指定对象检查就绪，用于目标状态参与原生判定的动作。</summary>
+    /// <summary>以指定对象检查就绪（按传入 ID 直接查询），用于目标状态参与原生判定的动作。</summary>
     bool IsReadyOnTarget(uint spellId, ulong targetObjectId) => IsReady(spellId);
     /// <summary>读取新月岛当前已解锁的辅助技能槽，来源不可用时返回全空。</summary>
     PhantomActionSlots ReadPhantomActions() => default;
@@ -76,9 +76,9 @@ public interface IMemApiAction
 
     // ── 充能 ────────────────────────────────────────────────────────
 
-    /// <summary>当前充能层数</summary>
+    /// <summary>当前充能层数（按传入 ID 直接查询）。</summary>
     uint CurrentCharges(uint spellId);
-    /// <summary>最大充能层数</summary>
+    /// <summary>最大充能层数（按替换后动作 ID 及有效等级查询）。</summary>
     int MaxCharges(uint spellId);
 
     // ── 连击 ────────────────────────────────────────────────────────
@@ -94,7 +94,7 @@ public interface IMemApiAction
     /// <summary>获取技能射程</summary>
     float GetActionRange(uint spellId);
     /// <summary>
-    /// 动作所在的复唱组下标；读不到时为 null。同组动作共用复唱计时，作者据此判断"这一发和刚才那发
+    /// 动作所在的复唱组下标（按传入 ID 直接查询）；读不到时为 null。同组动作共用复唱计时，作者据此判断"这一发和刚才那发
     /// 是不是同一个"（帧里的 ActionStateSnapshot.RecastGroup 就是它）。
     /// </summary>
     ushort? RecastGroup(uint spellId);

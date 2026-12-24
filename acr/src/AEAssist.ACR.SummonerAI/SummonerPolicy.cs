@@ -291,7 +291,28 @@ internal sealed class SummonerPolicy(ICombatTimeline? timelineSource = null)
             return true;
         return forecast && ActionReadyQuery.TryReadyByResolved(state, action,
             Math.Max(0, frame.ExecutionWindow.GcdRemainingMs ?? 0), frame.AoeDisabled, out var future, native)
-            && future == action.CanonicalId;
+            && future == action.CanonicalId
+            && HasGcdForecastPrerequisite(frame, action, future);
+    }
+
+    // 共享 GCD 的奥义、毁绝与三蛮神召唤在复唱转好时不能证明已满足前置条件。仅在按冷却前瞻时补查状态或量谱，保留当前帧的可用判定。
+    private static bool HasGcdForecastPrerequisite(ICombatFrame frame, in ActionCatalogEntry action, uint actionId)
+    {
+        if (actionId == CrimsonStrike.CanonicalId)
+            return HasStatus(frame, CrimsonStrikeReadyStatus);
+        if (actionId == CrimsonCyclone.CanonicalId)
+            return HasStatus(frame, IfritsFavorStatus);
+        if (actionId == Slipstream.CanonicalId)
+            return HasStatus(frame, GarudasFavorStatus);
+        if (actionId == RuinIV.CanonicalId)
+            return HasStatus(frame, FurtherRuinStatus);
+        if (action.Key == SummonRuby.Key)
+            return frame.JobGauge?.Summoner is { HasCarbuncle: true, SummonRemainingMs: <= 0, IsIfritReady: true };
+        if (action.Key == SummonTopaz.Key)
+            return frame.JobGauge?.Summoner is { HasCarbuncle: true, SummonRemainingMs: <= 0, IsTitanReady: true };
+        if (action.Key == SummonEmerald.Key)
+            return frame.JobGauge?.Summoner is { HasCarbuncle: true, SummonRemainingMs: <= 0, IsGarudaReady: true };
+        return true;
     }
 
     internal static bool TryReadyResolvedAny(ICombatFrame frame, in ActionCatalogEntry action, ulong? native, bool forecast, out uint resolvedId)
@@ -301,7 +322,8 @@ internal sealed class SummonerPolicy(ICombatTimeline? timelineSource = null)
             && ActionReadyQuery.AcceptsNativeTarget(state, native))
             return true;
         return forecast && ActionReadyQuery.TryReadyByResolved(state, action,
-            Math.Max(0, frame.ExecutionWindow.GcdRemainingMs ?? 0), frame.AoeDisabled, out resolvedId, native);
+            Math.Max(0, frame.ExecutionWindow.GcdRemainingMs ?? 0), frame.AoeDisabled, out resolvedId, native)
+            && HasGcdForecastPrerequisite(frame, action, resolvedId);
     }
 
     internal static bool TryAttackTarget(ICombatFrame frame, EntitySnapshot? aimedAt, out EntitySnapshot target, out ulong? native)

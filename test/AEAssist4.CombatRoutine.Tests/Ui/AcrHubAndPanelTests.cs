@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
@@ -165,7 +166,7 @@ public sealed class AcrHubAndPanelTests
     [Fact]
     public void RotationPanelMainTabsAndQuickLaunchersStayInSyncWithLayout()
     {
-        Assert.Equal(["combat.tab_overview", "combat.tab_timeline_repositories", "combat.tab_repositories", "combat.tab_dev"], RotationPanel.MainTabKeys);
+        Assert.Equal(["combat.tab_overview", "combat.tab_current_acr", "combat.tab_repositories", "combat.tab_dev"], RotationPanel.MainTabKeys);
 
         var combat = new CombatRoutineServiceFixture(CombatRoutineServiceFixture.DataIdOfA).Service;
         RotationPanel.ApplyControlState(combat, CombatControlState.Running);
@@ -233,23 +234,20 @@ public sealed class AcrHubAndPanelTests
             var root = doc.RootElement;
 
             var detailFmt = root.GetProperty("combat.current_action_detail").GetString()!;
-            var formattedDetail = string.Format(detailFmt, true, false);
+            var formattedDetail = string.Format(CultureInfo.InvariantCulture, detailFmt, true, false);
             Assert.Contains("GCD", formattedDetail, StringComparison.Ordinal);
             Assert.Contains("True", formattedDetail, StringComparison.Ordinal);
             Assert.Contains("False", formattedDetail, StringComparison.Ordinal);
 
             var queueFmt = root.GetProperty("combat.queue_counts").GetString()!;
-            var formattedQueue = string.Format(queueFmt, 3, 2, 1);
+            var formattedQueue = string.Format(CultureInfo.InvariantCulture, queueFmt, 3, 2, 1);
             Assert.Contains("3", formattedQueue, StringComparison.Ordinal);
             Assert.Contains("2", formattedQueue, StringComparison.Ordinal);
             Assert.Contains("1", formattedQueue, StringComparison.Ordinal);
 
             var conflictFmt = root.GetProperty("combat.hotkey_conflict").GetString()!;
-            var formattedConflict = string.Format(conflictFmt, "Troubadour");
+            var formattedConflict = string.Format(CultureInfo.InvariantCulture, conflictFmt, "Troubadour");
             Assert.Contains("Troubadour", formattedConflict, StringComparison.Ordinal);
-
-            Assert.False(string.IsNullOrWhiteSpace(root.GetProperty("combat.list_add").GetString()));
-            Assert.False(string.IsNullOrWhiteSpace(root.GetProperty("combat.hub_hotkey_clear").GetString()));
         }
     }
 

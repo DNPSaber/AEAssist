@@ -34,6 +34,7 @@ public sealed class Wave2BHostIntegrationFixesTests : IDisposable
 
     private readonly string _flowsDir = Directory.CreateTempSubdirectory("ae4-wave2b1-").FullName;
     private readonly List<ServiceProvider> _providers = [];
+    private readonly List<MockDalamudHost> _hosts = [];
 
     [Fact]
     public void DutyFlowMacroFeedbackMapsNavexPlanningAndDoesNotResetWatchdog()
@@ -744,14 +745,18 @@ public sealed class Wave2BHostIntegrationFixesTests : IDisposable
     {
         for (var i = 0; i < _providers.Count; i++)
             _providers[i].Dispose();
+        for (var i = 0; i < _hosts.Count; i++)
+            _hosts[i].Dispose();
         if (Directory.Exists(_flowsDir))
             Directory.Delete(_flowsDir, recursive: true);
     }
 
     private ServiceProvider BuildProvider(SimulatedCombatWorld world, out Configuration config)
     {
+        var host = new MockDalamudHost(world);
+        _hosts.Add(host);
         var services = new ServiceCollection();
-        services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+        services.AddSingleton<IDalamudHost>(host);
         ServiceRegistrar.Register(services);
         SimulatorEnvironment.Apply(services, world);
         config = new Configuration { Probe = new ProbeSettings { Enabled = false } };

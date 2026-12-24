@@ -22,6 +22,9 @@ public sealed record ExportedAcrPackage(
     /// <summary>编译期时间轴 API 文档模型（含命令参数规格、事实说明与示例）。</summary>
     public AcrTimelineApiDocument? ApiDocument { get; init; }
 
+    /// <summary>包首个导出的循环保留原有时间轴 API 文件名。</summary>
+    public bool IsPrimaryRotation { get; init; }
+
     /// <summary>循环动作目录键到规范技能 ID 的映射（供 Studio 多语言技能名解析）。</summary>
     public IReadOnlyDictionary<string, uint>? ActionKeysToCanonicalIds { get; init; }
 
@@ -162,6 +165,7 @@ public static class CapabilitiesCommand
                     .ToArray();
 
                 var asmLoc = LoadEmbeddedLocalization(asm);
+                var isPrimaryRotation = true;
                 foreach (var packageType in packageTypes)
                 {
                     var package = (IRoutinePackage)Activator.CreateInstance(packageType)!;
@@ -204,9 +208,11 @@ public static class CapabilitiesCommand
                             manifest)
                         {
                             ApiDocument = apiDocument,
+                            IsPrimaryRotation = isPrimaryRotation,
                             ActionKeysToCanonicalIds = actionKeysMap,
                             Localization = asmLoc,
                         });
+                        isPrimaryRotation = false;
                     }
                 }
             }

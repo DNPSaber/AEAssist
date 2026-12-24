@@ -130,9 +130,6 @@ public static class MonkJobFacts
     public const uint WindsRuminationStatus = 3842;
     public const uint FiresRuminationStatus = 3843;
 
-    // 仅在离线模拟世界内部标记"双命轮同时开启"（因公开契约 MonkNadi 仅定义 None/Lunar/Solar 三值）。
-    internal const uint SimulatedBothNadiStatus = 900_001;
-
     public const float MeleeRange = 3f;
     public const float CircleRadius = 5f;
     public const float EnlightenmentLineLength = 10f;

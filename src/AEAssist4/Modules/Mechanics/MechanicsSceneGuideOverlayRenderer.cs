@@ -257,7 +257,7 @@ public sealed class MechanicsSceneGuideOverlayRenderer : IUiOverlayRenderer
         var showTraversal = radarSettings?.ShowTraversalGuides ?? true;
 
         if (radarSettings?.ShowFuturePathSegments ?? true)
-            DrawFutureLookaheadSegments(drawList, origin, safeScale, in projection, snapshot, groundY, liftedY, showTraversal);
+            DrawFutureLookaheadSegments(drawList, origin, safeScale, in projection, snapshot, groundY, showTraversal);
 
         DrawStage0WalkPath(drawList, origin, safeScale, in projection, snapshot, debug, groundY, liftedY, showTraversal, in tags);
 
@@ -740,7 +740,6 @@ public sealed class MechanicsSceneGuideOverlayRenderer : IUiOverlayRenderer
         in WorldProjection projection,
         RadarRenderSnapshot snapshot,
         float groundY,
-        float liftedY,
         bool showTraversal)
     {
         var segCount = Math.Clamp(snapshot.TrajectorySegmentCount, 0, RadarRenderSnapshot.MaxTrajectorySegments);

@@ -39,32 +39,6 @@ public sealed class MemApiCombat : IMemApiCombat
         return MathF.Max(0f, (detail->Total - detail->Elapsed) * 1000f);
     }
 
-    // ── 身位 ───────────────────────────────────────────────────
-
-    public bool IsBehind(IBattleChara? target) =>
-        TryGetTargetAngleDegrees(target, out var angle) && angle < 45f;
-
-    public bool IsFront(IBattleChara? target) =>
-        TryGetTargetAngleDegrees(target, out var angle) && angle > 135f;
-
-    public bool IsFlanking(IBattleChara? target) =>
-        !TryGetTargetAngleDegrees(target, out var angle) || (angle >= 45f && angle <= 135f);
-
-    private bool TryGetTargetAngleDegrees(IBattleChara? target, out float angle)
-    {
-        angle = 0f;
-        if (target == null) return false;
-        var local = _objectTable.LocalPlayer;
-        if (local == null) return false;
-
-        var toTarget = target.Position - local.Position;
-        if (toTarget.LengthSquared() < 0.000001f) return false;
-
-        var forward = new Vector3(MathF.Sin(target.Rotation), 0f, MathF.Cos(target.Rotation));
-        angle = MathF.Acos(Vector3.Dot(Vector3.Normalize(toTarget), forward)) * 57.29578f;
-        return true;
-    }
-
     // ── 移动 ─────────────────────────────────────────────────────
 
     // 读不到时返回 null（未知）而非 false（false 在下游表示可放技能）；AgentMap.Instance() 抛异常路径的 null 守卫供真机窗口期兜底。
@@ -88,32 +62,6 @@ public sealed class MemApiCombat : IMemApiCombat
         player->SetRotation(r);
     }
 
-    public void FaceTarget(IBattleChara? target)
-    {
-        var local = _objectTable.LocalPlayer;
-        if (target == null || local == null || local.Address == 0) return;
-        var dir = target.Position - local.Position;
-        var rad = MathF.Atan2(dir.X, dir.Z);
-        SetRotation(rad);
-    }
-
-    public void FaceAwayFromTarget(IBattleChara? target)
-    {
-        var local = _objectTable.LocalPlayer;
-        if (target == null || local == null || local.Address == 0) return;
-        var dir = local.Position - target.Position;
-        var rad = MathF.Atan2(dir.X, dir.Z);
-        SetRotation(rad);
-    }
-
-    // ── HP ───────────────────────────────────────────────────────────
-
-    public float CurrentHpPercent(IBattleChara? chara)
-    {
-        if (chara is not { MaxHp: > 0 }) return 0f;
-        return (float)chara.CurrentHp / chara.MaxHp;
-    }
-
     // ── 目标 / 职能 / 分类 ───────────────────────────────
 
     // Address == 0 守卫：切图窗口期及模拟世界实体均为零地址，不可解引用；读不到时返回 false。
@@ -135,6 +83,7 @@ public sealed class MemApiCombat : IMemApiCombat
     }
 
     // 静态 ClassJob.RowId -> ClassJob.Role 缓存：避免每帧对每个实体反复查 Excel 表。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0011", Justification = "Lock-free Volatile.Read/Write cache for ClassJob.Role lookup; never cleared or resized.")]
     private static readonly short[] ClassJobRoleCache = CreateClassJobRoleCache();
 
     private static short[] CreateClassJobRoleCache()
@@ -149,7 +98,7 @@ public sealed class MemApiCombat : IMemApiCombat
         var rowId = classJob.RowId;
         if (rowId < (uint)ClassJobRoleCache.Length)
         {
-            var cached = ClassJobRoleCache[rowId];
+            var cached = Volatile.Read(ref ClassJobRoleCache[rowId]);
             if (cached >= 0)
                 return (byte)cached;
         }
@@ -159,7 +108,7 @@ public sealed class MemApiCombat : IMemApiCombat
 
         var role = row.Role;
         if (rowId < (uint)ClassJobRoleCache.Length)
-            ClassJobRoleCache[rowId] = role;
+            Volatile.Write(ref ClassJobRoleCache[rowId], role);
         return role;
     }
 

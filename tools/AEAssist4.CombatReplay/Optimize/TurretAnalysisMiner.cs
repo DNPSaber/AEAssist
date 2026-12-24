@@ -456,8 +456,9 @@ public static class TurretAnalysisMiner
             var decision = SubstitutionTargetSelector.Select(tape, requestedJobId: preferredJobId);
             return tape.Timeline.Actors.FirstOrDefault(a => a.ActorId == decision.Target.ActorId);
         }
-        catch
+        catch (InvalidOperationException ex)
         {
+            Console.Error.WriteLine($"[TurretAnalysisMiner] Warning: substitution selection failed ({ex.Message}); falling back to first player.");
             return tape.Timeline.Actors.FirstOrDefault(static a => a.Kind == ReplayEntityKind.Player);
         }
     }
@@ -472,7 +473,7 @@ public static class TurretAnalysisMiner
             return map;
 
         // 优先使用与阶段图数量一致的真实转阶段时间戳进行归零对齐。
-        if (tape.PhaseTransitions.Count >= phaseDefinitions.Count)
+        if (tape.PhaseTransitions.Count == phaseDefinitions.Count)
         {
             var ordered = tape.PhaseTransitions
                 .OrderBy(static p => p.AtMs)
@@ -540,12 +541,16 @@ public static class TurretAnalysisMiner
                 continue;
             if (wp.AtMs >= endMs)
                 break;
+            if (!float.IsFinite(wp.X) || !float.IsFinite(wp.Z))
+                continue;
             var cur = new Vector2(wp.X, wp.Z);
-            total += Vector2.Distance(prev, cur);
+            if (float.IsFinite(prev.X) && float.IsFinite(prev.Y))
+                total += Vector2.Distance(prev, cur);
             prev = cur;
         }
 
-        total += Vector2.Distance(prev, endPos);
+        if (float.IsFinite(prev.X) && float.IsFinite(prev.Y) && float.IsFinite(endPos.X) && float.IsFinite(endPos.Y))
+            total += Vector2.Distance(prev, endPos);
         return total;
     }
 

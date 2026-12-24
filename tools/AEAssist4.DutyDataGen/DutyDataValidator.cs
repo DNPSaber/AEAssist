@@ -1,4 +1,6 @@
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using AEAssist4.DutyFlow;
 using AEAssist4.Mechanics;
 
@@ -23,20 +25,27 @@ public sealed class DutyDataValidationReport
     public int ScriptFileCount { get; set; }
     /// <summary>全部错误消息（纯 ASCII）。</summary>
     public List<string> Errors { get; } = [];
+    /// <summary>全部警告消息（纯 ASCII）。</summary>
+    public List<string> Warnings { get; } = [];
     /// <summary>是否零错误。</summary>
     public bool IsSuccess => Errors.Count == 0;
 }
 
 /// <summary>
 /// 副本纯 JSON 数据包严格校验器：验证 0 死引用、0 TerritoryId 冲突、
-/// 0 MapID 错填、0 假规则（trigger.id == 0）、0 Y=0 假流程及脚本安全策略合规性。
+/// 0 MapID 错填、0 假规则（trigger.id == 0）、0 Y=0 假流程及脚本预扫描合规性。
 /// </summary>
-public static class DutyDataValidator
+/// <remarks>
+/// Fast offline pre-scan only; runtime security enforcement is performed by
+/// <c>AEAssist4.Scripting.ScriptSafetyScanner</c> over Roslyn <c>SemanticModel</c>.
+/// </remarks>
+public static partial class DutyDataValidator
 {
-    private static readonly string[] ForbiddenScriptTokens =
+    // Simple substring/normalized-token pre-scan list aligned with ScriptSafetyPolicy.
+    // Not a security boundary (see ScriptSafetyScanner for authoritative enforcement).
+    private static readonly string[] ForbiddenScriptNamespacesAndTypes =
     [
         "IRunBlackboard",
-        "AEAssist4.Trust.EncounterSdk",
         "System.IO",
         "System.Net",
         "System.Diagnostics",
@@ -47,15 +56,33 @@ public static class DutyDataValidator
         "System.Security",
         "System.CodeDom",
         "System.Management",
+        "System.Environment",
+        "System.AppDomain",
+        "System.Activator",
+        "System.Console",
+        "System.GC",
+        "System.Runtime.CompilerServices.Unsafe",
+        "System.Runtime.CompilerServices.RuntimeHelpers",
         "Microsoft.Win32",
         "AEAssist4.Framework",
         "AEAssist4.Modules",
         "AEAssist4.Loader",
-        "SetPos(",
-        "SetPosition(",
-        "unsafe ",
-        "extern "
     ];
+
+    private static readonly Regex[] ForbiddenScriptPatterns =
+    [
+        BuildWordBoundaryRegex("unsafe"),
+        BuildWordBoundaryRegex("extern"),
+        BuildWordBoundaryRegex("dynamic"),
+        new(@"\bSetPos\s*\(", RegexOptions.Compiled | RegexOptions.CultureInvariant),
+        new(@"\bSetPosition\s*\(", RegexOptions.Compiled | RegexOptions.CultureInvariant),
+    ];
+
+    private static Regex BuildWordBoundaryRegex(string keyword) =>
+        new($@"\b{Regex.Escape(keyword)}\b", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    [GeneratedRegex(@"^[A-Za-z0-9_-]+$", RegexOptions.CultureInvariant)]
+    private static partial Regex ValidScriptKeyRegex();
 
     /// <summary>对指定 <c>data/duties/</c> 目录执行全量离线严格校验。</summary>
     public static DutyDataValidationReport ValidateDirectory(string rootDir)
@@ -67,39 +94,51 @@ public static class DutyDataValidator
             return report;
         }
 
-        var manifestPath = Path.Combine(rootDir, "manifest.json");
+        var fullRoot = Path.GetFullPath(rootDir);
+        var manifestPath = Path.Combine(fullRoot, "manifest.json");
         if (!File.Exists(manifestPath))
         {
             report.Errors.Add($"Missing manifest.json at: {manifestPath}");
             return report;
         }
 
-        var manifest = JsonSerializer.Deserialize(File.ReadAllText(manifestPath), MechanicsJsonContext.Default.DutyManifest);
+        var manifest = TryDeserialize(manifestPath, MechanicsJsonContext.Default.DutyManifest, "manifest", report);
         if (manifest is null)
-        {
-            report.Errors.Add("manifest.json deserialized to null.");
             return report;
-        }
 
-        var dutiesPath = Path.Combine(rootDir, manifest.DutiesFile);
+        if (manifest.SchemaVersion != DutyManifest.CurrentSchemaVersion)
+            report.Errors.Add($"[manifest] Unsupported schemaVersion {manifest.SchemaVersion}; expected {DutyManifest.CurrentSchemaVersion}.");
+
+        var dutiesPath = ResolveContainedPath(fullRoot, manifest.DutiesFile, "manifest.dutiesFile", report);
+        if (dutiesPath is null)
+            return report;
+
         if (!File.Exists(dutiesPath))
         {
             report.Errors.Add($"Missing duties metadata file: {manifest.DutiesFile}");
             return report;
         }
 
-        var dutiesDoc = JsonSerializer.Deserialize(File.ReadAllText(dutiesPath), MechanicsJsonContext.Default.DutiesMetadataDocument);
+        var dutiesDoc = TryDeserialize(dutiesPath, MechanicsJsonContext.Default.DutiesMetadataDocument, manifest.DutiesFile, report);
         if (dutiesDoc is null)
-        {
-            report.Errors.Add("duties.json deserialized to null.");
             return report;
-        }
+
+        if (dutiesDoc.SchemaVersion != DutyManifest.CurrentSchemaVersion)
+            report.Errors.Add($"[{manifest.DutiesFile}] Unsupported schemaVersion {dutiesDoc.SchemaVersion}; expected {DutyManifest.CurrentSchemaVersion}.");
 
         var metaByKey = ValidateMetadata(dutiesDoc, report);
+        var metaByTerr = new Dictionary<uint, DutyMetadataEntry>();
+        foreach (var d in dutiesDoc.Duties)
+        {
+            if (d.TerritoryId != 0u)
+                metaByTerr.TryAdd(d.TerritoryId, d);
+        }
+
         report.DutyCount = dutiesDoc.Duties.Count;
 
         var seenManifestKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenManifestTerr = new HashSet<uint>();
+        var seenManifestCfc = new HashSet<uint>();
         foreach (var entry in manifest.Entries)
         {
             if (string.IsNullOrWhiteSpace(entry.DutyKey))
@@ -114,8 +153,11 @@ public static class DutyDataValidator
             if (entry.TerritoryId == 0u || entry.ContentFinderConditionId == 0u)
                 report.Errors.Add($"[{entry.DutyKey}] Manifest has zero TerritoryId/CFC.");
 
-            if (!seenManifestTerr.Add(entry.TerritoryId))
+            if (entry.TerritoryId != 0u && !seenManifestTerr.Add(entry.TerritoryId))
                 report.Errors.Add($"Duplicate manifest territoryId: {entry.TerritoryId} ({entry.DutyKey})");
+
+            if (entry.ContentFinderConditionId != 0u && !seenManifestCfc.Add(entry.ContentFinderConditionId))
+                report.Errors.Add($"Duplicate manifest contentFinderConditionId: {entry.ContentFinderConditionId} ({entry.DutyKey})");
 
             if (!metaByKey.TryGetValue(entry.DutyKey, out var meta))
             {
@@ -126,21 +168,87 @@ public static class DutyDataValidator
             if (meta.TerritoryId != entry.TerritoryId || meta.ContentFinderConditionId != entry.ContentFinderConditionId)
                 report.Errors.Add($"[{entry.DutyKey}] Manifest/metadata ID mismatch.");
 
+            if (entry.HasCustomScript)
+            {
+                var scriptDir = ResolveContainedPath(fullRoot, Path.Combine("scripts", entry.DutyKey), $"{entry.DutyKey}.hasCustomScript", report);
+                if (scriptDir is null || !Directory.Exists(scriptDir) || Directory.GetFiles(scriptDir, "*.cs", SearchOption.AllDirectories).Length == 0)
+                    report.Errors.Add($"[{entry.DutyKey}] hasCustomScript=true but no .cs script found under scripts/{entry.DutyKey}/.");
+            }
+
             if (!string.IsNullOrWhiteSpace(entry.MechanicsFile))
-                ValidateMechanicsFile(rootDir, entry, report);
+                ValidateMechanicsFile(fullRoot, entry, report);
 
             var stratIds = !string.IsNullOrWhiteSpace(entry.StrategiesFile)
-                ? ValidateStrategiesFile(rootDir, entry, report)
+                ? ValidateStrategiesFile(fullRoot, entry, report)
                 : null;
 
             if (!string.IsNullOrWhiteSpace(entry.WaymarksFile))
-                ValidateWaymarksFile(rootDir, entry, meta, stratIds, report);
+                ValidateWaymarksFile(fullRoot, entry, meta, stratIds, report);
         }
 
-        ValidateFlows(Path.Combine(rootDir, "flows"), report);
-        ValidateScripts(Path.Combine(rootDir, "scripts"), report);
+        // Reverse parity: every duty in duties.json must be indexed in manifest.json.
+        foreach (var d in dutiesDoc.Duties)
+        {
+            if (!string.IsNullOrWhiteSpace(d.DutyKey) && !seenManifestKeys.Contains(d.DutyKey))
+                report.Errors.Add($"[{d.DutyKey}] Metadata entry missing in manifest.json.");
+        }
+
+        var referencedFlowScripts = ValidateFlows(fullRoot, Path.Combine(fullRoot, "flows"), metaByTerr, report);
+        ValidateScripts(Path.Combine(fullRoot, "scripts"), report);
+        ValidateFlowScripts(Path.Combine(fullRoot, "flow-scripts"), referencedFlowScripts, report);
 
         return report;
+    }
+
+    internal static string? ResolveContainedPath(string rootDir, string? relativePath, string context, DutyDataValidationReport report)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath))
+        {
+            report.Errors.Add($"[{context}] Path must not be empty.");
+            return null;
+        }
+
+        var resolved = TryResolveContainedPath(rootDir, relativePath);
+        if (resolved is null)
+            report.Errors.Add($"[{context}] Path escapes data directory or is rooted: '{relativePath}'.");
+        return resolved;
+    }
+
+    internal static string? TryResolveContainedPath(string rootDir, string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
+            return null;
+
+        // Reject Windows drive-letter prefixes (e.g. C:foo) and UNC roots on all platforms.
+        if (relativePath.Length >= 2 && relativePath[1] == ':' && char.IsAsciiLetter(relativePath[0]))
+            return null;
+
+        var normalized = relativePath.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
+        var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootDir));
+        var combined = Path.GetFullPath(Path.Combine(fullRoot, normalized));
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var rootWithSep = fullRoot + Path.DirectorySeparatorChar;
+        return combined.StartsWith(rootWithSep, comparison) ? combined : null;
+    }
+
+    private static T? TryDeserialize<T>(
+        string fullPath,
+        System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> typeInfo,
+        string label,
+        DutyDataValidationReport report) where T : class
+    {
+        try
+        {
+            var doc = JsonSerializer.Deserialize(File.ReadAllText(fullPath), typeInfo);
+            if (doc is null)
+                report.Errors.Add($"[{label}] File deserialized to null.");
+            return doc;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            report.Errors.Add($"[{label}] Failed to read/parse JSON: {ex.Message}");
+            return null;
+        }
     }
 
     private static Dictionary<string, DutyMetadataEntry> ValidateMetadata(DutiesMetadataDocument doc, DutyDataValidationReport report)
@@ -194,22 +302,37 @@ public static class DutyDataValidator
 
     private static void ValidateMechanicsFile(string rootDir, DutyManifestEntry entry, DutyDataValidationReport report)
     {
-        var full = Path.Combine(rootDir, entry.MechanicsFile!);
+        var full = ResolveContainedPath(rootDir, entry.MechanicsFile, $"{entry.DutyKey}:mechanicsFile", report);
+        if (full is null)
+            return;
+
         if (!File.Exists(full))
         {
             report.Errors.Add($"[{entry.DutyKey}] Missing mechanics file: {entry.MechanicsFile}");
             return;
         }
 
-        var doc = JsonSerializer.Deserialize(File.ReadAllText(full), MechanicsJsonContext.Default.DutyMechanicsDocument);
+        var doc = TryDeserialize(full, MechanicsJsonContext.Default.DutyMechanicsDocument, $"{entry.DutyKey}:mechanics", report);
         if (doc is null)
-        {
-            report.Errors.Add($"[{entry.DutyKey}] Mechanics file deserialized to null.");
             return;
-        }
 
         report.MechanicsFileCount++;
-        var stageIds = doc.Stages.Select(static s => s.StageId).ToHashSet(StringComparer.Ordinal);
+        if (doc.SchemaVersion != DutyManifest.CurrentSchemaVersion)
+            report.Errors.Add($"[{entry.DutyKey}] Mechanics schemaVersion {doc.SchemaVersion} != {DutyManifest.CurrentSchemaVersion}.");
+        if (!string.Equals(doc.DutyKey, entry.DutyKey, StringComparison.OrdinalIgnoreCase))
+            report.Errors.Add($"[{entry.DutyKey}] Mechanics dutyKey '{doc.DutyKey}' != manifest '{entry.DutyKey}'.");
+        if (doc.TerritoryId != entry.TerritoryId)
+            report.Errors.Add($"[{entry.DutyKey}] Mechanics territoryId {doc.TerritoryId} != manifest {entry.TerritoryId}.");
+
+        var stageIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var st in doc.Stages)
+        {
+            if (string.IsNullOrWhiteSpace(st.StageId))
+                report.Errors.Add($"[{entry.DutyKey}] Mechanics stage has empty stageId.");
+            else if (!stageIds.Add(st.StageId))
+                report.Errors.Add($"[{entry.DutyKey}] Duplicate mechanics stageId '{st.StageId}'.");
+        }
+
         foreach (var st in doc.Stages)
             ValidateRules(entry.DutyKey, st.StageId, st.Rules, stageIds, report);
         ValidateRules(entry.DutyKey, "GLOBAL", doc.GlobalRules, stageIds, report);
@@ -222,14 +345,24 @@ public static class DutyDataValidator
         HashSet<string> stageIds,
         DutyDataValidationReport report)
     {
+        var seenRuleIds = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < rules.Count; i++)
         {
             var r = rules[i];
             report.MechanicsRuleCount++;
+            if (string.IsNullOrWhiteSpace(r.RuleId))
+                report.Errors.Add($"[{dutyKey}:{scope}] Rule #{i} has empty ruleId.");
+            else if (!seenRuleIds.Add(r.RuleId))
+                report.Errors.Add($"[{dutyKey}:{scope}] Duplicate ruleId '{r.RuleId}'.");
+
             if (r.Trigger.Kind != MechanicTriggerKind.Timeout && r.Trigger.Id == 0u)
                 report.Errors.Add($"[{dutyKey}:{scope}] Rule '{r.RuleId}' has trigger.id == 0.");
             if (r.Shape == MechanicShapeKind.Polygon && (r.Polygon is null || r.Polygon.Count < 3))
                 report.Errors.Add($"[{dutyKey}:{scope}] Rule '{r.RuleId}' Polygon has fewer than 3 vertices.");
+            if (r.Shape == MechanicShapeKind.Polygon && r.Polygon is { Count: > 8 })
+                report.Errors.Add($"[{dutyKey}:{scope}] Rule '{r.RuleId}' Polygon has {r.Polygon.Count} vertices (max 8).");
+            if (!float.IsFinite(r.DurationSec) || r.DurationSec < 0f)
+                report.Errors.Add($"[{dutyKey}:{scope}] Rule '{r.RuleId}' has invalid durationSec {r.DurationSec}.");
             if (r.Action == MechanicActionKind.PhaseTransition && (string.IsNullOrWhiteSpace(r.TargetStageId) || !stageIds.Contains(r.TargetStageId)))
                 report.Errors.Add($"[{dutyKey}:{scope}] Rule '{r.RuleId}' targets missing stage '{r.TargetStageId}'.");
         }
@@ -237,21 +370,26 @@ public static class DutyDataValidator
 
     private static HashSet<string>? ValidateStrategiesFile(string rootDir, DutyManifestEntry entry, DutyDataValidationReport report)
     {
-        var full = Path.Combine(rootDir, entry.StrategiesFile!);
+        var full = ResolveContainedPath(rootDir, entry.StrategiesFile, $"{entry.DutyKey}:strategiesFile", report);
+        if (full is null)
+            return null;
+
         if (!File.Exists(full))
         {
             report.Errors.Add($"[{entry.DutyKey}] Missing strategies file: {entry.StrategiesFile}");
             return null;
         }
 
-        var doc = JsonSerializer.Deserialize(File.ReadAllText(full), MechanicsJsonContext.Default.DutyStrategiesDocument);
+        var doc = TryDeserialize(full, MechanicsJsonContext.Default.DutyStrategiesDocument, $"{entry.DutyKey}:strategies", report);
         if (doc is null)
-        {
-            report.Errors.Add($"[{entry.DutyKey}] Strategies file deserialized to null.");
             return null;
-        }
 
         report.StrategyFileCount++;
+        if (doc.SchemaVersion != DutyManifest.CurrentSchemaVersion)
+            report.Errors.Add($"[{entry.DutyKey}] Strategies schemaVersion {doc.SchemaVersion} != {DutyManifest.CurrentSchemaVersion}.");
+        if (!string.Equals(doc.DutyKey, entry.DutyKey, StringComparison.OrdinalIgnoreCase))
+            report.Errors.Add($"[{entry.DutyKey}] Strategies dutyKey '{doc.DutyKey}' != manifest '{entry.DutyKey}'.");
+
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var s in doc.Strategies)
         {
@@ -270,21 +408,25 @@ public static class DutyDataValidator
         HashSet<string>? strategyIds,
         DutyDataValidationReport report)
     {
-        var full = Path.Combine(rootDir, entry.WaymarksFile!);
+        var full = ResolveContainedPath(rootDir, entry.WaymarksFile, $"{entry.DutyKey}:waymarksFile", report);
+        if (full is null)
+            return;
+
         if (!File.Exists(full))
         {
             report.Errors.Add($"[{entry.DutyKey}] Missing waymarks file: {entry.WaymarksFile}");
             return;
         }
 
-        var doc = JsonSerializer.Deserialize(File.ReadAllText(full), MechanicsJsonContext.Default.DutyWaymarksDocument);
+        var doc = TryDeserialize(full, MechanicsJsonContext.Default.DutyWaymarksDocument, $"{entry.DutyKey}:waymarks", report);
         if (doc is null)
-        {
-            report.Errors.Add($"[{entry.DutyKey}] Waymarks file deserialized to null.");
             return;
-        }
 
         report.WaymarkFileCount++;
+        if (doc.SchemaVersion != DutyManifest.CurrentSchemaVersion)
+            report.Errors.Add($"[{entry.DutyKey}] Waymarks schemaVersion {doc.SchemaVersion} != {DutyManifest.CurrentSchemaVersion}.");
+        if (!string.Equals(doc.DutyKey, entry.DutyKey, StringComparison.OrdinalIgnoreCase))
+            report.Errors.Add($"[{entry.DutyKey}] Waymarks dutyKey '{doc.DutyKey}' != manifest '{entry.DutyKey}'.");
         if (doc.MapId != meta.ContentFinderConditionId)
             report.Errors.Add($"[{entry.DutyKey}] Waymark mapId {doc.MapId} != CFC {meta.ContentFinderConditionId}.");
 
@@ -293,7 +435,11 @@ public static class DutyDataValidator
         {
             if (p.MapId != meta.ContentFinderConditionId)
                 report.Errors.Add($"[{entry.DutyKey}] Preset '{p.StrategyId}' mapId {p.MapId} != CFC {meta.ContentFinderConditionId}.");
-            wmIds.Add(p.StrategyId);
+            if (string.IsNullOrWhiteSpace(p.StrategyId))
+                report.Errors.Add($"[{entry.DutyKey}] Waymark preset has empty strategyId.");
+            else if (!wmIds.Add(p.StrategyId))
+                report.Errors.Add($"[{entry.DutyKey}] Duplicate waymark preset strategyId: {p.StrategyId}");
+
             if (strategyIds is not null && !strategyIds.Contains(p.StrategyId))
                 report.Errors.Add($"[{entry.DutyKey}] Waymark strategyId '{p.StrategyId}' missing in strategies file.");
         }
@@ -308,42 +454,251 @@ public static class DutyDataValidator
         }
     }
 
-    private static void ValidateFlows(string flowsDir, DutyDataValidationReport report)
+    private static HashSet<string> ValidateFlows(
+        string rootDir,
+        string flowsDir,
+        Dictionary<uint, DutyMetadataEntry> metaByTerr,
+        DutyDataValidationReport report)
     {
+        var referencedScripts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (!Directory.Exists(flowsDir))
-            return;
+            return referencedScripts;
 
-        foreach (var file in Directory.GetFiles(flowsDir, "*.flow.json", SearchOption.TopDirectoryOnly))
+        var files = Directory.GetFiles(flowsDir, "*.flow.json", SearchOption.TopDirectoryOnly);
+        Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+
+        var flowScriptsDir = Path.Combine(rootDir, "flow-scripts");
+        foreach (var file in files)
         {
             report.FlowFileCount++;
-            var doc = JsonSerializer.Deserialize(File.ReadAllText(file), DutyFlowJsonContext.Default.DutyFlowDocument);
-            var res = DutyFlowValidator.Validate(doc);
-            if (!res.IsValid)
+            var fileName = Path.GetFileName(file);
+            var doc = TryDeserialize(file, DutyFlowJsonContext.Default.DutyFlowDocument, $"flow:{fileName}", report);
+            if (doc is null)
+                continue;
+
+            const string suffix = ".flow.json";
+            if (fileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
+                && uint.TryParse(fileName.AsSpan(0, fileName.Length - suffix.Length), out var fileTerrId)
+                && doc.TerritoryId != fileTerrId)
             {
-                foreach (var issue in res.Issues)
-                {
-                    if (issue.Severity == DutyFlowValidationSeverity.Error)
-                        report.Errors.Add($"[flow:{Path.GetFileName(file)}] {issue.Code} ({issue.NodeId}): {issue.Message}");
-                }
+                report.Errors.Add($"[flow:{fileName}] TerritoryId {doc.TerritoryId} does not match filename '{fileName}'.");
             }
+
+            if (metaByTerr.TryGetValue(doc.TerritoryId, out var meta))
+            {
+                if (doc.ContentFinderConditionId != 0u && doc.ContentFinderConditionId != meta.ContentFinderConditionId)
+                    report.Errors.Add($"[flow:{fileName}] ContentFinderConditionId {doc.ContentFinderConditionId} != metadata {meta.ContentFinderConditionId}.");
+            }
+            else if (doc.TerritoryId != 0u)
+            {
+                report.Warnings.Add($"[flow:{fileName}] TerritoryId {doc.TerritoryId} not found in metadata/duties.json.");
+            }
+
+            var res = DutyFlowValidator.Validate(doc);
+            foreach (var issue in res.Issues)
+            {
+                var msg = $"[flow:{fileName}] {issue.Code} ({issue.NodeId}): {issue.Message}";
+                if (issue.Severity == DutyFlowValidationSeverity.Error)
+                    report.Errors.Add(msg);
+                else
+                    report.Warnings.Add(msg);
+            }
+
+            foreach (var node in doc.Nodes)
+            {
+                if (node is null || node.Kind != DutyFlowNodeKind.Script)
+                    continue;
+
+                if (string.IsNullOrWhiteSpace(node.ScriptKey) || !ValidScriptKeyRegex().IsMatch(node.ScriptKey))
+                {
+                    report.Errors.Add($"[flow:{fileName}] Invalid scriptKey '{node.ScriptKey}' for node '{node.Id}'.");
+                    continue;
+                }
+
+                var scriptRel = $"{node.ScriptKey}.cs";
+                referencedScripts.Add(scriptRel);
+                var scriptFull = TryResolveContainedPath(flowScriptsDir, scriptRel);
+                if (scriptFull is null || !File.Exists(scriptFull))
+                    report.Errors.Add($"[flow:{fileName}] Missing flow script 'flow-scripts/{scriptRel}' for node '{node.Id}'.");
+            }
+        }
+
+        return referencedScripts;
+    }
+
+    private static void ValidateFlowScripts(string flowScriptsDir, HashSet<string> referencedScripts, DutyDataValidationReport report)
+    {
+        if (!Directory.Exists(flowScriptsDir))
+            return;
+
+        var files = ValidateScripts(flowScriptsDir, report);
+        foreach (var file in files)
+        {
+            var rel = Path.GetRelativePath(flowScriptsDir, file).Replace('\\', '/');
+            if (!referencedScripts.Contains(rel))
+                report.Warnings.Add($"[flow-script:{rel}] Orphan flow script is not referenced by any flow document.");
         }
     }
 
-    private static void ValidateScripts(string scriptsDir, DutyDataValidationReport report)
+    private static string[] ValidateScripts(string scriptsDir, DutyDataValidationReport report)
     {
         if (!Directory.Exists(scriptsDir))
-            return;
+            return [];
 
-        foreach (var file in Directory.GetFiles(scriptsDir, "*.cs", SearchOption.AllDirectories))
+        var files = Directory.GetFiles(scriptsDir, "*.cs", SearchOption.AllDirectories);
+        Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var file in files)
         {
             report.ScriptFileCount++;
-            var text = File.ReadAllText(file);
-            var name = Path.GetRelativePath(scriptsDir, file).Replace('\\', '/');
-            foreach (var token in ForbiddenScriptTokens)
+            string raw;
+            try
             {
-                if (text.Contains(token, StringComparison.Ordinal))
+                raw = File.ReadAllText(file);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                var errName = Path.GetRelativePath(scriptsDir, file).Replace('\\', '/');
+                report.Errors.Add($"[script:{errName}] Failed to read file: {ex.Message}");
+                continue;
+            }
+
+            var name = Path.GetRelativePath(scriptsDir, file).Replace('\\', '/');
+            var stripped = StripCommentsAndLiterals(raw);
+            var compact = CollapseDotWhitespace(stripped);
+
+            foreach (var token in ForbiddenScriptNamespacesAndTypes)
+            {
+                if (ContainsTokenBoundary(compact, token))
                     report.Errors.Add($"[script:{name}] Forbidden token '{token}' found.");
             }
+
+            for (var i = 0; i < ForbiddenScriptPatterns.Length; i++)
+            {
+                var match = ForbiddenScriptPatterns[i].Match(stripped);
+                if (match.Success)
+                    report.Errors.Add($"[script:{name}] Forbidden syntax '{match.Value.Trim()}' found.");
+            }
         }
+
+        return files;
+    }
+
+    private static bool ContainsTokenBoundary(string text, string token)
+    {
+        var idx = 0;
+        while ((idx = text.IndexOf(token, idx, StringComparison.Ordinal)) >= 0)
+        {
+            var beforeOk = idx == 0 || !IsIdentChar(text[idx - 1]);
+            var afterIdx = idx + token.Length;
+            var afterOk = afterIdx >= text.Length || !IsIdentChar(text[afterIdx]);
+            if (beforeOk && afterOk)
+                return true;
+            idx += 1;
+        }
+        return false;
+    }
+
+    private static bool IsIdentChar(char c) => char.IsLetterOrDigit(c) || c == '_';
+
+    private static string CollapseDotWhitespace(string text)
+    {
+        var sb = new StringBuilder(text.Length);
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (char.IsWhiteSpace(c))
+            {
+                var prevDot = sb.Length > 0 && sb[^1] == '.';
+                var j = i;
+                while (j < text.Length && char.IsWhiteSpace(text[j])) j++;
+                var nextDot = j < text.Length && text[j] == '.';
+                if (prevDot || nextDot)
+                {
+                    i = j - 1;
+                    continue;
+                }
+            }
+            sb.Append(c);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>Strips C# comments, string literals, and char literals so pre-scan avoids doc/comment false positives.</summary>
+    internal static string StripCommentsAndLiterals(string source)
+    {
+        var sb = new StringBuilder(source.Length);
+        for (var i = 0; i < source.Length; i++)
+        {
+            var c = source[i];
+            var next = i + 1 < source.Length ? source[i + 1] : '\0';
+
+            if (c == '/' && next == '/')
+            {
+                while (i < source.Length && source[i] != '\n') i++;
+                sb.Append('\n');
+                continue;
+            }
+
+            if (c == '/' && next == '*')
+            {
+                i += 2;
+                while (i + 1 < source.Length && !(source[i] == '*' && source[i + 1] == '/'))
+                {
+                    if (source[i] == '\n') sb.Append('\n');
+                    i++;
+                }
+                i++;
+                sb.Append(' ');
+                continue;
+            }
+
+            if ((c == '@' && next == '"') || (c == '$' && next == '@' && i + 2 < source.Length && source[i + 2] == '"') || (c == '@' && next == '$' && i + 2 < source.Length && source[i + 2] == '"'))
+            {
+                i = c == '@' && next == '"' ? i + 2 : i + 3;
+                while (i < source.Length)
+                {
+                    if (source[i] == '"')
+                    {
+                        if (i + 1 < source.Length && source[i + 1] == '"') { i += 2; continue; }
+                        break;
+                    }
+                    if (source[i] == '\n') sb.Append('\n');
+                    i++;
+                }
+                sb.Append(' ');
+                continue;
+            }
+
+            if (c == '"')
+            {
+                i++;
+                while (i < source.Length)
+                {
+                    if (source[i] == '\\') { i += 2; continue; }
+                    if (source[i] == '"') break;
+                    if (source[i] == '\n') sb.Append('\n');
+                    i++;
+                }
+                sb.Append(' ');
+                continue;
+            }
+
+            if (c == '\'')
+            {
+                i++;
+                while (i < source.Length)
+                {
+                    if (source[i] == '\\') { i += 2; continue; }
+                    if (source[i] == '\'') break;
+                    i++;
+                }
+                sb.Append(' ');
+                continue;
+            }
+
+            sb.Append(c);
+        }
+        return sb.ToString();
     }
 }

@@ -76,19 +76,6 @@
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wait_2",
-      "kind": "Wait",
-      "position": {
-        "x": -0.151,
-        "y": 500,
-        "z": 208.056
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
-    },
-    {
       "id": "pull_3",
       "kind": "PullAnchor",
       "position": {
@@ -121,13 +108,6 @@
         "z": 51.803
       },
       "toleranceYalms": 2.5,
-      "waypoints": [
-        {
-          "x": -32.177,
-          "y": 498,
-          "z": 118.713
-        }
-      ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
     },
@@ -205,6 +185,7 @@
     {
       "id": "trans_8",
       "kind": "Transition",
+      "label": "area_transition",
       "position": {
         "x": -133.038,
         "y": 501.67,
@@ -273,19 +254,6 @@
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 14,
       "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "wait_12",
-      "kind": "Wait",
-      "position": {
-        "x": -112.615,
-        "y": 624.1,
-        "z": 121.981
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
     },
     {
       "id": "pull_13",
@@ -401,6 +369,7 @@
     {
       "id": "trans_18",
       "kind": "Transition",
+      "label": "area_transition",
       "position": {
         "x": 0.132,
         "y": 631.666,
@@ -440,19 +409,6 @@
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wait_20",
-      "kind": "Wait",
-      "position": {
-        "x": -0.01,
-        "y": -699.743,
-        "z": -0.021
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 10
-    },
-    {
       "id": "trans_21",
       "kind": "Transition",
       "label": "area_transition",
@@ -481,19 +437,6 @@
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "wait_23",
-      "kind": "Wait",
-      "position": {
-        "x": 29.631,
-        "y": -599.743,
-        "z": -72.431
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 10
     },
     {
       "id": "trans_24",

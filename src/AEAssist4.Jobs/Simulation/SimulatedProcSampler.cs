@@ -22,13 +22,13 @@ public static class SimulatedProcSampler
         return draw < numerator;
     }
 
-    /// <summary>把同一个键映射到 <c>[0, 1)</c>：只给诊断与统计核对用，判定不走这里。</summary>
-    public static double Fraction(ulong seed, SimulatedProcSource source, long atMs, int ordinal) =>
-        Mix(seed, source, atMs, ordinal) / (double)ulong.MaxValue;
-
     /// <summary>按通用 <see cref="SimulatedProcKind"/> 映射到采样源标识（保持与既有数值逐位一致）。</summary>
-    public static SimulatedProcSource SourceFor(SimulatedProcKind kind) =>
-        kind == SimulatedProcKind.None ? SimulatedProcSource.StatusProc : (SimulatedProcSource)((byte)kind + 1);
+    public static SimulatedProcSource SourceFor(SimulatedProcKind kind) => kind switch
+    {
+        SimulatedProcKind.None => SimulatedProcSource.StatusProc,
+        SimulatedProcKind.HawksEye => SimulatedProcSource.HawksEye,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown simulated proc kind.")
+    };
 
     // splitmix64 的收尾混合：三个分量先折叠进同一个 64 位字，再走一次雪崩。
     private static ulong Mix(ulong seed, SimulatedProcSource source, long atMs, int ordinal)

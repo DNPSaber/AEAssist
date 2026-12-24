@@ -43,8 +43,7 @@ public sealed class WorldHintsTests
     public void CombatFramePreservesPrimaryConstructorAndPassesWorldHintsThroughFrameView()
     {
         var ctors = typeof(CombatFrame).GetConstructors(BindingFlags.Public | BindingFlags.Instance);
-        var primaryCtor = Assert.Single(ctors, c => c.GetParameters().Length == 16);
-        Assert.Equal(16, primaryCtor.GetParameters().Length);
+        Assert.Single(ctors, c => c.GetParameters().Length == 16);
 
         var expected = new WorldHints
         {

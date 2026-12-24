@@ -29,6 +29,8 @@ public sealed class TimelineTarget
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         ArgumentNullException.ThrowIfNull(targetable);
+        if (!Enum.IsDefined(role))
+            throw new ArgumentOutOfRangeException(nameof(role), role, "Invalid target role.");
         // 显式按 ObjectId 绑定时允许 DataId 为 0；两者皆为 0 则无法绑定任何实体。
         if (dataId == 0 && objectId == 0)
             throw new ArgumentOutOfRangeException(nameof(dataId), dataId, "DataId must be non-zero unless the target is bound by ObjectId.");
@@ -42,11 +44,13 @@ public sealed class TimelineTarget
         Role = role;
         SpawnMs = spawnMs;
         DespawnMs = despawnMs;
-        Targetable = targetable.ToArray();
+        Targetable = Array.AsReadOnly(targetable.ToArray());
         BnpcNameId = bnpcNameId;
         Name = name;
         ObjectId = objectId;
     }
+
+    private readonly IReadOnlyDictionary<string, string>? _nameI18n;
 
     /// <summary>人读/日志用的稳定 id。</summary>
     public string Id { get; }
@@ -61,7 +65,11 @@ public sealed class TimelineTarget
     public string? Name { get; }
 
     /// <summary>可选多语言名称映射（键为语言标识，如 <c>zh-CN</c>、<c>en</c>），不参与绑定。</summary>
-    public IReadOnlyDictionary<string, string>? NameI18n { get; init; }
+    public IReadOnlyDictionary<string, string>? NameI18n
+    {
+        get => _nameI18n;
+        init => _nameI18n = TimelineLocale.NormalizeOptionalMap(value);
+    }
 
     /// <summary>按指定语言解析目标展示名，缺失时依次回退 <c>en</c>、<c>zh-CN</c>、<see cref="Name"/> 与 <see cref="Id"/>。</summary>
     public string GetDisplayName(string? lang)

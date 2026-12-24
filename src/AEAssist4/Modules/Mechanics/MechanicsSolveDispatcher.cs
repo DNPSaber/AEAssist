@@ -68,6 +68,7 @@ public sealed class MechanicsSolveDispatcher : IDisposable
     private Vector2 _committedEmergencyTargetXZ;
     private float _committedEmergencyTimestampSec;
     private bool _wasInGuardFallback;
+    private bool _wasSafeIdle;
     private int _guardFallbackCount;
     private int _lastWaypointCount;
     private int _lastCorridorCenterCount;
@@ -229,7 +230,8 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         ReadOnlySpan<float> nextStageSlotDeadlines = default,
         StillnessWindowSpec stillnessWindow = default,
         ReadOnlySpan<PlatformIslandSpec> platformIslands = default,
-        ReadOnlySpan<AffordanceSpec> affordances = default)
+        ReadOnlySpan<AffordanceSpec> affordances = default,
+        bool hasResolvedBranch = false)
     {
         EnsureStarted();
         ExpireStaleCommitments(nowSec);
@@ -258,6 +260,7 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             LastGuardDecision = default;
             if (isSafeIdle)
             {
+                _wasSafeIdle = true;
                 ClearCommitmentAndResetHysteresis();
                 _prevPlayerInDanger = false;
                 _lastEdgeHash = 0UL;
@@ -275,6 +278,7 @@ public sealed class MechanicsSolveDispatcher : IDisposable
                 return syncStay;
             }
 
+            _wasSafeIdle = false;
             return SolveSync(
                 in domain,
                 in arena,
@@ -298,11 +302,17 @@ public sealed class MechanicsSolveDispatcher : IDisposable
                 nextStageSlotDeadlines,
                 in stillnessWindow,
                 platformIslands,
-                affordances);
+                affordances,
+                hasResolvedBranch);
         }
 
         if (isSafeIdle)
         {
+            if (!_wasSafeIdle)
+            {
+                _wasSafeIdle = true;
+                _asyncHost.InvalidateEpoch();
+            }
             _guard?.Reset();
             ClearCommitmentAndResetHysteresis();
             _lastEdgeHash = 0UL;
@@ -321,6 +331,8 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             _lastSolveDurationUs = 0L;
             return stay;
         }
+
+        _wasSafeIdle = false;
 
         var budget = new LatencyBudgetModel(_configuration.Mechanics.NetworkLatencyCapMs, hasRttSample: true);
         var effectiveMoveSpeed = player.MoveSpeedYalmsPerSec > 0.1f
@@ -390,7 +402,8 @@ public sealed class MechanicsSolveDispatcher : IDisposable
                 nextStageSlotDeadlines,
                 in stillnessWindow,
                 platformIslands,
-                affordances);
+                affordances,
+                hasResolvedBranch);
             var stillnessStop = BuildStillnessStopResult(in player, in guardDecision);
             LastSolveMode = MechanicsSolveMode.AsyncCommitted;
             LastResult = stillnessStop;
@@ -430,7 +443,8 @@ public sealed class MechanicsSolveDispatcher : IDisposable
                 nextStageSlotDeadlines,
                 in stillnessWindow,
                 platformIslands,
-                affordances);
+                affordances,
+                hasResolvedBranch);
             var completedSafe = BuildCompletedSafeResult(in player, in guardDecision);
             LastSolveMode = MechanicsSolveMode.AsyncCommitted;
             LastResult = completedSafe;
@@ -477,7 +491,8 @@ public sealed class MechanicsSolveDispatcher : IDisposable
                 nextStageSlotDeadlines,
                 in stillnessWindow,
                 platformIslands,
-                affordances);
+                affordances,
+                hasResolvedBranch);
 
             SubmitAsyncSnapshot(
                 in domain,
@@ -504,7 +519,8 @@ public sealed class MechanicsSolveDispatcher : IDisposable
                 nextStageSlotDeadlines,
                 in stillnessWindow,
                 platformIslands,
-                affordances);
+                affordances,
+                hasResolvedBranch);
 
             return fallbackRes;
         }
@@ -548,7 +564,8 @@ public sealed class MechanicsSolveDispatcher : IDisposable
                 nextStageSlotDeadlines,
                 in stillnessWindow,
                 platformIslands,
-                affordances);
+                affordances,
+                hasResolvedBranch);
 
             return asyncResult;
         }
@@ -578,7 +595,8 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             nextStageSlotDeadlines,
             in stillnessWindow,
             platformIslands,
-            affordances);
+            affordances,
+            hasResolvedBranch);
 
         SubmitAsyncSnapshot(
             in domain,
@@ -605,7 +623,8 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             nextStageSlotDeadlines,
             in stillnessWindow,
             platformIslands,
-            affordances);
+            affordances,
+            hasResolvedBranch);
 
         return bootstrapRes;
     }
@@ -618,6 +637,7 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         ClearCommitmentAndResetHysteresis();
         _lastEdgeHash = 0UL;
         _prevPlayerInDanger = false;
+        _wasSafeIdle = false;
         _wasInGuardFallback = false;
         _lastWaypointCount = 0;
         _lastCorridorCenterCount = 0;
@@ -698,7 +718,8 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         ReadOnlySpan<float> nextStageSlotDeadlines,
         in StillnessWindowSpec stillnessWindow,
         ReadOnlySpan<PlatformIslandSpec> platformIslands,
-        ReadOnlySpan<AffordanceSpec> affordances)
+        ReadOnlySpan<AffordanceSpec> affordances,
+        bool hasResolvedBranch)
     {
         var slot = _asyncHost!.BeginSubmit();
         PopulateInputSlot(
@@ -723,7 +744,8 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             nextStageSlotDeadlines,
             in stillnessWindow,
             platformIslands,
-            affordances);
+            affordances,
+            hasResolvedBranch);
 
         // M-04: 使用顺序无关边沿哈希，且仅在安全->危险上升沿/拓扑边沿/熔断边沿触发 P0Critical，
         // 持续逃离期走 P1Cooperative 避免每帧抢占取消在途异步求解。
@@ -760,7 +782,8 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         ReadOnlySpan<float> nextStageSlotDeadlines,
         in StillnessWindowSpec stillnessWindow,
         ReadOnlySpan<PlatformIslandSpec> platformIslands,
-        ReadOnlySpan<AffordanceSpec> affordances)
+        ReadOnlySpan<AffordanceSpec> affordances,
+        bool hasResolvedBranch)
     {
         var hasCorridorPatch = domain.CorridorPatch is { HasAnchor: true };
         slot.ArenaSummary = new TacticalArenaSummary { Arena = arena, HasCorridorPatch = hasCorridorPatch };
@@ -836,6 +859,7 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         for (var i = 0; i < bc; i++)
             slot.BranchRegions[i] = branchRegions[i];
         slot.ActiveBranchMask = activeBranchMask;
+        slot.HasResolvedBranch = hasResolvedBranch;
         slot.ResolvedBranchId = resolvedBranchId;
 
         var fc = Math.Min(forbiddenArcs.Length, TacticalInputSlot.MaxForbiddenArcs);
@@ -867,7 +891,8 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         ReadOnlySpan<float> nextStageSlotDeadlines,
         in StillnessWindowSpec stillnessWindow,
         ReadOnlySpan<PlatformIslandSpec> platformIslands,
-        ReadOnlySpan<AffordanceSpec> affordances)
+        ReadOnlySpan<AffordanceSpec> affordances,
+        bool hasResolvedBranch)
     {
         var budget = new LatencyBudgetModel(_configuration.Mechanics.NetworkLatencyCapMs, hasRttSample: true);
         var slot = _syncInputSlot!;
@@ -894,7 +919,8 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             nextStageSlotDeadlines,
             in stillnessWindow,
             platformIslands,
-            affordances);
+            affordances,
+            hasResolvedBranch);
         slot.NowSec = nowSec;
         slot.InputSampledAtMs = sampledAtMs;
         slot.SolveOriginTimeSec = nowSec;

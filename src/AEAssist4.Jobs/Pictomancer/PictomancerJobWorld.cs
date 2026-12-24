@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using AEAssist4.CombatRoutine.Contracts;
 using static AEAssist4.Jobs.Pictomancer.PictomancerJobFacts;
 
@@ -6,6 +7,12 @@ namespace AEAssist4.Jobs.Pictomancer;
 /// <summary>离线模拟中的国服绘灵技能、量谱与星空增伤。</summary>
 public sealed class PictomancerJobWorld : IJobWorld
 {
+    private static readonly FrozenDictionary<string, uint> ActionIdsByKey = PictomancerActions.Catalog.Entries
+        .ToFrozenDictionary(
+            entry => entry.Key.Value,
+            entry => entry.Kind == ActionKind.Potion ? 0u : entry.CanonicalId,
+            StringComparer.OrdinalIgnoreCase);
+
     internal static readonly IReadOnlyList<SimulatedDamageModifier> Modifiers =
     [
         new(Starry, SimulatedDamageSide.Player, 1.05f, PartyWide: true),
@@ -36,13 +43,12 @@ public sealed class PictomancerJobWorld : IJobWorld
 
     public bool TryGetActionId(string catalogKey, out uint? actionId)
     {
-        foreach (var entry in PictomancerActions.Catalog.Entries)
+        if (ActionIdsByKey.TryGetValue(catalogKey, out var id))
         {
-            if (!string.Equals(entry.Key.Value, catalogKey, StringComparison.Ordinal))
-                continue;
-            actionId = entry.CanonicalId == 0 ? null : entry.CanonicalId;
+            actionId = id == 0 ? null : id;
             return true;
         }
+
         actionId = null;
         return false;
     }

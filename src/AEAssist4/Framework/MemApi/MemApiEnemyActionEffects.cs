@@ -16,7 +16,11 @@ namespace AEAssist4.Framework.MemApi;
 [Service(typeof(IMemApiEnemyActionEffects))]
 [SuppressMessage("AEAssist4", "AEAS0010",
     Justification = "The hook runs on the game thread, which is the framework thread; the channel is a same-thread ring buffer.")]
-internal sealed unsafe class MemApiEnemyActionEffects(IGameInteropProvider interop, IClock clock, IObjectTable? objectTable = null)
+internal sealed unsafe class MemApiEnemyActionEffects(
+    IGameInteropProvider interop,
+    IClock clock,
+    IObjectTable? objectTable = null,
+    IFramework? framework = null)
     : IMemApiEnemyActionEffects, IDisposable
 {
     private const int MinTargets = 4;
@@ -34,8 +38,8 @@ internal sealed unsafe class MemApiEnemyActionEffects(IGameInteropProvider inter
         new BoundedChannelOptions(MaxDamageSamples) { FullMode = BoundedChannelFullMode.DropOldest });
     private Hook<ActionEffectHandler.Delegates.Receive>? _hook;
     private ActionEffectObserver? _eventObserver;
-    private bool _aoeStarted;
-    private bool _damageStarted;
+    private volatile bool _aoeStarted;
+    private volatile bool _damageStarted;
     private volatile bool _captureActive;
     private volatile bool _damageCaptureActive;
 
@@ -92,15 +96,17 @@ internal sealed unsafe class MemApiEnemyActionEffects(IGameInteropProvider inter
 
     internal string? RegisterEventObserver(ActionEffectObserver? observer)
     {
-        Volatile.Write(ref _eventObserver, observer);
         if (observer is not null)
         {
+            // 先确保钩子就绪再发布观察者引用，避免回调看到半初始化状态。
             var error = EnsureHookInstalled();
             if (error is not null)
-                Volatile.Write(ref _eventObserver, null);
-            return error;
+                return error;
+            Volatile.Write(ref _eventObserver, observer);
+            return null;
         }
 
+        Volatile.Write(ref _eventObserver, null);
         ReleaseHookIfUnused();
         return null;
     }
@@ -119,24 +125,33 @@ internal sealed unsafe class MemApiEnemyActionEffects(IGameInteropProvider inter
 
     private string? EnsureHookInstalled()
     {
-        if (_hook is not null)
+        if (Volatile.Read(ref _hook) is not null)
             return null;
 
         var address = (nint)ActionEffectHandler.MemberFunctionPointers.Receive;
         if (sizeof(ActionEffectHandler.Header) != 0x28 || sizeof(ActionEffectHandler.TargetEffects) != 64 || sizeof(GameObjectId) != 8
             || !NativeCaptureMemory.IsExecutable(address))
             return "The installed action effect handler is unavailable or has an unsupported layout.";
+        Hook<ActionEffectHandler.Delegates.Receive>? created = null;
         try
         {
-            _hook = interop.HookFromAddress<ActionEffectHandler.Delegates.Receive>(address, Receive);
-            _hook.Enable();
+            created = interop.HookFromAddress<ActionEffectHandler.Delegates.Receive>(address, Receive);
+            if (Interlocked.CompareExchange(ref _hook, created, null) is not null)
+            {
+                created.Dispose();
+                return null;
+            }
+            created.Enable();
             return null;
         }
         catch (Exception exception)
         {
-            // 安装/启用中途失败：此时自身消费标志仍为真，ReleaseHookIfUnused 不会清掉半成品钩子。
-            _hook?.Dispose();
-            Volatile.Write(ref _hook, null);
+            // 安装/启用中途失败：先摘除引用再释放半成品钩子。
+            if (created is not null)
+            {
+                Interlocked.CompareExchange(ref _hook, null, created);
+                created.Dispose();
+            }
             return exception.Message;
         }
     }
@@ -146,8 +161,7 @@ internal sealed unsafe class MemApiEnemyActionEffects(IGameInteropProvider inter
         if (_aoeStarted || _damageStarted || Volatile.Read(ref _eventObserver) is not null)
             return;
 
-        _hook?.Dispose();
-        Volatile.Write(ref _hook, null);
+        Interlocked.Exchange(ref _hook, null)?.Dispose();
     }
 
     public bool TryRead(out EnemyActionEffect effect) => _pending.Reader.TryRead(out effect);
@@ -173,12 +187,15 @@ internal sealed unsafe class MemApiEnemyActionEffects(IGameInteropProvider inter
         var original = hook.Original;
         try
         {
-            if (_aoeStarted && _captureActive && TryReadDamagedTargets(source, header, effects, targets, clock.ElapsedMs, out var result))
-                _pending.Writer.TryWrite(result);
-            if (_damageStarted && _damageCaptureActive && LocalPlayerId() is { } localPlayerId
-                && TryReadDamageHits(source, header, effects, targets, clock.ElapsedMs, localPlayerId, LocalPlayerShieldPercent(), out var damage))
-                _pendingDamage.Writer.TryWrite(damage);
-            Volatile.Read(ref _eventObserver)?.Invoke(source, caster, position, header, effects, targets);
+            if (framework is null || framework.IsInFrameworkUpdateThread)
+            {
+                if (_aoeStarted && _captureActive && TryReadDamagedTargets(source, header, effects, targets, clock.ElapsedMs, out var result))
+                    _pending.Writer.TryWrite(result);
+                if (_damageStarted && _damageCaptureActive && LocalPlayerId() is { } localPlayerId
+                    && TryReadDamageHits(source, header, effects, targets, clock.ElapsedMs, localPlayerId, LocalPlayerShieldPercent(), out var damage))
+                    _pendingDamage.Writer.TryWrite(damage);
+                Volatile.Read(ref _eventObserver)?.Invoke(source, caster, position, header, effects, targets);
+            }
         }
         catch (Exception exception)
         {

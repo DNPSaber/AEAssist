@@ -8,9 +8,7 @@ namespace AEAssist4.Mechanics;
 public enum SlotSolveMode : byte
 {
     /// <summary>独立槽位匈牙利算法全局最优解。</summary>
-    HungarianIndependent = 0,
-    /// <summary>强耦合精确分支限界。</summary>
-    ExactBranchAndBound = 1
+    HungarianIndependent = 0
 }
 
 /// <summary>防双人礼让死锁的三阶段重绑定门控状态。</summary>

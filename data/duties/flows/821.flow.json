@@ -359,19 +359,6 @@
       "interactTimeoutSec": 15
     },
     {
-      "id": "wait_15",
-      "kind": "Wait",
-      "position": {
-        "x": 7.635,
-        "y": 19.3,
-        "z": -453.004
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 4
-    },
-    {
       "id": "lgb_warp_16",
       "kind": "Transition",
       "position": {
@@ -383,13 +370,23 @@
       "dataId": 0,
       "interactableKind": "Generic",
       "requiresYesNo": false,
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 3,
       "expectedDestination": {
         "x": -170.007,
         "y": -183,
         "z": 69.233
       },
       "transitionMinDisplacementYalms": 12,
-      "transitionTimeoutSec": 20
+      "transitionTimeoutSec": 20,
+      "label": "water_slide_drop",
+      "waypoints": [
+        {
+          "x": 7.635,
+          "y": 19.3,
+          "z": -453.004
+        }
+      ]
     },
     {
       "id": "chest_17",
@@ -423,7 +420,8 @@
       "allowInCombat": false,
       "maxInteractDistanceYalms": 3.5,
       "searchRadiusYalms": 15,
-      "interactTimeoutSec": 15
+      "interactTimeoutSec": 15,
+      "label": "Shell Crown"
     },
     {
       "id": "pull_19",

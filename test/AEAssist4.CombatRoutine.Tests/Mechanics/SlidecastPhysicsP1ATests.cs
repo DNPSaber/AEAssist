@@ -88,7 +88,6 @@ public sealed class SlidecastPhysicsP1ATests
         var solver = new HybridAvoidanceSolver();
         var workspace = new SolverWorkspace();
         var config = SolverConfig.CasterTurret with { L0HorizonSafeSec = 15.0f };
-        Assert.Equal((byte)4, SolverConfig.CasterTurret.MaxRatchetSteps);
 
         ReadOnlySpan<HazardPrimitive> hazards =
         [

@@ -74,7 +74,7 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
     public DutyFlowPortCallRecord LastCall { get; private set; }
 
     /// <inheritdoc />
-    public DutyFlowCapabilities Capabilities => DutyFlowCapabilities.ConfirmYesNo | DutyFlowCapabilities.UseReturn;
+    public DutyFlowCapabilities Capabilities => DutyFlowCapabilities.ConfirmYesNo | DutyFlowCapabilities.UseReturn | DutyFlowCapabilities.RunScripts;
 
     /// <inheritdoc />
     public DutyFlowPortResult TryInteract(ulong gameObjectId, uint dataId, DutyInteractableKind kind)

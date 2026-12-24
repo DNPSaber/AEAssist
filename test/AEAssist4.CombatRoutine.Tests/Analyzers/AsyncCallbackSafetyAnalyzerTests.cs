@@ -77,6 +77,7 @@ public sealed class AsyncCallbackSafetyAnalyzerTests
             public interface IMemApiSample
             {
                 void Do();
+                int GetInt();
             }
 
             public static class MemApiSampleHelper
@@ -232,14 +233,21 @@ public sealed class AsyncCallbackSafetyAnalyzerTests
                     t.ContinueWith(_ => { }, TaskScheduler.FromCurrentSynchronizationContext());
                     // Bad: OnlyOnRanToCompletion still unobserved = 2b only
                     _ = t.ContinueWith(_ => { }, CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
-                    // Bad: helper call without inspecting .IsFaulted/.Exception/.Status/.GetAwaiter() = 2b only
+                    // Bad: helper call without observing exception = 2b only
                     _ = t.ContinueWith(static c => Untrack(c), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
-
-                    // Good: explicit TaskScheduler.Default + observed via IsFaulted / Exception / Status / GetAwaiter
-                    _ = t.ContinueWith(c => { if (c.IsFaulted) _ = c.Exception; }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+                    // Bad: .Status / .IsFaulted alone do NOT mark Task exception as observed in CLR = 2b only
                     _ = t.ContinueWith(c => { _ = c.Status; }, TaskScheduler.Default);
-                    _ = tInt.ContinueWith(c => { _ = c.GetAwaiter().GetResult(); }, TaskScheduler.Default);
                     _ = t.ContinueWith(static (completed, _) => { if (completed.IsFaulted) { } }, this, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                    // Bad: bare .GetAwaiter() without .GetResult() = 2b only
+                    _ = t.ContinueWith(c => { _ = c.GetAwaiter(); }, TaskScheduler.Default);
+                    // Bad: delegate constructor wrapper bypassing scheduler and observation = 2a + 2b
+                    t.ContinueWith(new Action<Task>(_ => { }));
+
+                    // Good: explicit TaskScheduler.Default + observed via .Exception / .GetAwaiter().GetResult() / .Wait() / .Result
+                    _ = t.ContinueWith(c => { if (c.IsFaulted) _ = c.Exception; }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+                    _ = tInt.ContinueWith(c => { _ = c.GetAwaiter().GetResult(); }, TaskScheduler.Default);
+                    _ = t.ContinueWith(c => { c.Wait(); }, TaskScheduler.Default);
+                    _ = tInt.ContinueWith(c => { _ = c.Result; }, TaskScheduler.Default);
 
                     // Good: result not discarded (assigned / awaited / returned)
                     var tracked = t.ContinueWith(_ => { }, TaskScheduler.Default);
@@ -258,8 +266,8 @@ public sealed class AsyncCallbackSafetyAnalyzerTests
             comp,
             TestContext.Current.CancellationToken);
 
-        // (2 + 2 + 2 + 1 + 1) = 8 diagnostics
-        Assert.Equal(8, diagnostics.Length);
+        // (2 + 2 + 2 + 1 + 1 + 1 + 1 + 1 + 2) = 13 diagnostics
+        Assert.Equal(13, diagnostics.Length);
         Assert.All(diagnostics, d => Assert.Equal(AsyncCallbackSafetyAnalyzer.DiagnosticId, d.Id));
     }
 
@@ -517,5 +525,174 @@ public sealed class AsyncCallbackSafetyAnalyzerTests
         // TreeA: 0 (nameof ignored); TreeB: 2 (Rule 2a + 2b)
         Assert.Equal(2, diagnostics.Length);
         Assert.All(diagnostics, d => Assert.Equal(AsyncCallbackSafetyAnalyzer.DiagnosticId, d.Id));
+    }
+
+    [Fact]
+    public async Task Aeas0013_HandlesDelegateConstructorsControlFlowEagerArgsTupleDiscardAndBareRethrow()
+    {
+        const string source = """
+            using System;
+            using System.Threading;
+            using System.Threading.Tasks;
+            using AEAssist4.Config;
+            using AEAssist4.Framework.MemApi;
+            using AEAssist4.Framework.Services;
+            using Dalamud.Plugin;
+
+            public sealed class EdgeCaseSample
+            {
+                public void DelegateCtorsAndEagerArgs(Configuration cfg, IDalamudPluginInterface pi, IMemApiSample memApi, FrameworkDispatcher dispatcher)
+                {
+                    _ = Task.Run(new Action(() =>
+                    {
+                        try { cfg.Save(pi); } catch (Exception) { }
+                    }));
+                    _ = new Thread(new ThreadStart(() => cfg.Save(pi)));
+                    _ = Task.Run(new Action(() => DoWork()));
+                    _ = Task.Run(() =>
+                    {
+                        try
+                        {
+                            dispatcher.Post(BuildAction(memApi.GetInt()));
+                        }
+                        catch (Exception) { }
+                    });
+                    // Good: local helper defined inside Task.Run only for dispatcher.Post
+                    _ = Task.Run(() =>
+                    {
+                        try
+                        {
+                            void Draw() => ImGuiNET.ImGui.Text("ok");
+                            dispatcher.Post(Draw);
+                        }
+                        catch (Exception) { }
+                    });
+                }
+
+                public async Task ControlFlow(Configuration cfg, IDalamudPluginInterface pi, FrameworkDispatcher dispatcher, bool cond)
+                {
+                    // Good: early return inside branch does not poison outer block
+                    if (cond)
+                    {
+                        await Task.CompletedTask.ConfigureAwait(false);
+                        return;
+                    }
+                    ImGuiNET.ImGui.Text("ok-after-return");
+
+                    // Bad: switch continuation
+                    switch (cond)
+                    {
+                        case true:
+                            await Task.CompletedTask.ConfigureAwait(false);
+                            cfg.Save(pi);
+                            break;
+                    }
+
+                    // Bad: try -> catch/finally continuation
+                    try
+                    {
+                        await Task.CompletedTask.ConfigureAwait(false);
+                    }
+                    catch (Exception)
+                    {
+                        cfg.Save(pi);
+                    }
+                    finally
+                    {
+                        cfg.Save(pi);
+                    }
+
+                    // Good: SwitchToFrameworkThread inside using
+                    await Task.CompletedTask.ConfigureAwait(false);
+                    using (new DummyScope())
+                    {
+                        await dispatcher.SwitchToFrameworkThread();
+                        cfg.Save(pi);
+                    }
+                }
+
+                public async Task ExprBody() => ImGuiNET.ImGui.Text((await Task.FromResult(1).ConfigureAwait(false)).ToString());
+
+                public void TupleDiscardAndBareRethrow()
+                {
+                    (var a, _) = (1, Task.Run(() => DoWork()));
+                    _ = a;
+                    _ = Task.Run(() => { try { DoWork(); } catch { throw; } });
+                    _ = Task.Run(() => { try { DoWork(); } catch (Exception) { DoWork(); throw; } });
+                }
+
+                private static void DoWork() { }
+                private static Action BuildAction(int value) { _ = value; return () => { }; }
+                private sealed class DummyScope : IDisposable { public void Dispose() { } }
+            }
+            """;
+
+        var comp = CreateCompilationWithStubs(source);
+        var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new AsyncCallbackSafetyAnalyzer(),
+            comp,
+            TestContext.Current.CancellationToken);
+
+        Assert.All(diagnostics, d => Assert.Equal(AsyncCallbackSafetyAnalyzer.DiagnosticId, d.Id));
+        var ct = TestContext.Current.CancellationToken;
+        var messages = diagnostics.Select(d => d.GetMessage()).ToArray();
+        Assert.Contains(messages, m => m.Contains("Configuration.Save"));
+        Assert.Contains(messages, m => m.Contains("IMemApiSample.GetInt"));
+        Assert.Contains(messages, m => m.Contains("ImGui.Text") && m.Contains("async continuation"));
+        Assert.Contains(messages, m => m.Contains("without unconditional bare rethrow"));
+        Assert.DoesNotContain(diagnostics, d =>
+        {
+            var text = d.Location.SourceTree!.GetText(ct);
+            var lineText = text.Lines[d.Location.GetLineSpan().StartLinePosition.Line].ToString();
+            return lineText.Contains("ok-after-return", StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task Aeas0013_ResolvesCrossFileMethodGroup()
+    {
+        const string caller = """
+            using System.Threading.Tasks;
+
+            public sealed partial class CrossFileSample
+            {
+                public void Run()
+                {
+                    _ = Task.Run(SafeHelper);
+                    _ = Task.Run(UnsafeHelper);
+                }
+            }
+            """;
+        const string helpers = """
+            using System;
+
+            public sealed partial class CrossFileSample
+            {
+                private static void SafeHelper()
+                {
+                    try { Do(); } catch (Exception) { }
+                }
+
+                private static void UnsafeHelper()
+                {
+                    Do();
+                }
+
+                private static void Do() { }
+            }
+            """;
+
+        var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
+        var comp = CreateCompilationWithStubs(caller)
+            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(helpers, parseOptions, "Helpers.cs", cancellationToken: TestContext.Current.CancellationToken));
+
+        var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new AsyncCallbackSafetyAnalyzer(),
+            comp,
+            TestContext.Current.CancellationToken);
+
+        var single = Assert.Single(diagnostics);
+        Assert.Equal(AsyncCallbackSafetyAnalyzer.DiagnosticId, single.Id);
+        Assert.Contains("UnsafeHelper", single.Location.SourceTree!.GetText(TestContext.Current.CancellationToken).ToString(single.Location.SourceSpan));
     }
 }

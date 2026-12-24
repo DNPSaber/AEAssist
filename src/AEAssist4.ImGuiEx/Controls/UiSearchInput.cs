@@ -26,7 +26,15 @@ public static class UiSearchInput
 
         var clearW = MathF.Max(16f, frameHeight);
         var safeSpacing = MathF.Max(0f, spacing);
-        var inputW = MathF.Max(MathF.Min(safeAvail, minInputWidth), safeAvail - clearW - safeSpacing);
+        var availableForInput = safeAvail - clearW - safeSpacing;
+        if (availableForInput < 1f)
+        {
+            clearW = MathF.Max(1f, MathF.Min(clearW, safeAvail * 0.5f));
+            safeSpacing = MathF.Min(safeSpacing, MathF.Max(0f, safeAvail - clearW - 1f));
+            availableForInput = MathF.Max(1f, safeAvail - clearW - safeSpacing);
+        }
+
+        var inputW = availableForInput;
         return (inputW, clearW);
     }
 
@@ -55,7 +63,7 @@ public static class UiSearchInput
             ImGui.SameLine(0f, spacing);
             using var pad = ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2(0f, ImGui.GetStyle().FramePadding.Y));
             using var muted = UiColors.Push(ImGuiCol.Text, UiColors.TextMuted());
-            if (ImGui.Button("\u00D7##clear", new Vector2(clearW, frameH)))
+            if (ScaledButton.DrawSized("\u00D7##clear", new Vector2(clearW, frameH)))
             {
                 query = string.Empty;
                 changed = true;

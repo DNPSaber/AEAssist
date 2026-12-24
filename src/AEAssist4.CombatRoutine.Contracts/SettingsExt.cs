@@ -26,6 +26,7 @@ public static class CallbackContextSettingsExtensions
 
     private static SettingValue Require(ICallbackContext context, string key, SettingValueKind kind)
     {
+        ArgumentNullException.ThrowIfNull(context);
         if (!context.TryGetSetting(key, out var value))
             throw new SettingAccessException(key, kind, null);
         if (value.Kind != kind)

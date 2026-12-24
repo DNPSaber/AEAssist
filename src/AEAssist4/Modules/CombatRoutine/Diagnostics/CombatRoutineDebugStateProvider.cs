@@ -3,6 +3,7 @@ using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Diagnostics;
+using AEAssist4.Jobs;
 
 namespace AEAssist4.CombatRoutine;
 
@@ -17,7 +18,8 @@ namespace AEAssist4.CombatRoutine;
 // 2. **只报名字能一一对上的读数。** 猜字段名换来的"更全"会在第一次真机排障时变成一个安静的错答案，
 //    那比缺字段糟得多。缺什么先在 AGENTS.md 里记着。
 [Service(typeof(IDebugStateProvider))]
-internal sealed class CombatRoutineDebugStateProvider(ICombatRoutineService service, Configuration configuration) : IDebugStateProvider
+internal sealed class CombatRoutineDebugStateProvider(
+    ICombatRoutineService service, Configuration configuration, RotationManager? rotationManager = null) : IDebugStateProvider
 {
     private const string IdentitySection = "identity";
     private const string FrameSection = "frame";
@@ -374,7 +376,13 @@ internal sealed class CombatRoutineDebugStateProvider(ICombatRoutineService serv
     private void ProjectConfig(JobId? job, JsonObject target)
     {
         var settings = configuration.CombatRoutine;
-        target["selectedRotationKey"] = settings.GetPreferredRotationKey(job);
+        var preferenceJob = job is { } currentJob
+            ? rotationManager?.GetPreferenceJob(currentJob) ?? JobBaseClassFacts.Resolve(currentJob)
+            : (JobId?)null;
+        var selectedRotationKey = preferenceJob is { } pref ? settings.GetJobRotationKey(pref) : null;
+        if (string.IsNullOrWhiteSpace(selectedRotationKey) && job is { } actualJob && actualJob != preferenceJob)
+            selectedRotationKey = settings.GetJobRotationKey(actualJob);
+        target["selectedRotationKey"] = selectedRotationKey ?? settings.SelectedRotationKey;
         target["verboseLog"] = settings.VerboseLog;
         target["allowTripleWeave"] = settings.AllowTripleWeave;
         target["simulateHotbarPress"] = settings.SimulateHotbarPress;

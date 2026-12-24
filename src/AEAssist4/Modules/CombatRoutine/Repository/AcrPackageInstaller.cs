@@ -18,7 +18,12 @@ public static class AcrPackageInstaller
     private static readonly HashSet<string> ForbiddenAssemblyNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "AEAssist4.CombatRoutine.Contracts.dll",
+        "AEAssist4.CombatReplay.Core.dll",
+        "AEAssist4.DutyFlow.dll",
         "AEAssist4.Jobs.dll",
+        "AEAssist4.Mechanics.dll",
+        "AEAssist4.Scripting.dll",
+        "AEAssist4.Analyzers.dll",
         "AEAssist4.dll",
         "AEAssist4.Loader.dll",
         "AEAssist4.ImGuiEx.dll",
@@ -78,7 +83,21 @@ public static class AcrPackageInstaller
                 if (string.IsNullOrEmpty(entry.Name) && entry.FullName.EndsWith('/'))
                     continue;
 
-                var normalizedRaw = entry.FullName.Replace('\\', '/').TrimStart('/');
+                if (entry.FullName.StartsWith('/') || entry.FullName.StartsWith('\\'))
+                {
+                    TryDeleteDirectory(stagingFull);
+                    error = $"Archive entry must not be rooted: '{entry.FullName}'.";
+                    return false;
+                }
+
+                if (IsSymbolicLink(entry))
+                {
+                    TryDeleteDirectory(stagingFull);
+                    error = $"Archive contains a symbolic link: '{entry.FullName}'.";
+                    return false;
+                }
+
+                var normalizedRaw = entry.FullName.Replace('\\', '/');
                 if (string.IsNullOrEmpty(normalizedRaw) || normalizedRaw.EndsWith('/'))
                     continue;
 
@@ -87,12 +106,14 @@ public static class AcrPackageInstaller
 
             if (fileEntries.Count == 0)
             {
+                TryDeleteDirectory(stagingFull);
                 error = "Archive is empty.";
                 return false;
             }
 
             if (fileEntries.Count > MaxArchiveEntries)
             {
+                TryDeleteDirectory(stagingFull);
                 error = $"Archive contains too many entries ({fileEntries.Count} > {MaxArchiveEntries}).";
                 return false;
             }
@@ -105,10 +126,14 @@ public static class AcrPackageInstaller
             {
                 var relPosix = stripPrefix ? rawPath[folderPrefix.Length..] : rawPath;
                 if (!TryValidateRelativePath(relPosix, out var normalizedRel, out error))
-                    return false;
-
-                if (entry.Length < 0 || totalUncompressed + entry.Length > MaxArchiveUncompressedBytes)
                 {
+                    TryDeleteDirectory(stagingFull);
+                    return false;
+                }
+
+                if (entry.Length < 0 || entry.Length > MaxArchiveUncompressedBytes - totalUncompressed)
+                {
+                    TryDeleteDirectory(stagingFull);
                     error = $"Archive uncompressed size exceeds limit ({MaxArchiveUncompressedBytes} bytes).";
                     return false;
                 }
@@ -116,6 +141,7 @@ public static class AcrPackageInstaller
                 var destPath = Path.GetFullPath(Path.Combine(stagingFull, normalizedRel.Replace('/', Path.DirectorySeparatorChar)));
                 if (!destPath.StartsWith(stagingWithSep, StringComparison.OrdinalIgnoreCase))
                 {
+                    TryDeleteDirectory(stagingFull);
                     error = $"Archive entry escapes target directory: '{relPosix}'.";
                     return false;
                 }
@@ -130,24 +156,28 @@ public static class AcrPackageInstaller
                 int read;
                 while ((read = entryStream.Read(buffer, 0, buffer.Length)) > 0)
                 {
-                    totalUncompressed += read;
-                    if (totalUncompressed > MaxArchiveUncompressedBytes)
+                    if (read > MaxArchiveUncompressedBytes - totalUncompressed)
                     {
+                        output.Close();
+                        TryDeleteDirectory(stagingFull);
                         error = $"Archive uncompressed size exceeds limit ({MaxArchiveUncompressedBytes} bytes).";
                         return false;
                     }
+                    totalUncompressed += read;
                     output.Write(buffer, 0, read);
                 }
             }
         }
         catch (InvalidDataException ex)
         {
+            TryDeleteDirectory(stagingFull);
             error = $"Invalid zip archive: {ex.Message}";
             return false;
         }
 
         if (!File.Exists(Path.Combine(stagingFull, folderName + ".dll")))
         {
+            TryDeleteDirectory(stagingFull);
             error = $"Archive does not contain entry assembly '{folderName}.dll'.";
             return false;
         }
@@ -190,18 +220,23 @@ public static class AcrPackageInstaller
         foreach (var (rawPath, bytes) in files)
         {
             if (!TryValidateRelativePath(rawPath, out var normalizedRel, out error))
-                return false;
-
-            totalBytes += bytes.Length;
-            if (totalBytes > MaxArchiveUncompressedBytes)
             {
+                TryDeleteDirectory(stagingFull);
+                return false;
+            }
+
+            if (bytes.Length > MaxArchiveUncompressedBytes - totalBytes)
+            {
+                TryDeleteDirectory(stagingFull);
                 error = $"Package total size exceeds limit ({MaxArchiveUncompressedBytes} bytes).";
                 return false;
             }
+            totalBytes += bytes.Length;
 
             var destPath = Path.GetFullPath(Path.Combine(stagingFull, normalizedRel.Replace('/', Path.DirectorySeparatorChar)));
             if (!destPath.StartsWith(stagingWithSep, StringComparison.OrdinalIgnoreCase))
             {
+                TryDeleteDirectory(stagingFull);
                 error = $"File path escapes target directory: '{rawPath}'.";
                 return false;
             }
@@ -215,6 +250,7 @@ public static class AcrPackageInstaller
 
         if (!File.Exists(Path.Combine(stagingFull, folderName + ".dll")))
         {
+            TryDeleteDirectory(stagingFull);
             error = $"Package files do not contain entry assembly '{folderName}.dll'.";
             return false;
         }
@@ -384,8 +420,8 @@ public static class AcrPackageInstaller
             return false;
         }
 
-        var slashed = rawPath.Replace('\\', '/').TrimStart('/');
-        if (slashed.Length == 0 || slashed.EndsWith('/'))
+        var slashed = rawPath.Replace('\\', '/');
+        if (slashed.Length == 0 || slashed.StartsWith('/') || slashed.EndsWith('/'))
         {
             error = $"Invalid relative path '{rawPath}'.";
             return false;
@@ -432,6 +468,14 @@ public static class AcrPackageInstaller
         normalizedRel = string.Join('/', segments);
         error = null;
         return true;
+    }
+
+    private static bool IsSymbolicLink(ZipArchiveEntry entry)
+    {
+        const int UnixFileTypeMask = 0xF000;
+        const int UnixSymbolicLink = 0xA000;
+        var mode = (entry.ExternalAttributes >> 16) & UnixFileTypeMask;
+        return mode == UnixSymbolicLink;
     }
 
     private static void RecreateEmptyDirectory(string dir)

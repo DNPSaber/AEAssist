@@ -252,6 +252,7 @@ public sealed class DutyFlowWaypointOverlayRenderer : IUiOverlayRenderer
         DutyFlowNodeKind.Shortcut => 'S',
         DutyFlowNodeKind.Transition => 'T',
         DutyFlowNodeKind.Wait => 'W',
+        DutyFlowNodeKind.Script => 'C',
         _ => '?'
     };
 
@@ -579,6 +580,7 @@ public sealed class DutyFlowWaypointOverlayRenderer : IUiOverlayRenderer
             DutyFlowNodeKind.Shortcut => (4, 0f, 0.80f, UiColors.PositionalAttackRange),
             DutyFlowNodeKind.Transition => (4, 0f, 0.85f, UiColors.Highlight),
             DutyFlowNodeKind.Wait => (3, 0f, 0.75f, UiColors.Warning),
+            DutyFlowNodeKind.Script => (6, 0f, 0.85f, UiColors.Highlight),
             _ => (16, 0f, 0.72f, UiColors.Info)
         };
 

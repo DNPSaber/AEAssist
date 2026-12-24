@@ -104,21 +104,24 @@ public sealed class AcrRepositoryService : IDisposable
             return false;
 
         var normalizedUrl = location!.NormalizedInputUrl;
-        var entries = _configuration.CombatRoutine.ExternalAcrSources;
-        if (entries.Any(e => string.Equals(e.Url, normalizedUrl, StringComparison.OrdinalIgnoreCase)))
+        lock (_gate)
         {
-            error = "Repository URL is already configured.";
-            return false;
-        }
+            var entries = _configuration.CombatRoutine.ExternalAcrSources;
+            if (entries.Any(e => string.Equals(e.Url, normalizedUrl, StringComparison.OrdinalIgnoreCase)))
+            {
+                error = "Repository URL is already configured.";
+                return false;
+            }
 
-        var displayLabel = string.IsNullOrWhiteSpace(label) ? BuildDefaultLabel(location) : label.Trim();
-        entries.Add(new ExternalAcrSourceEntry
-        {
-            Url = normalizedUrl,
-            Label = displayLabel,
-            Enabled = true,
-        });
-        _configuration.Save(_pluginInterface);
+            var displayLabel = string.IsNullOrWhiteSpace(label) ? BuildDefaultLabel(location) : label.Trim();
+            entries.Add(new ExternalAcrSourceEntry
+            {
+                Url = normalizedUrl,
+                Label = displayLabel,
+                Enabled = true,
+            });
+            _configuration.Save(_pluginInterface);
+        }
 
         SyncSourcesFromConfiguration();
         ProbeSource(normalizedUrl);
@@ -132,12 +135,16 @@ public sealed class AcrRepositoryService : IDisposable
         if (string.IsNullOrWhiteSpace(url))
             return false;
 
-        var entries = _configuration.CombatRoutine.ExternalAcrSources;
-        var removed = entries.RemoveAll(e => string.Equals(e.Url, url, StringComparison.OrdinalIgnoreCase));
-        if (removed == 0)
-            return false;
+        lock (_gate)
+        {
+            var entries = _configuration.CombatRoutine.ExternalAcrSources;
+            var removed = entries.RemoveAll(e => string.Equals(e.Url, url, StringComparison.OrdinalIgnoreCase));
+            if (removed == 0)
+                return false;
 
-        _configuration.Save(_pluginInterface);
+            _configuration.Save(_pluginInterface);
+        }
+
         SyncSourcesFromConfiguration();
         return true;
     }
@@ -201,38 +208,59 @@ public sealed class AcrRepositoryService : IDisposable
         if (!AcrRepositoryManifest.IsValidFolderName(folderName))
             return false;
 
-        SetPackageOperation(folderName, AcrPackageOperationState.Uninstalling, null);
-        var unloaded = _unloadOverride is not null
-            ? _unloadOverride(folderName)
-            : _rotationManager.Unload(folderName);
-
-        if (!unloaded)
+        lock (_gate)
         {
-            SetPackageOperation(folderName, AcrPackageOperationState.Failed, "Active rotation session is still closing; try again.");
-            return false;
+            if (_disposed)
+                return false;
+
+            if (!_inFlightInstalls.Add(folderName))
+            {
+                CoreLogger.Warning($"Ignored uninstall request for external ACR '{folderName}': an installation or uninstall is already in progress.");
+                SetPackageOperation(folderName, AcrPackageOperationState.Failed, "Another install or uninstall is already in progress.");
+                return false;
+            }
         }
 
         try
         {
-            AcrPackageInstaller.UninstallFolder(_rotationManager.AcrRootDirectory, folderName);
-            RefreshInstalledSnapshot();
-            SetPackageOperation(folderName, AcrPackageOperationState.Succeeded, null);
-            CoreLogger.Info($"Uninstalled external ACR package '{folderName}'.");
-            if (_rotationManager.HasBundledPackage(folderName))
+            SetPackageOperation(folderName, AcrPackageOperationState.Uninstalling, null);
+            var unloaded = _unloadOverride is not null
+                ? _unloadOverride(folderName)
+                : _rotationManager.Unload(folderName);
+
+            if (!unloaded)
             {
-                if (_reloadOverride is not null)
-                    _reloadOverride(folderName);
-                else
-                    _rotationManager.Reload(folderName);
-                CoreLogger.Info($"Restored bundled ACR package '{folderName}' after uninstalling external override.");
+                SetPackageOperation(folderName, AcrPackageOperationState.Failed, "Active rotation session is still closing; try again.");
+                return false;
             }
-            return true;
+
+            try
+            {
+                AcrPackageInstaller.UninstallFolder(_rotationManager.AcrRootDirectory, folderName);
+                RefreshInstalledSnapshot();
+                SetPackageOperation(folderName, AcrPackageOperationState.Succeeded, null);
+                CoreLogger.Info($"Uninstalled external ACR package '{folderName}'.");
+                if (_rotationManager.HasBundledPackage(folderName))
+                {
+                    if (_reloadOverride is not null)
+                        _reloadOverride(folderName);
+                    else
+                        _rotationManager.Reload(folderName);
+                    CoreLogger.Info($"Restored bundled ACR package '{folderName}' after uninstalling external override.");
+                }
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                SetPackageOperation(folderName, AcrPackageOperationState.Failed, ex.Message);
+                CoreLogger.Warning($"Failed to uninstall external ACR '{folderName}': {ex.Message}");
+                return false;
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        finally
         {
-            SetPackageOperation(folderName, AcrPackageOperationState.Failed, ex.Message);
-            CoreLogger.Warning($"Failed to uninstall external ACR '{folderName}': {ex.Message}");
-            return false;
+            lock (_gate)
+                _inFlightInstalls.Remove(folderName);
         }
     }
 
@@ -467,14 +495,6 @@ public sealed class AcrRepositoryService : IDisposable
                 return false;
             }
 
-            // 覆盖目标目录前先卸载活跃 ACR 会话与原生依赖句柄，防止覆盖失败或新旧代次混载。
-            var unloaded = await UnloadBeforeCommitAsync(package.FolderName, effectiveToken).ConfigureAwait(false);
-            if (!unloaded)
-            {
-                SetPackageOperation(folderName, AcrPackageOperationState.Failed, "Active rotation session is still closing; try again.");
-                return false;
-            }
-
             var metadata = new AcrInstalledMetadata(
                 package.FolderName,
                 package.PackageId,
@@ -484,17 +504,37 @@ public sealed class AcrRepositoryService : IDisposable
                 package.ContractVersion,
                 TimeProvider.System.GetUtcNow());
 
-            AcrPackageInstaller.CommitStagedFolder(acrRoot, package.FolderName, stagingDir, metadata);
+            // 覆盖目标目录前先卸载活跃 ACR 会话；有 dispatcher 时在框架线程单步完成「卸载→原子替换→重载」，避免与 Reload/ReloadAll 并发竞态。
+            if (_dispatcher is not null && _unloadOverride is null && _reloadOverride is null)
+            {
+                var committed = await CommitAndReloadOnDispatcherAsync(acrRoot, package.FolderName, stagingDir, metadata, effectiveToken).ConfigureAwait(false);
+                if (!committed)
+                {
+                    SetPackageOperation(folderName, AcrPackageOperationState.Failed, "Active rotation session is still closing; try again.");
+                    return false;
+                }
+            }
+            else
+            {
+                var unloaded = await UnloadBeforeCommitAsync(package.FolderName, effectiveToken).ConfigureAwait(false);
+                if (!unloaded)
+                {
+                    SetPackageOperation(folderName, AcrPackageOperationState.Failed, "Active rotation session is still closing; try again.");
+                    return false;
+                }
+
+                AcrPackageInstaller.CommitStagedFolder(acrRoot, package.FolderName, stagingDir, metadata);
+                if (!effectiveToken.IsCancellationRequested && !_disposed)
+                {
+                    if (_reloadOverride is not null)
+                        _reloadOverride(package.FolderName);
+                    else
+                        _dispatcher?.Post(() => _rotationManager.Reload(package.FolderName));
+                }
+            }
+
             RefreshInstalledSnapshot();
             SetPackageOperation(folderName, AcrPackageOperationState.Succeeded, null);
-
-            if (!effectiveToken.IsCancellationRequested && !_disposed)
-            {
-                if (_reloadOverride is not null)
-                    _reloadOverride(package.FolderName);
-                else
-                    _dispatcher?.Post(() => _rotationManager.Reload(package.FolderName));
-            }
 
             CoreLogger.Info($"Installed external ACR package '{package.FolderName}' (version={package.Version ?? "-"}) from {source.Url}.");
             return true;
@@ -515,6 +555,52 @@ public sealed class AcrRepositoryService : IDisposable
         }
     }
 
+    private async Task<bool> CommitAndReloadOnDispatcherAsync(
+        string acrRoot,
+        string folderName,
+        string stagingDir,
+        AcrInstalledMetadata metadata,
+        CancellationToken cancellationToken)
+    {
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var registration = cancellationToken.Register(
+            static state =>
+            {
+                var (source, token) = ((TaskCompletionSource<bool>, CancellationToken))state!;
+                source.TrySetCanceled(token);
+            },
+            (tcs, cancellationToken));
+
+        _dispatcher!.Post(() =>
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                tcs.TrySetCanceled(cancellationToken);
+                return;
+            }
+
+            try
+            {
+                if (!_rotationManager.Unload(folderName))
+                {
+                    tcs.TrySetResult(false);
+                    return;
+                }
+
+                AcrPackageInstaller.CommitStagedFolder(acrRoot, folderName, stagingDir, metadata);
+                if (!cancellationToken.IsCancellationRequested && !_disposed)
+                    _rotationManager.Reload(folderName);
+                tcs.TrySetResult(true);
+            }
+            catch (Exception ex)
+            {
+                tcs.TrySetException(ex);
+            }
+        });
+
+        return await tcs.Task.ConfigureAwait(false);
+    }
+
     private async Task<bool> UnloadBeforeCommitAsync(string folderName, CancellationToken cancellationToken)
     {
         if (_unloadOverride is not null)
@@ -525,14 +611,18 @@ public sealed class AcrRepositoryService : IDisposable
 
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var registration = cancellationToken.Register(
-            static state => ((TaskCompletionSource<bool>)state!).TrySetCanceled(),
-            tcs);
+            static state =>
+            {
+                var (source, token) = ((TaskCompletionSource<bool>, CancellationToken))state!;
+                source.TrySetCanceled(token);
+            },
+            (tcs, cancellationToken));
 
         _dispatcher.Post(() =>
         {
             if (cancellationToken.IsCancellationRequested)
             {
-                tcs.TrySetCanceled();
+                tcs.TrySetCanceled(cancellationToken);
                 return;
             }
 
@@ -659,11 +749,17 @@ public sealed class AcrRepositoryService : IDisposable
 
     private void SyncSourcesFromConfiguration()
     {
-        var configured = _configuration.CombatRoutine.ExternalAcrSources;
+        ExternalAcrSourceEntry[] configured;
+        lock (_gate)
+            configured = [.. _configuration.CombatRoutine.ExternalAcrSources];
+
         UpdateSnapshot(current =>
         {
-            var existingByUrl = current.Sources.ToDictionary(s => s.Url, StringComparer.OrdinalIgnoreCase);
-            var nextSources = new List<AcrSourceSnapshot>(configured.Count);
+            var existingByUrl = new Dictionary<string, AcrSourceSnapshot>(StringComparer.OrdinalIgnoreCase);
+            foreach (var source in current.Sources)
+                existingByUrl.TryAdd(source.Url, source);
+
+            var nextSources = new List<AcrSourceSnapshot>(configured.Length);
             foreach (var entry in configured)
             {
                 if (string.IsNullOrWhiteSpace(entry.Url))

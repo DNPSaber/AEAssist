@@ -23,7 +23,7 @@ public static class Program
     };
 
     /// <summary>CLI 主入口点。</summary>
-    public static int Main(string[] args)
+    public static async Task<int> Main(string[] args)
     {
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
         {
@@ -34,14 +34,16 @@ public static class Program
         try
         {
             var command = args[0].Trim().ToLowerInvariant();
-            var opts = ParseArgs(args.AsSpan(1));
+            if (!TryParseArgs(args.AsSpan(1), out var opts, out var parseErr))
+                return FailUsage(parseErr!);
+
             return command switch
             {
                 "replay" => RunReplay(opts, fromCombatLog: false),
                 "replay-log" => RunReplay(opts, fromCombatLog: true),
                 "compare" => RunCompare(opts),
-                "fetch" => RunFetchAsync(opts).GetAwaiter().GetResult(),
-                "fetch-cohort" => RunFetchCohortAsync(opts).GetAwaiter().GetResult(),
+                "fetch" => await RunFetchAsync(opts).ConfigureAwait(false),
+                "fetch-cohort" => await RunFetchCohortAsync(opts).ConfigureAwait(false),
                 "mine-turret-analysis" => RunMineTurretAnalysis(opts),
                 "tri-replay" => RunTriReplay(opts),
                 "matrix" => RunMatrix(opts),
@@ -263,8 +265,9 @@ public static class Program
             var fightRef = new FflogsFightRef(entry.ReportCode, entry.FightId, realm);
             try
             {
+                FflogsV2Client.ValidateReportCode(entry.ReportCode);
                 var bundle = await client.FetchFightBundleAsync(fightRef, creds, outDir, forceRefresh: force).ConfigureAwait(false);
-                var bundlePath = Path.GetFullPath(Path.Combine(outDir, $"{realm.ToString().ToLowerInvariant()}_{entry.ReportCode}_{entry.FightId}.fflogs.json"));
+                var bundlePath = FflogsV2Client.BuildCachePath(outDir, fightRef);
 
                 var rolePassed = true;
                 string? matchedActor = null;
@@ -483,7 +486,10 @@ public static class Program
             if (!string.Equals(e.Split, "train", StringComparison.OrdinalIgnoreCase))
                 continue;
             if (string.IsNullOrWhiteSpace(e.BundlePath) || !File.Exists(e.BundlePath))
+            {
+                Console.Error.WriteLine($"[mine-turret-analysis] Warning: missing bundle file for {e.ReportCode}:{e.FightId} ('{e.BundlePath}').");
                 continue;
+            }
 
             var tape = EncounterTapeBuilder.BuildFromFflogsFiles(
                 e.BundlePath,
@@ -534,7 +540,7 @@ public static class Program
             EncounterTimelineJson = args.GetValueOrDefault("encounter-timeline"),
             JobTimelineJson = args.GetValueOrDefault("job-timeline"),
             ModuleKey = args.GetValueOrDefault("module") ?? encounterKey,
-            PacksDirectory = ResolvePacksDirectory(args.GetValueOrDefault("packs")),
+            DutiesDirectory = ResolveDutiesDirectory(args.GetValueOrDefault("packs")),
             StrategyPresetId = strategy,
             DisableWaymarks = disableWaymarks,
             HighFidelity = args.ContainsKey("high-fidelity"),
@@ -549,12 +555,7 @@ public static class Program
         var report = runner.Run(tape, options);
 
         if (args.TryGetValue("out-report", out var outReport) && !string.IsNullOrWhiteSpace(outReport))
-        {
-            var dir = Path.GetDirectoryName(Path.GetFullPath(outReport));
-            if (!string.IsNullOrEmpty(dir))
-                Directory.CreateDirectory(dir);
-            File.WriteAllText(outReport, JsonSerializer.Serialize(report, PrettyJson));
-        }
+            FflogsV2Client.WriteJsonAtomic(outReport, report);
 
         Console.WriteLine(
             $"TRI-REPLAY fight={report.FightKey} enc={report.EncounterKey} fidelity={report.Fidelity.Tier} " +
@@ -571,12 +572,15 @@ public static class Program
 
     private static int RunMatrix(Dictionary<string, string> args)
     {
+        if (args.ContainsKey("worker-single"))
+            return RunMatrixWorkerSingle(args);
+
         var encounterKey = args.GetValueOrDefault("encounter") ?? args.GetValueOrDefault("module");
         var strategiesRaw = args.GetValueOrDefault("strategies") ?? "game8,cn-pug,naur";
         var strategies = strategiesRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var disableWaymarks = args.ContainsKey("no-waymarks");
         var acrDir = args.GetValueOrDefault("acr-dir") ?? ResolveDefaultAcrDir();
-        var packsDir = ResolvePacksDirectory(args.GetValueOrDefault("packs"));
+        var dutiesDir = ResolveDutiesDirectory(args.GetValueOrDefault("packs"));
         var encTimeline = args.GetValueOrDefault("encounter-timeline");
         var jobTimeline = args.GetValueOrDefault("job-timeline");
         var rotationId = args.GetValueOrDefault("rotation");
@@ -595,11 +599,12 @@ public static class Program
                 EnableTrust = !args.ContainsKey("no-trust"),
                 EnableTimeline = !args.ContainsKey("no-timeline"),
                 AcrDirectory = acrDir,
+                BundledAcrDirectory = args.GetValueOrDefault("bundled-acr-dir"),
                 RotationId = rotationId,
                 EncounterTimelineJson = encTimeline,
                 JobTimelineJson = jobTimeline,
                 ModuleKey = encounterKey,
-                PacksDirectory = packsDir,
+                DutiesDirectory = dutiesDir,
                 StrategyPresetId = s,
                 DisableWaymarks = disableWaymarks,
                 HighFidelity = args.ContainsKey("high-fidelity"),
@@ -612,8 +617,6 @@ public static class Program
             : baseVariants;
 
         var workers = args.TryGetValue("workers", out var wStr) && int.TryParse(wStr, out var w) && w > 1 ? w : 1;
-        if (args.ContainsKey("worker-single"))
-            return RunMatrixWorkerSingle(args);
 
         var cohortPath = args.GetValueOrDefault("cohort");
         var trainTapes = new List<EncounterTape>();
@@ -665,7 +668,7 @@ public static class Program
 
         var mode = (args.GetValueOrDefault("mode") ?? (holdoutTapes.Count > 0 ? "train-holdout" : "standard")).Trim().ToLowerInvariant();
         var matrixRunner = workers > 1
-            ? new TriAxisMatrixRunner((tape, opts) => ExecuteWorkerSubprocess(tapePaths[tape], opts, encounterKey))
+            ? new TriAxisMatrixRunner((tape, opts) => ExecuteWorkerSubprocess(tapePaths[tape], opts, encounterKey), workers)
             : new TriAxisMatrixRunner();
 
         TriAxisMatrixReport report;
@@ -674,8 +677,11 @@ public static class Program
             if (holdoutTapes.Count == 0)
                 return FailUsage("train-holdout mode requires holdout entries in --cohort.");
 
+            var defaultPerspective = variants.Count > 0 && variants[0].Options.ExplicitPartyPosition != PartyPosition.None
+                ? variants[0].Options.ExplicitPartyPosition
+                : PartyPosition.D4;
             var perturbations = args.ContainsKey("with-perturbations")
-                ? TriAxisMatrixRunner.BuildDefaultHoldoutPerturbations(PartyPosition.D4)
+                ? TriAxisMatrixRunner.BuildDefaultHoldoutPerturbations(defaultPerspective)
                 : null;
             report = matrixRunner.RunTrainHoldout("strategy", trainTapes, holdoutTapes, variants, perturbations);
         }
@@ -701,47 +707,75 @@ public static class Program
         return report.Promoted ? 0 : 1;
     }
 
+    private sealed record WorkerOptionsPayload(
+        string FflogsPath,
+        string? EncounterKey,
+        TriEngineReplayOptions Options);
+
     private static int RunMatrixWorkerSingle(Dictionary<string, string> args)
     {
-        var fflogsPath = args.GetValueOrDefault("fflogs");
         var outReport = args.GetValueOrDefault("out-report");
-        if (string.IsNullOrWhiteSpace(fflogsPath) || string.IsNullOrWhiteSpace(outReport))
-            return FailUsage("--worker-single requires --fflogs <path> and --out-report <path>.");
+        if (string.IsNullOrWhiteSpace(outReport))
+            return FailUsage("--worker-single requires --out-report <path>.");
 
-        var encounterKey = args.GetValueOrDefault("encounter") ?? args.GetValueOrDefault("module");
-        var strategy = args.GetValueOrDefault("strategy") ?? "game8";
-        var disableWaymarks = args.ContainsKey("no-waymarks");
-        var tape = EncounterTapeBuilder.BuildFromFflogsFiles(fflogsPath, args.GetValueOrDefault("augment"), encounterKey, strategy, disableWaymarks: disableWaymarks);
+        string? fflogsPath;
+        string? encounterKey;
+        TriEngineReplayOptions opts;
 
-        JobId? requestedJob = null;
-        if (args.TryGetValue("job", out var jobStr) && Enum.TryParse<JobId>(jobStr, true, out var pj))
-            requestedJob = pj;
-
-        var pos = ReplayInputLoader.ParsePartyPosition(args.GetValueOrDefault("pos"));
-        AllyPerturbationSpec? pert = null;
-        if (args.TryGetValue("perturbation", out var pertRaw) && !string.IsNullOrWhiteSpace(pertRaw))
-            pert = JsonSerializer.Deserialize<AllyPerturbationSpec>(pertRaw, PrettyJson);
-
-        var opts = new TriEngineReplayOptions
+        if (args.TryGetValue("worker-options", out var optionsPath) && !string.IsNullOrWhiteSpace(optionsPath))
         {
-            RequestedJobId = requestedJob,
-            ExplicitPartyPosition = pos,
-            EnableAcr = !args.ContainsKey("no-acr"),
-            EnableTrust = !args.ContainsKey("no-trust"),
-            EnableTimeline = !args.ContainsKey("no-timeline"),
-            AcrDirectory = args.GetValueOrDefault("acr-dir") ?? ResolveDefaultAcrDir(),
-            RotationId = args.GetValueOrDefault("rotation"),
-            EncounterTimelineJson = args.GetValueOrDefault("encounter-timeline"),
-            JobTimelineJson = args.GetValueOrDefault("job-timeline"),
-            ModuleKey = encounterKey,
-            PacksDirectory = ResolvePacksDirectory(args.GetValueOrDefault("packs")),
-            StrategyPresetId = strategy,
-            DisableWaymarks = disableWaymarks,
-            HighFidelity = args.ContainsKey("high-fidelity"),
-            MaxSimDurationMs = args.TryGetValue("max-ms", out var maxMsStr) && long.TryParse(maxMsStr, out var mm) ? mm : 0L,
-            Perturbation = pert,
-            CaptureFrameTrace = false,
-        };
+            var payload = JsonSerializer.Deserialize<WorkerOptionsPayload>(File.ReadAllText(optionsPath), PrettyJson)
+                ?? throw new FormatException($"Invalid worker options JSON '{optionsPath}'.");
+            fflogsPath = payload.FflogsPath;
+            encounterKey = payload.EncounterKey ?? payload.Options.ModuleKey;
+            opts = payload.Options with { CaptureFrameTrace = false };
+        }
+        else
+        {
+            fflogsPath = args.GetValueOrDefault("fflogs");
+            if (string.IsNullOrWhiteSpace(fflogsPath))
+                return FailUsage("--worker-single requires --fflogs <path> or --worker-options <path>.");
+
+            encounterKey = args.GetValueOrDefault("encounter") ?? args.GetValueOrDefault("module");
+            var strategy = args.GetValueOrDefault("strategy") ?? "game8";
+            JobId? requestedJob = null;
+            if (args.TryGetValue("job", out var jobStr) && Enum.TryParse<JobId>(jobStr, true, out var pj))
+                requestedJob = pj;
+
+            var pos = ReplayInputLoader.ParsePartyPosition(args.GetValueOrDefault("pos"));
+            AllyPerturbationSpec? pert = null;
+            if (args.TryGetValue("perturbation", out var pertRaw) && !string.IsNullOrWhiteSpace(pertRaw))
+                pert = JsonSerializer.Deserialize<AllyPerturbationSpec>(pertRaw, PrettyJson);
+
+            opts = new TriEngineReplayOptions
+            {
+                RequestedJobId = requestedJob,
+                ExplicitPartyPosition = pos,
+                EnableAcr = !args.ContainsKey("no-acr"),
+                EnableTrust = !args.ContainsKey("no-trust"),
+                EnableTimeline = !args.ContainsKey("no-timeline"),
+                AcrDirectory = args.GetValueOrDefault("acr-dir") ?? ResolveDefaultAcrDir(),
+                BundledAcrDirectory = args.GetValueOrDefault("bundled-acr-dir"),
+                RotationId = args.GetValueOrDefault("rotation"),
+                EncounterTimelineJson = args.GetValueOrDefault("encounter-timeline"),
+                JobTimelineJson = args.GetValueOrDefault("job-timeline"),
+                ModuleKey = encounterKey,
+                DutiesDirectory = ResolveDutiesDirectory(args.GetValueOrDefault("packs")),
+                StrategyPresetId = strategy,
+                DisableWaymarks = args.ContainsKey("no-waymarks"),
+                HighFidelity = args.ContainsKey("high-fidelity"),
+                MaxSimDurationMs = args.TryGetValue("max-ms", out var maxMsStr) && long.TryParse(maxMsStr, out var mm) ? mm : 0L,
+                Perturbation = pert,
+                CaptureFrameTrace = false,
+            };
+        }
+
+        var tape = EncounterTapeBuilder.BuildFromFflogsFiles(
+            fflogsPath,
+            args.GetValueOrDefault("augment"),
+            encounterKey,
+            opts.StrategyPresetId ?? "game8",
+            disableWaymarks: opts.DisableWaymarks);
 
         var report = new TriEngineReplayRunner().Run(tape, opts);
         FflogsV2Client.WriteJsonAtomic(outReport, report);
@@ -754,8 +788,13 @@ public static class Program
         string? encounterKey)
     {
         var tmpOut = Path.Combine(Path.GetTempPath(), $"ae4_cr_worker_{Guid.NewGuid():N}.json");
+        var tmpOpts = Path.Combine(Path.GetTempPath(), $"ae4_cr_worker_opts_{Guid.NewGuid():N}.json");
         try
         {
+            // 经临时 JSON 文件完整透传全部 TriEngineReplayOptions 字段（避免命令行长度限制与字段丢失）。
+            var serializableOpts = opts with { ModuleInstance = null, CaptureFrameTrace = false };
+            FflogsV2Client.WriteJsonAtomic(tmpOpts, new WorkerOptionsPayload(fflogsPath, encounterKey, serializableOpts));
+
             var entryDll = typeof(Program).Assembly.Location;
             var psi = new ProcessStartInfo("dotnet")
             {
@@ -765,72 +804,19 @@ public static class Program
             psi.ArgumentList.Add(entryDll);
             psi.ArgumentList.Add("matrix");
             psi.ArgumentList.Add("--worker-single");
-            psi.ArgumentList.Add("--fflogs");
-            psi.ArgumentList.Add(fflogsPath);
+            psi.ArgumentList.Add("--worker-options");
+            psi.ArgumentList.Add(tmpOpts);
             psi.ArgumentList.Add("--out-report");
             psi.ArgumentList.Add(tmpOut);
-            if (!string.IsNullOrWhiteSpace(encounterKey))
-            {
-                psi.ArgumentList.Add("--encounter");
-                psi.ArgumentList.Add(encounterKey);
-            }
-
-            if (!string.IsNullOrWhiteSpace(opts.StrategyPresetId))
-            {
-                psi.ArgumentList.Add("--strategy");
-                psi.ArgumentList.Add(opts.StrategyPresetId);
-            }
-
-            if (opts.RequestedJobId.HasValue)
-            {
-                psi.ArgumentList.Add("--job");
-                psi.ArgumentList.Add(opts.RequestedJobId.Value.ToString());
-            }
-
-            if (opts.ExplicitPartyPosition != PartyPosition.None)
-            {
-                psi.ArgumentList.Add("--pos");
-                psi.ArgumentList.Add(opts.ExplicitPartyPosition.ToString());
-            }
-
-            if (!opts.EnableAcr) psi.ArgumentList.Add("--no-acr");
-            if (!opts.EnableTrust) psi.ArgumentList.Add("--no-trust");
-            if (!opts.EnableTimeline) psi.ArgumentList.Add("--no-timeline");
-            if (opts.DisableWaymarks) psi.ArgumentList.Add("--no-waymarks");
-            if (opts.HighFidelity) psi.ArgumentList.Add("--high-fidelity");
-            if (!string.IsNullOrWhiteSpace(opts.AcrDirectory))
-            {
-                psi.ArgumentList.Add("--acr-dir");
-                psi.ArgumentList.Add(opts.AcrDirectory);
-            }
-
-            if (!string.IsNullOrWhiteSpace(opts.EncounterTimelineJson))
-            {
-                psi.ArgumentList.Add("--encounter-timeline");
-                psi.ArgumentList.Add(opts.EncounterTimelineJson);
-            }
-
-            if (!string.IsNullOrWhiteSpace(opts.JobTimelineJson))
-            {
-                psi.ArgumentList.Add("--job-timeline");
-                psi.ArgumentList.Add(opts.JobTimelineJson);
-            }
-
-            if (opts.MaxSimDurationMs > 0)
-            {
-                psi.ArgumentList.Add("--max-ms");
-                psi.ArgumentList.Add(opts.MaxSimDurationMs.ToString(CultureInfo.InvariantCulture));
-            }
-
-            if (opts.Perturbation is not null)
-            {
-                psi.ArgumentList.Add("--perturbation");
-                psi.ArgumentList.Add(JsonSerializer.Serialize(opts.Perturbation));
-            }
 
             using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start matrix worker subprocess.");
-            var err = proc.StandardError.ReadToEnd();
-            proc.WaitForExit();
+            var errTask = proc.StandardError.ReadToEndAsync();
+            if (!proc.WaitForExit((int)TimeSpan.FromMinutes(10).TotalMilliseconds))
+            {
+                try { proc.Kill(entireProcessTree: true); } catch { }
+                throw new TimeoutException($"Matrix worker timed out after 10 minutes for '{fflogsPath}'.");
+            }
+            var err = errTask.GetAwaiter().GetResult();
             if (proc.ExitCode != 0 || !File.Exists(tmpOut))
             {
                 throw new InvalidOperationException($"Matrix worker failed (exit={proc.ExitCode}): {err}");
@@ -843,8 +829,11 @@ public static class Program
         {
             if (File.Exists(tmpOut))
             {
-                try { File.Delete(tmpOut); }
-                catch { }
+                try { File.Delete(tmpOut); } catch { }
+            }
+            if (File.Exists(tmpOpts))
+            {
+                try { File.Delete(tmpOpts); } catch { }
             }
         }
     }
@@ -874,12 +863,12 @@ public static class Program
             ? ReplayInputLoader.LoadFromCombatLogFile(inputPath)
             : ReplayInputLoader.LoadFromFflogsFiles(inputPath, args.GetValueOrDefault("augment"));
 
-        var packsDir = ResolvePacksDirectory(args.GetValueOrDefault("packs"));
+        var dutiesDir = ResolveDutiesDirectory(args.GetValueOrDefault("packs"));
         var replayOptions = new CombatReplayOptions
         {
             PerspectivePosition = pos,
             ModuleKey = moduleKey,
-            PacksDirectory = packsDir,
+            DutiesDirectory = dutiesDir,
             StrategyPresetId = args.GetValueOrDefault("strategy"),
             CaptureFrameTrace = args.ContainsKey("out-trace") || args.ContainsKey("out-report"),
         };
@@ -921,14 +910,14 @@ public static class Program
             posB = posA;
 
         var timeline = ReplayInputLoader.LoadFromFflogsFiles(fflogsPath, args.GetValueOrDefault("augment"));
-        var packsDir = ResolvePacksDirectory(args.GetValueOrDefault("packs"));
+        var dutiesDir = ResolveDutiesDirectory(args.GetValueOrDefault("packs"));
         var moduleKey = args.GetValueOrDefault("module");
 
         var optA = new CombatReplayOptions
         {
             PerspectivePosition = posA,
             ModuleKey = moduleKey,
-            PacksDirectory = packsDir,
+            DutiesDirectory = dutiesDir,
             StrategyPresetId = stratA,
             CaptureFrameTrace = false,
         };
@@ -936,7 +925,7 @@ public static class Program
         {
             PerspectivePosition = posB,
             ModuleKey = moduleKey,
-            PacksDirectory = packsDir,
+            DutiesDirectory = dutiesDir,
             StrategyPresetId = stratB,
             CaptureFrameTrace = false,
         };
@@ -955,7 +944,7 @@ public static class Program
         return 0;
     }
 
-    private static string? ResolvePacksDirectory(string? explicitDir) =>
+    private static string? ResolveDutiesDirectory(string? explicitDir) =>
         AEAssist4.CombatReplay.Engine.ReplayActionGeometryFactory.ResolveDutiesDirectory(explicitDir);
 
     private static string? ResolveDefaultAcrDir()
@@ -977,16 +966,26 @@ public static class Program
         return null;
     }
 
-    private static Dictionary<string, string> ParseArgs(ReadOnlySpan<string> args)
+    private static bool TryParseArgs(ReadOnlySpan<string> args, out Dictionary<string, string> dict, out string? error)
     {
-        var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        error = null;
         for (var i = 0; i < args.Length; i++)
         {
             var token = args[i];
             if (!token.StartsWith("--", StringComparison.Ordinal))
-                continue;
+            {
+                error = $"Unexpected positional argument: '{token}'.";
+                return false;
+            }
 
             var key = token[2..];
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                error = "Empty flag '--' is not allowed.";
+                return false;
+            }
+
             var eq = key.IndexOf('=');
             if (eq >= 0)
             {
@@ -1000,7 +999,7 @@ public static class Program
                 dict[key] = "true";
         }
 
-        return dict;
+        return true;
     }
 
     private static int FailUsage(string message)

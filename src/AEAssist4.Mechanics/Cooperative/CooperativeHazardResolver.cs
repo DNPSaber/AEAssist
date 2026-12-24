@@ -128,8 +128,7 @@ public sealed class CooperativeHazardResolver
                 continue;
             }
 
-            var slotKey = h.Id != 0 ? h.Id : (uint)(h.OwnerEntityId ^ (ulong)((int)h.Kind << 24));
-            ref var slot = ref _trackSlots[FindOrCreateTrackSlot(slotKey, nowSec)];
+            ref var slot = ref _trackSlots[FindOrCreateTrackSlot(h.OwnerEntityId, h.Id, h.Kind, nowSec)];
             slot.LastSeenSec = nowSec;
 
             var activationSec = h.StartSec > nowSec ? h.StartSec : h.EndSec;
@@ -150,16 +149,23 @@ public sealed class CooperativeHazardResolver
             var tSrd = activationSec - tEscape;
             var timeUntilSrd = tSrd - nowSec;
 
+            var sprintSpeed = MathF.Max(selfSpeed, 7.8f);
+            var canReachWithSprint = !isCovered || (exitDist / sprintSpeed) <= remainingSec + 0.05f;
             if (slot.IsNewlyObserved)
             {
                 slot.IsNewlyObserved = false;
-                if (isCovered && ((exitDist / selfSpeed) + options.SnapshotCushionSec) > remainingSec + 0.05f)
+                if (isCovered && !canReachWithSprint && ((exitDist / selfSpeed) + options.SnapshotCushionSec) > remainingSec + 0.05f)
                     slot.UnavoidableFromStart = true;
+            }
+            else if (slot.UnavoidableFromStart && canReachWithSprint)
+            {
+                // 若玩家开启疾跑或队友让位后重新变得可达，解除不可规避锁定（MECH-019）。
+                slot.UnavoidableFromStart = false;
             }
 
             var inHysteresis = nowSec < slot.FallbackLockUntilSec;
             var impossible = isCovered && !inHysteresis && slot.LastState != CooperativeHazardState.FallbackEvade &&
-                             (exitDist / MathF.Max(selfSpeed, 7.8f)) > remainingSec + 0.05f;
+                             !canReachWithSprint;
             var unavoidable = isCovered && (slot.UnavoidableFromStart || impossible);
             var reverseApproaching = clearingRate < -0.5f;
 
@@ -232,22 +238,37 @@ public sealed class CooperativeHazardResolver
         };
     }
 
-    private int FindOrCreateTrackSlot(uint key, float nowSec)
+    private int FindOrCreateTrackSlot(ulong ownerEntityId, uint hazardId, HazardKind kind, float nowSec)
     {
-        var freeIdx = -1; var oldestIdx = 0; var oldestSeen = float.PositiveInfinity;
+        var freeIdx = -1;
+        var oldestIdx = -1;
+        var oldestSeen = float.PositiveInfinity;
         for (var i = 0; i < MaxTrackedHazards; i++)
         {
             if (_trackSlots[i].Active)
             {
-                if (_trackSlots[i].Key == key) return i;
-                if (_trackSlots[i].LastSeenSec < oldestSeen) { oldestSeen = _trackSlots[i].LastSeenSec; oldestIdx = i; }
+                if (_trackSlots[i].OwnerEntityId == ownerEntityId
+                    && _trackSlots[i].HazardId == hazardId
+                    && _trackSlots[i].Kind == kind)
+                {
+                    return i;
+                }
+                // 优先淘汰非本帧活跃的最旧槽位，避免同帧超过 32 个时互相挤出震荡（MECH-019）。
+                if (_trackSlots[i].LastSeenSec < nowSec && _trackSlots[i].LastSeenSec < oldestSeen)
+                {
+                    oldestSeen = _trackSlots[i].LastSeenSec;
+                    oldestIdx = i;
+                }
             }
-            else if (freeIdx < 0) freeIdx = i;
+            else if (freeIdx < 0)
+            {
+                freeIdx = i;
+            }
         }
-        var chosen = freeIdx >= 0 ? freeIdx : oldestIdx;
+        var chosen = freeIdx >= 0 ? freeIdx : (oldestIdx >= 0 ? oldestIdx : 0);
         _trackSlots[chosen] = new HazardTrackSlot
         {
-            Active = true, Key = key, LastSeenSec = nowSec,
+            Active = true, OwnerEntityId = ownerEntityId, HazardId = hazardId, Kind = kind, LastSeenSec = nowSec,
             FallbackLockUntilSec = float.NegativeInfinity, IsNewlyObserved = true, LastState = CooperativeHazardState.TrustOwner
         };
         return chosen;
@@ -256,7 +277,9 @@ public sealed class CooperativeHazardResolver
     private struct HazardTrackSlot
     {
         public bool Active;
-        public uint Key;
+        public ulong OwnerEntityId;
+        public uint HazardId;
+        public HazardKind Kind;
         public float LastSeenSec;
         public float FallbackLockUntilSec;
         public bool IsNewlyObserved;

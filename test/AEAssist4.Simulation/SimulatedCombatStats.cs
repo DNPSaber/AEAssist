@@ -66,5 +66,5 @@ public readonly record struct SimulatedCombatStats(uint CriticalHit, uint Direct
     /// 满级 1162 技能速度 → 1.034（即 DoT 每跳 +3.4%）；基准 420 → 1.0。
     /// </summary>
     public static double DotSpeedMultiplier(uint speed) =>
-        (1000 + (int)(130.0 * ((double)speed - Level100BaseSubstat) / Level100SubstatDivisor)) / 1000.0;
+        (1000 + (int)(130.0 * (Math.Max(speed, Level100BaseSubstat) - Level100BaseSubstat) / Level100SubstatDivisor)) / 1000.0;
 }

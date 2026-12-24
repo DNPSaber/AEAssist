@@ -59,9 +59,25 @@ internal sealed record FrameworkCombatToggle(
     {
         // ACR 已经声明的同名键保有原来的身份及布局位置。
         var key = Key;
-        while (controls.Any(control => control.Key == key) || hotkeys.Any(hotkey => hotkey.Key == key))
+        while (ContainsKey(controls, key) || ContainsKey(hotkeys, key))
             key += "~";
         return key;
+    }
+
+    private static bool ContainsKey(IReadOnlyList<UiControl> controls, string key)
+    {
+        for (var i = 0; i < controls.Count; i++)
+            if (controls[i].Key == key)
+                return true;
+        return false;
+    }
+
+    private static bool ContainsKey(IReadOnlyList<RotationHotkey> hotkeys, string key)
+    {
+        for (var i = 0; i < hotkeys.Count; i++)
+            if (hotkeys[i].Key == key)
+                return true;
+        return false;
     }
 
     public static FrameworkCombatToggle? FindOverlayToggle(string key,

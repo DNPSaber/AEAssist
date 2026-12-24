@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
@@ -10,6 +11,8 @@ namespace AEAssist4.Framework.MemApi;
 /// Navex IPC 导航网关适配器（仅管理 Nav.* / Query.Ground.* / Plan.* 订阅器并缓存复用，不执行移动；未安装 Navex 时零异常降级）。
 /// </summary>
 [Service(typeof(IMemApiNavigation))]
+[SuppressMessage("AEAssist4", "AEAS0011",
+    Justification = "ActivePluginsChanged may fire off the framework thread; _errorLock guards _loggedErrorChannels and _lastIpcError.")]
 internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
 {
     private const string NavexInternalName = "Navex";
@@ -19,8 +22,9 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
     private const int UnsubscribedReprobeCallInterval = 60;
 
     private readonly IDalamudPluginInterface _plugins;
+    private readonly Lock _errorLock = new();
     private readonly HashSet<string> _loggedErrorChannels = new(StringComparer.Ordinal);
-    private string _lastIpcError = string.Empty;
+    private volatile string _lastIpcError = string.Empty;
     private int _loadedState;
     private int _unsubscribedProbeCountdown;
     private bool _subscribed;
@@ -166,14 +170,22 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
     private void OnActivePluginsChanged(IActivePluginsChangedEventArgs _)
     {
         Volatile.Write(ref _loadedState, StateUnknown);
-        _lastIpcError = string.Empty;
-        _loggedErrorChannels.Clear();
+        lock (_errorLock)
+        {
+            _lastIpcError = string.Empty;
+            _loggedErrorChannels.Clear();
+        }
     }
 
     private void NoteIpcIssue(string channel, string detail)
     {
-        _lastIpcError = $"{channel}: {detail}";
-        if (_loggedErrorChannels.Add(channel))
+        bool shouldLog;
+        lock (_errorLock)
+        {
+            _lastIpcError = $"{channel}: {detail}";
+            shouldLog = _loggedErrorChannels.Add(channel);
+        }
+        if (shouldLog)
             CoreLogger.Warning($"[NavexIPC] {channel}: {detail}");
     }
 

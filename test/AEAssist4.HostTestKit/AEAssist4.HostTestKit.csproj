@@ -20,5 +20,14 @@
       <HintPath>$(DalamudDevPath)\Dalamud.dll</HintPath>
       <Private>true</Private>
     </Reference>
+    <!-- StubDutyState / NullDataManager 依赖 Lumina 类型（RowRef<T> / ExcelSheet<T>）。 -->
+    <Reference Include="Lumina">
+      <HintPath>$(DalamudDevPath)\Lumina.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Lumina.Excel">
+      <HintPath>$(DalamudDevPath)\Lumina.Excel.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
   </ItemGroup>
 </Project>

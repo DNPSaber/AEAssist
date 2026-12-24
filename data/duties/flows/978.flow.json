@@ -353,19 +353,6 @@
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wait_13",
-      "kind": "Wait",
-      "position": {
-        "x": 12.785,
-        "y": -211.25,
-        "z": 84.82
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 6
-    },
-    {
       "id": "trans_14",
       "kind": "Transition",
       "label": "area_transition",
@@ -529,19 +516,6 @@
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 14,
       "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "wait_18",
-      "kind": "Wait",
-      "position": {
-        "x": -12.633,
-        "y": -238.782,
-        "z": -363.155
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
     },
     {
       "id": "pull_19",

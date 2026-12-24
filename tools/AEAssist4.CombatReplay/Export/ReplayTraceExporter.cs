@@ -67,34 +67,43 @@ public static class ReplayTraceExporter
         return JsonSerializer.Serialize(doc, PrettyJsonOptions);
     }
 
-    /// <summary>将 2D 轨迹文档写入磁盘（<c>replay-trace.json</c>）。</summary>
-    public static void WriteTraceFile(string outputPath, CombatReplayReport report)
+    /// <summary>将 2D 轨迹文档原子写入磁盘（<c>replay-trace.json</c>）。</summary>
+    public static void WriteTraceFile(string outputPath, CombatReplayReport report) =>
+        WriteTextAtomic(outputPath, SerializeTraceJson(report));
+
+    /// <summary>将结构化回放报告原子写入磁盘 JSON 文件。</summary>
+    public static void WriteReportFile(string outputPath, CombatReplayReport report) =>
+        WriteTextAtomic(outputPath, JsonSerializer.Serialize(report, PrettyJsonOptions));
+
+    /// <summary>将多攻略 A/B 对比报告原子写入磁盘 JSON 文件。</summary>
+    public static void WriteComparisonFile(string outputPath, StrategyAbComparisonReport report) =>
+        WriteTextAtomic(outputPath, JsonSerializer.Serialize(report, PrettyJsonOptions));
+
+    private static void WriteTextAtomic(string outputPath, string content)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
-        EnsureParentDirectory(outputPath);
-        File.WriteAllText(outputPath, SerializeTraceJson(report), Utf8NoBom);
-    }
-
-    /// <summary>将结构化回放报告写入磁盘 JSON 文件。</summary>
-    public static void WriteReportFile(string outputPath, CombatReplayReport report)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
-        EnsureParentDirectory(outputPath);
-        File.WriteAllText(outputPath, JsonSerializer.Serialize(report, PrettyJsonOptions), Utf8NoBom);
-    }
-
-    /// <summary>将多攻略 A/B 对比报告写入磁盘 JSON 文件。</summary>
-    public static void WriteComparisonFile(string outputPath, StrategyAbComparisonReport report)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
-        EnsureParentDirectory(outputPath);
-        File.WriteAllText(outputPath, JsonSerializer.Serialize(report, PrettyJsonOptions), Utf8NoBom);
-    }
-
-    private static void EnsureParentDirectory(string path)
-    {
-        var dir = Path.GetDirectoryName(Path.GetFullPath(path));
+        var fullPath = Path.GetFullPath(outputPath);
+        var dir = Path.GetDirectoryName(fullPath);
         if (!string.IsNullOrEmpty(dir))
             Directory.CreateDirectory(dir);
+
+        var tmpPath = $"{fullPath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            var bytes = Utf8NoBom.GetBytes(content);
+            using (var fs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                fs.Write(bytes);
+                fs.Flush(flushToDisk: true);
+            }
+            File.Move(tmpPath, fullPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tmpPath))
+            {
+                try { File.Delete(tmpPath); } catch { }
+            }
+        }
     }
 }

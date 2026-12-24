@@ -32,6 +32,7 @@ public sealed class DutyFlowHostTests : IDisposable
 
     private readonly string _flows = Directory.CreateTempSubdirectory("ae4-dutyflow-").FullName;
     private readonly SimulatedCombatWorld _world = new();
+    private readonly MockDalamudHost _host;
     private readonly ServiceProvider _provider;
     private readonly CombatRoutineService _routine;
     private readonly DutyFlowService _duty;
@@ -48,8 +49,9 @@ public sealed class DutyFlowHostTests : IDisposable
             { "id": "boss", "kind": "BossArena", "position": { "x": 24, "y": 1, "z": 0 }, "primaryBossDataId": 272 }
             """);
 
+        _host = new MockDalamudHost(_world);
         var services = new ServiceCollection();
-        services.AddSingleton<IDalamudHost>(new MockDalamudHost(_world));
+        services.AddSingleton<IDalamudHost>(_host);
         ServiceRegistrar.Register(services);
         SimulatorEnvironment.Apply(services, _world);
         _configuration = new Configuration { Probe = new ProbeSettings { Enabled = false } };
@@ -830,6 +832,7 @@ public sealed class DutyFlowHostTests : IDisposable
     public void Dispose()
     {
         _provider.Dispose();
+        _host.Dispose();
         Directory.Delete(_flows, recursive: true);
     }
 

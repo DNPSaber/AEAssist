@@ -48,9 +48,11 @@ public sealed class MechanicAdjudicator
         double safetyMarginMs,
         string reason)
     {
-        if (safetyMarginYalms < _minSafetyMarginYalms)
+        var safeMarginYalms = float.IsFinite(safetyMarginYalms) ? safetyMarginYalms : 0f;
+        var safeMarginMs = double.IsFinite(safetyMarginMs) ? safetyMarginMs : 0.0;
+        if (float.IsFinite(safetyMarginYalms) && safetyMarginYalms < _minSafetyMarginYalms)
             _minSafetyMarginYalms = safetyMarginYalms;
-        if (safetyMarginMs < _minSafetyMarginMs)
+        if (double.IsFinite(safetyMarginMs) && safetyMarginMs < _minSafetyMarginMs)
             _minSafetyMarginMs = safetyMarginMs;
 
         _hitEvents.Add(new ReplayHitEvent
@@ -62,10 +64,10 @@ public sealed class MechanicAdjudicator
             SourceDataId = sourceDataId,
             IsUnavoidable = isUnavoidable,
             WasHit = wasHit,
-            ServerPlayerX = serverPlayerXZ.X,
-            ServerPlayerZ = serverPlayerXZ.Y,
-            SafetyMarginYalms = safetyMarginYalms,
-            SafetyMarginMs = safetyMarginMs,
+            ServerPlayerX = float.IsFinite(serverPlayerXZ.X) ? serverPlayerXZ.X : 0f,
+            ServerPlayerZ = float.IsFinite(serverPlayerXZ.Y) ? serverPlayerXZ.Y : 0f,
+            SafetyMarginYalms = safeMarginYalms,
+            SafetyMarginMs = safeMarginMs,
             Reason = reason,
         });
 
@@ -157,9 +159,17 @@ public sealed class MechanicAdjudicator
         double leyLinesSpatialHasteEfficiency = 1.0,
         double slidecastCoverageRatio = 1.0)
     {
-        var safeActiveSec = Math.Max(0.1, activeDurationSec);
-        var safeTargetableSec = Math.Max(0.1, bossTargetableSec);
-        var gcdUptime = actualGcdUptime.HasValue
+        var safeActiveSec = double.IsFinite(activeDurationSec) ? Math.Max(0.1, activeDurationSec) : 0.1;
+        var safeTargetableSec = double.IsFinite(bossTargetableSec) ? Math.Max(0.1, bossTargetableSec) : 0.1;
+        var safeBasePotency = double.IsFinite(totalBasePotency) ? totalBasePotency : 0.0;
+        var safeWeightedPotency = double.IsFinite(totalWeightedPotency) ? totalWeightedPotency : 0.0;
+        var safePosHitRate = double.IsFinite(positionalHitRate) ? positionalHitRate : 0.0;
+        var safeMoveDist = double.IsFinite(totalMoveDistanceYalms) ? totalMoveDistanceYalms : 0.0;
+        var safeBuffRatio = double.IsFinite(actionsInRaidBuffRatio) ? actionsInRaidBuffRatio : 0.0;
+        var safeStationary = double.IsFinite(stationaryTimeRatio) ? Math.Clamp(stationaryTimeRatio, 0.0, 1.0) : 0.0;
+        var safeLlEff = double.IsFinite(leyLinesSpatialHasteEfficiency) ? Math.Clamp(leyLinesSpatialHasteEfficiency, 0.0, 1.0) : 1.0;
+        var safeSlidecast = double.IsFinite(slidecastCoverageRatio) ? Math.Clamp(slidecastCoverageRatio, 0.0, 1.0) : 1.0;
+        var gcdUptime = actualGcdUptime.HasValue && double.IsFinite(actualGcdUptime.Value)
             ? Math.Clamp(actualGcdUptime.Value, 0.0, 1.0)
             : Math.Clamp(totalGcdCount * 2.5 / safeTargetableSec, 0.0, 1.0);
 
@@ -168,8 +178,8 @@ public sealed class MechanicAdjudicator
             UnplannedHits = _unplannedHits,
             FatalViolations = _fatalViolations,
             CoopViolations = _coopViolations,
-            MinSafetyMarginYalms = _minSafetyMarginYalms == float.MaxValue ? 0f : _minSafetyMarginYalms,
-            MinSafetyMarginMs = _minSafetyMarginMs == double.MaxValue ? 0.0 : _minSafetyMarginMs,
+            MinSafetyMarginYalms = _minSafetyMarginYalms == float.MaxValue || !float.IsFinite(_minSafetyMarginYalms) ? 0f : _minSafetyMarginYalms,
+            MinSafetyMarginMs = _minSafetyMarginMs == double.MaxValue || !double.IsFinite(_minSafetyMarginMs) ? 0.0 : _minSafetyMarginMs,
             MitigationCoverageRate = _mitigationEvents > 0 ? (double)_mitigationCovered / _mitigationEvents : 1.0,
             KnockbackImmunityRate = _knockbackEvents > 0 ? (double)_knockbackImmuneCovered / _knockbackEvents : 1.0,
             PhaseSyncDriftMs = _maxPhaseDriftMs,
@@ -177,22 +187,22 @@ public sealed class MechanicAdjudicator
             ActiveGcdUptime = gcdUptime,
             TotalActionsUsed = totalActionsUsed,
             TotalGcdCount = totalGcdCount,
-            EffectivePotencyPerSec = totalWeightedPotency / safeActiveSec,
-            TotalBasePotency = totalBasePotency,
-            TotalWeightedPotency = totalWeightedPotency,
+            EffectivePotencyPerSec = safeWeightedPotency / safeActiveSec,
+            TotalBasePotency = safeBasePotency,
+            TotalWeightedPotency = safeWeightedPotency,
             CastInterrupts = castInterrupts,
-            PositionalHitRate = positionalHitRate,
+            PositionalHitRate = safePosHitRate,
             OutOfRangeFailures = outOfRangeFailures,
             OutOfRangeLossMs = outOfRangeLossMs,
             DisplacementActionsApplied = displacementActionsApplied,
-            TotalMoveDistanceYalms = totalMoveDistanceYalms,
+            TotalMoveDistanceYalms = safeMoveDist,
             SprintActivations = sprintActivations,
-            ActionsInRaidBuffRatio = actionsInRaidBuffRatio,
+            ActionsInRaidBuffRatio = safeBuffRatio,
             UnforcedCastInterrupts = unforcedCastInterrupts,
             WastedDisplacements = wastedDisplacements,
-            StationaryTimeRatio = Math.Clamp(stationaryTimeRatio, 0.0, 1.0),
-            LeyLinesSpatialHasteEfficiency = Math.Clamp(leyLinesSpatialHasteEfficiency, 0.0, 1.0),
-            SlidecastCoverageRatio = Math.Clamp(slidecastCoverageRatio, 0.0, 1.0),
+            StationaryTimeRatio = safeStationary,
+            LeyLinesSpatialHasteEfficiency = safeLlEff,
+            SlidecastCoverageRatio = safeSlidecast,
         };
 
         var ghost = substitution.Ghost;

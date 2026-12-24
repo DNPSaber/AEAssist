@@ -671,14 +671,11 @@ public static class VerifyAcrCommand
         return list.ToArray();
     }
 
-    private static JobRole InferJobRole(JobId job) => job switch
+    private static JobRole InferJobRole(JobId job)
     {
-        JobId.Paladin or JobId.Warrior or JobId.DarkKnight or JobId.Gunbreaker => JobRole.Tank,
-        JobId.WhiteMage or JobId.Scholar or JobId.Astrologian or JobId.Sage => JobRole.Healer,
-        JobId.Bard or JobId.Machinist or JobId.Dancer => JobRole.RangedDps,
-        JobId.BlackMage or JobId.Summoner or JobId.RedMage or JobId.Pictomancer => JobRole.MagicDps,
-        _ => JobRole.MeleeDps,
-    };
+        var role = JobRoleFacts.RoleOf(job);
+        return role == JobRole.None ? JobRole.MeleeDps : role;
+    }
 
     private static void WriteJsonReport(string? jsonPath, VerifyAcrReport report)
     {

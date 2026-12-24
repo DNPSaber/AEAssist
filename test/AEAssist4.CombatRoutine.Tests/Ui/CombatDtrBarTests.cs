@@ -15,7 +15,7 @@ public sealed class CombatDtrBarTests
     public void ClicksControlRotationAndPersistTargetingIndependently()
     {
         using var dir = new TemporaryDirectory();
-        var host = new MockDalamudHost(new SimulatedCombatWorld(), dir.Path);
+        using var host = new MockDalamudHost(new SimulatedCombatWorld(), dir.Path);
         var config = new Configuration();
         config.TargetSelector.KeepCurrentTarget = true;
         var combat = new CombatRoutineServiceFixture(CombatRoutineServiceFixture.DataIdOfA).Service;
@@ -40,7 +40,8 @@ public sealed class CombatDtrBarTests
         click(new() { ClickType = MouseClickType.Right });
         bar.OnFrameworkUpdate();
         Assert.Equal("AE4 PAUSED · Target ON", entry.Text?.TextValue);
-        var saved = new MockDalamudHost(new SimulatedCombatWorld(), dir.Path).PluginInterface.GetPluginConfig();
+        using var reloadedHost = new MockDalamudHost(new SimulatedCombatWorld(), dir.Path);
+        var saved = reloadedHost.PluginInterface.GetPluginConfig();
         var settings = Assert.IsType<Configuration>(saved).TargetSelector;
         Assert.True(settings.Enabled);
         Assert.True(settings.KeepCurrentTarget);
@@ -61,7 +62,7 @@ public sealed class CombatDtrBarTests
     [Fact]
     public void ExternalChangesRefreshOneEntryAndDisposalDetachesItsCallback()
     {
-        var host = new MockDalamudHost(new SimulatedCombatWorld());
+        using var host = new MockDalamudHost(new SimulatedCombatWorld());
         var config = new Configuration();
         var combat = new CombatRoutineServiceFixture(CombatRoutineServiceFixture.DataIdOfA).Service;
         combat.IsEnabled = true;

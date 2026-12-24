@@ -16,6 +16,7 @@ namespace AEAssist4.Simulator.Mocks;
 // IDalamudPluginInterface 的模拟实现：默认按实例分配独立临时目录并在释放时清理，避免并行测试共享配置文件冲突。
 public class MockPluginInterface : IDalamudPluginInterface, IDisposable
 {
+    private readonly Dictionary<string, object> _sharedData = new(StringComparer.Ordinal);
     private IPluginConfiguration? _config;
     private readonly string _configDir;
     private readonly string _configFile;
@@ -177,10 +178,30 @@ public class MockPluginInterface : IDalamudPluginInterface, IDisposable
     public IExposedPlugin? GetPlugin(Assembly assembly) => null;
     public IExposedPlugin? GetPlugin(System.Runtime.Loader.AssemblyLoadContext context) => null;
     public IDalamudVersionInfo GetDalamudVersion() => throw new NotImplementedException();
-    public T? GetData<T>(string tag) where T : class => default;
-    public T GetOrCreateData<T>(string tag, Func<T> dataGenerator) where T : class => dataGenerator();
-    public void RelinquishData(string tag) { }
-    public bool TryGetData<T>(string tag, out T data) where T : class { data = null!; return false; }
+    public T? GetData<T>(string tag) where T : class =>
+        _sharedData.TryGetValue(tag, out var value) ? value as T : default;
+
+    public T GetOrCreateData<T>(string tag, Func<T> dataGenerator) where T : class
+    {
+        if (_sharedData.TryGetValue(tag, out var existing) && existing is T typed)
+            return typed;
+        var created = dataGenerator();
+        _sharedData[tag] = created;
+        return created;
+    }
+
+    public void RelinquishData(string tag) => _sharedData.Remove(tag);
+
+    public bool TryGetData<T>(string tag, out T data) where T : class
+    {
+        if (_sharedData.TryGetValue(tag, out var value) && value is T typed)
+        {
+            data = typed;
+            return true;
+        }
+        data = null!;
+        return false;
+    }
 
     public ICallGateProvider<TRet> GetIpcProvider<TRet>(string name) => throw new NotImplementedException();
     public ICallGateProvider<T1, TRet> GetIpcProvider<T1, TRet>(string name) => throw new NotImplementedException();

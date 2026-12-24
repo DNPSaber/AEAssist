@@ -43,7 +43,8 @@ public sealed class CombatRoutineHotkeys
 
         // 边沿先采、且不受录制状态影响：录制期间"上一帧按住的集合"照样每帧推进，
         // 否则退出录制的那一帧会把录制时按着的那个键算成一次新按下。
-        _capture.Observe(snapshot.PressedKeys);
+        // 正在聊天或 ImGui 文本框输入时仍推进 _previous，但不记录为捕获热键。
+        _capture.Observe(snapshot.PressedKeys, snapshot.IsTyping);
         // 支援栏录制不依赖会话。两套热键共用一次采样，先让原录制器观察按键。
         var tankWasRecording = _tankSupport?.IsRecording == true;
         var tankConsumed = _tankSupport?.Process(snapshot,

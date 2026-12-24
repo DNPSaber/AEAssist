@@ -3,6 +3,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
     <Platforms>x64</Platforms>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Version>4.0.0</Version>
@@ -12,8 +13,7 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 
-  <!-- AEAS 分析器接入（AEAS0001-0008）：8 条规则全部是 Error，命中即编译失败，没有"先当 warning 放着"的中间态。
-       此前全仓只有 Core 挂了它（src/AEAssist4/AEAssist4.csproj:24-25），本工程一条都不查。 -->
+  <!-- AEAS 分析器接入（14 条规则：AEAS0001–0004、0006–0015，已移除 0005）：全部是 Error，命中即编译失败；现由 src/ 下各宿主生产库与应用统一挂载。 -->
   <ItemGroup>
     <ProjectReference Include="..\AEAssist4.Analyzers\AEAssist4.Analyzers.csproj"
                        OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

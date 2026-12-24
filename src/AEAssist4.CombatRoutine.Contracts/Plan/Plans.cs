@@ -46,11 +46,18 @@ public sealed class PlanDefinition
 
     /// <summary>创建 plan 定义（不含 step 与 callback，由链式 <see cref="WithSteps"/> 与 <see cref="WithCallback"/> 补全）。
     /// 步骤预算不在这里声明：它由宿主按动作种类给，作者不需要（也不能）调。</summary>
-    public static PlanDefinition Create(string key, PlanKind kind, PlanActivationPolicy activationPolicy, long? deadlineMs = null) => new(key, kind, activationPolicy, deadlineMs);
+    public static PlanDefinition Create(string key, PlanKind kind, PlanActivationPolicy activationPolicy, long? deadlineMs = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        if (deadlineMs is < 0)
+            throw new ArgumentOutOfRangeException(nameof(deadlineMs), deadlineMs, "Deadline must be non-negative.");
+        return new(key, kind, activationPolicy, deadlineMs);
+    }
 
     /// <summary>设置 step 序列；返回自身以支持链式调用。</summary>
     public PlanDefinition WithSteps(IEnumerable<PlanStepDeclaration> steps)
     {
+        ArgumentNullException.ThrowIfNull(steps);
         _steps = Array.AsReadOnly(steps.ToArray());
         return this;
     }

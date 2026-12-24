@@ -232,6 +232,7 @@ public sealed class TimelineCombatLogTests : IDisposable
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void EncounterSensorTelemetryEmitsAllFiveWatchesVarsLogsErrorsAndTrip()
     {
         const string sensorSource = """
@@ -379,6 +380,7 @@ public sealed class TimelineCombatLogTests : IDisposable
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void JobInterpreterAndScriptHostEmitWatchesConfirmsCapRunResetLogsAndTrip()
     {
         const string jobSource = """
@@ -567,6 +569,7 @@ public sealed class TimelineCombatLogTests : IDisposable
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void JobConfirmCap64AndTimeoutEmitTelemetry()
     {
         var registrations = string.Concat(
@@ -628,6 +631,7 @@ public sealed class TimelineCombatLogTests : IDisposable
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public async Task CoordinatorEmitsLoadAsyncCompileStaleDiscardFailureHoldEdgesAndActionDispatchDrop()
     {
         var timelinesRoot = Path.Combine(_tempDir, "Timelines");
@@ -761,7 +765,7 @@ public sealed class TimelineCombatLogTests : IDisposable
             [new UiControl("setting.a", "setting.a", UiControlKind.Toggle, SettingValue.FromBool(false))],
             [new RotationHotkey("hk.ok", "hk.ok", new(65), new Binding(BindingKind.Command, "cmd.a"))],
             [new NamedSettingMutation("setting.a", "setting.a", SettingValue.FromBool(true))]);
-        var uiSession = uiService.CreateSession(
+        await using var uiSession = uiService.CreateSession(
             identity,
             rotation.SessionKey,
             Path.Combine(_tempDir, "settings"),

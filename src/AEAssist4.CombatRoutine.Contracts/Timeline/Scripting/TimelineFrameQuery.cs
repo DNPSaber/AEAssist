@@ -160,21 +160,11 @@ public static class TimelineFrameQuery
     /// <summary>获取指定 <c>ObjectId</c> 实体的当前血量百分比（0..100）；实体不存在或血量不可读时返回 null。</summary>
     public static double? GetEnemyHpPercent(this in CombatFrame frame, ulong objectId)
     {
-        if (objectId == 0)
+        if (!FrameQuery.TryFindEntity(in frame, objectId, out var entity))
             return null;
 
-        var entities = frame.Entities.Span;
-        for (var i = 0; i < entities.Length; i++)
-        {
-            ref readonly var entity = ref entities[i];
-            if (entity.ObjectId != objectId)
-                continue;
-
-            if (entity.CurrentHp is { } currentHp && entity.MaxHp is > 0 and var maxHp)
-                return Math.Clamp((double)currentHp * 100.0 / maxHp, 0.0, 100.0);
-
-            return null;
-        }
+        if (entity.CurrentHp is { } currentHp && entity.MaxHp is > 0 and var maxHp)
+            return Math.Clamp((double)currentHp * 100.0 / maxHp, 0.0, 100.0);
 
         return null;
     }

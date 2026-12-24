@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using AEAssist4.CombatRoutine.Contracts;
 using static AEAssist4.Jobs.BlueMage.BlueMageJobFacts;
 
@@ -6,6 +7,12 @@ namespace AEAssist4.Jobs.BlueMage;
 /// <summary>离线模拟中的国服青魔法师动作、月之笛/破防/惊奇光伤害修正与以太复制双率。</summary>
 public sealed class BlueMageJobWorld : IJobWorld
 {
+    private static readonly FrozenDictionary<string, uint> ActionIdsByKey = BlueMageActions.Catalog.Entries
+        .ToFrozenDictionary(
+            entry => entry.Key.Value,
+            entry => entry.Kind == ActionKind.Potion ? 0u : entry.CanonicalId,
+            StringComparer.OrdinalIgnoreCase);
+
     public IReadOnlyList<SimulatedActionSpec> Actions { get; } = BlueMageActionTable.ForLevel(MaxLevel);
     public SimulatedActionSpec? Potion => SimulatedPotions.Intelligence;
     public JobWorldTiming Timing { get; } = new();
@@ -30,8 +37,8 @@ public sealed class BlueMageJobWorld : IJobWorld
 
     public IReadOnlyList<SimulatedHitScaling> HitScalings { get; } =
     [
-        new(23264, [new(SimulatedActionCondition.LacksStatus(uint.MaxValue), 3)]),
-        new(23285, [new(SimulatedActionCondition.LacksStatus(uint.MaxValue), 8)])
+        new(23264, [new(SimulatedActionCondition.InCombat(), 3)]),
+        new(23285, [new(SimulatedActionCondition.InCombat(), 8)])
     ];
 
     public IJobSimulationHooks SimulationHooks { get; } = new BlueMageSimulationHooks();
@@ -49,11 +56,9 @@ public sealed class BlueMageJobWorld : IJobWorld
 
     public bool TryGetActionId(string catalogKey, out uint? actionId)
     {
-        foreach (var entry in BlueMageActions.Catalog.Entries)
+        if (ActionIdsByKey.TryGetValue(catalogKey, out var id))
         {
-            if (!string.Equals(entry.Key.Value, catalogKey, StringComparison.Ordinal))
-                continue;
-            actionId = entry.CanonicalId == 0 ? null : entry.CanonicalId;
+            actionId = id == 0 ? null : id;
             return true;
         }
 

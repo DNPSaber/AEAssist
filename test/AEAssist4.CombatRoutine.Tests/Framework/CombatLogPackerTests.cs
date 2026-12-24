@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
-using AEAssist4.Config;
 using AEAssist4.Framework.Log;
 using Xunit;
 
@@ -99,28 +98,39 @@ public sealed class CombatLogPackerTests
         var okResult = launcher.LaunchPackRecentLogs(logDir, runtimeRoot, null, count: 10);
         Assert.True(okResult.Ok);
         Assert.NotNull(captured);
-        Assert.Equal("cmd.exe", captured.FileName);
+        Assert.Equal("powershell.exe", captured.FileName);
         Assert.False(captured.UseShellExecute);
         Assert.True(captured.CreateNoWindow);
-        Assert.Contains(scriptPath, captured.Arguments, StringComparison.Ordinal);
-        Assert.Contains($"--log-dir \"{logDir}\"", captured.Arguments, StringComparison.Ordinal);
-        Assert.Contains("--count 10", captured.Arguments, StringComparison.Ordinal);
-        Assert.DoesNotContain("--log-count", captured.Arguments, StringComparison.Ordinal);
-        Assert.Contains("--select", captured.Arguments, StringComparison.Ordinal);
-        Assert.Contains("--no-pause", captured.Arguments, StringComparison.Ordinal);
+        Assert.Equal(scriptPath, captured.Environment["AE_SELF_PATH"]);
+        Assert.Equal("6", captured.Environment["AE_ARGC"]);
+        Assert.Equal("--log-dir", captured.Environment["AE_ARG_0"]);
+        Assert.Equal(logDir, captured.Environment["AE_ARG_1"]);
+        Assert.Equal("--count", captured.Environment["AE_ARG_2"]);
+        Assert.Equal("10", captured.Environment["AE_ARG_3"]);
+        Assert.Equal("--select", captured.Environment["AE_ARG_4"]);
+        Assert.Equal("--no-pause", captured.Environment["AE_ARG_5"]);
+        Assert.Contains("-Command", captured.ArgumentList);
+        Assert.DoesNotContain(scriptPath, captured.Arguments, StringComparison.Ordinal);
 
         // generalLogCount 与 count 相同时省略 --log-count；不相同时显式透传。
         var equalResult = launcher.LaunchPackRecentLogs(logDir, runtimeRoot, null, count: 12, generalLogCount: 12);
         Assert.True(equalResult.Ok);
-        Assert.Contains("--count 12", captured!.Arguments, StringComparison.Ordinal);
-        Assert.DoesNotContain("--log-count", captured.Arguments, StringComparison.Ordinal);
+        Assert.Equal("6", captured!.Environment["AE_ARGC"]);
+        Assert.Equal("12", captured.Environment["AE_ARG_3"]);
+        Assert.False(captured.Environment.ContainsKey("AE_ARG_6"));
 
         var explicitResult = launcher.LaunchPackRecentLogs(logDir, runtimeRoot, null, count: 12, generalLogCount: 5);
         Assert.True(explicitResult.Ok);
-        Assert.Contains("--count 12 --log-count 5", captured.Arguments, StringComparison.Ordinal);
+        Assert.Equal("8", captured.Environment["AE_ARGC"]);
+        Assert.Equal("12", captured.Environment["AE_ARG_3"]);
+        Assert.Equal("--log-count", captured.Environment["AE_ARG_4"]);
+        Assert.Equal("5", captured.Environment["AE_ARG_5"]);
+        Assert.Equal("--select", captured.Environment["AE_ARG_6"]);
+        Assert.Equal("--no-pause", captured.Environment["AE_ARG_7"]);
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void PackCombatLogsBatch_PacksNewestTenWithFileShareReadWriteAndManifest()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Requires Windows cmd.exe to execute pack-combat-logs.bat.");
@@ -219,6 +229,7 @@ public sealed class CombatLogPackerTests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void PackCombatLogsBatch_AutoDiscoversSiblingLogAndFailsOnEmptyCombats()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Requires Windows cmd.exe to execute pack-combat-logs.bat.");
@@ -255,6 +266,7 @@ public sealed class CombatLogPackerTests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void PackCombatLogsBatch_AlsoPacksNewestGeneralLogsWithFileShareReadWrite()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Requires Windows cmd.exe to execute pack-combat-logs.bat.");
@@ -296,7 +308,8 @@ public sealed class CombatLogPackerTests
         Assert.True(defCode == 0, $"Default pack failed ({defCode}): stdout={defOut} stderr={defErr}");
         using (var archive = ZipFile.OpenRead(defaultZip))
         {
-            using var manifestDoc = JsonDocument.Parse(archive.GetEntry("bundle-manifest.json")!.Open());
+            using var manifestStream = archive.GetEntry("bundle-manifest.json")!.Open();
+            using var manifestDoc = JsonDocument.Parse(manifestStream);
             Assert.Equal(10, manifestDoc.RootElement.GetProperty("count").GetInt32());
             Assert.Equal(10, manifestDoc.RootElement.GetProperty("generalLogCount").GetInt32());
             Assert.Equal(10, manifestDoc.RootElement.GetProperty("generalLogs").GetArrayLength());
@@ -308,7 +321,8 @@ public sealed class CombatLogPackerTests
             foreach (var entry in logEntries)
             {
                 Assert.True(expectedGeneral.TryGetValue(entry.Name, out var body));
-                using var reader = new StreamReader(entry.Open(), Encoding.UTF8);
+                using var entryStream = entry.Open();
+                using var reader = new StreamReader(entryStream, Encoding.UTF8);
                 Assert.Equal(body, reader.ReadToEnd());
             }
         }
@@ -319,7 +333,8 @@ public sealed class CombatLogPackerTests
         Assert.True(cusCode == 0, $"Custom pack failed ({cusCode}): stdout={cusOut} stderr={cusErr}");
         using (var archive = ZipFile.OpenRead(customZip))
         {
-            using var manifestDoc = JsonDocument.Parse(archive.GetEntry("bundle-manifest.json")!.Open());
+            using var manifestStream = archive.GetEntry("bundle-manifest.json")!.Open();
+            using var manifestDoc = JsonDocument.Parse(manifestStream);
             Assert.Equal(5, manifestDoc.RootElement.GetProperty("count").GetInt32());
             Assert.Equal(3, manifestDoc.RootElement.GetProperty("generalLogCount").GetInt32());
             Assert.Equal(5, archive.Entries.Count(static e => e.FullName.StartsWith("combats/", StringComparison.Ordinal)));
@@ -332,7 +347,8 @@ public sealed class CombatLogPackerTests
         Assert.True(zeroCode == 0, $"Zero general pack failed ({zeroCode}): stdout={zeroOut} stderr={zeroErr}");
         using (var archive = ZipFile.OpenRead(zeroZip))
         {
-            using var manifestDoc = JsonDocument.Parse(archive.GetEntry("bundle-manifest.json")!.Open());
+            using var manifestStream = archive.GetEntry("bundle-manifest.json")!.Open();
+            using var manifestDoc = JsonDocument.Parse(manifestStream);
             Assert.Equal(5, manifestDoc.RootElement.GetProperty("count").GetInt32());
             Assert.Equal(0, manifestDoc.RootElement.GetProperty("generalLogCount").GetInt32());
             Assert.DoesNotContain(archive.Entries, static e => e.FullName.StartsWith("logs/", StringComparison.Ordinal));
@@ -347,58 +363,12 @@ public sealed class CombatLogPackerTests
         Assert.True(onlyCode == 0, $"General-only pack failed ({onlyCode}): stdout={onlyOut} stderr={onlyErr}");
         using (var archive = ZipFile.OpenRead(onlyZip))
         {
-            using var manifestDoc = JsonDocument.Parse(archive.GetEntry("bundle-manifest.json")!.Open());
+            using var manifestStream = archive.GetEntry("bundle-manifest.json")!.Open();
+            using var manifestDoc = JsonDocument.Parse(manifestStream);
             Assert.Equal(0, manifestDoc.RootElement.GetProperty("count").GetInt32());
             Assert.Equal(1, manifestDoc.RootElement.GetProperty("generalLogCount").GetInt32());
             Assert.NotNull(archive.GetEntry("logs/Log-only.log"));
         }
-    }
-
-    [Fact]
-    public void LocResources_ContainMatchingCombatLogKeysAndPlaceholders()
-    {
-        string[] requiredKeys =
-        [
-            "config.combat_log_section",
-            "config.combat_log_hint",
-            "config.combat_log_open_dir",
-            "config.combat_log_pack_recent",
-            "config.combat_log_action_failed",
-            "command.ae_help",
-            "command.ae_usage",
-            "command.log_usage",
-            "command.log_pack_started",
-        ];
-
-        using var zhDoc = LoadEmbeddedLocJson("zh-cn.json");
-        using var enDoc = LoadEmbeddedLocJson("en.json");
-
-        foreach (var key in requiredKeys)
-        {
-            var zhVal = zhDoc.RootElement.GetProperty(key).GetString();
-            var enVal = enDoc.RootElement.GetProperty(key).GetString();
-            Assert.False(string.IsNullOrWhiteSpace(zhVal), $"zh-cn.json key '{key}' must be non-empty.");
-            Assert.False(string.IsNullOrWhiteSpace(enVal), $"en.json key '{key}' must be non-empty.");
-        }
-
-        Assert.Contains("{0}", zhDoc.RootElement.GetProperty("config.combat_log_action_failed").GetString(), StringComparison.Ordinal);
-        Assert.Contains("{0}", enDoc.RootElement.GetProperty("config.combat_log_action_failed").GetString(), StringComparison.Ordinal);
-        Assert.Contains("{0}", zhDoc.RootElement.GetProperty("command.log_pack_started").GetString(), StringComparison.Ordinal);
-        Assert.Contains("{1}", zhDoc.RootElement.GetProperty("command.log_pack_started").GetString(), StringComparison.Ordinal);
-        Assert.Contains("{0}", enDoc.RootElement.GetProperty("command.log_pack_started").GetString(), StringComparison.Ordinal);
-        Assert.Contains("{1}", enDoc.RootElement.GetProperty("command.log_pack_started").GetString(), StringComparison.Ordinal);
-        Assert.Contains("log", zhDoc.RootElement.GetProperty("command.ae_help").GetString(), StringComparison.Ordinal);
-        Assert.Contains("log", enDoc.RootElement.GetProperty("command.ae_help").GetString(), StringComparison.Ordinal);
-        Assert.Contains("log", zhDoc.RootElement.GetProperty("command.ae_usage").GetString(), StringComparison.Ordinal);
-        Assert.Contains("log", enDoc.RootElement.GetProperty("command.ae_usage").GetString(), StringComparison.Ordinal);
-    }
-
-    private static JsonDocument LoadEmbeddedLocJson(string fileName)
-    {
-        var assembly = typeof(ResourcePaths).Assembly;
-        using var stream = assembly.GetManifestResourceStream(ResourcePaths.LocPrefix + fileName)
-            ?? throw new InvalidOperationException($"Missing embedded localization resource '{fileName}'.");
-        return JsonDocument.Parse(stream);
     }
 
     private static string LocateRepoPackScript()

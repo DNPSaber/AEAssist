@@ -100,6 +100,45 @@
       "pullPolicy": "NpcTankLead"
     },
     {
+      "id": "pull_key1_1",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 106.867,
+        "y": 7.521,
+        "z": -23.726
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 25,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_key1_2",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 82.516,
+        "y": 5.642,
+        "z": -52.476
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 25,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "script_key1_and_door",
+      "kind": "Script",
+      "label": "Tiny Key and Door to Silence",
+      "position": {
+        "x": 82.516,
+        "y": 5.642,
+        "z": -52.476
+      },
+      "toleranceYalms": 3,
+      "allowInCombat": false,
+      "scriptKey": "1062_snowcloak",
+      "scriptStep": "key1_and_door",
+      "scriptTimeoutSec": 60
+    },
+    {
       "id": "boss_1_d261wandil",
       "kind": "BossArena",
       "position": {
@@ -134,6 +173,18 @@
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_sec2_1",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -21.302,
+        "y": -9.627,
+        "z": -167.055
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 25,
       "pullPolicy": "NpcTankLead"
     },
     {
@@ -186,16 +237,46 @@
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wp_7_maprange",
+      "id": "script_gauntlet_room",
+      "kind": "Script",
+      "label": "Snowcloak Multi-Wave Gauntlet",
+      "position": {
+        "x": -58.033,
+        "y": 28.4,
+        "z": -9.251
+      },
+      "toleranceYalms": 3,
+      "allowInCombat": true,
+      "scriptKey": "1062_snowcloak",
+      "scriptStep": "gauntlet_room",
+      "scriptTimeoutSec": 120
+    },
+    {
+      "id": "pull_key2",
       "kind": "PullAnchor",
       "position": {
-        "x": -57.458,
-        "y": 28.565,
-        "z": -2.423
+        "x": -71.079,
+        "y": 40.741,
+        "z": 65.207
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "script_key2_and_door",
+      "kind": "Script",
+      "label": "Finger of the Apostate and Door to Oblivion",
+      "position": {
+        "x": -71.079,
+        "y": 40.741,
+        "z": 65.207
+      },
+      "toleranceYalms": 3,
+      "allowInCombat": false,
+      "scriptKey": "1062_snowcloak",
+      "scriptStep": "key2_and_door",
+      "scriptTimeoutSec": 45
     },
     {
       "id": "boss_3_d263fenrir",

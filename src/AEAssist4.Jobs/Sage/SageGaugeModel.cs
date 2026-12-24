@@ -42,7 +42,7 @@ internal sealed class SageGaugeModel : JobGaugeModel
 
     public override void AdvanceTime(long deltaMs, long nowMs, ulong procSeed, SimulatedProcScript? procScript)
     {
-        if (_gauge is not { Addersgall: < AddersgallCap } gauge)
+        if (deltaMs <= 0 || _gauge is not { Addersgall: < AddersgallCap } gauge)
             return;
 
         var addersgall = gauge.Addersgall;

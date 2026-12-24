@@ -52,6 +52,7 @@ public sealed class EncounterStateMachine
     private int _currentIndex = -1;
     private float _stateEnterSec;
     private float _phaseEnterSec;
+    private bool _sawCastStart;
     private string _currentPhaseId = string.Empty;
 
     internal EncounterStateMachine(EncounterState[] states) => _states = states ?? [];
@@ -85,6 +86,7 @@ public sealed class EncounterStateMachine
         _currentIndex = -1;
         _stateEnterSec = 0f;
         _phaseEnterSec = 0f;
+        _sawCastStart = false;
         _currentPhaseId = string.Empty;
     }
 
@@ -141,9 +143,16 @@ public sealed class EncounterStateMachine
         if (!string.Equals(_currentPhaseId, targetPhase, StringComparison.Ordinal))
         {
             var oldPhase = _currentPhaseId;
+            _currentIndex = -1;
+            _sawCastStart = false;
             _currentPhaseId = targetPhase;
             _phaseEnterSec = nowSec;
             module.NotifyPhaseChanged(oldPhase, targetPhase);
+        }
+        else
+        {
+            _currentIndex = -1;
+            _sawCastStart = false;
         }
     }
 
@@ -153,10 +162,21 @@ public sealed class EncounterStateMachine
         if (state.Predicate is not null && state.Predicate(module, in world))
             return state.PredicateTargetStateId != 0u ? state.PredicateTargetStateId : state.NextStateId;
 
+        if (state.TriggerKind == EncounterStateTriggerKind.CastEnd)
+        {
+            var isCasting = IsActionCasting(in world, state.TriggerActionId);
+            if (isCasting)
+            {
+                _sawCastStart = true;
+                return 0u;
+            }
+            if (_sawCastStart)
+                return state.NextStateId;
+        }
+
         return state.TriggerKind switch
         {
             EncounterStateTriggerKind.CastStart when IsActionCasting(in world, state.TriggerActionId) => state.NextStateId,
-            EncounterStateTriggerKind.CastEnd when elapsed > 0.05f && !IsActionCasting(in world, state.TriggerActionId) => state.NextStateId,
             _ when state.DurationSec > 0f && elapsed >= state.DurationSec => state.NextStateId,
             _ => 0u
         };
@@ -199,6 +219,7 @@ public sealed class EncounterStateMachine
         _currentIndex = nextIndex;
         var nextState = _states[nextIndex];
         _stateEnterSec = nowSec;
+        _sawCastStart = false;
         var newPhase = nextState.PhaseId;
         if (!string.Equals(oldPhase, newPhase, StringComparison.Ordinal))
         {

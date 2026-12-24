@@ -17,7 +17,6 @@ public sealed class CombatRoutineHotkeysTests
         var ui = new RotationUiService();
         var input = new RecordingInput();
         var dispatcher = new RecordingDispatcher();
-        var combat = new CombatRoutineStub();
         var hotkeys = new CombatRoutineHotkeys(ui, dispatcher, input, new HotkeyCapture());
         await using var first = CreateSession(ui, directory.Path);
         ui.SetCurrent(first);

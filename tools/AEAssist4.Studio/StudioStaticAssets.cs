@@ -32,6 +32,7 @@ internal static class StudioStaticAssets
         };
 
     private static readonly ConcurrentDictionary<string, CachedAsset> AssetCache = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<(string Token, string Lang), CachedAsset> IndexHtmlCache = new();
 
     /// <summary>若请求命中内置静态资源路由则写出响应（支持 304 ETag 协商）并返回 <c>true</c>。</summary>
     public static async Task<bool> TryServeAsync(
@@ -46,7 +47,16 @@ internal static class StudioStaticAssets
 
         var cached = AssetCache.GetOrAdd(desc.LogicalFileName, static (fileName, assetDesc) => LoadAsset(fileName, assetDesc), desc);
         if (string.Equals(path, "/", StringComparison.Ordinal))
-            cached = InjectSessionMetadata(cached, sessionAuthToken, defaultLang);
+        {
+            var effectiveLang = string.IsNullOrWhiteSpace(defaultLang) ? "zh-CN" : defaultLang;
+            // 避免无界缓存：单个 Studio 进程通常只有 1 个 token + 1..2 个 lang。
+            if (IndexHtmlCache.Count > 16)
+                IndexHtmlCache.Clear();
+            cached = IndexHtmlCache.GetOrAdd(
+                (sessionAuthToken, effectiveLang),
+                static (key, baseHtml) => InjectSessionMetadata(baseHtml, key.Token, key.Lang),
+                cached);
+        }
 
         response.Headers["Cache-Control"] = string.Equals(path, "/", StringComparison.Ordinal) ? "no-store" : "no-cache";
         response.Headers["ETag"] = cached.ETag;

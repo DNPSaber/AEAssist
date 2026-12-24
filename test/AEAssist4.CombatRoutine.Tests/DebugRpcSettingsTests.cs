@@ -19,7 +19,8 @@ public sealed class DebugRpcSettingsTests
         try
         {
             var configuration = new Configuration();
-            var controller = new DebugLogLevelController(configuration, new MockDalamudHost(new Simulation.SimulatedCombatWorld()).PluginInterface);
+            using var host = new MockDalamudHost(new AEAssist4.Simulation.SimulatedCombatWorld());
+            var controller = new DebugLogLevelController(configuration, host.PluginInterface);
 
             // 断言"返回的是旧级别"而不是硬编码的起点：起点取决于编译配置（Debug 包收 Debug、
             // Release 包收 Information），把它写死会让这条测试只在一种构建下成立。

@@ -74,7 +74,7 @@
       "toleranceYalms": 2.5,
       "waitCondition": "None",
       "waitThreshold": 0,
-      "waitTimeoutSec": 10
+      "waitTimeoutSec": 2
     },
     {
       "id": "portal_earthy_portal_2",
@@ -102,32 +102,6 @@
       "transitionTimeoutSec": 20
     },
     {
-      "id": "wait_3",
-      "kind": "Wait",
-      "position": {
-        "x": -145.273,
-        "y": -200.043,
-        "z": 136.928
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 5
-    },
-    {
-      "id": "wait_4",
-      "kind": "Wait",
-      "position": {
-        "x": -150.991,
-        "y": -199.95,
-        "z": 133.672
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 10
-    },
-    {
       "id": "pull_5",
       "kind": "PullAnchor",
       "position": {
@@ -138,6 +112,11 @@
       "toleranceYalms": 2.5,
       "waypoints": [
         {
+          "x": -150.991,
+          "y": -199.95,
+          "z": 133.672
+        },
+        {
           "x": -170.092,
           "y": -206,
           "z": 119.383
@@ -145,19 +124,6 @@
       ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "wait_6",
-      "kind": "Wait",
-      "position": {
-        "x": -187.911,
-        "y": -205.988,
-        "z": 87.282
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 8
     },
     {
       "id": "pull_7",
@@ -169,6 +135,11 @@
       },
       "toleranceYalms": 2.5,
       "waypoints": [
+        {
+          "x": -187.911,
+          "y": -205.988,
+          "z": 87.282
+        },
         {
           "x": -209.507,
           "y": -212,
@@ -189,7 +160,7 @@
       "toleranceYalms": 2.5,
       "waitCondition": "None",
       "waitThreshold": 0,
-      "waitTimeoutSec": 8
+      "waitTimeoutSec": 2
     },
     {
       "id": "pull_9",
@@ -211,45 +182,6 @@
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wait_10",
-      "kind": "Wait",
-      "position": {
-        "x": -199.761,
-        "y": -215.988,
-        "z": -27.155
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 8
-    },
-    {
-      "id": "wait_11",
-      "kind": "Wait",
-      "position": {
-        "x": -180.64,
-        "y": -220,
-        "z": -38.507
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
-    },
-    {
-      "id": "wait_12",
-      "kind": "Wait",
-      "position": {
-        "x": -180.12,
-        "y": -219.95,
-        "z": -44.078
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 8
-    },
-    {
       "id": "pull_13",
       "kind": "PullAnchor",
       "position": {
@@ -259,7 +191,24 @@
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
+      "pullPolicy": "NpcTankLead",
+      "waypoints": [
+        {
+          "x": -199.761,
+          "y": -215.988,
+          "z": -27.155
+        },
+        {
+          "x": -180.64,
+          "y": -220,
+          "z": -38.507
+        },
+        {
+          "x": -180.12,
+          "y": -219.95,
+          "z": -44.078
+        }
+      ]
     },
     {
       "id": "wp_14",
@@ -307,20 +256,7 @@
       "toleranceYalms": 2.5,
       "waitCondition": "None",
       "waitThreshold": 0,
-      "waitTimeoutSec": 3
-    },
-    {
-      "id": "wait_16",
-      "kind": "Wait",
-      "position": {
-        "x": -180.166,
-        "y": -220,
-        "z": -145.171
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
+      "waitTimeoutSec": 2
     },
     {
       "id": "portal_17",
@@ -344,7 +280,8 @@
         "z": 71.618
       },
       "transitionMinDisplacementYalms": 12,
-      "transitionTimeoutSec": 20
+      "transitionTimeoutSec": 20,
+      "label": "Interstice Portal (Earth)"
     },
     {
       "id": "wait_18",
@@ -357,7 +294,7 @@
       "toleranceYalms": 2.5,
       "waitCondition": "None",
       "waitThreshold": 0,
-      "waitTimeoutSec": 8
+      "waitTimeoutSec": 2
     },
     {
       "id": "portal_19",
@@ -381,33 +318,8 @@
         "z": -224.937
       },
       "transitionMinDisplacementYalms": 12,
-      "transitionTimeoutSec": 20
-    },
-    {
-      "id": "wait_20",
-      "kind": "Wait",
-      "position": {
-        "x": -43.159,
-        "y": 236,
-        "z": -224.937
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
-    },
-    {
-      "id": "wait_21",
-      "kind": "Wait",
-      "position": {
-        "x": -33.9,
-        "y": 234,
-        "z": -208.77
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 8
+      "transitionTimeoutSec": 20,
+      "label": "Watery Portal"
     },
     {
       "id": "pull_22",
@@ -419,20 +331,14 @@
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "wait_23",
-      "kind": "Wait",
-      "position": {
-        "x": 21.571,
-        "y": 235,
-        "z": -193.088
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 8
+      "pullPolicy": "NpcTankLead",
+      "waypoints": [
+        {
+          "x": -33.9,
+          "y": 234,
+          "z": -208.77
+        }
+      ]
     },
     {
       "id": "pull_24",
@@ -444,33 +350,14 @@
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "wait_25",
-      "kind": "Wait",
-      "position": {
-        "x": 58.302,
-        "y": 233.8,
-        "z": -181.136
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
-    },
-    {
-      "id": "wait_26",
-      "kind": "Wait",
-      "position": {
-        "x": 51.32,
-        "y": 234,
-        "z": -161.631
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 8
+      "pullPolicy": "NpcTankLead",
+      "waypoints": [
+        {
+          "x": 21.571,
+          "y": 235,
+          "z": -193.088
+        }
+      ]
     },
     {
       "id": "trans_27",
@@ -488,7 +375,19 @@
         "z": -136.418
       },
       "transitionMinDisplacementYalms": 12,
-      "transitionTimeoutSec": 20
+      "transitionTimeoutSec": 20,
+      "waypoints": [
+        {
+          "x": 58.302,
+          "y": 233.8,
+          "z": -181.136
+        },
+        {
+          "x": 51.32,
+          "y": 234,
+          "z": -161.631
+        }
+      ]
     },
     {
       "id": "pull_28",
@@ -503,19 +402,6 @@
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wait_29",
-      "kind": "Wait",
-      "position": {
-        "x": 13.005,
-        "y": 198,
-        "z": -127.72
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 8
-    },
-    {
       "id": "pull_30",
       "kind": "PullAnchor",
       "position": {
@@ -526,6 +412,11 @@
       "toleranceYalms": 2.5,
       "waypoints": [
         {
+          "x": 13.005,
+          "y": 198,
+          "z": -127.72
+        },
+        {
           "x": 8.261,
           "y": 198,
           "z": -136.735
@@ -535,43 +426,29 @@
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wait_31",
-      "kind": "Wait",
-      "position": {
-        "x": -17.127,
-        "y": 198,
-        "z": -179.418
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 8
-    },
-    {
-      "id": "wait_32",
-      "kind": "Wait",
+      "id": "trans_water_geyser",
+      "kind": "Transition",
+      "label": "water_geyser",
       "position": {
         "x": -20,
         "y": 198,
         "z": -183
       },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
-    },
-    {
-      "id": "wait_33",
-      "kind": "Wait",
-      "position": {
-        "x": -32.492,
+      "toleranceYalms": 1.5,
+      "waypoints": [
+        {
+          "x": -17.127,
+          "y": 198,
+          "z": -179.418
+        }
+      ],
+      "expectedDestination": {
+        "x": -33.08,
         "y": 202,
-        "z": -198.961
+        "z": -199.49
       },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
+      "transitionMinDisplacementYalms": 12,
+      "transitionTimeoutSec": 15
     },
     {
       "id": "pull_34",
@@ -678,7 +555,7 @@
       "toleranceYalms": 2.5,
       "waitCondition": "None",
       "waitThreshold": 0,
-      "waitTimeoutSec": 3
+      "waitTimeoutSec": 2
     },
     {
       "id": "portal_37",
@@ -702,7 +579,8 @@
         "z": 73.789
       },
       "transitionMinDisplacementYalms": 12,
-      "transitionTimeoutSec": 20
+      "transitionTimeoutSec": 20,
+      "label": "Interstice Portal (Water)"
     },
     {
       "id": "wait_38",
@@ -715,7 +593,7 @@
       "toleranceYalms": 2.5,
       "waitCondition": "None",
       "waitThreshold": 0,
-      "waitTimeoutSec": 8
+      "waitTimeoutSec": 2
     },
     {
       "id": "portal_39",
@@ -739,20 +617,8 @@
         "z": 181.169
       },
       "transitionMinDisplacementYalms": 12,
-      "transitionTimeoutSec": 20
-    },
-    {
-      "id": "wait_40",
-      "kind": "Wait",
-      "position": {
-        "x": 159.91,
-        "y": -598.39,
-        "z": 171.659
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 8
+      "transitionTimeoutSec": 20,
+      "label": "Fiery Portal"
     },
     {
       "id": "pull_41",
@@ -764,33 +630,14 @@
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "wait_42",
-      "kind": "Wait",
-      "position": {
-        "x": 163.025,
-        "y": -597.875,
-        "z": 122.157
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 8
-    },
-    {
-      "id": "wait_43",
-      "kind": "Wait",
-      "position": {
-        "x": 178.866,
-        "y": -598.929,
-        "z": 106.784
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
+      "pullPolicy": "NpcTankLead",
+      "waypoints": [
+        {
+          "x": 159.91,
+          "y": -598.39,
+          "z": 171.659
+        }
+      ]
     },
     {
       "id": "pull_44",
@@ -803,6 +650,16 @@
       "toleranceYalms": 2.5,
       "waypoints": [
         {
+          "x": 163.025,
+          "y": -597.875,
+          "z": 122.157
+        },
+        {
+          "x": 178.866,
+          "y": -598.929,
+          "z": 106.784
+        },
+        {
           "x": 188.951,
           "y": -598.321,
           "z": 90.645
@@ -810,19 +667,6 @@
       ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "wait_45",
-      "kind": "Wait",
-      "position": {
-        "x": 179.5,
-        "y": -599.31,
-        "z": 64.879
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 8
     },
     {
       "id": "pull_46",
@@ -835,6 +679,11 @@
       "toleranceYalms": 2.5,
       "waypoints": [
         {
+          "x": 179.5,
+          "y": -599.31,
+          "z": 64.879
+        },
+        {
           "x": 151.142,
           "y": -599.072,
           "z": 35.077
@@ -842,19 +691,6 @@
       ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "wait_47",
-      "kind": "Wait",
-      "position": {
-        "x": 173.543,
-        "y": -597.641,
-        "z": -8.567
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
     },
     {
       "id": "pull_48",
@@ -867,6 +703,11 @@
       "toleranceYalms": 2.5,
       "waypoints": [
         {
+          "x": 173.543,
+          "y": -597.641,
+          "z": -8.567
+        },
+        {
           "x": 165.338,
           "y": -598.444,
           "z": -24.648
@@ -874,19 +715,6 @@
       ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "wait_49",
-      "kind": "Wait",
-      "position": {
-        "x": 163.902,
-        "y": -599.249,
-        "z": -56.974
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 8
     },
     {
       "id": "pull_50",
@@ -899,6 +727,11 @@
       "toleranceYalms": 2.5,
       "waypoints": [
         {
+          "x": 163.902,
+          "y": -599.249,
+          "z": -56.974
+        },
+        {
           "x": 164.706,
           "y": -599.172,
           "z": -79.633
@@ -906,19 +739,6 @@
       ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "wait_51",
-      "kind": "Wait",
-      "position": {
-        "x": 161.068,
-        "y": -599.588,
-        "z": -109.611
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 5
     },
     {
       "id": "wait_52",
@@ -931,7 +751,7 @@
       "toleranceYalms": 2.5,
       "waitCondition": "None",
       "waitThreshold": 0,
-      "waitTimeoutSec": 10
+      "waitTimeoutSec": 5
     },
     {
       "id": "portal_53",

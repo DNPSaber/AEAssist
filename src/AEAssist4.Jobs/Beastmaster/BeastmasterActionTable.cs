@@ -8,7 +8,7 @@ namespace AEAssist4.Jobs.Beastmaster;
 /// <summary>驯兽师（Lv 1–50）模拟动作表：包含 24 个职业动作（含 50 级升级斧）的复唱、咏唱、射程与前提效果。</summary>
 public static class BeastmasterActionTable
 {
-    private static readonly SimulatedActionTable LevelCache = new(100, Create);
+    private static readonly SimulatedActionTable LevelCache = new(MaxLevel, Create);
 
     public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level) => LevelCache.ForLevel(level);
 

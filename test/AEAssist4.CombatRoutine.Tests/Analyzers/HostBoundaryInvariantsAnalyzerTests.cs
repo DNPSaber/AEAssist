@@ -29,6 +29,9 @@ public sealed class HostBoundaryInvariantsAnalyzerTests
                     _ = alc.LoadFromAssemblyPath(path);
                     _ = Assembly.LoadFrom(path);
                     _ = Assembly.LoadFile(path);
+                    _ = Assembly.UnsafeLoadFrom(path);
+                    System.Func<string, Assembly> mg = Assembly.LoadFrom;
+                    _ = mg;
                 }
 
                 public void LoadGood(AssemblyLoadContext alc, Stream stream)
@@ -44,8 +47,9 @@ public sealed class HostBoundaryInvariantsAnalyzerTests
             "AnyProductionAssembly",
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(3, diagnostics.Length);
+        Assert.Equal(5, diagnostics.Length);
         Assert.All(diagnostics, d => Assert.Equal(HostBoundaryInvariantsAnalyzer.DiagnosticId, d.Id));
+        Assert.All(diagnostics, d => Assert.DoesNotContain(WellKnownDiagnosticTags.CompilationEnd, d.Descriptor.CustomTags));
     }
 
     [Fact]
@@ -130,53 +134,72 @@ public sealed class HostBoundaryInvariantsAnalyzerTests
     public async Task Aeas0014_CentralizesGetIpcSubscriberInBossModRebornIpc()
     {
         const string helperDef = """
-            public interface IPluginInterfaceLike
+            namespace Dalamud.Plugin
+            {
+                public interface IDalamudPluginInterface
+                {
+                    object GetIpcSubscriber(string channel);
+                }
+            }
+
+            public interface IUnrelatedIpcLike
             {
                 object GetIpcSubscriber(string channel);
             }
             """;
         const string badCaller = """
+            using Dalamud.Plugin;
+
             namespace AEAssist4.Other
             {
                 public sealed class OtherService
                 {
-                    public object Subscribe(IPluginInterfaceLike pi) => pi.GetIpcSubscriber("bad");
+                    public object Subscribe(IDalamudPluginInterface pi) => pi.GetIpcSubscriber("bad");
+                    public object Unrelated(IUnrelatedIpcLike other) => other.GetIpcSubscriber("ok-unrelated");
+                }
+            }
+            """;
+        const string decoyType = """
+            using Dalamud.Plugin;
+
+            namespace AEAssist4.Other
+            {
+                public sealed class BossModRebornIpc
+                {
+                    public object Subscribe(IDalamudPluginInterface pi) => pi.GetIpcSubscriber("bad-decoy-ns");
+                }
+            }
+            """;
+        const string decoyFile = """
+            using Dalamud.Plugin;
+
+            namespace AEAssist4.Other
+            {
+                public sealed class DecoyByFileName
+                {
+                    public object Subscribe(IDalamudPluginInterface pi) => pi.GetIpcSubscriber("bad-decoy-file");
                 }
             }
             """;
         const string allowedType = """
+            using Dalamud.Plugin;
+
             namespace AEAssist4.CombatRoutine
             {
                 public sealed class BossModRebornIpc
                 {
-                    public object Subscribe(IPluginInterfaceLike pi) => pi.GetIpcSubscriber("ok");
-                }
-            }
-            """;
-        const string allowedByPath = """
-            namespace AEAssist4.CombatRoutine
-            {
-                public sealed class HelperNestedOrSibling
-                {
-                    public object Subscribe(IPluginInterfaceLike pi) => pi.GetIpcSubscriber("ok-path");
-                }
-            }
-            """;
-        const string allowedNavType = """
-            namespace AEAssist4.Framework.MemApi
-            {
-                public sealed class MemApiNavigation
-                {
-                    public object Subscribe(IPluginInterfaceLike pi) => pi.GetIpcSubscriber("ok-nav-type");
+                    public object Subscribe(IDalamudPluginInterface pi) => pi.GetIpcSubscriber("ok");
                 }
             }
             """;
         const string allowedMemApiPath = """
+            using Dalamud.Plugin;
+
             namespace AEAssist4.Framework.MemApi
             {
                 public sealed class CustomMemApiIpcGateway
                 {
-                    public object Subscribe(IPluginInterfaceLike pi) => pi.GetIpcSubscriber("ok-memapi-path");
+                    public object Subscribe(IDalamudPluginInterface pi) => pi.GetIpcSubscriber("ok-memapi-path");
                 }
             }
             """;
@@ -185,9 +208,9 @@ public sealed class HostBoundaryInvariantsAnalyzerTests
         var compilation = AnalyzerTestHarness.CreateCompilation(helperDef, "AEAssist4")
             .AddSyntaxTrees(
                 CSharpSyntaxTree.ParseText(badCaller, parseOptions, path: "src/AEAssist4/Other/OtherService.cs", cancellationToken: TestContext.Current.CancellationToken),
-                CSharpSyntaxTree.ParseText(allowedType, parseOptions, path: "src/AEAssist4/Elsewhere.cs", cancellationToken: TestContext.Current.CancellationToken),
-                CSharpSyntaxTree.ParseText(allowedByPath, parseOptions, path: @"g:\repo\src\AEAssist4\Modules\CombatRoutine\Scheduling\BossModRebornIpc.cs", cancellationToken: TestContext.Current.CancellationToken),
-                CSharpSyntaxTree.ParseText(allowedNavType, parseOptions, path: "src/AEAssist4/ElsewhereNav.cs", cancellationToken: TestContext.Current.CancellationToken),
+                CSharpSyntaxTree.ParseText(decoyType, parseOptions, path: "src/AEAssist4/Other/DecoyType.cs", cancellationToken: TestContext.Current.CancellationToken),
+                CSharpSyntaxTree.ParseText(decoyFile, parseOptions, path: "src/AEAssist4/Elsewhere/BossModRebornIpc.cs", cancellationToken: TestContext.Current.CancellationToken),
+                CSharpSyntaxTree.ParseText(allowedType, parseOptions, path: @"g:\repo\src\AEAssist4\Modules\CombatRoutine\Scheduling\BossModRebornIpc.cs", cancellationToken: TestContext.Current.CancellationToken),
                 CSharpSyntaxTree.ParseText(allowedMemApiPath, parseOptions, path: @"g:\repo\src\AEAssist4\Framework\MemApi\CustomMemApiIpcGateway.cs", cancellationToken: TestContext.Current.CancellationToken));
 
         var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
@@ -197,17 +220,23 @@ public sealed class HostBoundaryInvariantsAnalyzerTests
 
         var ipcDiagnostics = diagnostics
             .Where(d => d.GetMessage().Contains("GetIpcSubscriber"))
+            .OrderBy(d => d.Location.SourceTree?.FilePath, StringComparer.Ordinal)
             .ToArray();
-        var single = Assert.Single(ipcDiagnostics);
-        Assert.Equal(HostBoundaryInvariantsAnalyzer.DiagnosticId, single.Id);
-        Assert.Contains("OtherService.cs", single.Location.SourceTree?.FilePath);
+        Assert.Equal(3, ipcDiagnostics.Length);
+        Assert.All(ipcDiagnostics, d => Assert.Equal(HostBoundaryInvariantsAnalyzer.DiagnosticId, d.Id));
+        Assert.Contains(ipcDiagnostics, d => d.Location.SourceTree?.FilePath?.EndsWith("OtherService.cs", StringComparison.Ordinal) == true);
+        Assert.Contains(ipcDiagnostics, d => d.Location.SourceTree?.FilePath?.EndsWith("DecoyType.cs", StringComparison.Ordinal) == true);
+        Assert.Contains(ipcDiagnostics, d => d.Location.SourceTree?.FilePath?.EndsWith("Elsewhere/BossModRebornIpc.cs", StringComparison.Ordinal) == true);
     }
 
     [Fact]
     public async Task Aeas0014_ChecksImGuiExScopeFactoryExceptionSafety()
     {
         const string source = """
-            namespace AEAssist4.ImGuiEx
+            using System;
+            using Dalamud.Bindings.ImGui;
+
+            namespace Dalamud.Bindings.ImGui
             {
                 public static class ImGui
                 {
@@ -216,7 +245,10 @@ public sealed class HostBoundaryInvariantsAnalyzerTests
                     public static void PushItemWidth(float w) { }
                     public static void PopItemWidth() { }
                 }
+            }
 
+            namespace AEAssist4.ImGuiEx
+            {
                 public readonly struct DemoScope
                 {
                     public DemoScope(bool ok) { }
@@ -252,6 +284,28 @@ public sealed class HostBoundaryInvariantsAnalyzerTests
                         return new DemoScope(visible);
                     }
 
+                    public static DemoScope TargetTypedUnguardedBad()
+                    {
+                        var visible = ImGui.Begin("bad-tt");
+                        DoWork();
+                        return new(visible);
+                    }
+
+                    public static DemoScope NarrowCatchBad()
+                    {
+                        var visible = ImGui.Begin("bad-narrow");
+                        try
+                        {
+                            DoWork();
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            ImGui.End();
+                            throw;
+                        }
+                        return new(visible);
+                    }
+
                     public static DemoScope MissingRethrowBad()
                     {
                         var visible = ImGui.Begin("bad2");
@@ -262,6 +316,21 @@ public sealed class HostBoundaryInvariantsAnalyzerTests
                         catch
                         {
                             ImGui.End();
+                        }
+                        return new DemoScope(visible);
+                    }
+
+                    public static DemoScope MismatchedCleanupBad()
+                    {
+                        var visible = ImGui.Begin("bad-mismatch");
+                        try
+                        {
+                            DoWork();
+                        }
+                        catch
+                        {
+                            ImGui.PopItemWidth();
+                            throw;
                         }
                         return new DemoScope(visible);
                     }
@@ -277,10 +346,13 @@ public sealed class HostBoundaryInvariantsAnalyzerTests
             "AEAssist4.ImGuiEx",
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(2, diagnostics.Length);
+        Assert.Equal(5, diagnostics.Length);
         Assert.All(diagnostics, d => Assert.Equal(HostBoundaryInvariantsAnalyzer.DiagnosticId, d.Id));
         Assert.Contains(diagnostics, d => d.GetMessage().Contains("UnguardedBad"));
+        Assert.Contains(diagnostics, d => d.GetMessage().Contains("TargetTypedUnguardedBad"));
+        Assert.Contains(diagnostics, d => d.GetMessage().Contains("NarrowCatchBad"));
         Assert.Contains(diagnostics, d => d.GetMessage().Contains("MissingRethrowBad"));
+        Assert.Contains(diagnostics, d => d.GetMessage().Contains("MismatchedCleanupBad"));
     }
 
     [Fact]
@@ -312,16 +384,17 @@ public sealed class HostBoundaryInvariantsAnalyzerTests
 
         var singleBad = Assert.Single(badDiagnostics);
         Assert.Equal(HostBoundaryInvariantsAnalyzer.DiagnosticId, singleBad.Id);
+        Assert.Contains(WellKnownDiagnosticTags.CompilationEnd, singleBad.Descriptor.CustomTags);
         Assert.Contains("WeaveSafetyMarginMs", singleBad.GetMessage());
 
         const string wiredRuntime = """
-            using AEAssist4.CombatRoutine.Contracts;
+            using static AEAssist4.CombatRoutine.Contracts.HostPreferenceKey;
 
             namespace AEAssist4.CombatRoutine
             {
                 public sealed class CombatRoutineService
                 {
-                    public HostPreferenceKey Get() => HostPreferenceKey.WeaveSafetyMarginMs;
+                    public AEAssist4.CombatRoutine.Contracts.HostPreferenceKey Get() => WeaveSafetyMarginMs;
                 }
             }
             """;
@@ -334,6 +407,27 @@ public sealed class HostBoundaryInvariantsAnalyzerTests
             ContractsAssemblyRef);
 
         Assert.Empty(goodDiagnostics);
+
+        const string nameOfOnly = """
+            using AEAssist4.CombatRoutine.Contracts;
+
+            namespace AEAssist4.CombatRoutine
+            {
+                public sealed class CombatRoutineService
+                {
+                    public string Name() => nameof(HostPreferenceKey.WeaveSafetyMarginMs);
+                }
+            }
+            """;
+
+        var nameOfDiagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new HostBoundaryInvariantsAnalyzer(),
+            nameOfOnly,
+            "AEAssist4",
+            TestContext.Current.CancellationToken,
+            ContractsAssemblyRef);
+
+        Assert.Single(nameOfDiagnostics, d => d.GetMessage().Contains("WeaveSafetyMarginMs"));
     }
 
     [Fact]

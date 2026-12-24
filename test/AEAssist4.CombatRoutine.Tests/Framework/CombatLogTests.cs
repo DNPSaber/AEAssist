@@ -305,17 +305,29 @@ public sealed class CombatLogTests : IDisposable
     [Fact]
     public void SessionsSharingALogDirectoryPreserveEachFightWhenFileNamesCollide()
     {
-        var paths = new string[3];
-        for (var i = 0; i < paths.Length; i++)
+        var clock = new FakeClock(100);
+        string[] paths = new string[3];
+        // CombatLogSession 使用静态 DateTime.UtcNow 生成文件名前缀（无墙钟注入点）；若跨秒则换新子目录重试一次以确保真实触发同名冲突。
+        for (var attempt = 0; attempt < 3; attempt++)
         {
-            using var session = new CombatLogSession(_tempDir, "1.0.0");
-            var start = CreateStartInfo(101, "SCH", 100) with { RuntimeSessionId = i + 1 };
-            session.BeginFight(start);
-            Assert.NotNull(session.ActiveFilePath);
-            paths[i] = session.ActiveFilePath;
-            session.EndFight(CombatEndReason.CombatEnded);
+            var attemptDir = Path.Combine(_tempDir, $"collision-{attempt}");
+            for (var i = 0; i < paths.Length; i++)
+            {
+                using var session = new CombatLogSession(attemptDir, "1.0.0", clock);
+                var start = CreateStartInfo(101, "SCH", 100) with { RuntimeSessionId = i + 1 };
+                session.BeginFight(start);
+                Assert.NotNull(session.ActiveFilePath);
+                paths[i] = session.ActiveFilePath;
+                session.EndFight(CombatEndReason.CombatEnded);
+            }
+
+            var firstStamp = Path.GetFileName(paths[0])[..15];
+            if (paths.All(p => Path.GetFileName(p).StartsWith(firstStamp, StringComparison.Ordinal)))
+                break;
         }
 
+        var expectedStamp = Path.GetFileName(paths[0])[..15];
+        Assert.All(paths, p => Assert.StartsWith(expectedStamp, Path.GetFileName(p), StringComparison.Ordinal));
         Assert.Distinct(paths);
         for (var i = 0; i < paths.Length; i++)
         {
@@ -329,7 +341,7 @@ public sealed class CombatLogTests : IDisposable
     }
 
     [Fact]
-    public void RetentionPolicyPrunesOldestFilesAndPreservesActiveFile()
+    public async Task RetentionPolicyPrunesOldestFilesAndPreservesActiveFile()
     {
         var clock = new FakeClock(0);
         using var session = new CombatLogSession(_tempDir, "1.0.0", clock, maxRetainedFiles: 5);
@@ -346,6 +358,7 @@ public sealed class CombatLogTests : IDisposable
         }
 
         Assert.True(session.IsFightActive);
+        await session.WaitForFlushAsync(TestContext.Current.CancellationToken);
         var retained = Directory.GetFiles(session.CombatsDirectory, "*.jsonl")
             .Select(Path.GetFileName)
             .OrderBy(static n => n, StringComparer.Ordinal)
@@ -574,11 +587,19 @@ public sealed class CombatLogTests : IDisposable
         Assert.True(packRes.Ok);
         Assert.Null(packRes.Error);
         var packPsi = Assert.Single(captured);
-        Assert.Equal("cmd.exe", packPsi.FileName);
+        Assert.Equal("powershell.exe", packPsi.FileName);
         Assert.False(packPsi.UseShellExecute);
         Assert.True(packPsi.CreateNoWindow);
-        Assert.Contains(Path.GetFullPath(runtimeScript), packPsi.Arguments, StringComparison.Ordinal);
-        Assert.Contains($"--log-dir \"{logDir}\" --count 15 --select --no-pause", packPsi.Arguments, StringComparison.Ordinal);
+        Assert.Equal(Path.GetFullPath(runtimeScript), packPsi.Environment["AE_SELF_PATH"]);
+        Assert.Equal("6", packPsi.Environment["AE_ARGC"]);
+        Assert.Equal("--log-dir", packPsi.Environment["AE_ARG_0"]);
+        Assert.Equal(logDir, packPsi.Environment["AE_ARG_1"]);
+        Assert.Equal("--count", packPsi.Environment["AE_ARG_2"]);
+        Assert.Equal("15", packPsi.Environment["AE_ARG_3"]);
+        Assert.Equal("--select", packPsi.Environment["AE_ARG_4"]);
+        Assert.Equal("--no-pause", packPsi.Environment["AE_ARG_5"]);
+        Assert.Contains("-Command", packPsi.ArgumentList);
+        Assert.DoesNotContain(Path.GetFullPath(runtimeScript), packPsi.Arguments, StringComparison.Ordinal);
 
         var missingRes = launcher.LaunchPackRecentLogs(logDir, Path.Combine(_tempDir, "empty"), null);
         Assert.False(missingRes.Ok);

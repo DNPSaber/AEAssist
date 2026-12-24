@@ -53,6 +53,7 @@ public class SimulatorWindow : GameWindow
     private readonly string? _acrDirectory;
     private readonly string? _targetFolder;
     private CombatSmokeCheck? _combatSmoke;
+    private readonly List<string> _smokeFrameworkErrors = [];
     private ReplayWorldPlayer? _replayPlayer;
     private bool _replayRunToEnd;
     private RotationManager? _rotationManager;
@@ -126,6 +127,17 @@ public class SimulatorWindow : GameWindow
             ConfigureWorld(_world);
             var configDir = _smokeMode || _combatSmokeMode ? null : Path.Combine(Path.GetTempPath(), "AEAssist4Sim");
             _host = new MockDalamudHost(_world, configDir, isolateRuntimeDirectory: false);
+            if ((_smokeMode || _combatSmokeMode) && _host.Log is MockPluginLog mockLog)
+            {
+                mockLog.MessageLogged += (lvl, message) =>
+                {
+                    if (lvl >= Serilog.Events.LogEventLevel.Error
+                        && message.Contains("Framework update ", StringComparison.Ordinal))
+                    {
+                        _smokeFrameworkErrors.Add(message);
+                    }
+                };
+            }
             _host.MockUiBuilder.SetWindowHandle(GetSimulatorWindowHandle());
             var services = new ServiceCollection();
             services.AddSingleton<IDalamudHost>(_host);
@@ -196,13 +208,14 @@ public class SimulatorWindow : GameWindow
                 if (remaining <= 0)
                     _replayRunToEnd = false;
                 else
-                    replayPlayer.Advance(Math.Min(1_000L, remaining));
+                    replayPlayer.Advance(Math.Min(100L, remaining));
             }
             _host?.MockFramework.TriggerFrame();
         }
         catch (Exception ex)
         {
             CoreLogger.Error($"OnUpdateFrame error: {ex.Message}");
+            if (_smokeMode || _combatSmokeMode) throw;
         }
     }
 
@@ -309,7 +322,7 @@ public class SimulatorWindow : GameWindow
                 if (_smokeMode && !_combatSmokeMode) Close();
             }
 
-            if (_combatSmokeMode && _combatSmoke!.Advance(_moduleManager!, _rotationManager!))
+            if (_combatSmokeMode && _combatSmoke!.Advance(_moduleManager!, _rotationManager!, _smokeFrameworkErrors))
                 Close();
         }
         catch (Exception ex)

@@ -62,7 +62,8 @@ public static class UiEmptyState
             using var cAct = UiColors.Push(ImGuiCol.ButtonActive, UiColors.ScaleRgb(accent, 0.88f));
             using var cTxt = UiColors.Push(ImGuiCol.Text, textColor);
 
-            clicked = ScaledButton.Draw(actionLabel, btnW / scale);
+            var safeScale = scale > 0f && float.IsFinite(scale) ? scale : 1f;
+            clicked = ScaledButton.Draw(actionLabel, btnW / safeScale);
         }
 
         ImGui.Dummy(new Vector2(0f, padY));

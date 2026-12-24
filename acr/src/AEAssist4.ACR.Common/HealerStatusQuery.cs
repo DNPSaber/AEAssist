@@ -7,6 +7,9 @@ namespace AEAssist4.ACR.Common;
 /// </summary>
 public static class HealerStatusQuery
 {
+    /// <summary>复活后短暂的无敌状态，执行动作后消失。</summary>
+    public const uint TranscendentStatus = 418u;
+
     /// <summary>暗黑骑士「行尸走肉」（待触发期间不浪费高价值单奶/天赐）。</summary>
     public const uint DarkKnightLivingDeadStatus = 810u;
 

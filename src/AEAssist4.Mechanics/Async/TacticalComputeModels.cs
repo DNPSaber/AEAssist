@@ -465,7 +465,9 @@ public sealed class TacticalInputSlot
     public BranchSafeRegionBuffer8 BranchRegions;
     /// <summary>当前未排除的随机分支位掩码（bit b 对应 branch b）。</summary>
     public byte ActiveBranchMask;
-    /// <summary>已坍缩锁定的分支 ID（无锁定时为 0）。</summary>
+    /// <summary>是否已显式坍缩锁定到 <see cref="ResolvedBranchId"/>（允许锁定分支 0）。</summary>
+    public bool HasResolvedBranch;
+    /// <summary>已坍缩锁定的分支 ID（仅当 <see cref="HasResolvedBranch"/> 为 true 时有效）。</summary>
     public byte ResolvedBranchId;
     /// <summary>是否存在外部权威已承诺安全目标（用于同步与异步核共享唯一迟滞承诺源）。</summary>
     public bool HasCommittedTarget;
@@ -501,7 +503,7 @@ public sealed class TacticalInputSlot
         const ulong prime = 1099511628211UL;
         var h = basis;
 
-        // 1. 完整场地几何摘要（含中心、尺寸、旋转、洞数与走廊补丁标志）。
+        // 1. 完整场地几何摘要（含中心、尺寸、旋转、凸多边形顶点、所有洞几何与走廊补丁标志）。
         var arena = ArenaSummary.Arena;
         h = (h ^ (ulong)arena.Kind) * prime;
         h = (h ^ (ArenaSummary.HasCorridorPatch ? 1UL : 0UL)) * prime;
@@ -510,7 +512,24 @@ public sealed class TacticalInputSlot
             h = (h ^ PackQuantized2(arena.Center.X, arena.Center.Y, 2f)) * prime;
             h = (h ^ PackQuantized2(arena.Param1, arena.Param2, 2f)) * prime;
             h = (h ^ Quantize(arena.RotationRadians, 5f)) * prime;
-            h = (h ^ (ulong)arena.Holes.Length) * prime;
+            var outerVerts = arena.Vertices;
+            h = (h ^ (ulong)outerVerts.Length) * prime;
+            for (var v = 0; v < outerVerts.Length; v++)
+                h = (h ^ PackQuantized2(outerVerts[v].X, outerVerts[v].Y, 2f)) * prime;
+            var holes = arena.Holes;
+            h = (h ^ (ulong)holes.Length) * prime;
+            for (var hi = 0; hi < holes.Length; hi++)
+            {
+                var hole = holes[hi];
+                h = (h ^ (ulong)hole.Kind) * prime;
+                h = (h ^ PackQuantized2(hole.Center.X, hole.Center.Y, 2f)) * prime;
+                h = (h ^ PackQuantized2(hole.Param1, hole.Param2, 2f)) * prime;
+                h = (h ^ Quantize(hole.RotationRadians, 5f)) * prime;
+                var hVerts = hole.Vertices;
+                h = (h ^ (ulong)hVerts.Length) * prime;
+                for (var hv = 0; hv < hVerts.Length; hv++)
+                    h = (h ^ PackQuantized2(hVerts[hv].X, hVerts[hv].Y, 2f)) * prime;
+            }
         }
 
         // 2. 目标规约核心参数（分摊/踩塔/槽位/近战环变更均应触发边沿）。
@@ -543,8 +562,21 @@ public sealed class TacticalInputSlot
             item = (item ^ hz.Id) * prime;
             item = (item ^ (((ulong)hz.Kind) | ((ulong)hz.Certainty << 8) | ((ulong)hz.KnockbackMode << 16))) * prime;
             item = (item ^ PackQuantized2(hz.Origin.X, hz.Origin.Y, 2f)) * prime;
+            item = (item ^ PackQuantized2(hz.SecondaryPoint.X, hz.SecondaryPoint.Y, 2f)) * prime;
             item = (item ^ PackQuantized2(hz.Param1, hz.Param2, 2f)) * prime;
             item = (item ^ PackQuantized2(hz.FacingRadians, hz.Param3, 5f)) * prime;
+            item = (item ^ PackQuantized2(hz.LinearVelocity.X, hz.LinearVelocity.Y, 4f)) * prime;
+            item = (item ^ PackQuantized2(hz.AngularVelocityRadPerSec, hz.DangerWeight, 4f)) * prime;
+            var sc = hz.StateCondition;
+            item = (item ^ ((ulong)sc.ImmuneWhenAny | ((ulong)sc.VulnerableOnlyWhenAny << 8) | ((ulong)sc.IslandIdPlusOne << 16))) * prime;
+            if (hz.Kind == HazardKind.Polygon && hz.VertexCount > 0)
+            {
+                var vc = Math.Min((int)hz.VertexCount, 8);
+                item = (item ^ (ulong)vc) * prime;
+                var pBuf = hz.PolygonVertices;
+                for (var vi = 0; vi < vc; vi++)
+                    item = (item ^ PackQuantized2(pBuf[vi].X, pBuf[vi].Y, 2f)) * prime;
+            }
             var mixed = Mix64(item);
             hzSum = unchecked(hzSum + mixed);
             hzXor ^= Mix64(mixed ^ 0x9E3779B97F4A7C15UL);
@@ -585,21 +617,32 @@ public sealed class TacticalInputSlot
 
         // 7. 随机分支状态。
         h = (h ^ ActiveBranchMask) * prime;
-        h = (h ^ ResolvedBranchId) * prime;
+        h = (h ^ ((HasResolvedBranch ? 1UL : 0UL) | ((ulong)ResolvedBranchId << 1))) * prime;
 
         // 8. 多岛可通行性、当前遍历状态与非平面交互物（顺序无关归约）。
         var islandCount = Math.Clamp(PlatformIslandCount, 0, MaxPlatformIslands);
         var islandWalkableMask = 0UL;
-        var islandIdXor = 0UL;
+        var islandSum = 0UL;
+        var islandXor = 0UL;
         for (var i = 0; i < islandCount; i++)
         {
             ref readonly var isl = ref PlatformIslands[i];
             if (isl.IsWalkableNow)
                 islandWalkableMask |= 1UL << (isl.IslandId & 63);
-            islandIdXor ^= Mix64(isl.IslandId + 1UL);
+            var item = basis;
+            item = (item ^ (isl.IslandId + 1UL)) * prime;
+            item = (item ^ Quantize(isl.ElevationY, 2f)) * prime;
+            item = (item ^ (ulong)isl.Bounds.Shape) * prime;
+            item = (item ^ PackQuantized2(isl.Bounds.CenterXZ.X, isl.Bounds.CenterXZ.Y, 2f)) * prime;
+            item = (item ^ PackQuantized2(isl.Bounds.HalfWidthOrRadius, isl.Bounds.HalfLength, 2f)) * prime;
+            item = (item ^ Quantize(isl.Bounds.RotationRad, 5f)) * prime;
+            var mixed = Mix64(item);
+            islandSum = unchecked(islandSum + mixed);
+            islandXor ^= Mix64(mixed ^ 0xA24BAED4963EE407UL);
         }
         h = (h ^ ((ulong)islandCount << 32 | islandWalkableMask)) * prime;
-        h = (h ^ islandIdXor) * prime;
+        h = (h ^ islandSum) * prime;
+        h = (h ^ islandXor) * prime;
         h = (h ^ TraversalState.CurrentIslandIdPlusOne) * prime;
         h = (h ^ (ulong)TraversalState.ActiveMask) * prime;
 
@@ -614,6 +657,8 @@ public sealed class TacticalInputSlot
             item = (item ^ aff.Id) * prime;
             item = (item ^ (((ulong)aff.TriggerKind << 24) | ((ulong)aff.StateOp << 16) | ((ulong)aff.FromIslandId << 8) | aff.ToIslandId)) * prime;
             item = (item ^ PackQuantized2(aff.TriggerXZ.X, aff.TriggerXZ.Y, 2f)) * prime;
+            item = (item ^ PackQuantized2(aff.LandingXZ.X, aff.LandingXZ.Y, 2f)) * prime;
+            item = (item ^ ((ulong)aff.LaunchMode | ((ulong)aff.StateDeltaMask << 8) | (aff.IsOneShotConsumable ? (1UL << 24) : 0UL) | (aff.HasLandingXZ ? (1UL << 25) : 0UL))) * prime;
             var mixed = Mix64(item);
             affSum = unchecked(affSum + mixed);
             affXor ^= Mix64(mixed ^ 0x9E3779B97F4A7C15UL);
@@ -656,7 +701,7 @@ public sealed class TacticalInputSlot
         CorridorPatch.Reset();
         StillnessWindow = default;
         AllyCount = 0; HazardCount = 0; FutureHazardCount = 0; NextStageSlotCount = 0; ForbiddenArcCount = 0;
-        BranchRegions = default; ActiveBranchMask = 0; ResolvedBranchId = 0;
+        BranchRegions = default; ActiveBranchMask = 0; HasResolvedBranch = false; ResolvedBranchId = 0;
         HasCommittedTarget = false; CommittedTargetXZ = Vector2.Zero; CommittedTargetTimestampSec = 0f;
         HasCommittedEmergencyTarget = false; CommittedEmergencyTargetXZ = Vector2.Zero; CommittedEmergencyTimestampSec = 0f;
         PlatformIslandCount = 0; AffordanceCount = 0; TraversalState = default;

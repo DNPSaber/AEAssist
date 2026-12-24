@@ -25,8 +25,15 @@ public sealed class MechanicsUnplannedHitTracker
 
     private const int MaxSourceTracks = 8;
 
+    private struct SourceSeqEntry
+    {
+        public ushort Ordinal;
+        public ulong LastSeq;
+        public bool Used;
+    }
+
     private readonly UnplannedHitRecord[] _recent = new UnplannedHitRecord[RingCapacity];
-    private readonly ulong[] _lastSeqBySource = new ulong[MaxSourceTracks];
+    private readonly SourceSeqEntry[] _sourceSeqs = new SourceSeqEntry[MaxSourceTracks];
     private int _writeIndex;
     private int _count;
     private int _totalCount;
@@ -38,7 +45,7 @@ public sealed class MechanicsUnplannedHitTracker
     public int RecentCount => _count;
 
     /// <summary>Resets per-source event sequence cursors on zone change or wipe (keeps recent ring history for post-pull review).</summary>
-    public void Reset() => Array.Clear(_lastSeqBySource);
+    public void Reset() => Array.Clear(_sourceSeqs);
 
     /// <summary>Clears the in-memory ring buffer and total counter (e.g. from the debug UI button).</summary>
     public void ClearHistory()
@@ -74,11 +81,8 @@ public sealed class MechanicsUnplannedHitTracker
         for (var i = 0; i < events.Length; i++)
         {
             ref readonly var ev = ref events[i];
-            var track = (int)(ev.SourceOrdinal & (MaxSourceTracks - 1));
-            if (ev.SourceSequence != 0 && ev.SourceSequence <= _lastSeqBySource[track])
+            if (!TryAdvanceSourceSeq(ev.SourceOrdinal, ev.SourceSequence))
                 continue;
-            if (ev.SourceSequence > _lastSeqBySource[track])
-                _lastSeqBySource[track] = ev.SourceSequence;
 
             if (ev.Kind != CombatEventKind.ActionEffect
                 || ev.TargetObjectId != playerId
@@ -112,5 +116,40 @@ public sealed class MechanicsUnplannedHitTracker
                 pos.Z,
                 src: nameof(MechanicsUnplannedHitTracker));
         }
+    }
+
+    private bool TryAdvanceSourceSeq(ushort ordinal, ulong sequence)
+    {
+        var freeIndex = -1;
+        for (var i = 0; i < _sourceSeqs.Length; i++)
+        {
+            if (_sourceSeqs[i].Used)
+            {
+                if (_sourceSeqs[i].Ordinal == ordinal)
+                {
+                    if (sequence != 0 && sequence <= _sourceSeqs[i].LastSeq)
+                        return false;
+                    if (sequence > _sourceSeqs[i].LastSeq)
+                        _sourceSeqs[i].LastSeq = sequence;
+                    return true;
+                }
+            }
+            else if (freeIndex < 0)
+            {
+                freeIndex = i;
+            }
+        }
+
+        if (freeIndex >= 0)
+        {
+            _sourceSeqs[freeIndex] = new SourceSeqEntry
+            {
+                Ordinal = ordinal,
+                LastSeq = sequence,
+                Used = true
+            };
+        }
+
+        return true;
     }
 }

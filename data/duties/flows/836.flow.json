@@ -134,6 +134,8 @@
         "z": -95.441
       },
       "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 2,
       "expectedDestination": {
         "x": 326.727,
         "y": 21.308,
@@ -203,6 +205,50 @@
       "pullPolicy": "NpcTankLead"
     },
     {
+      "id": "trans_ledge_drop",
+      "kind": "Transition",
+      "label": "ledge_drop",
+      "position": {
+        "x": 171.63,
+        "y": 11.99,
+        "z": 170.76
+      },
+      "toleranceYalms": 1.5,
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 2,
+      "waypoints": [
+        {
+          "x": 191.92,
+          "y": 11.98,
+          "z": 165.95
+        }
+      ],
+      "expectedDestination": {
+        "x": 161.83,
+        "y": -9.93,
+        "z": 223.56
+      },
+      "transitionMinDisplacementYalms": 12,
+      "transitionTimeoutSec": 20
+    },
+    {
+      "id": "chest_1",
+      "kind": "Interactable",
+      "position": {
+        "x": 149.57,
+        "y": -9.78,
+        "z": 230.45
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
       "id": "lgb_wp_8",
       "kind": "PullAnchor",
       "position": {
@@ -213,6 +259,23 @@
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 16,
       "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "chest_2",
+      "kind": "Interactable",
+      "position": {
+        "x": 134.13,
+        "y": -20.01,
+        "z": 295.34
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
     },
     {
       "id": "lgb_wp_9",
@@ -236,6 +299,8 @@
         "z": 291.2
       },
       "toleranceYalms": 1.5,
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 4,
       "expectedDestination": {
         "x": 205.896,
         "y": -85.881,
@@ -305,6 +370,23 @@
       "pullPolicy": "NpcTankLead"
     },
     {
+      "id": "chest_3",
+      "kind": "Interactable",
+      "position": {
+        "x": 205.59,
+        "y": -84,
+        "z": 124
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
       "id": "lgb_wp_13",
       "kind": "PullAnchor",
       "position": {
@@ -329,6 +411,23 @@
       "pullPolicy": "NpcTankLead"
     },
     {
+      "id": "chest_4",
+      "kind": "Interactable",
+      "position": {
+        "x": 206.4,
+        "y": -80,
+        "z": 35.11
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
       "id": "lgb_wp_15",
       "kind": "PullAnchor",
       "position": {
@@ -339,6 +438,38 @@
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 16,
       "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "trans_final_drop",
+      "kind": "Transition",
+      "label": "final_drop",
+      "position": {
+        "x": 197.81,
+        "y": -71.21,
+        "z": -42.57
+      },
+      "toleranceYalms": 1.5,
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 3,
+      "waypoints": [
+        {
+          "x": 184.97,
+          "y": -77.31,
+          "z": 6.92
+        },
+        {
+          "x": 202.59,
+          "y": -67.18,
+          "z": -15.35
+        }
+      ],
+      "expectedDestination": {
+        "x": 197.29,
+        "y": -92.982,
+        "z": -58.832
+      },
+      "transitionMinDisplacementYalms": 12,
+      "transitionTimeoutSec": 20
     },
     {
       "id": "lgb_wp_16",

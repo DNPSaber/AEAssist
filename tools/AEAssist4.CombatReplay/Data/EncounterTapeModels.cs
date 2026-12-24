@@ -31,6 +31,9 @@ public enum SubstitutionFidelity : byte
 
     /// <summary>用户显式指定替换目标。</summary>
     Explicit = 3,
+
+    /// <summary>跨大职能兜底替换（无同职能可用目标时）。</summary>
+    CrossRole = 4,
 }
 
 /// <summary>子职能分类（用于跨职业 0 死亡替身匹配）。</summary>

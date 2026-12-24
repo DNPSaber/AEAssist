@@ -90,58 +90,75 @@ internal sealed unsafe class MemApiWorldInteraction(
             ? maxDistanceYalms * maxDistanceYalms
             : float.PositiveInfinity;
 
-        // 零堆分配距离优先截断：当对象表交互体超过缓冲容量（如人多主城 > 128）时，优先保留最近交互体，避免近处修理 NPC 被远处实体挤掉。
+        // 零堆分配距离优先截断：先按距离筛选 top-N 原生对象引用，最终入选后再调用 BuildSnapshot 读取名称字符串，避免被挤掉的实体浪费分配。
         var capacity = destination.Length;
         Span<float> distSqBuf = capacity <= 256 ? stackalloc float[capacity] : new float[capacity];
+        var chosenObjects = capacity <= 256
+            ? System.Buffers.ArrayPool<IGameObject?>.Shared.Rent(capacity)
+            : new IGameObject?[capacity];
+        var chosenKinds = capacity <= 256 ? stackalloc WorldInteractableKind[capacity] : new WorldInteractableKind[capacity];
         var written = 0;
         var worstIdx = 0;
         var worstDistSq = -1f;
 
-        foreach (var obj in objectTable)
+        try
         {
-            if (obj is null)
-                continue;
-
-            var kind = MapObjectKind(obj.ObjectKind, includeBattleNpcs);
-            if (kind == WorldInteractableKind.Unknown)
-                continue;
-
-            if (kind == WorldInteractableKind.BattleNpc && !IsTargetableAndVisible(obj))
-                continue;
-
-            var distSq = Vector3.DistanceSquared(playerPos, obj.Position);
-            if (distSq > maxDistSq)
-                continue;
-
-            if (written < capacity)
+            foreach (var obj in objectTable)
             {
-                destination[written] = BuildSnapshot(obj, kind);
-                distSqBuf[written] = distSq;
-                if (distSq > worstDistSq)
+                if (obj is null)
+                    continue;
+
+                var kind = MapObjectKind(obj.ObjectKind, includeBattleNpcs);
+                if (kind == WorldInteractableKind.Unknown)
+                    continue;
+
+                if (kind == WorldInteractableKind.BattleNpc && !IsTargetableAndVisible(obj))
+                    continue;
+
+                var distSq = Vector3.DistanceSquared(playerPos, obj.Position);
+                if (distSq > maxDistSq)
+                    continue;
+
+                if (written < capacity)
                 {
-                    worstDistSq = distSq;
-                    worstIdx = written;
-                }
-                written++;
-            }
-            else if (distSq < worstDistSq)
-            {
-                destination[worstIdx] = BuildSnapshot(obj, kind);
-                distSqBuf[worstIdx] = distSq;
-                worstDistSq = distSqBuf[0];
-                worstIdx = 0;
-                for (var i = 1; i < capacity; i++)
-                {
-                    if (distSqBuf[i] > worstDistSq)
+                    chosenObjects[written] = obj;
+                    chosenKinds[written] = kind;
+                    distSqBuf[written] = distSq;
+                    if (distSq > worstDistSq)
                     {
-                        worstDistSq = distSqBuf[i];
-                        worstIdx = i;
+                        worstDistSq = distSq;
+                        worstIdx = written;
+                    }
+                    written++;
+                }
+                else if (distSq < worstDistSq)
+                {
+                    chosenObjects[worstIdx] = obj;
+                    chosenKinds[worstIdx] = kind;
+                    distSqBuf[worstIdx] = distSq;
+                    worstDistSq = distSqBuf[0];
+                    worstIdx = 0;
+                    for (var i = 1; i < capacity; i++)
+                    {
+                        if (distSqBuf[i] > worstDistSq)
+                        {
+                            worstDistSq = distSqBuf[i];
+                            worstIdx = i;
+                        }
                     }
                 }
             }
-        }
 
-        return written;
+            for (var i = 0; i < written; i++)
+                destination[i] = BuildSnapshot(chosenObjects[i]!, chosenKinds[i]);
+
+            return written;
+        }
+        finally
+        {
+            if (capacity <= 256)
+                System.Buffers.ArrayPool<IGameObject?>.Shared.Return(chosenObjects, clearArray: true);
+        }
     }
 
     public bool TryGetInteractable(ulong entityId, out WorldInteractableSnapshot interactable)
@@ -166,7 +183,9 @@ internal sealed unsafe class MemApiWorldInteraction(
             return false;
 
         var obj = FindObject(entityId);
-        if (obj is null || obj.Address == 0)
+        if (obj is null || obj.Address == 0
+            || MapObjectKind(obj.ObjectKind, includeBattleNpcs: true) == WorldInteractableKind.Unknown
+            || !IsTargetableAndVisible(obj))
             return false;
 
         try

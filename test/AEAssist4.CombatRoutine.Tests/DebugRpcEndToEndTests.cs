@@ -24,76 +24,73 @@ public sealed class DebugRpcEndToEndTests
     public void TheRealContainerAnswersOverARealSocket()
     {
         // 自行安装 `CoreLogger` 级别开关（不依赖 App 初始化顺序），避免独占集合顺序变化导致 `/loglevel` 失效。
-        var logDirectory = Path.Combine(Path.GetTempPath(), "ae4-rpc-e2e-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(logDirectory);
-        CoreLogger.Initialize(logDirectory);
-
-        var services = new ServiceCollection();
-        services.AddSingleton<IDalamudHost>(new MockDalamudHost(new SimulatedCombatWorld()));
-        ServiceRegistrar.Register(services);
-        using var provider = services.BuildServiceProvider();
-
-        var configuration = provider.GetRequiredService<Configuration>();
-        configuration.DebugRpc.Enabled = true;
-        // 端口 0 = 拿一个临时端口。这条测试不该与真机上正开着的那个 27183 抢。
-        configuration.DebugRpc.Port = 0;
-
-        // 取值必须发生在被标记的那条线程上，而排空由测试驱动——所以本测试是同步方法，
-        // 且 `Fetch` 在调用线程上排空（`async` 测试的续体可能被丢回池里，标记会静默失效）。
-        var dispatcher = provider.GetRequiredService<FrameworkDispatcher>();
-        dispatcher.MarkFrameworkThread();
-
-        var state = provider.GetRequiredService<DebugRpcState>();
-        using var server = provider.GetRequiredService<DebugRpcServer>();
-        server.Start();
-        Assert.True(state.Status.Bound, state.Status.FailureReason);
-
-        using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false });
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", state.Token);
-        var url = state.Status.Url!;
-
+        using var logDir = new TemporaryDirectory();
+        CoreLogger.Initialize(logDir.Path);
         try
         {
-            // 1. 发现。这条端点在实现上不读任何状态，所以它回答的是"你能问什么"。
-            var where = Fetch(client, url + "/where", dispatcher, null, null);
-            Assert.Equal(HttpStatusCode.OK, where.Status);
-            var sections = Json(where.Body)["sections"]!.AsArray()
-                .Select(item => item!["name"]!.GetValue<string>())
-                .Order()
-                .ToArray();
-            Assert.Equal(["actions", "config", "duty-flow", "frame", "identity", "mechanics", "runtime", "scheduler", "state", "stats", "targetSelection", "verdicts", "window"], sections);
+            using var host = new MockDalamudHost(new SimulatedCombatWorld());
+            var services = new ServiceCollection();
+            services.AddSingleton<IDalamudHost>(host);
+            ServiceRegistrar.Register(services);
+            using var provider = services.BuildServiceProvider();
 
-            // 2. 问一个具体问题，拿一个具体答案。冷启动（没加载 rotation、没跑过帧）也得答得出来。
-            var identity = Fetch(client, url + "/query?path=identity", dispatcher, null, null);
-            Assert.Equal(HttpStatusCode.OK, identity.Status);
-            var identityValue = Json(identity.Body)["value"]!.AsObject();
-            Assert.True(identityValue.ContainsKey("diagnosticsEnabled"));
+            var configuration = provider.GetRequiredService<Configuration>();
+            configuration.DebugRpc.Enabled = true;
+            // 端口 0 = 拿一个临时端口。这条测试不该与真机上正开着的那个 27183 抢。
+            configuration.DebugRpc.Port = 0;
 
-            // 3. 路径写错时，响应里带着最后成功那一层的键——排障的人靠它继续往下问，
-            //    不必先知道 schema。这条是"无人值守"的关键，所以它在验收里。
-            var miss = Fetch(client, url + "/query?path=identity.nope", dispatcher, null, null);
-            Assert.Equal(HttpStatusCode.NotFound, miss.Status);
-            Assert.NotEmpty(Json(miss.Body)["availableKeys"]!.AsArray());
+            // 取值必须发生在被标记的那条线程上，而排空由测试驱动——所以本测试是同步方法，
+            // 且 `Fetch` 在调用线程上排空（`async` 测试的续体可能被丢回池里，标记会静默失效）。
+            var dispatcher = provider.GetRequiredService<FrameworkDispatcher>();
+            dispatcher.MarkFrameworkThread();
 
-            // 4. 唯一的写端点：把详细日志打开，好让下一次能拿到更多行。它必须真的落到配置上。
-            var level = Fetch(client, url + "/loglevel", dispatcher, HttpMethod.Post, "debug");
-            Assert.Equal(HttpStatusCode.OK, level.Status);
-            Assert.Equal("Debug", Json(level.Body)["current"]!.GetValue<string>());
-            Assert.True(configuration.CombatRoutine.VerboseLog);
+            var state = provider.GetRequiredService<DebugRpcState>();
+            using var server = provider.GetRequiredService<DebugRpcServer>();
+            server.Start();
+            try
+            {
+                Assert.True(state.Status.Bound, state.Status.FailureReason);
+
+                using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false });
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", state.Token);
+                var url = state.Status.Url!;
+
+                // 1. 发现。这条端点在实现上不读任何状态，所以它回答的是"你能问什么"。
+                var where = Fetch(client, url + "/where", dispatcher, null, null);
+                Assert.Equal(HttpStatusCode.OK, where.Status);
+                var sections = Json(where.Body)["sections"]!.AsArray()
+                    .Select(item => item!["name"]!.GetValue<string>())
+                    .Order()
+                    .ToArray();
+                Assert.Equal(["actions", "config", "duty-flow", "frame", "identity", "mechanics", "runtime", "scheduler", "state", "stats", "targetSelection", "verdicts", "window"], sections);
+
+                // 2. 问一个具体问题，拿一个具体答案。冷启动（没加载 rotation、没跑过帧）也得答得出来。
+                var identity = Fetch(client, url + "/query?path=identity", dispatcher, null, null);
+                Assert.Equal(HttpStatusCode.OK, identity.Status);
+                var identityValue = Json(identity.Body)["value"]!.AsObject();
+                Assert.True(identityValue.ContainsKey("diagnosticsEnabled"));
+
+                // 3. 路径写错时，响应里带着最后成功那一层的键——排障的人靠它继续往下问，
+                //    不必先知道 schema。这条是"无人值守"的关键，所以它在验收里。
+                var miss = Fetch(client, url + "/query?path=identity.nope", dispatcher, null, null);
+                Assert.Equal(HttpStatusCode.NotFound, miss.Status);
+                Assert.NotEmpty(Json(miss.Body)["availableKeys"]!.AsArray());
+
+                // 4. 唯一的写端点：把详细日志打开，好让下一次能拿到更多行。它必须真的落到配置上。
+                var level = Fetch(client, url + "/loglevel", dispatcher, HttpMethod.Post, "debug");
+                Assert.Equal(HttpStatusCode.OK, level.Status);
+                Assert.Equal("Debug", Json(level.Body)["current"]!.GetValue<string>());
+                Assert.True(configuration.CombatRoutine.VerboseLog);
+            }
+            finally
+            {
+                server.Stop();
+            }
         }
         finally
         {
-            server.Stop();
             CoreLogger.ResetMinimumLevel();
             CoreLogger.Shutdown();
-            try
-            {
-                Directory.Delete(logDirectory, recursive: true);
-            }
-            catch (IOException)
-            {
-                // 异步 sink 可能还攥着文件句柄；临时目录留给系统清理即可，不影响断言。
-            }
         }
     }
 
@@ -110,11 +107,12 @@ public sealed class DebugRpcEndToEndTests
             message.Content = new StringContent(body, Encoding.UTF8, "text/plain");
 
         var pending = client.SendAsync(message);
+        var wait = new SpinWait();
         var stopwatch = Stopwatch.StartNew();
         while (!pending.IsCompleted && stopwatch.Elapsed < TimeSpan.FromSeconds(5))
         {
             dispatcher.OnFrameworkUpdate();
-            Thread.Sleep(5);
+            wait.SpinOnce();
         }
 
         Assert.True(pending.IsCompleted, $"the request did not complete within {stopwatch.Elapsed}");

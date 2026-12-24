@@ -12,7 +12,7 @@ public sealed class BeastmasterJobClient : IJobClient
         return true;
     }
 
-    public IReadOnlyList<JobGaugeBound> GaugeBounds => [];
+    public IReadOnlyList<JobGaugeBound> GaugeBounds { get; } = JobGaugeBounds.FromCustomFields(Fields);
 
     public IJobProbeTracker CreateProbeTracker() => new BeastmasterProbeTracker();
 

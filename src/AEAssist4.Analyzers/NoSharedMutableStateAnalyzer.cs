@@ -13,9 +13,9 @@ namespace AEAssist4.Analyzers;
 /// <summary>
 /// AEAS0011：生产侧禁用互斥原语、线程局部隐式状态与跨会话泄漏的可变静态状态/静态可变集合。
 /// 单线程下互斥原语（<c>lock</c>、<c>Monitor</c>、<c>Lock</c>、<c>SpinLock</c>、<c>Concurrent*</c>、<c>[ThreadStatic]</c>、<c>AsyncLocal</c>、<c>ThreadLocal</c>）无正确性收益；
-/// 可变 <c>static</c> 字段与运行期可改写的静态集合（<c>Dictionary</c>/<c>HashSet</c>/<c>List</c>/<c>Queue</c>/<c>Stack</c>）会跨 ALC 会话或重载泄漏状态。
-/// 允许 <c>Volatile</c> / <c>Interlocked</c>（用于发布不可变快照或单调代数序号）与编译期/类加载期构造后只读查询的私有静态字典/集合查找表；
-/// 后台 IO 接缝需在类型上标 <c>[SuppressMessage("AEAssist4", "AEAS0011", Justification = "...")]</c> 显式豁免。
+/// 可变 <c>static</c> 字段（含非私有 <c>volatile</c>）、非私有静态数组及运行期可改写的静态集合（<c>Dictionary</c>/<c>HashSet</c>/<c>List</c>/<c>Queue</c>/<c>Stack</c>/<c>SortedList</c>/<c>Hashtable</c>/<c>ArrayList</c>/<c>Collection</c>/<c>ObservableCollection</c>/<c>StringBuilder</c> 等）会跨 ALC 会话或重载泄漏状态。
+/// 允许私有 <c>Volatile</c> / <c>Interlocked</c> 原子字段（用于发布不可变快照或单调代数序号）与编译期/类加载期构造后只读查询的私有静态字典/集合/数组查找表；
+/// 确需静态状态的接缝须在类型或成员上标 <c>[SuppressMessage("AEAssist4", "AEAS0011", Justification = "...")]</c> 显式豁免（不按命名空间放行）。
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
@@ -30,6 +30,12 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
         "Contains",
         "GetValueOrDefault",
         "Count",
+        "Length",
+        "LongLength",
+        "Rank",
+        "GetLength",
+        "GetLowerBound",
+        "GetUpperBound",
         "Comparer",
         "Keys",
         "Values",
@@ -57,10 +63,20 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
         "GetHashCode",
         "Equals");
 
+    private static readonly ImmutableHashSet<string> MonitorMethodNames = ImmutableHashSet.Create(
+        StringComparer.Ordinal,
+        "Enter",
+        "TryEnter",
+        "Exit",
+        "Wait",
+        "Pulse",
+        "PulseAll",
+        "IsEntered");
+
     private static readonly DiagnosticDescriptor Rule = new(
         DiagnosticId,
         title: "生产侧禁用互斥原语与可变静态状态",
-        messageFormat: "生产侧不得使用 {0}：状态只归框架线程与实例会话；确属后台 IO 接缝的，在类型上标 [SuppressMessage(\"AEAssist4\", \"AEAS0011\", Justification = \"…\")]",
+        messageFormat: "生产侧不得使用 {0}：状态只归框架线程与实例会话；确属后台 IO 或受控 UI 接缝的，在类型或成员上标 [SuppressMessage(\"AEAssist4\", \"AEAS0011\", Justification = \"…\")]",
         category: "Threading",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -102,6 +118,10 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
             ctx => AnalyzeLocalDeclaration(ctx, symbols),
             SyntaxKind.LocalDeclarationStatement);
         context.RegisterSyntaxNodeAction(
+            ctx => AnalyzeScopedVariableDeclaration(ctx, symbols),
+            SyntaxKind.UsingStatement,
+            SyntaxKind.ForStatement);
+        context.RegisterSyntaxNodeAction(
             ctx => AnalyzeParameter(ctx, symbols),
             SyntaxKind.Parameter);
         context.RegisterSyntaxNodeAction(
@@ -119,6 +139,9 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
             context.RegisterSyntaxNodeAction(
                 ctx => AnalyzeMemberBinding(ctx, symbols),
                 SyntaxKind.MemberBindingExpression);
+            context.RegisterSyntaxNodeAction(
+                ctx => AnalyzeSimpleNameMethodGroup(ctx, symbols),
+                SyntaxKind.IdentifierName);
         }
     }
 
@@ -156,9 +179,6 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (IsExemptFromStaticStateRule(context.ContainingSymbol))
-            return;
-
         var isReadOnly = node.Modifiers.Any(SyntaxKind.ReadOnlyKeyword);
         var isVolatile = node.Modifiers.Any(SyntaxKind.VolatileKeyword);
 
@@ -169,7 +189,8 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
 
             if (!isReadOnly)
             {
-                if (isVolatile || fieldSymbol.DeclaredAccessibility == Accessibility.Private)
+                // 仅允许 private static（含 private static volatile）进入原子/只写受控路径；public/internal volatile 一律禁止。
+                if (fieldSymbol.DeclaredAccessibility == Accessibility.Private)
                     continue;
 
                 context.ReportDiagnostic(
@@ -194,9 +215,6 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
         if (!node.Modifiers.Any(SyntaxKind.StaticKeyword))
             return;
 
-        if (IsExemptFromStaticStateRule(context.ContainingSymbol))
-            return;
-
         foreach (var declarator in node.Declaration.Variables)
         {
             if (context.SemanticModel.GetDeclaredSymbol(declarator, context.CancellationToken) is not IEventSymbol eventSymbol)
@@ -218,9 +236,6 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
         if (!node.Modifiers.Any(SyntaxKind.StaticKeyword))
             return;
 
-        if (IsExemptFromStaticStateRule(context.ContainingSymbol))
-            return;
-
         if (context.SemanticModel.GetDeclaredSymbol(node, context.CancellationToken) is IEventSymbol eventSymbol)
         {
             context.ReportDiagnostic(
@@ -237,9 +252,6 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
             return;
 
         if (!node.Modifiers.Any(SyntaxKind.StaticKeyword) || node.AccessorList is null)
-            return;
-
-        if (IsExemptFromStaticStateRule(context.ContainingSymbol))
             return;
 
         var hasAutoSetter = node.AccessorList.Accessors.Any(static a =>
@@ -275,6 +287,20 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
         ReportIfForbiddenType(context, node.Declaration.Type, symbols);
     }
 
+    private static void AnalyzeScopedVariableDeclaration(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
+    {
+        if (AnalyzerHelpers.IsGeneratedSyntaxTree(context.Node.SyntaxTree))
+            return;
+        var declaration = context.Node switch
+        {
+            UsingStatementSyntax u => u.Declaration,
+            ForStatementSyntax f => f.Declaration,
+            _ => null,
+        };
+        if (declaration is not null)
+            ReportIfForbiddenType(context, declaration.Type, symbols);
+    }
+
     private static void AnalyzeParameter(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
     {
         if (AnalyzerHelpers.IsGeneratedSyntaxTree(context.Node.SyntaxTree))
@@ -307,7 +333,8 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
         var node = (InvocationExpressionSyntax)context.Node;
         if (node.Expression is IdentifierNameSyntax { Identifier.ValueText: "nameof" })
             return;
-        if (context.SemanticModel.GetSymbolInfo(node, context.CancellationToken).Symbol is not IMethodSymbol method)
+        var info = context.SemanticModel.GetSymbolInfo(node, context.CancellationToken);
+        if ((info.Symbol ?? info.CandidateSymbols.FirstOrDefault()) is not IMethodSymbol method)
             return;
 
         var owner = method.ContainingType;
@@ -323,7 +350,10 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
         if (AnalyzerHelpers.IsGeneratedSyntaxTree(context.Node.SyntaxTree))
             return;
         var node = (MemberAccessExpressionSyntax)context.Node;
-        if (AnalyzerHelpers.IsInsideNameOf(node, context.SemanticModel, context.CancellationToken))
+        if (node.Parent is InvocationExpressionSyntax inv && inv.Expression == node)
+            return;
+        if (AnalyzerHelpers.IsInsideCref(node)
+            || AnalyzerHelpers.IsInsideNameOf(node, context.SemanticModel, context.CancellationToken))
             return;
         ReportForbiddenMember(context, node, symbols);
     }
@@ -333,6 +363,32 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
         if (AnalyzerHelpers.IsGeneratedSyntaxTree(context.Node.SyntaxTree))
             return;
         var node = (MemberBindingExpressionSyntax)context.Node;
+        if (node.Parent is InvocationExpressionSyntax inv && inv.Expression == node)
+            return;
+        ReportForbiddenMember(context, node, symbols);
+    }
+
+    private static void AnalyzeSimpleNameMethodGroup(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
+    {
+        if (AnalyzerHelpers.IsGeneratedSyntaxTree(context.Node.SyntaxTree))
+            return;
+        var node = (IdentifierNameSyntax)context.Node;
+        if (!MonitorMethodNames.Contains(node.Identifier.ValueText))
+            return;
+        if ((node.Parent is MemberAccessExpressionSyntax access && access.Name == node)
+            || (node.Parent is MemberBindingExpressionSyntax binding && binding.Name == node)
+            || (node.Parent is InvocationExpressionSyntax inv && inv.Expression == node)
+            || (node.Parent is QualifiedNameSyntax qualified && qualified.Right == node)
+            || (node.Parent is AliasQualifiedNameSyntax alias && alias.Name == node)
+            || node.Parent is NameColonSyntax)
+        {
+            return;
+        }
+
+        if (AnalyzerHelpers.IsInsideCref(node)
+            || AnalyzerHelpers.IsInsideNameOf(node, context.SemanticModel, context.CancellationToken))
+            return;
+
         ReportForbiddenMember(context, node, symbols);
     }
 
@@ -341,8 +397,9 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
         SyntaxNode node,
         WellKnownSymbols symbols)
     {
-        var symbol = context.SemanticModel.GetSymbolInfo(node, context.CancellationToken).Symbol;
-        if (symbol is not (IPropertySymbol or IFieldSymbol))
+        var info = context.SemanticModel.GetSymbolInfo(node, context.CancellationToken);
+        var symbol = info.Symbol ?? info.CandidateSymbols.FirstOrDefault();
+        if (symbol is not (IPropertySymbol or IFieldSymbol or IMethodSymbol))
             return;
 
         var owner = symbol.ContainingType;
@@ -358,6 +415,9 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
         TypeSyntax typeSyntax,
         WellKnownSymbols symbols)
     {
+        if (typeSyntax is PredefinedTypeSyntax)
+            return false;
+
         var type = context.SemanticModel.GetTypeInfo(typeSyntax, context.CancellationToken).Type;
         if (type is null || !symbols.ContainsForbiddenStateType(type))
             return false;
@@ -377,14 +437,19 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
 
         TypeSyntax? declaredTypeSyntax = equals.Parent switch
         {
-            VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Parent: FieldDeclarationSyntax or LocalDeclarationStatementSyntax } varDecl }
-                => varDecl.Type,
+            VariableDeclaratorSyntax
+            {
+                Parent: VariableDeclarationSyntax
+                {
+                    Parent: FieldDeclarationSyntax or LocalDeclarationStatementSyntax or UsingStatementSyntax or ForStatementSyntax
+                } varDecl
+            } => varDecl.Type,
             PropertyDeclarationSyntax propDecl => propDecl.Type,
             ParameterSyntax paramDecl => paramDecl.Type,
             _ => null,
         };
 
-        if (declaredTypeSyntax is null)
+        if (declaredTypeSyntax is null or PredefinedTypeSyntax)
             return false;
 
         var declaredType = semanticModel.GetTypeInfo(declaredTypeSyntax, ct).Type;
@@ -410,9 +475,6 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    private static bool IsExemptFromStaticStateRule(ISymbol? symbol)
-        => AnalyzerHelpers.IsInImGuiExNamespace(symbol);
-
     // 每个类型只观察其私有静态候选项，先筛名称再用当前语法树的语义模型排除同名遮蔽。
     private static void AnalyzeStaticMemberUses(SymbolStartAnalysisContext context, WellKnownSymbols symbols)
     {
@@ -423,9 +485,12 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
             if (member.Kind is not (SymbolKind.Field or SymbolKind.Property) || !member.IsStatic
                 || member.DeclaredAccessibility != Accessibility.Private || member.IsImplicitlyDeclared
                 || member.DeclaringSyntaxReferences.IsEmpty)
+            {
                 continue;
+            }
 
             bool atomic;
+            bool acrReadOnlyArray = false;
             EqualsValueClauseSyntax? initializer;
             switch (member)
             {
@@ -434,6 +499,7 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
                          && !symbols.ContainsForbiddenStateType(field.Type)
                          && !field.GetAttributes().Any(a => a.AttributeClass is { } attr && symbols.IsThreadStaticAttribute(attr)):
                     atomic = !field.IsReadOnly;
+                    acrReadOnlyArray = symbols.IsAcrAssembly && field.IsReadOnly && field.Type is IArrayTypeSymbol;
                     initializer = atomic ? null
                         : (field.DeclaringSyntaxReferences[0].GetSyntax(context.CancellationToken) as VariableDeclaratorSyntax)?.Initializer;
                     break;
@@ -449,10 +515,8 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
                     continue;
             }
 
-            if (tracked is null && IsExemptFromStaticStateRule(type))
-                return;
             tracked ??= new Dictionary<string, StaticMemberUse>(StringComparer.Ordinal);
-            tracked[member.Name] = new StaticMemberUse(member, atomic, HasNonEmptyInitializer(initializer));
+            tracked[member.Name] = new StaticMemberUse(member, atomic, HasNonEmptyInitializer(initializer), acrReadOnlyArray);
         }
 
         if (tracked is null)
@@ -472,7 +536,7 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
         {
             if (!tracked.TryGetValue(id.Identifier.ValueText, out var use) || use.Invalid)
                 return;
-            if (AnalyzerHelpers.IsInsideNameOf(id, model, ct))
+            if (AnalyzerHelpers.IsInsideCref(id) || AnalyzerHelpers.IsInsideNameOf(id, model, ct))
                 return;
 
             if (!SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(id, ct).Symbol?.OriginalDefinition, use.Member))
@@ -481,19 +545,42 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
             var expr = UnwrapFieldReferenceExpression(id);
             if (use.Atomic)
             {
-                if (expr.Parent is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax inv } }
+                if (IsInsideStaticConstructorOrStaticFieldInitializer(id)
+                    && expr.Parent is AssignmentExpressionSyntax assign
+                    && assign.IsKind(SyntaxKind.SimpleAssignmentExpression)
+                    && assign.Left == expr)
+                {
+                    use.HasEvidence = true;
+                }
+                else if (expr.Parent is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax inv } }
                     && model.GetSymbolInfo(inv, ct).Symbol is IMethodSymbol { ContainingType: { } owner }
                     && symbols.IsAtomicHelperOwner(owner))
                 {
                     use.HasEvidence = true;
                 }
                 else
+                {
                     use.Invalid = true;
+                }
             }
             else if (IsInsideStaticConstructorOrStaticFieldInitializer(id))
+            {
                 use.HasEvidence = true;
+            }
+            else if (use.AcrReadOnlyArray)
+            {
+                // ACR 只读数组仅拦截原地写入（如 arr[i] = x / arr[i].Field = x / ref arr[i]），允许传参/三元分支等只读消费。
+                if (expr.Parent is ElementAccessExpressionSyntax elemAccess
+                    && elemAccess.Expression == expr
+                    && IsMutatingElementAccess(elemAccess))
+                {
+                    use.Invalid = true;
+                }
+            }
             else if (!IsLookupRead(expr, model, symbols, ct))
+            {
                 use.Invalid = true;
+            }
         }
 
         context.RegisterSymbolEndAction(ctx =>
@@ -504,6 +591,9 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
                     continue;
 
                 var member = use.Member;
+                if (member.Locations.IsEmpty)
+                    continue;
+
                 var location = member.Locations[0];
                 if (AnalyzerHelpers.IsGeneratedLocation(location))
                     continue;
@@ -517,10 +607,11 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
     }
 
     // 不同 partial 的回调可能并发，两项标志仅由 false 变为 true，类型结束时以违规为准。
-    private sealed class StaticMemberUse(ISymbol member, bool atomic, bool hasEvidence)
+    private sealed class StaticMemberUse(ISymbol member, bool atomic, bool hasEvidence, bool acrReadOnlyArray)
     {
         public ISymbol Member { get; } = member;
         public bool Atomic { get; } = atomic;
+        public bool AcrReadOnlyArray { get; } = acrReadOnlyArray;
         public volatile bool HasEvidence = hasEvidence;
         public volatile bool Invalid;
     }
@@ -531,23 +622,226 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
             return PureCollectionReadMembers.Contains(memberAccess.Name.Identifier.ValueText);
 
         if (expr.Parent is ConditionalAccessExpressionSyntax condAccess && condAccess.Expression == expr)
-        {
-            return condAccess.WhenNotNull switch
-            {
-                InvocationExpressionSyntax { Expression: MemberBindingExpressionSyntax mb } => PureCollectionReadMembers.Contains(mb.Name.Identifier.ValueText),
-                MemberBindingExpressionSyntax prop => PureCollectionReadMembers.Contains(prop.Name.Identifier.ValueText),
-                _ => false,
-            };
-        }
+            return IsPureConditionalWhenNotNull(condAccess.WhenNotNull, condAccess, model, symbols, ct);
 
         if (expr.Parent is ElementAccessExpressionSyntax elemAccess && elemAccess.Expression == expr)
-            return !IsMutatingElementAccess(elemAccess);
+            return IsSafeElementRead(elemAccess, model, symbols, ct);
 
         if (expr.Parent is ForEachStatementSyntax foreachStmt && foreachStmt.Expression == expr)
             return true;
 
+        if (IsNullCheckExpression(expr))
+            return true;
+
+        // 允许将私有只读查找表/数组传入同类型私有只读方法或 BCL 只读查询静态方法（如 Array.IndexOf、Enumerable.Contains）。
+        if (IsReadOnlyHelperArgument(expr, model, symbols, ct))
+            return true;
+
         var converted = model.GetTypeInfo(expr, ct).ConvertedType;
-        return converted is not null && !symbols.IsMutableCollectionOrInterfaceType(converted) && converted.SpecialType != SpecialType.System_Object;
+        return converted is not null
+            && !symbols.IsMutableCollectionOrInterfaceType(converted)
+            && converted.SpecialType != SpecialType.System_Object;
+    }
+
+    private static bool IsReadOnlyHelperArgument(
+        ExpressionSyntax expr,
+        SemanticModel model,
+        WellKnownSymbols symbols,
+        CancellationToken ct)
+    {
+        if (expr.Parent is not ArgumentSyntax arg
+            || arg.RefKindKeyword.IsKind(SyntaxKind.RefKeyword)
+            || arg.RefKindKeyword.IsKind(SyntaxKind.OutKeyword)
+            || arg.Parent is not ArgumentListSyntax argList
+            || argList.Parent is not InvocationExpressionSyntax inv)
+        {
+            return false;
+        }
+
+        if (model.GetSymbolInfo(inv, ct).Symbol is not IMethodSymbol method)
+            return false;
+
+        if (symbols.IsReadOnlyStaticLookupMethod(method))
+            return true;
+
+        if (method.DeclaredAccessibility != Accessibility.Private
+            || method.DeclaringSyntaxReferences.Length != 1)
+        {
+            return false;
+        }
+
+        var syntax = method.DeclaringSyntaxReferences[0].GetSyntax(ct);
+        // 避免在诊断分析器中调用 Compilation.GetSemanticModel()（RS1030）：仅在同语法树内检查私有方法体。
+        if (!ReferenceEquals(syntax.SyntaxTree, model.SyntaxTree))
+            return false;
+
+        var argIndex = argList.Arguments.IndexOf(arg);
+        if (argIndex < 0)
+            return false;
+
+        IParameterSymbol? targetParam = null;
+        if (arg.NameColon is not null)
+        {
+            var paramName = arg.NameColon.Name.Identifier.ValueText;
+            foreach (var p in method.Parameters)
+            {
+                if (p.Name == paramName)
+                {
+                    targetParam = p;
+                    break;
+                }
+            }
+        }
+        else if (argIndex < method.Parameters.Length)
+        {
+            targetParam = method.Parameters[argIndex];
+        }
+
+        if (targetParam is null)
+            return false;
+
+        SyntaxNode? body = syntax switch
+        {
+            MethodDeclarationSyntax m => (SyntaxNode?)m.Body ?? m.ExpressionBody?.Expression,
+            LocalFunctionStatementSyntax lf => (SyntaxNode?)lf.Body ?? lf.ExpressionBody?.Expression,
+            _ => null,
+        };
+        if (body is null)
+            return false;
+
+        foreach (var id in body.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
+        {
+            if (id.Identifier.ValueText != targetParam.Name)
+                continue;
+            if (AnalyzerHelpers.IsInsideCref(id) || AnalyzerHelpers.IsInsideNameOf(id, model, ct))
+                continue;
+            if (!SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(id, ct).Symbol, targetParam))
+                continue;
+
+            var paramExpr = UnwrapFieldReferenceExpression(id);
+            if (!IsPureDirectRead(paramExpr, model, symbols, ct))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsPureDirectRead(ExpressionSyntax expr, SemanticModel model, WellKnownSymbols symbols, CancellationToken ct)
+    {
+        if (expr.Parent is MemberAccessExpressionSyntax memberAccess && memberAccess.Expression == expr)
+            return PureCollectionReadMembers.Contains(memberAccess.Name.Identifier.ValueText);
+
+        if (expr.Parent is ConditionalAccessExpressionSyntax condAccess && condAccess.Expression == expr)
+            return IsPureConditionalWhenNotNull(condAccess.WhenNotNull, condAccess, model, symbols, ct);
+
+        if (expr.Parent is ElementAccessExpressionSyntax elemAccess && elemAccess.Expression == expr)
+            return IsSafeElementRead(elemAccess, model, symbols, ct);
+
+        if (expr.Parent is ForEachStatementSyntax foreachStmt && foreachStmt.Expression == expr)
+            return true;
+
+        if (IsNullCheckExpression(expr))
+            return true;
+
+        var converted = model.GetTypeInfo(expr, ct).ConvertedType;
+        return converted is not null
+            && !symbols.IsMutableCollectionOrInterfaceType(converted)
+            && converted.SpecialType != SpecialType.System_Object;
+    }
+
+    private static bool IsPureConditionalWhenNotNull(
+        ExpressionSyntax whenNotNull,
+        ConditionalAccessExpressionSyntax condAccess,
+        SemanticModel model,
+        WellKnownSymbols symbols,
+        CancellationToken ct)
+    {
+        switch (whenNotNull)
+        {
+            case InvocationExpressionSyntax { Expression: MemberBindingExpressionSyntax mb }:
+                return PureCollectionReadMembers.Contains(mb.Name.Identifier.ValueText);
+            case MemberBindingExpressionSyntax prop:
+                return PureCollectionReadMembers.Contains(prop.Name.Identifier.ValueText);
+            case ElementBindingExpressionSyntax:
+                return IsSafeConditionalElementRead(condAccess, whenNotNull, model, symbols, ct);
+            default:
+                return false;
+        }
+    }
+
+    private static bool IsSafeElementRead(
+        ElementAccessExpressionSyntax elemAccess,
+        SemanticModel model,
+        WellKnownSymbols symbols,
+        CancellationToken ct)
+    {
+        if (IsMutatingElementAccess(elemAccess))
+            return false;
+
+        var elemType = model.GetTypeInfo(elemAccess, ct).Type;
+        if (elemType is not null && symbols.IsMutableCollectionOrInterfaceType(elemType))
+            return IsPureAccessOnMutableElement(elemAccess, model, symbols, ct);
+
+        return true;
+    }
+
+    private static bool IsSafeConditionalElementRead(
+        ConditionalAccessExpressionSyntax condAccess,
+        ExpressionSyntax elemBinding,
+        SemanticModel model,
+        WellKnownSymbols symbols,
+        CancellationToken ct)
+    {
+        if (IsMutatingParent(condAccess))
+            return false;
+
+        var elemType = model.GetTypeInfo(elemBinding, ct).Type;
+        if (elemType is not null && symbols.IsMutableCollectionOrInterfaceType(elemType))
+            return IsPureAccessOnMutableElement(condAccess, model, symbols, ct);
+
+        return true;
+    }
+
+    private static bool IsPureAccessOnMutableElement(
+        ExpressionSyntax elementExpr,
+        SemanticModel model,
+        WellKnownSymbols symbols,
+        CancellationToken ct)
+    {
+        if (elementExpr.Parent is MemberAccessExpressionSyntax ma && ma.Expression == elementExpr)
+            return PureCollectionReadMembers.Contains(ma.Name.Identifier.ValueText);
+
+        if (elementExpr.Parent is ConditionalAccessExpressionSyntax cond && cond.Expression == elementExpr)
+            return IsPureConditionalWhenNotNull(cond.WhenNotNull, cond, model, symbols, ct);
+
+        if (IsNullCheckExpression(elementExpr))
+            return true;
+
+        var converted = model.GetTypeInfo(elementExpr, ct).ConvertedType;
+        return converted is not null
+            && !symbols.IsMutableCollectionOrInterfaceType(converted)
+            && converted.SpecialType != SpecialType.System_Object;
+    }
+
+    private static bool IsNullCheckExpression(ExpressionSyntax expr)
+    {
+        if (expr.Parent is IsPatternExpressionSyntax isPattern && isPattern.Expression == expr)
+            return isPattern.Pattern is ConstantPatternSyntax { Expression: LiteralExpressionSyntax lit }
+                   && lit.IsKind(SyntaxKind.NullLiteralExpression)
+                   || isPattern.Pattern is UnaryPatternSyntax
+                   {
+                       OperatorToken.RawKind: (int)SyntaxKind.NotKeyword,
+                       Pattern: ConstantPatternSyntax { Expression: LiteralExpressionSyntax notLit }
+                   } && notLit.IsKind(SyntaxKind.NullLiteralExpression);
+
+        if (expr.Parent is BinaryExpressionSyntax bin
+            && (bin.IsKind(SyntaxKind.EqualsExpression) || bin.IsKind(SyntaxKind.NotEqualsExpression)))
+        {
+            var other = ReferenceEquals(bin.Left, expr) ? bin.Right : bin.Left;
+            return other is LiteralExpressionSyntax lit && lit.IsKind(SyntaxKind.NullLiteralExpression);
+        }
+
+        return false;
     }
 
     private static bool HasNonEmptyInitializer(EqualsValueClauseSyntax? initializer)
@@ -585,15 +879,37 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
     private static ExpressionSyntax UnwrapFieldReferenceExpression(IdentifierNameSyntax id)
     {
         ExpressionSyntax current = id;
-        if (current.Parent is MemberAccessExpressionSyntax ma && ma.Name == current)
-            current = ma;
-        return current;
+        while (true)
+        {
+            if (current.Parent is MemberAccessExpressionSyntax ma && ma.Name == current)
+                current = ma;
+            else if (current.Parent is ParenthesizedExpressionSyntax paren)
+                current = paren;
+            else
+                return current;
+        }
     }
 
     private static bool IsMutatingElementAccess(ElementAccessExpressionSyntax elemAccess)
     {
-        var parent = elemAccess.Parent;
-        if (parent is AssignmentExpressionSyntax assign && assign.Left == elemAccess)
+        if (IsMutatingParent(elemAccess))
+            return true;
+
+        // 数组/集合内值类型元素的字段原地写入（如 arr[i].Field = ...）同样构成可变静态状态。
+        if (elemAccess.Parent is MemberAccessExpressionSyntax ma
+            && ma.Expression == elemAccess
+            && IsMutatingParent(ma))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsMutatingParent(ExpressionSyntax expr)
+    {
+        var parent = expr.Parent;
+        if (parent is AssignmentExpressionSyntax assign && assign.Left == expr)
             return true;
         if (parent is PrefixUnaryExpressionSyntax pre
             && (pre.IsKind(SyntaxKind.PreIncrementExpression) || pre.IsKind(SyntaxKind.PreDecrementExpression)))
@@ -614,6 +930,71 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
     // 缓存一次编译内用于符号比对的互斥原语、线程局部状态与可变集合类型。
     private sealed class WellKnownSymbols
     {
+        private static readonly ImmutableHashSet<string> ReadOnlyArrayMethods = ImmutableHashSet.Create(
+            StringComparer.Ordinal,
+            "IndexOf",
+            "LastIndexOf",
+            "BinarySearch",
+            "Exists",
+            "Find",
+            "FindIndex",
+            "FindLast",
+            "FindLastIndex",
+            "TrueForAll");
+
+        private static readonly ImmutableHashSet<string> ReadOnlyMemoryExtMethods = ImmutableHashSet.Create(
+            StringComparer.Ordinal,
+            "Contains",
+            "ContainsAny",
+            "ContainsAnyExcept",
+            "IndexOf",
+            "IndexOfAny",
+            "LastIndexOf",
+            "LastIndexOfAny",
+            "SequenceEqual",
+            "StartsWith",
+            "EndsWith",
+            "BinarySearch",
+            "Count");
+
+        private static readonly ImmutableHashSet<string> ReadOnlyEnumerableMethods = ImmutableHashSet.Create(
+            StringComparer.Ordinal,
+            "Contains",
+            "Any",
+            "All",
+            "Count",
+            "LongCount",
+            "First",
+            "FirstOrDefault",
+            "Last",
+            "LastOrDefault",
+            "Single",
+            "SingleOrDefault",
+            "ElementAt",
+            "ElementAtOrDefault",
+            "Where",
+            "Select",
+            "Order",
+            "OrderBy",
+            "OrderByDescending",
+            "Distinct",
+            "ToArray",
+            "ToList",
+            "ToHashSet",
+            "ToFrozenSet",
+            "ToImmutableArray",
+            "Sum",
+            "Min",
+            "Max",
+            "Average",
+            "Aggregate",
+            "Skip",
+            "Take");
+
+        private readonly bool _isAcrAssembly;
+        private readonly INamedTypeSymbol? _array;
+        private readonly INamedTypeSymbol? _memoryExtensions;
+        private readonly INamedTypeSymbol? _enumerable;
         private readonly INamedTypeSymbol? _monitor;
         private readonly INamedTypeSymbol? _interlocked;
         private readonly INamedTypeSymbol? _volatile;
@@ -624,8 +1005,14 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
         private readonly ImmutableHashSet<INamedTypeSymbol> _lookupMutableCollectionTypes;
         private readonly ImmutableHashSet<INamedTypeSymbol> _mutableCollectionInterfaceTypes;
 
+        public bool IsAcrAssembly => _isAcrAssembly;
+
         public WellKnownSymbols(Compilation compilation)
         {
+            _isAcrAssembly = AnalyzerHelpers.IsAcrCompilation(compilation);
+            _array = compilation.GetTypeByMetadataName("System.Array");
+            _memoryExtensions = compilation.GetTypeByMetadataName("System.MemoryExtensions");
+            _enumerable = compilation.GetTypeByMetadataName("System.Linq.Enumerable");
             _monitor = compilation.GetTypeByMetadataName("System.Threading.Monitor");
             _interlocked = compilation.GetTypeByMetadataName("System.Threading.Interlocked");
             _volatile = compilation.GetTypeByMetadataName("System.Threading.Volatile");
@@ -645,6 +1032,10 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
             AddIfPresent(alwaysMutableBuilder, compilation, "System.Collections.Generic.Stack`1");
             AddIfPresent(alwaysMutableBuilder, compilation, "System.Collections.Generic.LinkedList`1");
             AddIfPresent(alwaysMutableBuilder, compilation, "System.Collections.Generic.PriorityQueue`2");
+            AddIfPresent(alwaysMutableBuilder, compilation, "System.Collections.ArrayList");
+            AddIfPresent(alwaysMutableBuilder, compilation, "System.Collections.ObjectModel.Collection`1");
+            AddIfPresent(alwaysMutableBuilder, compilation, "System.Collections.ObjectModel.ObservableCollection`1");
+            AddIfPresent(alwaysMutableBuilder, compilation, "System.Text.StringBuilder");
             _alwaysMutableCollectionTypes = alwaysMutableBuilder.ToImmutable();
 
             var lookupMutableBuilder = ImmutableHashSet.CreateBuilder<INamedTypeSymbol>(SymbolEqualityComparer.Default);
@@ -652,6 +1043,8 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
             AddIfPresent(lookupMutableBuilder, compilation, "System.Collections.Generic.HashSet`1");
             AddIfPresent(lookupMutableBuilder, compilation, "System.Collections.Generic.SortedDictionary`2");
             AddIfPresent(lookupMutableBuilder, compilation, "System.Collections.Generic.SortedSet`1");
+            AddIfPresent(lookupMutableBuilder, compilation, "System.Collections.Generic.SortedList`2");
+            AddIfPresent(lookupMutableBuilder, compilation, "System.Collections.Hashtable");
             _lookupMutableCollectionTypes = lookupMutableBuilder.ToImmutable();
 
             var mutableInterfaceBuilder = ImmutableHashSet.CreateBuilder<INamedTypeSymbol>(SymbolEqualityComparer.Default);
@@ -715,15 +1108,37 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
             => type is INamedTypeSymbol named && _alwaysMutableCollectionTypes.Contains(named.OriginalDefinition);
 
         public bool IsLookupCapableMutableCollection(ITypeSymbol? type)
-            => type is INamedTypeSymbol named && _lookupMutableCollectionTypes.Contains(named.OriginalDefinition);
+            => type is IArrayTypeSymbol
+                || (type is INamedTypeSymbol named && _lookupMutableCollectionTypes.Contains(named.OriginalDefinition));
 
         public bool IsMutableCollectionInterface(ITypeSymbol? type)
             => type is INamedTypeSymbol named && _mutableCollectionInterfaceTypes.Contains(named.OriginalDefinition);
 
-        // 私有查找表由 AnalyzeStaticMemberUses 结合所有声明中的实际读写再判定。
+        public bool IsReadOnlyStaticLookupMethod(IMethodSymbol method)
+        {
+            var target = method.ReducedFrom ?? method;
+            var owner = target.ContainingType?.OriginalDefinition;
+            if (owner is null)
+                return false;
+
+            var cmp = SymbolEqualityComparer.Default;
+            if (_array is not null && cmp.Equals(owner, _array))
+                return ReadOnlyArrayMethods.Contains(target.Name);
+            if (_memoryExtensions is not null && cmp.Equals(owner, _memoryExtensions))
+                return ReadOnlyMemoryExtMethods.Contains(target.Name);
+            if (_enumerable is not null && cmp.Equals(owner, _enumerable))
+                return ReadOnlyEnumerableMethods.Contains(target.Name);
+            return false;
+        }
+
+        // 私有查找表与私有静态数组由 AnalyzeStaticMemberUses 结合所有声明中的实际读写再判定；
+        // ACR 程序集（AEAssist.ACR.* / AEAssist4.ACR.Common）允许声明只读用途的非私有 static readonly T[] 规则表，宿主侧一律禁止。
         public bool IsDisallowedStaticCollection(ITypeSymbol type, Accessibility accessibility)
-            => IsAlwaysMutableStaticCollection(type) || IsMutableCollectionInterface(type)
-                || (accessibility != Accessibility.Private && IsLookupCapableMutableCollection(type));
+            => IsAlwaysMutableStaticCollection(type)
+                || IsMutableCollectionInterface(type)
+                || (accessibility != Accessibility.Private
+                    && IsLookupCapableMutableCollection(type)
+                    && !(_isAcrAssembly && type is IArrayTypeSymbol));
 
         public bool IsMutableCollectionOrInterfaceType(ITypeSymbol? type)
             => IsAlwaysMutableStaticCollection(type)

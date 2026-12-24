@@ -12,7 +12,7 @@ public sealed class BlackMageJobClient : IJobClient
         return true;
     }
 
-    public IReadOnlyList<JobGaugeBound> GaugeBounds => [];
+    public IReadOnlyList<JobGaugeBound> GaugeBounds { get; } = JobGaugeBounds.FromCustomFields(Fields);
 
     public IReadOnlyList<string> TimelineGaugeFields { get; } =
         ["polyglot", "umbralIce", "astralFire", "umbralHearts", "astralSoul", "paradox"];

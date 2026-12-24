@@ -69,4 +69,38 @@ public static class UiText
         if (UiAutomationProbe.Enabled)
             UiAutomationProbe.RecordLastItem(UiWidgetRole.Text, text, valueText: text, stripId: false);
     }
+
+    /// <summary>纯函数：将超长路径或字符串按最大字符数中间省略为 <c>开头…结尾</c>。</summary>
+    public static string MiddleEllipsis(string text, int maxChars)
+    {
+        if (string.IsNullOrEmpty(text) || maxChars <= 4 || text.Length <= maxChars)
+            return text ?? string.Empty;
+
+        var keep = maxChars - 1;
+        var head = Math.Max(2, keep / 3);
+        var tail = Math.Max(2, keep - head);
+        return string.Concat(text.AsSpan(0, head), "\u2026", text.AsSpan(text.Length - tail));
+    }
+
+    /// <summary>单行弱化路径文本：超出可用宽度时自动中间省略，悬停提示完整路径。</summary>
+    public static void EllipsisPath(string path, float maxLogicalWidth = 0f)
+    {
+        if (string.IsNullOrEmpty(path))
+            return;
+
+        var maxWidth = maxLogicalWidth > 0f
+            ? maxLogicalWidth * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale
+            : MathF.Max(40f, ImGui.GetContentRegionAvail().X);
+        var display = path;
+        if (ImGui.CalcTextSize(path).X > maxWidth)
+        {
+            var avgCharW = MathF.Max(4f, ImGui.CalcTextSize(path).X / Math.Max(1, path.Length));
+            var maxChars = Math.Clamp((int)MathF.Floor(maxWidth / avgCharW) - 1, 8, path.Length);
+            display = MiddleEllipsis(path, maxChars);
+        }
+
+        Disabled(display);
+        if (!string.Equals(display, path, StringComparison.Ordinal))
+            UiTooltip.ForLast(path);
+    }
 }

@@ -20,7 +20,9 @@
     "tagWaitOutOfCombat": "脱战",
     "tagWaitAreaChanged": "过图",
     "tagWaitHealerMp": "等蓝",
-    "tagWaitDefault": "等待"
+    "tagWaitInCombat": "进战",
+    "tagWaitDefault": "等待",
+    "tagScript": "脚本"
   },
   "en": {
     "preBossPrefix": "Pre-Boss {0} · ",
@@ -43,6 +45,8 @@
     "tagWaitOutOfCombat": "Out of Combat",
     "tagWaitAreaChanged": "Area Change",
     "tagWaitHealerMp": "Healer MP",
-    "tagWaitDefault": "Wait"
+    "tagWaitInCombat": "In Combat",
+    "tagWaitDefault": "Wait",
+    "tagScript": "Script"
   }
 }

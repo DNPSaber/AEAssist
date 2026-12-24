@@ -6,7 +6,7 @@ namespace AEAssist4.Jobs.Dragoon;
 /// <summary>转发宿主已采样的龙骑士量谱，并提供探针、调试指标与时间轴字段读数。</summary>
 internal sealed class DragoonJobClient : IJobClient
 {
-    public IReadOnlyList<JobGaugeBound> GaugeBounds { get; } = [];
+    public IReadOnlyList<JobGaugeBound> GaugeBounds { get; } = JobGaugeBounds.FromCustomFields(Fields);
 
     public IReadOnlyList<JobStatsDebugField> StatsDebugFields { get; } =
     [

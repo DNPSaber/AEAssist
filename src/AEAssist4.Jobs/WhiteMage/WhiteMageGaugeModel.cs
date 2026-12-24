@@ -42,7 +42,7 @@ internal sealed class WhiteMageGaugeModel : JobGaugeModel
 
     public override void AdvanceTime(long deltaMs, long nowMs, ulong procSeed, SimulatedProcScript? procScript)
     {
-        if (_gauge is not { Lily: < LilyCap } gauge)
+        if (deltaMs <= 0 || _gauge is not { Lily: < LilyCap } gauge)
             return;
 
         var lily = gauge.Lily;

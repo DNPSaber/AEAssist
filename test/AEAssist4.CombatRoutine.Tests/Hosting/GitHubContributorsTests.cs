@@ -149,11 +149,23 @@ public sealed class GitHubContributorsTests
         Assert.EndsWith(".jpg", snap1.Contributors[1].AvatarFilePath, StringComparison.Ordinal);
         Assert.True(File.Exists(snap1.Contributors[1].AvatarFilePath));
 
-        string? seenIfNoneMatch = null;
+        string? seenGraphIfNoneMatch = null;
+        string? seenApiIfNoneMatch = null;
         using var client2 = new HttpClient(new StubHandler(req =>
         {
-            seenIfNoneMatch = req.Headers.IfNoneMatch.FirstOrDefault()?.ToString();
-            return new HttpResponseMessage(HttpStatusCode.NotModified);
+            if (req.RequestUri == GitHubContributorsService.ContributorsGraphDataUri)
+            {
+                seenGraphIfNoneMatch = req.Headers.IfNoneMatch.FirstOrDefault()?.ToString();
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+
+            if (req.RequestUri == GitHubContributorsService.ContributorsApiUri)
+            {
+                seenApiIfNoneMatch = req.Headers.IfNoneMatch.FirstOrDefault()?.ToString();
+                return new HttpResponseMessage(HttpStatusCode.NotModified);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
         }));
 
         using var service2 = new GitHubContributorsService(dir.Path, client2);
@@ -162,7 +174,8 @@ public sealed class GitHubContributorsTests
         Assert.Equal(snap1.Contributors[0].AvatarFilePath, service2.Snapshot.Contributors[0].AvatarFilePath);
 
         Assert.False(await service2.FetchAndCacheAsync(TestCancellation));
-        Assert.Equal("\"contrib-v1\"", seenIfNoneMatch);
+        Assert.Null(seenGraphIfNoneMatch);
+        Assert.Equal("\"contrib-v1\"", seenApiIfNoneMatch);
         Assert.Equal(2, service2.Snapshot.Contributors.Length);
         Assert.Null(service2.Snapshot.Failure);
     }

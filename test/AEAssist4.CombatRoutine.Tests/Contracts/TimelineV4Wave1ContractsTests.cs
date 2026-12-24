@@ -146,9 +146,29 @@ public sealed class TimelineV4Wave1ContractsTests
                 new("p2", null, null, [], [], [], []),
             ]));
 
-        Assert.Equal(TimelineScheduleHash.Of(nonWeather), TimelineScheduleHash.Of(nonWeather));
-        Assert.NotEqual(TimelineScheduleHash.Of(weatherA), TimelineScheduleHash.Of(weatherB));
-        Assert.NotEqual(TimelineScheduleHash.Of(weatherA), TimelineScheduleHash.Of(weatherOcc2));
+        var nonWeatherCopy = new TimelineSchedule(
+            120_000,
+            [],
+            [],
+            [],
+            [],
+            [],
+            phaseGraph: new TimelinePhaseGraph("p1",
+            [
+                new("p1", null, null, [], [], [new("p2", TimelinePhaseTrigger.AbilityCast(40100))], []),
+                new("p2", null, null, [], [], [], []),
+            ]));
+
+        var nonWeatherHash = TimelineScheduleHash.Of(nonWeather);
+        var weatherAHash = TimelineScheduleHash.Of(weatherA);
+        var weatherBHash = TimelineScheduleHash.Of(weatherB);
+        var weatherOcc2Hash = TimelineScheduleHash.Of(weatherOcc2);
+
+        Assert.Equal(16, nonWeatherHash.Length);
+        Assert.Equal(nonWeatherHash, TimelineScheduleHash.Of(nonWeatherCopy));
+        Assert.NotEqual(nonWeatherHash, weatherAHash);
+        Assert.NotEqual(weatherAHash, weatherBHash);
+        Assert.NotEqual(weatherAHash, weatherOcc2Hash);
     }
 
     [Fact]
@@ -186,6 +206,7 @@ public sealed class TimelineV4Wave1ContractsTests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void ExtractsOptionsCountdownPullInitStatusRemovedAndRetryUntilWindowEnd()
     {
         const string sourceText = """
@@ -263,6 +284,7 @@ public sealed class TimelineV4Wave1ContractsTests
     }
 
     [Theory]
+    [Trait("suite", "slow")]
     [InlineData("plan.DeclareOption(\"k\", \"Label\", \"bad\", \"a\", \"b\");", "TLPL015")]
     [InlineData("plan.DeclareOption(\"k\", \"Label\", \"a\", \"a\", \"a\");", "TLPL015")]
     [InlineData("plan.DeclareOption(\"k\", \"Label\", \"a\", \"a\"); plan.DeclareOption(\"k\", \"Label2\", \"b\", \"b\");", "TLPL015")]
@@ -291,6 +313,7 @@ public sealed class TimelineV4Wave1ContractsTests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void RejectsUndeclaredOptionReadInHandlerAndNonConstantOptionKeys()
     {
         const string undeclaredOptionSource = """
@@ -392,6 +415,20 @@ public sealed class TimelineV4Wave1ContractsTests
         Assert.Equal(75.5, frame.GetEnemyHpPercent(11UL));
         Assert.Null(frame.GetEnemyHpPercent(12UL));
         Assert.Null(frame.GetEnemyHpPercent(99999UL));
+
+        // 预热后取多轮最小值验证 TimelineFrameQuery 热路径零堆分配（TST-033 / CUI-011）。
+        var minAllocated = long.MaxValue;
+        for (var round = 0; round < 8; round++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            _ = frame.GetPlayerStatusRemainingMs(2452u);
+            _ = frame.GetEntityStatusRemainingMs(20UL, 775u);
+            _ = frame.TryFindEnemyByDataId(17827u, out _);
+            _ = frame.GetEnemyHpPercent(11UL);
+            minAllocated = Math.Min(minAllocated, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+
+        Assert.Equal(0L, minAllocated);
     }
 
     private static (TimelineScriptCompileResult Compile, TimelineScriptPlanExtractionResult? Extract) CompileAndExtract(string sourceText)

@@ -320,8 +320,9 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
             output.Clear();
             Interlocked.Increment(ref _failedSolveCount);
             _logger.Log(MechanicLogLevel.Warning, $"[AsyncTacticalComputeHost] Kernel exception on gen={input.Generation}: {ex.GetType().Name}: {ex.Message}");
-            if (input.TriggerPriority == ComputeTriggerPriority.P0Critical
-                || input.CancelGeneration >= Volatile.Read(ref _lastP0CancelGen))
+            if (!token.IsCancellationRequested
+                && Volatile.Read(ref _p0InFlight) != 0
+                && input.CancelGeneration >= Volatile.Read(ref _lastP0CancelGen))
             {
                 Volatile.Write(ref _p0InFlight, 0);
             }
@@ -337,8 +338,9 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
             return;
         }
 
-        if (input.TriggerPriority == ComputeTriggerPriority.P0Critical
-            || input.CancelGeneration >= Volatile.Read(ref _lastP0CancelGen))
+        // 若 P2Periodic 覆盖了尚未消费的 P0Critical 写槽，其 CancelGeneration >= _lastP0CancelGen；完成后同样必须解除在途锁存。
+        if (Volatile.Read(ref _p0InFlight) != 0
+            && input.CancelGeneration >= Volatile.Read(ref _lastP0CancelGen))
         {
             Volatile.Write(ref _p0InFlight, 0);
         }
@@ -346,7 +348,13 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
         output.SolveDurationMicroseconds = elapsedUs;
         output.WasPreempted = false;
         if (output.CommitAtSec <= 0f) output.CommitAtSec = input.SolveOriginTimeSec;
-        if (output.SegmentCount > 0) output.IsValid = true;
+        if (output.SegmentCount <= 0)
+        {
+            output.IsValid = false;
+            Interlocked.Increment(ref _failedSolveCount);
+            return;
+        }
+        output.IsValid = true;
 
         UpdateLatencyEstimate(elapsedUs * 0.001f);
         Volatile.Write(ref _lastSolveDurationUs, elapsedUs);

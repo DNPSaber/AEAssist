@@ -32,8 +32,9 @@ public sealed class DutyFlowCombatPositioningIntegrationTests : IDisposable
     private const uint CastSpellId = 163u;
     private const uint EnemyAoeActionId = 34567u;
 
-    private readonly string _flowsDir = Directory.CreateTempSubdirectory("ae4-df-cp-int-").FullName;
+    private readonly TemporaryDirectory _flowsDir = new();
     private readonly List<ServiceProvider> _providers = [];
+    private readonly List<MockDalamudHost> _hosts = [];
 
     [Fact]
     public void ContainerResolvesCrossModuleBridgesToSameSingletonsWithoutCycles()
@@ -322,17 +323,21 @@ public sealed class DutyFlowCombatPositioningIntegrationTests : IDisposable
     {
         for (var i = 0; i < _providers.Count; i++)
             _providers[i].Dispose();
-        try { Directory.Delete(_flowsDir, recursive: true); } catch { }
+        for (var i = 0; i < _hosts.Count; i++)
+            _hosts[i].Dispose();
+        _flowsDir.Dispose();
     }
 
     private ServiceProvider BuildProvider(SimulatedCombatWorld world, out Configuration configuration)
     {
+        var host = new MockDalamudHost(world);
+        _hosts.Add(host);
         var services = new ServiceCollection();
-        services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+        services.AddSingleton<IDalamudHost>(host);
         ServiceRegistrar.Register(services);
         SimulatorEnvironment.Apply(services, world);
         configuration = new Configuration { Probe = new ProbeSettings { Enabled = false } };
-        configuration.DutyFlow.CustomFlowsDirectory = _flowsDir;
+        configuration.DutyFlow.CustomFlowsDirectory = _flowsDir.Path;
         services.AddSingleton(configuration);
         var provider = services.BuildServiceProvider();
         _providers.Add(provider);
@@ -340,7 +345,7 @@ public sealed class DutyFlowCombatPositioningIntegrationTests : IDisposable
     }
 
     private void WriteFlow(string nodes) =>
-        File.WriteAllText(Path.Combine(_flowsDir, "1040.flow.json"), $$"""
+        File.WriteAllText(Path.Combine(_flowsDir.Path, "1040.flow.json"), $$"""
             { "schemaVersion": 1, "territoryId": 1040, "contentFinderConditionId": 6, "dutyKey": "integration_test",
               "minLevel": 28, "partySize": 4, "nodes": [ {{nodes}} ] }
             """);

@@ -369,7 +369,7 @@ public sealed class WorldProbe : IWorldProbe, IDisposable
         WorldProbeLines.Field(builder, "intervalMs", Settings.SampleIntervalMs);
         WorldProbeLines.Field(builder, "statuses", Settings.IncludeStatuses);
         WorldProbeLines.Field(builder, "logLevel", CoreLogger.MinimumLevel.ToString());
-        WorldProbeLines.Field(builder, "mchAoe", _configuration.CombatRoutine.VerboseLog);
+        WorldProbeLines.Field(builder, "verboseLog", _configuration.CombatRoutine.VerboseLog);
         WorldProbeLines.Field(builder, "env", _environmentOverride?.ToString() ?? "config");
         var baseDir = !string.IsNullOrEmpty(App.BaseDirectory)
             ? App.BaseDirectory

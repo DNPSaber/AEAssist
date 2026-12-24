@@ -236,13 +236,13 @@ public sealed class AffordanceDef
     [JsonPropertyName("launchDistance")]
     public float LaunchDistance { get; set; }
 
-    /// <summary>起点高度 Y（可选）。</summary>
+    /// <summary>起点高度 Y（可选；null 表示未指定，0 表示真实高度 Y = 0）。</summary>
     [JsonPropertyName("startY")]
-    public float StartY { get; set; }
+    public float? StartY { get; set; }
 
-    /// <summary>终点高度 Y（可选）。</summary>
+    /// <summary>终点高度 Y（可选；null 表示未指定，0 表示真实高度 Y = 0）。</summary>
     [JsonPropertyName("endY")]
-    public float EndY { get; set; }
+    public float? EndY { get; set; }
 
     /// <summary>弹跳抛物线额外抬升高度（可选）。</summary>
     [JsonPropertyName("arcApexLiftY")]
@@ -325,9 +325,12 @@ public sealed class AffordanceDef
             RequiresStillnessToTrigger = RequiresStillness,
             ToIslandId = ToIslandId,
             LandingXZ = LandingXZ?.ToVector2() ?? Vector2.Zero,
+            HasLandingXZ = LandingXZ is not null,
             LaunchDistanceYalms = LaunchDistance,
-            StartY = overrideStartY ?? StartY,
-            EndY = EndY,
+            StartY = overrideStartY ?? StartY ?? 0f,
+            HasStartY = overrideStartY.HasValue || StartY.HasValue,
+            EndY = EndY ?? 0f,
+            HasEndY = EndY.HasValue,
             ArcApexLiftY = ArcApexLiftY,
             StateDeltaMask = StateDelta,
             GrantedStateDurationSec = GrantedDurationSec,
@@ -495,6 +498,10 @@ public sealed class MechanicRuleDef
     [JsonPropertyName("clearOnMapEffectSubId")]
     public uint ClearOnMapEffectSubId { get; set; }
 
+    /// <summary>配合 <see cref="ClearOnMapEffectId"/> 使用的精确副 ID 过滤（null 回退至 <see cref="ClearOnMapEffectSubId"/>；0 表示精确匹配索引 0）。</summary>
+    [JsonPropertyName("clearOnMapEffectSubIdFilter")]
+    public uint? ClearOnMapEffectSubIdFilter { get; set; }
+
     /// <summary>触发后延迟生效秒数（&gt; 0 表示预告型延迟结算机制，不会在预告咏唱结束时被删除）。</summary>
     [JsonPropertyName("delayAfterTriggerSec")]
     public float DelayAfterTriggerSec { get; set; }
@@ -571,9 +578,13 @@ public sealed class MechanicTriggerDef
     [JsonPropertyName("id")]
     public uint Id { get; set; }
 
-    /// <summary>可选副匹配值（如 MapEffect Index 或 Status 最小层数）。</summary>
+    /// <summary>可选副匹配值（如 MapEffect Index 或 Status 最小层数；0 表示匹配任意）。</summary>
     [JsonPropertyName("subId")]
     public uint SubId { get; set; }
+
+    /// <summary>可选精确副匹配过滤（null 回退至 <see cref="SubId"/>；0 表示精确匹配索引 0，用于 MECH-015）。</summary>
+    [JsonPropertyName("subIdFilter")]
+    public uint? SubIdFilter { get; set; }
 
     /// <summary>Timeout 触发器的阶段内超时秒数。</summary>
     [JsonPropertyName("afterSec")]

@@ -10,7 +10,7 @@ internal sealed class GunbreakerJobClient : IJobClient
     public (uint ActionId, uint StatusId)? TankStance =>
         (GunbreakerActions.RoyalGuard.CanonicalId, RoyalGuardStatus);
 
-    public IReadOnlyList<JobGaugeBound> GaugeBounds => [];
+    public IReadOnlyList<JobGaugeBound> GaugeBounds { get; } = JobGaugeBounds.FromCustomFields(Fields);
 
     public IReadOnlyList<JobStatsDebugField> StatsDebugFields { get; } =
     [

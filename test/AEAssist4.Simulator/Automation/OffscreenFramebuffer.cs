@@ -35,7 +35,11 @@ internal sealed class OffscreenFramebuffer : IDisposable
         var status = GL.CheckFramebufferStatus(FramebufferTarget.Framebuffer);
         GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
         if (status != FramebufferErrorCode.FramebufferComplete)
+        {
+            GL.DeleteFramebuffer(_fbo);
+            GL.DeleteTexture(_colorTexture);
             throw new InvalidOperationException($"OffscreenFramebuffer incomplete: {status}");
+        }
     }
 
     /// <summary>绑定为当前读写目标帧缓冲。</summary>

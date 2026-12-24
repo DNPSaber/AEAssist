@@ -23,6 +23,7 @@ internal sealed class RecordingMechanicSink : IMechanicSink
     public List<SprintWindowSpec> SprintWindows { get; } = [];
     public ArenaBoundsSpec LastArena { get; private set; }
     public byte ActiveBranchMask { get; private set; }
+    public bool HasResolvedBranch { get; private set; }
     public byte ResolvedBranchId { get; private set; }
 
     public void Clear()
@@ -53,9 +54,10 @@ internal sealed class RecordingMechanicSink : IMechanicSink
     public void SubmitRadarMarker(in RadarMarkerSpec marker) => RadarMarkers.Add(marker);
     public void SubmitCombatHint(in CombatHintSpec hint) => CombatHints.Add(hint);
 
-    public void SetBranchState(byte activeBranchMask, byte resolvedBranchId = 0)
+    public void SetBranchState(byte activeBranchMask, bool hasResolvedBranch, byte resolvedBranchId)
     {
         ActiveBranchMask = activeBranchMask;
+        HasResolvedBranch = hasResolvedBranch;
         ResolvedBranchId = resolvedBranchId;
     }
 }
@@ -93,5 +95,5 @@ internal sealed class NoOpMechanicSink : IMechanicSink
     public void SubmitPriorityTarget(in PriorityTargetSpec priorityTarget) { }
     public void SubmitRadarMarker(in RadarMarkerSpec marker) { }
     public void SubmitCombatHint(in CombatHintSpec hint) { }
-    public void SetBranchState(byte activeBranchMask, byte resolvedBranchId = 0) { }
+    public void SetBranchState(byte activeBranchMask, bool hasResolvedBranch, byte resolvedBranchId) { }
 }

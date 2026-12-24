@@ -55,7 +55,7 @@ public sealed class FrameworkUpdateServiceAnalyzer : DiagnosticAnalyzer
         if (context.Symbol is not INamedTypeSymbol type)
             return;
 
-        if (type.TypeKind is not (TypeKind.Class or TypeKind.Struct) || type.IsAbstract)
+        if (type.TypeKind != TypeKind.Class || type.IsAbstract)
             return;
 
         if (!Implements(type, frameworkUpdateType) || HasAttribute(type, serviceAttrType))

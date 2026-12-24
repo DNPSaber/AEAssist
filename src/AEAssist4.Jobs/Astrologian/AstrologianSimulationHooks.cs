@@ -96,7 +96,7 @@ internal sealed class AstrologianSimulationHooks : IJobSimulationHooks
         {
             var card = ReadCard(world, Card1Slot);
             var status = card == AstrologianCard.Spear ? SpearStatus : BalanceStatus;
-            mutator.ApplyTargetStatus(status, CardDurationMs);
+            mutator.ApplyPlayerStatus(status, CardDurationMs);
             mutator.TryWriteCustomGaugeField(Card1Slot, (int)AstrologianCard.None);
             return;
         }
@@ -111,7 +111,7 @@ internal sealed class AstrologianSimulationHooks : IJobSimulationHooks
         {
             var card = ReadCard(world, Card2Slot);
             var status = card == AstrologianCard.Bole ? BoleStatus : ArrowStatus;
-            mutator.ApplyTargetStatus(status, CardDurationMs);
+            mutator.ApplyPlayerStatus(status, CardDurationMs);
             mutator.TryWriteCustomGaugeField(Card2Slot, (int)AstrologianCard.None);
             return;
         }
@@ -127,7 +127,7 @@ internal sealed class AstrologianSimulationHooks : IJobSimulationHooks
             var card = ReadCard(world, Card3Slot);
             var status = card == AstrologianCard.Ewer ? EwerStatus : SpireStatus;
             var duration = card == AstrologianCard.Ewer ? CardDurationMs : SpireDurationMs;
-            mutator.ApplyTargetStatus(status, duration);
+            mutator.ApplyPlayerStatus(status, duration);
             mutator.TryWriteCustomGaugeField(Card3Slot, (int)AstrologianCard.None);
             return;
         }

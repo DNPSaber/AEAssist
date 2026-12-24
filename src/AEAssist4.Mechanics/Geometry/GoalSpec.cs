@@ -182,7 +182,7 @@ public readonly struct GoalSpec
         GoalKind.PointAnchor or GoalKind.SoakDisk => Vector2.Distance(pos, TargetPosition) <= MathF.Max(DeadbandYalms, MaxRangeYalms) + 0.02f,
         GoalKind.NpcOracleGoal => UptimeWeight <= 0f || Vector2.Distance(pos, TargetPosition) <= DeadbandYalms,
         GoalKind.MeleeTargetRing or GoalKind.RangedCircle => Vector2.Distance(pos, TargetPosition) is var d && d <= MaxRangeYalms + 0.02f && d >= MathF.Max(0f, MinRangeYalms - 0.02f),
-        GoalKind.PositionalSector => Vector2.Distance(pos, TargetPosition) <= MaxRangeYalms + 0.02f && ComputePositionalPenalty(pos) <= 0.01f,
+        GoalKind.PositionalSector => Vector2.Distance(pos, TargetPosition) is var d && d <= MaxRangeYalms + 0.02f && d >= MathF.Max(0f, MinRangeYalms - 0.02f) && ComputePositionalPenalty(pos) <= 0.01f,
         _ => true
     };
 
@@ -308,7 +308,10 @@ public readonly struct GoalSpec
             if (distTarget > 1e-4f)
             {
                 var unit = diffTarget / distTarget;
-                if (Kind is GoalKind.PointAnchor or GoalKind.NpcOracleGoal && distTarget > DeadbandYalms)
+                var anchorDeadband = Kind == GoalKind.PointAnchor && !RequiresExactOccupancy
+                    ? MathF.Max(DeadbandYalms, IsInActiveLeyLines ? 6.0f : 4.0f)
+                    : DeadbandYalms;
+                if (Kind is GoalKind.PointAnchor or GoalKind.NpcOracleGoal && distTarget > anchorDeadband)
                     grad += unit * UptimeWeight;
                 else if (Kind == GoalKind.SoakDisk && distTarget > MaxRangeYalms)
                     grad += unit * (UptimeWeight * 3f);

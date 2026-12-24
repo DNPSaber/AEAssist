@@ -213,6 +213,8 @@ public sealed partial class SimulatedCombatWorld
         _queuedActionsFired++;
         if (RecordDiagnostics)
         {
+            if (_queuedFires.Count >= MaxDamageLogEntries)
+                _queuedFires.RemoveRange(0, MaxDamageLogEntries / 4);
             _queuedFires.Add(new QueuedFire(
                 queued.ActionId,
                 queued.RequestedAtMs,

@@ -32,7 +32,7 @@ internal sealed class ReplayCombatEventCapture : IMemApiCombatEventCapture
 
     public int CopyPendingEvents(Span<CombatEvent> destination, out bool overflowed)
     {
-        overflowed = false;
+        overflowed = _pending.Count > destination.Length;
         var count = 0;
         foreach (var ev in _pending)
         {

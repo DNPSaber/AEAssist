@@ -72,10 +72,7 @@ internal sealed class MechanicsModule : IModule
     {
         _changed = false;
 
-        UiSectionHeader.Draw(_localization.Translate("module.mechanics")); // 机制避险
-        using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
-            UiText.Wrapped(_localization.Translate("mechanics.subtitle")); // 实时几何避险求解、2D 战术雷达与 3D 场景安全引导。
-        UiLayout.Spacer();
+        PageScaffold.DrawHeader(_localization.Translate("module.mechanics"), _localization.Translate("mechanics.subtitle")); // 机制避险 / 实时几何避险求解、2D 战术雷达与 3D 场景安全引导。
 
         _tabLabels[0] = _localization.Translate("mechanics.tab_general"); // 避险与引导
         _tabLabels[1] = _localization.Translate("mechanics.tab_debug"); // 调试与诊断

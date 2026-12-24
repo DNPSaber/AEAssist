@@ -429,7 +429,8 @@ public sealed class DutyFlowValidationAndSchemaTests
         }
         finally
         {
-            try { Directory.Delete(tempRoot, recursive: true); } catch { }
+            try { Directory.Delete(tempRoot, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
 }

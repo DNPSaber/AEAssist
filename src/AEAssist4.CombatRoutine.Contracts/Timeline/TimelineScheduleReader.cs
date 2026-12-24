@@ -8,7 +8,7 @@ namespace AEAssist4.CombatRoutine.Contracts;
 /// </summary>
 public static class TimelineScheduleReader
 {
-    private const int MaxTriggerDepth = 16;
+    private const int MaxTriggerDepth = TimelinePhaseTrigger.MaxDepth;
 
     /// <summary>解析一个 `schedule` 对象；任何格式问题都抛 <see cref="FormatException"/>。</summary>
     /// <param name="schedule">`schedule` 段的 JSON 元素。</param>
@@ -51,6 +51,17 @@ public static class TimelineScheduleReader
                 {
                     throw new FormatException(
                         $"Timeline schedule {origin} event '{ev.Id}' references unknown phaseId '{ev.PhaseId}'.");
+                }
+            }
+        }
+        else
+        {
+            foreach (var ev in events)
+            {
+                if (ev.PhaseId is not null)
+                {
+                    throw new FormatException(
+                        $"Timeline schedule {origin} event '{ev.Id}' references phaseId '{ev.PhaseId}' but no phaseGraph is declared.");
                 }
             }
         }
@@ -138,6 +149,7 @@ public static class TimelineScheduleReader
             throw new FormatException($"Timeline schedule {origin} field 'targets' must be an array.");
 
         var targets = new TimelineTarget[element.GetArrayLength()];
+        var seenTargetIds = new HashSet<string>(StringComparer.Ordinal);
         var index = 0;
         foreach (var entry in element.EnumerateArray())
         {
@@ -147,6 +159,8 @@ public static class TimelineScheduleReader
                 "id", "dataId", "bnpcNameId", "name", "nameI18n", "role", "spawnMs", "despawnMs", "targetable");
 
             var id = RequiredString(entry, "id", origin);
+            if (!seenTargetIds.Add(id))
+                throw new FormatException($"Timeline schedule {origin} declares duplicate target id '{id}'.");
             var dataId = RequiredUInt(entry, "dataId", origin);
             var role = ParseRole(RequiredString(entry, "role", origin), origin);
             var spawnMs = RequiredLong(entry, "spawnMs", origin);
@@ -194,7 +208,10 @@ public static class TimelineScheduleReader
         {
             if (entry.ValueKind != JsonValueKind.Array || entry.GetArrayLength() != 2)
                 throw new FormatException($"Timeline schedule {origin} target 'targetable' entries must be [startMs, endMs].");
-            if (!entry[0].TryGetInt64(out var startMs) || !entry[1].TryGetInt64(out var endMs))
+            if (entry[0].ValueKind != JsonValueKind.Number
+                || entry[1].ValueKind != JsonValueKind.Number
+                || !entry[0].TryGetInt64(out var startMs)
+                || !entry[1].TryGetInt64(out var endMs))
                 throw new FormatException($"Timeline schedule {origin} target 'targetable' entries must be integer pairs.");
             if (startMs < 0 || endMs <= startMs)
                 throw new FormatException($"Timeline schedule {origin} has invalid targetable interval [{startMs},{endMs}).");
@@ -457,6 +474,8 @@ public static class TimelineScheduleReader
             var key = targetId ?? string.Empty;
             if (previousEndByTarget.TryGetValue(key, out var prevEnd) && offsetMs < prevEnd)
                 throw new FormatException($"Timeline schedule {origin} phase '{phaseId}' has overlapping or unsorted windows at {offsetMs}ms.");
+            if (durationMs > long.MaxValue - offsetMs)
+                throw new FormatException($"Timeline schedule {origin} phase '{phaseId}' window [{offsetMs}+{durationMs}) overflows Int64.");
             previousEndByTarget[key] = offsetMs + durationMs;
 
             windows[index++] = new TimelinePhaseScript(offsetMs, durationMs, window, targetId);
@@ -484,7 +503,7 @@ public static class TimelineScheduleReader
             var trigger = ReadPhaseTrigger(RequiredProperty(entry, "trigger", origin), origin, phaseId, depth: 0);
             var priority = OptionalInt(entry, "priority", origin) ?? 0;
             var offset = OptionalLong(entry, "entryOffsetMs", origin) ?? 0;
-            if (offset is < 0 or > int.MaxValue)
+            if (offset < 0)
                 throw new FormatException($"Timeline schedule {origin} phase '{phaseId}' has invalid entryOffsetMs.");
             transitions[index++] = new TimelinePhaseTransition(targetPhaseId, trigger, priority) { EntryOffsetMs = offset };
         }
@@ -670,9 +689,15 @@ public static class TimelineScheduleReader
             case "any" or "Any":
             case "all" or "All":
                 EnsureOnlyProperties(trigger, origin, "kind", "children", "triggers");
-                var childrenElement = trigger.TryGetProperty("children", out var c)
+                var hasChildren = trigger.TryGetProperty("children", out var c);
+                var hasTriggers = trigger.TryGetProperty("triggers", out var t);
+                if (hasChildren && hasTriggers)
+                    throw new FormatException($"Timeline schedule {origin} phase '{phaseId}' {kind} trigger must not declare both 'children' and 'triggers'.");
+                var childrenElement = hasChildren
                     ? c
-                    : RequiredProperty(trigger, "triggers", origin);
+                    : hasTriggers
+                        ? t
+                        : RequiredProperty(trigger, "triggers", origin);
                 if (childrenElement.ValueKind != JsonValueKind.Array || childrenElement.GetArrayLength() == 0)
                     throw new FormatException($"Timeline schedule {origin} phase '{phaseId}' {kind} trigger requires non-empty children.");
                 var children = new List<TimelinePhaseTrigger>(childrenElement.GetArrayLength());
@@ -815,10 +840,13 @@ public static class TimelineScheduleReader
 
     private static void EnsureOnlyProperties(JsonElement element, string origin, params ReadOnlySpan<string> allowed)
     {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var property in element.EnumerateObject())
         {
             if (!allowed.Contains(property.Name))
                 throw new FormatException($"Timeline schedule {origin} has unknown field '{property.Name}'.");
+            if (!seen.Add(property.Name))
+                throw new FormatException($"Timeline schedule {origin} declares duplicate field '{property.Name}'.");
         }
     }
 

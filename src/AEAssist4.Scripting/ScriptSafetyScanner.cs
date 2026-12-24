@@ -243,7 +243,6 @@ public static class ScriptSafetyScanner
         public override void VisitLocalFunctionStatement(LocalFunctionStatementSyntax node)
         {
             CheckUnsafeAndExternModifiers(node.Modifiers);
-            CheckForbiddenMemberIdentifier(node.Identifier);
             ValidateDeclaredSymbol(semanticModel.GetDeclaredSymbol(node, cancellationToken), node.Identifier.GetLocation());
             base.VisitLocalFunctionStatement(node);
         }
@@ -276,14 +275,14 @@ public static class ScriptSafetyScanner
                     Report(CodeDynamic, "Forbidden 'dynamic' type usage detected in script.", node.GetLocation());
             }
 
-            CheckForbiddenMemberIdentifier(node.Identifier);
+            CheckForbiddenMemberSymbol(node, node.Identifier);
             ValidateNodeSemantics(node);
             base.VisitIdentifierName(node);
         }
 
         public override void VisitGenericName(GenericNameSyntax node)
         {
-            CheckForbiddenMemberIdentifier(node.Identifier);
+            CheckForbiddenMemberSymbol(node, node.Identifier);
             ValidateNodeSemantics(node);
             base.VisitGenericName(node);
         }
@@ -302,14 +301,14 @@ public static class ScriptSafetyScanner
 
         public override void VisitMemberAccessExpression(MemberAccessExpressionSyntax node)
         {
-            CheckForbiddenMemberIdentifier(node.Name.Identifier);
+            CheckForbiddenMemberSymbol(node, node.Name.Identifier);
             ValidateNodeSemantics(node);
             base.VisitMemberAccessExpression(node);
         }
 
         public override void VisitMemberBindingExpression(MemberBindingExpressionSyntax node)
         {
-            CheckForbiddenMemberIdentifier(node.Name.Identifier);
+            CheckForbiddenMemberSymbol(node, node.Name.Identifier);
             ValidateNodeSemantics(node);
             base.VisitMemberBindingExpression(node);
         }
@@ -376,6 +375,64 @@ public static class ScriptSafetyScanner
             var name = identifier.ValueText;
             if (!string.IsNullOrEmpty(name) && policy.ForbiddenMemberNames.Contains(name))
                 Report(CodeForbiddenMember, $"Forbidden member identifier '{name}' detected in script.", identifier.GetLocation());
+        }
+
+        private void CheckForbiddenMemberSymbol(SyntaxNode node, SyntaxToken identifier)
+        {
+            if (policy.ForbiddenMemberNames.Count == 0)
+                return;
+
+            var name = identifier.ValueText;
+            if (string.IsNullOrEmpty(name) || !policy.ForbiddenMemberNames.Contains(name))
+                return;
+
+            // nameof(...) 仅在编译期产生字符串常量，不执行成员访问。
+            if (IsInsideNameOf(node))
+                return;
+
+            var symbolInfo = semanticModel.GetSymbolInfo(node, cancellationToken);
+            var symbol = symbolInfo.Symbol;
+            if (symbol is ILocalSymbol or IParameterSymbol or INamespaceSymbol or ITypeSymbol or IRangeVariableSymbol or ILabelSymbol)
+                return;
+
+            if (symbol is IMethodSymbol method && method.MethodKind == MethodKind.LocalFunction)
+                return;
+
+            if (symbol is IMethodSymbol or IPropertySymbol or IEventSymbol or IFieldSymbol)
+            {
+                Report(CodeForbiddenMember, $"Forbidden member identifier '{name}' detected in script.", identifier.GetLocation());
+                return;
+            }
+
+            // 未解析出唯一符号但存在候选成员符号时，保守拦截真正的成员候选。
+            if (symbol is null && symbolInfo.CandidateSymbols.Length > 0)
+            {
+                for (var i = 0; i < symbolInfo.CandidateSymbols.Length; i++)
+                {
+                    var candidate = symbolInfo.CandidateSymbols[i];
+                    if (candidate is IMethodSymbol { MethodKind: not MethodKind.LocalFunction } or IPropertySymbol or IEventSymbol or IFieldSymbol)
+                    {
+                        Report(CodeForbiddenMember, $"Forbidden member identifier '{name}' detected in script.", identifier.GetLocation());
+                        return;
+                    }
+                }
+            }
+        }
+
+        private bool IsInsideNameOf(SyntaxNode node)
+        {
+            for (var current = node.Parent; current is not null; current = current.Parent)
+            {
+                if (current is InvocationExpressionSyntax inv
+                    && inv.Expression is IdentifierNameSyntax id
+                    && string.Equals(id.Identifier.ValueText, "nameof", StringComparison.Ordinal)
+                    && semanticModel.GetSymbolInfo(inv.Expression, cancellationToken).Symbol is null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private void ValidateNodeSemantics(SyntaxNode node)

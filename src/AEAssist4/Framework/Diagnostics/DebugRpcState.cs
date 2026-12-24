@@ -9,9 +9,20 @@ namespace AEAssist4.Framework.Diagnostics;
 [Service]
 public sealed class DebugRpcState
 {
-    // 访问令牌。服务器启动时生成一次；空串表示"还没生成"，此时一切请求都会被拒。
-    public string Token { get; set; } = string.Empty;
+    private volatile string _token = string.Empty;
+    private volatile DebugRpcStatus _status = DebugRpcStatus.Empty;
 
-    // 当前状态。服务器改它，设置界面与 `/where` 读它。
-    public DebugRpcStatus Status { get; set; }
+    // 访问令牌。服务器启动时生成一次；空串表示"还没生成"，此时一切请求都会被拒。
+    public string Token
+    {
+        get => _token;
+        set => _token = value ?? string.Empty;
+    }
+
+    // 当前状态。服务器改它，设置界面与 `/where` 读它（引用类型 volatile 保证跨线程原子可见）。
+    public DebugRpcStatus Status
+    {
+        get => _status;
+        set => _status = value ?? DebugRpcStatus.Empty;
+    }
 }

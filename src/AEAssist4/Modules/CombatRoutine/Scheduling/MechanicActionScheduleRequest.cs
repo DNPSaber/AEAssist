@@ -33,16 +33,22 @@ public readonly record struct MechanicActionScheduleRequest(
     /// <summary>计算 Hard PONR 抢救窗开始时刻（带咏唱技能会提前 <c>castTimeMs + gcdWaitMs + 250ms</c>）。</summary>
     public long ComputeHardPonrStartMs(float gcdRemainingMs = 0f)
     {
+        long totalLead;
         if (HasCastTime)
         {
             var castLeadMs = (long)MathF.Ceiling(CastTimeMs);
             var gcdLeadMs = float.IsFinite(gcdRemainingMs) && gcdRemainingMs > 0f
                 ? (long)MathF.Ceiling(gcdRemainingMs)
                 : 0L;
-            return checked(PonrMs - castLeadMs - gcdLeadMs - CastHardPonrBufferMs);
+            totalLead = castLeadMs > long.MaxValue - gcdLeadMs ? long.MaxValue : castLeadMs + gcdLeadMs;
+            totalLead = totalLead > long.MaxValue - CastHardPonrBufferMs ? long.MaxValue : totalLead + CastHardPonrBufferMs;
+        }
+        else
+        {
+            totalLead = InstantHardPonrLeadMs;
         }
 
-        return checked(PonrMs - InstantHardPonrLeadMs);
+        return PonrMs <= long.MinValue + totalLead ? long.MinValue : PonrMs - totalLead;
     }
 
     /// <summary>判断给定时刻是否落入 Hard PONR 抢救窗（允许强断普通读条并立即在下一无锁帧抢交）。</summary>

@@ -73,7 +73,7 @@ internal sealed class MachinistGaugeModel : JobGaugeModel
 
     public override void AdvanceTime(long deltaMs, long nowMs, ulong procSeed, SimulatedProcScript? procScript)
     {
-        if (_gauge is not { } g)
+        if (deltaMs <= 0 || _gauge is not { } g)
             return;
         var heat = Math.Max(0, g.OverheatRemainingMs - deltaMs);
         var robot = Math.Max(0, g.RobotRemainingMs - deltaMs);

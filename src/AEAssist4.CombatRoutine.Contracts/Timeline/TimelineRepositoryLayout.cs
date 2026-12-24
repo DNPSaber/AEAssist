@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -28,16 +29,27 @@ public static class TimelineRepositoryLayout
     /// <summary>职业对策轴子目录名。</summary>
     public const string JobsFolderName = "jobs";
 
+    /// <summary>仓库清单文件读取大小上限（字节）。</summary>
+    private const long MaxManifestBytes = 1024 * 1024;
+
     /// <summary>与旧式扁平布局或工具目录冲突、不允许作为仓库 id 的名称（大小写不敏感）。</summary>
     public static readonly IReadOnlySet<string> ReservedRepositoryIds =
-        new HashSet<string>(["encounters", "jobs", "default", "tools"], StringComparer.OrdinalIgnoreCase);
+        new[] { "encounters", "jobs", "default", "tools" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
-    private static readonly HashSet<string> DeviceNames = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly FrozenSet<string> DeviceNames = new[]
     {
         "CON", "PRN", "AUX", "NUL",
         "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-    };
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>判断单个名称或文件名（含带扩展名形式，如 <c>CON.txt</c>）是否命中保留设备名。</summary>
+    internal static bool IsReservedDeviceName(ReadOnlySpan<char> segment)
+    {
+        var dot = segment.IndexOf('.');
+        var stem = dot >= 0 ? segment[..dot] : segment;
+        return stem.Length > 0 && DeviceNames.Contains(stem.ToString());
+    }
 
     /// <summary>
     /// 校验仓库 id 的字符集、长度与保留名；<c>_baseline</c> 本身合法，但只允许出现在官方仓库清单里。
@@ -89,7 +101,7 @@ public static class TimelineRepositoryLayout
             return false;
         }
 
-        if (DeviceNames.Contains(id))
+        if (IsReservedDeviceName(id))
         {
             error = $"repository id '{id}' is a reserved device name";
             return false;
@@ -116,6 +128,9 @@ public static class TimelineRepositoryLayout
     {
         manifest = null;
         error = null;
+
+        if (utf8Json.Length >= 3 && utf8Json[0] == 0xEF && utf8Json[1] == 0xBB && utf8Json[2] == 0xBF)
+            utf8Json = utf8Json[3..];
 
         TimelineRepositoryManifest? parsed;
         try
@@ -198,50 +213,29 @@ public static class TimelineRepositoryLayout
             return new TimelineRepositoryInfo(fullPath, directoryName, directoryName, Official: false, HasManifest: false, Error: null);
         }
 
-        string json;
+        byte[] jsonBytes;
         try
         {
-            json = File.ReadAllText(manifestPath);
+            var fileInfo = new FileInfo(manifestPath);
+            if (fileInfo.Length > MaxManifestBytes)
+                return TimelineRepositoryInfo.Invalid(fullPath, directoryName, $"manifest exceeds max size ({MaxManifestBytes} bytes)");
+            jsonBytes = File.ReadAllBytes(manifestPath);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return TimelineRepositoryInfo.Invalid(fullPath, directoryName, $"manifest read failed: {ex.Message}");
         }
 
-        TimelineRepositoryManifest? manifest;
-        try
-        {
-            manifest = JsonSerializer.Deserialize(json, TimelineRepositoryJsonContext.Default.TimelineRepositoryManifest);
-        }
-        catch (JsonException ex)
-        {
-            return TimelineRepositoryInfo.Invalid(fullPath, directoryName, $"manifest schema error: {ex.Message}");
-        }
+        if (!TryParseManifest(jsonBytes, out var manifest, out var manifestError) || manifest is null)
+            return TimelineRepositoryInfo.Invalid(fullPath, directoryName, manifestError ?? "manifest validation failed");
 
-        if (manifest is null)
-            return TimelineRepositoryInfo.Invalid(fullPath, directoryName, "manifest is empty");
-
-        if (!string.Equals(manifest.Schema, ManifestSchema, StringComparison.Ordinal))
-            return TimelineRepositoryInfo.Invalid(fullPath, directoryName, $"manifest schema must be '{ManifestSchema}'");
-
-        if (!string.Equals(manifest.Id, directoryName, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(manifest.Id, directoryName, StringComparison.Ordinal))
             return TimelineRepositoryInfo.Invalid(
                 fullPath, directoryName, $"manifest id '{manifest.Id}' does not match directory '{directoryName}'");
 
-        var isBaseline = IsBaselineRepositoryId(directoryName);
-        if (isBaseline && !manifest.Official)
-            return TimelineRepositoryInfo.Invalid(
-                fullPath, directoryName, $"'{BaselineRepositoryId}' is reserved for the official repository (requires \"official\": true)");
-
-        if (!isBaseline && manifest.Official)
-            return TimelineRepositoryInfo.Invalid(
-                fullPath, directoryName, "only the official baseline repository may declare \"official\": true");
-
-        var displayName = string.IsNullOrWhiteSpace(manifest.DisplayName) ? directoryName : manifest.DisplayName.Trim();
-        var displayNameI18n = TimelineLocale.NormalizeOptionalMap(manifest.DisplayNameI18n);
-        return new TimelineRepositoryInfo(fullPath, directoryName, displayName, manifest.Official, HasManifest: true, Error: null)
+        return new TimelineRepositoryInfo(fullPath, directoryName, manifest.DisplayName ?? directoryName, manifest.Official, HasManifest: true, Error: null)
         {
-            DisplayNameI18n = displayNameI18n,
+            DisplayNameI18n = manifest.DisplayNameI18n,
         };
     }
 

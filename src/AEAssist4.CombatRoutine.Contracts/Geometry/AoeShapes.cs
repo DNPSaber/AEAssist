@@ -33,7 +33,7 @@ public readonly record struct AoeCircle(
 public readonly record struct AoeDonut(
     // 圆心（只用 X/Z）。
     Vector3 Origin,
-    // 内半径（yalms，必须小于外半径）。
+    // 内半径（yalms，必须小于或等于外半径）。
     float InnerRadiusYalms,
     // 外半径（yalms，非负）。
     float OuterRadiusYalms) : IAoeShape
@@ -78,7 +78,7 @@ public readonly record struct AoeDonutSector(
     Vector3 Origin,
     // 中心朝向（弧度，游戏约定）。
     float FacingRadians,
-    // 内半径（yalms，必须小于外半径）。
+    // 内半径（yalms，必须小于或等于外半径）。
     float InnerRadiusYalms,
     // 外半径（yalms，非负）。
     float OuterRadiusYalms,
@@ -190,8 +190,8 @@ internal static class AoeShapeMath
     /// <summary>半角：有限且落在 [0, π]。</summary>
     internal static bool ValidHalfAngle(float radians) => float.IsFinite(radians) && radians >= 0f && radians <= MathF.PI;
 
-    /// <summary>X/Z 平面上的向量长度。</summary>
-    internal static float Length(float dx, float dz) => MathF.Sqrt((dx * dx) + (dz * dz));
+    /// <summary>X/Z 平面上的向量长度（双精度中间量防止极值有限浮点溢出）。</summary>
+    internal static float Length(float dx, float dz) => (float)Math.Sqrt(((double)dx * dx) + ((double)dz * dz));
 
     /// <summary>把点投到以朝向定向的局部坐标；与 <see cref="Geometry"/> 的投影同一套游戏约定。</summary>
     internal static void Project(Vector3 origin, float facing, Vector3 point, out float forward, out float side)

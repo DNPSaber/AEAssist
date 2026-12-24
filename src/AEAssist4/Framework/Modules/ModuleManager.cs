@@ -29,6 +29,13 @@ public class ModuleManager : IFrameworkUpdate, IDisposable
 
     public void Register(IModule module)
     {
+        ArgumentNullException.ThrowIfNull(module);
+        if (_modules.Exists(m => string.Equals(m.Info.Id, module.Info.Id, StringComparison.OrdinalIgnoreCase)))
+        {
+            Log.CoreLogger.Warning($"Duplicate module id '{module.Info.Id}' ignored.");
+            return;
+        }
+
         _modules.Add(module);
     }
 
@@ -44,10 +51,29 @@ public class ModuleManager : IFrameworkUpdate, IDisposable
         if (index < 0 || index >= _modules.Count) return;
         if (SelectedIndex == index) return;
 
-        SelectedModule?.OnDeselected();
+        var previous = SelectedModule;
+        if (previous is not null)
+        {
+            try
+            {
+                previous.OnDeselected();
+            }
+            catch (Exception ex)
+            {
+                Log.CoreLogger.Error($"Module {previous.Info.Id} OnDeselected failed: {ex}");
+            }
+        }
+
         SelectedModule = _modules[index];
         SelectedIndex = index;
-        SelectedModule.OnSelected();
+        try
+        {
+            SelectedModule.OnSelected();
+        }
+        catch (Exception ex)
+        {
+            Log.CoreLogger.Error($"Module {SelectedModule.Info.Id} OnSelected failed: {ex}");
+        }
     }
 
     public void SelectModule(string moduleId)
@@ -80,12 +106,16 @@ public class ModuleManager : IFrameworkUpdate, IDisposable
 
     private void OnChatMessage(IHandleableChatMessage message)
     {
-        var content = message.Message.ToString();
+        var logKind = (int)message.LogKind;
+        string? content = null;
         foreach (var module in _modules)
         {
             try
             {
-                module.OnChatMessage((int)message.LogKind, content);
+                if (!module.WantsChatMessage(logKind))
+                    continue;
+                content ??= message.Message.ToString();
+                module.OnChatMessage(logKind, content);
             }
             catch (Exception ex)
             {

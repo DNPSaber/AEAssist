@@ -19,7 +19,7 @@ internal readonly record struct AccentColorPreset(
 // 浮层与总览窗口共用的纯逻辑辅助函数（文案键查找、热键绑定反查、主色预设等，零 ImGui 依赖）。
 internal static class OverlayItemHelper
 {
-    internal static readonly AccentColorPreset[] AccentPresets =
+    internal static readonly System.Collections.Immutable.ImmutableArray<AccentColorPreset> AccentPresets =
     [
         new("periwinkle", "combat.hub_color_periwinkle", 0.545, 0.608, 1.0), // 雾蓝（默认）
         new("ice-blue", "combat.hub_color_ice_blue", 0.35, 0.65, 0.95),   // 冰蓝

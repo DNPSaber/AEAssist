@@ -21,7 +21,7 @@ public static class BardLockProfile
     // 三首歌：贤者之歌 / 军神之歌 / 放浪神之歌。它们是 oGCD，但语义上属于"咏唱/歌"族。
     private static readonly uint[] SongActionIds = [114, 116, 3559];
 
-    // 短复唱 oGCD（≤30 秒）：失血箭 / 雨箭 / 碎心箭 / 九天连箭 / 绝峰箭 / 后跃射击 / 冲刺。
+    // 短复唱 oGCD（≤30 秒）：失血箭 / 雨箭 / 碎心箭 / 九天连箭 / 绝峰箭 / 后跃射击 / 速行。
     private static readonly uint[] ShortOgcdActionIds = [110, 112, 117, 3558, 7404, 7557, 36975];
 
     /// <summary>按档位取动作表：`Default` 返回同一个实例，其余档位返回重写锁值的新数组。</summary>

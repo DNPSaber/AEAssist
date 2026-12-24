@@ -75,7 +75,7 @@ public static class TimelineScriptMetadataReferences
                 continue;
 
             var fullName = GetSafeFullName(assembly, simpleName);
-            var location = GetSafeLocation(assembly);
+            var location = ScriptSharedHelpers.GetSafeLocation(assembly);
             candidates.Add((assembly, simpleName, fullName, location));
         }
 
@@ -106,7 +106,7 @@ public static class TimelineScriptMetadataReferences
                 sawCoreAssembly = true;
 
             var fullName = GetSafeFullName(assembly, simpleName);
-            var location = GetSafeLocation(assembly);
+            var location = ScriptSharedHelpers.GetSafeLocation(assembly);
             candidates.Add((new HashDomainAssemblyEntry(assembly, fullName, location, Guid.Empty), simpleName, fullName, location));
         }
 
@@ -129,7 +129,7 @@ public static class TimelineScriptMetadataReferences
                 continue;
 
             var fullName = GetSafeFullName(assembly, simpleName);
-            var location = GetSafeLocation(assembly);
+            var location = ScriptSharedHelpers.GetSafeLocation(assembly);
             candidates.Add((new HashDomainAssemblyEntry(assembly, fullName, location, Guid.Empty), simpleName, fullName, location));
         }
 
@@ -289,7 +289,8 @@ public static class TimelineScriptMetadataReferences
             || name.EndsWith(".resources", StringComparison.OrdinalIgnoreCase)
             || name.StartsWith("TimelineScript_", StringComparison.Ordinal)
             || name.StartsWith("PhaseSpecScript_", StringComparison.Ordinal)
-            || IsIsolatedScriptOrPackageContext(AssemblyLoadContext.GetLoadContext(assembly)))
+            || name.StartsWith("DynScript_", StringComparison.Ordinal)
+            || ScriptSharedHelpers.IsIsolatedOrCollectibleContext(AssemblyLoadContext.GetLoadContext(assembly)))
         {
             return false;
         }
@@ -308,35 +309,6 @@ public static class TimelineScriptMetadataReferences
         {
             return fallbackSimpleName;
         }
-    }
-
-    private static string GetSafeLocation(Assembly assembly)
-    {
-        try
-        {
-            return assembly.IsDynamic ? string.Empty : assembly.Location;
-        }
-        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException)
-        {
-            return string.Empty;
-        }
-    }
-
-    private static bool IsIsolatedScriptOrPackageContext(AssemblyLoadContext? context)
-    {
-        if (context is null)
-            return false;
-        if (CollectibleScriptLoadContext.IsIsolatedContext(context))
-            return true;
-
-        var typeName = context.GetType().Name;
-        if (string.Equals(typeName, "CoreLoadContext", StringComparison.Ordinal)
-            || string.Equals(typeName, "PluginLoadContext", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        return context.IsCollectible;
     }
 
     private static PortableExecutableReference ResolveRequiredAssembly(
@@ -363,53 +335,24 @@ public static class TimelineScriptMetadataReferences
     {
         var location = assemblyLocationSelector is not null
             ? assemblyLocationSelector(assembly)
-            : assembly.Location;
+            : ScriptSharedHelpers.GetSafeLocation(assembly);
 
         if (!string.IsNullOrEmpty(location) && File.Exists(location))
-            return MetadataReference.CreateFromFile(location);
+            return ScriptSharedHelpers.GetOrCreateFileReference(location);
 
         // Loader 通过 LoadFromStream 加载 Core/Contracts 时 Assembly.Location 为空：从核心目录或基目录读取字节镜像。
         var fileName = simpleName + ".dll";
-        if (TryFindAssemblyFile(fileName, coreAssemblyDirectory) is { } resolvedPath)
+        if (ScriptSharedHelpers.TryFindAssemblyFile(fileName, coreAssemblyDirectory) is { } resolvedPath)
         {
-            var bytes = File.ReadAllBytes(resolvedPath);
-            return MetadataReference.CreateFromImage(bytes);
-        }
-
-        return null;
-    }
-
-    private static string? TryFindAssemblyFile(string fileName, string? coreAssemblyDirectory)
-    {
-        if (!string.IsNullOrWhiteSpace(coreAssemblyDirectory))
-        {
-            var direct = Path.Combine(coreAssemblyDirectory, fileName);
-            if (File.Exists(direct))
-                return direct;
-
-            var inCore = Path.Combine(coreAssemblyDirectory, "Core", fileName);
-            if (File.Exists(inCore))
-                return inCore;
-
-            var nested = Path.Combine(coreAssemblyDirectory, "AEAssist4", fileName);
-            if (File.Exists(nested))
-                return nested;
-        }
-
-        var baseDir = AppContext.BaseDirectory;
-        if (!string.IsNullOrWhiteSpace(baseDir))
-        {
-            var inBase = Path.Combine(baseDir, fileName);
-            if (File.Exists(inBase))
-                return inBase;
-
-            var inCoreBase = Path.Combine(baseDir, "Core", fileName);
-            if (File.Exists(inCoreBase))
-                return inCoreBase;
-
-            var inNestedBase = Path.Combine(baseDir, "AEAssist4", fileName);
-            if (File.Exists(inNestedBase))
-                return inNestedBase;
+            try
+            {
+                var bytes = File.ReadAllBytes(resolvedPath);
+                return MetadataReference.CreateFromImage(bytes);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
         }
 
         return null;

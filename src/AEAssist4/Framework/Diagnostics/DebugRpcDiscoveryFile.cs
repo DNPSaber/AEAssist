@@ -18,6 +18,7 @@ public static class DebugRpcDiscoveryFile
             return;
 
         var path = Path.Combine(logDirectory, FileName);
+        var tempPath = Path.Combine(logDirectory, $".{FileName}.{Guid.NewGuid():N}.tmp");
         try
         {
             Directory.CreateDirectory(logDirectory);
@@ -29,11 +30,23 @@ public static class DebugRpcDiscoveryFile
                 ["pid"] = Environment.ProcessId,
                 ["startedAtMs"] = startedAtMs
             };
-            File.WriteAllText(path, payload.ToJsonString());
+            File.WriteAllText(tempPath, payload.ToJsonString());
+            File.Move(tempPath, path, overwrite: true);
         }
         catch (Exception exception)
         {
             CoreLogger.Warning($"Could not write the debug RPC discovery file at {path}: {exception.Message}");
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(tempPath))
+                    File.Delete(tempPath);
+            }
+            catch (Exception)
+            {
+            }
         }
     }
 

@@ -56,34 +56,45 @@ public interface IMemApiWorldInteraction
         if (dataId == 0 || !float.IsFinite(maxMatchRadius) || maxMatchRadius < 0f)
             return false;
 
-        var buffer = ArrayPool<WorldInteractableSnapshot>.Shared.Rent(64);
-        try
+        const int maxBufferSize = 512;
+        var bufferSize = 64;
+        while (true)
         {
-            var count = CopyInteractables(buffer, includeBattleNpcs);
-            var maxDistSq = maxMatchRadius * maxMatchRadius;
-            var bestDistSq = float.PositiveInfinity;
-            var found = false;
-
-            for (var index = 0; index < count; index++)
+            var buffer = ArrayPool<WorldInteractableSnapshot>.Shared.Rent(bufferSize);
+            try
             {
-                var item = buffer[index];
-                if (item.DataId != dataId || !item.IsTargetable || !item.IsInteractable)
+                var count = CopyInteractables(buffer, includeBattleNpcs);
+                if (count >= buffer.Length && bufferSize < maxBufferSize)
+                {
+                    bufferSize *= 2;
                     continue;
+                }
 
-                var distSq = Vector3.DistanceSquared(nearPosition, item.PositionYalms);
-                if (distSq > maxDistSq || distSq >= bestDistSq)
-                    continue;
+                var maxDistSq = maxMatchRadius * maxMatchRadius;
+                var bestDistSq = float.PositiveInfinity;
+                var found = false;
 
-                bestDistSq = distSq;
-                snapshot = item;
-                found = true;
+                for (var index = 0; index < count; index++)
+                {
+                    var item = buffer[index];
+                    if (item.DataId != dataId || !item.IsTargetable || !item.IsInteractable)
+                        continue;
+
+                    var distSq = Vector3.DistanceSquared(nearPosition, item.PositionYalms);
+                    if (distSq > maxDistSq || distSq >= bestDistSq)
+                        continue;
+
+                    bestDistSq = distSq;
+                    snapshot = item;
+                    found = true;
+                }
+
+                return found;
             }
-
-            return found;
-        }
-        finally
-        {
-            ArrayPool<WorldInteractableSnapshot>.Shared.Return(buffer, clearArray: true);
+            finally
+            {
+                ArrayPool<WorldInteractableSnapshot>.Shared.Return(buffer, clearArray: true);
+            }
         }
     }
 

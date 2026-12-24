@@ -25,6 +25,12 @@ public static class TimelineEncounterPlanExtractor
             : "<script>";
         var fallbackSpan = new TimelineSourceSpan(fallbackFile, 1, 1);
 
+        if (compiled.IsDisposed)
+        {
+            AddError(diagnostics, "TLEN001", "Compiled timeline script has been disposed.", fallbackSpan);
+            return new TimelineEncounterPlanExtractionResult(false, null, diagnostics);
+        }
+
         if (compiled.Kind != TimelineScriptKind.Encounter || compiled.EncounterScripts.Count == 0)
         {
             AddError(diagnostics, "TLEN001", "Compiled timeline script contains no ITimelineEncounterScript instances.", fallbackSpan);
@@ -248,6 +254,14 @@ public static class TimelineEncounterPlanExtractor
                         handlerSpan = hMeta.Span;
                         handlerEffects = hMeta.Effects;
                     }
+                    else if (ReferenceEquals(cbMethod.DeclaringType?.Assembly, script.GetType().Assembly))
+                    {
+                        AddError(
+                            diagnostics,
+                            "TLEN007",
+                            $"Sensor callback handler '{handlerKey}' could not be matched to static analysis metadata.",
+                            sensorSpan);
+                    }
                 }
 
                 if (!IsPhaseInDeclaredScope(recorded.PhaseId, scriptDeclaredPhases, scriptAllowsWildcard))
@@ -458,13 +472,21 @@ public static class TimelineEncounterPlanExtractor
         List<TimelinePlanDiagnostic> diagnostics)
     {
         if (!sensor.HasTerminalAction)
+        {
             AddError(diagnostics, "TLEN005", "Encounter sensor chain did not terminate with SetVariable or Observe.", span);
+        }
+        else if (sensor.ActionKind == TimelineEncounterSensorActionKind.Observe && sensor.ObserveCallback is null)
+        {
+            AddError(diagnostics, "TLEN005", "Observe handler callback must not be null.", span);
+        }
 
         switch (sensor.Kind)
         {
             case TimelineWatchKind.StatusApplied:
                 if (sensor.StatusId == 0)
                     AddError(diagnostics, "TLEN005", "OnStatusApplied statusId must be non-zero.", span);
+                if (!Enum.IsDefined(sensor.StatusScope))
+                    AddError(diagnostics, "TLEN005", $"OnStatusApplied statusScope ({sensor.StatusScope}) is invalid.", span);
                 if (sensor.MinStacks < 1)
                     AddError(diagnostics, "TLEN005", $"OnStatusApplied minStacks ({sensor.MinStacks}) must be >= 1.", span);
                 if (sensor.MinRemainingMs < 0)
@@ -474,11 +496,15 @@ public static class TimelineEncounterPlanExtractor
             case TimelineWatchKind.BossCast:
                 if (sensor.CastActionId == 0)
                     AddError(diagnostics, "TLEN005", "OnBossCast actionId must be non-zero.", span);
+                if (!Enum.IsDefined(sensor.CastStage))
+                    AddError(diagnostics, "TLEN005", $"OnBossCast stage ({sensor.CastStage}) is invalid.", span);
                 if (sensor.Occurrence < 0)
                     AddError(diagnostics, "TLEN005", $"OnBossCast occurrence ({sensor.Occurrence}) must be >= 0.", span);
                 break;
 
             case TimelineWatchKind.CombatEvent:
+                if (!Enum.IsDefined(sensor.EventKind))
+                    AddError(diagnostics, "TLEN005", $"OnCombatEvent kind ({sensor.EventKind}) is invalid.", span);
                 if (sensor.Occurrence < 0)
                     AddError(diagnostics, "TLEN005", $"OnCombatEvent occurrence ({sensor.Occurrence}) must be >= 0.", span);
                 break;
@@ -493,10 +519,7 @@ public static class TimelineEncounterPlanExtractor
             && (allowsWildcard || declaredPhases.Contains(phaseId));
 
     private static string BuildRuntimeHandlerKey(System.Reflection.MethodInfo method)
-    {
-        var typeName = method.DeclaringType?.FullName ?? "<global>";
-        return $"{typeName}::{method.Name}";
-    }
+        => ScriptSharedHelpers.BuildRuntimeHandlerKey(method);
 
     private static void AddError(List<TimelinePlanDiagnostic> list, string code, string message, TimelineSourceSpan span)
         => list.Add(new TimelinePlanDiagnostic(TimelinePlanDiagnosticSeverity.Error, code, message, span.RelativePath, span.StartLine, span.EndLine));

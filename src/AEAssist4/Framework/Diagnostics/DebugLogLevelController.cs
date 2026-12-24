@@ -21,23 +21,39 @@ public sealed class DebugLogLevelController(Configuration configuration, IDalamu
             return null;
 
         var previous = CoreLogger.MinimumLevel;
+        var previousVerbose = configuration.CombatRoutine.VerboseLog;
+        var nextVerbose = parsed.Value == LogLevel.Debug;
+        configuration.CombatRoutine.VerboseLog = nextVerbose;
+
+        try
+        {
+            pluginInterface.SavePluginConfig(configuration);
+        }
+        catch (Exception ex)
+        {
+            configuration.CombatRoutine.VerboseLog = previousVerbose;
+            CoreLogger.Warning($"Failed to persist log level '{parsed.Value}': {ex.Message}");
+            return null;
+        }
+
+        // 持久化成功后再切换运行期级别，确保内存与磁盘一致。
         CoreLogger.SetMinimumLevel(parsed.Value);
-
-        // 双向：只有 Debug 算"详细日志"。这条与 CombatRoutine 那个勾选框写同一个字段，
-        // 所以两边永远一致——它同时是"下次启动还生效"的唯一机制。
-        configuration.CombatRoutine.VerboseLog = parsed.Value == LogLevel.Debug;
-        configuration.Save(pluginInterface);
-
         return previous.ToString();
     }
 
-    private static LogLevel? Parse(string level) => level.Trim().ToLowerInvariant() switch
+    private static LogLevel? Parse(string? level)
     {
-        "debug" => LogLevel.Debug,
-        // 两个名字都收：`Info` 是本仓的枚举名，`Information` 是 Serilog 的名字，而人两种都会敲。
-        "info" or "information" => LogLevel.Info,
-        "warning" or "warn" => LogLevel.Warning,
-        "error" => LogLevel.Error,
-        _ => null
-    };
+        if (string.IsNullOrWhiteSpace(level))
+            return null;
+
+        return level.Trim().ToLowerInvariant() switch
+        {
+            "debug" => LogLevel.Debug,
+            // 两个名字都收：`Info` 是本仓的枚举名，`Information` 是 Serilog 的名字，而人两种都会敲。
+            "info" or "information" => LogLevel.Info,
+            "warning" or "warn" => LogLevel.Warning,
+            "error" => LogLevel.Error,
+            _ => null
+        };
+    }
 }

@@ -467,6 +467,71 @@ public sealed class TargetSelectorIntegrationTests
     }
 
     [Fact]
+    public void DeepDungeonFallbackTracksTheToggleAndGivesWayToCombatWithoutClearingManualTargets()
+    {
+        var world = World(inCombat: false);
+        var idle = new SimEntity(EnemyTargetRankerTests.Enemy(11, 4) with { InCombat = false }, "Idle");
+        var other = new SimEntity(EnemyTargetRankerTests.Enemy(12, 10) with { InCombat = true }, "Engaged");
+        world.SetEntities([idle]);
+        world.SetEnemyList([]);
+        world.SetEncounter(world.Encounter with { InDeepDungeon = true, DutyState = DutyState.InProgress, IsDutyStarted = false });
+        using var provider = Services(world);
+        var routine = provider.GetRequiredService<CombatRoutineService>();
+        var settings = provider.GetRequiredService<Configuration>().TargetSelector;
+        settings.Enabled = true;
+
+        void Tick(ulong? expected, int ms = 160)
+        {
+            world.Advance(ms);
+            Publish(provider, routine);
+            Assert.Equal(expected, routine.Snapshot.LastFrame.CurrentTarget.ObjectId);
+        }
+
+        Tick(null);
+        settings.AllowUnengagedInDeepDungeon = true;
+        Tick(11, 16);
+        Tick(11);
+        world.SetEntities([idle, other]);
+        Tick(12);
+        // 原目标仍在视野内但已脱战，应重新选择最近的未进战敌人。
+        world.SetEntities([idle, new(other.Snapshot with { InCombat = false }, "Disengaged")]);
+        Tick(11);
+        settings.AllowUnengagedInDeepDungeon = false;
+        Tick(null, 16);
+
+        world.SetCurrentTarget(11);
+        Tick(11);
+        Tick(11, 1_300);
+    }
+
+    [Fact]
+    public void DeepDungeonUnengagedTargetRespectsExclusionsAndReleasesWhenOutOfRange()
+    {
+        var world = World(inCombat: false);
+        var near = EnemyTargetRankerTests.Enemy(11, 2) with { InCombat = false, HasIgnoreMarker = true };
+        var far = EnemyTargetRankerTests.Enemy(12, 8) with { InCombat = false };
+        world.SetEntities([new(near, "Ignored"), new(far, "Eligible")]);
+        world.SetEnemyList([]);
+        world.SetEncounter(world.Encounter with { InDeepDungeon = true, DutyState = DutyState.InProgress });
+        using var provider = Services(world);
+        var routine = provider.GetRequiredService<CombatRoutineService>();
+        var settings = provider.GetRequiredService<Configuration>().TargetSelector;
+        settings.AllowUnengagedInDeepDungeon = true;
+        settings.ExcludeIgnoreMarkedTargets = true;
+        Publish(provider, routine);
+        Assert.Null(world.CurrentTargetObjectId);
+        settings.Enabled = true;
+        world.Advance(160);
+        Publish(provider, routine);
+        Assert.Equal(12UL, world.CurrentTargetObjectId);
+
+        world.SetEntities([new(near, "Ignored"), new(far with { PositionYalms = new Vector3(31, 0, 0) }, "Out of range")]);
+        world.Advance(16);
+        Publish(provider, routine);
+        Assert.Null(world.CurrentTargetObjectId);
+    }
+
+    [Fact]
     public void DeepDungeonTargetsOtherPlayersPullsAndReleasesTheTargetWhenItDisengages()
     {
         var world = World(inCombat: false);
@@ -1043,7 +1108,7 @@ public sealed class TargetSelectorIntegrationTests
     public void ProgrammaticTargetDoesNotOverwriteTheLastManualTarget()
     {
         var world = World();
-        var host = new MockDalamudHost(world);
+        using var host = new MockDalamudHost(world);
         var combat = new MemApiCombat(host.ObjectTable, host.DataManager);
         var targets = new MemApiTarget(host.TargetManager, host.ObjectTable, new MockTargetFacts(world), combat);
         var source = new MemApiCombatFrameSnapshotSource(
@@ -1272,7 +1337,7 @@ public sealed class TargetSelectorIntegrationTests
     private static ServiceProvider Services(SimulatedCombatWorld world, IReadOnlySet<uint>? invincibleStatusIds = null)
     {
         var services = new ServiceCollection();
-        services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+        services.AddSingleton<IDalamudHost>(_ => new MockDalamudHost(world));
         ServiceRegistrar.Register(services);
         SimulatorEnvironment.Apply(services, world);
         services.AddSingleton(new Configuration { Probe = new ProbeSettings { Enabled = false } });

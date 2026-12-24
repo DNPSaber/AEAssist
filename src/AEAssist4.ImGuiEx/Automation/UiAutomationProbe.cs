@@ -7,28 +7,37 @@ namespace AEAssist4.ImGuiEx.Automation;
 /// 零生产开销的 ImGui 语义化自动化探针。
 /// 默认关闭（仅一次静态布尔分支，生产与零分配基准下零堆分配）；在模拟器自动化测试期间开启以采集控件树。
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0011", Justification = "UI-thread-only probe buffers; Enabled and published snapshot use volatile read/write.")]
 public static class UiAutomationProbe
 {
     private static readonly List<UiWidgetNode> RecordedNodes = new(256);
     private static UiWidgetNode[] _publishedNodes = [];
     private static int _orderCounter;
-    private static bool _enabled;
+    private static volatile bool _enabled;
+    private static volatile bool _pendingDisable;
 
-    /// <summary>是否开启语义节点采集。默认 false；关闭时立即清空已保留快照。</summary>
+    /// <summary>是否开启语义节点采集。默认 false；关闭时延迟到帧边界安全清空缓冲，避免跨线程竞争。</summary>
     public static bool Enabled
     {
         get => _enabled;
         set
         {
-            _enabled = value;
-            if (!value)
+            if (value)
             {
-                RecordedNodes.Clear();
-                _publishedNodes = [];
-                _orderCounter = 0;
+                _pendingDisable = false;
+                _enabled = true;
+            }
+            else
+            {
+                _enabled = false;
+                _pendingDisable = true;
+                Volatile.Write(ref _publishedNodes, []);
             }
         }
     }
+
+    /// <summary>可选的窗口上下文提供器异常回调（供测试宿主记录排查）。</summary>
+    public static Action<Exception>? OnContextProviderError { get; set; }
 
     /// <summary>
     /// 当前绘制窗口上下文提供器；由测试宿主在 ImGui 上下文内注入。
@@ -37,47 +46,48 @@ public static class UiAutomationProbe
     public static Func<UiWindowContext>? WindowContextProvider { get; set; }
 
     /// <summary>最近一次 <see cref="EndFrame"/> 发布的不可变控件节点快照。</summary>
-    public static IReadOnlyList<UiWidgetNode> Nodes => _publishedNodes;
+    public static IReadOnlyList<UiWidgetNode> Nodes => Volatile.Read(ref _publishedNodes);
 
     /// <summary>在每帧开始绘制 UI 前清空上一帧采集缓冲。</summary>
     public static void BeginFrame()
     {
         RecordedNodes.Clear();
         _orderCounter = 0;
-        if (!_enabled && _publishedNodes.Length > 0)
-            _publishedNodes = [];
+        if (!_enabled || _pendingDisable)
+        {
+            _pendingDisable = false;
+            Volatile.Write(ref _publishedNodes, []);
+        }
     }
 
-    /// <summary>在每帧结束绘制 UI 后发布不可变节点快照；未开启时清空保留快照。</summary>
+    /// <summary>在每帧结束绘制 UI 后发布不可变节点快照并清空采集缓冲；未开启时清空保留快照。</summary>
     public static void EndFrame()
     {
-        if (!_enabled || RecordedNodes.Count == 0)
+        if (!_enabled || _pendingDisable || RecordedNodes.Count == 0)
         {
-            _publishedNodes = [];
+            _pendingDisable = false;
+            Volatile.Write(ref _publishedNodes, []);
             RecordedNodes.Clear();
             return;
         }
 
-        _publishedNodes = RecordedNodes.ToArray();
+        Volatile.Write(ref _publishedNodes, RecordedNodes.ToArray());
+        RecordedNodes.Clear();
+    }
+
+    /// <summary>规范化拼接可见标签与控件 ID（<paramref name="id"/> 未以 <c>##</c> 开头时自动补齐）。</summary>
+    public static string CombineRawId(string label, string id)
+    {
+        if (string.IsNullOrEmpty(id))
+            return label;
+        return id.StartsWith("##", StringComparison.Ordinal)
+            ? string.Concat(label, id)
+            : string.Concat(label, "##", id);
     }
 
     /// <summary>剥离 ImGui 标签中的 `##` / `###` 稳定 ID 后缀，返回用户可见文本。</summary>
     public static string StripLabel(string? raw)
-    {
-        if (string.IsNullOrEmpty(raw))
-            return string.Empty;
-
-        var tripleIndex = raw.IndexOf("###", StringComparison.Ordinal);
-        var doubleIndex = raw.IndexOf("##", StringComparison.Ordinal);
-        var cut = (tripleIndex, doubleIndex) switch
-        {
-            (>= 0, >= 0) => Math.Min(tripleIndex, doubleIndex),
-            (>= 0, < 0) => tripleIndex,
-            (< 0, >= 0) => doubleIndex,
-            _ => -1,
-        };
-        return cut >= 0 ? raw[..cut] : raw;
-    }
+        => AEAssist4.ImGuiEx.Primitives.UiText.VisibleSpan(raw).ToString();
 
     /// <summary>采集刚提交给 ImGui 的上一个控件状态与矩形。</summary>
     public static void RecordLastItem(
@@ -182,8 +192,10 @@ public static class UiAutomationProbe
             {
                 context = provider();
             }
-            catch
+            catch (Exception ex)
             {
+                System.Diagnostics.Debug.WriteLine($"UiAutomationProbe.WindowContextProvider failed: {ex.Message}");
+                OnContextProviderError?.Invoke(ex);
                 context = new UiWindowContext(string.Empty, string.Empty, min, max, false);
             }
         }

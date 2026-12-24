@@ -1,14 +1,9 @@
 using System.Diagnostics;
-using System.Reflection;
 using AEAssist4.CombatRoutine.Contracts;
-using AEAssist4.Framework.Async;
-using AEAssist4.Framework.Localization;
-using AEAssist4.Framework.Modules;
-using AEAssist4.Framework.Services;
-using AEAssist4.Simulator.Mocks;
-using Xunit;
 using AEAssist4.CombatRoutine.Ui;
-using AEAssist4.Framework.Windows;
+using AEAssist4.Framework.Async;
+using AEAssist4.Framework.Services;
+using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests;
 
@@ -238,6 +233,32 @@ public sealed class FrameworkThreadingTests
         Assert.Throws<TaskCanceledException>(() => timers.Wait(10).GetAwaiter().GetResult());
     }
 
+    [Fact]
+    public void TimerManagerDisposeCancelsAllTimersEvenWhenFirstContinuationThrows()
+    {
+        var timers = NewTimers();
+        var secondCancelled = false;
+
+        _ = AwaitAndThrowOnCancel(timers);
+        _ = AwaitThenRecord(timers, value => secondCancelled = value == "cancelled");
+
+        var ex = Record.Exception(timers.Dispose);
+        Assert.Null(ex);
+        Assert.True(secondCancelled);
+    }
+
+    private static async Task AwaitAndThrowOnCancel(TimerManager timers)
+    {
+        try
+        {
+            await timers.Wait(1_000);
+        }
+        catch (TaskCanceledException)
+        {
+            throw new InvalidOperationException("timer continuation boom");
+        }
+    }
+
     // 测试用可控时钟：只服务 TimerManager 的截止时间比较。
     private sealed class FakeClock : IClock
     {
@@ -266,8 +287,16 @@ public sealed class FrameworkThreadingTests
 
         var blocked = Task.Run(() =>
         {
+            var previous = SynchronizationContext.Current;
             SynchronizationContext.SetSynchronizationContext(new NeverDrainingSynchronizationContext());
-            session.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            try
+            {
+                session.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(previous);
+            }
         }, TestContext.Current.CancellationToken);
 
         // `WaitAsync` 超时会抛 `TimeoutException` 而不是返回 false，所以判据写成 catch——
@@ -349,11 +378,12 @@ public sealed class FrameworkThreadingTests
 
     private static void PumpUntil(Func<bool> done, Action pump)
     {
+        var wait = new SpinWait();
         var spin = Stopwatch.StartNew();
         while (!done() && spin.ElapsedMilliseconds < 5_000)
         {
             pump();
-            Thread.Sleep(1);
+            wait.SpinOnce();
         }
     }
 

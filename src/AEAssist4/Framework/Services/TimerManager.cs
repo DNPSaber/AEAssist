@@ -30,7 +30,16 @@ public sealed class TimerManager : IDisposable, IFrameworkUpdate
         if (_disposed) return;
         _disposed = true;
         while (_heap.TryDequeue(out var entry, out _))
-            entry.Cancel();
+        {
+            try
+            {
+                entry.Cancel();
+            }
+            catch (Exception ex)
+            {
+                CoreLogger.Error($"TimerManager cancellation threw during dispose: {ex}");
+            }
+        }
     }
 
     public TimerDelay Wait(int milliseconds)

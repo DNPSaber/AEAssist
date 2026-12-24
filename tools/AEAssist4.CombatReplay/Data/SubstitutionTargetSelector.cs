@@ -151,7 +151,13 @@ public static class SubstitutionTargetSelector
         {
             // 若全员都有死亡记录，仅能降级选阵亡最少者并显式标注 DirtyReplayWarning。
             chosen = candidates.OrderBy(c => c.DeathCount).ThenByDescending(c => c.ActiveTimeRatio).First();
-            fidelity = SubstitutionFidelity.SameRole;
+            var fallbackDesiredJob = requestedJobId ?? chosen.JobId;
+            var fallbackDesiredRole = ReplayInputLoader.ResolveJobRole(fallbackDesiredJob);
+            fidelity = chosen.JobId == fallbackDesiredJob
+                ? SubstitutionFidelity.ExactJob
+                : (chosen.Role == fallbackDesiredRole && fallbackDesiredRole != JobRole.None
+                    ? SubstitutionFidelity.SameRole
+                    : SubstitutionFidelity.CrossRole);
             dirtyWarning = $"No 0-death candidate found; fell back to '{chosen.Name}' ({chosen.DisqualifyReason}).";
         }
 
@@ -195,7 +201,7 @@ public static class SubstitutionTargetSelector
                     else
                     {
                         chosen = eligible.OrderByDescending(c => c.CastCount).First();
-                        fidelity = SubstitutionFidelity.SameRole;
+                        fidelity = SubstitutionFidelity.CrossRole;
                     }
                 }
             }
@@ -221,6 +227,8 @@ public static class SubstitutionTargetSelector
         var casts = new List<GhostCastEntry>(256);
         var inBuffCount = 0;
 
+        var lastCastAtMs = long.MinValue;
+        uint lastCastActionId = 0u;
         foreach (var ev in tape.Timeline.Events)
         {
             if (ev.SourceActorId != target.ActorId)
@@ -228,10 +236,18 @@ public static class SubstitutionTargetSelector
             if (ev.Kind is not ReplayTimelineEventKind.ActionEffect)
                 continue;
 
+            // AoE 多目标结算在同一时间戳产生多条 ActionEffect，按 (AtMs, ActionId) 去重避免虚增施法次数。
+            if (ev.AtMs == lastCastAtMs && ev.ActionId == lastCastActionId)
+                continue;
+            lastCastAtMs = ev.AtMs;
+            lastCastActionId = ev.ActionId;
+
             var inBuff = false;
             for (var i = 0; i < tape.PartyRaidBuffs.Count; i++)
             {
                 var wb = tape.PartyRaidBuffs[i];
+                if (wb.SourceActorId == target.ActorId)
+                    continue;
                 if (ev.AtMs >= wb.StartMs && ev.AtMs <= wb.EndMs)
                 {
                     inBuff = true;
@@ -283,7 +299,7 @@ public static class SubstitutionTargetSelector
             pos == PartyPosition.ST ? JobSubRole.OffTank : JobSubRole.MainTank,
         JobId.WhiteMage or JobId.Astrologian => JobSubRole.PureHealer,
         JobId.Scholar or JobId.Sage => JobSubRole.BarrierHealer,
-        JobId.Monk or JobId.Dragoon or JobId.Ninja or JobId.Samurai or JobId.Reaper or JobId.Viper => JobSubRole.MeleeDps,
+        JobId.Monk or JobId.Dragoon or JobId.Ninja or JobId.Samurai or JobId.Reaper or JobId.Viper or JobId.Beastmaster => JobSubRole.MeleeDps,
         JobId.Bard or JobId.Machinist or JobId.Dancer => JobSubRole.PhysicalRanged,
         JobId.BlackMage or JobId.Summoner or JobId.RedMage or JobId.Pictomancer or JobId.BlueMage => JobSubRole.MagicRanged,
         _ => role switch

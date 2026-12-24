@@ -104,19 +104,24 @@ public sealed class IslandFlyout
             return;
 
         var scale = ImGuiHelpers.GlobalScale;
-        var width = widthLogical * scale;
+        var width = MathF.Max(1f, widthLogical * scale);
+        var gap = gapLogical * scale;
         var viewport = ImGui.GetMainViewport();
+        var maxHeight = MathF.Max(1f, viewport.Size.Y - gap * 2f);
+        var unmeasured = _lastHeight <= 0f;
+        var clampedX = Math.Clamp(x, viewport.Pos.X, MathF.Max(viewport.Pos.X, viewport.Pos.X + viewport.Size.X - width));
         var y = PlaceY(anchorMin.Y, anchorMax.Y, _lastHeight, viewport.Pos.Y, viewport.Pos.Y + viewport.Size.Y,
-            gapLogical * scale, gapLogical * scale, out var upward);
+            gap, gap, out var upward);
         var slide = SlideOffset(_progress, SlideLogical * scale) * (upward ? -1f : 1f);
-        ImGui.SetNextWindowPos(new Vector2(MathF.Floor(x), MathF.Floor(y + slide)), ImGuiCond.Always);
-        ImGui.SetNextWindowSizeConstraints(new Vector2(width, 0f), new Vector2(width, float.MaxValue));
+        ImGui.SetNextWindowPos(new Vector2(MathF.Floor(clampedX), MathF.Floor(y + slide)), ImGuiCond.Always);
+        ImGui.SetNextWindowSizeConstraints(new Vector2(width, 0f), new Vector2(width, maxHeight));
 
-        using var alpha = ImRaii.PushStyle(ImGuiStyleVar.Alpha, Math.Clamp(_progress * 1.5f, 0.02f, 1f));
+        // 首次未测量高度时先透明渲染 1 帧，避免锚点贴近底边时首帧朝下弹出再反跳。
+        var windowAlpha = unmeasured ? 0.01f : Math.Clamp(_progress * 1.5f, 0.02f, 1f);
+        using var alpha = ImRaii.PushStyle(ImGuiStyleVar.Alpha, windowAlpha);
         using var theme = IslandTheme.Push(accentColor, windowPaddingLogical: paddingLogical);
         const ImGuiWindowFlags Flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove
-            | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.AlwaysAutoResize
-            | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
+            | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.AlwaysAutoResize;
         using var window = UiWindow.Begin(_windowId, Flags);
         if (!window.Visible)
             return;

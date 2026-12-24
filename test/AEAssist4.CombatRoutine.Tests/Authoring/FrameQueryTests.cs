@@ -43,12 +43,13 @@ public sealed class FrameQueryTests
 
     [Theory]
     [InlineData(true, true, true, false)]   // 已死亡
-    [InlineData(false, true, true, false)]
-    [InlineData(true, false, true, false)]
-    [InlineData(true, true, false, false)]
-    public void HasAttackableTarget(bool targetable, bool hostile, bool dead, bool expected)
+    [InlineData(false, true, false, false)] // 不可选中
+    [InlineData(true, false, false, false)] // 非敌对
+    [InlineData(true, true, null, false)]   // 死亡状态未知
+    [InlineData(true, true, false, true)]   // 存活可攻击敌对目标
+    public void HasAttackableTarget(bool targetable, bool hostile, bool? dead, bool expected)
     {
-        var entity = new C.EntitySnapshot(1, 1, 0, null, null, null, null, null, null, null, targetable, hostile, dead ? true : null, null, null, null, null, null, null);
+        var entity = new C.EntitySnapshot(1, 1, 0, null, null, null, null, null, null, null, targetable, hostile, dead, null, null, null, null, null, null);
         var frame = FrameWithEntities([entity]);
         Assert.Equal(expected, FrameQuery.HasAttackableTarget(frame));
     }

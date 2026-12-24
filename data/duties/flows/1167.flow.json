@@ -74,7 +74,7 @@
       "toleranceYalms": 2.5,
       "waitCondition": "None",
       "waitThreshold": 0,
-      "waitTimeoutSec": 3
+      "waitTimeoutSec": 10
     },
     {
       "id": "pull_2",
@@ -198,19 +198,6 @@
       ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "wait_9",
-      "kind": "Wait",
-      "position": {
-        "x": 157.402,
-        "y": -195.287,
-        "z": -22.546
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 6
     },
     {
       "id": "trans_21",

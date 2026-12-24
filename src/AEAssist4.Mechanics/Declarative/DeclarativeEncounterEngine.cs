@@ -27,6 +27,7 @@ public sealed class DeclarativeEncounterEngine
         public ulong SourceEntityId;
         public ulong TargetEntityId;
         public Vector2 OriginXZ;
+        public bool HasOrigin;
         public float FacingRad;
         public float StartSec;
         public float EndSec;
@@ -102,6 +103,8 @@ public sealed class DeclarativeEncounterEngine
     private int _activeCount;
     private int _liveVoidzoneCount;
     private int _livePriorityTargetCount;
+    private readonly IMechanicLogger _logger;
+    private float _lastOverflowWarnSec = float.NegativeInfinity;
     private int _liveAffordanceCount;
     private uint _effectInstanceSeq;
     private string _currentStageId;
@@ -122,9 +125,10 @@ public sealed class DeclarativeEncounterEngine
     }
 
     /// <summary>构造并预编译声明式机制文档。</summary>
-    public DeclarativeEncounterEngine(DutyMechanicsDocument document)
+    public DeclarativeEncounterEngine(DutyMechanicsDocument document, IMechanicLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(document);
+        _logger = logger ?? NullMechanicLogger.Instance;
         _document = document;
         _currentStageId = document.Stages.Count > 0 ? document.Stages[0].StageId : "P1";
         _currentStageIndex = document.Stages.Count > 0 ? 0 : -1;
@@ -178,11 +182,11 @@ public sealed class DeclarativeEncounterEngine
         var groupIds = new Dictionary<string, int>(StringComparer.Ordinal);
         var compiled = new List<CompiledRule>();
         foreach (var g in document.GlobalRules)
-            compiled.Add(Compile(g, string.Empty, isGlobal: true, groupIds));
+            compiled.Add(Compile(g, string.Empty, isGlobal: true, groupIds, _logger));
         foreach (var stage in document.Stages)
         {
             foreach (var r in stage.Rules)
-                compiled.Add(Compile(r, stage.StageId, isGlobal: false, groupIds));
+                compiled.Add(Compile(r, stage.StageId, isGlobal: false, groupIds, _logger));
         }
 
         _rules = compiled.ToArray();
@@ -419,7 +423,7 @@ public sealed class DeclarativeEncounterEngine
                 }
             }
 
-            if (world.NowSec > eff.EndSec + 0.1f)
+            if (!float.IsFinite(eff.EndSec) || world.NowSec > eff.EndSec + 0.1f)
                 RemoveEffectAt(i);
         }
 
@@ -580,7 +584,7 @@ public sealed class DeclarativeEncounterEngine
                 {
                     if (def.Affordance is { } affDef)
                     {
-                        var overridePos = affDef.TriggerXZ is null && eff.OriginXZ.LengthSquared() > 1e-4f
+                        var overridePos = affDef.TriggerXZ is null && eff.HasOrigin
                             ? (Vector2?)eff.OriginXZ
                             : null;
                         sink.SubmitAffordance(affDef.ToSpec(
@@ -686,7 +690,7 @@ public sealed class DeclarativeEncounterEngine
                 continue;
             if (r.Def.Trigger.Id != 0u && r.Def.Trigger.Id != id)
                 continue;
-            if (r.Def.Trigger.SubId != 0u && r.Def.Trigger.SubId != subId)
+            if (!MatchesSubId(r.Def.Trigger, subId))
                 continue;
             if (r.Def.Trigger.SelfOnly && targetId != world.Player.EntityId)
                 continue;
@@ -710,7 +714,7 @@ public sealed class DeclarativeEncounterEngine
                     continue;
                 if (r.Def.Trigger.Id != 0u && r.Def.Trigger.Id != id)
                     continue;
-                if (r.Def.Trigger.SubId != 0u && r.Def.Trigger.SubId != subId)
+                if (!MatchesSubId(r.Def.Trigger, subId))
                     continue;
                 if (r.Def.Trigger.SelfOnly && targetId != world.Player.EntityId)
                     continue;
@@ -739,10 +743,14 @@ public sealed class DeclarativeEncounterEngine
         }
 
         if (_activeCount >= MaxActiveEffects)
+        {
+            LogOverflowThrottled(nowSec, $"ActiveEffects capacity ({MaxActiveEffects}) reached; dropped rule '{def.RuleId}'.");
             return;
+        }
 
         var facing = def.FixedDirectionRad ?? 0f;
         var origin = Vector2.Zero;
+        var hasOrigin = false;
         if (world.TryFindActor(sourceId, out var src) && !def.FixedDirectionRad.HasValue)
         {
             facing = def.Trigger.Kind == MechanicTriggerKind.CastStarted
@@ -755,42 +763,75 @@ public sealed class DeclarativeEncounterEngine
         switch (def.OriginSource)
         {
             case MechanicOriginSource.FixedPoint:
+                hasOrigin = def.FixedOrigin is not null;
                 origin = def.FixedOrigin?.ToVector2() ?? Vector2.Zero;
                 break;
             case MechanicOriginSource.TargetActor:
-                origin = world.TryFindActor(targetId, out var dst) ? dst.PosXZ : (explicitLocXZ ?? src.PosXZ);
+                if (world.TryFindActor(targetId, out var dst))
+                {
+                    origin = dst.PosXZ;
+                    hasOrigin = true;
+                }
+                else if (explicitLocXZ.HasValue)
+                {
+                    origin = explicitLocXZ.Value;
+                    hasOrigin = true;
+                }
+                else
+                {
+                    origin = src.PosXZ;
+                    hasOrigin = src.IsValid;
+                }
                 break;
             case MechanicOriginSource.CastLocation:
-                origin = explicitLocXZ
-                    ?? (src.IsValid && src.CastLocationXZ.LengthSquared() > 1e-4f ? src.CastLocationXZ : src.PosXZ);
+                if (explicitLocXZ.HasValue)
+                {
+                    origin = explicitLocXZ.Value;
+                    hasOrigin = true;
+                }
+                else if (src.IsValid && src.HasCastLocation)
+                {
+                    origin = src.CastLocationXZ;
+                    hasOrigin = true;
+                }
+                else
+                {
+                    origin = src.PosXZ;
+                    hasOrigin = src.IsValid;
+                }
                 break;
             default:
                 origin = src.PosXZ;
+                hasOrigin = src.IsValid;
                 break;
         }
 
+        var rawDelay = float.IsFinite(def.DelayAfterTriggerSec) ? def.DelayAfterTriggerSec : 0f;
+        var rawStepDelta = float.IsFinite(def.SequenceStepDeltaSec) ? MathF.Max(0f, def.SequenceStepDeltaSec) : 0f;
+        var rawDuration = float.IsFinite(def.DurationSec) && def.DurationSec > 0f ? def.DurationSec : 4f;
+
         float startSec;
         float endSec;
-        var isDelayed = def.DelayAfterTriggerSec > 0f;
+        var isDelayed = rawDelay > 0f;
         if (isDelayed)
         {
             var queuedInGroup = r.SequenceGroupId != 0 ? CountActiveInSequenceGroup(r.SequenceGroupId) : 0;
-            var delaySec = MathF.Max(0.2f, def.DelayAfterTriggerSec - (queuedInGroup * def.SequenceStepDeltaSec));
+            var delaySec = MathF.Max(0.2f, rawDelay - (queuedInGroup * rawStepDelta));
             var resolveSec = nowSec + delaySec;
             startSec = MathF.Max(nowSec, resolveSec - 0.35f);
-            endSec = resolveSec + MathF.Max(0.15f, def.DurationSec);
+            endSec = resolveSec + MathF.Max(0.15f, rawDuration);
         }
         else
         {
-            var duration = MathF.Max(0.1f, def.DurationSec);
+            var duration = MathF.Max(0.1f, rawDuration);
             if (def.Trigger.Kind == MechanicTriggerKind.CastStarted
                 && src.IsValid
                 && src.IsCasting
                 && (def.Trigger.Id == 0u || src.CastActionId == 0u || src.CastActionId == def.Trigger.Id))
             {
-                if (src.CastRemainingSec > 0.1f)
+                if (float.IsFinite(src.CastRemainingSec) && src.CastRemainingSec > 0.1f)
                     duration = src.CastRemainingSec;
-                else if (src.CastTotalSec > 0.1f)
+                else if (float.IsFinite(src.CastTotalSec) && src.CastTotalSec > 0.1f)
                     duration = src.CastTotalSec;
             }
             // 与 AutoHazardSensor 口径对齐：读条型危险原语的 StartSec 指向快照结算窗口，避免整段读条被误判为 0s 死线。
@@ -814,6 +855,7 @@ public sealed class DeclarativeEncounterEngine
             SourceEntityId = sourceId,
             TargetEntityId = targetId,
             OriginXZ = origin,
+            HasOrigin = hasOrigin,
             FacingRad = facing,
             StartSec = startSec,
             EndSec = endSec,
@@ -861,8 +903,10 @@ public sealed class DeclarativeEncounterEngine
         {
             ref readonly var eff = ref _activeEffects[i];
             var def = _rules[eff.RuleIndex].Def;
-            if (def.ClearOnMapEffectId == mapEffectId
-                && (def.ClearOnMapEffectSubId == 0u || def.ClearOnMapEffectSubId == subId))
+            var subMatch = def.ClearOnMapEffectSubIdFilter.HasValue
+                ? def.ClearOnMapEffectSubIdFilter.Value == subId
+                : (def.ClearOnMapEffectSubId == 0u || def.ClearOnMapEffectSubId == subId);
+            if (def.ClearOnMapEffectId == mapEffectId && subMatch)
             {
                 // 持续区域仅在读条转入残留态后才响应消失 MapEffect，避免误删仍在读条的新一轮落点。
                 if (def.Trigger.Kind == MechanicTriggerKind.CastStarted && def.PersistAfterCastSec > 0f && !eff.IsLingering)
@@ -992,6 +1036,10 @@ public sealed class DeclarativeEncounterEngine
                 TargetPartyMask = mask
             };
         }
+        else
+        {
+            LogOverflowThrottled(0f, $"LiveVoidzones capacity ({MaxLiveVoidzones}) reached; dropped voidzone dataId={dataId}.");
+        }
     }
 
     private void ClearLingeringOrEventVoidzoneNear(int ruleIndex, uint dataId, Vector2 posXZ)
@@ -1115,23 +1163,51 @@ public sealed class DeclarativeEncounterEngine
         if (actionId == 0u)
             return;
 
-        // 按 FIFO 清理最早结算的一条匹配延迟效果（不限施法实体，适配预告助手与首领结算实体分离的场景）。
-        var earliestIdx = -1;
-        var earliestEndSec = float.PositiveInfinity;
+        // 按每条不同规则分别 FIFO 清理最早结算的一条匹配延迟效果，避免共享 ClearOnActionId 时漏清（MECH-017）。
+        Span<int> matchedRules = stackalloc int[MaxActiveEffects];
+        Span<int> earliestIdx = stackalloc int[MaxActiveEffects];
+        Span<float> earliestEnd = stackalloc float[MaxActiveEffects];
+        var ruleCount = 0;
+
         for (var i = 0; i < _activeCount; i++)
         {
-            var def = _rules[_activeEffects[i].RuleIndex].Def;
-            if (def.ClearOnActionId != actionId)
+            var rIdx = _activeEffects[i].RuleIndex;
+            if (_rules[rIdx].Def.ClearOnActionId != actionId)
                 continue;
-            if (_activeEffects[i].EndSec < earliestEndSec)
+
+            var slot = -1;
+            for (var k = 0; k < ruleCount; k++)
             {
-                earliestEndSec = _activeEffects[i].EndSec;
-                earliestIdx = i;
+                if (matchedRules[k] == rIdx) { slot = k; break; }
+            }
+            if (slot < 0)
+            {
+                slot = ruleCount++;
+                matchedRules[slot] = rIdx;
+                earliestIdx[slot] = i;
+                earliestEnd[slot] = _activeEffects[i].EndSec;
+            }
+            else if (_activeEffects[i].EndSec < earliestEnd[slot])
+            {
+                earliestIdx[slot] = i;
+                earliestEnd[slot] = _activeEffects[i].EndSec;
             }
         }
 
-        if (earliestIdx >= 0)
-            RemoveEffectAt(earliestIdx);
+        // 按索引降序移除以保持前面索引有效。
+        for (var a = 1; a < ruleCount; a++)
+        {
+            var key = earliestIdx[a];
+            var j = a - 1;
+            while (j >= 0 && earliestIdx[j] < key)
+            {
+                earliestIdx[j + 1] = earliestIdx[j];
+                j--;
+            }
+            earliestIdx[j + 1] = key;
+        }
+        for (var k = 0; k < ruleCount; k++)
+            RemoveEffectAt(earliestIdx[k]);
     }
 
     private void ClearMatchingEffects(MechanicTriggerKind startKind, uint id, ulong actorId)
@@ -1139,8 +1215,14 @@ public sealed class DeclarativeEncounterEngine
         for (var i = _activeCount - 1; i >= 0; i--)
         {
             var r = _rules[_activeEffects[i].RuleIndex];
-            if (r.Def.Trigger.Kind == startKind && r.Def.Trigger.Id == id &&
-                (actorId == 0UL || _activeEffects[i].SourceEntityId == actorId || _activeEffects[i].TargetEntityId == actorId))
+            if (r.Def.Trigger.Kind != startKind || r.Def.Trigger.Id != id)
+                continue;
+
+            // MECH-016：StatusGained 的 SourceEntityId 是施加者（Boss），移除事件仅按携带者 TargetEntityId 匹配。
+            var matchesActor = startKind == MechanicTriggerKind.StatusGained
+                ? (actorId == 0UL || _activeEffects[i].TargetEntityId == 0UL || _activeEffects[i].TargetEntityId == actorId)
+                : (actorId == 0UL || _activeEffects[i].SourceEntityId == actorId || _activeEffects[i].TargetEntityId == actorId);
+            if (matchesActor)
                 RemoveEffectAt(i);
         }
     }
@@ -1194,7 +1276,7 @@ public sealed class DeclarativeEncounterEngine
                 continue;
             if (r.Def.Trigger.Kind != kind || r.Def.Trigger.Id != id)
                 continue;
-            if (r.Def.Trigger.SubId != 0u && r.Def.Trigger.SubId != subId)
+            if (!MatchesSubId(r.Def.Trigger, subId))
                 continue;
 
             if (matchedStageId.Length == 0)
@@ -1388,7 +1470,7 @@ public sealed class DeclarativeEncounterEngine
                 _liveAffordances[_liveAffordanceCount++] = def.ToSpec(
                     targetEntityId: actor.EntityId,
                     overrideTriggerXZ: actor.PosXZ,
-                    overrideStartY: def.StartY != 0f ? def.StartY : actor.PositionYalms.Y,
+                    overrideStartY: def.StartY ?? actor.PositionYalms.Y,
                     overrideId: numericId);
             }
         }
@@ -1534,8 +1616,23 @@ public sealed class DeclarativeEncounterEngine
     private static Vector2 ResolveLivePos(ulong entityId, Vector2 fallback, in EncounterWorldView world) =>
         entityId != 0UL && world.TryFindActor(entityId, out var a) ? a.PosXZ : fallback;
 
+    private static bool MatchesSubId(MechanicTriggerDef trigger, uint subId) =>
+        trigger.SubIdFilter.HasValue
+            ? trigger.SubIdFilter.Value == subId
+            : (trigger.SubId == 0u || trigger.SubId == subId);
+
+    private void LogOverflowThrottled(float nowSec, string message)
+    {
+        if (nowSec > 0f && nowSec - _lastOverflowWarnSec < 5f)
+            return;
+        _lastOverflowWarnSec = nowSec;
+        _logger.Log(MechanicLogLevel.Warning, $"[DeclarativeEncounterEngine] {message}");
+    }
+
     private void ApplyStageArena(string stageId)
     {
+        // MECH-014：切换至未覆写 arena 的阶段时先回退到 DefaultArena，防止残留上一阶段的缩圈边界。
+        _currentArena = _document.DefaultArena?.ToSpec() ?? ArenaBoundsSpec.Unbounded();
         for (var i = 0; i < _document.Stages.Count; i++)
         {
             if (string.Equals(_document.Stages[i].StageId, stageId, StringComparison.Ordinal) && _document.Stages[i].Arena is { } a)
@@ -1553,12 +1650,14 @@ public sealed class DeclarativeEncounterEngine
         _activeEffects[--_activeCount] = default;
     }
 
-    private static CompiledRule Compile(MechanicRuleDef def, string stageId, bool isGlobal, Dictionary<string, int> groupIds)
+    private static CompiledRule Compile(MechanicRuleDef def, string stageId, bool isGlobal, Dictionary<string, int> groupIds, IMechanicLogger logger)
     {
         var buf = default(Vector2Buffer8);
         byte count = 0;
         if (def.Shape == MechanicShapeKind.Polygon && def.Polygon is { Count: > 0 })
         {
+            if (def.Polygon.Count > 8)
+                logger.Log(MechanicLogLevel.Warning, $"[DeclarativeEncounterEngine] Rule '{def.RuleId}' polygon has {def.Polygon.Count} vertices; truncating to 8.");
             var n = Math.Min(def.Polygon.Count, 8);
             for (var i = 0; i < n; i++)
                 buf[i] = def.Polygon[i].ToVector2();

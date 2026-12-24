@@ -43,11 +43,11 @@ public static class DotnetHostResolver
         var detectedRoot = DetectDotnetRoot(coreClrAssemblyLocation, environmentDotnetRoot, programFilesDir, fileExists);
         var exeName = OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet";
 
-        // 1. 优先复用已知 DOTNET_ROOT 或系统 PATH 下的 dotnet 可执行文件直接运行托管 DLL（无需 apphost 寻找运行时）。
+        // 1. 优先复用已知 DOTNET_ROOT 或系统 PATH 下的 dotnet 可执行文件直接运行托管 DLL（仅将 DOTNET_ROOT 绑定至实际选中的 dotnet 所在目录）。
         var resolvedDotnet = FindDotnetExecutable(detectedRoot, programFilesDir, pathEnv, exeName, fileExists);
         if (resolvedDotnet is not null)
         {
-            var rootForEnv = detectedRoot ?? Path.GetDirectoryName(resolvedDotnet);
+            var rootForEnv = Path.GetDirectoryName(resolvedDotnet);
             return new DotnetLaunchCommand(true, resolvedDotnet, fullDll, rootForEnv, null);
         }
 
@@ -71,6 +71,9 @@ public static class DotnetHostResolver
     /// <summary>基于解析结果构建 <see cref="ProcessStartInfo"/>（注入 <c>DOTNET_ROOT</c> 时自动禁用 ShellExecute）。</summary>
     public static ProcessStartInfo CreateProcessStartInfo(DotnetLaunchCommand command, string workingDirectory)
     {
+        if (!command.Found || string.IsNullOrWhiteSpace(command.FileName))
+            throw new InvalidOperationException(command.ErrorMessage ?? "Cannot create ProcessStartInfo for an unresolved dotnet launch command.");
+
         var injectDotnetRoot = !string.IsNullOrWhiteSpace(command.DotnetRoot);
         var psi = new ProcessStartInfo
         {
@@ -121,7 +124,6 @@ public static class DotnetHostResolver
             var trimmed = environmentDotnetRoot.Trim();
             if (fileExists(Path.Combine(trimmed, OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet")))
                 return trimmed;
-            return trimmed;
         }
 
         if (!string.IsNullOrWhiteSpace(programFilesDir))

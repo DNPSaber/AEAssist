@@ -127,8 +127,9 @@ public static class TimelineLocale
                     $"{origin}: field '{propertyName}.{name}' must be a non-empty string.");
             }
 
+            var trimmedText = text.Trim();
             map ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            if (!map.TryAdd(name.Trim(), text))
+            if (!map.TryAdd(name.Trim(), trimmedText))
                 throw new FormatException($"{origin}: field '{propertyName}' declares duplicate locale key '{name}'.");
         }
 
@@ -171,6 +172,61 @@ public static class TimelineLocale
         }
 
         return copy is null ? null : new ReadOnlyDictionary<string, string>(copy);
+    }
+
+    /// <summary>比较两个本地化映射的键值是否相等（键忽略大小写，值按 Ordinal 比较）。</summary>
+    internal static bool MapsEqual(IReadOnlyDictionary<string, string>? left, IReadOnlyDictionary<string, string>? right)
+    {
+        if (ReferenceEquals(left, right))
+            return true;
+        if (left is null || right is null)
+            return (left?.Count ?? 0) == 0 && (right?.Count ?? 0) == 0;
+        if (left.Count != right.Count)
+            return false;
+
+        foreach (var (key, value) in left)
+        {
+            if (!TryGetExactIgnoreCase(right, key, out var otherValue)
+                || !string.Equals(value, otherValue, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>将本地化映射以与键顺序无关的方式混入哈希。</summary>
+    internal static void AddMapHash(ref HashCode hash, IReadOnlyDictionary<string, string>? map)
+    {
+        if (map is null || map.Count == 0)
+            return;
+
+        var combined = 0;
+        foreach (var (key, value) in map)
+        {
+            var entryHash = new HashCode();
+            entryHash.Add(key, StringComparer.OrdinalIgnoreCase);
+            entryHash.Add(value, StringComparer.Ordinal);
+            combined ^= entryHash.ToHashCode();
+        }
+        hash.Add(map.Count);
+        hash.Add(combined);
+    }
+
+    private static bool TryGetExactIgnoreCase(IReadOnlyDictionary<string, string> map, string key, out string value)
+    {
+        if (map.TryGetValue(key, out value!))
+            return true;
+        foreach (var (candidateKey, candidateValue) in map)
+        {
+            if (string.Equals(candidateKey, key, StringComparison.OrdinalIgnoreCase))
+            {
+                value = candidateValue;
+                return true;
+            }
+        }
+        value = string.Empty;
+        return false;
     }
 
     private static bool TryGetNonBlank(IReadOnlyDictionary<string, string> map, string normalizedTarget, out string resolved)

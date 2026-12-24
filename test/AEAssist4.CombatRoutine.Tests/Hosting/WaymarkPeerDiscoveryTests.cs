@@ -638,8 +638,9 @@ public sealed class WaymarkPeerDiscoveryTests
         var messages = new List<string>();
         var errors = new List<string>();
         var chatGui = CreateRecordingChatGui(messages, errors);
+        using var host = new MockDalamudHost(world);
         var services = new ServiceCollection();
-        services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+        services.AddSingleton<IDalamudHost>(host);
         ServiceRegistrar.Register(services);
         SimulatorEnvironment.Apply(services, world);
         services.AddSingleton<IClock>(clock);
@@ -843,22 +844,32 @@ public sealed class WaymarkPeerDiscoveryTests
         var errors = new List<string>();
         var chatGui = CreateRecordingChatGui(messages, errors, rawMessages);
         var host = new MockDalamudHost(world);
-        var services = new ServiceCollection();
-        services.AddSingleton<IDalamudHost>(host);
-        ServiceRegistrar.Register(services);
-        SimulatorEnvironment.Apply(services, world);
-        services.AddSingleton<IClock>(clock);
-        services.AddSingleton<IMemApiFieldMarkers>(bus);
-        services.AddSingleton(chatGui);
+        ServiceProvider? provider = null;
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddSingleton<IDalamudHost>(host);
+            ServiceRegistrar.Register(services);
+            SimulatorEnvironment.Apply(services, world);
+            services.AddSingleton<IClock>(clock);
+            services.AddSingleton<IMemApiFieldMarkers>(bus);
+            services.AddSingleton(chatGui);
 
-        var provider = services.BuildServiceProvider();
-        var config = provider.GetRequiredService<Configuration>();
-        config.UiLanguage = "en";
-        config.WaymarkPeerDiscovery = settings;
-        provider.GetRequiredService<ILocalization>().Reload();
+            provider = services.BuildServiceProvider();
+            var config = provider.GetRequiredService<Configuration>();
+            config.UiLanguage = "en";
+            config.WaymarkPeerDiscovery = settings;
+            provider.GetRequiredService<ILocalization>().Reload();
 
-        var service = provider.GetRequiredService<WaymarkPeerDiscoveryService>();
-        return new PeerClientHarness(provider, world, service, messages, rawMessages, errors);
+            var service = provider.GetRequiredService<WaymarkPeerDiscoveryService>();
+            return new PeerClientHarness(host, provider, world, service, messages, rawMessages, errors);
+        }
+        catch
+        {
+            provider?.Dispose();
+            host.Dispose();
+            throw;
+        }
     }
 
     private static IPartyList CreateNineMemberPartyList()
@@ -911,6 +922,7 @@ public sealed class WaymarkPeerDiscoveryTests
         });
 
     private sealed class PeerClientHarness(
+        MockDalamudHost host,
         ServiceProvider provider,
         SimulatedCombatWorld world,
         WaymarkPeerDiscoveryService service,
@@ -944,7 +956,11 @@ public sealed class WaymarkPeerDiscoveryTests
             }
         }
 
-        public void Dispose() => provider.Dispose();
+        public void Dispose()
+        {
+            provider.Dispose();
+            host.Dispose();
+        }
     }
 
     private sealed class FakeFieldMarkerBus : IMemApiFieldMarkers

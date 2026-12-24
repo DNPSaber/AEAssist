@@ -1310,10 +1310,11 @@ internal static class WorldDraw3D
         uint accentColor,
         float pulseFactor = 1f,
         Vector2 pixelOffset = default,
-        Vector2 viewportOrigin = default)
+        Vector2 viewportOrigin = default,
+        float scale = 1f)
     {
         var projection = new WorldProjection(viewProj, screenSize);
-        DrawWorldActionBadge(drawList, in projection, viewportOrigin, anchorWorld, tag, remainingSec, accentColor, pulseFactor, pixelOffset);
+        DrawWorldActionBadge(drawList, in projection, viewportOrigin, anchorWorld, tag, remainingSec, accentColor, pulseFactor, pixelOffset, scale);
     }
 
     /// <summary>在 3D 世界锚点处零堆分配绘制深色玻璃胶囊悬浮动作徽章（<see cref="WorldProjection"/> 重载）。</summary>
@@ -1326,7 +1327,8 @@ internal static class WorldDraw3D
         float remainingSec,
         uint accentColor,
         float pulseFactor = 1f,
-        Vector2 pixelOffset = default)
+        Vector2 pixelOffset = default,
+        float scale = 1f)
     {
         if (drawList.IsNull || (accentColor >> 24) == 0u || !IsFinite(anchorWorld))
             return;
@@ -1342,8 +1344,9 @@ internal static class WorldDraw3D
         ReadOnlySpan<char> text = buffer[..len];
         var textSize = ImGui.CalcTextSize(text);
 
-        const float padX = 8f;
-        const float padY = 4f;
+        var safeScale = float.IsFinite(scale) && scale > 0f ? scale : 1f;
+        var padX = 8f * safeScale;
+        var padY = 4f * safeScale;
         var pillSize = new Vector2(textSize.X + (padX * 2f), textSize.Y + (padY * 2f));
         var center = screen + viewportOrigin + pixelOffset;
         var min = new Vector2(center.X - (pillSize.X * 0.5f), center.Y - (pillSize.Y * 0.5f));

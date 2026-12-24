@@ -18,7 +18,7 @@ namespace AEAssist4.CombatRoutine.Tests;
 
 /// <summary>
 /// 按职业记忆手选 ACR 的回归测试：切职业、重启、包暂时缺席与旧全局选择键升级都被覆盖。
-/// 测试包用 Roslyn 现场生成：每个包同时提供机工与镰刀两个 rotation，两份包形成官方/自定义候选。
+/// 测试包用 Roslyn 现场生成，提供机工、镰刀、武僧等候选，外部包可声明基础职业。
 /// </summary>
 public sealed class RotationSelectionPersistenceTests
 {
@@ -30,6 +30,12 @@ public sealed class RotationSelectionPersistenceTests
     private const string CustomMch = CustomPackage + "::mch";
     private const string OfficialRpr = OfficialPackage + "::rpr";
     private const string CustomRpr = CustomPackage + "::rpr";
+    private const string OfficialMnk = OfficialPackage + "::mnk";
+    private const string CustomMnk = CustomPackage + "::mnk";
+    private const string OfficialSmn = OfficialPackage + "::smn";
+    private const string OfficialSch = OfficialPackage + "::sch";
+    private const string OfficialPug = OfficialPackage + "::pug";
+    private const string CustomPug = CustomPackage + "::pug";
     private const string OfficialFlex = OfficialPackage + "::flex";
     private const string CustomFlex = CustomPackage + "::flex";
     private const string NormalPackage = "test.normal";
@@ -38,6 +44,37 @@ public sealed class RotationSelectionPersistenceTests
     private const string NormalMch = NormalPackage + "::mch";
     private const string HighEndMch = HighEndPackage + "::mch";
     private const string BothMch = BothPackage + "::mch";
+
+    [Theory]
+    [InlineData("../Outside")]
+    [InlineData(@"..\Outside")]
+    [InlineData("bad/name")]
+    [InlineData("..")]
+    public void ReloadRejectsTraversalFolderNames(string folderName)
+    {
+        using var harness = new Harness(JobId.Machinist);
+        var outsideDir = Path.Combine(Path.GetDirectoryName(harness.Manager.AcrRootDirectory)!, "Outside");
+        Directory.CreateDirectory(outsideDir);
+        File.WriteAllBytes(Path.Combine(outsideDir, "Outside.dll"), [1, 2, 3]);
+
+        harness.Manager.Reload(folderName);
+        Assert.DoesNotContain(harness.Manager.Snapshot.Records, r => r.FolderName == folderName);
+    }
+
+    [Theory]
+    [InlineData("../evil")]
+    [InlineData(@"a\b")]
+    [InlineData("a/b")]
+    [InlineData("..")]
+    public void PackageWithUnsafePackageIdIsRejected(string unsafePackageId)
+    {
+        using var harness = new Harness(JobId.Machinist);
+        harness.InstallPackage("03-unsafe", unsafePackageId, "Unsafe");
+        harness.ReloadAll();
+
+        var record = Assert.Single(harness.Manager.Snapshot.Records, r => r.FolderName == "03-unsafe");
+        Assert.Equal(RotationLoadState.Failed, record.State);
+    }
 
     [Fact]
     public void ManualSelectionsAreRememberedPerJobAcrossJobSwitches()
@@ -76,6 +113,120 @@ public sealed class RotationSelectionPersistenceTests
         Assert.Equal(CustomRpr, harness.CurrentKey);
         harness.SwitchJob(JobId.Machinist);
         Assert.Equal(OfficialMch, harness.CurrentKey);
+    }
+
+    [Fact]
+    public void PugilistSelectsMonkByDefaultAndAppliesItsNormalPreference()
+    {
+        using var harness = new Harness(JobId.Pugilist);
+        harness.InstallTwoPackages();
+        harness.Manager.ReloadAll();
+
+        Assert.Equal(OfficialMnk, harness.CurrentKey);
+        Assert.True(harness.Manager.SetPreferredRotation(JobId.Monk, AcrDutyContext.Normal, CustomMnk));
+        Assert.Equal(CustomMnk, harness.CurrentKey);
+        Assert.Equal(CustomMnk, harness.Config.CombatRoutine.GetPreferredRotationKey(JobId.Monk, AcrDutyContext.Normal));
+    }
+
+    [Fact]
+    public void ManualMonkSelectionOnPugilistIsRememberedUnderMonk()
+    {
+        using var harness = new Harness(JobId.Pugilist);
+        harness.InstallTwoPackages();
+        harness.ReloadAll();
+
+        Assert.True(harness.Manager.SelectRotationByKey(CustomMnk));
+        Assert.Equal(CustomMnk, harness.CurrentKey);
+        Assert.Equal(CustomMnk, harness.Config.CombatRoutine.GetSelectedRotationKey(JobId.Monk));
+        Assert.Equal(CustomMnk, harness.Config.CombatRoutine.GetPreferredRotationKey(JobId.Monk, AcrDutyContext.Normal));
+        Assert.Null(harness.Config.CombatRoutine.GetSelectedRotationKey(JobId.Pugilist));
+        Assert.Null(harness.Config.CombatRoutine.GetPreferredRotationKey(JobId.Pugilist, AcrDutyContext.Normal));
+
+        harness.Restart();
+        Assert.Equal(CustomMnk, harness.CurrentKey);
+        harness.SwitchJob(JobId.Monk);
+        Assert.Equal(CustomMnk, harness.CurrentKey);
+    }
+
+    [Fact]
+    public void ExplicitPugilistRotationRemainsSelectableAndIsRememberedUnderPugilist()
+    {
+        using var harness = new Harness(JobId.Pugilist);
+        harness.InstallPackage(OfficialFolder, OfficialPackage, "Official");
+        harness.InstallPackage(CustomFolder, CustomPackage, "Custom", includePugilist: true);
+        harness.ReloadAll();
+
+        Assert.True(harness.Manager.SelectRotationByKey(CustomPug));
+        Assert.Equal(CustomPug, harness.CurrentKey);
+        Assert.Equal(CustomPug, harness.Config.CombatRoutine.GetSelectedRotationKey(JobId.Pugilist));
+        Assert.Equal(CustomPug, harness.Config.CombatRoutine.GetPreferredRotationKey(JobId.Pugilist, AcrDutyContext.Normal));
+        Assert.Null(harness.Config.CombatRoutine.GetSelectedRotationKey(JobId.Monk));
+        Assert.Null(harness.Config.CombatRoutine.GetPreferredRotationKey(JobId.Monk, AcrDutyContext.Normal));
+
+        harness.Restart();
+        Assert.Equal(CustomPug, harness.CurrentKey);
+        harness.SwitchJob(JobId.Monk);
+        Assert.Equal(OfficialMnk, harness.CurrentKey);
+    }
+
+    [Fact]
+    public void PugilistPreferenceIsIndependentAndRecoversAfterDedicatedRotationReturns()
+    {
+        using var harness = new Harness(JobId.Pugilist);
+        harness.InstallPackage(OfficialFolder, OfficialPackage, "Official", includePugilist: true);
+        harness.InstallPackage(CustomFolder, CustomPackage, "Custom", includePugilist: true);
+        harness.Config.CombatRoutine.SetPreferredRotationKey(JobId.Monk, AcrDutyContext.Normal, OfficialMnk);
+        harness.Config.CombatRoutine.SetSelectedRotationKey(JobId.Monk, CustomMnk);
+        harness.ReloadAll();
+
+        Assert.Equal(OfficialPug, harness.CurrentKey);
+        Assert.Null(harness.Manager.GetRememberedRotationKey(JobId.Pugilist));
+        Assert.False(harness.Manager.SelectRotationByKey(OfficialMnk));
+        Assert.False(harness.Manager.SetPreferredRotation(JobId.Pugilist, AcrDutyContext.Normal, OfficialMnk));
+        Assert.True(harness.Manager.SetPreferredRotation(JobId.Pugilist, AcrDutyContext.Normal, CustomPug));
+        Assert.Equal(CustomPug, harness.CurrentKey);
+        Assert.Equal(CustomPug, harness.Manager.GetRememberedRotationKey(JobId.Pugilist));
+        Assert.Equal(OfficialMnk, harness.Config.CombatRoutine.GetPreferredRotationKey(JobId.Monk, AcrDutyContext.Normal));
+
+        harness.InstallPackage(OfficialFolder, OfficialPackage, "Official");
+        harness.InstallPackage(CustomFolder, CustomPackage, "Custom");
+        harness.ReloadAll();
+        Assert.Equal(OfficialMnk, harness.CurrentKey);
+        Assert.Equal(CustomPug, harness.Config.CombatRoutine.GetPreferredRotationKey(JobId.Pugilist, AcrDutyContext.Normal));
+
+        harness.InstallPackage(CustomFolder, CustomPackage, "Custom", includePugilist: true);
+        harness.Manager.Reload(CustomFolder);
+        Assert.Equal(CustomPug, harness.CurrentKey);
+    }
+
+    [Fact]
+    public void SinglePackageReloadKeepsHigherPriorityRememberedPreference()
+    {
+        using var harness = new Harness(JobId.Pugilist);
+        harness.InstallPackage(OfficialFolder, OfficialPackage, "Official", includePugilist: true);
+        harness.InstallPackage(CustomFolder, CustomPackage, "Custom", includePugilist: true);
+        harness.InstallPackage("03-third", "test.third", "Third", includePugilist: true);
+        harness.ReloadAll();
+
+        const string thirdPug = "test.third::pug";
+        Assert.True(harness.Manager.SelectRotationByKey(thirdPug));
+        harness.Config.CombatRoutine.SetPreferredRotationKey(JobId.Pugilist, AcrDutyContext.Normal, OfficialPug);
+        harness.Config.CombatRoutine.SetSelectedRotationKey(JobId.Pugilist, CustomPug);
+        harness.Manager.Reload(CustomFolder);
+        Assert.Equal(thirdPug, harness.CurrentKey);
+    }
+
+    [Fact]
+    public void ArcanistMatchesSummonerRotationsOnly()
+    {
+        using var harness = new Harness(JobId.Arcanist);
+        harness.InstallPackage(OfficialFolder, OfficialPackage, "Official");
+        harness.ReloadAll();
+
+        Assert.Equal(OfficialSmn, harness.CurrentKey);
+        Assert.False(harness.Manager.SelectRotationByKey(OfficialSch));
+        Assert.Equal(OfficialSmn, harness.CurrentKey);
+        Assert.Null(harness.Config.CombatRoutine.GetSelectedRotationKey(JobId.Scholar));
     }
 
     [Fact]
@@ -436,11 +587,13 @@ public sealed class RotationSelectionPersistenceTests
             InstallPackage(CustomFolder, CustomPackage, "Custom");
         }
 
-        public void InstallPackage(string folder, string packageId, string label, string mchKind = "Both", string rprKind = "Both", string flexKind = "Both")
+        public void InstallPackage(
+            string folder, string packageId, string label,
+            string mchKind = "Both", string rprKind = "Both", string flexKind = "Both", bool includePugilist = false)
         {
             var directory = Path.Combine(Manager.AcrRootDirectory, folder);
             Directory.CreateDirectory(directory);
-            EmitPackage(Path.Combine(directory, folder + ".dll"), packageId, label, mchKind, rprKind, flexKind);
+            EmitPackage(Path.Combine(directory, folder + ".dll"), packageId, label, mchKind, rprKind, flexKind, includePugilist);
         }
 
         public void RemovePackage(string folder)
@@ -519,8 +672,27 @@ public sealed class RotationSelectionPersistenceTests
                 duty: duty);
         }
 
-        private static void EmitPackage(string outputPath, string packageId, string label, string mchKind, string rprKind, string flexKind)
+        private static readonly MetadataReference[] CompilationReferences = BuildCompilationReferences();
+
+        private static MetadataReference[] BuildCompilationReferences()
         {
+            var runtimeDir = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
+            return
+            [
+                MetadataReference.CreateFromFile(typeof(object).Assembly.Location),
+                MetadataReference.CreateFromFile(Path.Combine(runtimeDir, "System.Runtime.dll")),
+                MetadataReference.CreateFromFile(Path.Combine(runtimeDir, "System.Collections.dll")),
+                MetadataReference.CreateFromFile(typeof(IRoutinePackage).Assembly.Location)
+            ];
+        }
+
+        private static void EmitPackage(
+            string outputPath, string packageId, string label,
+            string mchKind, string rprKind, string flexKind, bool includePugilist)
+        {
+            var pugilistRotation = includePugilist
+                ? """new(new("pug"), "Pugilist", "Tests", [JobId.Pugilist]),"""
+                : string.Empty;
             var source = $$"""
                 using System;
                 using System.Collections.Generic;
@@ -538,12 +710,16 @@ public sealed class RotationSelectionPersistenceTests
                     [
                         new(new("mch"), "{{label}} Machinist", "Tests", [JobId.Machinist]) { ContentKind = RotationContentKind.{{mchKind}} },
                         new(new("rpr"), "{{label}} Reaper", "Tests", [JobId.Reaper]) { ContentKind = RotationContentKind.{{rprKind}} },
-                        new(new("flex"), "{{label}} Flex", "Tests", [JobId.Machinist, JobId.Reaper]) { ContentKind = RotationContentKind.{{flexKind}} }
+                        new(new("flex"), "{{label}} Flex", "Tests", [JobId.Machinist, JobId.Reaper]) { ContentKind = RotationContentKind.{{flexKind}} },
+                        new(new("mnk"), "{{label}} Monk", "Tests", [JobId.Monk]),
+                        new(new("smn"), "{{label}} Summoner", "Tests", [JobId.Summoner]),
+                        new(new("sch"), "{{label}} Scholar", "Tests", [JobId.Scholar]),
+                        {{pugilistRotation}}
                     ];
 
                     public Rotation CreateRotation(RotationId rotationId)
                     {
-                        if (rotationId.Value != "mch" && rotationId.Value != "rpr" && rotationId.Value != "flex")
+                        if (rotationId.Value is not ("mch" or "rpr" or "flex" or "mnk" or "smn" or "sch" or "pug"))
                             throw new ArgumentOutOfRangeException(nameof(rotationId));
                         return Rotation.Create()
                             .Resolver(ResolverLane.Always, (_, _) => ResolverResult.NoDecision);
@@ -551,18 +727,10 @@ public sealed class RotationSelectionPersistenceTests
                 }
                 """;
 
-            var runtimeDir = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
-            var references = new MetadataReference[]
-            {
-                MetadataReference.CreateFromFile(typeof(object).Assembly.Location),
-                MetadataReference.CreateFromFile(Path.Combine(runtimeDir, "System.Runtime.dll")),
-                MetadataReference.CreateFromFile(Path.Combine(runtimeDir, "System.Collections.dll")),
-                MetadataReference.CreateFromFile(typeof(IRoutinePackage).Assembly.Location)
-            };
             var compilation = CSharpCompilation.Create(
                 Path.GetFileNameWithoutExtension(outputPath),
                 [CSharpSyntaxTree.ParseText(source)],
-                references,
+                CompilationReferences,
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
             var result = compilation.Emit(outputPath);
             Assert.True(result.Success, string.Join(Environment.NewLine, result.Diagnostics));

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -17,6 +18,7 @@ namespace AEAssist4.Scripting;
 /// <c>Timelines/.cache/{hash}.dll</c>、<c>.pdb</c> 与 <c>.meta.json</c> 原子落盘缓存，命中时以流式读取加载进可回收
 /// <see cref="TimelineScriptLoadContext"/>，永不锁定磁盘 DLL。
 /// </summary>
+[SuppressMessage("AEAssist4", "AEAS0011", Justification = "Uses fixed 64-stripe lock from ScriptSharedHelpers to serialize per-hash disk cache commits and avoid duplicate concurrent Roslyn compilations.")]
 public static class TimelineScriptCompiler
 {
     private static readonly CSharpParseOptions ParseOptions =
@@ -24,6 +26,7 @@ public static class TimelineScriptCompiler
 
     private static readonly CSharpCompilationOptions CompilationOptions =
         new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+            .WithDeterministic(true)
             .WithOptimizationLevel(OptimizationLevel.Release)
             .WithAllowUnsafe(true)
             .WithWarningLevel(4);
@@ -87,10 +90,11 @@ public static class TimelineScriptCompiler
             }
         }
 
-        for (var i = 0; i < sources.Count; i++)
+        var sortedSources = ScriptSharedHelpers.SortSourcesDeterministic(sources, static s => s.RelativePath);
+        for (var i = 0; i < sortedSources.Length; i++)
         {
-            AppendLengthPrefixedUtf8(sha, sources[i].RelativePath);
-            AppendLengthPrefixedUtf8(sha, sources[i].SourceText);
+            AppendLengthPrefixedUtf8(sha, ScriptSharedHelpers.NormalizeRelativePath(sortedSources[i].RelativePath));
+            AppendLengthPrefixedUtf8(sha, sortedSources[i].SourceText);
         }
 
         return Convert.ToHexStringLower(sha.GetHashAndReset());
@@ -131,18 +135,39 @@ public static class TimelineScriptCompiler
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        var sourceHash = ComputeSourceHash(sources, kind);
+        var sortedSources = ScriptSharedHelpers.SortSourcesDeterministic(sources, static s => s.RelativePath);
+        var sourceHash = ComputeSourceHash(sortedSources, kind);
         var cacheDllPath = Path.Combine(cacheDirectory, sourceHash + ".dll");
         var cachePdbPath = Path.Combine(cacheDirectory, sourceHash + ".pdb");
         var cacheShaPath = cacheDllPath + ".sha256";
         var cacheMetaPath = Path.Combine(cacheDirectory, sourceHash + ".meta.json");
         var cacheMetaShaPath = cacheMetaPath + ".sha256";
-        var relativePaths = CollectRelativePaths(sources);
+        var relativePaths = CollectRelativePaths(sortedSources);
 
-        if (!bypassCache && File.Exists(cacheDllPath) && File.Exists(cacheShaPath))
+        lock (ScriptSharedHelpers.GetCacheLock(cacheDllPath))
         {
-            var cacheResult = TryLoadFromCache(
-                sources,
+            if (!bypassCache && File.Exists(cacheDllPath) && File.Exists(cacheShaPath))
+            {
+                var cacheResult = TryLoadFromCache(
+                    sortedSources,
+                    kind,
+                    cacheDirectory,
+                    cacheDllPath,
+                    cachePdbPath,
+                    cacheShaPath,
+                    cacheMetaPath,
+                    cacheMetaShaPath,
+                    sourceHash,
+                    relativePaths,
+                    coreAssemblyDirectory,
+                    assemblyLocationSelector,
+                    cancellationToken);
+                if (cacheResult is not null)
+                    return cacheResult;
+            }
+
+            return CompileFresh(
+                sortedSources,
                 kind,
                 cacheDirectory,
                 cacheDllPath,
@@ -155,24 +180,7 @@ public static class TimelineScriptCompiler
                 coreAssemblyDirectory,
                 assemblyLocationSelector,
                 cancellationToken);
-            if (cacheResult is not null)
-                return cacheResult;
         }
-
-        return CompileFresh(
-            sources,
-            kind,
-            cacheDirectory,
-            cacheDllPath,
-            cachePdbPath,
-            cacheShaPath,
-            cacheMetaPath,
-            cacheMetaShaPath,
-            sourceHash,
-            relativePaths,
-            coreAssemblyDirectory,
-            assemblyLocationSelector,
-            cancellationToken);
     }
 
     private static TimelineScriptCompileResult? TryLoadFromCache(
@@ -209,6 +217,8 @@ public static class TimelineScriptCompiler
                 return null;
 
             pdbBytes = File.Exists(cachePdbPath) ? File.ReadAllBytes(cachePdbPath) : null;
+            if (pdbBytes is not null && !ScriptSharedHelpers.VerifyPdbSidecar(cachePdbPath, pdbBytes))
+                return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -250,7 +260,7 @@ public static class TimelineScriptCompiler
                     return null;
                 }
 
-                TryWriteMetaAtomic(cacheDirectory, cacheMetaPath, cacheMetaShaPath, SerializeStaticMetadata(staticMetadata));
+                ScriptSharedHelpers.TryWriteFileAtomic(cacheDirectory, cacheMetaPath, cacheMetaShaPath, SerializeStaticMetadata(staticMetadata));
             }
 
             var (jobInstances, encounterInstances) = InstantiateScripts(assembly, classNames, kind, cacheDllPath, cancellationToken, out var initError);
@@ -268,6 +278,11 @@ public static class TimelineScriptCompiler
         {
             alc.Unload();
             throw;
+        }
+        catch (Exception ex) when (ex is ReflectionTypeLoadException or BadImageFormatException or FileLoadException)
+        {
+            alc.Unload();
+            return null;
         }
         catch (Exception ex)
         {
@@ -352,11 +367,22 @@ public static class TimelineScriptCompiler
             options: emitOptions,
             cancellationToken: cancellationToken);
 
+        var seenEmitDiag = new HashSet<(string Code, string FilePath, int Line, int Column, string Message)>();
+        for (var i = 0; i < diagnostics.Count; i++)
+        {
+            var existing = diagnostics[i];
+            seenEmitDiag.Add((existing.Code, existing.FilePath, existing.Line, existing.Column, existing.Message));
+        }
+
         for (var i = 0; i < emitResult.Diagnostics.Length; i++)
         {
             var d = emitResult.Diagnostics[i];
-            if (d.Severity == DiagnosticSeverity.Error)
-                diagnostics.Add(ToScriptDiagnostic(d));
+            if (d.Severity is not (DiagnosticSeverity.Error or DiagnosticSeverity.Warning))
+                continue;
+
+            var converted = ToScriptDiagnostic(d);
+            if (seenEmitDiag.Add((converted.Code, converted.FilePath, converted.Line, converted.Column, converted.Message)))
+                diagnostics.Add(converted);
         }
 
         if (!emitResult.Success || HasErrors(diagnostics))
@@ -367,15 +393,15 @@ public static class TimelineScriptCompiler
         var dllBytes = peStream.ToArray();
         var pdbBytes = pdbStream.ToArray();
         var metaBytes = SerializeStaticMetadata(staticMetadata);
-        TryWriteCacheAtomic(
+        ScriptSharedHelpers.TryWriteCacheBundleAtomic(
             cacheDirectory,
             cacheDllPath,
             cachePdbPath,
             cacheShaPath,
-            cacheMetaPath,
-            cacheMetaShaPath,
             dllBytes,
             pdbBytes,
+            cacheMetaPath,
+            cacheMetaShaPath,
             metaBytes);
 
         var alc = new TimelineScriptLoadContext("TimelineScript-" + sourceHash[..12]);
@@ -605,116 +631,6 @@ public static class TimelineScriptCompiler
         return (jobInstances, encounterInstances);
     }
 
-    private static void TryWriteCacheAtomic(
-        string cacheDirectory,
-        string cacheDllPath,
-        string cachePdbPath,
-        string cacheShaPath,
-        string cacheMetaPath,
-        string cacheMetaShaPath,
-        byte[] dllBytes,
-        byte[] pdbBytes,
-        byte[] metaBytes)
-    {
-        string? tmpDll = null;
-        string? tmpPdb = null;
-        string? tmpSha = null;
-        string? tmpMeta = null;
-        string? tmpMetaSha = null;
-        try
-        {
-            Directory.CreateDirectory(cacheDirectory);
-            var suffix = "." + Guid.NewGuid().ToString("N") + ".tmp";
-            tmpDll = cacheDllPath + suffix;
-            tmpPdb = cachePdbPath + suffix;
-            tmpSha = cacheShaPath + suffix;
-            tmpMeta = cacheMetaPath + suffix;
-            tmpMetaSha = cacheMetaShaPath + suffix;
-            var dllSha256Hex = Convert.ToHexStringLower(SHA256.HashData(dllBytes));
-            var metaSha256Hex = Convert.ToHexStringLower(SHA256.HashData(metaBytes));
-
-            File.WriteAllBytes(tmpDll, dllBytes);
-            File.WriteAllBytes(tmpPdb, pdbBytes);
-            File.WriteAllText(tmpSha, dllSha256Hex, Encoding.ASCII);
-            File.WriteAllBytes(tmpMeta, metaBytes);
-            File.WriteAllText(tmpMetaSha, metaSha256Hex, Encoding.ASCII);
-
-            // .dll.sha256 作为最终提交标记，确保 .meta.json 及其校验先于缓存被命中前落盘。
-            File.Move(tmpDll, cacheDllPath, overwrite: true);
-            tmpDll = null;
-            File.Move(tmpPdb, cachePdbPath, overwrite: true);
-            tmpPdb = null;
-            File.Move(tmpMeta, cacheMetaPath, overwrite: true);
-            tmpMeta = null;
-            File.Move(tmpMetaSha, cacheMetaShaPath, overwrite: true);
-            tmpMetaSha = null;
-            File.Move(tmpSha, cacheShaPath, overwrite: true);
-            tmpSha = null;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // 缓存落盘失败不影响内存中的编译产物执行。
-        }
-        finally
-        {
-            TryDeleteTempFile(tmpDll);
-            TryDeleteTempFile(tmpPdb);
-            TryDeleteTempFile(tmpMeta);
-            TryDeleteTempFile(tmpMetaSha);
-            TryDeleteTempFile(tmpSha);
-        }
-    }
-
-    private static void TryWriteMetaAtomic(
-        string cacheDirectory,
-        string cacheMetaPath,
-        string cacheMetaShaPath,
-        byte[] metaBytes)
-    {
-        string? tmpMeta = null;
-        string? tmpMetaSha = null;
-        try
-        {
-            Directory.CreateDirectory(cacheDirectory);
-            var suffix = "." + Guid.NewGuid().ToString("N") + ".tmp";
-            tmpMeta = cacheMetaPath + suffix;
-            tmpMetaSha = cacheMetaShaPath + suffix;
-            var metaSha256Hex = Convert.ToHexStringLower(SHA256.HashData(metaBytes));
-
-            File.WriteAllBytes(tmpMeta, metaBytes);
-            File.WriteAllText(tmpMetaSha, metaSha256Hex, Encoding.ASCII);
-
-            File.Move(tmpMeta, cacheMetaPath, overwrite: true);
-            tmpMeta = null;
-            File.Move(tmpMetaSha, cacheMetaShaPath, overwrite: true);
-            tmpMetaSha = null;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // 缓存回写失败不影响当前装载结果。
-        }
-        finally
-        {
-            TryDeleteTempFile(tmpMeta);
-            TryDeleteTempFile(tmpMetaSha);
-        }
-    }
-
-    private static void TryDeleteTempFile(string? path)
-    {
-        if (path is null)
-            return;
-        try
-        {
-            if (File.Exists(path))
-                File.Delete(path);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // 清理临时文件失败不影响主流程。
-        }
-    }
-
     private static TimelineScriptDiagnostic ToScriptDiagnostic(Diagnostic diagnostic)
     {
         var span = diagnostic.Location.GetLineSpan();
@@ -794,11 +710,5 @@ public static class TimelineScriptCompiler
     }
 
     private static void AppendLengthPrefixedUtf8(IncrementalHash hash, string value)
-    {
-        var bytes = Encoding.UTF8.GetBytes(value);
-        Span<byte> lenBytes = stackalloc byte[4];
-        BitConverter.TryWriteBytes(lenBytes, bytes.Length);
-        hash.AppendData(lenBytes);
-        hash.AppendData(bytes);
-    }
+        => ScriptSharedHelpers.AppendLengthPrefixedUtf8(hash, value);
 }

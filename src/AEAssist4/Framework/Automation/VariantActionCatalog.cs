@@ -27,6 +27,7 @@ internal readonly record struct VariantActionInfo(uint ActionId, uint SettingsId
 // 多变技能目录。UiActions 是自动化页展示的一行，AllActions 是槽位可能返回的全部版本。
 internal static class VariantActionCatalog
 {
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0011", Justification = "Static catalog array retained for System.Array.Find caller in AEAssist4.Simulator; never mutated.")]
     public static readonly VariantActionInfo[] UiActions =
     [
         new(29733, 29733, VariantActionKind.Rampart, IsGcd: false),
@@ -36,7 +37,7 @@ internal static class VariantActionCatalog
         new(46942, 46942, VariantActionKind.EagleEyeShot, IsGcd: false),
     ];
 
-    public static readonly uint[] RaiseActionIds = [29731, 29734];
+    public static readonly System.Collections.Immutable.ImmutableArray<uint> RaiseActionIds = [29731, 29734];
 
     private static readonly VariantActionInfo[] AllActions =
     [

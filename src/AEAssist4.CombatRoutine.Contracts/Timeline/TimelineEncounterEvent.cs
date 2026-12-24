@@ -105,11 +105,18 @@ public sealed record TimelineEncounterEvent
         Severity = severity;
         PhaseId = string.IsNullOrWhiteSpace(phaseId) ? null : phaseId;
         Skippable = skippable;
-        Tags = tags is null ? [] : tags.ToArray();
+        Tags = tags is null ? [] : Array.AsReadOnly(tags.ToArray());
     }
 
+    private readonly IReadOnlyList<uint> _actionIds = [];
+    private readonly IReadOnlyDictionary<string, string>? _nameI18n;
+
     /// <summary>与规范 <see cref="ActionId"/> 表示同一机制分支的可选技能 ID。</summary>
-    public IReadOnlyList<uint> ActionIds { get; init; } = [];
+    public IReadOnlyList<uint> ActionIds
+    {
+        get => _actionIds;
+        init => _actionIds = value is null || value.Count == 0 ? [] : Array.AsReadOnly(value.ToArray());
+    }
 
     /// <summary>判断技能 ID 是否为此事件的规范 ID 或互斥变体 ID。</summary>
     public bool MatchesActionId(uint actionId)
@@ -138,7 +145,11 @@ public sealed record TimelineEncounterEvent
     public string? Name { get; }
 
     /// <summary>可选多语言名称映射（键为语言标识，如 <c>zh-CN</c>、<c>en</c>）。</summary>
-    public IReadOnlyDictionary<string, string>? NameI18n { get; init; }
+    public IReadOnlyDictionary<string, string>? NameI18n
+    {
+        get => _nameI18n;
+        init => _nameI18n = TimelineLocale.NormalizeOptionalMap(value);
+    }
 
     /// <summary>按指定语言解析事件展示名，缺失时依次回退 <c>en</c>、<c>zh-CN</c>、<see cref="Name"/> 与 <see cref="Id"/>。</summary>
     public string GetDisplayName(string? lang)
@@ -170,4 +181,66 @@ public sealed record TimelineEncounterEvent
 
     /// <summary>附加标签集合。</summary>
     public IReadOnlyList<string> Tags { get; }
+
+    /// <summary>按值比较副本机制事件及集合字段。</summary>
+    public bool Equals(TimelineEncounterEvent? other)
+    {
+        if (ReferenceEquals(this, other))
+            return true;
+        if (other is null)
+            return false;
+
+        if (!string.Equals(Id, other.Id, StringComparison.Ordinal)
+            || OffsetMs != other.OffsetMs
+            || ActionId != other.ActionId
+            || !string.Equals(Name, other.Name, StringComparison.Ordinal)
+            || CastMs != other.CastMs
+            || ImpactOffsetMs != other.ImpactOffsetMs
+            || Kind != other.Kind
+            || DamageType != other.DamageType
+            || Severity != other.Severity
+            || !string.Equals(PhaseId, other.PhaseId, StringComparison.Ordinal)
+            || Skippable != other.Skippable)
+        {
+            return false;
+        }
+
+        if (Tags.Count != other.Tags.Count || ActionIds.Count != other.ActionIds.Count)
+            return false;
+        for (var i = 0; i < Tags.Count; i++)
+        {
+            if (!string.Equals(Tags[i], other.Tags[i], StringComparison.Ordinal))
+                return false;
+        }
+        for (var i = 0; i < ActionIds.Count; i++)
+        {
+            if (ActionIds[i] != other.ActionIds[i])
+                return false;
+        }
+
+        return TimelineLocale.MapsEqual(NameI18n, other.NameI18n);
+    }
+
+    /// <summary>计算副本机制事件及集合字段的值哈希。</summary>
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Id, StringComparer.Ordinal);
+        hash.Add(OffsetMs);
+        hash.Add(ActionId);
+        hash.Add(Name, StringComparer.Ordinal);
+        hash.Add(CastMs);
+        hash.Add(ImpactOffsetMs);
+        hash.Add(Kind);
+        hash.Add(DamageType);
+        hash.Add(Severity);
+        hash.Add(PhaseId, StringComparer.Ordinal);
+        hash.Add(Skippable);
+        for (var i = 0; i < Tags.Count; i++)
+            hash.Add(Tags[i], StringComparer.Ordinal);
+        for (var i = 0; i < ActionIds.Count; i++)
+            hash.Add(ActionIds[i]);
+        TimelineLocale.AddMapHash(ref hash, NameI18n);
+        return hash.ToHashCode();
+    }
 }

@@ -16,7 +16,7 @@ namespace AEAssist4.Framework.Lifecycle;
 public abstract class CollectiblePluginLoadContextBase : AssemblyLoadContext
 {
     // 宿主运行时提供的跨 ALC 共享程序集前缀（Dalamud / Lumina / FFXIVClientStructs / Serilog / TerraFX）。
-    internal static readonly string[] HostRuntimeSharedPrefixes =
+    internal static readonly System.Collections.Immutable.ImmutableArray<string> HostRuntimeSharedPrefixes =
     [
         "Dalamud",
         "Lumina",
@@ -145,11 +145,15 @@ public abstract class CollectiblePluginLoadContextBase : AssemblyLoadContext
     protected sealed override nint LoadUnmanagedDll(string unmanagedDllName)
     {
         var path = _resolver.ResolveUnmanagedDllToPath(unmanagedDllName);
-        if (path == null)
+        if (path == null
+            && !string.IsNullOrWhiteSpace(unmanagedDllName)
+            && unmanagedDllName.IndexOfAny(['/', '\\']) < 0
+            && !unmanagedDllName.Contains("..", StringComparison.Ordinal))
         {
             var fileName = Path.HasExtension(unmanagedDllName) ? unmanagedDllName : unmanagedDllName + ".dll";
-            var sibling = Path.Combine(PackageDirectory, fileName);
-            if (File.Exists(sibling))
+            var rootWithSep = Path.TrimEndingDirectorySeparator(Path.GetFullPath(PackageDirectory)) + Path.DirectorySeparatorChar;
+            var sibling = Path.GetFullPath(Path.Combine(PackageDirectory, fileName));
+            if (sibling.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase) && File.Exists(sibling))
                 path = sibling;
         }
 

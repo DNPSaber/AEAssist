@@ -10,18 +10,30 @@ internal sealed class OnlineDataListView(Func<uint, string?> findName, bool show
     : PagedDataListView<OnlineDataListView.Entry>
 {
     private IReadOnlySet<uint>? _displayedData;
+    private uint _firstMissingId;
+    private bool _hasMissingNames;
 
     public void Draw(string id, IReadOnlySet<uint> ids)
     {
-        if (!ReferenceEquals(_displayedData, ids))
+        var shouldRebuild = !ReferenceEquals(_displayedData, ids)
+            || (_hasMissingNames && !string.IsNullOrWhiteSpace(findName(_firstMissingId)));
+        if (shouldRebuild)
         {
             _displayedData = ids;
+            _firstMissingId = 0;
+            _hasMissingNames = false;
             var orderedIds = ids.Order().ToArray();
             var entries = new Entry[orderedIds.Length];
             for (var i = 0; i < orderedIds.Length; i++)
             {
                 var entryId = orderedIds[i];
-                entries[i] = new Entry(entryId.ToString(CultureInfo.InvariantCulture), findName(entryId));
+                var name = findName(entryId);
+                if (!_hasMissingNames && string.IsNullOrWhiteSpace(name))
+                {
+                    _hasMissingNames = true;
+                    _firstMissingId = entryId;
+                }
+                entries[i] = new Entry(entryId.ToString(CultureInfo.InvariantCulture), name);
             }
             SetOrderedEntries(entries);
         }

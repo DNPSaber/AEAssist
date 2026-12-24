@@ -484,7 +484,6 @@ public sealed class CombatScheduler
         _observedInCombat = false;
         _plan.ClearActivation();
         _diagnostics.ResetGates();
-        _acrDeclaresSwiftcast = false;
         _stopFlushNeedStopBeforeNextCast = false;
         _stopFlushMarginMs = Movement.MovementArbiter.DefaultStopFlushMarginMs;
         _stopFlushPlannedNextCastMs = 0;
@@ -540,7 +539,6 @@ public sealed class CombatScheduler
         _plan.ClearActivation();
         _attempts.Reset();
         _diagnostics.ResetGates();
-        _acrDeclaresSwiftcast = false;
         _stopFlushNeedStopBeforeNextCast = false;
         _stopFlushMarginMs = Movement.MovementArbiter.DefaultStopFlushMarginMs;
         _stopFlushPlannedNextCastMs = 0;
@@ -605,7 +603,7 @@ public sealed class CombatScheduler
         var gcdExecutable = state.GcdRemainingMs <= 0 && effectiveAnimationLockMs <= 0 && !state.IsCasting;
         var (confirmedWeaves, submittedGcd, submittedOgcd) = _attempts.Summarize(_epoch, state.GcdCycle, state.NowMs, gcdExecutable);
         // 无 GCD 周期或预拉窗口内按策略上限放开；读不到 GCD 时 remaining 为 600 哨兵值，不放行。
-        var policyMaximum = state.AllowTripleWeave ? Math.Max(state.MaxWeaves, 3) : Math.Min(state.MaxWeaves, 2);
+        var policyMaximum = Math.Min(state.MaxWeaves, state.AllowTripleWeave ? 3 : 2);
         var noGcdCycle = state.GcdRemainingMs <= 0 && (state.GcdDurationMs <= 0 || prePullOpenMs is > 0);
         // GCD 已就绪但周期仍在跑（remaining == 0）时 weavesThatFit 为 0，关闭 oGCD lane 防止推迟下个 GCD；
         // 最后一插需预留自身锁 + 延迟 + 安全余量。
@@ -973,6 +971,8 @@ public sealed class CombatScheduler
             return new(null, DecisionSource.None, null, true);
         if (intent is not null)
         {
+            if (deferredPlanIntent is { } deferredPlan && intent.Value.Lane != ActionLane.Gcd)
+                return new(deferredPlan, DecisionSource.Plan, null, false);
             if (!playable && countdownRunning && !IsPrePullAllowed(intent.Value, LastWindow))
                 return default;
             return new(intent, outOfCombat ? DecisionSource.Pull : DecisionSource.Resolver, null, false);
@@ -1438,7 +1438,10 @@ public sealed class CombatScheduler
             else
                 _priority.Queue.Terminal(source.Id, PriorityRequestHistoryState.ValidationBlocked, LastResult.ErrorCode, hostState.NowMs);
         }
-        if (decision.Source == DecisionSource.Utility)
+        if (decision.Source == DecisionSource.Utility
+            && (LastResult.Succeeded
+                || LastResult.ErrorCode is ContractErrorCode.DeadlineExpired or ContractErrorCode.InvalidTarget
+                || _priority.PendingUtility is { DeadlineMs: null }))
             _priority.PendingUtility = null;
         if (decision.Source is DecisionSource.ScheduledSprint or DecisionSource.HardSprint
             && (LastResult.Succeeded || LastResult.ErrorCode == ContractErrorCode.DeadlineExpired))
@@ -1958,6 +1961,7 @@ public sealed class CombatScheduler
             _priority.ClearQueue(PriorityRequestHistoryState.Cancelled, ContractErrorCode.StaleSession, frame.Header.SampledAtMs);
             _priority.PendingUtility = null;
             _priority.PendingSprint = null;
+            _priority.PendingMechanicAction = null;
             _plan.ClearOpenerDedup();
             _mitigation?.Reset();
             _frameworkActionDecision?.Reset();

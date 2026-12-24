@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
@@ -12,6 +13,8 @@ namespace AEAssist4.Framework.MemApi;
 
 // 在游戏线程观察角色特效创建。只复制路径和对象标识，所有机制判断都在宿主帧上完成。
 [Service(typeof(IMemApiDamageVfx))]
+[SuppressMessage("AEAssist4", "AEAS0011",
+    Justification = "Guards the bounded pending VFX queue against off-thread Stop/Dispose while the game-thread hook enqueues.")]
 internal sealed unsafe class MemApiDamageVfx(
     IGameInteropProvider interop,
     IFramework framework,
@@ -25,10 +28,11 @@ internal sealed unsafe class MemApiDamageVfx(
     private const int PageSize = 4096;
     // RotationSolverReborn ActorVfxCreate；国服客户端 2026.11.03 的 .text 中唯一命中。
     private const string ActorVfxCreateSignature = "40 53 55 56 57 48 81 EC ?? ?? ?? ?? 0F 29 B4 24 ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 ?? ?? ?? ?? 0F B6 AC 24 ?? ?? ?? ?? 0F 28 F3 49 8B F8";
+    private readonly Lock _pendingLock = new();
     private readonly Queue<DamageVfxObservation> _pending = new(Capacity);
     private Hook<ActorVfxCreate>? _hook;
     private bool _startAttempted;
-    private bool _captureActive;
+    private volatile bool _captureActive;
     private bool _loggedCaptureFailure;
 
     // Windows x64 ABI：标志位由原生函数按 8 位读取，第六个参数宽 16 位。
@@ -39,33 +43,46 @@ internal sealed unsafe class MemApiDamageVfx(
         if (active && !_startAttempted)
         {
             _startAttempted = true;
+            Hook<ActorVfxCreate>? created = null;
             try
             {
-                _hook = interop.HookFromSignature<ActorVfxCreate>(ActorVfxCreateSignature, Observe);
-                if (!NativeCaptureMemory.IsExecutable(_hook.Address))
+                created = interop.HookFromSignature<ActorVfxCreate>(ActorVfxCreateSignature, Observe);
+                if (!NativeCaptureMemory.IsExecutable(created.Address))
                     throw new InvalidOperationException("The actor VFX creation address is not executable.");
-                _hook.Enable();
+                Volatile.Write(ref _hook, created);
+                created.Enable();
             }
             catch (Exception exception)
             {
-                _hook?.Dispose();
-                _hook = null;
+                if (created is not null)
+                {
+                    Interlocked.CompareExchange(ref _hook, null, created);
+                    created.Dispose();
+                }
                 CoreLogger.Warning($"Damage VFX capture unavailable: {exception.Message}");
             }
         }
 
-        _captureActive = active && _hook is not null;
+        _captureActive = active && Volatile.Read(ref _hook) is not null;
         if (!_captureActive)
-            _pending.Clear();
+        {
+            lock (_pendingLock)
+                _pending.Clear();
+        }
     }
 
-    public bool TryRead(out DamageVfxObservation observation) => _pending.TryDequeue(out observation);
+    public bool TryRead(out DamageVfxObservation observation)
+    {
+        lock (_pendingLock)
+            return _pending.TryDequeue(out observation);
+    }
 
     public void Dispose()
     {
-        SetCaptureActive(false);
-        _hook?.Dispose();
-        Volatile.Write(ref _hook, null);
+        _captureActive = false;
+        Interlocked.Exchange(ref _hook, null)?.Dispose();
+        lock (_pendingLock)
+            _pending.Clear();
     }
 
     private nint Observe(byte* path, nint target, nint source, float scale, byte flags, ushort effect, byte variant)
@@ -103,9 +120,12 @@ internal sealed unsafe class MemApiDamageVfx(
                 || battle.EntityId is not (> 0 and not 0xE0000000 and var targetId))
                 return;
 
-            if (_pending.Count == Capacity)
-                _pending.Dequeue();
-            _pending.Enqueue(new(targetId, Encoding.ASCII.GetString(pathBytes), clock.ElapsedMs));
+            lock (_pendingLock)
+            {
+                if (_pending.Count == Capacity)
+                    _pending.Dequeue();
+                _pending.Enqueue(new(targetId, Encoding.ASCII.GetString(pathBytes), clock.ElapsedMs));
+            }
         }
         catch (Exception exception)
         {

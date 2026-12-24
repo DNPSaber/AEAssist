@@ -65,8 +65,8 @@ public static class RaidBuffCatalog
         foreach (var a in timeline.Actors)
             actorById[a.ActorId] = a;
 
-        var open = new Dictionary<(long SourceId, uint StatusId), RaidBuffWindow>();
-        var result = new List<RaidBuffWindow>(32);
+        var open = new Dictionary<(long SourceId, long TargetId, uint StatusId), RaidBuffWindow>();
+        var rawWindows = new List<RaidBuffWindow>(64);
 
         foreach (var ev in timeline.Events)
         {
@@ -78,10 +78,11 @@ public static class RaidBuffCatalog
                 if (!actorById.TryGetValue(ev.SourceActorId, out var src) || src.Kind != ReplayEntityKind.Player)
                     continue;
 
-                var key = (ev.SourceActorId, ev.ActionId);
+                var targetId = ev.TargetActorId ?? 0L;
+                var key = (ev.SourceActorId, targetId, ev.ActionId);
                 if (open.TryGetValue(key, out var prev))
                 {
-                    result.Add(prev with { EndMs = Math.Max(prev.StartMs + 500L, Math.Min(prev.EndMs, ev.AtMs)) });
+                    rawWindows.Add(prev with { EndMs = Math.Max(prev.StartMs + 500L, Math.Min(prev.EndMs, ev.AtMs)) });
                 }
 
                 var dur = ev.DurationMs is > 0 ? ev.DurationMs.Value : buffDef.DefaultDurationMs;
@@ -96,24 +97,33 @@ public static class RaidBuffCatalog
                     buffDef.DamageMultiplier,
                     buffDef.IsTargetDebuff);
             }
-            else if (ev.Kind == ReplayTimelineEventKind.StatusRemoved && open.Remove((ev.SourceActorId, ev.ActionId), out var closed))
+            else if (ev.Kind == ReplayTimelineEventKind.StatusRemoved
+                && open.Remove((ev.SourceActorId, ev.TargetActorId ?? 0L, ev.ActionId), out var closed))
             {
-                result.Add(closed with { EndMs = Math.Max(closed.StartMs + 500L, ev.AtMs) });
+                rawWindows.Add(closed with { EndMs = Math.Max(closed.StartMs + 500L, ev.AtMs) });
             }
             else if (ev.Kind == ReplayTimelineEventKind.ActionEffect && TryGetByActionId(ev.ActionId, out var actionBuff))
             {
                 if (!actorById.TryGetValue(ev.SourceActorId, out var src) || src.Kind != ReplayEntityKind.Player)
                     continue;
 
-                var key = (ev.SourceActorId, actionBuff.StatusId);
-                if (open.ContainsKey(key))
+                var hasOpen = false;
+                foreach (var k in open.Keys)
+                {
+                    if (k.SourceId == ev.SourceActorId && k.StatusId == actionBuff.StatusId)
+                    {
+                        hasOpen = true;
+                        break;
+                    }
+                }
+                if (hasOpen)
                     continue;
 
                 // 仅在附近 2s 内无同来源同团辅时补记，防止与 StatusApplied 双记。
                 var duplicate = false;
-                for (var i = result.Count - 1; i >= 0 && ev.AtMs - result[i].StartMs <= 2_000L; i--)
+                for (var i = rawWindows.Count - 1; i >= 0 && ev.AtMs - rawWindows[i].StartMs <= 2_000L; i--)
                 {
-                    if (result[i].SourceActorId == ev.SourceActorId && result[i].StatusId == actionBuff.StatusId)
+                    if (rawWindows[i].SourceActorId == ev.SourceActorId && rawWindows[i].StatusId == actionBuff.StatusId)
                     {
                         duplicate = true;
                         break;
@@ -122,7 +132,7 @@ public static class RaidBuffCatalog
 
                 if (!duplicate)
                 {
-                    result.Add(new RaidBuffWindow(
+                    rawWindows.Add(new RaidBuffWindow(
                         actionBuff.StatusId,
                         actionBuff.ActionId,
                         actionBuff.Name,
@@ -137,7 +147,40 @@ public static class RaidBuffCatalog
         }
 
         foreach (var remaining in open.Values)
-            result.Add(remaining);
+            rawWindows.Add(remaining);
+
+        // 合并同来源同状态的重叠窗口（单次全队团辅 8 名成员的 StatusApplied 收敛为 1 条完整窗口）。
+        if (rawWindows.Count == 0)
+            return rawWindows;
+
+        rawWindows.Sort(static (a, b) =>
+        {
+            var c = a.SourceActorId.CompareTo(b.SourceActorId);
+            if (c != 0) return c;
+            c = a.StatusId.CompareTo(b.StatusId);
+            if (c != 0) return c;
+            return a.StartMs.CompareTo(b.StartMs);
+        });
+
+        var result = new List<RaidBuffWindow>(rawWindows.Count);
+        var current = rawWindows[0];
+        for (var i = 1; i < rawWindows.Count; i++)
+        {
+            var next = rawWindows[i];
+            if (next.SourceActorId == current.SourceActorId
+                && next.StatusId == current.StatusId
+                && next.StartMs <= current.EndMs)
+            {
+                if (next.EndMs > current.EndMs)
+                    current = current with { EndMs = next.EndMs };
+            }
+            else
+            {
+                result.Add(current);
+                current = next;
+            }
+        }
+        result.Add(current);
 
         result.Sort(static (a, b) => a.StartMs.CompareTo(b.StartMs));
         return result;

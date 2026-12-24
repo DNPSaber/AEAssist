@@ -302,19 +302,22 @@ public sealed class TriAxisMatrixRunner
 
     private readonly TriEngineReplayRunner _runner;
     private readonly Func<EncounterTape, TriEngineReplayOptions, TriEngineReplayReport>? _customExecutor;
+    private readonly int _maxWorkers;
 
     /// <summary>构造默认矩阵跑分器。</summary>
     public TriAxisMatrixRunner(TriEngineReplayRunner? runner = null)
     {
         _runner = runner ?? new TriEngineReplayRunner();
+        _maxWorkers = 1;
     }
 
-    /// <summary>构造注入自定义回放执行器的确定性测试跑分器。</summary>
-    public TriAxisMatrixRunner(Func<EncounterTape, TriEngineReplayOptions, TriEngineReplayReport> customExecutor)
+    /// <summary>构造注入自定义回放执行器的确定性测试跑分器（支持 <paramref name="maxWorkers"/> &gt; 1 并发执行）。</summary>
+    public TriAxisMatrixRunner(Func<EncounterTape, TriEngineReplayOptions, TriEngineReplayReport> customExecutor, int maxWorkers = 1)
     {
         ArgumentNullException.ThrowIfNull(customExecutor);
         _runner = new TriEngineReplayRunner();
         _customExecutor = customExecutor;
+        _maxWorkers = Math.Max(1, maxWorkers);
     }
 
     /// <summary>执行标准控制变量矩阵评测并返回 V2.0 帕累托排序报告。</summary>
@@ -450,14 +453,29 @@ public sealed class TriAxisMatrixRunner
         if (variants.Count == 0)
             throw new ArgumentException("At least one MatrixVariantSpec is required.", nameof(variants));
 
-        // 预先执行并缓存 (variantIdx, tapeIdx) 回放结果。
+        // 预先执行并缓存 (variantIdx, tapeIdx) 回放结果（子进程模式下支持多 worker 并发）。
         var matrix = new TriEngineReplayReport[variants.Count][];
         for (var v = 0; v < variants.Count; v++)
+            matrix[v] = new TriEngineReplayReport[tapes.Count];
+
+        if (_customExecutor is not null && _maxWorkers > 1 && variants.Count * tapes.Count > 1)
         {
-            var row = new TriEngineReplayReport[tapes.Count];
-            for (var t = 0; t < tapes.Count; t++)
-                row[t] = ExecuteOne(tapes[t], variants[v].Options);
-            matrix[v] = row;
+            var jobs = new (int V, int T)[variants.Count * tapes.Count];
+            var ji = 0;
+            for (var v = 0; v < variants.Count; v++)
+                for (var t = 0; t < tapes.Count; t++)
+                    jobs[ji++] = (v, t);
+            Parallel.For(0, jobs.Length, new ParallelOptions { MaxDegreeOfParallelism = _maxWorkers }, i =>
+            {
+                var (v, t) = jobs[i];
+                matrix[v][t] = ExecuteOne(tapes[t], variants[v].Options);
+            });
+        }
+        else
+        {
+            for (var v = 0; v < variants.Count; v++)
+                for (var t = 0; t < tapes.Count; t++)
+                    matrix[v][t] = ExecuteOne(tapes[t], variants[v].Options);
         }
 
         var foldReports = new List<CrossValidationFoldReport>(folds);
@@ -657,10 +675,19 @@ public sealed class TriAxisMatrixRunner
 
     private List<TriEngineReplayReport> RunBatch(IReadOnlyList<EncounterTape> tapes, TriEngineReplayOptions options)
     {
-        var list = new List<TriEngineReplayReport>(tapes.Count);
-        foreach (var tape in tapes)
-            list.Add(ExecuteOne(tape, options));
-        return list;
+        var results = new TriEngineReplayReport[tapes.Count];
+        if (_customExecutor is not null && _maxWorkers > 1 && tapes.Count > 1)
+        {
+            Parallel.For(0, tapes.Count, new ParallelOptions { MaxDegreeOfParallelism = _maxWorkers }, i =>
+            {
+                results[i] = ExecuteOne(tapes[i], options);
+            });
+            return [.. results];
+        }
+
+        for (var i = 0; i < tapes.Count; i++)
+            results[i] = ExecuteOne(tapes[i], options);
+        return [.. results];
     }
 
     private TriEngineReplayReport ExecuteOne(EncounterTape tape, TriEngineReplayOptions options) =>
@@ -797,79 +824,31 @@ public sealed class TriAxisMatrixRunner
 
     private static int QuantizeDesc(double bVal, double aVal, double bucket)
     {
-        var qb = double.IsFinite(bVal) ? (long)Math.Round(bVal / bucket, MidpointRounding.AwayFromZero) : long.MinValue;
-        var qa = double.IsFinite(aVal) ? (long)Math.Round(aVal / bucket, MidpointRounding.AwayFromZero) : long.MinValue;
+        var qb = QuantizeToLong(bVal, bucket, long.MinValue);
+        var qa = QuantizeToLong(aVal, bucket, long.MinValue);
         return qb.CompareTo(qa);
     }
 
     private static int QuantizeAsc(double aVal, double bVal, double bucket)
     {
-        var qa = double.IsFinite(aVal) ? (long)Math.Round(aVal / bucket, MidpointRounding.AwayFromZero) : long.MaxValue;
-        var qb = double.IsFinite(bVal) ? (long)Math.Round(bVal / bucket, MidpointRounding.AwayFromZero) : long.MaxValue;
+        var qa = QuantizeToLong(aVal, bucket, long.MaxValue);
+        var qb = QuantizeToLong(bVal, bucket, long.MaxValue);
         return qa.CompareTo(qb);
     }
 
-    private static TriEngineReplayOptions CloneWithPosition(TriEngineReplayOptions src, PartyPosition pos) => new()
+    private static long QuantizeToLong(double val, double bucket, long invalidFallback)
     {
-        RequestedJobId = src.RequestedJobId,
-        ExplicitTargetActorId = src.ExplicitTargetActorId,
-        ExplicitPartyPosition = pos,
-        EnableTrust = src.EnableTrust,
-        EnableAcr = src.EnableAcr,
-        EnableTimeline = src.EnableTimeline,
-        AcrDirectory = src.AcrDirectory,
-        RotationId = src.RotationId,
-        EncounterTimelineJson = src.EncounterTimelineJson,
-        JobTimelineJson = src.JobTimelineJson,
-        ModuleInstance = src.ModuleInstance,
-        ModuleKey = src.ModuleKey,
-        DutiesDirectory = src.DutiesDirectory,
-        CustomScriptPath = src.CustomScriptPath,
-        StrategyPresetId = src.StrategyPresetId,
-        StrategySelection = src.StrategySelection,
-        DisableWaymarks = src.DisableWaymarks,
-        StepMs = src.StepMs,
-        HighFidelity = src.HighFidelity,
-        StopFlushFrames = src.StopFlushFrames,
-        MaxSimDurationMs = src.MaxSimDurationMs,
-        SimulatedComputeLatencyMs = src.SimulatedComputeLatencyMs,
-        NetworkProfile = src.NetworkProfile,
-        AsyncSolverEnabled = src.AsyncSolverEnabled,
-        AdjudicationMode = src.AdjudicationMode,
-        Perturbation = src.Perturbation,
-        CaptureFrameTrace = src.CaptureFrameTrace,
-        TraceSampleEveryTicks = src.TraceSampleEveryTicks,
-    };
+        if (!double.IsFinite(val) || !double.IsFinite(bucket) || bucket <= 0.0)
+            return invalidFallback;
+        var scaled = Math.Round(val / bucket, MidpointRounding.AwayFromZero);
+        if (scaled >= long.MaxValue) return long.MaxValue;
+        if (scaled <= long.MinValue) return long.MinValue;
+        return (long)scaled;
+    }
 
-    private static TriEngineReplayOptions CloneWithPerturbation(TriEngineReplayOptions src, AllyPerturbationSpec spec) => new()
-    {
-        RequestedJobId = src.RequestedJobId,
-        ExplicitTargetActorId = src.ExplicitTargetActorId,
-        ExplicitPartyPosition = src.ExplicitPartyPosition,
-        EnableTrust = src.EnableTrust,
-        EnableAcr = src.EnableAcr,
-        EnableTimeline = src.EnableTimeline,
-        AcrDirectory = src.AcrDirectory,
-        RotationId = src.RotationId,
-        EncounterTimelineJson = src.EncounterTimelineJson,
-        JobTimelineJson = src.JobTimelineJson,
-        ModuleInstance = src.ModuleInstance,
-        ModuleKey = src.ModuleKey,
-        DutiesDirectory = src.DutiesDirectory,
-        CustomScriptPath = src.CustomScriptPath,
-        StrategyPresetId = src.StrategyPresetId,
-        StrategySelection = src.StrategySelection,
-        DisableWaymarks = src.DisableWaymarks,
-        StepMs = src.StepMs,
-        HighFidelity = src.HighFidelity,
-        StopFlushFrames = src.StopFlushFrames,
-        MaxSimDurationMs = src.MaxSimDurationMs,
-        SimulatedComputeLatencyMs = src.SimulatedComputeLatencyMs,
-        NetworkProfile = src.NetworkProfile,
-        AsyncSolverEnabled = src.AsyncSolverEnabled,
-        AdjudicationMode = src.AdjudicationMode,
-        Perturbation = spec,
-        CaptureFrameTrace = src.CaptureFrameTrace,
-        TraceSampleEveryTicks = src.TraceSampleEveryTicks,
-    };
+    private static TriEngineReplayOptions CloneWithPosition(TriEngineReplayOptions src, PartyPosition pos) =>
+        src with { ExplicitPartyPosition = pos };
+
+    private static TriEngineReplayOptions CloneWithPerturbation(TriEngineReplayOptions src, AllyPerturbationSpec spec) =>
+        src with { Perturbation = spec };
 }

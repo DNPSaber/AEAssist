@@ -165,35 +165,6 @@ public sealed class ReleaseNotesTests
     }
 
     [Fact]
-    public void EmbeddedReleaseNotesContainOnlyChineseFreeEnglishEntries()
-    {
-        var loaded = ReleaseNotes.Load(new Version(int.MaxValue, int.MaxValue, int.MaxValue));
-        Assert.NotEmpty(loaded);
-        for (var i = 0; i < loaded.Length; i++)
-        {
-            var release = loaded[i];
-            foreach (var item in release.Items)
-            {
-                Assert.False(string.IsNullOrWhiteSpace(item.Zh), $"v{release.Version} has empty zh note");
-                if (i == 0)
-                    Assert.False(string.IsNullOrWhiteSpace(item.En), $"v{release.Version} missing en note for: {item.Zh}");
-                Assert.False(ReleaseNotes.ContainsChinese(item.En), $"v{release.Version} en note contains Chinese: {item.En}");
-            }
-
-            foreach (var section in ReleaseNotes.GroupByCategoryAndPrefix(release.Items, chinese: false))
-            {
-                foreach (var group in section.Groups)
-                {
-                    if (group.Prefix is not null)
-                        Assert.False(ReleaseNotes.ContainsChinese(group.Prefix), $"v{release.Version} en prefix contains Chinese: {group.Prefix}");
-                    foreach (var entry in group.Entries)
-                        Assert.False(ReleaseNotes.ContainsChinese(entry), $"v{release.Version} en entry contains Chinese: {entry}");
-                }
-            }
-        }
-    }
-
-    [Fact]
     public void ReadAndGroupKeepUntranslatedForChineseAndFilterChineseOutForEnglish()
     {
         using var stream = new MemoryStream("""

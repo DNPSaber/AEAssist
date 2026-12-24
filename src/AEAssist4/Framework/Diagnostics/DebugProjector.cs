@@ -1,4 +1,5 @@
-using System.Text;
+using System.Buffers;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
@@ -236,7 +237,13 @@ public sealed class DebugProjector
         }
     }
 
-    // 名字里是 Bytes 就真的按字节算：ToJsonString().Length 对非 ASCII 会少算一倍以上，
-    // 而"封顶"这件事一旦按字符算就等于没封。
-    private static int ByteCount(JsonNode node) => Encoding.UTF8.GetByteCount(node.ToJsonString());
+    // 名字里是 Bytes 就真的按 UTF-8 字节算：经 Utf8JsonWriter 写入复用缓冲统计，避免生成中间字符串。
+    private static int ByteCount(JsonNode node)
+    {
+        var buffer = new ArrayBufferWriter<byte>(256);
+        using var writer = new Utf8JsonWriter(buffer);
+        node.WriteTo(writer);
+        writer.Flush();
+        return buffer.WrittenCount;
+    }
 }

@@ -58,6 +58,7 @@ internal sealed class SummonerGaugeModel : JobGaugeModel
         if (payload.Kind != Kind || payload.Summoner is not { } gauge)
         {
             _gauge = null;
+            DemiCycleStep = 0;
             ActiveDemi = ActiveDemiKind.None;
             CanDeathflare = false;
             CanEnkindle = false;
@@ -67,21 +68,23 @@ internal sealed class SummonerGaugeModel : JobGaugeModel
         }
 
         _gauge = Normalize(gauge);
-        DemiCycleStep = gauge.IsPhoenixReady ? (byte)3 : (byte)0;
         if (gauge.SummonRemainingMs <= 0)
         {
+            DemiCycleStep = gauge.IsPhoenixReady ? (byte)3 : (byte)0;
             ActiveDemi = ActiveDemiKind.None;
             CanDeathflare = false;
             CanEnkindle = false;
             CanSunflare = false;
             CanRekindle = false;
         }
-        else if (ActiveDemi == ActiveDemiKind.None)
+        else
         {
-            ActiveDemi = gauge.IsPhoenixReady ? ActiveDemiKind.Phoenix : ActiveDemiKind.Bahamut;
+            // ApplyDemiSummon 结算约定：巴哈姆特置 IsPhoenixReady=true 且步进 2，不死鸟置 IsPhoenixReady=false 且步进 0。
+            DemiCycleStep = gauge.IsPhoenixReady ? (byte)2 : (byte)0;
+            ActiveDemi = gauge.IsPhoenixReady ? ActiveDemiKind.Bahamut : ActiveDemiKind.Phoenix;
             CanEnkindle = true;
-            CanDeathflare = !gauge.IsPhoenixReady;
-            CanRekindle = gauge.IsPhoenixReady;
+            CanDeathflare = gauge.IsPhoenixReady;
+            CanRekindle = !gauge.IsPhoenixReady;
             CanSunflare = false;
         }
     }
@@ -105,9 +108,9 @@ internal sealed class SummonerGaugeModel : JobGaugeModel
         if (_gauge is not { } gauge || effect.Kind != SimulatedGaugeEffectKind.Set)
             return;
 
-        switch ((byte)effect.Field.Id)
+        switch (effect.Field.Id)
         {
-            case 200:
+            case SimulatedGaugeFieldId.SummonerReturnSummon:
                 _gauge = gauge with
                 {
                     ReturnSummon = (SummonerPet)effect.Value,
@@ -116,11 +119,11 @@ internal sealed class SummonerGaugeModel : JobGaugeModel
                 };
                 break;
 
-            case 201:
+            case SimulatedGaugeFieldId.SummonerDemiTrigger:
                 ApplyDemiSummon(gauge, (uint)effect.Value);
                 break;
 
-            case 202:
+            case SimulatedGaugeFieldId.SummonerDemiAbilityConsume:
                 switch ((uint)effect.Value)
                 {
                     case 3582:
@@ -275,18 +278,18 @@ internal sealed class SummonerGaugeModel : JobGaugeModel
             return false;
         }
 
-        switch ((byte)field)
+        switch (field)
         {
-            case 200:
+            case SimulatedGaugeFieldId.SummonerReturnSummon:
                 value = gauge.HasCarbuncle ? 1 : 0;
                 return true;
-            case 201:
+            case SimulatedGaugeFieldId.SummonerDemiCycleStep:
                 value = DemiCycleStep;
                 return true;
-            case 202:
+            case SimulatedGaugeFieldId.SummonerActiveDemi:
                 value = (int)ActiveDemi;
                 return true;
-            case 203:
+            case SimulatedGaugeFieldId.SummonerDemiAbilityMask:
                 value = (CanDeathflare ? 1 : 0)
                     | (CanEnkindle ? 2 : 0)
                     | (CanSunflare ? 4 : 0)

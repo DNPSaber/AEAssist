@@ -419,11 +419,11 @@ public sealed class DutyFlowRecorder
             return new DutyFlowRecordSaveResult(false, targetPath, firstErr, validation.Issues);
         }
 
+        var tempPath = $"{targetPath}.{Guid.NewGuid():N}.tmp";
         try
         {
             Directory.CreateDirectory(flowsDirectory);
             var json = JsonSerializer.Serialize(doc, DutyFlowJsonContext.Default.DutyFlowDocument);
-            var tempPath = targetPath + ".tmp";
             File.WriteAllText(tempPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             File.Move(tempPath, targetPath, overwrite: true);
             _lastStatusMessage = $"Saved {targetPath} ({doc.Nodes.Count} nodes).";
@@ -431,6 +431,7 @@ public sealed class DutyFlowRecorder
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            TryDeleteTempFile(tempPath);
             _lastStatusMessage = ex.Message;
             return new DutyFlowRecordSaveResult(false, targetPath, ex.Message, validation.Issues);
         }
@@ -450,11 +451,11 @@ public sealed class DutyFlowRecorder
 
         RecordFinalRawSample();
         var targetPath = Path.Combine(flowsDirectory, $"{_territoryId}.recording.json");
+        var tempPath = $"{targetPath}.{Guid.NewGuid():N}.tmp";
         try
         {
             Directory.CreateDirectory(flowsDirectory);
             var json = JsonSerializer.Serialize(BuildRecording(entryMode), DutyFlowJsonContext.Default.DutyFlowRecordingDocument);
-            var tempPath = targetPath + ".tmp";
             File.WriteAllText(tempPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             File.Move(tempPath, targetPath, overwrite: true);
             _lastStatusMessage = $"Saved {targetPath} ({_recordingSamples.Count} samples, {_recordingEvents.Count} events).";
@@ -462,8 +463,22 @@ public sealed class DutyFlowRecorder
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            TryDeleteTempFile(tempPath);
             _lastStatusMessage = ex.Message;
             return new DutyFlowRecordSaveResult(false, targetPath, ex.Message, []);
+        }
+    }
+
+    private static void TryDeleteTempFile(string tempPath)
+    {
+        try
+        {
+            if (File.Exists(tempPath))
+                File.Delete(tempPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Ignore temp cleanup failures.
         }
     }
 

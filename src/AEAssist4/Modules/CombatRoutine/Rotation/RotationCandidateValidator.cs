@@ -8,8 +8,16 @@ internal static class RotationCandidateValidator
 {
     public static string? ValidatePackageAttribute(Assembly assembly)
     {
-        var packageAttribute = assembly.GetCustomAttributesData()
-            .SingleOrDefault(attribute => attribute.AttributeType == typeof(CombatRoutinePackageAttribute));
+        CustomAttributeData? packageAttribute = null;
+        foreach (var attribute in assembly.GetCustomAttributesData())
+        {
+            if (attribute.AttributeType != typeof(CombatRoutinePackageAttribute))
+                continue;
+            if (packageAttribute is not null)
+                throw new CandidateException(PackageResultReason.InvalidDefinition, "Multiple CombatRoutinePackageAttribute instances are not allowed.");
+            packageAttribute = attribute;
+        }
+
         if (packageAttribute is null)
         {
             // 测试兼容：无特性的动态测试程序集按隐式 v1 校验支持区间（当 MinSupported >= 2 时自动拒绝）。
@@ -55,7 +63,7 @@ internal static class RotationCandidateValidator
 
     public static void ValidatePackageId(PackageId packageId, string? declaredPackageId)
     {
-        if (string.IsNullOrWhiteSpace(packageId.Value)
+        if (!IsSafeSingleSegmentName(packageId.Value)
             || declaredPackageId is not null && !string.Equals(packageId.Value, declaredPackageId, StringComparison.Ordinal))
         {
             throw new CandidateException(PackageResultReason.InvalidDefinition);
@@ -69,7 +77,7 @@ internal static class RotationCandidateValidator
 
         var actual = definitions.Select(item => item.RotationId.Value).Order().ToArray();
         if (definitions.Count == 0
-            || actual.Any(string.IsNullOrWhiteSpace)
+            || actual.Any(value => !IsSafeSingleSegmentName(value))
             || actual.Distinct(StringComparer.Ordinal).Count() != actual.Length
             || definitions.Any(item => string.IsNullOrWhiteSpace(item.Name)
                 || item.SupportedJobs is null
@@ -79,6 +87,27 @@ internal static class RotationCandidateValidator
         {
             throw new CandidateException(PackageResultReason.InvalidDefinition);
         }
+    }
+
+    // 单段路径标识符校验：拒绝空白、`.`、`..`、路径分隔符、驱动器/ADS 冒号、根路径与非法文件名字符。
+    internal static bool IsSafeSingleSegmentName(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return false;
+
+        if (value is "." or ".." || Path.IsPathRooted(value))
+            return false;
+
+        foreach (var ch in value)
+        {
+            if (ch is '/' or '\\' or ':' or '\0')
+                return false;
+        }
+
+        if (value.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            return false;
+
+        return true;
     }
 
     public static void ValidateRegistrations(

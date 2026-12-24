@@ -338,7 +338,7 @@ internal sealed class AttemptLedger
             var attempt = _attempts[index];
             if (attempt.Id.Epoch == epoch && attempt.Lane != ActionLane.Gcd && attempt.State == ActionAttemptState.Confirmed && attempt.GcdCycle == gcdCycle)
                 confirmedWeaves++;
-            if (attempt.State != ActionAttemptState.Submitted)
+            if (attempt.Id.Epoch != epoch || attempt.State != ActionAttemptState.Submitted)
                 continue;
             if (attempt.GcdCycle != gcdCycle)
                 continue;

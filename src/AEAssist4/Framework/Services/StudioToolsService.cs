@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
@@ -32,6 +33,9 @@ public sealed class StudioToolsService : IDisposable
 
     private const string DefaultRepoSlug = "AEAssistDev/AEAssist";
     private const long MaxArchiveBytes = 256L * 1024 * 1024;
+    private const long MaxExtractedEntryBytes = 512L * 1024 * 1024;
+    private const long MaxExtractedTotalBytes = 1024L * 1024 * 1024;
+    private const int MaxArchiveEntries = 10_000;
     private static readonly JsonSerializerOptions ManifestJsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -54,10 +58,10 @@ public sealed class StudioToolsService : IDisposable
     private bool _disposed;
 
     [ActivatorUtilitiesConstructor]
-    public StudioToolsService(RuntimePathLayout layout)
+    public StudioToolsService(RuntimePathLayout layout, CoreVersionInfo versionInfo)
         : this(
             layout,
-            CoreVersionInfo.Create().VersionNumber,
+            (versionInfo ?? throw new ArgumentNullException(nameof(versionInfo))).VersionNumber,
             primaryDownloadUrl: null,
             fallbackDownloadUrl: null,
             handler: null)
@@ -129,9 +133,11 @@ public sealed class StudioToolsService : IDisposable
         try
         {
             var manifest = JsonSerializer.Deserialize<StudioToolsManifest>(File.ReadAllText(manifestPath), ManifestJsonOptions);
+            var timelineEntry = ResolveContainedPath(toolsDir, manifest?.TimelineStudioEntry);
+            var dutyFlowEntry = ResolveContainedPath(toolsDir, manifest?.DutyFlowStudioEntry);
             if (manifest is null
-                || !File.Exists(Path.Combine(toolsDir, manifest.TimelineStudioEntry.Replace('/', Path.DirectorySeparatorChar)))
-                || !File.Exists(Path.Combine(toolsDir, manifest.DutyFlowStudioEntry.Replace('/', Path.DirectorySeparatorChar))))
+                || timelineEntry is null || !File.Exists(timelineEntry)
+                || dutyFlowEntry is null || !File.Exists(dutyFlowEntry))
             {
                 var incompleteSnap = new StudioToolsSnapshot(
                     StudioToolsState.NotInstalled,
@@ -197,7 +203,20 @@ public sealed class StudioToolsService : IDisposable
 
             var targetPath = Path.Combine(_layout.ToolsDirectory, RuntimePathsFileName);
             var json = JsonSerializer.Serialize(pointer, PointerJsonOptions);
-            File.WriteAllText(targetPath, json, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            var encoding = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+            if (File.Exists(targetPath) && string.Equals(File.ReadAllText(targetPath, encoding), json, StringComparison.Ordinal))
+                return;
+
+            var tempPath = Path.Combine(_layout.ToolsDirectory, $".{RuntimePathsFileName}.{Guid.NewGuid():N}.tmp");
+            try
+            {
+                File.WriteAllText(tempPath, json, encoding);
+                File.Move(tempPath, targetPath, overwrite: true);
+            }
+            finally
+            {
+                TryDeleteFile(tempPath);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -205,11 +224,15 @@ public sealed class StudioToolsService : IDisposable
         }
     }
 
-    /// <summary>解析 Timeline Studio CLI DLL 入口（优先 <c>{ToolsDir}</c>，兼容旧随包位置与开发布局）。</summary>
+    /// <summary>解析 Timeline Studio CLI DLL 入口（优先读取 <c>{ToolsDir}</c> 清单，兼容旧随包位置与开发布局）。</summary>
     public string? ResolveTimelineStudioDllPath()
     {
         if (!string.IsNullOrWhiteSpace(_layout.ToolsDirectory))
         {
+            var fromManifest = TryResolveManifestEntryPath(_layout.ToolsDirectory, static m => m.TimelineStudioEntry);
+            if (fromManifest is not null)
+                return fromManifest;
+
             var fromTools = Path.Combine(_layout.ToolsDirectory, "TimelineSkills", "cli", "AEAssist4.Timeline.Validator.dll");
             if (File.Exists(fromTools))
                 return fromTools;
@@ -226,11 +249,15 @@ public sealed class StudioToolsService : IDisposable
         return File.Exists(fromLegacyInstall) ? fromLegacyInstall : null;
     }
 
-    /// <summary>解析 AEAssist4.Studio（流程/机制编辑器）DLL 入口（优先 <c>{ToolsDir}</c>，兼容开发布局）。</summary>
+    /// <summary>解析 AEAssist4.Studio（流程/机制编辑器）DLL 入口（优先读取 <c>{ToolsDir}</c> 清单，兼容开发布局）。</summary>
     public string? ResolveDutyFlowStudioDllPath()
     {
         if (!string.IsNullOrWhiteSpace(_layout.ToolsDirectory))
         {
+            var fromManifest = TryResolveManifestEntryPath(_layout.ToolsDirectory, static m => m.DutyFlowStudioEntry);
+            if (fromManifest is not null)
+                return fromManifest;
+
             var fromTools = Path.Combine(_layout.ToolsDirectory, "Studio", "AEAssist4.Studio.dll");
             if (File.Exists(fromTools))
                 return fromTools;
@@ -244,13 +271,23 @@ public sealed class StudioToolsService : IDisposable
     public bool StartInstallOrUpdate()
     {
         var toolsDir = _layout.ToolsDirectory;
-        if (string.IsNullOrWhiteSpace(toolsDir) || _disposed)
+        if (string.IsNullOrWhiteSpace(toolsDir))
             return false;
 
         lock (_gate)
         {
-            if (_downloadTask is { IsCompleted: false })
+            if (_disposed || _downloadTask is { IsCompleted: false })
                 return false;
+
+            CancellationToken token;
+            try
+            {
+                token = _shutdown.Token;
+            }
+            catch (ObjectDisposedException)
+            {
+                return false;
+            }
 
             Volatile.Write(ref _snapshot, new StudioToolsSnapshot(
                 StudioToolsState.Downloading,
@@ -260,7 +297,7 @@ public sealed class StudioToolsService : IDisposable
                 0f,
                 null));
 
-            _downloadTask = Task.Run(() => InstallOrUpdateAsync(toolsDir, _shutdown.Token));
+            _downloadTask = Task.Run(() => InstallOrUpdateAsync(toolsDir, token));
             return true;
         }
     }
@@ -288,7 +325,7 @@ public sealed class StudioToolsService : IDisposable
             await DownloadArchiveWithFallbackAsync(toolsDir, tempZip, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
 
-            ExtractArchiveSafely(tempZip, stageDir);
+            ExtractArchiveSafely(tempZip, stageDir, cancellationToken);
             var manifestPath = Path.Combine(stageDir, ManifestFileName);
             if (!File.Exists(manifestPath))
                 throw new InvalidDataException($"Downloaded tools archive is missing {ManifestFileName}.");
@@ -296,9 +333,11 @@ public sealed class StudioToolsService : IDisposable
             var manifest = JsonSerializer.Deserialize<StudioToolsManifest>(
                 await File.ReadAllTextAsync(manifestPath, cancellationToken).ConfigureAwait(false),
                 ManifestJsonOptions);
+            var timelineEntry = ResolveContainedPath(stageDir, manifest?.TimelineStudioEntry);
+            var dutyFlowEntry = ResolveContainedPath(stageDir, manifest?.DutyFlowStudioEntry);
             if (manifest is null
-                || !File.Exists(Path.Combine(stageDir, manifest.TimelineStudioEntry.Replace('/', Path.DirectorySeparatorChar)))
-                || !File.Exists(Path.Combine(stageDir, manifest.DutyFlowStudioEntry.Replace('/', Path.DirectorySeparatorChar))))
+                || timelineEntry is null || !File.Exists(timelineEntry)
+                || dutyFlowEntry is null || !File.Exists(dutyFlowEntry))
             {
                 throw new InvalidDataException("Downloaded tools archive is missing required editor entry assemblies.");
             }
@@ -410,18 +449,33 @@ public sealed class StudioToolsService : IDisposable
     }
 
     internal static void ExtractArchiveSafely(string zipPath, string destinationDir)
+        => ExtractArchiveSafely(zipPath, destinationDir, CancellationToken.None);
+
+    internal static void ExtractArchiveSafely(string zipPath, string destinationDir, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(destinationDir);
         var rootWithSep = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destinationDir)) + Path.DirectorySeparatorChar;
 
         using var archive = ZipFile.OpenRead(zipPath);
+        if (archive.Entries.Count > MaxArchiveEntries)
+            throw new InvalidDataException($"Tools archive contains too many entries ({archive.Entries.Count}).");
+
+        var buffer = new byte[64 * 1024];
+        long totalExtracted = 0;
+
         foreach (var entry in archive.Entries)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (string.IsNullOrEmpty(entry.Name))
                 continue;
 
-            var normalizedEntry = entry.FullName.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
-            var targetPath = Path.GetFullPath(Path.Combine(destinationDir, normalizedEntry));
+            if (entry.Length < 0)
+                throw new InvalidDataException($"Archive entry has invalid negative length: {entry.FullName}");
+            if (entry.Length > MaxExtractedEntryBytes)
+                throw new InvalidDataException($"Archive entry exceeds maximum allowed size: {entry.FullName}");
+
+            var targetPath = ResolveContainedPath(destinationDir, entry.FullName)
+                ?? throw new InvalidDataException($"Archive entry escapes destination directory: {entry.FullName}");
             if (!targetPath.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException($"Archive entry escapes destination directory: {entry.FullName}");
 
@@ -429,7 +483,73 @@ public sealed class StudioToolsService : IDisposable
             if (!string.IsNullOrEmpty(parent))
                 Directory.CreateDirectory(parent);
 
-            entry.ExtractToFile(targetPath, overwrite: true);
+            var entryExtracted = 0L;
+            try
+            {
+                using var src = entry.Open();
+                using var dst = new FileStream(targetPath, FileMode.Create, FileAccess.Write, FileShare.None, buffer.Length);
+                while (true)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var read = src.Read(buffer, 0, buffer.Length);
+                    if (read <= 0)
+                        break;
+
+                    entryExtracted += read;
+                    if (entryExtracted > MaxExtractedEntryBytes)
+                        throw new InvalidDataException($"Archive entry exceeded maximum allowed size: {entry.FullName}");
+
+                    totalExtracted += read;
+                    if (totalExtracted > MaxExtractedTotalBytes)
+                        throw new InvalidDataException("Tools archive exceeded maximum allowed uncompressed size.");
+
+                    dst.Write(buffer, 0, read);
+                }
+            }
+            catch
+            {
+                TryDeleteFile(targetPath);
+                throw;
+            }
+        }
+    }
+
+    private static string? TryResolveManifestEntryPath(string toolsDir, Func<StudioToolsManifest, string?> selector)
+    {
+        try
+        {
+            var manifestPath = Path.Combine(toolsDir, ManifestFileName);
+            if (!File.Exists(manifestPath))
+                return null;
+
+            var manifest = JsonSerializer.Deserialize<StudioToolsManifest>(File.ReadAllText(manifestPath), ManifestJsonOptions);
+            var candidate = manifest is null ? null : ResolveContainedPath(toolsDir, selector(manifest));
+            return candidate is not null && File.Exists(candidate) ? candidate : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    internal static string? ResolveContainedPath(string rootDir, string? relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(rootDir) || string.IsNullOrWhiteSpace(relativePath))
+            return null;
+
+        var normalized = relativePath.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
+        if (Path.IsPathRooted(normalized))
+            return null;
+
+        try
+        {
+            var rootWithSep = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootDir)) + Path.DirectorySeparatorChar;
+            var fullPath = Path.GetFullPath(Path.Combine(rootDir, normalized));
+            return fullPath.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase) ? fullPath : null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
         }
     }
 
@@ -450,9 +570,9 @@ public sealed class StudioToolsService : IDisposable
         if (parts.Length < 3)
             return null;
 
-        if (int.TryParse(parts[0], out var major)
-            && int.TryParse(parts[1], out var minor)
-            && int.TryParse(parts[2], out var patch)
+        if (int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var major)
+            && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var minor)
+            && int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var patch)
             && major >= 0 && minor >= 0 && patch >= 0)
         {
             return $"{major}.{minor}.{patch}";
@@ -493,25 +613,47 @@ public sealed class StudioToolsService : IDisposable
 
     public void Dispose()
     {
-        if (_disposed)
-            return;
-        _disposed = true;
+        Task? pending;
+        lock (_gate)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            pending = _downloadTask;
+        }
 
         try { _shutdown.Cancel(); }
         catch (ObjectDisposedException) { }
 
-        Task? pending;
-        lock (_gate)
-            pending = _downloadTask;
-
+        var stopped = true;
         try
         {
-            pending?.Wait(TimeSpan.FromSeconds(2));
+            if (pending is not null && !pending.Wait(TimeSpan.FromSeconds(2)))
+            {
+                stopped = false;
+                CoreLogger.Warning("Studio tools worker did not stop within 2 s; deferring resource disposal until completion");
+                _ = pending.ContinueWith(
+                    completed =>
+                    {
+                        if (completed.IsFaulted)
+                            CoreLogger.Warning($"Studio tools worker failed during deferred disposal: {completed.Exception?.GetBaseException().Message}");
+                        DisposeResources();
+                    },
+                    CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
+            }
         }
         catch (Exception)
         {
         }
 
+        if (stopped)
+            DisposeResources();
+    }
+
+    private void DisposeResources()
+    {
         try { _shutdown.Dispose(); }
         catch (ObjectDisposedException) { }
         try { _http.Dispose(); }

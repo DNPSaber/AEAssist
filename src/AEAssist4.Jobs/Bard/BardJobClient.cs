@@ -8,15 +8,13 @@ public sealed class BardJobClient : IJobClient
 {
     // 钳位上界：真机量谱接口偶发读出超过上限的值（观测到过 101 灵魂之声），超限即读数错位，宿主要计数告警。
     // FieldId 与 `IJobWorld.TryReadGaugeField` 强类型对齐，宿主不自己认识 `Repertoire`/`SoulVoice`。
-    private static readonly JobGaugeBound[] Bounds =
-    [
+    private static readonly IReadOnlyList<JobGaugeBound> Bounds = Array.AsReadOnly<JobGaugeBound>([
         new(SimulatedGaugeFieldId.Repertoire, "Repertoire", 4),
         new(SimulatedGaugeFieldId.SoulVoice, "SoulVoice", 100),
-    ];
+    ]);
 
     // 调试面板的三个键是对外契约（文档与用户的对照表按它们写），不许换名。
-    private static readonly JobStatsDebugField[] DebugFields =
-    [
+    private static readonly IReadOnlyList<JobStatsDebugField> DebugFields = Array.AsReadOnly<JobStatsDebugField>([
         new("song", gauge => gauge.Bard is { } bard ? bard.ActiveSong.ToString() : null),
         new("repertoire", gauge => gauge.Bard is { } bard ? bard.Repertoire : null),
         new(
@@ -24,7 +22,7 @@ public sealed class BardJobClient : IJobClient
             gauge => gauge.Bard is { } bard
                 ? bard.ActiveSong == BardSong.ArmysPaeon ? MathF.Max(0.84f, 1f - (0.04f * bard.Repertoire)) : 1f
                 : null),
-    ];
+    ]);
 
     /// <summary>读诗人量谱，装成 `JobGaugePayload`（SchemaVersion 固定 1）。</summary>
     public bool TryReadGauge(IJobGaugeSource source, out JobGaugePayload payload)

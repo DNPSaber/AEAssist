@@ -26,6 +26,7 @@ public sealed class EnemyAoeRecorder : IDisposable
     private readonly Func<IReadOnlySet<uint>?> _onlineActions;
     private readonly Func<IReadOnlySet<uint>?>? _tankBusterActions;
     private readonly AtomicJsonStore<ImmutableSortedSet<uint>> _store;
+    private readonly CancellationTokenSource _shutdown = new();
     private readonly Dictionary<(ulong Caster, uint Action), long> _casts = [];
     private ImmutableSortedSet<uint>? _recorded;
     private (ulong Session, uint Territory, ulong Player)? _scope;
@@ -63,15 +64,19 @@ public sealed class EnemyAoeRecorder : IDisposable
     {
         try
         {
-            var cached = await _store.LoadAsync();
+            var cached = await _store.LoadAsync(_shutdown.Token);
             // 严格 Release-Acquire 序：先写 _revision 再写 _recorded，确保框架线程看到非空 _recorded 时，
             // 紧随其后的 Interlocked.Increment(ref _revision) 一定基于恢复后的修订号。
             Volatile.Write(ref _revision, cached.Revision);
             Volatile.Write(ref _recorded, cached.Payload ?? ImmutableSortedSet<uint>.Empty);
         }
+        catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
+        {
+        }
         catch (Exception ex)
         {
-            CoreLogger.Warning($"Enemy AoE recorder restore failed: {ex.Message}");
+            CoreLogger.Warning($"Enemy AoE recorder restore failed; continuing with empty recorded set: {ex.Message}");
+            Volatile.Write(ref _recorded, ImmutableSortedSet<uint>.Empty);
         }
     }
 
@@ -187,27 +192,56 @@ public sealed class EnemyAoeRecorder : IDisposable
         _disposed = true;
         if (_attempted)
             _effects.Stop();
+        try { _shutdown.Cancel(); }
+        catch (ObjectDisposedException) { }
+
+        var restoreDone = true;
         if (_restore is { } restore)
         {
             try
             {
-                if (!restore.Wait(TimeSpan.FromSeconds(2)))
-                    CoreLogger.Warning("Enemy AoE recorder restore did not finish within 2 s; abandoning it");
+                if (!restore.Wait(TimeSpan.FromMilliseconds(500)))
+                {
+                    restoreDone = false;
+                    CoreLogger.Warning("Enemy AoE recorder restore did not finish within 500 ms; deferring cleanup");
+                    _ = restore.ContinueWith(
+                        completed =>
+                        {
+                            if (completed.IsFaulted)
+                                CoreLogger.Warning($"Enemy AoE recorder restore failed during deferred disposal: {completed.Exception?.GetBaseException().Message}");
+                            DisposeStoreAndShutdown();
+                        },
+                        CancellationToken.None,
+                        TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default);
+                }
             }
             catch (Exception exception)
             {
                 CoreLogger.Warning($"Enemy AoE recorder restore failed during dispose: {exception.Message}");
             }
         }
+
+        if (restoreDone)
+            DisposeStoreAndShutdown();
+    }
+
+    private void DisposeStoreAndShutdown()
+    {
         try
         {
             var disposeTask = _store.DisposeAsync().AsTask();
-            if (!disposeTask.Wait(TimeSpan.FromSeconds(2)))
-                CoreLogger.Warning("Enemy AoE recorder store dispose did not finish within 2 s; abandoning it");
+            if (!disposeTask.Wait(TimeSpan.FromMilliseconds(500)))
+                CoreLogger.Warning("Enemy AoE recorder store dispose did not finish within 500 ms; abandoning it");
         }
         catch (Exception exception)
         {
             CoreLogger.Warning($"Enemy AoE recorder store dispose failed: {exception.Message}");
+        }
+        finally
+        {
+            try { _shutdown.Dispose(); }
+            catch (ObjectDisposedException) { }
         }
     }
 }

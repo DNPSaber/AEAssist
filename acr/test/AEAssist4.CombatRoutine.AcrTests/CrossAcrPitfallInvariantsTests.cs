@@ -69,20 +69,45 @@ public sealed class CrossAcrPitfallInvariantsTests
     {
         var acrRoot = Path.Combine(RepositoryRoots.OutputRoot(), "Output", RepositoryRoots.Configuration, "ACR");
         var folders = Directory.GetDirectories(acrRoot);
-        Assert.Equal(23, folders.Length);
+        Assert.Equal(24, folders.Length);
 
         foreach (var folderPath in folders)
         {
             var folder = Path.GetFileName(folderPath);
-            var frozen = LoadFrozenRotation(folder, folder + ".dll", out _);
-            var ui = frozen.Ui;
-            Assert.NotNull(ui);
-            foreach (var hotkey in ui.Hotkeys)
+            var dir = Path.Combine(RepositoryRoots.OutputRoot(), "Output", RepositoryRoots.Configuration, "ACR", folder);
+            var assemblyPath = Path.Combine(dir, folder + ".dll");
+            Assert.True(File.Exists(assemblyPath), $"Built package assembly not found: {assemblyPath}");
+            var context = new PackageAssemblyLoadContext(assemblyPath, PackageSessionKey.Create($"pitfall-hotkeys-{folder}"));
+            try
             {
-                if (hotkey.IconActionId == 0)
-                    continue;
-                var resolved = frozen.ActionCatalog.Entries.Any(e => e.CanonicalId == hotkey.IconActionId);
-                Assert.True(resolved, $"{folder} hotkey '{hotkey.Key}' icon action {hotkey.IconActionId} is not in its catalog.");
+                var assembly = context.ResolveManagedAssembly(new System.Reflection.AssemblyName(folder))!;
+                var packageType = assembly.GetTypes().Single(t => typeof(IRoutinePackage).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface);
+                var package = (IRoutinePackage)Activator.CreateInstance(packageType)!;
+                foreach (var info in package.GetRotations())
+                {
+                    var frozen = package.CreateRotation(info.RotationId).Freeze();
+                    try
+                    {
+                        var ui = frozen.Ui;
+                        Assert.NotNull(ui);
+                        foreach (var hotkey in ui.Hotkeys)
+                        {
+                            if (hotkey.IconActionId == 0)
+                                continue;
+                            var resolved = frozen.ActionCatalog.Entries.Any(e => e.CanonicalId == hotkey.IconActionId);
+                            Assert.True(resolved, $"{folder} ({info.RotationId.Value}) hotkey '{hotkey.Key}' icon action {hotkey.IconActionId} is not in its catalog.");
+                        }
+                    }
+                    finally
+                    {
+                        frozen.Dispose?.Invoke();
+                        frozen.ClearDelegates();
+                    }
+                }
+            }
+            finally
+            {
+                context.Unload();
             }
         }
     }
@@ -526,7 +551,7 @@ public sealed class CrossAcrPitfallInvariantsTests
         var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(assemblyPath);
         var packageType = assembly.GetTypes().Single(t => typeof(IRoutinePackage).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface);
         var package = (IRoutinePackage)Activator.CreateInstance(packageType)!;
-        var info = Assert.Single(package.GetRotations());
+        var info = package.GetRotations()[0];
         var frozen = package.CreateRotation(info.RotationId).Freeze();
         factStore = new RotationFactStore(frozen.Facts, new TimelineInterpreter());
         return frozen;

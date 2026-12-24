@@ -51,13 +51,6 @@ public class Card
 
     private const float EnterSlide = 8f;
 
-    /// <summary>
-    /// 卡片自身框架高度 = 上下内边距 + 可选标题行。
-    /// 外层若要用 BodyMinHeight/BodyMaxHeight 让卡片铺满可用高度，需先扣除此值。
-    /// </summary>
-    public static float ChromeHeight(bool withLabel = false)
-        => PadY * 2 + Gap + (withLabel ? ImGui.GetTextLineHeight() + 15f * ImGuiHelpers.GlobalScale : 0f);
-
     private const string IdPrefix = "###AECard/";
 
     /// <summary>由 id / label 派生内容区子窗口的稳定 ImGui 标识；两者均为空时抛异常。</summary>
@@ -101,8 +94,9 @@ public class Card
             bodyTop = dividerY + 8f * ImGuiHelpers.GlobalScale;
         }
 
-        // 计算内容区高度：上一帧量到的高度（按 id 缓存）优先于"一行"
-        var bodyHeight = MathF.Max(CardHeightCache.TryGet(cardId, out var cached) ? cached : 0f, ImGui.GetTextLineHeight());
+        // 计算内容区高度：上一帧量到的高度（按窗口 ID + 卡片 ID 缓存）优先于"一行"
+        var windowId = UiWindow.CurrentWindowId();
+        var bodyHeight = MathF.Max(CardHeightCache.TryGet(windowId, cardId, out var cached) ? cached : 0f, ImGui.GetTextLineHeight());
         if (BodyMinHeight > 0 && bodyHeight < BodyMinHeight)
             bodyHeight = BodyMinHeight;
         var scrolling = BodyMaxHeight > 0 && bodyHeight > BodyMaxHeight;
@@ -128,7 +122,7 @@ public class Card
                 // 只量最后一个控件会少算，卡片就把内容裁掉一截。
                 using (ImRaii.Group())
                     ContentsAction();
-                CardHeightCache.Remember(cardId, MathF.Max(ImGui.GetItemRectSize().Y, ImGui.GetTextLineHeight()));
+                CardHeightCache.Remember(windowId, cardId, MathF.Max(ImGui.GetItemRectSize().Y, ImGui.GetTextLineHeight()));
             }
         }
 
@@ -143,8 +137,11 @@ public class Card
 
         if (hasLabel)
         {
-            // 卡片标题：弱化色，和正文拉开层级。
-            UiFont.Text(drawList, new Vector2(start.X + padX, start.Y + padY), ImGui.GetColorU32(UiColors.TextMuted()), Label);
+            // 卡片标题：弱化色，和正文拉开层级；窄卡片下裁切避免溢出边框。
+            using (new ClipRectScope(drawList, new Vector2(start.X + padX, start.Y), new Vector2(MathF.Max(start.X + padX + 1f, cardEnd.X - padX), dividerY)))
+            {
+                UiFont.Text(drawList, new Vector2(start.X + padX, start.Y + padY), ImGui.GetColorU32(UiColors.TextMuted()), Label);
+            }
             drawList.AddLine(
                 new Vector2(start.X + padX, dividerY),
                 new Vector2(cardEnd.X - padX, dividerY),

@@ -277,6 +277,8 @@
         "z": -201.852
       },
       "toleranceYalms": 2,
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 3,
       "expectedDestination": {
         "x": -66.468,
         "y": 172.766,
@@ -298,30 +300,21 @@
       ]
     },
     {
-      "id": "wait_12",
-      "kind": "Wait",
+      "id": "chest_1",
+      "kind": "Interactable",
       "position": {
-        "x": -112.387,
-        "y": 185.693,
-        "z": -213.157
+        "x": -83.03,
+        "y": 172.7,
+        "z": -250.49
       },
       "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 5
-    },
-    {
-      "id": "wait_13",
-      "kind": "Wait",
-      "position": {
-        "x": -121.075,
-        "y": 190.071,
-        "z": -201.277
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 5
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
     },
     {
       "id": "pull_14",
@@ -333,6 +326,16 @@
       },
       "toleranceYalms": 2.5,
       "waypoints": [
+        {
+          "x": -112.387,
+          "y": 185.693,
+          "z": -213.157
+        },
+        {
+          "x": -121.075,
+          "y": 190.071,
+          "z": -201.277
+        },
         {
           "x": -124.395,
           "y": 191.794,
@@ -360,6 +363,23 @@
       ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "chest_2",
+      "kind": "Interactable",
+      "position": {
+        "x": -239.82,
+        "y": 202,
+        "z": -99.11
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
     },
     {
       "id": "wp_16",
@@ -430,6 +450,23 @@
       "pullPolicy": "NpcTankLead"
     },
     {
+      "id": "chest_3",
+      "kind": "Interactable",
+      "position": {
+        "x": -288.17,
+        "y": 194,
+        "z": 87.15
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
       "id": "lgb_wp_24",
       "kind": "PullAnchor",
       "position": {
@@ -459,6 +496,23 @@
       ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "chest_4",
+      "kind": "Interactable",
+      "position": {
+        "x": -254.3,
+        "y": 202,
+        "z": 140.05
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 0,
+      "interactableKind": "Chest",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
     },
     {
       "id": "pull_19",
@@ -501,7 +555,14 @@
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 14,
-      "pullPolicy": "NpcTankLead"
+      "pullPolicy": "NpcTankLead",
+      "waypoints": [
+        {
+          "x": -239.8,
+          "y": 211.13,
+          "z": 200.46
+        }
+      ]
     },
     {
       "id": "boss_3_d055forgiven_obscenity",

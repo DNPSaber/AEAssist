@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json;
 using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
@@ -464,131 +465,187 @@ public sealed class MechanicsActuationAndTransitTests
             recastDurationMs: 5_000f);
 
         var interaction = new MockMemApiWorldInteraction(world);
-        var config = new Configuration();
-        config.Mechanics.Enabled = true;
-        config.Mechanics.ControlMovement = false;
-        config.Mechanics.AutoInteractInCombat = false;
-        config.Mechanics.AutoUseMechanicDutyActions = false;
-        config.Mechanics.AsyncSolverEnabled = false;
-        config.Mechanics.Radar.Enabled = true;
-        config.Mechanics.Radar.ShowWorld3DOverlay = true;
+        var tempDutyDir = Directory.CreateTempSubdirectory("ae4-assist-only-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(tempDutyDir, "mechanics"));
+            const uint testTerritoryId = 9955u;
+            const uint quakeActionId = 61099u;
+            const ulong bossId = 500UL;
 
-        var clock = new FixedComputeClock();
-        using var dispatcher = new MechanicsSolveDispatcher(config, clock);
-        var hintsChannel = new MechanicsWorldHintsChannel();
-        var actuator = new MechanicsActuationCoordinator(
-            worldInteraction: interaction,
-            actions: mockActions);
-
-        // 通过声明式测试用引擎构造全场地地震（浮空免疫）+ 副本特殊技能浮空（不依赖磁盘文件）。
-        var arena = ArenaBounds.CreateCircle(Vector2.Zero, 15f);
-        var domain = WalkableDomain.FromArena(arena);
-        var island = new PlatformIslandSpec
-        {
-            IslandId = 0,
-            Bounds = ArenaBoundsSpec.Circle(Vector2.Zero, 15f),
-            ElevationY = 0f,
-            IsWalkableNow = true
-        };
-        var dutyAffordance = new AffordanceSpec
-        {
-            Id = 501u,
-            TriggerKind = AffordanceTriggerKind.DutyAction,
-            StateOp = AffordanceStateOp.Set,
-            LaunchMode = AffordanceLaunchMode.None,
-            FromIslandId = 0,
-            ToIslandId = 0,
-            TriggerXZ = Vector2.Zero,
-            TriggerRadiusYalms = 20f,
-            DutyActionSlot = 0,
-            DutyActionId = LevitateActionId,
-            StateDeltaMask = TraversalStateMask.Levitating,
-            GrantedStateDurationSec = 15f,
-            ActionLockoutSec = 0.2f
-        };
-        var quakeHazard = new HazardPrimitive
-        {
-            Id = 9001u,
-            Kind = HazardKind.Circle,
-            Origin = Vector2.Zero,
-            Param1 = 20f,
-            StartSec = 3.0f,
-            EndSec = 3.5f,
-            DangerWeight = 1.0f,
-            StateCondition = HazardStateCondition.Create(immuneWhenAny: TraversalStateMask.Levitating)
-        };
-
-        var traversal = new TraversalStateSnapshot
-        {
-            ActiveMask = TraversalStateMask.None,
-            CurrentIslandId = 0,
-            ElevationY = 0f,
-            DutyAction0 = new DutyActionSlotState
+            var manifest = new DutyManifest
             {
-                ActionId = LevitateActionId,
-                AdjustedActionId = LevitateActionId,
-                IsActive = true,
-                CurrentCharges = 2,
-                MaxCharges = 2
-            }
-        };
-        var playerState = new SolverPlayerState
+                Entries =
+                [
+                    new DutyManifestEntry
+                    {
+                        DutyKey = "assist_only_test",
+                        TerritoryId = testTerritoryId,
+                        MechanicsFile = "mechanics/assist_only_test.mechanics.json"
+                    }
+                ]
+            };
+            File.WriteAllText(Path.Combine(tempDutyDir, "manifest.json"), JsonSerializer.Serialize(manifest));
+
+            var doc = new DutyMechanicsDocument
+            {
+                DutyKey = "assist_only_test",
+                TerritoryId = testTerritoryId,
+                Stages =
+                [
+                    new MechanicStageDef
+                    {
+                        StageId = "P1",
+                        Arena = new ArenaBoundsDto { Shape = ArenaShape.Circle, CenterX = 0f, CenterZ = 0f, HalfWidthOrRadius = 15f },
+                        Islands =
+                        [
+                            new PlatformIslandDef
+                            {
+                                IslandId = 0,
+                                Arena = new ArenaBoundsDto { Shape = ArenaShape.Circle, CenterX = 0f, CenterZ = 0f, HalfWidthOrRadius = 15f },
+                                ElevationY = 0f,
+                                InitiallyWalkable = true
+                            }
+                        ],
+                        Affordances =
+                        [
+                            new AffordanceDef
+                            {
+                                Id = 501u,
+                                TriggerKind = AffordanceTriggerKind.DutyAction,
+                                StateOp = AffordanceStateOp.Set,
+                                LaunchMode = AffordanceLaunchMode.None,
+                                FromIslandId = 0,
+                                ToIslandId = 0,
+                                TriggerXZ = new Vec2Dto { X = 0f, Z = 0f },
+                                TriggerRadius = 20f,
+                                DutyActionSlot = 0,
+                                DutyActionId = LevitateActionId,
+                                StateDelta = TraversalStateMask.Levitating,
+                                GrantedDurationSec = 15f,
+                                LockoutSec = 0.2f
+                            }
+                        ],
+                        Rules =
+                        [
+                            new MechanicRuleDef
+                            {
+                                RuleId = "quake_rule",
+                                Trigger = new MechanicTriggerDef { Kind = MechanicTriggerKind.CastStarted, Id = quakeActionId },
+                                Action = MechanicActionKind.Hazard,
+                                Shape = MechanicShapeKind.Circle,
+                                OriginSource = MechanicOriginSource.FixedPoint,
+                                FixedOrigin = new Vec2Dto { X = 0f, Z = 0f },
+                                Param1 = 20f,
+                                DurationSec = 2.5f,
+                                ImmuneWhenAny = TraversalStateMask.Levitating
+                            }
+                        ]
+                    }
+                ]
+            };
+            File.WriteAllText(
+                Path.Combine(tempDutyDir, "mechanics", "assist_only_test.mechanics.json"),
+                JsonSerializer.Serialize(doc));
+
+            var config = new Configuration();
+            config.Mechanics.Enabled = true;
+            config.Mechanics.ControlMovement = false;
+            config.Mechanics.AutoInteractInCombat = false;
+            config.Mechanics.AutoUseMechanicDutyActions = false;
+            config.Mechanics.AsyncSolverEnabled = false;
+            config.Mechanics.CustomDutiesDirectory = tempDutyDir;
+            config.Mechanics.Radar.Enabled = true;
+            config.Mechanics.Radar.ShowWorld3DOverlay = true;
+
+            var clock = new FixedComputeClock();
+            using var encounterHost = new EncounterHost(config, computeClock: clock);
+            using var dispatcher = new MechanicsSolveDispatcher(config, clock);
+            var hintsChannel = new MechanicsWorldHintsChannel();
+            var actuator = new MechanicsActuationCoordinator(
+                worldInteraction: interaction,
+                actions: mockActions);
+            using var coordinator = new MechanicsCoordinator(
+                config,
+                encounterHost,
+                new AutoHazardSensor(data: new MockMemApiData()),
+                dispatcher,
+                hintsChannel,
+                new MechanicsUnplannedHitTracker(),
+                actions: mockActions,
+                actuationCoordinator: actuator);
+
+            // Seed hintsChannel active first so Deactivate() in pure visual-assist mode is genuinely tested.
+            hintsChannel.Publish(new WorldHintsFrameOutput(default, IsExclusive: true), sampledAtMs: 500L);
+            Assert.True(hintsChannel.IsMechanicsSolverActive);
+
+            var boss = new EntitySnapshot(
+                ObjectId: bossId,
+                DataId: 9001u,
+                Category: CombatEntityCategory.Hostile,
+                PositionYalms: Vector3.Zero,
+                HitboxRadiusYalms: 2.0f,
+                FacingRadians: 0f,
+                IsMoving: false,
+                IsCasting: true,
+                CastActionId: quakeActionId,
+                CastRemainingMs: 2_500L,
+                IsTargetable: true,
+                IsHostile: true,
+                IsDead: false,
+                InCombat: true,
+                CurrentHp: 100_000u,
+                MaxHp: 100_000u,
+                CurrentMp: 0u,
+                MaxMp: 0u,
+                CurrentTargetObjectId: 1UL)
+            {
+                IsBoss = true
+            };
+            var frame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(1_000L, testTerritoryId, 1UL),
+                Encounter = new EncounterSnapshot { TerritoryId = testTerritoryId, InCombat = true },
+                Player = new PlayerSnapshot(
+                    ObjectId: 1UL,
+                    JobId: JobId.WhiteMage,
+                    Level: 100,
+                    PositionYalms: Vector3.Zero,
+                    FacingRadians: 0f,
+                    CurrentHp: 50_000u,
+                    MaxHp: 50_000u,
+                    CurrentMp: 10_000u,
+                    MaxMp: 10_000u,
+                    IsDead: false,
+                    InCombat: true,
+                    CurrentTargetObjectId: bossId),
+                Entities = new[] { boss },
+                Events = new CombatEventBatch(
+                    984L,
+                    1_000L,
+                    new EventLoss(EventLossKind.Complete, null),
+                    new[] { new CombatEvent(CombatEventKind.CastStarted, bossId, quakeActionId, 1_000L, 1, 1) })
+            };
+
+            // 通过真实 MechanicsCoordinator 驱动求解、执行协调与雷达快照发布。
+            coordinator.OnCombatFrame(in frame, isCombatPaused: false, isCombatStopped: false);
+
+            Assert.False(coordinator.LastTakeoverActive);
+            Assert.Equal(MicroMovementRequest.None, coordinator.LatestMicroRequest);
+            Assert.Null(actuator.PendingDutyActionRequest);
+            Assert.Empty(mockActions.DutyActionUseHistory);
+            Assert.False(hintsChannel.IsMechanicsSolverActive);
+
+            Assert.True(coordinator.TryGetSnapshot(out var snap));
+            Assert.True(snap.HasActiveTransitionAction);
+            Assert.Equal(TrajectoryMoveMode.DutyAction, snap.ActiveTransitionSegment.MoveMode);
+            Assert.Equal(1, snap.IslandCount);
+        }
+        finally
         {
-            Position = Vector2.Zero,
-            MoveSpeedYalmsPerSec = 6.0f,
-            TraversalState = traversal
-        };
-
-        var result = dispatcher.SolveFrame(
-            in domain,
-            in arena,
-            [quakeHazard],
-            GoalSpec.None(),
-            in playerState,
-            nowSec: 1.0f,
-            sampledAtMs: 1_000L,
-            selfVelocityXZ: Vector2.Zero,
-            selfFacingRad: 0f,
-            allies: ReadOnlySpan<TacticalAllyPose>.Empty,
-            playerInDangerHint: true,
-            platformIslands: [island],
-            affordances: [dutyAffordance]);
-
-        Assert.True(dispatcher.LastHasActiveTransitionAction);
-        Assert.Equal(TrajectoryMoveMode.DutyAction, dispatcher.LastActiveTransitionSegment.MoveMode);
-
-        // 纯辅助模式下运行执行协调器：零移动、零交互、零特殊技能请求、零 WorldHints 抢占。
-        var actOut = actuator.Update(new MechanicsActuationFrameInput
-        {
-            NowMs = 1_000L,
-            NowSec = 1.0f,
-            EstimatedRttMs = 80f,
-            PlayerPos3D = Vector3.Zero,
-            PlayerObjectId = world.Player.ObjectId,
-            ControlMovement = config.Mechanics.ControlMovement,
-            AutoInteractInCombat = config.Mechanics.AutoInteractInCombat,
-            AutoUseMechanicDutyActions = config.Mechanics.AutoUseMechanicDutyActions,
-            HasActiveTransition = dispatcher.LastHasActiveTransitionAction,
-            ActiveTransitionSegment = dispatcher.LastActiveTransitionSegment,
-            TraversalState = traversal
-        });
-
-        Assert.Equal(MechanicsActuationState.Idle, actOut.State);
-        Assert.False(actOut.HasPendingDutyAction);
-        Assert.False(actOut.DidInteractThisFrame);
-        Assert.Null(actuator.PendingDutyActionRequest);
-        Assert.Empty(mockActions.DutyActionUseHistory);
-        Assert.False(hintsChannel.IsMechanicsSolverActive);
-
-        // 同时确认 RadarRenderSnapshot 正确承载 HasActiveTransitionAction 与岛屿快照供 3D/2D 视觉辅助渲染。
-        var snap = new RadarRenderSnapshot();
-        snap.HasActiveTransitionAction = dispatcher.LastHasActiveTransitionAction;
-        snap.ActiveTransitionSegment = dispatcher.LastActiveTransitionSegment;
-        snap.Islands[0] = new RadarIslandFootprint(0, arena, 0f, true);
-        snap.IslandCount = 1;
-        Assert.True(snap.HasActiveTransitionAction);
-        Assert.Equal(TrajectoryMoveMode.DutyAction, snap.ActiveTransitionSegment.MoveMode);
-        Assert.Equal(1, snap.IslandCount);
+            if (Directory.Exists(tempDutyDir))
+                Directory.Delete(tempDutyDir, recursive: true);
+        }
     }
 
     [Fact]

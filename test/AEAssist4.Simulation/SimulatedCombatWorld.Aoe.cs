@@ -6,9 +6,10 @@ namespace AEAssist4.Simulation;
 /// <summary>范围伤害和范围状态共用的命中判定。</summary>
 public sealed partial class SimulatedCombatWorld
 {
-    private bool IsAoeSplashTarget(in SimulatedActionSpec spec, ulong mainTarget, in EntitySnapshot entity)
+    private bool IsAoeSplashTarget(in SimulatedActionSpec spec, ulong mainTarget, in EntitySnapshot entity,
+        bool excludeMainTarget = true)
     {
-        if (spec.AoeRadiusYalms <= 0 || entity.ObjectId == mainTarget
+        if (spec.AoeRadiusYalms <= 0 || (excludeMainTarget && entity.ObjectId == mainTarget)
             || entity is not { Category: CombatEntityCategory.Hostile, IsHostile: true, IsTargetable: true, IsDead: false })
             return false;
 
@@ -42,7 +43,8 @@ public sealed partial class SimulatedCombatWorld
         for (var index = 0; index < _entityCount; index++)
         {
             var entity = _entities[index].Snapshot;
-            if (IsAoeSplashTarget(spec, mainTarget, entity) && (status.Potency <= 0 || !IsDotBlacklisted(entity.ObjectId)))
+            if (IsAoeSplashTarget(spec, mainTarget, entity, excludeMainTarget: !spec.AoeFromSelf)
+                && (status.Potency <= 0 || !IsDotBlacklisted(entity.ObjectId)))
                 hosts[count++] = entity.ObjectId;
         }
         return count;

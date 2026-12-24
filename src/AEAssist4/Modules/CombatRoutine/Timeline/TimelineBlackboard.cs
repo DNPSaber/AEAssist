@@ -1143,7 +1143,8 @@ public sealed class TimelineBlackboard : ITimelineBlackboard
         {
             if (_vecKeys[i] == keyHash)
             {
-                if (_vecValues[i] != value)
+                if (BitConverter.SingleToInt32Bits(_vecValues[i].X) != BitConverter.SingleToInt32Bits(value.X)
+                    || BitConverter.SingleToInt32Bits(_vecValues[i].Y) != BitConverter.SingleToInt32Bits(value.Y))
                 {
                     _vecValues[i] = value;
                     changed = true;
@@ -1214,12 +1215,17 @@ public sealed class TimelineBlackboard : ITimelineBlackboard
         var north = lenSq <= 1e-10f || !float.IsFinite(lenSq) ? TrueNorthXZ : refNorthDirXZ / MathF.Sqrt(lenSq);
         var east = new Vector2(-north.Y, north.X);
         var rel = pointXZ - centerXZ;
-        if (rel.LengthSquared() <= 1e-10f)
+        var relLenSq = rel.LengthSquared();
+        if (!float.IsFinite(relLenSq) || relLenSq <= 1e-10f)
             return 0f;
 
         var forwardDot = Vector2.Dot(rel, north);
         var rightDot = Vector2.Dot(rel, east);
+        if (!float.IsFinite(forwardDot) || !float.IsFinite(rightDot))
+            return 0f;
         var angle = MathF.Atan2(rightDot, forwardDot) % TwoPi;
+        if (!float.IsFinite(angle))
+            return 0f;
         if (angle < 0f)
             angle += TwoPi;
         return angle >= TwoPi ? 0f : angle;

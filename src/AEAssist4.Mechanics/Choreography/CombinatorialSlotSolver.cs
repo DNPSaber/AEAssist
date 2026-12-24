@@ -51,6 +51,7 @@ public sealed class CombinatorialSlotSolver
         public bool SelfLocked;
         public readonly float[] TabuUntilSec = new float[MaxSize];
         public readonly ulong[] TrackedAllyIds = new ulong[MaxSize];
+        public readonly ulong[] LastAssignedMemberIdBySlot = new ulong[MaxSize];
         public readonly float[] AllySlotDwellSec = new float[MaxSize * MaxSize];
         public readonly bool[] AllyOccupyingSlot = new bool[MaxSize * MaxSize];
 
@@ -66,6 +67,7 @@ public sealed class CombinatorialSlotSolver
             SelfLocked = false;
             Array.Clear(TabuUntilSec);
             Array.Clear(TrackedAllyIds);
+            Array.Clear(LastAssignedMemberIdBySlot);
             Array.Clear(AllySlotDwellSec);
             Array.Clear(AllyOccupyingSlot);
         }
@@ -94,10 +96,6 @@ public sealed class CombinatorialSlotSolver
         if ((uint)stageIndex < MaxStages)
             _stages[stageIndex].Reset();
     }
-
-    /// <summary>查询指定阶段内某个槽位是否处于 Tabu 锁期。</summary>
-    public bool IsSlotTabuLocked(int stageIndex, int slotIndex, float nowSec) =>
-        (uint)stageIndex < MaxStages && (uint)slotIndex < MaxSize && nowSec < _stages[stageIndex].TabuUntilSec[slotIndex];
 
     /// <summary>读取指定阶段槽位的只读调试快照（零分配）。</summary>
     public bool TryGetStageDebugState(
@@ -172,28 +170,57 @@ public sealed class CombinatorialSlotSolver
         var elapsed = MathF.Max(0f, nowSec - state.RuleStartSec);
         var remaining = MathF.Max(0f, rule.ResolveAtSec - nowSec);
 
-        // 找到本机成员索引。
-        var selfIdx = -1;
-        for (var i = 0; i < memberCount; i++)
-            if (members[i].IsSelf) { selfIdx = i; break; }
+        // MECH-004：先按 AllowedPartyMask + 存活/可行动筛选出最多 n 个候选成员，避免 slotCount < memberCount 时误截断。
+        Span<int> selectedIdx = stackalloc int[MaxSize];
+        var selectedCount = 0;
+        for (var i = 0; i < memberCount && selectedCount < n; i++)
+        {
+            ref readonly var candMem = ref members[i];
+            var pSlot = candMem.PartySlotIndex >= 0 ? candMem.PartySlotIndex : i;
+            var allowed = rule.AllowedPartyMask.IsEmpty || rule.AllowedPartyMask.Has(pSlot);
+            if (allowed && candMem.IsAlive && !candMem.IsIncapacitated)
+                selectedIdx[selectedCount++] = i;
+        }
+        // 若合法存活成员不足 n，补入其余成员（仍在代价矩阵中赋 10_000f 惩罚）。
+        for (var i = 0; i < memberCount && selectedCount < n; i++)
+        {
+            var already = false;
+            for (var k = 0; k < selectedCount; k++)
+            {
+                if (selectedIdx[k] == i) { already = true; break; }
+            }
+            if (!already)
+                selectedIdx[selectedCount++] = i;
+        }
 
-        // 构建代价矩阵（严格尊重 AllowedPartyMask；不合法/阵亡/失能成员直接赋固定惩罚 10_000f）。
+        // 构造对齐后的工作成员切片与本机索引。
+        Span<SlotMemberState> workMembers = stackalloc SlotMemberState[n];
+        var selfIdx = -1;
+        for (var m = 0; m < n; m++)
+        {
+            var origIdx = selectedIdx[m];
+            workMembers[m] = members[origIdx];
+            if (workMembers[m].IsSelf)
+                selfIdx = m;
+        }
+
+        // 构建代价矩阵（严格尊重 AllowedPartyMask 与每槽 ForbiddenPartyMask；不合法/阵亡/失能/被禁成员赋固定惩罚 10_000f）。
         Span<float> costs = stackalloc float[n * n];
         for (var m = 0; m < n; m++)
         {
-            ref readonly var mem = ref members[m];
-            var partyMaskSlot = mem.PartySlotIndex >= 0 ? mem.PartySlotIndex : m;
+            ref readonly var mem = ref workMembers[m];
+            var partyMaskSlot = mem.PartySlotIndex >= 0 ? mem.PartySlotIndex : selectedIdx[m];
             var allowedMember = rule.AllowedPartyMask.IsEmpty || rule.AllowedPartyMask.Has(partyMaskSlot);
             var ineligible = !allowedMember || !mem.IsAlive || mem.IsIncapacitated;
             for (var s = 0; s < n; s++)
             {
-                if (ineligible)
+                var cand = rule.Slots[s];
+                if (ineligible || (!cand.ForbiddenPartyMask.IsEmpty && cand.ForbiddenPartyMask.Has(partyMaskSlot)))
                 {
                     costs[(m * n) + s] = 10_000f;
                     continue;
                 }
 
-                var cand = rule.Slots[s];
                 var cost = Vector2.Distance(mem.PositionXZ, cand.AnchorXZ);
                 if (cand.AllowedPositions != PartyPositionMask.None && mem.PartyPosition != PartyPosition.None &&
                     (cand.AllowedPositions & mem.PartyPosition.ToMask()) == PartyPositionMask.None)
@@ -222,7 +249,7 @@ public sealed class CombinatorialSlotSolver
         var reason = SlotRebindReason.None;
         var didRebind = false;
 
-        if (selfIdx >= 0 && selfIdx < n)
+        if (selfIdx >= 0)
         {
             var solvedSelfSlot = assign[selfIdx];
             if (state.CommittedSelfSlot < 0)
@@ -235,7 +262,7 @@ public sealed class CombinatorialSlotSolver
             {
                 var curSlot = state.CommittedSelfSlot;
                 if (gatePhase == RebindGatePhase.PassiveFillWindow)
-                    UpdateAllyDwell(state, members[..n], rule, selfIdx, n, dt);
+                    UpdateAllyDwell(state, workMembers, rule, selfIdx, n, dt);
 
                 if (gatePhase == RebindGatePhase.CommitLocked)
                 {
@@ -244,10 +271,11 @@ public sealed class CombinatorialSlotSolver
                 }
                 else if (solvedSelfSlot != curSlot)
                 {
+                    // MECH-031：仅当 solvedSelfSlot 原归属者已阵亡（或无人持有）时才允许立即补位，防止任意队友阵亡触发与存活队友互换。
+                    var targetSlotVacatedByDeath = IsSlotVacatedByDeadAlly(state, members[..memberCount], solvedSelfSlot);
                     if (gatePhase == RebindGatePhase.StartupProtection)
                     {
-                        var anyDead = HasDeadAlly(members[..n]);
-                        if (anyDead && nowSec >= state.TabuUntilSec[solvedSelfSlot])
+                        if (targetSlotVacatedByDeath && nowSec >= state.TabuUntilSec[solvedSelfSlot])
                         {
                             CommitRebind(state, curSlot, solvedSelfSlot, nowSec);
                             didRebind = true;
@@ -260,12 +288,11 @@ public sealed class CombinatorialSlotSolver
                     }
                     else
                     {
-                        var reqDwell = strategy.GetAsymmetricYieldDwellSec(members[selfIdx].PartyPosition);
-                        if (members[selfIdx].IsCasting || members[selfIdx].HasActiveLeyLines)
+                        var reqDwell = strategy.GetAsymmetricYieldDwellSec(workMembers[selfIdx].PartyPosition);
+                        if (workMembers[selfIdx].IsCasting || workMembers[selfIdx].HasActiveLeyLines)
                             reqDwell += CasterYieldDwellBonusSec;
-                        var usurped = CheckAllyOccupyingSlot(state, members[..n], in rule, selfIdx, curSlot, reqDwell, out var passThrough, out var lowDwell);
-                        var anyDead = HasDeadAlly(members[..n]);
-                        var travelSec = Vector2.Distance(members[selfIdx].PositionXZ, rule.Slots[solvedSelfSlot].AnchorXZ) / members[selfIdx].EffectiveMoveSpeed;
+                        var usurped = CheckAllyOccupyingSlot(state, workMembers, in rule, selfIdx, curSlot, reqDwell, out var passThrough, out var lowDwell);
+                        var travelSec = Vector2.Distance(workMembers[selfIdx].PositionXZ, rule.Slots[solvedSelfSlot].AnchorXZ) / workMembers[selfIdx].EffectiveMoveSpeed;
                         var reachOk = (travelSec + exitMarginSec) <= (remaining - MinEmptySlotReachMarginSec);
 
                         if (nowSec < state.TabuUntilSec[solvedSelfSlot])
@@ -274,7 +301,7 @@ public sealed class CombinatorialSlotSolver
                             reason = SlotRebindReason.RejectedHighSpeedPassThrough;
                         else if (lowDwell)
                             reason = SlotRebindReason.RejectedInsufficientDwell;
-                        else if ((usurped || anyDead) && !reachOk)
+                        else if ((usurped || targetSlotVacatedByDeath) && !reachOk)
                             reason = SlotRebindReason.RejectedInsufficientReachMargin;
                         else if (usurped)
                         {
@@ -282,7 +309,7 @@ public sealed class CombinatorialSlotSolver
                             didRebind = true;
                             reason = SlotRebindReason.AllyConfirmedOccupancyFill;
                         }
-                        else if (anyDead)
+                        else if (targetSlotVacatedByDeath)
                         {
                             CommitRebind(state, curSlot, solvedSelfSlot, nowSec);
                             didRebind = true;
@@ -304,27 +331,47 @@ public sealed class CombinatorialSlotSolver
             }
         }
 
+        // 记录本帧各槽位归属成员，供下一帧判断槽位是否真正因原主阵亡而空出（MECH-031）。
+        Array.Clear(state.LastAssignedMemberIdBySlot);
         var entries = default(SlotAssignmentEntryBuffer8);
         for (var i = 0; i < n; i++)
         {
             var sIdx = assign[i];
+            if ((uint)sIdx < MaxSize)
+                state.LastAssignedMemberIdBySlot[sIdx] = workMembers[i].EntityId;
             var anchor = (uint)sIdx < (uint)slotCount ? rule.Slots[sIdx].AnchorXZ : Vector2.Zero;
             entries[i] = new SlotAssignmentEntry
             {
-                EntityId = members[i].EntityId,
+                EntityId = workMembers[i].EntityId,
                 SlotIndex = sIdx,
                 AnchorXZ = anchor,
                 StageIndex = (byte)stageIdx,
-                IsLocked = members[i].IsSelf && state.SelfLocked
+                IsLocked = workMembers[i].IsSelf && state.SelfLocked
             };
         }
 
-        var selfSlotFinal = selfIdx >= 0 && selfIdx < n ? state.CommittedSelfSlot : -1;
+        var selfSlotFinal = selfIdx >= 0 ? state.CommittedSelfSlot : -1;
         var selfAnchor = (uint)selfSlotFinal < (uint)slotCount ? rule.Slots[selfSlotFinal].AnchorXZ : Vector2.Zero;
 
         return new SlotSolveResult(entries, n, SlotSolveMode.HungarianIndependent, gatePhase, reason,
             didRebind, state.SelfLocked, selfSlotFinal, state.StandardSelfSlot, selfAnchor,
             state.TotalSelfRebinds, totalCost, (byte)stageIdx);
+    }
+
+    private static bool IsSlotVacatedByDeadAlly(StageState state, ReadOnlySpan<SlotMemberState> allMembers, int slotIndex)
+    {
+        if ((uint)slotIndex >= MaxSize)
+            return false;
+        var prevOwnerId = state.LastAssignedMemberIdBySlot[slotIndex];
+        if (prevOwnerId == 0UL)
+            return false;
+        for (var i = 0; i < allMembers.Length; i++)
+        {
+            if (allMembers[i].EntityId == prevOwnerId)
+                return !allMembers[i].IsSelf && !allMembers[i].IsAlive;
+        }
+        // 原主已不在候选列表（阵亡剔除或离场）时亦视为因离场空出。
+        return HasDeadAlly(allMembers);
     }
 
     private static SlotSolveResult EmptyResult(int stageIdx) =>

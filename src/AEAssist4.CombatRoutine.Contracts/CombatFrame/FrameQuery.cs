@@ -8,6 +8,8 @@ namespace AEAssist4.CombatRoutine.Contracts;
 /// </summary>
 public static class FrameQuery
 {
+    private const ulong EnvironmentSourceObjectId = 0xE0000000UL;
+
     /// <summary>玩家当前选中的实体是否已进入战斗；目标缺失或战斗状态未知时返回 false。</summary>
     public static bool IsCurrentTargetInCombat<TFrame>(in TFrame frame) where TFrame : ICombatFrame
         => TryCurrentEntity(frame, out var target) && target.InCombat == true;
@@ -74,7 +76,7 @@ public static class FrameQuery
                     break;
                 ref readonly var s = ref statuses[current];
                 if (IsStatusActive(in s)
-                    && (!ownedOrSentinelByPlayer || s.SourceObjectId is null or 0 or 0xE0000000UL || s.SourceObjectId == player))
+                    && (!ownedOrSentinelByPlayer || s.SourceObjectId is null or 0 or EnvironmentSourceObjectId || s.SourceObjectId == player))
                     return true;
             }
             return false;
@@ -86,7 +88,7 @@ public static class FrameQuery
             if (s.TargetObjectId == targetObjectId
                 && s.StatusId == statusId
                 && IsStatusActive(in s)
-                && (!ownedOrSentinelByPlayer || s.SourceObjectId is null or 0 or 0xE0000000UL || s.SourceObjectId == player))
+                && (!ownedOrSentinelByPlayer || s.SourceObjectId is null or 0 or EnvironmentSourceObjectId || s.SourceObjectId == player))
                 return true;
         }
         return false;
@@ -103,7 +105,7 @@ public static class FrameQuery
         => Action(frame, key) is { Availability: Availability.Available, IsUnlocked: true, ResolvedId: > 0 } action
             && (action.IsUsable == true || action.IsOffCooldown == true && action.IsResourceSufficient != false);
 
-    /// <summary>动作即将就绪：条目可用 + 解锁 + 冷却剩余 ≤ withinMs。</summary>
+    /// <summary>动作即将就绪：条目可用 + 解锁 + 冷却剩余 ≤ withinMs（不要求已解析 <c>ResolvedId</c>，供冷却预检使用）。</summary>
     public static bool ActionReadySoon<TFrame>(in TFrame frame, ActionCatalogKey key, long withinMs) where TFrame : ICombatFrame
     {
         return Action(frame, key) is { } state
@@ -146,17 +148,19 @@ public static class FrameQuery
     private static long? OwnedStatusRemainingCore<TFrame>(in TFrame frame, ulong targetObjectId, uint statusId) where TFrame : ICombatFrame
     {
         var player = frame.Player.ObjectId;
+        if (player == 0 || targetObjectId == 0 || statusId == 0)
+            return null;
         var statuses = frame.Statuses.Span;
         var slot = frame.StatusIndex.First(statuses, targetObjectId, statusId);
         if (slot >= 0)
         {
-            // 索引在：沿同键链往下找玩家自己那条。
+            // 索引在：沿同键链往下找玩家自己那条有效的记录。
             for (var current = slot; current >= 0; current = frame.StatusIndex.Next(current))
             {
                 if ((uint)current >= (uint)statuses.Length)
                     break;
                 ref readonly var candidate = ref statuses[current];
-                if (candidate.SourceObjectId == player)
+                if (candidate.SourceObjectId == player && IsStatusActive(in candidate))
                     return candidate.RemainingMs;
             }
             return null;
@@ -165,7 +169,10 @@ public static class FrameQuery
             return null;
         foreach (ref readonly var status in statuses)
         {
-            if (status.TargetObjectId == targetObjectId && status.StatusId == statusId && status.SourceObjectId == player)
+            if (status.TargetObjectId == targetObjectId
+                && status.StatusId == statusId
+                && status.SourceObjectId == player
+                && IsStatusActive(in status))
                 return status.RemainingMs;
         }
         return null;
@@ -175,12 +182,11 @@ public static class FrameQuery
     public static bool RecentlyUsedAction<TFrame>(in TFrame frame, ActionCatalogKey key, long windowMs) where TFrame : ICombatFrame
         => HasRecentActiveAction(in frame, key, windowMs);
 
-    /// <summary>窗口内指定动作键（可选匹配目标 ObjectId）的最高序号记录是否仍为 Submitted 或 Confirmed；零堆分配。</summary>
+    /// <summary>窗口内指定动作键（可选匹配目标 ObjectId）是否存在尚未被同一 <see cref="AttemptId"/> 终态失败覆盖的活跃记录；零堆分配。</summary>
     public static bool HasRecentActiveAction<TFrame>(in TFrame frame, ActionCatalogKey key, long windowMs, ulong? targetObjectId = null) where TFrame : ICombatFrame
-        => TryFindLatestEntryForKey(frame.ExecutionHistory.Entries.Span, key, frame.Header.SampledAtMs - windowMs, targetObjectId, out var latest)
-            && IsActiveHistoryState(latest.State);
+        => TryFindLatestActiveEntryForKey(frame.ExecutionHistory.Entries.Span, key, frame.Header.SampledAtMs - windowMs, targetObjectId, out _);
 
-    /// <summary>在窗口内查找多个动作键中各自最新且仍活跃（Submitted/Confirmed）的记录里序号最大者；零堆分配。</summary>
+    /// <summary>在窗口内查找多个动作键中各自最新且仍活跃（Submitted/Confirmed，未被同一 <see cref="AttemptId"/> 终态失败覆盖）的记录里序号最大者；零堆分配。</summary>
     public static bool TryFindLatestActiveAction<TFrame>(in TFrame frame, ReadOnlySpan<ActionCatalogKey> keys, long windowMs, out ExecutionHistoryEntry entry) where TFrame : ICombatFrame
     {
         entry = default;
@@ -192,9 +198,7 @@ public static class FrameQuery
         var found = false;
         for (var i = 0; i < keys.Length; i++)
         {
-            if (!TryFindLatestEntryForKey(entries, keys[i], sinceMs, targetObjectId: null, out var candidate))
-                continue;
-            if (!IsActiveHistoryState(candidate.State))
+            if (!TryFindLatestActiveEntryForKey(entries, keys[i], sinceMs, targetObjectId: null, out var candidate))
                 continue;
             if (!found || candidate.Sequence > entry.Sequence)
             {
@@ -205,7 +209,7 @@ public static class FrameQuery
         return found;
     }
 
-    /// <summary>检查序号严格大于 <paramref name="afterSequence"/> 的记录中，是否存在最新状态仍为活跃的指定实际动作 ID；零堆分配。</summary>
+    /// <summary>检查序号严格大于 <paramref name="afterSequence"/> 的记录中，是否存在未被同一 <see cref="AttemptId"/> 终态失败覆盖的活跃指定实际动作 ID；零堆分配。</summary>
     public static bool HasActiveActionSince<TFrame>(in TFrame frame, long afterSequence, ReadOnlySpan<uint> actualActionIds) where TFrame : ICombatFrame
     {
         if (actualActionIds.IsEmpty)
@@ -217,8 +221,7 @@ public static class FrameQuery
             var actionId = actualActionIds[i];
             if (actionId == 0)
                 continue;
-            if (TryFindLatestEntryForActionIdAfter(entries, actionId, afterSequence, out var latest)
-                && IsActiveHistoryState(latest.State))
+            if (TryFindLatestActiveEntryForActionIdAfter(entries, actionId, afterSequence, out _))
                 return true;
         }
         return false;
@@ -227,7 +230,7 @@ public static class FrameQuery
     private static bool IsActiveHistoryState(ExecutionHistoryState state)
         => state is ExecutionHistoryState.Submitted or ExecutionHistoryState.Confirmed;
 
-    private static bool TryFindLatestEntryForKey(
+    private static bool TryFindLatestActiveEntryForKey(
         ReadOnlySpan<ExecutionHistoryEntry> entries,
         ActionCatalogKey key,
         long sinceMs,
@@ -239,20 +242,21 @@ public static class FrameQuery
         for (var i = 0; i < entries.Length; i++)
         {
             ref readonly var candidate = ref entries[i];
-            if (candidate.ActionKey != key || candidate.OccurredAtMs < sinceMs)
+            if (candidate.ActionKey != key || candidate.OccurredAtMs < sinceMs || !IsActiveHistoryState(candidate.State))
                 continue;
             if (targetObjectId is { } expectedTarget && candidate.TargetObjectId != expectedTarget)
                 continue;
-            if (!found || candidate.Sequence > latest.Sequence)
-            {
-                latest = candidate;
-                found = true;
-            }
+            if (found && candidate.Sequence <= latest.Sequence)
+                continue;
+            if (RecentActionUse.HasLaterFailureForAttempt(entries, candidate.AttemptId, candidate.Sequence))
+                continue;
+            latest = candidate;
+            found = true;
         }
         return found;
     }
 
-    private static bool TryFindLatestEntryForActionIdAfter(
+    private static bool TryFindLatestActiveEntryForActionIdAfter(
         ReadOnlySpan<ExecutionHistoryEntry> entries,
         uint actualActionId,
         long afterSequence,
@@ -263,13 +267,14 @@ public static class FrameQuery
         for (var i = 0; i < entries.Length; i++)
         {
             ref readonly var candidate = ref entries[i];
-            if (candidate.Sequence <= afterSequence || candidate.ActualId != actualActionId)
+            if (candidate.Sequence <= afterSequence || candidate.ActualId != actualActionId || !IsActiveHistoryState(candidate.State))
                 continue;
-            if (!found || candidate.Sequence > latest.Sequence)
-            {
-                latest = candidate;
-                found = true;
-            }
+            if (found && candidate.Sequence <= latest.Sequence)
+                continue;
+            if (RecentActionUse.HasLaterFailureForAttempt(entries, candidate.AttemptId, candidate.Sequence))
+                continue;
+            latest = candidate;
+            found = true;
         }
         return found;
     }
@@ -314,7 +319,7 @@ public static class FrameQuery
             && entity.IsTargetable == true && entity.IsHostile == true && entity.IsDead == false;
 
     /// <summary>按实际形状统计命中的可攻击敌对实体数量（位置或 hitbox 缺失不计入）。</summary>
-    public static int CountHostileHits<TFrame, TShape>(in TFrame frame, TShape shape)
+    public static int CountHostileHits<TFrame, TShape>(in TFrame frame, in TShape shape)
         where TFrame : ICombatFrame
         where TShape : struct, IAoeShape
     {
@@ -330,13 +335,15 @@ public static class FrameQuery
     /// <summary>当前目标周围（半径 yalms 内）的敌对实体数量。</summary>
     public static int CountNearTarget<TFrame>(in TFrame frame, float radiusYalms) where TFrame : ICombatFrame
     {
+        if (!float.IsFinite(radiusYalms) || radiusYalms < 0f) return 0;
         if (!TryCurrentEntity(frame, out var center)) return 0;
-        if (center.PositionYalms is not { } position) return 0;
+        if (center.PositionYalms is not { } position || !Geometry.IsFinite(position)) return 0;
         var count = 0;
         foreach (ref readonly var entity in frame.Entities.Span)
         {
             if (entity.IsTargetable != true || entity.IsHostile != true || entity.IsDead != false) continue;
-            if (entity.PositionYalms is not { } other || entity.HitboxRadiusYalms is not { } radius) continue;
+            if (entity.PositionYalms is not { } other || !Geometry.IsFinite(other)) continue;
+            if (entity.HitboxRadiusYalms is not { } radius || !float.IsFinite(radius) || radius < 0f) continue;
             var dx = position.X - other.X;
             var dz = position.Z - other.Z;
             var reach = radiusYalms + radius;
@@ -433,13 +440,13 @@ public static class FrameQuery
     public static float? HitboxDistanceYalms(in EntitySnapshot first, in EntitySnapshot second)
         => HitboxDistance(first.PositionYalms, first.HitboxRadiusYalms, second.PositionYalms, second.HitboxRadiusYalms);
 
-    /// <summary>检查对象身上是否存在可驱散减益（仅判定明确标记 <c>CanDispel == true</c> 的条目）。</summary>
+    /// <summary>检查对象身上是否存在有效的可驱散减益（仅判定明确标记 <c>CanDispel == true</c> 的条目）。</summary>
     public static bool HasDispellableDebuff<TFrame>(in TFrame frame, ulong targetObjectId) where TFrame : ICombatFrame
     {
         if (targetObjectId == 0) return false;
         if (frame.HasAnyDispellableStatus == false) return false;
         foreach (ref readonly var status in frame.Statuses.Span)
-            if (status.TargetObjectId == targetObjectId && status.CanDispel == true) return true;
+            if (status.TargetObjectId == targetObjectId && status.CanDispel == true && IsStatusActive(in status)) return true;
         return false;
     }
 

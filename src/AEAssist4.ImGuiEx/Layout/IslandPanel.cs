@@ -32,8 +32,9 @@ public readonly record struct IslandPanelStyle(
 
 /// <summary>
 /// 浮岛风格的浮层面板：窗口本身不画背景、标题和描边，由面板在内容后面垫一块大圆角底。
-/// 锁定时只有这块底和内容；解锁时在底外面加一圈缓慢流动的虚线框，整块面板可以直接拖动（<see cref="Inert"/> + <see cref="DragSurface"/>）。
+/// 锁定时只有这块底和内容；解锁时在底外面加一圈缓慢流动的虚线框，整块面板可以直接拖动（<see cref="DragSurface"/>）。
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0011", Justification = "UI-thread-only active panel frame scope and last-bounds snapshot.")]
 public static class IslandPanel
 {
     /// <summary>解锁虚线框离垫底边缘的距离（逻辑像素）。</summary>
@@ -102,14 +103,33 @@ public static class IslandPanel
         _ownsLayer = !UiFx.LayerActive;
         _style = style;
         _open = true;
-        if (_ownsLayer)
+        var splitEntered = false;
+        var layerEntered = false;
+        try
         {
-            _drawList.ChannelsSplit(3);
-            _drawList.ChannelsSetCurrent(ContentChannel);
-            UiFx.EnterLayer(_drawList, FxChannel, ContentChannel);
+            if (_ownsLayer)
+            {
+                _drawList.ChannelsSplit(3);
+                splitEntered = true;
+                _drawList.ChannelsSetCurrent(ContentChannel);
+                UiFx.EnterLayer(_drawList, FxChannel, ContentChannel);
+                layerEntered = true;
+            }
+
+            ImGui.BeginGroup();
+        }
+        catch
+        {
+            if (layerEntered)
+                UiFx.ExitLayer();
+            if (splitEntered)
+                _drawList.ChannelsMerge();
+            _open = false;
+            _ownsLayer = false;
+            _drawList = default;
+            throw;
         }
 
-        ImGui.BeginGroup();
         return new Scope(active: true);
     }
 
@@ -163,11 +183,8 @@ public static class IslandPanel
     /// <summary>打开一个由 <see cref="Popup"/> 绘制的弹出面板；须与 <see cref="Popup"/> 在同一个窗口里调用。</summary>
     public static void OpenPopup(string id) => ImGui.OpenPopup(id);
 
-    /// <summary>关闭当前正在绘制的弹出面板。</summary>
-    public static void ClosePopup() => ImGui.CloseCurrentPopup();
-
     /// <summary>
-    /// 绘制浮岛风格的弹出面板（不透明底、细描边、圆角 14、内边距 16）；没打开时什么都不做。
+    /// 绘制浮岛风格的弹出面板（不透明底、细描边、圆角 10、内边距 16）；没打开时什么都不做。
     /// <paramref name="position"/> 是面板出现时左上角的屏幕坐标。
     /// </summary>
     public static void Popup(string id, Vector2 position, Action content, float widthLogical = 0f, float paddingLogical = 16f)
@@ -176,7 +193,7 @@ public static class IslandPanel
         ImGui.SetNextWindowPos(position, ImGuiCond.Appearing);
         if (widthLogical > 0f)
             ImGui.SetNextWindowSizeConstraints(new Vector2(widthLogical * scale, 0f), new Vector2(widthLogical * scale, float.MaxValue));
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupRounding, 14f * scale);
+        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupRounding, 10f * scale);
         style.Push(ImGuiStyleVar.WindowPadding, new Vector2(paddingLogical * scale, paddingLogical * scale));
         style.Push(ImGuiStyleVar.PopupBorderSize, MathF.Max(1f, scale));
         using var color = ImRaii.PushColor(ImGuiCol.PopupBg, UiColors.IslandSurface);
@@ -204,12 +221,6 @@ public static class IslandPanel
         }
     }
 
-    /// <summary>
-    /// 让接下来的内容只显示、不响应点击（外观不变灰）：解锁调整位置时，面板里的开关和热键都不该被误触，
-    /// 整块面板交给 <see cref="DragSurface"/> 拖动。<paramref name="inert"/> 为 false 时什么都不做。
-    /// </summary>
-    public static InertScope Inert(bool inert) => new(inert);
-
     private static void EndCore()
     {
         if (!_open)
@@ -236,7 +247,7 @@ public static class IslandPanel
             if (_style.ExtraBottom > 0f)
             {
                 // 把多留的那段高度算进窗口内容，窗口才会跟着垫底一起变高。
-                ImGui.SetCursorScreenPos(new Vector2(contentMin.X, contentMax.Y + _style.ExtraBottom * scale - 1f));
+                ImGui.SetCursorScreenPos(new Vector2(contentMin.X, MathF.Max(contentMax.Y, contentMax.Y + _style.ExtraBottom * scale - 1f)));
                 ImGui.Dummy(new Vector2(1f, 1f));
             }
 
@@ -256,7 +267,7 @@ public static class IslandPanel
                     // 毛玻璃：先把垫底后面的游戏画面模糊掉，再盖上半透明垫底，最后是跟着鼠标的一团淡光（都在内容之下）。
                     UiGlass.BlurBehind(drawList, min, max, radius, prepend: false);
                     drawList.AddRectFilled(min, max, ImGui.GetColorU32(UiColors.IslandSurface with { W = alpha }), radius);
-                    UiGlass.HoverGlow(drawList, min, max, radius, UiColors.Accent());
+                    UiGlass.HoverGlow(drawList, min, max, radius);
                 }
                 if (_style.Border is { } border)
                     drawList.AddRect(min, max, ImGui.GetColorU32(border), radius, ImDrawFlags.None, MathF.Max(1f, scale));
@@ -324,30 +335,6 @@ public static class IslandPanel
         {
             if (_active)
                 EndCore();
-        }
-    }
-
-    /// <summary><see cref="Inert"/> 的作用域：释放时恢复可点击。</summary>
-    public readonly struct InertScope : IDisposable
-    {
-        private readonly bool _active;
-
-        internal InertScope(bool active)
-        {
-            _active = active;
-            if (!active)
-                return;
-            ImGui.PushStyleVar(ImGuiStyleVar.DisabledAlpha, 1f);
-            ImGui.BeginDisabled(true);
-        }
-
-        /// <summary>恢复可点击。</summary>
-        public void Dispose()
-        {
-            if (!_active)
-                return;
-            ImGui.EndDisabled();
-            ImGui.PopStyleVar();
         }
     }
 }

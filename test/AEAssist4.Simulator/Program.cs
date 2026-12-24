@@ -26,6 +26,8 @@ static class Program
         var determination = ParseStat(args, "det");
         var schedule = ParseSchedule(args);
         var replayPath = ParseStringOption(args, "replay");
+        if (replayPath is not null && mode is SimulatorMode.HeadlessSmoke or SimulatorMode.UiTest)
+            throw new ArgumentException($"--replay is not supported with mode {mode}.");
 
         if (mode == SimulatorMode.HeadlessSmoke)
         {
@@ -174,55 +176,19 @@ static class Program
         }
     }
 
-    internal static byte? ParseLevel(string[] args)
-    {
-        var raw = args.FirstOrDefault(x => x.StartsWith("--level=", StringComparison.OrdinalIgnoreCase));
-        if (raw is null)
-        {
-            if (args.Contains("--level", StringComparer.OrdinalIgnoreCase))
-                throw new ArgumentException("--level must be written as --level=<1..100>.");
-            return null;
-        }
+    internal static byte? ParseLevel(string[] args) =>
+        ParseBoundedUInt(args, "level", 1, 100) is { } value ? (byte)value : null;
 
-        var text = raw["--level=".Length..];
-        if (!byte.TryParse(text, out var level) || level is < 1 or > 100)
-            throw new ArgumentException($"--level must be an integer in 1..100: '{text}'.");
-        return level;
-    }
+    internal static uint? ParseSkillSpeed(string[] args) =>
+        ParseBoundedUInt(args, "skill-speed", 1, 5000);
 
-    internal static uint? ParseSkillSpeed(string[] args)
-    {
-        var raw = args.FirstOrDefault(x => x.StartsWith("--skill-speed=", StringComparison.OrdinalIgnoreCase));
-        if (raw is null)
-        {
-            if (args.Contains("--skill-speed", StringComparer.OrdinalIgnoreCase))
-                throw new ArgumentException("--skill-speed must be written as --skill-speed=<1..5000>.");
-            return null;
-        }
+    internal static uint? ParseSpellSpeed(string[] args) =>
+        ParseBoundedUInt(args, "spell-speed", 1, 5000);
 
-        var text = raw["--skill-speed=".Length..];
-        if (!uint.TryParse(text, out var value) || value is < 1 or > 5000)
-            throw new ArgumentException($"--skill-speed must be an integer in 1..5000: '{text}'.");
-        return value;
-    }
+    internal static uint? ParseStat(string[] args, string name) =>
+        ParseBoundedUInt(args, name, 1, 10_000);
 
-    internal static uint? ParseSpellSpeed(string[] args)
-    {
-        var raw = args.FirstOrDefault(x => x.StartsWith("--spell-speed=", StringComparison.OrdinalIgnoreCase));
-        if (raw is null)
-        {
-            if (args.Contains("--spell-speed", StringComparer.OrdinalIgnoreCase))
-                throw new ArgumentException("--spell-speed must be written as --spell-speed=<1..5000>.");
-            return null;
-        }
-
-        var text = raw["--spell-speed=".Length..];
-        if (!uint.TryParse(text, out var value) || value is < 1 or > 5000)
-            throw new ArgumentException($"--spell-speed must be an integer in 1..5000: '{text}'.");
-        return value;
-    }
-
-    internal static uint? ParseStat(string[] args, string name)
+    private static uint? ParseBoundedUInt(string[] args, string name, uint min, uint max)
     {
         var switchName = $"--{name}";
         var prefix = $"{switchName}=";
@@ -230,13 +196,13 @@ static class Program
         if (raw is null)
         {
             if (args.Contains(switchName, StringComparer.OrdinalIgnoreCase))
-                throw new ArgumentException($"{switchName} must be written as {prefix}<1..10000>.");
+                throw new ArgumentException($"{switchName} must be written as {prefix}<{min}..{max}>.");
             return null;
         }
 
         var text = raw[prefix.Length..];
-        if (!uint.TryParse(text, out var value) || value is < 1 or > 10_000)
-            throw new ArgumentException($"{prefix}<value> must be an integer in 1..10000: '{text}'.");
+        if (!uint.TryParse(text, out var value) || value < min || value > max)
+            throw new ArgumentException($"{switchName} must be an integer in {min}..{max}: '{text}'.");
         return value;
     }
 }

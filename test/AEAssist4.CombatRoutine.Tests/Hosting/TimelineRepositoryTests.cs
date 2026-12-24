@@ -11,8 +11,7 @@ using Xunit;
 namespace AEAssist4.CombatRoutine.Tests;
 
 /// <summary>
-/// 外部时间轴仓库：地址解析、清单探测、版本比对、整仓归档安装/回滚、Zip Slip 与官方仓库名拦截、
-/// 以及界面本地化键对称回归测试。
+/// 外部时间轴仓库：地址解析、清单探测、版本比对、整仓归档安装/回滚、Zip Slip 与官方仓库名拦截回归测试。
 /// </summary>
 public sealed class TimelineRepositoryTests
 {
@@ -133,6 +132,52 @@ public sealed class TimelineRepositoryTests
             stream, temp.Path, "my-timelines", out _, out _, out var error));
 
         Assert.Contains("unsafe entry path", error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("/encounters/rooted.json")]
+    [InlineData("encounters/ads:stream.json")]
+    [InlineData("encounters/bad\u0007name.json")]
+    public void RejectsUnsafeArchiveEntryNames(string entryName)
+    {
+        using var temp = new TemporaryDirectory();
+        var zip = BuildZip(
+            ("timeline-repo.json", Manifest("my-timelines", "1.0.0")),
+            (entryName, Encoding.UTF8.GetBytes("{}")));
+
+        using var stream = new MemoryStream(zip);
+        Assert.False(TimelineRepositoryInstaller.TryStageArchive(
+            stream, temp.Path, "my-timelines", out _, out _, out var error));
+        Assert.False(string.IsNullOrWhiteSpace(error));
+    }
+
+    [Fact]
+    public void RejectsOversizedDeclaredEntryLengthInTimelineArchive()
+    {
+        using var temp = new TemporaryDirectory();
+        var zip = BuildZip(
+            ("timeline-repo.json", Manifest("my-timelines", "1.0.0")),
+            ("encounters/big.json", Encoding.UTF8.GetBytes("{}")));
+
+        // 篡改 big.json 的未压缩大小字段至 600MB（高于仓库单文件上限）。
+        const uint spoofedSize = 600u * 1024u * 1024u;
+        var lastLocal = -1;
+        var lastCentral = -1;
+        for (var i = 0; i <= zip.Length - 28; i++)
+        {
+            if (zip[i] == 0x50 && zip[i + 1] == 0x4B && zip[i + 2] == 0x03 && zip[i + 3] == 0x04)
+                lastLocal = i;
+            else if (zip[i] == 0x50 && zip[i + 1] == 0x4B && zip[i + 2] == 0x01 && zip[i + 3] == 0x02)
+                lastCentral = i;
+        }
+        Assert.True(lastLocal >= 0 && lastCentral >= 0);
+        BitConverter.TryWriteBytes(zip.AsSpan(lastLocal + 22, 4), spoofedSize);
+        BitConverter.TryWriteBytes(zip.AsSpan(lastCentral + 24, 4), spoofedSize);
+
+        using var stream = new MemoryStream(zip);
+        Assert.False(TimelineRepositoryInstaller.TryStageArchive(
+            stream, temp.Path, "my-timelines", out _, out _, out var error));
+        Assert.Contains("limit", error, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

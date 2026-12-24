@@ -186,6 +186,9 @@ public sealed partial class SimulatedCombatWorld
                 OutOfRangeFailureCount++;
                 failureReason = $"目标超出动作 {spec.ActionId} 的射程";
                 return false;
+            case ActionRangeCheck.LineOfSightBlocked:
+                failureReason = $"Target {target.ObjectId} is not in line of sight for action {spec.ActionId}";
+                return false;
             default:
                 failureReason = $"动作 {spec.ActionId} 的目标解析不到";
                 return false;

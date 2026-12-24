@@ -205,7 +205,7 @@ public readonly struct ArenaBounds : IWalkableDomain
             ArenaBoundsKind.Unbounded => point,
             ArenaBoundsKind.Circle => ClampInsideCircle(point, inset),
             ArenaBoundsKind.Rect => ClampInsideRect(point, inset),
-            ArenaBoundsKind.ConvexPolygon => SignedDistanceInsidePolygon(point, inset) >= 0f ? point : ProjectToPolygonBoundary(point, inset),
+            ArenaBoundsKind.ConvexPolygon => SignedDistanceInsidePolygon(point, inset) >= 0f ? point : ClampInsidePolygon(point, inset),
             ArenaBoundsKind.Composite => ClampInsideComposite(point, applyPlayerInset, extraMargin),
             _ => point
         };
@@ -398,14 +398,14 @@ public readonly struct ArenaBounds : IWalkableDomain
         return FromRectLocal(Math.Clamp(forward, -effL, effL), Math.Clamp(side, -effW, effW));
     }
 
-    private Vector2 ProjectToPolygonBoundary(Vector2 point, float inset)
+    private Vector2 ClampInsidePolygon(Vector2 point, float inset)
     {
         if (_vertices.IsDefaultOrEmpty || _vertices.Length < 3)
             return point;
 
         var p = point;
         var n = _vertices.Length;
-        for (var iter = 0; iter < 4; iter++)
+        for (var iter = 0; iter < 8; iter++)
         {
             var violated = false;
             for (var i = 0; i < n; i++)
@@ -425,9 +425,62 @@ public readonly struct ArenaBounds : IWalkableDomain
                 }
             }
             if (!violated)
-                break;
+                return p;
         }
-        return p;
+
+        // 若多轮半空间投影仍未收敛（深外点或尖角），退化到最近边向内法向投影。
+        return ProjectToPolygonBoundary(point, inset);
+    }
+
+    private Vector2 ProjectToPolygonBoundary(Vector2 point, float inset)
+    {
+        if (_vertices.IsDefaultOrEmpty || _vertices.Length < 3)
+            return point;
+
+        var verts = _vertices.AsSpan();
+        // 当 inset < 0（典型场景：Composite 洞的外扩禁区，extraMargin = -holeMargin）时，
+        // 必须将洞内/过近点沿着外法向推到多边形外部距离 |inset| 处。
+        if (inset < 0f)
+            return PolygonGeometry.ProjectOutside(point, verts, -inset);
+
+        var n = verts.Length;
+        var bestDistSq = float.PositiveInfinity;
+        var bestClosest = point;
+        var bestInward = new Vector2(1f, 0f);
+
+        // 计算带符号面积确定绕序（CCW > 0, CW < 0）。
+        var area2 = 0f;
+        for (var i = 0; i < n; i++)
+        {
+            var a = verts[i];
+            var b = verts[(i + 1) % n];
+            area2 += (a.X * b.Y) - (b.X * a.Y);
+        }
+        var isCcw = area2 >= 0f;
+
+        for (var i = 0; i < n; i++)
+        {
+            var a = verts[i];
+            var b = verts[(i + 1) % n];
+            var ab = b - a;
+            var abLenSq = ab.LengthSquared();
+            if (abLenSq < 1e-10f)
+                continue;
+            var abLen = MathF.Sqrt(abLenSq);
+            var t = Math.Clamp(Vector2.Dot(point - a, ab) / abLenSq, 0f, 1f);
+            var closest = a + (ab * t);
+            var dSq = Vector2.DistanceSquared(point, closest);
+            if (dSq < bestDistSq)
+            {
+                bestDistSq = dSq;
+                bestClosest = closest;
+                bestInward = isCcw
+                    ? new Vector2(-ab.Y / abLen, ab.X / abLen)
+                    : new Vector2(ab.Y / abLen, -ab.X / abLen);
+            }
+        }
+
+        return bestClosest + (bestInward * inset);
     }
 
     private Vector2 ClampInsideComposite(Vector2 point, bool applyPlayerInset, float extraMargin)
@@ -602,7 +655,7 @@ public readonly struct ArenaBounds : IWalkableDomain
         }
 
         var tWalk = 0f;
-        for (var step = 0; step < 32 && tWalk <= maxDistance; step++)
+        for (var step = 0; step < 128 && tWalk <= maxDistance; step++)
         {
             var distOutside = -hole.SignedDistanceInside(origin + (dirUnit * tWalk), applyPlayerInset: false, extraMargin: 0f) - expandMargin;
             if (distOutside <= 1e-3f)
@@ -610,7 +663,7 @@ public readonly struct ArenaBounds : IWalkableDomain
                 hitDistance = tWalk;
                 return true;
             }
-            tWalk += MathF.Max(distOutside, 0.02f);
+            tWalk += MathF.Max(distOutside, 0.005f);
         }
 
         hitDistance = 0f;

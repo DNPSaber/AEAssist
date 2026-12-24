@@ -128,6 +128,15 @@ internal sealed class WaymarkPeerDiscoveryService : IFrameworkUpdate
             _autoQueryPending = false;
         }
 
+        if (!GetSettings().Enabled)
+        {
+            _hasBaseline = false;
+            _autoQueryPending = false;
+            if (_sessionActive)
+                CancelSession();
+            return;
+        }
+
         Span<FieldMarkerState> current = stackalloc FieldMarkerState[IMemApiFieldMarkers.SlotCount];
         if (!_fieldMarkers.TryReadAll(current))
         {

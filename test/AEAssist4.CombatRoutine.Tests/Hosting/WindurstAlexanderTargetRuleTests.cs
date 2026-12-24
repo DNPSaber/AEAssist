@@ -136,8 +136,9 @@ public sealed class WindurstAlexanderTargetRuleTests
         var world = World(recording);
         ApplyRecordedShields(world, recording);
         world.SetCurrentTarget(recording.Actors[2].ObjectId);
+        using var host = new MockDalamudHost(world);
         var services = new ServiceCollection();
-        services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+        services.AddSingleton<IDalamudHost>(host);
         ServiceRegistrar.Register(services);
         SimulatorEnvironment.Apply(services, world);
         services.AddSingleton(new Configuration

@@ -100,7 +100,7 @@ public sealed class RollingWalkablePatch : IWalkableDomain
         Array.Copy(source._cells, _cells, CellCount);
         Array.Copy(source._footprints, _footprints, FootprintCapacity);
         Array.Copy(source._softObstacles, _softObstacles, SoftObstacleCapacity);
-        Array.Copy(source._hullVertices, _hullVertices, HullBufferCapacity);
+        Array.Copy(source._hullVertices, _hullVertices, _hullVertices.Length);
         _anchorCellX = source._anchorCellX;
         _anchorCellZ = source._anchorCellZ;
         _anchorElevationY = source._anchorElevationY;
@@ -129,6 +129,9 @@ public sealed class RollingWalkablePatch : IWalkableDomain
 
     private bool UpdateAnchorCore(Vector2 playerPos, ulong sessionEpoch, bool hasElevationY, float elevationY)
     {
+        if (!float.IsFinite(playerPos.X) || !float.IsFinite(playerPos.Y))
+            return false;
+
         var epochInvalidated = _hasAnchor && sessionEpoch != _sessionEpoch;
         var elevationInvalidated = _hasAnchor
             && hasElevationY

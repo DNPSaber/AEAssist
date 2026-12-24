@@ -19,8 +19,8 @@ public sealed class DutyFlowRecordingDocument
     public bool SupportsDutySupport { get; set; } = true;
     public bool SupportsDutyFinder { get; set; } = true;
     public string RecorderVersion { get; set; } = "1";
-    public List<DutyFlowRecordingSample> Samples { get; set; } = [];
-    public List<DutyFlowRecordingEvent> Events { get; set; } = [];
+    public List<DutyFlowRecordingSample> Samples { get; set => field = value ?? []; } = [];
+    public List<DutyFlowRecordingEvent> Events { get; set => field = value ?? []; } = [];
 }
 
 /// <summary>原始录制中的单个路径采样。</summary>

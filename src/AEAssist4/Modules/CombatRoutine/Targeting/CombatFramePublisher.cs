@@ -40,10 +40,24 @@ public interface ICombatFrameSnapshotSource
     // 从实体表中实时读取单个实体（提交前 live 校验用）；实现可覆盖以走更快的查询路径。
     bool TryReadLiveEntity(ulong objectId, out EntitySnapshot entity)
     {
-        Span<EntitySnapshot> entities = stackalloc EntitySnapshot[256];
-        if (objectId != 0 && TryCopyEntities(entities, out var count))
-            for (var index = 0; index < Math.Min(count, entities.Length); index++)
-                if (entities[index].ObjectId == objectId) { entity = entities[index]; return true; }
+        if (objectId == 0)
+        {
+            entity = default;
+            return false;
+        }
+
+        var rented = System.Buffers.ArrayPool<EntitySnapshot>.Shared.Rent(256);
+        try
+        {
+            if (TryCopyEntities(rented, out var count))
+                for (var index = 0; index < Math.Min(count, rented.Length); index++)
+                    if (rented[index].ObjectId == objectId) { entity = rented[index]; return true; }
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<EntitySnapshot>.Shared.Return(rented);
+        }
+
         entity = default;
         return false;
     }
@@ -170,20 +184,20 @@ public sealed class CombatFramePublisher
         {
             if (hasObservation)
                 _memory.Observe(observation, header.TerritoryId, header.RuntimeSessionId);
-            return Skip(counters => counters with { SkippedNoPlayer = counters.SkippedNoPlayer + 1 });
+            return Skip(SkipReason.NoPlayer);
         }
 
         if (!_source.TryCopyEntities(buffer.Entities, out var entityCount) || entityCount < 0)
         {
             if (hasObservation)
                 _memory.Observe(observation, header.TerritoryId, header.RuntimeSessionId);
-            return Skip(counters => counters with { SkippedSourceFault = counters.SkippedSourceFault + 1 });
+            return Skip(SkipReason.SourceFault);
         }
         if (entityCount > buffer.Entities.Length)
         {
             if (hasObservation)
                 _memory.Observe(observation, header.TerritoryId, header.RuntimeSessionId);
-            return Skip(counters => counters with { SkippedCapacityOverflow = counters.SkippedCapacityOverflow + 1 });
+            return Skip(SkipReason.CapacityOverflow);
         }
         var sampledEntities = buffer.Entities.AsSpan(0, entityCount);
         if (hasObservation)
@@ -202,13 +216,13 @@ public sealed class CombatFramePublisher
             _memory.Observe(observation, header.TerritoryId, header.RuntimeSessionId);
         }
         if (!_source.TryCopyParty(buffer.Party, out var partyCount) || partyCount < 0)
-            return Skip(counters => counters with { SkippedSourceFault = counters.SkippedSourceFault + 1 });
+            return Skip(SkipReason.SourceFault);
         if (partyCount > buffer.Party.Length)
-            return Skip(counters => counters with { SkippedCapacityOverflow = counters.SkippedCapacityOverflow + 1 });
+            return Skip(SkipReason.CapacityOverflow);
         if (!_source.TryCopyStatuses(buffer.Statuses, out var statusCount) || statusCount < 0)
-            return Skip(counters => counters with { SkippedSourceFault = counters.SkippedSourceFault + 1 });
+            return Skip(SkipReason.SourceFault);
         if (statusCount > buffer.Statuses.Length)
-            return Skip(counters => counters with { SkippedCapacityOverflow = counters.SkippedCapacityOverflow + 1 });
+            return Skip(SkipReason.CapacityOverflow);
         var sampledStatuses = buffer.Statuses.AsSpan(0, statusCount);
         var hasDispellable = false;
         for (var i = 0; i < sampledStatuses.Length; i++)
@@ -226,9 +240,9 @@ public sealed class CombatFramePublisher
         if (_source.SupportsEnemyList)
         {
             if (!_source.TryCopyEnemyList(buffer.EnemyList, out var enemyCount) || enemyCount < 0)
-                return Skip(counters => counters with { SkippedEnemyListFault = counters.SkippedEnemyListFault + 1 });
+                return Skip(SkipReason.EnemyListFault);
             if (enemyCount > buffer.EnemyList.Length)
-                return Skip(counters => counters with { SkippedCapacityOverflow = counters.SkippedCapacityOverflow + 1 });
+                return Skip(SkipReason.CapacityOverflow);
             enemyList = new EnemyListSnapshot(Availability.Available, buffer.EnemyListView.Slice(enemyCount));
         }
 
@@ -242,11 +256,11 @@ public sealed class CombatFramePublisher
         else
         {
             if (!_source.TryCopyActionStates(plan.Entries, buffer.ActionStates, out var actionCount) || actionCount < 0 || actionCount != plan.Entries.Length)
-                return Skip(counters => counters with { SkippedActionSamplerFault = counters.SkippedActionSamplerFault + 1 });
+                return Skip(SkipReason.ActionSamplerFault);
             // 索引是按声明顺序建的，来源必须照这个顺序回填。换 generation 后第一帧核对一次：
             // 顺序错了索引会静默查不中，那比查得慢糟得多——查不中会被当成"动作不可用"。
             if (_verifiedGeneration != samplerGeneration && !MatchesDeclaration(plan.Entries, buffer.ActionStates))
-                return Skip(counters => counters with { SkippedActionSamplerFault = counters.SkippedActionSamplerFault + 1 });
+                return Skip(SkipReason.ActionSamplerFault);
             _verifiedGeneration = samplerGeneration;
             actionStates = buffer.ActionStatesView.Slice(actionCount);
         }
@@ -291,7 +305,7 @@ public sealed class CombatFramePublisher
 
         // generation 变了：采样期间来源或 sampler 配置发生变化，本帧整体作废。
         if (_source.SnapshotGeneration != sourceGeneration || Volatile.Read(ref _samplerGeneration) != samplerGeneration)
-            return Skip(counters => counters with { SkippedGenerationSkew = counters.SkippedGenerationSkew + 1 });
+            return Skip(SkipReason.GenerationSkew);
 
         // 状态索引与实体索引每帧原址重建：表内容每帧都在变，不像动作表那样能跨帧复用。
         // 放在这一步——跳帧分支与 generation 检查都过了，被跳掉的帧不需要建表。
@@ -332,10 +346,31 @@ public sealed class CombatFramePublisher
         return true;
     }
 
-    // 记一次跳帧并返回 false；不触碰已拷贝的缓冲内容。
-    private bool Skip(Func<FramePublishDiagnostics, FramePublishDiagnostics> bump)
+    private enum SkipReason
     {
-        _diagnostics = bump(_diagnostics) with { SkippedFrames = _diagnostics.SkippedFrames + 1 };
+        NoPlayer,
+        SourceFault,
+        CapacityOverflow,
+        EnemyListFault,
+        ActionSamplerFault,
+        GenerationSkew,
+    }
+
+    // 记一次跳帧并返回 false；零分配，不触碰已拷贝的缓冲内容。
+    private bool Skip(SkipReason reason)
+    {
+        var next = _diagnostics;
+        next = reason switch
+        {
+            SkipReason.NoPlayer => next with { SkippedNoPlayer = next.SkippedNoPlayer + 1 },
+            SkipReason.SourceFault => next with { SkippedSourceFault = next.SkippedSourceFault + 1 },
+            SkipReason.CapacityOverflow => next with { SkippedCapacityOverflow = next.SkippedCapacityOverflow + 1 },
+            SkipReason.EnemyListFault => next with { SkippedEnemyListFault = next.SkippedEnemyListFault + 1 },
+            SkipReason.ActionSamplerFault => next with { SkippedActionSamplerFault = next.SkippedActionSamplerFault + 1 },
+            SkipReason.GenerationSkew => next with { SkippedGenerationSkew = next.SkippedGenerationSkew + 1 },
+            _ => next,
+        };
+        _diagnostics = next with { SkippedFrames = next.SkippedFrames + 1 };
         return false;
     }
 
@@ -434,9 +469,6 @@ public sealed class CombatFramePublisher
         };
     }
 
-    // 恰好一个槽位被填：联合体由位掩码直接 POPCNT 计数，O(1) 无需 21 路判空。
-    private static bool SingleSlot(in JobGaugePayload value) => value.FilledSlotCount == 1;
-
     private static bool IsFinite(System.Numerics.Vector3 value) => float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);
 
     private static int SortAndDeduplicate(CombatEvent[] events, int count)
@@ -448,10 +480,20 @@ public sealed class CombatFramePublisher
         var write = 0;
         for (var read = 0; read < count; read++)
         {
-            if (write != 0 && SameSource(events[write - 1], events[read]))
+            var duplicate = false;
+            var candidate = events[read];
+            for (var existing = 0; existing < write; existing++)
+            {
+                if (SameSource(events[existing], candidate))
+                {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (duplicate)
                 continue;
 
-            events[write++] = events[read];
+            events[write++] = candidate;
         }
 
         return write;
@@ -461,11 +503,36 @@ public sealed class CombatFramePublisher
 
     private static bool HasSequenceGap(CombatEvent[] events, int count)
     {
-        for (var index = 1; index < count; index++)
-            if (events[index - 1].SourceOrdinal == events[index].SourceOrdinal
-                && events[index].SourceSequence > events[index - 1].SourceSequence + 1)
-                return true;
-        return false;
+        if (count <= 1)
+            return false;
+
+        // 按 (SourceOrdinal, SourceSequence) 排序索引视图检查每个来源自身的序号连续性，不改变对外按 ObservedAtMs 排好的投递顺序。
+        var rented = System.Buffers.ArrayPool<int>.Shared.Rent(count);
+        try
+        {
+            for (var i = 0; i < count; i++)
+                rented[i] = i;
+
+            var indices = rented.AsSpan(0, count);
+            indices.Sort(new EventIndexComparer(events));
+
+            for (var i = 1; i < count; i++)
+            {
+                var prev = events[indices[i - 1]];
+                var curr = events[indices[i]];
+                if (prev.SourceOrdinal == curr.SourceOrdinal
+                    && curr.SourceSequence > prev.SourceSequence + 1)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<int>.Shared.Return(rented);
+        }
     }
 
     // 核对来源确实按声明顺序回填了动作表。只在新 generation 的第一帧跑一次，不是每帧。
@@ -479,6 +546,17 @@ public sealed class CombatFramePublisher
                 return false;
         }
         return true;
+    }
+
+    private readonly struct EventIndexComparer(CombatEvent[] events) : IComparer<int>
+    {
+        public int Compare(int leftIdx, int rightIdx)
+        {
+            var left = events[leftIdx];
+            var right = events[rightIdx];
+            var ordinal = left.SourceOrdinal.CompareTo(right.SourceOrdinal);
+            return ordinal != 0 ? ordinal : left.SourceSequence.CompareTo(right.SourceSequence);
+        }
     }
 
     // 内部结构：战斗事件排序器（观测时刻 → 来源 → 序号）。

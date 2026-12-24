@@ -103,6 +103,8 @@ internal sealed class BardGaugeModel : JobGaugeModel
         _songOrdinal = payload.Bard is { ActiveSong: not BardSong.None } ? 1 : 0;
         _scriptTicksInSong = 0;
         _songElapsedMs = 0;
+        _pendingRecastGroup = 0;
+        _pendingRecastMs = 0;
     }
 
     public override JobGaugePayload GetPayload() =>
@@ -228,8 +230,14 @@ internal sealed class BardGaugeModel : JobGaugeModel
         return count;
     }
 
-    public override void AdvanceTime(long deltaMs, long nowMs, ulong procSeed, SimulatedProcScript? procScript)
+    public override void AdvanceTime(long deltaMs, long nowMs, ulong procSeed, SimulatedProcScript? procScript) =>
+        AdvanceTime(deltaMs, nowMs, procSeed, procScript, byte.MaxValue);
+
+    public override void AdvanceTime(long deltaMs, long nowMs, ulong procSeed, SimulatedProcScript? procScript, byte playerLevel)
     {
+        if (deltaMs <= 0)
+            return;
+
         // 军神的加护与 Ethos 独立于当前在唱什么（它们恰恰在换掉/到期军神之后才成立），
         // 所以要在"没在唱歌就提前 return"之前推。
         if (_museRemainingMs > 0)
@@ -263,7 +271,7 @@ internal sealed class BardGaugeModel : JobGaugeModel
                 // 判定的绝对时刻 = 本段末尾的世界时钟 − 末尾到该边界的距离。必须换算成绝对时刻：
                 // 语义键靠它跨歌唯一（歌内序号两首歌会撞车），且"这一段切了几刀"绝不能影响键。
                 var atMs = nowMs - (newElapsed - (boundary * GlobalProcIntervalMs));
-                JudgeRepertoire(procScript, procSeed, atMs, (int)boundary);
+                JudgeRepertoire(procScript, procSeed, atMs, (int)boundary, playerLevel);
             }
         }
 
@@ -298,7 +306,7 @@ internal sealed class BardGaugeModel : JobGaugeModel
     // 键落在绝对时刻上而不是调用序号上，于是"这一刀 `Advance` 切多细"不会平移运气。
     // 结果是独立伯努利（80 %），不是"每 5 次给前 4 次"的网格：后者均值对，但方差、连击长度与相邻相关全错，
     // 而那正是策略要应对的东西。有脚本时由 `RepertoirePerSong[第几首歌][这首歌第几次判定]` 决定，越界 = 不给。
-    private void JudgeRepertoire(SimulatedProcScript? procScript, ulong procSeed, long atMs, int boundary)
+    private void JudgeRepertoire(SimulatedProcScript? procScript, ulong procSeed, long atMs, int boundary, byte playerLevel)
     {
         if (_gauge is not { } bard || bard.ActiveSong == BardSong.None)
             return;
@@ -317,8 +325,8 @@ internal sealed class BardGaugeModel : JobGaugeModel
         if (!granted)
             return;
 
-        // 自然判定与九天连箭共用获得诗心的后果，不按来源分两套机制。
-        _gauge = GrantRepertoire(bard, 1);
+        // 自然判定与九天连箭共用获得诗心的后果，不按来源分两套机制；灵魂之声受 80 级特性门控。
+        _gauge = GrantRepertoire(bard, 1, grantSoulVoice: playerLevel >= BardGaugeFacts.SoulVoiceLevel);
     }
 
     // 脚本里这一跳的判决。不分配：只读两个下标。`_songOrdinal` 是 1-based（0 = 还没唱过），
@@ -336,7 +344,7 @@ internal sealed class BardGaugeModel : JobGaugeModel
 
     // 获得诗心是一次事件，不等于可见层数的增加：军神/放浪神满层仍给灵魂之声；
     // 贤者的同一事件即时减复唱而不存层数。自然判定与九天连箭都走这里。
-    private BardGauge GrantRepertoire(in BardGauge gauge, int stacks)
+    private BardGauge GrantRepertoire(in BardGauge gauge, int stacks, bool grantSoulVoice = true)
     {
         if (stacks <= 0 || gauge.ActiveSong == BardSong.None)
             return gauge;
@@ -345,10 +353,13 @@ internal sealed class BardGaugeModel : JobGaugeModel
             _pendingRecastGroup = HeartbreakRecastGroup;
             _pendingRecastMs += BalladRecastReductionMs * stacks;
         }
+        var nextSoulVoice = grantSoulVoice
+            ? Clamp(gauge.SoulVoice + (SoulVoicePerRepertoire * stacks), MaxSoulVoice)
+            : gauge.SoulVoice;
         return gauge with
         {
             Repertoire = Clamp(gauge.Repertoire + stacks, MaxRepertoireFor(gauge.ActiveSong)),
-            SoulVoice = Clamp(gauge.SoulVoice + (SoulVoicePerRepertoire * stacks), MaxSoulVoice)
+            SoulVoice = nextSoulVoice
         };
     }
 

@@ -88,7 +88,9 @@ jobs:
           node .agents/scripts/run-tests.mjs --dll test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll --shards 2
 
       - name: Duty data validate
-        run: dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate --data data/duties
+        run: |
+          test -f artifacts/bin/DutyDataGen.Lumina/AEAssist4.DutyDataGen.Lumina.dll
+          dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate --data data/duties
 
       - name: Timeline schema verify and ACR smoke
         run: |

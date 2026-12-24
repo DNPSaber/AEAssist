@@ -46,7 +46,7 @@ internal sealed class MemApiIcon : IMemApiIcon
 
     public bool GetIconTexture(int iconId, out IDalamudTextureWrap? textureWrap, bool hq = true)
     {
-        if (!_textureProvider.TryGetFromGameIcon(new GameIconLookup((uint)iconId, hq), out var texture))
+        if (iconId <= 0 || !_textureProvider.TryGetFromGameIcon(new GameIconLookup((uint)iconId, hq), out var texture))
         {
             textureWrap = null;
             return false;

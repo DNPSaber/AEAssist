@@ -108,13 +108,19 @@ internal sealed class TimelineFaceAwayController(
 
         var dx = playerPosition.X - targetPosition.X;
         var dz = playerPosition.Z - targetPosition.Z;
-        if (dx * dx + dz * dz < 0.000001f)
+        var distSq = dx * dx + dz * dz;
+        if (!float.IsFinite(dx) || !float.IsFinite(dz) || !float.IsFinite(distSq) || distSq < 0.000001f)
         {
             _latestRequest = ExternalFacingRequest.None;
             return;
         }
 
         var facingRad = MathF.Atan2(dx, dz);
+        if (!float.IsFinite(facingRad))
+        {
+            _latestRequest = ExternalFacingRequest.None;
+            return;
+        }
         _latestRequest = new ExternalFacingRequest(
             IsActive: true,
             FacingRadians: facingRad,

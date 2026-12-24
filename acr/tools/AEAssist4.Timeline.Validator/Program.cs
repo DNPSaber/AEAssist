@@ -1109,8 +1109,9 @@ internal static class Program
                     : (multipleFolders ? Path.Combine(Path.GetFullPath(explicitOutDir), item.FolderName) : Path.GetFullPath(explicitOutDir));
                 Directory.CreateDirectory(targetDir);
 
-                var mdPath = Path.Combine(targetDir, "timeline-api.md");
-                var jsonPath = Path.Combine(targetDir, "timeline-api.json");
+                var fileStem = item.IsPrimaryRotation ? "timeline-api" : $"timeline-api.{Uri.EscapeDataString(doc.RotationId)}";
+                var mdPath = Path.Combine(targetDir, fileStem + ".md");
+                var jsonPath = Path.Combine(targetDir, fileStem + ".json");
                 WriteIfChanged(mdPath, doc.ToMarkdown(), utf8NoBom);
                 WriteIfChanged(jsonPath, doc.ToJson(), utf8NoBom);
 

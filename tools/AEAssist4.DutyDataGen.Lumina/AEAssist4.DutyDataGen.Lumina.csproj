@@ -10,11 +10,7 @@
     <AssemblyName>AEAssist4.DutyDataGen.Lumina</AssemblyName>
     <RootNamespace>AEAssist4.DutyDataGen.Lumina</RootNamespace>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)..\..\artifacts\obj\DutyDataGen.Lumina\</BaseIntermediateOutputPath>
-    <OutputPath>$(MSBuildThisFileDirectory)..\..\artifacts\bin\DutyDataGen.Lumina\</OutputPath>
-    <DalamudDevPath Condition="'$(DalamudDevPath)' == '' And '$(DALAMUD_HOME)' != ''">$(DALAMUD_HOME)</DalamudDevPath>
-    <DalamudDevPath Condition="'$(DalamudDevPath)' == '' And Exists('$(MSBuildThisFileDirectory)..\..\artifacts\dalamud-dev\Dalamud.dll')">$(MSBuildThisFileDirectory)..\..\artifacts\dalamud-dev</DalamudDevPath>
-    <DalamudDevPath Condition="'$(DalamudDevPath)' == ''">$(AppData)\XIVLauncherCN\addon\Hooks\dev</DalamudDevPath>
+    <OutputPath>$(ArtifactsDir)bin\DutyDataGen.Lumina\</OutputPath>
   </PropertyGroup>
 
   <ItemGroup>

@@ -744,12 +744,51 @@ internal sealed class BossModRebornIpc : IDisposable
         Volatile.Write(ref _nextLoadedRecheckAtMs, long.MinValue);
         Volatile.Write(ref _bmrLoadedState, StateUnknown);
         Volatile.Write(ref _unavailableChannels, 0);
+        ClearSubscribers();
         _presetPositionalPreset = null;
         _presetPositionalValue = 0;
         _presetPositionalApplied = false;
         _presetBridgeEnabled = false;
         _presetPositionalNextPollAtMs = long.MinValue;
         ResetTimelineCache();
+    }
+
+    private void ClearSubscribers()
+    {
+        _movement = null;
+        _timelineRaidwide = null;
+        _predictedRaidwide = null;
+        _timelineTankBuster = null;
+        _predictedTankBuster = null;
+        _maxCastTime = null;
+        _forceCancelCast = null;
+        _forceCancelCastAi = null;
+        _specialModeType = null;
+        _specialModeIn = null;
+        _timelineKnockback = null;
+        _predictedKnockback = null;
+        _timelineDowntimeIn = null;
+        _timelineDowntimeEndIn = null;
+        _timelineVulnerableIn = null;
+        _timelineVulnerableEndIn = null;
+        _shouldCleansePlayers = null;
+        _forbiddenDirectionsCount = null;
+        _isPositionSafe = null;
+        _isDashSafe = null;
+        _isFixedDashSafe = null;
+        _isBackdashSafe = null;
+        _nextDamageIn = null;
+        _nextDamageType = null;
+        _predictedDamagePlayers = null;
+        _nextTankbusterDamagePlayers = null;
+        _forbiddenZonesNextActivation = null;
+        _forbiddenDirectionsNextActivation = null;
+        _hasActiveModule = null;
+        _activeModuleName = null;
+        _activeModuleType = null;
+        _activePresetName = null;
+        _addTransientStrategy = null;
+        _clearTransientStrategy = null;
     }
 
     private void ResetTimelineCache()

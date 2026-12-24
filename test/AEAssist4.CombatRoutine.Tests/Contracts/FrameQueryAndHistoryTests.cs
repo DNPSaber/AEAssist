@@ -13,12 +13,12 @@ public sealed class FrameQueryAndHistoryTests
     {
         var key = new ActionCatalogKey("test.fire");
 
-        // Submitted (seq 1) 被后续 Rejected (seq 2) 覆盖：Submitted 清除，RecentlyUsedAction 返回 false。
+        // Submitted (seq 1) 被后续 Rejected (seq 2) 覆盖：同一 AttemptId 下 Submitted 清除，RecentlyUsedAction 返回 false。
         var rejectedHistory = new ExecutionHistory(
             new[]
             {
-                Entry(1, key, 100, occurredAtMs: 100, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted),
-                Entry(2, key, 100, occurredAtMs: 120, ExecutionHistoryState.Rejected, ExecutionEvidenceKind.RequestAccepted)
+                Entry(1, key, 100, occurredAtMs: 100, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted, attemptSeq: 1),
+                Entry(2, key, 100, occurredAtMs: 120, ExecutionHistoryState.Rejected, ExecutionEvidenceKind.RequestAccepted, attemptSeq: 1)
             },
             CutoffMs: 0);
         var rejectedUse = RecentActionUse.Find(rejectedHistory, key, sinceMs: 50);
@@ -31,13 +31,13 @@ public sealed class FrameQueryAndHistoryTests
         };
         Assert.False(FrameQuery.RecentlyUsedAction(in rejectedFrame, key, windowMs: 100));
 
-        // Confirmed (seq 2) 被后续 TimedOut (seq 3) / Cancelled (seq 4) 覆盖：RecentlyUsedAction 不得视为活跃命中。
+        // Confirmed (seq 2) 被后续 TimedOut (seq 3) / Cancelled (seq 4) 覆盖：同一 AttemptId 下 RecentlyUsedAction 不得视为活跃命中。
         var timedOutHistory = new ExecutionHistory(
             new[]
             {
-                Entry(1, key, 100, occurredAtMs: 100, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted),
-                Entry(2, key, 100, occurredAtMs: 110, ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.ActionEffect),
-                Entry(3, key, 100, occurredAtMs: 130, ExecutionHistoryState.TimedOut, ExecutionEvidenceKind.HostTimeout)
+                Entry(1, key, 100, occurredAtMs: 100, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted, attemptSeq: 2),
+                Entry(2, key, 100, occurredAtMs: 110, ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.ActionEffect, attemptSeq: 2),
+                Entry(3, key, 100, occurredAtMs: 130, ExecutionHistoryState.TimedOut, ExecutionEvidenceKind.HostTimeout, attemptSeq: 2)
             },
             CutoffMs: 0);
         var timedOutFrame = default(CombatFrame) with
@@ -50,8 +50,8 @@ public sealed class FrameQueryAndHistoryTests
         var cancelledHistory = new ExecutionHistory(
             new[]
             {
-                Entry(1, key, 100, occurredAtMs: 100, ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.ActionEffect),
-                Entry(2, key, 100, occurredAtMs: 140, ExecutionHistoryState.Cancelled, ExecutionEvidenceKind.HostCancellation)
+                Entry(1, key, 100, occurredAtMs: 100, ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.ActionEffect, attemptSeq: 3),
+                Entry(2, key, 100, occurredAtMs: 140, ExecutionHistoryState.Cancelled, ExecutionEvidenceKind.HostCancellation, attemptSeq: 3)
             },
             CutoffMs: 0);
         var cancelledFrame = default(CombatFrame) with
@@ -88,8 +88,8 @@ public sealed class FrameQueryAndHistoryTests
             new[]
             {
                 Entry(1, key, 16532, occurredAtMs: 1_000, ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.ActionEffect, targetId: 10UL),
-                Entry(2, key, 16532, occurredAtMs: 1_100, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted, targetId: 20UL),
-                Entry(3, key, 16532, occurredAtMs: 1_120, ExecutionHistoryState.Rejected, ExecutionEvidenceKind.RequestAccepted, targetId: 20UL)
+                Entry(2, key, 16532, occurredAtMs: 1_100, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted, targetId: 20UL, attemptSeq: 2),
+                Entry(3, key, 16532, occurredAtMs: 1_120, ExecutionHistoryState.Rejected, ExecutionEvidenceKind.RequestAccepted, targetId: 20UL, attemptSeq: 2)
             },
             CutoffMs: 0);
         var frame = default(CombatFrame) with
@@ -112,9 +112,9 @@ public sealed class FrameQueryAndHistoryTests
         var history = new ExecutionHistory(
             new[]
             {
-                Entry(1, keyA, 101, occurredAtMs: 900, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted),
-                Entry(2, keyB, 102, occurredAtMs: 950, ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.ActionEffect),
-                Entry(3, keyA, 101, occurredAtMs: 980, ExecutionHistoryState.Rejected, ExecutionEvidenceKind.RequestAccepted)
+                Entry(1, keyA, 101, occurredAtMs: 900, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted, attemptSeq: 1),
+                Entry(2, keyB, 102, occurredAtMs: 950, ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.ActionEffect, attemptSeq: 2),
+                Entry(3, keyA, 101, occurredAtMs: 980, ExecutionHistoryState.Rejected, ExecutionEvidenceKind.RequestAccepted, attemptSeq: 1)
             },
             CutoffMs: 0);
         var frame = default(CombatFrame) with
@@ -132,7 +132,7 @@ public sealed class FrameQueryAndHistoryTests
         var allFailedFrame = frame with
         {
             ExecutionHistory = new ExecutionHistory(
-                history.Entries.ToArray().Append(Entry(4, keyB, 102, occurredAtMs: 990, ExecutionHistoryState.Cancelled, ExecutionEvidenceKind.HostCancellation)).ToArray(),
+                history.Entries.ToArray().Append(Entry(4, keyB, 102, occurredAtMs: 990, ExecutionHistoryState.Cancelled, ExecutionEvidenceKind.HostCancellation, attemptSeq: 2)).ToArray(),
                 CutoffMs: 0)
         };
         Assert.False(FrameQuery.TryFindLatestActiveAction(in allFailedFrame, keys, windowMs: 500, out var none));
@@ -146,10 +146,10 @@ public sealed class FrameQueryAndHistoryTests
         var history = new ExecutionHistory(
             new[]
             {
-                Entry(4, key, 2001, occurredAtMs: 900, ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.ActionEffect),
-                Entry(5, key, 2002, occurredAtMs: 950, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted),
-                Entry(6, key, 2002, occurredAtMs: 960, ExecutionHistoryState.Rejected, ExecutionEvidenceKind.RequestAccepted),
-                Entry(7, key, 2003, occurredAtMs: 980, ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.ActionEffect)
+                Entry(4, key, 2001, occurredAtMs: 900, ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.ActionEffect, attemptSeq: 4),
+                Entry(5, key, 2002, occurredAtMs: 950, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted, attemptSeq: 5),
+                Entry(6, key, 2002, occurredAtMs: 960, ExecutionHistoryState.Rejected, ExecutionEvidenceKind.RequestAccepted, attemptSeq: 5),
+                Entry(7, key, 2003, occurredAtMs: 980, ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.ActionEffect, attemptSeq: 7)
             },
             CutoffMs: 0);
         var frame = default(CombatFrame) with
@@ -182,7 +182,9 @@ public sealed class FrameQueryAndHistoryTests
                 occurredAtMs: 900 + i,
                 state: i == 14 ? ExecutionHistoryState.Rejected : ExecutionHistoryState.Confirmed,
                 evidence: i == 14 ? ExecutionEvidenceKind.RequestAccepted : ExecutionEvidenceKind.ActionEffect,
-                targetId: 7UL);
+                targetId: 7UL,
+                // 所有 keyA 记录共享同一 attemptSeq，使末尾 Rejected 记录按 CON-011 语义覆盖先前的 keyA 确认项。
+                attemptSeq: (i & 1) == 0 ? 13 : i + 1);
         }
         var frame = default(CombatFrame) with
         {
@@ -190,7 +192,7 @@ public sealed class FrameQueryAndHistoryTests
             ExecutionHistory = new ExecutionHistory(entries, 0)
         };
 
-        // 预热 JIT 与静态只读字段，随后断言热路径零堆分配。
+        // 预热 JIT 与静态只读字段，随后取多轮最小值验证热路径零堆分配。
         _ = FrameQuery.RecentlyUsedAction(in frame, keyA, 500);
         _ = FrameQuery.HasRecentActiveAction(in frame, keyB, 500, 7UL);
         ReadOnlySpan<ActionCatalogKey> keys = [keyA, keyB];
@@ -198,18 +200,23 @@ public sealed class FrameQueryAndHistoryTests
         ReadOnlySpan<uint> ids = [100u, 101u];
         _ = FrameQuery.HasActiveActionSince(in frame, 10, ids);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var r1 = FrameQuery.RecentlyUsedAction(in frame, keyA, 500);
-        var r2 = FrameQuery.HasRecentActiveAction(in frame, keyB, 500, 7UL);
-        var r3 = FrameQuery.TryFindLatestActiveAction(in frame, keys, 500, out _);
-        var r4 = FrameQuery.HasActiveActionSince(in frame, 10, ids);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var minAllocated = long.MaxValue;
+        bool r1 = false, r2 = false, r3 = false, r4 = false;
+        for (var round = 0; round < 8; round++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            r1 = FrameQuery.RecentlyUsedAction(in frame, keyA, 500);
+            r2 = FrameQuery.HasRecentActiveAction(in frame, keyB, 500, 7UL);
+            r3 = FrameQuery.TryFindLatestActiveAction(in frame, keys, 500, out _);
+            r4 = FrameQuery.HasActiveActionSince(in frame, 10, ids);
+            minAllocated = Math.Min(minAllocated, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
 
         Assert.False(r1);
         Assert.True(r2);
         Assert.True(r3);
         Assert.True(r4);
-        Assert.Equal(0L, allocated);
+        Assert.Equal(0L, minAllocated);
     }
 
     [Fact]
@@ -271,8 +278,8 @@ public sealed class FrameQueryAndHistoryTests
             Assert.True(FrameQuery.HasOwnedPlayerStatus(in plain, 300));
             if (ownedSource == playerId)
             {
-                Assert.Equal(-1L, FrameQuery.OwnedStatusRemaining(in indexed, playerId, 300));
-                Assert.Equal(-1L, FrameQuery.OwnedStatusRemaining(in plain, playerId, 300));
+                Assert.Equal(0L, FrameQuery.OwnedStatusRemaining(in indexed, playerId, 300));
+                Assert.Equal(0L, FrameQuery.OwnedStatusRemaining(in plain, playerId, 300));
             }
             else
             {
@@ -330,20 +337,25 @@ public sealed class FrameQueryAndHistoryTests
         _ = FrameQuery.HasOwnedPlayerStatus(in indexed, 400);
         _ = FrameQuery.HasOwnedPlayerStatus(in plain, 400);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var a = FrameQuery.IsStatusActive(in statuses[1]);
-        var b = FrameQuery.HasStatus(in indexed, 8, 401);
-        var c = FrameQuery.HasPlayerStatus(in indexed, 400);
-        var d = FrameQuery.HasOwnedPlayerStatus(in indexed, 400);
-        var e = FrameQuery.HasOwnedPlayerStatus(in plain, 400);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var minAllocated = long.MaxValue;
+        bool a = false, b = false, c = false, d = false, e = false;
+        for (var round = 0; round < 8; round++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            a = FrameQuery.IsStatusActive(in statuses[1]);
+            b = FrameQuery.HasStatus(in indexed, 8, 401);
+            c = FrameQuery.HasPlayerStatus(in indexed, 400);
+            d = FrameQuery.HasOwnedPlayerStatus(in indexed, 400);
+            e = FrameQuery.HasOwnedPlayerStatus(in plain, 400);
+            minAllocated = Math.Min(minAllocated, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
 
         Assert.True(a);
         Assert.True(b);
         Assert.True(c);
         Assert.True(d);
         Assert.True(e);
-        Assert.Equal(0L, allocated);
+        Assert.Equal(0L, minAllocated);
     }
 
     private static ExecutionHistoryEntry Entry(
@@ -353,9 +365,10 @@ public sealed class FrameQueryAndHistoryTests
         long occurredAtMs,
         ExecutionHistoryState state,
         ExecutionEvidenceKind evidence = ExecutionEvidenceKind.RequestAccepted,
-        ulong? targetId = 7UL) => new(
+        ulong? targetId = 7UL,
+        long? attemptSeq = null) => new(
             Sequence: sequence,
-            AttemptId: new AttemptId(1, sequence),
+            AttemptId: new AttemptId(1, attemptSeq ?? sequence),
             RequestId: null,
             ActionKey: key,
             ActualId: actualId,

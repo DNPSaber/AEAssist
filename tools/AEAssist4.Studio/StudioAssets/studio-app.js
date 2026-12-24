@@ -83,6 +83,10 @@
       'replay.presetA': '攻略预设 A',
       'replay.presetB': '对比预设 B（留空单跑）',
       'replay.job': '替身职业',
+      'replay.waymarks': '场地标点',
+      'replay.disable': '禁用',
+      'replay.waymarksJson': '粘贴 FFXIVWaymarkPresets JSON（可选）',
+      'replay.triEngine': '三引擎回放',
       'replay.runSim': '运行闭环仿真',
       'replay.loadSample': '加载演示日志',
       'replay.canvasTitle': '2D 场地轨迹回放',
@@ -169,6 +173,10 @@
       'replay.presetA': 'Strategy Preset A',
       'replay.presetB': 'Compare Preset B (optional)',
       'replay.job': 'Substitute Job',
+      'replay.waymarks': 'Waymarks',
+      'replay.disable': 'Disable',
+      'replay.waymarksJson': 'Paste FFXIVWaymarkPresets JSON (optional)',
+      'replay.triEngine': 'Tri-Engine',
       'replay.runSim': 'Run Replay Sim',
       'replay.loadSample': 'Load Sample Log',
       'replay.canvasTitle': '2D Trajectory Playback',
@@ -176,11 +184,11 @@
     },
   };
 
-  const NODE_KINDS = ['PullAnchor', 'Interactable', 'BossArena', 'Shortcut', 'Transition', 'Wait'];
+  const NODE_KINDS = ['PullAnchor', 'Interactable', 'BossArena', 'Shortcut', 'Transition', 'Wait', 'Script'];
   const PULL_POLICIES = ['', 'SinglePack', 'WallToWall', 'NpcTankLead'];
   const INTERACT_KINDS = ['Generic', 'Lever', 'Door', 'Chest', 'Npc', 'Shortcut', 'Lift', 'Portal'];
   const ARENA_SHAPES = ['Unbounded', 'Circle', 'Rect', 'ConvexPolygon'];
-  const WAIT_CONDITIONS = ['None', 'PartyGathered', 'OutOfCombat', 'AreaChanged', 'HealerMp', 'DutyStarted', 'ManualSignal'];
+  const WAIT_CONDITIONS = ['None', 'PartyGathered', 'OutOfCombat', 'AreaChanged', 'HealerMp', 'WaitInCombat', 'DutyStarted', 'ManualSignal'];
 
   const authToken = document.querySelector('meta[name="ae-studio-token"]')?.content || '';
   let currentLang = document.querySelector('meta[name="ae-studio-lang"]')?.content || 'zh-CN';
@@ -193,6 +201,7 @@
     Shortcut: '#a855f7',
     Transition: '#c084fc',
     Wait: '#22c55e',
+    Script: '#06b6d4',
     Pull: '#38bdf8',
     Interact: '#f59e0b',
     Boss: '#ef4444',
@@ -236,6 +245,7 @@
       activeFile: null,
       activePresetId: null,
       preferClockwise: true,
+      optionOverrides: {},
     },
     replay: {
       rawText: '',
@@ -296,6 +306,8 @@
     return data;
   }
 
+  const MAX_REPLAY_UPLOAD_BYTES = 16 * 1024 * 1024;
+
   async function apiWrite(method, url, body) {
     const headers = { 'X-Studio-Token': authToken };
     const opts = { method, headers };
@@ -303,9 +315,24 @@
       headers['Content-Type'] = 'application/json';
       opts.body = JSON.stringify(body);
     }
-    const res = await fetch(url, opts);
-    const data = await res.json();
-    return { ok: res.ok, status: res.status, data };
+    try {
+      const res = await fetch(url, opts);
+      let data = null;
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        try {
+          data = await res.json();
+        } catch {
+          data = { error: `Malformed JSON response (HTTP ${res.status})` };
+        }
+      } else {
+        const text = await res.text().catch(() => '');
+        data = { error: text || `HTTP ${res.status}` };
+      }
+      return { ok: res.ok, status: res.status, data };
+    } catch (err) {
+      return { ok: false, status: 0, data: { error: err?.message || 'Network request failed' } };
+    }
   }
 
   function round3(v) {
@@ -727,12 +754,15 @@
     if (kind === 'Wait') {
       const wc = node.waitCondition || 'None';
       const mapZh = {
-        PartyGathered: '集合', OutOfCombat: '脱战', AreaChanged: '过图', HealerMp: '等蓝',
+        PartyGathered: '集合', OutOfCombat: '脱战', AreaChanged: '过图', HealerMp: '等蓝', WaitInCombat: '进战',
       };
       const mapEn = {
-        PartyGathered: 'Gather', OutOfCombat: 'Out of Combat', AreaChanged: 'Area Change', HealerMp: 'Healer MP',
+        PartyGathered: 'Gather', OutOfCombat: 'Out of Combat', AreaChanged: 'Area Change', HealerMp: 'Healer MP', WaitInCombat: 'In Combat',
       };
       return (isZh ? mapZh[wc] : mapEn[wc]) || (isZh ? '等待' : 'Wait');
+    }
+    if (kind === 'Script') {
+      return isZh ? '脚本' : 'Script';
     }
     return '';
   }
@@ -1827,6 +1857,7 @@
       const data = await apiGet(`/api/encounter?moduleKey=${encodeURIComponent(moduleKey)}`);
       state.enc.current = data;
       state.enc.activeFile = data.fileName;
+      state.enc.optionOverrides = {};
 
       $('enc-stage-title').textContent = `${data.moduleKey} (${data.category})`;
       $('enc-meta-pills').innerHTML = `
@@ -1905,6 +1936,13 @@
           ${(o.allowedValues || []).map(v => `<option value="${escapeHtml(v)}" ${v === o.defaultValue ? 'selected' : ''}>${escapeHtml(v)}</option>`).join('')}
         </select>
       </div>`).join('');
+    oBox.querySelectorAll('select[data-opt]').forEach(sel => {
+      const key = sel.getAttribute('data-opt');
+      if (key && sel.value) state.enc.optionOverrides[key] = sel.value;
+      sel.addEventListener('change', () => {
+        if (key) state.enc.optionOverrides[key] = sel.value;
+      });
+    });
   }
 
   function redrawEncounterCanvas() {
@@ -2108,23 +2146,31 @@
       showToast('Load a combat-log .jsonl or FFLogs .json first.', 'error');
       return;
     }
+    const encOptOverrides = state.enc.current && state.enc.optionOverrides && Object.keys(state.enc.optionOverrides).length > 0
+      ? { ...state.enc.optionOverrides }
+      : null;
     const body = {
       moduleKey: $('replay-module-key').value.trim() || null,
       partyPosition: $('replay-position').value,
       strategyPresetId: $('replay-preset-a').value.trim() || null,
       compareStrategyPresetId: $('replay-preset-b').value.trim() || null,
+      optionOverrides: encOptOverrides,
       inputKind: state.replay.rawKind === 'fflogs' ? 'fflogs' : 'combatlog',
       inputContent: state.replay.rawText,
       stepMs: 50,
       captureFrameTrace: true,
     };
-    const { ok, data } = await apiWrite('POST', '/api/replay', body);
-    if (!ok) {
-      showToast(data.error || 'Replay failed', 'error');
-      return;
+    try {
+      const { ok, data } = await apiWrite('POST', '/api/replay', body);
+      if (!ok) {
+        showToast(data?.error || 'Replay failed', 'error');
+        return;
+      }
+      if (data.trace) applyReplayTrace(data.trace, data.comparison || null);
+      showToast(`Replay finished (${data.mode})`, 'success');
+    } catch (err) {
+      showToast(`Replay failed: ${err?.message || err}`, 'error');
     }
-    if (data.trace) applyReplayTrace(data.trace, data.comparison || null);
-    showToast(`Replay finished (${data.mode})`, 'success');
   }
 
   function renderScorecard(items) {
@@ -2243,8 +2289,9 @@
     state.replay.waymarks = data.waymarks || null;
     state.replay.gantt = rep.gantt || null;
     state.replay.anomalies = rep.anomalies || [];
-    state.replay.unplannedHits = (rep.anomalies || [])
-      .filter(a => a.category === 'fatal-hit' || a.category === 'unplanned-hit')
+    const allAnomalies = rep.anomalies || [];
+    state.replay.unplannedHits = allAnomalies
+      .filter(a => a.category === 'fatal-hit' || a.category === 'unplanned-hit' || a.category === 'coop-violation')
       .map(a => ({
         atMs: a.atMs,
         actionName: a.category,
@@ -2253,6 +2300,16 @@
         mechanicHint: a.summary,
         playerX: a.playerX,
         playerZ: a.playerZ,
+      }));
+    state.replay.guardFallbacks = allAnomalies
+      .filter(a => a.category === 'mitigation-miss' || a.category === 'knockback-exposed' || a.category === 'cast-interrupt')
+      .map(a => ({
+        atMs: a.atMs,
+        reason: a.category,
+        elapsedMs: 0,
+        budgetMs: 0,
+        breaches: 1,
+        summary: a.summary,
       }));
     const sc = rep.scorecard || {};
     const gd = rep.ghostComparison || {};
@@ -2680,8 +2737,16 @@
     $('replay-file-input').addEventListener('change', async e => {
       const file = e.target.files?.[0];
       if (!file) return;
-      const text = await file.text();
-      await handleReplayFileText(file.name, text);
+      if (file.size > MAX_REPLAY_UPLOAD_BYTES) {
+        showToast(`File too large (${Math.round(file.size / 1048576)} MiB > 16 MiB limit).`, 'error');
+        return;
+      }
+      try {
+        const text = await file.text();
+        await handleReplayFileText(file.name, text);
+      } catch (err) {
+        showToast(`Failed to read file: ${err?.message || err}`, 'error');
+      }
     });
     const drop = $('replay-file-drop');
     drop.addEventListener('dragover', e => { e.preventDefault(); });
@@ -2689,8 +2754,16 @@
       e.preventDefault();
       const file = e.dataTransfer?.files?.[0];
       if (!file) return;
-      const text = await file.text();
-      await handleReplayFileText(file.name, text);
+      if (file.size > MAX_REPLAY_UPLOAD_BYTES) {
+        showToast(`File too large (${Math.round(file.size / 1048576)} MiB > 16 MiB limit).`, 'error');
+        return;
+      }
+      try {
+        const text = await file.text();
+        await handleReplayFileText(file.name, text);
+      } catch (err) {
+        showToast(`Failed to read dropped file: ${err?.message || err}`, 'error');
+      }
     });
     $('btn-run-replay').addEventListener('click', runServerReplay);
     const triBtn = $('btn-run-tri-replay');
@@ -2727,6 +2800,18 @@
     });
     $('replay-speed').addEventListener('change', e => {
       state.replay.speed = Number(e.target.value) || 1;
+      if (state.replay.playing) {
+        clearInterval(state.replay.timerId);
+        state.replay.timerId = setInterval(() => {
+          if (state.replay.frameIdx + 1 >= state.replay.frames.length) {
+            togglePlay();
+            return;
+          }
+          state.replay.frameIdx++;
+          syncScrubber();
+          redrawReplayCanvas();
+        }, Math.max(20, Math.round(120 / state.replay.speed)));
+      }
     });
     $('replay-scrubber').addEventListener('input', e => {
       state.replay.frameIdx = Number(e.target.value) || 0;

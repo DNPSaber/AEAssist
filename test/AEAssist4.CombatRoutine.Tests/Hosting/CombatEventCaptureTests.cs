@@ -497,8 +497,9 @@ public sealed unsafe class CombatEventCaptureTests
             entry.Service == typeof(IMemApiCombatEventCapture)
             && entry.Verdict == AdapterVerdict.SubstitutedForSimulator);
         var world = new SimulatedCombatWorld();
+        using var host = new MockDalamudHost(world);
         var services = new ServiceCollection();
-        services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+        services.AddSingleton<IDalamudHost>(host);
         ServiceRegistrar.Register(services);
         SimulatorEnvironment.Apply(services, world);
         using var provider = services.BuildServiceProvider();

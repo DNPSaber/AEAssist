@@ -49,41 +49,13 @@ public sealed class SimulatedProcScript
         SimulatedProcEvidence hawksEyeEvidence = SimulatedProcEvidence.Unscripted,
         IReadOnlyDictionary<SimulatedProcKind, SimulatedStatusProcChannel>? statusProcs = null)
     {
-        var hawksEye = new HashSet<int>();
-        if (hawksEyeAfterWeaponUse is not null)
-        {
-            foreach (var ordinal in hawksEyeAfterWeaponUse)
-            {
-                ArgumentOutOfRangeException.ThrowIfLessThan(ordinal, 1, nameof(hawksEyeAfterWeaponUse));
-                hawksEye.Add(ordinal);
-            }
-        }
-
-        HawksEyeAfterWeaponUse = hawksEye.ToFrozenSet();
+        HawksEyeAfterWeaponUse = hawksEyeAfterWeaponUse is not null
+            ? SimulatedStatusProcChannel.CopyOrdinals(hawksEyeAfterWeaponUse, nameof(hawksEyeAfterWeaponUse))
+            : FrozenSet<int>.Empty;
 
         // 逐发通道序号同样严格 1-based，0 或负数立即抛出异常。
-        var perAction = new Dictionary<uint, IReadOnlySet<int>>();
-        var perActionGrants = 0;
-        if (hawksEyeAfterActionUse is not null)
-        {
-            foreach (var (actionId, ordinals) in hawksEyeAfterActionUse)
-            {
-                ArgumentNullException.ThrowIfNull(ordinals, nameof(hawksEyeAfterActionUse));
-                var set = new HashSet<int>();
-                foreach (var ordinal in ordinals)
-                {
-                    ArgumentOutOfRangeException.ThrowIfLessThan(ordinal, 1, nameof(hawksEyeAfterActionUse));
-                    set.Add(ordinal);
-                }
-
-                if (set.Count == 0)
-                    continue;
-                perActionGrants += set.Count;
-                perAction[actionId] = set.ToFrozenSet();
-            }
-        }
-
-        HawksEyeAfterActionUse = new ReadOnlyDictionary<uint, IReadOnlySet<int>>(perAction);
+        var (perAction, perActionGrants) = CopyPerActionMap(hawksEyeAfterActionUse, nameof(hawksEyeAfterActionUse));
+        HawksEyeAfterActionUse = perAction;
 
         var songs = new List<IReadOnlyList<bool>>();
         var grants = 0;
@@ -104,7 +76,6 @@ public sealed class SimulatedProcScript
         }
 
         RepertoirePerSong = new ReadOnlyCollection<IReadOnlyList<bool>>(songs);
-        ScriptedGrantCount = HawksEyeAfterWeaponUse.Count + perActionGrants + grants;
 
         // 显式 GrantObserved 允许双通道均空（表示观测到零次发放）；未显式指定但声明了通道时归为 CastOnlyInference。
         HawksEyeEvidence = hawksEyeEvidence != SimulatedProcEvidence.Unscripted
@@ -114,6 +85,7 @@ public sealed class SimulatedProcScript
                 : SimulatedProcEvidence.Unscripted;
 
         var channels = new Dictionary<SimulatedProcKind, SimulatedStatusProcChannel>();
+        var extraStatusGrants = 0;
         if (statusProcs is not null)
         {
             foreach (var (kind, channel) in statusProcs)
@@ -121,12 +93,11 @@ public sealed class SimulatedProcScript
                 if (kind == SimulatedProcKind.None)
                     continue;
                 ArgumentNullException.ThrowIfNull(channel, nameof(statusProcs));
-                // 调用方可能复用输入集合，脚本的触发序号在构造时固定。
-                channels[kind] = new SimulatedStatusProcChannel(
-                    channel.AfterWeaponUse.ToFrozenSet(),
-                    channel.AfterActionUse.ToFrozenDictionary(
-                        static pair => pair.Key, static pair => (IReadOnlySet<int>)pair.Value.ToFrozenSet()),
-                    channel.Evidence);
+                // 调用方可能复用输入集合，脚本的触发序号在构造时固定并重新校验 1-based 约束。
+                var weapon = SimulatedStatusProcChannel.CopyOrdinals(channel.AfterWeaponUse, nameof(statusProcs));
+                var (actionMap, actionGrants) = CopyPerActionMap(channel.AfterActionUse, nameof(statusProcs));
+                channels[kind] = new SimulatedStatusProcChannel(weapon, actionMap, channel.Evidence);
+                extraStatusGrants += weapon.Count + actionGrants;
             }
         }
 
@@ -139,9 +110,33 @@ public sealed class SimulatedProcScript
                 HawksEyeAfterWeaponUse,
                 HawksEyeAfterActionUse,
                 HawksEyeEvidence);
+            extraStatusGrants += HawksEyeAfterWeaponUse.Count + perActionGrants;
         }
 
+        ScriptedGrantCount = extraStatusGrants + grants;
         _statusProcs = channels;
+    }
+
+    private static (IReadOnlyDictionary<uint, IReadOnlySet<int>> Map, int GrantCount) CopyPerActionMap(
+        IReadOnlyDictionary<uint, IReadOnlySet<int>>? source,
+        string paramName)
+    {
+        if (source is null)
+            return (FrozenDictionary<uint, IReadOnlySet<int>>.Empty, 0);
+
+        var perAction = new Dictionary<uint, IReadOnlySet<int>>();
+        var total = 0;
+        foreach (var (actionId, ordinals) in source)
+        {
+            ArgumentNullException.ThrowIfNull(ordinals, paramName);
+            var set = SimulatedStatusProcChannel.CopyOrdinals(ordinals, paramName);
+            if (set.Count == 0)
+                continue;
+            total += set.Count;
+            perAction[actionId] = set;
+        }
+
+        return (perAction.ToFrozenDictionary(), total);
     }
 
     /// <summary>
@@ -155,9 +150,21 @@ public sealed class SimulatedProcScript
 
         if (channel.Evidence == SimulatedProcEvidence.GrantObserved)
         {
-            return channel.AfterActionUse.Count > 0
+            if (channel.AfterActionUse.Count > 0
                 && channel.AfterActionUse.TryGetValue(actionId, out var observed)
-                && observed.Contains(useOrdinal);
+                && observed.Contains(useOrdinal))
+            {
+                return true;
+            }
+
+            if (channel.AfterWeaponUse.Count > 0
+                && weaponUseOrdinal > 0
+                && channel.AfterWeaponUse.Contains(weaponUseOrdinal))
+            {
+                return true;
+            }
+
+            return false;
         }
 
         if (channel.AfterActionUse.Count > 0

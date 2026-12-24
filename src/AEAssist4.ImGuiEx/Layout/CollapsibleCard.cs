@@ -12,7 +12,8 @@ namespace AEAssist4.ImGuiEx.Layout;
 
 /// <summary>
 /// RSR 风格的可折叠分类卡片：标题栏包含染色圆角图标徽章、分类标题、可选右侧摘要与旋转箭头；
-/// 点击整行标题栏展开或收起内容区，背景与描边通过绘制通道拆分（<c>ChannelsSplit</c>）在同帧内包住头尾，无一帧高度滞后。
+/// 点击整行标题栏展开或收起内容区。背景与描边在内容前发射并在内容结束后原位修正底边顶点 Y，
+/// 无需拆分绘制通道，可在 <c>IslandPanel</c> 内与任意嵌套层级下安全绘制且无一帧高度滞后。
 /// </summary>
 public static class CollapsibleCard
 {
@@ -79,201 +80,213 @@ public static class CollapsibleCard
         ImGui.SetCursorScreenPos(start);
 
         var drawList = ImGui.GetWindowDrawList();
-        var splitChannels = !UiFx.LayerActive;
-        if (splitChannels)
-        {
-            drawList.ChannelsSplit(2);
-            drawList.ChannelsSetCurrent(1);
-        }
-
-        var pressed = false;
-        var hovered = false;
-        var hover = 0f;
-        var expandT = 0f;
         var headerMax = start + new Vector2(width, headerH);
         var cardEnd = headerMax;
 
-        try
+        // 先按上一帧悬停进度在标题/内容之前发射卡片底与边框（避免在 IslandPanel 或嵌套场景下遮挡内容或破坏通道拆分）。
+        var prevHover = UiAnim.Peek(itemId);
+        var bgVtxStart = drawList.IsNull ? 0 : drawList.VtxBuffer.Size;
+        DrawCardFrameBody(drawList, start, headerMax, scale, expanded, prevHover);
+        var bgVtxEnd = drawList.IsNull ? 0 : drawList.VtxBuffer.Size;
+
+        if (expanded && prevHover > 0f)
+            DrawCardHeaderHover(drawList, start, headerMax, scale, prevHover);
+
+        var pressed = ImGui.InvisibleButton(id, new Vector2(width, headerH));
+        var hovered = ImGui.IsItemHovered();
+        var itemVisible = ImGui.IsItemVisible();
+        if (hovered)
+            UiMouse.Hand();
+        if (pressed)
         {
-            pressed = ImGui.InvisibleButton(id, new Vector2(width, headerH));
-            hovered = ImGui.IsItemHovered();
-            var itemVisible = ImGui.IsItemVisible();
-            if (hovered)
-                UiMouse.Hand();
-            if (pressed)
-            {
-                expanded = !expanded;
-                UiAnim.Kick(itemId);
-            }
+            expanded = !expanded;
+            UiAnim.Kick(itemId);
+        }
 
-            hover = UiAnim.Toggle(itemId, hovered, UiAnim.HoverSeconds);
-            expandT = UiAnim.Toggle(itemId ^ ExpandSalt, expanded, UiAnim.StateSeconds);
-            var bounce = UiAnim.Bounce(itemId);
+        var hover = UiAnim.Toggle(itemId, hovered, UiAnim.HoverSeconds);
+        var expandT = UiAnim.Toggle(itemId ^ ExpandSalt, expanded, UiAnim.StateSeconds);
+        var bounce = UiAnim.Bounce(itemId);
 
-            var padX = HeaderPadXLogical * scale;
-            var centerY = start.Y + headerH * 0.5f;
-            var badgeSide = MathF.Floor(IconBadgeSideLogical * scale);
-            var badgeMin = new Vector2(start.X + padX, MathF.Floor(centerY - badgeSide * 0.5f));
-            var badgeMax = badgeMin + new Vector2(badgeSide, badgeSide);
-            var badgeRounding = IconBadgeRadiusLogical * scale;
-            var tint = iconColor with { W = 1f };
-            var badgeFill = UiColors.Mix(UiColors.IslandTile, tint, 0.22f + 0.10f * hover);
-            var badgeBorder = UiColors.Mix(UiColors.IslandLine, tint, 0.45f + 0.25f * hover);
-            drawList.AddRectFilled(badgeMin, badgeMax, ImGui.GetColorU32(badgeFill), badgeRounding);
-            if (iconTexture is { } tex)
-            {
-                drawList.AddImageRounded(
-                    tex,
-                    badgeMin,
-                    badgeMax,
-                    iconUv0 ?? Vector2.Zero,
-                    iconUv1 ?? Vector2.One,
-                    ImGui.GetColorU32(Vector4.One),
-                    badgeRounding);
-                drawList.AddRect(badgeMin, badgeMax, ImGui.GetColorU32(badgeBorder), badgeRounding, ImDrawFlags.None, MathF.Max(1f, scale));
-            }
-            else
-            {
-                drawList.AddRect(badgeMin, badgeMax, ImGui.GetColorU32(badgeBorder), badgeRounding, ImDrawFlags.None, MathF.Max(1f, scale));
-                IslandButton.DrawGlyph(
-                    drawList,
-                    icon,
-                    (badgeMin + badgeMax) * 0.5f,
-                    scale * (0.90f + 0.08f * bounce),
-                    ImGui.GetColorU32(tint));
-            }
-
-            var chevronCenter = new Vector2(headerMax.X - padX - ChevronHalfLogical * scale, centerY);
-            var chevronClearance = padX + ChevronHalfLogical * 2f * scale + 10f * scale;
-            var titleX = badgeMax.X + TitleGapLogical * scale;
-            var titleRightLimit = headerMax.X - chevronClearance;
-
-            var summaryWidth = 0f;
-            var smallSize = UiFont.SmallSize;
-            var summarySize = Vector2.Zero;
-            if (!string.IsNullOrEmpty(summary))
-            {
-                summarySize = UiFont.Measure(summary, smallSize);
-                var minTitleBudget = MathF.Min(textSize.X, 80f * scale);
-                if (titleX + minTitleBudget + 12f * scale + summarySize.X <= titleRightLimit)
-                    summaryWidth = summarySize.X + 12f * scale;
-            }
-
-            var titleClipMaxX = MathF.Max(titleX + 1f, titleRightLimit - summaryWidth);
-            var titlePos = new Vector2(MathF.Floor(titleX), MathF.Floor(centerY - textSize.Y * 0.5f));
-            var titleColor = UiColors.Mix(UiColors.IslandText, UiColors.Accent(), expanded ? 0.14f : 0.10f * hover);
-            using (new ClipRectScope(drawList, new Vector2(titleX, start.Y), new Vector2(titleClipMaxX, headerMax.Y)))
-            {
-                UiFont.Text(drawList, titlePos, ImGui.GetColorU32(titleColor), visible);
-            }
-
-            if (summaryWidth > 0f && !string.IsNullOrEmpty(summary))
-            {
-                var summaryPos = new Vector2(
-                    MathF.Floor(titleRightLimit - summarySize.X),
-                    MathF.Floor(centerY - summarySize.Y * 0.5f));
-                UiFont.Draw(drawList, summaryPos, ImGui.GetColorU32(UiColors.TextMuted()), summary, smallSize);
-            }
-
-            DrawRotatedChevron(
+        var padX = HeaderPadXLogical * scale;
+        var centerY = start.Y + headerH * 0.5f;
+        var badgeSide = MathF.Floor(IconBadgeSideLogical * scale);
+        var badgeMin = new Vector2(start.X + padX, MathF.Floor(centerY - badgeSide * 0.5f));
+        var badgeMax = badgeMin + new Vector2(badgeSide, badgeSide);
+        var badgeRounding = IconBadgeRadiusLogical * scale;
+        var tint = iconColor with { W = 1f };
+        var badgeFill = UiColors.Mix(UiColors.IslandTile, tint, 0.22f + 0.10f * hover);
+        var badgeBorder = UiColors.Mix(UiColors.IslandLine, tint, 0.45f + 0.25f * hover);
+        drawList.AddRectFilled(badgeMin, badgeMax, ImGui.GetColorU32(badgeFill), badgeRounding);
+        if (iconTexture is { } tex)
+        {
+            drawList.AddImageRounded(
+                tex,
+                badgeMin,
+                badgeMax,
+                iconUv0 ?? Vector2.Zero,
+                iconUv1 ?? Vector2.One,
+                ImGui.GetColorU32(Vector4.One),
+                badgeRounding);
+            drawList.AddRect(badgeMin, badgeMax, ImGui.GetColorU32(badgeBorder), badgeRounding, ImDrawFlags.None, MathF.Max(1f, scale));
+        }
+        else
+        {
+            drawList.AddRect(badgeMin, badgeMax, ImGui.GetColorU32(badgeBorder), badgeRounding, ImDrawFlags.None, MathF.Max(1f, scale));
+            IslandButton.DrawGlyph(
                 drawList,
-                chevronCenter,
-                ChevronHalfLogical * scale,
-                ComputeChevronAngle(expandT),
-                ImGui.GetColorU32(UiColors.Mix(UiColors.IslandGrip, UiColors.IslandText, MathF.Max(hover, expanded ? 0.6f : 0f))),
-                MathF.Max(1.5f, 1.6f * scale));
-
-            if (UiAutomationProbe.Enabled)
-            {
-                var probeRawLabel = string.Concat(label, id);
-                UiAutomationProbe.RecordCustom(
-                    UiWidgetRole.TreeNode,
-                    probeRawLabel,
-                    start,
-                    headerMax,
-                    imguiId: itemId,
-                    hovered: hovered,
-                    visible: itemVisible,
-                    isChecked: expanded,
-                    valueText: label);
-            }
-
-            if (expanded)
-            {
-                var bodyPadX = BodyPadXLogical * scale;
-                var bodyPadTop = BodyPadTopLogical * scale;
-                var bodyPadBottom = BodyPadBottomLogical * scale;
-                drawList.AddLine(
-                    new Vector2(start.X + bodyPadX, headerMax.Y),
-                    new Vector2(headerMax.X - bodyPadX, headerMax.Y),
-                    ImGui.GetColorU32(UiColors.IslandBorder));
-
-                var bodyTop = headerMax.Y + bodyPadTop;
-                ImGui.SetCursorScreenPos(new Vector2(start.X + bodyPadX, bodyTop));
-                using (ImRaii.PushStyle(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * MathF.Max(0.05f, expandT)))
-                using (ImRaii.TextWrapPos(start.X + width - bodyPadX))
-                using (ImRaii.Group())
-                {
-                    contentsAction();
-                }
-
-                var bodyBottom = MathF.Max(bodyTop + ImGui.GetTextLineHeight(), ImGui.GetItemRectMax().Y);
-                cardEnd = new Vector2(headerMax.X, bodyBottom + bodyPadBottom);
-            }
-
-            if (splitChannels)
-            {
-                drawList.ChannelsSetCurrent(0);
-                DrawCardFrame(drawList, start, headerMax, cardEnd, scale, expanded, hover);
-            }
+                icon,
+                (badgeMin + badgeMax) * 0.5f,
+                scale * (0.90f + 0.08f * bounce),
+                ImGui.GetColorU32(tint));
         }
-        finally
+
+        var chevronCenter = new Vector2(headerMax.X - padX - ChevronHalfLogical * scale, centerY);
+        var chevronClearance = padX + ChevronHalfLogical * 2f * scale + 10f * scale;
+        var titleX = badgeMax.X + TitleGapLogical * scale;
+        var titleRightLimit = headerMax.X - chevronClearance;
+
+        var summaryWidth = 0f;
+        var smallSize = UiFont.SmallSize;
+        var summarySize = Vector2.Zero;
+        if (!string.IsNullOrEmpty(summary))
         {
-            if (splitChannels)
-                drawList.ChannelsMerge();
+            summarySize = UiFont.Measure(summary, smallSize);
+            var minTitleBudget = MathF.Min(textSize.X, 80f * scale);
+            if (titleX + minTitleBudget + 12f * scale + summarySize.X <= titleRightLimit)
+                summaryWidth = summarySize.X + 12f * scale;
         }
 
-        if (!splitChannels)
-            DrawCardFrame(drawList, start, headerMax, cardEnd, scale, expanded, hover);
+        var titleClipMaxX = MathF.Max(titleX + 1f, titleRightLimit - summaryWidth);
+        var titlePos = new Vector2(MathF.Floor(titleX), MathF.Floor(centerY - textSize.Y * 0.5f));
+        var titleColor = UiColors.Mix(UiColors.IslandText, UiColors.Accent(), expanded ? 0.14f : 0.10f * hover);
+        using (new ClipRectScope(drawList, new Vector2(titleX, start.Y), new Vector2(titleClipMaxX, headerMax.Y)))
+        {
+            UiFont.Text(drawList, titlePos, ImGui.GetColorU32(titleColor), visible);
+        }
+
+        if (summaryWidth > 0f && !string.IsNullOrEmpty(summary))
+        {
+            var summaryPos = new Vector2(
+                MathF.Floor(titleRightLimit - summarySize.X),
+                MathF.Floor(centerY - summarySize.Y * 0.5f));
+            UiFont.Draw(drawList, summaryPos, ImGui.GetColorU32(UiColors.TextMuted()), summary, smallSize);
+        }
+
+        DrawRotatedChevron(
+            drawList,
+            chevronCenter,
+            ChevronHalfLogical * scale,
+            ComputeChevronAngle(expandT),
+            ImGui.GetColorU32(UiColors.Mix(UiColors.IslandGrip, UiColors.IslandText, MathF.Max(hover, expanded ? 0.6f : 0f))),
+            MathF.Max(1.5f, 1.6f * scale));
+
+        var probeRawLabel = UiAutomationProbe.Enabled ? UiAutomationProbe.CombineRawId(label, id) : string.Empty;
+        if (UiAutomationProbe.Enabled)
+        {
+            UiAutomationProbe.RecordCustom(
+                UiWidgetRole.TreeNode,
+                probeRawLabel,
+                start,
+                headerMax,
+                imguiId: itemId,
+                hovered: hovered,
+                visible: itemVisible,
+                isChecked: expanded,
+                valueText: label);
+        }
+
+        if (expanded)
+        {
+            var bodyPadX = BodyPadXLogical * scale;
+            var bodyPadTop = BodyPadTopLogical * scale;
+            var bodyPadBottom = BodyPadBottomLogical * scale;
+            drawList.AddLine(
+                new Vector2(start.X + bodyPadX, headerMax.Y),
+                new Vector2(headerMax.X - bodyPadX, headerMax.Y),
+                ImGui.GetColorU32(UiColors.IslandBorder));
+
+            var bodyTop = headerMax.Y + bodyPadTop;
+            ImGui.SetCursorScreenPos(new Vector2(start.X + bodyPadX, bodyTop));
+            using (ImRaii.PushStyle(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * MathF.Max(0.05f, expandT)))
+            using (ImRaii.TextWrapPos(start.X + width - bodyPadX))
+            using (ImRaii.Group())
+            {
+                contentsAction();
+            }
+
+            var bodyBottom = MathF.Max(bodyTop + ImGui.GetTextLineHeight(), ImGui.GetItemRectMax().Y);
+            cardEnd = new Vector2(headerMax.X, bodyBottom + bodyPadBottom);
+        }
+
+        // 同帧将预发射背景与边框的下边缘顶点拉伸至真实 cardEnd.Y，无遮挡且支持任意嵌套。
+        var deltaY = cardEnd.Y - headerMax.Y;
+        if (deltaY != 0f)
+            StretchBottomVertices(drawList, bgVtxStart, bgVtxEnd, start.Y + headerH * 0.5f, deltaY);
 
         ImGui.SetCursorScreenPos(new Vector2(start.X, cardEnd.Y - slide));
         ImGui.Dummy(new Vector2(width, MathF.Max(0f, CardGapLogical * scale - ImGui.GetStyle().ItemSpacing.Y)));
 
         if (UiAutomationProbe.Enabled)
-            UiAutomationProbe.RecordCustom(UiWidgetRole.Card, string.Concat(label, id), start, cardEnd, valueText: label);
+            UiAutomationProbe.RecordCustom(UiWidgetRole.Card, probeRawLabel, start, cardEnd, valueText: label);
 
         return pressed;
     }
 
-    private static void DrawCardFrame(
+    private static void DrawCardFrameBody(
         ImDrawListPtr drawList,
         Vector2 start,
         Vector2 headerMax,
-        Vector2 cardEnd,
         float scale,
         bool expanded,
         float hover)
     {
-        var rounding = UiColors.RadiusMd * scale;
+        var rounding = MathF.Min(UiColors.RadiusMd * scale, MathF.Max(0f, (headerMax.Y - start.Y) * 0.5f - 1f));
         var baseBg = UiColors.SurfaceCard();
         var cardBg = expanded
             ? baseBg
             : UiColors.Mix(baseBg, UiColors.IslandTileHovered, 0.35f * hover);
         cardBg = cardBg with { W = UiGlass.SurfaceAlpha(cardBg.W, UiGlass.CardSurfaceAlpha) };
-        drawList.AddRectFilled(start, cardEnd, ImGui.GetColorU32(cardBg), rounding);
-
-        if (expanded && hover > 0f)
-        {
-            var headerHover = UiColors.IslandTileHovered with
-            {
-                W = UiGlass.SurfaceAlpha(0.28f * hover, UiGlass.CardSurfaceAlpha),
-            };
-            drawList.AddRectFilled(start, headerMax, ImGui.GetColorU32(headerHover), rounding, ImDrawFlags.RoundCornersTop);
-        }
+        drawList.AddRectFilled(start, headerMax, ImGui.GetColorU32(cardBg), rounding);
 
         var borderMix = MathF.Max(hover * 0.55f, expanded ? 0.30f : 0f);
         var border = UiColors.Mix(UiColors.IslandBorder, UiColors.Accent(), borderMix);
-        drawList.AddRect(start, cardEnd, ImGui.GetColorU32(border), rounding, ImDrawFlags.None, MathF.Max(1f, scale));
+        drawList.AddRect(start, headerMax, ImGui.GetColorU32(border), rounding, ImDrawFlags.None, MathF.Max(1f, scale));
+    }
+
+    private static void DrawCardHeaderHover(
+        ImDrawListPtr drawList,
+        Vector2 start,
+        Vector2 headerMax,
+        float scale,
+        float hover)
+    {
+        var rounding = MathF.Min(UiColors.RadiusMd * scale, MathF.Max(0f, (headerMax.Y - start.Y) * 0.5f - 1f));
+        var headerHover = UiColors.IslandTileHovered with
+        {
+            W = UiGlass.SurfaceAlpha(0.28f * hover, UiGlass.CardSurfaceAlpha),
+        };
+        drawList.AddRectFilled(start, headerMax, ImGui.GetColorU32(headerHover), rounding, ImDrawFlags.RoundCornersTop);
+    }
+
+    private static unsafe void StretchBottomVertices(
+        ImDrawListPtr drawList,
+        int vtxStart,
+        int vtxEnd,
+        float splitY,
+        float deltaY)
+    {
+        if (drawList.IsNull || vtxStart < 0 || vtxEnd <= vtxStart)
+            return;
+        var count = drawList.VtxBuffer.Size;
+        var data = drawList.VtxBuffer.Data;
+        if (data == null || vtxEnd > count)
+            return;
+
+        for (var i = vtxStart; i < vtxEnd; i++)
+        {
+            if (data[i].Pos.Y > splitY)
+                data[i].Pos.Y += deltaY;
+        }
     }
 
     private static void DrawRotatedChevron(

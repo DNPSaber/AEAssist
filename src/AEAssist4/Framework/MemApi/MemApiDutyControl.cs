@@ -154,13 +154,13 @@ internal sealed unsafe class MemApiDutyControl(
             if (cf == null)
                 return false;
 
-            _userQueueOptions ??= ReadQueueOptions(cf);
-            WriteQueueOptions(cf, in options);
-            _appliedQueueOptions = ReadQueueOptions(cf);
-
             var queueInfo = cf->GetQueueInfo();
             if (queueInfo == null)
                 return false;
+
+            _userQueueOptions ??= ReadQueueOptions(cf);
+            WriteQueueOptions(cf, in options);
+            _appliedQueueOptions = ReadQueueOptions(cf);
 
             var cfcId = contentFinderConditionId;
             queueInfo->QueueDuties(&cfcId, 1);
@@ -305,7 +305,7 @@ internal sealed unsafe class MemApiDutyControl(
         if (!condition[ConditionFlag.Unconscious])
             return false;
 
-        return TryGetReadyAddon("SelectYesno", out _) || TryGetReadyAddon("Revive", out _);
+        return TryGetReviveConfirmDialog(out _) || TryGetReadyAddon("Revive", out _);
     }
 
     public bool TryConfirmRevive()
@@ -315,11 +315,35 @@ internal sealed unsafe class MemApiDutyControl(
 
         try
         {
-            if (TryGetReadyAddon("SelectYesno", out var yesNo))
-                return yesNo->FireCallbackInt(0);
+            if (TryGetReviveConfirmDialog(out var yesNo))
+            {
+                var dialog = (AddonSelectYesno*)yesNo;
+                if (dialog->YesButton != null && !dialog->YesButton->IsEnabled)
+                    return false;
+                return yesNo->FireCallbackInt(NativeConfirmDialog.YesCallback);
+            }
             if (TryGetReadyAddon("Revive", out var revive))
                 return revive->FireCallbackInt(0);
             return false;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    // 仅当 SelectYesno 确实归属于 AgentRevive 时才视为复活确认框，防止误点返回入口/邀请/放弃战利品等无关对话框。
+    private static bool TryGetReviveConfirmDialog(out AtkUnitBase* dialog)
+    {
+        dialog = null;
+        try
+        {
+            var agentModule = AgentModule.Instance();
+            var reviveAgent = agentModule != null ? agentModule->GetAgentByInternalId(AgentId.Revive) : null;
+            if (reviveAgent == null || reviveAgent->AddonId == 0)
+                return false;
+
+            return NativeConfirmDialog.TryGet(reviveAgent->AddonId, out dialog);
         }
         catch (InvalidOperationException)
         {
@@ -404,6 +428,31 @@ internal sealed unsafe class MemApiDutyControl(
 
         try
         {
+            if (Loot.StaticAddressPointers.pInstance == null)
+                return false;
+
+            var loot = Loot.Instance();
+            if (loot == null || lootIndex >= loot->Items.Length)
+                return false;
+
+            ref readonly var item = ref loot->Items[lootIndex];
+            if (item.ItemId == 0
+                || item.RollState is RollState.Unavailable or RollState.Rolled
+                || item.RollResult != RollResult.UnAwarded)
+            {
+                return false;
+            }
+
+            var eligible = action switch
+            {
+                LootRollAction.Need => item.RollState == RollState.UpToNeed,
+                LootRollAction.Greed => item.RollState is RollState.UpToNeed or RollState.UpToGreed,
+                LootRollAction.Pass => item.RollState is RollState.UpToNeed or RollState.UpToGreed or RollState.UpToPass,
+                _ => false
+            };
+            if (!eligible)
+                return false;
+
             var values = stackalloc AtkValue[2];
             values[0].Type = AtkValueType.Int;
             values[0].Int = (int)action;

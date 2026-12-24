@@ -10,6 +10,7 @@ internal sealed class DamageMarkerTracker(IMemApiDamageVfx source, Func<string, 
     // 名单只提供路径前缀。给没有读条的标记短暂反应时间，并让调度器在第一个可用窗口尝试减伤。
     internal const long EstimatedLeadMs = 3_000;
     private const long SameWaveToleranceMs = 400;
+    private const int MaxTankBusterMarkers = 32;
     private readonly List<MitigationRequest> _tankBusters = new(8);
     private readonly List<SpreadRecipient> _spreadWave = new(8);
     private (ulong Runtime, uint Territory, ulong Player, JobId? Job)? _scope;
@@ -128,6 +129,16 @@ internal sealed class DamageMarkerTracker(IMemApiDamageVfx source, Func<string, 
                 continue;
             _tankBusters[i] = MergeTankBusterWave(_tankBusters[i], request);
             return;
+        }
+        if (_tankBusters.Count >= MaxTankBusterMarkers)
+        {
+            var earliestIndex = 0;
+            for (var i = 1; i < _tankBusters.Count; i++)
+            {
+                if (_tankBusters[i].ImpactAtMs < _tankBusters[earliestIndex].ImpactAtMs)
+                    earliestIndex = i;
+            }
+            _tankBusters.RemoveAt(earliestIndex);
         }
         _tankBusters.Add(request);
     }

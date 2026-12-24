@@ -10,12 +10,21 @@ namespace AEAssist4.CombatRoutine;
 // 动态 HoldBurst 租约、在途命令确认槽位、状态与 Boss 读条匹配逻辑。
 public sealed partial class TimelineInterpreter
 {
+    private static long SaturatingAdd(long a, long b)
+    {
+        if (b > 0 && a > long.MaxValue - b)
+            return long.MaxValue;
+        if (b < 0 && a < long.MinValue - b)
+            return long.MinValue;
+        return a + b;
+    }
+
     private void ArmDynamicHold(long nowMs, long maxDurationMs, bool phaseBound, int transitionCount)
     {
         if (maxDurationMs <= 0)
             return;
         _dynamicHoldActive = true;
-        _dynamicHoldDeadlineMs = nowMs + maxDurationMs;
+        _dynamicHoldDeadlineMs = SaturatingAdd(nowMs, maxDurationMs);
         _dynamicHoldPhaseBound = phaseBound;
         _dynamicHoldEntryTransitionCount = transitionCount;
     }
@@ -465,12 +474,7 @@ public sealed partial class TimelineInterpreter
     }
 
     private static bool IsBossActor(in CombatFrame frame, ulong actorObjectId)
-    {
-        if (FrameQuery.TryFindEntity(frame, actorObjectId, out var entity))
-            return entity.IsBoss == true;
-
-        return frame.Entities.IsEmpty;
-    }
+        => FrameQuery.TryFindEntity(frame, actorObjectId, out var entity) && entity.IsBoss == true;
 
     private static int CountCombatEventMatches(
         in CombatFrame frame,
@@ -506,6 +510,17 @@ public sealed partial class TimelineInterpreter
             ref readonly var entity = ref entities[i];
             if (entity.IsBoss == true && entity.IsCasting == true && entity.CastActionId is { } actionId)
                 _currBossCasts.Add((entity.ObjectId, actionId));
+        }
+
+        // 同步本帧 CastStarted 事件，避免下一帧实体 IsCasting 刚置位时重复计数。
+        var events = frame.Events.Events.Span;
+        for (var i = 0; i < events.Length; i++)
+        {
+            ref readonly var ev = ref events[i];
+            if (ev.Kind == CombatEventKind.CastStarted && IsBossActor(in frame, ev.ActorObjectId))
+                _currBossCasts.Add((ev.ActorObjectId, ev.ActionId));
+            else if (ev.Kind is CombatEventKind.CastFinished or CombatEventKind.CastCancelled)
+                _currBossCasts.Remove((ev.ActorObjectId, ev.ActionId));
         }
 
         (_prevBossCasts, _currBossCasts) = (_currBossCasts, _prevBossCasts);

@@ -52,13 +52,9 @@ public static class BardActionTable
     /// <summary>药水的增伤倍率：×1.10 定时增伤（把 HQ +10% 灵巧建模成伤害提高）。</summary>
     public const float BardPotionDamageMultiplier = 1.10f;
 
-    /// <summary>共享药 spec 的唯一一份：世界与测试统一引用它，不许再拼第二条。
+    /// <summary>共享药 spec 的唯一一份：直接复用 <see cref="SimulatedPotions.Dexterity"/>，不许再拼第二条。
     /// 刻意不进 <see cref="BardDefaults"/>：技能表只放动作，药水是道具，走 `SetPotionItemId` 那一路解析。</summary>
-    public static SimulatedActionSpec BardPotion { get; } = SimulatedActionSpec.Item(
-        BardPotionItemId, recastMs: BardPotionRecastMs, animationLockMs: BardPotionAnimationLockMs) with
-    {
-        AppliedStatuses = [new SimulatedAppliedStatus(BardPotionStatusId, BardPotionStatusDurationMs, Side: SimulatedStatusSide.Self)]
-    };
+    public static SimulatedActionSpec BardPotion => SimulatedPotions.Dexterity;
 
     // ── DoT 与本体威力手写源（单一事实源，与 BardJobFacts 同步）──
 
@@ -440,28 +436,11 @@ public static class BardActionTable
         ["potion"] = 0
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
-    private static readonly FrozenDictionary<uint, string> BardActionKeysById = BardActionIdsByKey
-        .Where(pair => pair.Value != 0)
-        .ToFrozenDictionary(pair => pair.Value, pair => pair.Key);
-
     /// <summary>
     /// catalog key 对应的动作 id；这条 key 没有固定 id 时返回 0，没有这条 key 时返回 <c>false</c>。
     /// </summary>
     public static bool TryGetBardActionId(string key, out uint actionId) =>
         BardActionIdsByKey.TryGetValue(key, out actionId);
-
-    /// <summary>动作 id 反向查 catalog key；表外 id 返回 false。facts 导出的只读查询。</summary>
-    public static bool TryGetBardActionKey(uint actionId, out string key)
-    {
-        if (BardActionKeysById.TryGetValue(actionId, out var mapped))
-        {
-            key = mapped;
-            return true;
-        }
-
-        key = string.Empty;
-        return false;
-    }
 
     /// <summary>
     /// 按 catalog key 取动作 id。key 不在表里返回 <c>false</c>；值为 <c>null</c> 表示 key 在、但没有固定

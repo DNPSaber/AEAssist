@@ -41,13 +41,7 @@ public class CoreEntry : IDisposable
             var pluginInterface = provider.GetRequiredService<IDalamudPluginInterface>();
             var layout = provider.GetRequiredService<RuntimePathLayout>();
 
-            // 模块统一从容器收集（各 IModuleStartup / [Module] 已注册自身为 IModule）。
-            var moduleManager = provider.GetRequiredService<ModuleManager>();
-            foreach (var module in provider.GetServices<IModule>())
-                moduleManager.Register(module);
-            moduleManager.Initialize();
-
-            _appInitialized = true;
+            // 先初始化全局静态门面 App，确保模块 OnSelected() 可安全访问 App.Services / CoreLogger / FrameworkDispatcher。
             App.Initialize(
                 provider,
                 layout.RuntimeRoot,
@@ -56,6 +50,13 @@ public class CoreEntry : IDisposable
                 layout.ResourcesDirectory,
                 layout.TimelineSkillsDirectory,
                 layout.TimelinesDirectory);
+            _appInitialized = true;
+
+            // 模块统一从容器收集（各 IModuleStartup / [Module] 已注册自身为 IModule）。
+            var moduleManager = provider.GetRequiredService<ModuleManager>();
+            foreach (var module in provider.GetServices<IModule>())
+                moduleManager.Register(module);
+            moduleManager.Initialize();
 
             // 探针未注册时显式告警，避免与"未输出 WORLD 行"混淆；摘要须在 App.Shutdown 关闭日志前 Flush。
             _worldProbe = provider.GetService<IWorldProbe>();
@@ -102,15 +103,19 @@ public class CoreEntry : IDisposable
             AEAssist4.ImGuiEx.Effects.UiGlass.PanelOpacity = glassConfig?.GlassPanelOpacity ?? AEAssist4.ImGuiEx.Effects.UiGlass.PanelSurfaceAlpha;
             AEAssist4.ImGuiEx.Effects.UiGlass.CardOpacity = glassConfig?.GlassCardOpacity ?? AEAssist4.ImGuiEx.Effects.UiGlass.CardSurfaceAlpha;
             AEAssist4.ImGuiEx.Effects.UiGlass.Blur = glassConfig?.GlassBlur ?? AEAssist4.ImGuiEx.Effects.UiGlass.DefaultBlur;
+            // 先置位再逐项挂接：若中途任一订阅抛错，ReleaseCoreResources 仍能安全解绑已成功挂接的委托（C# 事件 -= 未挂接委托是无害空操作）。
+            _uiSubscribed = true;
             _hostWindows = provider.GetService<HostWindowSwitchboard>();
+            var hudEdit = provider.GetService<HudEditModeService>();
             _hostWindows?.Attach(OpenMainUi, OpenConfigUi, () => _mainWindow?.IsOpen ?? false,
                 () => _mainWindow?.SettingsShowing ?? false);
+            if (_hostWindows is not null && _mainWindow is not null)
+                _hostWindows.AttachExtensions(_mainWindow.NavigateTo, () => hudEdit?.Toggle(), () => hudEdit?.IsActive ?? false);
             _uiBuilder.Draw += _windowHost.Draw;
             foreach (var overlayRenderer in _overlayRenderers)
                 _uiBuilder.Draw += overlayRenderer.Draw;
             _uiBuilder.OpenConfigUi += OpenConfigUi;
             _uiBuilder.OpenMainUi += OpenMainUi;
-            _uiSubscribed = true;
 
             // 加载后不自动弹出主窗口：屏幕上已有状态胶囊与恢复图标两个入口，窗口由用户自己决定开不开。
 
@@ -124,7 +129,7 @@ public class CoreEntry : IDisposable
                 _onlineData.Start();
                 provider.GetRequiredService<GitHubContributorsService>().OnlineFetchEnabled = true;
                 _aoeRecorder = provider.GetRequiredService<EnemyAoeRecorder>();
-                _ = _aoeRecorder.Start();
+                ObserveStartupTask("EnemyAoeRecorder.Start", _aoeRecorder.Start());
             }
 
             CoreLogger.Info($"AEAssist4 initialized: {pluginInterface.Manifest.Name}, version: {provider.GetRequiredService<CoreVersionInfo>().DisplayText}, baseDir: {layout.RuntimeRoot}, coreDir: {layout.CoreDirectory}, logDir: {layout.LogDirectory}, buildUtc: {DescribeBuildUtc(layout.RuntimeRoot, pluginInterface.AssemblyLocation?.FullName)}");
@@ -224,7 +229,13 @@ public class CoreEntry : IDisposable
                 }
                 _hostWindows?.Detach();
                 AEAssist4.ImGuiEx.Primitives.UiMouse.NativeClicksEnabled = false;
+                AEAssist4.ImGuiEx.Primitives.UiWindow.KeepInViewport = true;
                 AEAssist4.ImGuiEx.Effects.UiGlass.Supported = false;
+                AEAssist4.ImGuiEx.Effects.UiGlass.Enabled = true;
+                AEAssist4.ImGuiEx.Effects.UiGlass.Opacity = AEAssist4.ImGuiEx.Effects.UiGlass.WindowSurfaceAlpha;
+                AEAssist4.ImGuiEx.Effects.UiGlass.PanelOpacity = AEAssist4.ImGuiEx.Effects.UiGlass.PanelSurfaceAlpha;
+                AEAssist4.ImGuiEx.Effects.UiGlass.CardOpacity = AEAssist4.ImGuiEx.Effects.UiGlass.CardSurfaceAlpha;
+                AEAssist4.ImGuiEx.Effects.UiGlass.Blur = AEAssist4.ImGuiEx.Effects.UiGlass.DefaultBlur;
                 _uiBuilder.OpenConfigUi -= OpenConfigUi;
                 _uiBuilder.OpenMainUi -= OpenMainUi;
             });
@@ -232,6 +243,7 @@ public class CoreEntry : IDisposable
 
         if (_windowHost is not null)
             SafeCleanup("WindowHost.RemoveAll", _windowHost.RemoveAll);
+        // 提前于 App.Shutdown 释放，以便退出超时/异常警告仍能写入尚未关闭的 CoreLogger；二者 Dispose 均幂等。
         if (_aoeRecorder is not null)
             SafeCleanup("EnemyAoeRecorder.Dispose", _aoeRecorder.Dispose);
         if (_onlineData is not null)
@@ -241,6 +253,27 @@ public class CoreEntry : IDisposable
         // 它自己吞异常——一个诊断旁路不许有能力挡住卸载路径。
         if (flushWorldProbe && _worldProbe is not null)
             SafeCleanup("WorldProbe.FlushSummary", _worldProbe.FlushSummary);
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "AEAssist4",
+        "AEAS0010",
+        Justification = "Attaches a fault-only observer to a startup ContextFreeTask without blocking the framework thread.")]
+    private static void ObserveStartupTask(string step, AEAssist4.Framework.Async.ContextFreeTask task)
+    {
+        var rawTask = task.AsTask();
+        if (rawTask.IsCompleted)
+        {
+            if (rawTask.IsFaulted)
+                CoreLogger.Warning($"Core startup step '{step}' failed: {rawTask.Exception?.GetBaseException().Message}");
+            return;
+        }
+
+        _ = rawTask.ContinueWith(
+            completed => CoreLogger.Warning($"Core startup step '{step}' failed: {completed.Exception?.GetBaseException().Message}"),
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     private static void SafeCleanup(string step, Action action)

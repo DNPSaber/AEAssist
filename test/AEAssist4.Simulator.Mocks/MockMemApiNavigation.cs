@@ -90,23 +90,30 @@ public sealed class MockMemApiNavigation(SimulatedCombatWorld world) : IMemApiNa
                 Math.Clamp(candidate.Z, min.Y, max.Y));
         }
 
-        // 若落在圆形障碍内，沿径向推出到障碍外沿。
-        for (var i = 0; i < _obstacles.Count; i++)
+        // Push out of overlapping circular obstacles (multi-pass for clusters).
+        for (var pass = 0; pass < 4; pass++)
         {
-            var obs = _obstacles[i];
-            var dx = candidate.X - obs.Center.X;
-            var dz = candidate.Z - obs.Center.Z;
-            var distSq = dx * dx + dz * dz;
-            if (distSq < obs.Radius * obs.Radius)
+            var moved = false;
+            for (var i = 0; i < _obstacles.Count; i++)
             {
-                var dist = MathF.Sqrt(distSq);
-                var nx = dist > 1e-5f ? dx / dist : 1f;
-                var nz = dist > 1e-5f ? dz / dist : 0f;
-                candidate = new Vector3(
-                    obs.Center.X + nx * (obs.Radius + 0.1f),
-                    candidate.Y,
-                    obs.Center.Z + nz * (obs.Radius + 0.1f));
+                var obs = _obstacles[i];
+                var dx = candidate.X - obs.Center.X;
+                var dz = candidate.Z - obs.Center.Z;
+                var distSq = dx * dx + dz * dz;
+                if (distSq < obs.Radius * obs.Radius)
+                {
+                    var dist = MathF.Sqrt(distSq);
+                    var nx = dist > 1e-5f ? dx / dist : 1f;
+                    var nz = dist > 1e-5f ? dz / dist : 0f;
+                    candidate = new Vector3(
+                        obs.Center.X + nx * (obs.Radius + 0.1f),
+                        candidate.Y,
+                        obs.Center.Z + nz * (obs.Radius + 0.1f));
+                    moved = true;
+                }
             }
+            if (!moved)
+                break;
         }
 
         var diff = Vector3.Abs(candidate - point);
@@ -120,6 +127,9 @@ public sealed class MockMemApiNavigation(SimulatedCombatWorld world) : IMemApiNa
     {
         if (!IsAvailable || !IsGroundReady)
             return false;
+
+        if (_obstacles.Count > 0 || WalkablePredicate is not null)
+            return QueryGroundHasLineOfSight(from, to);
 
         SpatialQueryCount++;
         return IsPointWalkable(from) && IsPointWalkable(to);

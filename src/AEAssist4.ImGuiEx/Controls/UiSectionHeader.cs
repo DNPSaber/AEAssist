@@ -1,5 +1,6 @@
 using System.Numerics;
 using AEAssist4.ImGuiEx.Automation;
+using AEAssist4.ImGuiEx.Primitives;
 using AEAssist4.ImGuiEx.Safety;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
@@ -19,6 +20,7 @@ public static class UiSectionHeader
         var barW = 3f * scale;
         var gap = UiColors.SpaceSm * scale;
         var pos = ImGui.GetCursorScreenPos();
+        var availTotalW = MathF.Max(1f, ImGui.GetContentRegionAvail().X);
 
         var drawList = ImGui.GetWindowDrawList();
         var barMin = new Vector2(pos.X, pos.Y + 1f * scale);
@@ -28,6 +30,12 @@ public static class UiSectionHeader
         ImGui.Dummy(new Vector2(barW + gap, lineH));
         ImGui.SameLine(0f, 0f);
 
+        var titleMin = ImGui.GetCursorScreenPos();
+        var rightReserve = rightAction is not null && rightActionWidthLogical > 0f
+            ? rightActionWidthLogical * scale + gap
+            : 0f;
+        var titleClipMaxX = MathF.Max(titleMin.X + 1f, pos.X + availTotalW - rightReserve);
+        using (new ClipRectScope(drawList, titleMin, new Vector2(titleClipMaxX, titleMin.Y + lineH), true))
         using (UiColors.Push(ImGuiCol.Text, UiColors.TextDefault()))
         {
             ImGui.TextUnformatted(text);

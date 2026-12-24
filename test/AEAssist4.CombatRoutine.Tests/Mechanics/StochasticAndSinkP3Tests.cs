@@ -116,16 +116,44 @@ public sealed class StochasticAndSinkP3Tests
             Probability = 0.5f,
             ResolveInSec = 5f
         });
-        sink.SetBranchState(activeBranchMask: 0b0011, resolvedBranchId: 0);
+        sink.SetBranchState(activeBranchMask: 0b0011, hasResolvedBranch: false, resolvedBranchId: 0);
+        Assert.False(sink.HasResolvedBranch);
         Assert.Equal((byte)0b0011, sink.ActiveBranchMask);
         Assert.True(sink.BranchRegions[0].IsValid);
         Assert.True(sink.BranchRegions[1].IsValid);
 
-        sink.SetBranchState(activeBranchMask: 0b0011, resolvedBranchId: 1);
+        sink.SetBranchState(activeBranchMask: 0b0011, hasResolvedBranch: true, resolvedBranchId: 1);
+        Assert.True(sink.HasResolvedBranch);
         Assert.Equal((byte)1, sink.ResolvedBranchId);
         Assert.Equal((byte)0b0010, sink.ActiveBranchMask);
         Assert.False(sink.BranchRegions[0].IsValid);
         Assert.True(sink.BranchRegions[1].IsValid);
+
+        // Locking branch 0 out of 0b0011 must collapse to 0b0001 and invalidate branch 1 (MECH-005).
+        sink.SubmitBranchSafeRegion(new BranchSafeRegion
+        {
+            BranchId = 0,
+            IsValid = true,
+            SafeCenterXZ = new Vector2(-6f, 0f),
+            SafeRadiusYalms = 2f,
+            Probability = 0.5f,
+            ResolveInSec = 5f
+        });
+        sink.SubmitBranchSafeRegion(new BranchSafeRegion
+        {
+            BranchId = 1,
+            IsValid = true,
+            SafeCenterXZ = new Vector2(6f, 0f),
+            SafeRadiusYalms = 2f,
+            Probability = 0.5f,
+            ResolveInSec = 5f
+        });
+        sink.SetBranchState(activeBranchMask: 0b0011, hasResolvedBranch: true, resolvedBranchId: 0);
+        Assert.True(sink.HasResolvedBranch);
+        Assert.Equal((byte)0, sink.ResolvedBranchId);
+        Assert.Equal((byte)0b0001, sink.ActiveBranchMask);
+        Assert.True(sink.BranchRegions[0].IsValid);
+        Assert.False(sink.BranchRegions[1].IsValid);
 
         sink.ClearEngineOwnedActionIds();
         Assert.Equal(0, sink.EngineOwnedActionIds.Length);

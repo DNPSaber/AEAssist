@@ -14,6 +14,7 @@
   - **12** 份既有非 TrustConfig `DawnContent` 流程（66 节点：7 份单场地主线讨伐战 `995`/`1045`/`1046`/`1047`/`1195`/`1200`/`1295` + 5 份迷宫草稿 `884`/`1037`/`1062`/`1267`/`1367`）。
   - 其余 **27** 条 `DawnContent` 副本（`76 - 49`）留待游戏内 `DutyFlowRecorder` 实采 + Studio 可视化编辑器补齐。
 - `scripts/<key>/*EncounterScript.cs` — 6 份非编译绝本扩展脚本（基于 `AEAssist4.Mechanics.IEncounterScript`，经 `AEAssist4.Scripting.RoslynScriptCompiler` + `ScriptSafetyPolicy.CreateTrustPolicy()` 隔离编译）。
+- `flow-scripts/<scriptKey>.cs` — 非编译 DutyFlow 隔离流程脚本（基于 `AEAssist4.DutyFlow.IDutyFlowScript`，经 `DutyFlowScriptHost` + `ScriptSafetyPolicy.CreateDutyFlowPolicy()` 隔离编译；现含 `1036_sastasha.cs` 读便笺选珊瑚脚本与 `1062_snowcloak.cs` 钥匙/门与多波次大厅脚本，纳入 `AEAssist4.DutyDataGen validate` 引用与安全词扫描）。
 
 ## 修改与校验
 

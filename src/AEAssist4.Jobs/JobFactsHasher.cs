@@ -28,6 +28,109 @@ public static class JobFactsHasher
         ArgumentNullException.ThrowIfNull(factsType);
 
         var text = new StringBuilder(16_384);
+        AppendBaseSections(text, factsType, catalog, damageModifiers, spellTiming, actionsForLevel, constPrefix, factsHashFieldName);
+
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
+    }
+
+    /// <summary>
+    /// 扩展确定性指纹计算：在基础常量、动作目录、增伤修正、法术时序与 1..100 级动作表之外，
+    /// 额外纳入量谱规则、发动率修正、分段/线性威力缩放、段数缩放、药水与自定义量谱元数据。
+    /// 保留原有 7 参数重载以维持既有 <c>FactsHash</c> 基线与二进制 ABI 兼容。
+    /// </summary>
+    public static string ComputeHash(
+        Type factsType,
+        ActionCatalog? catalog,
+        IReadOnlyList<SimulatedDamageModifier>? damageModifiers,
+        JobWorldTiming? spellTiming,
+        Func<byte, IReadOnlyList<SimulatedActionSpec>>? actionsForLevel,
+        IReadOnlyList<SimulatedGaugeRule>? gaugeRules,
+        IReadOnlyList<SimulatedRateModifier>? rateModifiers,
+        IReadOnlyList<SimulatedPotencyScaling>? potencyScalings,
+        IReadOnlyList<SimulatedLinearPotencyScaling>? linearPotencyScalings,
+        IReadOnlyList<SimulatedHitScaling>? hitScalings,
+        SimulatedActionSpec? potion,
+        IReadOnlyList<CustomGaugeFieldMetadata>? customGaugeFields,
+        string constPrefix = "const:",
+        string factsHashFieldName = "FactsHash")
+    {
+        ArgumentNullException.ThrowIfNull(factsType);
+
+        var text = new StringBuilder(24_576);
+        AppendBaseSections(text, factsType, catalog, damageModifiers, spellTiming, actionsForLevel, constPrefix, factsHashFieldName);
+
+        if (gaugeRules is not null)
+        {
+            foreach (var r in gaugeRules)
+            {
+                text.Append(CultureInfo.InvariantCulture,
+                    $"gr:{r.TriggerKind}|{r.Condition.Kind}|{r.Condition.StatusId}|{r.Condition.Field.Id}|{r.Condition.Value}|{r.Effect.Kind}|{r.Effect.Field.Id}|{r.Effect.Value}|{r.Effect.Delta}|{r.Effect.DurationMs}|{r.Effect.SuppressRecastAdvance}\n");
+            }
+        }
+
+        if (rateModifiers is not null)
+        {
+            foreach (var r in rateModifiers)
+            {
+                text.Append(CultureInfo.InvariantCulture,
+                    $"rate:{r.Condition.Kind}|{r.Condition.StatusId}|{r.Condition.Field.Id}|{r.Condition.Value}|{r.CriticalHitRateBonus}|{r.DirectHitRateBonus}|{r.PartyWide}\n");
+            }
+        }
+
+        if (potencyScalings is not null)
+        {
+            foreach (var p in potencyScalings)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"ps:{p.ActionId}\n");
+                foreach (var tier in p.Tiers)
+                    text.Append(CultureInfo.InvariantCulture, $"  tier:{tier.Condition.Kind}|{tier.Condition.StatusId}|{tier.Condition.Field.Id}|{tier.Condition.Value}|{tier.Potency}\n");
+            }
+        }
+
+        if (linearPotencyScalings is not null)
+        {
+            foreach (var l in linearPotencyScalings)
+            {
+                text.Append(CultureInfo.InvariantCulture,
+                    $"lps:{l.ActionId}|{l.Field.Id}|{l.FieldBase}|{l.PotencyAtBase}|{l.PotencyPerPoint}\n");
+            }
+        }
+
+        if (hitScalings is not null)
+        {
+            foreach (var h in hitScalings)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"hs:{h.ActionId}\n");
+                foreach (var tier in h.Tiers)
+                    text.Append(CultureInfo.InvariantCulture, $"  tier:{tier.Condition.Kind}|{tier.Condition.StatusId}|{tier.Condition.Field.Id}|{tier.Condition.Value}|{tier.Hits}\n");
+            }
+        }
+
+        if (potion is { } pot)
+        {
+            text.Append("potion:\n");
+            AppendSpec(text, pot);
+        }
+
+        if (customGaugeFields is not null)
+        {
+            foreach (var f in customGaugeFields)
+                text.Append(CultureInfo.InvariantCulture, $"cgf:{f.Slot}|{f.Name}|{f.MinValue}|{f.MaxValue}\n");
+        }
+
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
+    }
+
+    private static void AppendBaseSections(
+        StringBuilder text,
+        Type factsType,
+        ActionCatalog? catalog,
+        IReadOnlyList<SimulatedDamageModifier>? damageModifiers,
+        JobWorldTiming? spellTiming,
+        Func<byte, IReadOnlyList<SimulatedActionSpec>>? actionsForLevel,
+        string constPrefix,
+        string factsHashFieldName)
+    {
         var fields = factsType
             .GetFields(BindingFlags.Public | BindingFlags.Static)
             .Where(field => field.IsLiteral && !string.Equals(field.Name, factsHashFieldName, StringComparison.Ordinal))
@@ -75,8 +178,6 @@ public static class JobFactsHasher
                     AppendSpec(text, specs[index]);
             }
         }
-
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
     }
 
     /// <summary>将单条 <see cref="SimulatedActionSpec"/> 及嵌套前提/状态/量谱效果确定性追加到文本缓冲区。</summary>

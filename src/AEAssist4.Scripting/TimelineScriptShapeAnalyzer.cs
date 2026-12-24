@@ -19,7 +19,7 @@ namespace AEAssist4.Scripting;
 public static class TimelineScriptShapeAnalyzer
 {
     /// <summary>形状规则版本（参与编译缓存哈希键计算）。</summary>
-    public const string ShapeRuleVersion = "shape-v5";
+    public const string ShapeRuleVersion = "shape-v6";
 
     private static readonly HashSet<string> WatchStarterMethods = new(StringComparer.Ordinal)
     {
@@ -166,23 +166,10 @@ public static class TimelineScriptShapeAnalyzer
     }
 
     internal static string BuildHandlerKey(IMethodSymbol method)
-    {
-        var owner = method.ContainingType is not null
-            ? GetClrMetadataName(method.ContainingType)
-            : "<global>";
-        return $"{owner}::{method.MetadataName}";
-    }
+        => ScriptSharedHelpers.BuildHandlerKey(method);
 
     internal static string GetClrMetadataName(INamedTypeSymbol symbol)
-    {
-        if (symbol.ContainingType is not null)
-            return GetClrMetadataName(symbol.ContainingType) + "+" + symbol.MetadataName;
-
-        var ns = symbol.ContainingNamespace is { IsGlobalNamespace: false } n
-            ? n.ToDisplayString()
-            : string.Empty;
-        return string.IsNullOrEmpty(ns) ? symbol.MetadataName : ns + "." + symbol.MetadataName;
-    }
+        => ScriptSharedHelpers.GetClrMetadataName(symbol);
 
     private static TimelineScriptClassStaticMetadata AnalyzeScriptClass(
         CSharpCompilation compilation,
@@ -540,6 +527,19 @@ public static class TimelineScriptShapeAnalyzer
 
                 case AnonymousFunctionExpressionSyntax:
                     Report(node.GetLocation(), "TLSC001", $"Lambdas and anonymous methods are forbidden in Configure({planDisplayName}).", diagnostics, seenLocations);
+                    return;
+
+                case ObjectCreationExpressionSyntax:
+                case ImplicitObjectCreationExpressionSyntax:
+                    Report(node.GetLocation(), "TLSC001", $"Object construction ('new') is forbidden in Configure({planDisplayName}).", diagnostics, seenLocations);
+                    return;
+
+                case ThrowExpressionSyntax:
+                    Report(node.GetLocation(), "TLSC001", $"Throw expressions are forbidden in Configure({planDisplayName}).", diagnostics, seenLocations);
+                    return;
+
+                case ConditionalAccessExpressionSyntax:
+                    Report(node.GetLocation(), "TLSC001", $"Conditional access ('?.') is forbidden in Configure({planDisplayName}).", diagnostics, seenLocations);
                     return;
 
                 case InvocationExpressionSyntax nestedInv:
@@ -983,41 +983,63 @@ public static class TimelineScriptShapeAnalyzer
                 var methodNode = syntaxRef.GetSyntax(cancellationToken);
                 var semanticModel = compilation.GetSemanticModel(methodNode.SyntaxTree);
 
-                // 只遍历当前方法体本身（不进入嵌套局部函数体；若被调用则会入队遍历）。
-                foreach (var invocation in EnumerateInvocationsInMethodBody(methodNode))
+                // 遍历当前方法体及其内联 Lambda/匿名方法（跳过独立局部函数声明体，被调用或以委托引用时入队遍历）。
+                foreach (var node in EnumerateBodyNodes(methodNode, includeAnonymousFunctions: true))
                 {
-                    var called = ResolveMethodSymbol(semanticModel, invocation);
-                    if (called is null)
-                        continue;
+                    if (node is InvocationExpressionSyntax invocation)
+                    {
+                        var called = ResolveMethodSymbol(semanticModel, invocation);
+                        if (called is null)
+                            continue;
 
-                    if (SymbolEqualityComparer.Default.Equals(called.ContainingType, symbols.JobContextInterface)
-                        || SymbolEqualityComparer.Default.Equals(called.ContainingType, symbols.EncounterContextInterface))
-                    {
-                        CollectContextEffect(
-                            invocation,
-                            called,
-                            semanticModel,
-                            symbols,
-                            commands,
-                            mutations,
-                            hotkeys,
-                            factsRead,
-                            flagsRead,
-                            flagsWritten,
-                            flagsCleared,
-                            intsRead,
-                            intsWritten,
-                            variablesRead,
-                            variablesWritten,
-                            optionsRead,
-                            ref callsHoldBurst,
-                            ref callsReleaseBurst);
+                        if (SymbolEqualityComparer.Default.Equals(called.ContainingType, symbols.JobContextInterface)
+                            || SymbolEqualityComparer.Default.Equals(called.ContainingType, symbols.EncounterContextInterface))
+                        {
+                            CollectContextEffect(
+                                invocation,
+                                called,
+                                semanticModel,
+                                symbols,
+                                commands,
+                                mutations,
+                                hotkeys,
+                                factsRead,
+                                flagsRead,
+                                flagsWritten,
+                                flagsCleared,
+                                intsRead,
+                                intsWritten,
+                                variablesRead,
+                                variablesWritten,
+                                optionsRead,
+                                ref callsHoldBurst,
+                                ref callsReleaseBurst);
+                        }
+                        else if (SymbolEqualityComparer.Default.Equals(called.ContainingAssembly, compilation.Assembly))
+                        {
+                            EnqueueLocalMethod(called, compilation.Assembly, visited, queue);
+                        }
                     }
-                    else if (SymbolEqualityComparer.Default.Equals(called.ContainingAssembly, compilation.Assembly))
+                    else if (node is ObjectCreationExpressionSyntax or ImplicitObjectCreationExpressionSyntax)
                     {
-                        var target = called.OriginalDefinition;
-                        if (target.DeclaringSyntaxReferences.Length > 0 && visited.Add(target))
-                            queue.Enqueue(target);
+                        if (semanticModel.GetSymbolInfo(node, cancellationToken).Symbol is IMethodSymbol ctor)
+                            EnqueueLocalMethod(ctor, compilation.Assembly, visited, queue);
+                    }
+                    else if (node is IdentifierNameSyntax or MemberAccessExpressionSyntax or MemberBindingExpressionSyntax)
+                    {
+                        var referenced = semanticModel.GetSymbolInfo(node, cancellationToken).Symbol;
+                        if (referenced is IMethodSymbol methodRef && methodRef.MethodKind == MethodKind.LocalFunction)
+                        {
+                            EnqueueLocalMethod(methodRef, compilation.Assembly, visited, queue);
+                        }
+                        else if (referenced is IPropertySymbol propRef
+                                 && SymbolEqualityComparer.Default.Equals(propRef.ContainingAssembly, compilation.Assembly))
+                        {
+                            if (propRef.GetMethod is not null)
+                                EnqueueLocalMethod(propRef.GetMethod, compilation.Assembly, visited, queue);
+                            if (propRef.SetMethod is not null)
+                                EnqueueLocalMethod(propRef.SetMethod, compilation.Assembly, visited, queue);
+                        }
                     }
                 }
             }
@@ -1061,7 +1083,21 @@ public static class TimelineScriptShapeAnalyzer
         return new TimelineHandlerStaticMetadata(handlerKey, handlerSpan, effects);
     }
 
-    private static IEnumerable<InvocationExpressionSyntax> EnumerateInvocationsInMethodBody(SyntaxNode methodNode)
+    private static void EnqueueLocalMethod(
+        IMethodSymbol method,
+        IAssemblySymbol scriptAssembly,
+        HashSet<IMethodSymbol> visited,
+        Queue<IMethodSymbol> queue)
+    {
+        if (!SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, scriptAssembly))
+            return;
+
+        var target = method.OriginalDefinition;
+        if (target.DeclaringSyntaxReferences.Length > 0 && visited.Add(target))
+            queue.Enqueue(target);
+    }
+
+    private static IEnumerable<SyntaxNode> EnumerateBodyNodes(SyntaxNode methodNode, bool includeAnonymousFunctions)
     {
         var stack = new Stack<SyntaxNode>();
         foreach (var child in methodNode.ChildNodes())
@@ -1073,14 +1109,24 @@ public static class TimelineScriptShapeAnalyzer
         while (stack.Count > 0)
         {
             var current = stack.Pop();
-            if (current is LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax)
+            if (current is LocalFunctionStatementSyntax)
+                continue;
+            if (!includeAnonymousFunctions && current is AnonymousFunctionExpressionSyntax)
                 continue;
 
-            if (current is InvocationExpressionSyntax inv)
-                yield return inv;
+            yield return current;
 
             foreach (var child in current.ChildNodes())
                 stack.Push(child);
+        }
+    }
+
+    private static IEnumerable<InvocationExpressionSyntax> EnumerateInvocationsInMethodBody(SyntaxNode methodNode)
+    {
+        foreach (var node in EnumerateBodyNodes(methodNode, includeAnonymousFunctions: true))
+        {
+            if (node is InvocationExpressionSyntax inv)
+                yield return inv;
         }
     }
 
@@ -1372,14 +1418,31 @@ public static class TimelineScriptShapeAnalyzer
                 if (called.Name is nameof(ITimelineEncounterContext.SetVariable))
                     return true;
             }
-            else if (called.ContainingType is not null
-                     && !string.Equals(called.ContainingType.ContainingNamespace?.ToDisplayString(), "System", StringComparison.Ordinal))
+            else if (called.ContainingType is not null && !IsPureBclNamespace(called.ContainingType.ContainingNamespace))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private static bool IsPureBclNamespace(INamespaceSymbol? nsSymbol)
+    {
+        if (nsSymbol is null || nsSymbol.IsGlobalNamespace)
+            return false;
+
+        var ns = nsSymbol.ToDisplayString();
+        if (string.Equals(ns, "System", StringComparison.Ordinal))
+            return true;
+
+        if (!ns.StartsWith("System.", StringComparison.Ordinal))
+            return false;
+
+        return !ns.StartsWith("System.IO", StringComparison.Ordinal)
+               && !ns.StartsWith("System.Net", StringComparison.Ordinal)
+               && !ns.StartsWith("System.Diagnostics", StringComparison.Ordinal)
+               && !ns.StartsWith("System.Threading", StringComparison.Ordinal);
     }
 
     private static bool TryExtractNegatedGetFlagCall(

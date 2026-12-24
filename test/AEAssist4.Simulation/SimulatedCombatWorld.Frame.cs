@@ -154,7 +154,7 @@ public sealed partial class SimulatedCombatWorld
     }
 
     /// <summary>诊断：按目标 + 状态 id 读剩余毫秒；不改任何状态/顺序。</summary>
-    public bool TryGetStatus(uint statusId, uint targetObjectId, out long remainingMs)
+    public bool TryGetStatus(uint statusId, ulong targetObjectId, out long remainingMs)
     {
         for (var index = 0; index < _statusCount; index++)
         {
@@ -170,7 +170,7 @@ public sealed partial class SimulatedCombatWorld
     }
 
     /// <summary>快照只读：按目标 + 状态 id 读 DoT 施加/刷新那一刻锁定的快照倍率；不在场返回 false，不改任何状态。</summary>
-    public bool TryGetStatusSnapshotMultiplier(uint statusId, uint targetObjectId, out double multiplier)
+    public bool TryGetStatusSnapshotMultiplier(uint statusId, ulong targetObjectId, out double multiplier)
     {
         for (var index = 0; index < _statusCount; index++)
         {
@@ -249,7 +249,7 @@ public sealed partial class SimulatedCombatWorld
     {
         // 规范 id 先沿替换链解析到底（真机上 GetAdjustedActionId 也在这一步），再按解析后的 id 查规格。
         var resolved = ResolveActionId(entry.CanonicalId);
-        if (!FindSpecById(resolved, out var spec))
+        if (!TryFindSpecResolved(resolved, out var spec))
             return UnavailableEntry(entry);
 
         var recast = RecastOf(spec);
@@ -335,7 +335,10 @@ public sealed partial class SimulatedCombatWorld
         if (_pendingFrameEventCount >= _pendingFrameEvents.Length)
         {
             if (_pendingFrameEvents.Length >= EventCapacity)
+            {
+                _frameEventOverflowed = true;
                 return;
+            }
             Array.Resize(ref _pendingFrameEvents, Math.Min(_pendingFrameEvents.Length * 2, EventCapacity));
         }
 
@@ -372,22 +375,46 @@ public sealed partial class SimulatedCombatWorld
 
         var read = ReadActionSequence();
         if (read.Advanced && read.ActionId != 0)
-            _pendingAction = new CombatEvent(CombatEventKind.RequestAccepted, _player.ObjectId, read.ActionId, endInclusiveMs, ActionSequenceEventOrdinal, read.Sequence);
+        {
+            if (_pendingActionCount >= _pendingActions.Length)
+            {
+                if (_pendingActions.Length >= EventCapacity)
+                {
+                    _frameEventOverflowed = true;
+                }
+                else
+                {
+                    Array.Resize(ref _pendingActions, Math.Min(_pendingActions.Length * 2, EventCapacity));
+                }
+            }
 
-        _copiedPendingAction = false;
+            if (_pendingActionCount < _pendingActions.Length)
+            {
+                _pendingActions[_pendingActionCount++] = new CombatEvent(
+                    CombatEventKind.RequestAccepted,
+                    _player.ObjectId,
+                    read.ActionId,
+                    endInclusiveMs,
+                    ActionSequenceEventOrdinal,
+                    read.Sequence);
+            }
+        }
+
+        _copiedPendingActionCount = 0;
         _copiedFrameEventCount = 0;
         var written = 0;
-        var truncated = false;
-        if (_pendingAction is { } pending)
+        var truncated = _frameEventOverflowed;
+        for (var index = 0; index < _pendingActionCount; index++)
         {
             if (written < destination.Length)
             {
-                destination[written++] = pending;
-                _copiedPendingAction = true;
+                destination[written++] = _pendingActions[index];
+                _copiedPendingActionCount++;
             }
             else
             {
                 truncated = true;
+                break;
             }
         }
 
@@ -413,13 +440,17 @@ public sealed partial class SimulatedCombatWorld
 
     // 与真实适配器同形状：帧确实发布出去才清待投递事件，跳帧时下帧重发。
     // CopyEvents 在"本帧要不要跳帧"之前就会被调用，这里若在读取时就消费掉事件，一次来源抖动就永久丢一次确认。
-    // 注意 callback.Invoke(in frame) 可能在 OnPublished() 之前追加新事件到 _pendingFrameEvents，因此只消费本帧已复制的前缀。
+    // 注意 callback.Invoke(in frame) 可能在 OnPublished() 之前追加新事件到缓冲，因此只消费本帧已复制的前缀。
     public void OnPublished()
     {
-        if (_copiedPendingAction)
+        if (_copiedPendingActionCount > 0)
         {
-            _pendingAction = null;
-            _copiedPendingAction = false;
+            var consumed = Math.Min(_copiedPendingActionCount, _pendingActionCount);
+            var remaining = _pendingActionCount - consumed;
+            if (remaining > 0)
+                Array.Copy(_pendingActions, consumed, _pendingActions, 0, remaining);
+            _pendingActionCount = remaining;
+            _copiedPendingActionCount = 0;
         }
 
         if (_copiedFrameEventCount > 0)
@@ -431,5 +462,8 @@ public sealed partial class SimulatedCombatWorld
             _pendingFrameEventCount = remaining;
             _copiedFrameEventCount = 0;
         }
+
+        if (_pendingActionCount == 0 && _pendingFrameEventCount == 0)
+            _frameEventOverflowed = false;
     }
 }

@@ -159,7 +159,10 @@ public sealed class EncounterMechanicSink : IMechanicSink
     /// <summary>Current unresolved stochastic branch bitmask (bit b corresponds to branch b).</summary>
     public byte ActiveBranchMask { get; private set; }
 
-    /// <summary>Collapsed/resolved stochastic branch identifier (0 when unresolved).</summary>
+    /// <summary>Whether a stochastic branch has explicitly collapsed/resolved (distinguishes branch 0 from unresolved).</summary>
+    public bool HasResolvedBranch { get; private set; }
+
+    /// <summary>Collapsed/resolved stochastic branch identifier (valid only when <see cref="HasResolvedBranch"/> is true).</summary>
     public byte ResolvedBranchId { get; private set; }
 
     /// <summary>Whether any arena bounds were submitted this frame.</summary>
@@ -373,6 +376,7 @@ public sealed class EncounterMechanicSink : IMechanicSink
         _stateBindingCount = 0;
         _branchRegions = default;
         ActiveBranchMask = 0;
+        HasResolvedBranch = false;
         ResolvedBranchId = 0;
         _activeSource = HazardSourceKind.Declarative;
         HasArenaBounds = false;
@@ -848,10 +852,12 @@ public sealed class EncounterMechanicSink : IMechanicSink
     }
 
     /// <inheritdoc />
-    public void SetBranchState(byte activeBranchMask, byte resolvedBranchId = 0)
+    public void SetBranchState(byte activeBranchMask, bool hasResolvedBranch, byte resolvedBranchId)
     {
-        ResolvedBranchId = resolvedBranchId;
-        var effectiveMask = resolvedBranchId != 0 && resolvedBranchId < TacticalInputSlot.MaxBranches
+        var hasValidResolved = hasResolvedBranch && resolvedBranchId < TacticalInputSlot.MaxBranches;
+        HasResolvedBranch = hasValidResolved;
+        ResolvedBranchId = hasValidResolved ? resolvedBranchId : (byte)0;
+        var effectiveMask = hasValidResolved
             ? (byte)(1 << resolvedBranchId)
             : activeBranchMask;
         ActiveBranchMask = effectiveMask;

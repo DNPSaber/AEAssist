@@ -15,12 +15,12 @@ public static class EncounterTapeBuilder
         string? augmentPath = null,
         string? encounterKey = null,
         string? strategyId = null,
-        string? explicitWaymarksJsonOrPath = null,
+        string? explicitWaymarksJson = null,
         bool disableWaymarks = false,
         WaymarkLibrary? waymarkLibrary = null)
     {
         var timeline = ReplayInputLoader.LoadFromFflogsFiles(fflogsPath, augmentPath);
-        return Build(timeline, encounterKey, strategyId, explicitWaymarksJsonOrPath, disableWaymarks, waymarkLibrary);
+        return Build(timeline, encounterKey, strategyId, explicitWaymarksJson, disableWaymarks, waymarkLibrary);
     }
 
     /// <summary>从 <c>combat-log-v1</c> JSONL 构建标准剧本。</summary>
@@ -28,12 +28,12 @@ public static class EncounterTapeBuilder
         string combatLogPath,
         string? encounterKey = null,
         string? strategyId = null,
-        string? explicitWaymarksJsonOrPath = null,
+        string? explicitWaymarksJson = null,
         bool disableWaymarks = false,
         WaymarkLibrary? waymarkLibrary = null)
     {
         var timeline = ReplayInputLoader.LoadFromCombatLogFile(combatLogPath);
-        return Build(timeline, encounterKey, strategyId, explicitWaymarksJsonOrPath, disableWaymarks, waymarkLibrary);
+        return Build(timeline, encounterKey, strategyId, explicitWaymarksJson, disableWaymarks, waymarkLibrary);
     }
 
     /// <summary>从已加载的 <see cref="ReplayFightTimeline"/> 装配标准 <see cref="EncounterTape"/>。</summary>
@@ -41,7 +41,7 @@ public static class EncounterTapeBuilder
         ReplayFightTimeline rawTimeline,
         string? encounterKey = null,
         string? strategyId = null,
-        string? explicitWaymarksJsonOrPath = null,
+        string? explicitWaymarksJson = null,
         bool disableWaymarks = false,
         WaymarkLibrary? waymarkLibrary = null,
         IReadOnlyList<PhaseTransitionMarker>? phaseTransitions = null)
@@ -58,7 +58,7 @@ public static class EncounterTapeBuilder
             canonicalKey,
             strategyId,
             rawTimeline.TerritoryId,
-            explicitWaymarksJsonOrPath,
+            explicitWaymarksJson,
             disableWaymarks);
 
         // 1. 坐标标定（无标点亦可独立完成）。
@@ -96,25 +96,34 @@ public static class EncounterTapeBuilder
     private static IReadOnlyList<PhaseTransitionMarker> InferBasicPhases(ReplayFightTimeline timeline)
     {
         var phases = new List<PhaseTransitionMarker> { new(1, "P1", 0L, 100f) };
-        var boss = timeline.Actors.FirstOrDefault(static a => a.Kind == ReplayEntityKind.Boss);
-        if (boss is null)
+        var bossIds = new HashSet<long>();
+        foreach (var actor in timeline.Actors)
+        {
+            if (actor.Kind == ReplayEntityKind.Boss)
+                bossIds.Add(actor.ActorId);
+        }
+
+        if (bossIds.Count == 0)
             return phases;
 
         var phaseIndex = 1;
-        var lastTargetable = true;
+        var lastPhaseAtMs = 0L;
+        var targetableByBoss = new Dictionary<long, bool>(bossIds.Count);
         foreach (var ev in timeline.Events)
         {
-            if (ev.SourceActorId != boss.ActorId || ev.Kind != ReplayTimelineEventKind.TargetabilityChanged)
+            if (!bossIds.Contains(ev.SourceActorId) || ev.Kind != ReplayTimelineEventKind.TargetabilityChanged)
                 continue;
 
+            var lastTargetable = targetableByBoss.GetValueOrDefault(ev.SourceActorId, true);
             var nowTargetable = ev.AuxValue != 0;
-            if (!lastTargetable && nowTargetable && ev.AtMs > 10_000L)
+            if (!lastTargetable && nowTargetable && ev.AtMs > 10_000L && ev.AtMs - lastPhaseAtMs >= 5_000L)
             {
                 phaseIndex++;
+                lastPhaseAtMs = ev.AtMs;
                 phases.Add(new PhaseTransitionMarker(phaseIndex, $"P{phaseIndex}", ev.AtMs));
             }
 
-            lastTargetable = nowTargetable;
+            targetableByBoss[ev.SourceActorId] = nowTargetable;
         }
 
         return phases;

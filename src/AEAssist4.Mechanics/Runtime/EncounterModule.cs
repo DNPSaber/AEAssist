@@ -156,21 +156,6 @@ public abstract class EncounterModule
         return ActivateComponent(created);
     }
 
-    /// <summary>停用并移除指定类型的首个激活组件。</summary>
-    public bool DeactivateComponent<TComponent>()
-        where TComponent : EncounterComponent =>
-        RemoveFirstMatching<TComponent>(_stageComponents, ref _stageCount) ||
-        RemoveFirstMatching<TComponent>(_persistentComponents, ref _persistentCount);
-
-    /// <summary>停用并移除指定组件实例。</summary>
-    public bool DeactivateComponent(EncounterComponent component)
-    {
-        if (component is null)
-            return false;
-        return RemoveExact(_stageComponents, ref _stageCount, component) ||
-               RemoveExact(_persistentComponents, ref _persistentCount, component);
-    }
-
     /// <summary>跨常驻池与阶段池按类型检索首个激活组件（零堆分配）。</summary>
     public TComponent? FindComponent<TComponent>()
         where TComponent : EncounterComponent
@@ -307,44 +292,6 @@ public abstract class EncounterModule
             pool[i] = null!;
         }
         count = 0;
-    }
-
-    private static bool RemoveFirstMatching<TComponent>(EncounterComponent[] pool, ref int count)
-        where TComponent : EncounterComponent
-    {
-        for (var i = 0; i < count; i++)
-        {
-            if (pool[i] is TComponent)
-            {
-                RemoveAt(pool, ref count, i);
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static bool RemoveExact(EncounterComponent[] pool, ref int count, EncounterComponent component)
-    {
-        for (var i = 0; i < count; i++)
-        {
-            if (ReferenceEquals(pool[i], component))
-            {
-                RemoveAt(pool, ref count, i);
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static void RemoveAt(EncounterComponent[] pool, ref int count, int index)
-    {
-        var comp = pool[index];
-        var remaining = count - index - 1;
-        if (remaining > 0)
-            Array.Copy(pool, index + 1, pool, index, remaining);
-        pool[--count] = null!;
-        comp.IsActive = false;
-        comp.OnDeactivated();
     }
 
     // ─────────────────────────── 24 类事件零分配派发 ───────────────────────────

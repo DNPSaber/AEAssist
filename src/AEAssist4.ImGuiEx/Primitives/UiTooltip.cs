@@ -19,8 +19,11 @@ public static class UiTooltip
             return;
 
         // 提示自己带浮岛主题（不依赖调用它的窗口推没推主题），小圆角、紧凑内边距；刚出现时淡入。
+        // 淡入键优先绑定被悬停控件 ID，避免动态文案每秒刷新时反复重启淡入动画。
         var scale = Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
-        var shown = AEAssist4.ImGuiEx.Effects.UiAnim.Enter(ImGui.GetID(text) ^ 0x7001F1A5u, AEAssist4.ImGuiEx.Effects.UiAnim.StateSeconds);
+        var itemId = ImGuiP.GetItemID();
+        var animKey = (itemId != 0 ? itemId : ImGui.GetID(text)) ^ 0x7001F1A5u;
+        var shown = AEAssist4.ImGuiEx.Effects.UiAnim.Enter(animKey, AEAssist4.ImGuiEx.Effects.UiAnim.StateSeconds);
         using var theme = AEAssist4.ImGuiEx.Layout.IslandTheme.Push();
         using var style = ImRaii.PushStyle(ImGuiStyleVar.WindowRounding, 8f * scale);
         style.Push(ImGuiStyleVar.WindowPadding, new System.Numerics.Vector2(10f * scale, 6f * scale));

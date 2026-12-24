@@ -46,6 +46,7 @@ public sealed class EncounterScriptLoadResult : IDisposable
 /// </summary>
 public sealed class EncounterScriptCompiler
 {
+    private const long MaxScriptFileBytes = 1024L * 1024L;
     private static readonly FrozenDictionary<string, Assembly> SharedAssemblies = CreateSharedAssemblies();
 
     private readonly RoslynScriptCompiler _compiler = new();
@@ -123,6 +124,9 @@ public sealed class EncounterScriptCompiler
             string sourceText;
             try
             {
+                var info = new FileInfo(scriptPath);
+                if (info.Length > MaxScriptFileBytes)
+                    return EncounterScriptLoadResult.Failure($"Script file exceeds size limit ({MaxScriptFileBytes} bytes): {Path.GetFileName(scriptPath)}");
                 sourceText = File.ReadAllText(scriptPath);
             }
             catch (Exception ex)
@@ -155,29 +159,38 @@ public sealed class EncounterScriptCompiler
             : Path.Combine(Path.GetDirectoryName(orderedPaths[0]) ?? ".", ".cache");
         var compileResult = _compiler.CompileOrLoadFromCache(sources, resolvedCacheDir, options);
         if (!compileResult.Success || compileResult.Assembly is null)
+        {
+            compileResult.LoadContext?.Unload();
             return EncounterScriptLoadResult.Failure(compileResult.ErrorSummary ?? "Script compilation failed", compileResult.FromNegativeCache);
+        }
 
         try
         {
             var scriptType = FindScriptType(compileResult.Assembly);
             if (scriptType is null)
             {
+                const string err = "No concrete IEncounterScript implementation found.";
                 compileResult.LoadContext?.Unload();
-                return EncounterScriptLoadResult.Failure("No concrete IEncounterScript implementation found.");
+                _compiler.LatchNegativeCache(hash, err);
+                return EncounterScriptLoadResult.Failure(err);
             }
 
             if (Activator.CreateInstance(scriptType) is not IEncounterScript instance)
             {
+                var err = $"Failed to instantiate {scriptType.Name}.";
                 compileResult.LoadContext?.Unload();
-                return EncounterScriptLoadResult.Failure($"Failed to instantiate {scriptType.Name}.");
+                _compiler.LatchNegativeCache(hash, err);
+                return EncounterScriptLoadResult.Failure(err);
             }
 
             return EncounterScriptLoadResult.Success(instance, compileResult.LoadContext);
         }
         catch (Exception ex)
         {
+            var err = $"Script activation error: {ex.Message}";
             compileResult.LoadContext?.Unload();
-            return EncounterScriptLoadResult.Failure($"Script activation error: {ex.Message}");
+            _compiler.LatchNegativeCache(hash, err);
+            return EncounterScriptLoadResult.Failure(err);
         }
     }
 

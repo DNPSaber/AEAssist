@@ -125,9 +125,10 @@ internal sealed class GlIconProvider : IMemApiIcon, IDisposable
         if (string.IsNullOrWhiteSpace(_iconOverrideDirectory))
             return null;
         var path = Path.Combine(_iconOverrideDirectory, fileName);
-        if (!File.Exists(path) || !TryLoadPng(path, false, out var textureWrap) || textureWrap is null)
+        if (!File.Exists(path) || !TryLoadPng(path, false, out var textureWrap) || textureWrap is not GlTextureWrap glWrap)
             return null;
-        return textureWrap as GlTextureWrap;
+        // Return a non-owning shared wrapper so _fileTextures remains the sole owner of the GL texture handle.
+        return (GlTextureWrap)glWrap.CreateWrapSharingLowLevelResource();
     }
 
     private static unsafe GlTextureWrap CreateProceduralIcon(uint hash, uint accentSeed)
@@ -218,25 +219,26 @@ internal sealed class GlIconProvider : IMemApiIcon, IDisposable
         foreach (var wrap in _fileTextures.Values)
             wrap.ReleaseTexture();
         foreach (var wrap in _actionTextures.Values)
-            wrap.ReleaseTexture();
+            if (wrap.OwnsTexture) wrap.ReleaseTexture();
         foreach (var wrap in _iconTextures.Values)
-            wrap.ReleaseTexture();
+            if (wrap.OwnsTexture) wrap.ReleaseTexture();
 
         _fileTextures.Clear();
         _actionTextures.Clear();
         _iconTextures.Clear();
     }
 
-    private sealed class GlTextureWrap(int textureId, int width, int height) : IDalamudTextureWrap
+    private sealed class GlTextureWrap(int textureId, int width, int height, bool ownsTexture = true) : IDalamudTextureWrap
     {
         private int _textureId = textureId;
 
+        public bool OwnsTexture { get; } = ownsTexture;
         public ImTextureID Handle => _textureId != 0 ? ImGuiRenderer.WrapTexture(_textureId) : default;
         public int Width { get; } = width;
         public int Height { get; } = height;
         public Vector2 Size => new(Width, Height);
 
-        public IDalamudTextureWrap CreateWrapSharingLowLevelResource() => new GlTextureWrap(_textureId, Width, Height);
+        public IDalamudTextureWrap CreateWrapSharingLowLevelResource() => new GlTextureWrap(_textureId, Width, Height, ownsTexture: false);
 
         public void ReleaseTexture()
         {

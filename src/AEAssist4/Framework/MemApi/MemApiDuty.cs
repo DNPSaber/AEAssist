@@ -185,8 +185,15 @@ public sealed class MemApiDuty : IMemApiDuty, IDisposable
     // 天气读不到时返回 0（非空签名），避免单次读取失败带走整帧。
     public unsafe byte GetWeatherId()
     {
-        var env = FFXIVClientStructs.FFXIV.Client.Graphics.Environment.EnvManager.Instance();
-        return env != null ? env->ActiveWeather : (byte)0;
+        try
+        {
+            var env = FFXIVClientStructs.FFXIV.Client.Graphics.Environment.EnvManager.Instance();
+            return env != null ? env->ActiveWeather : (byte)0;
+        }
+        catch (InvalidOperationException)
+        {
+            return 0;
+        }
     }
 
     // 7.0 Stone, Sky, Sea 训练假人区域位于遗产之地（TerritoryId 1191），TerritoryIntendedUse=1（野外）且无 ContentFinderCondition 关联，需显式识别为高难场景。
@@ -213,13 +220,26 @@ public sealed class MemApiDuty : IMemApiDuty, IDisposable
                 && row.ContentFinderCondition.IsValid
                 && row.ContentFinderCondition.Value.HighEndDuty));
 
-    public bool IsPvP() =>
-        FFXIVClientStructs.FFXIV.Client.Game.GameMain.IsInPvPArea();
+    public bool IsPvP()
+    {
+        try
+        {
+            return FFXIVClientStructs.FFXIV.Client.Game.GameMain.IsInPvPArea();
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
 
     public bool InDeepDungeon() =>
         _condition[ConditionFlag.InDeepDungeon]
-        || GetCurrentTerritoryId() is 1099 or 1100 or 1101 or 1102 or 1103
-            or 1104 or 1105 or 1106 or 1107 or 1108;
+        || GetCurrentTerritoryId() is (>= 561 and <= 565)
+            or (>= 593 and <= 606)
+            or (>= 770 and <= 775)
+            or (>= 782 and <= 784)
+            or (>= 1099 and <= 1108)
+            or (>= 1281 and <= 1290);
 
     public bool InVariantCriterionDungeon() =>
         DutyInfo() is { ContentType.IsValid: true } info

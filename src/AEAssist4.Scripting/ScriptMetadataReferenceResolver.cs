@@ -98,14 +98,23 @@ public static class ScriptMetadataReferenceResolver
 
         var location = assemblyLocationSelector is not null
             ? assemblyLocationSelector(assembly)
-            : GetSafeLocation(assembly);
+            : ScriptSharedHelpers.GetSafeLocation(assembly);
 
         if (!string.IsNullOrEmpty(location) && File.Exists(location))
-            return MetadataReference.CreateFromFile(location);
+            return ScriptSharedHelpers.GetOrCreateFileReference(location);
 
         var fileName = simpleName + ".dll";
-        if (TryFindAssemblyFile(fileName, coreAssemblyDirectory) is { } resolvedPath)
-            return MetadataReference.CreateFromImage(File.ReadAllBytes(resolvedPath));
+        if (ScriptSharedHelpers.TryFindAssemblyFile(fileName, coreAssemblyDirectory) is { } resolvedPath)
+        {
+            try
+            {
+                return MetadataReference.CreateFromImage(File.ReadAllBytes(resolvedPath));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
 
         return null;
     }
@@ -169,53 +178,5 @@ public static class ScriptMetadataReferenceResolver
             throw new InvalidOperationException("Failed to resolve required BCL metadata references from TRUSTED_PLATFORM_ASSEMBLIES.");
 
         return cached.ToArray();
-    }
-
-    private static string GetSafeLocation(Assembly assembly)
-    {
-        try
-        {
-            return assembly.IsDynamic ? string.Empty : assembly.Location;
-        }
-        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException)
-        {
-            return string.Empty;
-        }
-    }
-
-    private static string? TryFindAssemblyFile(string fileName, string? coreAssemblyDirectory)
-    {
-        if (!string.IsNullOrWhiteSpace(coreAssemblyDirectory))
-        {
-            var direct = Path.Combine(coreAssemblyDirectory, fileName);
-            if (File.Exists(direct))
-                return direct;
-
-            var inCore = Path.Combine(coreAssemblyDirectory, "Core", fileName);
-            if (File.Exists(inCore))
-                return inCore;
-
-            var nested = Path.Combine(coreAssemblyDirectory, "AEAssist4", fileName);
-            if (File.Exists(nested))
-                return nested;
-        }
-
-        var baseDir = AppContext.BaseDirectory;
-        if (!string.IsNullOrWhiteSpace(baseDir))
-        {
-            var inBase = Path.Combine(baseDir, fileName);
-            if (File.Exists(inBase))
-                return inBase;
-
-            var inCoreBase = Path.Combine(baseDir, "Core", fileName);
-            if (File.Exists(inCoreBase))
-                return inCoreBase;
-
-            var inNestedBase = Path.Combine(baseDir, "AEAssist4", fileName);
-            if (File.Exists(inNestedBase))
-                return inNestedBase;
-        }
-
-        return null;
     }
 }

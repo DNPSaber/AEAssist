@@ -21,8 +21,9 @@ public sealed class HostAbilityRegistrationTests
             return DispatchProxyStub.Default(method.ReturnType);
         });
         using var services = new ServiceCollection().AddSingleton<IClock, Clock>().BuildServiceProvider();
+        using var pluginInterface = new MockPluginInterface(new MockUiBuilder());
         var host = new CombatRoutineHostAbilitiesFacade("test", commands, new MockChatGui(), new MockToastGui(),
-            new MockPluginInterface(new MockUiBuilder()), services);
+            pluginInterface, services);
         using (host)
             Assert.Throws<InvalidOperationException>(() => host.Commands.Register("busy", _ => { }));
         Assert.Equal(0, removals);
@@ -42,8 +43,9 @@ public sealed class HostAbilityRegistrationTests
             return true;
         });
         using var services = new ServiceCollection().AddSingleton<IClock, Clock>().BuildServiceProvider();
+        using var pluginInterface = new MockPluginInterface(new MockUiBuilder());
         using (var host = new CombatRoutineHostAbilitiesFacade("test", commands, new MockChatGui(), new MockToastGui(),
-            new MockPluginInterface(new MockUiBuilder()), services))
+            pluginInterface, services))
         {
             host.Commands.Register("first", _ => { });
             host.Commands.Register("second", _ => { });

@@ -43,6 +43,16 @@ public sealed record AcrCapabilityManifest(
             jobGaugeFields);
     }
 
+    internal static readonly System.Collections.Immutable.ImmutableArray<(string Key, string SettingKey, string ValuePreview, string Summary)> FrameworkMutations =
+    [
+        (FrameworkBurst.Enable, "framework.burst", "true", "Enable automatic burst actions."),
+        (FrameworkBurst.Disable, "framework.burst", "false", "Suppress automatic burst actions."),
+        (FrameworkInterrupt.Enable, "framework.interrupt", "true", "Enable automatic interrupt actions."),
+        (FrameworkInterrupt.Disable, "framework.interrupt", "false", "Suppress automatic interrupt actions."),
+        (FrameworkAoe.Enable, "framework.aoe", "true", "Enable automatic AoE actions."),
+        (FrameworkAoe.Disable, "framework.aoe", "false", "Suppress automatic AoE actions."),
+    ];
+
     internal static AcrCapabilityManifest Build(
         string acrId,
         IReadOnlyList<ActionCatalogEntry> actions,
@@ -59,12 +69,8 @@ public sealed record AcrCapabilityManifest(
             for (var index = 0; index < ui.Mutations.Count; index++)
                 mutationList.Add(ui.Mutations[index].Key);
         }
-        mutationList.Add(FrameworkBurst.Enable);
-        mutationList.Add(FrameworkBurst.Disable);
-        mutationList.Add(FrameworkInterrupt.Enable);
-        mutationList.Add(FrameworkInterrupt.Disable);
-        mutationList.Add(FrameworkAoe.Enable);
-        mutationList.Add(FrameworkAoe.Disable);
+        for (var index = 0; index < FrameworkMutations.Length; index++)
+            mutationList.Add(FrameworkMutations[index].Key);
         var mutationKeys = DistinctSorted(mutationList);
 
         var commandNames = DistinctSorted(commands.Select(static c => c.Name).Concat(FrameworkHostCommands.All));

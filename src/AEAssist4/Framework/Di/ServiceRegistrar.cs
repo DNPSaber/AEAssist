@@ -50,6 +50,7 @@ public static partial class ServiceRegistrar
                 var message = $"Failed to load plugin configuration; falling back to defaults: {ex.Message}";
                 log?.Warning(message);
                 CoreLogger.Warning(message);
+                TryBackupCorruptConfig(pluginInterface, log);
             }
 
             configuration = (configuration ?? new Configuration()).Normalize();
@@ -92,6 +93,24 @@ public static partial class ServiceRegistrar
 
         // [Module] 标记的各模块 IModuleStartup / IModule → 源生成调用，注册模块自身服务/IModule
         AddGeneratedModules(services);
+    }
+
+    private static void TryBackupCorruptConfig(IDalamudPluginInterface pluginInterface, IPluginLog? log)
+    {
+        try
+        {
+            var configFile = pluginInterface.ConfigFile;
+            if (configFile is { Exists: true })
+            {
+                var backupPath = $"{configFile.FullName}.corrupt-{Guid.NewGuid():N}.bak";
+                File.Copy(configFile.FullName, backupPath, overwrite: false);
+                log?.Warning($"Backed up unreadable plugin configuration to {backupPath}");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            log?.Warning($"Failed to back up unreadable plugin configuration: {ex.Message}");
+        }
     }
 
     static partial void AddGeneratedDalamudServices(IServiceCollection services);

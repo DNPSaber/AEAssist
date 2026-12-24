@@ -66,6 +66,13 @@ internal sealed unsafe class MemApiFieldMarkers : IMemApiFieldMarkers
         var xs = placement.X;
         var ys = placement.Y;
         var zs = placement.Z;
+        if (active.Length < IMemApiFieldMarkers.SlotCount
+            || xs.Length < IMemApiFieldMarkers.SlotCount
+            || ys.Length < IMemApiFieldMarkers.SlotCount
+            || zs.Length < IMemApiFieldMarkers.SlotCount)
+        {
+            return false;
+        }
 
         for (var i = 0; i < IMemApiFieldMarkers.SlotCount; i++)
         {

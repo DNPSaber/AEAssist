@@ -119,9 +119,14 @@ public sealed partial class CombatLogSession : IDisposable
             var fightSeq = ++_fightSequence;
             fileName = $"{fileStamp}_T{info.TerritoryId}_{jobCode}_{fightSeq:D4}.jsonl";
             filePath = Path.Combine(CombatsDirectory, fileName);
+            var targetPath = filePath;
             try
             {
-                writer = new CombatLogWriter(filePath, _clock);
+                // 将旧日志文件清理投递到写入器后台线程，避免开战首帧同步扫盘阻塞。
+                writer = new CombatLogWriter(
+                    targetPath,
+                    _clock,
+                    startupMaintenance: () => PruneOldFiles(CombatsDirectory, MaxRetainedFiles - 1, targetPath));
                 break;
             }
             catch (IOException) when (collisions < MaxRetainedFiles && File.Exists(filePath))
@@ -129,7 +134,7 @@ public sealed partial class CombatLogSession : IDisposable
                 // 多个会话可能在同一秒开战，只有同名文件冲突才立即尝试下一序号。
                 continue;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or PathTooLongException)
             {
                 CoreLogger.Warning($"Cannot start combat log: {ex.Message}");
                 return;
@@ -138,7 +143,6 @@ public sealed partial class CombatLogSession : IDisposable
 
         var fightId = Path.GetFileNameWithoutExtension(fileName);
         _openRetryGate.Reset();
-        PruneOldFiles(CombatsDirectory, MaxRetainedFiles - 1, filePath);
 
         var hadCombat = info.Trigger == CombatStartTrigger.InCombat || info.CombatElapsedMs.HasValue;
         var hadCountdown = info.Trigger == CombatStartTrigger.Countdown || info.CountdownRemainingMs.HasValue;

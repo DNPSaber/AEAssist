@@ -10,6 +10,7 @@ namespace AEAssist4.ImGuiEx.Primitives;
 /// 可编辑控件封装（滑杆、拖动框、文本框、纯数字整数输入框、RGB 取色），返回本帧数值是否被用户修改。
 /// label 同时作为显示文本与 ImGui ID，同名控件须附加 <c>##id</c> 后缀区分。
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0011", Justification = "UI-thread-only per-frame empty-digits input edit tracking state.")]
 public static class UiInput
 {
     private const int DigitsIntBufferCapacity = 16;
@@ -17,8 +18,9 @@ public static class UiInput
     // 静态持有字符过滤回调委托，避免在每帧绘制热路径上分配或被 GC 提前回收。
     private static readonly ImGui.ImGuiInputTextCallbackDelegate FilterAsciiDigitsCallback = FilterAsciiDigits;
 
-    // 记录当前被清空但仍在编辑态的 DigitsInt 控件 ID，确保按回车/失焦提交时能准确识别空缓冲并回落到 min。
+    // 记录当前被清空但仍在编辑态的 DigitsInt 控件 ID 与帧号，确保按回车/失焦提交时能准确识别空缓冲并回落到 min，且关闭重开后不残留。
     private static uint _emptyDigitsInputId;
+    private static int _emptyDigitsFrame = -1;
 
     /// <summary>纯函数：计算非负上限 <paramref name="max"/> 所需的十进制最大位数（例如 99 返回 2）。</summary>
     public static int MaxDigits(int max)
@@ -85,6 +87,9 @@ public static class UiInput
         Span<byte> buf = stackalloc byte[DigitsIntBufferCapacity];
         var slice = buf[..maxLen];
         var id = ImGui.GetID(label);
+        var frame = ImGui.GetFrameCount();
+        if (_emptyDigitsInputId == id && (uint)(frame - _emptyDigitsFrame) > 1u)
+            _emptyDigitsInputId = 0;
 
         if (_emptyDigitsInputId == id)
         {
@@ -118,20 +123,17 @@ public static class UiInput
             if (len == 0)
             {
                 _emptyDigitsInputId = id;
+                _emptyDigitsFrame = frame;
             }
             else
             {
                 if (_emptyDigitsInputId == id)
                     _emptyDigitsInputId = 0;
 
-                if (Utf8Parser.TryParse(slice[..len], out int parsed, out var consumed) && consumed == len)
+                if (TryParseBoundedDigitsUtf8(slice[..len], min, max, out var bounded) && bounded != value)
                 {
-                    var bounded = Math.Clamp(parsed, min, max);
-                    if (bounded != value)
-                    {
-                        value = bounded;
-                        changed = true;
-                    }
+                    value = bounded;
+                    changed = true;
                 }
             }
         }
@@ -151,6 +153,10 @@ public static class UiInput
         else if (!active && _emptyDigitsInputId == id)
         {
             _emptyDigitsInputId = 0;
+        }
+        else if (active && _emptyDigitsInputId == id)
+        {
+            _emptyDigitsFrame = frame;
         }
 
         if (UiAutomationProbe.Enabled)
@@ -178,6 +184,31 @@ public static class UiInput
             throw new ArgumentOutOfRangeException(nameof(min), min, "Minimum value must be non-negative.");
         if (max < min)
             throw new ArgumentOutOfRangeException(nameof(max), max, "Maximum value must be greater than or equal to minimum.");
+    }
+
+    private static bool TryParseBoundedDigitsUtf8(ReadOnlySpan<byte> utf8, int min, int max, out int value)
+    {
+        if (utf8.IsEmpty)
+        {
+            value = 0;
+            return false;
+        }
+
+        long acc = 0;
+        for (var i = 0; i < utf8.Length; i++)
+        {
+            var b = utf8[i];
+            if (!IsAsciiDigit(b))
+            {
+                value = 0;
+                return false;
+            }
+
+            acc = Math.Min((long)max, (acc * 10L) + (b - '0'));
+        }
+
+        value = Math.Clamp((int)acc, min, max);
+        return true;
     }
 
     private static int FilterAsciiDigits(ref ImGuiInputTextCallbackData data) =>
@@ -217,15 +248,17 @@ public static class UiInput
         // 把手中心的位置与 ImGui 的换算一致：两端各留 2 像素和半个把手宽。
         var grab = style.GrabMinSize;
         var edge = min.X + 2f + grab * 0.5f + shown * MathF.Max(0f, size.X - 4f - grab);
-        var accent = AEAssist4.ImGuiEx.Safety.UiColors.Accent();
+        var context = ImGui.GetCurrentContext();
+        var disabled = !context.IsNull && context.DisabledStackSize > 0;
+        var accent = disabled ? AEAssist4.ImGuiEx.Safety.UiColors.IslandLine : AEAssist4.ImGuiEx.Safety.UiColors.Accent();
         using (new ClipRectScope(drawList, min, new Vector2(edge, max.Y), true))
         {
-            drawList.AddRectFilled(min, max, ImGui.GetColorU32(accent with { W = 0.26f + 0.12f * hover }), rounding);
+            drawList.AddRectFilled(min, max, ImGui.GetColorU32(accent with { W = disabled ? 0.22f : 0.26f + 0.12f * hover }), rounding);
         }
         var line = MathF.Max(2f, MathF.Round(2f * scale));
         var inset = MathF.Round(4f * scale);
         drawList.AddRectFilled(new Vector2(edge - line * 0.5f, min.Y + inset), new Vector2(edge + line * 0.5f, max.Y - inset),
-            ImGui.GetColorU32(accent with { W = 0.75f + 0.25f * hover }), line * 0.5f);
+            ImGui.GetColorU32(accent with { W = disabled ? 0.55f : 0.75f + 0.25f * hover }), line * 0.5f);
         return id;
     }
 
@@ -238,7 +271,7 @@ public static class UiInput
         using (var colors = Dalamud.Interface.Utility.Raii.ImRaii.PushColor(ImGuiCol.FrameBg, Vector4.Zero))
         {
             colors.Push(ImGuiCol.FrameBgHovered, Vector4.Zero);
-            colors.Push(ImGuiCol.FrameBgActive, Vector4.Zero);
+            colors.Push(ImGuiCol.FrameBgActive, AEAssist4.ImGuiEx.Safety.UiColors.IslandChipOffHovered with { W = 0.35f });
             colors.Push(ImGuiCol.SliderGrab, Vector4.Zero);
             colors.Push(ImGuiCol.SliderGrabActive, Vector4.Zero);
             changed = ImGui.SliderFloat(label, ref value, min, max, format);
@@ -258,7 +291,7 @@ public static class UiInput
         using (var colors = Dalamud.Interface.Utility.Raii.ImRaii.PushColor(ImGuiCol.FrameBg, Vector4.Zero))
         {
             colors.Push(ImGuiCol.FrameBgHovered, Vector4.Zero);
-            colors.Push(ImGuiCol.FrameBgActive, Vector4.Zero);
+            colors.Push(ImGuiCol.FrameBgActive, AEAssist4.ImGuiEx.Safety.UiColors.IslandChipOffHovered with { W = 0.35f });
             colors.Push(ImGuiCol.SliderGrab, Vector4.Zero);
             colors.Push(ImGuiCol.SliderGrabActive, Vector4.Zero);
             changed = ImGui.SliderInt(label, ref value, min, max);

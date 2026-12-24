@@ -8,7 +8,7 @@ internal static class OccultCrescentCatalog
 {
     public static ReadOnlySpan<PhantomJob> Jobs => JobEntries;
 
-    public static readonly uint[] RaiseActionIds = [41634, 49070];
+    public static readonly System.Collections.Immutable.ImmutableArray<uint> RaiseActionIds = [41634, 49070];
 
     private static readonly PhantomJob[] JobEntries =
     [
@@ -108,7 +108,7 @@ internal static class OccultCrescentCatalog
         new(15, [ // 辅助舞者
             new(46598, false, PhantomTrigger.Dance), // 跳舞
             new(46603, false, PhantomTrigger.SelfMaintenance, 4798), // 快步
-            new(46604, false, PhantomTrigger.SelfDefense, 4800, Mitigation: PhantomMitigation.Ally), // 停顿舞姿
+            new(46604, false, PhantomTrigger.ThreatenedAlly, 4800, Mitigation: PhantomMitigation.Ally), // 停顿舞姿
             new(46605, false, PhantomTrigger.EnemyDebuff, 4802), // 魅惑
             new(46599, true, PhantomTrigger.Attack), // 剑舞
             new(46600, true, PhantomTrigger.Attack), // 魅惑探戈

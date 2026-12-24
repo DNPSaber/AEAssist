@@ -45,8 +45,10 @@ public sealed class UiAutomationTests
         Assert.False(UiLayoutAuditor.LooksLikeUnresolvedLocKey("校验是否正常"));
         Assert.False(UiLayoutAuditor.LooksLikeUnresolvedLocKey("BardAI.dll"));
         Assert.False(UiLayoutAuditor.LooksLikeUnresolvedLocKey("timeline-api.json"));
-        Assert.False(UiLayoutAuditor.LooksLikeUnresolvedLocKey("bard.cut_song"));
-        Assert.False(UiLayoutAuditor.LooksLikeUnresolvedLocKey("bard.active_song"));
+        Assert.True(UiLayoutAuditor.LooksLikeUnresolvedLocKey("bard.cut_song"));
+        Assert.True(UiLayoutAuditor.LooksLikeUnresolvedLocKey("bard.active_song"));
+        Assert.False(UiLayoutAuditor.LooksLikeUnresolvedLocKey("bard.cut_song", ["bard."]));
+        Assert.False(UiLayoutAuditor.LooksLikeUnresolvedLocKey("bard.active_song", ["bard."]));
         Assert.False(UiLayoutAuditor.LooksLikeUnresolvedLocKey("v0.0.0.1"));
         Assert.False(UiLayoutAuditor.LooksLikeUnresolvedLocKey("Lv.100 | Brd"));
     }
@@ -121,7 +123,7 @@ public sealed class UiAutomationTests
     public async Task HostCommandServiceRegistersSlashAeAndDispatchesSubcommandsAndUnregistersOnDispose()
     {
         var world = new SimulatedCombatWorld();
-        var host = new MockDalamudHost(world);
+        using var host = new MockDalamudHost(world);
         var services = new ServiceCollection();
         services.AddSingleton<IDalamudHost>(host);
         ServiceRegistrar.Register(services);
@@ -196,12 +198,13 @@ public sealed class UiAutomationTests
         Assert.Contains("start", loc.Translate("command.ae_usage"), StringComparison.Ordinal);
 
         // /ae hub -> toggle AcrHubWindow on active IRotationUiSession
+        using var dir = new TemporaryDirectory();
         var identity = new RotationIdentity(new("demo"), new("rot"));
         var uiDef = new RotationUi([], [], []);
         await using var uiSession = uiService.CreateSession(
             identity,
             PackageSessionKey.Create("demo"),
-            Path.Combine(Path.GetTempPath(), "ae4-cmd-test-" + Guid.NewGuid().ToString("N")),
+            dir.Path,
             uiDef,
             new HashSet<string>());
         uiService.SetCurrent(uiSession);
@@ -227,7 +230,7 @@ public sealed class UiAutomationTests
     {
         using var dir = new TemporaryDirectory();
         var world = new SimulatedCombatWorld();
-        var host = new MockDalamudHost(world, dir.Path);
+        using var host = new MockDalamudHost(world, dir.Path);
         var chatGui = new RecordingChatGui();
         var services = new ServiceCollection();
         services.AddSingleton<IDalamudHost>(host);
@@ -250,7 +253,8 @@ public sealed class UiAutomationTests
             Assert.True(commands.ProcessCommand("/ae target"));
             Assert.True(config.TargetSelector.Enabled);
             Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.target_enabled")}", chatGui.Messages[^1]);
-            var reloaded = Assert.IsType<Configuration>(new MockDalamudHost(new SimulatedCombatWorld(), dir.Path).PluginInterface.GetPluginConfig());
+            using var reloadedHost = new MockDalamudHost(new SimulatedCombatWorld(), dir.Path);
+            var reloaded = Assert.IsType<Configuration>(reloadedHost.PluginInterface.GetPluginConfig());
             Assert.True(reloaded.TargetSelector.Enabled);
             Assert.True(reloaded.TargetSelector.KeepCurrentTarget);
 
@@ -312,7 +316,8 @@ public sealed class UiAutomationTests
             }
 
             Assert.True(commands.ProcessCommand("/ae target priority highest_max_hp"));
-            var reloadedPriority = Assert.IsType<Configuration>(new MockDalamudHost(new SimulatedCombatWorld(), dir.Path).PluginInterface.GetPluginConfig());
+            using var reloadedPriorityHost = new MockDalamudHost(new SimulatedCombatWorld(), dir.Path);
+            var reloadedPriority = Assert.IsType<Configuration>(reloadedPriorityHost.PluginInterface.GetPluginConfig());
             Assert.Equal(TargetSelectorPriority.HighestMaxHp, reloadedPriority.TargetSelector.Priority);
 
             // Chinese localization feedback
@@ -376,7 +381,7 @@ public sealed class UiAutomationTests
             logDir);
 
         var world = new SimulatedCombatWorld();
-        var host = new MockDalamudHost(world, dir.Path);
+        using var host = new MockDalamudHost(world, dir.Path);
         var chatGui = new RecordingChatGui();
         var services = new ServiceCollection();
         services.AddSingleton<IDalamudHost>(host);
@@ -397,36 +402,57 @@ public sealed class UiAutomationTests
             // /ae log & /ae LOG -> default count 10, generalLogCount 10
             Assert.True(commands.ProcessCommand("/ae log"));
             Assert.Single(capturedProcesses);
-            Assert.Equal("cmd.exe", capturedProcesses[^1].FileName);
-            Assert.Contains(scriptPath, capturedProcesses[^1].Arguments, StringComparison.Ordinal);
-            Assert.Contains($"--log-dir \"{logDir}\"", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
-            Assert.Contains("--count 10", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
-            Assert.DoesNotContain("--log-count", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
-            Assert.Contains("--select", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
-            Assert.Contains("--no-pause", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
+            var defaultPsi = capturedProcesses[^1];
+            Assert.Equal("powershell.exe", defaultPsi.FileName);
+            Assert.False(defaultPsi.UseShellExecute);
+            Assert.True(defaultPsi.CreateNoWindow);
+            Assert.Equal(scriptPath, defaultPsi.Environment["AE_SELF_PATH"]);
+            Assert.Equal("6", defaultPsi.Environment["AE_ARGC"]);
+            Assert.Equal("--log-dir", defaultPsi.Environment["AE_ARG_0"]);
+            Assert.Equal(logDir, defaultPsi.Environment["AE_ARG_1"]);
+            Assert.Equal("--count", defaultPsi.Environment["AE_ARG_2"]);
+            Assert.Equal("10", defaultPsi.Environment["AE_ARG_3"]);
+            Assert.Equal("--select", defaultPsi.Environment["AE_ARG_4"]);
+            Assert.Equal("--no-pause", defaultPsi.Environment["AE_ARG_5"]);
+            Assert.Contains("-Command", defaultPsi.ArgumentList);
+            Assert.DoesNotContain(scriptPath, defaultPsi.Arguments, StringComparison.Ordinal);
             Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.log_pack_started", 10, 10)}", chatGui.Messages[^1]);
 
             Assert.True(commands.ProcessCommand("/ae   LOG  "));
             Assert.Equal(2, capturedProcesses.Count);
-            Assert.Contains("--count 10", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
-            Assert.DoesNotContain("--log-count", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
+            Assert.Equal("6", capturedProcesses[^1].Environment["AE_ARGC"]);
+            Assert.Equal("10", capturedProcesses[^1].Environment["AE_ARG_3"]);
+            Assert.False(capturedProcesses[^1].Environment.ContainsKey("AE_ARG_6"));
 
             // Explicit counts within [3, 100]
             foreach (var count in new[] { 3, 25, 100 })
             {
                 Assert.True(commands.ProcessCommand($"/ae log {count}"));
-                Assert.Contains($"--count {count}", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
-                Assert.DoesNotContain("--log-count", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
+                Assert.Equal("6", capturedProcesses[^1].Environment["AE_ARGC"]);
+                Assert.Equal(count.ToString(), capturedProcesses[^1].Environment["AE_ARG_3"]);
+                Assert.False(capturedProcesses[^1].Environment.ContainsKey("AE_ARG_6"));
                 Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.log_pack_started", count, count)}", chatGui.Messages[^1]);
             }
 
             // Explicit 2-arg form: /ae log <combatCount 3..100> <generalLogCount 0..100>
             Assert.True(commands.ProcessCommand("/ae log 15 5"));
-            Assert.Contains("--count 15 --log-count 5", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
+            Assert.Equal("8", capturedProcesses[^1].Environment["AE_ARGC"]);
+            Assert.Equal("--count", capturedProcesses[^1].Environment["AE_ARG_2"]);
+            Assert.Equal("15", capturedProcesses[^1].Environment["AE_ARG_3"]);
+            Assert.Equal("--log-count", capturedProcesses[^1].Environment["AE_ARG_4"]);
+            Assert.Equal("5", capturedProcesses[^1].Environment["AE_ARG_5"]);
+            Assert.Equal("--select", capturedProcesses[^1].Environment["AE_ARG_6"]);
+            Assert.Equal("--no-pause", capturedProcesses[^1].Environment["AE_ARG_7"]);
             Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.log_pack_started", 15, 5)}", chatGui.Messages[^1]);
 
             Assert.True(commands.ProcessCommand("/ae log 10 0"));
-            Assert.Contains("--count 10 --log-count 0", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
+            Assert.Equal("8", capturedProcesses[^1].Environment["AE_ARGC"]);
+            Assert.Equal("--count", capturedProcesses[^1].Environment["AE_ARG_2"]);
+            Assert.Equal("10", capturedProcesses[^1].Environment["AE_ARG_3"]);
+            Assert.Equal("--log-count", capturedProcesses[^1].Environment["AE_ARG_4"]);
+            Assert.Equal("0", capturedProcesses[^1].Environment["AE_ARG_5"]);
+            Assert.Equal("--select", capturedProcesses[^1].Environment["AE_ARG_6"]);
+            Assert.Equal("--no-pause", capturedProcesses[^1].Environment["AE_ARG_7"]);
             Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.log_pack_started", 10, 0)}", chatGui.Messages[^1]);
 
             // Chinese localization feedback
@@ -478,7 +504,7 @@ public sealed class UiAutomationTests
         using var dir = new TemporaryDirectory();
         var world = new SimulatedCombatWorld();
         world.SetPlayer(SimulatedPlayer.Default with { Job = JobId.Bard, Role = JobRole.RangedDps });
-        var host = new MockDalamudHost(world, dir.Path);
+        using var host = new MockDalamudHost(world, dir.Path);
         var chatGui = new RecordingChatGui();
         var services = new ServiceCollection();
         services.AddSingleton<IDalamudHost>(host);

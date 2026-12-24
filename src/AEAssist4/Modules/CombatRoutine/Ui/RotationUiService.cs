@@ -192,6 +192,9 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
         _gateSequence++;
     }
 
+    internal static bool ApplyOverlayLayoutPreview(IRotationUiSession session, OverlayLayout mutated)
+        => session is Session s && s.ApplyOverlayLayoutPreview(mutated);
+
     // 内部实现：单个 rotation 的作者 UI 会话。
     private sealed partial class Session : IRotationUiSession
     {
@@ -205,6 +208,9 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
         // 每个热键上一次"成功派发"的时刻；两次成功派发之间的最小间隔见 MinRefireIntervalMs。
         private readonly Dictionary<string, long> _lastDispatchedMs = new(StringComparer.Ordinal);
         private readonly HashSet<int> _suppressedKeys = [];
+        // 战斗外按住的 CombatOnly 热键按完整和弦记录，避免 F1（CombatOnly）误拦 Ctrl+F1（非 CombatOnly）。
+        private readonly HashSet<HotkeyChord> _suppressedCombatOnlyChords = [];
+        private readonly List<HotkeyChord> _suppressedChordScratch = [];
         // 点击路径（InvokeHotkey）复用的最近一帧状态与宿主允许标志（初值 true）。
         // 会话不单独持有时钟，避免在调度链引入第二时基。
         private long _lastInputMs;
@@ -231,6 +237,7 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
         private IReadOnlyDictionary<string, SettingValue>? _contractSettingsView;
 
         private readonly Dictionary<string, CustomHotkeyDefinition> _customHotkeysByKey = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, UiControl> _controlDefsByKey = new(StringComparer.Ordinal);
         private readonly List<CustomHotkeyDefinition> _customHotkeys = [];
         private IReadOnlyList<RotationHotkey> _allHotkeys;
         private IReadOnlyList<OverlayPane> _effectivePanes;
@@ -250,6 +257,10 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
             _ownerService = ownerService;
             ValidateDefinition(definition, commands);
             Definition = Freeze(definition);
+            for (var i = 0; i < Definition.Controls.Count; i++)
+                _controlDefsByKey[Definition.Controls[i].Key] = Definition.Controls[i];
+            for (var i = 0; i < Definition.Settings.Count; i++)
+                _controlDefsByKey[Definition.Settings[i].Key] = Definition.Settings[i];
             _allHotkeys = Definition.Hotkeys;
             // 会话创建时装配一次浮层窗格，布局、设置页与渲染器共用同一份结果。
             _effectivePanes = BuildOverlayPanes(Definition);
@@ -322,7 +333,18 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
                 for (var i = 0; i < _suppressedScratch.Count; i++)
                     _suppressedKeys.Remove(_suppressedScratch[i]);
             }
-            // 战斗外将按住的 CombatOnly 热键记入抑制集合，防止进战瞬间误补边沿并记录门控诊断。
+            // 战斗外将按住的 CombatOnly 热键按完整和弦记入抑制集合，防止进战瞬间误补边沿且不误拦同主键的其他组合键。
+            if (_suppressedCombatOnlyChords.Count != 0)
+            {
+                _suppressedChordScratch.Clear();
+                foreach (var chord in _suppressedCombatOnlyChords)
+                {
+                    if (!MatchesHeld(chord, input))
+                        _suppressedChordScratch.Add(chord);
+                }
+                for (var i = 0; i < _suppressedChordScratch.Count; i++)
+                    _suppressedCombatOnlyChords.Remove(_suppressedChordScratch[i]);
+            }
             var outOfCombat = !input.InCombat;
             if (outOfCombat)
             {
@@ -331,7 +353,8 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
                 {
                     var item = hotkeys[i];
                     var chord = _hotkeys[item.Key].Chord;
-                    if (item.CombatOnly && input.IsKeyHeld(chord.KeyCode)) _suppressedKeys.Add(chord.KeyCode);
+                    if (item.CombatOnly && MatchesHeld(chord, input))
+                        _suppressedCombatOnlyChords.Add(chord);
                 }
                 LogHotkeyGate(input);
             }
@@ -349,6 +372,7 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
 
             RebuildHotkeyOrderIfNeeded();
             // 派发前锁定本帧已按住集合，防止 TryDispatch 写入 _held 后干扰后续候选判断。
+            // 仅抑制与已按住热键共享同一主键的候选（保留同键回退抑制），不阻断完全无关的其他热键。
             var arbitrating = _held.Count != 0;
             if (arbitrating)
             {
@@ -361,8 +385,24 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
                 var item = candidate.Item;
                 if (!_hotkeys.TryGetValue(item.Key, out var value)) continue;
                 if (!PassesActivationGates(item, value, input.InCombat)) continue;
-                if (_suppressedKeys.Contains(value.Chord.KeyCode) || !MatchesHeld(value.Chord, input)) continue;
-                if (arbitrating && !_heldScratch.Contains(item.Key)) continue;
+                if (_suppressedKeys.Contains(value.Chord.KeyCode)
+                    || _suppressedCombatOnlyChords.Contains(value.Chord)
+                    || !MatchesHeld(value.Chord, input))
+                    continue;
+                if (arbitrating && !_heldScratch.Contains(item.Key))
+                {
+                    var blockedBySameKey = false;
+                    foreach (var heldKey in _heldScratch)
+                    {
+                        if (_hotkeys.TryGetValue(heldKey, out var heldValue) && heldValue.Chord.KeyCode == value.Chord.KeyCode)
+                        {
+                            blockedBySameKey = true;
+                            break;
+                        }
+                    }
+                    if (blockedBySameKey)
+                        continue;
+                }
                 // 按键与点击路径共用 TryDispatch（1 秒保底、按住重复、_held、Consume）。
                 var attempt = TryDispatch(item, input.MonotonicMs, dispatch);
                 if (attempt != DispatchAttempt.Skipped)
@@ -541,6 +581,7 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
             _held.Clear();
             _lastDispatchedMs.Clear();
             _suppressedKeys.Clear();
+            _suppressedCombatOnlyChords.Clear();
         }
 
         [SuppressMessage("AEAssist4", "AEAS0010",
@@ -560,8 +601,13 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
             catch (OperationCanceledException)
             {
             }
+            catch (Exception ex)
+            {
+                CoreLogger.Warning($"RotationUiService load task faulted during dispose ({Owner.Rotation.RotationId.Value}): {ex.GetType().Name}: {ex.Message}");
+            }
             finally
             {
+                FlushPendingOverlayPreviewIfNeeded();
                 if (!_loadCtsDisposed)
                 {
                     _loadCtsDisposed = true;

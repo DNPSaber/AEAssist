@@ -6,10 +6,9 @@ namespace AEAssist4.Jobs.Monk;
 /// <summary>转发宿主已采样的武僧量谱，并提供探针、调试指标与时间轴字段读数。</summary>
 public sealed class MonkJobClient : IJobClient
 {
-    public IReadOnlyList<JobGaugeBound> GaugeBounds { get; } =
-    [
-        new(SimulatedGaugeFieldId.MonkNadi, "nadi", 3)
-    ];
+    public IReadOnlyList<JobGaugeBound> GaugeBounds { get; } = JobGaugeBounds.FromCustomFields(
+        Fields,
+        static name => name == "nadi" ? SimulatedGaugeFieldId.MonkNadi : SimulatedGaugeFieldId.None);
 
     public IReadOnlyList<JobStatsDebugField> StatsDebugFields { get; } =
     [

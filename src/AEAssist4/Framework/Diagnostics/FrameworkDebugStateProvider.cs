@@ -36,14 +36,14 @@ public sealed class FrameworkDebugStateProvider(DebugRpcState state, RuntimePath
         target["coreVersion"] = CoreVersion;
         // 级别写成枚举名不写数字：读的人要的是"Debug 还是 Info"，而投影不跑在热路径上。
         target["logLevel"] = CoreLogger.MinimumLevel.ToString();
-        // 四个值全取自服务器写的那一份 `DebugRpcState`，不在这里重读一遍配置：`Start()`/`Stop()`
-        // 已经把"配置里开着"写进 `Status.Enabled`，两处各读一次迟早会有一处先变。
+        // 一次性读取不可变状态快照，避免并发 Start/Stop 时同一 JSON 内四字段撕裂。
+        var status = state.Status;
         target["rpc"] = new JsonObject
         {
-            ["enabled"] = state.Status.Enabled,
-            ["bound"] = state.Status.Bound,
-            ["url"] = state.Status.Url,
-            ["failureReason"] = state.Status.FailureReason
+            ["enabled"] = status.Enabled,
+            ["bound"] = status.Bound,
+            ["url"] = status.Url,
+            ["failureReason"] = status.FailureReason
         };
         return true;
     }

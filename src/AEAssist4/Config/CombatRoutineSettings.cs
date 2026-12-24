@@ -56,7 +56,7 @@ public sealed class CombatRoutineSettings
     public float? BossModKnockbackLeadSeconds { get; set; }
     // 在手动热栏插队与自定义热键提交前，按 BossModReborn 校验位移技能落点是否安全。
     public bool BossModManualDashSafety { get; set; }
-    // 有伤害的目标突进技能自动释放时允许的最大位移距离（雅尔姆）；0 表示不限制，未设置时使用默认值 3。
+    // 有伤害的目标突进技能自动释放时允许的最大位移距离（雅尔姆）；0 表示不限制，未设置时使用默认值 5。
     public float? DamageDashMaxRangeYalms { get; set; }
     // 通过 BossModReborn 当前预设的「移动至指定身位」模块驱动自动身位（官方版 BMR 不读取 AE4 身位广播时使用）。
     public bool BossModPresetPositionalBridge { get; set; }
@@ -174,13 +174,11 @@ public sealed class CombatRoutineSettings
     internal long EffectiveBossModRaidwideLeadMs => (long)Math.Round(EffectiveBossModRaidwideLeadSeconds * 1000f);
     internal long EffectiveBossModTankbusterLeadMs => (long)Math.Round(EffectiveBossModTankbusterLeadSeconds * 1000f);
     internal long EffectiveBossModKnockbackLeadMs => (long)Math.Round(EffectiveBossModKnockbackLeadSeconds * 1000f);
-    // 自动突进伤害技能距离上限：显式配置优先（0 表示不限制）；未设置时按职业基础攻击射程（坦克/近战 3 码 + 2 码容差 = 5，其余 25，未知按 5）。
+    // 自动突进伤害技能距离上限：显式配置优先（0 表示不限制）；非有限值或未设置时按职业基础攻击射程（坦克/近战 3 码 + 2 码容差 = 5，其余 25，未知按 5）。
     internal float EffectiveDamageDashMaxRangeYalms(JobRole? role)
     {
-        if (DamageDashMaxRangeYalms is { } configured)
-            return float.IsFinite(configured)
-                ? Math.Clamp(configured, 0f, MaximumDamageDashMaxRangeYalms)
-                : 0f;
+        if (DamageDashMaxRangeYalms is { } configured && float.IsFinite(configured))
+            return Math.Clamp(configured, 0f, MaximumDamageDashMaxRangeYalms);
         var roleRange = role is { } value ? JobRangeFacts.AttackRange(value) : 0f;
         if (roleRange <= 0f)
             return DefaultDamageDashMaxRangeYalms;

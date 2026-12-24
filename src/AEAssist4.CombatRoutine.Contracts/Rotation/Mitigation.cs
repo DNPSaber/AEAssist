@@ -42,7 +42,7 @@ public readonly record struct IncomingDamageForecast(
     // 基线样本数；0 表示没有可用基线。
     int Samples)
 {
-    private const float DamageVarianceSafety = 1.05f;
+    private const double DamageVarianceSafety = 1.05d;
 
     /// <summary>是否有可用的同动作伤害基线。</summary>
     public bool HasBaseline => Samples > 0;
@@ -50,8 +50,8 @@ public readonly record struct IncomingDamageForecast(
     /// <summary>按 5% 伤害浮动上限估算仍会死亡（不适用于只保不死、仍会掉血的技能）。</summary>
     public bool Lethal => HasBaseline && !PreventsDeath && PredictedDamage * DamageVarianceSafety >= EffectiveHp;
 
-    /// <summary>预计剩余生命（HP + 护盾 − 预计伤害）；负值表示还差多少。</summary>
-    public int MarginHp => (int)EffectiveHp - (int)PredictedDamage;
+    /// <summary>预计剩余生命（HP + 护盾 − 预计伤害，钳位至 <c>int</c> 范围）；负值表示还差多少。</summary>
+    public int MarginHp => (int)Math.Clamp((long)EffectiveHp - PredictedDamage, int.MinValue, int.MaxValue);
 
     /// <summary>命中时生效的总减伤比例（0–1，含玩家减伤与施法者伤害下降）。</summary>
     public float MitigationPercent { get; init; }

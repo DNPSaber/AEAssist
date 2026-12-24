@@ -10,6 +10,7 @@ public sealed class TargetSelectorSettings
     public bool PrioritizeAttackMarkers { get; set; }
     public bool ExcludeIgnoreMarkedTargets { get; set; }
     public bool ExcludeTrainingDummies { get; set; }
+    public bool AllowUnengagedInDeepDungeon { get; set; }
     public bool KeepCurrentTarget { get; set; }
     public TargetSelectorPriority Priority { get; set; } = TargetSelectorPriority.Nearest;
 }

@@ -33,39 +33,53 @@ public static class Program
             var arg = args[i];
             switch (arg)
             {
-                case "--port" when i + 1 < args.Length:
+                case "--port":
+                    if (i + 1 >= args.Length)
+                    {
+                        Console.Error.WriteLine("[Studio] Missing value for --port.");
+                        return 2;
+                    }
                     if (!int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out port) || port is < 0 or > 65535)
                     {
                         Console.Error.WriteLine("[Studio] Invalid --port value.");
                         return 2;
                     }
                     break;
-                case "--duties-dir" when i + 1 < args.Length:
-                case "--scripts-dir" when i + 1 < args.Length:
+                case "--duties-dir":
+                case "--scripts-dir":
+                    if (i + 1 >= args.Length) { Console.Error.WriteLine($"[Studio] Missing value for {arg}."); return 2; }
                     dutiesDir = args[++i];
                     break;
-                case "--user-duties-dir" when i + 1 < args.Length:
+                case "--user-duties-dir":
+                    if (i + 1 >= args.Length) { Console.Error.WriteLine($"[Studio] Missing value for {arg}."); return 2; }
                     userDutiesDir = args[++i];
                     break;
-                case "--overrides-dir" when i + 1 < args.Length:
+                case "--overrides-dir":
+                    if (i + 1 >= args.Length) { Console.Error.WriteLine($"[Studio] Missing value for {arg}."); return 2; }
                     overridesDir = args[++i];
                     break;
-                case "--logs-dir" when i + 1 < args.Length:
+                case "--logs-dir":
+                    if (i + 1 >= args.Length) { Console.Error.WriteLine($"[Studio] Missing value for {arg}."); return 2; }
                     logsDir = args[++i];
                     break;
-                case "--cache-dir" when i + 1 < args.Length:
+                case "--cache-dir":
+                    if (i + 1 >= args.Length) { Console.Error.WriteLine($"[Studio] Missing value for {arg}."); return 2; }
                     cacheDir = args[++i];
                     break;
-                case "--acr-dir" when i + 1 < args.Length:
+                case "--acr-dir":
+                    if (i + 1 >= args.Length) { Console.Error.WriteLine($"[Studio] Missing value for {arg}."); return 2; }
                     acrDir = args[++i];
                     break;
-                case "--user-acr-dir" when i + 1 < args.Length:
+                case "--user-acr-dir":
+                    if (i + 1 >= args.Length) { Console.Error.WriteLine($"[Studio] Missing value for {arg}."); return 2; }
                     userAcrDir = args[++i];
                     break;
-                case "--lang" when i + 1 < args.Length:
+                case "--lang":
+                    if (i + 1 >= args.Length) { Console.Error.WriteLine($"[Studio] Missing value for {arg}."); return 2; }
                     lang = args[++i];
                     break;
-                case "--open-duty" when i + 1 < args.Length:
+                case "--open-duty":
+                    if (i + 1 >= args.Length) { Console.Error.WriteLine($"[Studio] Missing value for {arg}."); return 2; }
                     openDuty = args[++i];
                     break;
                 case "--no-browser":
@@ -75,6 +89,10 @@ public static class Program
                 case "-h":
                     PrintUsage();
                     return 0;
+                default:
+                    Console.Error.WriteLine($"[Studio] Unknown argument: {arg}");
+                    PrintUsage();
+                    return 2;
             }
         }
 

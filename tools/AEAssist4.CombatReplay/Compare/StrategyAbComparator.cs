@@ -153,14 +153,29 @@ public sealed class StrategyAbComparator
         if (a.CasterInterruptedCount != b.CasterInterruptedCount)
             return a.CasterInterruptedCount < b.CasterInterruptedCount ? ("A", "fewer_caster_interrupts") : ("B", "fewer_caster_interrupts");
 
-        if (Math.Abs(a.MeleeOutOfRangeSec - b.MeleeOutOfRangeSec) > 0.05)
+        var oorA = double.IsFinite(a.MeleeOutOfRangeSec);
+        var oorB = double.IsFinite(b.MeleeOutOfRangeSec);
+        if (oorA != oorB)
+            return oorA ? ("A", "valid_melee_uptime") : ("B", "valid_melee_uptime");
+        if (oorA && Math.Abs(a.MeleeOutOfRangeSec - b.MeleeOutOfRangeSec) > 0.05)
             return a.MeleeOutOfRangeSec < b.MeleeOutOfRangeSec ? ("A", "higher_melee_uptime") : ("B", "higher_melee_uptime");
 
-        if (Math.Abs(a.TotalMoveDistanceYalms - b.TotalMoveDistanceYalms) > 0.25)
+        var movA = double.IsFinite(a.TotalMoveDistanceYalms);
+        var movB = double.IsFinite(b.TotalMoveDistanceYalms);
+        if (movA != movB)
+            return movA ? ("A", "valid_movement") : ("B", "valid_movement");
+        if (movA && Math.Abs(a.TotalMoveDistanceYalms - b.TotalMoveDistanceYalms) > 0.25)
             return a.TotalMoveDistanceYalms < b.TotalMoveDistanceYalms ? ("A", "less_movement") : ("B", "less_movement");
 
-        if (MathF.Abs(a.MinSafetyMarginYalms - b.MinSafetyMarginYalms) > 0.05f)
+        var marA = float.IsFinite(a.MinSafetyMarginYalms);
+        var marB = float.IsFinite(b.MinSafetyMarginYalms);
+        if (marA != marB)
+            return marA ? ("A", "valid_safety_margin") : ("B", "valid_safety_margin");
+        if (marA && MathF.Abs(a.MinSafetyMarginYalms - b.MinSafetyMarginYalms) > 0.05f)
             return a.MinSafetyMarginYalms > b.MinSafetyMarginYalms ? ("A", "larger_safety_margin") : ("B", "larger_safety_margin");
+
+        if (!oorA || !movA || !marA)
+            return ("Tie", "invalid_metric");
 
         return ("Tie", "equal");
     }

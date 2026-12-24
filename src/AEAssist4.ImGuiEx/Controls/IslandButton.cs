@@ -64,6 +64,57 @@ public enum IslandGlyph
 
     /// <summary>安卡十字：复活使用与控制。</summary>
     Ankh,
+
+    /// <summary>首页：小屋轮廓。</summary>
+    Home,
+
+    /// <summary>战斗循环：交叉双剑。</summary>
+    Swords,
+
+    /// <summary>目标选择器：准星。</summary>
+    Crosshair,
+
+    /// <summary>机制避险：盾牌。</summary>
+    Shield,
+
+    /// <summary>副本流程：路径节点。</summary>
+    Route,
+
+    /// <summary>特殊玩法：罗盘。</summary>
+    Compass,
+
+    /// <summary>界面与 HUD：滑块调节。</summary>
+    Sliders,
+
+    /// <summary>插件联动：插头。</summary>
+    Plug,
+
+    /// <summary>系统与数据：数据库圆柱。</summary>
+    Database,
+
+    /// <summary>显示：睁开的眼睛。</summary>
+    Eye,
+
+    /// <summary>隐藏：带斜线的眼睛。</summary>
+    EyeOff,
+
+    /// <summary>HUD 布局编辑：四宫格。</summary>
+    LayoutGrid,
+
+    /// <summary>复制：叠放矩形。</summary>
+    Copy,
+
+    /// <summary>锁定：闭合挂锁。</summary>
+    Lock,
+
+    /// <summary>解锁：打开挂锁。</summary>
+    Unlock,
+
+    /// <summary>信息与关于：圆圈 i。</summary>
+    Info,
+
+    /// <summary>更新日志：历史时钟。</summary>
+    History,
 }
 
 /// <summary>浮岛文字按钮的样式。</summary>
@@ -237,7 +288,7 @@ public static class IslandButton
         }
 
         if (UiAutomationProbe.Enabled)
-            UiAutomationProbe.RecordLastItem(UiWidgetRole.Button, $"{label}{id}");
+            UiAutomationProbe.RecordLastItem(UiWidgetRole.Button, UiAutomationProbe.CombineRawId(label, id));
         return pressed;
     }
 
@@ -248,7 +299,10 @@ public static class IslandButton
     public static bool Icon(string id, IslandGlyph glyph, bool filled, string label, bool enabled = true, float sideLogical = IconSide, Vector4? hoverColor = null)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        var size = new Vector2(sideLogical * scale);
+        var side = MathF.Max(1f, float.IsFinite(sideLogical) ? sideLogical * scale : IconSide * scale);
+        var size = new Vector2(side);
+        using var disabled = UiLayout.Disabled(!enabled);
+
         var pressed = ImGui.InvisibleButton(id, size) && enabled;
         var min = ImGui.GetItemRectMin();
         var max = ImGui.GetItemRectMax();
@@ -280,13 +334,12 @@ public static class IslandButton
         var ink = filled ? UiColors.IslandText : UiColors.Mix(UiColors.IslandGrip, UiColors.IslandText, hover);
         if (hoverColor is { } inkTint)
             ink = UiColors.Mix(ink, inkTint with { W = 1f }, hover);
-        if (!enabled)
-            ink.W *= 0.4f;
         // 小号图标按钮（如 26 的恢复按钮）里的图形跟着按钮等比缩小。
-        DrawGlyph(drawList, glyph, (min + max) * 0.5f, scale * MathF.Min(1f, sideLogical / IconSide + 0.1f) * (1f + 0.22f * bounce - 0.08f * press), ImGui.GetColorU32(ink));
+        var iconRatio = float.IsFinite(sideLogical) && sideLogical > 0f ? MathF.Min(1f, sideLogical / IconSide + 0.1f) : 1f;
+        DrawGlyph(drawList, glyph, (min + max) * 0.5f, scale * iconRatio * (1f + 0.22f * bounce - 0.08f * press), ImGui.GetColorU32(ink));
 
         if (UiAutomationProbe.Enabled)
-            UiAutomationProbe.RecordLastItem(UiWidgetRole.Button, $"{label}{id}");
+            UiAutomationProbe.RecordLastItem(UiWidgetRole.Button, UiAutomationProbe.CombineRawId(label, id));
         return pressed;
     }
 
@@ -303,6 +356,7 @@ public static class IslandButton
         var size = ComputeSize(textSize, kind, chevron, scale);
         Metrics(kind, out var padX, out _, out var radius);
 
+        using var disabled = UiLayout.Disabled(!enabled);
         var pressed = ImGui.InvisibleButton(id, new Vector2(size.X, MathF.Max(size.Y, rowHeight))) && enabled;
         var itemMin = ImGui.GetItemRectMin();
         var itemMax = ImGui.GetItemRectMax();
@@ -375,8 +429,6 @@ public static class IslandButton
             }
         }
 
-        if (!enabled)
-            ink.W *= 0.45f;
         var inkColor = ImGui.GetColorU32(ink);
         var x = min.X + padX * scale;
         var centerY = (min.Y + max.Y) * 0.5f;
@@ -419,216 +471,21 @@ public static class IslandButton
         }
 
         if (UiAutomationProbe.Enabled)
-            UiAutomationProbe.RecordLastItem(UiWidgetRole.Button, $"{label}{id}", isChecked: isOn);
+            UiAutomationProbe.RecordLastItem(UiWidgetRole.Button, UiAutomationProbe.CombineRawId(label, id), isChecked: isOn);
         return pressed;
     }
 
     private static Vector2 Turn(Vector2 offset, float cos, float sin)
         => new(offset.X * cos - offset.Y * sin, offset.X * sin + offset.Y * cos);
 
+    /// <summary>以逻辑像素尺寸在指定中心绘制矢量图标（供导航栏、设置行等复用）。</summary>
+    public static void DrawGlyphIcon(ImDrawListPtr drawList, Vector2 center, float size, IslandGlyph glyph, uint color)
+    {
+        var scale = MathF.Max(0.5f, size / 14f);
+        DrawGlyph(drawList, glyph, center, scale, color);
+    }
+
     /// <summary>在指定中心画一个图形（供搜索框这类非按钮的地方复用）。</summary>
     public static void DrawGlyph(ImDrawListPtr drawList, IslandGlyph glyph, Vector2 center, float scale, uint color)
-    {
-        var thickness = 1.6f * scale;
-        switch (glyph)
-        {
-            case IslandGlyph.Pause:
-            {
-                var half = new Vector2(1.75f * scale, 6f * scale);
-                var offset = new Vector2(3.5f * scale, 0f);
-                drawList.AddRectFilled(center - offset - half, center - offset + half, color, scale);
-                drawList.AddRectFilled(center + offset - half, center + offset + half, color, scale);
-                break;
-            }
-            case IslandGlyph.Play:
-                drawList.AddTriangleFilled(
-                    center + new Vector2(-4f, -6f) * scale,
-                    center + new Vector2(-4f, 6f) * scale,
-                    center + new Vector2(6.5f, 0f) * scale,
-                    color);
-                break;
-            case IslandGlyph.Stop:
-            {
-                var half = new Vector2(5.5f * scale);
-                drawList.AddRectFilled(center - half, center + half, color, 1.5f * scale);
-                break;
-            }
-            case IslandGlyph.ChevronLeft:
-            case IslandGlyph.ChevronRight:
-            {
-                var side = glyph == IslandGlyph.ChevronLeft ? -1f : 1f;
-                var tip = center + new Vector2(2.5f * side, 0f) * scale;
-                drawList.AddLine(center + new Vector2(-2.5f * side, -5f) * scale, tip, color, thickness);
-                drawList.AddLine(center + new Vector2(-2.5f * side, 5f) * scale, tip, color, thickness);
-                break;
-            }
-            case IslandGlyph.Close:
-            {
-                var reach = 5f * scale;
-                drawList.AddLine(center + new Vector2(-reach, -reach), center + new Vector2(reach, reach), color, thickness);
-                drawList.AddLine(center + new Vector2(-reach, reach), center + new Vector2(reach, -reach), color, thickness);
-                break;
-            }
-            case IslandGlyph.Reset:
-            {
-                // 逆时针的四分之三圆弧，缺口在左上，弧的起点带一个箭头。
-                var radius = 6f * scale;
-                const float Start = -MathF.PI * 0.75f;
-                drawList.PathArcTo(center, radius, Start, Start + MathF.PI * 1.5f, 20);
-                drawList.PathStroke(color, ImDrawFlags.None, thickness);
-                var tip = center + new Vector2(MathF.Cos(Start), MathF.Sin(Start)) * radius;
-                drawList.AddTriangleFilled(
-                    tip + new Vector2(-3.6f, -0.4f) * scale,
-                    tip + new Vector2(1.6f, -3.4f) * scale,
-                    tip + new Vector2(1.4f, 2.6f) * scale,
-                    color);
-                break;
-            }
-            case IslandGlyph.Search:
-            {
-                var lens = center + new Vector2(-1.5f, -1.5f) * scale;
-                drawList.AddCircle(lens, 5f * scale, color, 20, thickness);
-                drawList.AddLine(lens + new Vector2(3.6f, 3.6f) * scale, lens + new Vector2(7.5f, 7.5f) * scale, color, thickness);
-                break;
-            }
-            case IslandGlyph.GitHub:
-            {
-                var head = center + new Vector2(0f, 0.6f) * scale;
-                drawList.AddCircleFilled(head, 4.6f * scale, color, 20);
-                drawList.AddTriangleFilled(
-                    center + new Vector2(-4.0f, -1.5f) * scale,
-                    center + new Vector2(-4.4f, -5.8f) * scale,
-                    center + new Vector2(-1.0f, -3.4f) * scale,
-                    color);
-                drawList.AddTriangleFilled(
-                    center + new Vector2(4.0f, -1.5f) * scale,
-                    center + new Vector2(4.4f, -5.8f) * scale,
-                    center + new Vector2(1.0f, -3.4f) * scale,
-                    color);
-                drawList.AddRectFilled(
-                    center + new Vector2(-2.4f, 3.2f) * scale,
-                    center + new Vector2(2.4f, 6.4f) * scale,
-                    color,
-                    1.6f * scale);
-                break;
-            }
-            case IslandGlyph.Discord:
-            {
-                var min = center + new Vector2(-6.2f, -4.2f) * scale;
-                var max = center + new Vector2(6.2f, 4.6f) * scale;
-                drawList.AddRect(min, max, color, 3.4f * scale, ImDrawFlags.None, thickness);
-                drawList.AddCircleFilled(center + new Vector2(-2.2f, 0.3f) * scale, 1.35f * scale, color, 12);
-                drawList.AddCircleFilled(center + new Vector2(2.2f, 0.3f) * scale, 1.35f * scale, color, 12);
-                break;
-            }
-            case IslandGlyph.Sponsor:
-            {
-                drawList.AddTriangleFilled(
-                    center + new Vector2(1.2f, -6.2f) * scale,
-                    center + new Vector2(-4.4f, 0.8f) * scale,
-                    center + new Vector2(0.6f, 0.8f) * scale,
-                    color);
-                drawList.AddTriangleFilled(
-                    center + new Vector2(-1.2f, 6.2f) * scale,
-                    center + new Vector2(4.4f, -0.8f) * scale,
-                    center + new Vector2(-0.6f, -0.8f) * scale,
-                    color);
-                break;
-            }
-            case IslandGlyph.ExternalLink:
-            {
-                var left = center.X - 4.5f * scale;
-                var right = center.X + 4.5f * scale;
-                var top = center.Y - 4.5f * scale;
-                var bottom = center.Y + 4.5f * scale;
-                drawList.AddLine(new Vector2(center.X - 0.5f * scale, top + 1.0f * scale), new Vector2(left, top + 1.0f * scale), color, thickness);
-                drawList.AddLine(new Vector2(left, top + 1.0f * scale), new Vector2(left, bottom), color, thickness);
-                drawList.AddLine(new Vector2(left, bottom), new Vector2(right - 1.0f * scale, bottom), color, thickness);
-                drawList.AddLine(new Vector2(right - 1.0f * scale, bottom), new Vector2(right - 1.0f * scale, center.Y + 0.5f * scale), color, thickness);
-                var tip = new Vector2(right, top);
-                drawList.AddLine(center + new Vector2(-0.8f, 0.8f) * scale, tip, color, thickness);
-                drawList.AddLine(tip, tip + new Vector2(-4.2f, 0f) * scale, color, thickness);
-                drawList.AddLine(tip, tip + new Vector2(0f, 4.2f) * scale, color, thickness);
-                break;
-            }
-            case IslandGlyph.Bolt:
-            {
-                drawList.AddTriangleFilled(
-                    center + new Vector2(1.2f, -6.0f) * scale,
-                    center + new Vector2(-4.2f, 0.6f) * scale,
-                    center + new Vector2(0.8f, 0.6f) * scale,
-                    color);
-                drawList.AddTriangleFilled(
-                    center + new Vector2(-0.8f, -0.4f) * scale,
-                    center + new Vector2(4.2f, -0.4f) * scale,
-                    center + new Vector2(-1.2f, 6.0f) * scale,
-                    color);
-                break;
-            }
-            case IslandGlyph.Flask:
-            {
-                drawList.AddLine(center + new Vector2(-2.2f, -5.5f) * scale, center + new Vector2(2.2f, -5.5f) * scale, color, thickness);
-                drawList.PathLineTo(center + new Vector2(-1.4f, -5.2f) * scale);
-                drawList.PathLineTo(center + new Vector2(-1.4f, -1.6f) * scale);
-                drawList.PathLineTo(center + new Vector2(-5.2f, 4.6f) * scale);
-                drawList.PathLineTo(center + new Vector2(-4.4f, 5.6f) * scale);
-                drawList.PathLineTo(center + new Vector2(4.4f, 5.6f) * scale);
-                drawList.PathLineTo(center + new Vector2(5.2f, 4.6f) * scale);
-                drawList.PathLineTo(center + new Vector2(1.4f, -1.6f) * scale);
-                drawList.PathLineTo(center + new Vector2(1.4f, -5.2f) * scale);
-                drawList.PathStroke(color, ImDrawFlags.None, thickness);
-                drawList.AddTriangleFilled(
-                    center + new Vector2(-3.6f, 4.4f) * scale,
-                    center + new Vector2(3.6f, 4.4f) * scale,
-                    center + new Vector2(0f, 1.4f) * scale,
-                    color);
-                break;
-            }
-            case IslandGlyph.Hand:
-            {
-                drawList.AddRectFilled(
-                    center + new Vector2(-3.4f, -0.6f) * scale,
-                    center + new Vector2(3.4f, 5.2f) * scale,
-                    color,
-                    2.0f * scale);
-                var fingerThick = 1.45f * scale;
-                drawList.AddLine(center + new Vector2(-2.6f, -0.2f) * scale, center + new Vector2(-2.6f, -4.4f) * scale, color, fingerThick);
-                drawList.AddLine(center + new Vector2(-0.85f, -0.2f) * scale, center + new Vector2(-0.85f, -5.6f) * scale, color, fingerThick);
-                drawList.AddLine(center + new Vector2(0.9f, -0.2f) * scale, center + new Vector2(0.9f, -5.2f) * scale, color, fingerThick);
-                drawList.AddLine(center + new Vector2(2.65f, -0.2f) * scale, center + new Vector2(2.65f, -3.8f) * scale, color, fingerThick);
-                drawList.AddLine(center + new Vector2(-3.2f, 2.2f) * scale, center + new Vector2(-5.2f, 0.2f) * scale, color, fingerThick);
-                break;
-            }
-            case IslandGlyph.Heart:
-            {
-                var r = 2.6f * scale;
-                drawList.AddCircleFilled(center + new Vector2(-2.2f, -1.8f) * scale, r, color, 16);
-                drawList.AddCircleFilled(center + new Vector2(2.2f, -1.8f) * scale, r, color, 16);
-                drawList.AddTriangleFilled(
-                    center + new Vector2(-4.7f, -0.9f) * scale,
-                    center + new Vector2(4.7f, -0.9f) * scale,
-                    center + new Vector2(0f, 5.2f) * scale,
-                    color);
-                break;
-            }
-            case IslandGlyph.Ankh:
-            {
-                drawList.AddCircle(center + new Vector2(0f, -2.6f) * scale, 2.4f * scale, color, 20, thickness);
-                drawList.AddLine(center + new Vector2(0f, -0.2f) * scale, center + new Vector2(0f, 5.6f) * scale, color, thickness);
-                drawList.AddLine(center + new Vector2(-3.6f, 1.5f) * scale, center + new Vector2(3.6f, 1.5f) * scale, color, thickness);
-                break;
-            }
-            default:
-            {
-                var halfWidth = 7f * scale;
-                for (var line = -1; line <= 1; line++)
-                {
-                    var y = center.Y + line * 5f * scale;
-                    drawList.AddLine(new Vector2(center.X - halfWidth, y), new Vector2(center.X + halfWidth, y), color, thickness);
-                }
-
-                break;
-            }
-        }
-    }
+        => IslandGlyphs.Draw(drawList, glyph, center, scale, color);
 }

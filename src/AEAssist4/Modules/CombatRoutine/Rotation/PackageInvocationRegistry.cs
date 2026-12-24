@@ -221,7 +221,11 @@ public sealed class PackageInvocationRegistry
         session.Completing = true;
         session.AllowExit = true;
         try { session.AfterDrain?.Invoke(); }
-        catch { Record("CloseCleanupFailed"); }
+        catch (Exception exception)
+        {
+            CoreLogger.Error($"Package session {sessionKey} AfterDrain cleanup failed. {exception}");
+            Record("CloseCleanupFailed");
+        }
         finally { session.AllowExit = false; }
 
         var callbacks = _callbacks.ToArray();

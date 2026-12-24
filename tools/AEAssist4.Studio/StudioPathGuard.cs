@@ -248,12 +248,14 @@ public sealed class StudioPathGuard
             return false;
         }
 
+        var resolvedCandidate = ResolveLinkTargetIfPresent(candidate);
         lock (_rootsLock)
         {
             var inRoot = false;
             foreach (var root in _allowedReadRoots)
             {
-                if (candidate.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                if (resolvedCandidate.StartsWith(root, StringComparison.OrdinalIgnoreCase)
+                    && candidate.StartsWith(root, StringComparison.OrdinalIgnoreCase))
                 {
                     inRoot = true;
                     break;
@@ -268,11 +270,67 @@ public sealed class StudioPathGuard
             }
         }
 
-        fullPath = candidate;
+        fullPath = resolvedCandidate;
         return true;
     }
 
-    /// <summary>原子写入 UTF-8（无 BOM）文本文件，避免中途崩溃留下半截源码。</summary>
+    /// <summary>校验相对于根目录的清单相对路径（禁止 rooted、<c>..</c>、非法字符与越界）。</summary>
+    public static bool TryResolveContainedRelativePath(string rootDir, string? relativePath, out string fullPath)
+    {
+        fullPath = string.Empty;
+        if (string.IsNullOrWhiteSpace(rootDir) || string.IsNullOrWhiteSpace(relativePath))
+            return false;
+
+        var trimmed = relativePath.Trim();
+        if (Path.IsPathRooted(trimmed)
+            || trimmed.IndexOf('\0') >= 0
+            || trimmed.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
+        {
+            return false;
+        }
+
+        var segments = trimmed.Split(['/', '\\'], StringSplitOptions.None);
+        for (var i = 0; i < segments.Length; i++)
+        {
+            if (segments[i] == "..")
+                return false;
+        }
+
+        var rootWithSep = EnsureTrailingSeparator(rootDir);
+        var candidate = Path.GetFullPath(Path.Combine(rootWithSep, trimmed.Replace('/', Path.DirectorySeparatorChar)));
+        var resolved = ResolveLinkTargetIfPresent(candidate);
+        if (!candidate.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase)
+            || !resolved.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        fullPath = resolved;
+        return true;
+    }
+
+    private static string ResolveLinkTargetIfPresent(string fullPath)
+    {
+        try
+        {
+            if (File.Exists(fullPath))
+            {
+                var fi = new FileInfo(fullPath);
+                if (fi.LinkTarget is not null)
+                    return Path.GetFullPath(fi.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? fullPath);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+
+        return fullPath;
+    }
+
+    /// <summary>原子写入 UTF-8（无 BOM）文本文件并刷盘，避免中途崩溃留下半截源码。</summary>
     public static void WriteTextAtomic(string fullPath, string content)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
@@ -284,7 +342,12 @@ public sealed class StudioPathGuard
         var tempPath = full + ".tmp." + Guid.NewGuid().ToString("N");
         try
         {
-            File.WriteAllText(tempPath, content ?? string.Empty, Utf8NoBom);
+            var bytes = Utf8NoBom.GetBytes(content ?? string.Empty);
+            using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                fs.Write(bytes);
+                fs.Flush(flushToDisk: true);
+            }
             File.Move(tempPath, full, overwrite: true);
         }
         finally
@@ -324,6 +387,8 @@ public sealed class StudioPathGuard
 
         var trimmed = raw.Trim();
         if (trimmed is "." or ".."
+            || trimmed.EndsWith('.')
+            || trimmed.EndsWith(' ')
             || trimmed.Contains("..", StringComparison.Ordinal)
             || trimmed.IndexOf('/') >= 0
             || trimmed.IndexOf('\\') >= 0

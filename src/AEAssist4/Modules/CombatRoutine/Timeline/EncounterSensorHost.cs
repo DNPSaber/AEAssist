@@ -72,6 +72,7 @@ public sealed class EncounterSensorHost : IDisposable
     private int _consecutiveSlowFrames;
     private long _currentFrameTicks;
     private bool _inFrame;
+    private bool _hadExceptionThisFrame;
     private bool _tripped;
     private string? _tripReason;
     private bool _disposed;
@@ -340,6 +341,7 @@ public sealed class EncounterSensorHost : IDisposable
         _currentSampledAtMs = frame.Header.SampledAtMs;
         _currentCombatElapsedMs = frame.Encounter.CombatElapsedMs ?? 0L;
         _currentFrameTicks = 0;
+        _hadExceptionThisFrame = false;
         _inFrame = true;
     }
 
@@ -349,22 +351,25 @@ public sealed class EncounterSensorHost : IDisposable
         _currentPhaseState = phaseState;
     }
 
-    /// <summary>同步解释器执行声明式 <c>SetVariable</c> 传感器后的变量值，保持镜像一致。</summary>
-    internal void ApplyDeclarativeVariable(string name, string value)
+    /// <summary>同步解释器执行声明式 <c>SetVariable</c> 传感器后的变量值，保持镜像一致。返回是否通过声明与域校验并被采纳。</summary>
+    internal bool ApplyDeclarativeVariable(string name, string value)
     {
         if (_disposed || string.IsNullOrEmpty(name) || string.IsNullOrEmpty(value))
-            return;
+            return false;
         if (!_variableIndexByName.TryGetValue(name, out var idx))
-            return;
+            return false;
         if (!_variableAllowedValues[idx].Contains(value))
-            return;
+            return false;
 
         var oldVal = _variableValues[idx];
+        if (string.Equals(oldVal, value, StringComparison.Ordinal))
+            return true;
+
         _variableValues[idx] = value;
         _variablesMirror[name] = TimelineValue.FromUtf8String(value);
         Blackboard?.SetVariable(name, value, "enc");
 
-        if (!string.Equals(oldVal, value, StringComparison.Ordinal) && CombatLog.IsActive)
+        if (CombatLog.IsActive)
         {
             CombatLog.Info(
                 CombatLogCategory.Enc,
@@ -377,6 +382,8 @@ public sealed class EncounterSensorHost : IDisposable
                 CombatLog.Field("kind", "variable"),
                 CombatLog.Field("source", "declarative"));
         }
+
+        return true;
     }
 
     /// <summary>结束一帧的耗时统计并在连续超时达到阈值时熔断。</summary>
@@ -386,6 +393,9 @@ public sealed class EncounterSensorHost : IDisposable
             return;
         _inFrame = false;
         _externalVariablesMirror = null;
+        if (!_hadExceptionThisFrame)
+            _consecutiveExceptions = 0;
+        _hadExceptionThisFrame = false;
         EvaluateFrameDuration(_currentFrameTicks);
     }
 
@@ -407,10 +417,13 @@ public sealed class EncounterSensorHost : IDisposable
         try
         {
             callback(in frame, _context);
-            _consecutiveExceptions = 0;
+            if (standaloneFrame)
+                _consecutiveExceptions = 0;
         }
         catch (Exception ex)
         {
+            if (!standaloneFrame)
+                _hadExceptionThisFrame = true;
             var elapsedMs = (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
             HandleCallbackException(callback.Method.DeclaringType?.Name ?? "<sensor>", callback.Method.Name, ex, elapsedMs);
         }
@@ -554,6 +567,10 @@ public sealed class EncounterSensorHost : IDisposable
             tokens = Math.Min(LogMaxTokens, tokens + (nowMs - lastRefillMs) * LogRefillPerMs);
             lastRefillMs = nowMs;
         }
+        else if (nowMs < lastRefillMs)
+        {
+            lastRefillMs = nowMs;
+        }
 
         if (tokens < 1.0)
             return false;
@@ -593,6 +610,9 @@ public sealed class EncounterSensorHost : IDisposable
             }
 
             var oldVal = host._variableValues[idx];
+            if (string.Equals(oldVal, value, StringComparison.Ordinal))
+                return;
+
             host._variableValues[idx] = value;
             var tv = TimelineValue.FromUtf8String(value);
             host._variablesMirror[name] = tv;
@@ -600,7 +620,7 @@ public sealed class EncounterSensorHost : IDisposable
                 host._externalVariablesMirror[name] = tv;
             host.Blackboard?.SetVariable(name, value, "enc");
 
-            if (!string.Equals(oldVal, value, StringComparison.Ordinal) && CombatLog.IsActive)
+            if (CombatLog.IsActive)
             {
                 CombatLog.Info(
                     CombatLogCategory.Enc,

@@ -11,6 +11,8 @@ using Xunit;
 namespace AEAssist4.CombatRoutine.Tests.Hosting;
 
 // Regression tests for AEAssist4.Studio security hardening and AEAssist4.CombatReplay TriEngineReplayRunner coupling.
+// TriEngineReplayRunner invokes CoreEntry.Initialize, which mutates process-global App/CoreLogger state.
+[Collection(CoreLoggerSinkCollection.Name)]
 public sealed class CombatReplayAndStudioTests
 {
     private static string FindRepoRoot()

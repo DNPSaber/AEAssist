@@ -265,6 +265,8 @@ public sealed class PrepAndRecoveryPlanner
     private DutyConsumableSnapshot _buffsBeforeFood;
     private float _lastSpiritbondAttemptSec = float.NegativeInfinity;
     private float _lastExpScrollAttemptSec = float.NegativeInfinity;
+    private bool _spiritbondHandled;
+    private bool _expScrollHandled;
     private uint _jitterSeed = 0x9E37_79B9u;
 
     /// <summary>构造战备规划器。</summary>
@@ -366,6 +368,8 @@ public sealed class PrepAndRecoveryPlanner
         FoodIssue = DutyFoodIssue.None;
         _lastSpiritbondAttemptSec = float.NegativeInfinity;
         _lastExpScrollAttemptSec = float.NegativeInfinity;
+        _spiritbondHandled = false;
+        _expScrollHandled = false;
     }
 
     /// <summary>按帧被动推进进本前战备状态机。</summary>
@@ -376,7 +380,7 @@ public sealed class PrepAndRecoveryPlanner
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        if (_isPaused)
+        if (_isPaused || !float.IsFinite(ctx.NowSec))
             return BuildStatus(0u, DutyFlowMoveRequest.None);
 
         var threshold = Math.Clamp(options.RepairThresholdPercent, 0, 99);
@@ -497,7 +501,9 @@ public sealed class PrepAndRecoveryPlanner
                 if (float.IsNegativeInfinity(_waitStartSec))
                     _waitStartSec = ctx.NowSec;
 
-                if (!TryFindRepairNpc(in ctx, options.RepairNpcSearchRangeYalms, out var npc))
+                var approachTimeout = NormalizePositiveOption(options.RepairNpcApproachTimeoutSec, 30f);
+                var searchRange = NormalizePositiveOption(options.RepairNpcSearchRangeYalms, 30f);
+                if (!TryFindRepairNpc(in ctx, searchRange, out var npc))
                 {
                     if (_targetRepairNpcId != 0UL)
                     {
@@ -506,7 +512,7 @@ public sealed class PrepAndRecoveryPlanner
                             _targetRepairNpcMissingSinceSec = ctx.NowSec;
 
                         if ((ctx.NowSec - _targetRepairNpcMissingSinceSec) < RepairNpcLostGraceSec
-                            && (ctx.NowSec - _waitStartSec) < options.RepairNpcApproachTimeoutSec)
+                            && (ctx.NowSec - _waitStartSec) < approachTimeout)
                         {
                             return BuildStatus(0u, DutyFlowMoveRequest.None);
                         }
@@ -517,19 +523,19 @@ public sealed class PrepAndRecoveryPlanner
                         return BuildStatus(0u, DutyFlowMoveRequest.None);
                     }
 
-                    return Fail(DutyPrepFailureReason.RepairNpcNotFound, $"No repair NPC within {options.RepairNpcSearchRangeYalms:0} yalms; move near one or repair manually.");
+                    return Fail(DutyPrepFailureReason.RepairNpcNotFound, $"No repair NPC within {searchRange:0} yalms; move near one or repair manually.");
                 }
 
                 _targetRepairNpcMissingSinceSec = float.NegativeInfinity;
                 _targetRepairNpcId = npc.GameObjectId;
 
                 // 与 MacroNavexController 保持一致的 2D 水平距离 + 合理高度窗口，消除高台/柜台修理 NPC 3D/2D 死锁。
-                var horizDistSq = HorizontalDistanceSquared(ctx.PlayerPosition, npc.Position);
+                var horizDistSq = DutyFlowGeometry.HorizontalDistanceSquared(ctx.PlayerPosition, npc.Position);
                 var heightDelta = MathF.Abs(ctx.PlayerPosition.Y - npc.Position.Y);
-                var interactDist = MathF.Max(1.0f, options.RepairNpcInteractDistanceYalms);
+                var interactDist = MathF.Max(1.0f, NormalizePositiveOption(options.RepairNpcInteractDistanceYalms, 4.0f));
                 if (horizDistSq > interactDist * interactDist || heightDelta > MaxRepairNpcHeightDeltaYalms)
                 {
-                    if ((ctx.NowSec - _waitStartSec) >= options.RepairNpcApproachTimeoutSec)
+                    if ((ctx.NowSec - _waitStartSec) >= approachTimeout)
                         return Fail(DutyPrepFailureReason.RepairNpcNotFound, "Timed out walking to the repair NPC.");
 
                     var move = new DutyFlowMoveRequest(
@@ -695,8 +701,9 @@ public sealed class PrepAndRecoveryPlanner
                 if (!TryFinishFood(in ctx, options, in consumables, out var food))
                     return BuildStatus(food, DutyFlowMoveRequest.None);
 
-                var used = TryMaintainConsumables(options, in consumables, in ctx);
-                _state = DutyPrepState.Completed;
+                var used = TryMaintainConsumables(options, in consumables, in ctx, out var allConsumablesHandled);
+                if (allConsumablesHandled)
+                    _state = DutyPrepState.Completed;
                 return BuildStatus(used, DutyFlowMoveRequest.None);
             }
 
@@ -763,41 +770,71 @@ public sealed class PrepAndRecoveryPlanner
             ? options.ConsumableRetryCooldownSec
             : 10f;
 
-    /// <summary>尝试按节流窗口维护精炼药/经验卷轴（返回本次使用的物品 ID，未使用返回 0）。</summary>
-    private uint TryMaintainConsumables(DutyPrepOptions options, in DutyConsumableSnapshot buffs, in DutyFlowContext ctx)
+    /// <summary>尝试按节流窗口逐项维护精炼药/经验卷轴（返回本次使用的物品 ID，未使用返回 0）。</summary>
+    private uint TryMaintainConsumables(DutyPrepOptions options, in DutyConsumableSnapshot buffs, in DutyFlowContext ctx, out bool allHandled)
     {
+        if (options.SpiritbondPotionItemId == 0u || buffs.HasSpiritbondBuff)
+            _spiritbondHandled = true;
+        if (options.CompanyExpScrollItemId == 0u || buffs.HasCompanyExpBuff)
+            _expScrollHandled = true;
+
         var nowSec = ctx.NowSec;
-        if (ctx.InCombat || ctx.IsBetweenAreas || !float.IsFinite(nowSec) || nowSec < _nextActionAllowedSec)
+        if (ctx.InCombat || ctx.IsBetweenAreas || !float.IsFinite(nowSec))
+        {
+            allHandled = true;
             return 0u;
+        }
+
+        if (_spiritbondHandled && _expScrollHandled)
+        {
+            allHandled = true;
+            return 0u;
+        }
+
+        if (nowSec < _nextActionAllowedSec)
+        {
+            allHandled = false;
+            return 0u;
+        }
 
         var cooldown = ConsumableCooldownSec(options);
 
-        if (options.SpiritbondPotionItemId != 0u
-            && !buffs.HasSpiritbondBuff
-            && IsCooldownReady(nowSec, _lastSpiritbondAttemptSec, cooldown))
+        if (!_spiritbondHandled && IsCooldownReady(nowSec, _lastSpiritbondAttemptSec, cooldown))
         {
             var res = _port.TryUseConsumable(options.SpiritbondPotionItemId, ctx.PlayerGameObjectId);
             ScheduleJitter(nowSec, options);
             if (res.IsSucceeded)
             {
                 _lastSpiritbondAttemptSec = nowSec;
+                _spiritbondHandled = true;
+                allHandled = _expScrollHandled;
                 return options.SpiritbondPotionItemId;
+            }
+            if (res.IsFailed)
+                _spiritbondHandled = true;
+            else
+            {
+                allHandled = false;
+                return 0u;
             }
         }
 
-        if (options.CompanyExpScrollItemId != 0u
-            && !buffs.HasCompanyExpBuff
-            && IsCooldownReady(nowSec, _lastExpScrollAttemptSec, cooldown))
+        if (!_expScrollHandled && IsCooldownReady(nowSec, _lastExpScrollAttemptSec, cooldown))
         {
             var res = _port.TryUseConsumable(options.CompanyExpScrollItemId, ctx.PlayerGameObjectId);
             ScheduleJitter(nowSec, options);
             if (res.IsSucceeded)
             {
                 _lastExpScrollAttemptSec = nowSec;
+                _expScrollHandled = true;
+                allHandled = true;
                 return options.CompanyExpScrollItemId;
             }
+            if (res.IsFailed)
+                _expScrollHandled = true;
         }
 
+        allHandled = _spiritbondHandled && _expScrollHandled;
         return 0u;
     }
 
@@ -822,9 +859,14 @@ public sealed class PrepAndRecoveryPlanner
     private DutyPrepStatus FallBackToNpc()
     {
         _waitStartSec = float.NegativeInfinity;
+        _targetRepairNpcId = 0UL;
+        _targetRepairNpcMissingSinceSec = float.NegativeInfinity;
         _state = DutyPrepState.ApproachingRepairNpc;
         return BuildStatus(0u, DutyFlowMoveRequest.None);
     }
+
+    private static float NormalizePositiveOption(float value, float fallback) =>
+        float.IsFinite(value) && value > 0f ? value : fallback;
 
     /// <summary>窗口要逐层关闭，先转入关闭阶段，全部关闭后再报告失败，不让角色停在占用状态。</summary>
     private DutyPrepStatus FailAtNpc(float nowSec, DutyPrepFailureReason reason, string detail)
@@ -896,7 +938,7 @@ public sealed class PrepAndRecoveryPlanner
             if (MathF.Abs(ctx.PlayerPosition.Y - actor.Position.Y) > MaxRepairNpcHeightDeltaYalms)
                 continue;
 
-            var dSq = HorizontalDistanceSquared(ctx.PlayerPosition, actor.Position);
+            var dSq = DutyFlowGeometry.HorizontalDistanceSquared(ctx.PlayerPosition, actor.Position);
             if (dSq <= rangeSq && dSq < bestDistSq)
             {
                 bestDistSq = dSq;
@@ -922,11 +964,4 @@ public sealed class PrepAndRecoveryPlanner
 
     private static bool IsCooldownReady(float nowSec, float lastAttemptSec, float cooldownSec) =>
         float.IsNegativeInfinity(lastAttemptSec) || (nowSec - lastAttemptSec) >= cooldownSec;
-
-    private static float HorizontalDistanceSquared(Vector3 a, Vector3 b)
-    {
-        var dx = a.X - b.X;
-        var dz = a.Z - b.Z;
-        return (dx * dx) + (dz * dz);
-    }
 }

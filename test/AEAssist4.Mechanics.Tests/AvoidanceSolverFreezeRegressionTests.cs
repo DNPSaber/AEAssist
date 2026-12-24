@@ -94,13 +94,9 @@ public sealed class AvoidanceSolverFreezeRegressionTests
         Assert.True(
             Vector2.Distance(playerPos, result.TargetPoint) > 1.0f,
             $"Expected real escape target instead of dist=0 collapse, got tier={result.Tier} dist={Vector2.Distance(playerPos, result.TargetPoint):F3}");
-
-        if (result.Tier == SolveTier.L2AnalyticRefined)
-        {
-            Assert.True(
-                hazard.SignedDistanceAt(result.TargetPoint, 1.00f) >= config.SafetyMarginYalms - 1e-3f,
-                $"L2AnalyticRefined target must be safe at detonation time, got sdf={hazard.SignedDistanceAt(result.TargetPoint, 1.00f):F3}");
-        }
+        Assert.True(
+            hazard.SignedDistanceAt(result.TargetPoint, 1.00f) >= config.SafetyMarginYalms - 1e-3f,
+            $"Escape target must be safe at detonation time across all tiers, got tier={result.Tier} sdf={hazard.SignedDistanceAt(result.TargetPoint, 1.00f):F3}");
 
         // Edge case: player is 0.5y inside the AoE (previously -cellRadius < sdf < 0 left cell unmasked as SafeInterval(0, 100)).
         var edgeHazard = HazardPrimitive.CreateCircle(new Vector2(-82.5f, -180.0f), radiusYalms: 6.0f, startSec: 0.95f, endSec: 2.50f, id: 36467u);

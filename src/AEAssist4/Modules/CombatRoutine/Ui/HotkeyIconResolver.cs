@@ -72,7 +72,8 @@ internal static class HotkeyIconResolver
                 if (icons.GetIconTexture(builtIn, out var gameIcon, hq: builtIn == 20709) && gameIcon is not null)
                     return gameIcon.Handle;
             }
-            else if (icons.TryGetTexture(ResolveIconFilePath(iconFile, resourcesDirectory), out var fileTexture) && fileTexture is not null)
+            else if (ResolveIconFilePath(iconFile, resourcesDirectory) is { Length: > 0 } iconPath
+                && icons.TryGetTexture(iconPath, out var fileTexture) && fileTexture is not null)
             {
                 return fileTexture.Handle;
             }
@@ -106,7 +107,24 @@ internal static class HotkeyIconResolver
         if (IconFilePaths.TryGetValue(iconFile, out var cached))
             return cached;
 
-        var path = Path.Combine(_resolvedResourcesDir, iconFile);
+        var rootDir = Path.GetFullPath(_resolvedResourcesDir);
+        var rootWithSep = rootDir.EndsWith(Path.DirectorySeparatorChar)
+            ? rootDir
+            : rootDir + Path.DirectorySeparatorChar;
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        string path;
+        try
+        {
+            path = Path.GetFullPath(Path.Combine(rootDir, iconFile));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return string.Empty;
+        }
+
+        if (!path.StartsWith(rootWithSep, comparison))
+            return string.Empty;
+
         if (IconFilePaths.Count < MaxCachedIconPaths)
             IconFilePaths[iconFile] = path;
         return path;

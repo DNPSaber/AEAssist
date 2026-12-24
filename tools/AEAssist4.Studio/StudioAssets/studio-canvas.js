@@ -8,12 +8,24 @@
     Shortcut: '#a855f7',
     Transition: '#c084fc',
     Wait: '#22c55e',
+    Script: '#06b6d4',
     // Legacy fallbacks for any older read-only payloads.
     Pull: '#38bdf8',
     Interact: '#f59e0b',
     Boss: '#ef4444',
     BranchGate: '#22c55e',
   };
+
+  const WAYMARK_SLOTS = [
+    { key: 'A', label: 'A', color: '#ef4444', shape: 'circle' },
+    { key: 'B', label: 'B', color: '#eab308', shape: 'circle' },
+    { key: 'C', label: 'C', color: '#3b82f6', shape: 'circle' },
+    { key: 'D', label: 'D', color: '#a855f7', shape: 'circle' },
+    { key: 'One', label: '1', color: '#ef4444', shape: 'square' },
+    { key: 'Two', label: '2', color: '#eab308', shape: 'square' },
+    { key: 'Three', label: '3', color: '#3b82f6', shape: 'square' },
+    { key: 'Four', label: '4', color: '#a855f7', shape: 'square' },
+  ];
 
   const ROLE_COLORS = {
     MT: '#3b82f6',
@@ -312,7 +324,9 @@
     }
     const spanX = Math.max(28, maxX - minX + 42);
     const spanZ = Math.max(28, maxZ - minZ + 42);
-    const scale = Math.min((w - 130) / spanX, (h - 120) / spanZ) * zoom;
+    const availW = Math.max(40, w - 130);
+    const availH = Math.max(40, h - 120);
+    const scale = Math.max(1e-4, Math.min(availW / spanX, availH / spanZ) * zoom);
     const cx = (minX + maxX) * 0.5;
     const cz = (minZ + maxZ) * 0.5;
     return {
@@ -679,8 +693,8 @@
     }
 
     const bounds = enc.defaultBounds || { shape: 'Circle', centerX: 0, centerZ: 0, halfWidthOrRadius: 20 };
-    const radiusYalms = Math.max(12, bounds.halfWidthOrRadius || 20, bounds.halfLength || 0);
-    const scale = Math.min(w, h) * 0.36 / radiusYalms;
+    const radiusYalms = Math.max(12, Number(bounds.halfWidthOrRadius) || 20, Number(bounds.halfLength) || 0);
+    const scale = Math.max(1e-4, Math.min(w, h) * 0.36 / radiusYalms);
     const cx = bounds.centerX || 0;
     const cz = bounds.centerZ || 0;
 
@@ -779,7 +793,7 @@
 
     const frame = frames[Math.max(0, Math.min(frames.length - 1, frameIdx))];
 
-    let minX = frame.clientX, maxX = frame.clientX, minZ = frame.clientZ, maxZ = frame.clientZ;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     const expand = (x, z, pad = 0) => {
       if (!Number.isFinite(x) || !Number.isFinite(z)) return;
       minX = Math.min(minX, x - pad);
@@ -787,22 +801,13 @@
       minZ = Math.min(minZ, z - pad);
       maxZ = Math.max(maxZ, z + pad);
     };
+    expand(frame.clientX, frame.clientZ, 2);
     if (Number.isFinite(frame.ghostX) && Number.isFinite(frame.ghostZ)) expand(frame.ghostX, frame.ghostZ, 2);
     (frame.actors || []).forEach(a => expand(a.x, a.z, 2));
     (frame.hazards || []).forEach(hz => expand(hz.x, hz.z, hz.param1 || 6));
     (frame.landmarks || []).forEach(lm => {
       if (lm.x != null && lm.z != null) expand(lm.x, lm.z, 2);
     });
-    const WAYMARK_SLOTS = [
-      { key: 'A', label: 'A', color: '#ef4444', shape: 'circle' },
-      { key: 'B', label: 'B', color: '#eab308', shape: 'circle' },
-      { key: 'C', label: 'C', color: '#3b82f6', shape: 'circle' },
-      { key: 'D', label: 'D', color: '#a855f7', shape: 'circle' },
-      { key: 'One', label: '1', color: '#ef4444', shape: 'square' },
-      { key: 'Two', label: '2', color: '#eab308', shape: 'square' },
-      { key: 'Three', label: '3', color: '#3b82f6', shape: 'square' },
-      { key: 'Four', label: '4', color: '#a855f7', shape: 'square' },
-    ];
     if (waymarks) {
       WAYMARK_SLOTS.forEach(s => {
         const slot = waymarks[s.key] || waymarks[s.key.toLowerCase()];
@@ -810,11 +815,14 @@
       });
     }
     if (frame.targetX != null && frame.targetZ != null) expand(frame.targetX, frame.targetZ, 2);
+    if (!Number.isFinite(minX) || !Number.isFinite(maxX) || !Number.isFinite(minZ) || !Number.isFinite(maxZ)) {
+      minX = -20; maxX = 20; minZ = -20; maxZ = 20;
+    }
 
     const cx = (minX + maxX) * 0.5;
     const cz = (minZ + maxZ) * 0.5;
     const halfSpan = Math.max(22, (maxX - minX) * 0.55 + 6, (maxZ - minZ) * 0.55 + 6);
-    const scale = Math.min(w, h) * 0.42 / halfSpan;
+    const scale = Math.max(1e-4, Math.min(w, h) * 0.42 / halfSpan);
     const toScreen = (wx, wz) => ({
       x: w * 0.5 + (wx - cx) * scale,
       y: h * 0.5 + (wz - cz) * scale,
@@ -836,8 +844,9 @@
 
       const kind = (hz.kind || 'Circle').toLowerCase();
       if (kind === 'donut') {
-        const outer = Math.max(6, (hz.param1 || 12) * scale);
-        const inner = Math.max(2, (hz.param2 || 5) * scale);
+        const outer = Math.max(6, (Number.isFinite(hz.param1) ? hz.param1 : 12) * scale);
+        const rawInner = Math.max(2, (Number.isFinite(hz.param2) ? hz.param2 : 5) * scale);
+        const inner = Math.min(rawInner, Math.max(1, outer - 1));
         ctx.beginPath();
         ctx.arc(p.x, p.y, outer, 0, Math.PI * 2);
         ctx.arc(p.x, p.y, inner, 0, Math.PI * 2, true);
@@ -1073,7 +1082,7 @@
     const labelW = 92;
     const plotW = Math.max(40, w - labelW - 12);
     const trackH = Math.floor((h - 10) / tracks.length);
-    const totalMs = Math.max(1000, durationMs || 1000);
+    const totalMs = Math.max(1000, Number.isFinite(durationMs) && durationMs > 0 ? durationMs : 1000);
     const toX = ms => labelW + Math.max(0, Math.min(1, ms / totalMs)) * plotW;
 
     ctx.fillStyle = '#090f1d';

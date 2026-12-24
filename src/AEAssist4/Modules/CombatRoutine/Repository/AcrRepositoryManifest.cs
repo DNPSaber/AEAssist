@@ -107,10 +107,16 @@ public sealed record AcrRepositoryManifest
                 }
             }
 
+            if (pkg.ContractVersion <= 0)
+            {
+                error = $"Package '{pkg.FolderName}' must declare a positive contractVersion.";
+                return false;
+            }
+
             normalized.Add(pkg with
             {
                 DisplayName = string.IsNullOrWhiteSpace(pkg.DisplayName) ? pkg.FolderName : pkg.DisplayName.Trim(),
-                ContractVersion = pkg.ContractVersion <= 0 ? 1 : pkg.ContractVersion,
+                ContractVersion = pkg.ContractVersion,
                 Jobs = pkg.Jobs ?? [],
                 Files = pkg.Files ?? [],
             });
@@ -126,7 +132,7 @@ public sealed record AcrRepositoryManifest
         contractVersion >= CombatRoutineContractVersion.MinSupported
         && contractVersion <= CombatRoutineContractVersion.Current;
 
-    /// <summary>比较远端版本是否新于本地版本（优先 SemVer 数值比较，否则按忽略大小写的字符串差异判定）。</summary>
+    /// <summary>比较远端版本是否新于本地版本（支持 SemVer 预发布与构建元数据，缺失位补 0；不可解析时按字典序稳定比较）。</summary>
     public static bool IsNewerVersion(string? remote, string? local)
     {
         if (string.IsNullOrWhiteSpace(remote))
@@ -140,13 +146,108 @@ public sealed record AcrRepositoryManifest
         if (string.Equals(remoteTrimmed, localTrimmed, StringComparison.OrdinalIgnoreCase))
             return false;
 
-        if (Version.TryParse(remoteTrimmed.TrimStart('v', 'V'), out var remoteVersion)
-            && Version.TryParse(localTrimmed.TrimStart('v', 'V'), out var localVersion))
+        if (TryParseSemVer(remoteTrimmed, out var remoteSemVer)
+            && TryParseSemVer(localTrimmed, out var localSemVer))
         {
-            return remoteVersion > localVersion;
+            return CompareSemVer(remoteSemVer, localSemVer) > 0;
         }
 
+        return string.Compare(remoteTrimmed, localTrimmed, StringComparison.OrdinalIgnoreCase) > 0;
+    }
+
+    private readonly record struct ParsedSemVer(
+        int Major,
+        int Minor,
+        int Patch,
+        int Revision,
+        string? Prerelease);
+
+    private static bool TryParseSemVer(string raw, out ParsedSemVer parsed)
+    {
+        parsed = default;
+        var span = raw.AsSpan().Trim();
+        if (span.Length == 0)
+            return false;
+
+        if (span[0] is 'v' or 'V')
+            span = span[1..];
+
+        var plusIdx = span.IndexOf('+');
+        if (plusIdx >= 0)
+            span = span[..plusIdx];
+
+        string? prerelease = null;
+        var dashIdx = span.IndexOf('-');
+        if (dashIdx >= 0)
+        {
+            prerelease = span[(dashIdx + 1)..].ToString();
+            if (prerelease.Length == 0)
+                return false;
+            span = span[..dashIdx];
+        }
+
+        if (span.Length == 0)
+            return false;
+
+        var coreText = span.ToString();
+        var parts = coreText.Split('.');
+        if (parts.Length is < 1 or > 4)
+            return false;
+
+        Span<int> nums = stackalloc int[4];
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (!int.TryParse(parts[i], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var val))
+                return false;
+            nums[i] = val;
+        }
+
+        parsed = new ParsedSemVer(nums[0], nums[1], nums[2], nums[3], prerelease);
         return true;
+    }
+
+    private static int CompareSemVer(ParsedSemVer left, ParsedSemVer right)
+    {
+        var cmp = left.Major.CompareTo(right.Major);
+        if (cmp != 0) return cmp;
+        cmp = left.Minor.CompareTo(right.Minor);
+        if (cmp != 0) return cmp;
+        cmp = left.Patch.CompareTo(right.Patch);
+        if (cmp != 0) return cmp;
+        cmp = left.Revision.CompareTo(right.Revision);
+        if (cmp != 0) return cmp;
+
+        if (left.Prerelease is null && right.Prerelease is null)
+            return 0;
+        if (left.Prerelease is null)
+            return 1;
+        if (right.Prerelease is null)
+            return -1;
+
+        var leftIds = left.Prerelease.Split('.');
+        var rightIds = right.Prerelease.Split('.');
+        var count = Math.Min(leftIds.Length, rightIds.Length);
+        for (var i = 0; i < count; i++)
+        {
+            var lIsNum = int.TryParse(leftIds[i], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var lNum);
+            var rIsNum = int.TryParse(rightIds[i], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var rNum);
+            if (lIsNum && rIsNum)
+            {
+                cmp = lNum.CompareTo(rNum);
+                if (cmp != 0) return cmp;
+            }
+            else if (lIsNum != rIsNum)
+            {
+                return lIsNum ? -1 : 1;
+            }
+            else
+            {
+                cmp = string.Compare(leftIds[i], rightIds[i], StringComparison.OrdinalIgnoreCase);
+                if (cmp != 0) return cmp;
+            }
+        }
+
+        return leftIds.Length.CompareTo(rightIds.Length);
     }
 
     /// <summary>校验包目录名：1..64 位 ASCII 标识符，禁止路径分隔与保留段。</summary>

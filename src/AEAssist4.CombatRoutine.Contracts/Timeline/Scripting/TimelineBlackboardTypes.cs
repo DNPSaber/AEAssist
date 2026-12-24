@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Runtime.CompilerServices;
 
 namespace AEAssist4.CombatRoutine.Contracts;
 
@@ -22,22 +21,9 @@ public static class TimelineBlackboardLimits
     public const int MaxKeySlots = 64;
 }
 
-/// <summary>定长 8 槽时间轴空间地标内联栈缓冲（零堆分配）。</summary>
-[InlineArray(8)]
-public struct TimelineSpatialMarkerBuffer8
-{
-    private TimelineSpatialMarker _element0;
-}
-
-/// <summary>定长 32 槽时间轴空间地标内联栈缓冲（匹配 <see cref="TimelineBlackboardLimits.MaxSpatialMarkers"/>，零堆分配）。</summary>
-[InlineArray(TimelineBlackboardLimits.MaxSpatialMarkers)]
-public struct TimelineSpatialMarkerBuffer32
-{
-    private TimelineSpatialMarker _element0;
-}
-
 /// <summary>
 /// 单局内跨阶段持久化的时间轴空间地标记录（供副本机制感知脚本与职业时间轴脚本读写）。
+/// 请勿直接依赖 <c>default(TimelineSpatialMarker)</c>（其字符串字段默认会为 <see langword="null"/>）。
 /// </summary>
 public readonly struct TimelineSpatialMarker
 {
@@ -161,7 +147,10 @@ public enum TimelineBlackboardChangeKind : byte
     Reset = 9,
 }
 
-/// <summary>时间轴单局黑板的低频边沿变更事件载荷（值类型，零堆分配）。</summary>
+/// <summary>
+/// 时间轴单局黑板的低频边沿变更事件载荷（值类型，零堆分配）。
+/// 请勿直接依赖 <c>default(TimelineBlackboardChangeEvent)</c>（其字符串字段默认会为 <see langword="null"/>）。
+/// </summary>
 public readonly struct TimelineBlackboardChangeEvent
 {
     /// <summary>事件发生时所属的 Run 代次。</summary>

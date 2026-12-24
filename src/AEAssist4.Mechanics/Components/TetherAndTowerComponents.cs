@@ -26,8 +26,9 @@ public readonly struct TowerSpec
 
 /// <summary>
 /// 踩塔（Towers）组件：
-/// 修复 P0/P1：① 单塔读条结束仅移除该塔（不再调用 <see cref="ClearTowers"/> 误清其余塔）；
-/// ② 多塔时只提交 <see cref="SlotAssignmentSpec"/>（绝不同时下发“最近塔全队挤塔”目标）。
+/// ① 单塔读条结束仅移除该塔（不再清空其余塔）；
+/// ② 多塔时只提交 <see cref="SlotAssignmentSpec"/> 并按单塔记录 <see cref="SlotCandidateSpec.ForbiddenPartyMask"/>（绝不污染全局 AllowedPartyMask）；
+/// ③ 使用显式 <see cref="ActorCastInfo.HasLocation"/> 以支持真实 (0, 0) 坐标。
 /// </summary>
 public sealed class Towers : EncounterComponent
 {
@@ -93,7 +94,7 @@ public sealed class Towers : EncounterComponent
     public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
         if (ActionId == 0u || cast.ActionId != ActionId) return;
-        var pos = cast.LocationXZ.LengthSquared() > 1e-4f ? cast.LocationXZ : caster.PosXZ;
+        var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
         AddTower(new TowerSpec
         {
             SourceEntityId = caster.EntityId,
@@ -110,8 +111,7 @@ public sealed class Towers : EncounterComponent
     public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
         if (ActionId == 0u || cast.ActionId != ActionId) return;
-        // 修复：单塔读条结束只移除该塔，绝不清空其他仍在读条的塔！
-        var pos = cast.LocationXZ.LengthSquared() > 1e-4f ? cast.LocationXZ : caster.PosXZ;
+        var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
         RemoveTower(caster.EntityId, pos);
     }
 
@@ -133,24 +133,31 @@ public sealed class Towers : EncounterComponent
         var selfSlot = world.PlayerSlot;
         var slots = default(SlotCandidateBuffer8);
         byte slotCount = 0;
-        var allowedMask = PartyBitMask.All8;
         var earliestSec = float.MaxValue;
         var singleEligibleIdx = -1;
+        var selfEligibleCount = 0;
 
         for (var i = 0; i < _count; i++)
         {
             ref readonly var tower = ref _towers[i];
-            if (selfSlot >= 0 && tower.ForbiddenSoakers.Has(selfSlot))
+            var selfForbidden = selfSlot >= 0 && tower.ForbiddenSoakers.Has(selfSlot);
+            if (selfForbidden)
             {
+                var hazardId = tower.SourceEntityId != 0UL
+                    ? 7000u ^ unchecked((uint)tower.SourceEntityId)
+                    : (uint)(7000 + i);
                 sink.SubmitHazard(HazardSpec.Circle(tower.PosXZ, tower.RadiusYalms, world.NowSec, tower.ResolveAtSec,
-                    id: (uint)(7000 + i), dangerWeight: 5f));
-                allowedMask = allowedMask.Without(selfSlot);
-                continue;
+                    id: hazardId, dangerWeight: 5f));
+            }
+            else
+            {
+                if (singleEligibleIdx < 0) singleEligibleIdx = i;
+                selfEligibleCount++;
             }
 
-            if (slotCount == 0) singleEligibleIdx = i;
             if (tower.ResolveAtSec < earliestSec) earliestSec = tower.ResolveAtSec;
 
+            // MECH-011：每个塔独立携带 ForbiddenPartyMask，绝不因为本机被单塔禁止而剔除全局 AllowedPartyMask。
             if (slotCount < 8)
             {
                 slots[slotCount] = new SlotCandidateSpec
@@ -159,6 +166,7 @@ public sealed class Towers : EncounterComponent
                     AnchorXZ = tower.PosXZ,
                     CoreRadiusYalms = tower.RadiusYalms,
                     AllowedPositions = PartyPositionMask.All,
+                    ForbiddenPartyMask = tower.ForbiddenSoakers,
                     IsVitalSlot = true
                 };
                 slotCount++;
@@ -167,8 +175,7 @@ public sealed class Towers : EncounterComponent
 
         if (slotCount == 0) return;
 
-        // 修复：多塔仅提交槽位分配规约交由 CSP 求解；单塔才直接提交踩塔目标，绝不同时挤最近塔。
-        if (slotCount == 1 && singleEligibleIdx >= 0)
+        if (slotCount == 1 && selfEligibleCount == 1 && singleEligibleIdx >= 0)
         {
             ref readonly var chosen = ref _towers[singleEligibleIdx];
             sink.SubmitGoal(new GoalHintSpec
@@ -176,7 +183,7 @@ public sealed class Towers : EncounterComponent
                 Kind = GoalHintKind.SoakDisk,
                 TargetXZ = chosen.PosXZ,
                 RadiusYalms = chosen.RadiusYalms,
-                TargetPartyMask = allowedMask & ~chosen.ForbiddenSoakers,
+                TargetPartyMask = PartyBitMask.All8 & ~chosen.ForbiddenSoakers,
                 Weight = 7f,
                 StartSec = world.NowSec,
                 EndSec = chosen.ResolveAtSec,
@@ -184,6 +191,11 @@ public sealed class Towers : EncounterComponent
             });
             return;
         }
+
+        // 仅当本机被所有活跃塔禁止时，才从全局 AllowedPartyMask 剔除本机。
+        var globalAllowed = PartyBitMask.All8;
+        if (selfSlot >= 0 && selfEligibleCount == 0)
+            globalAllowed = globalAllowed.Without(selfSlot);
 
         sink.SubmitSlotAssignment(new SlotAssignmentSpec
         {
@@ -193,7 +205,7 @@ public sealed class Towers : EncounterComponent
             SlotCount = slotCount,
             Slots = slots,
             ResolveAtSec = earliestSec,
-            AllowedPartyMask = allowedMask
+            AllowedPartyMask = globalAllowed
         });
     }
 
@@ -205,102 +217,7 @@ public sealed class Towers : EncounterComponent
     }
 }
 
-/// <summary>通用连线（Tethers）组件。</summary>
-public sealed class Tethers : EncounterComponent
-{
-    /// <summary>最大并发连线槽位数。</summary>
-    public const int MaxTethers = 16;
-
-    private struct TetherEntry
-    {
-        public ulong SourceEntityId;
-        public ulong TargetEntityId;
-        public float CreatedAtSec;
-    }
-
-    private readonly TetherEntry[] _entries = new TetherEntry[MaxTethers];
-    private int _count;
-
-    /// <summary>构造连线机制组件。</summary>
-    public Tethers(EncounterModule module, uint tetherId, float minStretchDistanceYalms = 0f,
-        float maxDistanceYalms = 0f, float durationSec = 10f) : base(module)
-    {
-        TetherId = tetherId;
-        MinStretchDistanceYalms = MathF.Max(0f, minStretchDistanceYalms);
-        MaxDistanceYalms = MathF.Max(0f, maxDistanceYalms);
-        DurationSec = MathF.Max(1f, durationSec);
-    }
-
-    /// <summary>连线 ID。</summary>
-    public uint TetherId { get; }
-    /// <summary>最小安全距离。</summary>
-    public float MinStretchDistanceYalms { get; }
-    /// <summary>最大允许距离。</summary>
-    public float MaxDistanceYalms { get; }
-    /// <summary>超时秒数。</summary>
-    public float DurationSec { get; }
-    /// <summary>当前活跃连线数。</summary>
-    public int ActiveTetherCount => _count;
-
-    /// <inheritdoc />
-    public override void Reset() { Array.Clear(_entries, 0, _count); _count = 0; }
-
-    /// <inheritdoc />
-    public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
-    {
-        if (tether.TetherId != TetherId || _count >= MaxTethers) return;
-        for (var i = 0; i < _count; i++)
-        {
-            if (_entries[i].SourceEntityId == source.EntityId)
-            {
-                _entries[i].TargetEntityId = tether.TargetEntityId;
-                _entries[i].CreatedAtSec = nowSec;
-                return;
-            }
-        }
-        _entries[_count++] = new TetherEntry { SourceEntityId = source.EntityId, TargetEntityId = tether.TargetEntityId, CreatedAtSec = nowSec };
-    }
-
-    /// <inheritdoc />
-    public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
-    {
-        if (tether.TetherId != 0u && tether.TetherId != TetherId) return;
-        for (var i = _count - 1; i >= 0; i--)
-        {
-            if (_entries[i].SourceEntityId != source.EntityId) continue;
-            var remaining = _count - i - 1;
-            if (remaining > 0) Array.Copy(_entries, i + 1, _entries, i, remaining);
-            _entries[--_count] = default;
-        }
-    }
-
-    /// <inheritdoc />
-    public override void Emit(in EncounterWorldView world, IMechanicSink sink)
-    {
-        for (var i = 0; i < _count; i++)
-        {
-            ref readonly var e = ref _entries[i];
-            if (!world.TryFindActor(e.SourceEntityId, out var src) || !world.TryFindActor(e.TargetEntityId, out var dst))
-                continue;
-            sink.SubmitRadarMarker(new RadarMarkerSpec { Id = (uint)(7100 + i), Kind = RadarMarkerKind.LineLink, PosXZ = src.PosXZ, SecondaryXZ = dst.PosXZ, Label = "TETHER" });
-            var selfId = world.Player.EntityId;
-            if (selfId != e.SourceEntityId && selfId != e.TargetEntityId) continue;
-            var partner = selfId == e.SourceEntityId ? dst : src;
-            if (MinStretchDistanceYalms > 0f || MaxDistanceYalms > 0f)
-            {
-                sink.SubmitCoupledBand(new CoupledBandSpec
-                {
-                    RuleId = 7100u ^ TetherId, Kind = CoupledBandKind.PairDistanceBand,
-                    PartnerEntityId = partner.EntityId, AnchorXZ = partner.PosXZ,
-                    MinDistanceYalms = MinStretchDistanceYalms, MaxDistanceYalms = MaxDistanceYalms,
-                    StartSec = e.CreatedAtSec, EndSec = e.CreatedAtSec + DurationSec, Weight = 6f
-                });
-            }
-        }
-    }
-}
-
-/// <summary>玩家锁链拉断（Chains）组件。</summary>
+/// <summary>玩家锁链拉断（Chains）组件（支持去重与超时清理）。</summary>
 public sealed class Chains : EncounterComponent
 {
     /// <summary>最大锁链数。</summary>
@@ -337,7 +254,16 @@ public sealed class Chains : EncounterComponent
     /// <inheritdoc />
     public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
     {
-        if (tether.TetherId == TetherId && _count < MaxChains)
+        if (tether.TetherId != TetherId) return;
+        for (var i = 0; i < _count; i++)
+        {
+            if (_chains[i].SourceEntityId == source.EntityId && _chains[i].TargetEntityId == tether.TargetEntityId)
+            {
+                _chains[i].CreatedAtSec = nowSec;
+                return;
+            }
+        }
+        if (_count < MaxChains)
             _chains[_count++] = new ChainEntry { SourceEntityId = source.EntityId, TargetEntityId = tether.TargetEntityId, CreatedAtSec = nowSec };
     }
 
@@ -348,9 +274,18 @@ public sealed class Chains : EncounterComponent
         for (var i = _count - 1; i >= 0; i--)
         {
             if (_chains[i].SourceEntityId != source.EntityId) continue;
-            var remaining = _count - i - 1;
-            if (remaining > 0) Array.Copy(_chains, i + 1, _chains, i, remaining);
-            _chains[--_count] = default;
+            if (tether.TargetEntityId != 0UL && _chains[i].TargetEntityId != tether.TargetEntityId) continue;
+            RemoveAt(i);
+        }
+    }
+
+    /// <inheritdoc />
+    public override void Update(in EncounterWorldView world)
+    {
+        for (var i = _count - 1; i >= 0; i--)
+        {
+            if (world.NowSec > _chains[i].CreatedAtSec + DurationSec)
+                RemoveAt(i);
         }
     }
 
@@ -381,6 +316,13 @@ public sealed class Chains : EncounterComponent
                 Weight = 8f, StartSec = c.CreatedAtSec, EndSec = c.CreatedAtSec + DurationSec, IsMandatory = true
             });
         }
+    }
+
+    private void RemoveAt(int index)
+    {
+        var remaining = _count - index - 1;
+        if (remaining > 0) Array.Copy(_chains, index + 1, _chains, index, remaining);
+        _chains[--_count] = default;
     }
 }
 
@@ -423,7 +365,7 @@ public sealed class TankSwap : EncounterComponent
     /// <inheritdoc />
     public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
     {
-        if (VulnStatusId != 0u && status.StatusId == VulnStatusId && status.Stacks >= MinVulnStacks)
+        if (VulnStatusId != 0u && status.StatusId == VulnStatusId && status.Stacks >= MinVulnStacks && actor.Role == JobRole.Tank)
         {
             _swapRequired = true;
             _currentTankEntityId = actor.EntityId;

@@ -14,14 +14,16 @@ public static class StadiumShape
     /// </summary>
     public static void PointAt(float u, float halfWidth, float halfHeight, out Vector2 offset, out Vector2 normal)
     {
-        var hw = MathF.Max(0.5f, halfWidth);
-        var radius = MathF.Min(MathF.Max(0.5f, halfHeight), hw);
+        var hw = float.IsFinite(halfWidth) ? MathF.Max(0.5f, halfWidth) : 0.5f;
+        var hh = float.IsFinite(halfHeight) ? MathF.Max(0.5f, halfHeight) : 0.5f;
+        var radius = MathF.Min(hh, hw);
+        var safeU = float.IsFinite(u) ? u : 0f;
         var straight = hw - radius;
         var edge = straight * 2f;
         var arc = MathF.PI * radius;
         var perimeter = edge * 2f + arc * 2f;
 
-        var fraction = u - MathF.Floor(u);
+        var fraction = safeU - MathF.Floor(safeU);
         var distance = fraction * perimeter;
 
         if (distance < edge)

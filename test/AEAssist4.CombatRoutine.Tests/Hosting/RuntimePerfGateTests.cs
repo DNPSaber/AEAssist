@@ -331,7 +331,7 @@ public sealed class RuntimePerfGateTests
     [Fact]
     public void BossModRebornIpcSteadyStateDutyFramesQueryPluginsOnceAndAllocateZeroBytes()
     {
-        var plugins = new StubBmrPluginInterface();
+        using var plugins = new StubBmrPluginInterface();
         using var ipc = new BossModRebornIpc(plugins);
         var frame = default(CombatFrame) with
         {

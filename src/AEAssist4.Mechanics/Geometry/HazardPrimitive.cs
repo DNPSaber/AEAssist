@@ -126,13 +126,17 @@ public readonly struct HazardPrimitive
     public static HazardPrimitive CreateDonut(
         Vector2 origin, float innerRadiusYalms, float outerRadiusYalms, float startSec, float endSec,
         HazardCertainty certainty = HazardCertainty.DeterministicStatic,
-        ulong ownerEntityId = 0, uint id = 0, float dangerWeight = 1f) =>
+        ulong ownerEntityId = 0, uint id = 0, float dangerWeight = 1f,
+        bool isMoving = false, Vector2 linearVelocity = default, float motionRefSec = 0f) =>
         new()
         {
             Id = id, Kind = HazardKind.Donut, Certainty = certainty, Origin = origin,
             Param1 = MathF.Max(0f, outerRadiusYalms),
             Param2 = Math.Clamp(innerRadiusYalms, 0f, MathF.Max(0f, outerRadiusYalms)),
-            StartSec = startSec, EndSec = endSec, OwnerEntityId = ownerEntityId, DangerWeight = dangerWeight
+            StartSec = startSec, EndSec = endSec,
+            IsMovingOrRotating = isMoving || linearVelocity.LengthSquared() > 1e-8f,
+            MotionRefSec = motionRefSec, LinearVelocity = linearVelocity,
+            OwnerEntityId = ownerEntityId, DangerWeight = dangerWeight
         };
 
     /// <summary>创建定向扇形危险原语。</summary>
@@ -193,14 +197,15 @@ public readonly struct HazardPrimitive
         Vector2 origin, float facingRadians, float armLengthYalms, float halfWidthYalms, float startSec, float endSec,
         HazardCertainty certainty = HazardCertainty.DeterministicStatic,
         ulong ownerEntityId = 0, uint id = 0, float dangerWeight = 1f,
-        bool isMovingOrRotating = false, float angularVelocityRadPerSec = 0f, float motionRefSec = 0f) =>
+        bool isMovingOrRotating = false, float angularVelocityRadPerSec = 0f, float motionRefSec = 0f,
+        Vector2 linearVelocity = default) =>
         new()
         {
             Id = id, Kind = HazardKind.Cross, Certainty = certainty, Origin = origin, FacingRadians = facingRadians,
             Param1 = MathF.Max(0f, armLengthYalms), Param2 = MathF.Max(0f, halfWidthYalms),
             StartSec = startSec, EndSec = endSec,
-            IsMovingOrRotating = isMovingOrRotating || MathF.Abs(angularVelocityRadPerSec) > 1e-6f,
-            MotionRefSec = motionRefSec, AngularVelocityRadPerSec = angularVelocityRadPerSec,
+            IsMovingOrRotating = isMovingOrRotating || linearVelocity.LengthSquared() > 1e-8f || MathF.Abs(angularVelocityRadPerSec) > 1e-6f,
+            MotionRefSec = motionRefSec, LinearVelocity = linearVelocity, AngularVelocityRadPerSec = angularVelocityRadPerSec,
             OwnerEntityId = ownerEntityId, DangerWeight = dangerWeight
         };
 
@@ -208,11 +213,14 @@ public readonly struct HazardPrimitive
     public static HazardPrimitive CreateCapsule(
         Vector2 start, Vector2 end, float halfWidthYalms, float startSec, float endSec,
         HazardCertainty certainty = HazardCertainty.DeterministicStatic,
-        ulong ownerEntityId = 0, uint id = 0, float dangerWeight = 1f) =>
+        ulong ownerEntityId = 0, uint id = 0, float dangerWeight = 1f,
+        bool isMoving = false, Vector2 linearVelocity = default, float motionRefSec = 0f) =>
         new()
         {
             Id = id, Kind = HazardKind.Capsule, Certainty = certainty, Origin = start, SecondaryPoint = end,
             Param1 = MathF.Max(0f, halfWidthYalms), StartSec = startSec, EndSec = endSec,
+            IsMovingOrRotating = isMoving || linearVelocity.LengthSquared() > 1e-8f,
+            MotionRefSec = motionRefSec, LinearVelocity = linearVelocity,
             OwnerEntityId = ownerEntityId, DangerWeight = dangerWeight
         };
 
@@ -220,7 +228,9 @@ public readonly struct HazardPrimitive
     public static HazardPrimitive CreatePolygon(
         ReadOnlySpan<Vector2> vertices, float startSec, float endSec,
         HazardCertainty certainty = HazardCertainty.DeterministicStatic,
-        ulong ownerEntityId = 0, uint id = 0, float dangerWeight = 1f)
+        ulong ownerEntityId = 0, uint id = 0, float dangerWeight = 1f,
+        bool isMovingOrRotating = false, Vector2 linearVelocity = default,
+        float angularVelocityRadPerSec = 0f, float motionRefSec = 0f)
     {
         var buffer = default(Vector2Buffer8);
         var count = Math.Min(vertices.Length, 8);
@@ -238,7 +248,10 @@ public readonly struct HazardPrimitive
         {
             Id = id, Kind = HazardKind.Polygon, Certainty = certainty, Origin = centroid,
             Param1 = boundingR, PolygonVertices = buffer, VertexCount = (byte)count,
-            StartSec = startSec, EndSec = endSec, OwnerEntityId = ownerEntityId, DangerWeight = dangerWeight
+            StartSec = startSec, EndSec = endSec,
+            IsMovingOrRotating = isMovingOrRotating || linearVelocity.LengthSquared() > 1e-8f || MathF.Abs(angularVelocityRadPerSec) > 1e-6f,
+            MotionRefSec = motionRefSec, LinearVelocity = linearVelocity, AngularVelocityRadPerSec = angularVelocityRadPerSec,
+            OwnerEntityId = ownerEntityId, DangerWeight = dangerWeight
         };
     }
 
@@ -707,8 +720,21 @@ public readonly struct HazardPrimitive
         }
     }
 
+    internal static float ComputeRaycastMaxDistance(in ArenaBounds arena, Vector2 sourceOrigin, float pushDist)
+    {
+        var diag = 200f;
+        if (arena.TryComputeAabb(out var min, out var max))
+            diag = MathF.Max(diag, Vector2.Distance(min, max));
+        var distToCenter = Vector2.Distance(sourceOrigin, arena.Center);
+        var total = diag + (float.IsFinite(distToCenter) ? distToCenter : 0f) + MathF.Abs(float.IsFinite(pushDist) ? pushDist : 0f) + 10f;
+        return float.IsFinite(total) ? total : 200f;
+    }
+
     internal static float EvaluateRadialKnockbackPreImageSdf(Vector2 p, Vector2 sourceOrigin, float pushDist, in ArenaBounds effectiveArena)
     {
+        if (!float.IsFinite(p.X) || !float.IsFinite(p.Y) || !float.IsFinite(sourceOrigin.X) || !float.IsFinite(sourceOrigin.Y) || !float.IsFinite(pushDist))
+            return float.NegativeInfinity;
+
         var delta = p - sourceOrigin;
         var distFromOrigin = delta.Length();
         if (pushDist < 0f)
@@ -719,20 +745,21 @@ public readonly struct HazardPrimitive
                 : p - ((delta / distFromOrigin) * pullDist);
             return effectiveArena.SignedDistanceInside(landing, applyPlayerInset: false);
         }
+        var maxRayDist = ComputeRaycastMaxDistance(in effectiveArena, sourceOrigin, pushDist);
         if (distFromOrigin < 1e-5f)
         {
             var worst = float.PositiveInfinity;
             Span<Vector2> dirs = [new(1f, 0f), new(-1f, 0f), new(0f, 1f), new(0f, -1f)];
             for (var i = 0; i < dirs.Length; i++)
             {
-                if (effectiveArena.TryRaycastExit(sourceOrigin, dirs[i], 200f, out var exitD, out _, applyPlayerInset: false))
+                if (effectiveArena.TryRaycastExit(sourceOrigin, dirs[i], maxRayDist, out var exitD, out _, applyPlayerInset: false))
                     worst = MathF.Min(worst, exitD - pushDist);
             }
             return float.IsFinite(worst) ? worst : -pushDist;
         }
 
         var dir = delta / distFromOrigin;
-        if (!effectiveArena.TryRaycastExit(sourceOrigin, dir, 200f, out var exitDist, out _, applyPlayerInset: false))
+        if (!effectiveArena.TryRaycastExit(sourceOrigin, dir, maxRayDist, out var exitDist, out _, applyPlayerInset: false))
             return effectiveArena.SignedDistanceInside(p + (dir * pushDist), applyPlayerInset: false);
         return (exitDist - pushDist) - distFromOrigin;
     }

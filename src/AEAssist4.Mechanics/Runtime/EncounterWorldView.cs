@@ -148,7 +148,7 @@ public readonly ref struct EncounterWorldView
         return count;
     }
 
-    /// <summary>判断实体是否持有任一标准防击退免疫状态（1209/160/2663/1722/2345）。</summary>
+    /// <summary>判断实体是否持有任一标准防击退免疫状态（1209/160/409/2663/1722/2345）。</summary>
     public bool HasKnockbackImmunity(ulong entityId, float minRemainingSec = 0f)
     {
         if (entityId == 0UL)

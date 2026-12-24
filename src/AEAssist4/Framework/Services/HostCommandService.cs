@@ -334,6 +334,10 @@ internal sealed class HostCommandService : IDisposable
                 _dutyFlowService.PauseCycle();
                 HostChatFormatter.Print(_chatGui, _localization.Translate("command.trust_paused")); // 副本流程已暂停
             }
+            else
+            {
+                HostChatFormatter.PrintError(_chatGui, _localization.Translate("command.trust_service_unavailable")); // 副本流程服务当前不可用
+            }
             return;
         }
 
@@ -343,6 +347,10 @@ internal sealed class HostCommandService : IDisposable
             {
                 _dutyFlowService.ResumeCycle();
                 HostChatFormatter.Print(_chatGui, _localization.Translate("command.trust_resumed")); // 副本流程已恢复
+            }
+            else
+            {
+                HostChatFormatter.PrintError(_chatGui, _localization.Translate("command.trust_service_unavailable")); // 副本流程服务当前不可用
             }
             return;
         }
@@ -355,6 +363,10 @@ internal sealed class HostCommandService : IDisposable
                     HostChatFormatter.Print(_chatGui, _localization.Translate("command.trust_reloaded", reloadMsg)); // 已重载并恢复：{0}
                 else
                     HostChatFormatter.PrintError(_chatGui, _localization.Translate("command.trust_reload_failed", reloadMsg)); // 重载失败：{0}
+            }
+            else
+            {
+                HostChatFormatter.PrintError(_chatGui, _localization.Translate("command.trust_service_unavailable")); // 副本流程服务当前不可用
             }
             return;
         }
@@ -476,7 +488,23 @@ internal sealed class HostCommandService : IDisposable
             return;
         }
 
-        settings.ActiveStrategyProfileId = MechanicsSettings.NormalizeStrategyProfileId(globalArg);
+        string? canonicalGlobal = globalArg.ToLowerInvariant() switch
+        {
+            "game8" => MechanicsSettings.StrategyProfileGame8,
+            "moogle" => MechanicsSettings.StrategyProfileMoogle,
+            "wildunified" or "wild" => MechanicsSettings.StrategyProfileWildUnified,
+            "napf" or "na" => MechanicsSettings.StrategyProfileNaPf,
+            _ => null
+        };
+        if (canonicalGlobal is null)
+        {
+            HostChatFormatter.PrintError(
+                _chatGui,
+                _localization.Translate("command.trust_strat_unknown", globalArg, "global", GlobalBuiltInList)); // 未知全局攻略预设
+            return;
+        }
+
+        settings.ActiveStrategyProfileId = canonicalGlobal;
         _mechanicsCoordinator?.InvalidateEpoch();
         _configuration.Save(_pluginInterface);
         HostChatFormatter.Print(
@@ -715,7 +743,14 @@ internal sealed class HostCommandService : IDisposable
         if (_registered)
         {
             _registered = false;
-            _commandManager.RemoveHandler(MainCommand);
+            try
+            {
+                _commandManager.RemoveHandler(MainCommand);
+            }
+            catch (Exception ex)
+            {
+                CoreLogger.Warning($"Failed to remove command handler '{MainCommand}': {ex.Message}");
+            }
         }
     }
 }

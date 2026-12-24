@@ -23,7 +23,7 @@ namespace AEAssist4.CombatRoutine.Tests.Timeline;
 
 /// <summary>
 /// P0 时间轴炮台桥接回归测试：验证 DI 无循环依赖、脚本缓冲校验与 TTL 截断、
-/// 引导通道惰性过期/清阶段/熔断重置、熔断清理选敌覆盖、shape-v5 副作用识别与读条切目标推迟。
+/// 引导通道惰性过期/清阶段/熔断重置、熔断清理选敌覆盖、shape-v6 副作用识别与读条切目标推迟。
 /// </summary>
 public sealed class TimelineTurretBridgeP0Tests
 {
@@ -33,8 +33,9 @@ public sealed class TimelineTurretBridgeP0Tests
     public void HostDiResolvesTimelineAndMechanicsServicesWithoutCircularDependency()
     {
         var world = new SimulatedCombatWorld();
+        using var host = new MockDalamudHost(world);
         var services = new ServiceCollection();
-        services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+        services.AddSingleton<IDalamudHost>(host);
         ServiceRegistrar.Register(services);
         SimulatorEnvironment.Apply(services, world);
         services.AddSingleton(new Configuration { Probe = new ProbeSettings { Enabled = false } });
@@ -53,6 +54,7 @@ public sealed class TimelineTurretBridgeP0Tests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void TimelineScriptHostBuffersValidatesClampsAndClearsAllFiveGuidanceCalls()
     {
         const string source = """
@@ -218,6 +220,7 @@ public sealed class TimelineTurretBridgeP0Tests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void CircuitBreakerTripClearsTurretGuidanceChannelAndTargetSelectorOverrides()
     {
         using var dir = new TempDir();
@@ -344,9 +347,10 @@ public sealed class TimelineTurretBridgeP0Tests
     }
 
     [Fact]
-    public void TimelineScriptShapeAnalyzerUsesShapeV5AndRecognizesAllFiveMethodsAsSideEffects()
+    [Trait("suite", "slow")]
+    public void TimelineScriptShapeAnalyzerUsesShapeV6AndRecognizesAllFiveMethodsAsSideEffects()
     {
-        Assert.Equal("shape-v5", TimelineScriptShapeAnalyzer.ShapeRuleVersion);
+        Assert.Equal("shape-v6", TimelineScriptShapeAnalyzer.ShapeRuleVersion);
 
         const string source = """
             using AEAssist4.CombatRoutine.Contracts;
@@ -488,63 +492,79 @@ public sealed class TimelineTurretBridgeP0Tests
         config.Mechanics.CustomDutiesDirectory = dutiesDir;
         config.Mechanics.AsyncSolverEnabled = false;
 
-        var clock = new ZeroComputeClock();
-        var host = new EncounterHost(config, computeClock: clock);
-        var guidance = new TimelineTurretGuidanceChannel();
-        using var coordinator = new MechanicsCoordinator(
-            config,
-            host,
-            new AutoHazardSensor(data: new MockMemApiData()),
-            new MechanicsSolveDispatcher(config, clock),
-            new MechanicsWorldHintsChannel(),
-            new MechanicsUnplannedHitTracker(),
-            guidance);
-
-        var anchor = new Vector3(100f, 0f, 106f);
-        guidance.SetPrePosition(
-            new TurretPrePositionHint(
-                Active: true,
-                AnchorYalms: anchor,
-                ToleranceYalms: 1.5f,
-                MaxDetourYalms: 0f,
-                PhaseBound: true,
-                ExpiresAtMs: 60_000L,
-                EntryTransitionCount: 1),
-            nowMs: 1_000L,
-            runGeneration: 1L);
-
-        var leyLinesEntity = new EntitySnapshot
+        var cacheDir = Path.Combine(Path.GetTempPath(), "ae4-turret-p0-cache-" + Guid.NewGuid().ToString("N"));
+        try
         {
-            ObjectId = 500,
-            DataId = 0x179u,
-            Category = CombatEntityCategory.Friendly,
-            PositionYalms = new Vector3(100f, 0f, 100f),
-            OwnerObjectId = 1UL,
-            IsHostile = false,
-            IsTargetable = false,
-            InCombat = true,
-            IsDead = false,
-            IsBoss = false
-        };
-        var leyLinesStatus = new StatusSnapshot(TargetObjectId: 1UL, StatusId: 737u, SourceObjectId: 1UL, RemainingMs: 20_000L, Stacks: 1);
+            var clock = new ZeroComputeClock();
+            using var host = new EncounterHost(config, computeClock: clock, scriptCacheDirectoryOverride: cacheDir);
+            var guidance = new TimelineTurretGuidanceChannel();
+            using var coordinator = new MechanicsCoordinator(
+                config,
+                host,
+                new AutoHazardSensor(data: new MockMemApiData()),
+                new MechanicsSolveDispatcher(config, clock),
+                new MechanicsWorldHintsChannel(),
+                new MechanicsUnplannedHitTracker(),
+                guidance);
 
-        // Inside active Ley Lines: soft script PrePosition must not pull the caster away.
-        var insideFrame = MakeFrame(atMs: 2_000L, inCombat: true, combatElapsedMs: 1_000L, entities: [leyLinesEntity]) with
-        {
-            Player = MakeFrame(atMs: 2_000L, inCombat: true).Player with { PositionYalms = new Vector3(100f, 0f, 100f) },
-            Statuses = new[] { leyLinesStatus }
-        };
-        coordinator.OnCombatFrame(in insideFrame, isCombatPaused: false, isCombatStopped: false);
-        Assert.False(coordinator.LatestMicroRequest.IsActive);
+            var anchor = new Vector3(100f, 0f, 106f);
+            guidance.SetPrePosition(
+                new TurretPrePositionHint(
+                    Active: true,
+                    AnchorYalms: anchor,
+                    ToleranceYalms: 1.5f,
+                    MaxDetourYalms: 0f,
+                    PhaseBound: true,
+                    ExpiresAtMs: 60_000L,
+                    EntryTransitionCount: 1),
+                nowMs: 1_000L,
+                runGeneration: 1L);
 
-        // Outside active Ley Lines (status absent): the same soft PrePosition hint is allowed to pull.
-        var outsideFrame = MakeFrame(atMs: 2_100L, inCombat: true, combatElapsedMs: 1_100L) with
+            var leyLinesEntity = new EntitySnapshot
+            {
+                ObjectId = 500,
+                DataId = 0x179u,
+                Category = CombatEntityCategory.Friendly,
+                PositionYalms = new Vector3(100f, 0f, 100f),
+                OwnerObjectId = 1UL,
+                IsHostile = false,
+                IsTargetable = false,
+                InCombat = true,
+                IsDead = false,
+                IsBoss = false
+            };
+            var leyLinesStatus = new StatusSnapshot(TargetObjectId: 1UL, StatusId: 737u, SourceObjectId: 1UL, RemainingMs: 20_000L, Stacks: 1);
+
+            // Inside active Ley Lines: soft script PrePosition must not pull the caster away.
+            var insideFrame = MakeFrame(atMs: 2_000L, inCombat: true, combatElapsedMs: 1_000L, entities: [leyLinesEntity]) with
+            {
+                Player = MakeFrame(atMs: 2_000L, inCombat: true).Player with { PositionYalms = new Vector3(100f, 0f, 100f) },
+                Statuses = new[] { leyLinesStatus }
+            };
+            coordinator.OnCombatFrame(in insideFrame, isCombatPaused: false, isCombatStopped: false);
+            Assert.False(coordinator.LatestMicroRequest.IsActive);
+
+            // Outside active Ley Lines (status absent): the same soft PrePosition hint is allowed to pull.
+            var outsideFrame = MakeFrame(atMs: 2_100L, inCombat: true, combatElapsedMs: 1_100L) with
+            {
+                Player = MakeFrame(atMs: 2_100L, inCombat: true).Player with { PositionYalms = new Vector3(100f, 0f, 100f) }
+            };
+            coordinator.OnCombatFrame(in outsideFrame, isCombatPaused: false, isCombatStopped: false);
+            Assert.True(coordinator.LatestMicroRequest.IsActive);
+            Assert.True(Vector3.Distance(anchor, coordinator.LatestMicroRequest.TargetPoint3D) <= 1.55f);
+        }
+        finally
         {
-            Player = MakeFrame(atMs: 2_100L, inCombat: true).Player with { PositionYalms = new Vector3(100f, 0f, 100f) }
-        };
-        coordinator.OnCombatFrame(in outsideFrame, isCombatPaused: false, isCombatStopped: false);
-        Assert.True(coordinator.LatestMicroRequest.IsActive);
-        Assert.True(Vector3.Distance(anchor, coordinator.LatestMicroRequest.TargetPoint3D) <= 1.55f);
+            try
+            {
+                if (Directory.Exists(cacheDir))
+                    Directory.Delete(cacheDir, recursive: true);
+            }
+            catch
+            {
+                // 忽略临时脚本缓存目录清理时的延迟释放。
+            }
+        }
     }
 
     private static string FindDutiesDirectory()

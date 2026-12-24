@@ -10,15 +10,6 @@ public interface IMemApiCombat
     /// <summary>上一个 GCD 剩余时间 (ms)</summary>
     float LastGcdRemainingMs();
 
-    // ── 身位 ─────────────────────────────────────────────────────────
-
-    /// <summary>是否在目标背后</summary>
-    bool IsBehind(IBattleChara? target);
-    /// <summary>是否在目标正面</summary>
-    bool IsFront(IBattleChara? target);
-    /// <summary>是否在目标侧翼</summary>
-    bool IsFlanking(IBattleChara? target);
-
     // ── 移动 ─────────────────────────────────────────────────────────
 
     /// <summary>角色是否在移动。**读不到报 <c>null</c>（未知），不报 <c>false</c>**——
@@ -27,15 +18,6 @@ public interface IMemApiCombat
     bool? IsMoving();
     /// <summary>设置角色朝向 (弧度)</summary>
     void SetRotation(float rotation);
-    /// <summary>面向目标</summary>
-    void FaceTarget(IBattleChara? target);
-    /// <summary>背对目标</summary>
-    void FaceAwayFromTarget(IBattleChara? target);
-
-    // ── HP ───────────────────────────────────────────────────────────
-
-    /// <summary>当前血量百分比 (0~1)</summary>
-    float CurrentHpPercent(IBattleChara? chara);
 
     // ── 目标 / 职能 / 分类 ───────────────────────────────────────────
 

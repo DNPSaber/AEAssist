@@ -43,10 +43,10 @@ public sealed partial class SimulatedCombatWorld
     {
         get
         {
-            if (!_partyDeclared || _partySpec.CycleMs <= 0)
+            if (!_partyDeclared || !IsInCombat || _partySpec.CycleMs <= 0)
                 return false;
             var cycle = _partySpec.CycleMs;
-            var phase = ((_clock.ElapsedMs % cycle) + cycle) % cycle;
+            var phase = ((CombatElapsedMs % cycle) + cycle) % cycle;
             return phase >= _partySpec.BurstStartMs && phase < _partySpec.BurstStartMs + _partySpec.BurstDurationMs;
         }
     }
@@ -141,9 +141,15 @@ public sealed partial class SimulatedCombatWorld
 
             if (criticalBonus > 0 || directHitBonus > 0)
             {
-                multiplier *= 1.0
-                              + criticalBonus * (_hitRates.CriticalHitMultiplier - 1.0)
-                              + directHitBonus * (_hitRates.DirectHitMultiplier - 1.0);
+                var baseCrit = _hitRates.CriticalHitRate;
+                var baseDh = _hitRates.DirectHitRate;
+                var critMult = _hitRates.CriticalHitMultiplier - 1.0;
+                var dhMult = _hitRates.DirectHitMultiplier - 1.0;
+                var critRatio = (1.0 + Math.Clamp(baseCrit + criticalBonus, 0.0, 1.0) * critMult)
+                                / (1.0 + Math.Clamp(baseCrit, 0.0, 1.0) * critMult);
+                var dhRatio = (1.0 + Math.Clamp(baseDh + directHitBonus, 0.0, 1.0) * dhMult)
+                              / (1.0 + Math.Clamp(baseDh, 0.0, 1.0) * dhMult);
+                multiplier *= critRatio * dhRatio;
             }
 
             return multiplier;
@@ -170,11 +176,14 @@ public sealed partial class SimulatedCombatWorld
     // 所以"这一发挂上的团辅"从下一次推进开始计时，不会与同一段里玩家自己的伤害对不上。
     private void AdvanceParty(long from, long to)
     {
-        if (!_partyDeclared || to <= from)
+        if (!_partyDeclared || !IsInCombat || to <= from)
             return;
 
-        var elapsedSec = (to - from) / 1_000.0;
-        var burstSec = BurstMsBetween(from, to) / 1_000.0;
+        var deltaMs = to - from;
+        var combatTo = CombatElapsedMs;
+        var combatFrom = Math.Max(0L, combatTo - deltaMs);
+        var elapsedSec = (combatTo - combatFrom) / 1_000.0;
+        var burstSec = BurstMsBetween(combatFrom, combatTo) / 1_000.0;
         var baseAmount = _partySpec.BaseDps * (elapsedSec + (_partySpec.BurstFactor - 1.0) * burstSec);
         _partyBaseDamage += baseAmount;
         _partyDamage += baseAmount * PartyDamageMultiplier;

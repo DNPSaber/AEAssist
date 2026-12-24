@@ -32,12 +32,12 @@
 ## 战斗相关性 Gate 与开怪窗口
 
 - Plan 与常规 Resolver 在玩家 `InCombat != false`、目标 `InCombat == true`、倒计时中或开怪窗口内开放；`Forced`/`High`/`utility` 不拦；激活中 plan 按 `combatRelevant || State == Active` 运行。
-- 否则先跑 `Pull`；主动攻击开启且选中有效敌人时跑 `Always → Gcd → Ogcd`（`IsProactiveAttack`，不开爆发/用药、不换目标；默认关闭，仅放行准备与迷宫坦克 `DungeonTrash` 拉怪）。倒计时仅收 `PrePull`/`PlanRequest`，归零前 GCD 剩 0 开放预备插槽。
-- `PullWindowTracker` 在倒计时进 `250ms`（`PullLeadMs`）或 `2000ms`（`PullReacquireMs`）内消失时开窗，持续 `3000ms` 自关，取消不开窗，换 scope 作废。
+- 否则先跑 `Pull`；主动攻击开且选中有效敌时跑 `Always → Gcd → Ogcd`（`IsProactiveAttack`，不开爆发/用药/换目标；默认关，坦克在 `DungeonTrash` 对非 Boss/假人排除主动攻击、走 `Pull`）。倒计时仅收 `PrePull`/`PlanRequest`，归零前 GCD 剩 0 开放预备插槽。
+- `PullWindowTracker` 在倒计时进 `100ms`（`PullLeadMs`）或 `1000ms`（`PullReacquireMs`）内消失时开窗，持续 `3000ms` 自关，取消不开窗，换 scope 作废。
 
 ## 提交门、Plan 状态与结算
 
-- 提交门走 `ExecutionWindowGates.Allows`（框架技走 `AllowsFrameworkAction`）：关闸 → lane 队列 → 插槽容量（plan `min(WeavesThatFit, 3)`，常规 `AllowedWeaves`）→ 时机。
+- 提交门走 `ExecutionWindowGates.Allows`（框架技走 `AllowsFrameworkAction`）：关闸 → lane 队列 → 插槽容量（plan 受 `!ServerAckPending && WeavesThatFit > 0` 约束，常规 `AllowedWeaves`）→ 时机。
 - 关闸释放条件为“GCD 进排队窗”或“周期号翻页”且激活仍在进行；`Interrupt` 清 `_bound`、重置步预算并置 `Interrupted`；可见性看 `ProgressSequence`。
 - 本地成功生效事件的多目标列表首项须与事件目标一致。动画目标有效且出现在列表内时用它关联敌方提交（同动画目标按 FIFO）；没有动画目标凭证时，精确目标优先于命中列表候选（多个同目标按 FIFO），命中列表包含提交目标即可确认（同目标多个候选按 FIFO，不同目标并存按歧义放弃），不再依赖 ACR 目录声明。动画目标候选与精确目标/缺目标通配候选并存时按歧义放弃；缺目标通配与命中列表候选并存时同样放弃。保留同批冲突、提交水位和去重检查。
 - attempt 从 `Submitted` 只转移一次并写单条终态，`AttemptLedger.Transition` 与 `FindMatchingAttempt` 双重拦截重复结算。包侧异常在边界隔离（resolver → `NoDecision`，plan → `CallbackFault`，`OnUpdate` → 记诊断）。

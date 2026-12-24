@@ -16,11 +16,10 @@ internal sealed class BlueMageSimulationHooks : IJobSimulationHooks
             return false;
 
         if (!world.HasPlayerStatus(WaxingNocturneStatus)
-            && world.TryReadCustomGaugeField(WaningStartSlot, out var waningStart)
-            && world.TryReadCustomGaugeField(WaningEndSlot, out var waningEnd)
-            && waningEnd > waningStart
-            && world.NowMs >= waningStart
-            && world.NowMs < waningEnd)
+            && world.TryReadCustomGaugeField(WaningDelaySlot, out var waningDelay)
+            && world.TryReadCustomGaugeField(WaningRemainingSlot, out var waningRemaining)
+            && waningDelay <= 0
+            && waningRemaining > 0)
         {
             return false;
         }
@@ -121,16 +120,14 @@ internal sealed class BlueMageSimulationHooks : IJobSimulationHooks
 
         switch (actionId)
         {
-            case 11415: // 月之笛：15s 狂战士化后接 15s 副作用锁技能窗口。
-                var startMs = (int)Math.Min(int.MaxValue, world.NowMs + WaxingNocturneDurationMs);
-                var endMs = (int)Math.Min(int.MaxValue, world.NowMs + WaxingNocturneDurationMs + WaningNocturneDurationMs);
-                mutator.TryWriteCustomGaugeField(WaningStartSlot, startMs);
-                mutator.TryWriteCustomGaugeField(WaningEndSlot, endMs);
+            case 11415: // 月之笛：15s 狂战士化后接 15s 副作用锁技能窗口（相对倒计时，不受时钟上限截断）。
+                mutator.TryWriteCustomGaugeField(WaningDelaySlot, WaxingNocturneDurationMs);
+                mutator.TryWriteCustomGaugeField(WaningRemainingSlot, WaningNocturneDurationMs);
                 break;
 
             case 11424: // 超硬化解除狂战士化并清除延迟副作用。
-                mutator.TryWriteCustomGaugeField(WaningStartSlot, 0);
-                mutator.TryWriteCustomGaugeField(WaningEndSlot, 0);
+                mutator.TryWriteCustomGaugeField(WaningDelaySlot, 0);
+                mutator.TryWriteCustomGaugeField(WaningRemainingSlot, 0);
                 break;
 
             case 34576: // 断罪飞翔：前 3 次重置冷却并叠层，第 4 次转完美神的祝福（10s）。
@@ -151,9 +148,8 @@ internal sealed class BlueMageSimulationHooks : IJobSimulationHooks
                 mutator.ApplyPlayerStatus(SwiftcastStatus, SwiftcastDurationMs);
                 break;
 
-            case 7562: // 醒梦
+            case 7562: // 醒梦（回蓝由状态 MpPerTick=550 驱动）
                 mutator.ApplyPlayerStatus(LucidStatus, LucidDurationMs);
-                mutator.ModifyMp(3850);
                 break;
         }
     }

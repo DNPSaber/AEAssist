@@ -78,6 +78,8 @@ public class MockDalamudHost : IDalamudHost, IDisposable
         KeyState = MockKeyState;
     }
 
+    ~MockDalamudHost() => _mockPluginInterface.DisposeFromHost();
+
     public void Dispose()
     {
         _mockPluginInterface.DisposeFromHost();

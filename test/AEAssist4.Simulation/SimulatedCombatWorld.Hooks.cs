@@ -139,6 +139,8 @@ public sealed partial class SimulatedCombatWorld
         public uint LastComboActionId =>
             world._comboExpiresAtMs > world._clock.ElapsedMs ? world._comboActionId : 0u;
 
+        public bool LastActionMatchedCombo => world._lastActionMatchedCombo;
+
         public bool TryReadGaugeField(SimulatedGaugeFieldId field, out int value) =>
             world._hasHookCastGauge
                 ? world.TryReadGaugeFieldOf(world._hookCastGauge, field, out value)

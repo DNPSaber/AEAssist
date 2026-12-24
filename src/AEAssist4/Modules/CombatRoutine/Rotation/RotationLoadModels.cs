@@ -51,8 +51,6 @@ public enum RotationLoadState
 {
     /// <summary>加载成功。</summary>
     Loaded,
-    /// <summary>跳过（如非 ACR 文件夹）。</summary>
-    Skipped,
     /// <summary>加载失败。</summary>
     Failed
 }

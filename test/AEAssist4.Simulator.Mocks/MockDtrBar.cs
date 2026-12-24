@@ -13,6 +13,13 @@ internal sealed class MockDtrBar : IDtrBar
 
     public IDtrBarEntry Get(string title, SeString? text = null)
     {
+        var existing = _entries.Find(entry => entry.Title == title);
+        if (existing is not null)
+        {
+            if (text is not null)
+                existing.Text = text;
+            return existing;
+        }
         var entry = new Entry(this, title) { Text = text };
         _entries.Add(entry);
         return entry;

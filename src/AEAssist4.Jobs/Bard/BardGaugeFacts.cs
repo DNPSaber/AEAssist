@@ -45,6 +45,12 @@ public static class BardGaugeFacts
     /// <summary>Soul Voice 特性（80 级，官方 7.5 原文）：每次获得诗心 +5 灵魂之声。</summary>
     public const int SoulVoicePerRepertoire = 5;
 
+    /// <summary>Soul Voice 特性解锁等级。</summary>
+    public const byte SoulVoiceLevel = 80;
+
+    /// <summary>九天连箭触发诗心的特性解锁等级。</summary>
+    public const byte EnhancedEmpyrealArrowLevel = 68;
+
     /// <summary>战歌自身的判定节拍：3 秒一次。出处：真机实测（起唱/换歌时相位归零）。</summary>
     public const long SongProcIntervalMs = 3_000;
 

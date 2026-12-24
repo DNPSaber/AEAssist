@@ -32,6 +32,7 @@ namespace AEAssist4.Studio;
 public sealed class StudioServer : IAsyncDisposable, IDisposable
 {
     private const int MaxRequestBodyBytes = 16 * 1024 * 1024;
+    private const long MaxLocalInputFileBytes = 64L * 1024 * 1024;
     private const string AuthHeaderName = "X-Studio-Token";
 
     private static readonly JsonSerializerOptions ApiJsonOptions = new()
@@ -49,6 +50,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
     private readonly HttpListener _listener;
     private readonly CancellationTokenSource _cts = new();
     private readonly SemaphoreSlim _compileGate = new(1, 1);
+    private readonly SemaphoreSlim _waymarkLock = new(1, 1);
     private readonly ConcurrentDictionary<int, Task> _inFlightRequests = new();
     private readonly object _stateLock = new();
 
@@ -145,6 +147,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
         }
 
         _compileGate.Dispose();
+        _waymarkLock.Dispose();
         _cts.Dispose();
     }
 
@@ -364,27 +367,19 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
             return;
         }
 
-        await _compileGate.WaitAsync(_cts.Token).ConfigureAwait(false);
-        try
+        var (result, error, code) = _projector.ProjectFlow(dutyKey, territoryId);
+        if (result is null)
         {
-            var (result, error, code) = _projector.ProjectFlow(dutyKey, territoryId);
-            if (result is null)
-            {
-                var status = code == "STUDIO-COMPILE-FAILED" ? HttpStatusCode.UnprocessableEntity : HttpStatusCode.NotFound;
-                await WriteJsonAsync(
-                    ctx.Response,
-                    status,
-                    new StudioErrorResponse(false, error ?? "Flow projection failed.", code ?? "STUDIO-ERROR"))
-                    .ConfigureAwait(false);
-                return;
-            }
+            var status = code == "STUDIO-COMPILE-FAILED" ? HttpStatusCode.UnprocessableEntity : HttpStatusCode.NotFound;
+            await WriteJsonAsync(
+                ctx.Response,
+                status,
+                new StudioErrorResponse(false, error ?? "Flow projection failed.", code ?? "STUDIO-ERROR"))
+                .ConfigureAwait(false);
+            return;
+        }
 
-            await WriteJsonAsync(ctx.Response, HttpStatusCode.OK, result).ConfigureAwait(false);
-        }
-        finally
-        {
-            _compileGate.Release();
-        }
+        await WriteJsonAsync(ctx.Response, HttpStatusCode.OK, result).ConfigureAwait(false);
     }
 
     private async Task HandleValidateFlowAsync(HttpListenerContext ctx)
@@ -406,16 +401,8 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
             return;
         }
 
-        await _compileGate.WaitAsync(_cts.Token).ConfigureAwait(false);
-        try
-        {
-            var response = _projector.ValidateFlowJson(req.SourceText);
-            await WriteJsonAsync(ctx.Response, HttpStatusCode.OK, response).ConfigureAwait(false);
-        }
-        finally
-        {
-            _compileGate.Release();
-        }
+        var response = _projector.ValidateFlowJson(req.SourceText);
+        await WriteJsonAsync(ctx.Response, HttpStatusCode.OK, response).ConfigureAwait(false);
     }
 
     private async Task HandleSaveFlowAsync(HttpListenerContext ctx)
@@ -540,27 +527,19 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
             return;
         }
 
-        await _compileGate.WaitAsync(_cts.Token).ConfigureAwait(false);
-        try
+        var (result, error, code) = _projector.ProjectEncounter(moduleKey, territoryId);
+        if (result is null)
         {
-            var (result, error, code) = _projector.ProjectEncounter(moduleKey, territoryId);
-            if (result is null)
-            {
-                var status = code == "STUDIO-COMPILE-FAILED" ? HttpStatusCode.UnprocessableEntity : HttpStatusCode.NotFound;
-                await WriteJsonAsync(
-                    ctx.Response,
-                    status,
-                    new StudioErrorResponse(false, error ?? "Encounter projection failed.", code ?? "STUDIO-ERROR"))
-                    .ConfigureAwait(false);
-                return;
-            }
+            var status = code == "STUDIO-COMPILE-FAILED" ? HttpStatusCode.UnprocessableEntity : HttpStatusCode.NotFound;
+            await WriteJsonAsync(
+                ctx.Response,
+                status,
+                new StudioErrorResponse(false, error ?? "Encounter projection failed.", code ?? "STUDIO-ERROR"))
+                .ConfigureAwait(false);
+            return;
+        }
 
-            await WriteJsonAsync(ctx.Response, HttpStatusCode.OK, result).ConfigureAwait(false);
-        }
-        finally
-        {
-            _compileGate.Release();
-        }
+        await WriteJsonAsync(ctx.Response, HttpStatusCode.OK, result).ConfigureAwait(false);
     }
 
     private async Task HandleCompileCheckAsync(HttpListenerContext ctx)
@@ -617,7 +596,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
         var dutyKey = req.DutyKey;
         if (string.IsNullOrWhiteSpace(dutyKey)
             && !string.IsNullOrWhiteSpace(req.ModuleKey)
-            && _workspace.TryFindEncounter(req.ModuleKey, 0u, out var foundDuty, out _))
+            && _workspace.TryFindDuty(req.ModuleKey, 0u, out var foundDuty))
         {
             dutyKey = foundDuty.DutyKey;
         }
@@ -814,6 +793,17 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
                 return;
             }
 
+            var inputInfo = new FileInfo(safeInputPath);
+            if (inputInfo.Length > MaxLocalInputFileBytes)
+            {
+                await WriteJsonAsync(
+                    ctx.Response,
+                    HttpStatusCode.RequestEntityTooLarge,
+                    new StudioErrorResponse(false, $"Replay input file exceeds {MaxLocalInputFileBytes} bytes.", "STUDIO-FILE-TOO-LARGE"))
+                    .ConfigureAwait(false);
+                return;
+            }
+
             inputText = await File.ReadAllTextAsync(safeInputPath, Encoding.UTF8, _cts.Token).ConfigureAwait(false);
             if (string.IsNullOrEmpty(inputKind))
                 inputKind = safeInputPath.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase) ? "combatlog" : "fflogs";
@@ -829,7 +819,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
                 ? ReplayInputLoader.LoadFromCombatLogJsonl(inputText)
                 : ReplayInputLoader.LoadFromFflogsJson(inputText, req.AugmentJson);
         }
-        catch (Exception ex) when (ex is JsonException or FormatException)
+        catch (Exception ex) when (ex is JsonException or FormatException or InvalidDataException or NullReferenceException)
         {
             await WriteJsonAsync(
                 ctx.Response,
@@ -850,26 +840,30 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
         await _compileGate.WaitAsync(_cts.Token).ConfigureAwait(false);
         try
         {
-            StudioProjector.CompiledOverrideLease? leaseA = null;
-            StudioProjector.CompiledOverrideLease? leaseB = null;
+            StudioProjector.CompiledOverrideLease? lease = null;
             try
             {
                 if (!string.IsNullOrWhiteSpace(moduleKey) || territoryId != 0u)
                 {
-                    var (compiledA, _) = _projector.CompileEncounterForReplay(moduleKey, territoryId);
-                    leaseA = compiledA;
-                    if (isAb && leaseA is not null)
+                    var (compiled, compileErr) = _projector.CompileEncounterForReplay(moduleKey, territoryId);
+                    if (!string.IsNullOrWhiteSpace(compileErr))
                     {
-                        var (compiledB, _) = _projector.CompileEncounterForReplay(moduleKey, territoryId);
-                        leaseB = compiledB;
+                        await WriteJsonAsync(
+                            ctx.Response,
+                            HttpStatusCode.BadRequest,
+                            new StudioErrorResponse(false, $"Override script compilation failed: {compileErr}", "STUDIO-OVERRIDE-COMPILE-FAILED"))
+                            .ConfigureAwait(false);
+                        return;
                     }
+                    lease = compiled;
                 }
 
                 var optionsA = new CombatReplayOptions
                 {
                     PerspectivePosition = posA,
-                    ModuleKey = leaseA?.DutyKey ?? moduleKey,
+                    ModuleKey = lease?.DutyKey ?? moduleKey,
                     DutiesDirectory = _workspace.ScriptsDirectory,
+                    CustomScriptPath = lease?.ScriptPath,
                     StrategySelection = selectionA,
                     StrategyPresetId = req.StrategyPresetId,
                     StepMs = Math.Clamp(req.StepMs, 20L, 500L),
@@ -904,8 +898,9 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
                 var optionsB = new CombatReplayOptions
                 {
                     PerspectivePosition = posB,
-                    ModuleKey = leaseB?.DutyKey ?? moduleKey,
+                    ModuleKey = lease?.DutyKey ?? moduleKey,
                     DutiesDirectory = _workspace.ScriptsDirectory,
+                    CustomScriptPath = lease?.ScriptPath,
                     StrategySelection = selectionB,
                     StrategyPresetId = req.CompareStrategyPresetId ?? req.StrategyPresetId,
                     StepMs = Math.Clamp(req.StepMs, 20L, 500L),
@@ -932,8 +927,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
             }
             finally
             {
-                leaseA?.Dispose();
-                leaseB?.Dispose();
+                lease?.Dispose();
             }
         }
         finally
@@ -987,6 +981,17 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
                 return;
             }
 
+            var logInfo = new FileInfo(safeLogPath);
+            if (logInfo.Length > MaxLocalInputFileBytes)
+            {
+                await WriteJsonAsync(
+                    ctx.Response,
+                    HttpStatusCode.RequestEntityTooLarge,
+                    new StudioErrorResponse(false, $"Combat log file exceeds {MaxLocalInputFileBytes} bytes.", "STUDIO-FILE-TOO-LARGE"))
+                    .ConfigureAwait(false);
+                return;
+            }
+
             jsonl = await File.ReadAllTextAsync(safeLogPath, Encoding.UTF8, _cts.Token).ConfigureAwait(false);
         }
 
@@ -1029,43 +1034,51 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
         }
 
         var lib = CreateWaymarkLibrary();
-        if (req.Clear)
+        await _waymarkLock.WaitAsync(_cts.Token).ConfigureAwait(false);
+        try
         {
-            lib.DeleteUserOverride(req.EncounterKey, req.StrategyId);
+            if (req.Clear)
+            {
+                lib.DeleteUserOverride(req.EncounterKey, req.StrategyId);
+                await WriteJsonAsync(ctx.Response, HttpStatusCode.OK, new
+                {
+                    ok = true,
+                    cleared = true,
+                    encounterKey = req.EncounterKey,
+                    strategyId = req.StrategyId,
+                }).ConfigureAwait(false);
+                return;
+            }
+
+            if (!WaymarkPresetCodec.TryParseMany(req.JsonText, out var presets, out var parseErr) || presets.Count == 0)
+            {
+                await WriteJsonAsync(
+                    ctx.Response,
+                    HttpStatusCode.BadRequest,
+                    new StudioErrorResponse(false, $"Invalid FFXIVWaymarkPresets JSON: {parseErr ?? "empty"}", "STUDIO-INVALID-WAYMARK"))
+                    .ConfigureAwait(false);
+                return;
+            }
+
+            var preset = presets[0];
+            string? savedPath = null;
+            if (req.Persist && !string.IsNullOrWhiteSpace(req.EncounterKey))
+                savedPath = lib.SaveUserOverride(req.EncounterKey, req.StrategyId, preset);
+
             await WriteJsonAsync(ctx.Response, HttpStatusCode.OK, new
             {
                 ok = true,
-                cleared = true,
-                encounterKey = req.EncounterKey,
-                strategyId = req.StrategyId,
+                count = presets.Count,
+                preset,
+                hasWaymarks = preset.HasAnyActive,
+                markers = preset.ToFieldMarkerStates(),
+                savedPath,
             }).ConfigureAwait(false);
-            return;
         }
-
-        if (!WaymarkPresetCodec.TryParseMany(req.JsonText, out var presets, out var parseErr) || presets.Count == 0)
+        finally
         {
-            await WriteJsonAsync(
-                ctx.Response,
-                HttpStatusCode.BadRequest,
-                new StudioErrorResponse(false, $"Invalid FFXIVWaymarkPresets JSON: {parseErr ?? "empty"}", "STUDIO-INVALID-WAYMARK"))
-                .ConfigureAwait(false);
-            return;
+            _waymarkLock.Release();
         }
-
-        var preset = presets[0];
-        string? savedPath = null;
-        if (req.Persist && !string.IsNullOrWhiteSpace(req.EncounterKey))
-            savedPath = lib.SaveUserOverride(req.EncounterKey, req.StrategyId, preset);
-
-        await WriteJsonAsync(ctx.Response, HttpStatusCode.OK, new
-        {
-            ok = true,
-            count = presets.Count,
-            preset,
-            hasWaymarks = preset.HasAnyActive,
-            markers = preset.ToFieldMarkerStates(),
-            savedPath,
-        }).ConfigureAwait(false);
     }
 
     private async Task HandleInspectTapeAsync(HttpListenerContext ctx)
@@ -1077,10 +1090,10 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
             return;
         }
 
-        var (timeline, loadErr) = await LoadTimelineFromInputAsync(req.InputContent, req.InputPath, req.InputKind).ConfigureAwait(false);
+        var (timeline, loadErr, loadStatus) = await LoadTimelineFromInputAsync(req.InputContent, req.InputPath, req.InputKind).ConfigureAwait(false);
         if (timeline is null)
         {
-            await WriteJsonAsync(ctx.Response, HttpStatusCode.BadRequest, new StudioErrorResponse(false, loadErr!, "STUDIO-TAPE-LOAD-FAILED")).ConfigureAwait(false);
+            await WriteJsonAsync(ctx.Response, loadStatus, new StudioErrorResponse(false, loadErr!, loadStatus == HttpStatusCode.RequestEntityTooLarge ? "STUDIO-FILE-TOO-LARGE" : "STUDIO-TAPE-LOAD-FAILED")).ConfigureAwait(false);
             return;
         }
 
@@ -1137,10 +1150,10 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
             return;
         }
 
-        var (timeline, loadErr) = await LoadTimelineFromInputAsync(req.InputContent, req.InputPath, req.InputKind).ConfigureAwait(false);
+        var (timeline, loadErr, loadStatus) = await LoadTimelineFromInputAsync(req.InputContent, req.InputPath, req.InputKind).ConfigureAwait(false);
         if (timeline is null)
         {
-            await WriteJsonAsync(ctx.Response, HttpStatusCode.BadRequest, new StudioErrorResponse(false, loadErr!, "STUDIO-TRI-REPLAY-LOAD-FAILED")).ConfigureAwait(false);
+            await WriteJsonAsync(ctx.Response, loadStatus, new StudioErrorResponse(false, loadErr!, loadStatus == HttpStatusCode.RequestEntityTooLarge ? "STUDIO-FILE-TOO-LARGE" : "STUDIO-TRI-REPLAY-LOAD-FAILED")).ConfigureAwait(false);
             return;
         }
 
@@ -1149,7 +1162,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
             timeline,
             req.EncounterKey,
             req.StrategyPresetId,
-            explicitWaymarksJsonOrPath: req.ExplicitWaymarksJson,
+            explicitWaymarksJson: req.ExplicitWaymarksJson,
             disableWaymarks: req.DisableWaymarks,
             waymarkLibrary: lib);
 
@@ -1271,7 +1284,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
             && firstLine.Contains("\"seq\"", StringComparison.Ordinal);
     }
 
-    private async Task<(ReplayFightTimeline? Timeline, string? Error)> LoadTimelineFromInputAsync(
+    private async Task<(ReplayFightTimeline? Timeline, string? Error, HttpStatusCode Status)> LoadTimelineFromInputAsync(
         string? content,
         string? filePath,
         string inputKind)
@@ -1280,7 +1293,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
         if (string.IsNullOrWhiteSpace(raw))
         {
             if (string.IsNullOrWhiteSpace(filePath))
-                return (null, "Provide either inputContent or inputPath.");
+                return (null, "Provide either inputContent or inputPath.", HttpStatusCode.BadRequest);
 
             if (!_pathGuard.TryResolveSafeReadPath(
                     filePath,
@@ -1288,13 +1301,18 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
                     _workspace.CombatLogsDirectory,
                     out var safePath,
                     out var pathErr,
-                    out _))
+                    out var pathCode))
             {
-                return (null, pathErr);
+                var status = pathCode == "STUDIO-PATH-OUTSIDE-ROOT" ? HttpStatusCode.Forbidden : HttpStatusCode.BadRequest;
+                return (null, pathErr, status);
             }
 
             if (!File.Exists(safePath))
-                return (null, $"Input file not found: {safePath}");
+                return (null, $"Input file not found: {safePath}", HttpStatusCode.NotFound);
+
+            var fileInfo = new FileInfo(safePath);
+            if (fileInfo.Length > MaxLocalInputFileBytes)
+                return (null, $"Input file exceeds {MaxLocalInputFileBytes} bytes.", HttpStatusCode.RequestEntityTooLarge);
 
             raw = await File.ReadAllTextAsync(safePath, Encoding.UTF8, _cts.Token).ConfigureAwait(false);
         }
@@ -1308,11 +1326,11 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
             var timeline = isJsonl
                 ? ReplayInputLoader.LoadFromCombatLogJsonl(raw)
                 : ReplayInputLoader.LoadFromFflogsJson(raw);
-            return (timeline, null);
+            return (timeline, null, HttpStatusCode.OK);
         }
         catch (Exception ex)
         {
-            return (null, ex.Message);
+            return (null, ex.Message, HttpStatusCode.BadRequest);
         }
     }
 
@@ -1512,6 +1530,10 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
             return parsed is null
                 ? (default, HttpStatusCode.BadRequest, "Invalid JSON request body.", "STUDIO-INVALID-JSON")
                 : (parsed, HttpStatusCode.OK, null, null);
+        }
+        catch (OperationCanceledException) when (!serverToken.IsCancellationRequested)
+        {
+            return (default, HttpStatusCode.RequestTimeout, "Request body read timed out.", "STUDIO-REQUEST-TIMEOUT");
         }
         catch (JsonException)
         {

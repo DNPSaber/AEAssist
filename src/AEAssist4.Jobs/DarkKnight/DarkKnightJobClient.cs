@@ -9,7 +9,9 @@ internal sealed class DarkKnightJobClient : IJobClient
 {
     public (uint ActionId, uint StatusId)? TankStance => (DarkKnightActions.Grit.CanonicalId, GritStatus);
 
-    public IReadOnlyList<JobGaugeBound> GaugeBounds => [];
+    public IReadOnlyList<JobGaugeBound> GaugeBounds { get; } = JobGaugeBounds.FromCustomFields(
+        Fields,
+        static name => name == "darksideRemainingMs" ? SimulatedGaugeFieldId.DarksideRemainingMs : SimulatedGaugeFieldId.None);
 
     public IReadOnlyList<JobStatsDebugField> StatsDebugFields { get; } =
     [

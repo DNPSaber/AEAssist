@@ -168,15 +168,23 @@ public sealed class AtomicJsonStore<T> : IAsyncDisposable
                     await CommitAsync(candidate, candidate.CancellationToken).ConfigureAwait(false);
                     lock (_gate)
                     {
-                        if (candidate.Revision > _state.LastSavedRevision)
+                        var updatedSavedRevision = Math.Max(_state.LastSavedRevision, candidate.Revision);
+                        var shouldClearFailure = candidate.Revision >= _state.LastSavedRevision
+                            && candidate.Revision >= _state.LastFailedRevision;
+                        if (updatedSavedRevision != _state.LastSavedRevision || (shouldClearFailure && _state.LastFailure is not null))
                         {
                             _state = _state with
                             {
-                                LastSavedRevision = candidate.Revision,
-                                LastFailure = candidate.Revision >= _state.LastFailedRevision ? null : _state.LastFailure
+                                LastSavedRevision = updatedSavedRevision,
+                                LastFailure = shouldClearFailure ? null : _state.LastFailure
                             };
                         }
                     }
+                }
+                catch (OperationCanceledException) when (candidate.CancellationToken.IsCancellationRequested)
+                {
+                    if (CoreLogger.IsDebugEnabled)
+                        CoreLogger.Debug($"JSON store write cancelled before commit: {_main} (rev={candidate.Revision})");
                 }
                 catch (Exception ex)
                 {
@@ -249,8 +257,13 @@ public sealed class AtomicJsonStore<T> : IAsyncDisposable
                 return new(payload, envelope.Revision, recovery);
             }
         }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException)
         {
+            CoreLogger.Warning($"JSON store could not load {recovery} file '{path}'; falling back: {ex.GetType().Name}: {ex.Message}");
             return null;
         }
     }

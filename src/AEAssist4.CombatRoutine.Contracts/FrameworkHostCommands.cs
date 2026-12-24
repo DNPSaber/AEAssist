@@ -18,7 +18,7 @@ public static class FrameworkHostCommands
     /// <summary>背对命令缺省持续时间（毫秒）。</summary>
     public const long FaceAwayDefaultDurationMs = 2000;
 
-    /// <summary>背对命令单次持续时间上限（毫秒）；超出按上限截断。</summary>
+    /// <summary>背对命令单次持续时间上限（毫秒）；超出时的截断由宿主租约控制层处理。</summary>
     public const long FaceAwayMaxDurationMs = 30000;
 
     /// <summary>全部框架共通命名命令的稳定只读列表。</summary>

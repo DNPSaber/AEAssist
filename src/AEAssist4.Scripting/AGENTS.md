@@ -13,7 +13,7 @@
 - `ScriptMetadataReferenceResolver.cs` — `ScriptMetadataReferenceResolver.ResolveSafe(...)`：仅放行不含 `AEAssist4` Core 的 `TRUSTED_PLATFORM_ASSEMBLIES`、受控契约程序集及调用方显式传入的程序集引用（兼容 `LoadFromStream` 空 `Assembly.Location` 字节镜像回退）。
 - `ScriptSafetyPolicy.cs` — `ScriptSafetyPolicy`（`Default`、`CreateTrustPolicy()`）：基于允许命名空间白名单、禁用命名空间前缀、禁用完全限定类型名、可选禁用成员名（如 `SetPos`/`SetPosition`）、`BlockUnsafe`、`BlockDynamic`、`BlockExternMethods` 定义安全策略，版本号 `PolicyVersion` 参与缓存哈希。
 - `ScriptSafetyScanner.cs` — `ScriptSafetyScanner.Scan(CSharpCompilation, ScriptSafetyPolicy?)`：基于 Roslyn `SemanticModel` 递归穿透 `using` 别名、`using static`、`global::`、`var`、泛型实参、扩展方法与委托绑定，发射 `SSEC001`（unsafe/指针）、`SSEC002`（禁用成员）、`SSEC003`（禁用/非白名单命名空间与类型）、`SSEC004`（dynamic）、`SSEC005`（extern/P/Invoke）。
-- `RoslynScriptCompiler.cs` — `RoslynScriptCompiler`（实例级无锁 O(1) 负缓存，符合 `AEAS0011`）：`ComputeSourceHash`、`CompileOrLoadFromCache`、`TryGetNegativeCache`、`InvalidateNegativeCache`、`ClearNegativeCache`。先执行 `ScriptSafetyScanner.Scan`，违规源码绝不 Emit 或写盘；编译/安全/加载失败立即锁存至内存负缓存，后续同指纹查询 0ms 直接返回失败。
+- `RoslynScriptCompiler.cs` — `RoslynScriptCompiler`（实例级有界 O(1) 负缓存，符合 `AEAS0011`）：`ComputeSourceHash`、`CompileOrLoadFromCache`、`TryGetNegativeCache`、`LatchNegativeCache`、`ClearNegativeCache`。先执行 `ScriptSafetyScanner.Scan`，违规源码绝不 Emit 或写盘；编译/安全/加载失败立即锁存至内存负缓存（不锁存瞬态 IO 引用解析失败），后续同指纹查询 0ms 直接返回失败。
 
 ## 时间轴脚本类型（保留完整兼容 API）
 

@@ -28,7 +28,6 @@ public static partial class UiLayoutAuditor
 
     private static readonly string[] SafeDotPrefixes =
     [
-        "bard.",
         "aeassist.",
         "http.",
         "https.",
@@ -45,13 +44,33 @@ public static partial class UiLayoutAuditor
         int viewportWidth,
         int viewportHeight,
         IReadOnlySet<string>? targetRootWindows = null)
+        => Audit(windows, nodes, viewportWidth, viewportHeight, targetRootWindows, extraSafePrefixes: null);
+
+    /// <summary>
+    /// 对指定窗口范围执行完整布局审计，允许调用方注入业务侧合法点号前缀白名单（如职业键前缀）。
+    /// </summary>
+    public static IReadOnlyList<UiLayoutAuditFinding> Audit(
+        IReadOnlyList<UiWindowAuditInfo> windows,
+        IReadOnlyList<UiWidgetNode> nodes,
+        int viewportWidth,
+        int viewportHeight,
+        IReadOnlySet<string>? targetRootWindows,
+        IReadOnlyList<string>? extraSafePrefixes)
     {
         var findings = new List<UiLayoutAuditFinding>();
         var windowByName = new Dictionary<string, UiWindowAuditInfo>(windows.Count, StringComparer.Ordinal);
         for (var i = 0; i < windows.Count; i++)
         {
             var win = windows[i];
-            windowByName[win.Name] = win;
+            if (!windowByName.TryAdd(win.Name, win))
+            {
+                findings.Add(new UiLayoutAuditFinding(
+                    "DuplicateWindowName",
+                    true,
+                    win.Name,
+                    $"Duplicate window name '{win.Name}' encountered in layout audit snapshot."));
+                continue;
+            }
 
             if (!win.Visible || win.IsChild)
                 continue;
@@ -70,13 +89,24 @@ public static partial class UiLayoutAuditor
             if (targetRootWindows is not null && !targetRootWindows.Contains(node.RootWindowName))
                 continue;
 
-            AuditUnresolvedLocKey(node, findings);
+            AuditUnresolvedLocKey(node, extraSafePrefixes, findings);
 
             if (!IsInteractiveRole(node.Role))
                 continue;
 
             if (!node.Visible)
                 continue;
+
+            if (!IsFinite(node.Min) || !IsFinite(node.Max))
+            {
+                findings.Add(new UiLayoutAuditFinding(
+                    "NonFiniteWidgetBounds",
+                    true,
+                    node.OwnerWindowName,
+                    string.Create(CultureInfo.InvariantCulture,
+                        $"Widget '{node.Role}:{node.RawId}' in '{node.OwnerWindowName}' has non-finite bounds [{node.Min.X},{node.Min.Y}..{node.Max.X},{node.Max.Y}].")));
+                continue;
+            }
 
             if (node.Width < MinInteractiveExtentPx || node.Height < MinInteractiveExtentPx)
             {
@@ -89,15 +119,40 @@ public static partial class UiLayoutAuditor
             }
 
             if (windowByName.TryGetValue(node.OwnerWindowName, out var ownerWin)
-                && ownerWin.ScrollMax.X <= 1f
-                && node.Max.X > ownerWin.InnerMax.X + HorizontalOverflowTolerancePx)
+                && IsFinite(ownerWin.InnerMin) && IsFinite(ownerWin.InnerMax))
             {
-                findings.Add(new UiLayoutAuditFinding(
-                    "HorizontalOverflow",
-                    true,
-                    node.OwnerWindowName,
-                    string.Create(CultureInfo.InvariantCulture,
-                        $"Widget '{node.Role}:{node.RawId}' Max.X ({node.Max.X:F1}) overflows owner '{node.OwnerWindowName}' InnerMax.X ({ownerWin.InnerMax.X:F1}).")));
+                if (ownerWin.ScrollMax.X <= 1f)
+                {
+                    if (node.Max.X > ownerWin.InnerMax.X + HorizontalOverflowTolerancePx)
+                    {
+                        findings.Add(new UiLayoutAuditFinding(
+                            "HorizontalOverflow",
+                            true,
+                            node.OwnerWindowName,
+                            string.Create(CultureInfo.InvariantCulture,
+                                $"Widget '{node.Role}:{node.RawId}' Max.X ({node.Max.X:F1}) overflows owner '{node.OwnerWindowName}' InnerMax.X ({ownerWin.InnerMax.X:F1}).")));
+                    }
+                    else if (node.Min.X < ownerWin.InnerMin.X - HorizontalOverflowTolerancePx)
+                    {
+                        findings.Add(new UiLayoutAuditFinding(
+                            "HorizontalOverflow",
+                            true,
+                            node.OwnerWindowName,
+                            string.Create(CultureInfo.InvariantCulture,
+                                $"Widget '{node.Role}:{node.RawId}' Min.X ({node.Min.X:F1}) overflows owner '{node.OwnerWindowName}' InnerMin.X ({ownerWin.InnerMin.X:F1}).")));
+                    }
+                }
+
+                if (ownerWin.ScrollMax.Y <= 1f
+                    && node.Max.Y > ownerWin.InnerMax.Y + HorizontalOverflowTolerancePx)
+                {
+                    findings.Add(new UiLayoutAuditFinding(
+                        "VerticalOverflow",
+                        true,
+                        node.OwnerWindowName,
+                        string.Create(CultureInfo.InvariantCulture,
+                            $"Widget '{node.Role}:{node.RawId}' Max.Y ({node.Max.Y:F1}) overflows non-scrolling owner '{node.OwnerWindowName}' InnerMax.Y ({ownerWin.InnerMax.Y:F1}).")));
+                }
             }
 
             if (!interactiveByOwner.TryGetValue(node.OwnerWindowName, out var siblings))
@@ -116,6 +171,10 @@ public static partial class UiLayoutAuditor
 
     /// <summary>判断文本是否看起来像未本地化解析的原始 i18n 键名。</summary>
     public static bool LooksLikeUnresolvedLocKey(string? text)
+        => LooksLikeUnresolvedLocKey(text, extraSafePrefixes: null);
+
+    /// <summary>判断文本是否看起来像未本地化解析的原始 i18n 键名（支持附加合法前缀白名单）。</summary>
+    public static bool LooksLikeUnresolvedLocKey(string? text, IReadOnlyList<string>? extraSafePrefixes)
     {
         if (string.IsNullOrWhiteSpace(text))
             return false;
@@ -142,6 +201,16 @@ public static partial class UiLayoutAuditor
                 return false;
         }
 
+        if (extraSafePrefixes is not null)
+        {
+            for (var i = 0; i < extraSafePrefixes.Count; i++)
+            {
+                var prefix = extraSafePrefixes[i];
+                if (!string.IsNullOrEmpty(prefix) && trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
+        }
+
         return true;
     }
 
@@ -160,6 +229,16 @@ public static partial class UiLayoutAuditor
         int viewportHeight,
         List<UiLayoutAuditFinding> findings)
     {
+        if (!IsFinite(win.Pos) || !IsFinite(win.Size))
+        {
+            findings.Add(new UiLayoutAuditFinding(
+                "WindowOutOfViewport",
+                true,
+                win.Name,
+                $"Window '{win.Name}' has non-finite bounds [{win.Pos.X},{win.Pos.Y} / {win.Size.X},{win.Size.Y}]."));
+            return;
+        }
+
         var right = win.Pos.X + win.Size.X;
         var bottom = win.Pos.Y + win.Size.Y;
         if (win.Pos.X < -ViewportTolerancePx
@@ -176,9 +255,12 @@ public static partial class UiLayoutAuditor
         }
     }
 
-    private static void AuditUnresolvedLocKey(UiWidgetNode node, List<UiLayoutAuditFinding> findings)
+    private static void AuditUnresolvedLocKey(
+        UiWidgetNode node,
+        IReadOnlyList<string>? extraSafePrefixes,
+        List<UiLayoutAuditFinding> findings)
     {
-        if (LooksLikeUnresolvedLocKey(node.Label))
+        if (LooksLikeUnresolvedLocKey(node.Label, extraSafePrefixes))
         {
             findings.Add(new UiLayoutAuditFinding(
                 "UnresolvedLocKey",
@@ -188,15 +270,19 @@ public static partial class UiLayoutAuditor
             return;
         }
 
-        if (node.Role == UiWidgetRole.Badge && LooksLikeUnresolvedLocKey(node.ValueText))
+        if (node.Role is UiWidgetRole.Badge or UiWidgetRole.Combo or UiWidgetRole.Metric
+            && LooksLikeUnresolvedLocKey(node.ValueText, extraSafePrefixes))
         {
             findings.Add(new UiLayoutAuditFinding(
                 "UnresolvedLocKey",
                 true,
                 node.OwnerWindowName,
-                $"Badge '{node.RawId}' displays suspected raw localization key '{node.ValueText}'."));
+                $"{node.Role} '{node.RawId}' displays suspected raw localization key '{node.ValueText}'."));
         }
     }
+
+    private static bool IsFinite(Vector2 value)
+        => float.IsFinite(value.X) && float.IsFinite(value.Y);
 
     private static void AuditSiblingOverlaps(
         string owner,

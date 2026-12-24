@@ -11,8 +11,11 @@ internal sealed class CombatSmokeCheck(string? targetFolder = null)
     private string? _switchTargetKey;
 
     /// <summary>每帧调一次（在画完这一帧之后）。返回 true 表示流程跑完，可以关窗口。</summary>
-    public bool Advance(ModuleManager modules, RotationManager rotations)
+    public bool Advance(ModuleManager modules, RotationManager rotations, IReadOnlyList<string>? frameworkErrors = null)
     {
+        if (frameworkErrors is { Count: > 0 })
+            throw new InvalidOperationException($"--combat-smoke: framework update error(s): {frameworkErrors[0]}");
+
         switch (_step++)
         {
             case 0:

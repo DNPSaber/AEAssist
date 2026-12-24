@@ -74,12 +74,6 @@ public static class ChipToggle
         var bg = UiColors.Mix(isOn ? offBg : onBg, isOn ? onBg : offBg, blend);
         var border = UiColors.Mix(isOn ? UiColors.IslandChipOffBorder : onBg, isOn ? onBg : UiColors.IslandChipOffBorder, blend);
         var textColor = UiColors.Mix(isOn ? UiColors.IslandChipOffText : onText, isOn ? onText : UiColors.IslandChipOffText, blend);
-        if (!enabled)
-        {
-            bg.W = 0.55f;
-            border.W = 0.4f;
-            textColor.W = 0.55f;
-        }
 
         var scale = ImGuiHelpers.GlobalScale;
         var rounding = clampedSize.Y * 0.5f;
@@ -98,7 +92,7 @@ public static class ChipToggle
         if (isOn)
             drawList.AddCircleFilled(markCenter, markRadius * (1f + 0.6f * MathF.Max(0f, bounce)), ImGui.GetColorU32(textColor), 12);
         else
-            drawList.AddCircle(markCenter, markRadius - 0.5f * scale, ImGui.GetColorU32(enabled ? UiColors.IslandChipOffMark : UiColors.IslandChipOffMark with { W = 0.5f }), 12, MathF.Max(1f, 1.5f * scale));
+            drawList.AddCircle(markCenter, markRadius - 0.5f * scale, ImGui.GetColorU32(UiColors.IslandChipOffMark), 12, MathF.Max(1f, 1.5f * scale));
 
         var visible = UiText.VisibleSpan(label);
         var textSize = ImGui.CalcTextSize(visible);
@@ -117,7 +111,7 @@ public static class ChipToggle
 
         if (UiAutomationProbe.Enabled)
         {
-            var raw = id.StartsWith("##", StringComparison.Ordinal) ? $"{label}{id}" : $"{label}##{id}";
+            var raw = UiAutomationProbe.CombineRawId(label, id);
             UiAutomationProbe.RecordCustom(
                 UiWidgetRole.PillToggle,
                 raw,

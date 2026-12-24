@@ -10,6 +10,7 @@
 | `JobCatalog.ForGauge(kind)` | 按 `JobGaugeKind` 取定义，供量谱钳位诊断、探针、模拟世界量谱模型与统计面板使用 |
 | `JobCatalog.Has(job)` | 判断是否有内置定义 |
 | `JobCatalog.All` | 枚举内置定义，不代表已安装的策略 |
+| `JobCatalog.TryGetAnimationLockMs(actionId, out ms)` | 查询动作默认动画锁毫秒数（未知动作返回 `false`） |
 
 目录不扫描 ACR 根目录，也不接受运行时注册或替换。没有安装任何策略时，模拟世界仍可取得动作表，真机仍可读取量谱。安装、删除、重载策略不改变目录。策略以 `ProjectReference`（`Private=false`）引用 `AEAssist4.Jobs`，运行时共享宿主的程序集；更新职业定义须更新宿主。接入步骤见[新增内置职业](../simulation-add-a-job.md)。
 
@@ -20,7 +21,7 @@
 | `Id` | 稳定职业定义标识 | 识别职业定义 |
 | `Job` | 对应 `JobId` | `JobCatalog.For(JobId)` 主键；`JobGaugeMapping`、`WorldProbe`、`FrameworkActionDecision`、`SimulatedCombatWorld` |
 | `GaugeKind` | 对应 `JobGaugeKind` | `JobCatalog.ForGauge(JobGaugeKind)` 次键；`CombatFramePublisher`、`WorldProbe`、`SimulatedCombatWorld`、`PlayerStatsDebugStateProvider` |
-| `FactsHash` | 职业事实 SHA-256（64 位十六进制） | 宿主运行期不校验；由 `AcrTests` 中的职业事实哈希一致性测试校验 |
+| `FactsHash` | 职业事实 SHA-256（64 位十六进制，由 `JobFactsHasher.ComputeHash` 计算；保留原 7 参数重载，并提供覆盖 `gaugeRules`/`rateModifiers`/`potencyScalings`/`linearPotencyScalings`/`hitScalings`/`potion`/`customGaugeFields` 的扩展重载） | 宿主运行期不校验；由 `AcrTests` 中的职业事实哈希一致性测试校验 |
 | `World` | `IJobWorld` 实例 | `SimulatedCombatWorld` 与 ACR 测试 |
 | `Client` | `IJobClient` 实例 | 框架层（量谱、钳位诊断、探针、统计面板、自动盾姿、复活技能） |
 
@@ -49,11 +50,13 @@
 | 成员 | 语义 | 消费方 |
 |---|---|---|
 | `TryReadGauge(IJobGaugeSource, out JobGaugePayload)` | 从宿主提供的原始量谱属性构建 `JobGaugePayload` | `JobGaugeMapping.TryBuildCore` |
-| `GaugeBounds` | `IReadOnlyList<JobGaugeBound>`（`FieldId`、`Field`、`Max`） | `CombatFramePublisher` 钳位诊断（越界记录 `GaugeAnomaly`，不拦帧） |
+| `GaugeBounds` | `IReadOnlyList<JobGaugeBound>`（`FieldId`、`Field`、`Max`）；覆盖全部 22 个带量谱职业（含 `MachinistJobClient`；通常由 `JobGaugeBounds.FromCustomFields` 构建，青魔无量谱） | `CombatFramePublisher` 钳位诊断（越界记录 `GaugeAnomaly`，不拦帧） |
 | `CreateProbeTracker()` | 为单个 `WorldProbe` 创建独立 `IJobProbeTracker` | `WorldProbe` |
+| `TimelineGaugeFields` | `IReadOnlyList<string>`（默认空表）：声明导出给时间轴能力清单的量谱字段名 | `AcrCapabilityExporter` |
 | `TryReadTimelineField(in JobGaugePayload, string field, out long value)` | 按字段名从 `JobGaugePayload` 读取整数值 | `CombatFramePublisher`（量谱上界钳位诊断回退）与职业契约测试 |
 | `StatsDebugFields` | `IReadOnlyList<JobStatsDebugField>`（`Key` + 读取委托） | `PlayerStatsDebugStateProvider` |
 | `TankStance` | 可选 `(uint ActionId, uint StatusId)?`（默认 `null`） | `FrameworkActionDecision.SelectTankStance`（未提供盾姿时回落宿主基础职业表） |
+| `RaiseActionId` | 可选 `uint?`（默认 `null`）：该职业复活技能 ID | `FrameworkRaiseDecision` |
 
 ## 无状态约束
 
@@ -77,3 +80,4 @@
 - `PotionItemResolver.StatForJob`（`src/AEAssist4/Framework/Services/PotionItemResolver.cs`）维护职业→主属性映射，为各职业提供全局爆发药选择兜底。
 - `SimulatedGaugeField` / `SimulatedGaugeFieldId`（`src/AEAssist4.Jobs/Simulation/SimulatedGaugeField.cs`）定义共享量谱槽位标识与显示名；新职业扩展可直接使用 `CustomGaugeFieldMetadata` + `TryReadCustomField`/`TryWriteCustomField` 避免改枚举。
 - `JobGaugeModel.SongProcCount`（默认 0）为模拟侧探针虚属性，不进入 `CombatFrame`。
+- `ISimulatedWorldView.LastActionMatchedCombo`（默认接口实现返回 `false`）由模拟世界（`SimulatedCombatWorld`）实时回填最近一次动作是否命中连击，供职业 `IJobSimulationHooks` 判定连击派生。

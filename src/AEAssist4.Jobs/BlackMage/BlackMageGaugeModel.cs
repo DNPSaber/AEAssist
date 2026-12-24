@@ -49,7 +49,7 @@ internal sealed class BlackMageGaugeModel : JobGaugeModel
 
     public override void AdvanceTime(long deltaMs, long nowMs, ulong procSeed, SimulatedProcScript? procScript, byte playerLevel)
     {
-        if (_gauge is not { IsEnochianActive: true } gauge)
+        if (deltaMs <= 0 || _gauge is not { IsEnochianActive: true } gauge)
             return;
 
         var cap = MaxPolyglotForLevel(playerLevel);

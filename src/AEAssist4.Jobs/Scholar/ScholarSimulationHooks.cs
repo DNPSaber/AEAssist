@@ -50,10 +50,6 @@ internal sealed class ScholarSimulationHooks : IJobSimulationHooks
 
     public void ApplyAfterAction(uint id, ISimulatedWorldView world, ISimulatedWorldMutator mutator)
     {
-        // 模拟器未内建战斗内自然回蓝（200 MP / 3s ≈ 167 MP / 2.5s GCD），在 GCD 落点补齐以免长战空蓝。
-        if (world.InCombat && IsCombatGcd(id))
-            mutator.ModifyMp(167);
-
         switch (id)
         {
             case 17215: // 朝日召唤读条完成
@@ -112,14 +108,6 @@ internal sealed class ScholarSimulationHooks : IJobSimulationHooks
         if (world.PlayerLevel >= FairyGaugeLevel && Read(world, HasPetSlot) != 0 && !world.HasPlayerStatus(DissipationStatus))
             Add(world, mutator, FairyGaugeSlot, FairyGaugeGain, FairyGaugeCap);
     }
-
-    private static bool IsCombatGcd(uint id) => id is
-        17869 or 3584 or 7435 or 16541 or 25865 // 毁灭 -> 极炎法
-        or 17864 or 17865 or 16540 // 毒菌 -> 蛊毒法
-        or 17870 // 毁坏
-        or 16539 or 25866 // 破阵法 -> 裂阵法
-        or 190 or 185 or 186 or ConcitationId or ManifestationId or AccessionId // 治疗魔法
-        or ResurrectionId or 17215 or 7568; // 复生 / 朝日召唤 / 康复
 
     private static int Read(ISimulatedWorldView world, byte slot) =>
         world.TryReadCustomGaugeField(slot, out var value) ? value : 0;

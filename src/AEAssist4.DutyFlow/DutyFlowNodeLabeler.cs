@@ -38,7 +38,9 @@ internal sealed class DutyFlowLabelPack
     public string TagWaitOutOfCombat { get; init; } = string.Empty;
     public string TagWaitAreaChanged { get; init; } = string.Empty;
     public string TagWaitHealerMp { get; init; } = string.Empty;
+    public string TagWaitInCombat { get; init; } = string.Empty;
     public string TagWaitDefault { get; init; } = string.Empty;
+    public string TagScript { get; init; } = string.Empty;
 }
 
 /// <summary>嵌入式步骤命名模板根文档（反序列化自 <c>Loc/node-labels.json</c>）。</summary>
@@ -244,8 +246,10 @@ public static partial class DutyFlowNodeLabeler
             DutyFlowWaitCondition.OutOfCombat => pack.TagWaitOutOfCombat,
             DutyFlowWaitCondition.AreaChanged => pack.TagWaitAreaChanged,
             DutyFlowWaitCondition.HealerMp => pack.TagWaitHealerMp,
+            DutyFlowWaitCondition.InCombat => pack.TagWaitInCombat,
             _ => pack.TagWaitDefault
         },
+        DutyFlowNodeKind.Script => pack.TagScript,
         _ => string.Empty
     };
 

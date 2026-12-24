@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using AEAssist4.CombatRoutine.Contracts;
@@ -14,7 +15,7 @@ namespace AEAssist4.CombatRoutine.Tests;
 // 用于测试 `IActionExecutionHost.Freeze` / `ValidateLive` / `Request` 真实实现；`IMemApiAction` 等底层适配器
 // 由替身接管（无头进程内 `ActionManager.Instance()` 不可用）。
 // 约束：发帧须经 `Service.TryPublishFrame`；rotation 须使用 `PackageRotationProxy` 才能通过 `ConfigureActions` 建立动作表。
-public sealed class CombatRoutineServiceFixture : ICombatFrameSnapshotSource
+public sealed class CombatRoutineServiceFixture : ICombatFrameSnapshotSource, IDisposable
 {
     // 帧里与对象表里那个敌人的 ObjectId。
     public const ulong Slot = 9;
@@ -29,31 +30,50 @@ public sealed class CombatRoutineServiceFixture : ICombatFrameSnapshotSource
     // 第二条动作：目录声明 Friendly，用来证明"非敌对意图不过目标准入闸门"。
     public const uint FriendlyActionId = 2;
 
+    private readonly TemporaryDirectory _configDirectory = new("AEAssist4.PluginConfig");
     private readonly PackageRotationProxy _rotation;
+    private bool _disposed;
 
     public CombatRoutineServiceFixture(uint dataId, ActionCatalog? catalog = null, IMemApiAction? action = null)
     {
-        ObjectTable.Add(Enemy(Slot, dataId));
-        var configuration = new Configuration
+        try
         {
-            // 夹具不测探针：关掉它，避免每条用例都往进程级日志 sink 里写 WORLD 行。
-            Probe = new ProbeSettings { Enabled = false }
-        };
-        Configuration = configuration;
-        Service = new CombatRoutineService(
-            action ?? CombatRoutineServiceStubs.Action(() => RangeCheck),
-            CombatRoutineServiceStubs.Aura(),
-            CombatRoutineServiceStubs.Client(),
-            this,
-            configuration,
-            CombatRoutineServiceStubs.PluginInterface(),
-            new EncounterTimelineLoader(),
-            new CombatTimelineService(),
-            new WorldProbe(configuration, CombatRoutineServiceStubs.Action(), CombatRoutineServiceStubs.Aura()));
-        _rotation = InstallRotation(catalog);
-        Host = new ReportingExecutionHost(Service);
-        Scheduler = new CombatScheduler();
-        Scheduler.InstallPublication(_rotation);
+            ObjectTable.Add(Enemy(Slot, dataId));
+            var configuration = new Configuration
+            {
+                // 夹具不测探针：关掉它，避免每条用例都往进程级日志 sink 里写 WORLD 行。
+                Probe = new ProbeSettings { Enabled = false }
+            };
+            Configuration = configuration;
+            Service = new CombatRoutineService(
+                action ?? CombatRoutineServiceStubs.Action(() => RangeCheck),
+                CombatRoutineServiceStubs.Aura(),
+                CombatRoutineServiceStubs.Client(),
+                this,
+                configuration,
+                CombatRoutineServiceStubs.PluginInterface(_configDirectory.Path),
+                new EncounterTimelineLoader(),
+                new CombatTimelineService(),
+                new WorldProbe(configuration, CombatRoutineServiceStubs.Action(), CombatRoutineServiceStubs.Aura()));
+            _rotation = InstallRotation(catalog);
+            Host = new ReportingExecutionHost(Service);
+            Scheduler = new CombatScheduler();
+            Scheduler.InstallPublication(_rotation);
+        }
+        catch
+        {
+            _configDirectory.Dispose();
+            throw;
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        Service.Dispose();
+        _configDirectory.Dispose();
     }
 
     public List<EntitySnapshot> ObjectTable { get; } = [];
@@ -223,7 +243,56 @@ public static class CombatRoutineServiceStubs
 
     public static IMemApiClient Client() => Proxy<IMemApiClient>((method, _) => method.Name == "get_LocalPlayer" ? new PlayerInfo("test", 100, JobId.Bard, (uint)CombatRoutineServiceFixture.ActorId) : DispatchProxyStub.Default(method.ReturnType));
 
-    public static Dalamud.Plugin.IDalamudPluginInterface PluginInterface() => Proxy<Dalamud.Plugin.IDalamudPluginInterface>((method, _) => method.Name == "GetPluginConfigDirectory" ? Path.GetTempPath() : DispatchProxyStub.Default(method.ReturnType));
+    private static readonly ConcurrentQueue<string> OwnedConfigDirectories = new();
+    private static int _processExitCleanupRegistered;
+
+    // 保留无参重载以兼容既有宿主与 ACR 测试：每次调用分配独立临时目录并在进程退出时兜底清理。
+    public static Dalamud.Plugin.IDalamudPluginInterface PluginInterface()
+        => CreatePluginInterface(CreateIsolatedConfigDirectory());
+
+    // 由调用方持有目录生命周期的插件界面替身重载（如夹具 Dispose 时即时回收）。
+    public static Dalamud.Plugin.IDalamudPluginInterface PluginInterface(string configDirectory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(configDirectory);
+        return CreatePluginInterface(configDirectory);
+    }
+
+    // 分配隔离临时配置目录并一并返回，供需要显式释放的测试使用。
+    public static (Dalamud.Plugin.IDalamudPluginInterface PluginInterface, TemporaryDirectory ConfigDirectory) IsolatedPluginInterface(string category = "AEAssist4.PluginConfig")
+    {
+        var directory = new TemporaryDirectory(category);
+        return (CreatePluginInterface(directory.Path), directory);
+    }
+
+    private static Dalamud.Plugin.IDalamudPluginInterface CreatePluginInterface(string configDirectory)
+        => Proxy<Dalamud.Plugin.IDalamudPluginInterface>((method, _) => method.Name == "GetPluginConfigDirectory" ? configDirectory : DispatchProxyStub.Default(method.ReturnType));
+
+    private static string CreateIsolatedConfigDirectory()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "AEAssist4.Tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(path);
+        OwnedConfigDirectories.Enqueue(path);
+        if (Interlocked.Exchange(ref _processExitCleanupRegistered, 1) == 0)
+        {
+            AppDomain.CurrentDomain.ProcessExit += static (_, _) =>
+            {
+                while (OwnedConfigDirectories.TryDequeue(out var dir))
+                {
+                    try
+                    {
+                        if (Directory.Exists(dir))
+                            Directory.Delete(dir, true);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // 退出兜底清理忽略仍被占用的目录，避免干扰测试进程退出码。
+                    }
+                }
+            };
+        }
+
+        return path;
+    }
 
     private static T Proxy<T>(Func<MethodInfo, object?[]?, object?> handler) where T : class =>
         DispatchProxyStub.Create<T>(handler);

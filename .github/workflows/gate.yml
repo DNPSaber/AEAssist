@@ -150,6 +150,9 @@ jobs:
           foreach ($logFile in (Get-ChildItem -LiteralPath $pluginDir -Filter '*.log' -File -Recurse)) {
             $violations += "$($logFile.FullName): unexpected log file in plugin output directory"
           }
+          if (-not (Test-Path -LiteralPath 'artifacts\bin\DutyDataGen.Lumina\AEAssist4.DutyDataGen.Lumina.dll' -PathType Leaf)) {
+            $violations += 'artifacts/bin/DutyDataGen.Lumina: missing AEAssist4.DutyDataGen.Lumina.dll'
+          }
           if ($violations.Count -gt 0) {
             foreach ($v in $violations) { Write-Host "::error::$v" }
             exit 1

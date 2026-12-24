@@ -173,6 +173,7 @@ public sealed class MechanicsActuationCoordinator
     private float _pendingSubmitRttMs;
     private bool _pendingSubmitHasActionSeq;
     private ushort _pendingSubmitActionSeq;
+    private bool _hasPendingSubmitSnapshot;
 
     /// <summary>构造单线程机制执行协调器。</summary>
     public MechanicsActuationCoordinator(
@@ -233,6 +234,10 @@ public sealed class MechanicsActuationCoordinator
         _shouldCancelPendingDutyAction = true;
         _pendingSubmitHasActionSeq = false;
         _pendingSubmitActionSeq = 0;
+        _pendingSubmitMeta = default;
+        _pendingSubmitState = default;
+        _pendingSubmitRttMs = 0f;
+        _hasPendingSubmitSnapshot = false;
         _state = MechanicsActuationState.Idle;
     }
 
@@ -243,27 +248,43 @@ public sealed class MechanicsActuationCoordinator
     /// </summary>
     public void ConfirmDutyActionSubmitted(uint actionId, long nowMs)
     {
-        if (actionId == 0u)
+        if (actionId == 0u || !_hasPendingSubmitSnapshot)
             return;
 
-        var slot = _pendingSubmitState.GetDutyAction(_pendingSubmitMeta.DutyActionSlot);
-        var lockMs = ComputeInFlightLockDurationMs(_pendingSubmitRttMs);
+        if (_pendingSubmitMeta.DutyActionId != 0u && _pendingSubmitMeta.DutyActionId != actionId)
+            return;
+
+        var meta = _pendingSubmitMeta;
+        var pendingState = _pendingSubmitState;
+        var rttMs = _pendingSubmitRttMs;
+        var hasActionSeq = _pendingSubmitHasActionSeq;
+        var actionSeq = _pendingSubmitActionSeq;
+
+        _pendingSubmitMeta = default;
+        _pendingSubmitState = default;
+        _pendingSubmitRttMs = 0f;
+        _pendingSubmitHasActionSeq = false;
+        _pendingSubmitActionSeq = 0;
+        _hasPendingSubmitSnapshot = false;
+
+        var slot = pendingState.GetDutyAction(meta.DutyActionSlot);
+        var lockMs = ComputeInFlightLockDurationMs(rttMs);
 
         _inFlightActive = true;
         _inFlightIsDutyAction = true;
-        _inFlightAffordanceId = _pendingSubmitMeta.AffordanceId;
+        _inFlightAffordanceId = meta.AffordanceId;
         _inFlightActionId = actionId;
         _inFlightEntityId = 0UL;
         _inFlightSubmittedAtMs = nowMs;
         _inFlightLockUntilMs = checked(nowMs + lockMs);
-        _inFlightHasPreActionSeq = _pendingSubmitHasActionSeq;
-        _inFlightPreActionSeq = _pendingSubmitActionSeq;
+        _inFlightHasPreActionSeq = hasActionSeq;
+        _inFlightPreActionSeq = actionSeq;
         _inFlightPreCharges = slot.CurrentCharges;
-        _inFlightPreStateMask = _pendingSubmitState.ActiveMask;
-        _inFlightPreStateExpiry = _pendingSubmitState.StateExpiryBuffer;
-        _inFlightExpectedStateAfter = _pendingSubmitMeta.ExpectedStateAfter;
-        _inFlightStateOp = _pendingSubmitMeta.StateOp;
-        _inFlightDutySlot = _pendingSubmitMeta.DutyActionSlot;
+        _inFlightPreStateMask = pendingState.ActiveMask;
+        _inFlightPreStateExpiry = pendingState.StateExpiryBuffer;
+        _inFlightExpectedStateAfter = meta.ExpectedStateAfter;
+        _inFlightStateOp = meta.StateOp;
+        _inFlightDutySlot = meta.DutyActionSlot;
 
         _hasPendingDutyAction = false;
         _pendingDutyActionRequest = default;
@@ -557,7 +578,7 @@ public sealed class MechanicsActuationCoordinator
             meta.TriggerRadiusYalms > 0.1f ? meta.TriggerRadiusYalms : DefaultInteractReachYalms,
             DefaultInteractReachYalms + snap.HitboxRadiusYalms);
         var distToInteractable = Vector3.Distance(input.PlayerPos3D, snap.PositionYalms);
-        if (distToInteractable > reach)
+        if (!float.IsFinite(distToInteractable) || distToInteractable > reach)
         {
             _state = input.ControlMovement ? MechanicsActuationState.Approaching : MechanicsActuationState.WaitingWindow;
             return;
@@ -709,6 +730,7 @@ public sealed class MechanicsActuationCoordinator
         _pendingSubmitState = input.TraversalState;
         _pendingSubmitRttMs = input.EstimatedRttMs;
         _pendingSubmitHasActionSeq = TryReadPureActionSequence(out _pendingSubmitActionSeq);
+        _hasPendingSubmitSnapshot = true;
         _pendingDutyActionRequest = req;
         _hasPendingDutyAction = true;
         _state = MechanicsActuationState.WaitingWindow;
@@ -961,7 +983,7 @@ public sealed class MechanicsActuationCoordinator
                 return true;
 
             case AffordanceStateOp.Clear:
-                return (currentMask & ~expectedMask) == 0 && currentMask == expectedMask;
+                return currentMask == expectedMask;
 
             case AffordanceStateOp.Toggle:
                 return currentMask == expectedMask;

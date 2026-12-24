@@ -42,8 +42,9 @@ public sealed class MovementAndDutyMemApiTests
         }
 
         var world = new SimulatedCombatWorld();
+        using var host = new MockDalamudHost(world);
         var services = new ServiceCollection();
-        services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+        services.AddSingleton<IDalamudHost>(host);
         ServiceRegistrar.Register(services);
         SimulatorEnvironment.Apply(services, world);
 
@@ -193,7 +194,7 @@ public sealed class MovementAndDutyMemApiTests
     public void MemApiNavigationDegradesWithoutExceptionsWhenNavexIsAbsentAndMockNavigationSupportsObstacles()
     {
         var world = new SimulatedCombatWorld();
-        var host = new MockDalamudHost(world);
+        using var host = new MockDalamudHost(world);
         using var prodNav = new MemApiNavigation(host.PluginInterface);
 
         // 未装 Navex 时零异常降级。
@@ -315,7 +316,7 @@ public sealed class MovementAndDutyMemApiTests
         world.SetEncounter(world.Encounter with { InCombat = false });
         world.AddTreasureChest(6001, 2000101, new Vector3(1f, 0f, 0f), "Chest");
 
-        var host = new MockDalamudHost(world);
+        using var host = new MockDalamudHost(world);
         var combat = new MockMemApiCombat(world);
         using var source = new MemApiCombatFrameSnapshotSource(
             host.ClientState,
@@ -406,5 +407,18 @@ public sealed class MovementAndDutyMemApiTests
         Assert.Equal(exclusivePrimary, exclusiveMerged);
         Assert.False(exclusiveMerged.HoldCasts);
         Assert.Equal(1500L, exclusiveMerged.MaxCastTimeMs);
+    }
+
+    [Fact]
+    public void WorldHintsFrameOutputMergePreservesGazeOnlyOutput()
+    {
+        var gazeOnly = new WorldHintsFrameOutput(default, ForbiddenDirectionsNextInMs: 1200);
+        var empty = default(WorldHintsFrameOutput);
+
+        var mergedPrimary = WorldHintsFrameOutput.Merge(in gazeOnly, in empty);
+        Assert.Equal(1200L, mergedPrimary.ForbiddenDirectionsNextInMs);
+
+        var mergedSecondary = WorldHintsFrameOutput.Merge(in empty, in gazeOnly);
+        Assert.Equal(1200L, mergedSecondary.ForbiddenDirectionsNextInMs);
     }
 }

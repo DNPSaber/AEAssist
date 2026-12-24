@@ -59,9 +59,9 @@ public static class SegmentedStateBar
         var pad = HorizontalPadding * scale;
         var gap = SegmentGap * scale;
 
-        var runW = ComputeSegmentWidth(ImGui.CalcTextSize(runLabel).X, height * 2.1f, pad);
-        var pauseW = ComputeSegmentWidth(ImGui.CalcTextSize(pauseLabel).X, height * 2.1f, pad);
-        var stopW = ComputeSegmentWidth(ImGui.CalcTextSize(stopLabel).X, height * 2.1f, pad);
+        var runW = ComputeSegmentWidth(ImGui.CalcTextSize(AEAssist4.ImGuiEx.Primitives.UiText.VisibleSpan(runLabel)).X, height * 2.1f, pad);
+        var pauseW = ComputeSegmentWidth(ImGui.CalcTextSize(AEAssist4.ImGuiEx.Primitives.UiText.VisibleSpan(pauseLabel)).X, height * 2.1f, pad);
+        var stopW = ComputeSegmentWidth(ImGui.CalcTextSize(AEAssist4.ImGuiEx.Primitives.UiText.VisibleSpan(stopLabel)).X, height * 2.1f, pad);
 
         var next = current;
         ImGui.PushID(id);

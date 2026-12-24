@@ -96,7 +96,8 @@ public static class ArenaCoordinateCalibrator
         var maxSpan = MathF.Max(spanX, spanZ);
 
         // FFLogs v2 坐标有时以厘米级 ×100 导出（例如 10000 对应 100y，或 UCOB 中心 0 附近跨度 2000~4000）。
-        var scale = (maxSpan > 120f || MathF.Abs(rawCentroidX) > 500f || MathF.Abs(rawCentroidZ) > 500f)
+        // 避免将真实 yalm 大型走廊/四人本（120~400y）误缩 100 倍。
+        var scale = (maxSpan > 400f || MathF.Abs(rawCentroidX) > 500f || MathF.Abs(rawCentroidZ) > 500f)
             ? 0.01f
             : 1.0f;
 
@@ -196,6 +197,30 @@ public static class ArenaCoordinateCalibrator
             });
         }
 
+        Dictionary<uint, ReplayActionHitRule> calibratedHitRules;
+        if (timeline.HitRules.Count == 0)
+        {
+            calibratedHitRules = new Dictionary<uint, ReplayActionHitRule>();
+        }
+        else
+        {
+            calibratedHitRules = new Dictionary<uint, ReplayActionHitRule>(timeline.HitRules.Count);
+            foreach (var kv in timeline.HitRules)
+            {
+                var rule = kv.Value;
+                calibratedHitRules[kv.Key] = rule with
+                {
+                    OuterRadius = rule.OuterRadius * scale,
+                    // Cone 的 InnerRadiusOrHalfWidth 为弧度半角，不参与长度缩放。
+                    InnerRadiusOrHalfWidth = rule.Kind == ReplayHitRuleKind.Cone
+                        ? rule.InnerRadiusOrHalfWidth
+                        : rule.InnerRadiusOrHalfWidth * scale,
+                    CenterX = rule.CenterX.HasValue ? rule.CenterX.Value * scale + offsetX : null,
+                    CenterZ = rule.CenterZ.HasValue ? rule.CenterZ.Value * scale + offsetZ : null,
+                };
+            }
+        }
+
         var calibratedTimeline = new ReplayFightTimeline
         {
             SourceKind = timeline.SourceKind,
@@ -210,7 +235,7 @@ public static class ArenaCoordinateCalibrator
             InitialWeatherId = timeline.InitialWeatherId,
             Actors = calibratedActors,
             Events = calibratedEvents,
-            HitRules = timeline.HitRules,
+            HitRules = calibratedHitRules,
         };
 
         return (calibratedTimeline, report);

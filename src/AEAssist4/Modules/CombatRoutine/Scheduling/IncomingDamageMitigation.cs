@@ -80,7 +80,10 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
             phaseEvents, globalEvents, isMitigationEventCovered);
         var partyMarker = allowAoe ? damageMarkers?.Party : null;
         var tankMarkers = observeThreats && damageMarkers is not null ? damageMarkers.TankBusters : [];
-        Span<bool> matchedTankMarkers = stackalloc bool[tankMarkers.Length];
+        const int MaxStackTankMarkers = 32;
+        Span<bool> matchedTankMarkers = tankMarkers.Length <= MaxStackTankMarkers
+            ? stackalloc bool[tankMarkers.Length]
+            : new bool[tankMarkers.Length];
         matchedTankMarkers.Clear();
         Span<ObservedBusterImpact> observedBusters = stackalloc ObservedBusterImpact[16];
         var observedBusterCount = 0;

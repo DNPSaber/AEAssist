@@ -14,7 +14,7 @@ public sealed class MemApiClientTests
     public void CachedJobIsUnavailableWithoutALiveLoggedInCharacter()
     {
         var world = new SimulatedCombatWorld();
-        var host = new MockDalamudHost(world);
+        using var host = new MockDalamudHost(world);
         var present = false;
         var objects = DispatchProxyStub.Create<IObjectTable>((method, _) =>
             method.Name == "get_LocalPlayer" && present ? host.ObjectTable.LocalPlayer : DispatchProxyStub.Default(method.ReturnType));

@@ -180,6 +180,136 @@ public sealed class JobCatalogTests
         Assert.Single(simSink.Lines);
     }
 
+    [Fact]
+    public void AllTwentyTwoGaugeJobsExposeNonEmptyGaugeBoundsAndMatchingPayloadKind()
+    {
+        var gaugeJobCount = 0;
+        foreach (var definition in JobCatalog.All)
+        {
+            var model = definition.World.CreateGaugeModel();
+            Assert.Equal(definition.GaugeKind, model.Kind);
+            Assert.Equal(definition.GaugeKind, model.GetPayload().Kind);
+
+            if (definition.GaugeKind == JobGaugeKind.BlueMage)
+            {
+                Assert.Equal(JobId.BlueMage, definition.Job);
+                Assert.Empty(definition.Client.GaugeBounds);
+                continue;
+            }
+
+            gaugeJobCount++;
+            Assert.NotEmpty(definition.Client.GaugeBounds);
+
+            // 负时长推进不得改动任何量谱或抛异常。
+            var before = model.GetPayload();
+            model.AdvanceTime(-1_000, 1_000, 0UL, null);
+            Assert.Equal(before.Kind, model.GetPayload().Kind);
+        }
+
+        Assert.Equal(22, gaugeJobCount);
+    }
+
+    [Fact]
+    public void ScholarAndSummonerDoNotDoublePassiveMpRegenOnGcd()
+    {
+        foreach (var (job, fillerId) in new[]
+                 {
+                     (JobId.Scholar, AEAssist4.Jobs.Scholar.ScholarActions.Filler.CanonicalId),
+                     (JobId.Summoner, AEAssist4.Jobs.Summoner.SummonerActions.Ruin.CanonicalId),
+                 })
+        {
+            var world = new SimulatedCombatWorld();
+            world.SetPlayer(SimulatedPlayer.Default with { Job = job, Level = 100, CurrentMp = 5_000, MaxMp = 10_000 });
+            world.DeclareRange(JobCatalog.For(job)!.World.ActionsForLevel(100));
+            Assert.True(world.TryReadCurrentTarget(out var target));
+            var enemy = CombatRoutineServiceFixture.Enemy(target.ObjectId!.Value, 100) with { InCombat = true, PositionYalms = new(1, 0, 0) };
+            world.SetEntities([new SimEntity(enemy, "Boss")]);
+
+            // 关闭被动 3s 自然回蓝后，单发填充技不得由钩子额外授予 +167 MP。
+            world.SetPassiveMpRegen(false);
+            var mpBefore = world.Player.CurrentMp;
+            var res = world.TryUseAction(fillerId, AEAssist4.Framework.MemApi.NativeActionKind.Action, AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(enemy.ObjectId));
+            Assert.True(res.Succeeded, res.FailureReason);
+            Assert.True(world.Player.CurrentMp <= mpBefore, $"{job} hook must not grant hidden GCD MP regen");
+        }
+    }
+
+    [Fact]
+    public void AstrologianCardsApplySelfDamageModifierOnPlayer()
+    {
+        var worldDef = JobCatalog.For(JobId.Astrologian)!.World;
+        Assert.Contains(worldDef.DamageModifiers, m =>
+            m.StatusId == AEAssist4.Jobs.Astrologian.AstrologianJobFacts.BalanceStatus
+            && m.Side == SimulatedDamageSide.Player);
+        Assert.Contains(worldDef.DamageModifiers, m =>
+            m.StatusId == AEAssist4.Jobs.Astrologian.AstrologianJobFacts.SpearStatus
+            && m.Side == SimulatedDamageSide.Player);
+
+        var actions = worldDef.ActionsForLevel(100);
+        var balance = Assert.Single(actions, a => a.ActionId == AEAssist4.Jobs.Astrologian.AstrologianActions.TheBalanceId);
+        var spear = Assert.Single(actions, a => a.ActionId == AEAssist4.Jobs.Astrologian.AstrologianActions.TheSpearId);
+        Assert.Contains(balance.AppliedStatuses ?? [], s => s.StatusId == AEAssist4.Jobs.Astrologian.AstrologianJobFacts.BalanceStatus && s.Side == SimulatedStatusSide.Self);
+        Assert.Contains(spear.AppliedStatuses ?? [], s => s.StatusId == AEAssist4.Jobs.Astrologian.AstrologianJobFacts.SpearStatus && s.Side == SimulatedStatusSide.Self);
+    }
+
+    [Fact]
+    public void SummonerSetPayloadTracksBahamutPhoenixAndSolarBahamutCycleStep()
+    {
+        var model = JobCatalog.For(JobId.Summoner)!.World.CreateGaugeModel();
+
+        // 活跃巴哈姆特（IsPhoenixReady=true）与不死鸟（IsPhoenixReady=false）映射不得反转。
+        var bahamutPayload = new JobGaugePayload(JobGaugeKind.Summoner, 1, null)
+        {
+            Summoner = new SummonerGauge(
+                Attunement: 0,
+                AttunementRemainingMs: 0,
+                SummonRemainingMs: 15_000,
+                AetherflowStacks: 0,
+                HasAetherflowStacks: false,
+                ReturnSummon: SummonerPet.Carbuncle,
+                ReturnSummonGlam: SummonerPetGlam.Carbuncle,
+                AttunementType: SummonerAttunement.None,
+                IsBahamutReady: false,
+                IsPhoenixReady: true,
+                IsIfritReady: false,
+                IsTitanReady: false,
+                IsGarudaReady: false,
+                IsIfritAttuned: false,
+                IsTitanAttuned: false,
+                IsGarudaAttuned: false)
+        };
+        model.SetPayload(in bahamutPayload);
+        Assert.True(model.TryReadField(SimulatedGaugeFieldId.SummonerActiveDemi, out var bahaDemi));
+        Assert.Equal(3, bahaDemi);
+        Assert.True(model.TryReadField(SimulatedGaugeFieldId.SummonerDemiCycleStep, out var bahaStep));
+        Assert.Equal(2, bahaStep);
+
+        var phoenixPayload = new JobGaugePayload(JobGaugeKind.Summoner, 1, null)
+        {
+            Summoner = bahamutPayload.Summoner!.Value with { IsBahamutReady = true, IsPhoenixReady = false }
+        };
+        model.SetPayload(in phoenixPayload);
+        Assert.True(model.TryReadField(SimulatedGaugeFieldId.SummonerActiveDemi, out var phxDemi));
+        Assert.Equal(4, phxDemi);
+        Assert.True(model.TryReadField(SimulatedGaugeFieldId.SummonerDemiCycleStep, out var phxStep));
+        Assert.Equal(0, phxStep);
+
+        // 从不死鸟未就绪结束态触发烈日巴哈姆特（36992）应推进至 SolarBahamut (5) 且 DemiCycleStep=1。
+        var idlePayload = new JobGaugePayload(JobGaugeKind.Summoner, 1, null)
+        {
+            Summoner = bahamutPayload.Summoner!.Value with { SummonRemainingMs = 0, IsBahamutReady = false, IsPhoenixReady = false }
+        };
+        model.SetPayload(in idlePayload);
+        var solarEffect = SimulatedGaugeEffect.Set(
+            new SimulatedGaugeField(SimulatedGaugeFieldId.SummonerDemiTrigger, "demiAction"),
+            (int)AEAssist4.Jobs.Summoner.SummonerActions.SummonSolarBahamut.CanonicalId);
+        model.Apply(in solarEffect);
+        Assert.True(model.TryReadField(SimulatedGaugeFieldId.SummonerActiveDemi, out var solarDemi));
+        Assert.Equal(5, solarDemi);
+        Assert.True(model.TryReadField(SimulatedGaugeFieldId.SummonerDemiCycleStep, out var solarStep));
+        Assert.Equal(1, solarStep);
+    }
+
     private sealed class RecordingProbeSink : IJobProbeSink
     {
         public List<(string Channel, string Line)> Lines { get; } = [];

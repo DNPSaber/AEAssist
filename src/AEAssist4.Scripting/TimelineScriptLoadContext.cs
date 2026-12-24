@@ -65,5 +65,5 @@ public sealed class TimelineScriptLoadContext : AssemblyLoadContext
     }
 
     private static bool IsIsolatedScriptOrPackageContext(AssemblyLoadContext? context)
-        => CollectibleScriptLoadContext.IsIsolatedContext(context);
+        => ScriptSharedHelpers.IsIsolatedOrCollectibleContext(context);
 }

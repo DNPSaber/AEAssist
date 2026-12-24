@@ -31,7 +31,7 @@ public static class RoundedRectShape
         var vertical = sy * 2f;
         var arc = MathF.PI * 0.5f * r;
         var perimeter = 2f * horizontal + 2f * vertical + 4f * arc;
-        if (perimeter <= 0f)
+        if (!(perimeter > 0f) || !float.IsFinite(perimeter) || !float.IsFinite(distance))
             return Vector2.Zero;
 
         var d = distance % perimeter;

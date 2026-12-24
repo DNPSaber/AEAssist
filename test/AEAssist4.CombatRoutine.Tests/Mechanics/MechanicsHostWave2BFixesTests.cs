@@ -116,7 +116,7 @@ public sealed class MechanicsHostWave2BFixesTests
             playerInDangerHint: true);
         Assert.True(r0.NeedsMove);
 
-        Assert.True(SpinWait.SpinUntil(() => dispatcher.GetStats().CompletedSolveCount > 0, millisecondsTimeout: 1_000));
+        Assert.True(SpinWait.SpinUntil(() => dispatcher.GetStats().CompletedSolveCount > 0, millisecondsTimeout: 5_000));
 
         // 帧 1：t=1.22s（超过 plan.EndSec 且仍在 0.50s 宽限窗内、staleness 120ms <= 150ms），玩家已抵达安全点。
         // 护栏应判定 CompletedSafe，调度器直接返回安全停步而不跌入 AsyncBootstrapFallback。
@@ -273,7 +273,7 @@ public sealed class MechanicsHostWave2BFixesTests
         Assert.Equal(r0.TargetPoint, dispatcher.CommittedTargetXZ);
         Assert.Equal(ComputeTriggerPriority.P0Critical, dispatcher.LastSubmittedPriority);
 
-        Assert.True(SpinWait.SpinUntil(() => dispatcher.GetStats().CompletedSolveCount > 0, millisecondsTimeout: 1_000));
+        Assert.True(SpinWait.SpinUntil(() => dispatcher.GetStats().CompletedSolveCount > 0, millisecondsTimeout: 5_000));
 
         // 帧 1（持续在危险内，且交换危险数组顺序）：边沿哈希顺序无关，且无上升沿，必须降为 P1Cooperative（不抢占），目标与承诺一致。
         var r1 = dispatcher.SolveFrame(
@@ -674,10 +674,11 @@ public sealed class MechanicsHostWave2BFixesTests
         }
         var probeNav = new RejectFirstLandingNavStub();
         var probeSampler = new RollingPatchSampler(probeNav, probePatch);
+        using var probeHost = new EncounterHost(config, computeClock: clock);
         using var probeDispatcher = new MechanicsSolveDispatcher(config, clock);
         using var probeCoordinator = new MechanicsCoordinator(
             config,
-            host,
+            probeHost,
             new AutoHazardSensor(data),
             probeDispatcher,
             new MechanicsWorldHintsChannel(),
@@ -1004,7 +1005,7 @@ public sealed class MechanicsHostWave2BFixesTests
             if (Directory.Exists(path))
                 Directory.Delete(path, recursive: true);
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
         }
     }

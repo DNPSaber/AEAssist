@@ -12,7 +12,7 @@ public sealed record TimelineArchiveCandidate(Uri Uri, string Branch);
 /// </summary>
 public static class TimelineRepositoryUrlResolver
 {
-    private static readonly string[] DefaultBranches = ["main", "master"];
+    private static readonly System.Collections.Immutable.ImmutableArray<string> DefaultBranches = ["main", "master"];
 
     /// <summary>解析用户输入的仓库地址（HTTPS；本地回环允许 HTTP）。</summary>
     public static bool TryParse(string? rawInput, out AcrRepositoryLocation? location, out string? error)

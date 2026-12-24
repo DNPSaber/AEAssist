@@ -53,11 +53,11 @@ public sealed class TimelineSchedule
         ArgumentNullException.ThrowIfNull(events);
 
         LengthMs = lengthMs;
-        Segments = segments.ToArray();
-        DotBlacklist = dotBlacklist.ToArray();
-        Targets = targets.ToArray();
-        BurstWindows = burstWindows.ToArray();
-        Events = events.ToArray();
+        Segments = Array.AsReadOnly(segments.ToArray());
+        DotBlacklist = Array.AsReadOnly(dotBlacklist.ToArray());
+        Targets = Array.AsReadOnly(targets.ToArray());
+        BurstWindows = Array.AsReadOnly(burstWindows.ToArray());
+        Events = Array.AsReadOnly(events.ToArray());
         PhaseGraph = phaseGraph;
         ResponsePayload = responsePayload;
     }

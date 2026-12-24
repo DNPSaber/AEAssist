@@ -140,13 +140,36 @@ public sealed partial class RotationUiService
             || InvalidIconFile(x.IconFile)
             || !Resolve(x.Binding, commands, mutations, requests, presets));
     }
-    // 图标路径只允许 `Resources/` 下的相对路径：绝对路径、URI 与 `..` 都是"作者以为能指向任意文件"，
-    // 而宿主解析时只会在自己的资源目录里拼接。声明阶段就拒绝，比在绘制路径上静默跳过好查得多。
+    private static readonly System.Buffers.SearchValues<char> InvalidIconPathChars = System.Buffers.SearchValues.Create(Path.GetInvalidPathChars());
+
+    // 图标路径只允许 `Resources/` 下的相对路径：绝对路径（含 Windows/POSIX 前缀）、盘符/URI、空字符与 `..` 路径段都会在声明阶段拒绝。
+    // 允许文件名本身包含 `..`（如 `icon..v2.png`），仅拒绝真正的父目录段。
     private static bool InvalidIconFile(string? iconFile)
-        => !string.IsNullOrEmpty(iconFile)
-            && (Path.IsPathRooted(iconFile)
-                || iconFile.Contains("..", StringComparison.Ordinal)
-                || iconFile.Contains(':'));
+    {
+        if (string.IsNullOrEmpty(iconFile))
+            return false;
+
+        if (iconFile[0] is '/' or '\\'
+            || iconFile.Contains(':', StringComparison.Ordinal)
+            || iconFile.Contains('\0', StringComparison.Ordinal)
+            || iconFile.AsSpan().IndexOfAny(InvalidIconPathChars) >= 0
+            || Path.IsPathRooted(iconFile))
+            return true;
+
+        var span = iconFile.AsSpan();
+        while (!span.IsEmpty)
+        {
+            var sep = span.IndexOfAny('/', '\\');
+            var segment = sep < 0 ? span : span[..sep];
+            if (segment.SequenceEqual(".."))
+                return true;
+            if (sep < 0)
+                break;
+            span = span[(sep + 1)..];
+        }
+
+        return false;
+    }
     private static bool InvalidButtonBindings(RotationUi definition, IReadOnlySet<string> commands, IReadOnlySet<string> mutations, IReadOnlySet<string> requests, IReadOnlySet<string> presets)
     {
         return definition.Controls.Where(x => x.Kind == UiControlKind.Button)

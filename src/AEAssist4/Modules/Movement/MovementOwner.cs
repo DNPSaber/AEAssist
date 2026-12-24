@@ -86,13 +86,17 @@ public readonly record struct MicroMovementRequest(
 /// <param name="ForceReplan">Discard the running plan and plan again.</param>
 /// <param name="ShouldJump">Try one jump this frame to get unstuck.</param>
 /// <param name="DeflectDirection3D">Sidestep direction applied during macro movement (both Navex waypoint following and degraded straight-line mode).</param>
+/// <param name="BypassNavmesh">是否跳过 Navex 寻路规划，直接执行本地直行或方向脱离移动。</param>
+/// <param name="DirectMoveDirection3D">直行脱离模式下的世界空间移动方向（非零时优先于 Destination3D 直行）。</param>
 public readonly record struct MacroMovementRequest(
     bool IsActive,
     Vector3 Destination3D,
     float StopDistanceYalms = 0f,
     bool ForceReplan = false,
     bool ShouldJump = false,
-    Vector3 DeflectDirection3D = default)
+    Vector3 DeflectDirection3D = default,
+    bool BypassNavmesh = false,
+    Vector3 DirectMoveDirection3D = default)
 {
     /// <summary>Empty macro movement request.</summary>
     public static MacroMovementRequest None => default;

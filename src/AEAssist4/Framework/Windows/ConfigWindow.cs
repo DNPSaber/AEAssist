@@ -24,7 +24,6 @@ internal sealed class ConfigWindow
 
     private readonly Configuration _configuration;
     private readonly IMemApiIcon _icons;
-    private readonly IMemApiTextures _textures;
     private readonly IDalamudPluginInterface _pluginInterface;
     private readonly DebugRpcServer _debugRpc;
     private readonly DebugRpcState _debugRpcState;
@@ -45,13 +44,13 @@ internal sealed class ConfigWindow
     private readonly Action _openToolsDirAction;
     private string? _combatLogActionStatus;
     private string _dataRootInput;
+    private string _lastSyncedDataRootOverride;
     private string? _dataRootStatus;
     private bool _dataRootStatusIsError;
 
     public ConfigWindow(
         Configuration configuration,
         IMemApiIcon icons,
-        IMemApiTextures textures,
         IDalamudPluginInterface pluginInterface,
         DebugRpcServer debugRpc,
         DebugRpcState debugRpcState,
@@ -63,7 +62,6 @@ internal sealed class ConfigWindow
     {
         _configuration = configuration;
         _icons = icons;
-        _textures = textures;
         _pluginInterface = pluginInterface;
         _debugRpc = debugRpc;
         _debugRpcState = debugRpcState;
@@ -72,7 +70,8 @@ internal sealed class ConfigWindow
         _logTools = logTools ?? new CombatLogToolsLauncher();
         _pathLayout = pathLayout;
         _studioTools = studioTools;
-        _dataRootInput = configuration.DataRootOverride ?? string.Empty;
+        _lastSyncedDataRootOverride = configuration.DataRootOverride ?? string.Empty;
+        _dataRootInput = _lastSyncedDataRootOverride;
 
         _debugRpcCard = new Card { Id = "##cfg-debug-rpc", ContentsAction = DrawDebugRpcSection };
         _probeCard = new Card { Id = "##cfg-probe", ContentsAction = DrawProbeSection };
@@ -88,10 +87,10 @@ internal sealed class ConfigWindow
     }
 
     /// <summary>画在主窗口右侧内容区里；滚动、毛玻璃由外层容器负责。</summary>
-    public void DrawContent()
+    public void DrawContent(bool embeddedHeader = false)
     {
-        UiText.Label(_localization.Translate("config.window_title")); // AEAssist4 设置
-        UiLayout.Placeholder(new Vector2(1f, 4f * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale));
+        if (!embeddedHeader)
+            PageScaffold.DrawHeader(_localization.Translate("config.window_title")); // AEAssist4 设置
         // 一节一张卡片，和其余页面同一套排版。
         _debugRpcCard.Draw();
         _probeCard.Draw();
@@ -200,6 +199,13 @@ internal sealed class ConfigWindow
         if (ScaledButton.Draw(App.Loc("config.storage_open_tools"))) // 编辑器工具
             _openToolsDirAction();
 
+        var currentOverride = _configuration.DataRootOverride ?? string.Empty;
+        if (!string.Equals(currentOverride, _lastSyncedDataRootOverride, StringComparison.Ordinal))
+        {
+            _lastSyncedDataRootOverride = currentOverride;
+            _dataRootInput = currentOverride;
+        }
+
         UiLayout.Spacer();
         UiLayout.Width(320f, () =>
         {
@@ -218,6 +224,7 @@ internal sealed class ConfigWindow
             else
             {
                 _configuration.DataRootOverride = trimmed;
+                _lastSyncedDataRootOverride = trimmed;
                 _configuration.Save(_pluginInterface);
                 _dataRootStatus = App.Loc("config.storage_override_saved"); // 已保存；重载插件后生效。
                 _dataRootStatusIsError = false;
@@ -228,6 +235,7 @@ internal sealed class ConfigWindow
         if (ScaledButton.Draw(App.Loc("config.storage_reset_btn"))) // 恢复默认
         {
             _dataRootInput = string.Empty;
+            _lastSyncedDataRootOverride = string.Empty;
             _configuration.DataRootOverride = string.Empty;
             _configuration.Save(_pluginInterface);
             _dataRootStatus = App.Loc("config.storage_override_saved"); // 已保存；重载插件后生效。
@@ -359,6 +367,7 @@ internal sealed class ConfigWindow
     // 会让最常见的用法（出问题了才打开）变成最麻烦的那一种。
     private void DrawDebugRpcSection()
     {
+        _configuration.DebugRpc ??= new DebugRpcSettings();
         UiText.Label(App.Loc("config.debug_rpc_section")); // 调试接口
         UiText.Wrapped(App.Loc("config.debug_rpc_hint")); // 在本地开启只读调试接口供排障用（默认关闭；端口与令牌见日志目录 debug-rpc.json）。
 
@@ -391,8 +400,13 @@ internal sealed class ConfigWindow
             return null;
 
         var iconId = _icons.GetJobIconIdByJob((byte)jobRowId);
-        if (iconId == 0 || _textures.GetIcon(iconId) is not { } icon)
+        if (iconId == 0
+            || !_icons.GetIconTexture((int)iconId, out var wrap)
+            || wrap is null
+            || wrap.Width <= 0)
+        {
             return null;
-        return new ImTextureID(icon.ImGuiHandle);
+        }
+        return wrap.Handle;
     }
 }

@@ -66,6 +66,9 @@ public sealed class NoFirstSlotStatusQueryAnalyzerTests
                 {
                     public static int ReadStacks(ICombatFrame frame, ulong target, uint id)
                         => (FrameQuery.Status(frame, target, id)?.Stacks ?? 0)
+                           + (FrameQuery.Status(frame, target, id).Value.Stacks ?? 0)
+                           + (FrameQuery.Status(frame, target, id).GetValueOrDefault().Stacks ?? 0)
+                           + (FrameQuery.Status(frame, target, id) is StatusSnapshot { Stacks: > 0 } ? 1 : 0)
                            + (FrameQuery.Status(frame, target, id) is { Stacks: <= 1 } ? 1 : 0);
                 }
 
@@ -85,6 +88,39 @@ public sealed class NoFirstSlotStatusQueryAnalyzerTests
             ContractsAssemblyRef);
 
         Assert.Empty(acrDiagnostics);
+
+        const string methodGroupSource = """
+            using AEAssist4.CombatRoutine.Contracts;
+
+            namespace CustomExternalAcr
+            {
+                internal delegate StatusSnapshot? StatusLookup(in ICombatFrame frame, ulong target, uint id);
+
+                public sealed class CustomPackage : ICombatRoutinePackageHost
+                {
+                    public void Start(ICombatRoutineHostAbilities host) { }
+                    public void Stop() { }
+                    internal StatusLookup Ref => FrameQuery.Status;
+                    public bool Check(ICombatFrame frame, ulong target, uint id) => FakeDebugPanel.Bad(frame, target, id);
+                }
+
+                internal static class FakeDebugPanel
+                {
+                    public static bool Bad(ICombatFrame frame, ulong target, uint id)
+                        => FrameQuery.Status(frame, target, id) is not null;
+                }
+            }
+            """;
+
+        var extDiagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new NoFirstSlotStatusQueryAnalyzer(),
+            methodGroupSource,
+            "CustomExternalAcr",
+            TestContext.Current.CancellationToken,
+            ContractsAssemblyRef);
+
+        Assert.Equal(2, extDiagnostics.Length);
+        Assert.All(extDiagnostics, d => Assert.Equal(NoFirstSlotStatusQueryAnalyzer.DiagnosticId, d.Id));
 
         const string hostSource = """
             using AEAssist4.CombatRoutine.Contracts;

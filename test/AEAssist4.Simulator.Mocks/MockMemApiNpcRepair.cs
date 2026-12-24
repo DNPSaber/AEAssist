@@ -43,7 +43,10 @@ public sealed class MockMemApiNpcRepair(SimulatedCombatWorld world) : IMemApiNpc
             return false;
         }
 
-        if (world.TryGetEntity(npcObjectId, out var npc)
+        if (!world.IsSourceLost
+            && world.TryGetEntity(npcObjectId, out var npc)
+            && npc.Snapshot.IsTargetable != false
+            && RepairNpcDataIds.Contains(npc.Snapshot.DataId)
             && Vector3.Distance(world.Player.PositionYalms, npc.Snapshot.PositionYalms ?? Vector3.Zero) <= InteractDistanceYalms)
         {
             IsWindowOpen = true;

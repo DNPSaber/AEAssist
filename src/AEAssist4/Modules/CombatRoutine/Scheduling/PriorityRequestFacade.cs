@@ -127,7 +127,7 @@ internal sealed class PriorityRequestFacade
         }
         if (_priority.IsFull)
             return new(PriorityRequestSubmitOutcome.Unavailable, null, PriorityRequestReason.Capacity);
-        _priority.Enqueue(new(id, ownerSession, epoch, _priority.NextCreationSequence(), template, intent, frozen, nowMs, checked(nowMs + template.TtlMs))
+        _priority.Enqueue(new(id, ownerSession, epoch, _priority.NextCreationSequence(), template, intent, frozen, nowMs, AddMsSaturating(nowMs, template.TtlMs))
         { RequiresBurst = requiresBurst, IsOffensiveAoe = offensiveAoe, SourceKind = source.Kind });
         return new(PriorityRequestSubmitOutcome.Accepted, id, PriorityRequestReason.None);
     }
@@ -166,7 +166,7 @@ internal sealed class PriorityRequestFacade
         if (_priority.IsFull)
             return new(PriorityRequestSubmitOutcome.Unavailable, null, PriorityRequestReason.Capacity);
 
-        _priority.Enqueue(new(id, ownerSession, epoch, _priority.NextCreationSequence(), template, intent, frozen, nowMs, checked(nowMs + template.TtlMs))
+        _priority.Enqueue(new(id, ownerSession, epoch, _priority.NextCreationSequence(), template, intent, frozen, nowMs, AddMsSaturating(nowMs, template.TtlMs))
         {
             IsCustomHotkey = true,
             RequiresDeadTarget = requiresDeadTarget,
@@ -175,6 +175,9 @@ internal sealed class PriorityRequestFacade
         });
         return new(PriorityRequestSubmitOutcome.Accepted, id, PriorityRequestReason.None);
     }
+
+    private static long AddMsSaturating(long nowMs, long ttlMs)
+        => ttlMs <= 0 ? nowMs : (nowMs > long.MaxValue - ttlMs ? long.MaxValue : nowMs + ttlMs);
 
     // 宿主共通动作直通提交（如 host.potion）：跳过 ACR 目录校验，但仍保留爆发门控与实时道具校验。
     public PriorityRequestResult SubmitHostAction(
@@ -214,7 +217,7 @@ internal sealed class PriorityRequestFacade
         if (_priority.IsFull)
             return new(PriorityRequestSubmitOutcome.Unavailable, null, PriorityRequestReason.Capacity);
 
-        _priority.Enqueue(new(id, ownerSession, epoch, _priority.NextCreationSequence(), template, intent, frozen, nowMs, checked(nowMs + template.TtlMs))
+        _priority.Enqueue(new(id, ownerSession, epoch, _priority.NextCreationSequence(), template, intent, frozen, nowMs, AddMsSaturating(nowMs, template.TtlMs))
         {
             RequiresBurst = requiresBurst,
             SourceKind = source.Kind,

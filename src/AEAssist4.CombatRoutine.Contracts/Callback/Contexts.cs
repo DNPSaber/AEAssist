@@ -29,11 +29,7 @@ public interface ICallbackContext
     /// </summary>
     void SetFact(string name, SettingValue value) { }
     /// <summary>若当前上下文已挂载命名值面则写入命名事实并返回 <c>true</c>；未挂载（如最小单测上下文）时静默返回 <c>false</c>。</summary>
-    bool TrySetFact(string name, SettingValue value)
-    {
-        SetFact(name, value);
-        return true;
-    }
+    bool TrySetFact(string name, SettingValue value) => false;
     /// <summary>读当前的命名值：本 rotation 声明的事实，或时间轴变量。没有时返回 false。</summary>
     bool TryGetValue(string name, out SettingValue value) { value = default; return false; }
 }

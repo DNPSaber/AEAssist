@@ -30,13 +30,19 @@ public sealed record WaymarkSlotJson
 
     /// <summary>转换为宿主原生毫米整数 <see cref="FieldMarkerState"/>。</summary>
     public FieldMarkerState ToFieldMarkerState() =>
-        Active
+        Active && float.IsFinite(X) && float.IsFinite(Y) && float.IsFinite(Z)
             ? new FieldMarkerState(
                 Active: true,
-                XMm: (int)MathF.Round(X * 1000f),
-                YMm: (int)MathF.Round(Y * 1000f),
-                ZMm: (int)MathF.Round(Z * 1000f))
+                XMm: ToClampedMillimeters(X),
+                YMm: ToClampedMillimeters(Y),
+                ZMm: ToClampedMillimeters(Z))
             : default;
+
+    private static int ToClampedMillimeters(float yalms)
+    {
+        var mm = Math.Round((double)yalms * 1000.0);
+        return (int)Math.Clamp(mm, int.MinValue, int.MaxValue);
+    }
 
     /// <summary>从 <see cref="FieldMarkerState"/> 构建 JSON 槽位。</summary>
     public static WaymarkSlotJson FromFieldMarkerState(int slotId, FieldMarkerState state) =>

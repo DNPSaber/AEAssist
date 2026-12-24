@@ -89,8 +89,8 @@ public sealed class SimulatedEffectLandDelayTests
         var events = new CombatEvent[16];
         var statuses = new StatusSnapshot[8];
 
-        // 刚刚提交时：RequestAccepted 在序号批里，但 MP/连击/ActionEffect 尚未落地。
-        Assert.Equal(10_000u, world.Player.CurrentMp);
+        // 刚刚提交时（SIM-003）：MP 在提交瞬间原子扣除以防连发超支；连击与 ActionEffect 尚未落地。
+        Assert.Equal(9_600u, world.Player.CurrentMp);
         Assert.Equal(0u, world.ReadCombo()?.LastActionId);
         var countAtSubmit = world.CopyEvents(0, 0, events, out _);
         Assert.DoesNotContain(events.AsSpan(0, countAtSubmit).ToArray(),
@@ -99,14 +99,14 @@ public sealed class SimulatedEffectLandDelayTests
 
         // 推进到 StatusLandDelayMs (300ms < 650ms)：状态应延后至 Max(300, 650) = 650ms，此处仍未落地。
         world.Advance(300);
-        Assert.Equal(10_000u, world.Player.CurrentMp);
+        Assert.Equal(9_600u, world.Player.CurrentMp);
         Assert.Equal(0u, world.ReadCombo()?.LastActionId);
         Assert.True(world.TryCopyStatuses(statuses, out var countAt300));
         Assert.Equal(0, countAt300);
 
         // 推进到 649ms：仍差 1ms，所有战果与 ActionEffect 都不得提前到达。
         world.Advance(349);
-        Assert.Equal(10_000u, world.Player.CurrentMp);
+        Assert.Equal(9_600u, world.Player.CurrentMp);
         Assert.Equal(0u, world.ReadCombo()?.LastActionId);
         Assert.True(world.TryCopyStatuses(statuses, out var countAt649));
         Assert.Equal(0, countAt649);

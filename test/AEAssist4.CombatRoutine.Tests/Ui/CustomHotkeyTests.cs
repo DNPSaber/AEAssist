@@ -240,7 +240,7 @@ public sealed class CustomHotkeyTests
             new HashSet<string>());
         ui.SetCurrent(uiSession);
 
-        var fixture = new CustomHotkeyServiceFixture(actionApi, dataApi, FocusId, identity, sessionKey, uiSession);
+        using var fixture = new CustomHotkeyServiceFixture(actionApi, dataApi, FocusId, identity, sessionKey, uiSession);
 
         var custom = uiSession.AddCustomHotkey(unlistedOgcdId, "CustomHeal", CustomHotkeyTargetKind.FocusTarget);
         Assert.NotNull(custom);
@@ -320,7 +320,7 @@ public sealed class CustomHotkeyTests
             () => isMoving,
             () => forceCancel,
             () => maxCastSeconds);
-        var fixture = new CustomHotkeyServiceFixture(actionApi, dataApi, FocusId, identity, sessionKey, uiSession, pluginInterface: pluginInterface);
+        using var fixture = new CustomHotkeyServiceFixture(actionApi, dataApi, FocusId, identity, sessionKey, uiSession, pluginInterface: pluginInterface);
 
         var custom = uiSession.AddCustomHotkey(castGcdId, "CustomCastGcd", CustomHotkeyTargetKind.CurrentTarget);
         Assert.NotNull(custom);
@@ -411,7 +411,7 @@ public sealed class CustomHotkeyTests
             ui.SetCurrent(uiSession);
 
             var spyProbe = new SpyWorldProbe();
-            var fixture = new CustomHotkeyServiceFixture(actionApi, dataApi, FocusId, identity, sessionKey, uiSession, probe: spyProbe);
+            using var fixture = new CustomHotkeyServiceFixture(actionApi, dataApi, FocusId, identity, sessionKey, uiSession, probe: spyProbe);
 
             var custom = uiSession.AddCustomHotkey(unlistedOgcdId, "CustomHeal", CustomHotkeyTargetKind.FocusTarget);
             Assert.NotNull(custom);
@@ -506,7 +506,7 @@ public sealed class CustomHotkeyTests
         {
             new PartyMemberSnapshot(3, deadAllyId, JobId.Bard, 100, 0, 100_000, 10_000, 10_000, true),
         };
-        var fixture = new CustomHotkeyServiceFixture(
+        using var fixture = new CustomHotkeyServiceFixture(
             actionApi,
             dataApi,
             FocusId,
@@ -574,6 +574,8 @@ public sealed class CustomHotkeyTests
                 return;
             await Task.Delay(10, TestContext.Current.CancellationToken);
         }
+
+        Assert.Fail($"Timed out waiting for recovered custom hotkey '{expectedKey}'.");
     }
 
     private static void AssertTargetObject(
@@ -738,7 +740,7 @@ public sealed class CustomHotkeyTests
         public void FlushSummary() { }
     }
 
-    private sealed class CustomHotkeyServiceFixture : ICombatFrameSnapshotSource
+    private sealed class CustomHotkeyServiceFixture : ICombatFrameSnapshotSource, IDisposable
     {
         public const uint RegularGcdId = 98;
         private readonly List<EntitySnapshot> _entities;
@@ -746,6 +748,8 @@ public sealed class CustomHotkeyTests
         private readonly ulong? _focusId;
         private readonly JobId _jobId;
         private readonly HotkeyCapture _capture = new();
+        private readonly PackageInvocationRegistry _registry;
+        private readonly PackageSessionKey _sessionKey;
         private long _nowMs = 1_000;
 
         public bool InCombat { get; set; } = true;
@@ -767,6 +771,7 @@ public sealed class CustomHotkeyTests
         {
             _focusId = focusId;
             _jobId = jobId;
+            _sessionKey = sessionKey;
             _entities =
             [
                 Entity(PlayerId, 100, CombatEntityCategory.Friendly, false, false, 90_000, 100_000, new Vector3(1, 0, 1)),
@@ -810,8 +815,8 @@ public sealed class CustomHotkeyTests
             var catalog = new ActionCatalog([
                 new(new("regular.gcd"), ContractActionKind.Gcd, RegularGcdId, ActionTargetCompatibility.Hostile, false),
             ]);
-            var registry = new PackageInvocationRegistry();
-            registry.RegisterSession(sessionKey, () => { });
+            _registry = new PackageInvocationRegistry();
+            _registry.RegisterSession(sessionKey, () => { });
             ResolverCallback resolve = (_, _) => ResolverResult.Execute(new ActionIntent(new("regular.gcd"), ContractActionKind.Gcd, ActionLane.Gcd, ActionTarget.CurrentTarget));
             var frozen = AEAssist4.CombatRoutine.Contracts.Rotation.Create()
                 .ActionCatalog(catalog)
@@ -829,15 +834,21 @@ public sealed class CustomHotkeyTests
                 ActionCatalog: catalog);
             var callbacks = new PackageCallbackMap
             {
-                Resolvers = new Dictionary<string, CallbackId>(StringComparer.Ordinal) { ["Gcd:gcd"] = registry.Register(sessionKey, PackageCallbackKind.Resolve, resolve) },
+                Resolvers = new Dictionary<string, CallbackId>(StringComparer.Ordinal) { ["Gcd:gcd"] = _registry.Register(sessionKey, PackageCallbackKind.Resolve, resolve) },
                 Commands = new Dictionary<string, CallbackId>(StringComparer.Ordinal),
                 Plans = new Dictionary<string, CallbackId>(StringComparer.Ordinal),
             };
-            Rotation = new PackageRotationProxy(registry, sessionKey, metadata, callbacks, new RotationFactStore([], new TimelineInterpreter()));
+            Rotation = new PackageRotationProxy(_registry, sessionKey, metadata, callbacks, new RotationFactStore([], new TimelineInterpreter()));
             ((ICombatRoutineHost)Service).SetCurrentRotation(new LoadedRotation("custom", "custom.dll", Rotation, uiSession, metadata.Identity, sessionKey));
             Service.IsStopped = false;
             Service.IsPaused = false;
             Service.IsEnabled = true;
+        }
+
+        public void Dispose()
+        {
+            Service.Dispose();
+            _registry.Close(_sessionKey);
         }
 
         public void Step(long nowMs, RotationUiService ui, BindingDispatcher dispatcher, TimelineInterpreter timeline, int? pressedKey)

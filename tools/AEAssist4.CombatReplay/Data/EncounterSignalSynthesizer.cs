@@ -41,7 +41,7 @@ public static class EncounterSignalSynthesizer
         var breakdown = new Dictionary<string, int>(StringComparer.Ordinal);
         var active = new List<string> { "casts", "effects", "statuses", "actor-trajectories" };
         var unsatisfied = new List<string>();
-        var nextSeq = timeline.Events.Count > 0 ? timeline.Events[^1].Sequence + 1 : 1;
+        var nextSeq = timeline.Events.Count > 0 ? timeline.Events.Max(static e => e.Sequence) + 1 : 1;
 
         void Count(string category, int delta = 1)
         {

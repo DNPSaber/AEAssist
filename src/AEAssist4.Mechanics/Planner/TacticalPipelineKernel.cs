@@ -111,7 +111,8 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
                 out domain,
                 out currentElevationY,
                 out hasMatchedIsland,
-                out matchedIsland);
+                out matchedIsland,
+                _macroWorkspace);
             if (currentIslandId != player.TraversalState.CurrentIslandId)
             {
                 var updatedState = player.TraversalState;
@@ -136,7 +137,8 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
             input.ResolvedBranchId,
             input.GoalDeadlineSec,
             in input.LatencyBudget,
-            updateHysteresis: true);
+            updateHysteresis: true,
+            hasResolvedBranch: input.HasResolvedBranch);
 
         if (cancel.IsCancellationRequested)
         {
@@ -225,6 +227,7 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
         output.WantSprint = res.WantSprint;
         output.WantAntiKnockback = res.WantAntiKnockback;
         output.MustInterruptCast = res.MustInterruptCast;
+        output.SpecialModeFlags = TacticalSpecialModeFlags.None;
         output.StillnessWindow = input.StillnessWindow;
         output.ForbiddenArcCount = Math.Clamp(input.ForbiddenArcCount, 0, CommittedTrajectoryPlan.MaxForbiddenArcs);
         if (output.ForbiddenArcCount > 0)
@@ -503,19 +506,28 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
     {
         var horizonEndSec = startSec + DefaultLookaheadHorizonSec;
         var totalLookaheadHazards = 0;
+        var traversalState = basePlayer.TraversalState;
 
         for (var i = 0; i < activeHazards.Length && totalLookaheadHazards < _lookaheadHazards.Length; i++)
         {
-            if (activeHazards[i].DangerWeight > 0f && activeHazards[i].EndSec > curAnchorSec)
-                _lookaheadHazards[totalLookaheadHazards++] = activeHazards[i];
+            if (activeHazards[i].DangerWeight > 0f
+                && activeHazards[i].EndSec > curAnchorSec
+                && HybridAvoidanceSolver.TryFilterHazardForState(in activeHazards[i], curAnchorSec, in traversalState, out var filtered))
+            {
+                _lookaheadHazards[totalLookaheadHazards++] = filtered;
+            }
         }
 
         var futureCount = Math.Clamp(input.FutureHazardCount, 0, TacticalInputSlot.MaxFutureHazards);
         for (var i = 0; i < futureCount && totalLookaheadHazards < _lookaheadHazards.Length; i++)
         {
             ref readonly var fh = ref input.FutureHazards[i];
-            if (fh.DangerWeight > 0f && fh.EndSec > curAnchorSec)
-                _lookaheadHazards[totalLookaheadHazards++] = fh;
+            if (fh.DangerWeight > 0f
+                && fh.EndSec > curAnchorSec
+                && HybridAvoidanceSolver.TryFilterHazardForState(in fh, curAnchorSec, in traversalState, out var filtered))
+            {
+                _lookaheadHazards[totalLookaheadHazards++] = filtered;
+            }
         }
 
         var slotCount = Math.Clamp(input.NextStageSlotCount, 0, TacticalInputSlot.MaxNextStageSlots);
@@ -596,7 +608,7 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
                 ref readonly var h = ref _lookaheadHazards[i];
                 if (h.Kind == HazardKind.KnockbackPreImage || h.EndSec <= curAnchorSec || h.StartSec > horizonEndSec)
                     continue;
-                if (TryFindHazardHitTime(in h, curAnchor, curAnchorSec, horizonEndSec, safetyMargin, out var hitSec)
+                if (TryFindHazardHitTime(in h, curAnchor, curAnchorSec, horizonEndSec, safetyMargin, in traversalState, out var hitSec)
                     && hitSec < nextThreatSec)
                 {
                     nextThreatSec = hitSec;
@@ -630,7 +642,7 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
                     ref readonly var h = ref _lookaheadHazards[i];
                     if (h.Kind == HazardKind.KnockbackPreImage || h.EndSec <= stageSolveSec || h.EndSec >= latestSafeDepartSec)
                         continue;
-                    if (!TryFindHazardHitTime(in h, curAnchor, curAnchorSec, h.EndSec, safetyMargin, out _))
+                    if (!TryFindHazardHitTime(in h, curAnchor, curAnchorSec, h.EndSec, safetyMargin, in traversalState, out _))
                         stageSolveSec = MathF.Max(stageSolveSec, MathF.Min(h.EndSec + 0.05f, latestSafeDepartSec));
                 }
             }
@@ -709,7 +721,7 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
                     && newDist + FutureTargetHysteresisYalms >= prevDist
                     && stageGoal.IsSatisfiedAt(prevFuture)
                     && domain.ContainsWalkable(prevFuture, prevArriveSec)
-                    && IsPointSafeAgainst(stageSpan, prevFuture, prevArriveSec, MathF.Max(prevArriveSec + 0.8f, triggerSec + 0.1f), safetyMargin)
+                    && IsPointSafeAgainst(stageSpan, prevFuture, prevArriveSec, MathF.Max(prevArriveSec + 0.8f, triggerSec + 0.1f), safetyMargin, in traversalState)
                     && AnalyticRefiner.IsSegmentClear(_workspace, in domain, curAnchor, prevFuture, stageSolveSec, prevArriveSec, in stageCfg))
                 {
                     chosenTarget = prevFuture;
@@ -792,31 +804,29 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
         float fromSec,
         float toSec,
         float safetyMargin,
+        in TraversalStateSnapshot traversalState,
         out float hitSec)
     {
         hitSec = float.PositiveInfinity;
-        var winStart = MathF.Max(fromSec, h.StartSec);
-        var winEnd = MathF.Min(toSec, h.EndSec);
+        if (!HybridAvoidanceSolver.TryFilterHazardForState(in h, fromSec, in traversalState, out var filtered))
+            return false;
+
+        var winStart = MathF.Max(fromSec, filtered.StartSec);
+        var winEnd = MathF.Min(toSec, filtered.EndSec);
         if (winEnd < winStart)
             return false;
 
-        if (h.IsMovingOrRotating && winEnd > winStart + 1e-4f)
+        if (filtered.IsMovingOrRotating && winEnd > winStart + 1e-4f)
         {
-            const int Samples = 4;
-            var span = winEnd - winStart;
-            for (var k = 0; k < Samples; k++)
-            {
-                var t = winStart + (span * (k / (float)(Samples - 1)));
-                if (h.SignedDistanceAt(point, t) - safetyMargin < 0f)
-                {
-                    hitSec = t;
-                    return true;
-                }
-            }
-            return false;
+            var sweepSdf = HazardSweep.EvaluateMinSdf(in filtered, point, winStart, winEnd, safetyMargin, out var firstHitSec) - safetyMargin;
+            if (!float.IsNaN(sweepSdf) && sweepSdf >= 0f)
+                return false;
+            hitSec = float.IsFinite(firstHitSec) ? firstHitSec : winStart;
+            return true;
         }
 
-        if (h.SignedDistanceAt(point, winStart) - safetyMargin < 0f)
+        var sdf = filtered.SignedDistanceAt(point, winStart) - safetyMargin;
+        if (float.IsNaN(sdf) || sdf < 0f)
         {
             hitSec = winStart;
             return true;
@@ -830,11 +840,12 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
         Vector2 point,
         float fromSec,
         float toSec,
-        float safetyMargin)
+        float safetyMargin,
+        in TraversalStateSnapshot traversalState)
     {
         for (var i = 0; i < hazards.Length; i++)
         {
-            if (TryFindHazardHitTime(in hazards[i], point, fromSec, toSec, safetyMargin, out _))
+            if (TryFindHazardHitTime(in hazards[i], point, fromSec, toSec, safetyMargin, in traversalState, out _))
                 return false;
         }
         return true;

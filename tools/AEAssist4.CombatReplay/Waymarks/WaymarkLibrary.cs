@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using AEAssist4.Mechanics;
 
@@ -10,6 +11,7 @@ namespace AEAssist4.CombatReplay.Waymarks;
 /// </summary>
 public sealed class WaymarkLibrary
 {
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -167,7 +169,12 @@ public sealed class WaymarkLibrary
         var tempPath = $"{fullPath}.tmp.{Guid.NewGuid():N}";
         try
         {
-            File.WriteAllText(tempPath, WaymarkPresetCodec.Serialize(preset));
+            var bytes = Utf8NoBom.GetBytes(WaymarkPresetCodec.Serialize(preset));
+            using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                fs.Write(bytes);
+                fs.Flush(flushToDisk: true);
+            }
             File.Move(tempPath, fullPath, overwrite: true);
         }
         finally
@@ -270,9 +277,9 @@ public sealed class WaymarkLibrary
                     Aliases = string.Equals(doc.DutyKey, "dsw2", StringComparison.OrdinalIgnoreCase) ? ["dsr"] : [],
                 });
             }
-            catch
+            catch (Exception ex) when (ex is JsonException or FormatException or IOException or UnauthorizedAccessException)
             {
-                // Ignore malformed optional waymark file.
+                Console.Error.WriteLine($"[Waymarks] Warning: skipped malformed built-in waymark file '{file}': {ex.Message}");
             }
         }
 
@@ -334,7 +341,17 @@ public sealed class WaymarkLibrary
         if (!File.Exists(path))
             return false;
 
-        var parsed = WaymarkPresetCodec.ParseSingle(File.ReadAllText(path));
+        WaymarkPresetDocument parsed;
+        try
+        {
+            parsed = WaymarkPresetCodec.ParseSingle(File.ReadAllText(path, Utf8NoBom));
+        }
+        catch (Exception ex) when (ex is JsonException or FormatException or IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"[Waymarks] Warning: skipped malformed user-override waymark file '{path}': {ex.Message}");
+            return false;
+        }
+
         if (!parsed.HasAnyActive)
             return false;
 

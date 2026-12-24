@@ -11,13 +11,14 @@
 - `JobRangeFacts`（`JobRangeFacts.cs`）— 按职能划分的基础射程：坦克/近战 3 米、其余战斗职能 25 米，未知或非战斗职业返回 0。
 - `JobRoleFacts`（`JobRoleFacts.cs`）— 按职业推出 `JobRole` 的事实表 `RoleOf(JobId?)`：游戏 `ClassJob.Role` 把远程物理与法系都记为 3，分不出两者，帧快照据此以职业身份定量职能（含基础职业与驯兽师），非战斗/未知职业返回 `None`。
 - `SharedCombatFacts`（`SharedCombatFacts.cs`）— 跨职业通用战斗常量（如 `SprintActionId`/`SprintStatusId`）。
-- `JobFactsHasher`（`JobFactsHasher.cs`）— `ComputeHash` 确定性 SHA-256 指纹计算器，供职业定义初始化与离线对账 `FactsHash`。
+- `PartyPositionDefaults`（`PartyPositionDefaults.cs`）— 八人职能站位默认分配表。
+- `JobFactsHasher`（`JobFactsHasher.cs`）— `ComputeHash` 确定性 SHA-256 指纹计算器（含扩展规则表重载），供职业定义初始化与离线对账 `FactsHash`。
 - `AcrCapabilityExporter`（`AcrCapabilityExporter.cs`）— 向时间轴导出动作、设置、命令、热键、事实与量谱字段清单。
 
 直属子目录：
 | 目录 | 职责 |
 |---|---|
-| `Client/` | 真机量谱与诊断接口：`IJobClient`（含 `RaiseActionId`）、`IJobGaugeSource`、`IJobProbeTracker`、`JobProbeLines`（`WORLD <kind>` 行骨架与三态字段原语）。 |
+| `Client/` | 真机量谱与诊断接口：`IJobClient`（含 `RaiseActionId`）、`IJobGaugeSource`、`IJobProbeTracker`、`JobProbeLines`（`WORLD <kind>` 行骨架与三态字段原语）、`JobGaugeBounds`（由自定义量谱元数据构建只读上界列表）。 |
 | `Simulation/` | 共享动作规格（`SimulatedActionSpec`）、`JobGaugeModel`、状态/量谱/proc/缩放/效果纯值模型与模拟钩子 `IJobSimulationHooks`。 |
 | 23 个职业目录 | `Astrologian/`、`Bard/`、`Beastmaster/`、`BlackMage/`、`BlueMage/`、`Dancer/`、`DarkKnight/`、`Dragoon/`、`Gunbreaker/`、`Machinist/`、`Monk/`、`Ninja/`、`Paladin/`、`Pictomancer/`、`Reaper/`、`RedMage/`、`Sage/`、`Samurai/`、`Scholar/`、`Summoner/`、`Viper/`、`Warrior/`、`WhiteMage/` — 每职业的动作表（如 `MachinistActions`）、事实常量（`XxxJobFacts`）、量谱模型（`XxxGaugeModel`）、`IJobDefinition`/`IJobWorld`/`IJobClient`、探针 tracker 与可选模拟钩子。 |
 
@@ -27,7 +28,7 @@
 - **无可变共享状态**：`XxxJobDefinition`/`XxxJobWorld`/`XxxJobClient` 为单例，跨帧可变状态仅存于各模拟世界独立持有的 `JobGaugeModel`（`XxxGaugeModel`）或每探针实例化的 `IJobProbeTracker`。
 - **事实哈希同步**：修改 `XxxJobFacts` 任意公开常量或动作表后必须同步更新 `FactsHash`（与 `JobFactsHasher.ComputeHash` 一致），由 `AcrTests` 哈希一致性测试校验。
 - **探针格式与文档同步**：`WORLD` 行首、分隔符与三态布尔走 `JobProbeLines`；`BardProbeLines` 定义诗人专属字段与来源标签，改动字段名须同步更新 `docs/world-probe.md`、`tools/probe-report.ps1` 与 `WorldProbeBardLinesTests`。
-- **局部职业特性**：`BardLockProfile` 按 `BardLockProfileKind`（`Default`/`Stress`）重写诗人动作动画锁；`MachinistJobClient` 当前 `GaugeBounds` 与 `StatsDebugFields` 为空、`TryReadTimelineField` 恒返回 `false`（扩展须在本目录内实现，禁止在宿主侧加职业分支）。
+- **局部职业特性**：`BardLockProfile` 按 `BardLockProfileKind`（`Default`/`Stress`）重写诗人动作动画锁；全部 22 个带量谱职业（含 `MachinistJobClient`）均声明 `GaugeBounds` 与时间轴/调试字段。
 
 ## 验证
 

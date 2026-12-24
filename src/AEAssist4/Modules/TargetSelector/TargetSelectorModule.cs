@@ -78,6 +78,11 @@ internal sealed class TargetSelectorModule : IModule
 
     public ModuleInfo Info { get; } = new("targetselector", "module.target_selector", ModuleOrder.TargetSelector); // 目标选择器
 
+    private int _activeTab;
+
+    /// <summary>切换至指定页签。</summary>
+    public void SelectTab(int tab) => _activeTab = Math.Clamp(tab, 0, 2);
+
     public void DrawContent()
     {
         _changed = false;
@@ -86,21 +91,18 @@ internal sealed class TargetSelectorModule : IModule
         _hasActiveDutyRule = HasActiveDutyRule(_currentTerritoryId);
         EnsureCachedStrings();
 
-        UiSectionHeader.Draw(App.Loc("module.target_selector")); // 目标选择器
-        using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
-            UiText.Wrapped(App.Loc("target_selector.subtitle")); // 自动管理当前目标，按场景策略与副本特殊机制规则选敌。
-        UiLayout.Spacer();
+        PageScaffold.DrawHeader(App.Loc("module.target_selector"), App.Loc("target_selector.subtitle")); // 目标选择器 / 自动管理当前目标，按场景策略与副本特殊机制规则选敌。
 
         _tabLabels[0] = App.Loc("target_selector.tab_settings");   // 常规配置
         _tabLabels[1] = App.Loc("target_selector.tab_duty_rules"); // 副本特殊规则
         _tabLabels[2] = App.Loc("target_selector.tab_scenes");     // 场景规则
 
-        var activeTab = SegmentedTabs.Draw("##target-selector-tabs", _tabLabels);
+        SegmentedTabs.Draw("##target-selector-tabs", _tabLabels, ref _activeTab);
         // 切页签时内容淡入并滑到位。
-        using var page = UiLayout.PageEnter("##target-selector-page", activeTab);
+        using var page = UiLayout.PageEnter("##target-selector-page", _activeTab);
         UiLayout.Spacer();
 
-        switch (activeTab)
+        switch (_activeTab)
         {
             case 0:
                 DrawSettingsTab();
@@ -205,6 +207,14 @@ internal sealed class TargetSelectorModule : IModule
                 _changed = true;
             }
             UiTooltip.ForLast(App.Loc("target_selector.exclude_training_dummies_hint")); // 排除训练假人说明
+
+            var allowUnengaged = settings.AllowUnengagedInDeepDungeon;
+            if (ConfigCheckbox.Draw(App.Loc("target_selector.deep_dungeon_unengaged"), ref allowUnengaged)) // 深层迷宫允许选择未进战敌人
+            {
+                settings.AllowUnengagedInDeepDungeon = allowUnengaged;
+                _changed = true;
+            }
+            UiTooltip.ForLast(App.Loc("target_selector.deep_dungeon_unengaged_hint")); // 已进战敌人优先及主动开怪提示
 
             UiLayout.Spacer();
             UiLayout.Divider();

@@ -19,7 +19,7 @@ public sealed class OnlineDataTests
     public async Task RestoredCacheSuppliesTheEtagAndTheNextUpdateReplacesTheSet()
     {
         using var directory = new TemporaryDirectory();
-        var resource = Resource(directory);
+        await using var resource = Resource(directory);
         using var initial = Client(request =>
         {
             Assert.Empty(request.Headers.IfNoneMatch);
@@ -31,7 +31,7 @@ public sealed class OnlineDataTests
         var downloadedAt = Assert.IsType<DateTimeOffset>(resource.Snapshot.DownloadedAtUtc);
         Assert.Equal(downloadedAt, resource.Snapshot.CheckedAtUtc);
 
-        var restored = Resource(directory);
+        await using var restored = Resource(directory);
         await restored.RestoreAsync(TestCancellation);
         var cached = Assert.IsType<ImmutableHashSet<uint>>(restored.Current);
         Assert.True(cached.SetEquals([100u, 200u]));
@@ -62,7 +62,7 @@ public sealed class OnlineDataTests
     public async Task FailedDownloadPreservesTheLiveAndCachedSnapshot(HttpStatusCode status, string body, Type failure)
     {
         using var directory = new TemporaryDirectory();
-        var resource = Resource(directory);
+        await using var resource = Resource(directory);
         using var initial = Client(_ => Reply(HttpStatusCode.OK, "[100]", "\"first\""));
         Assert.True(await resource.RefreshAsync(initial, TestCancellation));
         var current = resource.Current;
@@ -74,7 +74,7 @@ public sealed class OnlineDataTests
         Assert.NotEmpty(resource.Snapshot.Failure!);
         Assert.False(resource.Snapshot.IsRefreshing);
         Assert.NotNull(resource.Snapshot.CheckedAtUtc);
-        var restored = Resource(directory);
+        await using var restored = Resource(directory);
         await restored.RestoreAsync(TestCancellation);
         Assert.Equal(100u, Assert.Single(restored.Current!));
     }
@@ -105,7 +105,7 @@ public sealed class OnlineDataTests
         using var directory = new TemporaryDirectory();
         await File.WriteAllTextAsync(Path.Combine(directory.Path, "AoeActions.json"),
             """{"formatVersion":1,"revision":1,"payload":{"data":[100],"eTag":null}}""", TestCancellation);
-        var restored = Resource(directory);
+        await using var restored = Resource(directory);
 
         await restored.RestoreAsync(TestCancellation);
 
@@ -122,12 +122,12 @@ public sealed class OnlineDataTests
         using var directory = new TemporaryDirectory();
         var url = new Uri("https://data.invalid/MultiHitSharedVfx.json");
         var cache = Path.Combine(directory.Path, "MultiHitSharedVfx.json");
-        var resource = new OnlineJsonResource<ImmutableHashSet<string>>(url, cache, OnlineDataCenter.IsValidVfxList);
+        await using var resource = new OnlineJsonResource<ImmutableHashSet<string>>(url, cache, OnlineDataCenter.IsValidVfxList);
         using var initial = Client(_ => Reply(HttpStatusCode.OK, "[\"vfx/lockon/eff/com_share4a1\"]", "\"first\""));
         Assert.True(await resource.RefreshAsync(initial, TestCancellation));
         using var update = Client(_ => Reply(HttpStatusCode.OK, invalid, "\"bad\""));
         await Assert.ThrowsAsync<InvalidDataException>(() => resource.RefreshAsync(update, TestCancellation).AsTask());
-        var restored = new OnlineJsonResource<ImmutableHashSet<string>>(url, cache, OnlineDataCenter.IsValidVfxList);
+        await using var restored = new OnlineJsonResource<ImmutableHashSet<string>>(url, cache, OnlineDataCenter.IsValidVfxList);
         await restored.RestoreAsync(TestCancellation);
 
         Assert.Equal("vfx/lockon/eff/com_share4a1", Assert.Single(resource.Current!));
@@ -158,7 +158,7 @@ public sealed class OnlineDataTests
     public async Task NoCastingStatusTableDownloadsCachesRestoresAndParsesStructuredAndLegacyFormats()
     {
         using var directory = new TemporaryDirectory();
-        var resource = NoCastingResource(directory);
+        await using var resource = NoCastingResource(directory);
         const string structuredPayload = """
             {
               "fullDuration": [639, 960],
@@ -189,7 +189,7 @@ public sealed class OnlineDataTests
         Assert.Equal(NoCastingStopMode.OnExpire, accelCustom.Mode);
         Assert.Equal(1200, accelCustom.EffectiveLeadMs);
 
-        var restored = NoCastingResource(directory);
+        await using var restored = NoCastingResource(directory);
         await restored.RestoreAsync(TestCancellation);
         var cached = Assert.IsType<NoCastingStatusTable>(restored.Current);
         Assert.Equal(4, cached.Count);
@@ -232,7 +232,7 @@ public sealed class OnlineDataTests
     public async Task InvalidNoCastingStatusTablePayloadIsRejectedAndPreservesCache(string invalidPayload)
     {
         using var directory = new TemporaryDirectory();
-        var resource = NoCastingResource(directory);
+        await using var resource = NoCastingResource(directory);
         using var initial = Client(_ => Reply(HttpStatusCode.OK, """{"fullDuration":[639],"onExpire":[3793]}""", "\"first\""));
         Assert.True(await resource.RefreshAsync(initial, TestCancellation));
         var previous = resource.Current;
@@ -251,7 +251,7 @@ public sealed class OnlineDataTests
             """{"formatVersion":1,"revision":1,"payload":{"data":[639,3793],"eTag":"\"old-repo-etag\""}}""",
             TestCancellation);
 
-        var resource = NoCastingResource(directory);
+        await using var resource = NoCastingResource(directory);
         await resource.RestoreAsync(TestCancellation);
         Assert.Null(resource.Current);
 

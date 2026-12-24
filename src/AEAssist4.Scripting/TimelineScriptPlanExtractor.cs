@@ -23,7 +23,13 @@ public static class TimelineScriptPlanExtractor
             : "<script>";
         var fallbackSpan = new TimelineSourceSpan(fallbackFile, 1, 1);
 
-        if (compiled.Scripts.Count == 0)
+        if (compiled.IsDisposed)
+        {
+            AddError(diagnostics, "TLPL001", "Compiled timeline script has been disposed.", fallbackSpan);
+            return new TimelineScriptPlanExtractionResult(false, null, diagnostics);
+        }
+
+        if (compiled.Kind != TimelineScriptKind.Job || compiled.Scripts.Count == 0)
         {
             AddError(diagnostics, "TLPL001", "Compiled timeline script contains no ITimelineJobScript instances.", fallbackSpan);
             return new TimelineScriptPlanExtractionResult(false, null, diagnostics);
@@ -320,6 +326,14 @@ public static class TimelineScriptPlanExtractor
                             handlerSpan = hMeta.Span;
                             handlerEffects = hMeta.Effects;
                         }
+                        else if (ReferenceEquals(cbMethod.DeclaringType?.Assembly, script.GetType().Assembly))
+                        {
+                            AddError(
+                                diagnostics,
+                                "TLPL012",
+                                $"Callback handler '{handlerKey}' could not be matched to static analysis metadata.",
+                                watchSpan);
+                        }
                     }
                 }
 
@@ -460,7 +474,7 @@ public static class TimelineScriptPlanExtractor
             }
         }
 
-        var projectedBursts = ProjectBurstWindows(allBurstWindows, encounterSchedule);
+        var projectedBursts = ProjectBurstWindows(allBurstWindows, encounterSchedule, fallbackSpan, diagnostics);
         var hasErrors = diagnostics.Any(static d => d.Severity == TimelinePlanDiagnosticSeverity.Error);
         if (hasErrors)
             return new TimelineScriptPlanExtractionResult(false, null, diagnostics);
@@ -484,6 +498,9 @@ public static class TimelineScriptPlanExtractor
         TimelineSchedule? encounterSchedule,
         List<TimelinePlanDiagnostic> diagnostics)
     {
+        if (!watch.HasTerminalAction)
+            AddError(diagnostics, "TLPL005", "Watch chain did not terminate with a valid terminal action.", span);
+
         if (watch.Kind == TimelineWatchKind.PhaseTime)
         {
             if (watch.OffsetMs < 0 || watch.WindowMs <= 0)
@@ -504,6 +521,8 @@ public static class TimelineScriptPlanExtractor
         {
             if (watch.StatusId == 0)
                 AddError(diagnostics, "TLPL013", "OnStatusApplied statusId must be non-zero.", span);
+            if (!Enum.IsDefined(watch.StatusScope))
+                AddError(diagnostics, "TLPL013", $"OnStatusApplied statusScope ({watch.StatusScope}) is invalid.", span);
             if (watch.MinStacks < 1)
                 AddError(diagnostics, "TLPL013", $"OnStatusApplied minStacks ({watch.MinStacks}) must be >= 1.", span);
             if (watch.MinRemainingMs < 0)
@@ -513,11 +532,15 @@ public static class TimelineScriptPlanExtractor
         {
             if (watch.CastActionId == 0)
                 AddError(diagnostics, "TLPL013", "OnBossCast actionId must be non-zero.", span);
+            if (!Enum.IsDefined(watch.CastStage))
+                AddError(diagnostics, "TLPL013", $"OnBossCast stage ({watch.CastStage}) is invalid.", span);
             if (watch.Occurrence < 0)
                 AddError(diagnostics, "TLPL013", $"OnBossCast occurrence ({watch.Occurrence}) must be >= 0.", span);
         }
         else if (watch.Kind == TimelineWatchKind.CombatEvent)
         {
+            if (!Enum.IsDefined(watch.EventKind))
+                AddError(diagnostics, "TLPL013", $"OnCombatEvent kind ({watch.EventKind}) is invalid.", span);
             if (watch.Occurrence < 0)
                 AddError(diagnostics, "TLPL013", $"OnCombatEvent occurrence ({watch.Occurrence}) must be >= 0.", span);
         }
@@ -530,24 +553,71 @@ public static class TimelineScriptPlanExtractor
         {
             if (watch.StatusId == 0)
                 AddError(diagnostics, "TLPL013", "OnStatusRemoved statusId must be non-zero.", span);
+            if (!Enum.IsDefined(watch.StatusScope))
+                AddError(diagnostics, "TLPL013", $"OnStatusRemoved statusScope ({watch.StatusScope}) is invalid.", span);
         }
 
         if (watch.HasInvalidPositionFilter)
             AddError(diagnostics, "TLPL013", "ForPositions(...) requires at least one valid non-None PartyPosition (MT..D4).", span);
 
-        if (watch.ActionKind == TimelineWatchActionKind.Command && watch.ConfirmActionKey is not null)
-        {
-            if (watch.ConfirmTimeoutMs <= 0)
-                AddError(diagnostics, "TLPL013", $"Confirm timeoutMs ({watch.ConfirmTimeoutMs}) must be > 0.", span);
+        if (!watch.HasTerminalAction)
+            return;
 
-            if (watch.ConfirmPhaseBound && encounterSchedule is not null && encounterSchedule.PhaseGraph is null)
+        if (watch.ActionKind == TimelineWatchActionKind.Command)
+        {
+            if (string.IsNullOrWhiteSpace(watch.CommandName))
+                AddError(diagnostics, "TLPL013", "UseCommand requires a non-empty commandName.", span);
+
+            if (watch.CommandArgs.Count > 0)
             {
-                AddError(
-                    diagnostics,
-                    "TLPL014",
-                    "Confirm(..., phaseBound: true) requires a companion encounter schedule with a phaseGraph; pass phaseBound: false for single-phase encounters.",
-                    span);
+                var seenArgNames = new HashSet<string>(StringComparer.Ordinal);
+                for (var i = 0; i < watch.CommandArgs.Count; i++)
+                {
+                    var argName = watch.CommandArgs[i].Name;
+                    if (string.IsNullOrWhiteSpace(argName))
+                        AddError(diagnostics, "TLPL013", "UseCommand argument name must not be empty.", span);
+                    else if (!seenArgNames.Add(argName))
+                        AddError(diagnostics, "TLPL013", $"UseCommand contains duplicate argument name '{argName}'.", span);
+                }
             }
+
+            if (watch.ConfirmActionKey is not null)
+            {
+                if (string.IsNullOrWhiteSpace(watch.ConfirmActionKey))
+                    AddError(diagnostics, "TLPL013", "Confirm actionKey must not be empty.", span);
+
+                if (watch.ConfirmTimeoutMs <= 0)
+                    AddError(diagnostics, "TLPL013", $"Confirm timeoutMs ({watch.ConfirmTimeoutMs}) must be > 0.", span);
+
+                if (watch.ConfirmPhaseBound && encounterSchedule is not null && encounterSchedule.PhaseGraph is null)
+                {
+                    AddError(
+                        diagnostics,
+                        "TLPL014",
+                        "Confirm(..., phaseBound: true) requires a companion encounter schedule with a phaseGraph; pass phaseBound: false for single-phase encounters.",
+                        span);
+                }
+            }
+        }
+        else if (watch.ActionKind == TimelineWatchActionKind.Mutation)
+        {
+            if (string.IsNullOrWhiteSpace(watch.MutationKey))
+                AddError(diagnostics, "TLPL013", "ApplyMutation requires a non-empty mutationKey.", span);
+        }
+        else if (watch.ActionKind == TimelineWatchActionKind.Hotkey)
+        {
+            if (string.IsNullOrWhiteSpace(watch.HotkeyKey))
+                AddError(diagnostics, "TLPL013", "UseHotkey requires a non-empty hotkeyKey.", span);
+        }
+        else if (watch.ActionKind == TimelineWatchActionKind.Run)
+        {
+            if (watch.ActionCallback is null)
+                AddError(diagnostics, "TLPL013", "Run handler callback must not be null.", span);
+        }
+        else if (watch.ActionKind == TimelineWatchActionKind.Poll)
+        {
+            if (watch.PollingCallback is null)
+                AddError(diagnostics, "TLPL013", "Poll handler callback must not be null.", span);
         }
         else if (watch.ActionKind == TimelineWatchActionKind.HoldBurst)
         {
@@ -786,7 +856,9 @@ public static class TimelineScriptPlanExtractor
 
     private static TimelineBurstWindow[] ProjectBurstWindows(
         List<TimelineDeclaredBurstWindow> declared,
-        TimelineSchedule? schedule)
+        TimelineSchedule? schedule,
+        TimelineSourceSpan fallbackSpan,
+        List<TimelinePlanDiagnostic> diagnostics)
     {
         if (declared.Count == 0)
             return [];
@@ -805,10 +877,17 @@ public static class TimelineScriptPlanExtractor
             {
                 phaseStarts ??= ComputeNominalPhaseStarts(graph, schedule.LengthMs);
                 if (!phaseStarts.TryGetValue(bw.PhaseId, out baseStartMs))
+                {
+                    AddWarning(
+                        diagnostics,
+                        "TLPLW001",
+                        $"Burst window for phase '{bw.PhaseId}' [{bw.StartMs}, {bw.EndMs}] could not be projected because the phase is unreachable from initialPhaseId '{graph.InitialPhaseId}'.",
+                        fallbackSpan);
                     continue;
+                }
             }
 
-            projected[count++] = new TimelineBurstWindow(baseStartMs + bw.StartMs, baseStartMs + bw.EndMs, bw.Mode);
+            projected[count++] = new TimelineBurstWindow(SaturatingAdd(baseStartMs, bw.StartMs), SaturatingAdd(baseStartMs, bw.EndMs), bw.Mode);
         }
 
         Array.Resize(ref projected, count);
@@ -826,7 +905,7 @@ public static class TimelineScriptPlanExtractor
 
     private static Dictionary<string, long> ComputeNominalPhaseStarts(TimelinePhaseGraph graph, long scheduleLengthMs)
     {
-var starts = new Dictionary<string, long>(graph.Phases.Count, StringComparer.Ordinal);
+        var starts = new Dictionary<string, long>(graph.Phases.Count, StringComparer.Ordinal);
         var byId = new Dictionary<string, TimelinePhase>(graph.Phases.Count, StringComparer.Ordinal);
         for (var i = 0; i < graph.Phases.Count; i++)
             byId[graph.Phases[i].Id] = graph.Phases[i];
@@ -842,7 +921,7 @@ var starts = new Dictionary<string, long>(graph.Phases.Count, StringComparer.Ord
         while (cursorId is not null && byId.TryGetValue(cursorId, out var phase) && pathVisited.Add(cursorId))
         {
             starts[phase.Id] = scheduleLengthMs > 0 ? Math.Min(scheduleLengthMs, currentStart) : currentStart;
-            currentStart += EstimatePhaseDuration(phase);
+            currentStart = SaturatingAdd(currentStart, EstimatePhaseDuration(phase));
             string? next = null;
             var bestPriority = int.MinValue;
             for (var t = 0; t < phase.Transitions.Count; t++)
@@ -879,7 +958,7 @@ var starts = new Dictionary<string, long>(graph.Phases.Count, StringComparer.Ord
                     {
                         if (!string.Equals(source.Transitions[t].TargetPhaseId, phase.Id, StringComparison.Ordinal))
                             continue;
-                        var candidate = sourceStart + EstimatePhaseDuration(source);
+                        var candidate = SaturatingAdd(sourceStart, EstimatePhaseDuration(source));
                         if (best is null || candidate < best.Value)
                             best = candidate;
                     }
@@ -898,7 +977,7 @@ var starts = new Dictionary<string, long>(graph.Phases.Count, StringComparer.Ord
     private static long EstimatePhaseDuration(TimelinePhase phase)
     {
         if (phase.ExpectedDurationMs is { } expectedMs)
-            return expectedMs;
+            return Math.Max(0L, expectedMs);
 
         var maxEvent = 0L;
         for (var i = 0; i < phase.Events.Count; i++)
@@ -936,11 +1015,17 @@ var starts = new Dictionary<string, long>(graph.Phases.Count, StringComparer.Ord
         => !string.IsNullOrWhiteSpace(phaseId)
             && (allowsWildcard || declaredPhases.Contains(phaseId));
 
-    private static string BuildRuntimeHandlerKey(System.Reflection.MethodInfo method)
+    private static long SaturatingAdd(long a, long b)
     {
-        var typeName = method.DeclaringType?.FullName ?? "<global>";
-        return $"{typeName}::{method.Name}";
+        if (b > 0 && a > long.MaxValue - b)
+            return long.MaxValue;
+        if (b < 0 && a < long.MinValue - b)
+            return long.MinValue;
+        return a + b;
     }
+
+    private static string BuildRuntimeHandlerKey(System.Reflection.MethodInfo method)
+        => ScriptSharedHelpers.BuildRuntimeHandlerKey(method);
 
     private static void AddError(List<TimelinePlanDiagnostic> list, string code, string message, TimelineSourceSpan span)
         => list.Add(new TimelinePlanDiagnostic(TimelinePlanDiagnosticSeverity.Error, code, message, span.RelativePath, span.StartLine, span.EndLine));
@@ -1203,6 +1288,7 @@ var starts = new Dictionary<string, long>(graph.Phases.Count, StringComparer.Ord
 
         public ITimelineCommandConfirmBuilder UseCommand(string commandName)
         {
+            watch.HasTerminalAction = true;
             watch.ActionKind = TimelineWatchActionKind.Command;
             watch.CommandName = commandName;
             watch.CommandArgs = [];
@@ -1211,6 +1297,7 @@ var starts = new Dictionary<string, long>(graph.Phases.Count, StringComparer.Ord
 
         public ITimelineCommandConfirmBuilder UseCommand(string commandName, string argName, TimelineValue argValue)
         {
+            watch.HasTerminalAction = true;
             watch.ActionKind = TimelineWatchActionKind.Command;
             watch.CommandName = commandName;
             watch.CommandArgs = [new TimelineCommandArg(argName, argValue)];
@@ -1219,6 +1306,7 @@ var starts = new Dictionary<string, long>(graph.Phases.Count, StringComparer.Ord
 
         public ITimelineCommandConfirmBuilder UseCommand(string commandName, params (string Name, TimelineValue Value)[] args)
         {
+            watch.HasTerminalAction = true;
             watch.ActionKind = TimelineWatchActionKind.Command;
             watch.CommandName = commandName;
             var copied = new TimelineCommandArg[args?.Length ?? 0];
@@ -1243,34 +1331,42 @@ var starts = new Dictionary<string, long>(graph.Phases.Count, StringComparer.Ord
 
         public void ApplyMutation(string mutationKey)
         {
+            watch.HasTerminalAction = true;
             watch.ActionKind = TimelineWatchActionKind.Mutation;
             watch.MutationKey = mutationKey;
         }
 
         public void UseHotkey(string hotkeyKey)
         {
+            watch.HasTerminalAction = true;
             watch.ActionKind = TimelineWatchActionKind.Hotkey;
             watch.HotkeyKey = hotkeyKey;
         }
 
         public void HoldBurst(long maxDurationMs = 60_000, bool phaseBound = false)
         {
+            watch.HasTerminalAction = true;
             watch.ActionKind = TimelineWatchActionKind.HoldBurst;
             watch.HoldBurstMaxDurationMs = maxDurationMs;
             watch.HoldBurstPhaseBound = phaseBound;
         }
 
         public void ReleaseBurst()
-            => watch.ActionKind = TimelineWatchActionKind.ReleaseBurst;
+        {
+            watch.HasTerminalAction = true;
+            watch.ActionKind = TimelineWatchActionKind.ReleaseBurst;
+        }
 
         public void Run(TimelineActionCallback handler)
         {
+            watch.HasTerminalAction = true;
             watch.ActionKind = TimelineWatchActionKind.Run;
             watch.ActionCallback = handler;
         }
 
         public void Poll(TimelinePollingCallback handler)
         {
+            watch.HasTerminalAction = true;
             watch.ActionKind = TimelineWatchActionKind.Poll;
             watch.PollingCallback = handler;
         }
@@ -1278,6 +1374,7 @@ var starts = new Dictionary<string, long>(graph.Phases.Count, StringComparer.Ord
 
     private sealed class RecordedWatch
     {
+        public bool HasTerminalAction { get; set; }
         public TimelineWatchKind Kind { get; set; }
         public string PhaseId { get; set; } = string.Empty;
         public string? Note { get; set; }

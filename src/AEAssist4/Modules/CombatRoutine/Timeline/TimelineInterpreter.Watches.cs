@@ -138,24 +138,28 @@ public sealed partial class TimelineInterpreter
             case TimelineEncounterSensorActionKind.SetVariable:
                 if (sensor.VariableName is { } varName && sensor.VariableValue is { } varValue)
                 {
-                    var oldVal = _variableValues.TryGetValue(varName, out var prevTv) ? prevTv.Utf8String : null;
-                    _variableValues[varName] = TimelineValue.FromUtf8String(varValue);
                     if (encounterSensorHost is not null)
                     {
-                        encounterSensorHost.ApplyDeclarativeVariable(varName, varValue);
+                        if (encounterSensorHost.ApplyDeclarativeVariable(varName, varValue))
+                            _variableValues[varName] = TimelineValue.FromUtf8String(varValue);
                     }
-                    else if (!string.Equals(oldVal, varValue, StringComparison.Ordinal) && CombatLog.IsActive)
+                    else
                     {
-                        CombatLog.Info(
-                            CombatLogCategory.Enc,
-                            "enc.sensor.var",
-                            nameof(TimelineInterpreter),
-                            null,
-                            CombatLog.Field("key", varName),
-                            oldVal is null ? CombatLog.FieldNull("oldVal") : CombatLog.Field("oldVal", oldVal),
-                            CombatLog.Field("newVal", varValue),
-                            CombatLog.Field("kind", "variable"),
-                            CombatLog.Field("source", "declarative"));
+                        var oldVal = _variableValues.TryGetValue(varName, out var prevTv) ? prevTv.Utf8String : null;
+                        _variableValues[varName] = TimelineValue.FromUtf8String(varValue);
+                        if (!string.Equals(oldVal, varValue, StringComparison.Ordinal) && CombatLog.IsActive)
+                        {
+                            CombatLog.Info(
+                                CombatLogCategory.Enc,
+                                "enc.sensor.var",
+                                nameof(TimelineInterpreter),
+                                null,
+                                CombatLog.Field("key", varName),
+                                oldVal is null ? CombatLog.FieldNull("oldVal") : CombatLog.Field("oldVal", oldVal),
+                                CombatLog.Field("newVal", varValue),
+                                CombatLog.Field("kind", "variable"),
+                                CombatLog.Field("source", "declarative"));
+                        }
                     }
                 }
                 return;
@@ -350,7 +354,7 @@ public sealed partial class TimelineInterpreter
         if (_watchCompletedThisVisit[idx])
             return;
 
-        var endMs = startMs + watch.WindowMs;
+        var endMs = SaturatingAdd(startMs, watch.WindowMs);
         if (phaseElapsedMs < startMs)
             return;
 
@@ -712,13 +716,18 @@ public sealed partial class TimelineInterpreter
             case TimelineWatchActionKind.Hotkey:
             {
                 var isRetryableCommand = watch.ActionKind == TimelineWatchActionKind.Command && watch.RetryUntilWindowEnd;
-                if (_dispatchedCount < _dispatched.Length && _prebuiltActions[idx] is { } action)
+                if (_prebuiltActions[idx] is not { } action)
+                    return !isRetryableCommand;
+
+                var dispatched = false;
+                if (_dispatchedCount < _dispatched.Length)
                 {
                     _dispatchedNodeIds[_dispatchedCount] = _prebuiltNodeIds[idx];
                     _dispatchedWatchIndices[_dispatchedCount] = idx;
                     _dispatched[_dispatchedCount++] = action;
+                    dispatched = true;
                 }
-                else if (_dispatchedCount >= _dispatched.Length && CombatLog.IsActive)
+                else if (CombatLog.IsActive)
                 {
                     CombatLog.Warning(
                         CombatLogCategory.Job,
@@ -729,6 +738,9 @@ public sealed partial class TimelineInterpreter
                         CombatLog.Field("reason", "action_capacity_exceeded"),
                         CombatLog.Field("phaseId", effectivePhaseId));
                 }
+
+                if (!dispatched)
+                    return false;
 
                 if (watch.ActionKind == TimelineWatchActionKind.Command && watch.ConfirmActionKey is { } confirmKey)
                 {
@@ -747,7 +759,7 @@ public sealed partial class TimelineInterpreter
                             watch.CommandName,
                             new ActionCatalogKey(confirmKey),
                             nowMs,
-                            nowMs + watch.ConfirmTimeoutMs,
+                            SaturatingAdd(nowMs, watch.ConfirmTimeoutMs),
                             watermark,
                             watch.ConfirmPhaseBound,
                             transitionCount);

@@ -35,16 +35,17 @@ public sealed class DebugRpcServer(
     // 等框架线程排空的上限。取值本身很便宜（读一个快照），2 秒已经远大于"卡了一下"。
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromMilliseconds(2000);
 
-    // 累积缓冲一次给够：协议层上限为头块 16 KB + body 64 KB = 80 KB。
+    // 累积缓冲一次给够：直接复用协议层最大合法请求长度（头块 16 KB + "\r\n\r\n" 4 B + body 64 KB）。
     private const int ReceiveBufferBytes = 8 * 1024;
-    private const int AccumulatedBufferBytes = 80 * 1024;
+    private const int AccumulatedBufferBytes = DebugHttpProtocol.MaxRequestBytes;
 
     private readonly SemaphoreSlim _slots = new(MaxConcurrentRequests, MaxConcurrentRequests);
     private readonly SemaphoreSlim _connections = new(MaxConcurrentConnections, MaxConcurrentConnections);
 
     private TcpListener? _listener;
-    private CancellationTokenSource? _shutdown;
+    private RefCountedShutdown? _shutdown;
     private Task? _acceptLoop;
+    private int _generation;
 
     // 超时之后排队的闭包仍会执行，用这个挡住停止之后的投影。`volatile` 是因为它被请求线程的
     // 闭包读、被 UI/释放路径的线程写。
@@ -69,7 +70,9 @@ public sealed class DebugRpcServer(
             return;
 
         _running = true;
+        Interlocked.Increment(ref _generation);
         TcpListener? listener = null;
+        RefCountedShutdown? shutdown = null;
         try
         {
             // 令牌每次启动生成一次，之后不再变。`GetHexString` 走加密随机源。
@@ -84,8 +87,9 @@ public sealed class DebugRpcServer(
             state.Status = new(Enabled: true, Bound: true, Url: url, FailureReason: null);
             DebugRpcDiscoveryFile.Write(paths.LogDirectory, state.Status, state.Token, clock.ElapsedMs);
 
-            _shutdown = new CancellationTokenSource();
-            _acceptLoop = Task.Run(() => AcceptLoopAsync(listener, _shutdown.Token));
+            shutdown = new RefCountedShutdown();
+            _shutdown = shutdown;
+            _acceptLoop = Task.Run(() => AcceptLoopAsync(listener, shutdown));
             CoreLogger.Info($"Debug RPC listening on {url}");
         }
         catch (Exception exception)
@@ -93,12 +97,11 @@ public sealed class DebugRpcServer(
             // 绑不上（端口被占、权限不足）或后续启动失败时，关闭已启动的 listener 并把原因如实记进状态，然后继续跑插件。
             _running = false;
             _listener = null;
+            state.Token = string.Empty;
             try { listener?.Stop(); }
             catch (SocketException) { }
-            var shutdown = _shutdown;
-            _shutdown = null;
-            try { shutdown?.Dispose(); }
-            catch (ObjectDisposedException) { }
+            var currentShutdown = Interlocked.Exchange(ref _shutdown, null) ?? shutdown;
+            currentShutdown?.CancelAndRelease();
             state.Status = new(Enabled: true, Bound: false, Url: null, FailureReason: exception.Message);
             CoreLogger.Error($"Debug RPC could not bind port {configuration.DebugRpc.Port}: {exception.Message}");
         }
@@ -110,20 +113,12 @@ public sealed class DebugRpcServer(
             return;
 
         _running = false;
+        Interlocked.Increment(ref _generation);
 
-        var shutdown = _shutdown;
-        _shutdown = null;
-        var listener = _listener;
-        _listener = null;
+        var shutdown = Interlocked.Exchange(ref _shutdown, null);
+        var listener = Interlocked.Exchange(ref _listener, null);
 
-        try
-        {
-            shutdown?.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-            // 已经释放：没有别的事要做。
-        }
+        shutdown?.Cancel();
 
         try
         {
@@ -135,8 +130,7 @@ public sealed class DebugRpcServer(
         }
 
         // 等接受循环收工：`Stop()` 返回之后监听线程必须已经结束，否则下一次 `Start()` 会与它抢端口。
-        // 只等接受循环、**不等在途请求**——在途请求自己的 2 秒超时会给它们答案，而在这里等它们
-        // 等于把 UI 线程按在 socket 上。
+        // 只等接受循环、**不等在途请求**——在途请求持有独立引用计数并在收尾后自动释放 CTS。
         try
         {
             _acceptLoop?.Wait(RequestTimeout);
@@ -147,8 +141,9 @@ public sealed class DebugRpcServer(
         }
 
         _acceptLoop = null;
-        shutdown?.Dispose();
+        shutdown?.Release();
 
+        state.Token = string.Empty;
         state.Status = new(Enabled: configuration.DebugRpc.Enabled, Bound: false, Url: null, FailureReason: null);
         DebugRpcDiscoveryFile.Delete(paths.LogDirectory);
     }
@@ -163,8 +158,9 @@ public sealed class DebugRpcServer(
         _connections.Dispose();
     }
 
-    private async Task AcceptLoopAsync(TcpListener listener, CancellationToken cancellationToken)
+    private async Task AcceptLoopAsync(TcpListener listener, RefCountedShutdown shutdown)
     {
+        var cancellationToken = shutdown.Token;
         while (!cancellationToken.IsCancellationRequested)
         {
             var connectionAcquired = false;
@@ -173,9 +169,18 @@ public sealed class DebugRpcServer(
                 await _connections.WaitAsync(cancellationToken).ConfigureAwait(false);
                 connectionAcquired = true;
                 var client = await listener.AcceptTcpClientAsync(cancellationToken).ConfigureAwait(false);
+                if (!shutdown.TryAcquire())
+                {
+                    client.Dispose();
+                    connectionAcquired = false;
+                    try { _connections.Release(); }
+                    catch (ObjectDisposedException) { }
+                    return;
+                }
+
                 connectionAcquired = false;
                 // 每个连接一个任务，不 await：接受循环必须立刻回去接下一个；并发读取连接数由 _connections 封顶。
-                _ = HandleConnectionAsync(client, cancellationToken);
+                _ = HandleConnectionAsync(client, shutdown);
             }
             catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException
                 || (ex is SocketException && (!_running || cancellationToken.IsCancellationRequested)))
@@ -204,8 +209,9 @@ public sealed class DebugRpcServer(
         }
     }
 
-    private async Task HandleConnectionAsync(TcpClient client, CancellationToken cancellationToken)
+    private async Task HandleConnectionAsync(TcpClient client, RefCountedShutdown shutdown)
     {
+        var cancellationToken = shutdown.Token;
         try
         {
             using (client)
@@ -235,15 +241,24 @@ public sealed class DebugRpcServer(
                         return;
                     }
 
-                    await TryWriteAsync(client, await RouteAsync(request, cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+                    var response = await RouteAsync(request, cancellationToken).ConfigureAwait(false);
+                    // 在写出响应字节前释放槽位，防止慢客户端阻塞导致并发槽位耗尽。
+                    if (acquired)
+                    {
+                        acquired = false;
+                        try { _slots.Release(); }
+                        catch (ObjectDisposedException) { }
+                    }
+
+                    await TryWriteAsync(client, response).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                     // 服务器正在停止：在途连接随关闭安全退出，不记故障日志。
                 }
-                catch (ObjectDisposedException) when (_disposed)
+                catch (ObjectDisposedException) when (_disposed || !_running || cancellationToken.IsCancellationRequested)
                 {
-                    // 服务器已释放（如 _slots / _shutdown 已释放）：在途连接安全退出。
+                    // 服务器已停止或释放：在途连接安全退出。
                 }
                 catch (Exception exception)
                 {
@@ -262,6 +277,7 @@ public sealed class DebugRpcServer(
         }
         finally
         {
+            shutdown.Release();
             try { _connections.Release(); }
             catch (ObjectDisposedException) { }
         }
@@ -309,12 +325,13 @@ public sealed class DebugRpcServer(
 
     private async Task<DebugHttpResponse> RouteAsync(DebugHttpRequest request, CancellationToken cancellationToken)
     {
+        var generation = Volatile.Read(ref _generation);
         // 已经在框架线程上（模拟器里某些路径就是这样）就地取，省一次投递与等待。
         if (dispatcher.IsFrameworkThread)
-            return HandleOnFrameworkThread(request);
+            return HandleOnFrameworkThread(request, generation);
 
         var completion = new TaskCompletionSource<DebugHttpResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
-        dispatcher.Post(() => completion.TrySetResult(HandleOnFrameworkThread(request)));
+        dispatcher.Post(() => completion.TrySetResult(HandleOnFrameworkThread(request, generation)));
 
         try
         {
@@ -333,9 +350,9 @@ public sealed class DebugRpcServer(
         }
     }
 
-    private DebugHttpResponse HandleOnFrameworkThread(DebugHttpRequest request)
+    private DebugHttpResponse HandleOnFrameworkThread(DebugHttpRequest request, int generation)
     {
-        if (!_running)
+        if (!_running || generation != Volatile.Read(ref _generation))
             return DebugHttpResponse.Json(503, "{\"error\":\"stopped\"}");
 
         try
@@ -354,15 +371,58 @@ public sealed class DebugRpcServer(
     {
         try
         {
+            // 不联动关闭令牌，确保停机时产生的 503 stopped 响应能真实写回，仍以 RequestTimeout 防止慢客户端阻塞。
+            using var writeTimeout = new CancellationTokenSource(RequestTimeout);
             var bytes = DebugHttpProtocol.WriteResponse(response);
             var stream = client.GetStream();
-            await stream.WriteAsync(bytes).ConfigureAwait(false);
-            await stream.FlushAsync().ConfigureAwait(false);
+            await stream.WriteAsync(bytes, writeTimeout.Token).ConfigureAwait(false);
+            await stream.FlushAsync(writeTimeout.Token).ConfigureAwait(false);
         }
         catch (Exception exception)
         {
-            // 调用方可能已经走了（`Connection: close` 之后立刻断开）。写失败不是服务端故障。
+            // 调用方可能已经走了（`Connection: close` 之后立刻断开）或写超时。写失败不是服务端故障。
             CoreLogger.Warning($"Debug RPC could not write a response: {exception.Message}");
+        }
+    }
+
+    private sealed class RefCountedShutdown
+    {
+        private readonly CancellationTokenSource _cts = new();
+        private int _refs = 1;
+
+        public CancellationToken Token => _cts.Token;
+
+        public bool TryAcquire()
+        {
+            while (true)
+            {
+                var current = Volatile.Read(ref _refs);
+                if (current <= 0)
+                    return false;
+                if (Interlocked.CompareExchange(ref _refs, current + 1, current) == current)
+                    return true;
+            }
+        }
+
+        public void Cancel()
+        {
+            try { _cts.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
+
+        public void Release()
+        {
+            if (Interlocked.Decrement(ref _refs) == 0)
+            {
+                try { _cts.Dispose(); }
+                catch (ObjectDisposedException) { }
+            }
+        }
+
+        public void CancelAndRelease()
+        {
+            Cancel();
+            Release();
         }
     }
 }

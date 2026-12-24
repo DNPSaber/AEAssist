@@ -77,6 +77,11 @@ public sealed record TimelinePhaseTrigger
 {
     private TimelinePhaseTrigger() { }
 
+    /// <summary>触发器的 <c>any</c>/<c>all</c> 最大嵌套深度。</summary>
+    public const int MaxDepth = 16;
+
+    private int Depth { get; init; }
+
     /// <summary>触发器种类。</summary>
     public TimelinePhaseTriggerKind Kind { get; private init; }
 
@@ -437,19 +442,40 @@ public sealed record TimelinePhaseTrigger
     /// <summary>构造任一成立即触发的组合触发器。</summary>
     public static TimelinePhaseTrigger Any(IReadOnlyList<TimelinePhaseTrigger> children)
     {
-        ArgumentNullException.ThrowIfNull(children);
-        if (children.Count == 0)
-            throw new ArgumentException("Any trigger requires at least one child.", nameof(children));
-        return new() { Kind = TimelinePhaseTriggerKind.Any, Children = children.ToArray() };
+        var (copy, depth) = ValidateChildren(children, "Any");
+        return new() { Kind = TimelinePhaseTriggerKind.Any, Children = copy, Depth = depth };
     }
 
     /// <summary>构造全部成立才触发的组合触发器。</summary>
     public static TimelinePhaseTrigger All(IReadOnlyList<TimelinePhaseTrigger> children)
     {
+        var (copy, depth) = ValidateChildren(children, "All");
+        return new() { Kind = TimelinePhaseTriggerKind.All, Children = copy, Depth = depth };
+    }
+
+    private static (IReadOnlyList<TimelinePhaseTrigger> Copy, int Depth) ValidateChildren(
+        IReadOnlyList<TimelinePhaseTrigger> children,
+        string kindName)
+    {
         ArgumentNullException.ThrowIfNull(children);
         if (children.Count == 0)
-            throw new ArgumentException("All trigger requires at least one child.", nameof(children));
-        return new() { Kind = TimelinePhaseTriggerKind.All, Children = children.ToArray() };
+            throw new ArgumentException($"{kindName} trigger requires at least one child.", nameof(children));
+
+        var copy = new TimelinePhaseTrigger[children.Count];
+        var maxChildDepth = 0;
+        for (var i = 0; i < children.Count; i++)
+        {
+            var child = children[i] ?? throw new ArgumentException($"{kindName} trigger child at index {i} cannot be null.", nameof(children));
+            copy[i] = child;
+            if (child.Depth > maxChildDepth)
+                maxChildDepth = child.Depth;
+        }
+
+        var depth = maxChildDepth + 1;
+        if (depth > MaxDepth)
+            throw new ArgumentException($"{kindName} trigger exceeds max nesting depth {MaxDepth}.", nameof(children));
+
+        return (Array.AsReadOnly(copy), depth);
     }
 
     /// <summary>生成确定性的摘要文本（用于日志与哈希规范化）。</summary>
@@ -583,21 +609,86 @@ public sealed record TimelinePhaseTrigger
 }
 
 /// <summary>阶段转移边：当 <see cref="Trigger"/> 成立时跳转到 <see cref="TargetPhaseId"/>；按优先级降序竞争。</summary>
-public sealed record TimelinePhaseTransition(
-    string TargetPhaseId,
-    TimelinePhaseTrigger Trigger,
-    int Priority = 0)
+public sealed record TimelinePhaseTransition
 {
+    private readonly long _entryOffsetMs;
+
+    /// <summary>构造一条阶段转移边。</summary>
+    public TimelinePhaseTransition(string TargetPhaseId, TimelinePhaseTrigger Trigger, int Priority = 0)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(TargetPhaseId);
+        ArgumentNullException.ThrowIfNull(Trigger);
+        this.TargetPhaseId = TargetPhaseId;
+        this.Trigger = Trigger;
+        this.Priority = Priority;
+    }
+
+    /// <summary>目标阶段 ID。</summary>
+    public string TargetPhaseId { get; init; }
+
+    /// <summary>转移触发条件。</summary>
+    public TimelinePhaseTrigger Trigger { get; init; }
+
+    /// <summary>竞争优先级（越大越优先）。</summary>
+    public int Priority { get; init; }
+
     /// <summary>备用锚点恢复时，目标阶段已经流逝的毫秒数。</summary>
-    public long EntryOffsetMs { get; init; }
+    public long EntryOffsetMs
+    {
+        get => _entryOffsetMs;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            _entryOffsetMs = value;
+        }
+    }
+
+    /// <summary>解构为目标阶段 ID、触发器与优先级。</summary>
+    public void Deconstruct(out string TargetPhaseId, out TimelinePhaseTrigger Trigger, out int Priority)
+    {
+        TargetPhaseId = this.TargetPhaseId;
+        Trigger = this.Trigger;
+        Priority = this.Priority;
+    }
 }
 
 /// <summary>阶段内时钟校准点：在期望偏移窗口内匹配触发器后，把阶段流逝时钟校准到 <see cref="ExpectedOffsetMs"/>。</summary>
-public sealed record TimelinePhaseSyncPoint(
-    long ExpectedOffsetMs,
-    long WindowBeforeMs,
-    long WindowAfterMs,
-    TimelinePhaseTrigger Trigger);
+public sealed record TimelinePhaseSyncPoint
+{
+    /// <summary>构造一个阶段内时钟校准点。</summary>
+    public TimelinePhaseSyncPoint(long ExpectedOffsetMs, long WindowBeforeMs, long WindowAfterMs, TimelinePhaseTrigger Trigger)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(ExpectedOffsetMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(WindowBeforeMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(WindowAfterMs);
+        ArgumentNullException.ThrowIfNull(Trigger);
+        this.ExpectedOffsetMs = ExpectedOffsetMs;
+        this.WindowBeforeMs = WindowBeforeMs;
+        this.WindowAfterMs = WindowAfterMs;
+        this.Trigger = Trigger;
+    }
+
+    /// <summary>期望校准到的阶段内偏移（毫秒）。</summary>
+    public long ExpectedOffsetMs { get; init; }
+
+    /// <summary>允许提前匹配的窗口时长（毫秒）。</summary>
+    public long WindowBeforeMs { get; init; }
+
+    /// <summary>允许延后匹配的窗口时长（毫秒）。</summary>
+    public long WindowAfterMs { get; init; }
+
+    /// <summary>校准触发条件。</summary>
+    public TimelinePhaseTrigger Trigger { get; init; }
+
+    /// <summary>解构为期望偏移、前窗口、后窗口与触发器。</summary>
+    public void Deconstruct(out long ExpectedOffsetMs, out long WindowBeforeMs, out long WindowAfterMs, out TimelinePhaseTrigger Trigger)
+    {
+        ExpectedOffsetMs = this.ExpectedOffsetMs;
+        WindowBeforeMs = this.WindowBeforeMs;
+        WindowAfterMs = this.WindowAfterMs;
+        Trigger = this.Trigger;
+    }
+}
 
 /// <summary>阶段内相对时间偏移窗口脚本。</summary>
 public readonly record struct TimelinePhaseScript(
@@ -641,15 +732,17 @@ public sealed record TimelinePhase
         Id = id;
         Name = name;
         EntryTrigger = entryTrigger;
-        Windows = windows.ToArray();
-        Events = events.ToArray();
-        Transitions = transitions.ToArray();
-        SyncPoints = syncPoints.ToArray();
+        Windows = Array.AsReadOnly(windows.ToArray());
+        Events = Array.AsReadOnly(events.ToArray());
+        Transitions = Array.AsReadOnly(transitions.ToArray());
+        SyncPoints = Array.AsReadOnly(syncPoints.ToArray());
         Reentrant = reentrant;
 
         for (var index = 0; index < Windows.Count; index++)
             Windows[index].Validate(id);
     }
+
+    private readonly IReadOnlyDictionary<string, string>? _nameI18n;
 
     /// <summary>阶段唯一 ID。</summary>
     public string Id { get; }
@@ -658,7 +751,11 @@ public sealed record TimelinePhase
     public string? Name { get; }
 
     /// <summary>可选多语言显示名映射（键为语言标识，如 <c>zh-CN</c>、<c>en</c>）。</summary>
-    public IReadOnlyDictionary<string, string>? NameI18n { get; init; }
+    public IReadOnlyDictionary<string, string>? NameI18n
+    {
+        get => _nameI18n;
+        init => _nameI18n = TimelineLocale.NormalizeOptionalMap(value);
+    }
 
     /// <summary>按指定语言解析阶段展示名，缺失时依次回退 <c>en</c>、<c>zh-CN</c>、<see cref="Name"/> 与 <see cref="Id"/>。</summary>
     public string GetDisplayName(string? lang)
@@ -694,6 +791,67 @@ public sealed record TimelinePhase
                 throw new ArgumentOutOfRangeException(nameof(ExpectedDurationMs), value, "ExpectedDurationMs must be positive.");
             _expectedDurationMs = value;
         }
+    }
+
+    /// <summary>按值比较阶段节点及所有集合字段。</summary>
+    public bool Equals(TimelinePhase? other)
+    {
+        if (ReferenceEquals(this, other))
+            return true;
+        if (other is null)
+            return false;
+
+        if (!string.Equals(Id, other.Id, StringComparison.Ordinal)
+            || !string.Equals(Name, other.Name, StringComparison.Ordinal)
+            || !EqualityComparer<TimelinePhaseTrigger?>.Default.Equals(EntryTrigger, other.EntryTrigger)
+            || Reentrant != other.Reentrant
+            || ExpectedDurationMs != other.ExpectedDurationMs
+            || !TimelineLocale.MapsEqual(NameI18n, other.NameI18n))
+        {
+            return false;
+        }
+
+        return ListEquals(Windows, other.Windows)
+            && ListEquals(Events, other.Events)
+            && ListEquals(Transitions, other.Transitions)
+            && ListEquals(SyncPoints, other.SyncPoints);
+    }
+
+    /// <summary>计算阶段节点及所有集合字段的值哈希。</summary>
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Id, StringComparer.Ordinal);
+        hash.Add(Name, StringComparer.Ordinal);
+        hash.Add(EntryTrigger);
+        hash.Add(Reentrant);
+        hash.Add(ExpectedDurationMs);
+        TimelineLocale.AddMapHash(ref hash, NameI18n);
+        AddListHash(ref hash, Windows);
+        AddListHash(ref hash, Events);
+        AddListHash(ref hash, Transitions);
+        AddListHash(ref hash, SyncPoints);
+        return hash.ToHashCode();
+    }
+
+    private static bool ListEquals<T>(IReadOnlyList<T> left, IReadOnlyList<T> right)
+    {
+        if (left.Count != right.Count)
+            return false;
+        var comparer = EqualityComparer<T>.Default;
+        for (var i = 0; i < left.Count; i++)
+        {
+            if (!comparer.Equals(left[i], right[i]))
+                return false;
+        }
+        return true;
+    }
+
+    private static void AddListHash<T>(ref HashCode hash, IReadOnlyList<T> items)
+    {
+        hash.Add(items.Count);
+        for (var i = 0; i < items.Count; i++)
+            hash.Add(items[i]);
     }
 }
 
@@ -736,7 +894,7 @@ public sealed record TimelinePhaseGraph
         }
 
         InitialPhaseId = initialPhaseId;
-        Phases = copy;
+        Phases = Array.AsReadOnly(copy);
     }
 
     /// <summary>开场初始阶段 ID。</summary>
@@ -744,6 +902,37 @@ public sealed record TimelinePhaseGraph
 
     /// <summary>阶段集合（按声明顺序）。</summary>
     public IReadOnlyList<TimelinePhase> Phases { get; }
+
+    /// <summary>按值比较阶段图及全部阶段节点。</summary>
+    public bool Equals(TimelinePhaseGraph? other)
+    {
+        if (ReferenceEquals(this, other))
+            return true;
+        if (other is null)
+            return false;
+        if (!string.Equals(InitialPhaseId, other.InitialPhaseId, StringComparison.Ordinal)
+            || Phases.Count != other.Phases.Count)
+        {
+            return false;
+        }
+        for (var i = 0; i < Phases.Count; i++)
+        {
+            if (!Equals(Phases[i], other.Phases[i]))
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>计算阶段图及全部阶段节点的值哈希。</summary>
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(InitialPhaseId, StringComparer.Ordinal);
+        hash.Add(Phases.Count);
+        for (var i = 0; i < Phases.Count; i++)
+            hash.Add(Phases[i]);
+        return hash.ToHashCode();
+    }
 
     /// <summary>是否包含不能仅靠绝对时间自解析的非时间触发或动态转移。</summary>
     public bool NeedsResolution

@@ -18,6 +18,10 @@ public static class StatusBadge
 
     /// <summary>绘制带半透明底色与细描边的胶囊状态徽章。</summary>
     public static void Draw(string text, Vector4 color)
+        => Draw(text, color, id: null);
+
+    /// <summary>绘制带半透明底色与细描边的胶囊状态徽章；动态文案可传入稳定 <paramref name="id"/> 避免淡入动画反复重启。</summary>
+    public static void Draw(string text, Vector4 color, string? id)
     {
         if (string.IsNullOrEmpty(text))
             return;
@@ -31,7 +35,7 @@ public static class StatusBadge
         var max = min + size;
         var rounding = size.Y * 0.5f;
         // 刚出现时淡入（徽标多半是"刚保存""刚出错"这类提示，突然蹦出来很生硬）。
-        var shown = AEAssist4.ImGuiEx.Effects.UiAnim.Enter(ImGui.GetID(text) ^ 0xBAD6E000u);
+        var shown = AEAssist4.ImGuiEx.Effects.UiAnim.Enter(ImGui.GetID(string.IsNullOrEmpty(id) ? text : id) ^ 0xBAD6E000u);
         using var fade = Dalamud.Interface.Utility.Raii.ImRaii.PushStyle(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * MathF.Max(0.02f, shown));
 
         var fill = color with { W = 0.18f };
@@ -45,7 +49,7 @@ public static class StatusBadge
 
         ImGui.Dummy(size);
         if (UiAutomationProbe.Enabled)
-            UiAutomationProbe.RecordCustom(UiWidgetRole.Badge, text, min, max, visible: ImGui.IsItemVisible(), valueText: text, stripId: false);
+            UiAutomationProbe.RecordCustom(UiWidgetRole.Badge, string.IsNullOrEmpty(id) ? text : AEAssist4.ImGuiEx.Automation.UiAutomationProbe.CombineRawId(text, id), min, max, visible: ImGui.IsItemVisible(), valueText: text, stripId: false);
     }
 
     /// <summary>成功状态徽章。</summary>

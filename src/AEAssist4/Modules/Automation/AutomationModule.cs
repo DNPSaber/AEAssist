@@ -89,26 +89,28 @@ internal sealed class AutomationModule : IModule
 
     public ModuleInfo Info { get; } = new("automation", "module.automation", ModuleOrder.Automation); // 任务
 
+    private int _activeTab;
+
+    /// <summary>切换至指定页签。</summary>
+    public void SelectTab(int tab) => _activeTab = Math.Clamp(tab, 0, 1);
+
     public void DrawContent()
     {
         _changed = false;
         var settings = _configuration.DutyActions;
         _activeSettings = settings;
 
-        UiSectionHeader.Draw(App.Loc("module.automation")); // 任务
-        using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
-            UiText.Wrapped(App.Loc("automation.subtitle")); // 副标题
-        UiLayout.Spacer();
+        PageScaffold.DrawHeader(App.Loc("module.automation"), App.Loc("automation.subtitle")); // 特殊玩法 / 副标题
 
         _tabLabels[0] = App.Loc("automation.occult_crescent"); // 蜃景幻界新月岛
         _tabLabels[1] = App.Loc("automation.variant_dungeon"); // 特殊迷宫探索
 
-        var activeTab = SegmentedTabs.Draw("##automation-tabs", _tabLabels);
+        SegmentedTabs.Draw("##automation-tabs", _tabLabels, ref _activeTab);
         // 切页签时下面的内容淡入并滑到位。
-        using var page = UiLayout.PageEnter("##automation-page", activeTab);
+        using var page = UiLayout.PageEnter("##automation-page", _activeTab);
         UiLayout.Spacer();
 
-        if (activeTab == 0)
+        if (_activeTab == 0)
             DrawOccultTab(settings);
         else
             DrawVariantTab(settings);

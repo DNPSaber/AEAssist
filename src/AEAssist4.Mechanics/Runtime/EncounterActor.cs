@@ -46,6 +46,8 @@ public readonly struct EncounterActor
     public ulong CastTargetId { get; init; }
     /// <summary>咏唱地面目标 XZ 坐标。</summary>
     public Vector2 CastLocationXZ { get; init; }
+    /// <summary>是否显式提供了咏唱地面目标坐标（允许真实原点 <c>(0, 0)</c>）。</summary>
+    public bool HasCastLocation { get; init; }
     /// <summary>咏唱锁定朝向弧度。</summary>
     public float CastRotationRad { get; init; }
     /// <summary>当前咏唱是否可打断。</summary>
@@ -117,6 +119,7 @@ public readonly struct EncounterActor
         CastTotalSec = (snapshot.CastTotalMs ?? 0L) * 0.001f;
         CastTargetId = snapshot.CastTargetObjectId ?? 0UL;
         CastLocationXZ = new Vector2(castLoc.X, castLoc.Z);
+        HasCastLocation = snapshot.CastLocation.HasValue;
         CastRotationRad = snapshot.CastRotation ?? (snapshot.FacingRadians ?? 0f);
         IsCastInterruptible = snapshot.IsCastInterruptible ?? false;
         IsPlayer = snapshot.IsPlayerCharacter ?? false;

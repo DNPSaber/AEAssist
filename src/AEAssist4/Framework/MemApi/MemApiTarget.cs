@@ -171,7 +171,9 @@ public sealed class MemApiTarget : IMemApiTarget
         var self = me.Position;
         var tar = target.Position;
         var r = target.Rotation;
-        var d = (self - tar).Length();
+        var dx = self.X - tar.X;
+        var dz = self.Z - tar.Z;
+        var d = MathF.Sqrt(dx * dx + dz * dz);
         var ce1 = new Vector3(tar.X - d * MathF.Sin(r - MathF.PI / 4 - 0.05f), tar.Y, tar.Z - d * MathF.Cos(r - MathF.PI / 4 - 0.05f));
         var ce2 = new Vector3(tar.X - d * MathF.Sin(r + MathF.PI / 4 + 0.05f), tar.Y, tar.Z - d * MathF.Cos(r + MathF.PI / 4 + 0.05f));
         return (self - ce1).LengthSquared() < (self - ce2).LengthSquared() ? ce1 : ce2;
@@ -188,6 +190,9 @@ public sealed class MemApiTarget : IMemApiTarget
         return list;
     }
 
+    private string? _lastRegexName;
+    private Regex? _lastRegex;
+
     public bool TryFindByName(string name, float range, out IGameObject? result)
     {
         result = null;
@@ -196,13 +201,22 @@ public sealed class MemApiTarget : IMemApiTarget
         if (string.IsNullOrEmpty(name) || me == null) return false;
 
         Regex pattern;
-        try
+        if (string.Equals(_lastRegexName, name, StringComparison.Ordinal) && _lastRegex is { } cached)
         {
-            pattern = new Regex(name, RegexOptions.None, TimeSpan.FromMilliseconds(5));
+            pattern = cached;
         }
-        catch (RegexParseException)
+        else
         {
-            return false;
+            try
+            {
+                pattern = new Regex(name, RegexOptions.None, TimeSpan.FromMilliseconds(5));
+                _lastRegexName = name;
+                _lastRegex = pattern;
+            }
+            catch (RegexParseException)
+            {
+                return false;
+            }
         }
 
         var pos = me.Position;

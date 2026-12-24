@@ -147,7 +147,7 @@ public sealed class DutyStrategyCatalog
         if (selection?.OptionOverrides is not null)
         {
             foreach (var kv in selection.OptionOverrides)
-                if (!string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
+                if (!string.IsNullOrWhiteSpace(kv.Key) && kv.Value is not null)
                     opts[kv.Key.Trim()] = kv.Value.Trim();
         }
 

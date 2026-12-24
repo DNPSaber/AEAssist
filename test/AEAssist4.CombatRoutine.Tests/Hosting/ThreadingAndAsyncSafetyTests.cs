@@ -70,7 +70,7 @@ public sealed class ThreadingAndAsyncSafetyTests
         var cachePath = Path.Combine(temp.Path, "AoeActions.json");
         var firstRefreshStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var refreshCount = 0;
-        var cts = new CancellationTokenSource();
+        using var cts = new CancellationTokenSource();
 
         using var client = new HttpClient(new StubHandler(_ =>
         {
@@ -94,16 +94,18 @@ public sealed class ThreadingAndAsyncSafetyTests
         var runTask = resource.RunAsync(client, cts.Token).AsTask();
         await firstRefreshStarted.Task.WaitAsync(TestCancellation);
 
-        var wakeTask = Task.Run(() =>
+        var wakeTask = Task.Run(async () =>
         {
             while (!runTask.IsCompleted)
+            {
                 resource.Wake();
+                await Task.Yield();
+            }
         }, TestCancellation);
 
         await Task.WhenAll(runTask, wakeTask);
         // 取消与释放后再唤醒一次，确保不会抛出 ObjectDisposedException。
         resource.Wake();
-        cts.Dispose();
     }
 
     [Fact]

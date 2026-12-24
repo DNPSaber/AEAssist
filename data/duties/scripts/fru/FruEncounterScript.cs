@@ -191,7 +191,7 @@ public sealed class FruEncounterScript : EncounterModule, IEncounterScript
                     Probability = 1f,
                     ResolveInSec = resolveInSec
                 });
-                sink.SetBranchState(activeBranchMask: (byte)(1 << safeAxis), resolvedBranchId: 0);
+                sink.SetBranchState(activeBranchMask: (byte)(1 << safeAxis), hasResolvedBranch: false, resolvedBranchId: 0);
                 sink.SubmitGoal(new GoalHintSpec
                 {
                     Kind = GoalHintKind.PointAnchor,
@@ -233,7 +233,7 @@ public sealed class FruEncounterScript : EncounterModule, IEncounterScript
                             ResolveInSec = resolveInSec
                         });
                     }
-                    sink.SetBranchState(activeBranchMask: 0b0000_1111, resolvedBranchId: 0);
+                    sink.SetBranchState(activeBranchMask: 0b0000_1111, hasResolvedBranch: false, resolvedBranchId: 0);
                 }
 
                 sink.SubmitDebuffWave(new DebuffWaveSpec
@@ -366,7 +366,7 @@ public sealed class FruEncounterScript : EncounterModule, IEncounterScript
                     Probability = 0.5f,
                     ResolveInSec = resolveInSec
                 });
-                sink.SetBranchState(activeBranchMask: 0b0000_0011, resolvedBranchId: 0);
+                sink.SetBranchState(activeBranchMask: 0b0000_0011, hasResolvedBranch: false, resolvedBranchId: 0);
             }
             else
             {
@@ -381,7 +381,7 @@ public sealed class FruEncounterScript : EncounterModule, IEncounterScript
                     Probability = 1f,
                     ResolveInSec = resolveInSec
                 });
-                sink.SetBranchState(activeBranchMask: (byte)(1 << sideBranch), resolvedBranchId: 0);
+                sink.SetBranchState(activeBranchMask: (byte)(1 << sideBranch), hasResolvedBranch: false, resolvedBranchId: 0);
             }
 
             var roleOrder = Module.ActiveStrategy.RolePriorityOrder;
@@ -616,7 +616,7 @@ public sealed class FruEncounterScript : EncounterModule, IEncounterScript
                     ResolveInSec = lrResolveInSec
                 });
             }
-            sink.SetBranchState(activeBranchMask: 0b0000_1111, resolvedBranchId: 0);
+            sink.SetBranchState(activeBranchMask: 0b0000_1111, hasResolvedBranch: false, resolvedBranchId: 0);
 
             sink.SubmitSlotAssignment(new SlotAssignmentSpec
             {

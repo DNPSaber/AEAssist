@@ -39,65 +39,74 @@ public sealed class EncounterHostSessionP4Tests
         config.Mechanics.AsyncSolverEnabled = false;
         config.Mechanics.CustomDutiesDirectory = FindDutiesDirectory();
 
-        var clock = new ZeroClock();
-        using var host = new EncounterHost(config, computeClock: clock);
-        using var coordinator = new MechanicsCoordinator(
-            config,
-            host,
-            new AutoHazardSensor(data: new MockMemApiData()),
-            new MechanicsSolveDispatcher(config, clock),
-            new MechanicsWorldHintsChannel(),
-            new MechanicsUnplannedHitTracker());
-
-        static CombatFrame MakeFrame(long sampledAtMs, ulong sessionId, uint territoryId) => new()
+        var cacheDir = Path.Combine(Path.GetTempPath(), "ae4-p4-session-cache-" + Guid.NewGuid().ToString("N"));
+        try
         {
-            Header = new CombatFrameHeader
+            var clock = new ZeroClock();
+            using var host = new EncounterHost(config, computeClock: clock, scriptCacheDirectoryOverride: cacheDir);
+            using var coordinator = new MechanicsCoordinator(
+                config,
+                host,
+                new AutoHazardSensor(data: new MockMemApiData()),
+                new MechanicsSolveDispatcher(config, clock),
+                new MechanicsWorldHintsChannel(),
+                new MechanicsUnplannedHitTracker());
+
+            static CombatFrame MakeFrame(long sampledAtMs, ulong sessionId, uint territoryId) => new()
             {
-                SampledAtMs = sampledAtMs,
-                RuntimeSessionId = sessionId
-            },
-            Encounter = new EncounterSnapshot
-            {
-                TerritoryId = territoryId
-            },
-            Player = new PlayerSnapshot
-            {
-                ObjectId = 1UL,
-                PositionYalms = Vector3.Zero,
-                InCombat = true
-            }
-        };
+                Header = new CombatFrameHeader
+                {
+                    SampledAtMs = sampledAtMs,
+                    RuntimeSessionId = sessionId
+                },
+                Encounter = new EncounterSnapshot
+                {
+                    TerritoryId = territoryId
+                },
+                Player = new PlayerSnapshot
+                {
+                    ObjectId = 1UL,
+                    PositionYalms = Vector3.Zero,
+                    InCombat = true
+                }
+            };
 
-        // Initial frame binds session 100 on territory 1040.
-        var f1 = MakeFrame(1_000L, 100UL, HaukkeManorTerritoryId);
-        coordinator.OnCombatFrame(in f1, isCombatPaused: false, isCombatStopped: false);
-        Assert.Equal("d06haukke", host.ActiveDutyKey);
+            // Initial frame binds session 100 on territory 1040.
+            var f1 = MakeFrame(1_000L, 100UL, HaukkeManorTerritoryId);
+            coordinator.OnCombatFrame(in f1, isCombatPaused: false, isCombatStopped: false);
+            Assert.Equal("d06haukke", host.ActiveDutyKey);
 
-        // Stamp private RunState sentinel; if SwitchDuty ran on advancing SampledAtMs it would wipe it.
-        Assert.True(host.RunState.SetInt64(SentinelKey, 42L));
+            // Stamp private RunState sentinel; if SwitchDuty ran on advancing SampledAtMs it would wipe it.
+            Assert.True(host.RunState.SetInt64(SentinelKey, 42L));
 
-        // Advance SampledAtMs repeatedly under the SAME RuntimeSessionId and TerritoryId.
-        var f2 = MakeFrame(1_100L, 100UL, HaukkeManorTerritoryId);
-        coordinator.OnCombatFrame(in f2, isCombatPaused: false, isCombatStopped: false);
-        Assert.Equal(42L, host.RunState.GetInt64(SentinelKey));
-        Assert.Equal("d06haukke", host.ActiveDutyKey);
+            // Advance SampledAtMs repeatedly under the SAME RuntimeSessionId and TerritoryId.
+            var f2 = MakeFrame(1_100L, 100UL, HaukkeManorTerritoryId);
+            coordinator.OnCombatFrame(in f2, isCombatPaused: false, isCombatStopped: false);
+            Assert.Equal(42L, host.RunState.GetInt64(SentinelKey));
+            Assert.Equal("d06haukke", host.ActiveDutyKey);
 
-        var f3 = MakeFrame(2_500L, 100UL, HaukkeManorTerritoryId);
-        coordinator.OnCombatFrame(in f3, isCombatPaused: false, isCombatStopped: false);
-        Assert.Equal(42L, host.RunState.GetInt64(SentinelKey));
-        Assert.Equal("d06haukke", host.ActiveDutyKey);
+            var f3 = MakeFrame(2_500L, 100UL, HaukkeManorTerritoryId);
+            coordinator.OnCombatFrame(in f3, isCombatPaused: false, isCombatStopped: false);
+            Assert.Equal(42L, host.RunState.GetInt64(SentinelKey));
+            Assert.Equal("d06haukke", host.ActiveDutyKey);
 
-        // Changing RuntimeSessionId on the same territory MUST reset EncounterHost RunState.
-        var f4 = MakeFrame(2_600L, 101UL, HaukkeManorTerritoryId);
-        coordinator.OnCombatFrame(in f4, isCombatPaused: false, isCombatStopped: false);
-        Assert.Equal(0L, host.RunState.GetInt64(SentinelKey));
-        Assert.Equal("d06haukke", host.ActiveDutyKey);
+            // Changing RuntimeSessionId on the same territory MUST reset EncounterHost RunState.
+            var f4 = MakeFrame(2_600L, 101UL, HaukkeManorTerritoryId);
+            coordinator.OnCombatFrame(in f4, isCombatPaused: false, isCombatStopped: false);
+            Assert.Equal(0L, host.RunState.GetInt64(SentinelKey));
+            Assert.Equal("d06haukke", host.ActiveDutyKey);
 
-        // Stamp again, then verify changing TerritoryId also resets EncounterHost RunState.
-        Assert.True(host.RunState.SetInt64(SentinelKey, 99L));
-        var f5 = MakeFrame(2_700L, 101UL, AlternateTerritoryId);
-        coordinator.OnCombatFrame(in f5, isCombatPaused: false, isCombatStopped: false);
-        Assert.Equal(0L, host.RunState.GetInt64(SentinelKey));
-        Assert.NotEqual("d06haukke", host.ActiveDutyKey);
+            // Stamp again, then verify changing TerritoryId also resets EncounterHost RunState.
+            Assert.True(host.RunState.SetInt64(SentinelKey, 99L));
+            var f5 = MakeFrame(2_700L, 101UL, AlternateTerritoryId);
+            coordinator.OnCombatFrame(in f5, isCombatPaused: false, isCombatStopped: false);
+            Assert.Equal(0L, host.RunState.GetInt64(SentinelKey));
+            Assert.NotEqual("d06haukke", host.ActiveDutyKey);
+        }
+        finally
+        {
+            if (Directory.Exists(cacheDir))
+                Directory.Delete(cacheDir, recursive: true);
+        }
     }
 }

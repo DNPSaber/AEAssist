@@ -7,7 +7,7 @@
 一文件一适配器；除 `MemApiTexture`、原生辅助类与检测器外均标 `[Service(typeof(IMemApiXxx))]`：
 
 - 适配器：`MemApiAction`（冷却/GCD/充能/连击/读条/射程/属性/速度）、`MemApiAura`（战斗/读图/占用）、`MemApiClient`（职业/死亡）、`MemApiCombat`（移动/身位/职能/Boss/假人）、`MemApiCombatEventCapture`（`ActorControl`/喊话/场地特效/时间轴同步/导演状态/单钩动作效果环形缓冲）、`MemApiCombatFrameSnapshotSource`（帧快照源，含 `SetTrustActiveSampling` 抑制脱战降频）、`MemApiCountdown`、`MemApiDamageVfx`（伤害特效）、`MemApiData`（技能/几何/状态/基础职业/爆发药表）、`MemApiDuty`（副本/天气/PvP）、`MemApiDutyControl`（亲信/辅助器/排退本/掷骰/战备）、`MemApiEventDialog`（只识别并回答由场景交互弹出的 `SelectYesno`）、`MemApiReturn`（使用返回并确认其弹窗）、`MemApiEnemyActionEffects`（全队 AoE 队列与 `ActionEffectHandler.Receive` 共享钩子）、`MemApiFieldMarkers`、`MemApiIcon`、`MemApiJobGauge`（22 量谱：21 个 `IJobGauges.Get<T>` + `Beastmaster` 原生 `JobGaugeManager` 读取）、`MemApiManualActions`（手动热栏拦截）、`MemApiMovement`（主线程原生 `RMIWalk` Hook 合法输入、`SetFacing(radians)` 预锁向、`IsManualMovementActive()` 抢占检测；零 WASD 轮询/`/automove`/`SetPos`）、`MemApiNavigation`（Navex `Nav.*` / `Query.Ground.*` / `Plan.*` 纯算路 IPC，不绑定 `Move.*`，`AEAS0014` 白名单）、`MemApiNpcRepair`（按 `ENpcBase` 事件识别修理 NPC 并驱动修理窗口）、`MemApiTarget`（护盾/身位/切目标）、`MemApiTargetFacts`（`ITargetFacts`）、`MemApiTargetOutline`（描边与投影）、`MemApiTextures`/`MemApiTexture`、`MemApiWorldInteraction`（脱战宝箱/机关/NPC 交互）、`MemApiWorldProjection`。
-- 内部辅助：`JobGaugeMapping`、`RecastAdvanceDetector`（含 `RecastGroupBaseline`）、`NativeBattleCast`、`NativeBattleStatuses`、`NativeCaptureMemory`、`NativeDutyHelpers`、`NativeTargetMarkers`。
+- 内部辅助：`JobGaugeMapping`、`RecastAdvanceDetector`（含 `RecastGroupBaseline`）、`NativeBattleCast`、`NativeBattleStatuses`、`NativeCaptureMemory`、`NativeConfirmDialog`、`NativeDutyHelpers`、`NativeTargetMarkers`。
 
 只有 `MemApiAction` 实现 `IFrameworkUpdate`（优先级 3）：`AnimationLock`、技速/咏速及暴击/直击/信念最多落后一帧，属性取 `UIState.Instance()->PlayerState.Attributes`（`PlayerAttribute` 下标：CriticalHit 27 / DirectHitRate 22 / Determination 44 / SkillSpeed 45 / SpellSpeed 46），与 `ActionManager` 分开判空。`MemApiDuty` 中 `IPartyList.Length` 不含玩家自身。
 
@@ -22,15 +22,15 @@
 ## 读不到与 `Instance()` 保护
 
 真机窗口期原生地址可能为 0，模拟对象 `Address` 恒为 0；各接口按安全方向返回：
-- `GetRemainingGCDMs` → `600f`（`MemApiAction.GcdUnreadableRemainingMs`：`500 < v < 780` 同时关闭双 lane）；`GetCooldownMs` / `GetNextChargeMs` → `float.PositiveInfinity`；`GetGCDDurationMs` → `0f`；`IsMoving` → `null`；`IsTargetable` → `false`；`GetCurrentTerritoryId` → `IClientState.TerritoryType`。
+- `GetRemainingGCDMs` → `600f`（private const `GcdUnreadableRemainingMs`：`500 < v < 780` 关双 lane）；`GetCooldownMs` / `GetNextChargeMs` → `float.PositiveInfinity`；`GetGCDDurationMs` → `0f`；`IsMoving` → `null`；`IsTargetable` → `false`；`GetCurrentTerritoryId` → `IClientState.TerritoryType`。
 
 `Instance()` 在脱离游戏进程时抛 `InvalidOperationException`，解析不到返回 null；提交闸门与复唱读数通过 `MemApiAction.ReadableInstance()` 吸收：
 - 甲族（`Instance()` 脱离进程直接抛）：紧随其后的 `if (x == null)` 在无头测试中不可达，属于真机防解引用保护分支，禁止删除（如 `MemApiCombat.LastGcdRemainingMs`、`MemApiDuty.LevelSyncLevel` / `GetCurrentTerritoryId`）。
-- 乙族（`Address == 0`）：模拟对象恒命中判空分支以防止 NRE（覆盖 `MemApiCombat.IsTargetable` / `SetRotation` / `FaceTarget` / `FaceAwayFromTarget`）。
+- 乙族（`Address == 0`）：模拟对象恒命中判空防 NRE（如 `MemApiCombat.IsTargetable` / `SetRotation`；已删 `IsBehind`/`IsFront`/`IsFlanking`/`FaceTarget`/`FaceAwayFromTarget`/`CurrentHpPercent`）。
 
 ## 敌对列表、标记与描边
 
-- 非小队 `BattleNpc` 通过 `CanUseActionOnTarget(7411, target)` 判定敌对，训练假人（`MemApiCombat.TrainingDummyNameId = 541`）单独标为可攻击目标；PvP 场景（`duty.IsPvP()`）下非小队 `ObjectKind.Pc` 经 `CanAttackPlayer` 复用同探针区分敌方玩家与同联盟友军（PvE 不探针玩家）；原始敌对标志仅用于区分副本敌对列表外的机制目标。
+- 非小队 `BattleNpc` 通过 `CanUseActionOnTarget(7411, target)` 判定敌对，训练假人（private const `TrainingDummyNameId = 541`）单独标为可攻击目标；PvP 场景（`duty.IsPvP()`）下非小队 `ObjectKind.Pc` 经 `CanAttackPlayer` 复用同探针区分敌方玩家与同联盟友军（PvE 不探针玩家）；原始敌对标志仅用于区分副本敌对列表外的机制目标。
 - 敌对列表只读 `UIState.Instance()->Hater`（32 槽，仅 `EntityId` 与 `Enmity`，须结合实体分区与 `CheckActionRange` 判定）；不用 `AgentHUD` 仇恨条。它归属 `ICombatFrameSnapshotSource`（`SupportsEnemyList` + `TryCopyEnemyList`），采样失败整帧跳过，不发“0 敌人”可信帧。
 - `NativeTargetMarkers` 在框架线程借用 `MarkingController` 目标标记表（攻击 1–8 槽位 `[0,1,2,3,4,14,15,16]`，禁止 `[8,9]`）。
 - `MemApiTarget.TrySetHostileTarget` 复核实时 `DataId`、敌对/训练假人性质、存活、可选性与预期硬目标一致后再切换，并读回确认。

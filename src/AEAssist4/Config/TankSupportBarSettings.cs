@@ -69,6 +69,9 @@ public sealed class TankSupportBarSettings
 
     public void SetBinding(int slotIndex, HotkeyChord chord)
     {
+        if ((uint)slotIndex >= SlotCount)
+            throw new ArgumentOutOfRangeException(nameof(slotIndex));
+
         var target = SlotBindings[slotIndex];
         for (var i = 0; i < SlotCount; i++)
             if (i != slotIndex && SlotBindings[i].ToChord() == chord)
@@ -77,7 +80,17 @@ public sealed class TankSupportBarSettings
         target.Set(chord);
     }
 
-    public void ClearBinding(int slotIndex) => SlotBindings[slotIndex].Clear();
+    public void ClearBinding(int slotIndex)
+    {
+        if ((uint)slotIndex >= SlotCount)
+            throw new ArgumentOutOfRangeException(nameof(slotIndex));
+        SlotBindings[slotIndex].Clear();
+    }
 
-    public HotkeyChord GetChord(int slotIndex) => SlotBindings[slotIndex].ToChord();
+    public HotkeyChord GetChord(int slotIndex)
+    {
+        if ((uint)slotIndex >= SlotCount)
+            throw new ArgumentOutOfRangeException(nameof(slotIndex));
+        return SlotBindings[slotIndex].ToChord();
+    }
 }

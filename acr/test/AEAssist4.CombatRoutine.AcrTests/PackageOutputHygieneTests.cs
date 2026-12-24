@@ -36,6 +36,7 @@ public sealed class PackageOutputHygieneTests
     [InlineData("SamuraiAI")]
     [InlineData("ReaperAI")]
     [InlineData("ViperAI")]
+    [InlineData("BaseClassAI")]
     public void BuiltPackageDirectoryContainsOnlySelfContainedArtifactsAndNoForbiddenHostFiles(string folder)
     {
         var packageDir = Path.Combine(RepositoryRoots.OutputRoot(), "Output", RepositoryRoots.Configuration, "ACR", folder);
@@ -57,5 +58,22 @@ public sealed class PackageOutputHygieneTests
             file.StartsWith("Dalamud", StringComparison.OrdinalIgnoreCase)
             && file.EndsWith(".dll", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(files, file => file.EndsWith(".deps.json", StringComparison.OrdinalIgnoreCase));
+
+        if (string.Equals(folder, "BaseClassAI", StringComparison.OrdinalIgnoreCase))
+        {
+            string[] forbiddenJobPackages =
+            [
+                "PaladinAI.dll", "MonkAI.dll", "WarriorAI.dll",
+                "DragoonAI.dll", "BardAI.dll", "WhiteMageAI.dll",
+                "BlackMageAI.dll", "SummonerAI.dll", "NinjaAI.dll",
+            ];
+            foreach (var jobDll in forbiddenJobPackages)
+                Assert.DoesNotContain(files, file => string.Equals(file, jobDll, StringComparison.OrdinalIgnoreCase));
+
+            Assert.DoesNotContain(files, file =>
+                file.StartsWith("timeline-api", StringComparison.OrdinalIgnoreCase)
+                && (file.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
+                    || file.EndsWith(".json", StringComparison.OrdinalIgnoreCase)));
+        }
     }
 }

@@ -59,7 +59,7 @@ public enum PartyPositionMask : byte
     All = 0xFF,
 }
 
-/// <summary><see cref="PartyPosition"/> 与 <see cref="PartyPositionMask"/> 的零分配辅助扩展。</summary>
+/// <summary><see cref="PartyPosition"/> 与 <see cref="PartyPositionMask"/> 的辅助扩展（除 <see cref="ToShortCodes"/> 外均零分配）。</summary>
 public static class PartyPositionExtensions
 {
     /// <summary>将单个位置转换为对应位掩码；<see cref="PartyPosition.None"/> 或未定义枚举返回 <see cref="PartyPositionMask.None"/>。</summary>

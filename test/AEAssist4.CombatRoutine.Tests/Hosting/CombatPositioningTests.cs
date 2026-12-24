@@ -520,59 +520,75 @@ public sealed class CombatPositioningTests
         config.Mechanics.ControlMovement = false;
         config.Mechanics.Radar.Enabled = true;
         config.Mechanics.CustomDutiesDirectory = FindDutiesDirectory();
-        var clock = new ZeroClock();
-        using var host = new EncounterHost(config, computeClock: clock);
-        using var dispatcher = new MechanicsSolveDispatcher(config, clock);
-        var hints = new MechanicsWorldHintsChannel();
-        using var coordinator = new MechanicsCoordinator(
-            config,
-            host,
-            new AutoHazardSensor(new MockMemApiData()),
-            dispatcher,
-            hints,
-            new MechanicsUnplannedHitTracker());
-
-        // 1. 无声明式场地的区域（如未知地图/主城）：BossArenaGate.LastSignedDistanceInside == +Infinity。
-        var unboundedFrame = new CombatFrame
+        var cacheDir = Path.Combine(Path.GetTempPath(), "ae4-pos-cache-" + Guid.NewGuid().ToString("N"));
+        try
         {
-            Header = new CombatFrameHeader(900L, 9999u, 1UL),
-            Encounter = new EncounterSnapshot { TerritoryId = 9999u, InCombat = false },
-            Player = new PlayerSnapshot { ObjectId = 1UL, PositionYalms = new Vector3(10f, 0f, 10f), InCombat = false },
-            Entities = ReadOnlyMemory<EntitySnapshot>.Empty
-        };
-        coordinator.OnCombatFrame(in unboundedFrame, isCombatPaused: false, isCombatStopped: false);
-        Assert.False(coordinator.IsBossEngaged);
-        Assert.True(float.IsPositiveInfinity(coordinator.LastArenaSignedDistanceInside));
+            var clock = new ZeroClock();
+            using var host = new EncounterHost(config, computeClock: clock, scriptCacheDirectoryOverride: cacheDir);
+            using var dispatcher = new MechanicsSolveDispatcher(config, clock);
+            var hints = new MechanicsWorldHintsChannel();
+            using var coordinator = new MechanicsCoordinator(
+                config,
+                host,
+                new AutoHazardSensor(new MockMemApiData()),
+                dispatcher,
+                hints,
+                new MechanicsUnplannedHitTracker());
 
-        var arbiter = new MovementArbiter(new NoopMovement(), new NoopNavigation());
-        var provider = new MechanicsDebugStateProvider(config, coordinator, arbiter);
-        var root = new JsonObject();
-        Assert.True(provider.Project("mechanics", root, DebugProjectionLimits.Default));
-        Assert.Null(root["arenaGate"]?["signedDistanceInside"]);
+            // 1. 无声明式场地的区域（如未知地图/主城）：BossArenaGate.LastSignedDistanceInside == +Infinity。
+            var unboundedFrame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(900L, 9999u, 1UL),
+                Encounter = new EncounterSnapshot { TerritoryId = 9999u, InCombat = false },
+                Player = new PlayerSnapshot { ObjectId = 1UL, PositionYalms = new Vector3(10f, 0f, 10f), InCombat = false },
+                Entities = ReadOnlyMemory<EntitySnapshot>.Empty
+            };
+            coordinator.OnCombatFrame(in unboundedFrame, isCombatPaused: false, isCombatStopped: false);
+            Assert.False(coordinator.IsBossEngaged);
+            Assert.True(float.IsPositiveInfinity(coordinator.LastArenaSignedDistanceInside));
 
-        // 必须能无异常序列化为合法 JSON。
-        var json = root.ToJsonString();
-        Assert.Contains("\"arenaGate\"", json, StringComparison.Ordinal);
+            var arbiter = new MovementArbiter(new NoopMovement(), new NoopNavigation());
+            var provider = new MechanicsDebugStateProvider(config, coordinator, arbiter);
+            var root = new JsonObject();
+            Assert.True(provider.Project("mechanics", root, DebugProjectionLimits.Default));
+            Assert.Null(root["arenaGate"]?["signedDistanceInside"]);
 
-        // 2. T1208 4 人本非首领小怪战与脱战重置：不误触发首领交战或阶段切换。
-        var trashFrame = new CombatFrame
+            // 必须能无异常序列化为合法 JSON。
+            var json = root.ToJsonString();
+            Assert.Contains("\"arenaGate\"", json, StringComparison.Ordinal);
+
+            // 2. T1208 4 人本非首领小怪战与脱战重置：不误触发首领交战或阶段切换。
+            var trashFrame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(1_000L, 1208u, 1UL),
+                Encounter = new EncounterSnapshot { TerritoryId = 1208u, InCombat = true },
+                Player = new PlayerSnapshot { ObjectId = 1UL, PositionYalms = new Vector3(25f, 302f, 37f), InCombat = true },
+                Entities = new[] { MakeHostile(200UL, new Vector3(26f, 302f, 38f), isBoss: false) }
+            };
+            coordinator.OnCombatFrame(in trashFrame, isCombatPaused: false, isCombatStopped: false);
+            Assert.False(coordinator.IsBossEngaged);
+
+            var postTrashFrame = trashFrame with
+            {
+                Header = new CombatFrameHeader(1_100L, 1208u, 1UL),
+                Encounter = trashFrame.Encounter with { InCombat = false },
+                Player = trashFrame.Player with { InCombat = false }
+            };
+            coordinator.OnCombatFrame(in postTrashFrame, isCombatPaused: false, isCombatStopped: false);
+            Assert.False(coordinator.IsBossEngaged);
+        }
+        finally
         {
-            Header = new CombatFrameHeader(1_000L, 1208u, 1UL),
-            Encounter = new EncounterSnapshot { TerritoryId = 1208u, InCombat = true },
-            Player = new PlayerSnapshot { ObjectId = 1UL, PositionYalms = new Vector3(25f, 302f, 37f), InCombat = true },
-            Entities = new[] { MakeHostile(200UL, new Vector3(26f, 302f, 38f), isBoss: false) }
-        };
-        coordinator.OnCombatFrame(in trashFrame, isCombatPaused: false, isCombatStopped: false);
-        Assert.False(coordinator.IsBossEngaged);
-
-        var postTrashFrame = trashFrame with
-        {
-            Header = new CombatFrameHeader(1_100L, 1208u, 1UL),
-            Encounter = trashFrame.Encounter with { InCombat = false },
-            Player = trashFrame.Player with { InCombat = false }
-        };
-        coordinator.OnCombatFrame(in postTrashFrame, isCombatPaused: false, isCombatStopped: false);
-        Assert.False(coordinator.IsBossEngaged);
+            try
+            {
+                if (Directory.Exists(cacheDir))
+                    Directory.Delete(cacheDir, recursive: true);
+            }
+            catch
+            {
+                // 忽略临时脚本缓存目录清理时的延迟释放。
+            }
+        }
     }
 
     [Fact]

@@ -148,6 +148,15 @@ public readonly struct KnockbackPreImage
         out Vector2 clampedLanding,
         float safetyMarginYalms = 0.25f)
     {
+        if (!float.IsFinite(originPlayerPos.X) || !float.IsFinite(originPlayerPos.Y)
+            || !float.IsFinite(preImage.DistanceYalms)
+            || !float.IsFinite(preImage.OriginOrPushDirection.X) || !float.IsFinite(preImage.OriginOrPushDirection.Y))
+        {
+            predictedLanding = originPlayerPos;
+            clampedLanding = originPlayerPos;
+            return KnockbackLandingSafety.AmbiguousOrigin;
+        }
+
         if (preImage.Kind == KnockbackKind.RadialFromOrigin
             && preImage.DistanceYalms > 0f
             && Vector2.DistanceSquared(originPlayerPos, preImage.OriginOrPushDirection)
@@ -161,12 +170,22 @@ public readonly struct KnockbackPreImage
         }
 
         predictedLanding = preImage.ComputeLandingPoint(originPlayerPos);
+        if (!float.IsFinite(predictedLanding.X) || !float.IsFinite(predictedLanding.Y))
+        {
+            clampedLanding = predictedLanding;
+            return KnockbackLandingSafety.AmbiguousOrigin;
+        }
+
         clampedLanding = arena.IsUnbounded
             ? predictedLanding
             : arena.ClampInside(predictedLanding, applyPlayerInset: true);
 
-        if (!arena.IsUnbounded && arena.SignedDistanceInside(predictedLanding, applyPlayerInset: true) < 0f)
-            return KnockbackLandingSafety.OutOfBounds;
+        if (!arena.IsUnbounded)
+        {
+            var arenaSdf = arena.SignedDistanceInside(predictedLanding, applyPlayerInset: true);
+            if (!float.IsFinite(arenaSdf) || arenaSdf < 0f)
+                return KnockbackLandingSafety.OutOfBounds;
+        }
 
         var nowF = (float)nowSec;
         var impactSec = MathF.Max(nowF, preImage.ImpactSec);
@@ -182,25 +201,9 @@ public readonly struct KnockbackPreImage
             if (h.EndSec <= winStart || h.StartSec > winEnd)
                 continue;
 
-            if (h.IsMovingOrRotating && h.EndSec > h.StartSec + 1e-4f)
-            {
-                var hs = MathF.Max(winStart, h.StartSec);
-                var he = MathF.Min(winEnd, h.EndSec);
-                if (he > hs + 1e-4f)
-                {
-                    var span = he - hs;
-                    for (var k = 0; k < 4; k++)
-                    {
-                        var t = hs + (span * (k / 3f));
-                        if (h.SignedDistanceAt(predictedLanding, t) - margin < 0f)
-                            return KnockbackLandingSafety.LandsInHazard;
-                    }
-                    continue;
-                }
-            }
-
-            var evalSec = MathF.Max(winStart, MathF.Min(h.StartSec, winEnd));
-            if (h.SignedDistanceAt(predictedLanding, evalSec) - margin < 0f)
+            var hs = MathF.Max(winStart, h.StartSec);
+            var he = MathF.Min(winEnd, h.EndSec);
+            if (!HazardSweep.IsPointSafeAcross(in h, predictedLanding, hs, he, margin, margin))
                 return KnockbackLandingSafety.LandsInHazard;
         }
 
@@ -270,7 +273,8 @@ public readonly struct KnockbackPreImage
         var delta = launchPoint - OriginOrPushDirection;
         var len = delta.Length();
         var dir = len > 1e-5f ? delta / len : new Vector2(0f, 1f);
-        if (!arena.TryRaycastExit(OriginOrPushDirection, dir, 200f, out var exitDist, out _, applyPlayerInset: true, extraMargin: safetyMarginYalms))
+        var maxRayDist = HazardPrimitive.ComputeRaycastMaxDistance(in arena, OriginOrPushDirection, DistanceYalms);
+        if (!arena.TryRaycastExit(OriginOrPushDirection, dir, maxRayDist, out var exitDist, out _, applyPlayerInset: true, extraMargin: safetyMarginYalms))
             return arena.ClampInside(OriginOrPushDirection, applyPlayerInset: true, extraMargin: safetyMarginYalms);
         var maxLaunchDist = MathF.Max(0f, exitDist - DistanceYalms);
         return arena.ClampInside(len <= maxLaunchDist ? launchPoint : OriginOrPushDirection + (dir * maxLaunchDist), applyPlayerInset: true, extraMargin: 0f);

@@ -88,6 +88,7 @@ public readonly record struct StuckWatchdogSnapshot(
 public sealed class StuckWatchdog
 {
     private const float TargetChangeThresholdSq = 4.0f;
+    private const float AbortTargetChangeThresholdSq = 100.0f;
     private const float StuckBubbleEscapeRadiusYalms = 1.5f;
     private const float StuckPocketClearRadiusYalms = 3.0f;
     private const float ReplanDeflectBurstDurationSec = 1.2f;
@@ -270,22 +271,44 @@ public sealed class StuckWatchdog
 
         var hasValidVec = float.IsFinite(desiredForwardOrToTarget.X) && float.IsFinite(desiredForwardOrToTarget.Z);
         var impliedTarget = hasValidVec ? currentPos + desiredForwardOrToTarget : currentPos;
-        var distToTarget = hasValidVec ? MathF.Sqrt(HorizontalDistanceSquared(currentPos, impliedTarget)) : 0f;
+        var distToTarget = hasValidVec ? MathF.Sqrt(DutyFlowGeometry.HorizontalDistanceSquared(currentPos, impliedTarget)) : 0f;
 
         if (!_hasTrackedTarget)
         {
             InitializeTargetTracking(currentPos, desiredForwardOrToTarget);
         }
-        else if (hasValidVec && HorizontalDistanceSquared(_trackedTargetPos, impliedTarget) > TargetChangeThresholdSq)
+        else if (hasValidVec)
         {
-            // 目标点发生实质切换（节点/路点变更）：同步刷新目标高水位与单调中止计时。
-            Reset(currentPos, nowSec);
-            InitializeTargetTracking(currentPos, desiredForwardOrToTarget);
-            return NormalDecision(0f);
+            var targetShiftSq = DutyFlowGeometry.HorizontalDistanceSquared(_trackedTargetPos, impliedTarget);
+            if (targetShiftSq > AbortTargetChangeThresholdSq)
+            {
+                // 目标点发生大幅语义切换（跨节点/远距离重选）：同步刷新目标高水位与单调中止计时。
+                Reset(currentPos, nowSec);
+                InitializeTargetTracking(currentPos, desiredForwardOrToTarget);
+                return NormalDecision(0f);
+            }
+
+            if (targetShiftSq > TargetChangeThresholdSq)
+            {
+                // 目标小幅漂移（2..10y，例如移动中 NPC 或抖动路径点）：仅重置局部偏转与进度锚点，保留 180s 单调中止计时。
+                _anchorPos = currentPos;
+                _stuckOriginPos = Vector3.Zero;
+                _hasStuckOrigin = false;
+                _lastStuckPocketPos = Vector3.Zero;
+                _hasLastStuckPocket = false;
+                _trackedTargetPos = impliedTarget;
+                _bestDistToTarget = distToTarget;
+                _lastProgressSec = nowSec;
+                _lastReplanTriggerSec = float.NegativeInfinity;
+                _lastJumpTriggerSec = float.NegativeInfinity;
+                _replanDeflectUntilSec = float.NegativeInfinity;
+                _stage = StuckRecoveryStage.Normal;
+                return NormalDecision(MathF.Max(0f, nowSec - _abortProgressSec));
+            }
         }
 
         // 1. 单调目标中止计时严格要求朝目标净距离缩短，防止兜圈/来回震荡重置 180s 中止保护。
-        var distFromAnchor = MathF.Sqrt(HorizontalDistanceSquared(currentPos, _anchorPos));
+        var distFromAnchor = MathF.Sqrt(DutyFlowGeometry.HorizontalDistanceSquared(currentPos, _anchorPos));
         var netTargetProgress = _bestDistToTarget - distToTarget;
         var netAbortProgress = _abortBestDistToTarget - distToTarget;
         var abortResetThreshold = _stage == StuckRecoveryStage.Normal
@@ -318,7 +341,7 @@ public sealed class StuckWatchdog
         if (_stage == StuckRecoveryStage.Normal)
         {
             var returningIntoOldPocket = _hasLastStuckPocket
-                && HorizontalDistanceSquared(currentPos, _lastStuckPocketPos)
+                && DutyFlowGeometry.HorizontalDistanceSquared(currentPos, _lastStuckPocketPos)
                     < StuckBubbleEscapeRadiusYalms * StuckBubbleEscapeRadiusYalms;
             var hasPhysicalProgress = distFromAnchor >= _config.MinProgressYalms && !returningIntoOldPocket;
             var hasNetTargetProgress = netTargetProgress >= _config.MinProgressYalms;
@@ -329,7 +352,7 @@ public sealed class StuckWatchdog
                     _bestDistToTarget = distToTarget;
                 if (_hasLastStuckPocket
                     && (hasNetTargetProgress
-                        || HorizontalDistanceSquared(currentPos, _lastStuckPocketPos)
+                        || DutyFlowGeometry.HorizontalDistanceSquared(currentPos, _lastStuckPocketPos)
                             >= StuckPocketClearRadiusYalms * StuckPocketClearRadiusYalms))
                 {
                     _hasLastStuckPocket = false;
@@ -346,7 +369,7 @@ public sealed class StuckWatchdog
         {
             // 非 Normal 阶段仅在真正脱离卡死气泡（>= 1.5y）或净目标进展 >= 1.5y 时恢复，防止微小侧移反复重置计时。
             var distFromStuckOrigin = _hasStuckOrigin
-                ? MathF.Sqrt(HorizontalDistanceSquared(currentPos, _stuckOriginPos))
+                ? MathF.Sqrt(DutyFlowGeometry.HorizontalDistanceSquared(currentPos, _stuckOriginPos))
                 : 0f;
             if (distFromStuckOrigin >= StuckBubbleEscapeRadiusYalms || netTargetProgress >= StuckBubbleEscapeRadiusYalms)
             {
@@ -489,7 +512,7 @@ public sealed class StuckWatchdog
 
         _trackedTargetPos = currentPos + desiredForwardOrToTarget;
         _hasTrackedTarget = true;
-        var dist = MathF.Sqrt(HorizontalDistanceSquared(currentPos, _trackedTargetPos));
+        var dist = MathF.Sqrt(DutyFlowGeometry.HorizontalDistanceSquared(currentPos, _trackedTargetPos));
         _bestDistToTarget = dist;
         _abortBestDistToTarget = dist;
     }
@@ -512,13 +535,6 @@ public sealed class StuckWatchdog
         var cos = MathF.Cos(angleRad);
         var sin = MathF.Sin(angleRad);
         return new Vector2((unit.X * cos) - (unit.Y * sin), (unit.X * sin) + (unit.Y * cos));
-    }
-
-    private static float HorizontalDistanceSquared(Vector3 a, Vector3 b)
-    {
-        var dx = a.X - b.X;
-        var dz = a.Z - b.Z;
-        return (dx * dx) + (dz * dz);
     }
 
     private static StuckWatchdogConfig NormalizeConfig(in StuckWatchdogConfig cfg)

@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -58,7 +59,10 @@ public enum DutyFlowNodeKind : byte
     Transition = 4,
 
     /// <summary>条件等待与集合节点。</summary>
-    Wait = 5
+    Wait = 5,
+
+    /// <summary>自定义脚本驱动节点。</summary>
+    Script = 6
 }
 
 /// <summary>可交互场景物件语义类别。</summary>
@@ -127,7 +131,10 @@ public enum DutyFlowWaitCondition : byte
     DutyStarted = 5,
 
     /// <summary>等待宿主通过上下文注入手动放行信号。</summary>
-    ManualSignal = 6
+    ManualSignal = 6,
+
+    /// <summary>等待进入战斗。</summary>
+    InCombat = 7
 }
 
 /// <summary>可 JSON 序列化的三维世界坐标。</summary>
@@ -268,32 +275,42 @@ public sealed class DutyFlowRoleProfile
     };
 }
 
-/// <summary>Boss 场地边界参数 DTO。</summary>
+/// <summary>Boss 场地边界参数（不可变 DTO）。</summary>
 public sealed class DutyFlowArenaBounds
 {
+    private readonly ReadOnlyCollection<DutyFlowVector3> _vertices = ReadOnlyCollection<DutyFlowVector3>.Empty;
+
     /// <summary>无边界默认值。</summary>
     public static DutyFlowArenaBounds Unbounded { get; } = new() { Shape = DutyArenaShape.Unbounded };
 
     /// <summary>边界形状。</summary>
-    public DutyArenaShape Shape { get; set; } = DutyArenaShape.Unbounded;
+    public DutyArenaShape Shape { get; init; } = DutyArenaShape.Unbounded;
 
     /// <summary>场地中心三维坐标。</summary>
-    public DutyFlowVector3 Center { get; set; }
+    public DutyFlowVector3 Center { get; init; }
 
     /// <summary>圆形场地半径（雅尔姆）。</summary>
-    public float Radius { get; set; }
+    public float Radius { get; init; }
 
     /// <summary>矩形场地半宽（雅尔姆）。</summary>
-    public float HalfWidth { get; set; }
+    public float HalfWidth { get; init; }
 
     /// <summary>矩形场地半深（雅尔姆）。</summary>
-    public float HalfDepth { get; set; }
+    public float HalfDepth { get; init; }
 
     /// <summary>矩形场地旋转角（弧度）。</summary>
-    public float RotationRad { get; set; }
+    public float RotationRad { get; init; }
 
-    /// <summary>凸多边形顶点列表。</summary>
-    public List<DutyFlowVector3> Vertices { get; set => field = value ?? []; } = [];
+    /// <summary>凸多边形顶点只读列表。</summary>
+    public IReadOnlyList<DutyFlowVector3> Vertices
+    {
+        get => _vertices;
+        init => _vertices = value is null || value.Count == 0
+            ? ReadOnlyCollection<DutyFlowVector3>.Empty
+            : value is ReadOnlyCollection<DutyFlowVector3> rc
+                ? rc
+                : Array.AsReadOnly([.. value]);
+    }
 }
 
 /// <summary>纯 JSON 副本流程节点定义。</summary>
@@ -347,6 +364,21 @@ public sealed class DutyFlowNode
     /// <summary>交互节点：交互/确认弹窗总超时秒数。</summary>
     public float InteractTimeoutSec { get; set; } = 15f;
 
+    /// <summary>交互节点：是否为可选交互（目标缺失或交互超时/失败时自动跳过而非中止流程）。</summary>
+    public bool Optional { get; set; }
+
+    /// <summary>交互节点：可选节点未找到目标时的最大等待秒数（超时自动跳过）。</summary>
+    public float MissingSkipTimeoutSec { get; set; } = 3f;
+
+    /// <summary>是否绕过导航网格直走（用于无网格通道或跨缝步行踩点转场）。</summary>
+    public bool BypassNavmesh { get; set; }
+
+    /// <summary>转场节点：启用绕过导航网格后沿接近方向持续直走的秒数（0 表示不启用定时直走）。</summary>
+    public float DirectMoveDurationSec { get; set; }
+
+    /// <summary>拉怪锚点：脱战后等待后续波次刷出或接敌的宽限秒数（0 表示不额外延长防抖）。</summary>
+    public float PostCombatWaveGraceSec { get; set; }
+
     /// <summary>Boss 节点：可选机制轴键或标识。</summary>
     public string? BossKey { get; set; }
 
@@ -382,6 +414,18 @@ public sealed class DutyFlowNode
 
     /// <summary>等待节点：等待超时秒数。</summary>
     public float WaitTimeoutSec { get; set; } = 12f;
+
+    /// <summary>脚本节点：脚本唯一标识键。</summary>
+    public string? ScriptKey { get; set; }
+
+    /// <summary>脚本节点：脚本内部步骤键。</summary>
+    public string? ScriptStep { get; set; }
+
+    /// <summary>脚本节点：步骤执行超时秒数。</summary>
+    public float ScriptTimeoutSec { get; set; } = 30f;
+
+    /// <summary>脚本节点：是否在执行脚本前跳过先步行到达节点坐标。</summary>
+    public bool SkipArrivalBeforeScript { get; set; }
 }
 
 /// <summary>纯 JSON 副本流程文档根模型（对应 <c>*.flow.json</c>）。</summary>

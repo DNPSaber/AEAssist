@@ -12,13 +12,14 @@ namespace AEAssist4.ImGuiEx.Layout;
 /// 分段 pill 页签控件，按 bar id 在静态字典中以索引保持选中态（避免同名标签冲突），无需调用方配对；也可以由调用方自己保管选中项。
 /// 选中的高亮块用弹簧在页签之间滑动（有加速、减速和一点回弹），移动中会被拉长。
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0011", Justification = "UI-thread-only bounded LRU cache for selected tab indices.")]
 public static class SegmentedTabs
 {
     private const int MaxTrackedTabs = 64;
     private const int StackWidthLimit = 16;
 
-    private static readonly Dictionary<string, int> Selected = new(StringComparer.Ordinal);
-    private static readonly Queue<string> InsertionOrder = new();
+    private static readonly Dictionary<string, (int Index, LinkedListNode<string> Node)> Selected = new(StringComparer.Ordinal);
+    private static readonly LinkedList<string> Recency = new();
 
     /// <summary>当前选中的索引，钳制到 <c>[0, count)</c>。</summary>
     public static int ActiveIndex(string id, int count)
@@ -26,7 +27,14 @@ public static class SegmentedTabs
         if (count <= 0)
             return 0;
 
-        return Selected.TryGetValue(id, out var active) && active >= 0 && active < count ? active : 0;
+        if (!Selected.TryGetValue(id, out var entry))
+            return 0;
+        if (!ReferenceEquals(Recency.First, entry.Node))
+        {
+            Recency.Remove(entry.Node);
+            Recency.AddFirst(entry.Node);
+        }
+        return entry.Index >= 0 && entry.Index < count ? entry.Index : 0;
     }
 
 
@@ -112,87 +120,113 @@ public static class SegmentedTabs
         }
 
         var barMin = ImGui.GetCursorScreenPos();
+        var availX = MathF.Max(1f, ImGui.GetContentRegionAvail().X);
         var drawList = ImGui.GetWindowDrawList();
+        var barId = ImGui.GetID(id);
+        var barMaxX = barMin.X + MathF.Min(total, availX);
 
-        // 占住布局空间
-        ImGui.Dummy(new Vector2(total, segHeight));
-
-        // 只在窗口本身被悬停时做命中测试（弹层不能切页签）
+        // 使用 InvisibleButton 做每段命中测试，原生尊重 DisabledStack、ActiveId 与重叠遮挡。
         var hovered = -1;
         var clicked = -1;
-        if (ImGui.IsWindowHovered())
+        var disabled = ImGui.GetCurrentContext().DisabledStackSize > 0;
+        var savedCursor = ImGui.GetCursorScreenPos();
+        using (Dalamud.Interface.Utility.Raii.ImRaii.PushId(id))
         {
             for (var i = 0; i < labels.Count; i++)
             {
-                var segMin = new Vector2(barMin.X + lefts[i], barMin.Y);
-                if (ImGui.IsMouseHoveringRect(segMin, segMin + new Vector2(widths[i], segHeight)))
+                var segX = barMin.X + lefts[i];
+                if (segX >= barMaxX)
+                    break;
+                var segVisibleW = MathF.Min(widths[i], barMaxX - segX);
+                if (segVisibleW <= 0f)
+                    continue;
+                ImGui.SetCursorScreenPos(new Vector2(segX, barMin.Y));
+                var pressed = ImGui.InvisibleButton($"##seg-{i}", new Vector2(segVisibleW, segHeight));
+                if (!disabled && ImGui.IsItemHovered())
                 {
                     hovered = i;
-                    break;
+                    UiMouse.Hand();
                 }
-            }
-
-            if (hovered >= 0)
-            {
-                UiMouse.Hand();
-                if (hovered != active && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+                if (!disabled && pressed && i != active)
                 {
-                    clicked = hovered;
-                    active = hovered;
+                    clicked = i;
+                    active = i;
                 }
             }
         }
+        ImGui.SetCursorScreenPos(savedCursor);
+        ImGui.Dummy(new Vector2(MathF.Min(total, availX), segHeight));
 
         // 高亮块用弹簧追向选中的页签：起步加速、到位前减速并略微回弹，隔几个页签跳也是同样的时长。
         // 再让一个更"懒"的影子跟在后面，高亮块横跨两者——移动时被拉长，停下时收回原宽，像一滴被拖着走的水。
-        var barId = ImGui.GetID(id);
-        var lead = UiAnim.Spring(barId, active);
-        var trail = UiAnim.Spring(barId ^ 0x5BD1E995u, lead, 900f, 1.2f);
-        var overshootUnit = 28f * scale;
+        var lead = UiAnim.Spring(barId, active, stiffness: 460f, dampingRatio: 0.88f);
+        var trail = UiAnim.Spring(barId ^ 0x5BD1E995u, lead, stiffness: 1200f, dampingRatio: 1.0f);
+        var overshootUnit = 10f * scale;
         HighlightSpan(lefts, widths, lead, overshootUnit, out var leadLeft, out var leadRight);
         HighlightSpan(lefts, widths, trail, overshootUnit, out var trailLeft, out var trailRight);
         var activeFill = UiColors.ReadableFill(UiColors.Accent(), out var activeInk);
 
-        // 先画各页签的暗底（悬停渐亮）。
-        for (var i = 0; i < labels.Count; i++)
+        using (new ClipRectScope(drawList, barMin, new Vector2(barMaxX, barMin.Y + segHeight), true))
         {
-            var segMin = new Vector2(barMin.X + lefts[i], barMin.Y);
-            var hover = UiAnim.Toggle(barId + (uint)i + 1u, i == hovered);
-            drawList.AddRectFilled(segMin, segMin + new Vector2(widths[i], segHeight), ImGui.GetColorU32(UiColors.Mix(UiColors.IslandTile, UiColors.IslandTileHovered, hover)), segRounding, ImDrawFlags.None);
-        }
+            // 先画各页签的暗底（悬停渐亮）。
+            for (var i = 0; i < labels.Count; i++)
+            {
+                var segMin = new Vector2(barMin.X + lefts[i], barMin.Y);
+                var hover = UiAnim.Toggle(barId + (uint)i + 1u, i == hovered);
+                drawList.AddRectFilled(segMin, segMin + new Vector2(widths[i], segHeight), ImGui.GetColorU32(UiColors.Mix(UiColors.IslandTile, UiColors.IslandTileHovered, hover)), segRounding, ImDrawFlags.None);
+            }
 
-        drawList.AddRectFilled(
-            new Vector2(MathF.Floor(barMin.X + MathF.Min(leadLeft, trailLeft)), barMin.Y),
-            new Vector2(MathF.Ceiling(barMin.X + MathF.Max(leadRight, trailRight)), barMin.Y + segHeight),
-            ImGui.GetColorU32(activeFill),
-            segRounding,
-            ImDrawFlags.None);
+            drawList.AddRectFilled(
+                new Vector2(MathF.Floor(barMin.X + MathF.Min(leadLeft, trailLeft)), barMin.Y),
+                new Vector2(MathF.Ceiling(barMin.X + MathF.Max(leadRight, trailRight)), barMin.Y + segHeight),
+                ImGui.GetColorU32(activeFill),
+                segRounding,
+                ImDrawFlags.None);
 
-        // 再画文字：离高亮块越近，字色越接近"实心底上的字"。
-        for (var i = 0; i < labels.Count; i++)
-        {
-            var segMin = new Vector2(barMin.X + lefts[i], barMin.Y);
-            var segMax = segMin + new Vector2(widths[i], segHeight);
-            var visible = UiText.VisibleSpan(labels[i]);
-            var weight = Math.Clamp(1f - MathF.Abs(lead - i), 0f, 1f);
-            var ink = ImGui.GetColorU32(UiColors.Mix(UiColors.IslandText, activeInk, weight));
-            UiFont.Text(drawList, new Vector2(MathF.Floor(segMin.X + segPadX), MathF.Floor(segMin.Y + segPadY)), ink, visible);
+            // 再画文字：离高亮块越近，字色越接近"实心底上的字"。
+            for (var i = 0; i < labels.Count; i++)
+            {
+                var segMin = new Vector2(barMin.X + lefts[i], barMin.Y);
+                var segMax = segMin + new Vector2(widths[i], segHeight);
+                var visible = UiText.VisibleSpan(labels[i]);
+                var weight = Math.Clamp(1f - MathF.Abs(lead - i), 0f, 1f);
+                var ink = ImGui.GetColorU32(UiColors.Mix(UiColors.IslandText, activeInk, weight));
+                UiFont.Text(drawList, new Vector2(MathF.Floor(segMin.X + segPadX), MathF.Floor(segMin.Y + segPadY)), ink, visible);
 
-            if (UiAutomationProbe.Enabled)
-                UiAutomationProbe.RecordCustom(UiWidgetRole.Tab, $"{visible.ToString()}{id}-{i}", segMin, segMax, hovered: i == hovered, isChecked: i == active);
+                if (UiAutomationProbe.Enabled)
+                    UiAutomationProbe.RecordCustom(UiWidgetRole.Tab, UiAutomationProbe.CombineRawId(visible.ToString(), $"{id}-{i}"), segMin, segMax, hovered: i == hovered, enabled: !disabled, isChecked: i == active);
+            }
         }
 
         return clicked;
     }
     private static void RecordSelection(string id, int index)
     {
-        if (!Selected.ContainsKey(id))
+        if (Selected.TryGetValue(id, out var entry))
         {
-            while (Selected.Count >= MaxTrackedTabs && InsertionOrder.Count > 0)
-                Selected.Remove(InsertionOrder.Dequeue());
-            InsertionOrder.Enqueue(id);
+            Selected[id] = (index, entry.Node);
+            if (!ReferenceEquals(Recency.First, entry.Node))
+            {
+                Recency.Remove(entry.Node);
+                Recency.AddFirst(entry.Node);
+            }
+            return;
         }
 
-        Selected[id] = index;
+        LinkedListNode<string> node;
+        if (Selected.Count >= MaxTrackedTabs && Recency.Last is { } oldest)
+        {
+            Recency.RemoveLast();
+            Selected.Remove(oldest.Value);
+            oldest.Value = id;
+            node = oldest;
+        }
+        else
+        {
+            node = new LinkedListNode<string>(id);
+        }
+
+        Recency.AddFirst(node);
+        Selected[id] = (index, node);
     }
 }

@@ -90,33 +90,10 @@ internal static class WaymarkPeerCodec
             throw new ArgumentException("Destination span must have at least 8 slots.", nameof(shiftedSlots));
 
         Span<uint> sorted = stackalloc uint[IMemApiFieldMarkers.SlotCount];
-        var count = 0;
+        var count = CollectSortedPartyIds(partyEntityIds, sorted);
+        if (count < 0)
+            return -1;
 
-        foreach (var id in partyEntityIds)
-        {
-            if (id is 0 or 0xE0000000)
-                continue;
-
-            var duplicate = false;
-            for (var i = 0; i < count; i++)
-            {
-                if (sorted[i] == id)
-                {
-                    duplicate = true;
-                    break;
-                }
-            }
-
-            if (duplicate)
-                continue;
-
-            if (count >= IMemApiFieldMarkers.SlotCount)
-                return -1;
-
-            sorted[count++] = id;
-        }
-
-        sorted[..count].Sort();
         shiftedSlots[..IMemApiFieldMarkers.SlotCount].Clear();
 
         for (var slot = 0; slot < IMemApiFieldMarkers.SlotCount; slot++)
@@ -154,8 +131,22 @@ internal static class WaymarkPeerCodec
             return -1;
 
         Span<uint> sorted = stackalloc uint[IMemApiFieldMarkers.SlotCount];
-        var count = 0;
+        var count = CollectSortedPartyIds(partyEntityIds, sorted);
+        if (count < 0)
+            return -1;
 
+        for (var i = 0; i < count; i++)
+        {
+            if (sorted[i] == entityId)
+                return i;
+        }
+
+        return -1;
+    }
+
+    private static int CollectSortedPartyIds(ReadOnlySpan<uint> partyEntityIds, Span<uint> sorted)
+    {
+        var count = 0;
         foreach (var id in partyEntityIds)
         {
             if (id is 0 or 0xE0000000)
@@ -181,13 +172,7 @@ internal static class WaymarkPeerCodec
         }
 
         sorted[..count].Sort();
-        for (var i = 0; i < count; i++)
-        {
-            if (sorted[i] == entityId)
-                return i;
-        }
-
-        return -1;
+        return count;
     }
 
     // 欧几里得向下取整到 100mm 桶边界，确保负数坐标余数同样落在 [0, 99]。

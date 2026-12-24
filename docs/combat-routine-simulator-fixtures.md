@@ -2,8 +2,8 @@
 
 宿主侧离线模拟由三个工程协作，整体职业无关：
 
-- `test/AEAssist4.Simulation`：`SimulatedCombatWorld`，模拟环境下唯一持有可变战斗状态的对象，零 Dalamud/Lumina 依赖；实现 `ICombatFrameSnapshotSource` 与 `IMemApiAction`，由虚拟时钟显式推进时间。
-- `test/AEAssist4.Simulator.Mocks`：独立纯库，封装全部 Dalamud 服务 Mock、`WorldGameObject` 视图与 `SimulatorEnvironment`（环境面与适配器替换清单）。
+- `test/AEAssist4.Simulation`：`SimulatedCombatWorld`（`net10.0-windows`，直接引用 `AEAssist4`、`Contracts`、`Jobs`、`CombatReplay.Core`），模拟环境下唯一持有可变战斗状态的对象；实现 `ICombatFrameSnapshotSource` 并由 `MockMemApiAction` 包装应答 `IMemApiAction`，由虚拟时钟显式推进时间（另暴露 `CastTotalMs` 供对象视图快照填充总咏唱时长）。
+- `test/AEAssist4.Simulator.Mocks`：独立纯库，封装全部 Dalamud 服务 Mock、`WorldGameObject` 视图与 `SimulatorEnvironment`（环境面与适配器替换清单）；`MockMemApiMovement.StopLagMs` 提供切片无关的显式停步延迟（毫秒，覆盖 `StopLagFrames`）。
 - `test/AEAssist4.Simulator`：WinExe 壳与职业无关验证模式（`--headless-smoke` / `--combat-smoke` / `--ui-test`），组合 Core、`Simulation` 与 `Simulator.Mocks`。
 
 ACR 端到端战斗跑道与无头校验见 `acr/test/AEAssist4.CombatRoutine.AcrTests/`（`BardCombatRunTests`、`MachinistCombatRunTests` 等）及 `acr/tools/AEAssist4.Timeline.Validator/`（`verify-acr`）。
@@ -59,7 +59,7 @@ ACR 端到端战斗跑道与无头校验见 `acr/test/AEAssist4.CombatRoutine.Ac
 - **窄口子绑定（`Ports`）**：`ITargetFacts` → `MockTargetFacts(world)`，回答 `MemApiTarget` 中涉及内存与 `BNpcBase` 表的三处读取（`CanUseActionOn`、`ShieldPercent`、`HasPositional`）。
 - **每帧槽抑制**：抑制真实 `MemApiAction` 的 `IFrameworkUpdate` 槽位（优先级 3），避免离线读 `ActionManager` 内存。
 
-### 适配器归属与降级形态（`SimulatorEnvironment.Ledger`）
+### 适配器归属与降级形态（`SimulatorEnvironment.Ledger`，26/26）
 
 | 接口 | 归属 | 模拟环境形态 |
 |---|---|---|
@@ -67,16 +67,27 @@ ACR 端到端战斗跑道与无头校验见 `acr/test/AEAssist4.CombatRoutine.Ac
 | `IMemApiClient` | 真实实现 | 读 `MockClientState` / `MockPlayerState` / `MockObjectTable` |
 | `IMemApiTextures` / `IMemApiTexture` | 真实实现 | 读 `MockTextureProvider` |
 | `IMemApiTarget` | 窄口子后真实实现 | 几何与硬目标走 Mock 对象表/目标管理器，三处撞墙读取走 `MockTargetFacts` |
-| `IMemApiAction` | 整体替换 | 由 `SimulatedCombatWorld` 接管，真实每帧槽位被抑制 |
+| `IMemApiWorldProjection` | 真实实现（不可用时返回 false） | 模拟角色的 `Address == 0`，跳过原生相机读取 |
+| `IMemApiTargetOutline` | 真实实现（空操作） | 模拟对象 `Address == 0`，适配器直接跳过 |
+| `IMemApiAction` | 整体替换 | `MockMemApiAction` 透传 `SimulatedCombatWorld`，真实每帧槽位被抑制 |
 | `IMemApiData` | 整体替换 | `MockMemApiData`：内置静态技能/物品名与 5 瓶测试药水 |
+| `IMemApiEnemyActionEffects` | 真实实现（未启动） | 离线入口不启动原生动作效果采集 |
+| `IMemApiCombatEventCapture` | 整体替换 | `MockMemApiCombatEventCapture`：空实现采集器；模拟事件由世界直接发布 |
+| `IMemApiDamageVfx` | 真实实现（未启动） | 离线入口不启动在线名单与监听 |
 | `IMemApiIcon` | 整体替换 | `MockMemApiIcon`：图标 ID 返回 `0`、纹理返回 `null`，UI 走降级分支 |
 | `IMemApiJobGauge` | 整体替换 | `MockMemApiJobGauge`：返回世界当前量谱，其余职业返回空值 |
-| `IMemApiDuty` | 整体替换 | 随战斗变化字段读世界遭遇快照，副本名与人数为固定夹具 |
-| `IMemApiCombat` | 整体替换 | `MockMemApiCombat`：从世界读取移动、可选中、GCD 剩余与 Boss/训练假人判定 |
-| `IMemApiTargetOutline` | 真实实现（空操作） | 模拟对象 `Address == 0`，适配器直接跳过 |
-| `IMemApiWorldProjection` | 真实实现（不可用时返回 false） | 模拟角色的 `Address == 0`，跳过原生相机读取 |
-| `IMemApiEnemyActionEffects` / `IMemApiDamageVfx` | 真实实现（未启动） | 离线入口不启动采集与监听 |
+| `IMemApiDuty` | 整体替换 | `MockMemApiDuty`：随战斗变化字段读世界遭遇快照，副本名与人数为固定夹具 |
+| `IMemApiCombat` | 整体替换 | `MockMemApiCombat`：从世界读取移动、可选中、GCD 剩余与 Boss/训练假人判定（已同步移除 `IsBehind`/`IsFront`/`IsFlanking`/`FaceTarget`/`FaceAwayFromTarget`/`CurrentHpPercent`） |
 | `IMemApiCountdown` | 真实实现（无替身） | 未被离线路径调用 |
+| `IMemApiFieldMarkers` | 整体替换 | `MockMemApiFieldMarkers`：8 槽位内存标点表，默认全未激活 |
+| `IMemApiMovement` | 整体替换 | `MockMemApiMovement`：按 dt × speed 回写玩家坐标与 `IsMoving`，支持按键抢占、`SetFacing` 与 `StopLagMs` |
+| `IMemApiWorldInteraction` | 整体替换 | `MockMemApiWorldInteraction`：枚举非战斗交互体并模拟距离校验与宝箱开启 |
+| `IMemApiDutyControl` | 整体替换 | `MockMemApiDutyControl`：离线模拟排本、确认、退本、复活、过场跳过、掷骰与耐久/修理 |
+| `IMemApiNpcRepair` | 整体替换 | `MockMemApiNpcRepair`：模拟修理 NPC、修理窗口、费用确认与关闭 |
+| `IMemApiEventDialog` | 整体替换 | `MockMemApiEventDialog`：由测试弹出确认框并区分交互前后 |
+| `IMemApiReturn` | 整体替换 | `MockMemApiReturn`：模拟返回确认框与确认结果 |
+| `IMemApiManualActions` | 整体替换 | `MockMemApiManualActions`：空操作替身并支持合成按键注入 |
+| `IMemApiNavigation` | 整体替换 | `MockMemApiNavigation`：可配置可行走边界、障碍物、自定义路径与 `SessionEpoch` |
 
 ## 模拟器运行模式（`AEAssist4.Simulator`）
 

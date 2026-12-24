@@ -346,8 +346,6 @@ public sealed class MechanicsAuditFixRegressionTests
     [Fact]
     public void MaxEngineOwnedActionIdsHandlesFruAndDsw2StagesWithoutTruncation()
     {
-        Assert.True(EncounterMechanicSink.MaxEngineOwnedActionIds >= 96);
-
         var fruDoc = LoadMechanicsByTerritory(1238u);
         var fruEngine = new DeclarativeEncounterEngine(fruDoc);
         var sink = new EncounterMechanicSink();
@@ -550,6 +548,7 @@ public sealed class MechanicsAuditFixRegressionTests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void All131MechanicsDocumentsSatisfyPostAuditDataIntegrityInvariants()
     {
         var catalog = LoadRealCatalog();

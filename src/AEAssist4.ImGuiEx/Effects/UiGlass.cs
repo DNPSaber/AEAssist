@@ -6,6 +6,19 @@ using Dalamud.Interface.Utility;
 
 namespace AEAssist4.ImGuiEx.Effects;
 
+/// <summary>毛玻璃底色类别。</summary>
+public enum GlassSurfaceKind : byte
+{
+    /// <summary>自定义透明度（直接夹在 [MinOpacity, 1]）。</summary>
+    Custom = 0,
+    /// <summary>普通窗口底色。</summary>
+    Window = 1,
+    /// <summary>浮层小面板底色。</summary>
+    Panel = 2,
+    /// <summary>卡片底色。</summary>
+    Card = 3,
+}
+
 /// <summary>
 /// 毛玻璃与鼠标背景光。
 /// <para>
@@ -18,6 +31,7 @@ namespace AEAssist4.ImGuiEx.Effects;
 /// 每帧几百个顶点；鼠标离开后淡出，不画。
 /// </para>
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0011", Justification = "UI-thread-only blur rendering configuration and fallback latch.")]
 public static class UiGlass
 {
     /// <summary>模糊强度的默认值（Dalamud 的取值，越大越糊）。</summary>
@@ -81,6 +95,28 @@ public static class UiGlass
     /// <summary>用户调的模糊强度（0 = 不模糊）。</summary>
     public static float Blur { get; set; } = DefaultBlur;
 
+    /// <summary>可选的模糊接口失败回调（宿主可用于记录日志）。</summary>
+    public static Action<Exception>? OnBlurFailure { get; set; }
+
+    /// <summary>重置模糊接口不可用锁存标记（上下文或渲染器重建时调用）。</summary>
+    public static void ResetBlurState() => _blurBroken = false;
+
+    /// <summary>按显式类别枚举计算底色不透明度（避免浮点字面量碰撞）。</summary>
+    public static float SurfaceAlpha(float opaqueAlpha, GlassSurfaceKind kind)
+    {
+        if (!Active)
+            return opaqueAlpha;
+
+        var chosen = kind switch
+        {
+            GlassSurfaceKind.Window => Opacity,
+            GlassSurfaceKind.Panel => PanelOpacity,
+            GlassSurfaceKind.Card => CardOpacity,
+            _ => opaqueAlpha,
+        };
+        return MathF.Min(opaqueAlpha, Math.Clamp(chosen, MinOpacity, 1f));
+    }
+
     /// <summary>
     /// 底色的不透明度：毛玻璃生效时取用户给这一类底色调的值，否则保持 <paramref name="opaqueAlpha"/>。
     /// <paramref name="glassAlpha"/> 传 <see cref="WindowSurfaceAlpha"/> / <see cref="PanelSurfaceAlpha"/> / <see cref="CardSurfaceAlpha"/>
@@ -130,6 +166,7 @@ public static class UiGlass
         {
             // 这一版 Dalamud 没有模糊接口：此后一律退回不透明底，不再尝试。
             _blurBroken = true;
+            OnBlurFailure?.Invoke(ex);
         }
     }
 
@@ -147,7 +184,7 @@ public static class UiGlass
         BlurBehind(drawList, min, max, rounding, prepend: true);
         using (Primitives.ClipRectScope.FullScreen(drawList))
         {
-            HoverGlow(drawList, min, max, rounding, UiColors.Accent());
+            HoverGlow(drawList, min, max, rounding);
         }
     }
 
@@ -156,7 +193,7 @@ public static class UiGlass
     /// 像光打在玻璃棱上）。颜色在暖白与冷白之间缓慢呼吸；离开后淡出。做法照液态玻璃着色器里的鼠标光，
     /// 只是改用带逐顶点颜色的网格来画，没有分层的色带。
     /// </summary>
-    public static void HoverGlow(ImDrawListPtr drawList, Vector2 min, Vector2 max, float rounding, Vector4 accent)
+    public static void HoverGlow(ImDrawListPtr drawList, Vector2 min, Vector2 max, float rounding)
     {
         if (!Enabled || !Supported)
             return;

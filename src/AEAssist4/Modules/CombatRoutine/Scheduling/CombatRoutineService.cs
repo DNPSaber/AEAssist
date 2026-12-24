@@ -486,7 +486,10 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             return;
         _enabled = value;
         if (value)
-            _execution.Restart(_rotation?.Rotation);
+        {
+            if (!_stopped)
+                _execution.Restart(_rotation?.Rotation);
+        }
         else
         {
             ResetCastTracking();
@@ -560,7 +563,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                 FaceAwayController.Stop();
                 _execution.Stop(_rotation?.Rotation, _execution.LastFrame);
             }
-            else
+            else if (_enabled)
                 _execution.Restart(_rotation?.Rotation);
             CoreLogger.Info($"ACR state: stopped={value}");
             EmitToggleLog("stopped", value);
@@ -1027,7 +1030,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         _execution.SetCastSettleHold(castSettleHold, worldHintsOutput.HoldCasts || movementHoldCasts);
         SyncStopFlushState(frame.Header.SampledAtMs, executionEnabled && !IsPaused && !IsStopped);
 
-        var gcdRemainingMs = _actions.GetRemainingGCDMs();
+        var gcdRemainingMs = gcdRemMsForPonr;
         var gcdDurationMs = _actions.GetGCDDurationMs();
         var state = new ExecutionHostState(
             frame.Header.SampledAtMs,
@@ -1038,6 +1041,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             isAnyCasting,
             SafetyMarginMs: ReadWeaveSafetyMarginMs(),
             GcdCycle: _gcdCycles.Advance(frame.Header.SampledAtMs, gcdRemainingMs, gcdDurationMs),
+            MaxWeaves: _configuration.CombatRoutine.AllowTripleWeave ? 3 : 2,
             AllowTripleWeave: _configuration.CombatRoutine.AllowTripleWeave)
         {
             ActionsSuppressed = actionsSuppressed,
@@ -2002,6 +2006,9 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         _disposed = true;
         _externalCombatSuppressed = false;
         _movementCastHoldUntilMs = long.MinValue;
+        _rotation = null;
+        _lastTimelineInterpreter = null;
+        _execution.UnloadPublication();
         PositionalHint = null;
         PositionalGuides = null;
         FaceAwayController.Stop();
@@ -2031,8 +2038,9 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                 null,
                 CombatLog.Field("key", rotation?.Key),
                 CombatLog.Field("name", rotation?.DisplayName));
-            EndActiveFight(CombatEndReason.RotationUnloaded);
         }
+        EndActiveFight(CombatEndReason.RotationUnloaded);
+        _lastTimelineInterpreter = null;
 
         // rotation 切换是 publication 边界：先去掉旧包状态，才能允许其 session 关闭和 ALC 回收。
         _execution.UnloadPublication();

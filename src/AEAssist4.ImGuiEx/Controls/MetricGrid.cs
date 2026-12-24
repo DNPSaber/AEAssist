@@ -35,6 +35,7 @@ public static class MetricGrid
     public static void MetricRow(string label, string value, Vector4? valueColor = null)
     {
         UiText.Disabled(label);
+        var rowMin = ImGui.GetItemRectMin();
         ImGui.SameLine();
         if (valueColor is { } color)
         {
@@ -47,7 +48,11 @@ public static class MetricGrid
         }
 
         if (UiAutomationProbe.Enabled)
-            UiAutomationProbe.RecordLastItem(UiWidgetRole.Metric, label, valueText: value, stripId: false);
+        {
+            var valueMax = ImGui.GetItemRectMax();
+            var rowMax = new Vector2(MathF.Max(rowMin.X, valueMax.X), MathF.Max(rowMin.Y, valueMax.Y));
+            UiAutomationProbe.RecordCustom(UiWidgetRole.Metric, label, rowMin, rowMax, visible: ImGui.IsItemVisible(), valueText: value, stripId: false);
+        }
     }
 
     /// <summary>绘制一行键值对指标，按 <paramref name="highlight"/> 决定是否高亮。</summary>
@@ -74,8 +79,11 @@ public static class MetricGrid
         var baseWidth = barLogicalWidth > 0f
             ? barLogicalWidth * scale
             : MathF.Max(80f * scale, avail);
+        var textFitsInside = textSize.X + 16f * scale <= MathF.Max(baseWidth, avail);
         var desiredWidth = MathF.Max(baseWidth, textSize.X + 16f * scale);
-        var width = avail > 0f ? MathF.Min(desiredWidth, MathF.Max(baseWidth, avail)) : desiredWidth;
+        var width = avail > 0f
+            ? (textFitsInside ? MathF.Min(desiredWidth, MathF.Max(baseWidth, avail)) : MathF.Max(48f * scale, avail * 0.45f))
+            : MathF.Max(1f, desiredWidth);
         var height = MathF.Max(14f * scale, ImGui.GetTextLineHeight() + 4f * scale);
 
         var min = ImGui.GetCursorScreenPos();
@@ -93,14 +101,24 @@ public static class MetricGrid
         }
         drawList.AddRect(min, max, ImGui.GetColorU32(UiColors.ProgressBorder), rounding);
 
-        var textPos = new Vector2(
-            MathF.Max(min.X + 4f * scale, min.X + (width - textSize.X) * 0.5f),
-            min.Y + (height - textSize.Y) * 0.5f);
-        using (new ClipRectScope(drawList, min + new Vector2(2f, 0f), max - new Vector2(2f, 0f), true))
+        if (textFitsInside)
         {
-            UiFont.Text(drawList, textPos, ImGui.GetColorU32(UiColors.TextPrimary), text);
+            var textPos = new Vector2(
+                MathF.Max(min.X + 4f * scale, min.X + (width - textSize.X) * 0.5f),
+                min.Y + (height - textSize.Y) * 0.5f);
+            // 为深浅交叉进度条上的文字垫一层极轻半透明暗衬，避免撞色。
+            var pad = new Vector2(4f * scale, 1f * scale);
+            drawList.AddRectFilled(textPos - pad, textPos + textSize + pad, ImGui.GetColorU32(UiColors.IslandSurface with { W = 0.55f }), 3f * scale);
+            using (new ClipRectScope(drawList, min + new Vector2(2f, 0f), max - new Vector2(2f, 0f), true))
+                UiFont.Text(drawList, textPos, ImGui.GetColorU32(UiColors.TextPrimary), text);
+            ImGui.Dummy(new Vector2(width, height));
         }
-        ImGui.Dummy(new Vector2(width, height));
+        else
+        {
+            ImGui.Dummy(new Vector2(width, height));
+            ImGui.SameLine(0f, 6f * scale);
+            UiText.Label(text);
+        }
         if (UiAutomationProbe.Enabled)
             UiAutomationProbe.RecordCustom(UiWidgetRole.Metric, label, min, max, valueText: text, stripId: false);
     }

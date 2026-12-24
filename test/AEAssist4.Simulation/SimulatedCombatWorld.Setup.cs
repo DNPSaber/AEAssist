@@ -172,10 +172,12 @@ public sealed partial class SimulatedCombatWorld
         CancelledCastCount = 0;
         _comboActionId = 0;
         _comboExpiresAtMs = 0;
-        _pendingAction = null;
+        _lastActionMatchedCombo = false;
+        _pendingActionCount = 0;
         _pendingFrameEventCount = 0;
-        _copiedPendingAction = false;
+        _copiedPendingActionCount = 0;
         _copiedFrameEventCount = 0;
+        _frameEventOverflowed = false;
         _npcCastCount = 0;
         _npcCastGeneration = 0;
         ClearQueue();
@@ -412,10 +414,12 @@ public sealed partial class SimulatedCombatWorld
         if (existing >= 0)
         {
             _entities[existing] = entity;
+            _nonTimelineBaseTargetable[existing] = isTargetable;
             return;
         }
 
         ThrowIfFull(_entityCount, _entities.Length, "实体表");
+        _nonTimelineBaseTargetable[_entityCount] = isTargetable;
         _entities[_entityCount++] = entity;
     }
 
@@ -521,6 +525,7 @@ public sealed partial class SimulatedCombatWorld
 
     public void SetStatuses(ReadOnlySpan<StatusSnapshot> statuses)
     {
+        var hadPlayerTrueNorth = IndexOfStatus(_statuses, _statusCount, _player.ObjectId, JobActionPositional.TrueNorthStatusId) >= 0;
         EmitStatusSnapshotDiffs(statuses);
         _statusCount = CopyInto(statuses, _statuses, nameof(statuses), "状态表");
         // 铺进来的状态同样要进事件账：给它一个实例号与绝对到期时刻，并排到期边。
@@ -535,6 +540,11 @@ public sealed partial class SimulatedCombatWorld
                 ExpiresAtMs = expiresAtMs,
                 InstanceId = ++_nextStatusInstance
             };
+            if (_statuses[index].TargetObjectId == _player.ObjectId
+                && (!hadPlayerTrueNorth || _statuses[index].StatusId != JobActionPositional.TrueNorthStatusId))
+            {
+                OnPlayerStatusAppliedForPositional(_statuses[index].StatusId);
+            }
             ScheduleStatusEvents(index);
         }
     }

@@ -11,17 +11,47 @@ public class MockCondition(SimulatedCombatWorld world) : ICondition
 {
     private readonly HashSet<ConditionFlag> _overrides = [];
 
+    private bool _isJumping;
+    private bool _isJumping61;
+    private bool _isBetweenAreas51;
+    private bool _isOccupied;
+
     /// <summary>模拟 <see cref="ConditionFlag.Jumping"/> 状态（如普通跳跃或跳板起飞）。</summary>
-    public bool IsJumping { get; set; }
+    public bool IsJumping
+    {
+        get => _isJumping;
+        set => SetPropertyFlag(ref _isJumping, ConditionFlag.Jumping, value);
+    }
 
     /// <summary>模拟 <see cref="ConditionFlag.Jumping61"/> 状态（部分跳板/强制腾空使用 61 号位）。</summary>
-    public bool IsJumping61 { get; set; }
+    public bool IsJumping61
+    {
+        get => _isJumping61;
+        set => SetPropertyFlag(ref _isJumping61, ConditionFlag.Jumping61, value);
+    }
 
     /// <summary>模拟 <see cref="ConditionFlag.BetweenAreas51"/> 过图态。</summary>
-    public bool IsBetweenAreas51 { get; set; }
+    public bool IsBetweenAreas51
+    {
+        get => _isBetweenAreas51;
+        set => SetPropertyFlag(ref _isBetweenAreas51, ConditionFlag.BetweenAreas51, value);
+    }
 
     /// <summary>模拟玩家被占用态（映射到 <see cref="ConditionFlag.OccupiedInQuestEvent"/>）。</summary>
-    public bool IsOccupied { get; set; }
+    public bool IsOccupied
+    {
+        get => _isOccupied;
+        set => SetPropertyFlag(ref _isOccupied, ConditionFlag.OccupiedInQuestEvent, value);
+    }
+
+    private void SetPropertyFlag(ref bool field, ConditionFlag flag, bool value)
+    {
+        var previous = IsSet(flag);
+        field = value;
+        var current = IsSet(flag);
+        if (current != previous)
+            ConditionChange?.Invoke(flag, current);
+    }
 
     public int MaxEntries => 0;
     public nint Address => nint.Zero;

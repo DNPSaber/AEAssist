@@ -9,6 +9,7 @@ namespace AEAssist4.ImGuiEx.Primitives;
 /// 后者不能只问 ImGui：游戏里 Dalamud 只在鼠标压着插件窗口时才把按键交给 ImGui，点在游戏画面上的那一下 ImGui 根本收不到，
 /// 所以"点别处就收起"的面板还要直接问系统鼠标键的状态。
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0011", Justification = "UI-thread-only per-frame mouse button edge tracking and native click flag.")]
 public static class UiMouse
 {
     private const int VkLeftButton = 0x01;
@@ -33,9 +34,18 @@ public static class UiMouse
     /// </summary>
     public static bool ClickedAnywhere()
     {
+        var nativeActive = NativeClicksEnabled && !UiAutomationProbe.Enabled && OperatingSystem.IsWindows();
         if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right))
+        {
+            if (nativeActive)
+            {
+                _polledFrame = ImGui.GetFrameCount();
+                _wasDown = true;
+                _clicked = true;
+            }
             return true;
-        if (!NativeClicksEnabled || UiAutomationProbe.Enabled || !OperatingSystem.IsWindows())
+        }
+        if (!nativeActive)
             return false;
 
         var frame = ImGui.GetFrameCount();
@@ -43,7 +53,9 @@ public static class UiMouse
             return _clicked;
 
         var down = IsOwnWindowInFront() && (IsDown(VkLeftButton) || IsDown(VkRightButton));
-        _clicked = IsPressEdge(down, _wasDown, frame - _polledFrame);
+        // 无符号帧差：上下文重置导致 FrameCount 回绕或归零时不会误判为连续帧。
+        var framesSinceLast = (uint)(frame - _polledFrame);
+        _clicked = IsPressEdge(down, _wasDown, framesSinceLast == 1u ? 1 : 0);
         _wasDown = down;
         _polledFrame = frame;
         return _clicked;
@@ -52,6 +64,14 @@ public static class UiMouse
     /// <summary>纯函数：上一帧没按、这一帧按着，并且上一帧确实采过样，才算"刚按下"。</summary>
     public static bool IsPressEdge(bool down, bool wasDown, int framesSinceLastPoll)
         => down && !wasDown && framesSinceLastPoll == 1;
+
+    /// <summary>重置静态采样状态（供测试或上下文重建时调用）。</summary>
+    internal static void ResetState()
+    {
+        _polledFrame = int.MinValue;
+        _wasDown = false;
+        _clicked = false;
+    }
 
     private static bool IsDown(int virtualKey) => (GetAsyncKeyState(virtualKey) & 0x8000) != 0;
 

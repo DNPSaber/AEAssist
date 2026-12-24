@@ -70,42 +70,68 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
 
     int IFrameworkUpdate.Priority => UpdatePriorities.MemApiActionTracking;
 
-    private long _removeAt;
-    private uint _pendingStatusOwner;
-    private uint _pendingStatusRemovalId;
+    private readonly List<(long DueAtMs, uint OwnerId, uint StatusId)> _pendingStatusRemovals = [];
     public void ScheduleOwnedStatusRemoval(uint statusId, long delayMs)
     {
-        _pendingStatusOwner = _objectTable.LocalPlayer?.EntityId ?? 0;
-        _pendingStatusRemovalId = statusId;
-        _removeAt = _clock.ElapsedMs + delayMs;
+        if (statusId == 0)
+            return;
+        var owner = _objectTable.LocalPlayer?.EntityId ?? 0;
+        var dueAt = _clock.ElapsedMs + Math.Max(0L, delayMs);
+        // 避免无限堆积；同状态同归属更新到期时间。
+        for (var i = 0; i < _pendingStatusRemovals.Count; i++)
+        {
+            if (_pendingStatusRemovals[i].OwnerId == owner && _pendingStatusRemovals[i].StatusId == statusId)
+            {
+                _pendingStatusRemovals[i] = (dueAt, owner, statusId);
+                return;
+            }
+        }
+        if (_pendingStatusRemovals.Count >= 16)
+            _pendingStatusRemovals.RemoveAt(0);
+        _pendingStatusRemovals.Add((dueAt, owner, statusId));
     }
 
     unsafe void IFrameworkUpdate.OnFrameworkUpdate()
     {
-        if (_removeAt != 0 && _clock.ElapsedMs >= _removeAt)
+        if (_pendingStatusRemovals.Count > 0)
         {
-            var due = _removeAt;
-            var statusId = _pendingStatusRemovalId;
-            _removeAt = 0;
-            _pendingStatusRemovalId = 0;
-            if (statusId != 0 && _clock.ElapsedMs - due < 1000 && _objectTable.LocalPlayer is { } player
-                && player.EntityId == _pendingStatusOwner && player.Address != 0)
+            var nowMs = _clock.ElapsedMs;
+            var localPlayer = _objectTable.LocalPlayer;
+            for (var i = _pendingStatusRemovals.Count - 1; i >= 0; i--)
             {
-                StatusManager.ExecuteStatusOff(statusId, player.EntityId);
+                var pending = _pendingStatusRemovals[i];
+                if (nowMs < pending.DueAtMs)
+                    continue;
+                _pendingStatusRemovals.RemoveAt(i);
+                if (localPlayer is { } player && player.EntityId == pending.OwnerId && player.Address != 0)
+                {
+                    try
+                    {
+                        StatusManager.ExecuteStatusOff(pending.StatusId, player.EntityId);
+                    }
+                    catch (InvalidOperationException)
+                    {
+                    }
+                }
             }
         }
+
         var am = ReadableInstance();
-        if (am != null)
-        {
-            // ActionManager.AnimationLock 单位为秒，契约与下游（IMemApiAction.AnimationLock / CombatScheduler）统一为毫秒。
-            _animationLock = am->AnimationLock * 1000f;
-        }
+        // ActionManager.AnimationLock 单位为秒，契约与下游（IMemApiAction.AnimationLock / CombatScheduler）统一为毫秒。
+        _animationLock = am != null ? am->AnimationLock * 1000f : 0f;
 
         // 属性表在 UIState 里（`UIState.Instance()->PlayerState.Attributes`），不在 ActionManager 上；
-        // 与 ActionManager 分开判空：动作锁读不到时，速度仍然可能是可读的。
-        var ui = UIState.Instance();
+        // 与 ActionManager 分开判空：动作锁读不到时，速度仍然可能是可读的；读不到时清零防止登出残留旧角色属性。
+        var ui = ReadableUIState();
         if (ui == null)
+        {
+            _criticalHit = null;
+            _directHit = null;
+            _determination = null;
+            _skillSpeed = null;
+            _spellSpeed = null;
             return;
+        }
 
         // `Attributes` 的静态类型是 int；这些是正数，显式转成契约面上的 uint?。
         _criticalHit = (uint)ui->PlayerState.Attributes[CriticalHitAttributeIndex];
@@ -172,15 +198,29 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         if (DutyActionManager.Addresses.GetInstanceIfReady.Value == 0)
             return default;
 
-        // 游戏当前启用副本动作后才读取槽位；动作的冷却、资源和解锁条件仍交给原生就绪检查。
-        var manager = DutyActionManager.GetInstanceIfReady();
-        if (manager == null || !manager->ActionActive[0])
+        DutyActionManager* manager;
+        try
+        {
+            manager = DutyActionManager.GetInstanceIfReady();
+        }
+        catch (InvalidOperationException)
+        {
             return default;
+        }
+
+        if (manager == null || manager->NumValidSlots <= 0)
+            return default;
+
+        // 逐槽位检查 ActionActive，避免槽位 0 未激活时丢弃槽位 1..4 的有效动作。
         var ids = manager->ActionId;
-        var length = Math.Min(PhantomActionSlots.Count, Math.Min(manager->NumValidSlots, ids.Length));
+        var activeFlags = manager->ActionActive;
+        var length = Math.Min(PhantomActionSlots.Count, Math.Min((int)manager->NumValidSlots, Math.Min(ids.Length, activeFlags.Length)));
         PhantomActionSlots slots = default;
         for (var index = 0; index < length; index++)
-            slots[index] = ids[index];
+        {
+            if (activeFlags[index])
+                slots[index] = ids[index];
+        }
         return slots;
     }
 
@@ -364,7 +404,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         var adjusted = am != null
             ? (entry.RequiresReplacementResolution ? resolved : am->GetAdjustedActionId(resolved))
             : resolved;
-        var cap = am != null ? Math.Max((int)ActionManager.GetMaxCharges(adjusted, (uint)effectiveLevel), 1) : 0;
+        var cap = am != null ? Math.Max((int)ActionManager.GetMaxCharges(adjusted, (uint)Math.Max(0, effectiveLevel)), 1) : 0;
         var current = am != null ? am->GetCurrentCharges(resolved) : 0u;
         var adjustedCurrent = resolved == adjusted ? current : am != null ? am->GetCurrentCharges(adjusted) : 0u;
         var group = am != null ? am->GetRecastGroup((int)ActionType.Action, adjusted) : -1;
@@ -412,6 +452,10 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         {
             nextChargeMs = CooldownUnknownMs;
         }
+        else if (!detail->IsActive)
+        {
+            nextChargeMs = 0f;
+        }
         else
         {
             var perCharge = group != GcdRecastGroup ? perChargeSeconds : SingleChargeSeconds(adjusted);
@@ -447,11 +491,11 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
             resolved,
             unlocked,
             usable,
-            (long)Math.Max(0d, durationMs),
-            (long)Math.Max(0f, remainingMs),
+            ToCooldownMs(durationMs),
+            ToCooldownMs(remainingMs),
             (byte)Math.Clamp(current, 0u, byte.MaxValue),
             (byte)Math.Clamp(cap, 0, byte.MaxValue),
-            (long)Math.Max(0f, nextChargeMs),
+            ToCooldownMs(nextChargeMs),
             castTimeMs,
             animationLockMs,
             recastGroup,
@@ -536,7 +580,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
     /// <summary>GCD 复唱组的读数；读不到报 null。</summary>
     private static unsafe RecastDetail* GcdDetail(ActionManager* am) => Detail(am, GcdRecastGroup);
 
-    // 统一将 ActionManager.Instance() 脱离游戏进程时抛出的 InvalidOperationException 收敛为 null，使下游判空分支在测试中可达。
+    // 统一将原生单例脱离游戏进程时抛出的 InvalidOperationException 收敛为 null，使下游判空分支在测试中可达。
     private static unsafe ActionManager* ReadableInstance()
     {
         try
@@ -548,6 +592,37 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
             return null;
         }
     }
+
+    private static unsafe UIState* ReadableUIState()
+    {
+        try
+        {
+            return UIState.Instance();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private static unsafe InventoryManager* ReadableInventoryManager()
+    {
+        try
+        {
+            return InventoryManager.Instance();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    // NaN / +Inf 冷却统一视为不可用（long.MaxValue），避免 (long)NaN == 0 把异常冷却误判为立即可用。
+    internal static long ToCooldownMs(float ms) =>
+        float.IsNaN(ms) || float.IsPositiveInfinity(ms) ? long.MaxValue : ms <= 0f ? 0L : (long)ms;
+
+    internal static long ToCooldownMs(double ms) =>
+        double.IsNaN(ms) || double.IsPositiveInfinity(ms) ? long.MaxValue : ms <= 0d ? 0L : (long)ms;
 
     // ── 冷却 ─────────────────────────────────────────────────────
 
@@ -601,7 +676,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
     }
 
     private int EffectiveChargeCap(uint adjusted)
-        => Math.Max((int)ActionManager.GetMaxCharges(adjusted, (uint)EffectivePlayerLevel), 1);
+        => Math.Max((int)ActionManager.GetMaxCharges(adjusted, (uint)Math.Max(0, EffectivePlayerLevel)), 1);
 
     // 复唱组的总时长可能仍按未同步的层数记账（如 60 级虹吸弹的总时长为 90 秒，手里只有两层）。
     // 多充能动作直接问客户端每层复唱。其余动作继续读组时长，公共 GCD 随最后使用的战技变化。
@@ -775,7 +850,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         if (manager != null && manager->ActionQueued)
             manager->ActionQueued = false;
 
-        var ui = UIState.Instance();
+        var ui = ReadableUIState();
         if (ui == null)
             return;
 
@@ -790,7 +865,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         if (_objectTable.LocalPlayer is not { Address: not 0 } player || player.EntityId != expectedPlayerId)
             return;
 
-        var ui = UIState.Instance();
+        var ui = ReadableUIState();
         if (ui == null)
             return;
 
@@ -807,7 +882,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         if (cast.ActionType is (byte)ActionType.Mount or (byte)ActionType.EventItem)
             return false;
 
-        var ui = UIState.Instance();
+        var ui = ReadableUIState();
         if (ui == null || Hotbar.MemberFunctionPointers.CancelCast == null)
             return false;
 
@@ -830,7 +905,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         if (am == null)
             return default;
 
-        var inventory = InventoryManager.Instance();
+        var inventory = ReadableInventoryManager();
         var baseItemId = ItemIdResolver.BaseItemId(itemId);
         // 只看背包: 装备栏/军械库对消耗品没有意义, 显式关掉避免把同名装备算成"持有"。
         // HQ 是独立计数，只查 NQ 会把只有 HQ 的药误判为未持有。
@@ -848,7 +923,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
     {
         if (itemId == 0)
             return 0;
-        var inventory = InventoryManager.Instance();
+        var inventory = ReadableInventoryManager();
         if (inventory == null)
             return itemId;
         var baseItemId = ItemIdResolver.BaseItemId(itemId);

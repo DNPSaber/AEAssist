@@ -772,7 +772,8 @@ public sealed class TimelineSessionCoordinator : IDisposable
 
         if (scriptHost.PendingRequestedTargetId != 0 && scriptHost.PendingRequestedTargetTtlMs > 0)
         {
-            var expiresAtMs = checked(nowMs + scriptHost.PendingRequestedTargetTtlMs);
+            var ttl = scriptHost.PendingRequestedTargetTtlMs;
+            var expiresAtMs = nowMs > long.MaxValue - ttl ? long.MaxValue : nowMs + ttl;
             _targetSelector?.SetTimelineRequestedTarget(scriptHost.PendingRequestedTargetId, expiresAtMs);
             if (CombatLog.IsActive)
                 EmitActionDispatch("target", "RequestTarget", scriptHost.PendingRequestedTargetId.ToString(CultureInfo.InvariantCulture), "script", phaseId);
@@ -1002,25 +1003,42 @@ public sealed class TimelineSessionCoordinator : IDisposable
                 if (result.CompiledScript is not null || result.ScriptInitFailureReason is not null)
                 {
                     var persistedOptions = _configuration?.CombatRoutine.GetTimelineOptions(territoryId, rotationKey, candidate.Name);
-                    _scriptHost = CreateScriptHost(
-                        external.Schedule,
-                        external.JobPlan,
-                        mutationKeys,
-                        commandNames,
-                        hotkeyKeys,
-                        commandSpecs,
-                        result.CompiledScript,
-                        result.ScriptInitFailureReason,
-                        persistedOptions);
+                    try
+                    {
+                        _scriptHost = CreateScriptHost(
+                            external.Schedule,
+                            external.JobPlan,
+                            mutationKeys,
+                            commandNames,
+                            hotkeyKeys,
+                            commandSpecs,
+                            result.CompiledScript,
+                            result.ScriptInitFailureReason,
+                            persistedOptions);
+                    }
+                    catch
+                    {
+                        result.CompiledScript?.Dispose();
+                        result.CompiledEncounterScript?.Dispose();
+                        throw;
+                    }
                 }
 
                 if (result.CompiledEncounterScript is not null || result.EncounterScriptInitFailureReason is not null)
                 {
-                    _encounterSensorHost = CreateEncounterSensorHost(
-                        external.Schedule,
-                        external.EncounterPlan,
-                        result.CompiledEncounterScript,
-                        result.EncounterScriptInitFailureReason);
+                    try
+                    {
+                        _encounterSensorHost = CreateEncounterSensorHost(
+                            external.Schedule,
+                            external.EncounterPlan,
+                            result.CompiledEncounterScript,
+                            result.EncounterScriptInitFailureReason);
+                    }
+                    catch
+                    {
+                        result.CompiledEncounterScript?.Dispose();
+                        throw;
+                    }
                 }
             }
             return external;
@@ -1205,26 +1223,43 @@ public sealed class TimelineSessionCoordinator : IDisposable
         if (compiledJobScript is not null || jobInitFailure is not null)
         {
             var persistedOptions = _configuration?.CombatRoutine.GetTimelineOptions(mount.TerritoryId, mount.ResolveMeta.RotationKey, mount.CandidateName);
-            _scriptHost = CreateScriptHost(
-                updatedSchedule,
-                jobPlan,
-                mount.MutationKeys,
-                mount.CommandNames,
-                mount.HotkeyKeys,
-                mount.CommandSpecs,
-                compiledJobScript,
-                jobInitFailure,
-                persistedOptions);
+            try
+            {
+                _scriptHost = CreateScriptHost(
+                    updatedSchedule,
+                    jobPlan,
+                    mount.MutationKeys,
+                    mount.CommandNames,
+                    mount.HotkeyKeys,
+                    mount.CommandSpecs,
+                    compiledJobScript,
+                    jobInitFailure,
+                    persistedOptions);
+            }
+            catch
+            {
+                compiledJobScript?.Dispose();
+                compiledEncounterScript?.Dispose();
+                throw;
+            }
         }
 
         DisposeEncounterSensorHostOnly();
         if (compiledEncounterScript is not null || encounterInitFailure is not null)
         {
-            _encounterSensorHost = CreateEncounterSensorHost(
-                updatedSchedule,
-                encounterPlan,
-                compiledEncounterScript,
-                encounterInitFailure);
+            try
+            {
+                _encounterSensorHost = CreateEncounterSensorHost(
+                    updatedSchedule,
+                    encounterPlan,
+                    compiledEncounterScript,
+                    encounterInitFailure);
+            }
+            catch
+            {
+                compiledEncounterScript?.Dispose();
+                throw;
+            }
         }
 
         if (CombatLog.IsActive)
@@ -1658,7 +1693,9 @@ public sealed class TimelineSessionCoordinator : IDisposable
         private bool _activeHasEncounterScript;
         private bool _activePending;
         private long _lastLoggedDiscardGeneration;
-        private bool _disposed;
+        private int _disposed;
+
+        private bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
         public long Generation => _generation;
 
@@ -1708,7 +1745,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
             Action<long, long, TimelineScriptCompileOutcome?, TimelineScriptCompileOutcome?> onCompleted)
         {
             CancelPending();
-            if (_disposed)
+            if (IsDisposed)
                 return _generation;
 
             var generation = _generation;
@@ -1726,14 +1763,14 @@ public sealed class TimelineSessionCoordinator : IDisposable
             {
                 try
                 {
-                    if (_disposed || token.IsCancellationRequested)
+                    if (IsDisposed || token.IsCancellationRequested)
                         return;
 
                     TimelineScriptCompileOutcome? encounterOutcome = null;
                     if (encounterRequest is not null)
                         encounterOutcome = CompileSafely(encounterRequest, token);
 
-                    if (_disposed || token.IsCancellationRequested)
+                    if (IsDisposed || token.IsCancellationRequested)
                     {
                         DisposeOutcome(encounterOutcome);
                         return;
@@ -1743,7 +1780,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
                     if (jobRequest is not null)
                         jobOutcome = CompileSafely(jobRequest, token);
 
-                    if (_disposed || token.IsCancellationRequested)
+                    if (IsDisposed || token.IsCancellationRequested)
                     {
                         DisposeOutcome(encounterOutcome);
                         DisposeOutcome(jobOutcome);
@@ -1753,7 +1790,16 @@ public sealed class TimelineSessionCoordinator : IDisposable
                     var elapsedMs = Math.Max(0L, NowMs() - startMs);
                     try
                     {
-                        dispatcher.Post(() => onCompleted(generation, elapsedMs, jobOutcome, encounterOutcome));
+                        dispatcher.Post(() =>
+                        {
+                            if (IsDisposed)
+                            {
+                                DisposeOutcome(encounterOutcome);
+                                DisposeOutcome(jobOutcome);
+                                return;
+                            }
+                            onCompleted(generation, elapsedMs, jobOutcome, encounterOutcome);
+                        });
                     }
                     catch (Exception ex)
                     {
@@ -1812,9 +1858,8 @@ public sealed class TimelineSessionCoordinator : IDisposable
 
         public void Dispose()
         {
-            if (_disposed)
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
                 return;
-            _disposed = true;
             CancelPending();
         }
     }

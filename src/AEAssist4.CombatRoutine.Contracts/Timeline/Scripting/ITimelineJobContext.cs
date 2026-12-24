@@ -77,7 +77,7 @@ public interface ITimelineJobContext
     void InvokeCommand(string commandName, string argName, TimelineValue argValue)
         => InvokeCommand(commandName, (argName, argValue));
 
-    /// <summary>缓冲调用当前 Rotation 声明的命名命令并传入多个命名参数。</summary>
+    /// <summary>缓冲调用当前 Rotation 声明的命名命令并传入多个命名参数（自定义实现若未覆写此重载，默认实现会丢弃参数）。</summary>
     void InvokeCommand(string commandName, params (string Name, TimelineValue Value)[] args)
         => InvokeCommand(commandName);
 

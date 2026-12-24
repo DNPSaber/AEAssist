@@ -11,6 +11,8 @@ public readonly struct ActorCastInfo
     public ulong TargetEntityId { get; init; }
     /// <summary>地面目标 XZ 坐标。</summary>
     public Vector2 LocationXZ { get; init; }
+    /// <summary>是否显式提供了地面目标坐标（允许真实原点 <c>(0, 0)</c>）。</summary>
+    public bool HasLocation { get; init; }
     /// <summary>锁定朝向弧度。</summary>
     public float RotationRad { get; init; }
     /// <summary>开始时刻（秒）。</summary>

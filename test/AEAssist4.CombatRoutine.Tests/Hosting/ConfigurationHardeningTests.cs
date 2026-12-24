@@ -52,7 +52,7 @@ public sealed class ConfigurationHardeningTests
             return null;
         });
 
-        var host = new MockDalamudHost(new SimulatedCombatWorld());
+        using var host = new MockDalamudHost(new SimulatedCombatWorld());
         var services = new ServiceCollection();
         services.AddSingleton<IDalamudHost>(host);
         ServiceRegistrar.Register(services);
@@ -94,7 +94,7 @@ public sealed class ConfigurationHardeningTests
             _ => DispatchProxyStub.Default(method.ReturnType),
         });
 
-        var host = new MockDalamudHost(new SimulatedCombatWorld());
+        using var host = new MockDalamudHost(new SimulatedCombatWorld());
         var services = new ServiceCollection();
         services.AddSingleton<IDalamudHost>(host);
         ServiceRegistrar.Register(services);
@@ -165,12 +165,51 @@ public sealed class ConfigurationHardeningTests
     {
         using var logDir = new TemporaryDirectory();
         CoreLogger.Initialize(logDir.Path);
-        CoreLogger.Error("async-error-sink-check");
-        CoreLogger.Shutdown();
+        try
+        {
+            CoreLogger.Error("async-error-sink-check");
+        }
+        finally
+        {
+            CoreLogger.ResetMinimumLevel();
+            CoreLogger.Shutdown();
+        }
 
         var errorFiles = Directory.GetFiles(logDir.Path, "Error-*.log");
         Assert.NotEmpty(errorFiles);
         var content = File.ReadAllText(errorFiles[0]);
         Assert.Contains("async-error-sink-check", content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LaunchPackRecentLogsIsolatesShellMetacharactersInPowerShellEnvironment()
+    {
+        using var root = new TemporaryDirectory();
+        var evilDir = Path.Combine(root.Path, "logs&echo_pwned");
+        var runtimeRoot = Path.Combine(root.Path, "runtime");
+        Directory.CreateDirectory(runtimeRoot);
+        var scriptPath = Path.Combine(runtimeRoot, "pack-combat-logs.bat");
+        File.WriteAllText(scriptPath, "@echo off\r\n");
+
+        System.Diagnostics.ProcessStartInfo? captured = null;
+        var launcher = new AEAssist4.Framework.Log.CombatLogToolsLauncher(psi =>
+        {
+            captured = psi;
+            return new System.Diagnostics.Process();
+        });
+
+        var result = launcher.LaunchPackRecentLogs(evilDir, runtimeRoot, null, count: 5);
+        Assert.True(result.Ok);
+        Assert.NotNull(captured);
+        Assert.Equal("powershell.exe", captured.FileName);
+        Assert.False(captured.UseShellExecute);
+        Assert.NotEmpty(captured.ArgumentList);
+        Assert.Equal(string.Empty, captured.Arguments);
+        Assert.Equal(scriptPath, captured.Environment["AE_SELF_PATH"]);
+        Assert.Equal(evilDir, captured.Environment["AE_ARG_1"]);
+        Assert.DoesNotContain(evilDir, string.Join(' ', captured.ArgumentList), StringComparison.Ordinal);
+
+        var newlineResult = launcher.LaunchPackRecentLogs(evilDir + "\nwhoami", runtimeRoot, null, count: 5);
+        Assert.False(newlineResult.Ok);
     }
 }

@@ -35,6 +35,13 @@ public sealed class TimelineScriptHost : IDisposable
     /// <summary>炮台引导通道请求允许的最大 TTL 上限（毫秒）。</summary>
     public const long MaxGuidanceTtlMs = 60_000;
 
+    /// <summary>HoldBurst 允许的最大持续时间上限（毫秒）。</summary>
+    public const long MaxHoldBurstDurationMs = 300_000;
+
+    /// <summary>SetTargetSwitchPolicy 允许的最大索敌距离上限（米）。</summary>
+    public const float MaxTargetSwitchRangeYalms = 100f;
+
+    private const int MaxCommandArgPoolRetained = 128;
     private const double LogMaxTokens = 5.0;
     private const double LogRefillPerMs = 1.0 / 1000.0;
 
@@ -119,6 +126,7 @@ public sealed class TimelineScriptHost : IDisposable
     private int _consecutiveSlowFrames;
     private long _currentFrameTicks;
     private bool _inFrame;
+    private bool _hadExceptionThisFrame;
     private bool _tripped;
     private string? _tripReason;
     private bool _disposed;
@@ -520,6 +528,7 @@ public sealed class TimelineScriptHost : IDisposable
         _currentCombatElapsedMs = frame.Encounter.CombatElapsedMs ?? 0L;
         _currentPartyPosition = frame.Player.PartyPosition;
         _currentFrameTicks = 0;
+        _hadExceptionThisFrame = false;
         _inFrame = true;
     }
 
@@ -530,6 +539,9 @@ public sealed class TimelineScriptHost : IDisposable
             return;
         _inFrame = false;
         _externalVariablesMirror = null;
+        if (!_hadExceptionThisFrame)
+            _consecutiveExceptions = 0;
+        _hadExceptionThisFrame = false;
         EvaluateFrameDuration(_currentFrameTicks);
     }
 
@@ -552,10 +564,13 @@ public sealed class TimelineScriptHost : IDisposable
         try
         {
             callback(in frame, _context);
-            _consecutiveExceptions = 0;
+            if (standaloneFrame)
+                _consecutiveExceptions = 0;
         }
         catch (Exception ex)
         {
+            if (!standaloneFrame)
+                _hadExceptionThisFrame = true;
             var elapsedMs = (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
             HandleCallbackException(callback.Method.DeclaringType?.Name ?? "<script>", callback.Method.Name, ex, elapsedMs);
         }
@@ -586,11 +601,14 @@ public sealed class TimelineScriptHost : IDisposable
         try
         {
             var done = callback(in frame, _context);
-            _consecutiveExceptions = 0;
+            if (standaloneFrame)
+                _consecutiveExceptions = 0;
             return done;
         }
         catch (Exception ex)
         {
+            if (!standaloneFrame)
+                _hadExceptionThisFrame = true;
             var elapsedMs = (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
             HandleCallbackException(callback.Method.DeclaringType?.Name ?? "<script>", callback.Method.Name, ex, elapsedMs);
             return false;
@@ -632,6 +650,8 @@ public sealed class TimelineScriptHost : IDisposable
         for (var i = 0; i < _commandArgPoolUsed; i++)
             _commandArgPool[i].Clear();
         _commandArgPoolUsed = 0;
+        if (_commandArgPool.Count > MaxCommandArgPoolRetained)
+            _commandArgPool.RemoveRange(MaxCommandArgPoolRetained, _commandArgPool.Count - MaxCommandArgPoolRetained);
         _pendingHotkeys.Clear();
         _pendingBurstHold = null;
         _pendingBurstMaxDurationMs = 0;
@@ -807,8 +827,16 @@ public sealed class TimelineScriptHost : IDisposable
 
         var normalizedKind = Enum.IsDefined(kind) ? kind : TimelineNotifyKind.Toast;
         var nowMs = _currentSampledAtMs;
-        if (_lastNotifyAtMs != long.MinValue && nowMs >= _lastNotifyAtMs && nowMs - _lastNotifyAtMs < NotifyCooldownMs)
-            return;
+        if (_lastNotifyAtMs != long.MinValue)
+        {
+            if (nowMs < _lastNotifyAtMs)
+            {
+                _lastNotifyAtMs = nowMs;
+                return;
+            }
+            if (nowMs - _lastNotifyAtMs < NotifyCooldownMs)
+                return;
+        }
 
         _lastNotifyAtMs = nowMs;
         if (CombatLog.IsActive)
@@ -841,6 +869,10 @@ public sealed class TimelineScriptHost : IDisposable
         else if (nowMs > lastRefillMs)
         {
             tokens = Math.Min(LogMaxTokens, tokens + (nowMs - lastRefillMs) * LogRefillPerMs);
+            lastRefillMs = nowMs;
+        }
+        else if (nowMs < lastRefillMs)
+        {
             lastRefillMs = nowMs;
         }
 
@@ -927,6 +959,17 @@ public sealed class TimelineScriptHost : IDisposable
                 host._externalVariablesMirror[name] = tv;
         }
 
+        private bool CanBufferAction(string target)
+        {
+            var total = host._pendingCommands.Count + host._pendingMutations.Count + host._pendingHotkeys.Count;
+            if (total < TimelineLimits.ActionCapacity)
+                return true;
+
+            host.LogRateLimited(warning: true, $"Dropped buffered script action '{target}': per-frame capacity {TimelineLimits.ActionCapacity} exceeded.");
+            host.EmitActionDrop(target, "action_capacity_exceeded");
+            return false;
+        }
+
         public void InvokeCommand(string commandName)
         {
             if (string.IsNullOrWhiteSpace(commandName) || !host._commandNames.Contains(commandName))
@@ -949,6 +992,9 @@ public sealed class TimelineScriptHost : IDisposable
                     }
                 }
             }
+
+            if (!CanBufferAction(commandName))
+                return;
 
             host._pendingCommands.Add(commandName);
             host._pendingCommandCalls.Add(new TimelineScriptCommandCall(commandName));
@@ -979,6 +1025,9 @@ public sealed class TimelineScriptHost : IDisposable
                 }
             }
 
+            if (!CanBufferAction(commandName))
+                return;
+
             var args = RentCommandArgMap(1);
             args[argName] = argValue;
             host._pendingCommands.Add(commandName);
@@ -999,6 +1048,9 @@ public sealed class TimelineScriptHost : IDisposable
                 host.EmitActionDrop(commandName, "undeclared-command");
                 return;
             }
+
+            if (!CanBufferAction(commandName))
+                return;
 
             var argMap = RentCommandArgMap(args.Length);
             for (var i = 0; i < args.Length; i++)
@@ -1042,6 +1094,8 @@ public sealed class TimelineScriptHost : IDisposable
                 host.EmitActionDrop(mutationKey, "undeclared-mutation");
                 return;
             }
+            if (!CanBufferAction(mutationKey))
+                return;
             host._pendingMutations.Add(mutationKey);
         }
 
@@ -1053,6 +1107,8 @@ public sealed class TimelineScriptHost : IDisposable
                 host.EmitActionDrop(hotkeyKey, "undeclared-hotkey");
                 return;
             }
+            if (!CanBufferAction(hotkeyKey))
+                return;
             host._pendingHotkeys.Add(hotkeyKey);
         }
 
@@ -1065,7 +1121,7 @@ public sealed class TimelineScriptHost : IDisposable
                 return;
             }
             host._pendingBurstHold = true;
-            host._pendingBurstMaxDurationMs = maxDurationMs;
+            host._pendingBurstMaxDurationMs = Math.Min(maxDurationMs, MaxHoldBurstDurationMs);
             host._pendingBurstPhaseBound = phaseBound;
         }
 
@@ -1212,7 +1268,7 @@ public sealed class TimelineScriptHost : IDisposable
             }
 
             host._pendingTargetSwitchPolicy = policy;
-            host._pendingTargetSwitchMaxRangeYalms = maxRangeYalms;
+            host._pendingTargetSwitchMaxRangeYalms = Math.Min(maxRangeYalms, MaxTargetSwitchRangeYalms);
             host._pendingTargetSwitchPhaseBound = phaseBound;
         }
 

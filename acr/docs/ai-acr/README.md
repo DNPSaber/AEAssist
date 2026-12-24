@@ -11,6 +11,7 @@
 | 文档 | 外部攻略基线 | 职责 |
 |---|---|---|
 | [level-sync-coverage.md](level-sync-coverage.md) | — | 全职业 1–满级等级同步矩阵测试、动作表等级不变量与低等级覆盖口径 |
+| [base-classes.md](base-classes.md) | — | 独立 BaseClassAI 包中的九个基础职业 1–30 级 rotation 与宿主选择约束 |
 | [strategy-optimization-playbook.md](strategy-optimization-playbook.md) | — | 跨职业纯优先级策略优化方法论、核心 API 杠杆与多轴 A/B 消融实验手册 |
 | [oracle-driven-optimization.md](oracle-driven-optimization.md) | — | 1~3 层预言机驱动策略推导与 Route A/B 闭环体系（`audit-acr` / 微前瞻 / `--grid` / `optimize-acr`）及武僧/黑魔实证读数 |
 | [acr-pitfalls.md](acr-pitfalls.md) | — | ACR 实战与工程错题集及双维度巡检清单 |

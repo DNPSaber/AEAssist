@@ -20,6 +20,8 @@ namespace AEAssist4.CombatRoutine.Tests;
 
 // 运行时路径布局与分层目录加载：验证平铺 Core 路径、开发布局、生产持久化拆分布局，
 // 以及 RotationManager / EncounterTimelineLoader 跨插件内置只读目录与用户持久化目录的分层解析。
+// DebugRpcPaths.LogDirectory 会回退读取进程级静态 App.LogDirectory，需与初始化 CoreEntry 的测试串行执行。
+[Collection(CoreLoggerSinkCollection.Name)]
 public sealed class RuntimePathLayoutTests
 {
     [Fact]
@@ -204,7 +206,7 @@ public sealed class RuntimePathLayoutTests
             _ => DispatchProxyStub.Default(method.ReturnType),
         });
 
-        var host = new MockDalamudHost(new SimulatedCombatWorld());
+        using var host = new MockDalamudHost(new SimulatedCombatWorld());
         var services = new ServiceCollection();
         services.AddSingleton<IDalamudHost>(host);
         ServiceRegistrar.Register(services);
@@ -246,7 +248,9 @@ public sealed class RuntimePathLayoutTests
             _ => DispatchProxyStub.Default(method.ReturnType),
         });
         var layout = RuntimePathLayout.Resolve(installDir, configDir);
-        using var manager = CreateRotationManager(pluginInterface, layout);
+        var (manager, services) = CreateRotationManager(pluginInterface, layout);
+        using var _servicesScope = services;
+        using var _managerScope = manager;
 
         manager.ReloadAll();
 
@@ -391,7 +395,7 @@ public sealed class RuntimePathLayoutTests
         Assert.DoesNotContain("--user-acr-dir", sameArgs);
     }
 
-    private static RotationManager CreateRotationManager(IDalamudPluginInterface pluginInterface, RuntimePathLayout layout)
+    private static (RotationManager Manager, ServiceProvider Services) CreateRotationManager(IDalamudPluginInterface pluginInterface, RuntimePathLayout layout)
     {
         var combatRoutine = (CombatRoutineService)RuntimeHelpers.GetUninitializedObject(typeof(CombatRoutineService));
         typeof(CombatRoutineService).GetField("_execution", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
@@ -405,7 +409,7 @@ public sealed class RuntimePathLayoutTests
         var duty = DispatchProxyStub.Create<IMemApiDuty>((method, _) => DispatchProxyStub.Default(method.ReturnType));
         var services = new ServiceCollection().AddSingleton<IClock>(new Clock()).BuildServiceProvider();
 
-        return new RotationManager(
+        var manager = new RotationManager(
             combatRoutine,
             client,
             new RotationUiService(),
@@ -419,6 +423,7 @@ public sealed class RuntimePathLayoutTests
             new TimelineInterpreter(),
             layout,
             duty);
+        return (manager, services);
     }
 
     private static void WriteTimelineManifest(string timelinesRoot, string id, bool official)

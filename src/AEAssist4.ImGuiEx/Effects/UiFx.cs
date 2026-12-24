@@ -8,6 +8,7 @@ namespace AEAssist4.ImGuiEx.Effects;
 /// 零堆分配的即时模式动效：开关翻转时向外扩散的描边，加上从胶囊边缘飞出的几颗粒子。
 /// 粒子不存状态：每一帧都由"控件当前矩形 + 种子 + 已过时间"算出位置，所以始终跟着窗口走，不会错位。
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0011", Justification = "UI-thread-only single-frame toggle effect layer state.")]
 public static class UiFx
 {
     /// <summary>扩散描边的时长（秒）。</summary>
@@ -27,15 +28,16 @@ public static class UiFx
     private const float ParticleRadiusLogical = 1.8f;
 
     /// <summary>全部胶囊开关共用的翻转追踪表。</summary>
-    public static readonly ToggleFxTracker Toggles = new();
+    public static readonly ToggleFxTracker Toggles = new(256);
 
     private static bool _layerActive;
     private static ImDrawListPtr _layerDrawList;
+    private static int _layerFrame = -1;
     private static int _layerFxChannel;
     private static int _layerContentChannel;
 
-    /// <summary>当前是否开着动效层（由 <c>IslandPanel</c> 在面板范围内打开）。</summary>
-    public static bool LayerActive => _layerActive;
+    /// <summary>当前是否开着动效层（由 <c>IslandPanel</c> 在面板范围内打开，且仅限同一帧有效）。</summary>
+    public static bool LayerActive => _layerActive && _layerFrame == ImGui.GetFrameCount();
 
     /// <summary>
     /// 登记动效层：之后的翻转动效画进 <paramref name="fxChannel"/>，画完切回 <paramref name="contentChannel"/>。
@@ -44,13 +46,19 @@ public static class UiFx
     internal static void EnterLayer(ImDrawListPtr drawList, int fxChannel, int contentChannel)
     {
         _layerDrawList = drawList;
+        _layerFrame = ImGui.GetFrameCount();
         _layerFxChannel = fxChannel;
         _layerContentChannel = contentChannel;
         _layerActive = true;
     }
 
     /// <summary>撤销动效层登记。</summary>
-    internal static void ExitLayer() => _layerActive = false;
+    internal static void ExitLayer()
+    {
+        _layerActive = false;
+        _layerDrawList = default;
+        _layerFrame = -1;
+    }
 
     /// <summary>
     /// 画圆角矩形的虚线描边：按弧长均匀排布，线段数向下取整后把余量摊进间隔，首尾不会挤出半截。
@@ -120,8 +128,10 @@ public static class UiFx
         var center = (min + max) * 0.5f;
         var half = (max - min) * 0.5f;
 
-        // 开了动效层就画到层里（盖在全部控件之上），否则直接画在传入的绘制列表里。
-        var layered = _layerActive;
+        // 开了动效层且属于同一个 DrawList 与同一帧才切通道，避免跨子窗/弹层串画或持有悬空指针。
+        var layered = _layerActive
+            && SameDrawList(drawList, _layerDrawList)
+            && _layerFrame == ImGui.GetFrameCount();
         if (layered)
         {
             drawList = _layerDrawList;
@@ -264,6 +274,9 @@ public static class UiFx
             }
         }
     }
+    private static unsafe bool SameDrawList(ImDrawListPtr first, ImDrawListPtr second)
+        => !first.IsNull && !second.IsNull && first.Handle == second.Handle;
+
     private static float Random01(uint seed, uint salt)
     {
         var x = seed + salt * 0x9E3779B9u;

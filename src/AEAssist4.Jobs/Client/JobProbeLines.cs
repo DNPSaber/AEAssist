@@ -15,59 +15,94 @@ public static class JobProbeLines
 
     /// <summary>开始一行：清空缓冲并写上 `WORLD &lt;kind&gt; | t=&lt;毫秒&gt;`。</summary>
     public static StringBuilder Begin(StringBuilder builder, string kind, long nowMs) =>
-        builder.Clear().Append("WORLD ").Append(kind).Append(" | t=").Append(nowMs);
+        builder.Clear().Append("WORLD ").Append(kind).Append(Invariant, $" | t={nowMs}");
 
     /// <summary>追加整型字段。</summary>
     public static void Field(StringBuilder builder, string key, long value) =>
-        builder.Append(" | ").Append(key).Append('=').Append(value);
+        builder.Append(Invariant, $" | {key}={value}");
 
     /// <summary>追加可空整型字段（null 输出 <c>-</c>）。</summary>
-    public static void Field(StringBuilder builder, string key, long? value) =>
-        builder.Append(" | ").Append(key).Append('=').Append(value?.ToString(Invariant) ?? "-");
+    public static void Field(StringBuilder builder, string key, long? value)
+    {
+        if (value is { } actual)
+            builder.Append(Invariant, $" | {key}={actual}");
+        else
+            builder.Append(" | ").Append(key).Append("=-");
+    }
 
     /// <summary>追加 32 位整型字段。</summary>
     public static void Field(StringBuilder builder, string key, int value) =>
-        builder.Append(" | ").Append(key).Append('=').Append(value);
+        builder.Append(Invariant, $" | {key}={value}");
 
     /// <summary>追加可空 32 位整型字段（null 输出 <c>-</c>）。</summary>
-    public static void Field(StringBuilder builder, string key, int? value) =>
-        builder.Append(" | ").Append(key).Append('=').Append(value?.ToString(Invariant) ?? "-");
+    public static void Field(StringBuilder builder, string key, int? value)
+    {
+        if (value is { } actual)
+            builder.Append(Invariant, $" | {key}={actual}");
+        else
+            builder.Append(" | ").Append(key).Append("=-");
+    }
 
     /// <summary>追加无符号整型字段。</summary>
     public static void Field(StringBuilder builder, string key, uint value) =>
-        builder.Append(" | ").Append(key).Append('=').Append(value);
+        builder.Append(Invariant, $" | {key}={value}");
 
     /// <summary>追加可空无符号整型字段（null 输出 <c>-</c>）。</summary>
-    public static void Field(StringBuilder builder, string key, uint? value) =>
-        builder.Append(" | ").Append(key).Append('=').Append(value?.ToString(Invariant) ?? "-");
+    public static void Field(StringBuilder builder, string key, uint? value)
+    {
+        if (value is { } actual)
+            builder.Append(Invariant, $" | {key}={actual}");
+        else
+            builder.Append(" | ").Append(key).Append("=-");
+    }
 
     /// <summary>追加字节字段。</summary>
     public static void Field(StringBuilder builder, string key, byte value) =>
-        builder.Append(" | ").Append(key).Append('=').Append(value);
+        builder.Append(Invariant, $" | {key}={value}");
 
     /// <summary>追加可空字节字段（null 输出 <c>-</c>）。</summary>
-    public static void Field(StringBuilder builder, string key, byte? value) =>
-        builder.Append(" | ").Append(key).Append('=').Append(value?.ToString(Invariant) ?? "-");
+    public static void Field(StringBuilder builder, string key, byte? value)
+    {
+        if (value is { } actual)
+            builder.Append(Invariant, $" | {key}={actual}");
+        else
+            builder.Append(" | ").Append(key).Append("=-");
+    }
 
     /// <summary>追加双位小数浮点字段。</summary>
     public static void Field(StringBuilder builder, string key, float value) =>
-        builder.Append(" | ").Append(key).Append('=').Append(value.ToString("F2", Invariant));
+        builder.Append(Invariant, $" | {key}={value:F2}");
 
     /// <summary>追加可空浮点字段（null 输出 <c>-</c>）。</summary>
-    public static void Field(StringBuilder builder, string key, float? value) =>
-        builder.Append(" | ").Append(key).Append('=').Append(value is { } actual ? Fixed(actual) : "-");
+    public static void Field(StringBuilder builder, string key, float? value)
+    {
+        if (value is { } actual)
+            builder.Append(Invariant, $" | {key}={actual:F2}");
+        else
+            builder.Append(" | ").Append(key).Append("=-");
+    }
 
     /// <summary>追加可空 16 位无符号整型字段（null 输出 <c>-</c>）。</summary>
-    public static void Field(StringBuilder builder, string key, ushort? value) =>
-        builder.Append(" | ").Append(key).Append('=').Append(value?.ToString(Invariant) ?? "-");
+    public static void Field(StringBuilder builder, string key, ushort? value)
+    {
+        if (value is { } actual)
+            builder.Append(Invariant, $" | {key}={actual}");
+        else
+            builder.Append(" | ").Append(key).Append("=-");
+    }
 
     /// <summary>追加 64 位无符号整型字段。</summary>
     public static void Field(StringBuilder builder, string key, ulong value) =>
-        builder.Append(" | ").Append(key).Append('=').Append(value);
+        builder.Append(Invariant, $" | {key}={value}");
 
     /// <summary>追加可空 64 位无符号整型字段（null 输出 <c>-</c>）。</summary>
-    public static void Field(StringBuilder builder, string key, ulong? value) =>
-        builder.Append(" | ").Append(key).Append('=').Append(value?.ToString(Invariant) ?? "-");
+    public static void Field(StringBuilder builder, string key, ulong? value)
+    {
+        if (value is { } actual)
+            builder.Append(Invariant, $" | {key}={actual}");
+        else
+            builder.Append(" | ").Append(key).Append("=-");
+    }
 
     /// <summary>追加布尔字段（<c>1</c>/<c>0</c>）。</summary>
     public static void Field(StringBuilder builder, string key, bool value) =>
@@ -90,9 +125,7 @@ public static class JobProbeLines
         builder.Append(" | gcd=").Append(window.GcdRemainingMs?.ToString(Invariant) ?? "-")
             .Append('/').Append(window.GcdDurationMs?.ToString(Invariant) ?? "-")
             .Append(" | lock=").Append(window.AnimationLockRemainingMs?.ToString(Invariant) ?? "-")
-            .Append(" | cycle=").Append(window.GcdCycle)
-            .Append(" | weave=").Append(window.ConfirmedWeaveCount).Append('+').Append(window.SubmittedWeaveReservations)
-            .Append('/').Append(window.AllowedWeaves)
+            .Append(Invariant, $" | cycle={window.GcdCycle} | weave={window.ConfirmedWeaveCount}+{window.SubmittedWeaveReservations}/{window.AllowedWeaves}")
             .Append(" | canGcd=").Append(window.CanSubmitGcd ? '1' : '0')
             .Append(" | canOgcd=").Append(window.CanSubmitOgcd ? '1' : '0')
             .Append(" | secondHalf=").Append(window.SecondHalfOpen ? '1' : '0')
@@ -135,7 +168,7 @@ public static class JobProbeLines
             if (written > 0)
                 builder.Append(',');
             written++;
-            builder.Append(status.StatusId).Append(':')
+            builder.Append(Invariant, $"{status.StatusId}:")
                 .Append(status.RemainingMs?.ToString(Invariant) ?? "-").Append(':')
                 .Append(status.Stacks?.ToString(Invariant) ?? "-").Append(':')
                 .Append(status.SourceObjectId is { } source ? (source == selfId ? "s" : "o") : "-");

@@ -356,6 +356,7 @@ public sealed class SyncRealtimeGuard
             LockedFacingRad = gazeActive ? gazeFacing : (sample.HasFacingLock ? sample.LockedFacingRad : input.SelfFacingRad),
             SuppressTargetFacingActions = gazeActive || sample.HasFacingLock,
             StopAutoAttack = gazeActive || sample.HasFacingLock,
+            RequestReplan = lateMismatch,
             WantSprint = sample.RequiresSprint || _activePlan.WantSprint,
             WantAntiKnockback = _activePlan.WantAntiKnockback
         };
@@ -366,7 +367,7 @@ public sealed class SyncRealtimeGuard
         float currentFacingRad, float nowSec, in LatencyBudgetModel budget,
         ReadOnlySpan<ForbiddenFacingArc> primary, ReadOnlySpan<ForbiddenFacingArc> secondary, out float safeFacingRad)
     {
-        Span<AngleInterval> raw = stackalloc AngleInterval[32];
+        Span<AngleInterval> raw = stackalloc AngleInterval[64];
         var rawCount = 0;
         AppendActiveArcs(primary, nowSec, budget, raw, ref rawCount);
         AppendActiveArcs(secondary, nowSec, budget, raw, ref rawCount);
@@ -378,7 +379,7 @@ public sealed class SyncRealtimeGuard
             while (j >= 0 && raw[j].Start > k.Start) { raw[j + 1] = raw[j]; j--; }
             raw[j + 1] = k;
         }
-        Span<AngleInterval> merged = stackalloc AngleInterval[32];
+        Span<AngleInterval> merged = stackalloc AngleInterval[64];
         var mCount = 0; var cur = raw[0];
         for (var i = 1; i < rawCount; i++)
         {
@@ -447,8 +448,9 @@ public sealed class SyncRealtimeGuard
         var delta = tgt - input.SelfPositionXZ;
         var len = delta.Length();
         var forceCancelCast = res.MustInterruptCast;
+        var traversalState = input.TraversalState;
         if (forceCancelCast && input.SlidecastWindowActive
-            && HasSafeSlidecastExitMargin(hazards, input.SelfPositionXZ, res.TargetPoint, ps.MoveSpeedYalmsPerSec, input.NowSec, input.LatencyBudget))
+            && HasSafeSlidecastExitMargin(hazards, input.SelfPositionXZ, res.TargetPoint, ps.MoveSpeedYalmsPerSec, input.NowSec, input.LatencyBudget, in traversalState))
         {
             forceCancelCast = false;
         }
@@ -463,16 +465,30 @@ public sealed class SyncRealtimeGuard
         };
     }
 
-    private static bool HasSafeSlidecastExitMargin(ReadOnlySpan<HazardPrimitive> hazards, Vector2 selfPos, Vector2 targetPos, float speed, float nowSec, in LatencyBudgetModel budget)
+    private static bool HasSafeSlidecastExitMargin(
+        ReadOnlySpan<HazardPrimitive> hazards,
+        Vector2 selfPos,
+        Vector2 targetPos,
+        float speed,
+        float nowSec,
+        in LatencyBudgetModel budget,
+        in TraversalStateSnapshot traversalState)
     {
         var earliestThreat = float.PositiveInfinity;
+        var horizonEnd = nowSec + MathF.Max(ImminentHazardHorizonSec, (Vector2.Distance(selfPos, targetPos) / (speed > 0.1f ? speed : 6.0f)) + budget.ComputeExitMarginSec(true));
         for (var i = 0; i < hazards.Length; i++)
         {
-            ref readonly var h = ref hazards[i];
-            if (h.DangerWeight <= 0f || h.EndSec <= nowSec) continue;
-            var evalSec = MathF.Max(nowSec, h.StartSec);
-            if (h.SignedDistanceAt(selfPos, evalSec) < budget.SpatialMarginYalms && h.StartSec < earliestThreat)
-                earliestThreat = h.StartSec;
+            if (!HybridAvoidanceSolver.TryFilterHazardForState(in hazards[i], nowSec, in traversalState, out var h))
+                continue;
+            if (h.DangerWeight <= 0f || h.EndSec <= nowSec || h.StartSec > horizonEnd) continue;
+            var winStart = MathF.Max(nowSec, h.StartSec);
+            var winEnd = MathF.Min(horizonEnd, h.EndSec);
+            if (!HazardSweep.IsPointSafeAcross(in h, selfPos, winStart, winEnd, budget.SpatialMarginYalms, budget.SpatialMarginYalms))
+            {
+                var threatSec = h.IsMovingOrRotating && h.StartSec <= nowSec ? winStart : MathF.Max(nowSec, h.StartSec);
+                if (threatSec < earliestThreat)
+                    earliestThreat = threatSec;
+            }
         }
         if (!float.IsFinite(earliestThreat))
             return true;
@@ -568,8 +584,10 @@ public sealed class SyncRealtimeGuard
         {
             if (!HybridAvoidanceSolver.TryFilterHazardForState(in hazards[i], nowSec, in traversalState, out var h))
                 continue;
-            var evalSec = MathF.Max(nowSec, h.StartSec);
-            if (h.SignedDistanceAt(pos, evalSec) < safetyMargin)
+            var winStart = MathF.Max(nowSec, h.StartSec);
+            var winEnd = MathF.Min(nowSec + ImminentHazardHorizonSec, h.EndSec);
+            if (winEnd < winStart) continue;
+            if (!HazardSweep.IsPointSafeAcross(in h, pos, winStart, winEnd, safetyMargin, safetyMargin))
                 return false;
         }
         return true;
@@ -587,9 +605,11 @@ public sealed class SyncRealtimeGuard
         {
             if (!HybridAvoidanceSolver.TryFilterHazardForState(in hazards[i], nowSec, in traversalState, out var h))
                 continue;
-            if (h.StartSec > horizonEnd) continue;
-            var evalSec = MathF.Max(nowSec, MathF.Min(h.StartSec, horizonEnd));
-            if (h.SignedDistanceAt(pos, evalSec) < budget.SpatialMarginYalms) return true;
+            if (h.StartSec > horizonEnd || h.EndSec <= nowSec) continue;
+            var winStart = MathF.Max(nowSec, h.StartSec);
+            var winEnd = MathF.Min(horizonEnd, h.EndSec);
+            if (!HazardSweep.IsPointSafeAcross(in h, pos, winStart, winEnd, budget.SpatialMarginYalms, budget.SpatialMarginYalms))
+                return true;
         }
         return false;
     }

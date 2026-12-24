@@ -11,6 +11,17 @@ namespace AEAssist4.CombatRoutine;
 [Service]
 public sealed class HotkeyCapture
 {
+    // 共享 Win32 修饰键虚键码（通用码 0x10-0x12 与左右分体码 0xA0-0xA5）。
+    internal const int VkShift = 0x10;
+    internal const int VkControl = 0x11;
+    internal const int VkMenu = 0x12;
+    internal const int VkLShift = 0xA0;
+    internal const int VkRShift = 0xA1;
+    internal const int VkLControl = 0xA2;
+    internal const int VkRControl = 0xA3;
+    internal const int VkLMenu = 0xA4;
+    internal const int VkRMenu = 0xA5;
+
     // 上一帧按住的键。复用同一个集合：这条路径每帧都跑，不能每帧新建 HashSet。
     private readonly HashSet<int> _previous = [];
 
@@ -51,11 +62,12 @@ public sealed class HotkeyCapture
     }
 
     /// <summary>采一帧"当前按住的键"，算出本帧的新按下键。每帧调一次（框架线程）。</summary>
-    internal void Observe(IReadOnlySet<int> pressed)
+    internal void Observe(IReadOnlySet<int> pressed, bool suppressCapture = false)
     {
-        // 只有录制中才留边沿：录制外的键留在字段里没有读者，而 `Begin` 之后第一次取
-        // 会把它当成用户刚按下的键——那不是"录制"，是拿一个陈旧的值覆盖用户的键位。
-        if (RecordingFor is not null && pressed.Count > 0)
+        // 只有录制中且未处于文本输入时才留边沿：录制外的键留在字段里没有读者，
+        // 而 `Begin` 之后第一次取会把它当成用户刚按下的键——那不是"录制"，是拿一个陈旧的值覆盖用户的键位。
+        // 即使 suppressCapture 为 true，仍无条件更新 _previous，避免离开输入框时把按住的键误判为新边沿。
+        if (!suppressCapture && RecordingFor is not null && pressed.Count > 0)
         {
             // 同一帧里有多个新键时取最后一个：面板下一帧只写一次，犹豫不如确定。
             int? edge = null;
@@ -104,15 +116,15 @@ public sealed class HotkeyCapture
         }
     }
 
-    // 修饰键整族：通用码 VK_SHIFT/VK_CONTROL/VK_MENU（0x10-0x12）与左右分体的 0xA0-0xA5。
-    private static bool IsModifier(int keyCode) => keyCode is (>= 0x10 and <= 0x12) or (>= 0xA0 and <= 0xA5);
+    // 修饰键整族：通用码 VK_SHIFT/VK_CONTROL/VK_MENU 与左右分体码。
+    private static bool IsModifier(int keyCode) => keyCode is (>= VkShift and <= VkMenu) or (>= VkLShift and <= VkRMenu);
 
     // 与 DalamudKeyStateHotkeyInput 使用相同的 Win32 通用+左右分体修饰键码。
-    private static bool ControlHeld(IReadOnlySet<int> pressed) => pressed.Contains(0x11) || pressed.Contains(0xA2) || pressed.Contains(0xA3);
+    private static bool ControlHeld(IReadOnlySet<int> pressed) => pressed.Contains(VkControl) || pressed.Contains(VkLControl) || pressed.Contains(VkRControl);
 
     // 0x10 = VK_SHIFT，0xA0/0xA1 = 左/右 Shift。
-    private static bool ShiftHeld(IReadOnlySet<int> pressed) => pressed.Contains(0x10) || pressed.Contains(0xA0) || pressed.Contains(0xA1);
+    private static bool ShiftHeld(IReadOnlySet<int> pressed) => pressed.Contains(VkShift) || pressed.Contains(VkLShift) || pressed.Contains(VkRShift);
 
     // 0x12 = VK_MENU，0xA4/0xA5 = 左/右 Alt（Win32 的命名里 Alt 叫 MENU）。
-    private static bool AltHeld(IReadOnlySet<int> pressed) => pressed.Contains(0x12) || pressed.Contains(0xA4) || pressed.Contains(0xA5);
+    private static bool AltHeld(IReadOnlySet<int> pressed) => pressed.Contains(VkMenu) || pressed.Contains(VkLMenu) || pressed.Contains(VkRMenu);
 }

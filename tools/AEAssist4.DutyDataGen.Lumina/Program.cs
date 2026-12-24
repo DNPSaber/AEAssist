@@ -37,18 +37,22 @@ public static partial class Program
         }
 
         var cmd = args[0].ToLowerInvariant();
-        var opts = ParseOptions(args.Skip(1).ToArray());
-
         try
         {
             return cmd switch
             {
-                "sync-metadata" => RunSyncMetadata(opts),
-                "sync-localized-names" => RunSyncLocalizedNames(opts),
-                "extract-flows" => RunExtractFlows(opts),
-                "import-trust" => TrustImporter.Run(opts),
+                "sync-metadata" => RunSyncMetadata(ParseStrictOptions(args, ["game", "data"], [])),
+                "sync-localized-names" => RunSyncLocalizedNames(ParseStrictOptions(args, ["data", "game-cn", "game-global", "csv-dir"], ["allow-mismatch"])),
+                "extract-flows" => RunExtractFlows(ParseStrictOptions(args, ["game", "data", "skip-territories", "report"], [])),
+                "import-trust" => TrustImporter.Run(ParseStrictOptions(args, ["game", "data", "trust-dir", "audit", "report"], [])),
                 _ => UnknownCommand(cmd)
             };
+        }
+        catch (ArgumentException ex)
+        {
+            Console.Error.WriteLine($"[DutyDataGen.Lumina] ERROR: {ex.Message}");
+            PrintUsage();
+            return 2;
         }
         catch (Exception ex)
         {
@@ -62,8 +66,11 @@ public static partial class Program
         var gameDir = RequireOption(opts, "game");
         var dataDir = RequireOption(opts, "data");
 
-        var gameData = OpenGameData(gameDir);
-        var entries = LoadDawnEntries(gameData);
+        List<DawnEntry> entries;
+        using (var gameData = OpenGameData(gameDir))
+        {
+            entries = LoadDawnEntries(gameData);
+        }
         Console.WriteLine($"[sync-metadata] Loaded {entries.Count} valid DawnContent entries (Dungeons={entries.Count(e => !e.IsTrial)}, Trials={entries.Count(e => e.IsTrial)}).");
 
         var dutiesPath = Path.Combine(dataDir, "metadata", "duties.json");
@@ -98,7 +105,7 @@ public static partial class Program
 
         var updated = 0;
         var added = 0;
-        var mechanicsUpdated = 0;
+        var pendingMechUpdates = new List<(string FullPath, uint OldTerr, uint NewTerr)>();
 
         foreach (var e in entries)
         {
@@ -109,15 +116,25 @@ public static partial class Program
                 var changed = false;
                 if (oldTerr != e.TerritoryId)
                 {
+                    if (existingDutyByTerr.TryGetValue(e.TerritoryId, out var collider) && !ReferenceEquals(collider, existingDuty))
+                    {
+                        Console.Error.WriteLine($"  SKIP collision remapping {key} (CFC={e.ContentFinderConditionId}): TerritoryId {oldTerr} -> {e.TerritoryId} already owned by {collider["dutyKey"]?.GetValue<string>()}");
+                        continue;
+                    }
+
+                    existingDutyByTerr.Remove(oldTerr);
+                    existingDutyByTerr[e.TerritoryId] = existingDuty;
                     existingDuty["territoryId"] = e.TerritoryId;
                     if (existingManifestByCfc.TryGetValue(e.ContentFinderConditionId, out var existingMan))
                     {
                         existingMan["territoryId"] = e.TerritoryId;
-                        if (existingMan["mechanicsFile"]?.GetValue<string>() is { } mechRel)
+                        if (existingMan["mechanicsFile"] is JsonValue mv && mv.TryGetValue<string>(out var mechRel) && !string.IsNullOrWhiteSpace(mechRel))
                         {
-                            var mechFull = Path.Combine(dataDir, mechRel.Replace('/', Path.DirectorySeparatorChar));
-                            if (File.Exists(mechFull) && UpdateMechanicsTerritoryId(mechFull, oldTerr, e.TerritoryId))
-                                mechanicsUpdated++;
+                            var mechFull = ResolveContainedPath(dataDir, mechRel);
+                            if (mechFull is null)
+                                throw new InvalidDataException($"Mechanics file path escapes data directory: '{mechRel}' ({key}).");
+                            if (File.Exists(mechFull))
+                                pendingMechUpdates.Add((mechFull, oldTerr, e.TerritoryId));
                         }
                     }
 
@@ -125,7 +142,7 @@ public static partial class Program
                     changed = true;
                 }
 
-                var oldParty = existingDuty["partySize"]?.GetValue<int>() ?? 0;
+                var oldParty = existingDuty["partySize"] is JsonValue pv && pv.TryGetValue<int>(out var oldP) ? oldP : 0;
                 if (oldParty != e.PartySize)
                 {
                     existingDuty["partySize"] = e.PartySize;
@@ -151,7 +168,7 @@ public static partial class Program
                 ["dutyKey"] = newKey,
                 ["territoryId"] = e.TerritoryId,
                 ["contentFinderConditionId"] = e.ContentFinderConditionId,
-                ["name"] = BuildAsciiDisplayName(e, newKey),
+                ["name"] = BuildAsciiDisplayName(e),
                 ["contentType"] = e.IsTrial ? "Trial" : "Dungeon",
                 ["partySize"] = e.PartySize,
                 ["isHighEnd"] = false
@@ -164,6 +181,7 @@ public static partial class Program
                 };
             }
             dutiesArr.Add(newDuty);
+            existingDutyByTerr[e.TerritoryId] = newDuty;
 
             var newManifest = new JsonObject
             {
@@ -178,12 +196,20 @@ public static partial class Program
             added++;
         }
 
-        // Keep both arrays deterministically sorted by territoryId (ultimates stay at front in manifest).
-        SortJsonArrayByTerritory(dutiesArr, keepUltimatesFirst: true);
-        SortJsonArrayByTerritory(manifestArr, keepUltimatesFirst: true);
+        // Keep both arrays deterministically sorted by territoryId (ultimates stay at front).
+        SortJsonArrayByTerritory(dutiesArr, keepUltimatesFirst: true, isManifest: false);
+        SortJsonArrayByTerritory(manifestArr, keepUltimatesFirst: true, isManifest: true);
 
-        File.WriteAllText(dutiesPath, dutiesRoot.ToJsonString(FlowJsonOptions.Write), FlowJsonOptions.Utf8NoBom);
-        File.WriteAllText(manifestPath, manifestRoot.ToJsonString(FlowJsonOptions.Write), FlowJsonOptions.Utf8NoBom);
+        // Apply mechanics updates only after all metadata validations and remaps succeed.
+        var mechanicsUpdated = 0;
+        foreach (var (mechFull, oldTerr, newTerr) in pendingMechUpdates)
+        {
+            if (UpdateMechanicsTerritoryId(mechFull, oldTerr, newTerr))
+                mechanicsUpdated++;
+        }
+
+        FlowJsonOptions.WriteTextAtomic(dutiesPath, dutiesRoot.ToJsonString(FlowJsonOptions.Write));
+        FlowJsonOptions.WriteTextAtomic(manifestPath, manifestRoot.ToJsonString(FlowJsonOptions.Write));
 
         Console.WriteLine($"[sync-metadata] Done: Updated={updated}, Added={added}, MechanicsTerritoryUpdated={mechanicsUpdated}, TotalDuties={dutiesArr.Count}, TotalManifest={manifestArr.Count}.");
         return 0;
@@ -195,6 +221,7 @@ public static partial class Program
         opts.TryGetValue("game-cn", out var gameCnDir);
         opts.TryGetValue("game-global", out var gameGlobalDir);
         opts.TryGetValue("csv-dir", out var csvDir);
+        var allowMismatch = opts.ContainsKey("allow-mismatch");
 
         if (string.IsNullOrWhiteSpace(gameCnDir)
             && string.IsNullOrWhiteSpace(gameGlobalDir)
@@ -208,14 +235,14 @@ public static partial class Program
 
         if (!string.IsNullOrWhiteSpace(gameCnDir))
         {
-            var cnData = OpenGameData(gameCnDir, Language.ChineseSimplified);
+            using var cnData = OpenGameData(gameCnDir, Language.ChineseSimplified);
             tables["zh"] = LoadCfcNamesFromLumina(cnData, Language.ChineseSimplified);
             Console.WriteLine($"[sync-localized-names] Loaded zh from Lumina CN: {tables["zh"].Count} CFC rows.");
         }
 
         if (!string.IsNullOrWhiteSpace(gameGlobalDir))
         {
-            var globalData = OpenGameData(gameGlobalDir, Language.English);
+            using var globalData = OpenGameData(gameGlobalDir, Language.English);
             (string Code, Language Lang)[] globalLangs =
             [
                 ("en", Language.English),
@@ -276,9 +303,11 @@ public static partial class Program
             {
                 foreach (var kv in existingLoc)
                 {
-                    var val = kv.Value?.GetValue<string>();
-                    if (!string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(val))
+                    if (kv.Value is JsonValue jv && jv.TryGetValue<string>(out var val)
+                        && !string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(val))
+                    {
                         merged[kv.Key.Trim().ToLowerInvariant()] = val.Trim();
+                    }
                 }
             }
 
@@ -319,7 +348,13 @@ public static partial class Program
             }
         }
 
-        File.WriteAllText(dutiesPath, dutiesRoot.ToJsonString(FlowJsonOptions.Write), FlowJsonOptions.Utf8NoBom);
+        if (mismatches > 0 && !allowMismatch)
+        {
+            Console.Error.WriteLine($"[sync-localized-names] Aborted write due to {mismatches} territory mismatch(es) (pass --allow-mismatch to override).");
+            return 3;
+        }
+
+        FlowJsonOptions.WriteTextAtomic(dutiesPath, dutiesRoot.ToJsonString(FlowJsonOptions.Write));
         Console.WriteLine($"[sync-localized-names] Updated {dutiesArr.Count} duties (territoryMismatches={mismatches}).");
         foreach (var lang in orderedLangs)
             Console.WriteLine($"  {lang}: {coverage[lang]}/{dutiesArr.Count}");
@@ -374,11 +409,10 @@ public static partial class Program
     {
         var map = new Dictionary<uint, CfcNameRow>();
         using var reader = new StreamReader(csvPath, FlowJsonOptions.Utf8NoBom);
-        var headerLine = reader.ReadLine();
-        if (headerLine is null)
+        var header = ReadCsvRecord(reader);
+        if (header is null)
             return map;
 
-        var header = ParseCsvLine(headerLine);
         var idIdx = header.IndexOf("#");
         var nameIdx = header.IndexOf("Name");
         var terrIdx = header.IndexOf("TerritoryType");
@@ -386,10 +420,10 @@ public static partial class Program
         if (idIdx < 0 || nameIdx < 0)
         {
             // Support 3-header-row SaintCoinach/EXD CSV format where line 1 is key,0,1,... and line 2 is #,Name,...
-            var secondLine = reader.ReadLine();
-            if (secondLine is not null)
+            var second = ReadCsvRecord(reader);
+            if (second is not null)
             {
-                header = ParseCsvLine(secondLine);
+                header = second;
                 idIdx = header.IndexOf("#");
                 nameIdx = header.IndexOf("Name");
                 terrIdx = header.IndexOf("TerritoryType");
@@ -399,12 +433,10 @@ public static partial class Program
         if (idIdx < 0 || nameIdx < 0)
             throw new InvalidDataException($"CSV '{csvPath}' missing '#' or 'Name' column.");
 
-        while (reader.ReadLine() is { } line)
+        while (ReadCsvRecord(reader) is { } cols)
         {
-            if (string.IsNullOrWhiteSpace(line))
+            if (cols.Count == 1 && string.IsNullOrWhiteSpace(cols[0]))
                 continue;
-
-            var cols = ParseCsvLine(line);
             if (idIdx >= cols.Count || nameIdx >= cols.Count)
                 continue;
 
@@ -425,44 +457,60 @@ public static partial class Program
         return map;
     }
 
-    private static List<string> ParseCsvLine(string line)
+    private static List<string>? ReadCsvRecord(StreamReader reader)
     {
+        var line = reader.ReadLine();
+        if (line is null)
+            return null;
+
         var fields = new List<string>();
         var sb = new System.Text.StringBuilder(line.Length);
         var inQuotes = false;
 
-        for (var i = 0; i < line.Length; i++)
+        while (true)
         {
-            var c = line[i];
-            if (inQuotes)
+            for (var i = 0; i < line.Length; i++)
             {
-                if (c == '"' && i + 1 < line.Length && line[i + 1] == '"')
+                var c = line[i];
+                if (inQuotes)
                 {
-                    sb.Append('"');
-                    i++;
+                    if (c == '"' && i + 1 < line.Length && line[i + 1] == '"')
+                    {
+                        sb.Append('"');
+                        i++;
+                    }
+                    else if (c == '"')
+                    {
+                        inQuotes = false;
+                    }
+                    else
+                    {
+                        sb.Append(c);
+                    }
                 }
                 else if (c == '"')
                 {
-                    inQuotes = false;
+                    inQuotes = true;
+                }
+                else if (c == ',')
+                {
+                    fields.Add(sb.ToString());
+                    sb.Clear();
                 }
                 else
                 {
                     sb.Append(c);
                 }
             }
-            else if (c == '"')
-            {
-                inQuotes = true;
-            }
-            else if (c == ',')
-            {
-                fields.Add(sb.ToString());
-                sb.Clear();
-            }
-            else
-            {
-                sb.Append(c);
-            }
+
+            if (!inQuotes)
+                break;
+
+            var cont = reader.ReadLine();
+            if (cont is null)
+                break;
+            sb.Append('\n');
+            line = cont;
         }
 
         fields.Add(sb.ToString());
@@ -499,57 +547,61 @@ public static partial class Program
         var gameDir = RequireOption(opts, "game");
         var dataDir = RequireOption(opts, "data");
         var reportPath = opts.GetValueOrDefault("report");
-        var skipSet = new HashSet<uint> { 1040 }; // Never overwrite hand-verified Haukke Manor 1040.flow.json.
+        var skipSet = new HashSet<uint>();
 
         if (opts.TryGetValue("skip-territories", out var skipRaw))
         {
             foreach (var part in skipRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
-                if (uint.TryParse(part, out var tid))
-                    skipSet.Add(tid);
+                if (!uint.TryParse(part, out var tid))
+                    throw new ArgumentException($"Invalid territoryId in --skip-territories: '{part}'.");
+                skipSet.Add(tid);
             }
         }
+        else
+        {
+            // Default preserves hand-verified Haukke Manor 1040.flow.json when --skip-territories is omitted.
+            skipSet.Add(1040u);
+        }
 
-        var gameData = OpenGameData(gameDir);
+        using var gameData = OpenGameData(gameDir);
         var dawnEntries = LoadDawnEntries(gameData);
         var eobjNameSheet = gameData.GetExcelSheet<EObjName>()!;
-        var eobjSheet = gameData.GetExcelSheet<EObj>()!;
-        var dutyMetaByTerr = LoadDutyMetadataByTerritory(Path.Combine(dataDir, "metadata", "duties.json"));
+        var dutyMetaByTerr = LoadDutyMetadata(dataDir);
         var flowsDir = Path.Combine(dataDir, "flows");
         Directory.CreateDirectory(flowsDir);
 
-        var generated = new List<object>();
-        var skipped = new List<object>();
-        var needsCapture = new List<object>();
+        var generated = new List<ExtractedFlowEntry>();
+        var skipped = new List<SkippedFlowEntry>();
+        var needsCapture = new List<NeedsCaptureEntry>();
 
         foreach (var entry in dawnEntries)
         {
             if (skipSet.Contains(entry.TerritoryId))
             {
-                skipped.Add(new { entry.TerritoryId, entry.ContentFinderConditionId, reason = "explicitly_skipped_preserve_manual" });
+                skipped.Add(new SkippedFlowEntry(entry.TerritoryId, entry.ContentFinderConditionId, "explicitly_skipped_preserve_manual"));
                 continue;
             }
 
             if (!dutyMetaByTerr.TryGetValue(entry.TerritoryId, out var meta))
             {
-                needsCapture.Add(new { entry.TerritoryId, entry.ContentFinderConditionId, entry.ZhName, reason = "missing_metadata_entry" });
+                needsCapture.Add(new NeedsCaptureEntry(entry.TerritoryId, entry.ContentFinderConditionId, null, entry.ZhName, entry.IsTrial, entry.SupportsTrust, "missing_metadata_entry", 0, null));
                 continue;
             }
 
-            var extraction = ExtractFlowFromLgb(gameData, eobjNameSheet, eobjSheet, entry, meta, dataDir);
+            var extraction = ExtractFlowFromLgb(gameData, eobjNameSheet, entry, meta, dataDir);
             if (extraction.Document is null)
             {
-                needsCapture.Add(new
-                {
+                needsCapture.Add(new NeedsCaptureEntry(
                     entry.TerritoryId,
                     entry.ContentFinderConditionId,
                     meta.DutyKey,
                     entry.ZhName,
                     entry.IsTrial,
                     entry.SupportsTrust,
-                    reason = extraction.RejectReason,
-                    stats = extraction.Stats
-                });
+                    extraction.RejectReason,
+                    0,
+                    extraction.Stats));
                 continue;
             }
 
@@ -558,56 +610,50 @@ public static partial class Program
             var blocking = issues.Where(i => i.IsError || i.Code == "DF_LARGE_ELEVATION_STEP").ToList();
             if (blocking.Count > 0)
             {
-                needsCapture.Add(new
-                {
+                needsCapture.Add(new NeedsCaptureEntry(
                     entry.TerritoryId,
                     entry.ContentFinderConditionId,
                     meta.DutyKey,
                     entry.ZhName,
                     entry.IsTrial,
                     entry.SupportsTrust,
-                    reason = $"validation_failed:{blocking[0].Code}:{blocking[0].Message}",
-                    errorCount = blocking.Count,
-                    stats = extraction.Stats
-                });
+                    $"validation_failed:{blocking[0].Code}:{blocking[0].Message}",
+                    blocking.Count,
+                    extraction.Stats));
                 continue;
             }
 
             var outFile = Path.Combine(flowsDir, $"{entry.TerritoryId}.flow.json");
             var json = JsonSerializer.Serialize(extraction.Document, FlowJsonOptions.Write);
-            File.WriteAllText(outFile, json, FlowJsonOptions.Utf8NoBom);
+            FlowJsonOptions.WriteTextAtomic(outFile, json);
 
             var warnings = issues.Where(i => !i.IsError).ToList();
-            generated.Add(new
-            {
+            generated.Add(new ExtractedFlowEntry(
                 entry.TerritoryId,
                 entry.ContentFinderConditionId,
                 meta.DutyKey,
                 entry.ZhName,
                 entry.IsTrial,
                 entry.SupportsTrust,
-                nodeCount = extraction.Document.Nodes.Count,
-                bossCount = extraction.Document.Nodes.Count(n => n.Kind == "BossArena"),
-                warpCount = extraction.Document.Nodes.Count(FlowSelfValidator.IsWarpNode),
-                warningCount = warnings.Count,
-                warnings = warnings.Select(w => $"{w.Code}({w.NodeId})").ToArray(),
-                file = $"flows/{entry.TerritoryId}.flow.json"
-            });
+                extraction.Document.Nodes.Count,
+                extraction.Document.Nodes.Count(n => n.Kind == "BossArena"),
+                extraction.Document.Nodes.Count(FlowSelfValidator.IsWarpNode),
+                warnings.Count,
+                warnings.Select(w => $"{w.Code}({w.NodeId})").ToArray(),
+                $"flows/{entry.TerritoryId}.flow.json"));
         }
 
         Console.WriteLine($"[extract-flows] Generated={generated.Count}, Skipped={skipped.Count}, NeedsCapture={needsCapture.Count} (TotalDawn={dawnEntries.Count})");
-        foreach (dynamic g in generated)
-            Console.WriteLine($"  OK    T={g.TerritoryId,4} C={g.ContentFinderConditionId,4} nodes={g.nodeCount,2} boss={g.bossCount} warp={g.warpCount} warn={g.warningCount} {g.DutyKey}");
+        foreach (var g in generated)
+            Console.WriteLine($"  OK    T={g.TerritoryId,4} C={g.ContentFinderConditionId,4} nodes={g.NodeCount,2} boss={g.BossCount} warp={g.WarpCount} warn={g.WarningCount} {g.DutyKey}");
         Console.WriteLine("--- Needs In-Game Capture ---");
-        foreach (dynamic nc in needsCapture)
-            Console.WriteLine($"  MISS  T={nc.TerritoryId,4} C={nc.ContentFinderConditionId,4} {nc.reason}");
+        foreach (var nc in needsCapture)
+            Console.WriteLine($"  MISS  T={nc.TerritoryId,4} C={nc.ContentFinderConditionId,4} {nc.Reason}");
 
         if (!string.IsNullOrWhiteSpace(reportPath))
         {
-            var rDir = Path.GetDirectoryName(Path.GetFullPath(reportPath));
-            if (!string.IsNullOrEmpty(rDir)) Directory.CreateDirectory(rDir);
             var reportObj = new { generatedCount = generated.Count, skippedCount = skipped.Count, needsCaptureCount = needsCapture.Count, generated, skipped, needsCapture };
-            File.WriteAllText(reportPath, JsonSerializer.Serialize(reportObj, FlowJsonOptions.Write), FlowJsonOptions.Utf8NoBom);
+            FlowJsonOptions.WriteTextAtomic(reportPath, JsonSerializer.Serialize(reportObj, FlowJsonOptions.Write));
             Console.WriteLine($"[extract-flows] Report written to {reportPath}");
         }
 
@@ -617,15 +663,14 @@ public static partial class Program
     private static ExtractionResult ExtractFlowFromLgb(
         GameData gameData,
         ExcelSheet<EObjName> eobjNameSheet,
-        ExcelSheet<EObj> eobjSheet,
         DawnEntry entry,
-        DutyMetaInfo meta,
+        DutyMetaRich meta,
         string dataDir)
     {
         var levelDir = entry.BgPath.Contains('/') ? entry.BgPath[..entry.BgPath.LastIndexOf('/')] : entry.BgPath;
         var pmObjects = LoadLgbObjects(gameData, $"bg/{levelDir}/planmap.lgb");
         var peObjects = LoadLgbObjects(gameData, $"bg/{levelDir}/planevent.lgb");
-        var bgObjects = LoadLgbObjects(gameData, $"bg/{levelDir}/bg.lgb");
+        var bgObjects = entry.IsTrial ? LoadLgbObjects(gameData, $"bg/{levelDir}/bg.lgb") : [];
         var allPlan = pmObjects.Concat(peObjects).ToList();
 
         var pops = allPlan.Where(o => o.Obj.AssetType == LayerEntryType.PopRange)
@@ -642,7 +687,7 @@ public static partial class Program
                 continue;
             var baseId = eio.ParentData.BaseId;
             var name = eobjNameSheet.TryGetRow(baseId, out var nm) ? nm.Singular.ToString() : string.Empty;
-            var kind = ClassifyEventObject(baseId, name, eobjSheet);
+            var kind = ClassifyEventObject(baseId, name);
             eobjs.Add(new RawAnchor("EventObject", o.InstanceId, baseId, pos, name, kind, entryObj.LayerName));
         }
 
@@ -661,7 +706,7 @@ public static partial class Program
             .Where(IsFinite)
             .ToList();
 
-        var bossStages = LoadMechanicsBossStages(dataDir, meta.MechanicsFile);
+        var bossStages = LoadMechanicsStages(dataDir, meta.MechanicsFile).Select(s => s.StageId).ToList();
         var stats = $"pop={pops.Count},eobj={eobjs.Count},erange={eranges.Count},mrange={mranges.Count},col={colBoxes.Count},bg={bgObjects.Count},stages={bossStages.Count}";
 
         if (entry.IsTrial)
@@ -672,7 +717,7 @@ public static partial class Program
 
     private static ExtractionResult BuildTrialFlow(
         DawnEntry entry,
-        DutyMetaInfo meta,
+        DutyMetaRich meta,
         List<RawAnchor> pops,
         List<RawAnchor> eobjs,
         List<RawAnchor> mranges,
@@ -706,7 +751,8 @@ public static partial class Program
             : spawn;
 
         var nodes = new List<FlowNodeDto>();
-        if (MathF.Sqrt(HorizDistSq(spawn, arenaCenter)) > 2.5f && MathF.Sqrt(HorizDistSq(spawn, arenaCenter)) <= MaxValidJumpHorizY)
+        var spawnArenaDist = MathF.Sqrt(HorizDistSq(spawn, arenaCenter));
+        if (spawnArenaDist > 2.5f && spawnArenaDist <= MaxValidJumpHorizY)
         {
             nodes.Add(new FlowNodeDto
             {
@@ -759,7 +805,7 @@ public static partial class Program
 
     private static ExtractionResult BuildDungeonFlow(
         DawnEntry entry,
-        DutyMetaInfo meta,
+        DutyMetaRich meta,
         List<RawAnchor> pops,
         List<RawAnchor> eobjs,
         List<RawAnchor> eranges,
@@ -819,8 +865,9 @@ public static partial class Program
         // 4. Build strictly directed verified warp edges from *_Gmck / *_Gimmick layers (never wildcard Portal->PopRange).
         var verifiedWarps = BuildVerifiedWarpEdges(allCandidates);
 
-        // 5. Compute shortest-path distances from true entrance over walkable + verified warp edges.
-        var (startDist, _) = ComputeShortestPaths(allCandidates, verifiedWarps, startIdx);
+        // 5. Build adjacency list once and compute shortest-path distances from true entrance.
+        var walkableAdj = BuildWalkableAdjacency(allCandidates);
+        var (startDist, _) = ComputeShortestPaths(allCandidates.Count, walkableAdj, verifiedWarps, startIdx);
 
         // Keep only reachable boss clusters and sort by explicit layer boss index (if present), else graph distance.
         var reachableBosses = new List<(BossCluster Cluster, int CandidateIdx, float GraphDist)>();
@@ -888,7 +935,7 @@ public static partial class Program
         for (var s = 0; s < stageTargets.Count; s++)
         {
             var target = stageTargets[s];
-            var seg = FindPathSegment(allCandidates, verifiedWarps, curStart, target.CandidateIdx);
+            var seg = FindPathSegment(allCandidates, walkableAdj, verifiedWarps, curStart, target.CandidateIdx);
             if (seg is null || seg.Count == 0)
                 return new ExtractionResult(null, $"disconnected_stage_{s + 1}_needs_capture", stats);
 
@@ -1105,15 +1152,66 @@ public static partial class Program
         return warps;
     }
 
+    internal static List<(int To, float Cost)>[] BuildWalkableAdjacency(List<RawAnchor> nodes)
+    {
+        var n = nodes.Count;
+        var adj = new List<(int To, float Cost)>[n];
+        for (var i = 0; i < n; i++)
+            adj[i] = [];
+
+        // Bucket nodes in 75y XZ grid cells so neighbor discovery avoids scanning all N^2 pairs on large maps.
+        const float cellSize = MaxClusterEdgeHorizY;
+        var grid = new Dictionary<(int Cx, int Cz), List<int>>();
+        for (var i = 0; i < n; i++)
+        {
+            var key = ((int)MathF.Floor(nodes[i].Pos.X / cellSize), (int)MathF.Floor(nodes[i].Pos.Z / cellSize));
+            if (!grid.TryGetValue(key, out var list))
+            {
+                list = [];
+                grid[key] = list;
+            }
+            list.Add(i);
+        }
+
+        for (var u = 0; u < n; u++)
+        {
+            var a = nodes[u].Pos;
+            var cx = (int)MathF.Floor(a.X / cellSize);
+            var cz = (int)MathF.Floor(a.Z / cellSize);
+            for (var dx = -1; dx <= 1; dx++)
+            {
+                for (var dz = -1; dz <= 1; dz++)
+                {
+                    if (!grid.TryGetValue((cx + dx, cz + dz), out var bucket))
+                        continue;
+                    for (var k = 0; k < bucket.Count; k++)
+                    {
+                        var v = bucket[k];
+                        if (v <= u) continue;
+                        var b = nodes[v].Pos;
+                        if (!IsWalkableEdge(a, b)) continue;
+                        var hDist = MathF.Sqrt(HorizDistSq(a, b));
+                        var dy = MathF.Abs(a.Y - b.Y);
+                        var cost = hDist + dy * 1.5f + 2f;
+                        adj[u].Add((v, cost));
+                        adj[v].Add((u, cost));
+                    }
+                }
+            }
+        }
+
+        return adj;
+    }
+
     internal static (float[] Dist, int[] Prev) ComputeShortestPaths(
-        List<RawAnchor> nodes,
+        int nodeCount,
+        List<(int To, float Cost)>[] walkableAdj,
         HashSet<(int FromIdx, int ToIdx)> verifiedWarps,
         int startIdx)
     {
-        var n = nodes.Count;
-        var dist = new float[n];
-        var prev = new int[n];
-        var visited = new bool[n];
+        var dist = new float[nodeCount];
+        var prev = new int[nodeCount];
+        var visited = new bool[nodeCount];
         Array.Fill(dist, float.PositiveInfinity);
         Array.Fill(prev, -1);
         dist[startIdx] = 0f;
@@ -1142,17 +1240,12 @@ public static partial class Program
             if (visited[u]) continue;
             visited[u] = true;
 
-            var a = nodes[u];
-            for (var v = 0; v < n; v++)
+            var neighbors = walkableAdj[u];
+            for (var i = 0; i < neighbors.Count; i++)
             {
-                if (v == u || visited[v]) continue;
-                var b = nodes[v];
-                if (!IsWalkableEdge(a.Pos, b.Pos))
-                    continue;
-
-                var hDist = MathF.Sqrt(HorizDistSq(a.Pos, b.Pos));
-                var dy = MathF.Abs(a.Pos.Y - b.Pos.Y);
-                var nd = dist[u] + hDist + dy * 1.5f + 2f;
+                var (v, cost) = neighbors[i];
+                if (visited[v]) continue;
+                var nd = dist[u] + cost;
                 if (nd < dist[v])
                 {
                     dist[v] = nd;
@@ -1183,11 +1276,12 @@ public static partial class Program
 
     internal static List<PathStep>? FindPathSegment(
         List<RawAnchor> nodes,
+        List<(int To, float Cost)>[] walkableAdj,
         HashSet<(int FromIdx, int ToIdx)> verifiedWarps,
         int startIdx,
         int endIdx)
     {
-        var (dist, prev) = ComputeShortestPaths(nodes, verifiedWarps, startIdx);
+        var (dist, prev) = ComputeShortestPaths(nodes.Count, walkableAdj, verifiedWarps, startIdx);
         if (float.IsPositiveInfinity(dist[endIdx]))
             return null;
 
@@ -1273,19 +1367,26 @@ public static partial class Program
             }, m.LayerName, ParseBossOrder(m.LayerName)));
         }
 
-        // If we have a verified defaultArena from metadata, apply it to the closest matching cluster.
+        // If we have a verified defaultArena from metadata, apply it only to an unambiguous matching cluster.
         if (defaultArena is not null && clusters.Count > 0)
         {
             var daVec = new Vector3(defaultArena.CenterX, 0f, defaultArena.CenterZ);
             var idx = -1;
             var best = 35f * 35f;
+            var matchCount = 0;
             for (var i = 0; i < clusters.Count; i++)
             {
                 var d = HorizDistSq(clusters[i].Center, daVec);
-                if (d < best) { best = d; idx = i; }
+                if (d < 35f * 35f)
+                {
+                    matchCount++;
+                    if (d < best) { best = d; idx = i; }
+                }
             }
-            if (idx >= 0)
+            if (matchCount == 1 && idx >= 0)
                 clusters[idx] = clusters[idx] with { Bounds = ToFlowArena(defaultArena, clusters[idx].Center.Y) };
+            else if (matchCount > 1)
+                Console.Error.WriteLine($"  WARN defaultArena ({defaultArena.CenterX:F1}, {defaultArena.CenterZ:F1}) matches {matchCount} clusters on XZ; skipping ambiguous override.");
         }
 
         return clusters;
@@ -1307,7 +1408,7 @@ public static partial class Program
     private static readonly string[] DoorTokens = ["\u95e8", "\u95f8", "Door", "Gate"];
     private static readonly string[] LeverTokens = ["\u5f00\u5173", "\u62c9\u6746", "Lever", "Switch"];
 
-    private static string ClassifyEventObject(uint baseId, string name, ExcelSheet<EObj> eobjSheet)
+    private static string ClassifyEventObject(uint baseId, string name)
     {
         if (baseId == ShortcutEObjId) return "Shortcut";
         if (ContainsAny(name, LiftTokens)) return "Lift";
@@ -1317,7 +1418,7 @@ public static partial class Program
         return "Generic";
     }
 
-    private static bool ContainsAny(string text, string[] tokens)
+    internal static bool ContainsAny(string text, string[] tokens)
     {
         if (string.IsNullOrEmpty(text)) return false;
         for (var i = 0; i < tokens.Length; i++)
@@ -1381,6 +1482,7 @@ public static partial class Program
                 MinLevel: cfc.ClassJobLevelRequired,
                 PartySize: partySize,
                 IsTrial: ctId == 4,
+                // Verified in Lumina.Excel 7.0.0.0: Unknown13 is the Boolean distinguishing Trust from Duty Support.
                 SupportsTrust: row.Unknown13,
                 BgPath: bg,
                 ZhName: cfc.Name.ToString()));
@@ -1389,73 +1491,122 @@ public static partial class Program
         return list.OrderBy(e => e.TerritoryId).ToList();
     }
 
-    private static Dictionary<uint, DutyMetaInfo> LoadDutyMetadataByTerritory(string dutiesPath)
+    internal static string? ResolveContainedPath(string rootDir, string relativePath)
     {
-        var map = new Dictionary<uint, DutyMetaInfo>();
-        using var doc = JsonDocument.Parse(File.ReadAllText(dutiesPath));
-        var manifestPath = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(dutiesPath)!)!, "manifest.json");
+        if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
+            return null;
+        if (relativePath.Length >= 2 && relativePath[1] == ':' && char.IsAsciiLetter(relativePath[0]))
+            return null;
+
+        var normalized = relativePath.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
+        var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootDir));
+        var combined = Path.GetFullPath(Path.Combine(fullRoot, normalized));
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return combined.StartsWith(fullRoot + Path.DirectorySeparatorChar, comparison) ? combined : null;
+    }
+
+    internal static Dictionary<uint, DutyMetaRich> LoadDutyMetadata(string dataDir)
+    {
+        var map = new Dictionary<uint, DutyMetaRich>();
+        var dutiesPath = Path.Combine(dataDir, "metadata", "duties.json");
+        if (!File.Exists(dutiesPath)) return map;
+
         var mechByKey = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        var manifestPath = Path.Combine(dataDir, "manifest.json");
         if (File.Exists(manifestPath))
         {
             using var man = JsonDocument.Parse(File.ReadAllText(manifestPath));
-            foreach (var e in man.RootElement.GetProperty("entries").EnumerateArray())
+            if (man.RootElement.TryGetProperty("entries", out var entries) && entries.ValueKind == JsonValueKind.Array)
             {
-                var k = e.GetProperty("dutyKey").GetString() ?? "";
-                var m = e.TryGetProperty("mechanicsFile", out var mp) ? mp.GetString() : null;
-                mechByKey[k] = m;
+                foreach (var e in entries.EnumerateArray())
+                {
+                    if (!e.TryGetProperty("dutyKey", out var kp) || kp.ValueKind != JsonValueKind.String) continue;
+                    var k = kp.GetString() ?? "";
+                    var m = e.TryGetProperty("mechanicsFile", out var mp) && mp.ValueKind == JsonValueKind.String ? mp.GetString() : null;
+                    mechByKey[k] = m;
+                }
             }
         }
 
-        foreach (var d in doc.RootElement.GetProperty("duties").EnumerateArray())
-        {
-            var tid = d.GetProperty("territoryId").GetUInt32();
-            var key = d.GetProperty("dutyKey").GetString() ?? "";
-            ArenaDto? arena = null;
-            if (d.TryGetProperty("defaultArena", out var ap) && ap.ValueKind == JsonValueKind.Object)
-            {
-                arena = new ArenaDto(
-                    Shape: ap.GetProperty("shape").GetInt32(),
-                    CenterX: ap.GetProperty("centerX").GetSingle(),
-                    CenterZ: ap.GetProperty("centerZ").GetSingle(),
-                    HalfWidthOrRadius: ap.GetProperty("halfWidthOrRadius").GetSingle(),
-                    HalfLength: ap.GetProperty("halfLength").GetSingle(),
-                    RotationRad: ap.GetProperty("rotationRad").GetSingle());
-            }
+        using var doc = JsonDocument.Parse(File.ReadAllText(dutiesPath));
+        if (!doc.RootElement.TryGetProperty("duties", out var duties) || duties.ValueKind != JsonValueKind.Array)
+            return map;
 
+        foreach (var d in duties.EnumerateArray())
+        {
+            if (!d.TryGetProperty("territoryId", out var tp) || !tp.TryGetUInt32(out var tid)) continue;
+            var cfc = d.TryGetProperty("contentFinderConditionId", out var cp) && cp.TryGetUInt32(out var cfcVal) ? cfcVal : 0u;
+            var key = d.TryGetProperty("dutyKey", out var kp) && kp.ValueKind == JsonValueKind.String ? kp.GetString() ?? "" : "";
+            var ct = d.TryGetProperty("contentType", out var ctp) && ctp.ValueKind == JsonValueKind.String ? ctp.GetString() ?? "Dungeon" : "Dungeon";
+            var partySize = d.TryGetProperty("partySize", out var psp) && psp.TryGetInt32(out var psVal) ? psVal : 4;
+            var arena = TryReadArenaDto(d, "defaultArena");
             mechByKey.TryGetValue(key, out var mechFile);
-            map[tid] = new DutyMetaInfo(key, tid, mechFile, arena);
+            map[tid] = new DutyMetaRich(key, tid, cfc, ct, partySize, mechFile, arena);
         }
 
         return map;
     }
 
-    private static List<string> LoadMechanicsBossStages(string dataDir, string? mechRel)
+    internal static List<MechStageInfo> LoadMechanicsStages(string dataDir, string? mechRel)
     {
         if (string.IsNullOrWhiteSpace(mechRel)) return [];
-        var full = Path.Combine(dataDir, mechRel.Replace('/', Path.DirectorySeparatorChar));
+        var full = ResolveContainedPath(dataDir, mechRel);
+        if (full is null)
+            throw new InvalidDataException($"Mechanics path escapes data directory: '{mechRel}'.");
         if (!File.Exists(full)) return [];
         using var doc = JsonDocument.Parse(File.ReadAllText(full));
         if (!doc.RootElement.TryGetProperty("stages", out var stages) || stages.ValueKind != JsonValueKind.Array)
             return [];
-        var all = stages.EnumerateArray()
-            .Select(s => s.TryGetProperty("stageId", out var id) ? id.GetString() ?? "" : "")
-            .Where(s => !string.IsNullOrWhiteSpace(s))
-            .ToList();
-        var bossesOnly = all.Where(s => !TrashStageRegex().IsMatch(s)).ToList();
-        return bossesOnly.Count > 0 ? bossesOnly : all;
+
+        var list = new List<MechStageInfo>();
+        foreach (var s in stages.EnumerateArray())
+        {
+            var id = s.TryGetProperty("stageId", out var idp) && idp.ValueKind == JsonValueKind.String ? idp.GetString() ?? "" : "";
+            if (string.IsNullOrWhiteSpace(id) || TrashStageRegex().IsMatch(id)) continue;
+
+            ArenaDto? arena = null;
+            if (s.TryGetProperty("arena", out var ap) && ap.ValueKind == JsonValueKind.Object)
+            {
+                arena = new ArenaDto(
+                    Shape: ap.TryGetProperty("shape", out var sp) && sp.TryGetInt32(out var sv) ? sv : 1,
+                    CenterX: ap.TryGetProperty("centerX", out var cx) && cx.TryGetSingle(out var cxv) ? cxv : 0f,
+                    CenterZ: ap.TryGetProperty("centerZ", out var cz) && cz.TryGetSingle(out var czv) ? czv : 0f,
+                    HalfWidthOrRadius: ap.TryGetProperty("halfWidthOrRadius", out var hw) && hw.TryGetSingle(out var hwv) ? hwv : 20f,
+                    HalfLength: ap.TryGetProperty("halfLength", out var hl) && hl.TryGetSingle(out var hlv) ? hlv : 0f,
+                    RotationRad: ap.TryGetProperty("rotationRad", out var rr) && rr.TryGetSingle(out var rrv) ? rrv : 0f);
+            }
+            list.Add(new MechStageInfo(id, arena));
+        }
+        return list;
+    }
+
+    private static ArenaDto? TryReadArenaDto(JsonElement parent, string propName)
+    {
+        if (!parent.TryGetProperty(propName, out var ap) || ap.ValueKind != JsonValueKind.Object)
+            return null;
+        if (!ap.TryGetProperty("shape", out var sp) || !sp.TryGetInt32(out var shape)) return null;
+        if (!ap.TryGetProperty("centerX", out var cx) || !cx.TryGetSingle(out var centerX)) return null;
+        if (!ap.TryGetProperty("centerZ", out var cz) || !cz.TryGetSingle(out var centerZ)) return null;
+        if (!ap.TryGetProperty("halfWidthOrRadius", out var hw) || !hw.TryGetSingle(out var halfW)) return null;
+        var halfL = ap.TryGetProperty("halfLength", out var hl) && hl.TryGetSingle(out var hlv) ? hlv : 0f;
+        var rot = ap.TryGetProperty("rotationRad", out var rr) && rr.TryGetSingle(out var rrv) ? rrv : 0f;
+        return new ArenaDto(shape, centerX, centerZ, halfW, halfL, rot);
     }
 
     [GeneratedRegex(@"^d\d{2}0", RegexOptions.IgnoreCase)]
     private static partial Regex TrashStageRegex();
 
-    private static bool UpdateMechanicsTerritoryId(string path, uint oldTerr, uint newTerr)
+    internal static bool UpdateMechanicsTerritoryId(string path, uint oldTerr, uint newTerr)
     {
-        var text = File.ReadAllText(path);
-        var pattern = $"\"territoryId\": {oldTerr}";
-        if (!text.Contains(pattern, StringComparison.Ordinal))
+        var root = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
+        if (root is null)
             return false;
-        var updated = text.Replace(pattern, $"\"territoryId\": {newTerr}", StringComparison.Ordinal);
-        File.WriteAllText(path, updated, FlowJsonOptions.Utf8NoBom);
+
+        if (root["territoryId"] is not JsonValue tv || !tv.TryGetValue<uint>(out var currentTerr) || currentTerr != oldTerr)
+            return false;
+
+        root["territoryId"] = newTerr;
+        FlowJsonOptions.WriteTextAtomic(path, root.ToJsonString(FlowJsonOptions.Write));
         return true;
     }
 
@@ -1471,18 +1622,23 @@ public static partial class Program
         return candidate;
     }
 
-    private static string BuildAsciiDisplayName(DawnEntry e, string key) =>
+    private static string BuildAsciiDisplayName(DawnEntry e) =>
         $"{(e.IsTrial ? "Trial" : "Dungeon")} {e.TerritoryId} (CFC {e.ContentFinderConditionId})";
 
-    private static void SortJsonArrayByTerritory(JsonArray arr, bool keepUltimatesFirst)
+    private static void SortJsonArrayByTerritory(JsonArray arr, bool keepUltimatesFirst, bool isManifest)
     {
         var items = arr.Select(n => n!.DeepClone().AsObject()).ToList();
         var ultimates = keepUltimatesFirst
-            ? items.Where(o => o.TryGetPropertyValue("contentType", out var ct) && ct?.GetValue<string>() == "Ultimate"
-                || (o.TryGetPropertyValue("hasCustomScript", out var hs) && hs?.GetValue<bool>() == true)).ToList()
+            ? items.Where(o => isManifest
+                ? (o["hasCustomScript"] is JsonValue hs && hs.TryGetValue<bool>(out var hsv) && hsv)
+                : (o["contentType"] is JsonValue ct && ct.TryGetValue<string>(out var ctv) && string.Equals(ctv, "Ultimate", StringComparison.OrdinalIgnoreCase)))
+                .OrderBy(o => o["territoryId"]!.GetValue<uint>())
+                .ToList()
             : [];
-        var ultSet = new HashSet<uint>(ultimates.Select(o => o["territoryId"]!.GetValue<uint>()));
-        var rest = items.Where(o => !ultSet.Contains(o["territoryId"]!.GetValue<uint>()))
+        var ultKeys = new HashSet<string>(
+            ultimates.Select(o => o["dutyKey"]?.GetValue<string>() ?? string.Empty),
+            StringComparer.OrdinalIgnoreCase);
+        var rest = items.Where(o => !ultKeys.Contains(o["dutyKey"]?.GetValue<string>() ?? string.Empty))
             .OrderBy(o => o["territoryId"]!.GetValue<uint>())
             .ToList();
 
@@ -1531,18 +1687,39 @@ public static partial class Program
         return val;
     }
 
-    private static Dictionary<string, string> ParseOptions(string[] args)
+    private static Dictionary<string, string> ParseStrictOptions(string[] args, string[] valueOptions, string[] flagOptions)
     {
+        var allowedValues = new HashSet<string>(valueOptions, StringComparer.OrdinalIgnoreCase);
+        var allowedFlags = new HashSet<string>(flagOptions, StringComparer.OrdinalIgnoreCase);
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        for (var i = 0; i < args.Length; i++)
+
+        for (var i = 1; i < args.Length; i++)
         {
-            if (!args[i].StartsWith("--", StringComparison.Ordinal)) continue;
-            var key = args[i][2..];
-            if (i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal))
-                map[key] = args[++i];
-            else
-                map[key] = "true";
+            var token = args[i];
+            if (!token.StartsWith("--", StringComparison.Ordinal))
+                throw new ArgumentException($"Unexpected positional argument: '{token}'.");
+
+            var key = token[2..];
+            if (string.IsNullOrEmpty(key))
+                throw new ArgumentException("Empty option name '--'.");
+
+            if (allowedFlags.Contains(key))
+            {
+                if (!map.TryAdd(key, "true"))
+                    throw new ArgumentException($"Duplicate option: '--{key}'.");
+                continue;
+            }
+
+            if (!allowedValues.Contains(key))
+                throw new ArgumentException($"Unknown option: '--{key}'.");
+
+            if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                throw new ArgumentException($"Missing value for option '--{key}'.");
+
+            if (!map.TryAdd(key, args[++i]))
+                throw new ArgumentException($"Duplicate option: '--{key}'.");
         }
+
         return map;
     }
 
@@ -1558,7 +1735,7 @@ public static partial class Program
         Console.WriteLine("AEAssist4.DutyDataGen.Lumina - Standalone DawnContent & LGB 3D Flow extractor");
         Console.WriteLine("Usage:");
         Console.WriteLine("  sync-metadata --game <ffxiv-game-dir> --data <data/duties>");
-        Console.WriteLine("  sync-localized-names --data <data/duties> [--game-cn <cn-dir>] [--game-global <global-dir>] [--csv-dir <csv-dir>]");
+        Console.WriteLine("  sync-localized-names --data <data/duties> [--game-cn <cn-dir>] [--game-global <global-dir>] [--csv-dir <csv-dir>] [--allow-mismatch]");
         Console.WriteLine("  extract-flows --game <ffxiv-game-dir> --data <data/duties> [--skip-territories 1040] [--report <json>]");
         Console.WriteLine("  import-trust --game <ffxiv-game-dir> --data <data/duties> --trust-dir <dir> --audit <json> [--report <json>]");
     }
@@ -1567,9 +1744,13 @@ public static partial class Program
 
     internal sealed record DawnEntry(uint RowId, uint TerritoryId, uint ContentFinderConditionId, int MinLevel, int PartySize, bool IsTrial, bool SupportsTrust, string BgPath, string ZhName);
     internal sealed record ArenaDto(int Shape, float CenterX, float CenterZ, float HalfWidthOrRadius, float HalfLength, float RotationRad);
-    private sealed record DutyMetaInfo(string DutyKey, uint TerritoryId, string? MechanicsFile, ArenaDto? DefaultArena);
+    internal sealed record DutyMetaRich(string DutyKey, uint TerritoryId, uint ContentFinderConditionId, string ContentType, int PartySize, string? MechanicsFile, ArenaDto? DefaultArena);
+    internal sealed record MechStageInfo(string StageId, ArenaDto? Arena);
     internal sealed record RawAnchor(string Source, uint InstanceId, uint BaseId, Vector3 Pos, string EObjName, string Kind, string LayerName);
     internal sealed record PathStep(int CandidateIdx, RawAnchor Anchor);
     internal sealed record BossCluster(Vector3 Center, FlowArenaBoundsDto Bounds, string LayerName, int LayerBossOrder);
     private sealed record ExtractionResult(FlowDocumentDto? Document, string RejectReason, string Stats);
+    private sealed record ExtractedFlowEntry(uint TerritoryId, uint ContentFinderConditionId, string DutyKey, string ZhName, bool IsTrial, bool SupportsTrust, int NodeCount, int BossCount, int WarpCount, int WarningCount, string[] Warnings, string File);
+    private sealed record SkippedFlowEntry(uint TerritoryId, uint ContentFinderConditionId, string Reason);
+    private sealed record NeedsCaptureEntry(uint TerritoryId, uint ContentFinderConditionId, string? DutyKey, string ZhName, bool IsTrial, bool SupportsTrust, string Reason, int ErrorCount, string? Stats);
 }

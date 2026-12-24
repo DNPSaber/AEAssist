@@ -41,18 +41,28 @@ internal sealed class MemApiData : IMemApiData
 
     public string? GetActionName(uint actionId)
     {
-        if (!_dataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>().TryGetRow(actionId, out var row))
+        if (_dataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>() is not { } sheet
+            || !sheet.TryGetRow(actionId, out var row))
             return null;
         return row.Name.ToString();
     }
 
-    public JobId? GetBaseJob(JobId job) =>
-        _dataManager.GetExcelSheet<ClassJob>().TryGetRow((uint)job, out var row) && row.ClassJobParent.RowId != 0
-            ? (JobId)row.ClassJobParent.RowId : null;
+    public JobId? GetBaseJob(JobId job)
+    {
+        if (_dataManager.GetExcelSheet<ClassJob>() is not { } sheet
+            || !sheet.TryGetRow((uint)job, out var row))
+            return null;
+
+        var parent = row.ClassJobParent.RowId;
+        if (parent == 0)
+            return job;
+        return Enum.IsDefined((JobId)parent) ? (JobId)parent : job;
+    }
 
     public ActionDamageType? GetActionDamageType(uint actionId)
     {
-        if (!_dataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>().TryGetRow(actionId, out var row))
+        if (_dataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>() is not { } sheet
+            || !sheet.TryGetRow(actionId, out var row))
             return null;
         // AttackType 表中斩、突、打、射为物理，魔法单列。吐息、音波及无分类动作不推断。
         return row.AttackType.RowId switch
@@ -64,13 +74,16 @@ internal sealed class MemApiData : IMemApiData
     }
 
     public string? GetStatusName(uint statusId) =>
-        _dataManager.GetExcelSheet<Status>().TryGetRow(statusId, out var row) ? row.Name.ToString() : null;
+        _dataManager.GetExcelSheet<Status>() is { } sheet && sheet.TryGetRow(statusId, out var row)
+            ? row.Name.ToString() : null;
 
     public byte? GetStatusCategory(uint statusId) =>
-        _dataManager.GetExcelSheet<Status>().TryGetRow(statusId, out var row) ? row.StatusCategory : null;
+        _dataManager.GetExcelSheet<Status>() is { } sheet && sheet.TryGetRow(statusId, out var row)
+            ? row.StatusCategory : null;
 
     public bool? GetStatusCanDispel(uint statusId) =>
-        _dataManager.GetExcelSheet<Status>().TryGetRow(statusId, out var row) ? row.CanDispel : null;
+        _dataManager.GetExcelSheet<Status>() is { } sheet && sheet.TryGetRow(statusId, out var row)
+            ? row.CanDispel : null;
 
     // 状态说明只在这里读一次：目标选择器据此推断「未持有某状态则免伤」之类的通用限制。
     public IReadOnlyList<StatusTextInfo> GetStatusTexts()
@@ -78,10 +91,7 @@ internal sealed class MemApiData : IMemApiData
         if (_statusTexts is not null)
             return _statusTexts;
         if (_dataManager.GameData?.GetExcelSheet<Status>() is not { } sheet)
-        {
-            _statusTexts = [];
-            return _statusTexts;
-        }
+            return [];
 
         var list = new List<StatusTextInfo>(sheet.Count);
         foreach (var row in sheet)
@@ -99,7 +109,7 @@ internal sealed class MemApiData : IMemApiData
     {
         if (!_huntMarksLoaded)
         {
-            // 直接走 Lumina 的可空入口，表缺失或列版本不匹配时仍能发布战斗帧。
+            // 直接走 Lumina 的可空入口，表缺失或列版本不匹配时仍能发布战斗帧（不固化失败结果）。
             if (_dataManager.GameData?.GetExcelSheet<NotoriousMonster>() is { } sheet)
             {
                 var marks = new HashSet<(uint, uint)>();
@@ -108,8 +118,8 @@ internal sealed class MemApiData : IMemApiData
                     if (row is { Rank: >= 1 and <= 3, BNpcBase.RowId: > 0, BNpcName.RowId: > 0 })
                         marks.Add((row.BNpcBase.RowId, row.BNpcName.RowId));
                 _huntMarks = marks;
+                _huntMarksLoaded = true;
             }
-            _huntMarksLoaded = true;
         }
         return _huntMarks?.Contains((baseId, nameId));
     }
@@ -139,7 +149,8 @@ internal sealed class MemApiData : IMemApiData
         name = string.Empty;
         description = string.Empty;
         macro = string.Empty;
-        if (!_dataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>().TryGetRow(actionId, out var row))
+        if (_dataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>() is not { } sheet
+            || !sheet.TryGetRow(actionId, out var row))
             return false;
 
         name = row.Name.ToString();
@@ -154,7 +165,7 @@ internal sealed class MemApiData : IMemApiData
 
     public string? GetItemName(uint itemId)
     {
-        if (!_dataManager.GetExcelSheet<Item>().TryGetRow(itemId, out var row))
+        if (_dataManager.GetExcelSheet<Item>() is not { } sheet || !sheet.TryGetRow(itemId, out var row))
             return null;
         return row.Name.ToString();
     }
@@ -166,8 +177,12 @@ internal sealed class MemApiData : IMemApiData
     private List<PotionItemInfo> CollectPotionItems()
     {
         var items = new List<PotionItemInfo>();
-        var foodSheet = _dataManager.GetExcelSheet<ItemFood>();
-        foreach (var item in _dataManager.GetExcelSheet<Item>())
+        if (_dataManager.GetExcelSheet<ItemFood>() is not { } foodSheet
+            || _dataManager.GetExcelSheet<Item>() is not { } itemSheet)
+        {
+            return items;
+        }
+        foreach (var item in itemSheet)
         {
             // FilterGroup 5/6 是消耗品分类，先用它挡掉绝大部分物品，避免逐条读 ItemAction。
             if (item.FilterGroup is not (5 or 6))
@@ -197,7 +212,9 @@ internal sealed class MemApiData : IMemApiData
     private List<FoodItemInfo> CollectFoodItems()
     {
         var items = new List<FoodItemInfo>();
-        foreach (var item in _dataManager.GetExcelSheet<Item>())
+        if (_dataManager.GetExcelSheet<Item>() is not { } itemSheet)
+            return items;
+        foreach (var item in itemSheet)
         {
             if (item.ItemUICategory.RowId == MealUiCategoryId
                 && item.ItemAction.TryGetValue(out var itemAction)

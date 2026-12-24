@@ -12,7 +12,7 @@ public sealed class RedMageJobClient : IJobClient
         return true;
     }
 
-    public IReadOnlyList<JobGaugeBound> GaugeBounds { get; } = [];
+    public IReadOnlyList<JobGaugeBound> GaugeBounds { get; } = JobGaugeBounds.FromCustomFields(Fields);
 
     public IReadOnlyList<string> TimelineGaugeFields { get; } =
     [

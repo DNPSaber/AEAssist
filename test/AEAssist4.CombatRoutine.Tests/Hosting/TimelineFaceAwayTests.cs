@@ -50,12 +50,13 @@ public sealed class TimelineFaceAwayTests
             .AddSingleton<IClock, Clock>()
             .AddSingleton(control)
             .BuildServiceProvider();
+        using var pluginInterface = new MockPluginInterface(new MockUiBuilder());
         using var host = new CombatRoutineHostAbilitiesFacade(
             "test",
             new MockCommandManager(),
             new MockChatGui(),
             new MockToastGui(),
-            new MockPluginInterface(new MockUiBuilder()),
+            pluginInterface,
             services);
 
         Assert.Same(control, host.Services.Get<IFaceAwayControl>());

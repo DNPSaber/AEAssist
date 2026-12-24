@@ -50,7 +50,8 @@ public sealed partial class CombatRoutineService
         return jumped;
     }
 
-    public TimelineRuntimeStatus TimelineStatus => _timelineCoordinator?.GetStatus() ?? default!;
+    public TimelineRuntimeStatus TimelineStatus => _timelineCoordinator?.GetStatus()
+        ?? new(null, null, EncounterTimelineLoadOutcome.None, null, null, 0, TimelineScriptRuntimeState.None, null, string.Empty, 0);
 
     public string BuildTimelineRecapMarkdown() => _timelineCoordinator?.BuildRecapMarkdown() ?? string.Empty;
 

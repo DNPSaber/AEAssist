@@ -48,7 +48,7 @@ public enum SettingValueKind : byte
 }
 
 /// <summary>控件和设置使用的封闭纯值（不可变）。</summary>
-public readonly struct SettingValue
+public readonly struct SettingValue : IEquatable<SettingValue>
 {
     // 私有构造：所有字段一次写入，类型由 Kind 决定。
     private SettingValue(
@@ -121,6 +121,102 @@ public readonly struct SettingValue
         var copy = value.ToArray();
         if (copy.Any(x => string.IsNullOrWhiteSpace(x.StepKey) || string.IsNullOrWhiteSpace(x.ActionKey) || x.CountdownOffsetMs is < 0 || !Enum.IsDefined(x.Weave)) || copy.Select(x => x.StepKey).Distinct(StringComparer.Ordinal).Count() != copy.Length) throw new ArgumentException("Invalid opener steps.", nameof(value));
         return new(SettingValueKind.CustomOpenerSteps, steps: Array.AsReadOnly(copy));
+    }
+
+    /// <summary>按值比较两个设置值（列表按元素序列比较，浮点遵循 IEEE 值语义）。</summary>
+    public bool Equals(SettingValue other)
+    {
+        if (Kind != other.Kind)
+            return false;
+
+        return Kind switch
+        {
+            SettingValueKind.Bool => Bool == other.Bool,
+            SettingValueKind.OptionKey or SettingValueKind.Text => string.Equals(Text, other.Text, StringComparison.Ordinal),
+            SettingValueKind.FiniteDouble => Number.Equals(other.Number),
+            SettingValueKind.Int64 => Integer == other.Integer,
+            SettingValueKind.OrderedUniqueList => StringListEquals(Items, other.Items),
+            SettingValueKind.CustomOpenerSteps => StepListEquals(OpenerSteps, other.OpenerSteps),
+            _ => true,
+        };
+    }
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj) => obj is SettingValue other && Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Kind);
+        switch (Kind)
+        {
+            case SettingValueKind.Bool:
+                hash.Add(Bool);
+                break;
+            case SettingValueKind.OptionKey:
+            case SettingValueKind.Text:
+                hash.Add(Text, StringComparer.Ordinal);
+                break;
+            case SettingValueKind.FiniteDouble:
+                // 使 -0.0 与 +0.0 哈希一致。
+                hash.Add(Number == 0.0 ? 0.0 : Number);
+                break;
+            case SettingValueKind.Int64:
+                hash.Add(Integer);
+                break;
+            case SettingValueKind.OrderedUniqueList:
+                if (Items is not null)
+                {
+                    hash.Add(Items.Count);
+                    for (var i = 0; i < Items.Count; i++)
+                        hash.Add(Items[i], StringComparer.Ordinal);
+                }
+                break;
+            case SettingValueKind.CustomOpenerSteps:
+                if (OpenerSteps is not null)
+                {
+                    hash.Add(OpenerSteps.Count);
+                    for (var i = 0; i < OpenerSteps.Count; i++)
+                        hash.Add(OpenerSteps[i]);
+                }
+                break;
+        }
+        return hash.ToHashCode();
+    }
+
+    /// <summary>相等运算符。</summary>
+    public static bool operator ==(SettingValue left, SettingValue right) => left.Equals(right);
+
+    /// <summary>不等运算符。</summary>
+    public static bool operator !=(SettingValue left, SettingValue right) => !left.Equals(right);
+
+    private static bool StringListEquals(IReadOnlyList<string>? left, IReadOnlyList<string>? right)
+    {
+        if (ReferenceEquals(left, right))
+            return true;
+        if (left is null || right is null || left.Count != right.Count)
+            return false;
+        for (var i = 0; i < left.Count; i++)
+        {
+            if (!string.Equals(left[i], right[i], StringComparison.Ordinal))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool StepListEquals(IReadOnlyList<CustomOpenerStep>? left, IReadOnlyList<CustomOpenerStep>? right)
+    {
+        if (ReferenceEquals(left, right))
+            return true;
+        if (left is null || right is null || left.Count != right.Count)
+            return false;
+        for (var i = 0; i < left.Count; i++)
+        {
+            if (left[i] != right[i])
+                return false;
+        }
+        return true;
     }
 }
 

@@ -118,5 +118,17 @@ public enum SimulatedGaugeFieldId : byte
     /// <summary>武僧命轮位掩码。</summary>
     MonkNadi,
     /// <summary>暗黑骑士暗黑剩余毫秒。</summary>
-    DarksideRemainingMs
+    DarksideRemainingMs,
+    /// <summary>召唤师当前宝石兽存在标志（模拟内部）。</summary>
+    SummonerReturnSummon,
+    /// <summary>召唤师亚灵神触发动作（模拟内部）。</summary>
+    SummonerDemiTrigger,
+    /// <summary>召唤师亚灵神能力消耗（模拟内部）。</summary>
+    SummonerDemiAbilityConsume,
+    /// <summary>召唤师亚灵神循环步进（模拟内部）。</summary>
+    SummonerDemiCycleStep,
+    /// <summary>召唤师当前激活亚灵神形态（模拟内部）。</summary>
+    SummonerActiveDemi,
+    /// <summary>召唤师亚灵神能力技可用掩码（模拟内部）。</summary>
+    SummonerDemiAbilityMask
 }

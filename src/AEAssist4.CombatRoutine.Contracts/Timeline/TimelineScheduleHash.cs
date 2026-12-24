@@ -34,11 +34,28 @@ public static class TimelineScheduleHash
 
         foreach (var target in schedule.Targets)
         {
-            builder.Append("target=").Append(target.Id).Append(',')
+            builder.Append("target=");
+            AppendPrefixed(builder, target.Id);
+            builder.Append(',')
                 .Append(target.DataId.ToString(CultureInfo.InvariantCulture)).Append(',')
                 .Append(((byte)target.Role).ToString(CultureInfo.InvariantCulture)).Append(',')
                 .Append(target.SpawnMs.ToString(CultureInfo.InvariantCulture)).Append(',')
-                .Append(target.DespawnMs?.ToString(CultureInfo.InvariantCulture) ?? "-").Append('\n');
+                .Append(target.DespawnMs?.ToString(CultureInfo.InvariantCulture) ?? "-");
+            if (target.BnpcNameId is { } bnpcNameId)
+                builder.Append(",bnpc=").Append(bnpcNameId.ToString(CultureInfo.InvariantCulture));
+            if (target.Targetable.Count > 0)
+            {
+                builder.Append(",targetable=");
+                for (var i = 0; i < target.Targetable.Count; i++)
+                {
+                    if (i > 0)
+                        builder.Append('|');
+                    builder.Append(target.Targetable[i].StartMs.ToString(CultureInfo.InvariantCulture))
+                        .Append('-')
+                        .Append(target.Targetable[i].EndMs.ToString(CultureInfo.InvariantCulture));
+                }
+            }
+            builder.Append('\n');
         }
 
         foreach (var window in schedule.BurstWindows)
@@ -55,11 +72,14 @@ public static class TimelineScheduleHash
 
         if (schedule.PhaseGraph is { } graph)
         {
-            builder.Append("phaseGraph=").Append(graph.InitialPhaseId).Append('\n');
+            builder.Append("phaseGraph=");
+            AppendPrefixed(builder, graph.InitialPhaseId);
+            builder.Append('\n');
             foreach (var phase in graph.Phases)
             {
-                builder.Append("phase=").Append(phase.Id)
-                    .Append(',').Append(phase.Reentrant ? '1' : '0')
+                builder.Append("phase=");
+                AppendPrefixed(builder, phase.Id);
+                builder.Append(',').Append(phase.Reentrant ? '1' : '0')
                     .Append(',');
                 AppendTrigger(builder, phase.EntryTrigger);
                 if (phase.ExpectedDurationMs is { } expectedDurationMs)
@@ -71,7 +91,9 @@ public static class TimelineScheduleHash
                     builder.Append("phaseWin=").Append(script.OffsetMs.ToString(CultureInfo.InvariantCulture))
                         .Append(',').Append(script.DurationMs.ToString(CultureInfo.InvariantCulture))
                         .Append(',').Append(((byte)script.Window).ToString(CultureInfo.InvariantCulture))
-                        .Append(',').Append(script.TargetId ?? "-").Append('\n');
+                        .Append(',');
+                    AppendPrefixed(builder, script.TargetId);
+                    builder.Append('\n');
                 }
 
                 foreach (var ev in phase.Events)
@@ -79,8 +101,9 @@ public static class TimelineScheduleHash
 
                 foreach (var transition in phase.Transitions)
                 {
-                    builder.Append("phaseTrans=").Append(transition.TargetPhaseId)
-                        .Append(',').Append(transition.Priority.ToString(CultureInfo.InvariantCulture))
+                    builder.Append("phaseTrans=");
+                    AppendPrefixed(builder, transition.TargetPhaseId);
+                    builder.Append(',').Append(transition.Priority.ToString(CultureInfo.InvariantCulture))
                         .Append(',');
                     AppendTrigger(builder, transition.Trigger);
                     if (transition.EntryOffsetMs != 0)
@@ -106,20 +129,42 @@ public static class TimelineScheduleHash
 
     private static void AppendEvent(StringBuilder builder, string prefix, TimelineEncounterEvent ev)
     {
-        builder.Append(prefix).Append(ev.Id)
-            .Append(',').Append(ev.OffsetMs.ToString(CultureInfo.InvariantCulture))
+        builder.Append(prefix);
+        AppendPrefixed(builder, ev.Id);
+        builder.Append(',').Append(ev.OffsetMs.ToString(CultureInfo.InvariantCulture))
             .Append(',').Append(ev.ActionId.ToString(CultureInfo.InvariantCulture))
             .Append(',').Append(ev.CastMs.ToString(CultureInfo.InvariantCulture))
             .Append(',').Append(ev.ImpactOffsetMs.ToString(CultureInfo.InvariantCulture))
             .Append(',').Append(((byte)ev.Kind).ToString(CultureInfo.InvariantCulture))
             .Append(',').Append(((byte)ev.DamageType).ToString(CultureInfo.InvariantCulture))
             .Append(',').Append(((byte)ev.Severity).ToString(CultureInfo.InvariantCulture))
-            .Append(',').Append(ev.PhaseId ?? "-")
-            .Append(',').Append(ev.Skippable ? '1' : '0')
-            .Append(',').Append(string.Join("|", ev.Tags));
+            .Append(',');
+        AppendPrefixed(builder, ev.PhaseId);
+        builder.Append(',').Append(ev.Skippable ? '1' : '0')
+            .Append(',').Append(ev.Tags.Count.ToString(CultureInfo.InvariantCulture)).Append(':');
+        for (var i = 0; i < ev.Tags.Count; i++)
+        {
+            if (i > 0)
+                builder.Append('|');
+            AppendPrefixed(builder, ev.Tags[i]);
+        }
         if (ev.ActionIds.Count > 0)
             builder.Append(",actionIds=").Append(string.Join("|", ev.ActionIds.Order()));
         builder.Append('\n');
+    }
+
+    // 使用长度前缀编码消除分隔符注入（null 写 '-'，空串写 "0:"，非空串写 "<len>:<value>"）。
+    private static void AppendPrefixed(StringBuilder builder, string? value)
+    {
+        if (value is null)
+        {
+            builder.Append('-');
+            return;
+        }
+
+        builder.Append(value.Length.ToString(CultureInfo.InvariantCulture))
+            .Append(':')
+            .Append(value);
     }
 
     private static void AppendTrigger(StringBuilder builder, TimelinePhaseTrigger? trigger)
@@ -163,13 +208,15 @@ public static class TimelineScheduleHash
                     .Append(':').Append(trigger.BnpcNameId?.ToString(CultureInfo.InvariantCulture) ?? "-");
                 break;
             case TimelinePhaseTriggerKind.VoiceLine:
-                builder.Append(trigger.Text ?? string.Empty);
+                AppendPrefixed(builder, trigger.Text);
                 // 仅在指定 yellId 时追加，保持既有纯文本台词文档的哈希不变。
                 if (trigger.YellId is { } yellId)
                     builder.Append(":yell=").Append(yellId.ToString(CultureInfo.InvariantCulture));
                 break;
             case TimelinePhaseTriggerKind.Variable:
-                builder.Append(trigger.VariableName ?? string.Empty).Append('=').Append(trigger.VariableValue ?? string.Empty);
+                AppendPrefixed(builder, trigger.VariableName);
+                builder.Append('=');
+                AppendPrefixed(builder, trigger.VariableValue);
                 break;
             case TimelinePhaseTriggerKind.Any:
             case TimelinePhaseTriggerKind.All:

@@ -58,6 +58,7 @@ public sealed class PvpDisableTests
 
     private sealed class Harness : IDisposable
     {
+        private readonly MockDalamudHost _host;
         private readonly ServiceProvider _provider;
         private readonly CombatRoutineHotkeys _hotkeys;
         private readonly TimelineInterpreter _timeline;
@@ -68,8 +69,9 @@ public sealed class PvpDisableTests
 
         public Harness(bool disableInPvp)
         {
+            _host = new MockDalamudHost(World);
             var services = new ServiceCollection();
-            services.AddSingleton<IDalamudHost>(new MockDalamudHost(World));
+            services.AddSingleton<IDalamudHost>(_host);
             ServiceRegistrar.Register(services);
             SimulatorEnvironment.Apply(services, World);
             services.AddSingleton(new Configuration
@@ -91,6 +93,10 @@ public sealed class PvpDisableTests
             Routine.ProcessFrame(_hotkeys, _timeline, _dispatcher);
         }
 
-        public void Dispose() => _provider.Dispose();
+        public void Dispose()
+        {
+            _provider.Dispose();
+            _host.Dispose();
+        }
     }
 }

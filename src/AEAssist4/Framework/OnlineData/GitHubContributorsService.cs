@@ -40,7 +40,8 @@ internal sealed class GitHubContributorsService : IDisposable
     private readonly CancellationTokenSource _shutdown = new();
 
     private GitHubContributorsSnapshot _snapshot = GitHubContributorsSnapshot.Empty;
-    private EntityTagHeaderValue? _etag;
+    private EntityTagHeaderValue? _graphETag;
+    private EntityTagHeaderValue? _apiETag;
     private long _cacheRevision;
     private int _initialized;
     private int _fetchInFlight;
@@ -116,6 +117,8 @@ internal sealed class GitHubContributorsService : IDisposable
         }
 
         TrackBackgroundTask(Task.Run(() => InitializeAndRefreshAsync(token), token));
+        if (Volatile.Read(ref _disposed) != 0)
+            Interlocked.Exchange(ref _backgroundTask, null);
     }
 
     /// <summary>手动触发一次立即刷新；若已有刷新在进行中则直接忽略。</summary>
@@ -165,6 +168,8 @@ internal sealed class GitHubContributorsService : IDisposable
                 Interlocked.Exchange(ref _fetchInFlight, 0);
             }
         }, token));
+        if (Volatile.Read(ref _disposed) != 0)
+            Interlocked.Exchange(ref _backgroundTask, null);
     }
 
     /// <summary>供离线模拟器/测试注入确定性快照，避免发起真实网络请求。</summary>
@@ -182,7 +187,9 @@ internal sealed class GitHubContributorsService : IDisposable
         if (doc.Items is not { Count: > 0 })
             return;
 
-        Volatile.Write(ref _etag, EntityTagHeaderValue.TryParse(doc.ETag, out var parsedTag) ? parsedTag : null);
+        // 仅恢复按端点隔离的 ETag；旧版单一 ETag 无法区分来源端点，迁移时丢弃。
+        Volatile.Write(ref _graphETag, EntityTagHeaderValue.TryParse(doc.GraphETag, out var parsedGraphTag) ? parsedGraphTag : null);
+        Volatile.Write(ref _apiETag, EntityTagHeaderValue.TryParse(doc.ApiETag, out var parsedApiTag) ? parsedApiTag : null);
         var restored = AttachCachedAvatars(doc.Items);
         var current = Snapshot;
         if (current.Contributors.IsDefaultOrEmpty)
@@ -201,16 +208,19 @@ internal sealed class GitHubContributorsService : IDisposable
                 acceptHeader: "application/json",
                 includeXmlHttpHeader: true,
                 retryOnAccepted: true,
+                Volatile.Read(ref _graphETag),
                 ParseGraphContributors,
                 previous,
                 cancellationToken);
 
-            var outcome = graphOutcome.Kind == FetchOutcomeKind.Failed
+            var usedApiEndpoint = graphOutcome.Kind == FetchOutcomeKind.Failed;
+            var outcome = usedApiEndpoint
                 ? await TryFetchSourceAsync(
                     ContributorsApiUri,
                     acceptHeader: "application/vnd.github+json",
                     includeXmlHttpHeader: false,
                     retryOnAccepted: false,
+                    Volatile.Read(ref _apiETag),
                     ParseContributors,
                     previous,
                     cancellationToken)
@@ -222,7 +232,12 @@ internal sealed class GitHubContributorsService : IDisposable
             {
                 var updated = previous with { IsLoading = false, UpdatedAtUtc = now, Failure = null };
                 Publish(updated);
-                await PersistCacheAsync(previous.Contributors, Volatile.Read(ref _etag)?.ToString(), now, cancellationToken);
+                await PersistCacheAsync(
+                    previous.Contributors,
+                    Volatile.Read(ref _graphETag)?.ToString(),
+                    Volatile.Read(ref _apiETag)?.ToString(),
+                    now,
+                    cancellationToken);
                 await DownloadMissingAvatarsAsync(previous.Contributors, cancellationToken);
                 return false;
             }
@@ -238,10 +253,23 @@ internal sealed class GitHubContributorsService : IDisposable
             }
 
             var withAvatars = AttachCachedAvatars(outcome.Contributors);
-            var nextEtag = outcome.ETag ?? Volatile.Read(ref _etag);
-            Volatile.Write(ref _etag, nextEtag);
+            if (usedApiEndpoint)
+            {
+                var nextApiEtag = outcome.ETag ?? Volatile.Read(ref _apiETag);
+                Volatile.Write(ref _apiETag, nextApiEtag);
+            }
+            else
+            {
+                var nextGraphEtag = outcome.ETag ?? Volatile.Read(ref _graphETag);
+                Volatile.Write(ref _graphETag, nextGraphEtag);
+            }
             Publish(new GitHubContributorsSnapshot(withAvatars, IsLoading: false, UpdatedAtUtc: now, Failure: null));
-            await PersistCacheAsync(withAvatars, nextEtag?.ToString(), now, cancellationToken);
+            await PersistCacheAsync(
+                withAvatars,
+                Volatile.Read(ref _graphETag)?.ToString(),
+                Volatile.Read(ref _apiETag)?.ToString(),
+                now,
+                cancellationToken);
             await DownloadMissingAvatarsAsync(withAvatars, cancellationToken);
             return true;
         }
@@ -263,6 +291,7 @@ internal sealed class GitHubContributorsService : IDisposable
         string acceptHeader,
         bool includeXmlHttpHeader,
         bool retryOnAccepted,
+        EntityTagHeaderValue? etag,
         Func<byte[], ImmutableArray<GitHubContributor>> parser,
         GitHubContributorsSnapshot previous,
         CancellationToken cancellationToken)
@@ -276,7 +305,6 @@ internal sealed class GitHubContributorsService : IDisposable
                 request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(acceptHeader));
                 if (includeXmlHttpHeader)
                     request.Headers.Add("X-Requested-With", "XMLHttpRequest");
-                var etag = Volatile.Read(ref _etag);
                 if (etag is not null && !previous.Contributors.IsDefaultOrEmpty)
                     request.Headers.IfNoneMatch.Add(etag);
 
@@ -527,12 +555,15 @@ internal sealed class GitHubContributorsService : IDisposable
                 request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("image/png"));
                 request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("image/jpeg"));
 
-                using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+                using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
                     continue;
 
-                var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-                if (bytes.Length == 0 || bytes.Length > MaxAvatarBytes)
+                if (response.Content.Headers.ContentLength is > MaxAvatarBytes)
+                    continue;
+
+                var bytes = await ReadBoundedBytesAsync(response.Content, MaxAvatarBytes, cancellationToken).ConfigureAwait(false);
+                if (bytes is null || bytes.Length == 0)
                     continue;
 
                 var extension = DetectAvatarExtension(bytes);
@@ -598,9 +629,31 @@ internal sealed class GitHubContributorsService : IDisposable
         }
     }
 
+    private static async Task<byte[]?> ReadBoundedBytesAsync(HttpContent content, int maxBytes, CancellationToken cancellationToken)
+    {
+        var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        await using var _streamScope = stream.ConfigureAwait(false);
+        using var ms = new MemoryStream(Math.Min(maxBytes, 32 * 1024));
+        var buffer = new byte[16 * 1024];
+        var total = 0;
+        while (true)
+        {
+            var read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            if (read <= 0)
+                return ms.ToArray();
+
+            total += read;
+            if (total > maxBytes)
+                return null;
+
+            ms.Write(buffer, 0, read);
+        }
+    }
+
     private async ContextFreeTask PersistCacheAsync(
         ImmutableArray<GitHubContributor> contributors,
-        string? etag,
+        string? graphETag,
+        string? apiETag,
         DateTimeOffset updatedAtUtc,
         CancellationToken cancellationToken)
     {
@@ -611,7 +664,10 @@ internal sealed class GitHubContributorsService : IDisposable
             records.Add(new CachedContributorRecord(c.Id, c.Login, c.Contributions, c.AvatarUrl, c.HtmlUrl));
         }
 
-        await _cacheStore.SaveAsync(new CachedContributorsDocument(records, etag, updatedAtUtc), Interlocked.Increment(ref _cacheRevision), cancellationToken);
+        await _cacheStore.SaveAsync(
+            new CachedContributorsDocument(records, null, updatedAtUtc, graphETag, apiETag),
+            Interlocked.Increment(ref _cacheRevision),
+            cancellationToken);
     }
 
     private ImmutableArray<GitHubContributor> AttachCachedAvatars(List<CachedContributorRecord> items)
@@ -819,5 +875,7 @@ internal sealed class GitHubContributorsService : IDisposable
     internal sealed record CachedContributorsDocument(
         List<CachedContributorRecord> Items,
         string? ETag,
-        DateTimeOffset? UpdatedAtUtc);
+        DateTimeOffset? UpdatedAtUtc,
+        string? GraphETag = null,
+        string? ApiETag = null);
 }

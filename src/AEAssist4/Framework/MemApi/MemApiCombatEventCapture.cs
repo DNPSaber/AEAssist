@@ -24,7 +24,8 @@ internal sealed unsafe class MemApiCombatEventCapture(
     IGameInteropProvider interop,
     IObjectTable objectTable,
     IClock clock,
-    IMemApiEnemyActionEffects? enemyActionEffects = null)
+    IMemApiEnemyActionEffects? enemyActionEffects = null,
+    IFramework? framework = null)
     : IMemApiCombatEventCapture, IActionEffectTargetSource, IDisposable
 {
     internal const int RingCapacity = 512;
@@ -46,7 +47,6 @@ internal sealed unsafe class MemApiCombatEventCapture(
         "48 83 EC 68 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 ?? 0F 10 41 10";
     private const string MapEffectSignature =
         "48 89 5C 24 ?? 48 89 6C 24 ?? 48 89 74 24 ?? 57 48 83 EC 20 8B FA 41 0F B7 E8";
-    private const string MultiMapEffectSignature = "40 55 41 57 48 83 EC ?? 48 83 B9";
 
     private readonly CombatEvent[] _ring = new CombatEvent[RingCapacity];
     private readonly ulong[] _effectTargets = new ulong[RingCapacity * MaxActionEffectTargets];
@@ -58,17 +58,14 @@ internal sealed unsafe class MemApiCombatEventCapture(
     private int _count;
     private ulong _nextSequence = 1;
     private bool _overflowed;
-    private bool _started;
-    private bool _actionEffectHookActive;
+    private volatile bool _started;
+    private volatile bool _actionEffectHookActive;
     private uint _warnedFlags;
 
     private Hook<ProcessPacketActorControlDelegate>? _actorControlHook;
     private Hook<ProcessPlayActionTimelineSyncDelegate>? _timelineSyncHook;
     private Hook<ProcessPacketNpcYellDelegate>? _npcYellHook;
     private Hook<ProcessMapEffectDelegate>? _mapEffectHook;
-    private Hook<ProcessMultiMapEffectDelegate>? _multiMapEffectHook4;
-    private Hook<ProcessMultiMapEffectDelegate>? _multiMapEffectHook8;
-    private Hook<ProcessMultiMapEffectDelegate>? _multiMapEffectHook12;
     private Hook<EventFramework.Delegates.SetDirectorData>? _setDirectorDataHook;
 
     private delegate void ProcessPacketActorControlDelegate(
@@ -81,8 +78,6 @@ internal sealed unsafe class MemApiCombatEventCapture(
 
     private delegate void ProcessMapEffectDelegate(void* self, uint index, ushort s1, ushort s2);
 
-    private delegate void ProcessMultiMapEffectDelegate(void* self, void* data);
-
     [StructLayout(LayoutKind.Explicit, Size = 0x64)]
     internal struct PlayActionTimelineSyncPacket
     {
@@ -94,6 +89,8 @@ internal sealed unsafe class MemApiCombatEventCapture(
 
     public void Start()
     {
+        if (framework is not null && !framework.IsInFrameworkUpdateThread)
+            return;
         if (_started)
             return;
         _started = true;
@@ -120,9 +117,6 @@ internal sealed unsafe class MemApiCombatEventCapture(
         DisposeHook(ref _timelineSyncHook);
         DisposeHook(ref _npcYellHook);
         DisposeHook(ref _mapEffectHook);
-        DisposeHook(ref _multiMapEffectHook4);
-        DisposeHook(ref _multiMapEffectHook8);
-        DisposeHook(ref _multiMapEffectHook12);
         DisposeHook(ref _setDirectorDataHook);
 
         _head = 0;
@@ -214,44 +208,11 @@ internal sealed unsafe class MemApiCombatEventCapture(
         _count++;
     }
 
-    /// <summary>
-    /// 当前无生产 Hook 调用（仅保留给离线测试与未来 EventVfx 原生挂钩接入）。
-    /// </summary>
-    internal void EnqueueEventVfx(ulong targetObjectId, uint vfxId, long observedAtMs,
-        ulong? sourceObjectId = null, uint auxiliaryValue = 0)
-    {
-        if (TryDecodeEventVfx(targetObjectId, vfxId, sourceObjectId, out var actorId, out var actionId, out var resolvedTarget))
-            Enqueue(CombatEventKind.EventVfx, actorId, actionId, observedAtMs, resolvedTarget, auxiliaryValue);
-    }
-
     internal void EnqueueLegacyMapEffect(byte sequence, byte param, ReadOnlySpan<byte> data, long observedAtMs,
         ulong actorObjectId = 0)
     {
         if (TryDecodeLegacyMapEffect(sequence, param, data, out var actionId, out var auxiliaryValue))
             Enqueue(CombatEventKind.LegacyMapEffect, actorObjectId, actionId, observedAtMs, targetObjectId: null, auxiliaryValue);
-    }
-
-    internal static bool TryDecodeEventVfx(
-        ulong targetObjectId,
-        uint vfxId,
-        ulong? sourceObjectId,
-        out ulong actorObjectId,
-        out uint actionId,
-        out ulong? resolvedTargetObjectId)
-    {
-        actorObjectId = 0;
-        actionId = 0;
-        resolvedTargetObjectId = null;
-
-        if (vfxId == 0)
-            return false;
-
-        var sanitizedTarget = SanitizeObjectId(targetObjectId);
-        var sanitizedSource = sourceObjectId is { } src ? SanitizeObjectId(src) : 0UL;
-        actorObjectId = sanitizedSource != 0 ? sanitizedSource : sanitizedTarget;
-        resolvedTargetObjectId = sanitizedTarget != 0 ? sanitizedTarget : null;
-        actionId = vfxId;
-        return true;
     }
 
     internal static bool TryDecodeLegacyMapEffect(
@@ -532,9 +493,24 @@ internal sealed unsafe class MemApiCombatEventCapture(
             || headerCopy[0] is not { NumTargets: > 0 and <= MaxActionEffectTargets } action)
             return 0;
 
-        Span<ActionEffectHandler.TargetEffects> effectCopy = stackalloc ActionEffectHandler.TargetEffects[action.NumTargets];
         Span<ulong> targetIds = stackalloc ulong[action.NumTargets];
-        if (!NativeCaptureMemory.TryCopy(effects, effectCopy) || !NativeCaptureMemory.TryCopy((ulong*)targets, targetIds))
+        if (!NativeCaptureMemory.TryCopy((ulong*)targets, targetIds))
+            return 0;
+
+        return TryDecodeActionEffectDamageFromCopied(effects, targetIds, localPlayerObjectId, firstTargetObjectId);
+    }
+
+    private static uint TryDecodeActionEffectDamageFromCopied(
+        ActionEffectHandler.TargetEffects* effects,
+        ReadOnlySpan<ulong> targetIds,
+        ulong localPlayerObjectId,
+        ulong? firstTargetObjectId)
+    {
+        if (effects == null || targetIds.IsEmpty || targetIds.Length > MaxActionEffectTargets)
+            return 0;
+
+        Span<ActionEffectHandler.TargetEffects> effectCopy = stackalloc ActionEffectHandler.TargetEffects[targetIds.Length];
+        if (!NativeCaptureMemory.TryCopy(effects, effectCopy))
             return 0;
 
         var preferLocalPlayer = false;
@@ -579,36 +555,80 @@ internal sealed unsafe class MemApiCombatEventCapture(
     internal void OnActionEffect(uint source, Character* caster, Vector3* position,
         ActionEffectHandler.Header* header, ActionEffectHandler.TargetEffects* effects, GameObjectId* targets)
     {
-        if (!_started)
+        if (!_started || (framework is not null && !framework.IsInFrameworkUpdateThread))
+            return;
+
+        if (source == 0 || header == null)
+            return;
+
+        Span<ActionEffectHandler.Header> headerCopy = stackalloc ActionEffectHandler.Header[1];
+        if (!NativeCaptureMemory.TryCopy(header, headerCopy)
+            || headerCopy[0] is not { ActionType: (byte)ActionType.Action, ActionId: > 0, NumTargets: <= MaxActionEffectTargets } action)
             return;
 
         var nowMs = clock.ElapsedMs;
         var localPlayerId = SanitizeObjectId(objectTable.LocalPlayer?.EntityId ?? 0UL);
-        if (TryDecodeActionEffect(
-                source,
-                position,
-                header,
-                targets,
-                localPlayerId,
-                out var actionId,
-                out var firstTarget,
-                out var effectPosition,
-                out var targetsLocalPlayer,
-                (this, nowMs)))
+        Vector3? effectPosition = null;
+        if (position != null)
         {
-            var damage = firstTarget is not null && effects != null
-                ? TryDecodeActionEffectDamage(header, effects, targets, localPlayerId, firstTarget)
-                : 0u;
-            Enqueue(
-                CombatEventKind.ActionEffect,
-                source,
-                actionId,
-                nowMs,
-                firstTarget,
-                auxiliaryValue: damage,
-                effectPositionYalms: effectPosition,
-                targetsLocalPlayer: targetsLocalPlayer);
+            Span<Vector3> positionCopy = stackalloc Vector3[1];
+            if (NativeCaptureMemory.TryCopy(position, positionCopy))
+            {
+                var p = positionCopy[0];
+                if (float.IsFinite(p.X) && float.IsFinite(p.Y) && float.IsFinite(p.Z))
+                    effectPosition = p;
+            }
         }
+
+        ulong? firstTarget = null;
+        var targetsLocalPlayer = false;
+        uint damage = 0u;
+        if (action.NumTargets > 0)
+        {
+            Span<ulong> rawTargetIds = stackalloc ulong[action.NumTargets];
+            if (!NativeCaptureMemory.TryCopy((ulong*)targets, rawTargetIds))
+                return;
+
+            Span<ulong> localHits = stackalloc ulong[action.NumTargets];
+            var validCount = 0;
+            for (var i = 0; i < rawTargetIds.Length; i++)
+            {
+                var sanitized = SanitizeObjectId(rawTargetIds[i]);
+                if (sanitized == 0)
+                    continue;
+
+                firstTarget ??= sanitized;
+                if (localPlayerId != 0 && sanitized == localPlayerId)
+                    targetsLocalPlayer = true;
+                if (source == localPlayerId)
+                    localHits[validCount++] = sanitized;
+            }
+
+            var animationTargetId = action.AnimationTargetId.Id;
+            if (validCount > 1)
+                RememberActionEffectTargets(_nextSequence, source, action.ActionId, nowMs, localHits[..validCount], animationTargetId);
+
+#if DEBUG
+            if (source == localPlayerId && CombatLog.IsActive && CoreLogger.IsDebugEnabled
+                && (validCount > 1 || action.ActionId is 24397 or 24392 or 24384 or 36972 or 24395 or 24396 or 24399 or 24400 or 36969))
+            {
+                var animationTargetPosition = localHits[..validCount].IndexOf(animationTargetId) + 1;
+                CoreLogger.Debug($"AOEPROBE effect action={action.ActionId} actor={source} seq={_nextSequence} at={nowMs} animationTargetId={animationTargetId} animationTargetPosition={animationTargetPosition} first={firstTarget} hits={string.Join(",", localHits[..validCount].ToArray())}");
+            }
+#endif
+            if (firstTarget is not null && effects != null)
+                damage = TryDecodeActionEffectDamageFromCopied(effects, rawTargetIds, localPlayerId, firstTarget);
+        }
+
+        Enqueue(
+            CombatEventKind.ActionEffect,
+            source,
+            action.ActionId,
+            nowMs,
+            firstTarget,
+            auxiliaryValue: damage,
+            effectPositionYalms: effectPosition,
+            targetsLocalPlayer: targetsLocalPlayer);
     }
 
     private void OnActorControl(
@@ -621,7 +641,8 @@ internal sealed unsafe class MemApiCombatEventCapture(
         var original = hook.Original;
         try
         {
-            if (_started && TryDecodeActorControl(actorId, category, p1, p2, p3, out var resolvedActorId,
+            if (_started && (framework is null || framework.IsInFrameworkUpdateThread)
+                && TryDecodeActorControl(actorId, category, p1, p2, p3, out var resolvedActorId,
                     out var kind, out var actionId, out var resolvedTarget, out var aux))
                 Enqueue(kind, resolvedActorId, actionId, clock.ElapsedMs, resolvedTarget, aux);
         }
@@ -643,7 +664,7 @@ internal sealed unsafe class MemApiCombatEventCapture(
         var original = hook.Original;
         try
         {
-            if (_started)
+            if (_started && (framework is null || framework.IsInFrameworkUpdateThread))
             {
                 Span<(ulong ActorId, ushort TimelineId)> entries = stackalloc (ulong, ushort)[MaxTimelineSyncSlots];
                 var count = TryDecodePlayActionTimelineSync(packet, entries);
@@ -673,7 +694,8 @@ internal sealed unsafe class MemApiCombatEventCapture(
         var original = hook.Original;
         try
         {
-            if (_started && TryDecodeNpcYell(packet, out var sourceId, out var message))
+            if (_started && (framework is null || framework.IsInFrameworkUpdateThread)
+                && TryDecodeNpcYell(packet, out var sourceId, out var message))
                 Enqueue(CombatEventKind.NpcYell, sourceId, message, clock.ElapsedMs);
         }
         catch (Exception exception)
@@ -694,7 +716,7 @@ internal sealed unsafe class MemApiCombatEventCapture(
         var original = hook.Original;
         try
         {
-            if (_started)
+            if (_started && (framework is null || framework.IsInFrameworkUpdateThread))
             {
                 DecodeMapEffect(index, s1, s2, out var actionId, out var aux);
                 Enqueue(CombatEventKind.MapEffect, 0, actionId, clock.ElapsedMs, auxiliaryValue: aux);
@@ -710,40 +732,6 @@ internal sealed unsafe class MemApiCombatEventCapture(
         }
     }
 
-    private void OnMultiMapEffect4(void* self, void* data) => HandleMultiMapEffect(ref _multiMapEffectHook4, self, data, 4);
-    private void OnMultiMapEffect8(void* self, void* data) => HandleMultiMapEffect(ref _multiMapEffectHook8, self, data, 8);
-    private void OnMultiMapEffect12(void* self, void* data) => HandleMultiMapEffect(ref _multiMapEffectHook12, self, data, 12);
-
-    private void HandleMultiMapEffect(ref Hook<ProcessMultiMapEffectDelegate>? hookField, void* self, void* data, int maxEntries)
-    {
-        var hook = Volatile.Read(ref hookField);
-        if (hook is null)
-            return;
-        var original = hook.Original;
-        try
-        {
-            if (_started)
-            {
-                Span<(byte Index, uint State)> entries = stackalloc (byte, uint)[maxEntries];
-                var count = TryDecodeMultiMapEffect(data, maxEntries, entries);
-                if (count > 0)
-                {
-                    var nowMs = clock.ElapsedMs;
-                    for (var i = 0; i < count; i++)
-                        Enqueue(CombatEventKind.MapEffect, 0, entries[i].State, nowMs, auxiliaryValue: entries[i].Index);
-                }
-            }
-        }
-        catch (Exception exception)
-        {
-            WarnOnce(WarnFlag.MultiMapEffectRuntime, "MultiMapEffect runtime capture failed", exception);
-        }
-        finally
-        {
-            original(self, data);
-        }
-    }
-
     private void OnSetDirectorData(EventFramework* self, EventId eventId, byte sequence, byte unknown, byte* unionDataBuffer, ulong length)
     {
         var hook = Volatile.Read(ref _setDirectorDataHook);
@@ -752,7 +740,7 @@ internal sealed unsafe class MemApiCombatEventCapture(
         var original = hook.Original;
         try
         {
-            if (_started)
+            if (_started && (framework is null || framework.IsInFrameworkUpdateThread))
             {
                 var nowMs = clock.ElapsedMs;
                 uint param1 = 0;
@@ -833,36 +821,11 @@ internal sealed unsafe class MemApiCombatEventCapture(
 
     private void TryInstallMultiMapEffects()
     {
-        if (_multiMapEffectHook4 is not null)
-            return;
-
-        try
-        {
-            using var scanner = new SigScanner(doCopy: false, cacheFile: null);
-            var matches = scanner.ScanAllText(MultiMapEffectSignature).ToArray();
-            if (matches.Length != 3
-                || !NativeCaptureMemory.IsExecutable(matches[0])
-                || !NativeCaptureMemory.IsExecutable(matches[1])
-                || !NativeCaptureMemory.IsExecutable(matches[2]))
-                return;
-
-            var h4 = interop.HookFromAddress<ProcessMultiMapEffectDelegate>(matches[0], OnMultiMapEffect4);
-            Volatile.Write(ref _multiMapEffectHook4, h4);
-            var h8 = interop.HookFromAddress<ProcessMultiMapEffectDelegate>(matches[1], OnMultiMapEffect8);
-            Volatile.Write(ref _multiMapEffectHook8, h8);
-            var h12 = interop.HookFromAddress<ProcessMultiMapEffectDelegate>(matches[2], OnMultiMapEffect12);
-            Volatile.Write(ref _multiMapEffectHook12, h12);
-            h4.Enable();
-            h8.Enable();
-            h12.Enable();
-        }
-        catch (Exception exception)
-        {
-            DisposeHook(ref _multiMapEffectHook4);
-            DisposeHook(ref _multiMapEffectHook8);
-            DisposeHook(ref _multiMapEffectHook12);
-            WarnOnce(WarnFlag.MultiMapEffect, "Combat event capture MultiMapEffect hook unavailable", exception);
-        }
+        // 禁止仅凭短序言与 .text 地址顺序盲目绑定 4/8/12 槽处理函数（客户端更新或链接重排会错位解析并越界读取包体）；
+        // 须在真机采集并核验 3 条独立且可区分槽位数的长签名后再重新启用挂钩。
+        WarnOnce(
+            WarnFlag.MultiMapEffect,
+            "Combat event capture MultiMapEffect hooks disabled pending verified per-size signatures.");
     }
 
     private void TryInstallSetDirectorData()
@@ -889,12 +852,11 @@ internal sealed unsafe class MemApiCombatEventCapture(
 
     private static void DisposeHook<T>(ref Hook<T>? field) where T : Delegate
     {
-        var hook = Volatile.Read(ref field);
+        var hook = Interlocked.Exchange(ref field, null);
         if (hook is null)
             return;
 
         hook.Dispose();
-        Volatile.Write(ref field, null);
     }
 
     private void WarnOnce(WarnFlag flag, string message, Exception? exception = null)

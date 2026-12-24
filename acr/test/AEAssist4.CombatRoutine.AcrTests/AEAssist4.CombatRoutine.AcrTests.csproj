@@ -28,6 +28,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\AEAssist4.ACR.Common\AEAssist4.ACR.Common.csproj" />
     <ProjectReference Include="..\..\src\AEAssist.ACR.BardAI\AEAssist.ACR.BardAI.csproj" />
+    <ProjectReference Include="..\..\src\AEAssist.ACR.BaseClassAI\AEAssist.ACR.BaseClassAI.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\AEAssist.ACR.MachinistAI\AEAssist.ACR.MachinistAI.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\AEAssist.ACR.WhiteMageAI\AEAssist.ACR.WhiteMageAI.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\AEAssist.ACR.WarriorAI\AEAssist.ACR.WarriorAI.csproj" ReferenceOutputAssembly="false" />

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Immutable;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -21,138 +22,6 @@ public sealed class NoManualImGuiPairingAnalyzer : DiagnosticAnalyzer
     private const string ImGuiPType = "Dalamud.Bindings.ImGui.ImGuiP";
     private const string ImDrawListPtrType = "Dalamud.Bindings.ImGui.ImDrawListPtr";
     private const string ImPlotType = "Dalamud.Bindings.ImPlot.ImPlot";
-
-    private static readonly ImmutableHashSet<string> ImGuiPairedCalls = ImmutableHashSet.Create(
-        StringComparer.Ordinal,
-        // 窗口、容器与分栏
-        "Begin",
-        "End",
-        "BeginChild",
-        "EndChild",
-        "BeginChildFrame",
-        "EndChildFrame",
-        "BeginGroup",
-        "EndGroup",
-        "BeginCombo",
-        "EndCombo",
-        "BeginListBox",
-        "EndListBox",
-        "BeginTabBar",
-        "EndTabBar",
-        "BeginTabItem",
-        "EndTabItem",
-        "BeginMenu",
-        "EndMenu",
-        "BeginMenuBar",
-        "EndMenuBar",
-        "BeginMainMenuBar",
-        "EndMainMenuBar",
-        "BeginTable",
-        "EndTable",
-        "BeginDisabled",
-        "EndDisabled",
-        "BeginDragDropSource",
-        "EndDragDropSource",
-        "BeginDragDropTarget",
-        "EndDragDropTarget",
-        "Columns",
-        "TreeNode",
-        "TreeNodeEx",
-        "TreePush",
-        "TreePop",
-        "Indent",
-        "Unindent",
-        // 弹出层 / tooltip
-        "BeginPopup",
-        "BeginPopupModal",
-        "BeginPopupContextItem",
-        "BeginPopupContextWindow",
-        "BeginPopupContextVoid",
-        "EndPopup",
-        "BeginTooltip",
-        "BeginItemTooltip",
-        "EndTooltip",
-        // 状态栈
-        "PushStyleColor",
-        "PopStyleColor",
-        "PushStyleVar",
-        "PopStyleVar",
-        "PushID",
-        "PopID",
-        "PushFont",
-        "PopFont",
-        "PushItemWidth",
-        "PopItemWidth",
-        "PushClipRect",
-        "PopClipRect",
-        "PushTextWrapPos",
-        "PopTextWrapPos",
-        "PushTabStop",
-        "PopTabStop",
-        "PushAllowKeyboardFocus",
-        "PopAllowKeyboardFocus",
-        "PushButtonRepeat",
-        "PopButtonRepeat",
-        "PushTextureID",
-        "PopTextureID",
-        "PushItemFlag",
-        "PopItemFlag");
-
-    private static readonly ImmutableHashSet<string> ImGuiPPairedCalls = ImGuiPairedCalls.Union(new[]
-    {
-        "BeginChildEx",
-        "BeginPopupEx",
-        "BeginColumns",
-        "EndColumns",
-        "BeginViewportSideBar",
-        "PushColumnsBackground",
-        "PopColumnsBackground",
-        "PushFocusScope",
-        "PopFocusScope",
-        "PushMultiItemsWidths",
-        "TreeNodeBehavior",
-    });
-
-    private static readonly ImmutableHashSet<string> ImDrawListPairedCalls = ImmutableHashSet.Create(
-        StringComparer.Ordinal,
-        "PushClipRect",
-        "PushClipRectFullScreen",
-        "PopClipRect",
-        "PushTextureID",
-        "PopTextureID",
-        "ChannelsSplit",
-        "ChannelsMerge");
-
-    private static readonly ImmutableHashSet<string> ImPlotPairedCalls = ImmutableHashSet.Create(
-        StringComparer.Ordinal,
-        "BeginPlot",
-        "EndPlot",
-        "BeginSubplots",
-        "EndSubplots",
-        "BeginLegendPopup",
-        "EndLegendPopup",
-        "BeginAlignedPlots",
-        "EndAlignedPlots",
-        "BeginDragDropTargetPlot",
-        "BeginDragDropTargetAxis",
-        "BeginDragDropTargetLegend",
-        "EndDragDropTarget",
-        "BeginDragDropSourcePlot",
-        "BeginDragDropSourceAxis",
-        "BeginDragDropSourceItem",
-        "EndDragDropSource",
-        "PushStyleColor",
-        "PopStyleColor",
-        "PushStyleVar",
-        "PopStyleVar",
-        "PushColormap",
-        "PopColormap",
-        "PushPlotClipRect",
-        "PopPlotClipRect");
-
-    private static readonly ImmutableHashSet<string> AllCandidateNames = ImGuiPPairedCalls
-        .Union(ImDrawListPairedCalls)
-        .Union(ImPlotPairedCalls);
 
     private static readonly DiagnosticDescriptor Rule = new(
         DiagnosticId,
@@ -179,39 +48,83 @@ public sealed class NoManualImGuiPairingAnalyzer : DiagnosticAnalyzer
             return;
 
         context.RegisterSyntaxNodeAction(
-            ctx => Analyze(ctx, symbols),
+            ctx => AnalyzeInvocation(ctx, symbols),
             SyntaxKind.InvocationExpression);
+        context.RegisterSyntaxNodeAction(
+            ctx => AnalyzeMethodGroup(ctx, symbols),
+            SyntaxKind.SimpleMemberAccessExpression,
+            SyntaxKind.MemberBindingExpression,
+            SyntaxKind.IdentifierName);
     }
 
-    private static void Analyze(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
+    private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
     {
         var invocation = (InvocationExpressionSyntax)context.Node;
+        var name = AnalyzerHelpers.ExtractInvokedName(invocation.Expression);
+        if (name is null || !AnalyzerHelpers.AllImGuiPairedCallNames.Contains(name))
+            return;
 
-        var name = invocation.Expression switch
+        var info = context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken);
+        if ((info.Symbol ?? info.CandidateSymbols.FirstOrDefault()) is not IMethodSymbol methodSymbol)
+            return;
+
+        ReportIfForbidden(context, invocation.GetLocation(), methodSymbol, symbols);
+    }
+
+    private static void AnalyzeMethodGroup(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
+    {
+        var node = context.Node;
+        if (node is IdentifierNameSyntax id)
+        {
+            if ((id.Parent is MemberAccessExpressionSyntax ma && ma.Name == id)
+                || (id.Parent is MemberBindingExpressionSyntax mb && mb.Name == id)
+                || (id.Parent is QualifiedNameSyntax q && q.Right == id)
+                || (id.Parent is AliasQualifiedNameSyntax a && a.Name == id)
+                || id.Parent is NameColonSyntax)
+            {
+                return;
+            }
+        }
+
+        if (node.Parent is InvocationExpressionSyntax inv && inv.Expression == node)
+            return;
+
+        var name = node switch
         {
             MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText,
             MemberBindingExpressionSyntax binding => binding.Name.Identifier.ValueText,
-            SimpleNameSyntax simple => simple.Identifier.ValueText,
+            IdentifierNameSyntax ident => ident.Identifier.ValueText,
             _ => null,
         };
-        if (name is null || !AllCandidateNames.Contains(name))
+        if (name is null || !AnalyzerHelpers.AllImGuiPairedCallNames.Contains(name))
             return;
 
-        if (context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is not IMethodSymbol methodSymbol)
+        if (AnalyzerHelpers.IsInsideCref(node)
+            || AnalyzerHelpers.IsInsideNameOf(node, context.SemanticModel, context.CancellationToken))
             return;
 
+        var info = context.SemanticModel.GetSymbolInfo(node, context.CancellationToken);
+        if ((info.Symbol ?? info.CandidateSymbols.FirstOrDefault()) is not IMethodSymbol methodSymbol)
+            return;
+
+        ReportIfForbidden(context, node.GetLocation(), methodSymbol, symbols);
+    }
+
+    private static void ReportIfForbidden(
+        SyntaxNodeAnalysisContext context,
+        Location location,
+        IMethodSymbol methodSymbol,
+        WellKnownSymbols symbols)
+    {
         var owner = methodSymbol.ContainingType;
         if (owner is null || !symbols.IsForbiddenPairedCall(owner, methodSymbol.Name))
             return;
 
-        if (IsExemptNamespace(context.ContainingSymbol))
+        if (AnalyzerHelpers.IsInImGuiExNamespace(context.ContainingSymbol))
             return;
 
-        context.ReportDiagnostic(Diagnostic.Create(Rule, invocation.GetLocation(), $"{owner.Name}.{methodSymbol.Name}"));
+        context.ReportDiagnostic(Diagnostic.Create(Rule, location, $"{owner.Name}.{methodSymbol.Name}"));
     }
-
-    private static bool IsExemptNamespace(ISymbol? symbol)
-        => AnalyzerHelpers.IsInImGuiExNamespace(symbol);
 
     private sealed class WellKnownSymbols
     {
@@ -235,13 +148,13 @@ public sealed class NoManualImGuiPairingAnalyzer : DiagnosticAnalyzer
         {
             var cmp = SymbolEqualityComparer.Default;
             if (cmp.Equals(owner, _imGui))
-                return ImGuiPairedCalls.Contains(methodName);
+                return AnalyzerHelpers.ImGuiPairedCalls.Contains(methodName);
             if (cmp.Equals(owner, _imGuiP))
-                return ImGuiPPairedCalls.Contains(methodName);
+                return AnalyzerHelpers.ImGuiPPairedCalls.Contains(methodName);
             if (cmp.Equals(owner, _imDrawListPtr))
-                return ImDrawListPairedCalls.Contains(methodName);
+                return AnalyzerHelpers.ImDrawListPairedCalls.Contains(methodName);
             if (cmp.Equals(owner, _imPlot))
-                return ImPlotPairedCalls.Contains(methodName);
+                return AnalyzerHelpers.ImPlotPairedCalls.Contains(methodName);
             return false;
         }
     }

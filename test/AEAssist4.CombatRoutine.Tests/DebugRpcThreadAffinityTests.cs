@@ -84,9 +84,10 @@ public sealed class DebugRpcThreadAffinityTests
 
         try
         {
+            var wait = new SpinWait();
             var deadline = Stopwatch.StartNew();
             while (fixture.InFlight < 4 && deadline.Elapsed < TimeSpan.FromSeconds(5))
-                Thread.Sleep(5);
+                wait.SpinOnce();
             Assert.Equal(4, fixture.InFlight);
 
             // 第五发立刻被拒，而不是排队等到超时——"太忙"与"框架线程卡住"必须是两个不同的答案。
@@ -96,7 +97,11 @@ public sealed class DebugRpcThreadAffinityTests
 
             // 收工：排空让前四发拿到答复，否则它们会在 2 秒后各自超时（那也算通过，但测试会慢 2 秒）。
             fixture.DrainUntil(() => pending.All(task => task.IsCompleted));
-            Assert.All(pending, task => Assert.Equal(HttpStatusCode.OK, task.Result.StatusCode));
+            foreach (var task in pending)
+            {
+                using var response = await task;
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            }
         }
         finally
         {
@@ -114,15 +119,16 @@ public sealed class DebugRpcThreadAffinityTests
 
         using var client = fixture.NewClient();
         var pending = client.GetAsync(fixture.Url + "/where", TestContext.Current.CancellationToken);
+        var wait = new SpinWait();
         var deadline = Stopwatch.StartNew();
         while (fixture.InFlight < 1 && deadline.Elapsed < TimeSpan.FromSeconds(5))
-            Thread.Sleep(5);
+            wait.SpinOnce();
         Assert.Equal(1, fixture.InFlight);
 
         // 在途请求还在等框架线程时就停：请求方必须拿到答复或明确失败。
         fixture.StopServer();
 
-        var response = await pending;
+        using var response = await pending;
         Assert.True(
             response.StatusCode is HttpStatusCode.OK or HttpStatusCode.ServiceUnavailable,
             $"expected an answer or a clear failure, got {(int)response.StatusCode}");
@@ -292,18 +298,19 @@ public sealed class DebugRpcThreadAffinityTests
 
         public string Body(Task<HttpResponseMessage> pending)
         {
-            var response = pending.GetAwaiter().GetResult();
+            using var response = pending.GetAwaiter().GetResult();
             return response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
         }
 
         // 在调用线程驱动排空（仅它已标记为框架线程）；20 秒超时容忍门禁多进程并行抢占，死锁仍必然失败。
         public void DrainUntil(Func<bool> done)
         {
+            var wait = new SpinWait();
             var stopwatch = Stopwatch.StartNew();
             while (!done() && stopwatch.Elapsed < TimeSpan.FromSeconds(20))
             {
                 Drain();
-                Thread.Sleep(5);
+                wait.SpinOnce();
             }
 
             Assert.True(done(), $"the request did not complete within {stopwatch.Elapsed}");
@@ -324,12 +331,14 @@ public sealed class DebugRpcThreadAffinityTests
                 DrainUntil(() => pending.IsCompleted);
             else
             {
+                var wait = new SpinWait();
                 var stopwatch = Stopwatch.StartNew();
                 while (!pending.IsCompleted && stopwatch.Elapsed < TimeSpan.FromSeconds(10))
-                    Thread.Sleep(20);
+                    wait.SpinOnce();
+                Assert.True(pending.IsCompleted, "the undrained request did not time out within 10s");
             }
 
-            var response = pending.GetAwaiter().GetResult();
+            using var response = pending.GetAwaiter().GetResult();
             var body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
             return (response.StatusCode, body);
         }

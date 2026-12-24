@@ -7,7 +7,7 @@ namespace AEAssist4.Jobs.Dancer;
 /// <summary>转发宿主已采样的舞者量谱，并提供钳位边界、探针、调试指标与时间轴字段读数。</summary>
 internal sealed class DancerJobClient : IJobClient
 {
-    public IReadOnlyList<JobGaugeBound> GaugeBounds { get; } = [];
+    public IReadOnlyList<JobGaugeBound> GaugeBounds { get; } = JobGaugeBounds.FromCustomFields(Fields);
 
     public IReadOnlyList<JobStatsDebugField> StatsDebugFields { get; } =
     [

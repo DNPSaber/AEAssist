@@ -82,24 +82,46 @@ public readonly record struct RecentActionUse(
     // 最近一条 Confirmed 记录；无则为 null。
     ExecutionHistoryEntry? Confirmed)
 {
-    /// <summary>在历史中查找某动作 sinceMs 之后最新的提交/确认记录（已被拒绝/超时/取消的提交不视为在途）。</summary>
+    /// <summary>在历史中查找某动作 sinceMs 之后最新的提交/确认记录（按 <see cref="ExecutionHistoryEntry.AttemptId"/> 关联终态，已被拒绝/超时/取消的尝试不视为活跃）。</summary>
     public static RecentActionUse Find(ExecutionHistory history, ActionCatalogKey actionKey, long sinceMs)
     {
+        var entries = history.Entries.Span;
         ExecutionHistoryEntry? submitted = null, confirmed = null;
-        long latestFailureSequence = long.MinValue;
-        foreach (ref readonly var entry in history.Entries.Span)
+        foreach (ref readonly var entry in entries)
         {
             if (entry.ActionKey != actionKey || entry.OccurredAtMs < sinceMs) continue;
-            if (entry.State == ExecutionHistoryState.Submitted && (submitted is null || entry.Sequence > submitted.Value.Sequence))
-                submitted = entry;
-            else if (entry.State == ExecutionHistoryState.Confirmed && (confirmed is null || entry.Sequence > confirmed.Value.Sequence))
-                confirmed = entry;
-            else if (entry.State is ExecutionHistoryState.Rejected or ExecutionHistoryState.TimedOut or ExecutionHistoryState.Cancelled
-                && entry.Sequence > latestFailureSequence)
-                latestFailureSequence = entry.Sequence;
+            if (entry.State == ExecutionHistoryState.Submitted)
+            {
+                if ((submitted is null || entry.Sequence > submitted.Value.Sequence)
+                    && !HasLaterFailureForAttempt(entries, entry.AttemptId, entry.Sequence))
+                {
+                    submitted = entry;
+                }
+            }
+            else if (entry.State == ExecutionHistoryState.Confirmed)
+            {
+                if ((confirmed is null || entry.Sequence > confirmed.Value.Sequence)
+                    && !HasLaterFailureForAttempt(entries, entry.AttemptId, entry.Sequence))
+                {
+                    confirmed = entry;
+                }
+            }
         }
-        if (submitted is { } latestSubmitted && latestSubmitted.Sequence < latestFailureSequence)
-            submitted = null;
         return new(submitted, confirmed);
+    }
+
+    internal static bool HasLaterFailureForAttempt(ReadOnlySpan<ExecutionHistoryEntry> entries, AttemptId attemptId, long sequence)
+    {
+        for (var i = 0; i < entries.Length; i++)
+        {
+            ref readonly var entry = ref entries[i];
+            if (entry.Sequence > sequence
+                && entry.AttemptId == attemptId
+                && entry.State is ExecutionHistoryState.Rejected or ExecutionHistoryState.TimedOut or ExecutionHistoryState.Cancelled)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 }

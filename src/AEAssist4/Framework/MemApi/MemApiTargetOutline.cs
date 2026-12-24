@@ -55,17 +55,27 @@ internal sealed unsafe class MemApiTargetOutline(IObjectTable objects, IFramewor
     {
         // 用模型高度放在目标上方；坐标、相机和视口都从这一帧取得。
         if (!float.IsFinite(position.X) || !float.IsFinite(position.Y) || !float.IsFinite(position.Z)
-            || !float.IsFinite(height) || CameraManager.MemberFunctionPointers.GetActiveCamera == null)
+            || !float.IsFinite(height)
+            || Control.StaticAddressPointers.pInstance == null
+            || Device.StaticAddressPointers.ppInstance == null
+            || CameraManager.MemberFunctionPointers.GetActiveCamera == null)
             return null;
 
-        var cameras = CameraManager.Instance();
-        var camera = cameras != null ? cameras->GetActiveCamera() : null;
-        if (camera == null || camera->SceneCamera.RenderCamera == null || Device.Instance() == null)
-            return null;
+        try
+        {
+            var cameras = CameraManager.Instance();
+            var camera = cameras != null ? cameras->GetActiveCamera() : null;
+            if (camera == null || camera->SceneCamera.RenderCamera == null || Device.Instance() == null)
+                return null;
 
-        position.Y += Math.Max(height, 0.5f) + 0.25f;
-        return camera->SceneCamera.WorldToScreen(position, out var screen)
-            ? new Vector2(screen.X, screen.Y) : null;
+            position.Y += Math.Max(height, 0.5f) + 0.25f;
+            return camera->SceneCamera.WorldToScreen(position, out var screen)
+                ? new Vector2(screen.X, screen.Y) : null;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     private void Clear()

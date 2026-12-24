@@ -126,7 +126,7 @@ public static class TimelineScriptEntryAnalyzer
             }
 
             if (valid)
-                scriptClassNames.Add(GetClrMetadataName(symbol));
+                scriptClassNames.Add(ScriptSharedHelpers.GetClrMetadataName(symbol));
         }
 
         private bool ImplementsScriptInterface(INamedTypeSymbol symbol)
@@ -157,17 +157,6 @@ public static class TimelineScriptEntryAnalyzer
                     return false;
             }
             return true;
-        }
-
-        private static string GetClrMetadataName(INamedTypeSymbol symbol)
-        {
-            if (symbol.ContainingType is not null)
-                return GetClrMetadataName(symbol.ContainingType) + "+" + symbol.MetadataName;
-
-            var ns = symbol.ContainingNamespace is { IsGlobalNamespace: false } n
-                ? n.ToDisplayString()
-                : string.Empty;
-            return string.IsNullOrEmpty(ns) ? symbol.MetadataName : ns + "." + symbol.MetadataName;
         }
 
         private void Report(Location location, string code, string message)

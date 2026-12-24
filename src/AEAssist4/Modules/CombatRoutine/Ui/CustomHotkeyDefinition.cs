@@ -67,7 +67,7 @@ internal static class CustomHotkeyTargets
     /// <summary>一个可选择的释放目标选项（通用种类 + 小队槽位 1..8 展平）。</summary>
     internal readonly record struct TargetChoice(CustomHotkeyTargetKind Kind, byte PartySlot);
 
-    internal static readonly TargetChoice[] AllChoices =
+    internal static readonly System.Collections.Immutable.ImmutableArray<TargetChoice> AllChoices =
     [
         new(CustomHotkeyTargetKind.Default, 1),
         new(CustomHotkeyTargetKind.Self, 1),

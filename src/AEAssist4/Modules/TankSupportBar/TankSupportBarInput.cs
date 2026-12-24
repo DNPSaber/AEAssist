@@ -11,7 +11,7 @@ namespace AEAssist4.TankSupportBar;
 
 /// <summary>复用宿主输入快照，处理支援栏录制和按下边沿。</summary>
 [Service]
-public sealed class TankSupportBarInput
+public sealed class TankSupportBarInput : IDisposable
 {
     private const int Escape = 0x1B;
     private readonly TankSupportBarService _bar;
@@ -126,5 +126,12 @@ public sealed class TankSupportBarInput
 
         _bar.TryActivate((byte)(index + TankSupportBarSettings.FirstSlot));
         return true;
+    }
+
+    /// <summary>取消订阅录制互斥事件。</summary>
+    public void Dispose()
+    {
+        if (_capture is not null)
+            _capture.RecordingStarted -= CancelRecording;
     }
 }

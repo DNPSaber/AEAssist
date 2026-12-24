@@ -6,7 +6,7 @@ namespace AEAssist4.Jobs.Scholar;
 /// <summary>转发宿主采样的学者量谱，并提供探针与时间轴字段读数。</summary>
 internal sealed class ScholarJobClient : IJobClient
 {
-    public IReadOnlyList<JobGaugeBound> GaugeBounds => [];
+    public IReadOnlyList<JobGaugeBound> GaugeBounds { get; } = JobGaugeBounds.FromCustomFields(SnapshotFields);
 
     public IReadOnlyList<JobStatsDebugField> StatsDebugFields { get; } =
     [

@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace AEAssist4.CombatRoutine.Contracts;
 
 /// <summary>
@@ -14,14 +16,7 @@ public readonly record struct ActionStateIndex(
     public bool IsEmpty => Buckets.IsEmpty;
 
     /// <summary>该容量下的桶表长度：取 2 倍容量的下一个 2 的幂，保证装载因子不超过 0.5。</summary>
-    internal static int TableSize(int capacity)
-    {
-        var size = 8;
-        var needed = capacity <= 0 ? 1 : checked(capacity * 2);
-        while (size < needed)
-            size <<= 1;
-        return size;
-    }
+    internal static int TableSize(int capacity) => FrameIndexMath.ComputeTableSize(capacity);
 
     /// <summary>宿主建表：清空桶表后按槽位顺序写入。key 由 catalog 保证唯一，所以不需要处理同键链。</summary>
     internal static ActionStateIndex Build(Memory<int> buckets, ReadOnlySpan<string> keys)
@@ -52,6 +47,8 @@ public readonly record struct ActionStateIndex(
 
         var table = Buckets.Span;
         var mask = Mask;
+        if (!FrameIndexMath.IsValidMask(table.Length, mask))
+            return -1;
         var probeStart = Hash(key.Value) & mask;
         for (var probe = 0; probe <= mask; probe++)
         {
@@ -86,14 +83,7 @@ public readonly record struct StatusIndex(
     public bool IsEmpty => Buckets.IsEmpty;
 
     /// <summary>该容量下的桶表长度：取 2 倍容量的下一个 2 的幂，保证装载因子不超过 0.5。</summary>
-    internal static int TableSize(int capacity)
-    {
-        var size = 8;
-        var needed = capacity <= 0 ? 1 : checked(capacity * 2);
-        while (size < needed)
-            size <<= 1;
-        return size;
-    }
+    internal static int TableSize(int capacity) => FrameIndexMath.ComputeTableSize(capacity);
 
     /// <summary>宿主每帧 O(N) 建表：倒序插头使链序与槽位递增顺序一致，保证 <see cref="First"/> 命中首条。</summary>
     internal static StatusIndex Build(Memory<int> buckets, Memory<int> nextOfSameKey, ReadOnlySpan<StatusSnapshot> statuses)
@@ -135,6 +125,8 @@ public readonly record struct StatusIndex(
 
         var table = Buckets.Span;
         var mask = Mask;
+        if (!FrameIndexMath.IsValidMask(table.Length, mask))
+            return -1;
         var probeStart = Hash(targetObjectId, statusId) & mask;
         for (var probe = 0; probe <= mask; probe++)
         {
@@ -181,14 +173,7 @@ public readonly record struct EntityIndex(
     public bool IsEmpty => Buckets.IsEmpty;
 
     /// <summary>该容量下的桶表长度：取 2 倍容量的下一个 2 的幂，保证装载因子不超过 0.5。</summary>
-    internal static int TableSize(int capacity)
-    {
-        var size = 8;
-        var needed = capacity <= 0 ? 1 : checked(capacity * 2);
-        while (size < needed)
-            size <<= 1;
-        return size;
-    }
+    internal static int TableSize(int capacity) => FrameIndexMath.ComputeTableSize(capacity);
 
     /// <summary>宿主每帧原址建表：按槽位顺序写入，ObjectId 为 0 的无效条目跳过；同键保留首个槽位，与线扫语义一致。</summary>
     internal static EntityIndex Build(Memory<int> buckets, ReadOnlySpan<EntitySnapshot> entities)
@@ -226,6 +211,8 @@ public readonly record struct EntityIndex(
 
         var table = Buckets.Span;
         var mask = Mask;
+        if (!FrameIndexMath.IsValidMask(table.Length, mask))
+            return -1;
         var probeStart = Hash(objectId) & mask;
         for (var probe = 0; probe <= mask; probe++)
         {
@@ -241,4 +228,20 @@ public readonly record struct EntityIndex(
     }
 
     private static int Hash(ulong objectId) => (int)((objectId * 0x9E3779B97F4A7C15UL) >> 32);
+}
+
+internal static class FrameIndexMath
+{
+    private const int MaxCapacity = 1 << 29;
+
+    internal static int ComputeTableSize(int capacity)
+    {
+        if (capacity > MaxCapacity)
+            throw new ArgumentOutOfRangeException(nameof(capacity), capacity, "Index capacity exceeds maximum supported size.");
+        var needed = capacity <= 0 ? 8u : Math.Max(8u, (uint)capacity * 2u);
+        return (int)BitOperations.RoundUpToPowerOf2(needed);
+    }
+
+    internal static bool IsValidMask(int tableLength, int mask)
+        => mask >= 0 && mask < tableLength && (mask & (mask + 1)) == 0;
 }

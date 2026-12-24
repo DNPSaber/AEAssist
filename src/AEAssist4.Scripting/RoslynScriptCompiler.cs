@@ -1,4 +1,7 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Text;
 using AEAssist4.CombatRoutine.Contracts;
@@ -66,52 +69,82 @@ public sealed class RoslynScriptCompileOptions
 /// <item>内建严格 O(1) 无锁内存负缓存（Negative Cache）：同一源码哈希一旦安全拦截或编译/加载失败，立即锁存诊断结果，后续查询 0ms 直接返回失败，绝不重复调用 Roslyn。</item>
 /// </list>
 /// </summary>
+[SuppressMessage("AEAssist4", "AEAS0011", Justification = "Instance-scoped bounded negative cache lock for O(1) lookup/eviction without O(N^2) dictionary copying; per-hash compile/cache commit locking uses ScriptSharedHelpers.")]
 public sealed class RoslynScriptCompiler
 {
+    /// <summary>负缓存最大容量（超出时按 FIFO 淘汰最早锁存的失败指纹）。</summary>
+    public const int MaxNegativeCacheEntries = 256;
+
     private static readonly CSharpParseOptions ParseOptions =
         CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
 
-    private Dictionary<string, RoslynScriptCompileResult> _negativeCache = new(StringComparer.Ordinal);
+    private readonly object _negativeLock = new();
+    private readonly Dictionary<string, RoslynScriptCompileResult> _negativeCache = new(StringComparer.Ordinal);
+    private readonly Queue<string> _negativeOrder = new();
 
     /// <summary>当前负缓存已锁存的失败指纹数量。</summary>
-    public int NegativeCacheCount => Volatile.Read(ref _negativeCache).Count;
+    public int NegativeCacheCount
+    {
+        get
+        {
+            lock (_negativeLock)
+                return _negativeCache.Count;
+        }
+    }
 
     /// <summary>清空本编译器实例的负缓存。</summary>
     public void ClearNegativeCache()
     {
-        Interlocked.Exchange(ref _negativeCache, new Dictionary<string, RoslynScriptCompileResult>(StringComparer.Ordinal));
-    }
-
-    /// <summary>移除指定内容指纹的负缓存条目。</summary>
-    public bool InvalidateNegativeCache(string contentHash)
-    {
-        if (string.IsNullOrEmpty(contentHash))
-            return false;
-
-        while (true)
+        lock (_negativeLock)
         {
-            var current = Volatile.Read(ref _negativeCache);
-            if (!current.ContainsKey(contentHash))
-                return false;
-
-            var next = new Dictionary<string, RoslynScriptCompileResult>(current, StringComparer.Ordinal);
-            next.Remove(contentHash);
-            if (ReferenceEquals(Interlocked.CompareExchange(ref _negativeCache, next, current), current))
-                return true;
+            _negativeCache.Clear();
+            _negativeOrder.Clear();
         }
     }
 
-    /// <summary>O(1) 无锁查询指定内容指纹是否命中负缓存。</summary>
+    /// <summary>O(1) 查询指定内容指纹是否命中负缓存。</summary>
     public bool TryGetNegativeCache(string contentHash, out RoslynScriptCompileResult? result)
     {
-        if (!string.IsNullOrEmpty(contentHash) && Volatile.Read(ref _negativeCache).TryGetValue(contentHash, out var cached))
+        if (!string.IsNullOrEmpty(contentHash))
         {
-            result = cached.AsNegativeCacheHit();
-            return true;
+            lock (_negativeLock)
+            {
+                if (_negativeCache.TryGetValue(contentHash, out var cached))
+                {
+                    result = cached.AsNegativeCacheHit();
+                    return true;
+                }
+            }
         }
 
         result = null;
         return false;
+    }
+
+    /// <summary>
+    /// 将宿主侧激活/入口校验失败锁存至内存负缓存，避免同一内容指纹重复编译与加载失败。
+    /// </summary>
+    public void LatchNegativeCache(string contentHash, string errorSummary)
+    {
+        if (string.IsNullOrEmpty(contentHash))
+            return;
+
+        var summary = string.IsNullOrWhiteSpace(errorSummary) ? "Script activation failed." : errorSummary;
+        var diag = new ScriptDiagnostic(ScriptDiagnosticSeverity.Error, "SCRIPT-ACTIVATE", summary, "<script>", 1, 1);
+        var failure = new RoslynScriptCompileResult(
+            success: false,
+            fromCache: false,
+            fromNegativeCache: false,
+            contentHash: contentHash,
+            elapsedMs: 0,
+            sourceFileCount: 0,
+            loadContext: null,
+            assembly: null,
+            diagnostics: [diag],
+            errorSummary: summary,
+            cacheDllPath: null);
+
+        LatchNegativeCacheCore(contentHash, failure);
     }
 
     /// <summary>计算源码集合与编译选项的确定性内容指纹（64 位小写 SHA-256）。</summary>
@@ -122,15 +155,24 @@ public sealed class RoslynScriptCompiler
         ArgumentNullException.ThrowIfNull(sources);
         options ??= new RoslynScriptCompileOptions();
 
-        var sorted = SortSourcesDeterministic(sources);
+        var sorted = ScriptSharedHelpers.SortSourcesDeterministic(sources, static s => s.RelativePath);
+        return ComputeSourceHashSorted(sorted, options);
+    }
+
+    private static string ComputeSourceHashSorted(
+        ScriptSource[] sorted,
+        RoslynScriptCompileOptions options)
+    {
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 
-        AppendLengthPrefixedUtf8(sha, options.CacheVersionSalt);
-        AppendLengthPrefixedUtf8(sha, options.SafetyPolicy.PolicyVersion);
-        AppendLengthPrefixedUtf8(sha, options.AllowUnsafe ? "unsafe:1" : "unsafe:0");
-        AppendLengthPrefixedUtf8(sha, options.NullableContext.ToString());
-        AppendLengthPrefixedUtf8(sha, options.OptimizationLevel.ToString());
-        AppendLengthPrefixedUtf8(sha, options.ImplicitGlobalUsingsSource ?? string.Empty);
+        ScriptSharedHelpers.AppendLengthPrefixedUtf8(sha, options.CacheVersionSalt);
+        ScriptSharedHelpers.AppendLengthPrefixedUtf8(sha, options.SafetyPolicy.PolicyVersion);
+        ScriptSharedHelpers.AppendLengthPrefixedUtf8(sha, options.AssemblyNamePrefix);
+        ScriptSharedHelpers.AppendLengthPrefixedUtf8(sha, options.AllowUnsafe ? "unsafe:1" : "unsafe:0");
+        ScriptSharedHelpers.AppendLengthPrefixedUtf8(sha, options.NullableContext.ToString());
+        ScriptSharedHelpers.AppendLengthPrefixedUtf8(sha, options.OptimizationLevel.ToString());
+        ScriptSharedHelpers.AppendLengthPrefixedUtf8(sha, options.WarningLevel.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        ScriptSharedHelpers.AppendLengthPrefixedUtf8(sha, options.ImplicitGlobalUsingsSource ?? string.Empty);
 
         AppendAssemblyMvid(sha, typeof(ITimelineJobScript).Assembly);
         AppendAssemblyMvid(sha, typeof(IJobDefinition).Assembly);
@@ -152,28 +194,53 @@ public sealed class RoslynScriptCompiler
                     continue;
                 if (extraShared[key] is { } asm)
                 {
-                    AppendLengthPrefixedUtf8(sha, key);
+                    ScriptSharedHelpers.AppendLengthPrefixedUtf8(sha, key);
                     AppendAssemblyMvid(sha, asm);
                 }
             }
         }
 
+        if (options.ExtraMetadataReferences is { Count: > 0 } extraRefs)
+        {
+            var refFingerprints = new List<string>(extraRefs.Count);
+            for (var i = 0; i < extraRefs.Count; i++)
+            {
+                if (extraRefs[i] is { } metadataRef)
+                    refFingerprints.Add(BuildMetadataReferenceFingerprint(metadataRef));
+            }
+            refFingerprints.Sort(StringComparer.Ordinal);
+            ScriptSharedHelpers.AppendLengthPrefixedUtf8(sha, "extra-refs:" + refFingerprints.Count);
+            for (var i = 0; i < refFingerprints.Count; i++)
+                ScriptSharedHelpers.AppendLengthPrefixedUtf8(sha, refFingerprints[i]);
+        }
+
         for (var i = 0; i < sorted.Length; i++)
         {
-            AppendLengthPrefixedUtf8(sha, NormalizeRelativePath(sorted[i].RelativePath));
-            AppendLengthPrefixedUtf8(sha, sorted[i].SourceText);
+            ScriptSharedHelpers.AppendLengthPrefixedUtf8(sha, ScriptSharedHelpers.NormalizeRelativePath(sorted[i].RelativePath));
+            ScriptSharedHelpers.AppendLengthPrefixedUtf8(sha, sorted[i].SourceText);
         }
 
         return Convert.ToHexStringLower(sha.GetHashAndReset());
     }
 
     /// <summary>
-    /// 按需编译或从磁盘缓存装载一组源码文件；失败或安全拦截时严格写入内存负缓存。
+    /// 按需编译或从磁盘缓存装载一组源码文件；失败或安全拦截时严格写入内存负缓存（瞬态 IO 引用解析失败不锁存）。
     /// </summary>
     public RoslynScriptCompileResult CompileOrLoadFromCache(
         IReadOnlyList<ScriptSource> sources,
         string cacheDirectory,
         RoslynScriptCompileOptions? options = null,
+        CancellationToken cancellationToken = default)
+        => CompileOrLoadFromCache(sources, cacheDirectory, options, precomputedHash: null, cancellationToken);
+
+    /// <summary>
+    /// 按需编译或从磁盘缓存装载一组源码文件，支持传入预计算内容指纹避免重复排序与哈希。
+    /// </summary>
+    public RoslynScriptCompileResult CompileOrLoadFromCache(
+        IReadOnlyList<ScriptSource> sources,
+        string cacheDirectory,
+        RoslynScriptCompileOptions? options,
+        string? precomputedHash,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(sources);
@@ -188,8 +255,10 @@ public sealed class RoslynScriptCompiler
         var clock = options.ElapsedMicrosecondsProvider;
         var startUs = clock?.Invoke() ?? 0L;
 
-        var sorted = SortSourcesDeterministic(sources);
-        var contentHash = ComputeSourceHash(sorted, options);
+        var sorted = ScriptSharedHelpers.SortSourcesDeterministic(sources, static s => s.RelativePath);
+        var contentHash = !string.IsNullOrEmpty(precomputedHash)
+            ? precomputedHash
+            : ComputeSourceHashSorted(sorted, options);
 
         // 0. 严格负缓存：同一失败指纹 0ms O(1) 直接返回，绝不重复调用 Roslyn 或触碰磁盘。
         if (!options.BypassCache && TryGetNegativeCache(contentHash, out var negativeHit) && negativeHit is not null)
@@ -200,57 +269,63 @@ public sealed class RoslynScriptCompiler
         var cacheShaPath = Path.Combine(cacheDirectory, contentHash + ".sha256");
         var alcName = $"{options.LoadContextPrefix}-{contentHash[..12]}";
 
-        // 1. 尝试命中内容哈希磁盘缓存（仅通过语义安全扫描且编译成功的结果才会落盘）。
-        if (!options.BypassCache && File.Exists(cacheDllPath) && File.Exists(cacheShaPath))
+        // 同一内容指纹按分段锁串行检查缓存、冷编译与原子写盘，杜绝多文件撕裂并避免并发重复编译。
+        lock (ScriptSharedHelpers.GetCacheLock(cacheDllPath))
         {
-            var cached = TryLoadFromDiskCache(
+            if (!options.BypassCache && TryGetNegativeCache(contentHash, out var negAfterLock) && negAfterLock is not null)
+                return negAfterLock;
+
+            if (!options.BypassCache && File.Exists(cacheDllPath) && File.Exists(cacheShaPath))
+            {
+                var cached = TryLoadFromDiskCache(
+                    cacheDllPath,
+                    cachePdbPath,
+                    cacheShaPath,
+                    contentHash,
+                    sorted.Length,
+                    alcName,
+                    options.ExtraSharedAssemblies,
+                    clock,
+                    startUs);
+                if (cached is not null)
+                    return cached;
+            }
+
+            var (result, isTransientFailure) = CompileFresh(
+                sorted,
+                cacheDirectory,
                 cacheDllPath,
                 cachePdbPath,
                 cacheShaPath,
                 contentHash,
-                sorted.Length,
                 alcName,
-                options.ExtraSharedAssemblies,
+                options,
                 clock,
-                startUs);
-            if (cached is not null)
-                return cached;
+                startUs,
+                cancellationToken);
+
+            if (!result.Success && !isTransientFailure)
+                LatchNegativeCacheCore(contentHash, result);
+
+            return result;
         }
-
-        // 2. 冷编译：构建 CSharpCompilation，先做语义安全扫描再 Emit。
-        var result = CompileFresh(
-            sorted,
-            cacheDirectory,
-            cacheDllPath,
-            cachePdbPath,
-            cacheShaPath,
-            contentHash,
-            alcName,
-            options,
-            clock,
-            startUs,
-            cancellationToken);
-
-        if (!result.Success)
-            LatchNegativeCache(contentHash, result);
-
-        return result;
     }
 
-    private void LatchNegativeCache(string contentHash, RoslynScriptCompileResult failure)
+    private void LatchNegativeCacheCore(string contentHash, RoslynScriptCompileResult failure)
     {
-        while (true)
+        lock (_negativeLock)
         {
-            var current = Volatile.Read(ref _negativeCache);
-            if (current.ContainsKey(contentHash))
+            if (_negativeCache.ContainsKey(contentHash))
                 return;
 
-            var next = new Dictionary<string, RoslynScriptCompileResult>(current, StringComparer.Ordinal)
+            while (_negativeCache.Count >= MaxNegativeCacheEntries && _negativeOrder.Count > 0)
             {
-                [contentHash] = failure,
-            };
-            if (ReferenceEquals(Interlocked.CompareExchange(ref _negativeCache, next, current), current))
-                return;
+                var oldest = _negativeOrder.Dequeue();
+                _negativeCache.Remove(oldest);
+            }
+
+            _negativeCache[contentHash] = failure;
+            _negativeOrder.Enqueue(contentHash);
         }
     }
 
@@ -279,6 +354,8 @@ public sealed class RoslynScriptCompiler
                 return null;
 
             pdbBytes = File.Exists(cachePdbPath) ? File.ReadAllBytes(cachePdbPath) : null;
+            if (pdbBytes is not null && !ScriptSharedHelpers.VerifyPdbSidecar(cachePdbPath, pdbBytes))
+                return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -320,7 +397,7 @@ public sealed class RoslynScriptCompiler
         }
     }
 
-    private static RoslynScriptCompileResult CompileFresh(
+    private static (RoslynScriptCompileResult Result, bool IsTransientFailure) CompileFresh(
         ScriptSource[] sortedSources,
         string cacheDirectory,
         string cacheDllPath,
@@ -353,6 +430,7 @@ public sealed class RoslynScriptCompiler
         }
         catch (Exception ex)
         {
+            var isTransient = ex is IOException or UnauthorizedAccessException;
             var diag = new ScriptDiagnostic(
                 ScriptDiagnosticSeverity.Error,
                 "SCRIPT-REF",
@@ -360,7 +438,7 @@ public sealed class RoslynScriptCompiler
                 sortedSources[0].FullPath,
                 1,
                 1);
-            return new RoslynScriptCompileResult(
+            return (new RoslynScriptCompileResult(
                 success: false,
                 fromCache: false,
                 fromNegativeCache: false,
@@ -371,7 +449,7 @@ public sealed class RoslynScriptCompiler
                 assembly: null,
                 diagnostics: [diag],
                 errorSummary: FormatDiagnosticSummary(diag),
-                cacheDllPath: cacheDllPath);
+                cacheDllPath: cacheDllPath), isTransient);
         }
 
         var hasImplicitUsings = !string.IsNullOrEmpty(options.ImplicitGlobalUsingsSource);
@@ -401,6 +479,7 @@ public sealed class RoslynScriptCompiler
         }
 
         var compilationOptions = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+            .WithDeterministic(true)
             .WithOptimizationLevel(options.OptimizationLevel)
             .WithAllowUnsafe(options.AllowUnsafe)
             .WithNullableContextOptions(options.NullableContext)
@@ -416,7 +495,7 @@ public sealed class RoslynScriptCompiler
         var safetyViolations = ScriptSafetyScanner.Scan(compilation, options.SafetyPolicy, cancellationToken);
         if (safetyViolations.Count > 0)
         {
-            return new RoslynScriptCompileResult(
+            return (new RoslynScriptCompileResult(
                 success: false,
                 fromCache: false,
                 fromNegativeCache: false,
@@ -427,7 +506,7 @@ public sealed class RoslynScriptCompiler
                 assembly: null,
                 diagnostics: safetyViolations,
                 errorSummary: FormatDiagnosticSummary(safetyViolations[0]),
-                cacheDllPath: cacheDllPath);
+                cacheDllPath: cacheDllPath), false);
         }
 
         using var peStream = new MemoryStream();
@@ -454,7 +533,7 @@ public sealed class RoslynScriptCompiler
             var summary = firstError is not null
                 ? FormatDiagnosticSummary(firstError)
                 : "Roslyn emit failed with unspecified error.";
-            return new RoslynScriptCompileResult(
+            return (new RoslynScriptCompileResult(
                 success: false,
                 fromCache: false,
                 fromNegativeCache: false,
@@ -465,12 +544,12 @@ public sealed class RoslynScriptCompiler
                 assembly: null,
                 diagnostics: diagnostics,
                 errorSummary: summary,
-                cacheDllPath: cacheDllPath);
+                cacheDllPath: cacheDllPath), false);
         }
 
         var dllBytes = peStream.ToArray();
         var pdbBytes = pdbStream.ToArray();
-        TryWriteCacheAtomic(cacheDirectory, cacheDllPath, cachePdbPath, cacheShaPath, dllBytes, pdbBytes);
+        ScriptSharedHelpers.TryWriteCacheBundleAtomic(cacheDirectory, cacheDllPath, cachePdbPath, cacheShaPath, dllBytes, pdbBytes);
 
         var alc = new CollectibleScriptLoadContext(alcName, options.ExtraSharedAssemblies, denyCoreAssembly: true);
         try
@@ -479,7 +558,7 @@ public sealed class RoslynScriptCompiler
             pdbStream.Position = 0;
             var assembly = alc.LoadFromStream(peStream, pdbStream);
 
-            return new RoslynScriptCompileResult(
+            return (new RoslynScriptCompileResult(
                 success: true,
                 fromCache: false,
                 fromNegativeCache: false,
@@ -490,7 +569,7 @@ public sealed class RoslynScriptCompiler
                 assembly: assembly,
                 diagnostics: diagnostics,
                 errorSummary: null,
-                cacheDllPath: cacheDllPath);
+                cacheDllPath: cacheDllPath), false);
         }
         catch (Exception ex)
         {
@@ -503,7 +582,7 @@ public sealed class RoslynScriptCompiler
                 1,
                 1);
             diagnostics.Add(diag);
-            return new RoslynScriptCompileResult(
+            return (new RoslynScriptCompileResult(
                 success: false,
                 fromCache: false,
                 fromNegativeCache: false,
@@ -514,7 +593,7 @@ public sealed class RoslynScriptCompiler
                 assembly: null,
                 diagnostics: diagnostics,
                 errorSummary: FormatDiagnosticSummary(diag),
-                cacheDllPath: cacheDllPath);
+                cacheDllPath: cacheDllPath), false);
         }
     }
 
@@ -536,102 +615,55 @@ public sealed class RoslynScriptCompiler
     private static string FormatDiagnosticSummary(ScriptDiagnostic diag) =>
         $"{diag.Code} ({Path.GetFileName(diag.FilePath)}:{diag.Line},{diag.Column}): {diag.Message}";
 
-    private static ScriptSource[] SortSourcesDeterministic(IReadOnlyList<ScriptSource> sources)
+    private static string BuildMetadataReferenceFingerprint(MetadataReference reference)
     {
-        var copy = new ScriptSource[sources.Count];
-        for (var i = 0; i < sources.Count; i++)
-            copy[i] = sources[i];
-
-        Array.Sort(copy, static (a, b) =>
+        var display = reference.Display ?? string.Empty;
+        if (reference is PortableExecutableReference peRef)
         {
-            var normA = NormalizeRelativePath(a.RelativePath);
-            var normB = NormalizeRelativePath(b.RelativePath);
-            var cmp = StringComparer.OrdinalIgnoreCase.Compare(normA, normB);
-            return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(normA, normB);
-        });
-        return copy;
-    }
+            try
+            {
+                if (!string.IsNullOrEmpty(peRef.FilePath) && File.Exists(peRef.FilePath))
+                {
+                    using var fs = new FileStream(peRef.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var reader = new PEReader(fs);
+                    if (reader.HasMetadata)
+                    {
+                        var md = reader.GetMetadataReader();
+                        var mvid = md.GetGuid(md.GetModuleDefinition().Mvid);
+                        return $"file:{display}|mvid:{mvid:N}";
+                    }
+                    return $"file:{display}|len:{fs.Length}";
+                }
 
-    private static string NormalizeRelativePath(string path) =>
-        string.IsNullOrEmpty(path) ? string.Empty : path.Replace('\\', '/');
-
-    private static void TryWriteCacheAtomic(
-        string cacheDirectory,
-        string cacheDllPath,
-        string cachePdbPath,
-        string cacheShaPath,
-        byte[] dllBytes,
-        byte[] pdbBytes)
-    {
-        string? tmpDll = null;
-        string? tmpPdb = null;
-        string? tmpSha = null;
-        try
-        {
-            Directory.CreateDirectory(cacheDirectory);
-            var suffix = "." + Guid.NewGuid().ToString("N") + ".tmp";
-            tmpDll = cacheDllPath + suffix;
-            tmpPdb = cachePdbPath + suffix;
-            tmpSha = cacheShaPath + suffix;
-
-            var shaHex = Convert.ToHexStringLower(SHA256.HashData(dllBytes));
-            File.WriteAllBytes(tmpDll, dllBytes);
-            File.WriteAllBytes(tmpPdb, pdbBytes);
-            File.WriteAllText(tmpSha, shaHex, Encoding.ASCII);
-
-            // .sha256 作为最终提交标记，确保 .dll 与 .pdb 完整落盘后才允许缓存命中。
-            File.Move(tmpDll, cacheDllPath, overwrite: true);
-            tmpDll = null;
-            File.Move(tmpPdb, cachePdbPath, overwrite: true);
-            tmpPdb = null;
-            File.Move(tmpSha, cacheShaPath, overwrite: true);
-            tmpSha = null;
+                if (peRef.GetMetadata() is AssemblyMetadata asmMeta)
+                {
+                    var modules = asmMeta.GetModules();
+                    if (modules.Length > 0)
+                    {
+                        var md = modules[0].GetMetadataReader();
+                        var mvid = md.GetGuid(md.GetModuleDefinition().Mvid);
+                        return $"meta:{display}|mvid:{mvid:N}";
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidOperationException)
+            {
+                // 回退使用 Display 文本作为指纹。
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // 磁盘缓存写盘失败不影响当前内存编译产物的正常使用。
-        }
-        finally
-        {
-            TryDeleteTempFile(tmpDll);
-            TryDeleteTempFile(tmpPdb);
-            TryDeleteTempFile(tmpSha);
-        }
-    }
 
-    private static void TryDeleteTempFile(string? path)
-    {
-        if (path is null)
-            return;
-        try
-        {
-            if (File.Exists(path))
-                File.Delete(path);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // 清理临时文件失败不影响主流程。
-        }
+        return $"ref:{display}";
     }
 
     private static void AppendAssemblyMvid(IncrementalHash sha, Assembly assembly)
     {
         try
         {
-            AppendLengthPrefixedUtf8(sha, assembly.ManifestModule.ModuleVersionId.ToString("N"));
+            ScriptSharedHelpers.AppendLengthPrefixedUtf8(sha, assembly.ManifestModule.ModuleVersionId.ToString("N"));
         }
         catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException)
         {
             // 动态或无 MVID 程序集跳过。
         }
-    }
-
-    private static void AppendLengthPrefixedUtf8(IncrementalHash hash, string value)
-    {
-        var bytes = Encoding.UTF8.GetBytes(value);
-        Span<byte> lenBytes = stackalloc byte[4];
-        BitConverter.TryWriteBytes(lenBytes, bytes.Length);
-        hash.AppendData(lenBytes);
-        hash.AppendData(bytes);
     }
 }

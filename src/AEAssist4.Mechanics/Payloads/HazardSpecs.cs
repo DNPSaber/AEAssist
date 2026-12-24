@@ -320,7 +320,8 @@ public readonly struct HazardSpec
                 OriginXZ, Param1, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight,
                 IsMovingOrRotating, LinearVelocity, MotionRefSec),
             HazardShape.Donut => HazardPrimitive.CreateDonut(
-                OriginXZ, Param2, Param1, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight),
+                OriginXZ, Param2, Param1, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight,
+                IsMovingOrRotating, LinearVelocity, MotionRefSec),
             HazardShape.Cone => HazardPrimitive.CreateCone(
                 OriginXZ, FacingRad, Param1, Param2, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight,
                 IsMovingOrRotating, AngularVelocityRadPerSec, MotionRefSec),
@@ -332,12 +333,14 @@ public readonly struct HazardSpec
                 IsMovingOrRotating, LinearVelocity, AngularVelocityRadPerSec, MotionRefSec),
             HazardShape.Cross => HazardPrimitive.CreateCross(
                 OriginXZ, FacingRad, Param1, Param2, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight,
-                IsMovingOrRotating, AngularVelocityRadPerSec, MotionRefSec),
+                IsMovingOrRotating, AngularVelocityRadPerSec, MotionRefSec, LinearVelocity),
             HazardShape.Capsule => HazardPrimitive.CreateCapsule(
-                OriginXZ, SecondaryXZ, Param1, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight),
+                OriginXZ, SecondaryXZ, Param1, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight,
+                IsMovingOrRotating, LinearVelocity, MotionRefSec),
             HazardShape.Polygon => ToPolygonPrimitive(),
             _ => HazardPrimitive.CreateCircle(
-                OriginXZ, Param1, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight)
+                OriginXZ, Param1, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight,
+                IsMovingOrRotating, LinearVelocity, MotionRefSec)
         };
         return StateCondition.HasAnyCondition ? prim with { StateCondition = StateCondition } : prim;
     }
@@ -348,7 +351,9 @@ public readonly struct HazardSpec
         var buf = PolygonVertices;
         Span<Vector2> copy = stackalloc Vector2[count];
         for (var i = 0; i < count; i++) copy[i] = buf[i];
-        return HazardPrimitive.CreatePolygon(copy, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight);
+        return HazardPrimitive.CreatePolygon(
+            copy, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight,
+            IsMovingOrRotating, LinearVelocity, AngularVelocityRadPerSec, MotionRefSec);
     }
 }
 

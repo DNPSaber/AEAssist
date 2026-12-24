@@ -6,8 +6,7 @@ using Dalamud.Interface.Utility;
 namespace AEAssist4.ImGuiEx.Controls;
 
 /// <summary>
-/// 键位角标控件：将热键缩写绘制为圆角小牌。
-/// <see cref="Draw"/> 参与布局占位，<see cref="Paint"/> 仅绘制角标；超宽时缩小字号而不截断键位文本。
+/// 键位角标控件：将热键缩写绘制为圆角小牌并参与布局占位；超宽时缩小字号而不截断键位文本。
 /// </summary>
 public static class KeyCap
 {
@@ -32,26 +31,13 @@ public static class KeyCap
         ImGui.Dummy(metrics.Size);
     }
 
-    /// <summary>计算一枚键位牌的屏幕像素尺寸（超出 <paramref name="maxWidth"/> 时缩小字号，不截断）。</summary>
-    public static Vector2 Size(string text, float maxWidth = 0) => Measure(text, maxWidth).Size;
-
-    /// <summary>在指定屏幕左上角绘制键位牌（不占布局位）。</summary>
-    public static void Paint(Vector2 min, string text, Vector4? ink = null, float maxWidth = 0)
-    {
-        if (string.IsNullOrEmpty(text))
-            return;
-
-        PaintCore(min, text, Measure(text, maxWidth), ink);
-    }
-
-    // 单次绘制只调一次 ImGui.CalcTextSize 与 GetTextLineHeight，消除 Size/Paint/FittingFontScale 间的冗余 P/Invoke。
+    // 仅在需要按 maxWidth 缩放字号时调用一次 CalcTextSize；默认无上限路径只调一次 UiFont.Measure。
     private static Metrics Measure(string text, float maxWidth)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var padX = 5f * scale;
         var padY = 2f * scale;
-        var rawTextWidth = ImGui.CalcTextSize(text).X;
-        var fontScale = FittingFontScale(rawTextWidth, maxWidth, padX);
+        var fontScale = maxWidth > 0f ? FittingFontScale(ImGui.CalcTextSize(text).X, maxWidth, padX) : FontScale;
         // 字号交给 UiFont 选：有单独烘焙的小字号字体就按原尺寸画（清晰），而不是把正文字体缩小。
         var fontSize = ImGui.GetTextLineHeight() * fontScale;
         var measured = AEAssist4.ImGuiEx.Primitives.UiFont.Measure(text, fontSize);

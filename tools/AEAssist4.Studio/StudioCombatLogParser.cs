@@ -12,13 +12,17 @@ namespace AEAssist4.Studio;
 /// </summary>
 public static class StudioCombatLogParser
 {
+    private static readonly TimeSpan RegexMatchTimeout = TimeSpan.FromMilliseconds(200);
+
     private static readonly Regex ParenCoordsRegex = new(
         @"\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(?:-?\d+(?:\.\d+)?\s*,\s*)?(-?\d+(?:\.\d+)?)\s*\)",
-        RegexOptions.Compiled);
+        RegexOptions.Compiled,
+        RegexMatchTimeout);
 
     private static readonly Regex NamedCoordsRegex = new(
         @"x\s*[:=]\s*(-?\d+(?:\.\d+)?)\s*[,;\s]+(?:y\s*[:=]\s*-?\d+(?:\.\d+)?\s*[,;\s]+)?z\s*[:=]\s*(-?\d+(?:\.\d+)?)",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexMatchTimeout);
 
     /// <summary>解析 <c>combat-log-v1</c> JSONL 文本并返回结构化诊断摘要与 2D 回放帧序列。</summary>
     public static ParseCombatLogResponse ParseJsonl(string jsonlContent)
@@ -45,6 +49,11 @@ public static class StudioCombatLogParser
         var currentActors = new Dictionary<long, ReplayActorFramePose>();
         var activeCasts = new List<ActiveCastHazard>();
         var timelineFrames = new List<CombatLogFrameDto>(128);
+        var spatialLandmarks = new List<CombatLogBlackboardLandmarkDto>(16);
+        var cachedLandmarksArray = Array.Empty<CombatLogBlackboardLandmarkDto>();
+        var landmarksDirty = false;
+        long nextSyntheticActorId = -1L;
+        long? selfActorId = null;
 
         var playerX = 0f;
         var playerZ = 0f;
@@ -52,6 +61,55 @@ public static class StudioCombatLogParser
         float? moveTargetZ = null;
         string? currentPhase = null;
         long frameCounter = 0L;
+        var pendingFrameDirty = false;
+        var pendingFrameAtMs = 0L;
+        var pendingFrameNum = 0L;
+        string? pendingFramePhase = null;
+
+        void FlushPendingFrame()
+        {
+            if (!pendingFrameDirty)
+                return;
+            pendingFrameDirty = false;
+            PruneExpiredCasts(activeCasts, pendingFrameAtMs);
+            frameCounter++;
+
+            var hazards = activeCasts.Count == 0
+                ? []
+                : activeCasts.Select(static c => new ReplayHazardTraceItem(
+                    c.ActionId,
+                    c.Shape,
+                    c.X,
+                    c.Z,
+                    c.Param1,
+                    c.Param2,
+                    c.FacingRad)).ToArray();
+
+            if (landmarksDirty)
+            {
+                cachedLandmarksArray = spatialLandmarks.Count == 0 ? [] : spatialLandmarks.ToArray();
+                landmarksDirty = false;
+            }
+
+            var snapshot = new CombatLogFrameDto
+            {
+                Frame = pendingFrameNum > 0 ? pendingFrameNum : frameCounter,
+                AtMs = pendingFrameAtMs,
+                Phase = pendingFramePhase,
+                ClientX = playerX,
+                ClientZ = playerZ,
+                TargetX = moveTargetX,
+                TargetZ = moveTargetZ,
+                Actors = currentActors.Count == 0 ? [] : currentActors.Values.ToArray(),
+                Hazards = hazards,
+                Landmarks = cachedLandmarksArray,
+            };
+
+            if (timelineFrames.Count > 0 && timelineFrames[^1].AtMs == pendingFrameAtMs)
+                timelineFrames[^1] = snapshot;
+            else
+                timelineFrames.Add(snapshot);
+        }
 
         using var reader = new StringReader(jsonlContent);
         string? line;
@@ -90,6 +148,8 @@ public static class StudioCombatLogParser
 
                 if (!string.IsNullOrWhiteSpace(phase))
                     currentPhase = phase;
+                if (pendingFrameDirty && atMs != pendingFrameAtMs)
+                    FlushPendingFrame();
                 if (atMs > durationMs)
                     durationMs = atMs;
 
@@ -144,9 +204,8 @@ public static class StudioCombatLogParser
                         if (hasD)
                         {
                             var actorId = GetInt64(d, "actorId", 0L);
-                            var dataId = GetUInt32(d, "dataId", 0u);
                             if (actorId == 0L)
-                                actorId = dataId != 0u ? (long)dataId : -(actorMeta.Count + 1);
+                                actorId = nextSyntheticActorId--;
                             var kind = GetString(d, "entityKind") ?? "Boss";
                             var pos = GetString(d, "partyPos");
                             var name = GetString(d, "name") ?? $"Entity_{actorId}";
@@ -161,8 +220,7 @@ public static class StudioCombatLogParser
                                 currentActors[actorId] = pose;
 
                                 if (string.Equals(kind, "Player", StringComparison.OrdinalIgnoreCase)
-                                    && !string.IsNullOrEmpty(partyPosition)
-                                    && string.Equals(pos, partyPosition, StringComparison.OrdinalIgnoreCase))
+                                    && IsSelfPlayerMatch(actorId, pos, partyPosition, ref selfActorId))
                                 {
                                     playerX = ax.Value;
                                     playerZ = az.Value;
@@ -170,7 +228,7 @@ public static class StudioCombatLogParser
 
                                 if (string.Equals(kind, "EventObj", StringComparison.OrdinalIgnoreCase))
                                 {
-                                    landmarks.Add(new CombatLogBlackboardLandmarkDto
+                                    var lm = new CombatLogBlackboardLandmarkDto
                                     {
                                         Seq = seq,
                                         AtMs = atMs,
@@ -182,7 +240,10 @@ public static class StudioCombatLogParser
                                         EntityId = GetUInt64(d, "objectId", 0UL),
                                         X = ax.Value,
                                         Z = az.Value,
-                                    });
+                                    };
+                                    landmarks.Add(lm);
+                                    spatialLandmarks.Add(lm);
+                                    landmarksDirty = true;
                                 }
 
                                 emitFrame = true;
@@ -212,8 +273,7 @@ public static class StudioCombatLogParser
 
                                 currentActors[aId] = new ReplayActorFramePose(aId, kind, pos, ax.Value, az.Value, facing, alive);
                                 if (string.Equals(kind, "Player", StringComparison.OrdinalIgnoreCase)
-                                    && (string.IsNullOrEmpty(partyPosition)
-                                        || string.Equals(pos, partyPosition, StringComparison.OrdinalIgnoreCase)))
+                                    && IsSelfPlayerMatch(aId, pos, partyPosition, ref selfActorId))
                                 {
                                     playerX = ax.Value;
                                     playerZ = az.Value;
@@ -227,7 +287,7 @@ public static class StudioCombatLogParser
                         if (hasD)
                         {
                             var actionId = GetUInt32(d, "actionId", 0u);
-                            var dur = GetInt64(d, "durationMs", 3000L);
+                            var dur = Math.Clamp(GetInt64(d, "durationMs", 3000L), 500L, 120_000L);
                             var cx = GetNullableFloat(d, "x");
                             var cz = GetNullableFloat(d, "z");
                             if (!cx.HasValue || !cz.HasValue)
@@ -252,7 +312,7 @@ public static class StudioCombatLogParser
                                     radius,
                                     GetFloat(d, "param2", 0f),
                                     GetFloat(d, "facing", 0f),
-                                    atMs + Math.Max(500L, dur)));
+                                    atMs + dur));
                                 emitFrame = true;
                             }
                         }
@@ -293,7 +353,7 @@ public static class StudioCombatLogParser
                             if (!x.HasValue || !z.HasValue)
                                 TryParseCoords(val, out x, out z);
 
-                            landmarks.Add(new CombatLogBlackboardLandmarkDto
+                            var lm = new CombatLogBlackboardLandmarkDto
                             {
                                 Seq = seq,
                                 AtMs = atMs,
@@ -305,7 +365,13 @@ public static class StudioCombatLogParser
                                 EntityId = entityId,
                                 X = x,
                                 Z = z,
-                            });
+                            };
+                            landmarks.Add(lm);
+                            if (x.HasValue && z.HasValue)
+                            {
+                                spatialLandmarks.Add(lm);
+                                landmarksDirty = true;
+                            }
                             emitFrame = true;
                         }
                         break;
@@ -380,43 +446,15 @@ public static class StudioCombatLogParser
 
                 if (emitFrame)
                 {
-                    PruneExpiredCasts(activeCasts, atMs);
-                    frameCounter++;
-
-                    var hazards = activeCasts.Select(static c => new ReplayHazardTraceItem(
-                        c.ActionId,
-                        c.Shape,
-                        c.X,
-                        c.Z,
-                        c.Param1,
-                        c.Param2,
-                        c.FacingRad)).ToArray();
-
-                    var activeLandmarks = landmarks
-                        .Where(static l => l.X.HasValue && l.Z.HasValue)
-                        .ToArray();
-
-                    var snapshot = new CombatLogFrameDto
-                    {
-                        Frame = frame > 0 ? frame : frameCounter,
-                        AtMs = atMs,
-                        Phase = currentPhase,
-                        ClientX = playerX,
-                        ClientZ = playerZ,
-                        TargetX = moveTargetX,
-                        TargetZ = moveTargetZ,
-                        Actors = currentActors.Values.ToArray(),
-                        Hazards = hazards,
-                        Landmarks = activeLandmarks,
-                    };
-
-                    if (timelineFrames.Count > 0 && timelineFrames[^1].AtMs == atMs)
-                        timelineFrames[^1] = snapshot;
-                    else
-                        timelineFrames.Add(snapshot);
+                    pendingFrameDirty = true;
+                    pendingFrameAtMs = atMs;
+                    pendingFrameNum = frame;
+                    pendingFramePhase = currentPhase;
                 }
             }
         }
+
+        FlushPendingFrame();
 
         return new ParseCombatLogResponse
         {
@@ -484,11 +522,30 @@ public static class StudioCombatLogParser
 
         if (m.Success
             && float.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var px)
-            && float.TryParse(m.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var pz))
+            && float.TryParse(m.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var pz)
+            && float.IsFinite(px)
+            && float.IsFinite(pz))
         {
             x = px;
             z = pz;
         }
+    }
+
+    private static bool IsSelfPlayerMatch(long actorId, string? actorPartyPos, string targetPartyPos, ref long? selfActorId)
+    {
+        if (!string.IsNullOrEmpty(targetPartyPos))
+        {
+            if (string.Equals(actorPartyPos, targetPartyPos, StringComparison.OrdinalIgnoreCase))
+            {
+                selfActorId = actorId;
+                return true;
+            }
+            return false;
+        }
+
+        if (!selfActorId.HasValue)
+            selfActorId = actorId;
+        return selfActorId.Value == actorId;
     }
 
     private static string? GetString(JsonElement obj, string name)
@@ -504,8 +561,12 @@ public static class StudioCombatLogParser
             return fallback;
         if (prop.ValueKind == JsonValueKind.Number && prop.TryGetInt64(out var v))
             return v;
-        if (prop.ValueKind == JsonValueKind.Number && prop.TryGetDouble(out var dv))
+        if (prop.ValueKind == JsonValueKind.Number && prop.TryGetDouble(out var dv) && double.IsFinite(dv))
+        {
+            if (dv >= long.MaxValue) return long.MaxValue;
+            if (dv <= long.MinValue) return long.MinValue;
             return (long)dv;
+        }
         return fallback;
     }
 
@@ -537,14 +598,21 @@ public static class StudioCombatLogParser
     {
         if (!obj.TryGetProperty(name, out var prop) || prop.ValueKind != JsonValueKind.Number)
             return null;
-        return prop.TryGetSingle(out var f) ? f : (prop.TryGetDouble(out var d) ? (float)d : null);
+        if (prop.TryGetSingle(out var f))
+            return float.IsFinite(f) ? f : null;
+        if (prop.TryGetDouble(out var d) && double.IsFinite(d))
+        {
+            var cast = (float)d;
+            return float.IsFinite(cast) ? cast : null;
+        }
+        return null;
     }
 
     private static double GetDouble(JsonElement obj, string name, double fallback)
     {
         if (!obj.TryGetProperty(name, out var prop) || prop.ValueKind != JsonValueKind.Number)
             return fallback;
-        return prop.TryGetDouble(out var d) ? d : fallback;
+        return prop.TryGetDouble(out var d) && double.IsFinite(d) ? d : fallback;
     }
 
     private static bool GetBool(JsonElement obj, string name, bool fallback)

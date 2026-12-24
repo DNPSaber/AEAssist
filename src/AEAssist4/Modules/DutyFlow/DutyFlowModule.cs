@@ -139,10 +139,7 @@ internal sealed class DutyFlowModule : IModule
     {
         _changed = false;
 
-        UiSectionHeader.Draw(App.Loc("module.dutyflow")); // 副本流程
-        using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
-            UiText.Wrapped(App.Loc("dutyflow.subtitle")); // 按纯 JSON 流程自动进出副本、寻路推进与战备维护。
-        UiLayout.Spacer();
+        PageScaffold.DrawHeader(App.Loc("module.dutyflow"), App.Loc("dutyflow.subtitle")); // 副本流程 / 按纯 JSON 流程自动进出副本、寻路推进与战备维护。
 
         if (!IsNavexAvailable())
         {
@@ -242,11 +239,17 @@ internal sealed class DutyFlowModule : IModule
 
         if (!string.IsNullOrEmpty(_studioLaunchError))
         {
-            UiBanner.Warning(_studioLaunchError);
-            if (_studioTools is not null && _studioTools.Snapshot.State is StudioToolsState.NotInstalled or StudioToolsState.Failed or StudioToolsState.UpdateAvailable)
+            var canInstallOrUpdate = _studioTools is not null
+                && _studioTools.Snapshot.State is StudioToolsState.NotInstalled or StudioToolsState.Failed or StudioToolsState.UpdateAvailable;
+            if (canInstallOrUpdate)
             {
+                UiBanner.Warning(_studioLaunchError);
                 if (ScaledButton.Draw(App.Loc("config.tools_install_btn"))) // 下载编辑器工具
-                    _studioTools.StartInstallOrUpdate();
+                    _studioTools!.StartInstallOrUpdate();
+            }
+            else
+            {
+                UiBanner.Error(_studioLaunchError);
             }
         }
 
@@ -346,12 +349,6 @@ internal sealed class DutyFlowModule : IModule
             MovementOwnerLabels.Color(owner));
 
         // 提示横幅与错误反馈
-        if (!string.IsNullOrEmpty(_studioLaunchError))
-        {
-            UiLayout.Spacer();
-            UiBanner.Error(_studioLaunchError);
-        }
-
         if (enabled && _service.CycleState == DutyCycleState.RunningDuty && _navex is { Status: MacroNavigationStatus.Failed, ConsecutiveFailures: >= 2 })
         {
             UiLayout.Spacer();

@@ -97,17 +97,21 @@ internal static class CoarseSippPlanner
 
                     if (h.IsMovingOrRotating && endBit > startBit)
                     {
-                        // 动态旋转/移动危险：在重叠窗口内均匀采样 4 个子时刻（零堆分配）。
-                        const int DynamicSubSamples = 4;
+                        // 动态旋转/移动危险：按扫掠弧长/位移自适应子采样（零堆分配）。
                         var winStart = nowSec + (startBit * dt);
                         var winEnd = nowSec + (endBit * dt);
                         var span = winEnd - winStart;
-                        var halfWidthSec = MathF.Max(dt * 0.5f, span / (2f * (DynamicSubSamples - 1)));
-                        for (var s = 0; s < DynamicSubSamples; s++)
+                        var linearSweep = h.LinearVelocity.Length() * span;
+                        var angRadius = Math.Clamp(h.Kind == HazardKind.Polygon ? h.Param1 : MathF.Max(h.Param1, Vector2.Distance(center, h.Origin)), 0f, 60f);
+                        var totalSweep = linearSweep + (MathF.Abs(h.AngularVelocityRadPerSec) * span * angRadius);
+                        var stepDist = MathF.Max(0.25f, cfg.SafetyMarginYalms);
+                        var subSamples = Math.Clamp((int)MathF.Ceiling(totalSweep / stepDist) + 1, 4, 24);
+                        var halfWidthSec = MathF.Max(dt * 0.5f, span / (2f * (subSamples - 1)));
+                        for (var s = 0; s < subSamples; s++)
                         {
-                            var sampleSec = winStart + (span * (s / (float)(DynamicSubSamples - 1)));
+                            var sampleSec = winStart + (span * (s / (float)(subSamples - 1)));
                             var sampleSdf = h.SignedDistanceAt(center, sampleSec) - cfg.SafetyMarginYalms;
-                            if (sampleSdf < 0f)
+                            if (float.IsNaN(sampleSdf) || sampleSdf < 0f)
                             {
                                 var subStart = Math.Clamp((int)MathF.Floor(MathF.Max(0f, sampleSec - halfWidthSec - nowSec) / dt), startBit, endBit);
                                 var subEnd = Math.Clamp((int)MathF.Ceiling(MathF.Max(0f, sampleSec + halfWidthSec - nowSec) / dt), startBit, endBit);
@@ -276,11 +280,14 @@ internal static class CoarseSippPlanner
                     continue;
                 }
 
+                var maxDepart = cur.IntervalId == 255
+                    ? MathF.Max(curEnd, cur.ArrivalTimeSec + moveSec + 0.25f)
+                    : curEnd;
                 for (byte iv = 0; iv < intervalCount; iv++)
                 {
                     var safeIv = GetInterval(ws, nextCell, iv);
                     var earliestDepart = MathF.Max(cur.ArrivalTimeSec, safeIv.StartSec - moveSec);
-                    if (earliestDepart > curEnd)
+                    if (earliestDepart > maxDepart)
                         continue;
 
                     var arrive = earliestDepart + moveSec;
@@ -292,8 +299,10 @@ internal static class CoarseSippPlanner
                     var keySlot = (nextCell * SolverWorkspace.MaxIntervalsPerCell) + iv;
                     if (ws.CellIntervalNodeGen[keySlot] == ws.SearchGeneration)
                     {
-                        var existingIdx = ws.CellIntervalNodeIndex[keySlot];
-                        if (ws.SippNodes[existingIdx].GCost <= gCost)
+                        ref readonly var existing = ref ws.SippNodes[ws.CellIntervalNodeIndex[keySlot]];
+                        var strictlyCheaper = gCost < existing.GCost - 1e-4f;
+                        var meaningfullyEarlier = arrive < existing.ArrivalTimeSec - 0.05f && gCost <= existing.GCost + 0.5f;
+                        if (!strictlyCheaper && !meaningfullyEarlier)
                             continue;
                     }
 
@@ -425,25 +434,17 @@ internal static class CoarseSippPlanner
             if (h.EndSec <= fromSec || h.StartSec - cfg.SnapshotCushionSec > toSec)
                 continue;
 
-            if (h.IsMovingOrRotating && h.EndSec > h.StartSec + 1e-4f)
+            var winStart = MathF.Max(fromSec, h.StartSec);
+            var winEnd = MathF.Min(toSec, h.EndSec);
+            if (h.IsMovingOrRotating && winEnd > winStart + 1e-4f)
             {
-                var winStart = MathF.Max(fromSec, h.StartSec);
-                var winEnd = MathF.Min(toSec, h.EndSec);
-                if (winEnd > winStart + 1e-4f)
-                {
-                    const int DynamicSubSamples = 4;
-                    var span = winEnd - winStart;
-                    for (var k = 0; k < DynamicSubSamples; k++)
-                    {
-                        var t = winStart + (span * (k / (float)(DynamicSubSamples - 1)));
-                        minSdf = MathF.Min(minSdf, h.SignedDistanceAt(pos, t) - cfg.SafetyMarginYalms);
-                    }
-                    continue;
-                }
+                minSdf = MathF.Min(minSdf, HazardSweep.EvaluateMinSdf(in h, pos, winStart, winEnd, cfg.SafetyMarginYalms) - cfg.SafetyMarginYalms);
+                continue;
             }
 
             var evalSec = MathF.Max(fromSec, MathF.Min(h.StartSec, toSec));
-            minSdf = MathF.Min(minSdf, h.SignedDistanceAt(pos, evalSec) - cfg.SafetyMarginYalms);
+            var instantSdf = h.SignedDistanceAt(pos, evalSec) - cfg.SafetyMarginYalms;
+            minSdf = float.IsNaN(instantSdf) ? float.NegativeInfinity : MathF.Min(minSdf, instantSdf);
 
             if (h.Kind == HazardKind.KnockbackPreImage && h.StartSec >= fromSec - 0.1f && h.StartSec <= toSec)
             {
@@ -455,7 +456,7 @@ internal static class CoarseSippPlanner
         return minSdf;
     }
 
-    private static float EvaluateLandingHazardsMinSdf(SolverWorkspace ws, Vector2 landing, float impactSec, in SolverConfig cfg)
+    internal static float EvaluateLandingHazardsMinSdf(SolverWorkspace ws, Vector2 landing, float impactSec, in SolverConfig cfg)
     {
         var minSdf = float.PositiveInfinity;
         var winStart = MathF.Max(0f, impactSec - 0.10f);
@@ -465,8 +466,10 @@ internal static class CoarseSippPlanner
             ref readonly var h = ref ws.Hazards[i];
             if (h.Kind == HazardKind.KnockbackPreImage || h.EndSec <= winStart || h.StartSec > winEnd)
                 continue;
-            var evalSec = MathF.Max(winStart, MathF.Min(h.StartSec, winEnd));
-            minSdf = MathF.Min(minSdf, h.SignedDistanceAt(landing, evalSec) - cfg.SafetyMarginYalms);
+            var hWinStart = MathF.Max(winStart, h.StartSec);
+            var hWinEnd = MathF.Min(winEnd, h.EndSec);
+            var sdf = HazardSweep.EvaluateMinSdf(in h, landing, hWinStart, hWinEnd, cfg.SafetyMarginYalms) - cfg.SafetyMarginYalms;
+            minSdf = MathF.Min(minSdf, sdf);
         }
         return minSdf;
     }

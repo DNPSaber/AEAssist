@@ -137,6 +137,19 @@ public static class ScreenshotVerifier
         }
 
         var diffCount = 0;
+        for (var i = 0; i < actualBytes.Length; i += 4)
+        {
+            var delta = Math.Abs(actualBytes[i] - expectedBytes[i])
+                + Math.Abs(actualBytes[i + 1] - expectedBytes[i + 1])
+                + Math.Abs(actualBytes[i + 2] - expectedBytes[i + 2]);
+            if (delta > 15)
+                diffCount++;
+        }
+
+        var diffRatio = (double)diffCount / Math.Max(1, w * h);
+        if (diffRatio <= maxDiffRatio)
+            return new BaselineCompareResult(true, false, diffRatio, null, null);
+
         var diffBytes = new byte[w * h * 4];
         for (var i = 0; i < actualBytes.Length; i += 4)
         {
@@ -145,7 +158,6 @@ public static class ScreenshotVerifier
                 + Math.Abs(actualBytes[i + 2] - expectedBytes[i + 2]);
             if (delta > 15)
             {
-                diffCount++;
                 diffBytes[i] = 255;     // B
                 diffBytes[i + 1] = 40;  // G
                 diffBytes[i + 2] = 255; // R
@@ -159,10 +171,6 @@ public static class ScreenshotVerifier
                 diffBytes[i + 3] = 255;
             }
         }
-
-        var diffRatio = (double)diffCount / Math.Max(1, w * h);
-        if (diffRatio <= maxDiffRatio)
-            return new BaselineCompareResult(true, false, diffRatio, null, null);
 
         Directory.CreateDirectory(Path.GetDirectoryName(diffPath)!);
         using var diffBmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);

@@ -24,10 +24,10 @@ internal sealed class NoCastingStatusListView(Func<uint, string?> findName)
         var holdMovementTemplate = App.Loc("online_data.stop_mode_hold_movement"); // 移动保护
 
         if (!ReferenceEquals(_displayedTable, table)
-            || !ReferenceEquals(_cachedFullTemplate, fullTemplate)
-            || !ReferenceEquals(_cachedOnExpireTemplate, onExpireTemplate)
-            || !ReferenceEquals(_cachedConditionalTemplate, conditionalTemplate)
-            || !ReferenceEquals(_cachedHoldMovementTemplate, holdMovementTemplate))
+            || !string.Equals(_cachedFullTemplate, fullTemplate, StringComparison.Ordinal)
+            || !string.Equals(_cachedOnExpireTemplate, onExpireTemplate, StringComparison.Ordinal)
+            || !string.Equals(_cachedConditionalTemplate, conditionalTemplate, StringComparison.Ordinal)
+            || !string.Equals(_cachedHoldMovementTemplate, holdMovementTemplate, StringComparison.Ordinal))
         {
             _displayedTable = table;
             _cachedFullTemplate = fullTemplate;

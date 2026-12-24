@@ -339,17 +339,41 @@ public readonly struct AffordanceSpec
     /// <summary>目标落点所属平台岛屿 ID。</summary>
     public byte ToIslandId { get; init; }
 
-    /// <summary>目标落点 XZ 坐标。</summary>
-    public Vector2 LandingXZ { get; init; }
+    private readonly Vector2 _landingXZ;
+    private readonly bool _hasLandingXZ;
+
+    /// <summary>目标落点 XZ 坐标（赋值时自动将 <see cref="HasLandingXZ"/> 置为 true，支持真实原点 <c>(0, 0)</c>）。</summary>
+    public Vector2 LandingXZ
+    {
+        get => _landingXZ;
+        init
+        {
+            _landingXZ = value;
+            _hasLandingXZ = true;
+        }
+    }
+
+    /// <summary>是否显式指定了 <see cref="LandingXZ"/>（允许真实原点 <c>(0, 0)</c>；可在赋值 <see cref="LandingXZ"/> 后显式覆写）。</summary>
+    public bool HasLandingXZ
+    {
+        get => _hasLandingXZ;
+        init => _hasLandingXZ = value;
+    }
 
     /// <summary>定向/径向弹射水平距离（雅尔姆）。</summary>
     public float LaunchDistanceYalms { get; init; }
 
-    /// <summary>起跳/触发点高度 Y（雅尔姆；0 且存在岛屿定义时自动回退至起点岛屿高度）。</summary>
+    /// <summary>起跳/触发点高度 Y（雅尔姆；<see cref="HasStartY"/> 为 false 时回退至起点岛屿高度）。</summary>
     public float StartY { get; init; }
 
-    /// <summary>落点高度 Y（雅尔姆；0 且存在岛屿定义时自动回退至目标岛屿高度）。</summary>
+    /// <summary>是否显式指定了 <see cref="StartY"/>（允许真实高度 <c>Y = 0</c>）。</summary>
+    public bool HasStartY { get; init; }
+
+    /// <summary>落点高度 Y（雅尔姆；<see cref="HasEndY"/> 为 false 时回退至目标岛屿高度）。</summary>
     public float EndY { get; init; }
+
+    /// <summary>是否显式指定了 <see cref="EndY"/>（允许真实高度 <c>Y = 0</c>）。</summary>
+    public bool HasEndY { get; init; }
 
     /// <summary>弹跳抛物线额外弧顶抬升高度（雅尔姆；0 表示由渲染层自动估算）。</summary>
     public float ArcApexLiftY { get; init; }

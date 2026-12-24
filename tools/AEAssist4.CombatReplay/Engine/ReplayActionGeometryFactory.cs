@@ -75,6 +75,8 @@ internal static class ReplayActionGeometryFactory
             var rule = rules[i];
             if (rule.Trigger.Id == 0u || rule.Action != MechanicActionKind.Hazard)
                 continue;
+            if (!float.IsFinite(rule.Param1) || rule.Param1 <= 0f)
+                continue;
 
             byte castType = rule.Shape switch
             {
@@ -87,9 +89,13 @@ internal static class ReplayActionGeometryFactory
             };
 
             var range = (byte)Math.Clamp(MathF.Round(rule.Param1), 1f, byte.MaxValue);
-            var xMod = rule.Shape is MechanicShapeKind.Rect or MechanicShapeKind.Cross
-                ? (byte)Math.Clamp(MathF.Round(rule.Param2 * 2f), 1f, byte.MaxValue)
-                : (byte)0;
+            byte xMod;
+            if (rule.Shape is MechanicShapeKind.Rect or MechanicShapeKind.Cross)
+                xMod = float.IsFinite(rule.Param2) ? (byte)Math.Clamp(MathF.Round(rule.Param2 * 2f), 1f, byte.MaxValue) : (byte)0;
+            else if (rule.Shape == MechanicShapeKind.Donut)
+                xMod = float.IsFinite(rule.Param2) && rule.Param2 > 0f ? (byte)Math.Clamp(MathF.Round(rule.Param2), 1f, byte.MaxValue) : (byte)0;
+            else
+                xMod = 0;
 
             data.SetActionGeometry(rule.Trigger.Id, new ActionGeometryInfo(castType, range, xMod));
             added++;

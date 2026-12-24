@@ -31,10 +31,13 @@ public readonly record struct SprintScheduleRequest(
 
     /// <summary>判断给定时刻是否落入 Hard PONR 抢救窗。</summary>
     public bool IsInHardPonrWindow(long nowMs)
-        => Priority == SprintSchedulePriority.MandatoryHard
-           && nowMs >= EarliestMs
-           && nowMs <= DeadlineMs
-           && nowMs >= checked(PonrMs - HardPonrLeadMs);
+    {
+        var hardPonrStart = PonrMs <= long.MinValue + HardPonrLeadMs ? long.MinValue : PonrMs - HardPonrLeadMs;
+        return Priority == SprintSchedulePriority.MandatoryHard
+               && nowMs >= EarliestMs
+               && nowMs <= DeadlineMs
+               && nowMs >= hardPonrStart;
+    }
 }
 
 /// <summary>疾跑软窗职业破坏态护栏：识别在软窗按疾跑会吞掉连咏、断印或打断引导技的本地玩家状态。</summary>

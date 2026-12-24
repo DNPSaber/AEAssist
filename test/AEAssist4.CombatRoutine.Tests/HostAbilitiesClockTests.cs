@@ -12,12 +12,13 @@ public sealed class HostAbilitiesClockTests
     public void TheLogFacadeCannotBeBuiltInAnEnvironmentWithoutAClock()
     {
         using var services = new ServiceCollection().BuildServiceProvider();
+        using var pluginInterface = new MockPluginInterface(new MockUiBuilder());
         Assert.Throws<InvalidOperationException>(() => new CombatRoutineHostAbilitiesFacade(
             "clockless",
             new MockCommandManager(),
             new MockChatGui(),
             new MockToastGui(),
-            new MockPluginInterface(new MockUiBuilder()),
+            pluginInterface,
             services));
     }
 }

@@ -291,6 +291,13 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("target_selector.exclude_training_dummies")).Click();
             Require(ts.ExcludeTrainingDummies == !initialDummies, "ExcludeTrainingDummies did not flip");
 
+            var allowUnengaged = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("target_selector.deep_dungeon_unengaged"));
+            allowUnengaged.ExpectChecked(false);
+            allowUnengaged.Click();
+            Require(ts.AllowUnengagedInDeepDungeon, "Deep dungeon fallback did not turn on");
+            allowUnengaged.Click();
+            Require(!ts.AllowUnengagedInDeepDungeon, "Deep dungeon fallback did not turn off");
+
             var initialKeep = ts.KeepCurrentTarget;
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("target_selector.keep_current_target")).Click();
             Require(ts.KeepCurrentTarget == !initialKeep, "KeepCurrentTarget did not flip");

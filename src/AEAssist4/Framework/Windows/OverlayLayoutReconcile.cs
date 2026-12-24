@@ -230,11 +230,16 @@ internal static class OverlayLayoutReconcile
             if (declared.Contains(key) && hiddenSeen.Add(key))
                 hidden.Add(key);
 
+        var x = float.IsFinite(stored.X) ? stored.X : OverlayLayoutLimits.DefaultOriginX;
+        var y = float.IsFinite(stored.Y) ? stored.Y : OverlayLayoutLimits.DefaultOriginY;
+        if (!x.Equals(stored.X)) LogClamp(stored.PaneKey, "x", stored.X, x);
+        if (!y.Equals(stored.Y)) LogClamp(stored.PaneKey, "y", stored.Y, y);
+
         return new OverlayPaneLayout(
             stored.PaneKey,
             stored.Visible,
-            stored.X,
-            stored.Y,
+            x,
+            y,
             Clamp(stored.PaneKey, "perRow", storedPerRow, OverlayLayoutLimits.MinPerRow, OverlayLayoutLimits.MaxPerRow),
             Clamp(stored.PaneKey, "alpha", stored.Alpha, OverlayLayoutLimits.MinAlpha, OverlayLayoutLimits.MaxAlpha),
             stored.Locked,

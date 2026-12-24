@@ -39,6 +39,8 @@ public sealed partial class SimulatedCombatWorld
         var timeline = _statusTimeline;
         if (timeline is null)
             return;
+        if (timeline.Count >= MaxDamageLogEntries)
+            timeline.RemoveRange(0, MaxDamageLogEntries / 4);
         var position = timeline.Count;
         while (position > 0 && timeline[position - 1].AtMs > entry.AtMs)
             position--;

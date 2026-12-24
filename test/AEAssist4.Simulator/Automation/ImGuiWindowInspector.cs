@@ -179,16 +179,6 @@ internal static unsafe class ImGuiWindowInspector
         return true;
     }
 
-    /// <summary>设置指定窗口/子窗口的纵向滚动偏移（用于自动滚入视口）。</summary>
-    public static bool SetScrollY(string windowName, float scrollY)
-    {
-        var win = FindWindowByExactName(windowName);
-        if (win.Handle == null)
-            return false;
-        ImGuiP.SetScrollY(win, MathF.Max(0f, scrollY));
-        return true;
-    }
-
     /// <summary>沿 ChildWindow 父链向上查找首个可纵向滚动的祖先窗口并滚动使目标纵坐标进入可见裁切区中心。</summary>
     public static bool ScrollAncestorsToReveal(string ownerWindowName, float itemCenterY)
     {

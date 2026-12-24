@@ -1,8 +1,5 @@
 using AEAssist4.CombatRoutine.Contracts;
 using Xunit;
-using ContractErrorCode = AEAssist4.CombatRoutine.Contracts.ErrorCode;
-// 逐类型别名：不引入整个 MemApi 命名空间，否则其 ActionKind 会与契约侧同名枚举打架。
-using ResolvedActionTarget = AEAssist4.Framework.MemApi.ResolvedActionTarget;
 using static AEAssist4.CombatRoutine.Tests.SchedulerScaffold;
 
 namespace AEAssist4.CombatRoutine.Tests;

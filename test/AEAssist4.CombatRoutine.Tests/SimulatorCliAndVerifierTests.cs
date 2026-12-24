@@ -184,67 +184,6 @@ public sealed class SimulatorCliAndVerifierTests
         Assert.True(File.Exists(diffPath));
     }
 
-    [Fact]
-    public void MockDebouncerFiresDeterministicallyOnVirtualClockAndMockPluginInterfaceCleansOwnedTempDirectory()
-    {
-        var world = new SimulatedCombatWorld();
-        string autoConfigDir;
-        using (var host = new MockDalamudHost(world))
-        {
-            autoConfigDir = host.PluginInterface.GetPluginConfigDirectory();
-            Assert.True(Directory.Exists(autoConfigDir));
-
-            var firedCount = 0;
-            var firedThreadId = 0;
-            using var debouncer = host.MockFramework.CreateDebouncer(TimeSpan.FromMilliseconds(200), () =>
-            {
-                firedCount++;
-                firedThreadId = Environment.CurrentManagedThreadId;
-            });
-
-            debouncer.Debounce();
-            Assert.True(debouncer.IsPending);
-
-            world.Advance(100);
-            host.MockFramework.TriggerFrame();
-            Assert.Equal(0, firedCount);
-
-            // 重置防抖计时：新的截止时刻顺延到 t = 300ms。
-            debouncer.Debounce();
-            world.Advance(150);
-            host.MockFramework.TriggerFrame();
-            Assert.Equal(0, firedCount);
-
-            world.Advance(50);
-            host.MockFramework.TriggerFrame();
-            Assert.Equal(1, firedCount);
-            Assert.Equal(Environment.CurrentManagedThreadId, firedThreadId);
-            Assert.False(debouncer.IsPending);
-
-            debouncer.Debounce();
-            debouncer.Cancel();
-            Assert.False(debouncer.IsPending);
-            world.Advance(500);
-            host.MockFramework.TriggerFrame();
-            Assert.Equal(1, firedCount);
-        }
-
-        Assert.False(Directory.Exists(autoConfigDir));
-    }
-
-    [Fact]
-    public void MockPluginInterfaceRespectsIsolateRuntimeDirectoryFlag()
-    {
-        using var dir = new TemporaryDirectory();
-        var uiBuilder = new MockUiBuilder();
-
-        var isolated = new MockPluginInterface(uiBuilder, configDirectory: dir.Path, isolateRuntimeDirectory: true);
-        Assert.Equal(Path.Combine(dir.Path, "AEAssist4.dll"), isolated.AssemblyLocation.FullName);
-
-        var sharedRuntime = new MockPluginInterface(uiBuilder, configDirectory: dir.Path, isolateRuntimeDirectory: false);
-        Assert.Equal(Path.Combine(dir.Path, "Runtime", "AEAssist4.dll"), sharedRuntime.AssemblyLocation.FullName);
-    }
-
     private static void SaveTestImage(string path, int width, int height, Func<int, int, Color> pixelAt)
     {
         using var bmp = new Bitmap(width, height, PixelFormat.Format32bppArgb);

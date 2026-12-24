@@ -108,7 +108,11 @@ public sealed partial class SimulatedCombatWorld
         if (RecordDiagnostics)
         {
             var atMs = MonotonicTimeMs;
+            if (_useLog.Count >= MaxDamageLogEntries)
+                _useLog.RemoveRange(0, MaxDamageLogEntries / 4);
             _useLog.Add((atMs, actionId));
+            if (_useTargetLog.Count >= MaxDamageLogEntries)
+                _useTargetLog.RemoveRange(0, MaxDamageLogEntries / 4);
             _useTargetLog.Add((atMs, actionId, targetObjectId));
         }
 
@@ -150,6 +154,12 @@ public sealed partial class SimulatedCombatWorld
             destination[written++] = _specs[index].ActionId;
         }
 
+        if (_builtInSprintUseCount > 0 && written < destination.Length
+            && !FindSpecById(SharedCombatFacts.SprintActionId, out _))
+        {
+            destination[written++] = SharedCombatFacts.SprintActionId;
+        }
+
         return written;
     }
 
@@ -174,7 +184,11 @@ public sealed partial class SimulatedCombatWorld
             spec = default;
             return false;
         }
-        var resolved = ResolveActionId(actionId);
+        return TryFindSpecResolved(ResolveActionId(actionId), out spec);
+    }
+
+    private bool TryFindSpecResolved(uint resolved, out SimulatedActionSpec spec)
+    {
         if (FindSpecById(resolved, out spec))
             return true;
         if (resolved == SharedCombatFacts.SprintActionId)

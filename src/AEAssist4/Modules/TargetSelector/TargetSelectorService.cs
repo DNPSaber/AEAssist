@@ -42,7 +42,7 @@ internal sealed class TargetSelectorService(
     private long _programmaticSwitchUntilMs;
     private (ulong ObjectId, uint DataId)? _automaticTarget;
     private (bool AutoSelectEnabled, bool PrioritizeAttackMarkers, TargetSelectorPriority Priority,
-        ushort? ActiveFateId, bool InDeepDungeon, bool WaitingForDuty,
+        ushort? ActiveFateId, bool InDeepDungeon, bool AllowUnengagedInDeepDungeon, bool WaitingForDuty,
         bool TimelineSuspended, bool ExternalSuspended, TimelineTargetPriority TimelinePriority,
         TimelineTargetSwitchPolicy TimelineSwitchPolicy, float TimelineSwitchMaxRangeYalms) _strategy;
     private long _nextEvaluationAtMs;
@@ -244,8 +244,9 @@ internal sealed class TargetSelectorService(
             _automaticTarget = null;
 
         var provider = (canScoreAoe, canScoreAoe ? epoch : 0);
+        var allowUnengaged = inDeepDungeon && settings.AllowUnengagedInDeepDungeon;
         var strategy = (settings.Enabled, settings.PrioritizeAttackMarkers, settings.Priority,
-            frame.Encounter.ActiveFateId, inDeepDungeon, waitingForDuty,
+            frame.Encounter.ActiveFateId, inDeepDungeon, allowUnengaged, waitingForDuty,
             _timelineAutoTargetSuspended, _externalAutoTargetSuspended, _timelinePriorityOverride,
             _timelineSwitchPolicy, _timelineSwitchMaxRangeYalms);
         if (provider != _aoeProvider || strategy != _strategy)
@@ -264,7 +265,8 @@ internal sealed class TargetSelectorService(
             _timelineRequestedTargetExpiresAtMs = 0;
         }
 
-        if (settings.KeepCurrentTarget && current is > 0 && !canScoreAoe && !hasActiveRequestedTarget)
+        var keepCurrentHardTarget = settings.KeepCurrentTarget && current is > 0;
+        if (keepCurrentHardTarget && !canScoreAoe && !hasActiveRequestedTarget)
             return false;
 
         // 脱战且视野内没有任何敌对实体时，跳过全量 512 状态与 256 实体的排除扫描。
@@ -324,6 +326,12 @@ internal sealed class TargetSelectorService(
                     if (!canScoreAoe)
                         return false;
                 }
+                else if (keepCurrentHardTarget)
+                {
+                    blockRankerSwitch = true;
+                    if (!canScoreAoe)
+                        return false;
+                }
                 else if (TryCommitPriorityTarget(in priorityEntity, current, now, priority, out selectedObjectId))
                 {
                     return true;
@@ -355,6 +363,12 @@ internal sealed class TargetSelectorService(
                     if (!canScoreAoe)
                         return false;
                 }
+                else if (keepCurrentHardTarget)
+                {
+                    blockRankerSwitch = true;
+                    if (!canScoreAoe)
+                        return false;
+                }
                 else if (now >= _preserveCurrentUntilMs)
                 {
                     if (TryCommitPriorityTarget(in priorityEntity, current, now, priority, out selectedObjectId))
@@ -373,6 +387,12 @@ internal sealed class TargetSelectorService(
                 else if (deferNormalSwitch)
                 {
                     _nextEvaluationAtMs = now;
+                    blockRankerSwitch = true;
+                    if (!canScoreAoe)
+                        return false;
+                }
+                else if (keepCurrentHardTarget)
+                {
                     blockRankerSwitch = true;
                     if (!canScoreAoe)
                         return false;
@@ -403,6 +423,11 @@ internal sealed class TargetSelectorService(
                 if (!canScoreAoe)
                     return false;
             }
+            else if (keepCurrentHardTarget)
+            {
+                if (!canScoreAoe)
+                    return false;
+            }
             else if (TryApplyTimelineRequestedTarget(in frame, current, now, out selectedObjectId))
             {
                 return true;
@@ -412,7 +437,8 @@ internal sealed class TargetSelectorService(
         var currentBlocked = !settings.KeepCurrentTarget && current is > 0 && _blockedTargets.Contains(currentId);
         var aoeTargetBlocked = _aoeDecision.IsValid && _blockedTargets.Contains(_aoeDecision.ObjectId);
         var automaticTargetDisengaged = inDeepDungeon && !settings.KeepCurrentTarget
-            && _automaticTarget is { } tracked && tracked.ObjectId == current && !IsEngaged(frame, tracked.ObjectId);
+            && _automaticTarget is { } tracked && tracked.ObjectId == current
+            && !CanKeepDeepDungeonTarget(frame, tracked.ObjectId, allowUnengaged);
         var liveHostileCount = canScoreAoe ? CountLiveHostileEntities(frame.Entities.Span) : 0;
         var aoeDecisionStale = _aoeDecision.IsValid
             && (liveHostileCount < _aoeHostileCount
@@ -540,8 +566,8 @@ internal sealed class TargetSelectorService(
             return false;
         if (_excludedTargets.Contains(requestedId) || _blockedTargets.Contains(requestedId))
             return false;
-        if (FrameQuery.HitboxDistanceYalms(frame.Player, entity) is { } distance
-            && (!float.IsFinite(distance) || distance > RequestedTargetMaxRangeYalms))
+        if (FrameQuery.HitboxDistanceYalms(frame.Player, entity) is not { } distance
+            || !float.IsFinite(distance) || distance > RequestedTargetMaxRangeYalms)
             return false;
 
         var selected = entity is { Category: CombatEntityCategory.Hostile, IsHostile: true }
@@ -603,15 +629,14 @@ internal sealed class TargetSelectorService(
                 continue;
             }
 
-            var distOpt = FrameQuery.HitboxDistanceYalms(frame.Player, candidate);
-            if (distOpt is { } distance && (!float.IsFinite(distance) || distance > SelectionRangeYalms))
+            if (FrameQuery.HitboxDistanceYalms(frame.Player, candidate) is not { } distance
+                || !float.IsFinite(distance) || distance > SelectionRangeYalms)
                 continue;
 
-            var effectiveDistance = distOpt ?? float.MaxValue;
-            if (bestIndex < 0 || effectiveDistance < bestDistance)
+            if (bestIndex < 0 || distance < bestDistance)
             {
                 bestIndex = i;
-                bestDistance = effectiveDistance;
+                bestDistance = distance;
             }
         }
 
@@ -640,8 +665,8 @@ internal sealed class TargetSelectorService(
     {
         if (maxRangeYalms <= 0f)
             return true;
-        return FrameQuery.HitboxDistanceYalms(frame.Player, entity) is not { } distance
-            || (float.IsFinite(distance) && distance <= maxRangeYalms);
+        return FrameQuery.HitboxDistanceYalms(frame.Player, entity) is { } distance
+            && float.IsFinite(distance) && distance <= maxRangeYalms;
     }
 
     private bool TryCommitPriorityTarget(in EntitySnapshot entity, ulong? current, long now, int priority, out ulong selectedObjectId)
@@ -709,8 +734,8 @@ internal sealed class TargetSelectorService(
         if (entity.IsDead != false || entity.CurrentHp == 0 || entity.CurrentHp == 1 || entity.IsTargetable != true)
             return false;
         if (maxRangeYalms > 0f
-            && FrameQuery.HitboxDistanceYalms(frame.Player, entity) is { } distance
-            && (!float.IsFinite(distance) || distance > maxRangeYalms))
+            && (FrameQuery.HitboxDistanceYalms(frame.Player, entity) is not { } distance
+                || !float.IsFinite(distance) || distance > maxRangeYalms))
         {
             return false;
         }
@@ -730,6 +755,17 @@ internal sealed class TargetSelectorService(
 
     private static bool IsEngaged(in CombatFrame frame, ulong objectId) =>
         TargetSelection.TryFindEntity(frame, objectId, out var entity) && entity.InCombat == true;
+
+    private bool CanKeepDeepDungeonTarget(in CombatFrame frame, ulong objectId, bool allowUnengaged)
+    {
+        if (!TargetSelection.TryFindEntity(frame, objectId, out var entity))
+            return false;
+        if (entity.InCombat == true)
+            return true;
+        return allowUnengaged && !_blockedTargets.Contains(objectId) && !_excludedTargets.Contains(objectId)
+            && EnemyTargetRanker.UnengagedDistance(frame, entity).HasValue
+            && _ranker.IsAllowedByDuty(frame, objectId);
+    }
 
     private static bool IsCachedAoeActionReady(in CombatFrame frame, ActionCatalogKey actionKey)
     {

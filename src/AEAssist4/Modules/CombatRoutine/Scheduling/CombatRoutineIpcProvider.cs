@@ -42,8 +42,9 @@ internal sealed class CombatRoutineIpcProvider : IDisposable
             _autorotationActive = plugins.GetIpcProvider<bool>(AutorotationActiveChannel);
             _autorotationActive.RegisterFunc(isAutorotationActive);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            AEAssist4.Framework.Log.CoreLogger.Warning($"IPC registration failed for '{AutorotationActiveChannel}': {ex.Message}");
             _autorotationActive = null;
         }
 
@@ -52,8 +53,9 @@ internal sealed class CombatRoutineIpcProvider : IDisposable
             _getDesiredPositional = plugins.GetIpcProvider<byte>(GetDesiredPositionalChannel);
             _getDesiredPositional.RegisterFunc(() => Volatile.Read(ref _desiredPositional));
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            AEAssist4.Framework.Log.CoreLogger.Warning($"IPC registration failed for '{GetDesiredPositionalChannel}': {ex.Message}");
             _getDesiredPositional = null;
         }
 
@@ -61,8 +63,9 @@ internal sealed class CombatRoutineIpcProvider : IDisposable
         {
             _desiredPositionalChanged = plugins.GetIpcProvider<byte, object?>(DesiredPositionalChangedChannel);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            AEAssist4.Framework.Log.CoreLogger.Warning($"IPC registration failed for '{DesiredPositionalChangedChannel}': {ex.Message}");
             _desiredPositionalChanged = null;
         }
 
@@ -71,8 +74,9 @@ internal sealed class CombatRoutineIpcProvider : IDisposable
             _triggerNoCasting = plugins.GetIpcProvider<float, object?>(TriggerNoCastingChannel);
             _triggerNoCasting.RegisterAction(triggerNoCasting);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            AEAssist4.Framework.Log.CoreLogger.Warning($"IPC registration failed for '{TriggerNoCastingChannel}': {ex.Message}");
             _triggerNoCasting = null;
         }
 
@@ -81,8 +85,9 @@ internal sealed class CombatRoutineIpcProvider : IDisposable
             _endNoCasting = plugins.GetIpcProvider<object?>(EndNoCastingChannel);
             _endNoCasting.RegisterAction(endNoCasting);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            AEAssist4.Framework.Log.CoreLogger.Warning($"IPC registration failed for '{EndNoCastingChannel}': {ex.Message}");
             _endNoCasting = null;
         }
 
@@ -93,8 +98,9 @@ internal sealed class CombatRoutineIpcProvider : IDisposable
                 _triggerFaceAway = plugins.GetIpcProvider<float, object?>(TriggerFaceAwayChannel);
                 _triggerFaceAway.RegisterAction(triggerFaceAway);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                AEAssist4.Framework.Log.CoreLogger.Warning($"IPC registration failed for '{TriggerFaceAwayChannel}': {ex.Message}");
                 _triggerFaceAway = null;
             }
         }
@@ -106,8 +112,9 @@ internal sealed class CombatRoutineIpcProvider : IDisposable
                 _endFaceAway = plugins.GetIpcProvider<object?>(EndFaceAwayChannel);
                 _endFaceAway.RegisterAction(endFaceAway);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                AEAssist4.Framework.Log.CoreLogger.Warning($"IPC registration failed for '{EndFaceAwayChannel}': {ex.Message}");
                 _endFaceAway = null;
             }
         }

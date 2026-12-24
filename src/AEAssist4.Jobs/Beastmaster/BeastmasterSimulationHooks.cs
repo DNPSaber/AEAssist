@@ -144,6 +144,13 @@ internal sealed class BeastmasterSimulationHooks : IJobSimulationHooks
                 mutator.ApplyPlayerStatus(PlantSeedStatus, BeastSkinDurationMs);
             else if (world.HasPlayerStatus(InstinctScaleStatus))
                 mutator.ApplyPlayerStatus(ScaleSkinStatus, BeastSkinDurationMs);
+            else if (world.HasPlayerStatus(InstinctWingStatus)
+                || world.HasPlayerStatus(InstinctAquaticStatus)
+                || world.HasPlayerStatus(InstinctCursedStatus)
+                || world.HasPlayerStatus(InstinctUndeadStatus))
+            {
+                // 有翼（3 号角）/水栖/咒具/死尸本能的后续状态 ID 尚未在 statuses.json 核实，不伪造合成状态 ID。
+            }
             return;
         }
 

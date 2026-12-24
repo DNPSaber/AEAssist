@@ -92,10 +92,7 @@ internal sealed class ActionsModule : IModule
     {
         _changed = false;
 
-        UiSectionHeader.Draw(App.Loc("module.actions")); // 共通技能
-        using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
-            UiText.Wrapped(App.Loc("actions.subtitle")); // 共通技能副标题
-        UiLayout.Spacer();
+        PageScaffold.DrawHeader(App.Loc("module.actions"), App.Loc("actions.subtitle")); // 共通技能 / 副标题
 
         CollapsibleCard.Draw(
             "##actions-cat-action",
@@ -405,6 +402,12 @@ internal sealed class ActionsModule : IModule
 
         var stat = _activePotionStat;
         var chosen = _activePotionChosen;
+        if (UiSelect.Selectable($"{App.Loc("config.potion_none")}##0", chosen == 0)) // （未设置）
+        {
+            settings.PotionChoices[stat] = 0u;
+            _changed = true;
+        }
+
         for (var i = 0; i < items.Count; i++)
         {
             var item = items[i];
@@ -470,9 +473,16 @@ internal sealed class ActionsModule : IModule
         if (_cachedSummaryPotionId == id)
             return _cachedSummaryPotionName;
 
+        var items = _data.GetPotionItems();
+        if (items.Count == 0)
+        {
+            _cachedSummaryPotionId = 0;
+            _cachedSummaryPotionName = null;
+            return null;
+        }
+
         _cachedSummaryPotionId = id;
         _cachedSummaryPotionName = null;
-        var items = _data.GetPotionItems();
         for (var i = 0; i < items.Count; i++)
         {
             if (items[i].ItemId == id && !string.IsNullOrWhiteSpace(items[i].Name))

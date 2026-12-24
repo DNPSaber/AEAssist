@@ -50,7 +50,7 @@ internal static class ExecutionWindowGates
             && !(intent is { Lane: ActionLane.Ogcd, AllowIdleOgcd: true }
                 && (window.CanSubmitIdleOgcd || (forced && !window.ServerAckPending))))
             return false;
-        if (planStep && window.WeavesThatFit <= 0)
+        if (planStep && (window.ServerAckPending || window.WeavesThatFit <= 0))
             return false;
         return intent.Weave == WeaveTiming.Asap || window.SecondHalfOpen;
     }

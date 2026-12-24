@@ -7,6 +7,7 @@ namespace AEAssist4.ImGuiEx.Effects;
 /// 固定容量、零堆分配；一个控件连续两帧没画就视为重新出现，从初值重新走。
 /// 匀速（线性）推进由 <see cref="Towards"/> 完成，缓动与回弹曲线是纯函数，方便无头测试。
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0011", Justification = "UI-thread-only fixed-capacity immediate-mode animation state table.")]
 public static class UiAnim
 {
     /// <summary>悬停淡入淡出的时长（秒）。</summary>
@@ -36,7 +37,9 @@ public static class UiAnim
     /// <summary>纯函数：把 current 朝 target 匀速推进 deltaSeconds；走完全程要 seconds 秒，不会越过目标。</summary>
     public static float Step(float current, float target, float deltaSeconds, float seconds)
     {
-        if (seconds <= 0f || !float.IsFinite(deltaSeconds))
+        if (!float.IsFinite(target))
+            return float.IsFinite(current) ? current : 0f;
+        if (!(seconds > 0f) || !float.IsFinite(seconds) || !float.IsFinite(deltaSeconds) || !float.IsFinite(current))
             return target;
         var step = MathF.Max(0f, deltaSeconds) / seconds;
         return current < target ? MathF.Min(target, current + step) : MathF.Max(target, current - step);
@@ -64,7 +67,7 @@ public static class UiAnim
     /// </summary>
     public static float BounceAt(float elapsed, float seconds = BounceSeconds)
     {
-        if (seconds <= 0f || elapsed < 0f || elapsed >= seconds || !float.IsFinite(elapsed))
+        if (!(seconds > 0f) || !float.IsFinite(seconds) || elapsed < 0f || elapsed >= seconds || !float.IsFinite(elapsed))
             return 0f;
         var t = elapsed / seconds;
         // 一个半周期的正弦乘指数衰减，再乘 (1 - t) 保证末尾正好落到 0。
@@ -74,7 +77,9 @@ public static class UiAnim
     /// <summary>纯函数：指数跟随——把 current 朝 target 拉近，halfLifeSeconds 秒走完剩余距离的一半；数值条平滑变化时用。</summary>
     public static float FollowStep(float current, float target, float deltaSeconds, float halfLifeSeconds)
     {
-        if (halfLifeSeconds <= 0f || !float.IsFinite(deltaSeconds) || !float.IsFinite(current))
+        if (!float.IsFinite(target))
+            return float.IsFinite(current) ? current : 0f;
+        if (!(halfLifeSeconds > 0f) || !float.IsFinite(halfLifeSeconds) || !float.IsFinite(deltaSeconds) || !float.IsFinite(current))
             return target;
         var keep = MathF.Pow(0.5f, MathF.Max(0f, deltaSeconds) / halfLifeSeconds);
         var next = target + (current - target) * keep;
@@ -87,7 +92,9 @@ public static class UiAnim
     /// </summary>
     public static float GlideStep(float current, float target, float deltaSeconds, float seconds)
     {
-        if (seconds <= 0f || !float.IsFinite(deltaSeconds) || !float.IsFinite(current))
+        if (!float.IsFinite(target))
+            return float.IsFinite(current) ? current : 0f;
+        if (!(seconds > 0f) || !float.IsFinite(seconds) || !float.IsFinite(deltaSeconds) || !float.IsFinite(current))
             return target;
         // 剩余距离衰减到 0.2% 以内就算到了：exp(-6.2) ≈ 0.002，所以速率取 6.2 / seconds。
         var keep = MathF.Exp(-6.2f * MathF.Max(0f, deltaSeconds) / seconds);
@@ -101,7 +108,13 @@ public static class UiAnim
     /// </summary>
     public static void SpringStep(ref float value, ref float velocity, float target, float deltaSeconds, float stiffness = SpringStiffness, float dampingRatio = SpringDamping)
     {
-        if (!float.IsFinite(value) || !float.IsFinite(velocity) || stiffness <= 0f)
+        if (!float.IsFinite(target))
+        {
+            if (!float.IsFinite(value)) value = 0f;
+            velocity = 0f;
+            return;
+        }
+        if (!float.IsFinite(value) || !float.IsFinite(velocity) || !(stiffness > 0f) || !float.IsFinite(stiffness) || !float.IsFinite(dampingRatio))
         {
             value = target;
             velocity = 0f;
@@ -228,7 +241,7 @@ public static class UiAnim
         {
             ref var entry = ref Entries[(start + probe) & (Capacity - 1)];
             if (entry.Used && entry.Id == id)
-                return frame - entry.LastFrame <= 1 ? entry.Value : fallback;
+                return (uint)(frame - entry.LastFrame) <= 1u ? entry.Value : fallback;
         }
 
         return fallback;
@@ -241,7 +254,7 @@ public static class UiAnim
         var oldest = 0;
         for (var i = 0; i < Kicks.Length; i++)
         {
-            if (Kicks[i].Id == id || Kicks[i].At <= 0d)
+            if ((Kicks[i].Used && Kicks[i].Id == id) || !Kicks[i].Used)
             {
                 oldest = i;
                 break;
@@ -251,6 +264,7 @@ public static class UiAnim
                 oldest = i;
         }
 
+        Kicks[oldest].Used = true;
         Kicks[oldest].Id = id;
         Kicks[oldest].At = now;
     }
@@ -260,11 +274,18 @@ public static class UiAnim
     {
         for (var i = 0; i < Kicks.Length; i++)
         {
-            if (Kicks[i].Id == id && Kicks[i].At > 0d)
+            if (Kicks[i].Used && Kicks[i].Id == id)
                 return BounceAt((float)(ImGui.GetTime() - Kicks[i].At), seconds);
         }
 
         return 0f;
+    }
+
+    /// <summary>重置静态动画缓存（供测试或上下文重建时调用）。</summary>
+    internal static void ResetState()
+    {
+        Array.Clear(Entries);
+        Array.Clear(Kicks);
     }
 
     // 开放寻址：按 ID 散列到起点，往后探几格；找到自己就用，找不到就占一格已经过期（两帧没画）的。
@@ -280,18 +301,21 @@ public static class UiAnim
             ref var entry = ref Entries[index];
             if (entry.Used && entry.Id == id)
             {
-                // 连续两帧没画过：当作重新出现。
-                fresh = frame - entry.LastFrame > 1;
+                // 连续两帧没画过（或上下文重置帧号回绕）：当作重新出现。
+                fresh = (uint)(frame - entry.LastFrame) > 1u;
                 return ref entry;
             }
 
-            if (stale < 0 && (!entry.Used || frame - entry.LastFrame > 1))
+            if (stale < 0 && (!entry.Used || (uint)(frame - entry.LastFrame) > 1u))
                 stale = index;
         }
 
         ref var slot = ref Entries[stale >= 0 ? stale : start];
         slot.Used = true;
         slot.Id = id;
+        slot.Value = 0f;
+        slot.Velocity = 0f;
+        slot.Key = 0;
         slot.LastFrame = frame;
         fresh = true;
         return ref slot;
@@ -319,6 +343,7 @@ public static class UiAnim
 
     private struct Kicked
     {
+        public bool Used;
         public uint Id;
         public double At;
     }

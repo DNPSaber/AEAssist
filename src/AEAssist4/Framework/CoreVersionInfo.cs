@@ -3,7 +3,7 @@ using System.Reflection;
 namespace AEAssist4.Framework;
 
 // 读取当前加载的 Core 程序集展示版本与构建日期。
-internal sealed record CoreVersionInfo(string DisplayText, string VersionNumber, bool IsDebug)
+public sealed record CoreVersionInfo(string DisplayText, string VersionNumber, bool IsDebug)
 {
     public static CoreVersionInfo Create()
     {

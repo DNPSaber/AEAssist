@@ -16,7 +16,7 @@ public enum AdjudicationMode : byte
 }
 
 /// <summary>三引擎无伤害闭环回放配置。</summary>
-public sealed class TriEngineReplayOptions
+public sealed record TriEngineReplayOptions
 {
     /// <summary>期望测试的替身职业（留空则自动沿用所选 0 死亡目标职业）。</summary>
     public JobId? RequestedJobId { get; init; }
@@ -59,13 +59,6 @@ public sealed class TriEngineReplayOptions
 
     /// <summary>副本纯数据目录（默认自动探测 <c>data/duties</c>）。</summary>
     public string? DutiesDirectory { get; init; }
-
-    /// <summary>兼容旧参数的目录别名（等同于 <see cref="DutiesDirectory"/>）。</summary>
-    public string? PacksDirectory
-    {
-        get => DutiesDirectory;
-        init => DutiesDirectory = value;
-    }
 
     /// <summary>可选用户覆写脚本目录（仅服务端受控传入）。</summary>
     public string? CustomScriptPath { get; init; }

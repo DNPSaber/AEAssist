@@ -16,15 +16,19 @@ namespace AEAssist4.CombatRoutine;
 // 条目来自**当前 rotation 的动作表**（帧上的 `ActionStates`），所以这里不写死任何职业的动作 id。
 // 说明按客户端语言解析：中文/日文是“威力：N”，英文是“potency of N”。
 [Service(typeof(IDebugStateProvider))]
-internal sealed class ActionPotencyDebugStateProvider(IMemApiData data, ICombatRoutineService service) : IDebugStateProvider
+internal sealed partial class ActionPotencyDebugStateProvider(IMemApiData data, ICombatRoutineService service) : IDebugStateProvider
 {
     private const string ActionsSection = "actions";
 
     // `\u5a01\u529b` 是“威力”：字面量里不许出现中文（AEAS0001），正则里用转义。
     // `of` 可选：部分说明写成 “Potency: N” 而不是 “potency of N”。
-    private static readonly Regex PotencyPattern = new(
+    [GeneratedRegex(
         @"(?:\u5a01\u529b|potency)\s*(?:of)?\s*[\uFF1A:]?\s*([0-9][0-9,]*)",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        matchTimeoutMilliseconds: 250)]
+    private static partial Regex PotencyRegex();
+
+    private static readonly Regex PotencyPattern = PotencyRegex();
 
     public IReadOnlyList<DebugSectionInfo> Sections { get; } =
     [

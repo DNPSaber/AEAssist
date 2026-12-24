@@ -36,7 +36,18 @@ public static class HealerThreatQuery
         long timelineNowMs,
         long withinMs,
         out long soonestImpactInMs,
-        TimelineEventSeverity minSeverity = TimelineEventSeverity.Low)
+        TimelineEventSeverity minSeverity = TimelineEventSeverity.Low) =>
+        NextPartyDamage(frame, timeline, timelineNowMs, withinMs, out soonestImpactInMs, minSeverity, LiveImpactMarginMs);
+
+    /// <summary>按指定施放提前量查询团伤。保留治疗资源时传 0，覆盖已来不及插入减伤的读条末段。</summary>
+    public static TimelineEncounterEvent? NextPartyDamage(
+        ICombatFrame frame,
+        AcrTimelineView? timeline,
+        long timelineNowMs,
+        long withinMs,
+        out long soonestImpactInMs,
+        TimelineEventSeverity minSeverity,
+        long minLeadMs)
     {
         soonestImpactInMs = long.MaxValue;
         if (timeline is null)
@@ -92,7 +103,7 @@ public static class HealerThreatQuery
                 continue;
             }
 
-            if (castRemain > LiveImpactMarginMs && castRemain <= withinMs && castRemain < bestLiveRemain)
+            if (castRemain > minLeadMs && castRemain <= withinMs && castRemain < bestLiveRemain)
             {
                 bestLiveRemain = castRemain;
                 bestLiveEvent = castEvent;
@@ -104,7 +115,7 @@ public static class HealerThreatQuery
 
         if (!tlSupersededByLiveCast
             && tlEvent is not null
-            && tlRemain >= LiveImpactMarginMs
+            && tlRemain >= minLeadMs
             && tlRemain <= withinMs
             && tlRemain < soonestImpactInMs)
         {
@@ -126,7 +137,21 @@ public static class HealerThreatQuery
         float healRangeYalms,
         out ulong targetObjectId,
         out long impactInMs,
-        out TimelineDamageType damageType)
+        out TimelineDamageType damageType) =>
+        TryFindIncomingTankBuster(frame, timeline, timelineNowMs, withinMs, healRangeYalms,
+            out targetObjectId, out impactInMs, out damageType, LiveImpactMarginMs);
+
+    /// <summary>按指定施放提前量查询死刑。保留治疗资源时传 0，直至伤害落地。</summary>
+    public static bool TryFindIncomingTankBuster(
+        ICombatFrame frame,
+        AcrTimelineView? timeline,
+        long timelineNowMs,
+        long withinMs,
+        float healRangeYalms,
+        out ulong targetObjectId,
+        out long impactInMs,
+        out TimelineDamageType damageType,
+        long minLeadMs)
     {
         targetObjectId = 0;
         impactInMs = long.MaxValue;
@@ -143,8 +168,9 @@ public static class HealerThreatQuery
                     IsDummy: not true,
                     IsCasting: true,
                     CastActionId: > 0 and var actionId,
-                    CastRemainingMs: > LiveImpactMarginMs and var castRemain
+                    CastRemainingMs: > 0 and var castRemain
                 }
+                || castRemain <= minLeadMs
                 || castRemain > withinMs)
             {
                 continue;
@@ -186,7 +212,7 @@ public static class HealerThreatQuery
             TimelineEventKindMask.TankBuster,
             out var tlEvent,
             TimelineEventSeverity.Medium);
-        if (tlEvent is null || tlRemain > withinMs || tlRemain < LiveImpactMarginMs)
+        if (tlEvent is null || tlRemain > withinMs || tlRemain < minLeadMs)
             return false;
 
         var fallbackTank = FindPrimaryTank(frame, healRangeYalms);

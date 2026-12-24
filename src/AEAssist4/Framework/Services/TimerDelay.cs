@@ -88,7 +88,12 @@ internal sealed class TimerEntry
 
     // 等待方登记续体：框架线程，且此刻必定还没完成（`IsCompleted` 刚在同一线程上求值过 false，
     // 中间插不进到期路径）。所以这里既不需要锁，也不需要"已到期就地续下去"那个分支。
-    internal void SetContinuation(Action continuation) => _continuation = continuation;
+    internal void SetContinuation(Action continuation)
+    {
+        if (_continuation is not null)
+            throw new InvalidOperationException("TimerDelay can only be awaited once.");
+        _continuation = continuation;
+    }
 
     // 到期：框架线程的到期路径调用，续体就在这里、就在本帧内同步跑完。
     internal void Complete() => Finish(cancelled: false);

@@ -44,6 +44,19 @@ internal static class HeadlessSmokeCheck
         if (schedule is not null) world.SetSchedule(schedule);
 
         using var host = new MockDalamudHost(world);
+        var frameworkUpdateErrors = new List<string>();
+        if (host.Log is MockPluginLog mockLog)
+        {
+            mockLog.MessageLogged += (lvl, message) =>
+            {
+                if (lvl >= Serilog.Events.LogEventLevel.Error
+                    && message.Contains("Framework update ", StringComparison.Ordinal))
+                {
+                    frameworkUpdateErrors.Add(message);
+                }
+            };
+        }
+
         var services = new ServiceCollection();
         services.AddSingleton<IDalamudHost>(host);
         using var core = CoreEntry.Initialize(services, overrides =>
@@ -99,6 +112,12 @@ internal static class HeadlessSmokeCheck
         {
             world.Advance(StepMs);
             host.MockFramework.TriggerFrame();
+        }
+
+        if (frameworkUpdateErrors.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"--headless-smoke: {frameworkUpdateErrors.Count} framework update error(s): {frameworkUpdateErrors[0]}");
         }
 
         Console.WriteLine(

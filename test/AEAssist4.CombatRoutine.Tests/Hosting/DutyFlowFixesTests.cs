@@ -614,10 +614,9 @@ public sealed class DutyFlowFixesTests
     [Fact]
     public void DutyFlowDebugStateProviderProjectsCombatAnchorAndCombatPositioningAsValidJson()
     {
-        var flowsDir = Directory.CreateTempSubdirectory("ae4-df-debug-cp-").FullName;
-        try
+        using var flowsDir = new TemporaryDirectory();
         {
-            File.WriteAllText(Path.Combine(flowsDir, "1208.flow.json"), """
+            File.WriteAllText(Path.Combine(flowsDir.Path, "1208.flow.json"), """
                 {
                   "schemaVersion": 1, "territoryId": 1208, "contentFinderConditionId": 825, "dutyKey": "d05origenics",
                   "minLevel": 99, "partySize": 4,
@@ -628,12 +627,13 @@ public sealed class DutyFlowFixesTests
                 """);
 
             var world = new SimulatedCombatWorld();
+            using var host = new MockDalamudHost(world);
             var services = new ServiceCollection();
-            services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+            services.AddSingleton<IDalamudHost>(host);
             AEAssist4.Framework.Di.ServiceRegistrar.Register(services);
             SimulatorEnvironment.Apply(services, world);
             var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
-            config.DutyFlow.CustomFlowsDirectory = flowsDir;
+            config.DutyFlow.CustomFlowsDirectory = flowsDir.Path;
             config.DutyFlow.EnableNonBossCombatMovement = true;
             services.AddSingleton(config);
             using var provider = services.BuildServiceProvider();
@@ -694,10 +694,6 @@ public sealed class DutyFlowFixesTests
             Assert.Contains("\"combatPositioning\"", json, StringComparison.Ordinal);
             Assert.DoesNotContain("NaN", json, StringComparison.Ordinal);
             Assert.DoesNotContain("Infinity", json, StringComparison.Ordinal);
-        }
-        finally
-        {
-            try { Directory.Delete(flowsDir, recursive: true); } catch { }
         }
     }
 
@@ -830,10 +826,9 @@ public sealed class DutyFlowFixesTests
     [Fact]
     public void HostServicePreservesMacroRequestAcrossSkippedFrameAndExposesLatestCombatAnchor()
     {
-        var flowsDir = Directory.CreateTempSubdirectory("ae4-dutyflow-fix-").FullName;
-        try
+        using var flowsDir = new TemporaryDirectory();
         {
-            File.WriteAllText(Path.Combine(flowsDir, "1040.flow.json"), """
+            File.WriteAllText(Path.Combine(flowsDir.Path, "1040.flow.json"), """
                 {
                   "schemaVersion": 1, "territoryId": 1040, "contentFinderConditionId": 6, "dutyKey": "test",
                   "minLevel": 28, "partySize": 4,
@@ -844,12 +839,13 @@ public sealed class DutyFlowFixesTests
                 """);
 
             var world = new SimulatedCombatWorld();
+            using var host = new MockDalamudHost(world);
             var services = new ServiceCollection();
-            services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+            services.AddSingleton<IDalamudHost>(host);
             AEAssist4.Framework.Di.ServiceRegistrar.Register(services);
             SimulatorEnvironment.Apply(services, world);
             var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
-            config.DutyFlow.CustomFlowsDirectory = flowsDir;
+            config.DutyFlow.CustomFlowsDirectory = flowsDir.Path;
             services.AddSingleton(config);
             using var provider = services.BuildServiceProvider();
 
@@ -891,10 +887,6 @@ public sealed class DutyFlowFixesTests
             Assert.True(duty.LatestCombatAnchor.IsNonBossCombatHold);
             Assert.False(duty.LatestMacroRequest.IsActive);
         }
-        finally
-        {
-            try { Directory.Delete(flowsDir, recursive: true); } catch { }
-        }
     }
 
     [Fact]
@@ -908,8 +900,9 @@ public sealed class DutyFlowFixesTests
         world.SetPlayer(world.Player with { PositionYalms = playerPos3D, Job = JobId.Summoner, Level = 100 });
         world.SetEncounter(default(EncounterSnapshot) with { InCombat = false, IsPvp = false, DutyState = DutyState.InProgress, IsDutyStarted = true });
 
+        using var host = new MockDalamudHost(world);
         var services = new ServiceCollection();
-        services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+        services.AddSingleton<IDalamudHost>(host);
         AEAssist4.Framework.Di.ServiceRegistrar.Register(services);
         SimulatorEnvironment.Apply(services, world);
         var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };

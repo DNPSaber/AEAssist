@@ -7,6 +7,7 @@ namespace AEAssist4.ImGuiEx.Safety;
 /// <summary>
 /// 集中定义的 UI 语义色、主题感知色板与间距/圆角设计令牌，避免在调用点硬编码 Vector4 与魔数。
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0011", Justification = "UI-thread-only active accent color and native ImGui availability latch.")]
 public static class UiColors
 {
     /// <summary>超小间距（逻辑像素）。</summary>
@@ -93,6 +94,15 @@ public static class UiColors
     /// <summary>爱发电品牌强调色。</summary>
     public static readonly Vector4 BrandAfdian = new(0x94 / 255f, 0x6C / 255f, 0xE6 / 255f, 1f);
 
+    /// <summary>模态弹窗遮罩底色。</summary>
+    public static readonly Vector4 ModalDimBg = new(0f, 0f, 0f, 0.5f);
+
+    /// <summary>世界投影标记填充色（亮黄）。</summary>
+    public const uint WorldMarkerFill = 0xFF31EAFF;
+
+    /// <summary>世界投影标记描边色（深棕黑）。</summary>
+    public const uint WorldMarkerEdge = 0xFF15110E;
+
     private static readonly Vector4[] AvatarFallbackPalette =
     [
         new(0x4F / 255f, 0x46 / 255f, 0xE5 / 255f, 1f),
@@ -157,11 +167,17 @@ public static class UiColors
     /// <summary>当前强调色（全局唯一一个）：默认雾蓝，战斗浮层每帧把当前 ACR 布局里选的强调色写进来，其余窗口跟着用。</summary>
     public static Vector4 Accent() => _islandAccent;
 
-    /// <summary>设置全局强调色；透明度一律按不透明处理，非有限值忽略。</summary>
+    /// <summary>设置全局强调色；透明度一律按不透明处理，RGB 钳制到 [0, 1]，非有限值忽略。</summary>
     public static void SetAccent(Vector4 accent)
     {
         if (float.IsFinite(accent.X) && float.IsFinite(accent.Y) && float.IsFinite(accent.Z))
-            _islandAccent = accent with { W = 1f };
+        {
+            _islandAccent = new Vector4(
+                Math.Clamp(accent.X, 0f, 1f),
+                Math.Clamp(accent.Y, 0f, 1f),
+                Math.Clamp(accent.Z, 0f, 1f),
+                1f);
+        }
     }
 
     /// <summary>获取当前主题下的键位角标底色。</summary>
@@ -244,6 +260,8 @@ public static class UiColors
     /// </summary>
     public static Vector4 ReadableFill(Vector4 fill, out Vector4 text, float minContrast = 4.5f)
     {
+        if (!float.IsFinite(fill.X) || !float.IsFinite(fill.Y) || !float.IsFinite(fill.Z) || !float.IsFinite(fill.W))
+            fill = DarkAccentFallback;
         text = ReadableTextOn(fill);
         var factor = text == TextOnAccent ? 0.95f : 1.06f;
         for (var step = 0; step < 12 && ContrastRatio(text, fill) < minContrast; step++)

@@ -226,7 +226,15 @@ internal sealed class MemApiJobGauge : IMemApiJobGauge
     {
         get
         {
-            var mgr = ClientStructsGame.JobGaugeManager.Instance();
+            ClientStructsGame.JobGaugeManager* mgr;
+            try
+            {
+                mgr = ClientStructsGame.JobGaugeManager.Instance();
+            }
+            catch (InvalidOperationException)
+            {
+                return default;
+            }
             if (mgr == null || mgr->ClassJobId != (byte)JobId.Beastmaster)
                 return default;
             var g = mgr->Beastmaster;
@@ -257,7 +265,7 @@ internal sealed class MemApiJobGauge : IMemApiJobGauge
     private static BardCoda CodaAt(Song[] slots, int index)
         => index < slots.Length ? MapCoda(slots[index]) : BardCoda.None;
 
-    // ── 枚举镜像：值对齐来源，不认识的值退化成"无"（不抛、不让整帧失败）──
+    // ── 枚举镜像：值对齐来源，不认识的值退化成"无"（无 None 哨兵的 DeliriumStep / Draw 退回首项 0）──
 
     private static DarkKnightDeliriumStep MapDeliriumStep(DeliriumStep value) => value switch
     {

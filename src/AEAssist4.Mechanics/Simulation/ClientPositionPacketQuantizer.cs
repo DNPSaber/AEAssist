@@ -68,13 +68,16 @@ public readonly record struct QuantizedPositionPacket(
 /// <summary>服务端观测到的滞后玩家状态快照。</summary>
 public readonly record struct ServerObservedPlayerState(
     Vector2 PositionXZ, float FacingRad, bool IsMoving, long PacketClientSentAtMs,
-    long PacketServerArrivedAtMs, PositionPacketFlushReason PacketReason);
+    long PacketServerArrivedAtMs, PositionPacketFlushReason PacketReason, bool HasArrived = true);
 
 /// <summary>
 /// 共享 FFXIV 10Hz 位置上报协议量化器与双向 150ms 延迟真值模型（供 Mechanics 测试与 CombatReplay 共用，消灭文件复制）。
 /// </summary>
 public sealed class ClientPositionPacketQuantizer
 {
+    /// <summary>默认最大历史包保留数量（0 表示不限）。</summary>
+    public int MaxHistoryPackets { get; init; }
+
     private readonly List<QuantizedPositionPacket> _packets = new(256);
     private bool _hasSample;
     private long _lastFlushedClientMs;
@@ -86,8 +89,11 @@ public sealed class ClientPositionPacketQuantizer
     private Vector2 _lastSamplePosXZ;
 
     /// <summary>构造量化器。</summary>
-    public ClientPositionPacketQuantizer(NetworkSimulationProfile? profile = null) =>
+    public ClientPositionPacketQuantizer(NetworkSimulationProfile? profile = null, int maxHistoryPackets = 0)
+    {
         Profile = profile ?? NetworkSimulationProfile.Standard150Ms;
+        MaxHistoryPackets = Math.Max(0, maxHistoryPackets);
+    }
 
     /// <summary>当前网络仿真配置。</summary>
     public NetworkSimulationProfile Profile { get; }
@@ -175,20 +181,21 @@ public sealed class ClientPositionPacketQuantizer
         return flushed;
     }
 
-    /// <summary>查询服务端观测状态。</summary>
+    /// <summary>查询服务端观测状态（若尚无在 <paramref name="serverNowMs"/> 前抵达的包，返回默认哨兵且 <see cref="ServerObservedPlayerState.HasArrived"/> 为 false）。</summary>
     public ServerObservedPlayerState GetServerStateAt(long serverNowMs)
     {
-        if (_packets.Count == 0)
-            return new ServerObservedPlayerState(Vector2.Zero, 0f, false, 0L, 0L, PositionPacketFlushReason.Initial);
-        var pkt = _packets[FindLatestArrivedIndex(serverNowMs)];
-        return new ServerObservedPlayerState(pkt.PositionXZ, pkt.FacingRad, pkt.IsMoving, pkt.ClientSentAtMs, pkt.ServerArrivedAtMs, pkt.Reason);
+        var idx = FindLatestArrivedIndex(serverNowMs);
+        if (idx < 0)
+            return new ServerObservedPlayerState(Vector2.Zero, 0f, false, 0L, 0L, PositionPacketFlushReason.Initial, HasArrived: false);
+        var pkt = _packets[idx];
+        return new ServerObservedPlayerState(pkt.PositionXZ, pkt.FacingRad, pkt.IsMoving, pkt.ClientSentAtMs, pkt.ServerArrivedAtMs, pkt.Reason, HasArrived: true);
     }
 
     /// <summary>校验静止快照时刻服务端是否观测到绝对静止。</summary>
     public bool WasServerStationaryAt(long serverSnapMs, long stationarityWindowMs = 100L)
     {
-        if (_packets.Count == 0) return true;
         var idx = FindLatestArrivedIndex(serverSnapMs);
+        if (idx < 0) return true;
         var latest = _packets[idx];
         if (latest.IsMoving) return false;
         var windowStart = serverSnapMs - Math.Max(0L, stationarityWindowMs);
@@ -218,6 +225,8 @@ public sealed class ClientPositionPacketQuantizer
 
     private int FindLatestArrivedIndex(long serverNowMs)
     {
+        if (_packets.Count == 0 || serverNowMs < _packets[0].ServerArrivedAtMs)
+            return -1;
         int lo = 0, hi = _packets.Count - 1, best = 0;
         while (lo <= hi)
         {
@@ -230,6 +239,8 @@ public sealed class ClientPositionPacketQuantizer
 
     private void FlushPacket(long clientNowMs, Vector2 pos, float facing, bool moving, PositionPacketFlushReason reason, Vector2 dir, bool hasDir)
     {
+        if (MaxHistoryPackets > 0 && _packets.Count >= MaxHistoryPackets)
+            _packets.RemoveAt(0);
         _packets.Add(new QuantizedPositionPacket(clientNowMs, clientNowMs + Math.Max(0L, Profile.UplinkLatencyMs), pos, facing, moving, reason));
         _lastFlushedClientMs = clientNowMs; _lastFlushedPosXZ = pos; _lastFlushedFacingRad = facing;
         if (hasDir) { _lastFlushedMoveDir = dir; _hasFlushedMoveDir = true; }

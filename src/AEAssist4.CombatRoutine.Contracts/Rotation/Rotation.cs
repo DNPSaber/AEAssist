@@ -37,6 +37,7 @@ public sealed class Rotation
     public Rotation Resolver(ResolverLane lane, ResolverCallback handler)
     {
         EnsureMutable();
+        if (!Enum.IsDefined(lane)) throw new ArgumentOutOfRangeException(nameof(lane), lane, "Invalid resolver lane.");
         ArgumentNullException.ThrowIfNull(handler);
         if (!_resolverDuplicates.Add((lane, handler))) throw new ArgumentException($"Duplicate resolver handler in lane {lane}.", nameof(handler));
         var ordinal = _resolvers.Count(r => r.Lane == lane);
@@ -50,6 +51,7 @@ public sealed class Rotation
     public Rotation Resolver(ResolverLane lane, string name, ResolverCallback handler)
     {
         EnsureMutable();
+        if (!Enum.IsDefined(lane)) throw new ArgumentOutOfRangeException(nameof(lane), lane, "Invalid resolver lane.");
         ArgumentNullException.ThrowIfNull(handler);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (name.Contains(':')) throw new ArgumentException($"Resolver name '{name}' must not contain ':'.", nameof(name));
@@ -74,10 +76,10 @@ public sealed class Rotation
         return this;
     }
 
-    /// <summary>逐声明注册一个显式命名的 named command 及其 handler。</summary>
+    /// <summary>逐声明注册一个显式命名的 named command 及其 handler（允许同一 handler 绑定到多个不同命令名）。</summary>
     public Rotation Command(string name, NamedCommandCallback handler) => Command(name, handler, null);
 
-    /// <summary>逐声明注册一个显式命名的 named command 及其 handler 与可选规格。</summary>
+    /// <summary>逐声明注册一个显式命名的 named command 及其 handler 与可选规格（允许同一 handler 绑定到多个不同命令名）。</summary>
     public Rotation Command(string name, NamedCommandCallback handler, CommandSpec? spec)
     {
         EnsureMutable();
@@ -315,12 +317,35 @@ public sealed class Rotation
             contractVersion);
     }
 
-    public void ClearDelegates() { _resolverHandlers.Clear(); _commandHandlers.Clear(); _resolverDuplicates.Clear(); _commandDuplicates.Clear(); _onEnter = null; _onExit = null; _onUpdate = null; _events = null; _aoeTargeting = null; _mitigation = null; _tankBusterMitigation = null; _dispose = null; _customUiTabs = null; _standalonePanels = null; }
+    public void ClearDelegates()
+    {
+        _resolverHandlers.Clear();
+        _commandHandlers.Clear();
+        _resolverDuplicates.Clear();
+        _commandDuplicates.Clear();
+        if (_plans is not null)
+        {
+            foreach (var plan in _plans)
+                plan?.ClearCallback();
+            _plans = null;
+        }
+        _onEnter = null;
+        _onExit = null;
+        _onUpdate = null;
+        _events = null;
+        _aoeTargeting = null;
+        _mitigation = null;
+        _tankBusterMitigation = null;
+        _dispose = null;
+        _customUiTabs = null;
+        _standalonePanels = null;
+    }
     private static bool InvalidKeys(IEnumerable<string> keys) { var values = keys.ToArray(); return values.Any(string.IsNullOrWhiteSpace) || values.Distinct(StringComparer.Ordinal).Count() != values.Length; }
     /// <summary>从 handler 方法名派生诊断名；编译器生成名回退为 fallback（如 "Gcd#3"）。</summary>
     private static string DeriveDiagnosticName(string? methodName, string fallback) =>
         !string.IsNullOrEmpty(methodName) && !IsCompilerGenerated(methodName) ? methodName : fallback;
-    private static bool IsCompilerGenerated(string name) => name.StartsWith('<') || name.Contains("__", StringComparison.Ordinal);
+    private static bool IsCompilerGenerated(string name) =>
+        name.StartsWith('<') || name.Contains(">b__", StringComparison.Ordinal) || name.Contains(">g__", StringComparison.Ordinal);
     private void SetOnce<T>(ref T? field, T value, string capability) where T : class { EnsureMutable(); if (field is not null) throw new InvalidOperationException($"{capability} is already configured."); field = value ?? throw new ArgumentNullException(capability); }
     private void EnsureMutable() { if (_frozen) throw new InvalidOperationException("Rotation is frozen."); }
 }

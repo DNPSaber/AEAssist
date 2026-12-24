@@ -11,6 +11,7 @@ namespace AEAssist4.CombatRoutine.Tests;
 /// 开放能力编译（完整 BCL/宿主程序集、<c>unsafe</c>/<c>async</c>/反射/IO/大分配/深递归）与静态形状拦截（<c>TLSC001</c>–<c>TLSC004</c>）、
 /// 入口发现（<c>TLSC007</c>–<c>TLSC008</c>）、运行期异常/超时熔断及 <see cref="TimelineScriptLoadContext"/> 卸载回收。
 /// </summary>
+[Trait("suite", "slow")]
 public sealed class TimelineScriptingTests
 {
     private const string ValidScriptSource = """

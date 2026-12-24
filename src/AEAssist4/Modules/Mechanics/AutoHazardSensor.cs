@@ -28,11 +28,18 @@ public sealed class AutoHazardSensor
     private const int MaxTrackedEvents = 32;
     private const int MaxSourceTracks = 8;
 
+    private struct SourceSeqEntry
+    {
+        public ushort Ordinal;
+        public ulong LastSeq;
+        public bool Used;
+    }
+
     private readonly IMemApiData _data;
     private readonly IMemApiCombatEventCapture? _eventCapture;
     private readonly CombatEvent[] _captureScratch = new CombatEvent[64];
     private readonly TrackedEventHazard[] _eventHazards = new TrackedEventHazard[MaxTrackedEvents];
-    private readonly ulong[] _lastSeqBySource = new ulong[MaxSourceTracks];
+    private readonly SourceSeqEntry[] _sourceSeqs = new SourceSeqEntry[MaxSourceTracks];
     private int _activeEventHazardCount;
 
     /// <summary>Constructs the automatic hazard sensor.</summary>
@@ -56,7 +63,7 @@ public sealed class AutoHazardSensor
     {
         Array.Clear(_eventHazards);
         if (!preserveSequenceCursors)
-            Array.Clear(_lastSeqBySource);
+            Array.Clear(_sourceSeqs);
         _activeEventHazardCount = 0;
     }
 
@@ -227,11 +234,8 @@ public sealed class AutoHazardSensor
         for (var i = 0; i < events.Length; i++)
         {
             ref readonly var ev = ref events[i];
-            var track = (int)(ev.SourceOrdinal % MaxSourceTracks);
-            if (ev.SourceSequence != 0 && ev.SourceSequence <= _lastSeqBySource[track])
+            if (!TryAdvanceSourceSeq(ev.SourceOrdinal, ev.SourceSequence))
                 continue;
-            if (ev.SourceSequence > _lastSeqBySource[track])
-                _lastSeqBySource[track] = ev.SourceSequence;
 
             if (ev.Kind == CombatEventKind.Headmarker)
             {
@@ -272,7 +276,7 @@ public sealed class AutoHazardSensor
 
                     UpsertEventHazard(new TrackedEventHazard(
                         CombatEventKind.Tether,
-                        ComputeStableId(0x5445_0000u, ev.ActionId, ev.ActorObjectId ^ targetId),
+                        ComputeStableId(0x5445_0000u, ev.ActionId, (ev.ActorObjectId * 1_000_003UL) ^ (targetId + 0x9E37_79B9_7F4A_7C15UL)),
                         ev.ActionId,
                         ev.ActorObjectId,
                         targetId,
@@ -568,6 +572,41 @@ public sealed class AutoHazardSensor
 
         posXZ = Vector2.Zero;
         return false;
+    }
+
+    private bool TryAdvanceSourceSeq(ushort ordinal, ulong sequence)
+    {
+        var freeIndex = -1;
+        for (var i = 0; i < _sourceSeqs.Length; i++)
+        {
+            if (_sourceSeqs[i].Used)
+            {
+                if (_sourceSeqs[i].Ordinal == ordinal)
+                {
+                    if (sequence != 0 && sequence <= _sourceSeqs[i].LastSeq)
+                        return false;
+                    if (sequence > _sourceSeqs[i].LastSeq)
+                        _sourceSeqs[i].LastSeq = sequence;
+                    return true;
+                }
+            }
+            else if (freeIndex < 0)
+            {
+                freeIndex = i;
+            }
+        }
+
+        if (freeIndex >= 0)
+        {
+            _sourceSeqs[freeIndex] = new SourceSeqEntry
+            {
+                Ordinal = ordinal,
+                LastSeq = sequence,
+                Used = true
+            };
+        }
+
+        return true;
     }
 
     private static uint ComputeStableId(uint tag, uint actionId, ulong entityId)

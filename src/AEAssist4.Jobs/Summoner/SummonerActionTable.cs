@@ -12,9 +12,9 @@ public static class SummonerActionTable
     private const ushort DemiRecastGroup = 10;
     private const ushort EnergyDrainRecastGroup = 12;
 
-    private static readonly SimulatedGaugeField ReturnSummonField = new((SimulatedGaugeFieldId)200, "returnSummon");
-    private static readonly SimulatedGaugeField DemiTriggerField = new((SimulatedGaugeFieldId)201, "demiAction");
-    private static readonly SimulatedGaugeField DemiAbilityConsumeField = new((SimulatedGaugeFieldId)202, "consumeDemiAbility");
+    private static readonly SimulatedGaugeField ReturnSummonField = new(SimulatedGaugeFieldId.SummonerReturnSummon, "returnSummon");
+    private static readonly SimulatedGaugeField DemiTriggerField = new(SimulatedGaugeFieldId.SummonerDemiTrigger, "demiAction");
+    private static readonly SimulatedGaugeField DemiAbilityConsumeField = new(SimulatedGaugeFieldId.SummonerDemiAbilityConsume, "consumeDemiAbility");
 
     private static readonly SimulatedActionTable LevelCache = new(MaxLevel, Create);
 
@@ -245,7 +245,7 @@ public static class SummonerActionTable
             },
             Ability(LucidDreaming, LucidLevel, 60_000, group: 45) with
             {
-                AppliedStatuses = [new(LucidStatus, LucidDurationMs, Side: SimulatedStatusSide.Self)]
+                AppliedStatuses = [new SimulatedAppliedStatus(LucidStatus, LucidDurationMs, Side: SimulatedStatusSide.Self) with { MpPerTick = 550 }]
             },
             Ability(Surecast, SurecastLevel, 120_000, group: 49) with
             {

@@ -77,19 +77,6 @@
       "waitTimeoutSec": 3
     },
     {
-      "id": "wait_2",
-      "kind": "Wait",
-      "position": {
-        "x": 46.623,
-        "y": 504.971,
-        "z": 187.595
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
-    },
-    {
       "id": "pull_3",
       "kind": "PullAnchor",
       "position": {
@@ -107,19 +94,6 @@
       ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "wait_4",
-      "kind": "Wait",
-      "position": {
-        "x": -22.474,
-        "y": 492.67,
-        "z": 115.105
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
     },
     {
       "id": "pull_5",
@@ -193,6 +167,8 @@
         "z": -25
       },
       "toleranceYalms": 1.5,
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 8,
       "expectedDestination": {
         "x": 851.912,
         "y": 46,
@@ -237,7 +213,7 @@
       "toleranceYalms": 2.5,
       "waitCondition": "None",
       "waitThreshold": 0,
-      "waitTimeoutSec": 8
+      "waitTimeoutSec": 2
     },
     {
       "id": "pull_10",
@@ -330,6 +306,8 @@
         "z": 604
       },
       "toleranceYalms": 1.5,
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 5,
       "expectedDestination": {
         "x": -532.727,
         "y": -466,
@@ -374,19 +352,6 @@
       },
       "waitForParty": true,
       "partyGatherDistanceYalms": 18
-    },
-    {
-      "id": "wait_16",
-      "kind": "Wait",
-      "position": {
-        "x": -533.164,
-        "y": -466,
-        "z": -386.668
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
     },
     {
       "id": "pull_17",

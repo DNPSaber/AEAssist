@@ -6,6 +6,7 @@ namespace AEAssist4.ImGuiEx.Primitives;
 /// <summary>
 /// ImGui 窗口作用域（值类型 <c>using</c>，避免每帧闭包分配，并保证 <c>Begin</c> 返回 false 时仍配对 <c>End</c>）。
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0011", Justification = "UI-thread-only global viewport clamping toggle.")]
 public static class UiWindow
 {
     /// <summary>是否将插件窗口限制在主视口（游戏屏幕）内；默认开启。</summary>
@@ -137,13 +138,16 @@ public static class UiWindow
             if (appliesNow)
             {
                 var hasSize = (context.NextWindowData.Flags & ImGuiNextWindowDataFlags.HasSize) != 0;
+                var hasConstraint = (context.NextWindowData.Flags & ImGuiNextWindowDataFlags.HasSizeConstraint) != 0;
                 var size = hasSize && context.NextWindowData.SizeCond is ImGuiCond.None or ImGuiCond.Always
                     ? context.NextWindowData.SizeVal
                     : !window.IsNull
                         ? window.Size
                         : hasSize
                             ? context.NextWindowData.SizeVal
-                            : Vector2.Zero;
+                            : hasConstraint && IsFinite(context.NextWindowData.SizeConstraintRect.Min)
+                                ? Vector2.Max(Vector2.Zero, context.NextWindowData.SizeConstraintRect.Min)
+                                : Vector2.Zero;
                 var pivot = context.NextWindowData.PosPivotVal;
                 var desiredTopLeft = context.NextWindowData.PosVal - size * pivot;
                 var clampedTopLeft = ClampToViewport(desiredTopLeft, size, viewport.Pos, viewport.Size);

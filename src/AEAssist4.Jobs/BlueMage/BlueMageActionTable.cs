@@ -253,7 +253,7 @@ public static class BlueMageActionTable
             },
             RoleAbility(LucidDreaming, LucidLevel, LucidRecastMs, 0, group: 45) with
             {
-                AppliedStatuses = [new(LucidStatus, LucidDurationMs, Side: SimulatedStatusSide.Self)]
+                AppliedStatuses = [new SimulatedAppliedStatus(LucidStatus, LucidDurationMs, Side: SimulatedStatusSide.Self) with { MpPerTick = 550 }]
             },
             RoleAbility(Swiftcast, SwiftcastLevel, SwiftcastRecastMs, 0, group: 44) with
             {

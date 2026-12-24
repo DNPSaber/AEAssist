@@ -28,32 +28,6 @@ internal sealed class FrameCapture(OffscreenFramebuffer framebuffer)
         return CaptureRegion(x, y, w, h, outputPath);
     }
 
-    /// <summary>捕获多个目标窗口的联合外接矩形区域。</summary>
-    public ScreenshotCaptureResult CaptureComposite(IReadOnlyList<ImGuiWindowSnapshot> windows, string outputPath, int paddingPx = 12)
-    {
-        if (windows.Count == 0)
-            return CaptureFullViewport(outputPath);
-
-        var minX = float.MaxValue;
-        var minY = float.MaxValue;
-        var maxX = float.MinValue;
-        var maxY = float.MinValue;
-        for (var i = 0; i < windows.Count; i++)
-        {
-            var win = windows[i];
-            minX = MathF.Min(minX, win.Pos.X);
-            minY = MathF.Min(minY, win.Pos.Y);
-            maxX = MathF.Max(maxX, win.Pos.X + win.Size.X);
-            maxY = MathF.Max(maxY, win.Pos.Y + win.Size.Y);
-        }
-
-        var x = (int)MathF.Floor(minX) - paddingPx;
-        var y = (int)MathF.Floor(minY) - paddingPx;
-        var w = (int)MathF.Ceiling(maxX - minX) + paddingPx * 2;
-        var h = (int)MathF.Ceiling(maxY - minY) + paddingPx * 2;
-        return CaptureRegion(x, y, w, h, outputPath);
-    }
-
     /// <summary>将指定屏幕坐标矩形从离屏 FBO 回读并保存为 PNG（自动上下翻转）。</summary>
     public ScreenshotCaptureResult CaptureRegion(int screenX, int screenY, int width, int height, string outputPath)
     {

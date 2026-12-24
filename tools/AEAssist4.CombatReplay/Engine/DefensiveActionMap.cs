@@ -49,17 +49,21 @@ public static class DefensiveActionMap
         new(7535u, 1193u, "Reprisal", DefensiveActionCategory.TargetDebuffMitigation, 15_000L),
         new(7549u, 1195u, "Feint", DefensiveActionCategory.TargetDebuffMitigation, 15_000L),
         new(7560u, 1203u, "Addle", DefensiveActionCategory.TargetDebuffMitigation, 15_000L),
-        new(7541u, 1250u, "Second Wind", DefensiveActionCategory.PersonalMitigation, 1_000L),
-        new(7542u, 1192u, "Bloodbath", DefensiveActionCategory.PersonalMitigation, 20_000L),
+        new(7541u, 1250u, "Second Wind", DefensiveActionCategory.None, 1_000L),
+        new(7542u, 1192u, "Bloodbath", DefensiveActionCategory.None, 20_000L),
         // Tank personal & party mitigations
         new(17u, 74u, "Sentinel", DefensiveActionCategory.PersonalMitigation, 15_000L),
+        new(36920u, 3829u, "Guardian", DefensiveActionCategory.PersonalMitigation, 15_000L),
         new(7381u, 1174u, "Passage of Arms", DefensiveActionCategory.PartyMitigation, 18_000L),
         new(7385u, 1362u, "Divine Veil", DefensiveActionCategory.PartyMitigation, 30_000L),
         new(44u, 89u, "Vengeance", DefensiveActionCategory.PersonalMitigation, 15_000L),
+        new(36923u, 3832u, "Damnation", DefensiveActionCategory.PersonalMitigation, 15_000L),
         new(7388u, 1457u, "Shake It Off", DefensiveActionCategory.PartyMitigation, 15_000L),
         new(3634u, 747u, "Shadow Wall", DefensiveActionCategory.PersonalMitigation, 15_000L),
+        new(36927u, 3835u, "Shadowed Vigil", DefensiveActionCategory.PersonalMitigation, 15_000L),
         new(16471u, 1894u, "Dark Missionary", DefensiveActionCategory.PartyMitigation, 15_000L),
         new(16148u, 1834u, "Nebula", DefensiveActionCategory.PersonalMitigation, 15_000L),
+        new(36935u, 3838u, "Great Nebula", DefensiveActionCategory.PersonalMitigation, 15_000L),
         new(16160u, 1839u, "Heart of Light", DefensiveActionCategory.PartyMitigation, 15_000L),
         // DPS party / personal mitigations
         new(7405u, 1934u, "Troubadour", DefensiveActionCategory.PartyMitigation, 15_000L),
@@ -86,6 +90,14 @@ public static class DefensiveActionMap
     private static readonly HashSet<uint> KnockbackStatusIds = new(
         Specs.Where(static s => s.Category == DefensiveActionCategory.KnockbackImmunity).Select(static s => s.StatusId));
 
+    private static readonly HashSet<uint> PlayerMitigationStatusIds = new(
+        Specs.Where(static s => s.Category is DefensiveActionCategory.PersonalMitigation or DefensiveActionCategory.PartyMitigation)
+            .Select(static s => s.StatusId));
+
+    private static readonly HashSet<uint> TargetMitigationStatusIds = new(
+        Specs.Where(static s => s.Category == DefensiveActionCategory.TargetDebuffMitigation)
+            .Select(static s => s.StatusId));
+
     /// <summary>尝试按技能 ID 查询防御分类规格。</summary>
     public static bool TryGet(uint actionId, out DefensiveActionSpec spec) =>
         ByActionId.TryGetValue(actionId, out spec);
@@ -93,4 +105,12 @@ public static class DefensiveActionMap
     /// <summary>判断状态 ID 是否属于防击退免疫状态。</summary>
     public static bool IsKnockbackImmunityStatus(uint statusId) =>
         KnockbackStatusIds.Contains(statusId);
+
+    /// <summary>判断玩家身上的状态 ID 是否属于个人或团队减伤/护盾。</summary>
+    public static bool IsPlayerMitigationStatus(uint statusId) =>
+        PlayerMitigationStatusIds.Contains(statusId);
+
+    /// <summary>判断目标身上的状态 ID 是否属于牵制/昏乱/雪仇等目标减伤。</summary>
+    public static bool IsTargetDebuffMitigationStatus(uint statusId) =>
+        TargetMitigationStatusIds.Contains(statusId);
 }

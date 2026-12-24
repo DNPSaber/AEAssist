@@ -150,6 +150,8 @@ internal sealed class ScholarDebugPanel : PriorityDebugPanelBase
     private static string ReserveReasonKey(ScholarAetherflowReserveReason reason) => reason switch
     {
         ScholarAetherflowReserveReason.Disabled => "ai.sch.debug.reserve.disabled",
+        ScholarAetherflowReserveReason.QuickDrain => "ai.sch.debug.reserve.quick_drain", // 无需等刷新
+        ScholarAetherflowReserveReason.RaiseRecovery => "ai.sch.debug.reserve.raise_recovery", // 复活后恢复
         ScholarAetherflowReserveReason.FightEnding => "ai.sch.debug.reserve.ending",
         ScholarAetherflowReserveReason.RefreshSoon => "ai.sch.debug.reserve.refresh",
         ScholarAetherflowReserveReason.IncomingPartyDamage => "ai.sch.debug.reserve.raidwide",
@@ -166,6 +168,7 @@ internal sealed class ScholarDebugPanel : PriorityDebugPanelBase
     private static string ReserveModeKey(ScholarAetherflowReserveMode mode) => mode switch
     {
         ScholarAetherflowReserveMode.Off => "ai.sch.debug.reserve_mode_off",
+        ScholarAetherflowReserveMode.QuickDrain => "ai.sch.short.quick_energy_drain", // 快速清豆
         ScholarAetherflowReserveMode.One => "ai.sch.debug.reserve_mode_one",
         _ => "ai.sch.debug.reserve_mode_auto",
     };

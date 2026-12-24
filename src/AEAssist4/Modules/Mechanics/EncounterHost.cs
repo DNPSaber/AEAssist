@@ -48,6 +48,10 @@ public readonly record struct EncounterDebugInfo(
     "AEAssist4",
     "AEAS0010",
     Justification = "Optional background custom script prewarm uses Task.Run with generation serialization so Roslyn never blocks the 60fps framework thread.")]
+[SuppressMessage(
+    "AEAssist4",
+    "AEAS0011",
+    Justification = "Script prewarm runs on a background Task.Run worker; _scriptSwapLock and _compileLock serialize ALC swap/disposal and compiler access across framework and prewarm threads.")]
 public sealed class EncounterHost : IDisposable
 {
     private readonly Configuration _configuration;
@@ -57,6 +61,9 @@ public sealed class EncounterHost : IDisposable
     private readonly EncounterRunState _runState = new();
     private readonly EncounterWorldTracker _worldTracker;
     private readonly DutyDataCatalog _catalog = new();
+    private readonly string? _scriptCacheDirectoryOverride;
+    private readonly object _scriptSwapLock = new();
+    private readonly object _compileLock = new();
 
     private bool _catalogInitialized;
     private string? _dutiesDirectory;
@@ -86,11 +93,15 @@ public sealed class EncounterHost : IDisposable
         Configuration configuration,
         PartyPositionResolver? partyPositionResolver = null,
         RuntimePathLayout? pathLayout = null,
-        IComputeClock? computeClock = null)
+        IComputeClock? computeClock = null,
+        string? scriptCacheDirectoryOverride = null)
     {
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _pathLayout = pathLayout;
         _computeClock = computeClock;
+        _scriptCacheDirectoryOverride = string.IsNullOrWhiteSpace(scriptCacheDirectoryOverride)
+            ? null
+            : scriptCacheDirectoryOverride.Trim();
         _worldTracker = new EncounterWorldTracker(partyPositionResolver);
         _scriptCompiler = new EncounterScriptCompiler(pathLayout?.CoreDirectory, computeClock);
     }
@@ -366,9 +377,15 @@ public sealed class EncounterHost : IDisposable
     /// <summary>Releases all active scripts, collectible ALCs, and loaded catalog state when disabled.</summary>
     public void ReleaseAll()
     {
-        Interlocked.Increment(ref _prewarmGeneration);
-        Volatile.Write(ref _prewarmingTerritoryId, 0u);
-        Volatile.Write(ref _prewarmTask, null);
+        EncounterScriptLoadResult? prev;
+        lock (_scriptSwapLock)
+        {
+            _prewarmGeneration++;
+            Volatile.Write(ref _prewarmingTerritoryId, 0u);
+            Volatile.Write(ref _prewarmTask, null);
+            prev = Interlocked.Exchange(ref _activeScriptResult, null);
+        }
+
         _prewarmedSessionUnbound = false;
         Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.None);
         Volatile.Write(ref _lastScriptError, string.Empty);
@@ -380,7 +397,7 @@ public sealed class EncounterHost : IDisposable
         _activeStrategies = DutyStrategyCatalog.Empty;
         _activeStrategyRuntime = DutyStrategyRuntime.Default;
         _lastEncounterTimeOffsetSec = 0f;
-        DisposeActiveScript();
+        prev?.Dispose();
         _worldTracker.Reset();
         _runState.ResetRun();
         _catalogInitialized = false;
@@ -389,10 +406,14 @@ public sealed class EncounterHost : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed)
-            return;
+        lock (_scriptSwapLock)
+        {
+            if (_disposed)
+                return;
 
-        _disposed = true;
+            _disposed = true;
+        }
+
         ReleaseAll();
     }
 
@@ -425,9 +446,17 @@ public sealed class EncounterHost : IDisposable
 
         if ((!string.IsNullOrWhiteSpace(_dutiesDirectory) || !string.IsNullOrWhiteSpace(_bundledDutiesDirectory))
             && HasCustomScript(bundle.DutyKey))
-            ScheduleScriptPrewarm(territoryId, bundle.DutyKey, _dutiesDirectory ?? _bundledDutiesDirectory!, _bundledDutiesDirectory);
+        {
+            ScheduleScriptPrewarm(territoryId, bundle.DutyKey, selection, _dutiesDirectory, _bundledDutiesDirectory);
+        }
         else
         {
+            lock (_scriptSwapLock)
+            {
+                _prewarmGeneration++;
+                Volatile.Write(ref _prewarmingTerritoryId, 0u);
+                Volatile.Write(ref _prewarmTask, null);
+            }
             Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.None);
             Volatile.Write(ref _lastScriptError, string.Empty);
         }
@@ -448,28 +477,50 @@ public sealed class EncounterHost : IDisposable
         return false;
     }
 
-    private void ScheduleScriptPrewarm(uint territoryId, string dutyKey, string dutiesDir, string? bundledDutiesDir = null)
+    private void ScheduleScriptPrewarm(
+        uint territoryId,
+        string dutyKey,
+        DutyStrategySelection selection,
+        string? writableDutiesDir,
+        string? bundledDutiesDir = null)
     {
-        if (_prewarmingTerritoryId == territoryId)
+        if (!IsValidDutyKey(dutyKey))
+        {
+            CoreLogger.Warning($"Rejected invalid encounter dutyKey '{dutyKey}'.");
             return;
+        }
 
-        var scriptPaths = ResolveScriptFiles(dutiesDir, dutyKey);
+        string[] scriptPaths = [];
+        if (!string.IsNullOrWhiteSpace(writableDutiesDir))
+            scriptPaths = ResolveScriptFiles(writableDutiesDir, dutyKey);
         if (scriptPaths.Length == 0 && !string.IsNullOrWhiteSpace(bundledDutiesDir))
             scriptPaths = ResolveScriptFiles(bundledDutiesDir, dutyKey);
         if (scriptPaths.Length == 0)
             return;
 
-        var generation = Interlocked.Increment(ref _prewarmGeneration);
-        Volatile.Write(ref _prewarmingTerritoryId, territoryId);
-        Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Prewarming);
-        // Roslyn 脚本编译缓存始终落入可写用户目录，绝不污染只读安装目录。
-        var cacheDir = Path.Combine(dutiesDir, "scripts", ".cache");
+        long generation;
+        lock (_scriptSwapLock)
+        {
+            if (_disposed || _prewarmingTerritoryId == territoryId)
+                return;
+
+            generation = ++_prewarmGeneration;
+            Volatile.Write(ref _prewarmingTerritoryId, territoryId);
+            Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Prewarming);
+        }
+
+        // Roslyn 脚本编译缓存始终落入可写目录，绝不污染只读安装目录。
+        var cacheDir = !string.IsNullOrWhiteSpace(_scriptCacheDirectoryOverride)
+            ? _scriptCacheDirectoryOverride
+            : !string.IsNullOrWhiteSpace(writableDutiesDir)
+                ? Path.Combine(writableDutiesDir, "scripts", ".cache")
+                : Path.Combine(Path.GetTempPath(), "AEAssist4", "encounter-script-cache");
 
         var prewarmTask = Task.Run(() =>
         {
             try
             {
-                RunScriptPrewarm(dutyKey, scriptPaths, cacheDir, generation);
+                RunScriptPrewarm(dutyKey, scriptPaths, cacheDir, selection, generation);
             }
             catch (Exception ex)
             {
@@ -479,38 +530,62 @@ public sealed class EncounterHost : IDisposable
         Volatile.Write(ref _prewarmTask, prewarmTask);
     }
 
-    private void RunScriptPrewarm(string dutyKey, string[] scriptPaths, string cacheDir, long generation)
+    private void RunScriptPrewarm(
+        string dutyKey,
+        string[] scriptPaths,
+        string cacheDir,
+        DutyStrategySelection selection,
+        long generation)
     {
         EncounterScriptLoadResult? loaded = null;
+        EncounterScriptLoadResult? prev = null;
         var startUs = _computeClock?.ElapsedMicroseconds ?? 0L;
         try
         {
-            loaded = _scriptCompiler.CompileFromFiles(scriptPaths, cacheDir);
-            var elapsedMs = Math.Max(0L, (_computeClock?.ElapsedMicroseconds ?? startUs) - startUs) / 1000.0;
-            if (_disposed || Volatile.Read(ref _prewarmGeneration) != generation)
+            lock (_compileLock)
             {
-                loaded.Dispose();
-                return;
+                lock (_scriptSwapLock)
+                {
+                    if (_disposed || _prewarmGeneration != generation)
+                        return;
+                }
+
+                loaded = _scriptCompiler.CompileFromFiles(scriptPaths, cacheDir);
             }
 
+            var elapsedMs = Math.Max(0L, (_computeClock?.ElapsedMicroseconds ?? startUs) - startUs) / 1000.0;
             if (loaded.Succeeded && loaded.Script is not null)
-            {
-                var selection = _configuration.Mechanics.GetEffectiveSelection(dutyKey);
                 loaded.Script.ApplyStrategy(selection);
-                var prev = Interlocked.Exchange(ref _activeScriptResult, loaded);
-                prev?.Dispose();
-                Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Loaded);
-                Volatile.Write(ref _lastScriptError, string.Empty);
-                Interlocked.Exchange(ref _pendingCompileLog, new PendingCompileLog(dutyKey, true, elapsedMs, 0, null));
-            }
-            else
+
+            var discardLoaded = false;
+            lock (_scriptSwapLock)
             {
-                var state = loaded.FromNegativeCache ? EncounterScriptState.NegativeCached : EncounterScriptState.Failed;
-                Volatile.Write(ref _lastScriptState, (int)state);
-                Volatile.Write(ref _lastScriptError, loaded.ErrorSummary ?? string.Empty);
-                Interlocked.Exchange(ref _pendingCompileLog, new PendingCompileLog(dutyKey, false, elapsedMs, 1, loaded.ErrorSummary));
-                loaded.Dispose();
+                if (_disposed || _prewarmGeneration != generation)
+                {
+                    discardLoaded = true;
+                }
+                else if (loaded.Succeeded && loaded.Script is not null)
+                {
+                    prev = Interlocked.Exchange(ref _activeScriptResult, loaded);
+                    loaded = null;
+                    Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Loaded);
+                    Volatile.Write(ref _lastScriptError, string.Empty);
+                    Interlocked.Exchange(ref _pendingCompileLog, new PendingCompileLog(dutyKey, true, elapsedMs, 0, null));
+                }
+                else
+                {
+                    var state = loaded.FromNegativeCache ? EncounterScriptState.NegativeCached : EncounterScriptState.Failed;
+                    Volatile.Write(ref _lastScriptState, (int)state);
+                    Volatile.Write(ref _lastScriptError, loaded.ErrorSummary ?? string.Empty);
+                    Interlocked.Exchange(ref _pendingCompileLog, new PendingCompileLog(dutyKey, false, elapsedMs, 1, loaded.ErrorSummary));
+                    discardLoaded = true;
+                }
             }
+
+            if (discardLoaded)
+                loaded?.Dispose();
+            prev?.Dispose();
+            loaded = null;
         }
         catch
         {
@@ -519,8 +594,11 @@ public sealed class EncounterHost : IDisposable
         }
         finally
         {
-            if (Volatile.Read(ref _prewarmGeneration) == generation)
-                Volatile.Write(ref _prewarmingTerritoryId, 0u);
+            lock (_scriptSwapLock)
+            {
+                if (_prewarmGeneration == generation)
+                    Volatile.Write(ref _prewarmingTerritoryId, 0u);
+            }
         }
     }
 
@@ -541,8 +619,35 @@ public sealed class EncounterHost : IDisposable
 
     private void DisposeActiveScript()
     {
-        var prev = Interlocked.Exchange(ref _activeScriptResult, null);
+        EncounterScriptLoadResult? prev;
+        lock (_scriptSwapLock)
+        {
+            _prewarmGeneration++;
+            Volatile.Write(ref _prewarmingTerritoryId, 0u);
+            Volatile.Write(ref _prewarmTask, null);
+            prev = Interlocked.Exchange(ref _activeScriptResult, null);
+        }
+
         prev?.Dispose();
+    }
+
+    private static bool IsValidDutyKey(string dutyKey)
+    {
+        if (string.IsNullOrWhiteSpace(dutyKey))
+            return false;
+
+        for (var i = 0; i < dutyKey.Length; i++)
+        {
+            var c = dutyKey[i];
+            var ok = (c >= 'A' && c <= 'Z')
+                || (c >= 'a' && c <= 'z')
+                || (c >= '0' && c <= '9')
+                || c is '_' or '-';
+            if (!ok)
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -552,7 +657,7 @@ public sealed class EncounterHost : IDisposable
     /// </summary>
     internal static string[] ResolveScriptFiles(string dutiesDir, string dutyKey)
     {
-        if (string.IsNullOrWhiteSpace(dutiesDir) || string.IsNullOrWhiteSpace(dutyKey))
+        if (string.IsNullOrWhiteSpace(dutiesDir) || !IsValidDutyKey(dutyKey))
             return [];
 
         var scriptDir = Path.Combine(dutiesDir, "scripts", dutyKey);

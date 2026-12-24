@@ -99,7 +99,11 @@ public sealed class CombatRoutineHostAbilitiesFacade : ICombatRoutineHostAbiliti
         _commands[normalized] = new(normalized, handler, registration);
         return registration;
 
-        void Handle(string _, string arguments) => handler(arguments);
+        void Handle(string _, string arguments)
+        {
+            try { handler(arguments); }
+            catch (Exception ex) { CoreLogger.Warning($"ACR[{_folderName}] chat command '{normalized}' handler faulted: {ex}"); }
+        }
     }
 
     private void UnregisterCommand(string command)
@@ -114,14 +118,28 @@ public sealed class CombatRoutineHostAbilitiesFacade : ICombatRoutineHostAbiliti
         }
     }
 
+    private static void ValidateIpcChannel(string channel)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(channel);
+        if (channel.StartsWith("AEAssist4.", StringComparison.OrdinalIgnoreCase)
+            || channel.StartsWith("BossMod.", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException($"IPC channel '{channel}' is reserved by the host.", nameof(channel));
+        }
+    }
+
     private IpcSubscriptionImpl Subscribe(string channel, IpcMessageHandler handler)
     {
         ThrowIfDisposed();
-        ArgumentException.ThrowIfNullOrWhiteSpace(channel);
+        ValidateIpcChannel(channel);
         ArgumentNullException.ThrowIfNull(handler);
         Unsubscribe(channel);
         var provider = _pluginInterface.GetIpcProvider<string, string>(channel);
-        void OnMessage(string message) => handler(channel, message);
+        void OnMessage(string message)
+        {
+            try { handler(channel, message); }
+            catch (Exception ex) { CoreLogger.Warning($"ACR[{_folderName}] IPC channel '{channel}' handler faulted: {ex}"); }
+        }
         provider.RegisterAction(OnMessage);
         var subscription = new IpcSubscriptionImpl(channel, () => Unsubscribe(channel));
         _ipc[channel] = new(provider, OnMessage, subscription);
@@ -140,7 +158,7 @@ public sealed class CombatRoutineHostAbilitiesFacade : ICombatRoutineHostAbiliti
     private void Send(string channel, string message)
     {
         ThrowIfDisposed();
-        ArgumentException.ThrowIfNullOrWhiteSpace(channel);
+        ValidateIpcChannel(channel);
         _pluginInterface.GetIpcProvider<string, string>(channel).SendMessage(message);
     }
 
@@ -201,7 +219,10 @@ public sealed class CombatRoutineHostAbilitiesFacade : ICombatRoutineHostAbiliti
         }
     }
 
-    // 战斗日志独立限流与路由：即使 CoreLogger 最低级别为 Info，激活中的战斗日志仍以 60/s 独立配额记录 ACR Debug 日志。
+    // 战斗日志独立限流与路由：Debug 与非 Debug 均按秒窗口独立限流，防止异常 ACR 刷爆结构化日志。
+    private int _combatLogOtherInWindow;
+    private int _combatLogOtherSuppressed;
+
     private void EmitToCombatLog(LogLevel level, bool isDebug, long nowMs, string text)
     {
         if (!CombatLog.IsActive)
@@ -211,9 +232,10 @@ public sealed class CombatRoutineHostAbilitiesFacade : ICombatRoutineHostAbiliti
         {
             _combatLogWindowStartMs = nowMs;
             _combatLogDebugInWindow = 0;
+            _combatLogOtherInWindow = 0;
         }
 
-        var suppressed = 0;
+        int suppressed;
         if (isDebug)
         {
             if (_combatLogDebugInWindow >= CombatLogDebugWindowQuota)
@@ -225,6 +247,18 @@ public sealed class CombatRoutineHostAbilitiesFacade : ICombatRoutineHostAbiliti
             _combatLogDebugInWindow++;
             suppressed = _combatLogDebugSuppressed;
             _combatLogDebugSuppressed = 0;
+        }
+        else
+        {
+            if (_combatLogOtherInWindow >= LogWindowQuota)
+            {
+                _combatLogOtherSuppressed++;
+                return;
+            }
+
+            _combatLogOtherInWindow++;
+            suppressed = _combatLogOtherSuppressed;
+            _combatLogOtherSuppressed = 0;
         }
 
         var mappedLevel = level switch
@@ -335,7 +369,8 @@ public sealed class CombatRoutineHostAbilitiesFacade : ICombatRoutineHostAbiliti
         public void Error(string message) => owner.EmitLog(LogLevel.Error, message);
     }
 
-    // 宿主服务访问门面实现：仅放行白名单内的 Contracts 服务与无事件/无原生钩子的只读 Dalamud 服务，
+    // 宿主服务访问门面实现：仅放行白名单内的 Contracts 服务与无事件/无原生钩子的受控 Dalamud 服务
+    // （其中 ITargetManager 保留给现有目标查询/切换兼容需求），
     // 拦截 Core 内部服务与危险事件源（如 IFramework/IClientState/ICondition/IDutyState/IGameInteropProvider 等），
     // 防止 ACR 绕过受管门面或订阅事件导致 ALC 卸载钉死。
     private sealed class CombatRoutineHostServicesFacade(CombatRoutineHostAbilitiesFacade owner, IServiceProvider services) : ICombatRoutineHostServices

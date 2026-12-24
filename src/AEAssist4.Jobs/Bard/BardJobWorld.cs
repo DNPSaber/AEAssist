@@ -6,6 +6,27 @@ namespace AEAssist4.Jobs.Bard;
 // 世界只读这些数据，不认职业；这里的表都来自本包的 `BardActionTable`。
 public sealed class BardJobWorld : IJobWorld
 {
+    private static readonly SimulatedActionTable LevelCache = new(
+        100,
+        static level => BuildForLevel(level));
+
+    private static IReadOnlyList<SimulatedActionSpec> BuildForLevel(byte level)
+    {
+        var filtered = SimulatedActionTable.FilterForLevel(BardActionTable.BardDefaults, level);
+        if (level >= BardGaugeFacts.EnhancedEmpyrealArrowLevel)
+            return filtered;
+
+        // 68 级特性解锁前，九天连箭不赋予诗心。
+        var adjusted = new SimulatedActionSpec[filtered.Count];
+        for (var i = 0; i < filtered.Count; i++)
+        {
+            var spec = filtered[i];
+            adjusted[i] = spec.ActionId == 3558 ? spec with { GaugeEffects = null } : spec;
+        }
+
+        return Array.AsReadOnly(adjusted);
+    }
+
     public IReadOnlyList<SimulatedActionSpec> Actions => BardActionTable.Actions;
 
     /// <summary>按动画锁档位取动作表：`Default` 档与 <see cref="Actions"/> 是同一份表。</summary>
@@ -45,8 +66,7 @@ public sealed class BardJobWorld : IJobWorld
     }
 
     /// <summary>该等级下可用的动作表：等级不够的行被滤掉。</summary>
-    public IReadOnlyList<SimulatedActionSpec> ActionsForLevel(byte level) =>
-        [.. BardActionTable.BardDefaults.Where(action => action.Level <= level)];
+    public IReadOnlyList<SimulatedActionSpec> ActionsForLevel(byte level) => LevelCache.ForLevel(level);
 
     /// <summary>按 catalog key 取动作 id；不在表里返回 false。</summary>
     public bool TryGetActionId(string catalogKey, out uint? actionId) =>

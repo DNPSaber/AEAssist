@@ -163,6 +163,14 @@ public sealed class MockMemApiData : IMemApiData
     {
         JobId.Paladin => JobId.Gladiator,
         JobId.Warrior => JobId.Marauder,
+        JobId.WhiteMage => JobId.Conjurer,
+        JobId.BlackMage => JobId.Thaumaturge,
+        JobId.Monk => JobId.Pugilist,
+        JobId.Dragoon => JobId.Lancer,
+        JobId.Bard => JobId.Archer,
+        JobId.Ninja => JobId.Rogue,
+        JobId.Summoner => JobId.Arcanist,
+        JobId.Scholar => JobId.Arcanist,
         _ => job
     };
 

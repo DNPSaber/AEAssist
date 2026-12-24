@@ -88,6 +88,9 @@ public readonly struct SlotCandidateSpec
     /// <summary>允许占领该槽位的职能位掩码。</summary>
     public PartyPositionMask AllowedPositions { get; init; }
 
+    /// <summary>显式禁止占领该槽位的小队成员位掩码（零初始化 = 无禁止）。</summary>
+    public PartyBitMask ForbiddenPartyMask { get; init; }
+
     /// <summary>是否为致命必踩槽位。</summary>
     public bool IsVitalSlot { get; init; }
 

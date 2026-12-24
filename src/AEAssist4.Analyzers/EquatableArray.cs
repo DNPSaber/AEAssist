@@ -34,7 +34,7 @@ internal readonly struct EquatableArray<T> : IEquatable<EquatableArray<T>>, IEnu
 
         for (var i = 0; i < left.Length; i++)
         {
-            if (!left[i].Equals(right[i]))
+            if (!EqualityComparer<T>.Default.Equals(left[i], right[i]))
                 return false;
         }
 
@@ -51,7 +51,7 @@ internal readonly struct EquatableArray<T> : IEquatable<EquatableArray<T>>, IEnu
         {
             var hash = 17;
             for (var i = 0; i < arr.Length; i++)
-                hash = (hash * 31) + arr[i].GetHashCode();
+                hash = (hash * 31) + (arr[i] is null ? 0 : EqualityComparer<T>.Default.GetHashCode(arr[i]));
             return hash;
         }
     }

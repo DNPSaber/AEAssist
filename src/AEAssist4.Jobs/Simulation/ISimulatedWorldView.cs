@@ -44,4 +44,7 @@ public interface ISimulatedWorldView
 
     /// <summary>最近一次已结算动作是否至少产生了一次暴击命中。</summary>
     bool LastActionDealtCriticalHit => false;
+
+    /// <summary>最近一次已结算动作在结算前是否命中了连击（供 <c>BreaksCombo</c> 终结技在后处理中读取）。</summary>
+    bool LastActionMatchedCombo => false;
 }

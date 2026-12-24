@@ -168,7 +168,7 @@ internal sealed class HotkeyIconSkin
             drawList.AddRect(drawMin, drawMax, ImGui.GetColorU32(UiColors.IslandBorder), rounding);
 
         if (troubled)
-            drawList.AddRect(min, max, ImGui.GetColorU32(UiColors.Warning), rounding, ImDrawFlags.None, 1.5f * scale);
+            drawList.AddRect(drawMin, drawMax, ImGui.GetColorU32(UiColors.Warning), rounding, ImDrawFlags.None, 1.5f * scale);
         else if (active && frame is null)
             drawList.AddRect(min, max, ImGui.GetColorU32(ImGuiCol.ButtonActive), rounding, ImDrawFlags.None, 2f * scale);
 
@@ -241,7 +241,7 @@ internal sealed class HotkeyIconSkin
             MathF.Floor(badgeMax.X - text.X - BadgePadX * 2f * scale),
             MathF.Floor(badgeMax.Y - text.Y - BadgePadY * 2f * scale));
         drawList.AddRectFilled(badgeMin, badgeMax, ImGui.GetColorU32(UiColors.IslandSurface), BadgeRadius * scale);
-        drawList.AddRect(badgeMin, badgeMax, ImGui.GetColorU32(UiColors.IslandLine), BadgeRadius * scale, ImDrawFlags.None, 1f);
+        drawList.AddRect(badgeMin, badgeMax, ImGui.GetColorU32(UiColors.IslandLine), BadgeRadius * scale, ImDrawFlags.None, MathF.Max(1f, scale));
         var ink = enabled ? UiColors.IslandGrip : UiColors.IslandGrip with { W = 0.5f };
         UiFont.Draw(drawList, new Vector2(badgeMin.X + BadgePadX * scale, badgeMin.Y + BadgePadY * scale), ImGui.GetColorU32(ink), badge, size);
     }

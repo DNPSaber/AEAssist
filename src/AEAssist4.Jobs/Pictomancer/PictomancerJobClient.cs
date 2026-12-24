@@ -12,7 +12,7 @@ public sealed class PictomancerJobClient : IJobClient
         return true;
     }
 
-    public IReadOnlyList<JobGaugeBound> GaugeBounds => [];
+    public IReadOnlyList<JobGaugeBound> GaugeBounds { get; } = JobGaugeBounds.FromCustomFields(Fields);
     public IReadOnlyList<string> TimelineGaugeFields { get; } =
         ["palette", "paint", "canvasFlags", "creatureFlags"];
     public IJobProbeTracker CreateProbeTracker() => new PictomancerProbeTracker();

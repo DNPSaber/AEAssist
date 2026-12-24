@@ -20,6 +20,12 @@ public sealed class ScriptSafetyPolicy
         "AEAssist4.Scripting",
     ];
 
+    private static readonly string[] DutyFlowAllowedNamespaces =
+    [
+        .. DefaultAllowedNamespaces,
+        "AEAssist4.DutyFlow",
+    ];
+
     private static readonly string[] DefaultForbiddenNamespaces =
     [
         "System.IO",
@@ -70,6 +76,17 @@ public sealed class ScriptSafetyPolicy
     public static ScriptSafetyPolicy CreateTrustPolicy() => new(
         policyVersion: DefaultPolicyVersion + "+trust",
         allowedNamespacePrefixes: DefaultAllowedNamespaces,
+        forbiddenNamespacePrefixes: DefaultForbiddenNamespaces,
+        forbiddenFullTypeNames: DefaultForbiddenTypes,
+        forbiddenMemberNames: TrustForbiddenMembers,
+        blockUnsafe: true,
+        blockDynamic: true,
+        blockExternMethods: true);
+
+    /// <summary>适用于 DutyFlow 隔离流程脚本的严格安全策略（在 <see cref="CreateTrustPolicy"/> 基础上放行 <c>AEAssist4.DutyFlow</c> 契约命名空间）。</summary>
+    public static ScriptSafetyPolicy CreateDutyFlowPolicy() => new(
+        policyVersion: DefaultPolicyVersion + "+dutyflow",
+        allowedNamespacePrefixes: DutyFlowAllowedNamespaces,
         forbiddenNamespacePrefixes: DefaultForbiddenNamespaces,
         forbiddenFullTypeNames: DefaultForbiddenTypes,
         forbiddenMemberNames: TrustForbiddenMembers,

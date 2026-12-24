@@ -81,17 +81,23 @@ public sealed class ArenaBoundsDto
             return ArenaBoundsSpec.ConvexPolygon(pts, EdgeInsetYalms);
         }
 
-        if (Shape == ArenaShape.CustomDiff && CutoutRadiusOrHalfWidth is > 0f)
+        if (Shape == ArenaShape.CustomDiff)
         {
-            var cutoutCenter = new Vector2(CutoutCenterX ?? CenterX, CutoutCenterZ ?? CenterZ);
-            return ArenaBoundsSpec.CustomDiff(
-                center,
-                HalfWidthOrRadius,
-                HalfLength,
-                cutoutCenter,
-                CutoutRadiusOrHalfWidth.Value,
-                CutoutHalfLength ?? 0f,
-                EdgeInsetYalms);
+            if (CutoutRadiusOrHalfWidth is > 0f)
+            {
+                var cutoutCenter = new Vector2(CutoutCenterX ?? CenterX, CutoutCenterZ ?? CenterZ);
+                return ArenaBoundsSpec.CustomDiff(
+                    center,
+                    HalfWidthOrRadius,
+                    HalfLength,
+                    cutoutCenter,
+                    CutoutRadiusOrHalfWidth.Value,
+                    CutoutHalfLength ?? 0f,
+                    EdgeInsetYalms);
+            }
+            return HalfLength > 0f
+                ? ArenaBoundsSpec.Rect(center, HalfWidthOrRadius, HalfLength, RotationRad, EdgeInsetYalms)
+                : ArenaBoundsSpec.Circle(center, HalfWidthOrRadius, EdgeInsetYalms);
         }
 
         return Shape switch

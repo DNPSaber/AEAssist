@@ -49,6 +49,7 @@ internal sealed class ScholarPolicy
             frame,
             _party,
             mode,
+            EffectiveAetherflow(frame, frame.JobGauge?.Scholar),
             _timeline,
             now,
             ScholarAetherflowReserve.CooldownMs(frame),

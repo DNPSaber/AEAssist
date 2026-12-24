@@ -163,6 +163,8 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
             return true;
         }
 
+        // MacroDirect 表示宏观移动正在无阻塞直行/脱离，不视为外部阻塞。
+
         return arbiter.LastLockReason is MovementLockReason.ManualOverride
             or MovementLockReason.ManualHysteresis
             or MovementLockReason.AirborneOrTransit
@@ -180,6 +182,19 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
 
     /// <inheritdoc />
     public void OnFrameworkUpdate()
+    {
+        try
+        {
+            OnFrameworkUpdateCore();
+        }
+        catch
+        {
+            Release();
+            throw;
+        }
+    }
+
+    private void OnFrameworkUpdateCore()
     {
         if (_disposed)
             return;
@@ -374,14 +389,18 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
         if (_hasLastPlayerPos)
         {
             var dtSec = (nowMs - _lastSampleMs) / 1000f;
-            absDy = MathF.Abs(playerPos3D.Y - _lastPlayerPos3D.Y);
-            if (dtSec > 0f && dtSec <= 0.5f)
+            if (float.IsFinite(playerPos3D.X) && float.IsFinite(playerPos3D.Y) && float.IsFinite(playerPos3D.Z)
+                && float.IsFinite(_lastPlayerPos3D.X) && float.IsFinite(_lastPlayerPos3D.Y) && float.IsFinite(_lastPlayerPos3D.Z))
             {
-                var dx = playerPos3D.X - _lastPlayerPos3D.X;
-                var dz = playerPos3D.Z - _lastPlayerPos3D.Z;
-                var deltaXZ = MathF.Sqrt((dx * dx) + (dz * dz));
-                hasTeleportDiscontinuity = absDy > VerticalTeleportThresholdYalms
-                    || (!inCombat && deltaXZ > NonCombatHorizontalTeleportThresholdYalms);
+                absDy = MathF.Abs(playerPos3D.Y - _lastPlayerPos3D.Y);
+                if (dtSec > 0f && dtSec <= 0.5f)
+                {
+                    var dx = playerPos3D.X - _lastPlayerPos3D.X;
+                    var dz = playerPos3D.Z - _lastPlayerPos3D.Z;
+                    var deltaXZ = MathF.Sqrt((dx * dx) + (dz * dz));
+                    hasTeleportDiscontinuity = absDy > VerticalTeleportThresholdYalms
+                        || (!inCombat && deltaXZ > NonCombatHorizontalTeleportThresholdYalms);
+                }
             }
         }
 

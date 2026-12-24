@@ -457,4 +457,153 @@ public sealed class ConcurrencyAndSharedStateAnalyzerTests
 
         Assert.Empty(diagnostics);
     }
+
+    [Fact]
+    public async Task Aeas0010_ReportsWaitHandleThreadYieldTaskYieldAndRegisterWait()
+    {
+        const string source = """
+            using System.Threading;
+            using System.Threading.Tasks;
+
+            public sealed class BlockingExtras
+            {
+                public void Run(CancellationToken ct)
+                {
+                    _ = ct.WaitHandle.WaitOne(0);
+                    _ = Thread.Yield();
+                    _ = Task.Yield();
+                    _ = ThreadPool.RegisterWaitForSingleObject(ct.WaitHandle, static (_, _) => { }, null, 10, true);
+                }
+            }
+            """;
+
+        var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new NoConcurrencyInProductionAnalyzer(),
+            source,
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(4, diagnostics.Length);
+        Assert.All(diagnostics, d => Assert.Equal(NoConcurrencyInProductionAnalyzer.DiagnosticId, d.Id));
+    }
+
+    [Fact]
+    public async Task Aeas0011_TightensVolatileArraysCollectionsShallowReadsMonitorMethodGroupsAndImGuiEx()
+    {
+        const string source = """
+            using System;
+            using System.Collections;
+            using System.Collections.Generic;
+            using System.Collections.ObjectModel;
+            using System.Text;
+            using System.Threading;
+
+            namespace AEAssist4.ImGuiEx
+            {
+                public static class UnsuppressedUiState
+                {
+                    public static bool Flag;
+                }
+            }
+
+            public sealed class TightenedSamples
+            {
+                public static volatile int PublicVolatile;
+                internal static volatile int InternalVolatile;
+                public static readonly int[] PublicArray = [1, 2];
+                private static readonly SortedList<int, int> Sorted = new() { [1] = 2 };
+                private static readonly Hashtable Ht = new();
+                private static readonly ArrayList Al = new();
+                private static readonly Collection<int> Col = new();
+                private static readonly ObservableCollection<int> Obs = new();
+                private static readonly StringBuilder Sb = new();
+                private static readonly Dictionary<string, List<int>> Nested = new() { ["k"] = new() };
+
+                private static readonly Dictionary<string, string>? NullableLookup = new() { ["a"] = "b" };
+                private static int _ctorInitAtomic;
+
+                static TightenedSamples()
+                {
+                    _ctorInitAtomic = 1;
+                }
+
+                public void Use()
+                {
+                    Nested["k"].Add(1);
+                    Action<object> enter = Monitor.Enter;
+                    _ = enter;
+                    using (ThreadLocal<int> tl = CreateTl()) { _ = tl; }
+
+                    // False-positive regressions (must NOT be reported)
+                    if (NullableLookup is null || NullableLookup == null) { }
+                    _ = NullableLookup?["a"];
+                    Interlocked.Increment(ref _ctorInitAtomic);
+                    _ = Sorted.TryGetValue(1, out _);
+                }
+
+                private static ThreadLocal<int> CreateTl() => null!;
+            }
+            """;
+
+        var ct = TestContext.Current.CancellationToken;
+        var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new NoSharedMutableStateAnalyzer(),
+            source,
+            ct);
+
+        Assert.All(diagnostics, d => Assert.Equal(NoSharedMutableStateAnalyzer.DiagnosticId, d.Id));
+        var spans = diagnostics
+            .Select(d => d.Location.SourceTree!.GetText(ct).ToString(d.Location.SourceSpan))
+            .ToArray();
+        Assert.Contains("Flag", spans);
+        Assert.Contains("PublicVolatile", spans);
+        Assert.Contains("InternalVolatile", spans);
+        Assert.Contains("PublicArray", spans);
+        Assert.Contains("Ht", spans);
+        Assert.Contains("Al", spans);
+        Assert.Contains("Col", spans);
+        Assert.Contains("Obs", spans);
+        Assert.Contains("Sb", spans);
+        Assert.Contains("Nested", spans);
+        Assert.Contains("Monitor.Enter", spans);
+        Assert.Contains(spans, s => s.Contains("ThreadLocal"));
+        Assert.DoesNotContain("NullableLookup", spans);
+        Assert.DoesNotContain("_ctorInitAtomic", spans);
+        Assert.DoesNotContain("Sorted", spans);
+    }
+
+    [Fact]
+    public async Task Aeas0011_AllowsReadOnlyArrayLookupHelpersAndAcrReadOnlyArrayDeclarations()
+    {
+        const string source = """
+            using System;
+            using System.Linq;
+
+            public sealed class ArraySample
+            {
+                private static readonly uint[] Ids = [1, 2, 3];
+                public static readonly uint[] PublicTable = [4, 5];
+
+                public static bool Check(uint id)
+                    => Array.IndexOf(Ids, id) >= 0 || Ids.Contains(id);
+            }
+            """;
+
+        var hostDiagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new NoSharedMutableStateAnalyzer(),
+            source,
+            "AEAssist4",
+            TestContext.Current.CancellationToken);
+
+        var singleHost = Assert.Single(hostDiagnostics);
+        Assert.Equal(NoSharedMutableStateAnalyzer.DiagnosticId, singleHost.Id);
+        Assert.Contains("uint[]", singleHost.GetMessage());
+
+        var acrDiagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new NoSharedMutableStateAnalyzer(),
+            source,
+            "AEAssist.ACR.SampleAI",
+            TestContext.Current.CancellationToken);
+
+        Assert.Empty(acrDiagnostics);
+    }
 }

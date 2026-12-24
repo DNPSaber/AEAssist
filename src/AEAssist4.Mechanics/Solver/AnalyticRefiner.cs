@@ -214,7 +214,6 @@ internal static class AnalyticRefiner
 
     private static float EvaluateMinSdfWithDynamicSweep(SolverWorkspace ws, Vector2 p, float evalTimeSec, float horizonEndSec, in SolverConfig cfg)
     {
-        const int DynamicSubSamples = 4;
         var minSdf = float.PositiveInfinity;
         for (var i = 0; i < ws.ActiveHazardCount; i++)
         {
@@ -222,24 +221,17 @@ internal static class AnalyticRefiner
             if (h.EndSec <= evalTimeSec || h.StartSec - cfg.SnapshotCushionSec > horizonEndSec)
                 continue;
 
-            if (h.IsMovingOrRotating && h.EndSec > h.StartSec + 1e-4f)
+            var winStart = MathF.Max(evalTimeSec, h.StartSec);
+            var winEnd = MathF.Min(horizonEndSec, h.EndSec);
+            if (h.IsMovingOrRotating && winEnd > winStart + 1e-4f)
             {
-                var winStart = MathF.Max(evalTimeSec, h.StartSec);
-                var winEnd = MathF.Min(horizonEndSec, h.EndSec);
-                if (winEnd > winStart + 1e-4f)
-                {
-                    var span = winEnd - winStart;
-                    for (var k = 0; k < DynamicSubSamples; k++)
-                    {
-                        var t = winStart + (span * (k / (float)(DynamicSubSamples - 1)));
-                        minSdf = MathF.Min(minSdf, h.SignedDistanceAt(p, t) - cfg.SafetyMarginYalms);
-                    }
-                    continue;
-                }
+                minSdf = MathF.Min(minSdf, HazardSweep.EvaluateMinSdf(in h, p, winStart, winEnd, cfg.SafetyMarginYalms) - cfg.SafetyMarginYalms);
+                continue;
             }
 
             var hEvalSec = MathF.Max(evalTimeSec, MathF.Min(h.StartSec, horizonEndSec));
-            minSdf = MathF.Min(minSdf, h.SignedDistanceAt(p, hEvalSec) - cfg.SafetyMarginYalms);
+            var sdf = h.SignedDistanceAt(p, hEvalSec) - cfg.SafetyMarginYalms;
+            minSdf = float.IsNaN(sdf) ? float.NegativeInfinity : MathF.Min(minSdf, sdf);
         }
         return minSdf;
     }
@@ -255,7 +247,9 @@ internal static class AnalyticRefiner
     {
         const float ClearThreshold = -0.01f;
         var dist = Vector2.Distance(a, b);
-        var steps = Math.Clamp((int)MathF.Ceiling(dist / 0.35f), 2, 48);
+        if (!float.IsFinite(dist))
+            return false;
+        var steps = Math.Clamp((int)MathF.Ceiling(dist / 0.35f), 2, 128);
         var startWalkable = domain.ContainsWalkable(a, startTimeSec);
         var hazardCount = Math.Min(ws.ActiveHazardCount, 64);
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Immutable;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -56,18 +57,72 @@ public sealed class NoLegacySettingsReadAnalyzer : DiagnosticAnalyzer
         context.RegisterSyntaxNodeAction(
             ctx => AnalyzeInvocation(ctx, extType),
             SyntaxKind.InvocationExpression);
+        context.RegisterSyntaxNodeAction(
+            ctx => AnalyzeMethodGroup(ctx, extType),
+            SyntaxKind.SimpleMemberAccessExpression,
+            SyntaxKind.MemberBindingExpression,
+            SyntaxKind.IdentifierName);
     }
 
     private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context, INamedTypeSymbol extType)
     {
         var node = (InvocationExpressionSyntax)context.Node;
-        var invokedName = ExtractInvokedName(node.Expression);
+        var invokedName = AnalyzerHelpers.ExtractInvokedName(node.Expression);
         if (invokedName is null || !ForbiddenMethodNames.Contains(invokedName))
             return;
 
-        if (context.SemanticModel.GetSymbolInfo(node, context.CancellationToken).Symbol is not IMethodSymbol method)
+        var info = context.SemanticModel.GetSymbolInfo(node, context.CancellationToken);
+        if ((info.Symbol ?? info.CandidateSymbols.FirstOrDefault()) is not IMethodSymbol method)
             return;
 
+        ReportIfForbidden(context, node.GetLocation(), method, extType);
+    }
+
+    private static void AnalyzeMethodGroup(SyntaxNodeAnalysisContext context, INamedTypeSymbol extType)
+    {
+        var node = context.Node;
+        if (node is IdentifierNameSyntax id)
+        {
+            if ((id.Parent is MemberAccessExpressionSyntax ma && ma.Name == id)
+                || (id.Parent is MemberBindingExpressionSyntax mb && mb.Name == id)
+                || (id.Parent is QualifiedNameSyntax q && q.Right == id)
+                || (id.Parent is AliasQualifiedNameSyntax a && a.Name == id)
+                || id.Parent is NameColonSyntax)
+            {
+                return;
+            }
+        }
+
+        if (node.Parent is InvocationExpressionSyntax inv && inv.Expression == node)
+            return;
+
+        var name = node switch
+        {
+            MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText,
+            MemberBindingExpressionSyntax binding => binding.Name.Identifier.ValueText,
+            IdentifierNameSyntax ident => ident.Identifier.ValueText,
+            _ => null,
+        };
+        if (name is null || !ForbiddenMethodNames.Contains(name))
+            return;
+
+        if (AnalyzerHelpers.IsInsideCref(node)
+            || AnalyzerHelpers.IsInsideNameOf(node, context.SemanticModel, context.CancellationToken))
+            return;
+
+        var info = context.SemanticModel.GetSymbolInfo(node, context.CancellationToken);
+        if ((info.Symbol ?? info.CandidateSymbols.FirstOrDefault()) is not IMethodSymbol method)
+            return;
+
+        ReportIfForbidden(context, node.GetLocation(), method, extType);
+    }
+
+    private static void ReportIfForbidden(
+        SyntaxNodeAnalysisContext context,
+        Location location,
+        IMethodSymbol method,
+        INamedTypeSymbol extType)
+    {
         var target = method.ReducedFrom ?? method;
         if (!SymbolEqualityComparer.Default.Equals(target.ContainingType, extType))
             return;
@@ -75,14 +130,6 @@ public sealed class NoLegacySettingsReadAnalyzer : DiagnosticAnalyzer
         if (!ForbiddenMethodNames.Contains(target.Name))
             return;
 
-        context.ReportDiagnostic(Diagnostic.Create(Rule, node.GetLocation(), target.Name));
+        context.ReportDiagnostic(Diagnostic.Create(Rule, location, target.Name));
     }
-
-    private static string? ExtractInvokedName(ExpressionSyntax expression) => expression switch
-    {
-        MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText,
-        SimpleNameSyntax simple => simple.Identifier.ValueText,
-        MemberBindingExpressionSyntax binding => binding.Name.Identifier.ValueText,
-        _ => null,
-    };
 }

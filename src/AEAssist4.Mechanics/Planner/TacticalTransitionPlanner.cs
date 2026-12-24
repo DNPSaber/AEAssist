@@ -68,14 +68,15 @@ public static class TacticalTransitionPlanner
     private const float PostLandSafetyHorizonSec = 0.60f;
     private const float HopBasePenalty = 4.0f;
 
-    /// <summary>解析玩家当前所属平台岛屿 ID 与对应可行走域（按高度与 XZ 边界就近消歧垂直叠置岛屿）。</summary>
+    /// <summary>解析玩家当前所属平台岛屿 ID 与对应可行走域（按高度与 XZ 边界就近消歧垂直叠置岛屿；可复用 <paramref name="cacheWs"/> 避免多边形重复分配）。</summary>
     public static byte ResolveCurrentIsland(
         TacticalInputSlot input,
         Vector2 positionXZ,
         out WalkableDomain domain,
         out float elevationY,
         out bool hasIslandSpec,
-        out PlatformIslandSpec matchedIsland)
+        out PlatformIslandSpec matchedIsland,
+        MacroTransitionWorkspace? cacheWs = null)
     {
         var islandCount = Math.Clamp(input.PlatformIslandCount, 0, TacticalInputSlot.MaxPlatformIslands);
         elevationY = input.TraversalState.ElevationY;
@@ -90,6 +91,17 @@ public static class TacticalTransitionPlanner
             return input.TraversalState.CurrentIslandId;
         }
 
+        if (cacheWs is not null)
+        {
+            for (var i = 0; i < islandCount; i++)
+            {
+                cacheWs.IslandBoundsCache[i] = input.PlatformIslands[i].Bounds.ToArenaBounds();
+                cacheWs.IslandBoundsValid[i] = true;
+            }
+            for (var i = islandCount; i < TacticalInputSlot.MaxPlatformIslands; i++)
+                cacheWs.IslandBoundsValid[i] = false;
+        }
+
         if (input.TraversalState.HasExplicitIsland)
         {
             var explicitId = input.TraversalState.CurrentIslandId;
@@ -101,7 +113,7 @@ public static class TacticalTransitionPlanner
                     matchedIsland = isl;
                     hasIslandSpec = true;
                     elevationY = isl.ElevationY;
-                    domain = WalkableDomain.FromArena(isl.Bounds.ToArenaBounds());
+                    domain = WalkableDomain.FromArena(cacheWs is not null ? cacheWs.IslandBoundsCache[i] : isl.Bounds.ToArenaBounds());
                     return explicitId;
                 }
             }
@@ -116,7 +128,7 @@ public static class TacticalTransitionPlanner
             if (dy > isl.EffectiveElevationToleranceY)
                 continue;
 
-            var bounds = isl.Bounds.ToArenaBounds();
+            var bounds = cacheWs is not null ? cacheWs.IslandBoundsCache[i] : isl.Bounds.ToArenaBounds();
             var sdf = bounds.SignedDistanceInside(positionXZ, applyPlayerInset: false);
             var insideBonus = sdf >= 0f ? 0f : 50f - sdf;
             var walkablePenalty = isl.IsWalkableNow ? 0f : 25f;
@@ -133,7 +145,7 @@ public static class TacticalTransitionPlanner
             for (var i = 0; i < islandCount; i++)
             {
                 ref readonly var isl = ref input.PlatformIslands[i];
-                var bounds = isl.Bounds.ToArenaBounds();
+                var bounds = cacheWs is not null ? cacheWs.IslandBoundsCache[i] : isl.Bounds.ToArenaBounds();
                 var sdf = bounds.SignedDistanceInside(positionXZ, applyPlayerInset: false);
                 var dy = MathF.Abs(elevationY - isl.ElevationY);
                 var score = (sdf >= 0f ? 0f : -sdf) + (dy * 10f);
@@ -150,7 +162,7 @@ public static class TacticalTransitionPlanner
             matchedIsland = input.PlatformIslands[bestIdx];
             hasIslandSpec = true;
             elevationY = matchedIsland.ElevationY;
-            domain = WalkableDomain.FromArena(matchedIsland.Bounds.ToArenaBounds());
+            domain = WalkableDomain.FromArena(cacheWs is not null ? cacheWs.IslandBoundsCache[bestIdx] : matchedIsland.Bounds.ToArenaBounds());
             return matchedIsland.IslandId;
         }
 
@@ -305,7 +317,7 @@ public static class TacticalTransitionPlanner
 
                 if (nextIsland != HazardStateCondition.AnyIsland
                     && TryGetIslandSpec(input, islandCount, nextIsland, out var toIslandSpec)
-                    && !toIslandSpec.IsWalkableNow)
+                    && (!toIslandSpec.IsWalkableNow || !toIslandSpec.IsWalkableAt(startSec)))
                 {
                     continue;
                 }
@@ -329,7 +341,17 @@ public static class TacticalTransitionPlanner
                 var childIdx = macroWs.NodeCount++;
                 macroWs.Nodes[childIdx] = child;
 
-                if (input.Goal.IsStateAndIslandSatisfied(child.IslandId, child.StateMask))
+                var startIslandCollapsing = currentIslandId != HazardStateCondition.AnyIsland
+                    && TryGetIslandSpec(input, islandCount, currentIslandId, out var startIslSpec)
+                    && (!startIslSpec.IsWalkableNow || !startIslSpec.IsWalkableAt(startSec + MathF.Max(input.SolverConfig.L0HorizonSafeSec, 2.0f)));
+                var goalOk = input.Goal.IsStateAndIslandSatisfied(child.IslandId, child.StateMask);
+                if (goalOk && startIslandCollapsing && input.Goal.Kind == GoalKind.None
+                    && TryGetIslandSpec(input, islandCount, child.IslandId, out var endIslSpec)
+                    && !endIslSpec.IsWalkableAt(horizonEndSec))
+                {
+                    goalOk = false;
+                }
+                if (goalOk)
                 {
                     macroWs.CandidateIndices[macroWs.CandidateCount++] = childIdx;
                 }
@@ -475,7 +497,7 @@ public static class TacticalTransitionPlanner
         var hasToIsland = TryGetIslandSpec(input, islandCount, nextIsland, out var toIslandSpec);
         var toElevationY = hasToIsland
             ? toIslandSpec.ElevationY
-            : (aff.EndY != 0f ? aff.EndY : u.ElevationY);
+            : (aff.HasEndY && float.IsFinite(aff.EndY) ? aff.EndY : u.ElevationY);
 
         var isStateDrop = IsStateDropTransition(in aff, u.StateMask, nextMask);
 
@@ -1173,20 +1195,20 @@ public static class TacticalTransitionPlanner
             {
                 needsFacingLock = true;
                 var refOrigin = aff.LaunchMode == AffordanceLaunchMode.RadialFromCenter ? aff.TriggerXZ : triggerPt;
-                var aimTarget = aff.LandingXZ.LengthSquared() > 1e-4f
+                var aimTarget = aff.HasLandingXZ
                     ? aff.LandingXZ
                     : (hasToIsland ? toIsland.Bounds.CenterXZ : refOrigin + new Vector2(0f, 1f));
                 var delta = aimTarget - refOrigin;
                 var len = delta.Length();
                 var dir = len > 1e-4f ? delta / len : new Vector2(0f, 1f);
                 lockedFacingRad = MathF.Atan2(dir.X, dir.Y);
-                if (aff.LandingXZ.LengthSquared() > 1e-4f)
+                if (aff.HasLandingXZ)
                     return aff.LandingXZ;
                 var dist = aff.LaunchDistanceYalms > 0.1f ? aff.LaunchDistanceYalms : len;
                 return refOrigin + (dir * dist);
             }
             default:
-                return aff.LandingXZ.LengthSquared() > 1e-4f
+                return aff.HasLandingXZ
                     ? aff.LandingXZ
                     : (hasToIsland ? toIsland.Bounds.CenterXZ : triggerPt);
         }
@@ -1378,7 +1400,7 @@ public static class TacticalTransitionPlanner
 
     private static float ResolveStartY(TacticalInputSlot input, int islandCount, in AffordanceSpec aff, byte fromIslandId, float fallbackY)
     {
-        if (aff.StartY != 0f && float.IsFinite(aff.StartY))
+        if (aff.HasStartY && float.IsFinite(aff.StartY))
             return aff.StartY;
         if (TryGetIslandSpec(input, islandCount, fromIslandId, out var isl))
             return isl.ElevationY;
@@ -1387,7 +1409,7 @@ public static class TacticalTransitionPlanner
 
     private static float ResolveEndY(TacticalInputSlot input, int islandCount, in AffordanceSpec aff, byte toIslandId, float fallbackY)
     {
-        if (aff.EndY != 0f && float.IsFinite(aff.EndY))
+        if (aff.HasEndY && float.IsFinite(aff.EndY))
             return aff.EndY;
         if (TryGetIslandSpec(input, islandCount, toIslandId, out var isl))
             return isl.ElevationY;
@@ -1428,21 +1450,8 @@ public static class TacticalTransitionPlanner
             if (winEnd < winStart)
                 continue;
 
-            if (h.IsMovingOrRotating && winEnd > winStart + 1e-4f)
-            {
-                const int Samples = 4;
-                var span = winEnd - winStart;
-                for (var k = 0; k < Samples; k++)
-                {
-                    var t = winStart + (span * (k / (float)(Samples - 1)));
-                    if (h.SignedDistanceAt(point, t) - safetyMargin < 0f)
-                        return false;
-                }
-            }
-            else if (h.SignedDistanceAt(point, winStart) - safetyMargin < 0f)
-            {
+            if (!HazardSweep.IsPointSafeAcross(in h, point, winStart, winEnd, safetyMargin, safetyMargin))
                 return false;
-            }
         }
         return true;
     }

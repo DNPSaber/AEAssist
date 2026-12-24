@@ -88,12 +88,6 @@ public static class PillToggle
         var bg = UiColors.Mix(offBg, onBg, onT);
         var border = UiColors.Mix(UiColors.MutedPillBorder, onBg, onT);
         var textColor = UiColors.Mix(UiColors.MutedPillText, onText, onT);
-        if (!enabled)
-        {
-            bg.W *= 0.55f;
-            border.W *= 0.4f;
-            textColor.W *= 0.55f;
-        }
 
         // 点一下：整颗胶囊先缩一点再弹回来；按住时略微缩进。
         var grow = MathF.Round((bounce * 2.5f - pressT) * scale);
@@ -114,7 +108,7 @@ public static class PillToggle
         }
         if (UiAutomationProbe.Enabled)
         {
-            var raw = id.StartsWith("##", StringComparison.Ordinal) ? $"{label}{id}" : $"{label}##{id}";
+            var raw = UiAutomationProbe.CombineRawId(label, id);
             UiAutomationProbe.RecordCustom(
                 role,
                 raw,

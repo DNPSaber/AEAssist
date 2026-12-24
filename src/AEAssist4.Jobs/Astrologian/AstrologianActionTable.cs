@@ -99,39 +99,39 @@ public static class AstrologianActionTable
         {
             Level = DrawLevel,
             RecastGroup = 2,
-            AppliedStatuses = [new(BalanceStatus, CardDurationMs)]
+            AppliedStatuses = [SelfStatus(BalanceStatus, CardDurationMs)]
         },
         Ogcd(TheSpearId, recastMs: 1000, rangeYalms: HealRange) with
         {
             Level = DrawLevel,
             RecastGroup = 2,
-            AppliedStatuses = [new(SpearStatus, CardDurationMs)]
+            AppliedStatuses = [SelfStatus(SpearStatus, CardDurationMs)]
         },
         Ability(PlayII, DrawLevel, 1000) with { RecastGroup = 3 },
         Ogcd(TheArrowId, recastMs: 1000, rangeYalms: HealRange) with
         {
             Level = DrawLevel,
             RecastGroup = 3,
-            AppliedStatuses = [new(ArrowStatus, CardDurationMs)]
+            AppliedStatuses = [SelfStatus(ArrowStatus, CardDurationMs)]
         },
         Ogcd(TheBoleId, recastMs: 1000, rangeYalms: HealRange) with
         {
             Level = DrawLevel,
             RecastGroup = 3,
-            AppliedStatuses = [new(BoleStatus, CardDurationMs)]
+            AppliedStatuses = [SelfStatus(BoleStatus, CardDurationMs)]
         },
         Ability(PlayIII, DrawLevel, 1000) with { RecastGroup = 4 },
         Ogcd(TheSpireId, recastMs: 1000, rangeYalms: HealRange) with
         {
             Level = DrawLevel,
             RecastGroup = 4,
-            AppliedStatuses = [new(SpireStatus, SpireDurationMs)]
+            AppliedStatuses = [SelfStatus(SpireStatus, SpireDurationMs)]
         },
         Ogcd(TheEwerId, recastMs: 1000, rangeYalms: HealRange) with
         {
             Level = DrawLevel,
             RecastGroup = 4,
-            AppliedStatuses = [new(EwerStatus, CardDurationMs)]
+            AppliedStatuses = [SelfStatus(EwerStatus, CardDurationMs)]
         },
         Ability(MinorArcana, MinorArcanaLevel, 1000) with
         {

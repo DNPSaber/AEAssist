@@ -205,7 +205,7 @@ internal static class ScholarDamage
             return true;
         return ctx.RawAetherflow < AetherflowCap
             && Ready(ctx.Frame, Aetherflow)
-            && ctx.RawAetherflow <= ctx.ReserveStackForHeal(0);
+            && ctx.RawAetherflow <= ctx.ReserveForHeal(0, ctx.Aetherflow).Stacks;
     }
 
     // 1. 以太超流：在战斗中且叠层为 0 时立即施放（回 20% MP 并补充 3 层）；压力下储备已满时可提前续层。
@@ -248,10 +248,12 @@ internal static class ScholarDamage
             ? IntentBuild.Ogcd(BanefulImpaction.Key, target: ctx.PrimaryTarget)
             : ResolverResult.NoDecision;
 
-    // 4. 能量吸收倾泻：即将刷新以太超流前、终战/停手前、或处于连环计/团辅爆发内倾泻剩余以太超流；按「能量吸收保留以太」设置守住治疗储备。
+    // 4. 每次插入前重新检查治疗储备。快速清豆跳过输出时机限制，不能跳过治疗保护。
     private static ResolverResult EnergyDrainRule(in OgcdContext ctx)
     {
-        if (ctx.Aetherflow == 0
+        var stacks = ctx.Aetherflow;
+        if (stacks == 0
+            || ctx.Frame.Encounter.InCombat != true
             || !Ready(ctx.Frame, EnergyDrain)
             || !ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(ctx.Frame, EnergyDrain.Key), ctx.NativeTarget))
         {
@@ -260,18 +262,22 @@ internal static class ScholarDamage
         }
 
         var aetherflowCd = ctx.AetherflowCooldownMs;
-        var reserve = ctx.ReserveStackForHeal(aetherflowCd);
+        var reserve = ctx.ReserveForHeal(aetherflowCd, stacks);
         var gcdMs = ctx.Frame.ExecutionWindow.GcdDurationMs is > 0 and var duration ? duration : 2_500L;
-        var dumpBeforeEnd = ScholarAetherflowReserve.ShouldDumpBeforeEnd(ctx.FightRemainingMs, ctx.NextDowntimeInMs, ctx.Aetherflow, gcdMs);
-        var dumpBeforeRefresh = !ctx.HoldOpenerAetherflowForDissipation && aetherflowCd <= Math.Max(5_000L, ctx.Aetherflow * 3_000L);
+        var dumpBeforeEnd = ScholarAetherflowReserve.ShouldDumpBeforeEnd(ctx.FightRemainingMs, ctx.NextDowntimeInMs, stacks, gcdMs);
+        var dumpBeforeRefresh = !ctx.HoldOpenerAetherflowForDissipation
+            && (reserve.Reason == ScholarAetherflowReserveReason.RefreshSoon
+                || aetherflowCd <= Math.Max(ScholarAetherflowReserve.RefreshReleaseMs, stacks * 3_000L));
         var waitForOpenerChain = !ctx.Frame.BurstDisabled
             && !ctx.HoldBurstForDyingTrash
             && ctx.Timeline.IsBurstAllowed(ctx.TimelineNowMs)
             && (ctx.DelayOpenerChain || Ready(ctx.Frame, ChainStratagem));
         var dumpInBurst = !ctx.Frame.BurstDisabled && ctx.InBurstNow;
-        var dumpForNextAetherflow = !ctx.Heal && ctx.Aetherflow > 0 && aetherflowCd <= 20_000 && !ctx.BurstExpectedSoon;
-        var wantsDump = dumpBeforeEnd || (!waitForOpenerChain && (dumpBeforeRefresh || dumpInBurst || dumpForNextAetherflow));
-        var blockedByReserve = wantsDump && !dumpBeforeEnd && ctx.Aetherflow <= reserve;
+        var dumpForNextAetherflow = !ctx.Heal && aetherflowCd <= 20_000 && !ctx.BurstExpectedSoon;
+        var wantsDump = ctx.ReserveMode == ScholarAetherflowReserveMode.QuickDrain
+            || dumpBeforeEnd
+            || (!waitForOpenerChain && (dumpBeforeRefresh || dumpInBurst || dumpForNextAetherflow));
+        var blockedByReserve = wantsDump && stacks <= reserve.Stacks;
         ctx.Counters?.ObserveReserveBlock(blockedByReserve);
 
         return wantsDump && !blockedByReserve
@@ -837,17 +843,18 @@ internal static class ScholarDamage
 
         public long AetherflowCooldownMs => ScholarAetherflowReserve.CooldownMs(Frame);
 
-        public int ReserveStackForHeal(long aetherflowCd)
+        public ScholarAetherflowReserveDecision ReserveForHeal(long aetherflowCd, int stacks)
         {
             return ScholarAetherflowReserve.Evaluate(
                 Frame,
                 Allies,
                 ReserveMode,
+                stacks,
                 Timeline,
                 TimelineNowMs,
                 aetherflowCd,
                 FightRemainingMs,
-                NextDowntimeInMs).Stacks;
+                NextDowntimeInMs);
         }
 
         public bool AvoidDissipationForThreat =>

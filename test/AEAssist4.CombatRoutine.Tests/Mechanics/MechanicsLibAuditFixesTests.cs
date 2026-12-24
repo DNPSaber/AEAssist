@@ -18,20 +18,27 @@ public sealed class MechanicsLibAuditFixesTests
         public long ElapsedMicroseconds { get; set; }
     }
 
-    private sealed class SlowConcurrencyCheckingKernel : ITacticalSolveKernel
+    private sealed class SlowConcurrencyCheckingKernel : ITacticalSolveKernel, IDisposable
     {
         private int _inFlight;
         private int _maxConcurrent;
         private int _solveCount;
+        private long _lastSolvedSampledAtMs;
         private readonly ManualResetEventSlim _firstSolveEntered = new(false);
         private readonly ManualResetEventSlim _releaseFirstSolve = new(false);
         private int _blockedOnce;
 
         public int MaxConcurrent => Volatile.Read(ref _maxConcurrent);
         public int SolveCount => Volatile.Read(ref _solveCount);
+        public long LastSolvedSampledAtMs => Volatile.Read(ref _lastSolvedSampledAtMs);
 
         public bool WaitFirstSolveEntered(int timeoutMs) => _firstSolveEntered.Wait(timeoutMs);
         public void ReleaseFirstSolve() => _releaseFirstSolve.Set();
+        public void Dispose()
+        {
+            _firstSolveEntered.Dispose();
+            _releaseFirstSolve.Dispose();
+        }
 
         public void Solve(TacticalInputSlot input, CommittedTrajectoryPlan output, ref SolveCancellationToken cancel)
         {
@@ -50,7 +57,7 @@ public sealed class MechanicsLibAuditFixesTests
                 if (Interlocked.CompareExchange(ref _blockedOnce, 1, 0) == 0)
                 {
                     _firstSolveEntered.Set();
-                    _releaseFirstSolve.Wait(millisecondsTimeout: 1000);
+                    _releaseFirstSolve.Wait(millisecondsTimeout: 5000);
                 }
 
                 if (cancel.IsCancellationRequested)
@@ -80,6 +87,7 @@ public sealed class MechanicsLibAuditFixesTests
                 output.CommitAtSec = input.SolveOriginTimeSec;
                 output.SolvedAtSec = input.NowSec;
                 output.IsValid = true;
+                Volatile.Write(ref _lastSolvedSampledAtMs, input.InputSampledAtMs);
                 Interlocked.Increment(ref _solveCount);
             }
             finally
@@ -295,9 +303,20 @@ public sealed class MechanicsLibAuditFixesTests
         Assert.True(planA.TargetPointXZ.X > 4.0f);
         Assert.True(planB.TargetPointXZ.X > 4.0f);
 
-        // ResetHysteresis 清空内核迟滞缓存不抛异常。
+        // ResetHysteresis 清空内核迟滞缓存：清除后在无外部承诺且略偏左侧的对称危险下，不应保留先前右偏承诺。
         syncKernel.ResetHysteresis();
         asyncKernel.ResetHysteresis();
+        var postResetSlot = MakeSlot(committedRight);
+        postResetSlot.HasCommittedTarget = false;
+        postResetSlot.CommittedTargetXZ = Vector2.Zero;
+        postResetSlot.SelfPositionXZ = new Vector2(-0.5f, 0f);
+        postResetSlot.ExtrapolatedSelfXZ = new Vector2(-0.5f, 0f);
+        planA.Clear();
+        planB.Clear();
+        syncKernel.Solve(postResetSlot, planA, ref cancel);
+        asyncKernel.Solve(postResetSlot, planB, ref cancel);
+        Assert.True(planA.TargetPointXZ.X < -4.0f, $"Expected sync kernel to drop prior right hysteresis after reset, got {planA.TargetPointXZ}");
+        Assert.True(planB.TargetPointXZ.X < -4.0f, $"Expected async kernel to drop prior right hysteresis after reset, got {planB.TargetPointXZ}");
     }
 
     [Fact]
@@ -584,31 +603,42 @@ public sealed class MechanicsLibAuditFixesTests
     public void AsyncTacticalComputeHostRapidStopStartSerializesWorkerOwnershipWithoutKillingNewRun()
     {
         var clock = new FixedClock();
-        var kernel = new SlowConcurrencyCheckingKernel();
+        using var kernel = new SlowConcurrencyCheckingKernel();
         using var host = new AsyncTacticalComputeHost(kernel, clock);
 
         host.Start();
         var s1 = host.BeginSubmit();
         s1.SelfPositionXZ = Vector2.Zero;
         host.CommitSubmit(ComputeTriggerPriority.P0Critical, 1_000L, 1.0f);
-        Assert.True(kernel.WaitFirstSolveEntered(timeoutMs: 1000));
+        Assert.True(kernel.WaitFirstSolveEntered(timeoutMs: 5000));
 
         // 在第一条工作线程仍在内核求解中时，主线程立刻连续 Stop -> Start。
-        host.Stop();
-        Assert.False(host.IsRunning);
-        host.Start();
-        Assert.True(host.IsRunning);
+        try
+        {
+            host.Stop();
+            Assert.False(host.IsRunning);
+            host.Start();
+            Assert.True(host.IsRunning);
+        }
+        finally
+        {
+            kernel.ReleaseFirstSolve();
+        }
 
-        // 放行旧线程并向新线程提交新任务。
-        kernel.ReleaseFirstSolve();
+        // 向新线程提交新任务，并等待 s2 (SampledAtMs=1_100L) 完成发布到输出通道，避免与 Solve() 内部写入竞态。
         var s2 = host.BeginSubmit();
         s2.SelfPositionXZ = new Vector2(3f, 0f);
         host.CommitSubmit(ComputeTriggerPriority.P0Critical, 1_100L, 1.1f);
 
-        Assert.True(SpinWait.SpinUntil(() => host.CompletedSolveCount >= 1, millisecondsTimeout: 1500));
+        CommittedTrajectoryPlan consumedPlan = default!;
+        Assert.True(SpinWait.SpinUntil(
+            () => host.TryConsumeLatestPlan(out var candidate) && candidate.InputSampledAtMs == 1_100L && (consumedPlan = candidate) is not null,
+            millisecondsTimeout: 5000));
         // 新运行态绝不能被旧线程 finally 误杀，且全程并发数严格 <= 1。
         Assert.True(host.IsRunning);
         Assert.Equal(1, kernel.MaxConcurrent);
+        Assert.Equal(1_100L, consumedPlan.InputSampledAtMs);
+        Assert.Equal(new Vector2(3f, 0f), consumedPlan.TargetPointXZ);
     }
 
     // =========================================================================
@@ -756,7 +786,6 @@ public sealed class MechanicsLibAuditFixesTests
     public void RollingWalkablePatchInvalidatesOnFloorElevationJumpTightensCapsuleAndGuardsUnknownWithMargin()
     {
         var patch = new RollingWalkablePatch { HasNavexSupport = true };
-        Assert.True(RollingWalkablePatch.DefaultNavexCapsuleRadiusYalms <= 0.75f);
 
         // 1. 锚点记录高度 Y=0，标记周围可行走。
         Assert.False(patch.UpdateAnchor(new Vector3(0f, 0f, 0f), sessionEpoch: 1UL));

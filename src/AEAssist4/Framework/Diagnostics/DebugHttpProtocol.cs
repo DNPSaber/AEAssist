@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace AEAssist4.Framework.Diagnostics;
@@ -52,9 +53,11 @@ public static class DebugHttpProtocol
     // 单行上限（请求行与每个头各算一行）。
     private const int MaxLineBytes = 8 * 1024;
     // 头块总长上限（含请求行，不含结尾空行）。
-    private const int MaxHeaderBytes = 16 * 1024;
+    internal const int MaxHeaderBytes = 16 * 1024;
     // 请求体上限。
-    private const int MaxBodyBytes = 64 * 1024;
+    internal const int MaxBodyBytes = 64 * 1024;
+    // 合法请求总字节上限（含 4 字节 "\r\n\r\n" 空行分隔符）。
+    internal const int MaxRequestBytes = MaxHeaderBytes + 4 + MaxBodyBytes;
 
     public static DebugHttpReadOutcome ReadRequest(ReadOnlySpan<byte> bytes, out DebugHttpRequest request, out int consumed)
     {
@@ -75,7 +78,15 @@ public static class DebugHttpProtocol
         if (headerLength > MaxHeaderBytes)
             return DebugHttpReadOutcome.Malformed;
 
-        var lines = Encoding.ASCII.GetString(bytes[..headerLength]).Split("\r\n");
+        // 拒绝非 ASCII 头字节，避免 ASCII 解码把 >= 0x80 静默替换为 '?'。
+        var headerSpan = bytes[..headerLength];
+        for (var i = 0; i < headerSpan.Length; i++)
+        {
+            if (headerSpan[i] > 0x7F)
+                return DebugHttpReadOutcome.Malformed;
+        }
+
+        var lines = Encoding.ASCII.GetString(headerSpan).Split("\r\n");
         if (lines.Length == 0 || lines[0].Length == 0 || lines[0].Length > MaxLineBytes)
             return DebugHttpReadOutcome.Malformed;
 
@@ -116,7 +127,7 @@ public static class DebugHttpProtocol
             // POST 没有 Content-Length 就是畸形：不接受"读到连接关闭为止"，那条路会让一个慢客户端
             // 把接受线程按在 socket 上。
             if (!headers.TryGetValue("Content-Length", out var declared)
-                || !int.TryParse(declared, out length)
+                || !int.TryParse(declared, NumberStyles.None, CultureInfo.InvariantCulture, out length)
                 || length < 0)
             {
                 return DebugHttpReadOutcome.Malformed;

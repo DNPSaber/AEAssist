@@ -77,6 +77,19 @@
       "pullPolicy": "NpcTankLead"
     },
     {
+      "id": "pull_floor1_key",
+      "kind": "PullAnchor",
+      "label": "Tiny Key 1 guard pack",
+      "position": {
+        "x": -226.74,
+        "y": 23.726,
+        "z": -202.556
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 25,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
       "id": "key_floor1",
       "kind": "Interactable",
       "label": "Tiny Key 1",
@@ -91,7 +104,7 @@
       "requiresYesNo": false,
       "allowInCombat": false,
       "maxInteractDistanceYalms": 3.5,
-      "searchRadiusYalms": 15,
+      "searchRadiusYalms": 30,
       "interactTimeoutSec": 15
     },
     {
@@ -106,6 +119,26 @@
       "toleranceYalms": 2.5,
       "dataId": 2000160,
       "interactableKind": "Door",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "lever_lift1_recall",
+      "kind": "Interactable",
+      "label": "Lift Recall Lever 1",
+      "position": {
+        "x": -192.589,
+        "y": 22.465,
+        "z": -206.179
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000162,
+      "interactableKind": "Lever",
+      "optional": true,
+      "missingSkipTimeoutSec": 2,
       "requiresYesNo": false,
       "allowInCombat": false,
       "maxInteractDistanceYalms": 3.5,
@@ -296,7 +329,7 @@
       "requiresYesNo": false,
       "allowInCombat": false,
       "maxInteractDistanceYalms": 3.5,
-      "searchRadiusYalms": 15,
+      "searchRadiusYalms": 25,
       "interactTimeoutSec": 15,
       "label": "Tiny Key"
     },
@@ -329,6 +362,26 @@
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 16,
       "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "lever_lift2_recall",
+      "kind": "Interactable",
+      "label": "Lift Recall Lever 2",
+      "position": {
+        "x": 56.298,
+        "y": -9.785,
+        "z": -2.44
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000174,
+      "interactableKind": "Lever",
+      "optional": true,
+      "missingSkipTimeoutSec": 2,
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
     },
     {
       "id": "lift_floor2",
@@ -376,7 +429,7 @@
         "z": 40.604
       },
       "toleranceYalms": 2.5,
-      "clearRadiusYalms": 18,
+      "clearRadiusYalms": 25,
       "pullPolicy": "NpcTankLead"
     },
     {
@@ -393,9 +446,22 @@
       "requiresYesNo": false,
       "allowInCombat": false,
       "maxInteractDistanceYalms": 3.5,
-      "searchRadiusYalms": 15,
+      "searchRadiusYalms": 30,
       "interactTimeoutSec": 15,
       "label": "Firesand 3"
+    },
+    {
+      "id": "pull_firesand4",
+      "kind": "PullAnchor",
+      "label": "Firesand 4 guard pack",
+      "position": {
+        "x": 27.89,
+        "y": -42.333,
+        "z": 40.982
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 25,
+      "pullPolicy": "NpcTankLead"
     },
     {
       "id": "generic_13",
@@ -411,7 +477,7 @@
       "requiresYesNo": false,
       "allowInCombat": false,
       "maxInteractDistanceYalms": 3.5,
-      "searchRadiusYalms": 15,
+      "searchRadiusYalms": 30,
       "interactTimeoutSec": 15,
       "label": "Firesand 4"
     },

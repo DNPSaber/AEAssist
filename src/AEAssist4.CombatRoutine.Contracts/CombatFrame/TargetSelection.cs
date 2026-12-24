@@ -160,28 +160,29 @@ public static class TargetSelection
         return count;
     }
 
-    // 列表来源不支持时的降级路径：帧内敌对实体按 ObjectId 升序补入（与存储顺序无关）。
+    // 列表来源不支持时的降级路径：单次遍历帧内实体，向 destination[startCount..] 做升序插入（保留最小的 K 个 ObjectId，零分配）。
     private static int AppendByObjectId<TFrame>(in TFrame frame, Span<ulong> destination, int count)
         where TFrame : ICombatFrame
     {
+        var startCount = count;
         var entities = frame.Entities.Span;
-        while (count < destination.Length)
+        for (var index = 0; index < entities.Length; index++)
         {
-            var best = 0UL;
-            var found = false;
-            for (var index = 0; index < entities.Length; index++)
-            {
-                var objectId = entities[index].ObjectId;
-                if (objectId == 0) continue;
-                if (found && objectId >= best) continue;
-                if (AlreadyCollected(destination, count, objectId)) continue;
-                if (Admit(frame, objectId) != TargetAdmission.Admitted) continue;
-                best = objectId;
-                found = true;
-            }
+            ref readonly var entity = ref entities[index];
+            var objectId = entity.ObjectId;
+            if (objectId == 0) continue;
+            if (count == destination.Length && objectId >= destination[count - 1]) continue;
+            if (AlreadyCollected(destination, count, objectId)) continue;
+            if (AdmitEntity(frame, in entity) != TargetAdmission.Admitted) continue;
 
-            if (!found) break;
-            destination[count++] = best;
+            // 插入到 destination[startCount..count] 并保持升序。
+            var insertAt = count < destination.Length ? count++ : count - 1;
+            while (insertAt > startCount && destination[insertAt - 1] > objectId)
+            {
+                destination[insertAt] = destination[insertAt - 1];
+                insertAt--;
+            }
+            destination[insertAt] = objectId;
         }
 
         return count;

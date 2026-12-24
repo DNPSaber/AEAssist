@@ -29,9 +29,10 @@ tab_width = 4
 # 仍保留以保护 ContextFreeTask 内部实现，并防止外部宿主环境（如测试或第三方 SynchronizationContext）
 # 发生隐式上下文捕获导致热重载或同步等待路径死锁。
 #
-# 只覆盖 Core 与模拟器。其余工程是测试/工具或纯库：
+# 只覆盖 Core 与模拟器（及 Mock 替身）。其余工程是测试/工具或纯库：
 #   - test/ 下 xunit 自带的上下文是良性的，强制它只是噪音；
-#   - ImGuiEx / Analyzers / Contracts 不含异步出口，规则不会命中。
+#   - ImGuiEx / Analyzers / Contracts / Jobs / Scripting / Mechanics / DutyFlow / CombatReplay.Core
+#     当前不含异步出口，tools/ 下的离线工具按需显式管理。
 [src/AEAssist4/**/*.cs]
 dotnet_diagnostic.CA2007.severity = error
 

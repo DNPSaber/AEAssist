@@ -18,16 +18,35 @@ public static class CombatLogV1Exporter
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    /// <summary>将回放结果写出为标准 <c>combat-log-v1</c> JSONL 文件。</summary>
+    /// <summary>将回放结果原子流式写出为标准 <c>combat-log-v1</c> JSONL 文件（UTF-8 无 BOM）。</summary>
     public static void WriteToFile(string outputPath, ReplayFightTimeline timeline, CombatReplayReport report)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
-        var dir = Path.GetDirectoryName(Path.GetFullPath(outputPath));
+        ArgumentNullException.ThrowIfNull(timeline);
+        ArgumentNullException.ThrowIfNull(report);
+
+        var fullPath = Path.GetFullPath(outputPath);
+        var dir = Path.GetDirectoryName(fullPath);
         if (!string.IsNullOrEmpty(dir))
             Directory.CreateDirectory(dir);
 
-        var content = SerializeToJsonl(timeline, report);
-        File.WriteAllText(outputPath, content, Utf8NoBom);
+        var tmpPath = $"{fullPath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            using (var fs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 64 * 1024))
+            {
+                WriteJsonlToStream(fs, timeline, report);
+                fs.Flush(flushToDisk: true);
+            }
+            File.Move(tmpPath, fullPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tmpPath))
+            {
+                try { File.Delete(tmpPath); } catch { }
+            }
+        }
     }
 
     /// <summary>将回放结果序列化为标准 <c>combat-log-v1</c> JSONL 文本。</summary>
@@ -36,7 +55,13 @@ public static class CombatLogV1Exporter
         ArgumentNullException.ThrowIfNull(timeline);
         ArgumentNullException.ThrowIfNull(report);
 
-        var sb = new StringBuilder(16 * 1024);
+        using var ms = new MemoryStream(16 * 1024);
+        WriteJsonlToStream(ms, timeline, report);
+        return Utf8NoBom.GetString(ms.GetBuffer(), 0, (int)ms.Length);
+    }
+
+    private static void WriteJsonlToStream(Stream targetStream, ReplayFightTimeline timeline, CombatReplayReport report)
+    {
         var seq = 0;
         var baseMonoMs = 1_000_000L;
         var levelCounts = new Dictionary<string, int>(StringComparer.Ordinal)
@@ -47,6 +72,8 @@ public static class CombatLogV1Exporter
             ["err"] = 0,
         };
         var categoryCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        using var lineBuf = new MemoryStream(512);
+        using var writer = new Utf8JsonWriter(lineBuf, WriterOptions);
 
         void EmitLine(
             long t,
@@ -64,39 +91,38 @@ public static class CombatLogV1Exporter
             levelCounts[lvl] = levelCounts.GetValueOrDefault(lvl) + 1;
             categoryCounts[cat] = categoryCounts.GetValueOrDefault(cat) + 1;
 
-            using var ms = new MemoryStream(512);
-            using (var w = new Utf8JsonWriter(ms, WriterOptions))
+            lineBuf.SetLength(0);
+            writer.Reset(lineBuf);
+            writer.WriteStartObject();
+            writer.WriteNumber("seq", seq);
+            writer.WriteNumber("t", t);
+            writer.WriteNumber("m", baseMonoMs + t);
+            if (f > 0)
+                writer.WriteNumber("f", f);
+            writer.WriteString("lvl", lvl);
+            writer.WriteString("cat", cat);
+            writer.WriteString("ev", ev);
+            if (!string.IsNullOrEmpty(phase))
             {
-                w.WriteStartObject();
-                w.WriteNumber("seq", seq);
-                w.WriteNumber("t", t);
-                w.WriteNumber("m", baseMonoMs + t);
-                if (f > 0)
-                    w.WriteNumber("f", f);
-                w.WriteString("lvl", lvl);
-                w.WriteString("cat", cat);
-                w.WriteString("ev", ev);
-                if (!string.IsNullOrEmpty(phase))
-                {
-                    w.WriteString("phase", phase);
-                    w.WriteNumber("pt", pt);
-                }
-                if (!string.IsNullOrEmpty(src))
-                    w.WriteString("src", src);
-                if (!string.IsNullOrEmpty(msg))
-                    w.WriteString("msg", msg);
-                if (writeData is not null)
-                {
-                    w.WritePropertyName("d");
-                    w.WriteStartObject();
-                    writeData(w);
-                    w.WriteEndObject();
-                }
-                w.WriteEndObject();
+                writer.WriteString("phase", phase);
+                writer.WriteNumber("pt", pt);
             }
+            if (!string.IsNullOrEmpty(src))
+                writer.WriteString("src", src);
+            if (!string.IsNullOrEmpty(msg))
+                writer.WriteString("msg", msg);
+            if (writeData is not null)
+            {
+                writer.WritePropertyName("d");
+                writer.WriteStartObject();
+                writeData(writer);
+                writer.WriteEndObject();
+            }
+            writer.WriteEndObject();
+            writer.Flush();
 
-            sb.Append(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length));
-            sb.Append('\n');
+            targetStream.Write(lineBuf.GetBuffer(), 0, (int)lineBuf.Length);
+            targetStream.WriteByte((byte)'\n');
         }
 
         // 1. 首行 combat.start。
@@ -228,23 +254,29 @@ public static class CombatLogV1Exporter
         // 4. 按时间合并原始时间线事件、实体轨迹关键帧与 Trust 审计事件。
         var merged = new List<(long AtMs, int Order, Action Emit)>();
         var orderCounter = 0;
+        var lastWeatherId = (uint)timeline.InitialWeatherId;
 
         for (var i = 0; i < timeline.Events.Count; i++)
         {
             var ev = timeline.Events[i];
             var ord = ++orderCounter;
-            merged.Add((ev.AtMs, ord, () =>
+            if (ev.Kind == ReplayTimelineEventKind.WeatherChanged)
             {
-                if (ev.Kind == ReplayTimelineEventKind.WeatherChanged)
+                var prevWeather = lastWeatherId;
+                lastWeatherId = ev.AuxValue;
+                merged.Add((ev.AtMs, ord, () =>
                 {
                     EmitLine(ev.AtMs, 0L, "inf", "enc", "enc.weather", null, 0L, "CombatReplay", null, w =>
                     {
-                        w.WriteNumber("prev", timeline.InitialWeatherId);
+                        w.WriteNumber("prev", prevWeather);
                         w.WriteNumber("next", ev.AuxValue);
                     });
-                    return;
-                }
+                }));
+                continue;
+            }
 
+            merged.Add((ev.AtMs, ord, () =>
+            {
                 EmitLine(ev.AtMs, 0L, "dbg", "enc", "enc.event", null, 0L, "CombatReplay", null, w =>
                 {
                     w.WriteString("kind", ev.Kind.ToString());
@@ -399,8 +431,6 @@ public static class CombatLogV1Exporter
                     w.WriteString("finalPhaseId", finalPhase);
                 w.WriteNumber("finalPhaseElapsedMs", 0);
             });
-
-        return sb.ToString();
     }
 
     private static void WriteDynamicFields(Utf8JsonWriter w, IReadOnlyDictionary<string, object?> fields)
@@ -431,10 +461,16 @@ public static class CombatLogV1Exporter
                     w.WriteNumber(kv.Key, ul);
                     break;
                 case float fl:
-                    w.WriteNumber(kv.Key, fl);
+                    if (float.IsFinite(fl))
+                        w.WriteNumber(kv.Key, fl);
+                    else
+                        w.WriteNull(kv.Key);
                     break;
                 case double d:
-                    w.WriteNumber(kv.Key, d);
+                    if (double.IsFinite(d))
+                        w.WriteNumber(kv.Key, d);
+                    else
+                        w.WriteNull(kv.Key);
                     break;
                 default:
                     w.WriteString(kv.Key, kv.Value.ToString());
@@ -466,6 +502,8 @@ public static class CombatLogV1Exporter
         "SUMMONER" => "SMN",
         "REDMAGE" => "RDM",
         "PICTOMANCER" => "PCT",
+        "BLUEMAGE" => "BLU",
+        "BEASTMASTER" => "BST",
         _ => "ADV",
     };
 }

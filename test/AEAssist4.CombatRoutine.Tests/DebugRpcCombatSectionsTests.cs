@@ -87,6 +87,29 @@ public sealed class DebugRpcCombatSectionsTests
         Assert.Equal(1500L, projector.Query("verdicts.lastCastBlock.castTimeMs").Node!.GetValue<long>());
     }
 
+    [Fact]
+    public void BaseClassWithoutDedicatedRotationReportsMappedJobSelectionKeyFirst()
+    {
+        var scheduler = new CombatScheduler();
+        using var rotation = new ScriptedRotation([], []);
+        SchedulerScaffold.WithFrame(frame => scheduler.ExecuteFrame(
+            frame with { Player = frame.Player with { JobId = JobId.Pugilist } },
+            SchedulerScaffold.State(100, gcd: 0),
+            new Host(), rotation, false, false));
+
+        var config = new Configuration();
+        config.CombatRoutine.SetSelectedRotationKey(JobId.Pugilist, "legacy.base::pgl");
+        config.CombatRoutine.SetSelectedRotationKey(JobId.Monk, "official::mnk");
+        var provider = new CombatRoutineDebugStateProvider(new FakeService(Snapshot(scheduler)), config);
+        var projector = new DebugProjector([provider]);
+
+        Assert.Equal("official::mnk", projector.Query("config.selectedRotationKey").Node!.GetValue<string>());
+
+        // 映射特职无手选记录时，再回退到基础职业手选键。
+        config.CombatRoutine.SelectedRotationKeysByJob.Remove(JobId.Monk);
+        Assert.Equal("legacy.base::pgl", projector.Query("config.selectedRotationKey").Node!.GetValue<string>());
+    }
+
     private static CombatRoutineDebugStateProvider Provider(CombatScheduler scheduler)
         => new(new FakeService(Snapshot(scheduler)), new Configuration());
 

@@ -90,6 +90,21 @@
       "label": "Blood-stained Note area"
     },
     {
+      "id": "script_read_memo",
+      "kind": "Script",
+      "label": "Read Bloody Memo",
+      "position": {
+        "x": 321.2,
+        "y": 47.968,
+        "z": -134.408
+      },
+      "toleranceYalms": 3,
+      "allowInCombat": false,
+      "scriptKey": "1036_sastasha",
+      "scriptStep": "read_memo",
+      "scriptTimeoutSec": 15
+    },
+    {
       "id": "lgb_cave_3",
       "kind": "PullAnchor",
       "position": {
@@ -138,76 +153,19 @@
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "coral_red_7",
-      "kind": "Interactable",
-      "label": "Red Coral",
+      "id": "script_coral_and_switch",
+      "kind": "Script",
+      "label": "Activate Matching Coral and Switch",
       "position": {
-        "x": 88.769,
-        "y": 31.136,
-        "z": -40.87
+        "x": 86.671,
+        "y": 29.169,
+        "z": -41.072
       },
-      "toleranceYalms": 2.5,
-      "dataId": 2000214,
-      "interactableKind": "Generic",
-      "requiresYesNo": true,
+      "toleranceYalms": 3,
       "allowInCombat": false,
-      "maxInteractDistanceYalms": 3.5,
-      "searchRadiusYalms": 15,
-      "interactTimeoutSec": 15
-    },
-    {
-      "id": "coral_blue_8",
-      "kind": "Interactable",
-      "label": "Blue Coral",
-      "position": {
-        "x": 75.87,
-        "y": 35.101,
-        "z": -32.537
-      },
-      "toleranceYalms": 2.5,
-      "dataId": 2000213,
-      "interactableKind": "Generic",
-      "requiresYesNo": true,
-      "allowInCombat": false,
-      "maxInteractDistanceYalms": 3.5,
-      "searchRadiusYalms": 15,
-      "interactTimeoutSec": 15
-    },
-    {
-      "id": "coral_green_9",
-      "kind": "Interactable",
-      "label": "Green Coral",
-      "position": {
-        "x": 64.988,
-        "y": 33.673,
-        "z": -56.691
-      },
-      "toleranceYalms": 2.5,
-      "dataId": 2000215,
-      "interactableKind": "Generic",
-      "requiresYesNo": true,
-      "allowInCombat": false,
-      "maxInteractDistanceYalms": 3.5,
-      "searchRadiusYalms": 15,
-      "interactTimeoutSec": 15
-    },
-    {
-      "id": "lever_hidden_10",
-      "kind": "Interactable",
-      "label": "Hidden Switch",
-      "position": {
-        "x": 62.908,
-        "y": 33.97,
-        "z": -31.172
-      },
-      "toleranceYalms": 2.5,
-      "dataId": 2000216,
-      "interactableKind": "Lever",
-      "requiresYesNo": false,
-      "allowInCombat": false,
-      "maxInteractDistanceYalms": 3.5,
-      "searchRadiusYalms": 15,
-      "interactTimeoutSec": 15
+      "scriptKey": "1036_sastasha",
+      "scriptStep": "coral_and_switch",
+      "scriptTimeoutSec": 45
     },
     {
       "id": "boss_1_d011chopper",
@@ -234,6 +192,24 @@
       },
       "waitForParty": true,
       "partyGatherDistanceYalms": 18
+    },
+    {
+      "id": "lever_hidden_door_11",
+      "kind": "Interactable",
+      "label": "Inconspicuous Switch (Hidden Door)",
+      "position": {
+        "x": 61.1,
+        "y": 33,
+        "z": -32.9
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000216,
+      "interactableKind": "Lever",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
     },
     {
       "id": "lgb_door_11",
@@ -322,6 +298,19 @@
       "partyGatherDistanceYalms": 18
     },
     {
+      "id": "pull_captain_key",
+      "kind": "PullAnchor",
+      "label": "Captain's Quarters Key guard pack",
+      "position": {
+        "x": -92.701,
+        "y": 13.848,
+        "z": 142.954
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 13,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
       "id": "key_captain_16",
       "kind": "Interactable",
       "label": "Captains Quarters Key",
@@ -336,7 +325,7 @@
       "requiresYesNo": false,
       "allowInCombat": false,
       "maxInteractDistanceYalms": 3.5,
-      "searchRadiusYalms": 15,
+      "searchRadiusYalms": 30,
       "interactTimeoutSec": 15
     },
     {
@@ -360,7 +349,7 @@
     {
       "id": "key_hole_18",
       "kind": "Interactable",
-      "label": "Hole Key",
+      "label": "Waverider Gate Key",
       "position": {
         "x": -95.515,
         "y": 20,
@@ -372,13 +361,13 @@
       "requiresYesNo": false,
       "allowInCombat": false,
       "maxInteractDistanceYalms": 3.5,
-      "searchRadiusYalms": 15,
+      "searchRadiusYalms": 30,
       "interactTimeoutSec": 15
     },
     {
       "id": "door_hole_19",
       "kind": "Interactable",
-      "label": "The Hole Gate",
+      "label": "Waverider Gate",
       "position": {
         "x": -130.6,
         "y": 16,

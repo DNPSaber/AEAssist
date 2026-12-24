@@ -118,7 +118,7 @@ public static class CoreLogger
 
     public static void Debug(string message)
     {
-        if (_logger is null && _dalamudLog is null)
+        if (!IsDebugEnabled || (_logger is null && _dalamudLog is null))
             return;
 
         var sanitized = LogSanitizer.Sanitize(message);

@@ -38,12 +38,19 @@ public static class AoeTargetingQuery
     public static bool IsBetter(in AoeTargetingDecision candidate, in AoeTargetCandidate target,
         in AoeTargetingDecision incumbent, double incumbentPriority, ulong? currentTargetObjectId)
     {
-        if (!candidate.IsValid) return false;
-        if (!incumbent.IsValid || candidate.EstimatedPotency != incumbent.EstimatedPotency)
-            return !incumbent.IsValid || candidate.EstimatedPotency > incumbent.EstimatedPotency;
+        if (!candidate.IsValid || !double.IsFinite(candidate.EstimatedPotency)) return false;
+        if (!incumbent.IsValid || !double.IsFinite(incumbent.EstimatedPotency)) return true;
+        if (candidate.EstimatedPotency != incumbent.EstimatedPotency)
+            return candidate.EstimatedPotency > incumbent.EstimatedPotency;
         if (candidate.ObjectId == currentTargetObjectId || incumbent.ObjectId == currentTargetObjectId)
             return candidate.ObjectId == currentTargetObjectId;
-        return target.PriorityScore != incumbentPriority
-            ? target.PriorityScore > incumbentPriority : candidate.ObjectId < incumbent.ObjectId;
+
+        var candidateFinite = double.IsFinite(target.PriorityScore);
+        var incumbentFinite = double.IsFinite(incumbentPriority);
+        if (candidateFinite != incumbentFinite)
+            return candidateFinite;
+        if (candidateFinite && target.PriorityScore != incumbentPriority)
+            return target.PriorityScore > incumbentPriority;
+        return candidate.ObjectId < incumbent.ObjectId;
     }
 }

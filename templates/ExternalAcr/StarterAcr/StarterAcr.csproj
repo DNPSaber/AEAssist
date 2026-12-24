@@ -25,7 +25,7 @@
     <ProjectReference Include="$(AEAssistRepoRoot)acr\src\AEAssist4.ACR.Common\AEAssist4.ACR.Common.csproj" Private="true" />
   </ItemGroup>
 
-  <!-- AEAssist4 compile-time analyzers (AEAS0001-AEAS0004, AEAS0006-AEAS0014). -->
+  <!-- AEAssist4 compile-time analyzers (AEAS0001-AEAS0004, AEAS0006-AEAS0015). -->
   <ItemGroup>
     <ProjectReference Include="$(AEAssistRepoRoot)src\AEAssist4.Analyzers\AEAssist4.Analyzers.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

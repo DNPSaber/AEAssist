@@ -38,6 +38,8 @@ public sealed class FflogsV2Client : IDisposable
     private const string TokenUrl = "https://www.fflogs.com/oauth/token";
     private const long ChunkWindowMs = 120_000L;
     private const int DefaultMaxRateLimitRetries = 5;
+    private const int DefaultMaxTransientRetries = 3;
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly TimeSpan DefaultBaseRetryDelay = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan DefaultMaxRetryDelay = TimeSpan.FromSeconds(60);
 
@@ -145,9 +147,10 @@ public sealed class FflogsV2Client : IDisposable
                 if (!string.IsNullOrWhiteSpace(id) && !string.IsNullOrWhiteSpace(secret))
                     return new FflogsCredentials(id.Trim(), secret.Trim());
             }
-            catch
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
             {
-                // 跳过格式损坏的候选文件，继续探测下一顺位。
+                // 跳过格式损坏或不可读的候选文件（绝不打印任何凭据内容），继续探测下一顺位。
+                Console.Error.WriteLine($"[FFLogs] Warning: skipped unreadable credentials file '{path}': {ex.GetType().Name}");
             }
         }
 
@@ -169,6 +172,7 @@ public sealed class FflogsV2Client : IDisposable
                 throw new FormatException($"Invalid FFLogs report URL '{raw}': missing /reports/<code>.");
 
             var code = Uri.UnescapeDataString(segments[idx + 1]);
+            ValidateReportCode(code);
             if (!TryExtractFightId(uri.Query, out var fightId) && !TryExtractFightId(uri.Fragment, out fightId))
                 throw new FormatException($"Invalid FFLogs report URL '{raw}': missing numeric fight=<id>.");
 
@@ -183,10 +187,46 @@ public sealed class FflogsV2Client : IDisposable
             throw new FormatException($"Invalid report ref '{raw}'; expected code:fightId or FFLogs URL.");
 
         var reportCode = trimmed[..colon].Trim();
+        ValidateReportCode(reportCode);
         if (!int.TryParse(trimmed[(colon + 1)..].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var fId) || fId <= 0)
             throw new FormatException($"Invalid fightId in '{raw}'.");
 
         return new FflogsFightRef(reportCode, fId, defaultRealm);
+    }
+
+    /// <summary>校验 FFLogs 报告代码仅包含 ASCII 字母、数字、连字符与下划线（防止路径穿越）。</summary>
+    public static void ValidateReportCode(string? reportCode)
+    {
+        if (string.IsNullOrWhiteSpace(reportCode) || reportCode.Length > 64)
+            throw new FormatException($"Invalid FFLogs report code '{reportCode}': expected 1..64 ASCII alphanumeric, '-' or '_' characters.");
+
+        for (var i = 0; i < reportCode.Length; i++)
+        {
+            var ch = reportCode[i];
+            if (!((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch is '-' or '_'))
+                throw new FormatException($"Invalid FFLogs report code '{reportCode}': disallowed character.");
+        }
+    }
+
+    /// <summary>构造经路径包含校验的本地 FFLogs 缓存文件路径。</summary>
+    public static string BuildCachePath(string cacheDir, FflogsFightRef fightRef)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(cacheDir);
+        ArgumentNullException.ThrowIfNull(fightRef);
+        ValidateReportCode(fightRef.ReportCode);
+        if (fightRef.FightId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(fightRef), "FightId must be positive.");
+
+        var rootFull = Path.GetFullPath(cacheDir);
+        var rootWithSep = rootFull.EndsWith(Path.DirectorySeparatorChar)
+            ? rootFull
+            : rootFull + Path.DirectorySeparatorChar;
+        var fileName = $"{fightRef.Realm.ToString().ToLowerInvariant()}_{fightRef.ReportCode}_{fightRef.FightId}.fflogs.json";
+        var candidate = Path.GetFullPath(Path.Combine(rootFull, fileName));
+        if (!candidate.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"Resolved FFLogs cache path escapes cache directory '{cacheDir}'.");
+
+        return candidate;
     }
 
     /// <summary>查询指定 Encounter 的排行榜前 N 场击杀战斗引用。</summary>
@@ -463,7 +503,12 @@ public sealed class FflogsV2Client : IDisposable
         var tmpPath = $"{fullPath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
         try
         {
-            File.WriteAllText(tmpPath, JsonSerializer.Serialize(value, JsonOptions), Encoding.UTF8);
+            var bytes = Utf8NoBom.GetBytes(JsonSerializer.Serialize(value, JsonOptions));
+            using (var fs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                fs.Write(bytes);
+                fs.Flush(flushToDisk: true);
+            }
             File.Move(tmpPath, fullPath, overwrite: true);
         }
         finally
@@ -476,7 +521,7 @@ public sealed class FflogsV2Client : IDisposable
         }
     }
 
-    /// <summary>异步原子写入 JSON 文件（先写 <c>*.tmp</c> 再 <c>File.Move(..., overwrite: true)</c>）。</summary>
+    /// <summary>异步原子写入 JSON 文件（先写 <c>*.tmp</c> 再 <c>File.Move(..., overwrite: true)</c>，UTF-8 无 BOM 并刷盘）。</summary>
     public static async Task WriteJsonAtomicAsync<T>(string path, T value, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -488,7 +533,12 @@ public sealed class FflogsV2Client : IDisposable
         var tmpPath = $"{fullPath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
         try
         {
-            await File.WriteAllTextAsync(tmpPath, JsonSerializer.Serialize(value, JsonOptions), Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+            var bytes = Utf8NoBom.GetBytes(JsonSerializer.Serialize(value, JsonOptions));
+            await using (var fs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 16 * 1024, useAsync: true))
+            {
+                await fs.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
+                fs.Flush(flushToDisk: true);
+            }
             File.Move(tmpPath, fullPath, overwrite: true);
         }
         finally
@@ -513,7 +563,7 @@ public sealed class FflogsV2Client : IDisposable
         return normFilter switch
         {
             "magic" or "caster" or "magicdps" => normJob is "blackmage" or "blm" or "summoner" or "smn" or "redmage" or "rdm" or "pictomancer" or "pct" or "bluemage" or "blu",
-            "melee" or "meleedps" => normJob is "monk" or "mnk" or "dragoon" or "drg" or "ninja" or "nin" or "samurai" or "sam" or "reaper" or "rpr" or "viper" or "vpr",
+            "melee" or "meleedps" => normJob is "monk" or "mnk" or "dragoon" or "drg" or "ninja" or "nin" or "samurai" or "sam" or "reaper" or "rpr" or "viper" or "vpr" or "beastmaster" or "bst",
             "ranged" or "physranged" or "rangeddps" => normJob is "bard" or "brd" or "machinist" or "mch" or "dancer" or "dnc",
             "healer" => normJob is "whitemage" or "whm" or "scholar" or "sch" or "astrologian" or "ast" or "sage" or "sge",
             "tank" => normJob is "paladin" or "pld" or "warrior" or "war" or "darkknight" or "drk" or "gunbreaker" or "gnb",
@@ -531,10 +581,11 @@ public sealed class FflogsV2Client : IDisposable
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(fightRef);
+        ValidateReportCode(fightRef.ReportCode);
 
         var cachePath = string.IsNullOrWhiteSpace(cacheDir)
             ? null
-            : Path.Combine(cacheDir, $"{fightRef.Realm.ToString().ToLowerInvariant()}_{fightRef.ReportCode}_{fightRef.FightId}.fflogs.json");
+            : BuildCachePath(cacheDir, fightRef);
 
         if (!forceRefresh && cachePath is not null && File.Exists(cachePath))
         {
@@ -597,18 +648,30 @@ public sealed class FflogsV2Client : IDisposable
             fightIDs = new[] { fightRef.FightId },
         }, cancellationToken).ConfigureAwait(false);
 
-        var reportEl = metaDoc.RootElement.GetProperty("data").GetProperty("reportData").GetProperty("report");
-        if (reportEl.ValueKind != JsonValueKind.Object)
-            throw new InvalidOperationException($"FFLogs report '{fightRef.ReportCode}' not found.");
+        if (!metaDoc.RootElement.TryGetProperty("data", out var dataEl)
+            || dataEl.ValueKind != JsonValueKind.Object
+            || !dataEl.TryGetProperty("reportData", out var reportDataEl)
+            || reportDataEl.ValueKind != JsonValueKind.Object
+            || !reportDataEl.TryGetProperty("report", out var reportEl)
+            || reportEl.ValueKind != JsonValueKind.Object)
+        {
+            throw new InvalidOperationException($"FFLogs report '{fightRef.ReportCode}' not found or returned unexpected GraphQL shape.");
+        }
 
-        var fightsEl = reportEl.GetProperty("fights");
-        if (fightsEl.ValueKind != JsonValueKind.Array || fightsEl.GetArrayLength() == 0)
+        if (!reportEl.TryGetProperty("fights", out var fightsEl)
+            || fightsEl.ValueKind != JsonValueKind.Array
+            || fightsEl.GetArrayLength() == 0)
+        {
             throw new InvalidOperationException($"Fight {fightRef.FightId} not found in report '{fightRef.ReportCode}'.");
+        }
 
         var fightEl = fightsEl[0];
         var encounterId = fightEl.TryGetProperty("encounterID", out var encEl) && encEl.TryGetInt32(out var eid) ? eid : 0;
-        var startTime = fightEl.GetProperty("startTime").GetInt64();
-        var endTime = fightEl.GetProperty("endTime").GetInt64();
+        if (!fightEl.TryGetProperty("startTime", out var startTimeEl) || !startTimeEl.TryGetInt64(out var startTime)
+            || !fightEl.TryGetProperty("endTime", out var endTimeEl) || !endTimeEl.TryGetInt64(out var endTime))
+        {
+            throw new InvalidOperationException($"Fight {fightRef.FightId} in report '{fightRef.ReportCode}' is missing startTime/endTime.");
+        }
         var kill = fightEl.TryGetProperty("kill", out var killEl) && killEl.ValueKind == JsonValueKind.True;
 
         var actors = new List<FflogsEncounterActor>();
@@ -646,8 +709,14 @@ public sealed class FflogsV2Client : IDisposable
         var events = new List<FflogsEncounterEvent>(4096);
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
-        await FetchEventsWindowedAsync(endpoint, token, fightRef, startTime, endTime, "Enemies", RetainedEnemyTypes, events, seen, () => --reqBudget >= 0, cancellationToken).ConfigureAwait(false);
-        await FetchEventsWindowedAsync(endpoint, token, fightRef, startTime, endTime, "Friendlies", RetainedFriendlyTypes, events, seen, () => --reqBudget >= 0, cancellationToken).ConfigureAwait(false);
+        var enemiesTruncated = await FetchEventsWindowedAsync(endpoint, token, fightRef, startTime, endTime, "Enemies", RetainedEnemyTypes, events, seen, () => --reqBudget >= 0, cancellationToken).ConfigureAwait(false);
+        var friendliesTruncated = await FetchEventsWindowedAsync(endpoint, token, fightRef, startTime, endTime, "Friendlies", RetainedFriendlyTypes, events, seen, () => --reqBudget >= 0, cancellationToken).ConfigureAwait(false);
+        if (enemiesTruncated || friendliesTruncated)
+        {
+            throw new InvalidOperationException(
+                $"FFLogs event fetch truncated for {fightRef.ReportCode}:{fightRef.FightId} " +
+                $"(enemiesTruncated={enemiesTruncated}, friendliesTruncated={friendliesTruncated}, maxRequestsPerFight={maxRequestsPerFight}); refusing to cache incomplete fight.");
+        }
 
         events.Sort(static (a, b) => a.Timestamp.CompareTo(b.Timestamp));
 
@@ -670,7 +739,7 @@ public sealed class FflogsV2Client : IDisposable
         return bundle;
     }
 
-    private async Task FetchEventsWindowedAsync(
+    private async Task<bool> FetchEventsWindowedAsync(
         string endpoint,
         string token,
         FflogsFightRef fightRef,
@@ -701,12 +770,19 @@ public sealed class FflogsV2Client : IDisposable
             }
             """;
 
+        var truncated = false;
         for (var winStart = startTime; winStart < endTime; winStart += ChunkWindowMs)
         {
             var winEnd = Math.Min(endTime, winStart + ChunkWindowMs);
             var cursor = winStart;
-            while (cursor < winEnd && consumeBudget())
+            while (cursor < winEnd)
             {
+                if (!consumeBudget())
+                {
+                    truncated = true;
+                    return true;
+                }
+
                 using var doc = await PostGraphQlAsync(endpoint, token, query, new
                 {
                     code = fightRef.ReportCode,
@@ -716,14 +792,23 @@ public sealed class FflogsV2Client : IDisposable
                     hostility = hostilityType,
                 }, cancellationToken).ConfigureAwait(false);
 
-                var eventsObj = doc.RootElement
-                    .GetProperty("data")
-                    .GetProperty("reportData")
-                    .GetProperty("report")
-                    .GetProperty("events");
+                if (!doc.RootElement.TryGetProperty("data", out var dataEl)
+                    || dataEl.ValueKind != JsonValueKind.Object
+                    || !dataEl.TryGetProperty("reportData", out var reportDataEl)
+                    || reportDataEl.ValueKind != JsonValueKind.Object
+                    || !reportDataEl.TryGetProperty("report", out var reportEl)
+                    || reportEl.ValueKind != JsonValueKind.Object
+                    || !reportEl.TryGetProperty("events", out var eventsObj)
+                    || eventsObj.ValueKind != JsonValueKind.Object)
+                {
+                    throw new InvalidOperationException(
+                        $"FFLogs events query returned unexpected GraphQL shape for {fightRef.ReportCode}:{fightRef.FightId} ({hostilityType}).");
+                }
 
+                var pageCount = 0;
                 if (eventsObj.TryGetProperty("data", out var dataArr) && dataArr.ValueKind == JsonValueKind.Array)
                 {
+                    pageCount = dataArr.GetArrayLength();
                     foreach (var el in dataArr.EnumerateArray())
                     {
                         var ev = el.Deserialize<FflogsEncounterEvent>(JsonOptions);
@@ -739,11 +824,15 @@ public sealed class FflogsV2Client : IDisposable
                 }
 
                 if (eventsObj.TryGetProperty("nextPageTimestamp", out var nextEl)
-                    && nextEl.ValueKind == JsonValueKind.Number)
+                    && nextEl.ValueKind == JsonValueKind.Number
+                    && nextEl.TryGetInt64(out var nextTs))
                 {
-                    var nextTs = nextEl.GetInt64();
                     if (nextTs <= cursor)
+                    {
+                        if (pageCount > 0)
+                            truncated = true;
                         break;
+                    }
                     cursor = nextTs;
                 }
                 else
@@ -752,6 +841,8 @@ public sealed class FflogsV2Client : IDisposable
                 }
             }
         }
+
+        return truncated;
     }
 
     private async Task<string> GetAccessTokenAsync(FflogsCredentials credentials, CancellationToken cancellationToken)
@@ -835,6 +926,16 @@ public sealed class FflogsV2Client : IDisposable
 
             // HTTP 429 按 Retry-After 或指数退避重试。
             if (resp.StatusCode == HttpStatusCode.TooManyRequests && attempt < DefaultMaxRateLimitRetries)
+            {
+                var delay = ComputeBackoffDelay(resp, attempt);
+                resp.Dispose();
+                await _delayAsync(delay, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            // HTTP 500/502/504 临时网关错误有限次指数退避重试。
+            if (resp.StatusCode is HttpStatusCode.InternalServerError or HttpStatusCode.BadGateway or HttpStatusCode.GatewayTimeout
+                && attempt < DefaultMaxTransientRetries)
             {
                 var delay = ComputeBackoffDelay(resp, attempt);
                 resp.Dispose();
@@ -934,19 +1035,49 @@ public sealed class FflogsV2Client : IDisposable
     {
         var holdout = new int[4];
         var remaining = Math.Min(targetHoldoutTotal, bucketQuotas.Sum());
-        // 优先每桶至少留 1 场，再按 Q1, Q4, Q3, Q2 顺序分配剩余 Holdout 配额（N=20 -> 2/1/1/2，N=30 -> 2/2/3/2）。
+        // 优先每桶至少留 1 场，再按 Q1, Q4, Q3, Q2 顺序确定性分配剩余 Holdout 配额（N=20 -> 2/1/1/2，N=30 -> 2/2/3/2）。
         int[] order = [0, 3, 2, 1];
-        var idx = 0;
-        var guard = 0;
-        while (remaining > 0 && guard++ < 1000)
+        for (var i = 0; i < 4 && remaining > 0; i++)
         {
-            var b = order[idx % 4];
-            idx++;
-            if (holdout[b] < Math.Max(0, bucketQuotas[b] - 1) || (bucketQuotas[b] > 0 && holdout[b] < bucketQuotas[b] && remaining == 1))
+            var b = order[i];
+            if (bucketQuotas[b] > 1)
             {
                 holdout[b]++;
                 remaining--;
             }
+        }
+
+        while (remaining > 0)
+        {
+            var allocated = false;
+            for (var i = 0; i < 4 && remaining > 0; i++)
+            {
+                var b = order[i];
+                var cap = remaining == 1 ? bucketQuotas[b] : Math.Max(0, bucketQuotas[b] - 1);
+                if (holdout[b] < cap)
+                {
+                    holdout[b]++;
+                    remaining--;
+                    allocated = true;
+                }
+            }
+
+            if (!allocated)
+            {
+                for (var i = 0; i < 4 && remaining > 0; i++)
+                {
+                    var b = order[i];
+                    if (holdout[b] < bucketQuotas[b])
+                    {
+                        holdout[b]++;
+                        remaining--;
+                        allocated = true;
+                    }
+                }
+            }
+
+            if (!allocated)
+                break;
         }
 
         return holdout;

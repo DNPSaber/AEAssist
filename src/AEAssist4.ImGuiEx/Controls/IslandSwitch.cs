@@ -1,6 +1,7 @@
 using System.Numerics;
 using AEAssist4.ImGuiEx.Automation;
 using AEAssist4.ImGuiEx.Effects;
+using AEAssist4.ImGuiEx.Primitives;
 using AEAssist4.ImGuiEx.Safety;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
@@ -45,6 +46,8 @@ public static class IslandSwitch
     {
         var scale = ImGuiHelpers.GlobalScale;
         var size = new Vector2(Width * scale, Height * scale);
+        using var disabled = UiLayout.Disabled(!enabled);
+
         var pressed = ImGui.InvisibleButton(id, size) && enabled;
         var min = ImGui.GetItemRectMin();
         var max = ImGui.GetItemRectMax();
@@ -62,11 +65,6 @@ public static class IslandSwitch
         var onTrack = UiColors.ReadableFill(accentColor with { W = 1f }, out var onKnob);
         var track = UiColors.Mix(UiColors.Mix(UiColors.IslandLine, onTrack, onT), UiColors.IslandText, 0.12f * hoverT);
         var knob = UiColors.Mix(UiColors.IslandGrip, onKnob, onT);
-        if (!enabled)
-        {
-            track.W *= 0.5f;
-            knob.W *= 0.5f;
-        }
 
         var drawList = ImGui.GetWindowDrawList();
         drawList.AddRectFilled(min, max, ImGui.GetColorU32(track), size.Y * 0.5f);
@@ -75,7 +73,7 @@ public static class IslandSwitch
         drawList.AddCircleFilled(center, radius, ImGui.GetColorU32(knob), 20);
 
         if (UiAutomationProbe.Enabled)
-            UiAutomationProbe.RecordLastItem(UiWidgetRole.Checkbox, $"{label}{id}", isChecked: isOn);
+            UiAutomationProbe.RecordLastItem(UiWidgetRole.Checkbox, UiAutomationProbe.CombineRawId(label, id), isChecked: isOn);
         return pressed;
     }
 }

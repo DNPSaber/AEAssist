@@ -55,7 +55,8 @@ public sealed class HostRulesAnalyzerTests
                     var badFullwidthBang = "\uFF01";
                     var badFullwidthA = "\uFF21";
                     var badFullwidthYen = "\uFFE5";
-                    _ = (okHalfwidthKatakana, badCjk, badFullwidthBang, badFullwidthA, badFullwidthYen);
+                    var badExtB = "\U00020000";
+                    _ = (okHalfwidthKatakana, badCjk, badFullwidthBang, badFullwidthA, badFullwidthYen, badExtB);
                 }
             }
             """;
@@ -65,7 +66,7 @@ public sealed class HostRulesAnalyzerTests
             source,
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(4, diagnostics.Length);
+        Assert.Equal(5, diagnostics.Length);
         Assert.All(diagnostics, d => Assert.Equal(NoChineseInStringLiteralsAnalyzer.DiagnosticId, d.Id));
     }
 
@@ -89,10 +90,15 @@ public sealed class HostRulesAnalyzerTests
 
             namespace SampleApp
             {
+                using PS = Dalamud.IoC.PluginServiceAttribute;
+
                 public sealed class Consumer
                 {
                     [Dalamud.IoC.PluginService]
                     public object? Bad { get; set; }
+
+                    [PS]
+                    public object? BadAlias { get; set; }
 
                     [Custom.Other.PluginService]
                     public object? Allowed { get; set; }
@@ -105,8 +111,8 @@ public sealed class HostRulesAnalyzerTests
             source,
             TestContext.Current.CancellationToken);
 
-        var diag = Assert.Single(diagnostics);
-        Assert.Equal(NoPluginServiceAttributeAnalyzer.DiagnosticId, diag.Id);
+        Assert.Equal(2, diagnostics.Length);
+        Assert.All(diagnostics, d => Assert.Equal(NoPluginServiceAttributeAnalyzer.DiagnosticId, d.Id));
     }
 
     [Fact]
@@ -223,6 +229,8 @@ public sealed class HostRulesAnalyzerTests
 
                 [Service]
                 public sealed class GoodUpdater : BaseUpdater { }
+
+                public readonly struct StructUpdater : IFrameworkUpdate { }
 
                 public sealed class BadUpdater : BaseUpdater { }
             }
@@ -376,6 +384,8 @@ public sealed class HostRulesAnalyzerTests
                         _ = context.ReadStringList("l");
                         _ = context.ReadSteps("st");
                         _ = CallbackContextSettingsExtensions.ReadBool(context, "b2");
+                        System.Func<ICallbackContext, string, bool> mg = CallbackContextSettingsExtensions.ReadBool;
+                        _ = mg;
                         _ = context.TryGetSetting("ok", out _);
                     }
                 }
@@ -388,7 +398,7 @@ public sealed class HostRulesAnalyzerTests
             TestContext.Current.CancellationToken,
             ContractsAssemblyRef);
 
-        Assert.Equal(8, diagnostics.Length);
+        Assert.Equal(9, diagnostics.Length);
         Assert.All(diagnostics, d => Assert.Equal(NoLegacySettingsReadAnalyzer.DiagnosticId, d.Id));
     }
 }

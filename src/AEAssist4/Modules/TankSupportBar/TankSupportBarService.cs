@@ -75,7 +75,7 @@ public sealed class TankSupportBarService(
         var range = actions.GetActionRange(id);
         var outOfRange = exists && range > 0 && frames.PlayerPosition is { } player &&
             member.PositionYalms is { } target &&
-            Vector3.Distance(player, target) > range + frames.PlayerHitboxRadius + member.HitboxRadiusYalms;
+            IsOutOfRange(player, target, range + frames.PlayerHitboxRadius + member.HitboxRadiusYalms);
 
         var reason = playerDead ? TankSupportUnavailableReason.PlayerDead
             : !exists ? TankSupportUnavailableReason.EmptySlot
@@ -138,5 +138,11 @@ public sealed class TankSupportBarService(
     {
         var changed = actions.CheckActionChange(baseId);
         return changed == 0 ? baseId : changed;
+    }
+
+    private static bool IsOutOfRange(Vector3 player, Vector3 target, float maxDistance)
+    {
+        var distance = Vector3.Distance(player, target);
+        return !float.IsFinite(distance) || distance > maxDistance;
     }
 }

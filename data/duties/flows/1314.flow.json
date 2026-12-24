@@ -315,19 +315,6 @@
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wait_14",
-      "kind": "Wait",
-      "position": {
-        "x": 275.462,
-        "y": -115.979,
-        "z": -454.632
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
-    },
-    {
       "id": "pull_15",
       "kind": "PullAnchor",
       "position": {

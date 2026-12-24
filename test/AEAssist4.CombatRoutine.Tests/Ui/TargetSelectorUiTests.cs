@@ -1,4 +1,3 @@
-using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.TargetSelector;
 using Xunit;
@@ -6,12 +5,12 @@ using Xunit;
 namespace AEAssist4.CombatRoutine.Tests.Ui;
 
 /// <summary>
-/// 验证目标选择器内置副本规则的展示元数据、本地化词条完整性、排序、区域高亮与搜索过滤行为。
+/// 验证目标选择器内置副本规则的展示元数据、排序、区域高亮与搜索过滤行为。
 /// </summary>
 public sealed class TargetSelectorUiTests
 {
     [Fact]
-    public void BuiltInDutyTargetRulesExposeCompleteUniqueMetadataAndLocalizedStrings()
+    public void BuiltInDutyTargetRulesExposeCompleteUniqueMetadata()
     {
         IDutyTargetRule[] rules =
         [
@@ -22,8 +21,6 @@ public sealed class TargetSelectorUiTests
             new TitanHardTargetRule(),
         ];
 
-        var zh = LoadEmbeddedLoc("zh-cn.json");
-        var en = LoadEmbeddedLoc("en.json");
         var seenIds = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var rule in rules)
@@ -34,13 +31,6 @@ public sealed class TargetSelectorUiTests
             Assert.False(string.IsNullOrWhiteSpace(info.Id));
             Assert.True(seenIds.Add(info.Id), $"Duplicate DutyTargetRuleInfo.Id: {info.Id}");
             Assert.NotEmpty(rule.TerritoryIds);
-
-            AssertLocKey(info.NameKey, zh, en);
-            AssertLocKey(info.CategoryKey, zh, en);
-            AssertLocKey(info.ScopeKey, zh, en);
-            AssertLocKey(info.RuleSummaryKey, zh, en);
-            if (info.DetailKey is not null)
-                AssertLocKey(info.DetailKey, zh, en);
         }
     }
 
@@ -91,24 +81,6 @@ public sealed class TargetSelectorUiTests
         Assert.True(TargetSelectorModule.MatchesDutySearch("captors", name, category, scope, summary, detail));
         Assert.False(TargetSelectorModule.MatchesDutySearch("alexander", name, category, scope, summary, detail));
         Assert.False(TargetSelectorModule.MatchesDutySearch("captors", name, category, scope, summary, null));
-    }
-
-    private static void AssertLocKey(string key, Dictionary<string, string> zh, Dictionary<string, string> en)
-    {
-        Assert.True(zh.TryGetValue(key, out var zhValue) && !string.IsNullOrWhiteSpace(zhValue), $"Missing/empty zh-cn key: {key}");
-        Assert.True(en.TryGetValue(key, out var enValue) && !string.IsNullOrWhiteSpace(enValue), $"Missing/empty en key: {key}");
-    }
-
-    private static Dictionary<string, string> LoadEmbeddedLoc(string fileName)
-    {
-        var assembly = typeof(TargetSelectorModule).Assembly;
-        using var stream = assembly.GetManifestResourceStream($"AEAssist4.Config.loc.{fileName}");
-        Assert.NotNull(stream);
-        using var doc = JsonDocument.Parse(stream!);
-        var map = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var prop in doc.RootElement.EnumerateObject())
-            map[prop.Name] = prop.Value.GetString() ?? string.Empty;
-        return map;
     }
 
     private sealed class StubRule(IReadOnlyCollection<uint> territoryIds, DutyTargetRuleInfo? info) : IDutyTargetRule

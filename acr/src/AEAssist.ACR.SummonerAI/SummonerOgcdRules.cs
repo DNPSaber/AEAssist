@@ -265,7 +265,7 @@ internal static class SummonerOgcdRules
             ? SelfOgcd(LuxSolaris)
             : ResolverResult.NoDecision;
 
-    // 8. 即刻咏唱：非移动/条件安全时优先配合螺旋气流读条，移动时由多模态前瞻核验不抢占已有无损瞬发。
+    // 8. 风神和火神分别控制常规读条，智能即刻独立处理移动、停手与增益尾窗。
     private static ResolverResult SwiftcastRule(in SummonerContext ctx)
     {
         if (Remaining(ctx.Frame, SwiftcastStatus) > 0
@@ -273,14 +273,19 @@ internal static class SummonerOgcdRules
             || !Ready(ctx.Frame, Swiftcast))
             return ResolverResult.NoDecision;
 
-        var losslessInstant = ctx.Policy.PickGcd(
-            ctx.Frame,
-            GcdEvalMode.ForecastLosslessInstant,
-            out _,
-            ctx.Target,
-            ctx.Hits5,
-            ctx.Hits8,
-            ctx.CallbackContext);
+        if (!SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SummonerSettings.AutoSwiftcast, true))
+            return ResolverResult.NoDecision;
+
+        var smart = SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SummonerSettings.SmartSwiftcast, true);
+        var stationary = !ctx.Moving && !ctx.Frame.HoldCasts;
+        var garuda = stationary && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SummonerSettings.GarudaSwiftcast, true);
+        var ifrit = stationary && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SummonerSettings.IfritSwiftcast, false);
+        if (!smart && !garuda && !ifrit)
+            return ResolverResult.NoDecision;
+
+        var holdDyingTarget = (ctx.Pack.IsDungeonTrash && ctx.SaveBurst && ctx.Pack.IsDyingPack())
+            || ctx.HoldDyingBossBurst;
+
         var unconstrained = ctx.Policy.PickGcd(
             ctx.Frame,
             GcdEvalMode.ForecastUnconstrained,
@@ -290,16 +295,21 @@ internal static class SummonerOgcdRules
             ctx.Hits8,
             ctx.CallbackContext);
 
-        var swiftForGaruda = !ctx.Moving
-            && !ctx.Frame.HoldCasts
+        var nextKey = unconstrained.Outcome == ResolverOutcome.Execute ? unconstrained.Intent.ActionKey : default;
+        var swiftForGaruda = garuda
+            && nextKey == Slipstream.Key
             && HasStatus(ctx.Frame, GarudasFavorStatus)
             && ctx.SlipstreamWindowValid
-            && unconstrained.Outcome == ResolverOutcome.Execute
-            && unconstrained.Intent.ActionKey == Slipstream.Key
             && (FrameQuery.Action(ctx.Frame, Slipstream.Key)?.CastTimeMs ?? SlipstreamCastMs) > 0;
+        var swiftForIfrit = ifrit
+            && !holdDyingTarget
+            && ctx.Gauge.AttunementType == SummonerAttunement.Ifrit
+            && ctx.Gauge.Attunement > 0
+            && IsRubySpell(nextKey)
+            && (FrameQuery.Action(ctx.Frame, nextKey)?.CastTimeMs ?? RubyCastMs) > 0;
 
         var stationaryRescueOrBuffTail = false;
-        if (!ctx.Moving && !ctx.Frame.HoldCasts)
+        if (smart && stationary)
         {
             var gcdRem = Math.Max(0L, ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0L);
             var rawWindow = Math.Min(ctx.FightRemainingMs, ctx.NextDowntimeInMs);
@@ -307,7 +317,6 @@ internal static class SummonerOgcdRules
 
             if (unconstrained.Outcome == ResolverOutcome.Execute)
             {
-                var nextKey = unconstrained.Intent.ActionKey;
                 var nextCastMs = FrameQuery.Action(ctx.Frame, nextKey)?.CastTimeMs ?? 0;
                 if (nextCastMs > 0)
                 {
@@ -335,7 +344,6 @@ internal static class SummonerOgcdRules
                 var rubyCastMs = FrameQuery.Action(ctx.Frame, RubyRite.Key)?.CastTimeMs ?? RubyCastMs;
                 if (rubyCastMs > 0 && windowRem > 150 && windowRem <= rubyCastMs + 150)
                 {
-                    var nextKey = unconstrained.Outcome == ResolverOutcome.Execute ? unconstrained.Intent.ActionKey : default;
                     if (unconstrained.Outcome != ResolverOutcome.Execute
                         || nextKey == Ruin.Key
                         || nextKey == Outburst.Key
@@ -348,16 +356,21 @@ internal static class SummonerOgcdRules
             }
         }
 
-        var movingWithoutInstant = ctx.Moving
-            && losslessInstant.Outcome == ResolverOutcome.NoDecision
+        var movingWithoutInstant = smart && ctx.Moving
             && unconstrained.Outcome == ResolverOutcome.Execute
-            && !(ctx.Pack.IsDungeonTrash && ctx.SaveBurst && ctx.Pack.IsDyingPack())
-            && !ctx.HoldDyingBossBurst;
+            && !holdDyingTarget
+            && ctx.Policy.PickGcd(ctx.Frame, GcdEvalMode.ForecastLosslessInstant, out _,
+                ctx.Target, ctx.Hits5, ctx.Hits8, ctx.CallbackContext).Outcome == ResolverOutcome.NoDecision;
 
-        return swiftForGaruda || stationaryRescueOrBuffTail || movingWithoutInstant
+        return swiftForGaruda || swiftForIfrit || stationaryRescueOrBuffTail || movingWithoutInstant
             ? SelfOgcd(Swiftcast, allowIdle: movingWithoutInstant || stationaryRescueOrBuffTail)
             : ResolverResult.NoDecision;
     }
+
+    // 等级同步下的单体和群体红宝石魔法均可用即刻，深红旋风和深红强袭本身是瞬发。
+    private static bool IsRubySpell(ActionCatalogKey key) =>
+        key == RubyRuin.Key || key == RubyRuinII.Key || key == RubyRuinIII.Key || key == RubyRite.Key
+        || key == RubyOutburst.Key || key == RubyDisaster.Key || key == RubyCatastrophe.Key;
 
     private static ActionTarget? PickRekindleTarget(ICombatFrame frame, long summonRemainingMs)
     {

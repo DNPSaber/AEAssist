@@ -1,6 +1,5 @@
 using AEAssist4.CombatRoutine.Contracts;
 using Xunit;
-using C = AEAssist4.CombatRoutine.Contracts;
 
 namespace AEAssist4.CombatRoutine.Tests;
 
@@ -72,5 +71,4 @@ public sealed class ResolverNameDerivationTests
     }
 
     private static ResolverResult NamedResolver(ICombatFrame _, IResolverContext __) => ResolverResult.NoDecision;
-    private static NamedCommandResult NamedCommand(ICombatFrame _, INamedCommandContext __) => NamedCommandResult.Completed;
 }

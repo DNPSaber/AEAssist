@@ -44,10 +44,23 @@ internal static class SharedAssemblyResolver
         foreach (var directory in CandidateDirectories())
         {
             var candidate = Path.Combine(directory, simpleName + ".dll");
-            if (File.Exists(candidate))
+            if (!File.Exists(candidate))
+                continue;
+
+            try
             {
-                using var stream = File.OpenRead(candidate);
-                return AssemblyLoadContext.Default.LoadFromStream(stream);
+                using var dllStream = File.OpenRead(candidate);
+                var pdbPath = Path.ChangeExtension(candidate, ".pdb");
+                if (File.Exists(pdbPath))
+                {
+                    using var pdbStream = File.OpenRead(pdbPath);
+                    return AssemblyLoadContext.Default.LoadFromStream(dllStream, pdbStream);
+                }
+                return AssemblyLoadContext.Default.LoadFromStream(dllStream);
+            }
+            catch (Exception ex) when (ex is BadImageFormatException or IOException or FileLoadException)
+            {
+                // Skip unreadable/incompatible candidate and probe next location.
             }
         }
 
@@ -58,12 +71,16 @@ internal static class SharedAssemblyResolver
     {
         var baseDirectory = AppContext.BaseDirectory;
         // 独立工具包布局：Tools/Studio/ 与 Tools/shared/ 同级。
-        yield return Path.GetFullPath(Path.Combine(baseDirectory, "..", "shared"));
+        var sharedDir = Path.GetFullPath(Path.Combine(baseDirectory, "..", "shared"));
+        yield return sharedDir;
         yield return Path.GetFullPath(Path.Combine(baseDirectory, "..", "TimelineSkills", "cli"));
-        // 开发布局：Output/Tools/Studio/ 与 Output/<Cfg>/AEAssist4/ 或 Output/Tools/Timeline.Validator/。
-        yield return Path.GetFullPath(Path.Combine(baseDirectory, "..", "Timeline.Validator"));
-        yield return Path.GetFullPath(Path.Combine(baseDirectory, "..", "..", "Release", "AEAssist4"));
-        yield return Path.GetFullPath(Path.Combine(baseDirectory, "..", "..", "Debug", "AEAssist4"));
+        // 仅在非独立工具包布局（无 ../shared）下回退探测开发输出目录。
+        if (!Directory.Exists(sharedDir))
+        {
+            yield return Path.GetFullPath(Path.Combine(baseDirectory, "..", "Timeline.Validator"));
+            yield return Path.GetFullPath(Path.Combine(baseDirectory, "..", "..", "Release", "AEAssist4"));
+            yield return Path.GetFullPath(Path.Combine(baseDirectory, "..", "..", "Debug", "AEAssist4"));
+        }
         yield return baseDirectory;
     }
 }

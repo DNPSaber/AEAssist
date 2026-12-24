@@ -205,8 +205,6 @@ public sealed class ServerConfirmationBarrierTests
     public void PetActionOrdersUpgradeToLocalDispatchAndConfirmOnRequestAccepted(uint actionId, bool expectedExempt)
     {
         Assert.Equal(expectedExempt, ActionConfirmationRules.ShouldConfirmOnLocalDispatch(actionId));
-        if (!expectedExempt)
-            return;
 
         var scheduler = new CombatScheduler();
         var host = new Host();
@@ -216,6 +214,12 @@ public sealed class ServerConfirmationBarrierTests
 
         WithFrame(frame => scheduler.ExecuteFrame(frame, State(100, gcd: 2_000), host, rotation, true, false), nowMs: 100);
         var attempt = Assert.Single(scheduler.Attempts);
+        if (!expectedExempt)
+        {
+            Assert.Equal(ConfirmPolicy.AwaitServer, attempt.ConfirmPolicy);
+            Assert.True(scheduler.CalculateWindow(State(120, gcd: 0, cycle: 2)).ServerAckPending);
+            return;
+        }
         Assert.Equal(ConfirmPolicy.LocalDispatch, attempt.ConfirmPolicy);
 
         // LocalDispatch 不受服务器 ActionEffect 栅栏阻塞，且在 RequestAccepted 时直接 Confirmed。
@@ -388,6 +392,11 @@ public sealed class ServerConfirmationBarrierTests
         Assert.False(pendingWindow.CanSubmitIdleOgcd);
         Assert.False(ExecutionWindowGates.AllowsFrameworkOgcd(in pendingWindow, in zeroGcdState));
         Assert.False(ExecutionWindowGates.Allows(idleFollowup, pendingWindow));
+        // planStep: true 分支在 WeavesThatFit > 0 时仍必须受 ServerAckPending 约束（SCH-006）。
+        var pendingPlanWindow = scheduler.CalculateWindow(State(200, gcd: 2_000, cycle: 2));
+        Assert.True(pendingPlanWindow.ServerAckPending);
+        Assert.True(pendingPlanWindow.WeavesThatFit > 0);
+        Assert.False(ExecutionWindowGates.Allows(idleFollowup, pendingPlanWindow, planStep: true));
 
         WithFrame(frame => scheduler.ExecuteFrame(frame, zeroGcdState, host, rotation, true, false), nowMs: 200);
         Assert.Single(scheduler.Attempts);
@@ -398,12 +407,17 @@ public sealed class ServerConfirmationBarrierTests
         Assert.True(almostWindow.ServerAckPending);
         Assert.False(almostWindow.CanSubmitIdleOgcd);
         Assert.False(ExecutionWindowGates.AllowsFrameworkOgcd(in almostWindow, in almostExpired));
+        Assert.False(ExecutionWindowGates.Allows(idleFollowup, scheduler.CalculateWindow(State(1_099, gcd: 2_000, cycle: 2)), planStep: true));
 
         var expired = State(1_100, gcd: 0, cycle: 2);
         var expiredWindow = scheduler.CalculateWindow(expired);
         Assert.False(expiredWindow.ServerAckPending);
         Assert.True(expiredWindow.CanSubmitIdleOgcd);
         Assert.True(ExecutionWindowGates.AllowsFrameworkOgcd(in expiredWindow, in expired));
+        var expiredPlanWindow = scheduler.CalculateWindow(State(1_100, gcd: 2_000, cycle: 2));
+        Assert.False(expiredPlanWindow.ServerAckPending);
+        Assert.True(expiredPlanWindow.WeavesThatFit > 0);
+        Assert.True(ExecutionWindowGates.Allows(idleFollowup, expiredPlanWindow, planStep: true));
 
         // t=250 收到 ActionEffect：立即清除栅栏并放行空闲 oGCD 与共通能力技。
         WithFrame(
@@ -413,6 +427,7 @@ public sealed class ServerConfirmationBarrierTests
         Assert.False(scheduler.LastWindow.ServerAckPending);
         Assert.True(scheduler.LastWindow.CanSubmitIdleOgcd);
         Assert.True(ExecutionWindowGates.AllowsFrameworkOgcd(scheduler.LastWindow, State(250, gcd: 0, cycle: 2)));
+        Assert.True(ExecutionWindowGates.Allows(idleFollowup, scheduler.LastWindow with { WeavesThatFit = 1 }, planStep: true));
         Assert.Equal(2, scheduler.Attempts.Count);
         Assert.Equal(20u, scheduler.Attempts[1].ActualId);
     }

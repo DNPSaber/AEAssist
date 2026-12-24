@@ -12,7 +12,7 @@ namespace AEAssist4.Analyzers;
 /// AEAS0010：生产侧禁用线程、并行与阻塞等待。
 /// 宿主与生产级 ACR 仅在 Dalamud 框架线程由 <c>App</c> 同步驱动（见 AEAS0003），
 /// 禁止引入额外执行流（线程、线程池、<c>new Task</c>/<c>Start</c>/<c>RunSynchronously</c>、PLINQ <c>AsParallel</c>、定时器、定时 <c>CancellationTokenSource</c>/<c>CancelAfter</c>、Channel、返回裸 <c>Task</c>/<c>ValueTask</c>/<c>void</c> 的异步方法）
-/// 或在框架线程同步阻塞等待（含 <c>Task&lt;T&gt;.Result</c>、<c>ValueTask&lt;T&gt;.Result</c>、条件访问与方法组委托转换）。
+/// 或在框架线程同步阻塞等待（含 <c>Task&lt;T&gt;.Result</c>、<c>ValueTask&lt;T&gt;.Result</c>、<c>WaitHandle.WaitOne/WaitAll/WaitAny/SignalAndWait</c>、<c>Thread.Yield</c>、条件访问与方法组委托转换）。
 /// 返回 <c>ContextFreeTask</c> 的异步方法与无定时器的协同取消（无参 <c>new CancellationTokenSource()</c> / <c>CreateLinkedTokenSource</c>）不受限；
 /// 确需后台线程或定时取消的 IO 接缝须以 <c>[SuppressMessage("AEAssist4", "AEAS0010")]</c> 显式豁免。
 /// </summary>
@@ -78,7 +78,10 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
         "Wait",
         "WaitAll",
         "WaitAny",
+        "WaitOne",
+        "SignalAndWait",
         "Delay",
+        "Yield",
         "StartNew",
         "For",
         "ForEach",
@@ -88,6 +91,7 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
         "AsParallel",
         "QueueUserWorkItem",
         "UnsafeQueueUserWorkItem",
+        "RegisterWaitForSingleObject",
         "Sleep",
         "SpinWait",
         "SpinUntil",
@@ -140,11 +144,12 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
     {
         var node = (InvocationExpressionSyntax)context.Node;
-        var invokedName = ExtractInvokedName(node.Expression);
+        var invokedName = AnalyzerHelpers.ExtractInvokedName(node.Expression);
         if (invokedName is null || !CandidateMethodNames.Contains(invokedName))
             return;
 
-        if (context.SemanticModel.GetSymbolInfo(node, context.CancellationToken).Symbol is not IMethodSymbol method)
+        var info = context.SemanticModel.GetSymbolInfo(node, context.CancellationToken);
+        if ((info.Symbol ?? info.CandidateSymbols.FirstOrDefault()) is not IMethodSymbol method)
             return;
 
         ReportIfForbiddenMethod(context, node, method, symbols);
@@ -186,6 +191,7 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
         // 方法组转换（如 items.Select(Task.Run)、Action<int> s = Thread.Sleep）；直接调用处由 AnalyzeInvocation 处理。
         if (CandidateMethodNames.Contains(memberName)
             && !(node.Parent is InvocationExpressionSyntax inv && inv.Expression == node)
+            && !AnalyzerHelpers.IsInsideCref(node)
             && !AnalyzerHelpers.IsInsideNameOf(node, context.SemanticModel, context.CancellationToken))
         {
             var info = context.SemanticModel.GetSymbolInfo(node, context.CancellationToken);
@@ -229,7 +235,8 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
 
         if (!CandidateMethodNames.Contains(node.Identifier.ValueText))
             return;
-        if (AnalyzerHelpers.IsInsideNameOf(node, context.SemanticModel, context.CancellationToken))
+        if (AnalyzerHelpers.IsInsideCref(node)
+            || AnalyzerHelpers.IsInsideNameOf(node, context.SemanticModel, context.CancellationToken))
             return;
 
         var info = context.SemanticModel.GetSymbolInfo(node, context.CancellationToken);
@@ -302,14 +309,6 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
         context.ReportDiagnostic(Diagnostic.Create(Rule, context.Node.GetLocation(), "async 返回裸 Task/ValueTask/void"));
     }
 
-    private static string? ExtractInvokedName(ExpressionSyntax expression) => expression switch
-    {
-        MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText,
-        SimpleNameSyntax simple => simple.Identifier.ValueText,
-        MemberBindingExpressionSyntax binding => binding.Name.Identifier.ValueText,
-        _ => null,
-    };
-
     // 缓存一次编译内用于符号比对的 BCL 与 Core 类型，避免逐节点 ToDisplayString()。
     private sealed class WellKnownSymbols
     {
@@ -322,6 +321,7 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
         private readonly INamedTypeSymbol? _parallelEnumerable;
         private readonly INamedTypeSymbol? _threadPool;
         private readonly INamedTypeSymbol? _thread;
+        private readonly INamedTypeSymbol? _waitHandle;
         private readonly INamedTypeSymbol? _spinWait;
         private readonly INamedTypeSymbol? _channel;
         private readonly INamedTypeSymbol? _cts;
@@ -341,6 +341,7 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
             _parallelEnumerable = compilation.GetTypeByMetadataName("System.Linq.ParallelEnumerable");
             _threadPool = compilation.GetTypeByMetadataName("System.Threading.ThreadPool");
             _thread = compilation.GetTypeByMetadataName("System.Threading.Thread");
+            _waitHandle = compilation.GetTypeByMetadataName("System.Threading.WaitHandle");
             _spinWait = compilation.GetTypeByMetadataName("System.Threading.SpinWait");
             _channel = compilation.GetTypeByMetadataName("System.Threading.Channels.Channel");
             _cts = compilation.GetTypeByMetadataName("System.Threading.CancellationTokenSource");
@@ -396,7 +397,7 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
             if (cmp.Equals(def, _task))
             {
                 return member is "Run" or "Start" or "RunSynchronously"
-                    or "Wait" or "WaitAll" or "WaitAny" or "Delay" or "ContinueWith";
+                    or "Wait" or "WaitAll" or "WaitAny" or "Delay" or "ContinueWith" or "Yield";
             }
 
             if (cmp.Equals(def, _taskOfT))
@@ -412,10 +413,13 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
                 return member == "AsParallel";
 
             if (cmp.Equals(def, _threadPool))
-                return member is "QueueUserWorkItem" or "UnsafeQueueUserWorkItem";
+                return member is "QueueUserWorkItem" or "UnsafeQueueUserWorkItem" or "RegisterWaitForSingleObject";
 
             if (cmp.Equals(def, _thread))
-                return member is "Sleep" or "SpinWait";
+                return member is "Sleep" or "SpinWait" or "Yield";
+
+            if (_waitHandle is not null && IsOrDerivedFrom(owner, _waitHandle))
+                return member is "WaitOne" or "WaitAll" or "WaitAny" or "SignalAndWait";
 
             if (cmp.Equals(def, _spinWait))
                 return member == "SpinUntil";
@@ -425,6 +429,18 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
 
             if (cmp.Equals(def, _cts))
                 return member == "CancelAfter";
+
+            return false;
+        }
+
+        private static bool IsOrDerivedFrom(INamedTypeSymbol type, INamedTypeSymbol baseType)
+        {
+            var cmp = SymbolEqualityComparer.Default;
+            for (var current = type; current is not null; current = current.BaseType)
+            {
+                if (cmp.Equals(current.OriginalDefinition, baseType))
+                    return true;
+            }
 
             return false;
         }

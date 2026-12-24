@@ -4,7 +4,9 @@ using AEAssist4.Framework.Windows;
 using AEAssist4.Framework.Services;
 
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text.Json.Serialization;
+using AEAssist4.Framework.Log;
 namespace AEAssist4.CombatRoutine.Ui;
 
 // 持久化部分：RotationUiService 的 partial，承载五个 AtomicJsonStore 的读写与恢复。
@@ -52,18 +54,23 @@ public sealed partial class RotationUiService
         private bool _preferencesDirty;
         private bool _hotkeysDirty;
         private bool _overlayDirty;
+        private bool _overlaySavePending;
         private bool _controlRecovered;
         private bool _settingsRecovered;
         private bool _preferencesRecovered;
         private bool _hotkeysRecovered;
         private bool _overlayRecovered;
+        private readonly HashSet<string> _dirtyControlKeys = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _dirtySettingKeys = new(StringComparer.Ordinal);
+        private readonly HashSet<HostPreferenceKey> _dirtyPreferenceKeys = [];
+        private readonly HashSet<string> _dirtyHotkeyKeys = new(StringComparer.Ordinal);
         private readonly List<AuthoringMigrationDiagnostic> _migrationDiagnostics = [];
 
         public OverlayLayout OverlayLayout => _overlayLayout;
         public RotationUiPersistence Persistence => new(_controlStore.State, _settingsStore.State, _preferenceStore.State, _hotkeyStore.State);
         public IReadOnlyList<AuthoringMigrationDiagnostic> MigrationDiagnostics => _migrationDiagnostics;
-        public bool SetControl(string key, SettingValue value) => SetValue(Definition.Controls, _controls, key, value, () => { _controlDirty = true; _controlStore.QueueSave(new(Owner.Rotation, Store(_controls)), ++_controlRevision); });
-        public bool SetSetting(string key, SettingValue value) => SetValue(Definition.Settings, _settings, key, value, () => { _settingsDirty = true; _settingsStore.QueueSave(new(Owner.Rotation, Store(_settings)), ++_settingsRevision); });
+        public bool SetControl(string key, SettingValue value) => SetValue(Definition.Controls, _controls, key, value, () => { _controlDirty = true; _dirtyControlKeys.Add(key); _controlStore.QueueSave(new(Owner.Rotation, Store(_controls)), ++_controlRevision); });
+        public bool SetSetting(string key, SettingValue value) => SetValue(Definition.Settings, _settings, key, value, () => { _settingsDirty = true; _dirtySettingKeys.Add(key); _settingsStore.QueueSave(new(Owner.Rotation, Store(_settings)), ++_settingsRevision); });
         public bool ApplyMutation(string key)
         {
             var mutation = Definition.Mutations.FirstOrDefault(x => x.Key == key);
@@ -88,10 +95,8 @@ public sealed partial class RotationUiService
             return applied;
         }
         public bool IsApplicable(string key)
-        {
-            var definition = Definition.Controls.Concat(Definition.Settings).FirstOrDefault(x => x.Key == key);
-            return definition is not null && DependenciesMatch(definition.Dependencies, _controls, _settings);
-        }
+            => _controlDefsByKey.TryGetValue(key, out var definition)
+                && DependenciesMatch(definition.Dependencies, _controls, _settings);
         public bool SetHotkey(string key, bool enabled, HotkeyChord chord)
         {
             if (_closed || chord.KeyCode < 0 || (!Definition.Hotkeys.Any(item => item.Key == key) && !_customHotkeysByKey.ContainsKey(key)))
@@ -103,6 +108,7 @@ public sealed partial class RotationUiService
             // 生效键位参与候选排序（组合键具体度），所以热键变更也要重排。
             _hotkeyOrderDirty = true;
             _hotkeysDirty = true;
+            _dirtyHotkeyKeys.Add(key);
             MarkDeclarationsChanged();
             SaveHotkeys();
             return true;
@@ -322,6 +328,7 @@ public sealed partial class RotationUiService
             _preferences[key] = normalized;
             MarkDeclarationsChanged();
             _preferencesDirty = true;
+            _dirtyPreferenceKeys.Add(key);
             _preferenceStore.QueueSave(new(Owner.Rotation, _preferences.ToDictionary(x => x.Key.ToString(), x => StoredValue.From(x.Value), StringComparer.Ordinal)), ++_preferenceRevision);
             return true;
         }
@@ -346,6 +353,27 @@ public sealed partial class RotationUiService
             }
         }
 
+        // 仅更新内存布局而不立刻触发落盘（供滑块拖动等高频交互节流使用，500ms 后或释放时统一落盘）。
+        internal bool ApplyOverlayLayoutPreview(OverlayLayout mutated)
+        {
+            if (_closed || mutated is null) return false;
+            var revision = ++_overlayRevision;
+            _overlayLayout = mutated with { Revision = revision };
+            _overlayDirty = true;
+            _overlaySavePending = true;
+            if (_ownerService is { } service && ReferenceEquals(service.Current, this))
+                service.UpdateCapsule(_overlayLayout);
+            return true;
+        }
+
+        private void FlushPendingOverlayPreviewIfNeeded()
+        {
+            if (!_overlaySavePending)
+                return;
+            _overlaySavePending = false;
+            QueueOverlaySave(_overlayLayout, _overlayRevision);
+        }
+
         // 布局更新（调用方须为框架线程，由渲染器在 IFrameworkUpdate 节流后调用，避免 Draw 内触发文件流）。
         public bool ApplyOverlayLayout(OverlayLayout mutated)
         {
@@ -353,17 +381,23 @@ public sealed partial class RotationUiService
             var revision = ++_overlayRevision;
             _overlayLayout = mutated with { Revision = revision };
             _overlayDirty = true;
+            _overlaySavePending = false;
             if (_ownerService is { } service && ReferenceEquals(service.Current, this))
                 service.UpdateCapsule(_overlayLayout);
+            QueueOverlaySave(_overlayLayout, revision);
+            return true;
+        }
+
+        private void QueueOverlaySave(OverlayLayout layout, long revision)
+        {
             // 保留旧字段的读取能力，但不把全局坐标和偏好复制到各职业的存档。
-            _overlayStore.QueueSave(_overlayLayout with
+            _overlayStore.QueueSave(layout with
             {
                 CapsuleX = null, CapsuleY = null,
                 CapsuleVisible = OverlayLayoutLimits.DefaultCapsuleVisible, CapsuleCompact = false,
                 CapsuleCompactHidesOverlays = false,
                 CapsuleActivityVisible = OverlayLayoutLimits.DefaultCapsuleActivityVisible,
             }, revision);
-            return true;
         }
         // 没有存档时的新值取自宿主设置里的默认样式；用户在外观页调过的值一律保留存档原样。
         private OverlayStyleDefaults? StyleDefaults => _ownerService?._configuration?.OverlayStyle;
@@ -373,76 +407,173 @@ public sealed partial class RotationUiService
             => OverlayLayoutReconcile.Apply(null, Panes, Owner, _standalonePanels, StyleDefaults);
 
         [SuppressMessage("AEAssist4", "AEAS0010",
-    Justification = "Result is read only after IsCompletedSuccessfully, so the call never blocks.")]
-private void ApplyRecoveredValues()
+            Justification = "Result is read only after IsCompletedSuccessfully, so the call never blocks.")]
+        private void ApplyRecoveredValues()
         {
-            if (!_controlRecovered && _controlLoad.IsCompletedSuccessfully && !_controlDirty)
+            if (!_controlRecovered)
             {
-                var loaded = _controlLoad.Result;
-                _controlRevision = loaded.Revision;
-                RecordMigrations(Definition.Controls, loaded.Payload.Values);
-                Replace(_controls, Reconcile(Definition.Controls, loaded.Payload.Owner == Owner.Rotation ? loaded.Payload.Values : new Dictionary<string, StoredValue>()));
-                MarkDeclarationsChanged();
-                _controlRecovered = true;
-            }
-            if (!_settingsRecovered && _settingsLoad.IsCompletedSuccessfully && !_settingsDirty)
-            {
-                var loaded = _settingsLoad.Result;
-                _settingsRevision = loaded.Revision;
-                RecordMigrations(Definition.Settings, loaded.Payload.Values);
-                Replace(_settings, Reconcile(Definition.Settings, loaded.Payload.Owner == Owner.Rotation ? loaded.Payload.Values : new Dictionary<string, StoredValue>()));
-                MarkDeclarationsChanged();
-                _settingsRecovered = true;
-            }
-            if (!_preferencesRecovered && _preferenceLoad.IsCompletedSuccessfully && !_preferencesDirty)
-            {
-                var loaded = _preferenceLoad.Result;
-                _preferenceRevision = loaded.Revision;
-                if (loaded.Payload.Owner == Owner.Rotation)
-                    foreach (var pair in loaded.Payload.Values)
-                        if (pair.Value is not null && TryPreference(pair.Key, pair.Value, out var key, out var value))
-                            _preferences[key] = value;
-                MarkDeclarationsChanged();
-                _preferencesRecovered = true;
-            }
-            if (!_hotkeysRecovered && _hotkeyLoad.IsCompletedSuccessfully && !_hotkeysDirty)
-            {
-                var loaded = _hotkeyLoad.Result;
-                _hotkeyRevision = loaded.Revision;
-                if (loaded.Payload.Owner == Owner.Rotation)
+                if (_controlLoad.IsFaulted)
                 {
-                    foreach (var item in Definition.Hotkeys)
-                        if (loaded.Payload.Values.TryGetValue(item.Key, out var stored) && stored is not null)
-                            _hotkeys[item.Key] = stored;
-
-                    RestoreCustomHotkeys(loaded.Payload.CustomHotkeys, loaded.Payload.Values);
+                    CoreLogger.Warning($"Failed to load {ControlPanelFile} for '{Owner.Rotation.RotationId.Value}': {_controlLoad.Exception?.GetBaseException().Message}");
+                    _controlRecovered = true;
                 }
-                _hotkeyOrderDirty = true;
-                MarkDeclarationsChanged();
-                _hotkeysRecovered = true;
-
-                if (!_overlayDirty && _customHotkeys.Count > 0)
+                else if (_controlLoad.IsCompletedSuccessfully)
                 {
-                    _overlayLayout = _overlayRecovered && _loadedOverlayPayload is not null
-                        ? OverlayLayoutReconcile.Apply(_loadedOverlayPayload, _effectivePanes, Owner, _standalonePanels, StyleDefaults)
-                        : MigrateOverlay();
-                    SyncCapsule();
+                    var loaded = _controlLoad.Result;
+                    _controlRevision = Math.Max(_controlRevision, loaded.Revision);
+                    if (loaded.Recovery != AtomicJsonRecoveryKind.Defaults && loaded.Payload.Owner == Owner.Rotation)
+                    {
+                        RecordMigrations(Definition.Controls, loaded.Payload.Values);
+                        var reconciled = Reconcile(Definition.Controls, loaded.Payload.Values);
+                        if (_dirtyControlKeys.Count > 0)
+                        {
+                            foreach (var key in _dirtyControlKeys)
+                                if (_controls.TryGetValue(key, out var edited))
+                                    reconciled[key] = edited;
+                            Replace(_controls, reconciled);
+                            _controlStore.QueueSave(new(Owner.Rotation, Store(_controls)), ++_controlRevision);
+                        }
+                        else
+                        {
+                            Replace(_controls, reconciled);
+                        }
+                    }
+                    else if (!_controlDirty)
+                    {
+                        Replace(_controls, Reconcile(Definition.Controls, new Dictionary<string, StoredValue>()));
+                    }
+                    MarkDeclarationsChanged();
+                    _controlRecovered = true;
+                }
+            }
+            if (!_settingsRecovered)
+            {
+                if (_settingsLoad.IsFaulted)
+                {
+                    CoreLogger.Warning($"Failed to load {PrivateSettingsFile} for '{Owner.Rotation.RotationId.Value}': {_settingsLoad.Exception?.GetBaseException().Message}");
+                    _settingsRecovered = true;
+                }
+                else if (_settingsLoad.IsCompletedSuccessfully)
+                {
+                    var loaded = _settingsLoad.Result;
+                    _settingsRevision = Math.Max(_settingsRevision, loaded.Revision);
+                    if (loaded.Recovery != AtomicJsonRecoveryKind.Defaults && loaded.Payload.Owner == Owner.Rotation)
+                    {
+                        RecordMigrations(Definition.Settings, loaded.Payload.Values);
+                        var reconciled = Reconcile(Definition.Settings, loaded.Payload.Values);
+                        if (_dirtySettingKeys.Count > 0)
+                        {
+                            foreach (var key in _dirtySettingKeys)
+                                if (_settings.TryGetValue(key, out var edited))
+                                    reconciled[key] = edited;
+                            Replace(_settings, reconciled);
+                            _settingsStore.QueueSave(new(Owner.Rotation, Store(_settings)), ++_settingsRevision);
+                        }
+                        else
+                        {
+                            Replace(_settings, reconciled);
+                        }
+                    }
+                    else if (!_settingsDirty)
+                    {
+                        Replace(_settings, Reconcile(Definition.Settings, new Dictionary<string, StoredValue>()));
+                    }
+                    MarkDeclarationsChanged();
+                    _settingsRecovered = true;
+                }
+            }
+            if (!_preferencesRecovered)
+            {
+                if (_preferenceLoad.IsFaulted)
+                {
+                    CoreLogger.Warning($"Failed to load {HostPreferencesFile} for '{Owner.Rotation.RotationId.Value}': {_preferenceLoad.Exception?.GetBaseException().Message}");
+                    _preferencesRecovered = true;
+                }
+                else if (_preferenceLoad.IsCompletedSuccessfully)
+                {
+                    var loaded = _preferenceLoad.Result;
+                    _preferenceRevision = Math.Max(_preferenceRevision, loaded.Revision);
+                    if (loaded.Recovery != AtomicJsonRecoveryKind.Defaults && loaded.Payload.Owner == Owner.Rotation)
+                    {
+                        foreach (var pair in loaded.Payload.Values)
+                            if (pair.Value is not null && TryPreference(pair.Key, pair.Value, out var key, out var value) && !_dirtyPreferenceKeys.Contains(key))
+                                _preferences[key] = value;
+                        if (_dirtyPreferenceKeys.Count > 0)
+                            _preferenceStore.QueueSave(new(Owner.Rotation, _preferences.ToDictionary(x => x.Key.ToString(), x => StoredValue.From(x.Value), StringComparer.Ordinal)), ++_preferenceRevision);
+                    }
+                    MarkDeclarationsChanged();
+                    _preferencesRecovered = true;
+                }
+            }
+            if (!_hotkeysRecovered)
+            {
+                if (_hotkeyLoad.IsFaulted)
+                {
+                    CoreLogger.Warning($"Failed to load {HotkeysFile} for '{Owner.Rotation.RotationId.Value}': {_hotkeyLoad.Exception?.GetBaseException().Message}");
+                    _hotkeysRecovered = true;
+                }
+                else if (_hotkeyLoad.IsCompletedSuccessfully)
+                {
+                    var loaded = _hotkeyLoad.Result;
+                    _hotkeyRevision = Math.Max(_hotkeyRevision, loaded.Revision);
+                    if (loaded.Recovery != AtomicJsonRecoveryKind.Defaults && loaded.Payload.Owner == Owner.Rotation)
+                    {
+                        foreach (var item in Definition.Hotkeys)
+                            if (!_dirtyHotkeyKeys.Contains(item.Key)
+                                && loaded.Payload.Values.TryGetValue(item.Key, out var stored)
+                                && NormalizeRestoredHotkey(stored) is { } normalized)
+                                _hotkeys[item.Key] = normalized;
+
+                        if (!_hotkeysDirty)
+                            RestoreCustomHotkeys(loaded.Payload.CustomHotkeys, loaded.Payload.Values);
+                        else
+                            SaveHotkeys();
+                    }
+                    _hotkeyOrderDirty = true;
+                    MarkDeclarationsChanged();
+                    _hotkeysRecovered = true;
+
+                    if (!_overlayDirty && _customHotkeys.Count > 0)
+                    {
+                        _overlayLayout = _overlayRecovered && _loadedOverlayPayload is not null
+                            ? OverlayLayoutReconcile.Apply(_loadedOverlayPayload, _effectivePanes, Owner, _standalonePanels, StyleDefaults)
+                            : MigrateOverlay();
+                        SyncCapsule();
+                    }
                 }
             }
             // 仅当真正从磁盘读取成功且所有者匹配时才覆盖默认布局（Defaults 回退仅表示缺失或损坏）。
-            if (!_overlayRecovered && _overlayLoad.IsCompletedSuccessfully && !_overlayDirty)
+            if (!_overlayRecovered)
             {
-                var loaded = _overlayLoad.Result;
-                _overlayRevision = loaded.Revision;
-                _loadedOverlayPayload = loaded.Recovery == AtomicJsonRecoveryKind.Defaults || loaded.Payload.Owner.Rotation != Owner.Rotation
-                    ? null
-                    : loaded.Payload;
-                _overlayLayout = _loadedOverlayPayload is null
-                    ? MigrateOverlay()
-                    : OverlayLayoutReconcile.Apply(_loadedOverlayPayload, _effectivePanes, Owner, _standalonePanels, StyleDefaults);
-                _overlayRecovered = true;
-                SyncCapsule();
+                if (_overlayLoad.IsFaulted)
+                {
+                    CoreLogger.Warning($"Failed to load {OverlayLayoutFile} for '{Owner.Rotation.RotationId.Value}': {_overlayLoad.Exception?.GetBaseException().Message}");
+                    _overlayRecovered = true;
+                }
+                else if (_overlayLoad.IsCompletedSuccessfully && !_overlayDirty)
+                {
+                    var loaded = _overlayLoad.Result;
+                    _overlayRevision = loaded.Revision;
+                    _loadedOverlayPayload = loaded.Recovery == AtomicJsonRecoveryKind.Defaults || loaded.Payload.Owner.Rotation != Owner.Rotation
+                        ? null
+                        : loaded.Payload;
+                    _overlayLayout = _loadedOverlayPayload is null
+                        ? MigrateOverlay()
+                        : OverlayLayoutReconcile.Apply(_loadedOverlayPayload, _effectivePanes, Owner, _standalonePanels, StyleDefaults);
+                    _overlayRecovered = true;
+                    SyncCapsule();
+                }
+                else if (_overlayLoad.IsCompletedSuccessfully)
+                {
+                    _overlayRecovered = true;
+                }
             }
+        }
+        private static HotkeyOverride? NormalizeRestoredHotkey(HotkeyOverride? stored)
+        {
+            if (stored is null || stored.Chord.KeyCode < 0)
+                return null;
+            return stored.Chord.KeyCode == 0 ? stored with { Chord = default } : stored;
         }
         private void RestoreCustomHotkeys(List<CustomHotkeyDefinition>? storedCustomHotkeys, Dictionary<string, HotkeyOverride> storedOverrides)
         {
@@ -463,7 +594,7 @@ private void ApplyRecoveredValues()
                 if (_hotkeys.ContainsKey(entry.Key))
                     continue;
 
-                if (int.TryParse(entry.Key.AsSpan(CustomHotkeyDefinition.KeyPrefix.Length), out var seq) && seq > maxSequence)
+                if (int.TryParse(entry.Key.AsSpan(CustomHotkeyDefinition.KeyPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var seq) && seq > maxSequence)
                     maxSequence = seq;
 
                 var kind = Enum.IsDefined(entry.TargetKind) ? entry.TargetKind : CustomHotkeyTargetKind.Default;
@@ -472,10 +603,11 @@ private void ApplyRecoveredValues()
                 var normalized = new CustomHotkeyDefinition(entry.Key, entry.ActionId, label, kind, slot, entry.CombatOnly);
                 _customHotkeys.Add(normalized);
                 _customHotkeysByKey[normalized.Key] = normalized;
-                _hotkeys[normalized.Key] = storedOverrides.GetValueOrDefault(normalized.Key) ?? new(Enabled: true, default);
+                _hotkeys[normalized.Key] = NormalizeRestoredHotkey(storedOverrides.GetValueOrDefault(normalized.Key)) ?? new(Enabled: true, default);
             }
 
-            _nextCustomHotkeySequence = Math.Max(_nextCustomHotkeySequence, maxSequence + 1);
+            var nextSequence = maxSequence < int.MaxValue ? maxSequence + 1 : int.MaxValue;
+            _nextCustomHotkeySequence = Math.Max(_nextCustomHotkeySequence, nextSequence);
             RebuildCustomHotkeyDeclarations();
             if (_customHotkeys.Count > 0)
                 _customHotkeysVersion++;

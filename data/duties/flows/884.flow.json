@@ -306,12 +306,36 @@
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wp_17_palace_east_2",
+      "id": "wp_17_palace_east_entry",
       "kind": "PullAnchor",
       "position": {
-        "x": 48.5,
+        "x": 51.07,
         "y": 8,
-        "z": -219
+        "z": -197.51
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_17_palace_east_room",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 77.57,
+        "y": 8,
+        "z": -225.89
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_17_palace_east_exit",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 52.39,
+        "y": 8,
+        "z": -225.87
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
@@ -327,7 +351,14 @@
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
+      "pullPolicy": "NpcTankLead",
+      "waypoints": [
+        {
+          "x": 35.53,
+          "y": 8,
+          "z": -219.75
+        }
+      ]
     },
     {
       "id": "wp_19_boss3_entry",

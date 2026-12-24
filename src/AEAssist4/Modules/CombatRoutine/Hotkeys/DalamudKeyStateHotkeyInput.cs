@@ -78,12 +78,11 @@ public sealed class DalamudKeyStateHotkeyInput(IKeyState keys) : ICombatHotkeyIn
         }
     }
 
-    // 左右两侧任一都算按住。通用码（`CONTROL` 等）在真机上通常也会同时置位，
-    // 但游戏写进来的状态表不保证这一点，三条一起问才不会漏掉一侧。
-    private static bool CtrlHeld(IKeyState keys) => keys[VirtualKey.CONTROL] || keys[VirtualKey.LCONTROL] || keys[VirtualKey.RCONTROL];
+    // 左右两侧任一都算按住；与 HotkeyCapture 共用同一组 Win32 修饰键虚键码常量。
+    private static bool CtrlHeld(IKeyState keys) => keys[(VirtualKey)HotkeyCapture.VkControl] || keys[(VirtualKey)HotkeyCapture.VkLControl] || keys[(VirtualKey)HotkeyCapture.VkRControl];
 
-    private static bool ShiftHeld(IKeyState keys) => keys[VirtualKey.SHIFT] || keys[VirtualKey.LSHIFT] || keys[VirtualKey.RSHIFT];
+    private static bool ShiftHeld(IKeyState keys) => keys[(VirtualKey)HotkeyCapture.VkShift] || keys[(VirtualKey)HotkeyCapture.VkLShift] || keys[(VirtualKey)HotkeyCapture.VkRShift];
 
     // Alt 在老 Win32 命名里叫 `MENU`。
-    private static bool AltHeld(IKeyState keys) => keys[VirtualKey.MENU] || keys[VirtualKey.LMENU] || keys[VirtualKey.RMENU];
+    private static bool AltHeld(IKeyState keys) => keys[(VirtualKey)HotkeyCapture.VkMenu] || keys[(VirtualKey)HotkeyCapture.VkLMenu] || keys[(VirtualKey)HotkeyCapture.VkRMenu];
 }

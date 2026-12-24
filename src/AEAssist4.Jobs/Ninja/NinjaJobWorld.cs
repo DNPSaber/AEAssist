@@ -14,7 +14,7 @@ public sealed class NinjaJobWorld : IJobWorld
             entry => entry.Kind == ActionKind.Potion ? 0u : entry.CanonicalId,
             StringComparer.OrdinalIgnoreCase);
 
-    internal static readonly JobWorldTiming SpellTiming = new() { GcdRecastMs = HastedGcdRecastMs };
+    internal static readonly JobWorldTiming SpellTiming = new() { GcdRecastMs = BaseGcdRecastMs };
 
     internal static IReadOnlyList<SimulatedDamageModifier> Damage { get; } =
     [

@@ -160,6 +160,32 @@ public sealed record ActionCatalog
         entry = default;
         return false;
     }
+
+    /// <summary>按条目序列逐项比较动作目录是否相等。</summary>
+    public bool Equals(ActionCatalog? other)
+    {
+        if (ReferenceEquals(this, other))
+            return true;
+        if (other is null || _entries.Length != other._entries.Length)
+            return false;
+
+        for (var i = 0; i < _entries.Length; i++)
+        {
+            if (_entries[i] != other._entries[i])
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>计算动作目录条目序列的值哈希。</summary>
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(_entries.Length);
+        for (var i = 0; i < _entries.Length; i++)
+            hash.Add(_entries[i]);
+        return hash.ToHashCode();
+    }
 }
 
 /// <summary>动作目标形式（关闭型：值语义，不含宿主引用）。</summary>

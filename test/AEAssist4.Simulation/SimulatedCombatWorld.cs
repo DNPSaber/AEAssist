@@ -92,8 +92,10 @@ public sealed partial class SimulatedCombatWorld : ICombatFrameSnapshotSource, I
     // 待落地状态缓冲：`WorldEvent.SourceOrdinal` 指向本数组下标且单调递增，陈旧事件通过 `Pending = false` 忽略。
     private StatusLanding[] _landings = new StatusLanding[InitialLandingCapacity];
     private int _landingCount;
+    private int _landingFreeHead = -1;
     private ActionEffectLanding[] _effectLandings = new ActionEffectLanding[InitialLandingCapacity];
     private int _effectLandingCount;
+    private int _effectLandingFreeHead = -1;
 
     /// <summary>
     /// 玩家动作从结算到战果落地（MP/量谱/连击/ActionEffect 事件）的模拟延迟毫秒数；默认 0 保持即时结算。
@@ -179,6 +181,7 @@ public sealed partial class SimulatedCombatWorld : ICombatFrameSnapshotSource, I
     private long _castRemainingMs;
     private uint _comboActionId;
     private long _comboExpiresAtMs;
+    private bool _lastActionMatchedCombo;
     private long _gcdDurationMs = DefaultGcdDurationMs;
     // 声明的 GCD 有效复唱（`SetGcdDurationMs`）；null = 用各 GCD spec 的常规复唱。
     // 默认值等于 spec 的 GCD 复唱，既有场景读数不变；fidelity 重放用它喂日志那场的 GCD。
@@ -196,11 +199,13 @@ public sealed partial class SimulatedCombatWorld : ICombatFrameSnapshotSource, I
     private uint _lastAdvanceActionId;
     private bool _sequenceInitialized;
     private ushort _observedSequence;
-    private CombatEvent? _pendingAction;
+    private CombatEvent[] _pendingActions = new CombatEvent[16];
+    private int _pendingActionCount;
+    private int _copiedPendingActionCount;
     private CombatEvent[] _pendingFrameEvents = new CombatEvent[PendingFrameEventCapacity];
     private int _pendingFrameEventCount;
-    private bool _copiedPendingAction;
     private int _copiedFrameEventCount;
+    private bool _frameEventOverflowed;
     private ulong _worldCombatEventSequence;
     private readonly NpcCastRuntime[] _npcCasts = new NpcCastRuntime[MaxNpcCasts];
     private int _npcCastCount;

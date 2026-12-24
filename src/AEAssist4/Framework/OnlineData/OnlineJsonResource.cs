@@ -21,9 +21,11 @@ internal sealed class OnlineJsonResource<T>(Uri source, string cachePath, Func<T
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromHours(6);
     private static readonly TimeSpan RetryInterval = TimeSpan.FromMinutes(15);
     private readonly AtomicJsonStore<OnlineResourceCache<T>> _cache = new(cachePath, cacheFormatVersion, new(null, null));
+    private readonly SemaphoreSlim _refreshGate = new(1, 1);
     private OnlineResourceSnapshot<T> _snapshot = new();
-    private EntityTagHeaderValue? _etag;
+    private volatile EntityTagHeaderValue? _etag;
     private CancellationTokenSource? _delayCts;
+    private int _wakePending;
     private long _revision;
 
     public OnlineResourceSnapshot<T> Snapshot => Volatile.Read(ref _snapshot);
@@ -31,6 +33,7 @@ internal sealed class OnlineJsonResource<T>(Uri source, string cachePath, Func<T
 
     internal void Wake()
     {
+        Volatile.Write(ref _wakePending, 1);
         try
         {
             Interlocked.Exchange(ref _delayCts, null)?.Cancel();
@@ -43,7 +46,7 @@ internal sealed class OnlineJsonResource<T>(Uri source, string cachePath, Func<T
     internal async ContextFreeTask RestoreAsync(CancellationToken cancellationToken)
     {
         var cached = await _cache.LoadAsync(cancellationToken);
-        _revision = cached.Revision;
+        Interlocked.Exchange(ref _revision, cached.Revision);
         if (cached.Payload?.Data is not { } data || !isValid(data))
             return;
 
@@ -54,13 +57,16 @@ internal sealed class OnlineJsonResource<T>(Uri source, string cachePath, Func<T
 
     internal async ContextFreeTask<bool> RefreshAsync(HttpClient client, CancellationToken cancellationToken)
     {
+        await _refreshGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         var previous = Snapshot;
-        Publish(previous with { IsRefreshing = true });
         try
         {
+            previous = Snapshot;
+            Publish(previous with { IsRefreshing = true });
             using var request = new HttpRequestMessage(HttpMethod.Get, source);
-            if (_etag is not null)
-                request.Headers.IfNoneMatch.Add(_etag);
+            var etag = _etag;
+            if (etag is not null)
+                request.Headers.IfNoneMatch.Add(etag);
             using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.NotModified && previous.Data is not null)
             {
@@ -77,9 +83,10 @@ internal sealed class OnlineJsonResource<T>(Uri source, string cachePath, Func<T
             cancellationToken.ThrowIfCancellationRequested();
             // 墙上时钟仅用于状态显示与缓存记录；刷新计划仍用 Task.Delay。
             var now = TimeProvider.System.GetUtcNow();
-            _etag = response.Headers.ETag;
+            var nextEtag = response.Headers.ETag;
+            _etag = nextEtag;
             Publish(new(data, now, now));
-            await _cache.SaveAsync(new(data, _etag?.ToString(), now), ++_revision, cancellationToken);
+            await _cache.SaveAsync(new(data, nextEtag?.ToString(), now), Interlocked.Increment(ref _revision), cancellationToken);
             return true;
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested && IsRefreshFailure(exception))
@@ -91,6 +98,7 @@ internal sealed class OnlineJsonResource<T>(Uri source, string cachePath, Func<T
         {
             if (Snapshot.IsRefreshing)
                 Publish(previous);
+            _refreshGate.Release();
         }
     }
 
@@ -102,6 +110,7 @@ internal sealed class OnlineJsonResource<T>(Uri source, string cachePath, Func<T
             var failed = false;
             while (!cancellationToken.IsCancellationRequested)
             {
+                Interlocked.Exchange(ref _wakePending, 0);
                 try
                 {
                     var updated = await RefreshAsync(client, cancellationToken);
@@ -119,6 +128,11 @@ internal sealed class OnlineJsonResource<T>(Uri source, string cachePath, Func<T
 
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 Volatile.Write(ref _delayCts, linked);
+                if (Interlocked.Exchange(ref _wakePending, 0) != 0)
+                {
+                    Interlocked.CompareExchange(ref _delayCts, null, linked);
+                    continue;
+                }
                 try
                 {
                     await Task.Delay(failed ? RetryInterval : RefreshInterval, linked.Token).ConfigureAwait(false);
@@ -138,7 +152,11 @@ internal sealed class OnlineJsonResource<T>(Uri source, string cachePath, Func<T
         }
     }
 
-    public ValueTask DisposeAsync() => _cache.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await _cache.DisposeAsync().ConfigureAwait(false);
+        _refreshGate.Dispose();
+    }
 
     private void Publish(OnlineResourceSnapshot<T> snapshot) => Volatile.Write(ref _snapshot, snapshot);
 

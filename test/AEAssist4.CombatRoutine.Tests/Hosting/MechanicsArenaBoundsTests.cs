@@ -120,8 +120,10 @@ public sealed class MechanicsArenaBoundsTests
         using var rig = new Rig(controlMovement: false, radarEnabled: true, asyncSolverEnabled: true);
 
         rig.Step(JustOutsideFirstArena, inCombat: true, Enemy(isBoss: true));
-        for (var i = 0; i < 50 && rig.Coordinator.GetSolveStats().CompletedSolveCount == 0; i++)
-            Thread.Sleep(10);
+        var wait = new SpinWait();
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        while (rig.Coordinator.GetSolveStats().CompletedSolveCount == 0 && stopwatch.ElapsedMilliseconds < 2_000)
+            wait.SpinOnce();
         rig.Step(JustOutsideFirstArena, inCombat: true, Enemy(isBoss: true));
 
         var stats = rig.Coordinator.GetSolveStats();
@@ -198,6 +200,7 @@ public sealed class MechanicsArenaBoundsTests
     // 真实的避险协调器与副本数据，逐帧推进。
     private sealed class Rig : IDisposable
     {
+        private readonly string _scriptCacheDir;
         private long _nowMs = 1_000;
 
         public Rig(
@@ -213,8 +216,9 @@ public sealed class MechanicsArenaBoundsTests
             Config.Mechanics.Radar.ShowWorld3DOverlay = sceneGuideEnabled;
             Config.Mechanics.AsyncSolverEnabled = asyncSolverEnabled;
             Config.Mechanics.CustomDutiesDirectory = FindDutiesDirectory();
+            _scriptCacheDir = Path.Combine(Path.GetTempPath(), "ae4-arena-bounds-cache-" + Guid.NewGuid().ToString("N"));
             var clock = new ZeroClock();
-            Host = new EncounterHost(Config, computeClock: clock);
+            Host = new EncounterHost(Config, computeClock: clock, scriptCacheDirectoryOverride: _scriptCacheDir);
             Hints = new MechanicsWorldHintsChannel();
             Coordinator = new MechanicsCoordinator(
                 Config,
@@ -245,7 +249,20 @@ public sealed class MechanicsArenaBoundsTests
             return Coordinator.LatestMicroRequest;
         }
 
-        public void Dispose() => Coordinator.Dispose();
+        public void Dispose()
+        {
+            Coordinator.Dispose();
+            Host.Dispose();
+            try
+            {
+                if (Directory.Exists(_scriptCacheDir))
+                    Directory.Delete(_scriptCacheDir, recursive: true);
+            }
+            catch
+            {
+                // 忽略临时脚本缓存目录清理时的延迟释放。
+            }
+        }
     }
 
     private sealed class ZeroClock : IComputeClock

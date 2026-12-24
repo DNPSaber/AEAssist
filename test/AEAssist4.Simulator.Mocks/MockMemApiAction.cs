@@ -225,7 +225,11 @@ public sealed class MockMemApiAction(SimulatedCombatWorld world) : IMemApiAction
     {
         FlushDueEffects();
         if (TryFindDutySlot(spellId, out _))
-            return IsReady(spellId);
+        {
+            if (!IsReady(spellId))
+                return false;
+            return CheckActionRange(spellId, ResolvedActionTarget.ForObjectId(targetObjectId)) == ActionRangeCheck.Ok;
+        }
         return _inner.IsReadyOnTarget(spellId, targetObjectId);
     }
 
@@ -361,7 +365,13 @@ public sealed class MockMemApiAction(SimulatedCombatWorld world) : IMemApiAction
         return world.GetActionRange(spellId);
     }
 
-    public ushort? RecastGroup(uint spellId) => world.RecastGroup(spellId);
+    public ushort? RecastGroup(uint spellId)
+    {
+        FlushDueEffects();
+        if (TryFindDutySlot(spellId, out _))
+            return null;
+        return world.RecastGroup(spellId);
+    }
     public uint CurrentCastingActionId() => world.CurrentCastingActionId();
     public BattleCastRead? ReadCurrentCast() => world.ReadCurrentCast();
     public void SuppressCombatActions(ulong expectedPlayerId) => world.SuppressCombatActions(expectedPlayerId);
@@ -414,8 +424,7 @@ public sealed class MockMemApiAction(SimulatedCombatWorld world) : IMemApiAction
         FlushDueEffects();
 
         if (actionKind == NativeActionKind.Action
-            && TryFindDutySlot(actionId, out var slotIndex)
-            && world.RecastGroup(actionId) is null)
+            && TryFindDutySlot(actionId, out var slotIndex))
         {
             return TryUseDutyAction(slotIndex, actionId, target);
         }

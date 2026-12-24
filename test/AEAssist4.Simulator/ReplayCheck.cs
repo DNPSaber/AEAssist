@@ -18,6 +18,10 @@ internal static class ReplayCheck
         world.SetEncounter(world.Encounter with { InCombat = true, DutyState = DutyState.InProgress, IsHighEndDuty = true });
         var player = new ReplayWorldPlayer(world, replay, schedule);
         player.RunAll();
+        if (replay.Events.Count == 0)
+            throw new InvalidOperationException($"--replay-check: replay '{replay.FightKey}' contains zero events.");
+        if (schedule?.Timeline.PhaseGraph is not null && player.PhaseVisits.Count == 0)
+            throw new InvalidOperationException($"--replay-check: encounter schedule has a phase graph but replay '{replay.FightKey}' recorded zero phase visits.");
         var phases = player.PhaseVisits.Count == 0
             ? "<none>"
             : string.Join(" ", player.PhaseVisits.Select(v => $"{v.PhaseId}@{v.AtMs}({v.ElapsedMs})"));

@@ -313,6 +313,7 @@ public sealed class PackageSessionTests
         // AI 训练出来的诗人包，也是全仓唯一的真 ACR 包。它由 `AEAssist.ACR.BardAI` 工程产出
         // （`weights.json` 是训练器的导出产物，编译期嵌进 DLL）。
         public static TestPackage FromAi() => FromBuiltPackage("BardAI", "BardAI.dll");
+        public static TestPackage FromBaseClass() => FromBuiltPackage("BaseClassAI", "BaseClassAI.dll");
 
         public static TestPackage FromMachinist() => FromBuiltPackage("MachinistAI", "MachinistAI.dll");
 

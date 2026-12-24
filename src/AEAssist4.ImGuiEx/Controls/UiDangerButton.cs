@@ -32,7 +32,8 @@ public struct UiDangerButtonState
             return true;
         }
 
-        _armedUntilMs = nowMs + Math.Max(1L, confirmWindowMs);
+        var window = Math.Max(1L, confirmWindowMs);
+        _armedUntilMs = nowMs > long.MaxValue - window ? long.MaxValue : nowMs + window;
         return false;
     }
 }
@@ -53,7 +54,7 @@ public static class UiDangerButton
         float heightLogical = 0f)
     {
         var armed = state.IsArmed(nowMs);
-        var activeLabel = armed ? confirmLabel : label;
+        var activeLabel = ResolveStableLabel(label, armed ? confirmLabel : label);
         Vector4 baseColor, hoverColor, activeColor, textColor;
         if (armed)
         {
@@ -76,5 +77,14 @@ public static class UiDangerButton
 
         return ScaledButton.Draw(activeLabel, widthLogical, heightLogical)
             && state.OnClick(nowMs, confirmWindowMs);
+    }
+
+    private static string ResolveStableLabel(string anchorLabel, string displayLabel)
+    {
+        if (displayLabel.Contains("###", StringComparison.Ordinal))
+            return displayLabel;
+        var sep = displayLabel.IndexOf("##", StringComparison.Ordinal);
+        var visible = sep >= 0 ? displayLabel[..sep] : displayLabel;
+        return string.Concat(visible, "###", anchorLabel);
     }
 }

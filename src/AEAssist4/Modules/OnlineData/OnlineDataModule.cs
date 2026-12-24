@@ -2,8 +2,8 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json;
 using AEAssist4.Config;
+using AEAssist4.Framework.Di;
 using AEAssist4.Framework.MemApi;
-using AEAssist4.Framework.Modules;
 using AEAssist4.Framework.OnlineData;
 using AEAssist4.Framework.Services;
 using AEAssist4.ImGuiEx.Controls;
@@ -16,10 +16,10 @@ using Dalamud.Utility;
 
 namespace AEAssist4.OnlineData;
 
-// 在线数据中心页面。同步状态取自后台快照，排序、筛选和本地名称只在列表变化时更新。
-[Module]
+// 在线数据服务视图：同步状态取自后台快照，排序、筛选和本地名称只在列表变化时更新。并入「系统与数据」模块页签内展示。
+[Service]
 internal sealed class OnlineDataModule(OnlineDataCenter dataCenter, EnemyAoeRecorder recorder, IMemApiData gameData,
-    Configuration configuration, IDalamudPluginInterface pluginInterface, IClock clock) : IModule
+    Configuration configuration, IDalamudPluginInterface pluginInterface, IClock clock)
 {
     private const string AeAssistResourcesPageRoot = "https://github.com/AEAssistDev/Resources/blob/main/";
     private readonly OnlineDataListView _aoeActions = new(gameData.GetActionName);
@@ -56,16 +56,23 @@ internal sealed class OnlineDataModule(OnlineDataCenter dataCenter, EnemyAoeReco
     private UiToastState _vfxCopyToast;
     private UiToastState _recordingsCopyToast;
 
-    public ModuleInfo Info { get; } = new("online_data", "module.online_data", ModuleOrder.OnlineData);
-    // 在线数据中心
+    private Card? _contentCard;
 
     public void DrawContent()
     {
+        _contentCard ??= new Card { Id = "online-data-body", ContentsAction = DrawBody };
         _topTabLabels[0] = App.Loc("online_data.actions"); // 技能
         _topTabLabels[1] = App.Loc("online_data.statuses"); // 状态
         _topTabLabels[2] = App.Loc("online_data.damage_vfx"); // 伤害标记
         _topTabLabels[3] = App.Loc("online_data.recordings"); // 本地记录
-        var activeTab = SegmentedTabs.Draw("##online-data-tabs", _topTabLabels);
+        SegmentedTabs.Draw("##online-data-tabs", _topTabLabels);
+        UiLayout.Spacer();
+        _contentCard.Draw();
+    }
+
+    private void DrawBody()
+    {
+        var activeTab = SegmentedTabs.ActiveIndex("##online-data-tabs", _topTabLabels.Length);
         // 切页签时下面的内容淡入并滑到位。
         using var page = UiLayout.PageEnter("##online-data-page", activeTab);
         switch (activeTab)

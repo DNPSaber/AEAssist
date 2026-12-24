@@ -1249,6 +1249,53 @@ public sealed class MitigationSchedulingTests
         Assert.Equal(1, rotation.Calls);
     }
 
+    [Fact]
+    public void TankBusterMarkersExceedingStackThresholdStayBoundedAndDoNotOverflow()
+    {
+        const int markerCount = 1_000;
+        var source = new MarkerSource();
+        var tracker = new DamageMarkerTracker(source, ClassifyMarker);
+        var scheduler = new CombatScheduler(
+            new CombatRoutineSettings { AutoMitigation = true },
+            aoeActions: null,
+            diagnosticsEnabled: false,
+            damageMarkers: tracker);
+        using var rotation = new MitigationRotation(tankBuster: true, includePartyTargets: true);
+
+        var party = new PartyMemberSnapshot[markerCount];
+        for (var i = 0; i < markerCount; i++)
+        {
+            var id = 1_000UL + (ulong)i;
+            party[i] = default(PartyMemberSnapshot) with
+            {
+                Slot = (byte)(1 + (i % 8)),
+                ObjectId = id,
+                JobId = JobId.Warrior,
+                Role = JobRole.Tank,
+                CurrentHp = 100,
+                MaxHp = 100,
+                IsDead = false,
+                IsTargetable = true
+            };
+        }
+
+        var frame = Frame(100, []) with
+        {
+            Player = default(PlayerSnapshot) with { ObjectId = 1_000UL, JobId = JobId.Paladin, Role = JobRole.Tank, IsDead = false },
+            Party = party
+        };
+        tracker.Observe(frame, active: true);
+        for (var i = 0; i < markerCount; i++)
+            source.Pending.Enqueue(new(1_000UL + (ulong)i, TankPath, 150 + (i % 10)));
+
+        frame = frame with { Header = new(200, 1, 1) };
+        tracker.Observe(frame, active: true);
+        Assert.InRange(tracker.TankBusters.Length, 1, 32);
+
+        Assert.True(scheduler.ExecuteFrame(frame, State(200, gcd: 0), new Host(), rotation, true, false).Succeeded);
+        Assert.Equal(1, rotation.TankBusterCalls);
+    }
+
     // 只替换原生特效输入，识别和减伤提交都走生产路径。
     private sealed class MarkerSource : IMemApiDamageVfx
     {

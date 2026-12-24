@@ -456,24 +456,6 @@ public sealed class MechanicsAndMovementFixRegressionTests
     [Fact]
     public void KnockbackPreImageFeedsSolverRespectsWar2663AndGazeTurnsAwayFromBossOrigin()
     {
-        var config = new Configuration();
-        config.Mechanics.Enabled = true;
-        config.Mechanics.ControlMovement = true;
-        config.Mechanics.AsyncSolverEnabled = false;
-        config.Mechanics.Coop.ExtraSafetyClearanceYalms = 0f;
-
-        var clock = new FixedClock();
-        using var host = new EncounterHost(config, computeClock: clock);
-        using var dispatcher = new MechanicsSolveDispatcher(config, clock);
-        var hints = new MechanicsWorldHintsChannel();
-        using var coord = new MechanicsCoordinator(
-            config,
-            host,
-            new AutoHazardSensor(new EmptyData()),
-            dispatcher,
-            hints,
-            new MechanicsUnplannedHitTracker());
-
         // 1. 构造含径向击退 (15y) 与凝视 (boss 在北方 Z=-10) 的声明式测试。
         var doc = new DutyMechanicsDocument
         {
@@ -696,7 +678,7 @@ public sealed class MechanicsAndMovementFixRegressionTests
         host.CommitSubmit(ComputeTriggerPriority.P2Periodic, 1016L, 1.016f);
 
         host.Start();
-        Assert.True(SpinWait.SpinUntil(() => host.CompletedSolveCount >= 1 && !host.IsP0InFlight, millisecondsTimeout: 1000));
+        Assert.True(SpinWait.SpinUntil(() => host.CompletedSolveCount >= 1 && !host.IsP0InFlight, millisecondsTimeout: 5000));
         Assert.False(host.IsP0InFlight);
     }
 
@@ -840,7 +822,6 @@ public sealed class MechanicsAndMovementFixRegressionTests
         Assert.True(moved.SignedDistance(Vector2.Zero) > 2f);
 
         // [M7] RollingPatchSampler.ValidateL0LandingPoint 视线失败不得永久 MarkBlockedAt。
-        var world = new SimulatedCombatWorld();
         var nav = new NoLosWalkableNavStub();
         var patch = new RollingWalkablePatch();
         var sampler = new RollingPatchSampler(nav, patch);

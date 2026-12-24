@@ -76,19 +76,6 @@
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wait_2",
-      "kind": "Wait",
-      "position": {
-        "x": 226.001,
-        "y": 0.709,
-        "z": -113.029
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 5
-    },
-    {
       "id": "pull_3",
       "kind": "PullAnchor",
       "position": {
@@ -193,19 +180,6 @@
       "partyGatherDistanceYalms": 18
     },
     {
-      "id": "wait_8",
-      "kind": "Wait",
-      "position": {
-        "x": -11.619,
-        "y": 20.332,
-        "z": -0.803
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
-    },
-    {
       "id": "trans_9",
       "kind": "Transition",
       "label": "area_transition",
@@ -249,19 +223,6 @@
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wait_12",
-      "kind": "Wait",
-      "position": {
-        "x": -97.708,
-        "y": 329.192,
-        "z": -118.83
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
-    },
-    {
       "id": "generic_13",
       "kind": "Interactable",
       "position": {
@@ -270,14 +231,14 @@
         "z": -118.022
       },
       "toleranceYalms": 2.5,
-      "dataId": 0,
+      "dataId": 2004844,
       "interactableKind": "Generic",
       "requiresYesNo": false,
       "allowInCombat": false,
       "maxInteractDistanceYalms": 3.5,
-      "searchRadiusYalms": 12,
+      "searchRadiusYalms": 25,
       "interactTimeoutSec": 15,
-      "label": "Imperial Authorization Key 1 (runtime drop; EObjName 2004844/2004975)"
+      "label": "Imperial Identification Key 1"
     },
     {
       "id": "lever_14",
@@ -298,19 +259,6 @@
       "label": "Magitek Terminal 1"
     },
     {
-      "id": "wait_15",
-      "kind": "Wait",
-      "position": {
-        "x": -105.849,
-        "y": 338.7,
-        "z": -163.765
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
-    },
-    {
       "id": "pull_16",
       "kind": "PullAnchor",
       "position": {
@@ -321,19 +269,6 @@
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "wait_17",
-      "kind": "Wait",
-      "position": {
-        "x": -63.92,
-        "y": 338.458,
-        "z": -203.841
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
     },
     {
       "id": "pull_18",
@@ -348,19 +283,6 @@
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wait_19",
-      "kind": "Wait",
-      "position": {
-        "x": -42.95,
-        "y": 338.458,
-        "z": -225.145
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
-    },
-    {
       "id": "generic_20",
       "kind": "Interactable",
       "position": {
@@ -369,14 +291,14 @@
         "z": -225.145
       },
       "toleranceYalms": 2.5,
-      "dataId": 0,
+      "dataId": 2004975,
       "interactableKind": "Generic",
       "requiresYesNo": false,
       "allowInCombat": false,
       "maxInteractDistanceYalms": 3.5,
-      "searchRadiusYalms": 12,
+      "searchRadiusYalms": 25,
       "interactTimeoutSec": 15,
-      "label": "Imperial Authorization Key 2 (runtime drop; EObjName 2004844/2004975)"
+      "label": "Imperial Identification Key 2"
     },
     {
       "id": "lever_21",

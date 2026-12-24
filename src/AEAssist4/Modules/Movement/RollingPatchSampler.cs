@@ -77,6 +77,13 @@ public sealed class RollingPatchSampler
         ReadOnlySpan<Vector2> fallbackEntitiesXZ = default,
         Vector2? blockedDirectionHint = null)
     {
+        if (!float.IsFinite(playerPos3D.X) || !float.IsFinite(playerPos3D.Y) || !float.IsFinite(playerPos3D.Z))
+        {
+            _lastFrameStats = new RollingPatchSampleStats(false, false, 0, 0, _lastValidationQueries);
+            _lastValidationQueries = 0;
+            return _lastFrameStats;
+        }
+
         var playerXZ = new Vector2(playerPos3D.X, playerPos3D.Z);
         var navexReady = _navigation.IsAvailable && _navigation.IsGroundReady;
         _patch.HasNavexSupport = navexReady;
@@ -152,6 +159,12 @@ public sealed class RollingPatchSampler
     /// <summary>On-demand validation of an L0 landing point (zero IPC for confirmed interior walkable or blocked cells).</summary>
     public bool ValidateL0LandingPoint(Vector3 playerPos3D, Vector2 candidateXZ, float nowSec = 0f)
     {
+        if (!float.IsFinite(playerPos3D.X) || !float.IsFinite(playerPos3D.Y) || !float.IsFinite(playerPos3D.Z)
+            || !float.IsFinite(candidateXZ.X) || !float.IsFinite(candidateXZ.Y))
+        {
+            return false;
+        }
+
         var state = _patch.GetCellState(candidateXZ);
         if (state == WalkableCellState.Blocked)
             return false;

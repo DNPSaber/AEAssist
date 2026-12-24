@@ -22,25 +22,20 @@ internal static class RecordingCommand
     {
         try
         {
-            var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            for (var i = 1; i < args.Length; i += 2)
-            {
-                var key = args[i].ToLowerInvariant();
-                if (key is not ("--recording" or "--out" or "--report" or "--entry-mode" or "--route-step" or "--clear-radius" or "--max-segment") ||
-                    i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal) ||
-                    !values.TryAdd(key, args[i + 1]))
-                    throw new ArgumentException($"Unknown, repeated or incomplete option: {key}");
-            }
+            var values = Program.ParseStrictOptions(
+                args,
+                ["recording", "out", "report", "entry-mode", "route-step", "clear-radius", "max-segment"],
+                []);
 
-            if (!values.TryGetValue("--recording", out var source) || !values.TryGetValue("--out", out var output))
+            if (!values.TryGetValue("recording", out var source) || !values.TryGetValue("out", out var output))
                 throw new ArgumentException("Both --recording and --out are required.");
-            values.TryGetValue("--report", out var report);
+            values.TryGetValue("report", out var report);
             var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Path.GetFullPath(source) };
             if (!paths.Add(Path.GetFullPath(output)) || (report != null && !paths.Add(Path.GetFullPath(report))))
                 throw new ArgumentException("Recording, flow and report must use distinct paths.");
 
             var options = new DutyFlowRecordingImportOptions();
-            if (values.TryGetValue("--entry-mode", out var mode))
+            if (values.TryGetValue("entry-mode", out var mode))
                 options.EntryMode = mode.ToLowerInvariant() switch
                 {
                     "trust" => DutyEntryMode.Trust,
@@ -48,20 +43,26 @@ internal static class RecordingCommand
                     "dutyfinder" => DutyEntryMode.DutyFinder,
                     _ => throw new ArgumentException($"Unknown entry mode: {mode}")
                 };
-            if (values.TryGetValue("--route-step", out var step))
+            if (values.TryGetValue("route-step", out var step))
                 options.RouteStepYalms = ParsePositive(step, "--route-step");
-            if (values.TryGetValue("--clear-radius", out var radius))
+            if (values.TryGetValue("clear-radius", out var radius))
                 options.RouteClearRadiusYalms = ParsePositive(radius, "--clear-radius");
-            if (values.TryGetValue("--max-segment", out var segment))
+            if (values.TryGetValue("max-segment", out var segment))
                 options.MaxRouteSegmentYalms = ParsePositive(segment, "--max-segment");
 
             var result = new DutyFlowRecordingImporter().Import(File.ReadAllText(source), options);
             var context = DutyFlowJsonContext.Default;
             var flowJson = JsonSerializer.Serialize(result.Document, context.DutyFlowDocument);
             var reportJson = JsonSerializer.Serialize(result.Report, context.DutyFlowRecordingImportReport);
-            Write(output, flowJson);
             if (report != null)
-                Write(report, reportJson);
+            {
+                var reportDir = Path.GetDirectoryName(Path.GetFullPath(report));
+                if (!string.IsNullOrEmpty(reportDir))
+                    Directory.CreateDirectory(reportDir);
+            }
+            Program.WriteTextAtomic(output, flowJson);
+            if (report != null)
+                Program.WriteTextAtomic(report, reportJson);
             Console.WriteLine(reportJson);
             return result.Report.Validation.IsValid ? 0 : 1;
         }
@@ -80,13 +81,5 @@ internal static class RecordingCommand
             !float.IsFinite(value) || value <= 0)
             throw new ArgumentException($"Expected a finite positive number for {option}.");
         return value;
-    }
-
-    private static void Write(string path, string json)
-    {
-        var dir = Path.GetDirectoryName(Path.GetFullPath(path));
-        if (!string.IsNullOrEmpty(dir))
-            Directory.CreateDirectory(dir);
-        File.WriteAllText(path, json);
     }
 }

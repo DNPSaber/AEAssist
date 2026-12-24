@@ -1029,6 +1029,20 @@ public sealed class EncounterPhaseTracker
                 if (trackPhaseSeen && entity.IsDead != true)
                     _phaseSeenActors[entity.ObjectId] = (entity.DataId, entity.BattleNpcNameId);
             }
+
+            // 将本帧已由 CastStarted 事件观测到的读条写入 _activeCasts，避免下一帧 entity.IsCasting 刚翻转为 true 时重复计数。
+            if (trackCasts)
+            {
+                var events = frame.Events.Events.Span;
+                for (var index = 0; index < events.Length; index++)
+                {
+                    ref readonly var ev = ref events[index];
+                    if (ev.Kind == CombatEventKind.CastStarted)
+                        _activeCasts.Add((ev.ActorObjectId, ev.ActionId));
+                    else if (ev.Kind is CombatEventKind.CastFinished or CombatEventKind.CastCancelled)
+                        _activeCasts.Remove((ev.ActorObjectId, ev.ActionId));
+                }
+            }
         }
 
         if (_graphUsesStatusChanged)

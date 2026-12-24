@@ -33,6 +33,8 @@ public static class TimelineResponseWindows
             if (root.ValueKind != JsonValueKind.Object)
                 throw new FormatException($"Response {origin} must be a JSON object.");
 
+            EnsureNoDuplicateProperties(root, origin);
+
             var version = RequiredInt(root, "schemaVersion", origin);
             if (version != SchemaVersion)
                 throw new FormatException($"Response {origin} declares schemaVersion={version}; only {SchemaVersion} is read.");
@@ -49,7 +51,13 @@ public static class TimelineResponseWindows
                     $"Response {origin} was solved for schedule {scheduleHash}, but this timeline hashes to {expected}. Re-run `solve response` for it.");
             }
 
-            var windows = ReadBurstWindows(root, lengthMs, origin);
+            if (lengthMs != schedule.LengthMs)
+            {
+                throw new FormatException(
+                    $"Response {origin} declares lengthMs={lengthMs}, but the schedule has lengthMs={schedule.LengthMs}.");
+            }
+
+            var windows = ReadBurstWindows(root, schedule.LengthMs, origin);
             var payload = new TimelineResponsePayload(json, scheduleHash, origin);
             return schedule.WithBurstWindows(windows).WithResponsePayload(payload);
         }
@@ -69,6 +77,7 @@ public static class TimelineResponseWindows
         {
             if (entry.ValueKind != JsonValueKind.Object)
                 throw new FormatException($"Response {origin} has a non-object 'burstWindows' entry.");
+            EnsureNoDuplicateProperties(entry, origin);
 
             var startMs = RequiredLong(entry, "startMs", origin);
             var endMs = RequiredLong(entry, "endMs", origin);
@@ -110,5 +119,15 @@ public static class TimelineResponseWindows
         if (!element.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var parsed))
             throw new FormatException($"Response {origin} field '{name}' must be an integer.");
         return parsed;
+    }
+
+    private static void EnsureNoDuplicateProperties(JsonElement element, string origin)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var property in element.EnumerateObject())
+        {
+            if (!seen.Add(property.Name))
+                throw new FormatException($"Response {origin} declares duplicate field '{property.Name}'.");
+        }
     }
 }

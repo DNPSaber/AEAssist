@@ -39,7 +39,13 @@ public static class ScaledButton
     }
 
     /// <summary>画一个指定屏幕尺寸的按钮（尺寸已含缩放；0 表示自适应），带同样的过渡与回弹。</summary>
-    public static bool DrawSized(string label, Vector2 size) => DrawCore(label, size, small: false);
+    public static bool DrawSized(string label, Vector2 size)
+    {
+        var clicked = DrawCore(label, size, small: false);
+        if (UiAutomationProbe.Enabled)
+            UiAutomationProbe.RecordLastItem(UiWidgetRole.Button, label);
+        return clicked;
+    }
 
     // 先按 ImGui 自己的规则算出按钮矩形并画底（用上一帧的悬停 / 按下进度），再让 ImGui 用透明底画按钮本体与文字，
     // 最后用这一帧的真实状态推进进度。晚一帧肉眼看不出来。
@@ -58,8 +64,13 @@ public static class ScaledButton
         }
         else
         {
+            var resolvedWidth = size.X > 0f
+                ? size.X
+                : size.X < 0f
+                    ? MathF.Max(1f, ImGui.GetContentRegionAvail().X + size.X)
+                    : textSize.X + style.FramePadding.X * 2f;
             itemSize = new Vector2(
-                size.X > 0f ? size.X : textSize.X + style.FramePadding.X * 2f,
+                resolvedWidth,
                 size.Y > 0f ? size.Y : textSize.Y + style.FramePadding.Y * 2f);
         }
 

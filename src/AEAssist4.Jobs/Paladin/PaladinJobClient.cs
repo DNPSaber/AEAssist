@@ -8,7 +8,7 @@ internal sealed class PaladinJobClient : IJobClient
 {
     public (uint ActionId, uint StatusId)? TankStance => (PaladinActions.IronWill.CanonicalId, PaladinJobFacts.IronWillStatus);
 
-    public IReadOnlyList<JobGaugeBound> GaugeBounds => [];
+    public IReadOnlyList<JobGaugeBound> GaugeBounds { get; } = JobGaugeBounds.FromCustomFields(Fields);
 
     public IReadOnlyList<JobStatsDebugField> StatsDebugFields { get; } =
         [new(OathFieldName, gauge => gauge.Paladin?.Oath)];

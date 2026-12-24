@@ -18,16 +18,25 @@ internal static unsafe class NativeCaptureMemory
 
     public static bool TryCopy<T>(T* source, Span<T> destination) where T : unmanaged
     {
-        if (source == null)
+        if (source == null || destination.IsEmpty)
             return false;
         if (!OperatingSystem.IsWindows())
         {
+            // 非 Windows 仅用于无头测试读取托管/栈地址，跳过空页指针。
             if ((nuint)source < 0x10000)
                 return false;
             new ReadOnlySpan<T>(source, destination.Length).CopyTo(destination);
             return true;
         }
-        var size = (nuint)(destination.Length * sizeof(T));
+        nuint size;
+        try
+        {
+            size = checked((nuint)destination.Length * (nuint)sizeof(T));
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
         fixed (T* buffer = destination)
             return ReadProcessMemory(Process, source, buffer, size, out var read) && read == size;
     }

@@ -125,7 +125,9 @@ public readonly record struct DutyFlowMoveRequest(
     bool RequestSprint,
     bool ShouldJump,
     Vector2 DeflectDirectionXZ,
-    bool ShouldReplan)
+    bool ShouldReplan,
+    bool BypassNavmesh = false,
+    Vector2 DirectMoveDirectionXZ = default)
 {
     /// <summary>空请求（不请求宏观移动）。</summary>
     public static DutyFlowMoveRequest None { get; } = new(
@@ -135,7 +137,9 @@ public readonly record struct DutyFlowMoveRequest(
         RequestSprint: false,
         ShouldJump: false,
         DeflectDirectionXZ: Vector2.Zero,
-        ShouldReplan: false);
+        ShouldReplan: false,
+        BypassNavmesh: false,
+        DirectMoveDirectionXZ: Vector2.Zero);
 }
 
 /// <summary>单局副本流程状态机唯一状态枚举。</summary>
@@ -200,7 +204,13 @@ public enum DutyFlowFailureReason : byte
     ForcedAbort = 10,
 
     /// <summary>请求的跳转节点下标非法。</summary>
-    InvalidNodeIndex = 11
+    InvalidNodeIndex = 11,
+
+    /// <summary>脚本步骤执行失败、超时或抛出异常。</summary>
+    ScriptFailed = 12,
+
+    /// <summary>脚本解析器缺失或无法装载指定脚本。</summary>
+    ScriptUnavailable = 13
 }
 
 /// <summary>宏观寻路当前阻塞或受限的语义来源。</summary>
@@ -353,7 +363,10 @@ public enum DutyFlowCapabilities : byte
     ConfirmYesNo = 1,
 
     /// <summary>可以使用返回。</summary>
-    UseReturn = 2
+    UseReturn = 2,
+
+    /// <summary>可以执行自定义流程脚本节点。</summary>
+    RunScripts = 4
 }
 
 /// <summary>宿主解耦端口接口：除移动外的游戏动作均经此端口执行并显式回报三态结果；移动只通过 <see cref="DutyFlowStepResult.MoveRequest"/> 声明。</summary>

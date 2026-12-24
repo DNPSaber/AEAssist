@@ -306,7 +306,9 @@ public sealed class TimelineHotReloadAndRecapTests
         var pluginDir = Path.Combine(dir.Path, "bin", "plugin");
         Directory.CreateDirectory(pluginDir);
         var pluginInterface = CreatePluginInterface(new FileInfo(Path.Combine(pluginDir, "AEAssist4.dll")), Path.Combine(dir.Path, "config"));
-        using var manager = CreateRotationManager(pluginInterface);
+        var (manager, services) = CreateRotationManager(pluginInterface);
+        using var _servicesScope = services;
+        using var _managerScope = manager;
 
         // 构造一个缺少入口程序集 DLL 的损坏 ACR 目录。
         var brokenDir = Path.Combine(manager.AcrRootDirectory, "BrokenAcr");
@@ -321,6 +323,7 @@ public sealed class TimelineHotReloadAndRecapTests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public async Task AsyncScriptCompilationMountsPlanAndBurstWindowsWithoutBlockingEncounterSchedule()
     {
         using var dir = new TemporaryDirectory();
@@ -397,6 +400,7 @@ public sealed class TimelineHotReloadAndRecapTests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public async Task AsyncScriptCompilationRejectsInvalidReferenceOnMount()
     {
         using var dir = new TemporaryDirectory();
@@ -458,6 +462,7 @@ public sealed class TimelineHotReloadAndRecapTests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public async Task AsyncScriptCompilationCancelsAndDisposesStaleCompileOnReload()
     {
         using var dir = new TemporaryDirectory();
@@ -540,21 +545,28 @@ public sealed class TimelineHotReloadAndRecapTests
         harness.StepFrame(inCombat: true, combatElapsedMs: 100);
 
         // 排空后仅允许最新代次的 ScriptB 挂载，旧代次 ScriptA 的 cmd1 绝不可出现。
-        for (var i = 0; i < 400 && harness.Service.TimelineStatus.ScriptState != TimelineScriptRuntimeState.Active; i++)
+        var ct = TestContext.Current.CancellationToken;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (harness.Service.TimelineStatus.ScriptState != TimelineScriptRuntimeState.Active && sw.Elapsed < TimeSpan.FromSeconds(10))
         {
-            await Task.Delay(25, TestContext.Current.CancellationToken);
+            await Task.Delay(25, ct);
             frameworkDispatcher.OnFrameworkUpdate();
         }
 
         Assert.Equal(TimelineScriptRuntimeState.Active, harness.Service.TimelineStatus.ScriptState);
 
-        await Task.Delay(100, TestContext.Current.CancellationToken);
-        frameworkDispatcher.OnFrameworkUpdate();
-
+        // 多帧持续排空与推进，确保任何迟到的旧代次编译结果均被丢弃（cmd1 永不触发，cmd2 正常生效）。
         harness.Dispatcher.Dispatched.Clear();
-        harness.StepFrame(inCombat: true, combatElapsedMs: 250);
-        harness.StepFrame(inCombat: true, combatElapsedMs: 350);
-        harness.StepFrame(inCombat: true, combatElapsedMs: 450);
+        var settle = System.Diagnostics.Stopwatch.StartNew();
+        var tick = 0;
+        while (settle.Elapsed < TimeSpan.FromMilliseconds(300))
+        {
+            frameworkDispatcher.OnFrameworkUpdate();
+            harness.StepFrame(inCombat: true, combatElapsedMs: 250 + (tick++ * 50));
+            await Task.Delay(20, ct);
+        }
+
+        Assert.Equal(TimelineScriptRuntimeState.Active, harness.Service.TimelineStatus.ScriptState);
         Assert.Contains(harness.Dispatcher.Dispatched, static d => d.Name == "cmd2");
         Assert.DoesNotContain(harness.Dispatcher.Dispatched, static d => d.Name == "cmd1");
     }
@@ -798,7 +810,7 @@ public sealed class TimelineHotReloadAndRecapTests
         public void Dispose() { }
     }
 
-    private static RotationManager CreateRotationManager(IDalamudPluginInterface pluginInterface)
+    private static (RotationManager Manager, ServiceProvider Services) CreateRotationManager(IDalamudPluginInterface pluginInterface)
     {
         var combatRoutine = (CombatRoutineService)RuntimeHelpers.GetUninitializedObject(typeof(CombatRoutineService));
         typeof(CombatRoutineService).GetField("_execution", BindingFlags.Instance | BindingFlags.NonPublic)!
@@ -818,7 +830,7 @@ public sealed class TimelineHotReloadAndRecapTests
         var toastGui = DispatchProxyStub.Create<IToastGui>((method, _) => DispatchProxyStub.Default(method.ReturnType));
         var services = new ServiceCollection().AddSingleton<IClock>(new Clock()).BuildServiceProvider();
 
-        return new RotationManager(
+        var manager = new RotationManager(
             combatRoutine,
             client,
             new RotationUiService(),
@@ -830,6 +842,7 @@ public sealed class TimelineHotReloadAndRecapTests
             new Configuration(),
             services,
             new TimelineInterpreter());
+        return (manager, services);
     }
 
     private static IDalamudPluginInterface CreatePluginInterface(FileInfo assemblyLocation, string configDir)

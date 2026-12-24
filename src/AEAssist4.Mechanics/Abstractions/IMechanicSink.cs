@@ -47,8 +47,8 @@ public interface IMechanicSink
     /// <summary>提交全屏/死刑/换仇/减伤/驱散/定向格挡等战斗协同提示。</summary>
     void SubmitCombatHint(in CombatHintSpec hint);
 
-    /// <summary>更新当前随机分支可见性位掩码与已锁定的分支 ID。</summary>
-    void SetBranchState(byte activeBranchMask, byte resolvedBranchId = 0);
+    /// <summary>更新当前随机分支可见性位掩码与显式锁定的分支 ID（<paramref name="hasResolvedBranch"/> 为 true 时锁定分支 <paramref name="resolvedBranchId"/>，支持锁定分支 0）。</summary>
+    void SetBranchState(byte activeBranchMask, bool hasResolvedBranch, byte resolvedBranchId);
 
     /// <summary>提交单个随机分支（0..7）的安全区描述。</summary>
     void SubmitBranchSafeRegion(in BranchSafeRegion region) { }

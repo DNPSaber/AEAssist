@@ -22,8 +22,8 @@
     </nav>
 
     <div class="header-right">
-      <span class="stat-pill" id="stat-flows">103 Flows</span>
-      <span class="stat-pill" id="stat-encounters">1,366 Bosses</span>
+      <span class="stat-pill" id="stat-flows">0 Flows</span>
+      <span class="stat-pill" id="stat-encounters">0 Bosses</span>
       <button id="btn-reload-index" class="ghost xs" data-i18n="btn.reload">刷新索引</button>
       <button id="btn-lang" class="xs">EN</button>
     </div>
@@ -290,19 +290,19 @@
               <input id="replay-sub-job" type="text" placeholder="Auto / Pictomancer" />
             </div>
             <div class="form-row">
-              <label>Waymarks</label>
+              <label data-i18n="replay.waymarks">场地标点</label>
               <label class="inline-label" style="font-size:11px;gap:4px">
-                <input id="replay-no-waymarks" type="checkbox" /> Disable
+                <input id="replay-no-waymarks" type="checkbox" /> <span data-i18n="replay.disable">禁用</span>
               </label>
             </div>
           </div>
           <div class="form-row">
-            <label>Paste FFXIVWaymarkPresets JSON (optional)</label>
+            <label data-i18n="replay.waymarksJson">粘贴 FFXIVWaymarkPresets JSON（可选）</label>
             <textarea id="replay-waymark-json" class="code-editor" style="min-height:42px;max-height:70px;font-size:10px" placeholder='{"Name":"...","MapID":733,"A":{...}}'></textarea>
           </div>
           <div class="btn-row">
             <button id="btn-run-replay" class="primary xs" data-i18n="replay.runSim">运行闭环仿真</button>
-            <button id="btn-run-tri-replay" class="xs">Tri-Engine</button>
+            <button id="btn-run-tri-replay" class="xs" data-i18n="replay.triEngine">三引擎回放</button>
             <button id="btn-load-sample-log" class="xs" data-i18n="replay.loadSample">加载演示日志</button>
           </div>
         </div>

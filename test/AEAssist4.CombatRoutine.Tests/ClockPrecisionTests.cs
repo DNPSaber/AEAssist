@@ -7,21 +7,22 @@ namespace AEAssist4.CombatRoutine.Tests;
 // 亚帧读数判据：`ElapsedMicroseconds` 须细于毫秒、换算不溢出且单调，契约层原样转发微秒（保障帧内搜索预算粒度）。
 public sealed class ClockPrecisionTests
 {
-    // 连续读取 1000 次必须出现至少两个不同值，排除毫秒乘千的粗粒度实现。
+    // 连续读取必须出现至少两个不同值且小于毫秒粒度，排除毫秒乘千的粗粒度实现。
     [Fact]
     public void ConsecutiveReadsAdvanceFinerThanAMillisecond()
     {
         IClock clock = new Clock();
         var first = clock.ElapsedMicroseconds;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         var distinct = 1;
-        for (var index = 0; index < 1_000 && distinct == 1; index++)
+        for (var index = 0; index < 100_000 && distinct == 1 && sw.ElapsedMilliseconds < 100; index++)
         {
             if (clock.ElapsedMicroseconds != first) distinct++;
         }
 
         Assert.True(
             distinct > 1,
-            "1000 consecutive reads of ElapsedMicroseconds all returned the same value, "
+            "ElapsedMicroseconds did not advance within bounded consecutive reads, "
             + "so the reading is quantised to a millisecond or coarser; a frame-long search "
             + "budget cannot be expressed at that resolution.");
     }

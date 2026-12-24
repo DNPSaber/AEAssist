@@ -6,8 +6,6 @@ using AEAssist4.Config;
 using AEAssist4.Framework.Services;
 using AEAssist4.Mechanics;
 using AEAssist4.Movement;
-using Dalamud.Plugin;
-using Dalamud.Plugin.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -272,6 +270,7 @@ public sealed class IntentCommitmentP1BTests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void DowntimeInteriorRecoveryMovesInwardOnlyWhenUntargetableAndOutsideLeyLines()
     {
         var edgePos = new Vector3(118.5f, 0f, 100.0f); // r=18.5y from (100,100) inside r=20 arena (SignedDistanceInside < 3.5f)
@@ -348,51 +347,61 @@ public sealed class IntentCommitmentP1BTests
 
         // Case 1: !hasValidTarget, wall-stranded r=18.5y (SignedDistanceInside < 3.5f), no hazards, no LL -> steps inward without recommending AM (155).
         var hintsChannel = new MechanicsWorldHintsChannel();
-        using (var coord = CreateBoundedFruCoordinator(hintsChannel))
+        var cacheDir = Path.Combine(Path.GetTempPath(), "ae4-p1b-bounded-cache-" + Guid.NewGuid().ToString("N"));
+        try
         {
-            var frame = BuildFrame(edgePos, new[] { bossTargetable }, targetId: 100UL, hasLeyLines: false, tsMs: 1_000L, party: partyAtEdge);
-            coord.OnCombatFrame(in frame, false, false); // Engage boss arena gate.
-            var downtimeFrame = BuildFrame(edgePos, new[] { bossUntargetable }, targetId: null, hasLeyLines: false, tsMs: 1_500L, party: partyAtEdge);
-            coord.OnCombatFrame(in downtimeFrame, false, false);
+            using (var coord = CreateBoundedFruCoordinator(hintsChannel, cacheDir))
+            {
+                var frame = BuildFrame(edgePos, new[] { bossTargetable }, targetId: 100UL, hasLeyLines: false, tsMs: 1_000L, party: partyAtEdge);
+                coord.OnCombatFrame(in frame, false, false); // Engage boss arena gate.
+                var downtimeFrame = BuildFrame(edgePos, new[] { bossUntargetable }, targetId: null, hasLeyLines: false, tsMs: 1_500L, party: partyAtEdge);
+                coord.OnCombatFrame(in downtimeFrame, false, false);
 
-            Assert.True(coord.LastTakeoverActive);
-            Assert.True(coord.LatestMicroRequest.IsActive);
-            Assert.Equal(0UL, hintsChannel.LatestOutput.WorldHints.CasterMobility.RecommendedTeleportAllyObjectId);
-            var startDist = Vector2.Distance(new Vector2(edgePos.X, edgePos.Z), new Vector2(100f, 100f));
-            var targetDist = Vector2.Distance(new Vector2(coord.LatestMicroRequest.TargetPoint3D.X, coord.LatestMicroRequest.TargetPoint3D.Z), new Vector2(100f, 100f));
-            Assert.True(targetDist < startDist - 5.0f, $"Expected inward drift from {startDist:F2}y, got {targetDist:F2}y");
+                Assert.True(coord.LastTakeoverActive);
+                Assert.True(coord.LatestMicroRequest.IsActive);
+                Assert.Equal(0UL, hintsChannel.LatestOutput.WorldHints.CasterMobility.RecommendedTeleportAllyObjectId);
+                var startDist = Vector2.Distance(new Vector2(edgePos.X, edgePos.Z), new Vector2(100f, 100f));
+                var targetDist = Vector2.Distance(new Vector2(coord.LatestMicroRequest.TargetPoint3D.X, coord.LatestMicroRequest.TargetPoint3D.Z), new Vector2(100f, 100f));
+                Assert.True(targetDist < startDist - 5.0f, $"Expected inward drift from {startDist:F2}y, got {targetDist:F2}y");
+            }
+
+            // Case 2: !hasValidTarget, r=14.5y (SignedDistanceInside >= 3.5f) -> stays put.
+            using (var coord = CreateBoundedFruCoordinator(scriptCacheDirectory: cacheDir))
+            {
+                var frame = BuildFrame(midOuterPos, new[] { bossTargetable }, targetId: 100UL, hasLeyLines: false, tsMs: 1_000L, party: partyAtMidOuter);
+                coord.OnCombatFrame(in frame, false, false);
+                var downtimeFrame = BuildFrame(midOuterPos, new[] { bossUntargetable }, targetId: null, hasLeyLines: false, tsMs: 1_500L, party: partyAtMidOuter);
+                coord.OnCombatFrame(in downtimeFrame, false, false);
+                Assert.False(coord.LatestMicroRequest.IsActive);
+            }
+
+            // Case 3: hasValidTarget == true -> stays put.
+            using (var coord = CreateBoundedFruCoordinator(scriptCacheDirectory: cacheDir))
+            {
+                var frame = BuildFrame(edgePos, new[] { bossTargetable }, targetId: 100UL, hasLeyLines: false, tsMs: 1_000L);
+                coord.OnCombatFrame(in frame, false, false);
+                Assert.False(coord.LatestMicroRequest.IsActive);
+            }
+
+            // Case 4: inside active Ley Lines during downtime -> stays put.
+            using (var coord = CreateBoundedFruCoordinator(scriptCacheDirectory: cacheDir))
+            {
+                var frame = BuildFrame(edgePos, new[] { bossTargetable }, targetId: 100UL, hasLeyLines: false, tsMs: 1_000L);
+                coord.OnCombatFrame(in frame, false, false);
+                var llDowntime = BuildFrame(edgePos, new[] { bossUntargetable, leyLinesAtEdge }, targetId: null, hasLeyLines: true, tsMs: 1_500L);
+                coord.OnCombatFrame(in llDowntime, false, false);
+                Assert.False(coord.LatestMicroRequest.IsActive);
+            }
         }
-
-        // Case 2: !hasValidTarget, r=14.5y (SignedDistanceInside >= 3.5f) -> stays put.
-        using (var coord = CreateBoundedFruCoordinator())
+        finally
         {
-            var frame = BuildFrame(midOuterPos, new[] { bossTargetable }, targetId: 100UL, hasLeyLines: false, tsMs: 1_000L, party: partyAtMidOuter);
-            coord.OnCombatFrame(in frame, false, false);
-            var downtimeFrame = BuildFrame(midOuterPos, new[] { bossUntargetable }, targetId: null, hasLeyLines: false, tsMs: 1_500L, party: partyAtMidOuter);
-            coord.OnCombatFrame(in downtimeFrame, false, false);
-            Assert.False(coord.LatestMicroRequest.IsActive);
-        }
-
-        // Case 3: hasValidTarget == true -> stays put.
-        using (var coord = CreateBoundedFruCoordinator())
-        {
-            var frame = BuildFrame(edgePos, new[] { bossTargetable }, targetId: 100UL, hasLeyLines: false, tsMs: 1_000L);
-            coord.OnCombatFrame(in frame, false, false);
-            Assert.False(coord.LatestMicroRequest.IsActive);
-        }
-
-        // Case 4: inside active Ley Lines during downtime -> stays put.
-        using (var coord = CreateBoundedFruCoordinator())
-        {
-            var frame = BuildFrame(edgePos, new[] { bossTargetable }, targetId: 100UL, hasLeyLines: false, tsMs: 1_000L);
-            coord.OnCombatFrame(in frame, false, false);
-            var llDowntime = BuildFrame(edgePos, new[] { bossUntargetable, leyLinesAtEdge }, targetId: null, hasLeyLines: true, tsMs: 1_500L);
-            coord.OnCombatFrame(in llDowntime, false, false);
-            Assert.False(coord.LatestMicroRequest.IsActive);
+            if (Directory.Exists(cacheDir))
+                Directory.Delete(cacheDir, recursive: true);
         }
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void FruEncounterScriptCompilesUnderTrustPolicyAndEmitsStochasticPriors()
     {
         var repoRoot = FindRepoRoot();
@@ -445,6 +454,7 @@ public sealed class IntentCommitmentP1BTests
             var ws = new SolverWorkspace();
             var domain = WalkableDomain.FromArena(ArenaBounds.CreateCircle(new Vector2(100f, 100f), 20f));
             var cfg = SolverConfig.CasterTurret;
+            var defaultBudget = LatencyBudgetModel.Default;
             var res = solver.Solve(
                 ws,
                 in domain,
@@ -456,7 +466,11 @@ public sealed class IntentCommitmentP1BTests
                 computeClock: new ZeroComputeClock(),
                 branchRegions: sink.BranchRegions,
                 activeBranchMask: sink.ActiveBranchMask,
-                resolvedBranchId: sink.ResolvedBranchId);
+                resolvedBranchId: sink.ResolvedBranchId,
+                goalDeadlineSec: float.PositiveInfinity,
+                latencyBudget: in defaultBudget,
+                updateHysteresis: true,
+                hasResolvedBranch: sink.HasResolvedBranch);
             Assert.True(res.HasStochasticPrior);
             Assert.True(res.StochasticMoveProb > 0f);
         }
@@ -467,7 +481,9 @@ public sealed class IntentCommitmentP1BTests
         }
     }
 
-    private static MechanicsCoordinator CreateBoundedFruCoordinator(MechanicsWorldHintsChannel? hintsChannel = null)
+    private static MechanicsCoordinator CreateBoundedFruCoordinator(
+        MechanicsWorldHintsChannel? hintsChannel = null,
+        string? scriptCacheDirectory = null)
     {
         var config = new Configuration();
         config.Mechanics.Enabled = true;
@@ -476,7 +492,7 @@ public sealed class IntentCommitmentP1BTests
         config.Mechanics.CustomDutiesDirectory = Path.Combine(FindRepoRoot(), "data", "duties");
 
         var clock = new ZeroComputeClock();
-        var host = new EncounterHost(config, computeClock: clock);
+        var host = new EncounterHost(config, computeClock: clock, scriptCacheDirectoryOverride: scriptCacheDirectory);
         host.PrewarmTerritoryForReplay(TestArenaTerritoryId, TimeSpan.FromSeconds(15));
         return new MechanicsCoordinator(
             config,

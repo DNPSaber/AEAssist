@@ -7,6 +7,7 @@ public interface IModule
     ModuleInfo Info { get; }
     void DrawContent();
     void Update() { }
+    bool WantsChatMessage(int chatType) => true;
     void OnChatMessage(int chatType, string message) { }
     void OnSelected();
     void OnDeselected();

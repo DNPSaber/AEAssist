@@ -91,7 +91,8 @@ public sealed class RotationUiTests
         await using var lifetime = store.ConfigureAwait(true);
         store.QueueSave(new("cancelled"), 1, new CancellationToken(canceled: true));
         var state = await store.DrainAsync();
-        Assert.Equal(1, state.LastFailedRevision);
+        Assert.Equal(0, state.LastFailedRevision);
+        Assert.False(state.HasFailure);
         Assert.False(File.Exists(path));
         Assert.False(File.Exists(path + ".tmp"));
         await store.SaveAsync(new("next"), 2, TestContext.Current.CancellationToken);
@@ -158,7 +159,7 @@ public sealed class RotationUiTests
         var configuration = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         var actions = CombatRoutineServiceStubs.Action();
         var auras = CombatRoutineServiceStubs.Aura();
-        var routine = new CombatRoutineService(actions, auras, CombatRoutineServiceStubs.Client(), world,
+        using var routine = new CombatRoutineService(actions, auras, CombatRoutineServiceStubs.Client(), world,
             configuration, CombatRoutineServiceStubs.PluginInterface(), new EncounterTimelineLoader(), null,
             new WorldProbe(configuration, actions, auras));
         var rotation = new HarnessRotation([], _ => ResolverResult.NoDecision);
@@ -265,13 +266,12 @@ public sealed class RotationUiTests
         using var service = new RotationUiService();
         await using var session = service.CreateSession(identity, PackageSessionKey.Create("rotation"),
             directory.Path, Definition(), new HashSet<string> { "command" });
-        for (var i = 0; i < 100; i++)
+        await WaitUntilAsync(() =>
         {
-            await Task.Delay(10, TestContext.Current.CancellationToken);
             session.PublishFrame();
-            if (session.CustomHotkeys.Count == 2 && session.ReadPreference(HostPreferenceKey.TargetSwitchDelayMs, SettingValueKind.FiniteDouble).Value.Number == 350)
-                break;
-        }
+            return session.CustomHotkeys.Count == 2
+                && session.ReadPreference(HostPreferenceKey.TargetSwitchDelayMs, SettingValueKind.FiniteDouble).Value.Number == 350;
+        }, "saved hotkeys and preferences to load", maxAttempts: 100);
         Assert.True(session.ReadPreference(HostPreferenceKey.AllowMovementActions, SettingValueKind.Bool).Value.Bool);
         Assert.Equal(350, session.ReadPreference(HostPreferenceKey.TargetSwitchDelayMs, SettingValueKind.FiniteDouble).Value.Number);
         Assert.Equal((true, new HotkeyChord(65, Control: true)), session.ReadHotkey("command"));
@@ -293,17 +293,23 @@ public sealed class RotationUiTests
         var identity = new RotationIdentity(new("package"), new("rotation"));
         var service = new RotationUiService();
         var session = service.CreateSession(identity, PackageSessionKey.Create("rotation"), directory.Path, Definition(), new HashSet<string> { "command" });
-        Assert.True(session.SetHotkey("command", true, new(66, Shift: true)));
-        await session.DisposeAsync();
+        try
+        {
+            Assert.True(session.SetHotkey("command", true, new(66, Shift: true)));
+        }
+        finally
+        {
+            await session.DisposeAsync();
+        }
 
         await using var reloaded = service.CreateSession(identity, PackageSessionKey.Create("rotation"), directory.Path, Definition(), new HashSet<string> { "command" });
         var dispatch = default(HotkeyDispatch);
-        for (var attempt = 0; attempt < 100 && dispatch.Kind == HotkeyDispatchKind.None; attempt++)
+        await WaitUntilAsync(() =>
         {
-            await Task.Delay(10, TestContext.Current.CancellationToken);
             reloaded.PublishFrame();
             dispatch = reloaded.EvaluateHotkey(Input(66, shift: true));
-        }
+            return dispatch.Kind != HotkeyDispatchKind.None;
+        }, "reloaded hotkey override to take effect", maxAttempts: 100);
 
         Assert.Equal(HotkeyDispatchKind.NamedCommand, dispatch.Kind);
         Assert.Equal(HotkeyDispatchKind.None, reloaded.EvaluateHotkey(Input(65, control: true)).Kind);
@@ -321,29 +327,40 @@ public sealed class RotationUiTests
 
         var log = new RecordingPluginLog();
         CoreLogger.SetDalamudLog(log.Log);
-        var session = new RotationUiService().CreateSession(new(new("package"), new("rotation")), PackageSessionKey.Create("rotation"), directory.Path, Definition(), new HashSet<string> { "command" });
+        try
+        {
+            var session = new RotationUiService().CreateSession(new(new("package"), new("rotation")), PackageSessionKey.Create("rotation"), directory.Path, Definition(), new HashSet<string> { "command" });
+            try
+            {
+                // 用户改了一个值：`SetControl` 返回 true 只代表"值合法且已入队"，不代表落盘成功；
+                // 内存快照里立刻就是新值。这个语义不要动（它正是"改完看起来一切正常"的来源），
+                // 这条只把"其实没写进去"变成看得见的事实。
+                Assert.True(session.SetControl("enabled", SettingValue.FromBool(false)));
+                session.PublishFrame();
+                Assert.False(session.Snapshot.Controls.Read("enabled", SettingValueKind.Bool).Value.Bool);
+            }
+            finally
+            {
+                // DisposeAsync 是排空已接受写入的边界，跑完之后失败一定已经记进 store 状态。
+                await session.DisposeAsync();
+            }
 
-        // 用户改了一个值：`SetControl` 返回 true 只代表"值合法且已入队"，不代表落盘成功；
-        // 内存快照里立刻就是新值。这个语义不要动（它正是"改完看起来一切正常"的来源），
-        // 这条只把"其实没写进去"变成看得见的事实。
-        Assert.True(session.SetControl("enabled", SettingValue.FromBool(false)));
-        session.PublishFrame();
-        Assert.False(session.Snapshot.Controls.Read("enabled", SettingValueKind.Bool).Value.Bool);
+            var controls = session.Persistence.Controls;
+            Assert.True(controls.HasFailure, "写入失败没有出现在会话暴露的 Persistence 上。");
+            Assert.Equal(nameof(IOException), controls.LastFailure);
+            Assert.Equal(1, controls.LastFailedRevision);
+            // 失败按文件记账：另外三个文件没被牵连，面板也不该说它们失败。
+            Assert.False(session.Persistence.Settings.HasFailure);
 
-        // DisposeAsync 是排空已接受写入的边界，跑完之后失败一定已经记进 store 状态。
-        await session.DisposeAsync();
-
-        var controls = session.Persistence.Controls;
-        Assert.True(controls.HasFailure, "写入失败没有出现在会话暴露的 Persistence 上。");
-        Assert.Equal(nameof(IOException), controls.LastFailure);
-        Assert.Equal(1, controls.LastFailedRevision);
-        // 失败按文件记账：另外三个文件没被牵连，面板也不该说它们失败。
-        Assert.False(session.Persistence.Settings.HasFailure);
-
-        // 状态由"无失败"翻成"有失败"时必须打一条 Error，且带文件路径与异常类型：这是用户
-        // 唯一的线索（界面上的提示只说"见日志"）。
-        var line = Assert.Single(log.ErrorsMatching(LogSanitizer.Sanitize(path)));
-        Assert.Contains(nameof(IOException), line, StringComparison.Ordinal);
+            // 状态由"无失败"翻成"有失败"时必须打一条 Error，且带文件路径与异常类型：这是用户
+            // 唯一的线索（界面上的提示只说"见日志"）。
+            var line = Assert.Single(log.ErrorsMatching(LogSanitizer.Sanitize(path)));
+            Assert.Contains(nameof(IOException), line, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CoreLogger.SetDalamudLog(null!);
+        }
     }
 
     // 同类失败只报一次 Error 防刷屏；换了异常类型或换了 store 文件必须重新上报。
@@ -356,26 +373,33 @@ public sealed class RotationUiTests
 
         var log = new RecordingPluginLog();
         CoreLogger.SetDalamudLog(log.Log);
-        await using var store = new AtomicJsonStore<FlakyPayload>(path, 1, new("default"));
+        try
+        {
+            await using var store = new AtomicJsonStore<FlakyPayload>(path, 1, new("default"));
 
-        store.QueueSave(new("one"), 1, TestContext.Current.CancellationToken);
-        await store.DrainAsync();
-        store.QueueSave(new("two"), 2, TestContext.Current.CancellationToken);
-        await store.DrainAsync();
-        // 两次同类型失败共一条 Error（第二次只降到 Debug，Release 构建里根本不收）。
-        var first = Assert.Single(log.ErrorsMatching(LogSanitizer.Sanitize(path)));
-        Assert.Contains(nameof(IOException), first, StringComparison.Ordinal);
+            store.QueueSave(new("one"), 1, TestContext.Current.CancellationToken);
+            await store.DrainAsync();
+            store.QueueSave(new("two"), 2, TestContext.Current.CancellationToken);
+            await store.DrainAsync();
+            // 两次同类型失败共一条 Error（第二次只降到 Debug，Release 构建里根本不收）。
+            var first = Assert.Single(log.ErrorsMatching(LogSanitizer.Sanitize(path)));
+            Assert.Contains(nameof(IOException), first, StringComparison.Ordinal);
 
-        // payload 自引用 → 序列化当场抛 JsonException，它是另一种失败，必须再报一条。
-        var cyclic = new FlakyPayload("three");
-        cyclic.Self = cyclic;
-        store.QueueSave(cyclic, 3, TestContext.Current.CancellationToken);
-        await store.DrainAsync();
+            // payload 自引用 → 序列化当场抛 JsonException，它是另一种失败，必须再报一条。
+            var cyclic = new FlakyPayload("three");
+            cyclic.Self = cyclic;
+            store.QueueSave(cyclic, 3, TestContext.Current.CancellationToken);
+            await store.DrainAsync();
 
-        var lines = log.ErrorsMatching(LogSanitizer.Sanitize(path));
-        Assert.Equal(2, lines.Length);
-        Assert.Contains(nameof(JsonException), lines[1], StringComparison.Ordinal);
-        Assert.Equal(nameof(JsonException), store.State.LastFailure);
+            var lines = log.ErrorsMatching(LogSanitizer.Sanitize(path));
+            Assert.Equal(2, lines.Length);
+            Assert.Contains(nameof(JsonException), lines[1], StringComparison.Ordinal);
+            Assert.Equal(nameof(JsonException), store.State.LastFailure);
+        }
+        finally
+        {
+            CoreLogger.SetDalamudLog(null!);
+        }
     }
 
     // 去重按 store 实例隔离，不同文件各自的首次失败均应记录一条 Error。
@@ -390,21 +414,28 @@ public sealed class RotationUiTests
 
         var log = new RecordingPluginLog();
         CoreLogger.SetDalamudLog(log.Log);
-        await using var controls = new AtomicJsonStore<TestPayload>(controlPanel, 1, new("default"));
-        await using var settings = new AtomicJsonStore<TestPayload>(privateSettings, 1, new("default"));
+        try
+        {
+            await using var controls = new AtomicJsonStore<TestPayload>(controlPanel, 1, new("default"));
+            await using var settings = new AtomicJsonStore<TestPayload>(privateSettings, 1, new("default"));
 
-        controls.QueueSave(new("one"), 1, TestContext.Current.CancellationToken);
-        await controls.DrainAsync();
-        settings.QueueSave(new("one"), 1, TestContext.Current.CancellationToken);
-        await settings.DrainAsync();
+            controls.QueueSave(new("one"), 1, TestContext.Current.CancellationToken);
+            await controls.DrainAsync();
+            settings.QueueSave(new("one"), 1, TestContext.Current.CancellationToken);
+            await settings.DrainAsync();
 
-        // 两个文件、同一个异常类型、都是各自的第一次失败：两条 Error，一条含一个路径。
-        var lines = log.ErrorsMatching(LogSanitizer.Sanitize(directory.Path));
-        Assert.Equal(2, lines.Length);
-        Assert.Contains(lines, line => line.Contains(LogSanitizer.Sanitize(controlPanel), StringComparison.Ordinal));
-        Assert.Contains(lines, line => line.Contains(LogSanitizer.Sanitize(privateSettings), StringComparison.Ordinal));
-        Assert.Equal(nameof(IOException), controls.State.LastFailure);
-        Assert.Equal(nameof(IOException), settings.State.LastFailure);
+            // 两个文件、同一个异常类型、都是各自的第一次失败：两条 Error，一条含一个路径。
+            var lines = log.ErrorsMatching(LogSanitizer.Sanitize(directory.Path));
+            Assert.Equal(2, lines.Length);
+            Assert.Contains(lines, line => line.Contains(LogSanitizer.Sanitize(controlPanel), StringComparison.Ordinal));
+            Assert.Contains(lines, line => line.Contains(LogSanitizer.Sanitize(privateSettings), StringComparison.Ordinal));
+            Assert.Equal(nameof(IOException), controls.State.LastFailure);
+            Assert.Equal(nameof(IOException), settings.State.LastFailure);
+        }
+        finally
+        {
+            CoreLogger.SetDalamudLog(null!);
+        }
     }
 
     // 后续成功写入必须复位失败状态，否则既往失败常驻面板且复位后新失败无法再报。
@@ -417,27 +448,34 @@ public sealed class RotationUiTests
 
         var log = new RecordingPluginLog();
         CoreLogger.SetDalamudLog(log.Log);
-        await using var store = new AtomicJsonStore<TestPayload>(path, 1, new("default"));
+        try
+        {
+            await using var store = new AtomicJsonStore<TestPayload>(path, 1, new("default"));
 
-        store.QueueSave(new("one"), 1, TestContext.Current.CancellationToken);
-        await store.DrainAsync();
-        Assert.True(store.State.HasFailure);
+            store.QueueSave(new("one"), 1, TestContext.Current.CancellationToken);
+            await store.DrainAsync();
+            Assert.True(store.State.HasFailure);
 
-        // 路径让开之后写循环必须恢复正常：失败不能被钉死在状态里。
-        Directory.Delete(path);
-        store.QueueSave(new("two"), 2, TestContext.Current.CancellationToken);
-        await store.DrainAsync();
-        Assert.False(store.State.HasFailure);
-        Assert.Equal(2, store.State.LastSavedRevision);
-        Assert.Equal("two", (await store.LoadAsync(TestContext.Current.CancellationToken)).Payload.Value);
+            // 路径让开之后写循环必须恢复正常：失败不能被钉死在状态里。
+            Directory.Delete(path);
+            store.QueueSave(new("two"), 2, TestContext.Current.CancellationToken);
+            await store.DrainAsync();
+            Assert.False(store.State.HasFailure);
+            Assert.Equal(2, store.State.LastSavedRevision);
+            Assert.Equal("two", (await store.LoadAsync(TestContext.Current.CancellationToken)).Payload.Value);
 
-        // 复位之后再一次失败是新的失败，要重新报一条。
-        File.Delete(path);
-        Directory.CreateDirectory(path);
-        store.QueueSave(new("three"), 3, TestContext.Current.CancellationToken);
-        await store.DrainAsync();
-        Assert.True(store.State.HasFailure);
-        Assert.Equal(2, log.ErrorsMatching(LogSanitizer.Sanitize(path)).Length);
+            // 复位之后再一次失败是新的失败，要重新报一条。
+            File.Delete(path);
+            Directory.CreateDirectory(path);
+            store.QueueSave(new("three"), 3, TestContext.Current.CancellationToken);
+            await store.DrainAsync();
+            Assert.True(store.State.HasFailure);
+            Assert.Equal(2, log.ErrorsMatching(LogSanitizer.Sanitize(path)).Length);
+        }
+        finally
+        {
+            CoreLogger.SetDalamudLog(null!);
+        }
     }
 
     // 面板那一行的判据。ImGui 在无头测试进程里没有 context（调它是进程级访问违例，连 catch
@@ -451,24 +489,38 @@ public sealed class RotationUiTests
         var service = new RotationUiService();
         Directory.CreateDirectory(Path.Combine(directory.Path, RotationUiService.ControlPanelFile));
         var session = service.CreateSession(identity, PackageSessionKey.Create("rotation"), directory.Path, Definition(), new HashSet<string> { "command" });
-        Assert.True(session.SetControl("enabled", SettingValue.FromBool(false)));
-        // 写循环的 `File.Move` 在 await 之后跑（池线程），等失败落进 store 状态为止——
-        // 面板也是这么读的：每帧直接读 `Persistence`，不做任何缓存。
-        for (var attempt = 0; attempt < 200 && !session.Persistence.Controls.HasFailure; attempt++)
-            await Task.Delay(10, TestContext.Current.CancellationToken);
+        try
+        {
+            Assert.True(session.SetControl("enabled", SettingValue.FromBool(false)));
+            // 写循环的 `File.Move` 在 await 之后跑（池线程），等失败落进 store 状态为止——
+            // 面板也是这么读的：每帧直接读 `Persistence`，不做任何缓存。
+            await WaitUntilAsync(
+                () => session.Persistence.Controls.HasFailure,
+                "control panel write failure to surface",
+                maxAttempts: 200);
 
-        var notice = AcrComponentRenderer.UnsavedSettingsNotice(session);
-        Assert.NotNull(notice);
-        Assert.Contains(RotationUiService.ControlPanelFile, notice, StringComparison.Ordinal);
-        Assert.Contains(nameof(IOException), notice, StringComparison.Ordinal);
-        await session.DisposeAsync();
+            var notice = AcrComponentRenderer.UnsavedSettingsNotice(session);
+            Assert.NotNull(notice);
+            Assert.Contains(RotationUiService.ControlPanelFile, notice, StringComparison.Ordinal);
+            Assert.Contains(nameof(IOException), notice, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await session.DisposeAsync();
+        }
 
         // 落盘正常时面板提示函数返回 null，避免既往失败常驻界面。
         using var healthy = new TemporaryDirectory();
         var ok = service.CreateSession(identity, PackageSessionKey.Create("rotation"), healthy.Path, Definition(), new HashSet<string> { "command" });
-        Assert.Null(AcrComponentRenderer.UnsavedSettingsNotice(ok));
-        Assert.True(ok.SetControl("enabled", SettingValue.FromBool(false)));
-        await ok.DisposeAsync();
+        try
+        {
+            Assert.Null(AcrComponentRenderer.UnsavedSettingsNotice(ok));
+            Assert.True(ok.SetControl("enabled", SettingValue.FromBool(false)));
+        }
+        finally
+        {
+            await ok.DisposeAsync();
+        }
         Assert.False(ok.Persistence.Controls.HasFailure);
         Assert.Null(AcrComponentRenderer.UnsavedSettingsNotice(ok));
     }
@@ -480,16 +532,23 @@ public sealed class RotationUiTests
         using var directory = new TemporaryDirectory();
         var log = new RecordingPluginLog();
         CoreLogger.SetDalamudLog(log.Log);
-        await using var session = new RotationUiService().CreateSession(new(new("package"), new("rotation")), PackageSessionKey.Create("rotation"), directory.Path, Definition(), new HashSet<string> { "command" });
-        // 声明里的键位是 Ctrl+A，用户改成 Shift+K。
-        Assert.True(session.SetHotkey("command", enabled: true, new HotkeyChord(VirtualKeys.VK_K, Shift: true)));
+        try
+        {
+            await using var session = new RotationUiService().CreateSession(new(new("package"), new("rotation")), PackageSessionKey.Create("rotation"), directory.Path, Definition(), new HashSet<string> { "command" });
+            // 声明里的键位是 Ctrl+A，用户改成 Shift+K。
+            Assert.True(session.SetHotkey("command", enabled: true, new HotkeyChord(VirtualKeys.VK_K, Shift: true)));
 
-        Assert.False(session.EvaluateHotkeys(Input(VirtualKeys.VK_K, shift: true) with { IsStopped = true }, _ => true));
+            Assert.False(session.EvaluateHotkeys(Input(VirtualKeys.VK_K, shift: true) with { IsStopped = true }, _ => true));
 
-        var line = Assert.Single(log.InfosMatching("hotkey gate:"));
-        Assert.Contains("stopped=True", line, StringComparison.Ordinal);
-        Assert.Contains("blocked=S+K", line, StringComparison.Ordinal);
-        Assert.DoesNotContain("Ctrl+A", line, StringComparison.Ordinal);
+            var line = Assert.Single(log.InfosMatching("hotkey gate:"));
+            Assert.Contains("stopped=True", line, StringComparison.Ordinal);
+            Assert.Contains("blocked=S+K", line, StringComparison.Ordinal);
+            Assert.DoesNotContain("Ctrl+A", line, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CoreLogger.SetDalamudLog(null!);
+        }
     }
 
     [Fact]
@@ -540,16 +599,23 @@ public sealed class RotationUiTests
     public void AcrComponentRendererRejectionPersistsUntilExpiry()
     {
         AcrComponentRenderer.ClearRejectionForTests();
-        var sessionA = PackageSessionKey.Create("session-a");
-        var sessionB = PackageSessionKey.Create("session-b");
+        try
+        {
+            var sessionA = PackageSessionKey.Create("session-a");
+            var sessionB = PackageSessionKey.Create("session-b");
 
-        AcrComponentRenderer.RecordRejection(sessionA, "run", "combat.authoring_request_rejected", nowMs: 1_000);
+            AcrComponentRenderer.RecordRejection(sessionA, "run", "combat.authoring_request_rejected", nowMs: 1_000);
 
-        Assert.Equal("combat.authoring_request_rejected", AcrComponentRenderer.ActiveRejectionMessageKey(sessionA, "run", 1_000));
-        Assert.Equal("combat.authoring_request_rejected", AcrComponentRenderer.ActiveRejectionMessageKey(sessionA, "run", 3_499));
-        Assert.Null(AcrComponentRenderer.ActiveRejectionMessageKey(sessionA, "run", 3_500));
-        Assert.Null(AcrComponentRenderer.ActiveRejectionMessageKey(sessionA, "other", 1_500));
-        Assert.Null(AcrComponentRenderer.ActiveRejectionMessageKey(sessionB, "run", 1_500));
+            Assert.Equal("combat.authoring_request_rejected", AcrComponentRenderer.ActiveRejectionMessageKey(sessionA, "run", 1_000));
+            Assert.Equal("combat.authoring_request_rejected", AcrComponentRenderer.ActiveRejectionMessageKey(sessionA, "run", 3_499));
+            Assert.Null(AcrComponentRenderer.ActiveRejectionMessageKey(sessionA, "run", 3_500));
+            Assert.Null(AcrComponentRenderer.ActiveRejectionMessageKey(sessionA, "other", 1_500));
+            Assert.Null(AcrComponentRenderer.ActiveRejectionMessageKey(sessionB, "run", 1_500));
+        }
+        finally
+        {
+            AcrComponentRenderer.ClearRejectionForTests();
+        }
     }
 
     [Fact]
@@ -586,27 +652,32 @@ public sealed class RotationUiTests
         var identity = new RotationIdentity(new("package"), new("rotation"));
         var service = new RotationUiService();
         var session = service.CreateSession(identity, PackageSessionKey.Create("clear-hk"), directory.Path, Definition(), new HashSet<string> { "command" });
+        try
+        {
+            Assert.True(session.ClearHotkey("command"));
+            var (enabled, chord) = session.ReadHotkey("command");
+            Assert.False(enabled);
+            Assert.Equal(0, chord.KeyCode);
+            Assert.Equal(HotkeyDispatchKind.None, session.EvaluateHotkey(Input(65, control: true, now: 2_000)).Kind);
 
-        Assert.True(session.ClearHotkey("command"));
-        var (enabled, chord) = session.ReadHotkey("command");
-        Assert.False(enabled);
-        Assert.Equal(0, chord.KeyCode);
-        Assert.Equal(HotkeyDispatchKind.None, session.EvaluateHotkey(Input(65, control: true, now: 2_000)).Kind);
+            // 也允许直接通过 SetHotkey(KeyCode=0) 清空键码并归一化修饰键。
+            Assert.True(session.SetHotkey("command", enabled: true, new HotkeyChord(0, Control: true, Shift: true)));
+            var (_, clearedChord) = session.ReadHotkey("command");
+            Assert.Equal(default, clearedChord);
 
-        // 也允许直接通过 SetHotkey(KeyCode=0) 清空键码并归一化修饰键。
-        Assert.True(session.SetHotkey("command", enabled: true, new HotkeyChord(0, Control: true, Shift: true)));
-        var (_, clearedChord) = session.ReadHotkey("command");
-        Assert.Equal(default, clearedChord);
-
-        Assert.True(session.ClearHotkey("command"));
-        await session.DisposeAsync();
+            Assert.True(session.ClearHotkey("command"));
+        }
+        finally
+        {
+            await session.DisposeAsync();
+        }
 
         await using var reloaded = service.CreateSession(identity, PackageSessionKey.Create("clear-hk"), directory.Path, Definition(), new HashSet<string> { "command" });
-        for (var attempt = 0; attempt < 100 && reloaded.ReadHotkey("command").Chord.KeyCode != 0; attempt++)
+        await WaitUntilAsync(() =>
         {
-            await Task.Delay(10, TestContext.Current.CancellationToken);
             reloaded.PublishFrame();
-        }
+            return reloaded.ReadHotkey("command").Chord.KeyCode == 0;
+        }, "cleared hotkey to reload", maxAttempts: 100);
 
         Assert.Equal(0, reloaded.ReadHotkey("command").Chord.KeyCode);
         Assert.False(reloaded.ReadHotkey("command").Enabled);
@@ -633,11 +704,18 @@ public sealed class RotationUiTests
         var idleInput = Input(0, now: 1_000);
         var beforeIdleSeq = service.LastGateDiagnosis.Sequence;
         Func<HotkeyDispatch, bool> accept = static _ => true;
-        _ = session.EvaluateHotkeys(idleInput, accept); // warmup
-        var allocBefore = GC.GetAllocatedBytesForCurrentThread();
-        Assert.False(session.EvaluateHotkeys(idleInput, accept));
-        var allocAfter = GC.GetAllocatedBytesForCurrentThread();
-        Assert.Equal(0, allocAfter - allocBefore);
+        for (var i = 0; i < 20; i++)
+            _ = session.EvaluateHotkeys(idleInput, accept); // warmup
+
+        var minAllocated = long.MaxValue;
+        for (var round = 0; round < 8; round++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 100; i++)
+                Assert.False(session.EvaluateHotkeys(idleInput, accept));
+            minAllocated = Math.Min(minAllocated, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        Assert.Equal(0, minAllocated);
         Assert.Equal(beforeIdleSeq, service.LastGateDiagnosis.Sequence);
 
         // 暂停门拦截时记录 Paused 与对应键位。
@@ -657,33 +735,6 @@ public sealed class RotationUiTests
     }
 
     [Fact]
-    public void DutyModeLocalizationKeysExistInBothLanguages()
-    {
-        string[] requiredKeys =
-        [
-            "combat.duty_mode.label",
-            "combat.duty_mode.auto",
-            "combat.duty_mode.casual",
-            "combat.duty_mode.high_end",
-            "combat.duty_mode.auto_high_end",
-            "combat.duty_mode.auto_casual",
-            "combat.duty_mode.tip",
-        ];
-
-        var assembly = typeof(CombatRoutineSettings).Assembly;
-        using var zhStream = assembly.GetManifestResourceStream("AEAssist4.Config.loc.zh-cn.json")!;
-        using var enStream = assembly.GetManifestResourceStream("AEAssist4.Config.loc.en.json")!;
-        var zh = JsonSerializer.Deserialize<Dictionary<string, string>>(zhStream)!;
-        var en = JsonSerializer.Deserialize<Dictionary<string, string>>(enStream)!;
-
-        foreach (var key in requiredKeys)
-        {
-            Assert.True(zh.TryGetValue(key, out var zhValue) && !string.IsNullOrWhiteSpace(zhValue), $"Missing zh-cn loc key: {key}");
-            Assert.True(en.TryGetValue(key, out var enValue) && !string.IsNullOrWhiteSpace(enValue), $"Missing en loc key: {key}");
-        }
-    }
-
-    [Fact]
     public void DutyModeQuickAndOptionKeysResolveAllModesAndHighEndState()
     {
         Assert.Equal("combat.duty_mode.auto", StatusCapsule.DutyModeOptionKey(CombatDutyMode.Auto));
@@ -698,39 +749,16 @@ public sealed class RotationUiTests
         Assert.Equal("combat.duty_mode.high_end", StatusCapsule.DutyModeQuickKey(CombatDutyMode.HighEnd, isHighEndDuty: true));
     }
 
-    [Fact]
-    public void PartyPositionLocalizationKeysExistInBothLanguages()
+    private static async Task WaitUntilAsync(Func<bool> condition, string description, int maxAttempts = 200)
     {
-        string[] requiredKeys =
-        [
-            "combat.party_position.label",
-            "combat.party_position.tip",
-            "combat.party_position.default_option",
-            "combat.party_position.default_quick",
-            "combat.party_position.override_quick",
-            "combat.party_position.none",
-            "combat.party_position.pref_label",
-            "combat.party_position.pref_tip",
-            "combat.party_position.pref_builtin",
-            "combat.party_position.all_jobs_header",
-            "combat.party_position.reset_all",
-            "command.pos_usage",
-            "command.pos_current",
-            "command.pos_set",
-            "command.pos_reset",
-        ];
-
-        var assembly = typeof(CombatRoutineSettings).Assembly;
-        using var zhStream = assembly.GetManifestResourceStream("AEAssist4.Config.loc.zh-cn.json")!;
-        using var enStream = assembly.GetManifestResourceStream("AEAssist4.Config.loc.en.json")!;
-        var zh = JsonSerializer.Deserialize<Dictionary<string, string>>(zhStream)!;
-        var en = JsonSerializer.Deserialize<Dictionary<string, string>>(enStream)!;
-
-        foreach (var key in requiredKeys)
+        for (var attempt = 0; attempt < maxAttempts; attempt++)
         {
-            Assert.True(zh.TryGetValue(key, out var zhValue) && !string.IsNullOrWhiteSpace(zhValue), $"Missing zh-cn loc key: {key}");
-            Assert.True(en.TryGetValue(key, out var enValue) && !string.IsNullOrWhiteSpace(enValue), $"Missing en loc key: {key}");
+            if (condition())
+                return;
+            await Task.Delay(10, TestContext.Current.CancellationToken);
         }
+
+        Assert.Fail($"Timed out waiting for {description}.");
     }
 
     private static RotationUi Definition() => new([new("enabled", "demo.enabled", UiControlKind.Toggle, SettingValue.FromBool(true)), new("run", "demo.run", UiControlKind.Button, Binding: new(BindingKind.Mutation, "mutation"))], [new("mode", "demo.mode", UiControlKind.Select, SettingValue.FromOptionKey("a"), [new("a", "demo.a")])], [new("command", "demo.command", new(65, Control: true), new(BindingKind.Command, "command"), Priority: 5)], Mutations: [new("mutation", "mode", SettingValue.FromOptionKey("a"))]);

@@ -149,6 +149,7 @@ public static class TimelineDocumentValidator
                 throw new FormatException($"{origin}: job timeline requires acrId and scripts (encounter schedule is not allowed).");
 
             EnsureOnlyProperties(root, origin, EncounterDocumentTopLevelProperties);
+            ValidateOptionalMetadata(root, origin);
             TimelineLocale.ReadOptionalJsonMap(root, "titleI18n", origin);
             if (!hasSchedule)
                 throw new FormatException($"{origin}: encounter document requires top-level schedule.");
@@ -159,6 +160,7 @@ public static class TimelineDocumentValidator
         }
 
         EnsureOnlyProperties(root, origin, HostTopLevelProperties);
+        ValidateOptionalMetadata(root, origin);
         TimelineLocale.ReadOptionalJsonMap(root, "titleI18n", origin);
         ValidateNonBlankStringProperty(root, "acrId", origin);
         ValidateNonBlankStringProperty(root, "encounterId", origin);
@@ -218,6 +220,12 @@ public static class TimelineDocumentValidator
             if (seg == "..")
             {
                 reason = "script path must not contain '..' traversal";
+                return false;
+            }
+
+            if (TimelineRepositoryLayout.IsReservedDeviceName(seg))
+            {
+                reason = "script path contains a reserved device name";
                 return false;
             }
 
@@ -308,8 +316,51 @@ public static class TimelineDocumentValidator
         return true;
     }
 
+    private static void ValidateOptionalMetadata(JsonElement root, string origin)
+    {
+        ValidateOptionalStringOrNull(root, "id", origin);
+        ValidateOptionalStringOrNull(root, "title", origin);
+        ValidateOptionalStringOrNull(root, "patch", origin);
+        ValidateOptionalNonNegativeInt32OrNull(root, "contentId", origin);
+        ValidateOptionalNonNegativeInt32OrNull(root, "encounter", origin);
+        ValidateOptionalNonNegativeInt32OrNull(root, "zone", origin);
+        ValidateOptionalKindOrNull(root, "layout", JsonValueKind.Object, "object", origin);
+        ValidateOptionalKindOrNull(root, "evidence", JsonValueKind.Array, "array", origin);
+        ValidateOptionalKindOrNull(root, "unresolved", JsonValueKind.Array, "array", origin);
+    }
+
+    private static void ValidateOptionalStringOrNull(JsonElement root, string propertyName, string origin)
+    {
+        if (!root.TryGetProperty(propertyName, out var element) || element.ValueKind == JsonValueKind.Null)
+            return;
+        if (element.ValueKind != JsonValueKind.String)
+            throw new FormatException($"{origin}: top-level {propertyName} must be a string or null.");
+    }
+
+    private static void ValidateOptionalNonNegativeInt32OrNull(JsonElement root, string propertyName, string origin)
+    {
+        if (!root.TryGetProperty(propertyName, out var element) || element.ValueKind == JsonValueKind.Null)
+            return;
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetInt32(out var value) || value < 0)
+            throw new FormatException($"{origin}: top-level {propertyName} must be a non-negative integer or null.");
+    }
+
+    private static void ValidateOptionalKindOrNull(
+        JsonElement root,
+        string propertyName,
+        JsonValueKind expectedKind,
+        string expectedLabel,
+        string origin)
+    {
+        if (!root.TryGetProperty(propertyName, out var element) || element.ValueKind == JsonValueKind.Null)
+            return;
+        if (element.ValueKind != expectedKind)
+            throw new FormatException($"{origin}: top-level {propertyName} must be an {expectedLabel} or null.");
+    }
+
     private static void EnsureOnlyProperties(JsonElement element, string origin, IReadOnlyList<string> allowed)
     {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var property in element.EnumerateObject())
         {
             var known = false;
@@ -324,6 +375,8 @@ public static class TimelineDocumentValidator
 
             if (!known)
                 throw new FormatException($"{origin}: unknown top-level field '{property.Name}'.");
+            if (!seen.Add(property.Name))
+                throw new FormatException($"{origin}: duplicate top-level field '{property.Name}'.");
         }
     }
 

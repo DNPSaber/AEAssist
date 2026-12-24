@@ -207,11 +207,9 @@ public sealed class StudioWorkspace
                     byTerritory[tid] = names;
             }
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-        }
-        catch (IOException)
-        {
+            Console.Error.WriteLine($"[Studio] Warning: failed to read localized duty metadata '{metadataPath}': {ex.Message}");
         }
 
         return (byKey, byTerritory);
@@ -253,19 +251,6 @@ public sealed class StudioWorkspace
         return false;
     }
 
-    /// <summary>兼容别名：按模块键或 TerritoryId 查找副本条目。</summary>
-    public bool TryFindEncounter(string? moduleKey, uint territoryId, out DutyManifestEntry entry, out DutyManifestEntry encounter)
-    {
-        if (TryFindDuty(moduleKey, territoryId, out entry))
-        {
-            encounter = entry;
-            return true;
-        }
-
-        encounter = null!;
-        return false;
-    }
-
     /// <summary>尝试安全读取磁盘上的 <c>flows/&lt;territoryId&gt;.flow.json</c> UTF-8 原文（优先用户目录，回退只读基线）。</summary>
     public string? TryReadFlowSourceText(uint territoryId, out string fullPath, out string fileName)
     {
@@ -284,22 +269,14 @@ public sealed class StudioWorkspace
         return File.Exists(fullPath) ? File.ReadAllText(fullPath, Encoding.UTF8) : null;
     }
 
-    /// <summary>检查指定副本的某个源文件当前是否存在用户覆写。</summary>
-    public bool HasOverride(string dutyKey, string fileName, out string overridePath)
-    {
-        overridePath = Path.Combine(OverridesDirectory, dutyKey, fileName);
-        return !string.IsNullOrWhiteSpace(dutyKey)
-            && !string.IsNullOrWhiteSpace(fileName)
-            && File.Exists(overridePath);
-    }
-
     /// <summary>检查指定副本目录下是否存在任意用户覆写文件（.cs 或 .json）。</summary>
     public bool HasAnyOverrideForDuty(string dutyKey)
     {
-        if (string.IsNullOrWhiteSpace(dutyKey))
+        if (!IsSafeDutyKey(dutyKey))
             return false;
 
-        var dir = Path.Combine(OverridesDirectory, dutyKey);
+        if (!StudioPathGuard.TryResolveContainedRelativePath(OverridesDirectory, dutyKey, out var dir))
+            return false;
         return Directory.Exists(dir) && Directory.EnumerateFiles(dir, "*.*", SearchOption.TopDirectoryOnly)
             .Any(static p => p.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".json", StringComparison.OrdinalIgnoreCase));
     }
@@ -310,6 +287,8 @@ public sealed class StudioWorkspace
         IReadOnlyDictionary<string, string>? inMemoryOverridesByFileName = null)
     {
         ArgumentNullException.ThrowIfNull(duty);
+        if (!IsSafeDutyKey(duty.DutyKey))
+            return [];
 
         var relPaths = new List<string>(8);
         if (!string.IsNullOrWhiteSpace(duty.MechanicsFile))
@@ -319,15 +298,16 @@ public sealed class StudioWorkspace
         if (!string.IsNullOrWhiteSpace(duty.WaymarksFile))
             relPaths.Add(duty.WaymarksFile.Replace('\\', '/'));
 
-        var scriptDir = Path.Combine(ScriptsDirectory, "scripts", duty.DutyKey);
-        if (Directory.Exists(scriptDir))
+        if (StudioPathGuard.TryResolveContainedRelativePath(ScriptsDirectory, $"scripts/{duty.DutyKey}", out var scriptDir)
+            && Directory.Exists(scriptDir))
         {
             foreach (var csFile in Directory.EnumerateFiles(scriptDir, "*.cs", SearchOption.TopDirectoryOnly).OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
                 relPaths.Add($"scripts/{duty.DutyKey}/{Path.GetFileName(csFile)}");
         }
 
         var diskOverrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var dutyOverrideDir = Path.Combine(OverridesDirectory, duty.DutyKey);
+        if (!StudioPathGuard.TryResolveContainedRelativePath(OverridesDirectory, duty.DutyKey, out var dutyOverrideDir))
+            return [];
         if (Directory.Exists(dutyOverrideDir))
         {
             foreach (var file in Directory.GetFiles(dutyOverrideDir, "*.cs", SearchOption.TopDirectoryOnly).OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
@@ -339,10 +319,12 @@ public sealed class StudioWorkspace
 
         foreach (var rel in relPaths)
         {
+            if (!StudioPathGuard.TryResolveContainedRelativePath(ScriptsDirectory, rel, out var baselineFull))
+                continue;
+
             var fileName = Path.GetFileName(rel);
             consumedNames.Add(fileName);
 
-            var baselineFull = Path.Combine(ScriptsDirectory, rel.Replace('/', Path.DirectorySeparatorChar));
             var hasDiskOverride = diskOverrides.TryGetValue(fileName, out var diskOverridePath);
 
             if (inMemoryOverridesByFileName is not null && inMemoryOverridesByFileName.TryGetValue(fileName, out var draftText))
@@ -394,6 +376,26 @@ public sealed class StudioWorkspace
         }
 
         return result;
+    }
+
+    private static bool IsSafeDutyKey(string? dutyKey)
+    {
+        if (string.IsNullOrWhiteSpace(dutyKey) || dutyKey.Length > 64)
+            return false;
+        var trimmed = dutyKey.Trim();
+        if (trimmed is "." or ".."
+            || trimmed.EndsWith('.')
+            || trimmed.EndsWith(' ')
+            || trimmed.Contains("..", StringComparison.Ordinal)
+            || trimmed.IndexOf('/') >= 0
+            || trimmed.IndexOf('\\') >= 0
+            || trimmed.IndexOf(':') >= 0
+            || trimmed.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            return false;
+        }
+
+        return true;
     }
 
     private static string DiscoverRepoRoot()

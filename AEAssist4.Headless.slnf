@@ -14,6 +14,7 @@
       "tools\\AEAssist4.CombatReplay\\AEAssist4.CombatReplay.csproj",
       "tools\\AEAssist4.Studio\\AEAssist4.Studio.csproj",
       "tools\\AEAssist4.DutyDataGen\\AEAssist4.DutyDataGen.csproj",
+      "tools\\AEAssist4.DutyDataGen.Lumina\\AEAssist4.DutyDataGen.Lumina.csproj",
       "test\\AEAssist4.Simulation\\AEAssist4.Simulation.csproj",
       "test\\AEAssist4.Simulator.Mocks\\AEAssist4.Simulator.Mocks.csproj",
       "test\\AEAssist4.HostTestKit\\AEAssist4.HostTestKit.csproj",

@@ -439,8 +439,9 @@ public sealed class FrameworkActionTests
         var world = InterruptWorld(CastingEnemy(20, 2_000, distance: 5));
         world.SetCurrentTarget(20);
 
+        using var host = new MockDalamudHost(world);
         var services = new ServiceCollection();
-        services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+        services.AddSingleton<IDalamudHost>(host);
         ServiceRegistrar.Register(services);
         SimulatorEnvironment.Apply(services, world);
         services.AddSingleton(DispatchProxyStub.Create<ICombatHotkeyInput>((method, args) =>
@@ -952,6 +953,9 @@ public sealed class FrameworkActionTests
     [InlineData(10f, 0f, 1)]
     [InlineData(10f, 12f, 1)]
     [InlineData(2f, null, 1)]
+    [InlineData(10f, float.NaN, 0)]
+    [InlineData(10f, float.PositiveInfinity, 0)]
+    [InlineData(10f, float.NegativeInfinity, 0)]
     public void DamageDashRangeGuardLimitsAutomaticDamagingTargetDashByJobRange(float enemyDistance, float? configuredRange, int expectedSubmitted)
     {
         const uint forkedRaiju = 25777u;
@@ -1405,8 +1409,9 @@ public sealed class FrameworkActionTests
             _ => DispatchProxyStub.Default(method.ReturnType)
         });
 
+        using var host = new MockDalamudHost(world);
         var services = new ServiceCollection();
-        services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+        services.AddSingleton<IDalamudHost>(host);
         ServiceRegistrar.Register(services);
         SimulatorEnvironment.Apply(services, world);
         services.AddSingleton(spyActions);
@@ -1504,8 +1509,9 @@ public sealed class FrameworkActionTests
         Action<CombatRoutineService, int>? beforeFrame = null,
         IMemApiManualActions? manualActionsOverride = null)
     {
+        using var host = new MockDalamudHost(world);
         var services = new ServiceCollection();
-        services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+        services.AddSingleton<IDalamudHost>(host);
         ServiceRegistrar.Register(services);
         SimulatorEnvironment.Apply(services, world);
         services.AddSingleton(pluginsOverride);
@@ -1612,8 +1618,9 @@ public sealed class FrameworkActionTests
     private static ActionAttempt[] Run(SimulatedCombatWorld world, CombatRoutineSettings settings, bool paused = false,
         int frameCount = 10, Action<CombatRoutineService, int>? beforeFrame = null)
     {
+        using var host = new MockDalamudHost(world);
         var services = new ServiceCollection();
-        services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+        services.AddSingleton<IDalamudHost>(host);
         ServiceRegistrar.Register(services);
         SimulatorEnvironment.Apply(services, world);
         services.AddSingleton(new Configuration

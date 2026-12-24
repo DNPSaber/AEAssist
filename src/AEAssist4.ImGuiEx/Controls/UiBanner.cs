@@ -54,7 +54,7 @@ public static class UiBanner
         var barW = 3f * scale;
         var rounding = UiColors.RadiusSm * scale;
         var availW = MathF.Max(1f, ImGui.GetContentRegionAvail().X);
-        var textWrapW = MathF.Max(20f * scale, availW - barW - padX * 2f);
+        var textWrapW = MathF.Max(1f, availW - barW - padX * 2f);
         var textSize = ImGui.CalcTextSize(text, false, textWrapW);
         var boxH = MathF.Max(ImGui.GetTextLineHeight(), textSize.Y) + padY * 2f;
 
@@ -73,7 +73,7 @@ public static class UiBanner
         ImGui.Dummy(new Vector2(availW, boxH));
         var visible = ImGui.IsItemVisible();
         var textPos = UiFont.Snap(new Vector2(min.X + barW + padX, min.Y + padY));
-        drawList.AddText(ImGui.GetFont(), ImGui.GetFontSize(), textPos, ImGui.GetColorU32(UiColors.TextDefault()), text, textWrapW);
+        UiFont.DrawWrapped(drawList, textPos, ImGui.GetColorU32(UiColors.TextDefault()), text, ImGui.GetFontSize(), textWrapW);
 
         if (UiAutomationProbe.Enabled)
             UiAutomationProbe.RecordCustom(UiWidgetRole.Text, text, min, max, visible: visible, valueText: text, stripId: false);

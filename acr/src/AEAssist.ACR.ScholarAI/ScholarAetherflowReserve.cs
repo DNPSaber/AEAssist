@@ -12,8 +12,10 @@ internal enum ScholarAetherflowReserveMode : byte
     Off,
     /// <summary>最多只保留 1 颗应急，不随压力加码；终战、转场与刷新前仍放行。</summary>
     One,
-    /// <summary>按队伍压力自动保留 1/2/3 颗。</summary>
+    /// <summary>平时全部留给治疗，安全且临近刷新时才使用能量吸收。</summary>
     Auto,
+    /// <summary>快速清豆 QT 生效时不等刷新，仍为治疗让路。</summary>
+    QuickDrain,
 }
 
 /// <summary>单次以太超流治疗储备判定的原因，供调试面板与规则解释使用。</summary>
@@ -31,14 +33,15 @@ internal enum ScholarAetherflowReserveReason : byte
     FairyMissing,
     LowMana,
     Emergency,
+    RaiseRecovery,
+    QuickDrain,
 }
 
 /// <summary>单帧以太超流治疗储备判定结果（应保留层数与触发原因）。</summary>
 internal readonly record struct ScholarAetherflowReserveDecision(int Stacks, ScholarAetherflowReserveReason Reason);
 
 /// <summary>
-/// 把能量吸收倾泻约束在治疗储备之上的纯值策略：统一处理模式、血量压力、预警威胁与以太超流冷却，
-/// 并在终战/转场或刷新前 5 秒放行，避免为了保豆牺牲刷新节奏。
+/// 统一计算能量吸收的治疗储备。自动与快速清豆共用血线、复活及伤害预警保护。
 /// </summary>
 internal static class ScholarAetherflowReserve
 {
@@ -48,14 +51,16 @@ internal static class ScholarAetherflowReserve
     private const long PartyThreatHorizonMs = 10_000;
     private const long TankBusterHorizonMs = 5_000;
     private const long ThreatCooldownMarginMs = 1_500;
-    private const long ThreatCooldownCapMs = 12_000;
     private const int LowManaPercent = 40;
 
-    /// <summary>读取以太超流冷却：就绪返回 0，动作缺失返回最大值。</summary>
+    /// <summary>读取以太超流冷却，未知或未解锁时不预测刷新。</summary>
     public static long CooldownMs(ICombatFrame frame) =>
         ActionReadyQuery.IsReady(frame, Aetherflow)
             ? 0L
-            : FrameQuery.Action(frame, Aetherflow.Key)?.CooldownRemainingMs ?? long.MaxValue;
+            : FrameQuery.Action(frame, Aetherflow.Key) is
+                { Availability: Availability.Available, IsUnlocked: true, CooldownRemainingMs: > 0 and var remaining }
+                ? remaining
+                : long.MaxValue;
 
     /// <summary>终战或即将转场时允许泄豆，不再为后续治疗保留；按当前层数与当前 GCD 预留单插倾泻窗口。</summary>
     public static bool ShouldDumpBeforeEnd(long fightRemainingMs, long nextDowntimeInMs, int stacks = 0, long gcdMs = 2_500)
@@ -70,6 +75,7 @@ internal static class ScholarAetherflowReserve
         ICombatFrame frame,
         HealerPartySnapshot allies,
         ScholarAetherflowReserveMode mode,
+        int stacks,
         AcrTimelineView timeline,
         long timelineNowMs,
         long aetherflowCooldownMs,
@@ -78,40 +84,45 @@ internal static class ScholarAetherflowReserve
     {
         if (mode == ScholarAetherflowReserveMode.Off)
             return new(0, ScholarAetherflowReserveReason.Disabled);
-        var gauge = frame.JobGauge?.Scholar;
-        var stacks = gauge?.Aetherflow ?? 0;
         var gcdMs = frame.ExecutionWindow.GcdDurationMs is > 0 and var duration ? duration : 2_500L;
-        if (ShouldDumpBeforeEnd(fightRemainingMs, nextDowntimeInMs, stacks, gcdMs))
-            return new(0, ScholarAetherflowReserveReason.FightEnding);
-
         var refreshReleaseMs = Math.Max(RefreshReleaseMs, stacks * gcdMs + 1_000L);
         if (mode == ScholarAetherflowReserveMode.One)
+        {
+            if (ShouldDumpBeforeEnd(fightRemainingMs, nextDowntimeInMs, stacks, gcdMs))
+                return new(0, ScholarAetherflowReserveReason.FightEnding);
             return aetherflowCooldownMs <= refreshReleaseMs
                 ? new(0, ScholarAetherflowReserveReason.RefreshSoon)
                 : new(1, ScholarAetherflowReserveReason.Healthy);
+        }
 
+        // 快照含自身与治疗范围内的存活队友。起身保护消失后仍要独立检查血线。
+        foreach (ref readonly var ally in allies.Allies)
+        {
+            if (StatusQuery.HasActiveStatus(frame, ally.Id, HealerStatusQuery.TranscendentStatus))
+                return new(AetherflowCap, ScholarAetherflowReserveReason.RaiseRecovery);
+        }
         var lowest = allies.LowestWithoutLivingDead;
         if (allies.WalkingDead is not null || lowest is { Hp: <= ScholarHealing.LustrateEmergencyHp })
-            return new(3, ScholarAetherflowReserveReason.Emergency);
+            return new(AetherflowCap, ScholarAetherflowReserveReason.Emergency);
 
         if (allies.HurtNearPlayer(FairyHealRadius, ScholarHealing.GroupAbilityHp) >= ScholarHealing.GroupSize)
-            return new(2, ScholarAetherflowReserveReason.GroupHurt);
+            return new(AetherflowCap, ScholarAetherflowReserveReason.GroupHurt);
         if (allies.LowestTank is { Hp: <= ScholarHealing.TankSustainHp })
-            return new(2, ScholarAetherflowReserveReason.TankLow);
+            return new(AetherflowCap, ScholarAetherflowReserveReason.TankLow);
         if (lowest is { Hp: <= ScholarHealing.SingleGcdHp })
-            return new(2, ScholarAetherflowReserveReason.SingleLow);
+            return new(AetherflowCap, ScholarAetherflowReserveReason.SingleLow);
 
-        var incomingHighParty = HealerThreatQuery.HasIncomingPartyDamage(
+        // 以太超流转好后还要有时间插入补豆，不能把伤害落地之后的刷新算作可用。
+        var incomingHighParty = HealerThreatQuery.NextPartyDamage(
             frame,
             timeline,
             timelineNowMs,
             PartyThreatHorizonMs,
             out var partyImpactMs,
-            out _,
-            out _,
-            TimelineEventSeverity.High);
-        if (incomingHighParty && aetherflowCooldownMs > Math.Min(partyImpactMs + ThreatCooldownMarginMs, ThreatCooldownCapMs))
-            return new(2, ScholarAetherflowReserveReason.IncomingPartyDamage);
+            TimelineEventSeverity.High,
+            minLeadMs: 0);
+        if (incomingHighParty is not null && aetherflowCooldownMs > partyImpactMs - ThreatCooldownMarginMs)
+            return new(AetherflowCap, ScholarAetherflowReserveReason.IncomingPartyDamage);
 
         var incomingTankBuster = HealerThreatQuery.TryFindIncomingTankBuster(
             frame,
@@ -121,24 +132,27 @@ internal static class ScholarAetherflowReserve
             HealRange,
             out _,
             out var busterImpactMs,
-            out _);
-        if (incomingTankBuster && aetherflowCooldownMs > Math.Min(busterImpactMs + ThreatCooldownMarginMs, ThreatCooldownCapMs))
-            return new(2, ScholarAetherflowReserveReason.IncomingTankBuster);
+            out _,
+            minLeadMs: 0);
+        if (incomingTankBuster && aetherflowCooldownMs > busterImpactMs - ThreatCooldownMarginMs)
+            return new(AetherflowCap, ScholarAetherflowReserveReason.IncomingTankBuster);
 
-        // 队伍健康且无迫近高压威胁时，以太超流即将转好或已就绪即先放行泄豆，避免起手转化后立刻用以太超流顶掉 2 层豆子。
+        if (mode == ScholarAetherflowReserveMode.QuickDrain)
+            return new(0, ScholarAetherflowReserveReason.QuickDrain);
         if (aetherflowCooldownMs <= refreshReleaseMs)
             return new(0, ScholarAetherflowReserveReason.RefreshSoon);
 
+        var gauge = frame.JobGauge?.Scholar;
         var seraphActive = gauge is { SeraphRemainingMs: > 0 };
         var fairyUnavailable = !seraphActive
             && !ScholarPolicy.HasStatus(frame, frame.Player.ObjectId, SeraphismStatus)
             && (gauge is { HasPet: false } || ScholarPolicy.HasStatus(frame, frame.Player.ObjectId, DissipationStatus));
         if (fairyUnavailable)
-            return new(2, ScholarAetherflowReserveReason.FairyMissing);
+            return new(AetherflowCap, ScholarAetherflowReserveReason.FairyMissing);
         if (IsLowMana(frame))
-            return new(2, ScholarAetherflowReserveReason.LowMana);
+            return new(AetherflowCap, ScholarAetherflowReserveReason.LowMana);
 
-        return new(1, ScholarAetherflowReserveReason.Healthy);
+        return new(AetherflowCap, ScholarAetherflowReserveReason.Healthy);
     }
 
     private static bool IsLowMana(ICombatFrame frame)

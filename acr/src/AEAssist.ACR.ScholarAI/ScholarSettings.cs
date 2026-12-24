@@ -8,6 +8,7 @@ namespace AEAssist.ACR.ScholarAI;
 internal static class ScholarSettings
 {
     public const string Heal = "heal";
+    public const string QuickEnergyDrain = "quick-energy-drain";
     public const string AetherflowReserve = "aetherflow-reserve";
     public const string AetherflowReserveAuto = "auto";
     public const string AetherflowReserveOne = "one";
@@ -15,6 +16,8 @@ internal static class ScholarSettings
 
     public const string MutHealOn = "mut.heal.on";
     public const string MutHealOff = "mut.heal.off";
+    public const string MutQuickEnergyDrainOn = "mut.quick_energy_drain.on";
+    public const string MutQuickEnergyDrainOff = "mut.quick_energy_drain.off";
     public const string MutAetherflowReserveAuto = "mut.aetherflow_reserve.auto";
     public const string MutAetherflowReserveOne = "mut.aetherflow_reserve.one";
     public const string MutAetherflowReserveOff = "mut.aetherflow_reserve.off";
@@ -36,7 +39,7 @@ internal static class ScholarSettings
 
     private static readonly IReadOnlyList<UiOption> AetherflowReserveOptions =
     [
-        new(AetherflowReserveAuto, "ai.sch.aetherflow_reserve_auto"),
+        new(AetherflowReserveAuto, "ai.sch.aetherflow_reserve_auto"), // 自动（治疗优先）
         new(AetherflowReserveOne, "ai.sch.aetherflow_reserve_one"),
         new(AetherflowReserveOff, "ai.sch.aetherflow_reserve_off"),
     ];
@@ -44,9 +47,12 @@ internal static class ScholarSettings
     /// <summary>学者声明的完整 UI、热键、更新日志与浮层窗格。</summary>
     public static readonly RotationUi Ui = BuildUi();
 
-    /// <summary>读取「能量吸收保留以太」模式；缺省或未知选项回退到自动。</summary>
+    /// <summary>快速清豆开启时临时覆盖储备策略，关闭后沿用原选项。缺省或未知选项回退到自动。</summary>
     public static ScholarAetherflowReserveMode ReadAetherflowReserveMode(ICallbackContext? context)
     {
+        if (SettingQuery.ReadBoolOrDefault(context, QuickEnergyDrain, false))
+            return ScholarAetherflowReserveMode.QuickDrain;
+
         var option = SettingQuery.ReadOptionOrDefault(context, AetherflowReserve, AetherflowReserveAuto);
         return option switch
         {
@@ -66,6 +72,14 @@ internal static class ScholarSettings
                 defaultValue: true,
                 sectionKey: "ai.sch.section.healing", // 治疗与妖精
                 descriptionKey: "ai.sch.heal_hint",
+                includeInOverlay: true)
+            .AddToggle(
+                QuickEnergyDrain,
+                "ai.sch.quick_energy_drain", // 快速能量吸收
+                "ai.sch.short.quick_energy_drain", // 快速清豆
+                defaultValue: false,
+                sectionKey: "ai.sch.section.healing", // 治疗与妖精
+                descriptionKey: "ai.sch.quick_energy_drain_hint",
                 includeInOverlay: true)
             .AddSelectSetting(
                 AetherflowReserve,
@@ -106,16 +120,24 @@ internal static class ScholarSettings
                 Heal,
                 "Enable automatic healing",
                 "Silence automatic healing for high-end timeline play")
-            .AddMutation(MutAetherflowReserveAuto, AetherflowReserve, SettingValue.FromOptionKey(AetherflowReserveAuto), "Scale the Aetherflow healing reserve by party pressure (1/2/3)")
-            .AddMutation(MutAetherflowReserveOne, AetherflowReserve, SettingValue.FromOptionKey(AetherflowReserveOne), "Always keep one Aetherflow stack for healing")
+            .AddBoolMutations(
+                MutQuickEnergyDrainOn,
+                MutQuickEnergyDrainOff,
+                QuickEnergyDrain,
+                "Spend Aetherflow with Energy Drain whenever safe",
+                "Resume the selected Aetherflow reserve policy")
+            .AddMutation(MutAetherflowReserveAuto, AetherflowReserve, SettingValue.FromOptionKey(AetherflowReserveAuto), "Save all stacks for healing until Aetherflow is about to refresh and the party is safe")
+            .AddMutation(MutAetherflowReserveOne, AetherflowReserve, SettingValue.FromOptionKey(AetherflowReserveOne), "Keep one Aetherflow stack outside refresh and end windows")
             .AddMutation(MutAetherflowReserveOff, AetherflowReserve, SettingValue.FromOptionKey(AetherflowReserveOff), "Dump Aetherflow with Energy Drain for DPS")
             .AddPreset(
                 PresetHighEnd,
                 MutHealOff,
+                MutQuickEnergyDrainOff,
                 MutAetherflowReserveOff)
             .AddPreset(
                 PresetDungeon,
                 MutHealOn,
+                MutQuickEnergyDrainOff,
                 MutAetherflowReserveAuto)
             .AddChangelog(
                 "4.1.1",

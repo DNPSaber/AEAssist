@@ -66,6 +66,15 @@ public sealed class ProductionAcceptanceTests
     [InlineData("SamuraiAI", "AEAssist.ACR.SamuraiAI", "ai.sam", JobId.Samurai)]
     [InlineData("ReaperAI", "AEAssist.ACR.ReaperAI", "ai.rpr", JobId.Reaper)]
     [InlineData("ViperAI", "AEAssist.ACR.ViperAI", "ai.vpr", JobId.Viper)]
+    [InlineData("BaseClassAI", "AEAssist.ACR.BaseClassAI", "ai.gla", JobId.Gladiator)]
+    [InlineData("BaseClassAI", "AEAssist.ACR.BaseClassAI", "ai.pgl", JobId.Pugilist)]
+    [InlineData("BaseClassAI", "AEAssist.ACR.BaseClassAI", "ai.mrd", JobId.Marauder)]
+    [InlineData("BaseClassAI", "AEAssist.ACR.BaseClassAI", "ai.lnc", JobId.Lancer)]
+    [InlineData("BaseClassAI", "AEAssist.ACR.BaseClassAI", "ai.arc", JobId.Archer)]
+    [InlineData("BaseClassAI", "AEAssist.ACR.BaseClassAI", "ai.cnj", JobId.Conjurer)]
+    [InlineData("BaseClassAI", "AEAssist.ACR.BaseClassAI", "ai.thm", JobId.Thaumaturge)]
+    [InlineData("BaseClassAI", "AEAssist.ACR.BaseClassAI", "ai.acn", JobId.Arcanist)]
+    [InlineData("BaseClassAI", "AEAssist.ACR.BaseClassAI", "ai.rog", JobId.Rogue)]
     public void EveryProductionPackageRunsThroughCoordinatorReloadsAndCollectsAfterClose(
         string folder,
         string expectedPackageId,
@@ -816,7 +825,8 @@ public sealed class ProductionAcceptanceTests
         fixture.InstallPackage(PackageFor(folder), folder);
         fixture.Manager.ReloadAll();
 
-        var initial = Assert.Single(fixture.Manager.Snapshot.LoadedRotations);
+        var initial = Assert.Single(fixture.Manager.Snapshot.LoadedRotations,
+            rotation => rotation.Identity.RotationId == new RotationId(expectedRotationId));
         Assert.Equal(new PackageId(expectedPackageId), initial.Identity.PackageId);
         Assert.Equal(new RotationId(expectedRotationId), initial.Identity.RotationId);
         Assert.Equal(initial.Rotation.Name, initial.DisplayName);
@@ -824,8 +834,9 @@ public sealed class ProductionAcceptanceTests
 
         AssertMitigationSupport(initial, job);
         var initialAssembly = fixture.GetCallbackAssembly(initial.SessionKey);
-        Assert.Same(typeof(IRoutinePackage).Assembly, initialAssembly.GetReferencedAssemblies()
-            .Select(Assembly.Load).Single(assembly => assembly.GetName().Name == typeof(IRoutinePackage).Assembly.GetName().Name));
+        var contractsName = typeof(IRoutinePackage).Assembly.GetName().Name;
+        Assert.Same(typeof(IRoutinePackage).Assembly, Assembly.Load(
+            initialAssembly.GetReferencedAssemblies().Single(assembly => assembly.Name == contractsName)));
         var initialContext = new WeakReference(AssemblyLoadContext.GetLoadContext(initialAssembly)!);
         var initialSessionKey = initial.SessionKey;
 
@@ -870,6 +881,7 @@ public sealed class ProductionAcceptanceTests
     private static PackageSessionTests.TestPackage PackageFor(string folder) => folder switch
     {
         "BardAI" => PackageSessionTests.TestPackage.FromAi(),
+        "BaseClassAI" => PackageSessionTests.TestPackage.FromBaseClass(),
         "PictomancerAI" => PackageSessionTests.TestPackage.FromPictomancer(),
         "MachinistAI" => PackageSessionTests.TestPackage.FromMachinist(),
         "WhiteMageAI" => PackageSessionTests.TestPackage.FromWhiteMage(),

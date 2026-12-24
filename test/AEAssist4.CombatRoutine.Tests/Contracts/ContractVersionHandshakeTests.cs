@@ -95,7 +95,9 @@ public sealed class ContractVersionHandshakeTests
         var pluginDir = Path.Combine(root.Path, "bin", "plugin");
         Directory.CreateDirectory(pluginDir);
         var pluginInterface = CreatePluginInterface(new FileInfo(Path.Combine(pluginDir, "AEAssist4.dll")), Path.Combine(root.Path, "config"));
-        using var manager = CreateRotationManager(pluginInterface);
+        var created = CreateRotationManager(pluginInterface);
+        using var services = created.Services;
+        using var manager = created.Manager;
 
         var packageDir = Path.Combine(manager.AcrRootDirectory, folderName);
         Directory.CreateDirectory(packageDir);
@@ -172,7 +174,7 @@ public sealed class ContractVersionHandshakeTests
         Assert.True(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
     }
 
-    private static RotationManager CreateRotationManager(IDalamudPluginInterface pluginInterface)
+    private static (RotationManager Manager, ServiceProvider Services) CreateRotationManager(IDalamudPluginInterface pluginInterface)
     {
         var combatRoutine = (CombatRoutineService)RuntimeHelpers.GetUninitializedObject(typeof(CombatRoutineService));
         typeof(CombatRoutineService).GetField("_execution", BindingFlags.Instance | BindingFlags.NonPublic)!
@@ -192,7 +194,7 @@ public sealed class ContractVersionHandshakeTests
         var toastGui = DispatchProxyStub.Create<IToastGui>((method, _) => DispatchProxyStub.Default(method.ReturnType));
         var services = new ServiceCollection().AddSingleton<IClock>(new Clock()).BuildServiceProvider();
 
-        return new RotationManager(
+        return (new RotationManager(
             combatRoutine,
             client,
             new RotationUiService(),
@@ -203,7 +205,7 @@ public sealed class ContractVersionHandshakeTests
             toastGui,
             new Configuration(),
             services,
-            new TimelineInterpreter());
+            new TimelineInterpreter()), services);
     }
 
     private static IDalamudPluginInterface CreatePluginInterface(FileInfo assemblyLocation, string configDir)

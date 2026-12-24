@@ -211,7 +211,7 @@ public sealed partial class CombatRoutineService
         _lastEventLossKind = EventLossKind.Complete;
         _lastEventLossLoggedMs = long.MinValue;
         _lastObservedWeatherId = null;
-        _seenTargetDataIds.Clear();
+        _seenTargetDataIds?.Clear();
     }
 
     private bool IsCombatLogStartRelevant(in CombatFrame frame, bool pullWindowOpen) =>

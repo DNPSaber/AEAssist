@@ -30,6 +30,14 @@ public readonly record struct WorldHintsFrameOutput(
     bool HasActiveModule = false,
     bool IsExclusive = false)
 {
+    private bool IsEmpty =>
+        !WorldHints.IsAvailable && !HasActiveModule && !HoldCasts
+        && !ForceCancelCast && !SuppressActions && !SuppressTargetFacingActions
+        && !MaxCastTimeMs.HasValue && !RaidwideAtMs.HasValue
+        && !TankBusterAtMs.HasValue && !KnockbackAtMs.HasValue
+        && !ForbiddenDirectionsNextInMs.HasValue
+        && ShouldCleanseMask == 0 && TankBusterPlayersMask == 0;
+
     /// <summary>
     /// 合并高优先级提供方（<paramref name="primary"/>）与次级提供方（<paramref name="secondary"/>）的帧输出。
     /// 若 <paramref name="primary"/> 声明 <see cref="IsExclusive"/>，则独占写入权并忽略 <paramref name="secondary"/>（防止双重门控叠加）。
@@ -38,22 +46,10 @@ public readonly record struct WorldHintsFrameOutput(
     {
         if (primary.IsExclusive)
             return primary;
-        if (!primary.WorldHints.IsAvailable && !primary.HasActiveModule && !primary.HoldCasts
-            && !primary.ForceCancelCast && !primary.SuppressActions && !primary.SuppressTargetFacingActions
-            && !primary.MaxCastTimeMs.HasValue && !primary.RaidwideAtMs.HasValue
-            && !primary.TankBusterAtMs.HasValue && !primary.KnockbackAtMs.HasValue
-            && primary.ShouldCleanseMask == 0 && primary.TankBusterPlayersMask == 0)
-        {
+        if (primary.IsEmpty)
             return secondary;
-        }
-        if (!secondary.WorldHints.IsAvailable && !secondary.HasActiveModule && !secondary.HoldCasts
-            && !secondary.ForceCancelCast && !secondary.SuppressActions && !secondary.SuppressTargetFacingActions
-            && !secondary.MaxCastTimeMs.HasValue && !secondary.RaidwideAtMs.HasValue
-            && !secondary.TankBusterAtMs.HasValue && !secondary.KnockbackAtMs.HasValue
-            && secondary.ShouldCleanseMask == 0 && secondary.TankBusterPlayersMask == 0)
-        {
+        if (secondary.IsEmpty)
             return primary;
-        }
 
         var pHints = primary.WorldHints;
         var sHints = secondary.WorldHints;

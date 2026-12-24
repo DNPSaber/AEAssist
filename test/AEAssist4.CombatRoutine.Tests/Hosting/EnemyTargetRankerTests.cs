@@ -386,15 +386,63 @@ public sealed class EnemyTargetRankerTests
         Assert.Null(ranker.Pick(frame with { Entities = frame.Entities[..1] }, settings, false));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeepDungeonFallsBackToNearestIdleEnemyOnlyWithoutAnEligibleEngagedEnemy(bool inCombat)
+    {
+        var frame = Frame([
+            Enemy(11, 2) with { InCombat = false, AttackMarkerNumber = 1 },
+            Enemy(12, 1) with { InCombat = false },
+            Enemy(13, 12),
+        ]);
+        frame = frame with { Encounter = frame.Encounter with { InDeepDungeon = true, InCombat = inCombat } };
+        var settings = new TargetSelectorSettings { AllowUnengagedInDeepDungeon = true, PrioritizeAttackMarkers = true };
+        var ranker = new EnemyTargetRanker([]);
+        Assert.Equal(13UL, ranker.Pick(frame, settings, false)?.ObjectId);
+        var idle = frame with { Entities = frame.Entities[..2] };
+        Assert.Equal(12UL, ranker.Pick(idle, settings, false)?.ObjectId);
+        Assert.Null(ranker.Pick(idle with { CurrentTarget = new(12) }, settings, false));
+        // 两只未进战怪距离接近时保持当前目标。一旦有已进战的怪，立即优先选它。
+        Assert.Null(ranker.Pick(idle with { CurrentTarget = new(11) }, settings, false));
+        Assert.Equal(13UL, ranker.Pick(frame with { CurrentTarget = new(11) }, settings, false)?.ObjectId);
+        Assert.Null(ranker.Pick(idle with { CurrentTarget = new(11) }, settings, true));
+        Assert.Null(ranker.Pick(idle with { Encounter = default }, settings, false));
+    }
+
     [Fact]
-    public void DeepDungeonAoeCountsOtherPlayersEnemiesAndKeepsAdmittedPrimaryTargets()
+    public void DeepDungeonFallbackStillChecksRangeHealthDutyExclusionsAndCombatState()
+    {
+        var frame = Frame([
+            Enemy(11, 1) with { InCombat = null },
+            Enemy(12, 2, hp: 1) with { InCombat = false },
+            Enemy(13, 3) with { InCombat = false, IsTargetable = false },
+            Enemy(14, 4) with { InCombat = false },
+            Enemy(15, 5) with { InCombat = false },
+            Enemy(16, 6) with { InCombat = false },
+            Enemy(17, 31) with { InCombat = false },
+            Enemy(18, 32),
+            Enemy(19, 30) with { InCombat = false },
+        ]);
+        frame = frame with { Encounter = frame.Encounter with { InDeepDungeon = true } };
+        var ranker = new EnemyTargetRanker([new Rule(70, 14, null)]);
+        var settings = new TargetSelectorSettings { AllowUnengagedInDeepDungeon = true };
+        Assert.Equal(19UL, ranker.Pick(frame, settings, false, out _, excludedTargets: new HashSet<ulong> { 15 },
+            blockedTargets: new HashSet<ulong> { 16 })?.ObjectId);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeepDungeonAoeCountsOtherPlayersEnemiesAndKeepsAdmittedPrimaryTargets(bool allowUnengaged)
     {
         var frame = Frame([Enemy(11, 1) with { InCombat = false }, Enemy(12, 4), Enemy(13, 6), Enemy(14, 8)], 11, 13, 14);
         frame = frame with { Encounter = frame.Encounter with { InDeepDungeon = true, DutyState = DutyState.InProgress } };
         var ranker = new EnemyTargetRanker([]);
         var provider = new AoeProvider(13);
 
-        Assert.Equal(12UL, ranker.Pick(frame, new(), false, out var advice, provider)?.ObjectId);
+        var settings = new TargetSelectorSettings { AllowUnengagedInDeepDungeon = allowUnengaged };
+        Assert.Equal(12UL, ranker.Pick(frame, settings, false, out var advice, provider)?.ObjectId);
         Assert.Equal(13UL, advice.ObjectId);
         Assert.Equal(new ulong[] { 13, 14 }, provider.CandidateIds);
         Assert.Equal(new ulong[] { 12, 13, 14 }, provider.EnemyIds);

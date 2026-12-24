@@ -66,11 +66,10 @@ internal sealed class ActivityCapsule
     public ActivityCapsule(ICombatRoutineService combatRoutine, ILocalization? localization = null)
     {
         _combatRoutine = combatRoutine;
-        _localization = localization;
+        _localization = localization ?? App.GetService<ILocalization>();
     }
 
-    private string? CurrentUiLanguage =>
-        _localization?.CurrentLanguage ?? App.GetService<ILocalization>()?.CurrentLanguage;
+    private string? CurrentUiLanguage => _localization?.CurrentLanguage;
 
     /// <summary>清空展示缓存并重置动效进度（状态胶囊隐藏时调用）。</summary>
     public void Reset()
@@ -80,6 +79,7 @@ internal sealed class ActivityCapsule
         _cachedActiveCount = 0;
         _lastSequence = 0;
         _textSequence = -1;
+        _hasShownColor = false;
     }
 
     // 纯函数：计算提示胶囊左上角坐标——默认水平居中于状态胶囊正下方，放不下而上方更宽敞时翻到上方。

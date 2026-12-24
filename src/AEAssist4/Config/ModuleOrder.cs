@@ -7,11 +7,12 @@ public static class ModuleOrder
     public const int Home = 0;
     public const int CombatRoutine = 100;
     public const int Actions = 150;
-    public const int Automation = 175;
-    public const int Mechanics = 185;
-    public const int DutyFlow = 190;
-    public const int TargetSelector = 200;
-    public const int OnlineData = 300;
-    public const int Integrations = 325;
-    public const int Interface = 350;
+    public const int TargetSelector = 160;
+    public const int Mechanics = 200;
+    public const int DutyFlow = 210;
+    public const int Automation = 220;
+    public const int Interface = 300;
+    public const int Integrations = 320;
+    public const int SystemData = 350;
+    public const int OnlineData = SystemData;
 }

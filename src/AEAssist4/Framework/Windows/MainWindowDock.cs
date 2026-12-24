@@ -49,7 +49,7 @@ internal sealed class MainWindowDock : Window
 
     public override void PreOpenCheck()
     {
-        var shouldOpen = !_mainWindow.IsOpen;
+        var shouldOpen = !_mainWindow.IsOpen && _configuration.ShowDockIcon;
         IsOpen = shouldOpen;
         if (!shouldOpen || _placed)
             return;
@@ -129,7 +129,7 @@ internal sealed class MainWindowDock : Window
         var rounding = ImGui.GetStyle().WindowRounding;
         drawList.AddRectFilled(topLeft, topLeft + size, ImGui.GetColorU32(UiColors.IslandSurface with { W = 0.85f }), rounding);
 
-        var text = "AE2";
+        var text = "AE";
         var textSize = ImGui.CalcTextSize(text);
         drawList.AddText(
             UiFont.Snap(topLeft + (size - textSize) * 0.5f),

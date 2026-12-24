@@ -174,11 +174,15 @@ internal sealed unsafe class MemApiManualActions(
                 checkRecastActive: false, checkCastingActive: false) != 0)
             return false;
 
+        var jobId = (JobId)player.ClassJob.RowId;
+        if (!Enum.IsDefined(jobId))
+            return false;
+
         var isGcd = manager->GetRecastGroup((int)ActionType.Action, actual) == GcdRecastGroup
             || manager->GetAdditionalRecastGroup(ActionType.Action, actual) == GcdRecastGroup;
         press = new(_slotActionId, actual, isGcd,
             ResolvedActionTarget.ForObjectId(target.EntityId) with { FrozenDataId = target.BaseId },
-            player.EntityId, clientState.TerritoryType, (JobId)player.ClassJob.RowId, clock.ElapsedMs);
+            player.EntityId, clientState.TerritoryType, jobId, clock.ElapsedMs);
         return true;
     }
 

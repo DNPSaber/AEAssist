@@ -1,3 +1,4 @@
+using System.Numerics;
 using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
@@ -8,13 +9,18 @@ using AEAssist4.Framework.OnlineData;
 using AEAssist4.Framework.Services;
 using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Controls;
+using AEAssist4.ImGuiEx.Effects;
 using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
+using AEAssist4.ImGuiEx.Safety;
+using AEAssist4.SystemData;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 
 namespace AEAssist4.Home;
 
-// 首页显示战斗状态、快捷操作和系统健康。
+// 首页：战前就绪检查工作台，聚合当前职业/ACR 快速切换、运行控制、4 项可点击就绪卡片与快捷入口。
 [Module]
 internal sealed class HomeModule : IModule
 {
@@ -29,28 +35,13 @@ internal sealed class HomeModule : IModule
     private readonly Configuration _configuration;
     private readonly WaymarkPeerDiscoveryService _waymarkPeers;
     private readonly ILocalization _localization;
+    private readonly HudEditModeService? _hudEditMode;
 
     private readonly Card _combatStatusCard;
     private readonly Card _quickActionsCard;
-    private readonly Card _systemHealthCard;
 
     private uint _cachedPotionId;
     private string? _cachedPotionName;
-
-    private string? _cachedLabelLang;
-    private string _hubOpenLabel = string.Empty;
-    private string _hubCloseLabel = string.Empty;
-    private string _overlayShowLabel = string.Empty;
-    private string _overlayHideLabel = string.Empty;
-    private string _settingsOpenLabel = string.Empty;
-    private string _settingsCloseLabel = string.Empty;
-    private string _peerQueryLabel = string.Empty;
-
-    private string? _cachedHealthLang;
-    private int _cachedLoadedRotationCount = -1;
-    private string _cachedHealthOkText = string.Empty;
-    private int _cachedFailedLoadCount = -1;
-    private string _cachedHealthFailedText = string.Empty;
 
     public ModuleInfo Info { get; } = new("home", "module.home", ModuleOrder.Home, "");
 
@@ -65,7 +56,8 @@ internal sealed class HomeModule : IModule
         MainWindow mainWindow,
         Configuration configuration,
         WaymarkPeerDiscoveryService waymarkPeers,
-        ILocalization localization)
+        ILocalization localization,
+        HudEditModeService? hudEditMode = null)
     {
         _combatRoutine = combatRoutine;
         _rotationManager = rotationManager;
@@ -78,24 +70,25 @@ internal sealed class HomeModule : IModule
         _configuration = configuration;
         _waymarkPeers = waymarkPeers;
         _localization = localization;
+        _hudEditMode = hudEditMode;
 
         _combatStatusCard = new Card { Id = "home-combat-status", ContentsAction = DrawCombatStatusContent };
         _quickActionsCard = new Card { Id = "home-quick-actions", ContentsAction = DrawQuickActionsContent };
-        _systemHealthCard = new Card { Id = "home-system-health", ContentsAction = DrawSystemHealthContent };
     }
 
     public void DrawContent()
     {
-        UiSectionHeader.Draw(App.Loc("home.dashboard_title")); // 控制面板
+        PageScaffold.DrawHeader(App.Loc("home.dashboard_title"), App.Loc("home.dashboard_subtitle")); // 控制面板 / 战前就绪状态与常用快捷操作。
 
         _combatStatusCard.Label = App.Loc("home.card_combat_status"); // 战斗状态
         _combatStatusCard.Draw();
         UiLayout.Spacer();
+
+        DrawReadinessGrid();
+        UiLayout.Spacer();
+
         _quickActionsCard.Label = App.Loc("home.card_quick_actions"); // 快捷操作
         _quickActionsCard.Draw();
-        UiLayout.Spacer();
-        _systemHealthCard.Label = App.Loc("home.card_system_health"); // 系统健康
-        _systemHealthCard.Draw();
     }
 
     public void OnSelected() { }
@@ -108,39 +101,202 @@ internal sealed class HomeModule : IModule
         var acrText = _rotationManager.Snapshot.CurrentRotation?.DisplayName ?? App.Loc("combat.none"); // 无
 
         MetricGrid.MetricRow(App.Loc("home.job_label"), jobText); // 当前职业：
+        UiLayout.SameLine();
+        UiLayout.Placeholder(new Vector2(18f * ImGuiHelpers.GlobalScale, 1f));
+        UiLayout.SameLine();
         MetricGrid.MetricRow(App.Loc("home.acr_label"), acrText, highlight: _rotationManager.Snapshot.CurrentRotation is not null); // 当前 ACR：
 
         UiLayout.Spacer();
-
         RotationPanel.DrawControlBar("home-state-bar", _combatRoutine);
 
-        UiLayout.Spacer();
-        DrawPotionIndicator(job);
+        UiLayout.SameLine();
+        if (IslandButton.Draw("##home-goto-acr", App.Loc("home.action_acr_settings"), IslandButtonKind.Bordered, UiColors.Accent())) // 当前 ACR 配置
+            _mainWindow.NavigateTo("combat", CombatRoutineModule.TabCurrentAcr);
+
+        if (_hudEditMode is not null)
+        {
+            UiLayout.SameLine();
+            var editLabel = _hudEditMode.IsActive ? App.Loc("hud_edit.done") : App.Loc("hud_edit.enter"); // 完成并锁定 / HUD 布局编辑
+            if (IslandButton.Draw("##home-hud-edit", editLabel, IslandButtonKind.Ghost, UiColors.Accent()))
+                _hudEditMode.Toggle();
+        }
     }
 
-    private void DrawPotionIndicator(AEAssist4.CombatRoutine.Contracts.JobId? job)
+    // 2×2 可点击战前就绪检查卡片：点击任意一项直达对应配置或一键修复。
+    private void DrawReadinessGrid()
     {
+        var scale = ImGuiHelpers.GlobalScale;
+        var gap = 10f * scale;
+        var availW = MathF.Max(200f * scale, ImGui.GetContentRegionAvail().X);
+        var cellW = MathF.Floor((availW - gap) * 0.5f);
+        var cellH = 74f * scale;
+
+        // 第 1 行：爆发药 | 时间轴
+        var job = _client.CurrentJob;
         var stat = _potions.StatForJob(job);
+        string potionValue;
+        Vector4 potionColor;
         if (stat is null)
         {
-            MetricGrid.MetricRow(App.Loc("home.potion_label"), App.Loc("home.potion_not_applicable")); // 当前职业不适用
-            return;
+            potionValue = App.Loc("home.potion_not_applicable"); // 当前职业不适用
+            potionColor = UiColors.IslandGrip;
         }
-
-        var potionId = _potions.ResolveForJob(job);
-        if (potionId is { } id && id > 0)
+        else if (_potions.ResolveForJob(job) is { } id && id > 0)
         {
-            MetricGrid.MetricRow(App.Loc("home.potion_label"), ResolvePotionName(id), highlight: true); // 爆发药：
-            return;
+            potionValue = ResolvePotionName(id);
+            potionColor = UiColors.Success;
+        }
+        else
+        {
+            potionValue = App.Loc("home.potion_unset"); // 未配置当前职业爆发药
+            potionColor = UiColors.Warning;
         }
 
-        UiText.Disabled(App.Loc("home.potion_label")); // 爆发药：
+        if (DrawReadyCard("##ready-potion", App.Loc("home.ready_potion_title"), potionValue, App.Loc("home.ready_click_config"), potionColor, cellW, cellH)) // 爆发药 / 点击配置
+            _mainWindow.NavigateTo("actions");
+
+        ImGui.SameLine(0f, gap);
+        var timelineStatus = _combatRoutine.TimelineStatus;
+        var timelineName = timelineStatus.GetDisplayName(_localization.CurrentLanguage) ?? timelineStatus.ActiveName ?? _combatRoutine.ActiveTimelineName;
+        var hasTimeline = !string.IsNullOrWhiteSpace(timelineName);
+        if (DrawReadyCard(
+                "##ready-timeline",
+                App.Loc("home.ready_timeline_title"), // 当前时间轴
+                hasTimeline ? timelineName! : App.Loc("home.ready_timeline_none"), // 未选择
+                App.Loc("home.ready_click_manage"), // 点击管理
+                hasTimeline ? UiColors.Success : UiColors.Info,
+                cellW,
+                cellH))
+        {
+            _mainWindow.NavigateTo("combat", CombatRoutineModule.TabOverview);
+        }
+
+        UiLayout.Placeholder(new Vector2(1f, gap));
+
+        // 第 2 行：在线数据 | 浮层与 ACR 健康
+        var (onlineText, onlineColor) = ResolveOnlineDataSummary();
+        if (DrawReadyCard("##ready-online", App.Loc("home.ready_online_title"), onlineText, App.Loc("home.ready_click_view"), onlineColor, cellW, cellH)) // 在线数据 / 点击查看
+            _mainWindow.NavigateTo("system", SystemDataModule.TabOnlineData);
+
+        ImGui.SameLine(0f, gap);
+        var failedCount = CountFailedLoads(_rotationManager.Snapshot.Records);
+        var clickthrough = _rotationUiService.Current?.OverlayLayout.Clickthrough == true;
+        string healthTitle;
+        string healthValue;
+        string healthHint;
+        Vector4 healthColor;
+        if (clickthrough)
+        {
+            healthTitle = App.Loc("home.ready_overlay_title"); // 浮层状态
+            healthValue = App.Loc("combat.overview_clickthrough_active"); // 浮层当前已开启鼠标穿透
+            healthHint = App.Loc("home.ready_click_disable_ct"); // 点击关闭穿透
+            healthColor = UiColors.Warning;
+        }
+        else if (failedCount > 0)
+        {
+            healthTitle = App.Loc("home.ready_acr_title"); // ACR 装载
+            healthValue = App.Loc("home.acr_load_failed_count", failedCount); // {0} 个 ACR 加载失败
+            healthHint = App.Loc("home.ready_click_view"); // 点击查看
+            healthColor = UiColors.Error;
+        }
+        else
+        {
+            healthTitle = App.Loc("home.ready_acr_title"); // ACR 装载
+            healthValue = App.Loc("home.acr_health_ok", _rotationManager.Snapshot.LoadedRotationCount); // 正常（已加载 {0} 个）
+            healthHint = App.Loc("home.ready_click_manage"); // 点击管理
+            healthColor = UiColors.Success;
+        }
+
+        if (DrawReadyCard("##ready-health", healthTitle, healthValue, healthHint, healthColor, cellW, cellH))
+        {
+            if (clickthrough && _rotationUiService.Current is { } ui)
+                ui.ApplyOverlayLayout(ui.OverlayLayout with { Clickthrough = false });
+            else if (failedCount > 0)
+                _mainWindow.NavigateTo("combat", CombatRoutineModule.TabDeveloper);
+            else
+                _mainWindow.NavigateTo("combat", CombatRoutineModule.TabOverview);
+        }
+    }
+
+    private static bool DrawReadyCard(string id, string title, string value, string hint, Vector4 statusColor, float width, float height)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var pressed = ImGui.InvisibleButton(id, new Vector2(width, height));
+        var min = ImGui.GetItemRectMin();
+        var max = ImGui.GetItemRectMax();
+        var hovered = ImGui.IsItemHovered();
+        if (hovered)
+            UiMouse.Hand();
+
+        var hover = UiAnim.Toggle(ImGui.GetID(id), hovered);
+        var drawList = ImGui.GetWindowDrawList();
+        var bg = UiColors.Mix(UiColors.SurfaceCard(), UiColors.IslandTileHovered, hover * 0.65f);
+        var border = UiColors.Mix(UiColors.IslandBorder, statusColor, hover * 0.6f);
+        drawList.AddRectFilled(min, max, ImGui.GetColorU32(bg), 12f * scale);
+        drawList.AddRect(min, max, ImGui.GetColorU32(border), 12f * scale, ImDrawFlags.None, MathF.Max(1f, scale));
+
+        // 左侧状态色条。
+        drawList.AddRectFilled(
+            new Vector2(min.X + 10f * scale, min.Y + 14f * scale),
+            new Vector2(min.X + 13f * scale, max.Y - 14f * scale),
+            ImGui.GetColorU32(statusColor),
+            1.5f * scale);
+
+        var textX = min.X + 22f * scale;
+        var textW = MathF.Max(40f, width - 34f * scale);
+        using (new ClipRectScope(drawList, min + new Vector2(16f * scale, 0f), max - new Vector2(8f * scale, 0f), true))
+        {
+            UiFont.Draw(drawList, new Vector2(textX, min.Y + 12f * scale), ImGui.GetColorU32(UiColors.IslandGrip), title, UiFont.SmallSize);
+            UiFont.Text(drawList, new Vector2(textX, min.Y + 31f * scale), ImGui.GetColorU32(UiColors.TextPrimary), value);
+            UiFont.Draw(drawList, new Vector2(textX, max.Y - 22f * scale), ImGui.GetColorU32(UiColors.Mix(UiColors.IslandGrip, statusColor, 0.3f + 0.5f * hover)), hint, UiFont.SmallSize);
+        }
+
+        _ = textW;
+        return pressed;
+    }
+
+    private void DrawQuickActionsContent()
+    {
+        var ui = _rotationUiService.Current;
+        if (ui is not null && ui.OverlayLayout.Panes.Count > 0)
+        {
+            var anyVisible = AnyOverlayPaneVisible(ui.OverlayLayout);
+            if (ScaledButton.Draw(anyVisible ? App.Loc("home.action_hide_overlays") : App.Loc("home.action_show_overlays"))) // 隐藏浮层 / 显示浮层
+                ui.ApplyOverlayLayout(SetAllOverlayPanesVisible(ui.OverlayLayout, !anyVisible));
+            UiLayout.SameLine();
+        }
+
+        if (ScaledButton.Draw(App.Loc("home.action_open_interface"))) // 界面与 HUD
+            _mainWindow.NavigateTo("interface", 0);
+
         UiLayout.SameLine();
-        StatusBadge.Warning(App.Loc("home.potion_unset")); // 未配置当前职业爆发药
+        if (ScaledButton.Draw(App.Loc("home.action_open_settings"))) // 系统与排障
+            _mainWindow.NavigateTo("system", SystemDataModule.TabSystem);
+
+        UiLayout.SameLine();
+        var peersEnabled = _configuration.WaymarkPeerDiscovery?.Enabled ?? false;
+        var peerLabel = peersEnabled
+            ? App.Loc("home.action_query_waymark_peers") // 查询同队AE用户
+            : App.Loc("home.action_enable_waymark_peers"); // 开启同队查询
+        if (ScaledButton.Draw(peerLabel))
+        {
+            if (peersEnabled)
+                _waymarkPeers.StartQuery();
+            else
+                _mainWindow.NavigateTo("system", SystemDataModule.TabSystem);
+        }
     }
 
     private string ResolvePotionName(uint itemId)
     {
+        var lang = _localization.CurrentLanguage;
+        if (!string.Equals(_cachedPotionLang, lang, StringComparison.Ordinal))
+        {
+            _cachedPotionLang = lang;
+            _cachedPotionId = 0;
+            _cachedPotionName = null;
+        }
+
         if (_cachedPotionId == itemId && !string.IsNullOrEmpty(_cachedPotionName))
             return _cachedPotionName;
 
@@ -158,110 +314,9 @@ internal sealed class HomeModule : IModule
         return $"#{itemId}";
     }
 
-    private void EnsureCachedLabels()
-    {
-        var lang = _localization.CurrentLanguage;
-        if (string.Equals(_cachedLabelLang, lang, StringComparison.Ordinal))
-            return;
+    private string? _cachedPotionLang;
 
-        _cachedLabelLang = lang;
-        _hubOpenLabel = $"{App.Loc("home.action_open_hub")}##home-toggle-hub"; // 打开 ACR 总览
-        _hubCloseLabel = $"{App.Loc("home.action_close_hub")}##home-toggle-hub"; // 关闭 ACR 总览
-        _overlayShowLabel = $"{App.Loc("home.action_show_overlays")}##home-toggle-overlays"; // 显示浮层
-        _overlayHideLabel = $"{App.Loc("home.action_hide_overlays")}##home-toggle-overlays"; // 隐藏浮层
-        _settingsOpenLabel = $"{App.Loc("home.action_open_settings")}##home-open-settings"; // 打开宿主设置
-        _settingsCloseLabel = $"{App.Loc("home.action_close_settings")}##home-open-settings"; // 关闭宿主设置
-        _peerQueryLabel = $"{App.Loc("home.action_query_waymark_peers")}##home-query-waymark-peers"; // 查询同队AE用户
-    }
-
-    private void DrawQuickActionsContent()
-    {
-        EnsureCachedLabels();
-
-        var ui = _rotationUiService.Current;
-        var hubOpen = ui?.OverlayLayout.HubOpen ?? false;
-
-        using (UiLayout.Disabled(ui is null))
-        {
-            if (ScaledButton.Draw(hubOpen ? _hubCloseLabel : _hubOpenLabel) && ui is not null)
-                ui.ApplyOverlayLayout(OverlayLayoutEdit.SetHubOpen(ui.OverlayLayout, !hubOpen));
-        }
-
-        if (ui is not null && ui.OverlayLayout.Panes.Count > 0)
-        {
-            UiLayout.SameLine();
-            var anyVisible = AnyOverlayPaneVisible(ui.OverlayLayout);
-            if (ScaledButton.Draw(anyVisible ? _overlayHideLabel : _overlayShowLabel))
-                ui.ApplyOverlayLayout(SetAllOverlayPanesVisible(ui.OverlayLayout, !anyVisible));
-        }
-
-        UiLayout.SameLine();
-        if (ScaledButton.Draw(_mainWindow.SettingsShowing ? _settingsCloseLabel : _settingsOpenLabel))
-            _mainWindow.ToggleSettings();
-
-        var peerText = App.Loc("home.action_query_waymark_peers"); // 查询同队AE用户
-        var peerBtnWidth = ImGui.CalcTextSize(peerText).X + ImGui.GetStyle().FramePadding.X * 2f;
-        if (ImGui.GetItemRectMax().X + ImGui.GetStyle().ItemSpacing.X + peerBtnWidth <= ImGui.GetWindowPos().X + ImGui.GetContentRegionMax().X)
-            UiLayout.SameLine();
-
-        var peersEnabled = _configuration.WaymarkPeerDiscovery?.Enabled ?? false;
-        using (UiLayout.Disabled(!peersEnabled))
-        {
-            if (ScaledButton.Draw(_peerQueryLabel) && peersEnabled)
-                _waymarkPeers.StartQuery();
-        }
-    }
-
-    private void DrawSystemHealthContent()
-    {
-        UiText.Disabled(App.Loc("home.online_data_label")); // 在线数据：
-        UiLayout.SameLine();
-        DrawOnlineDataBadge();
-
-        var lang = _localization.CurrentLanguage;
-        if (!string.Equals(_cachedHealthLang, lang, StringComparison.Ordinal))
-        {
-            _cachedHealthLang = lang;
-            _cachedLoadedRotationCount = -1;
-            _cachedFailedLoadCount = -1;
-        }
-
-        var snapshot = _rotationManager.Snapshot;
-        var failedCount = CountFailedLoads(snapshot.Records);
-        if (failedCount > 0)
-        {
-            if (_cachedFailedLoadCount != failedCount)
-            {
-                _cachedFailedLoadCount = failedCount;
-                _cachedHealthFailedText = App.Loc("home.acr_load_failed_count", failedCount); // {0} 个 ACR 加载失败
-            }
-
-            UiText.Disabled(App.Loc("home.acr_health_label")); // ACR 装载：
-            UiLayout.SameLine();
-            StatusBadge.Warning(_cachedHealthFailedText);
-        }
-        else
-        {
-            var loadedCount = snapshot.LoadedRotationCount;
-            if (_cachedLoadedRotationCount != loadedCount)
-            {
-                _cachedLoadedRotationCount = loadedCount;
-                _cachedHealthOkText = App.Loc("home.acr_health_ok", loadedCount); // 正常（已加载 {0} 个）
-            }
-
-            MetricGrid.MetricRow(
-                App.Loc("home.acr_health_label"), // ACR 装载：
-                _cachedHealthOkText);
-        }
-
-        if (_rotationUiService.Current is { } currentUi && currentUi.OverlayLayout.Clickthrough)
-        {
-            UiLayout.Spacer();
-            UiBanner.Warning(App.Loc("combat.overview_clickthrough_active")); // 浮层当前已开启鼠标穿透
-        }
-    }
-
-    private void DrawOnlineDataBadge()
+    private (string Text, Vector4 Color) ResolveOnlineDataSummary()
     {
         var anyRefreshing = false;
         var anyHardFailure = false;
@@ -279,36 +334,16 @@ internal sealed class HomeModule : IModule
         ObserveSnapshot(_onlineData.TankBusterVfxSnapshot, ref anyRefreshing, ref anyHardFailure, ref anyFailure, ref anyChecked, ref anyData);
 
         if (anyRefreshing)
-        {
-            StatusBadge.Info(App.Loc("online_data.checking")); // 正在检查更新
-            return;
-        }
-
+            return (App.Loc("online_data.checking"), UiColors.Info); // 正在检查更新
         if (anyHardFailure)
-        {
-            StatusBadge.Error(App.Loc("online_data.failed")); // 同步失败，暂无可用名单
-            return;
-        }
-
+            return (App.Loc("online_data.failed"), UiColors.Error); // 同步失败，暂无可用名单
         if (anyFailure)
-        {
-            StatusBadge.Warning(App.Loc("online_data.cached_after_failure")); // 同步失败，正在使用上次有效名单
-            return;
-        }
-
+            return (App.Loc("online_data.cached_after_failure"), UiColors.Warning); // 同步失败，正在使用上次有效名单
         if (anyChecked)
-        {
-            StatusBadge.Success(App.Loc("online_data.synced")); // 已同步
-            return;
-        }
-
+            return (App.Loc("online_data.synced"), UiColors.Success); // 已同步
         if (anyData)
-        {
-            StatusBadge.Info(App.Loc("online_data.cached")); // 已读取本地缓存
-            return;
-        }
-
-        StatusBadge.Info(App.Loc("online_data.waiting")); // 等待首次同步
+            return (App.Loc("online_data.cached"), UiColors.Info); // 已读取本地缓存
+        return (App.Loc("online_data.waiting"), UiColors.Info); // 等待首次同步
     }
 
     private static void ObserveSnapshot<T>(

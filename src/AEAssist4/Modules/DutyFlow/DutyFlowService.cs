@@ -59,6 +59,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
     private readonly MovementArbiter? _movementArbiter;
     private readonly IMemApiAction? _actions;
     private readonly IObjectTable? _objectTable;
+    private readonly DutyFlowScriptHost? _scriptHost;
 
     private readonly DutyFlowActor[] _nearbyBuffer = new DutyFlowActor[MaxNearbyBuffer];
     private readonly WorldInteractableSnapshot[] _interactScratch = new WorldInteractableSnapshot[MaxInteractables];
@@ -113,7 +114,8 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         IMemApiNavigation? navigation = null,
         MovementArbiter? movementArbiter = null,
         IMemApiAction? actions = null,
-        IObjectTable? objectTable = null)
+        IObjectTable? objectTable = null,
+        DutyFlowScriptHost? scriptHost = null)
     {
         _configuration = configuration;
         _catalog = catalog;
@@ -138,6 +140,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         _movementArbiter = movementArbiter;
         _actions = actions;
         _objectTable = objectTable;
+        _scriptHost = scriptHost;
 
         // 自动排本只能由用户当次开启：上次退出时仍在运行的状态不跨重启恢复。
         _configuration.DutyFlow.Enabled = false;
@@ -408,47 +411,17 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
     /// 中止当前循环：排本中则取消排本；副本内则原地停止推进并清空引擎运行态（绝不退本），
     /// 同时保留调试环形缓冲与最后节点摘要以便排查与原地重载续接。
     /// </summary>
-    public void AbortCycle()
-    {
-        CaptureLastNodeSummary();
-        _configuration.DutyFlow.Enabled = false;
-        _running = false;
-        LatestMacroRequest = MacroMovementRequest.None;
-        LatestCombatAnchor = DutyFlowCombatAnchor.None;
-        LatestRequestSprint = false;
-        ReleaseMacroMovement();
-        if (_cycle.IsNpcRepairWindowInUse || _wasRepairWindowInUse)
-        {
-            _repairCloseDeadlineSec = _clock.ElapsedMs / 1000f + RepairCloseTimeoutSec;
-            _nextRepairCloseSec = 0f;
-        }
-
-        _wasRepairWindowInUse = false;
-        _cycle.Stop();
-        ReleaseExternalCombatControls();
-        _world.TrackedPrimaryBossDataId = 0u;
-        _hasWorldState = false;
-        _missedFrameCount = 0;
-        _lastObservedCycleState = _cycle.State;
-        _nextNavFailLogSec = float.NegativeInfinity;
-        _lastSprintAttemptSec = float.NegativeInfinity;
-        _lastObservedNavNode = -1;
-        _lastLoggedWatchdogStage = StuckRecoveryStage.Normal;
-        _dutyControl.RestoreQueueOptions();
-        _catalog.Clear();
-        PushTrace(DutyFlowTraceEventKind.Abort, "Aborted (no forced leave)");
-        CoreLogger.Info($"[DutyFlow] AbortCycle: lastNode=[{_lastNodeIndex}] {_lastNodeId}");
-    }
+    public void AbortCycle() => StopCore("Aborted (no forced leave)", nameof(AbortCycle));
 
     /// <summary>停止循环，取消排本，并释放流程数据与移动意图。</summary>
-    public void StopCycle()
+    public void StopCycle() => StopCore("Stopped", nameof(StopCycle));
+
+    private void StopCore(string traceMessage, string logLabel)
     {
         CaptureLastNodeSummary();
         _configuration.DutyFlow.Enabled = false;
         _running = false;
-        LatestMacroRequest = MacroMovementRequest.None;
-        LatestCombatAnchor = DutyFlowCombatAnchor.None;
-        LatestRequestSprint = false;
+        ClearPublishedOutputs();
         ReleaseMacroMovement();
         // 修理窗口要逐层关闭，停止后再用几帧关完，否则角色会一直停在占用状态。
         if (_cycle.IsNpcRepairWindowInUse || _wasRepairWindowInUse)
@@ -461,6 +434,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         _cycle.Stop();
         ReleaseExternalCombatControls();
         _world.TrackedPrimaryBossDataId = 0u;
+        _scriptHost?.UnloadAll();
         _hasWorldState = false;
         _missedFrameCount = 0;
         _lastObservedCycleState = _cycle.State;
@@ -470,8 +444,15 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         _lastLoggedWatchdogStage = StuckRecoveryStage.Normal;
         _dutyControl.RestoreQueueOptions();
         _catalog.Clear();
-        PushTrace(DutyFlowTraceEventKind.Abort, "Stopped");
-        CoreLogger.Info($"[DutyFlow] StopCycle: lastNode=[{_lastNodeIndex}] {_lastNodeId}");
+        PushTrace(DutyFlowTraceEventKind.Abort, traceMessage);
+        CoreLogger.Info($"[DutyFlow] {logLabel}: lastNode=[{_lastNodeIndex}] {_lastNodeId}");
+    }
+
+    private void ClearPublishedOutputs()
+    {
+        LatestMacroRequest = MacroMovementRequest.None;
+        LatestCombatAnchor = DutyFlowCombatAnchor.None;
+        LatestRequestSprint = false;
     }
 
     /// <summary>直接跳转至当前活跃文档的指定节点。</summary>
@@ -617,6 +598,8 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             }
         }
 
+        _scriptHost?.ClearNegativeCache();
+        _scriptHost?.UnloadAll();
         var runnable = _flowEngine.CheckRunnable(targetDoc);
         if (!runnable.IsValid)
         {
@@ -815,11 +798,22 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
     /// <inheritdoc />
     public void OnFrameworkUpdate()
     {
+        try
+        {
+            OnFrameworkUpdateCore();
+        }
+        catch
+        {
+            ClearPublishedOutputs();
+            throw;
+        }
+    }
+
+    private void OnFrameworkUpdateCore()
+    {
         if (_disposed)
         {
-            LatestMacroRequest = MacroMovementRequest.None;
-            LatestCombatAnchor = DutyFlowCombatAnchor.None;
-            LatestRequestSprint = false;
+            ClearPublishedOutputs();
             return;
         }
 
@@ -827,9 +821,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         var enabled = _configuration.DutyFlow.Enabled && !_configuration.ShouldDisableInPvp(_duty.IsPvP());
         if (!enabled && !recording)
         {
-            LatestMacroRequest = MacroMovementRequest.None;
-            LatestCombatAnchor = DutyFlowCombatAnchor.None;
-            LatestRequestSprint = false;
+            ClearPublishedOutputs();
             _hasWorldState = false;
             _missedFrameCount = 0;
             if (_running)
@@ -842,11 +834,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         var inCutscene = _dutyControl.IsInCutscene();
         var betweenAreas = _auras.IsBetweenAreas();
         if (betweenAreas)
-        {
-            LatestMacroRequest = MacroMovementRequest.None;
-            LatestCombatAnchor = DutyFlowCombatAnchor.None;
-            LatestRequestSprint = false;
-        }
+            ClearPublishedOutputs();
 
         if (enabled && inCutscene && _skipCutscenes && nowSec >= _nextCutsceneSkipSec)
         {
@@ -865,9 +853,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
                 || inCombatNow
                 || LatestCombatAnchor.IsActive)
             {
-                LatestMacroRequest = MacroMovementRequest.None;
-                LatestCombatAnchor = DutyFlowCombatAnchor.None;
-                LatestRequestSprint = false;
+                ClearPublishedOutputs();
             }
             else if (LatestMacroRequest.IsActive)
             {
@@ -888,14 +874,12 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             var actorCount = CollectNearbyActors();
             var isYesNoOpen = world.InDuty && _dialog.IsOpen();
             _recorder.UpdateFrame(in world, _nearbyBuffer.AsSpan(0, actorCount), isYesNoOpen);
-            ObserveRecorderInteraction();
+            ObserveRecorderInteraction(actorCount);
         }
 
         if (!enabled)
         {
-            LatestMacroRequest = MacroMovementRequest.None;
-            LatestCombatAnchor = DutyFlowCombatAnchor.None;
-            LatestRequestSprint = false;
+            ClearPublishedOutputs();
             if (_running)
                 StopCycle();
             CloseRepairWindowAfterStop();
@@ -907,9 +891,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
 
         if (_cycle.IsPaused)
         {
-            LatestMacroRequest = MacroMovementRequest.None;
-            LatestCombatAnchor = DutyFlowCombatAnchor.None;
-            LatestRequestSprint = false;
+            ClearPublishedOutputs();
             return;
         }
 
@@ -957,10 +939,14 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
 
         if (step.State is DutyCycleState.Finished or DutyCycleState.Error)
         {
-            LatestMacroRequest = MacroMovementRequest.None;
-            LatestCombatAnchor = DutyFlowCombatAnchor.None;
-            LatestRequestSprint = false;
+            ClearPublishedOutputs();
             FinishCycle(in step);
+            return;
+        }
+
+        if (betweenAreas)
+        {
+            ClearPublishedOutputs();
             return;
         }
 
@@ -1066,6 +1052,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         _disposed = true;
         if (_running)
             StopCycle();
+        _scriptHost?.UnloadAll();
     }
 
     private void CloseRepairWindowAfterStop()
@@ -1142,7 +1129,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         }
     }
 
-    private void ObserveRecorderInteraction()
+    private void ObserveRecorderInteraction(int actorCount)
     {
         if (_recorder is null || !_recorder.IsRecording)
             return;
@@ -1159,7 +1146,8 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         _lastRecordedInteractObjId = lastCall.TargetGameObjectId;
         var pos = _lastWorldState.PlayerPosition;
         var kind = DutyInteractableKind.Generic;
-        for (var i = 0; i < _nearbyBuffer.Length; i++)
+        var limit = Math.Min(actorCount, _nearbyBuffer.Length);
+        for (var i = 0; i < limit; i++)
         {
             if (_nearbyBuffer[i].GameObjectId != lastCall.TargetGameObjectId)
                 continue;
@@ -1439,13 +1427,41 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         if (count == 0 && !_hasWorldState && _objectTable is not null)
         {
             var localPlayerEntityId = _objectTable.LocalPlayer?.EntityId ?? 0u;
+            Span<uint> partyOwnerIds = stackalloc uint[64];
+            var partyOwnerCount = 0;
+            if (localPlayerEntityId != 0u)
+                partyOwnerIds[partyOwnerCount++] = localPlayerEntityId;
+
+            var party = _world.Party.Span;
+            foreach (var obj in _objectTable)
+            {
+                if (partyOwnerCount >= partyOwnerIds.Length)
+                    break;
+                if (obj.EntityId == 0u || obj.EntityId == localPlayerEntityId)
+                    continue;
+                var isPartyOwner = obj is IPlayerCharacter;
+                if (!isPartyOwner)
+                {
+                    for (var p = 0; p < party.Length; p++)
+                    {
+                        if (party[p].GameObjectId == obj.GameObjectId)
+                        {
+                            isPartyOwner = true;
+                            break;
+                        }
+                    }
+                }
+                if (isPartyOwner)
+                    partyOwnerIds[partyOwnerCount++] = obj.EntityId;
+            }
+
             foreach (var obj in _objectTable)
             {
                 if (count >= _nearbyBuffer.Length)
                     break;
                 if (obj is not IBattleChara { ObjectKind: ObjectKind.BattleNpc } npc)
                     continue;
-                if (localPlayerEntityId != 0u && npc.OwnerId == localPlayerEntityId)
+                if (npc.OwnerId != 0u && npc.OwnerId != 0xE000_0000u && partyOwnerIds[..partyOwnerCount].Contains(npc.OwnerId))
                     continue;
 
                 var flags = npc.StatusFlags;
@@ -1508,7 +1524,9 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
                 StopDistanceYalms: move.StopDistanceYalms,
                 ForceReplan: move.ShouldReplan,
                 ShouldJump: move.ShouldJump,
-                DeflectDirection3D: new Vector3(move.DeflectDirectionXZ.X, 0f, move.DeflectDirectionXZ.Y))
+                DeflectDirection3D: new Vector3(move.DeflectDirectionXZ.X, 0f, move.DeflectDirectionXZ.Y),
+                BypassNavmesh: move.BypassNavmesh,
+                DirectMoveDirection3D: new Vector3(move.DirectMoveDirectionXZ.X, 0f, move.DirectMoveDirectionXZ.Y))
             : MacroMovementRequest.None;
 
     private static DutyCyclePlan BuildCyclePlan(DutyRunPlan runPlan)

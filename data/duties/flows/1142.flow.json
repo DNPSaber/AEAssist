@@ -92,8 +92,9 @@
           "z": -444.674
         }
       ],
-      "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
+      "clearRadiusYalms": 25,
+      "pullPolicy": "NpcTankLead",
+      "postCombatWaveGraceSec": 5
     },
     {
       "id": "wait_3",
@@ -117,7 +118,7 @@
         "z": -422.061
       },
       "toleranceYalms": 2.5,
-      "clearRadiusYalms": 18,
+      "clearRadiusYalms": 25,
       "pullPolicy": "NpcTankLead"
     },
     {

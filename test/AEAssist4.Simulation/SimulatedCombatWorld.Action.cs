@@ -310,7 +310,10 @@ public sealed partial class SimulatedCombatWorld
             return ActionUseResult.Success;
         }
 
-        if (!TryPrecheckStatusCapacity(actionId, in spec, statusTarget, CurrentGauge, out var capacityFailure))
+        var instantProcCount = spec.AppliedStatuses?.Count ?? 0;
+        Span<bool> precheckedProcs = instantProcCount <= ProcBitmapInline
+            ? stackalloc bool[ProcBitmapInline] : new bool[instantProcCount];
+        if (!TryPrecheckStatusCapacity(actionId, in spec, statusTarget, CurrentGauge, castMs > 0, precheckedProcs, out var capacityFailure))
             return Fail(actionId, ActionUseFailureKind.UseActionFailed, capacityFailure);
 
         // ── ② 改状态 ──
@@ -352,12 +355,12 @@ public sealed partial class SimulatedCombatWorld
             _animationLockMs = MathF.Max(_animationLockMs, animationLockMs);
 
         ScheduleAnimationLockEvent();
-        SettleActionEffects(actionId, in spec, statusTarget, consumedInstantStatus: spec.CastMs > 0);
+        SettleActionEffects(actionId, in spec, statusTarget, consumedInstantStatus: spec.CastMs > 0, precheckedProcs);
         return ActionUseResult.Success;
     }
 
     private bool TryPrecheckStatusCapacity(uint actionId, in SimulatedActionSpec spec, ulong statusTarget,
-        in JobGaugePayload gauge, out string failureReason)
+        in JobGaugePayload gauge, bool deferProcsToCastComplete, Span<bool> procAllowedOut, out string failureReason)
     {
         var appliedStatuses = spec.AppliedStatuses;
         if (appliedStatuses is null)
@@ -374,7 +377,19 @@ public sealed partial class SimulatedCombatWorld
         for (var index = 0; index < appliedStatusCount; index++)
         {
             var status = appliedStatuses[index];
-            var procAllowed = ProcAllows(actionId, status, useOrdinal, weaponUseOrdinal);
+            bool procAllowed;
+            if (deferProcsToCastComplete)
+            {
+                // Casted actions roll procs once at CastComplete; precheck only guaranteed non-proc statuses at cast start.
+                if (status.Proc != SimulatedProcKind.None || status.ProcPermille > 0)
+                    continue;
+                procAllowed = true;
+            }
+            else
+            {
+                procAllowed = ProcAllows(actionId, status, useOrdinal, weaponUseOrdinal);
+                procAllowedOut[index] = procAllowed;
+            }
             var hostCount = CopyActionStatusHosts(spec, status, statusTarget, statusHosts);
             for (var hostIndex = 0; hostIndex < hostCount; hostIndex++)
             {
@@ -385,7 +400,7 @@ public sealed partial class SimulatedCombatWorld
                     newStatuses++;
                 if (!CanApplyStatus(statusHost, status) || _statusCount + newStatuses > _statuses.Length)
                 {
-                    failureReason = $"状态表满了，挂不上 {status.StatusId}";
+                    failureReason = $"Status table is full; cannot apply {status.StatusId}";
                     return false;
                 }
             }
@@ -395,8 +410,9 @@ public sealed partial class SimulatedCombatWorld
         return true;
     }
 
-    // 动作真正结算时刻的效果施加：瞬发在提交当下（`t`）执行，读条在读条完成（`t + castMs`）执行。
-    private void SettleActionEffects(uint actionId, in SimulatedActionSpec spec, ulong statusTarget, bool consumedInstantStatus)
+    // Action settlement: instant runs on submit (t), casted runs on CastComplete (t + castMs).
+    private void SettleActionEffects(uint actionId, in SimulatedActionSpec spec, ulong statusTarget,
+        bool consumedInstantStatus, ReadOnlySpan<bool> preEvaluatedProcs = default)
     {
         var castGauge = CurrentGauge;
         var mpCost = ResourceCostOf(spec);
@@ -409,8 +425,15 @@ public sealed partial class SimulatedCombatWorld
         Span<ulong> statusHosts = stackalloc ulong[_entityCount + 1];
         if (appliedStatuses is not null)
         {
-            for (var index = 0; index < appliedStatusCount; index++)
-                procAllowed[index] = ProcAllows(actionId, appliedStatuses[index], useOrdinal, weaponUseOrdinal);
+            if (preEvaluatedProcs.Length >= appliedStatusCount && appliedStatusCount > 0)
+            {
+                preEvaluatedProcs[..appliedStatusCount].CopyTo(procAllowed);
+            }
+            else
+            {
+                for (var index = 0; index < appliedStatusCount; index++)
+                    procAllowed[index] = ProcAllows(actionId, appliedStatuses[index], useOrdinal, weaponUseOrdinal);
+            }
         }
 
         if (consumedInstantStatus && spec.InstantCastStatus != 0)
@@ -420,6 +443,7 @@ public sealed partial class SimulatedCombatWorld
 
         if (appliedStatuses is not null)
         {
+            var projectedNew = 0;
             for (var index = 0; index < appliedStatusCount; index++)
             {
                 var status = appliedStatuses[index];
@@ -427,12 +451,16 @@ public sealed partial class SimulatedCombatWorld
                 for (var hostIndex = 0; hostIndex < hostCount; hostIndex++)
                 {
                     var statusHost = statusHosts[hostIndex];
-                    if (ShouldApplyStatus(status, statusHost, procAllowed[index], castGauge))
-                    {
-                        var allowDeadHost = (spec.RequiresDeadPartyMember || spec.RequiresDeadPlayer)
-                            && status.Side != SimulatedStatusSide.Self;
-                        ScheduleStatusLanding(statusHost, WithGaugeStacks(status, castGauge), allowDeadHost);
-                    }
+                    if (!ShouldApplyStatus(status, statusHost, procAllowed[index], castGauge))
+                        continue;
+                    var isNew = IndexOfStatus(_statuses, _statusCount, statusHost, status.StatusId) < 0;
+                    if (isNew && _statusCount + projectedNew >= _statuses.Length)
+                        continue;
+                    if (isNew)
+                        projectedNew++;
+                    var allowDeadHost = (spec.RequiresDeadPartyMember || spec.RequiresDeadPlayer)
+                        && status.Side != SimulatedStatusSide.Self;
+                    ScheduleStatusLanding(statusHost, WithGaugeStacks(status, castGauge), allowDeadHost);
                 }
             }
         }
@@ -459,19 +487,39 @@ public sealed partial class SimulatedCombatWorld
 
         var hitSnapshot = potency > 0 && hits > 0 ? CaptureDirectDamageSnapshot(guaranteedHit, guaranteedCrit) : default;
 
-        // 先对"消耗状态前"的量谱效果条件做零分配位图快照，防止 ConsumedStatuses / ConsumedStatusStack
-        // 提前移除了 LacksStatus(...) 检查的状态（如战士第 3 发裂石、机工免费超荷）。
+        // Capture pre-consumption condition masks for gauge effects and gauge rules before mutating live statuses.
         ulong gaugeEffectMask = 0;
+        bool[]? extraGaugeEffectMask = null;
         if (spec.GaugeEffects is { } gaugeEffects)
         {
-            for (var index = 0; index < gaugeEffects.Count && index < 64; index++)
+            if (gaugeEffects.Count > 64)
+                extraGaugeEffectMask = new bool[gaugeEffects.Count - 64];
+            for (var index = 0; index < gaugeEffects.Count; index++)
             {
                 var effect = gaugeEffects[index];
-                if (effect.Condition is not { } condition || ConditionMet(condition, castGauge))
+                var met = effect.Condition is not { } condition || ConditionMet(condition, castGauge);
+                if (!met)
+                    continue;
+                if (index < 64)
                     gaugeEffectMask |= 1UL << index;
+                else
+                    extraGaugeEffectMask![index - 64] = true;
             }
         }
 
+        ulong gaugeRuleMask = 0;
+        for (var index = 0; index < _gaugeRuleCount; index++)
+        {
+            var rule = _gaugeRules[index];
+            if (rule.TriggerKind == spec.Kind && ConditionMet(rule.Condition, castGauge))
+                gaugeRuleMask |= 1UL << index;
+        }
+
+        // Deduct MP and consume resources atomically at cast/use time so in-flight effects cannot double-spend.
+        if (mpCost > 0)
+            RestoreMp(-(long)mpCost);
+        if (mpCost == 0 && spec.FreeResourceStatus != 0)
+            RemoveOwnedStatus(spec.FreeResourceStatus);
         ConsumeStatuses(spec);
         if (spec.ConsumedStatusStack != 0)
             RemoveOwnedStatus(spec.ConsumedStatusStack, singleStack: true);
@@ -484,13 +532,13 @@ public sealed partial class SimulatedCombatWorld
                 actionId,
                 in spec,
                 statusTarget,
-                mpCost,
-                in castGauge,
                 potency,
                 hits,
                 damageMultiplier,
                 in hitSnapshot,
-                gaugeEffectMask);
+                gaugeEffectMask,
+                extraGaugeEffectMask,
+                gaugeRuleMask);
         }
         else
         {
@@ -498,13 +546,13 @@ public sealed partial class SimulatedCombatWorld
                 actionId,
                 in spec,
                 statusTarget,
-                mpCost,
-                in castGauge,
                 potency,
                 hits,
                 damageMultiplier,
                 in hitSnapshot,
-                gaugeEffectMask);
+                gaugeEffectMask,
+                extraGaugeEffectMask,
+                gaugeRuleMask);
         }
 
         RecordActionUsed(actionId, spec, statusTarget);
@@ -523,39 +571,33 @@ public sealed partial class SimulatedCombatWorld
         uint actionId,
         in SimulatedActionSpec spec,
         ulong statusTarget,
-        uint mpCost,
-        in JobGaugePayload castGauge,
         float potency,
         int hits,
         float damageMultiplier,
         in DirectDamageSnapshot hitSnapshot,
-        ulong gaugeEffectMask)
+        ulong gaugeEffectMask,
+        bool[]? extraGaugeEffectMask,
+        ulong gaugeRuleMask)
     {
-        if (mpCost > 0)
-            RestoreMp(-(long)mpCost);
         if (spec.RestoreMpPercent > 0)
             RestoreMp((long)_player.MaxMp * spec.RestoreMpPercent / 100);
-        if (mpCost == 0 && spec.FreeResourceStatus != 0)
-            RemoveOwnedStatus(spec.FreeResourceStatus);
 
         if (spec.GaugeEffects is { } gaugeEffects)
         {
             for (var index = 0; index < gaugeEffects.Count; index++)
             {
-                var effect = gaugeEffects[index];
                 var shouldApply = index < 64
                     ? (gaugeEffectMask & (1UL << index)) != 0
-                    : (effect.Condition is not { } condition || ConditionMet(condition, castGauge));
+                    : extraGaugeEffectMask is not null && extraGaugeEffectMask[index - 64];
                 if (shouldApply)
-                    ApplyGaugeEffect(effect);
+                    ApplyGaugeEffect(gaugeEffects[index]);
             }
         }
 
         for (var index = 0; index < _gaugeRuleCount; index++)
         {
-            var rule = _gaugeRules[index];
-            if (rule.TriggerKind == spec.Kind && ConditionMet(rule.Condition, CurrentGauge))
-                ApplyGaugeEffect(rule.Effect);
+            if ((gaugeRuleMask & (1UL << index)) != 0)
+                ApplyGaugeEffect(_gaugeRules[index].Effect);
         }
 
         _lastActionDealtCriticalHit = false;
@@ -565,8 +607,10 @@ public sealed partial class SimulatedCombatWorld
         if (spec.AoeRadiusYalms > 0f)
             DealAoeSplash(actionId, potency, hits, statusTarget, spec, in hitSnapshot);
 
+        var matchedCombo = spec.ComboFromActionId != 0 && IsComboAfter(spec.ComboFromActionId);
+        _lastActionMatchedCombo = matchedCombo;
         if (spec.BreaksCombo
-            || (spec.ComboFromActionId != 0 && (spec.ComboDurationMs <= 0 || !IsComboAfter(spec.ComboFromActionId))))
+            || (spec.ComboFromActionId != 0 && (spec.ComboDurationMs <= 0 || !matchedCombo)))
         {
             _comboActionId = 0;
             _comboExpiresAtMs = 0;

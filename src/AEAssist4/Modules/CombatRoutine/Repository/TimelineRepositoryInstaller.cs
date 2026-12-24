@@ -137,7 +137,11 @@ public static class TimelineRepositoryInstaller
         catch
         {
             if (movedOld && !Directory.Exists(target) && Directory.Exists(backup))
-                Directory.Move(backup, target);
+            {
+                try { Directory.Move(backup, target); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
             throw;
         }
 
@@ -282,14 +286,19 @@ public static class TimelineRepositoryInstaller
                 return;
             }
 
+            if (entry.Length < 0)
+            {
+                error = $"archive entry '{entry.FullName}' has a negative length";
+                return;
+            }
+
             if (entry.Length > MaxEntryBytes)
             {
                 error = $"archive entry '{entry.FullName}' exceeds the {MaxEntryBytes} byte limit";
                 return;
             }
 
-            totalBytes += entry.Length;
-            if (totalBytes > MaxTotalBytes)
+            if (entry.Length > MaxTotalBytes - totalBytes)
             {
                 error = $"archive exceeds the {MaxTotalBytes} byte extraction limit";
                 return;
@@ -301,7 +310,27 @@ public static class TimelineRepositoryInstaller
 
             using var source = entry.Open();
             using var target = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None);
-            source.CopyTo(target);
+            var buffer = new byte[16 * 1024];
+            long entryBytes = 0;
+            int read;
+            while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                if (read > MaxEntryBytes - entryBytes)
+                {
+                    error = $"archive entry '{entry.FullName}' exceeds the {MaxEntryBytes} byte limit";
+                    return;
+                }
+
+                if (read > MaxTotalBytes - totalBytes)
+                {
+                    error = $"archive exceeds the {MaxTotalBytes} byte extraction limit";
+                    return;
+                }
+
+                entryBytes += read;
+                totalBytes += read;
+                target.Write(buffer, 0, read);
+            }
         }
     }
 
@@ -342,8 +371,14 @@ public static class TimelineRepositoryInstaller
             return null;
 
         var path = fullName.Replace('\\', '/');
-        if (path.StartsWith('/') || path.Length >= 2 && path[1] == ':')
+        if (path.StartsWith('/') || path.Contains(':'))
             return null;
+
+        foreach (var ch in path)
+        {
+            if (ch < 0x20 || ch == 0x7F)
+                return null;
+        }
 
         var segments = path.Split('/');
         foreach (var segment in segments)
@@ -352,7 +387,7 @@ public static class TimelineRepositoryInstaller
                 return null;
         }
 
-        return path.TrimStart('/');
+        return path;
     }
 
     private static bool IsSymbolicLink(ZipArchiveEntry entry)

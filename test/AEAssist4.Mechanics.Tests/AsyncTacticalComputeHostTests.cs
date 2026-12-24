@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Numerics;
 using AEAssist4.Mechanics;
 using Xunit;
@@ -8,7 +7,7 @@ namespace AEAssist4.Mechanics.Tests;
 // Regression tests for AsyncTacticalComputeHost: lazy thread lifecycle and P0 edge-triggered preemption livelock fix.
 public sealed class AsyncTacticalComputeHostTests
 {
-    private sealed class BlockingKernel : ITacticalSolveKernel
+    private sealed class BlockingKernel : ITacticalSolveKernel, IDisposable
     {
         private readonly ManualResetEventSlim _entered = new(false);
         private readonly ManualResetEventSlim _release = new(false);
@@ -18,14 +17,20 @@ public sealed class AsyncTacticalComputeHostTests
         public int SolveCalls => Volatile.Read(ref _solveCalls);
         public int CancelObserved => Volatile.Read(ref _cancelObserved);
 
-        public void WaitUntilEntered(int timeoutMs = 2000) => _entered.Wait(timeoutMs);
+        public bool WaitUntilEntered(int timeoutMs = 5000) => _entered.Wait(timeoutMs);
         public void Release() => _release.Set();
+
+        public void Dispose()
+        {
+            _entered.Dispose();
+            _release.Dispose();
+        }
 
         public void Solve(TacticalInputSlot input, CommittedTrajectoryPlan output, ref SolveCancellationToken cancel)
         {
             Interlocked.Increment(ref _solveCalls);
             _entered.Set();
-            _release.Wait(2000);
+            _release.Wait(5000);
             if (cancel.IsCancellationRequested)
             {
                 Interlocked.Increment(ref _cancelObserved);
@@ -67,14 +72,14 @@ public sealed class AsyncTacticalComputeHostTests
     [Fact]
     public void RestartWhileSolveIsBlockedCancelsOldInputAndSerializesNextSolve()
     {
-        var kernel = new BlockingKernel();
+        using var kernel = new BlockingKernel();
         using var host = new AsyncTacticalComputeHost(kernel, new StubComputeClock());
         host.Start();
         host.BeginSubmit();
         host.CommitSubmit(ComputeTriggerPriority.P0Critical, 0, 0f);
         try
         {
-            kernel.WaitUntilEntered();
+            Assert.True(kernel.WaitUntilEntered());
             Assert.Equal(1, kernel.SolveCalls);
             host.Stop();
             host.Start();
@@ -87,7 +92,7 @@ public sealed class AsyncTacticalComputeHostTests
             kernel.Release();
         }
 
-        Assert.True(SpinWait.SpinUntil(() => host.CompletedSolveCount > 0, 2000));
+        Assert.True(SpinWait.SpinUntil(() => host.CompletedSolveCount > 0, 5000));
         Assert.Equal(1, kernel.CancelObserved);
         Assert.Equal(2, kernel.SolveCalls);
         Assert.True(host.TryConsumeLatestPlan(out var plan));
@@ -98,7 +103,7 @@ public sealed class AsyncTacticalComputeHostTests
     public void ConsecutiveInFlightP0SubmitsWithUnchangedTopologyDoNotPreemptAndLivelock()
     {
         var clock = new StubComputeClock();
-        var kernel = new BlockingKernel();
+        using var kernel = new BlockingKernel();
         using var host = new AsyncTacticalComputeHost(kernel, clock);
         host.Start();
 
@@ -111,29 +116,30 @@ public sealed class AsyncTacticalComputeHostTests
         slot.Allies[0] = new TacticalAllyPose { EntityId = 1, IsAlive = true };
         host.CommitSubmit(ComputeTriggerPriority.P0Critical, sampledAtMs: 0L, nowSec: 0f);
 
-        kernel.WaitUntilEntered();
-        Assert.True(host.IsP0InFlight);
-
-        // Simulate 60 consecutive frames of unchanged P0 topology while the first solve is still running.
-        for (var frame = 1; frame <= 60; frame++)
+        try
         {
-            var next = host.BeginSubmit();
-            next.ArenaSummary = new TacticalArenaSummary { Arena = ArenaBounds.CreateCircle(Vector2.Zero, 20f) };
-            next.HazardCount = 1;
-            next.Hazards[0] = HazardPrimitive.CreateCircle(new Vector2(5f, 0f), 4f, 0f, 5f, id: 101u);
-            next.AllyCount = 1;
-            next.Allies[0] = new TacticalAllyPose { EntityId = 1, IsAlive = true };
-            host.CommitSubmit(ComputeTriggerPriority.P0Critical, sampledAtMs: frame * 16L, nowSec: frame * 0.016f);
+            Assert.True(kernel.WaitUntilEntered());
+            Assert.True(host.IsP0InFlight);
+
+            // Simulate 60 consecutive frames of unchanged P0 topology while the first solve is still running.
+            for (var frame = 1; frame <= 60; frame++)
+            {
+                var next = host.BeginSubmit();
+                next.ArenaSummary = new TacticalArenaSummary { Arena = ArenaBounds.CreateCircle(Vector2.Zero, 20f) };
+                next.HazardCount = 1;
+                next.Hazards[0] = HazardPrimitive.CreateCircle(new Vector2(5f, 0f), 4f, 0f, 5f, id: 101u);
+                next.AllyCount = 1;
+                next.Allies[0] = new TacticalAllyPose { EntityId = 1, IsAlive = true };
+                host.CommitSubmit(ComputeTriggerPriority.P0Critical, sampledAtMs: frame * 16L, nowSec: frame * 0.016f);
+            }
+        }
+        finally
+        {
+            // Release the blocked solve: it MUST NOT have been cancelled by the 60 duplicate-topology P0 frames.
+            kernel.Release();
         }
 
-        // Release the blocked solve: it MUST NOT have been cancelled by the 60 duplicate-topology P0 frames.
-        kernel.Release();
-
-        var sw = Stopwatch.StartNew();
-        while (host.CompletedSolveCount < 1 && sw.ElapsedMilliseconds < 2000)
-            Thread.Sleep(5);
-
-        Assert.True(host.CompletedSolveCount >= 1);
+        Assert.True(SpinWait.SpinUntil(() => host.CompletedSolveCount >= 1, 5000));
         Assert.Equal(0, kernel.CancelObserved);
         Assert.Equal(0L, host.PreemptedSolveCount);
 

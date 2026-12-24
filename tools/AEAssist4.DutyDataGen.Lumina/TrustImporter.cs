@@ -1,6 +1,5 @@
 using System.Numerics;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Lumina;
 using Lumina.Data;
 using Lumina.Data.Parsing.Layer;
@@ -14,7 +13,7 @@ namespace AEAssist4.DutyDataGen.Lumina;
 /// Converts legacy TrustConfig JSON files listed in trustconfig-audit.json into validated
 /// DutyFlowDocument v1 JSON files enriched with Lumina LGB anchors and mechanics metadata.
 /// </summary>
-internal static partial class TrustImporter
+internal static class TrustImporter
 {
     private const float MaxSplitHorizY = 100f;
     private const float MaxHardJumpHorizY = 120f;
@@ -82,7 +81,7 @@ internal static partial class TrustImporter
         var audit = JsonSerializer.Deserialize<TrustAuditDocument>(File.ReadAllText(auditPath), AuditReadOptions)
             ?? throw new InvalidOperationException($"Failed to deserialize audit JSON: {auditPath}");
 
-        var gameData = Program.OpenGameData(gameDir);
+        using var gameData = Program.OpenGameData(gameDir);
         var dawnByTerr = Program.LoadDawnEntries(gameData)
             .GroupBy(e => e.TerritoryId)
             .ToDictionary(g => g.Key, g => g.First());
@@ -90,11 +89,10 @@ internal static partial class TrustImporter
         var cfcSheet = gameData.GetExcelSheet<ContentFinderCondition>();
         var eobjNameZh = gameData.GetExcelSheet<EObjName>()!;
         var eobjNameEn = TryGetExcelSheet<EObjName>(gameData, Language.English);
-        var eobjSheet = gameData.GetExcelSheet<EObj>()!;
         var enpcResZh = TryGetExcelSheet<ENpcResident>(gameData, Language.ChineseSimplified);
         var enpcResEn = TryGetExcelSheet<ENpcResident>(gameData, Language.English);
 
-        var metaByTerr = LoadDutyMetadata(dataDir);
+        var metaByTerr = Program.LoadDutyMetadata(dataDir);
         var flowsDir = Path.Combine(dataDir, "flows");
         Directory.CreateDirectory(flowsDir);
 
@@ -124,24 +122,32 @@ internal static partial class TrustImporter
             };
             report.Duties.Add(dutyReport);
 
-            // Requirement 1: Never overwrite preserved existing flows (e.g. hand-verified 1040.flow.json).
+            // Never overwrite preserved existing flows (e.g. hand-verified 1040.flow.json).
             if (duty.PreserveExisting && existedBefore)
             {
-                var existingDoc = TryReadExistingFlow(outFile);
-                dutyReport.Status = "preserved";
-                dutyReport.NodeCount = existingDoc?.Nodes.Count ?? 0;
-                dutyReport.BossCount = existingDoc?.Nodes.Count(n => n.Kind == "BossArena") ?? 0;
-                dutyReport.BossWithDataIdCount = existingDoc?.Nodes.Count(n => n.Kind == "BossArena" && (n.PrimaryBossDataId ?? 0u) > 0u) ?? 0;
-                dutyReport.WarpCount = existingDoc?.Nodes.Count(FlowSelfValidator.IsWarpNode) ?? 0;
-                dutyReport.InteractableCount = existingDoc?.Nodes.Count(n => n.Kind == "Interactable") ?? 0;
-                if (existingDoc is not null)
+                var (existingDoc, existingErr) = TryReadExistingFlow(outFile);
+                if (existingErr is not null || existingDoc is null)
                 {
-                    var issues = FlowSelfValidator.Validate(existingDoc, steepOnlyElevationWarning: true);
-                    dutyReport.Errors.AddRange(issues.Where(i => i.IsError).Select(i => $"{i.Code}({i.NodeId}): {i.Message}"));
-                    dutyReport.Warnings.AddRange(issues.Where(i => !i.IsError).Select(i => $"{i.Code}({i.NodeId}): {i.Message}"));
-                    dutyReport.ErrorCount = dutyReport.Errors.Count;
-                    dutyReport.WarningCount = dutyReport.Warnings.Count;
+                    dutyReport.Status = "failed";
+                    dutyReport.Errors.Add($"Preserved flow file failed to parse: {existingErr ?? "deserialized to null"}");
+                    dutyReport.ErrorCount = 1;
+                    report.FailedCount++;
+                    report.TotalErrors++;
+                    Console.WriteLine($"  FAIL  T={duty.TerritoryId,4} corrupt preserved flow: {dutyReport.Errors[0]}");
+                    continue;
                 }
+
+                dutyReport.Status = "preserved";
+                dutyReport.NodeCount = existingDoc.Nodes.Count;
+                dutyReport.BossCount = existingDoc.Nodes.Count(n => n.Kind == "BossArena");
+                dutyReport.BossWithDataIdCount = existingDoc.Nodes.Count(n => n.Kind == "BossArena" && (n.PrimaryBossDataId ?? 0u) > 0u);
+                dutyReport.WarpCount = existingDoc.Nodes.Count(FlowSelfValidator.IsWarpNode);
+                dutyReport.InteractableCount = existingDoc.Nodes.Count(n => n.Kind == "Interactable");
+                var issues = FlowSelfValidator.Validate(existingDoc, steepOnlyElevationWarning: true);
+                dutyReport.Errors.AddRange(issues.Where(i => i.IsError).Select(i => $"{i.Code}({i.NodeId}): {i.Message}"));
+                dutyReport.Warnings.AddRange(issues.Where(i => !i.IsError).Select(i => $"{i.Code}({i.NodeId}): {i.Message}"));
+                dutyReport.ErrorCount = dutyReport.Errors.Count;
+                dutyReport.WarningCount = dutyReport.Warnings.Count;
                 dutyReport.Notes.Add("Preserved existing flow per audit preserveExisting=true.");
                 report.PreservedCount++;
                 report.TotalErrors += dutyReport.ErrorCount;
@@ -183,9 +189,17 @@ internal static partial class TrustImporter
                 metaByTerr.TryGetValue(duty.TerritoryId, out var meta);
                 dawnByTerr.TryGetValue(duty.TerritoryId, out var dawn);
                 var bgPath = ResolveBgPath(dawn, terrSheet, duty.TerritoryId);
-                var lgbCtx = LoadLgbContext(gameData, bgPath, eobjNameZh, eobjNameEn, eobjSheet, enpcResZh, enpcResEn);
-                var mechStages = LoadMechanicsStages(dataDir, meta?.MechanicsFile);
-                var existingFlow = existedBefore ? TryReadExistingFlow(outFile) : null;
+                var lgbCtx = LoadLgbContext(gameData, bgPath, eobjNameZh, eobjNameEn, enpcResZh, enpcResEn);
+                var mechStages = Program.LoadMechanicsStages(dataDir, meta?.MechanicsFile);
+                FlowDocumentDto? existingFlow = null;
+                if (existedBefore)
+                {
+                    var (parsedExisting, existingErr) = TryReadExistingFlow(outFile);
+                    if (existingErr is not null)
+                        dutyReport.Notes.Add($"Existing flow could not be read for reuse: {existingErr}");
+                    else
+                        existingFlow = parsedExisting;
+                }
 
                 var cfcId = duty.ContentFinderConditionId != 0 ? duty.ContentFinderConditionId
                     : (meta?.ContentFinderConditionId ?? dawn?.ContentFinderConditionId ?? 0u);
@@ -224,7 +238,7 @@ internal static partial class TrustImporter
                 dutyReport.InteractableCount = doc.Nodes.Count(n => n.Kind == "Interactable");
                 dutyReport.UnresolvedInteractableCount = dutyReport.UnresolvedInteractables.Count;
 
-                // Always write valid docs (and still write invalid ones? No, refuse to write broken JSON with errors).
+                // Refuse to overwrite output when self-validation reports blocking errors.
                 if (dutyReport.ErrorCount > 0)
                 {
                     dutyReport.Status = "failed";
@@ -234,7 +248,7 @@ internal static partial class TrustImporter
                 else
                 {
                     var json = JsonSerializer.Serialize(doc, FlowJsonOptions.Write);
-                    File.WriteAllText(outFile, json, FlowJsonOptions.Utf8NoBom);
+                    FlowJsonOptions.WriteTextAtomic(outFile, json);
                     dutyReport.Status = existedBefore ? "updated" : "generated";
                     if (existedBefore) report.UpdatedCount++;
                     else report.GeneratedCount++;
@@ -259,9 +273,7 @@ internal static partial class TrustImporter
             }
         }
 
-        var rDir = Path.GetDirectoryName(Path.GetFullPath(reportPath));
-        if (!string.IsNullOrEmpty(rDir)) Directory.CreateDirectory(rDir);
-        File.WriteAllText(reportPath, JsonSerializer.Serialize(report, FlowJsonOptions.Write), FlowJsonOptions.Utf8NoBom);
+        FlowJsonOptions.WriteTextAtomic(reportPath, JsonSerializer.Serialize(report, FlowJsonOptions.Write));
 
         Console.WriteLine($"[import-trust] Done: New={report.GeneratedCount}, Updated={report.UpdatedCount}, Preserved={report.PreservedCount}, Failed={report.FailedCount}, Errors={report.TotalErrors}, Warnings={report.TotalWarnings}, UnresolvedInt={report.TotalUnresolvedInteractables}, ScriptsSkipped={report.TotalScriptStepsSkipped}, OutliersDropped={report.TotalOutliersDropped}, DupCollapsed={report.TotalDuplicatesCollapsed}");
         Console.WriteLine($"[import-trust] Report written to {reportPath}");
@@ -283,8 +295,7 @@ internal static partial class TrustImporter
         FlowDocumentDto? existingFlow,
         ImportTrustDutyReport report)
     {
-        var isTrial = string.Equals(meta?.ContentType, "Trial", StringComparison.OrdinalIgnoreCase)
-            || partySize == 8;
+        var isTrial = string.Equals(meta?.ContentType, "Trial", StringComparison.OrdinalIgnoreCase);
 
         // 1. Parse raw steps into typed internal list.
         var parsed = ParseSteps(trustCfg.AllSteps, report);
@@ -484,7 +495,7 @@ internal static partial class TrustImporter
                     RequiresYesNo = step.NeedYes,
                     AllowInCombat = resolved.Kind == "Shortcut" ? null : false,
                     MaxInteractDistanceYalms = 3.5f,
-                    SearchRadiusYalms = resolved.Kind == "Chest" ? 15f : 15f,
+                    SearchRadiusYalms = 15f,
                     InteractTimeoutSec = resolved.Kind == "Shortcut" ? null : 15f
                 };
 
@@ -517,7 +528,7 @@ internal static partial class TrustImporter
             if (step.ActionType == 5)
             {
                 bossCount++;
-                var bossAreaPos = ResolveBossCenterAndBounds(step, mechStages, usedMechStages, lgb, nodes, meta, out var bossKey, out var arenaBounds, out var matchedStage);
+                var bossAreaPos = ResolveBossCenterAndBounds(step, mechStages, usedMechStages, lgb, nodes, meta, out var bossKey, out var arenaBounds);
                 if (string.IsNullOrEmpty(bossKey))
                     bossKey = $"{dutyKey}_b{bossCount}";
 
@@ -721,10 +732,8 @@ internal static partial class TrustImporter
                 Remark = s.Remark ?? string.Empty,
                 ActionType = s.ArriveActionType,
                 IgnoreBattleState = s.IgnoreBattleState,
-                HumanMove = s.HumanMove,
                 TimeInSec = GetFloatProp(s.ArriveActionData, "TimeInSec"),
                 WaitTimeInSec = GetFloatProp(s.ArriveActionData, "WaitTimeInSec"),
-                TimeOut = GetFloatProp(s.ArriveActionData, "TimeOut"),
                 Distance = GetFloatProp(s.ArriveActionData, "Distance"),
                 UnitName = GetStringProp(s.ArriveActionData, "UnitName").Trim(),
                 FindNearestObject = GetBoolProp(s.ArriveActionData, "FindNearestObject"),
@@ -1206,9 +1215,12 @@ internal static partial class TrustImporter
                 }
                 else
                 {
-                    // Trailing warp node: look for nearest verified LGB warp target, else self-offset.
+                    // Trailing warp node: look for nearest verified LGB warp target; leave null (warning) rather than self-destination.
                     var warpLanding = FindNearestWarpLanding(lgb, n.Position.ToVector3());
-                    n.ExpectedDestination = Program.ToVec(warpLanding ?? n.Position.ToVector3());
+                    if (warpLanding is { } landing)
+                        n.ExpectedDestination = Program.ToVec(landing);
+                    else
+                        report.Notes.Add($"Trailing warp node '{n.Id}' has no resolved LGB landing target; left ExpectedDestination unset.");
                 }
             }
             else if (next is not null && !FlowSelfValidator.IsWarpNode(next))
@@ -1367,7 +1379,6 @@ internal static partial class TrustImporter
                         TransitionTimeoutSec = 20f,
                         ExpectedDestination = Program.ToVec(cur.Anchor.Pos)
                     });
-                    continue;
                 }
             }
 
@@ -1418,12 +1429,7 @@ internal static partial class TrustImporter
             }
             else if (step.FindNearestObject)
             {
-                var nearest = lgb.InteractiveObjects
-                    .Where(o => HorizDist(o.Pos, pos) <= FindNearestRadiusY && MathF.Abs(o.Pos.Y - pos.Y) <= 8f)
-                    .OrderBy(o => o.Kind == kind ? 0 : (o.Kind is "Portal" or "Lift" or "Shortcut" or "Door" or "Lever" ? 1 : 2))
-                    .ThenBy(o => Vector3.DistanceSquared(o.Pos, pos))
-                    .FirstOrDefault();
-
+                var nearest = FindNearestInteractiveObject(lgb, pos, kind);
                 if (nearest is not null)
                 {
                     baseId = nearest.BaseId;
@@ -1446,12 +1452,7 @@ internal static partial class TrustImporter
         // 2. Empty UnitName with FindNearestObject=true: nearest interactive LGB EventObject within 15y.
         else if (step.FindNearestObject)
         {
-            var nearest = lgb.InteractiveObjects
-                .Where(o => HorizDist(o.Pos, pos) <= FindNearestRadiusY && MathF.Abs(o.Pos.Y - pos.Y) <= 8f)
-                .OrderBy(o => o.Kind is "Portal" or "Lift" or "Shortcut" or "Door" or "Lever" ? 0 : 1)
-                .ThenBy(o => Vector3.DistanceSquared(o.Pos, pos))
-                .FirstOrDefault();
-
+            var nearest = FindNearestInteractiveObject(lgb, pos, preferredKind: null);
             if (nearest is not null)
             {
                 baseId = nearest.BaseId;
@@ -1482,72 +1483,125 @@ internal static partial class TrustImporter
         return new ResolvedInteractable(baseId, unitName, label, kind, anchorPos, warpLanding, failReason);
     }
 
+    private static RawAnchor? FindNearestInteractiveObject(LgbContext lgb, Vector3 pos, string? preferredKind)
+    {
+        const float maxHorizSq = FindNearestRadiusY * FindNearestRadiusY;
+        RawAnchor? best = null;
+        var bestRank = int.MaxValue;
+        var bestDistSq = float.PositiveInfinity;
+
+        for (var i = 0; i < lgb.InteractiveObjects.Count; i++)
+        {
+            var o = lgb.InteractiveObjects[i];
+            if (MathF.Abs(o.Pos.Y - pos.Y) > 8f || Program.HorizDistSq(o.Pos, pos) > maxHorizSq)
+                continue;
+
+            var rank = preferredKind is not null
+                ? (o.Kind == preferredKind ? 0 : (o.Kind is "Portal" or "Lift" or "Shortcut" or "Door" or "Lever" ? 1 : 2))
+                : (o.Kind is "Portal" or "Lift" or "Shortcut" or "Door" or "Lever" ? 0 : 1);
+            var dSq = Vector3.DistanceSquared(o.Pos, pos);
+            if (rank < bestRank || (rank == bestRank && dSq < bestDistSq))
+            {
+                bestRank = rank;
+                bestDistSq = dSq;
+                best = o;
+            }
+        }
+
+        return best;
+    }
+
     private static RawAnchor? FindBestNamedObject(LgbContext lgb, string unitName, Vector3 pos)
     {
         var candidates = lgb.AllNamedInteractables;
-        // Build search terms (original + optional English->Chinese alias terms).
         var terms = new List<string> { unitName };
         if (EnglishNameAliases.TryGetValue(unitName, out var aliases))
             terms.AddRange(aliases);
 
-        // Priority 1: exact match on Zh or En name, within 30y (else 120y).
-        foreach (var term in terms)
+        const float closeSq = 30f * 30f;
+        const float farSq = 120f * 120f;
+        const float chestSq = 25f * 25f;
+
+        RawAnchor? exactClose = null; var exactCloseDist = float.PositiveInfinity;
+        RawAnchor? exactFar = null; var exactFarDist = float.PositiveInfinity;
+        RawAnchor? fuzzyClose = null; var fuzzyCloseDist = float.PositiveInfinity;
+        RawAnchor? exactAny = null; var exactAnyDist = float.PositiveInfinity;
+
+        for (var i = 0; i < candidates.Count; i++)
         {
-            var exactClose = candidates
-                .Where(o => string.Equals(o.EObjName, term, StringComparison.OrdinalIgnoreCase)
-                    || (lgb.EnglishNames.TryGetValue(o.BaseId, out var en) && string.Equals(en, term, StringComparison.OrdinalIgnoreCase)))
-                .Where(o => HorizDist(o.Pos, pos) <= 30f && MathF.Abs(o.Pos.Y - pos.Y) <= 10f)
-                .OrderBy(o => Vector3.DistanceSquared(o.Pos, pos))
-                .FirstOrDefault();
-            if (exactClose is not null) return exactClose;
+            var o = candidates[i];
+            var enMap = o.Source == "EventNpc" ? lgb.EnglishENpcNames : lgb.EnglishEObjNames;
+            enMap.TryGetValue(o.BaseId, out var en);
+            var hSq = Program.HorizDistSq(o.Pos, pos);
+            var dy = MathF.Abs(o.Pos.Y - pos.Y);
+            var dSq = Vector3.DistanceSquared(o.Pos, pos);
+
+            var isExact = false;
+            var isFuzzy = false;
+            for (var t = 0; t < terms.Count; t++)
+            {
+                var term = terms[t];
+                if (string.Equals(o.EObjName, term, StringComparison.OrdinalIgnoreCase)
+                    || (en is not null && string.Equals(en, term, StringComparison.OrdinalIgnoreCase)))
+                {
+                    isExact = true;
+                    break;
+                }
+                if (term.Length >= 2 && hSq <= closeSq && dy <= 10f
+                    && ((!string.IsNullOrEmpty(o.EObjName) && (o.EObjName.Contains(term, StringComparison.OrdinalIgnoreCase) || term.Contains(o.EObjName, StringComparison.OrdinalIgnoreCase)))
+                        || (!string.IsNullOrEmpty(en) && (en.Contains(term, StringComparison.OrdinalIgnoreCase) || term.Contains(en, StringComparison.OrdinalIgnoreCase)))))
+                {
+                    isFuzzy = true;
+                }
+            }
+
+            if (isExact)
+            {
+                if (hSq <= closeSq && dy <= 10f && dSq < exactCloseDist)
+                {
+                    exactCloseDist = dSq;
+                    exactClose = o;
+                }
+                if (hSq <= farSq && dSq < exactFarDist)
+                {
+                    exactFarDist = dSq;
+                    exactFar = o;
+                }
+                if (dSq < exactAnyDist)
+                {
+                    exactAnyDist = dSq;
+                    exactAny = o;
+                }
+            }
+            else if (isFuzzy && dSq < fuzzyCloseDist)
+            {
+                fuzzyCloseDist = dSq;
+                fuzzyClose = o;
+            }
         }
 
-        foreach (var term in terms)
-        {
-            var exactFar = candidates
-                .Where(o => string.Equals(o.EObjName, term, StringComparison.OrdinalIgnoreCase)
-                    || (lgb.EnglishNames.TryGetValue(o.BaseId, out var en) && string.Equals(en, term, StringComparison.OrdinalIgnoreCase)))
-                .Where(o => HorizDist(o.Pos, pos) <= 120f)
-                .OrderBy(o => Vector3.DistanceSquared(o.Pos, pos))
-                .FirstOrDefault();
-            if (exactFar is not null) return exactFar;
-        }
+        if (exactClose is not null) return exactClose;
+        if (exactFar is not null) return exactFar;
+        if (fuzzyClose is not null) return fuzzyClose;
 
-        // Priority 2: substring match within 30y.
-        foreach (var term in terms)
+        // Priority 3: chest name lookup in LGB Treasure entries within 25y.
+        if (Program.ContainsAny(unitName, ChestTokens))
         {
-            if (term.Length < 2) continue;
-            var fuzzy = candidates
-                .Where(o => (!string.IsNullOrEmpty(o.EObjName) && (o.EObjName.Contains(term, StringComparison.OrdinalIgnoreCase) || term.Contains(o.EObjName, StringComparison.OrdinalIgnoreCase)))
-                    || (lgb.EnglishNames.TryGetValue(o.BaseId, out var en) && !string.IsNullOrEmpty(en) && (en.Contains(term, StringComparison.OrdinalIgnoreCase) || term.Contains(en, StringComparison.OrdinalIgnoreCase))))
-                .Where(o => HorizDist(o.Pos, pos) <= 30f && MathF.Abs(o.Pos.Y - pos.Y) <= 10f)
-                .OrderBy(o => Vector3.DistanceSquared(o.Pos, pos))
-                .FirstOrDefault();
-            if (fuzzy is not null) return fuzzy;
-        }
-
-        // Priority 3: chest name lookup in LGB Treasure entries or EObjName matching Chest tokens within 25y.
-        if (ContainsAny(unitName, ChestTokens))
-        {
-            var chest = lgb.Treasures
-                .Where(t => HorizDist(t.Pos, pos) <= 25f && MathF.Abs(t.Pos.Y - pos.Y) <= 8f)
-                .OrderBy(t => Vector3.DistanceSquared(t.Pos, pos))
-                .FirstOrDefault();
+            RawAnchor? chest = null;
+            var chestDist = float.PositiveInfinity;
+            for (var i = 0; i < lgb.Treasures.Count; i++)
+            {
+                var t = lgb.Treasures[i];
+                if (Program.HorizDistSq(t.Pos, pos) <= chestSq && MathF.Abs(t.Pos.Y - pos.Y) <= 8f)
+                {
+                    var dSq = Vector3.DistanceSquared(t.Pos, pos);
+                    if (dSq < chestDist) { chestDist = dSq; chest = t; }
+                }
+            }
             if (chest is not null) return chest;
         }
 
-        // Priority 4: global exact match in territory (e.g. reusable EObj BaseId for keys/corals/coffers spawned at runtime).
-        foreach (var term in terms)
-        {
-            var anyExact = lgb.AllNamedInteractables
-                .Where(o => string.Equals(o.EObjName, term, StringComparison.OrdinalIgnoreCase)
-                    || (lgb.EnglishNames.TryGetValue(o.BaseId, out var en) && string.Equals(en, term, StringComparison.OrdinalIgnoreCase)))
-                .OrderBy(o => Vector3.DistanceSquared(o.Pos, pos))
-                .FirstOrDefault();
-            if (anyExact is not null) return anyExact;
-        }
-
-        return null;
+        return exactAny;
     }
 
     private static Vector3 ResolveBossCenterAndBounds(
@@ -1558,10 +1612,9 @@ internal static partial class TrustImporter
         List<FlowNodeDto> emittedNodes,
         DutyMetaRich? meta,
         out string bossKey,
-        out FlowArenaBoundsDto bounds,
-        out MechStageInfo? matchedStage)
+        out FlowArenaBoundsDto bounds)
     {
-        matchedStage = null;
+        MechStageInfo? matchedStage = null;
         bossKey = string.Empty;
 
         // 1. Parse TrustConfig BossArea for authentic 3D Y elevation and fallback bounds.
@@ -1678,7 +1731,6 @@ internal static partial class TrustImporter
         string? bgPath,
         ExcelSheet<EObjName> eobjNameZh,
         ExcelSheet<EObjName>? eobjNameEn,
-        ExcelSheet<EObj> eobjSheet,
         ExcelSheet<ENpcResident>? enpcResZh,
         ExcelSheet<ENpcResident>? enpcResEn)
     {
@@ -1719,11 +1771,11 @@ internal static partial class TrustImporter
                         var baseId = eio.ParentData.BaseId;
                         var zh = eobjNameZh.TryGetRow(baseId, out var rZh) ? rZh.Singular.ToString() : string.Empty;
                         if (eobjNameEn is not null && eobjNameEn.TryGetRow(baseId, out var rEn))
-                            ctx.EnglishNames[baseId] = rEn.Singular.ToString();
-                        var kind = ClassifyWithExtraTokens(baseId, zh, ctx.EnglishNames.GetValueOrDefault(baseId) ?? string.Empty);
+                            ctx.EnglishEObjNames[baseId] = rEn.Singular.ToString();
+                        var kind = ClassifyWithExtraTokens(baseId, zh, ctx.EnglishEObjNames.GetValueOrDefault(baseId) ?? string.Empty);
                         var anchor = new RawAnchor("EventObject", o.InstanceId, baseId, pos, zh, kind, entryObj.LayerName);
                         eobjs.Add(anchor);
-                        if (!string.IsNullOrEmpty(zh) || ctx.EnglishNames.ContainsKey(baseId))
+                        if (!string.IsNullOrEmpty(zh) || ctx.EnglishEObjNames.ContainsKey(baseId))
                             ctx.AllNamedInteractables.Add(anchor);
                         if (baseId != Program.StartRingEObjId
                             && baseId != Program.ExitPointEObjId
@@ -1741,7 +1793,7 @@ internal static partial class TrustImporter
                         var baseId = enpc.ParentData.ParentData.BaseId;
                         var zh = enpcResZh is not null && enpcResZh.TryGetRow(baseId, out var rZh) ? rZh.Singular.ToString() : string.Empty;
                         if (enpcResEn is not null && enpcResEn.TryGetRow(baseId, out var rEn))
-                            ctx.EnglishNames[baseId] = rEn.Singular.ToString();
+                            ctx.EnglishENpcNames[baseId] = rEn.Singular.ToString();
                         var anchor = new RawAnchor("EventNpc", o.InstanceId, baseId, pos, zh, "Npc", entryObj.LayerName);
                         ctx.AllNamedInteractables.Add(anchor);
                         ctx.InteractiveObjects.Add(anchor);
@@ -1791,18 +1843,16 @@ internal static partial class TrustImporter
     private static StitchGraph BuildStitchGraph(LgbContext lgb, FlowDocumentDto? existingFlow)
     {
         var candidates = new List<RawAnchor>(lgb.PathCandidates);
-        var existingCount = 0;
-        if (existingFlow is not null && existingFlow.TerritoryId != 1040)
+        if (existingFlow is not null)
         {
             foreach (var n in existingFlow.Nodes)
             {
                 if (!n.Position.IsFinite) continue;
                 candidates.Add(new RawAnchor("ExistingFlow", 0u, 0u, n.Position.ToVector3(), string.Empty, n.Kind, "existing"));
-                existingCount++;
             }
         }
-        var warps = existingCount > 0 ? Program.BuildVerifiedWarpEdges(candidates) : lgb.VerifiedWarps;
-        return new StitchGraph(candidates, warps);
+        var walkableAdj = Program.BuildWalkableAdjacency(candidates);
+        return new StitchGraph(candidates, walkableAdj, lgb.VerifiedWarps);
     }
 
     private static List<PathStep>? StitchPathAnchors(StitchGraph graph, Vector3 from, Vector3 to, bool allowWarps)
@@ -1816,7 +1866,7 @@ internal static partial class TrustImporter
             return null;
 
         var warps = allowWarps ? graph.Warps : EmptyWarps;
-        var seg = Program.FindPathSegment(graph.Candidates, warps, startIdx, endIdx);
+        var seg = Program.FindPathSegment(graph.Candidates, graph.WalkableAdj, warps, startIdx, endIdx);
         if (seg is null || seg.Count < 2)
             return null;
 
@@ -1847,13 +1897,28 @@ internal static partial class TrustImporter
 
     private static Vector3? FindNearestWarpLanding(LgbContext lgb, Vector3 triggerPos)
     {
+        const float maxHorizSq = 15f * 15f;
+        var bestDistSq = float.PositiveInfinity;
+        var bestFrom = int.MaxValue;
+        var bestTo = int.MaxValue;
+        Vector3? bestLanding = null;
+
         foreach (var (fromIdx, toIdx) in lgb.VerifiedWarps)
         {
             var from = lgb.PathCandidates[fromIdx].Pos;
-            if (HorizDist(from, triggerPos) <= 15f && MathF.Abs(from.Y - triggerPos.Y) <= 8f)
-                return lgb.PathCandidates[toIdx].Pos;
+            if (Program.HorizDistSq(from, triggerPos) > maxHorizSq || MathF.Abs(from.Y - triggerPos.Y) > 8f)
+                continue;
+
+            var dSq = Vector3.DistanceSquared(from, triggerPos);
+            if (dSq < bestDistSq || (dSq == bestDistSq && (fromIdx < bestFrom || (fromIdx == bestFrom && toIdx < bestTo))))
+            {
+                bestDistSq = dSq;
+                bestFrom = fromIdx;
+                bestTo = toIdx;
+                bestLanding = lgb.PathCandidates[toIdx].Pos;
+            }
         }
-        return null;
+        return bestLanding;
     }
 
     private static float? FindNearestLgbElevation(LgbContext lgb, Vector3 pos, float maxHoriz)
@@ -1900,17 +1965,6 @@ internal static partial class TrustImporter
         return k;
     }
 
-    private static bool ContainsAny(string text, string[] tokens)
-    {
-        if (string.IsNullOrEmpty(text)) return false;
-        for (var i = 0; i < tokens.Length; i++)
-        {
-            if (text.Contains(tokens[i], StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-        return false;
-    }
-
     private static bool IsAscii(string s)
     {
         for (var i = 0; i < s.Length; i++)
@@ -1947,19 +2001,16 @@ internal static partial class TrustImporter
 
             if (shapeType == 0 || typeStr.Contains("CircleShape", StringComparison.OrdinalIgnoreCase))
             {
-                if (shape.TryGetProperty("Origin", out var org) && shape.TryGetProperty("Radius", out var rad))
+                if (shape.TryGetProperty("Origin", out var org) && shape.TryGetProperty("Radius", out var rad)
+                    && TryReadVec3(org, out var center) && rad.TryGetSingle(out var r)
+                    && Program.IsFinite(center) && float.IsFinite(r) && r > 0f)
                 {
-                    var center = ReadVec3(org);
-                    var r = rad.GetSingle();
-                    if (Program.IsFinite(center) && float.IsFinite(r) && r > 0f)
+                    list.Add(new FlowArenaBoundsDto
                     {
-                        list.Add(new FlowArenaBoundsDto
-                        {
-                            Shape = "Circle",
-                            Center = Program.ToVec(center),
-                            Radius = MathF.Round(r, 2)
-                        });
-                    }
+                        Shape = "Circle",
+                        Center = Program.ToVec(center),
+                        Radius = MathF.Round(r, 2)
+                    });
                 }
             }
             else if (shapeType == 1 || typeStr.Contains("RectShape", StringComparison.OrdinalIgnoreCase))
@@ -1967,39 +2018,38 @@ internal static partial class TrustImporter
                 if (shape.TryGetProperty("First", out var f1)
                     && shape.TryGetProperty("Second", out var f2)
                     && shape.TryGetProperty("Third", out var f3)
-                    && shape.TryGetProperty("Fourth", out var f4))
+                    && shape.TryGetProperty("Fourth", out var f4)
+                    && TryReadVec3(f1, out var p1)
+                    && TryReadVec3(f2, out var p2)
+                    && TryReadVec3(f3, out var p3)
+                    && TryReadVec3(f4, out var p4)
+                    && Program.IsFinite(p1) && Program.IsFinite(p2) && Program.IsFinite(p3) && Program.IsFinite(p4))
                 {
-                    var p1 = ReadVec3(f1);
-                    var p2 = ReadVec3(f2);
-                    var p3 = ReadVec3(f3);
-                    var p4 = ReadVec3(f4);
-                    if (Program.IsFinite(p1) && Program.IsFinite(p2) && Program.IsFinite(p3) && Program.IsFinite(p4))
+                    var center = (p1 + p2 + p3 + p4) * 0.25f;
+                    var e1 = ((p2 - p1) + (p3 - p4)) * 0.5f;
+                    var e2 = ((p3 - p2) + (p4 - p1)) * 0.5f;
+                    var len1 = MathF.Sqrt(e1.X * e1.X + e1.Z * e1.Z);
+                    var len2 = MathF.Sqrt(e2.X * e2.X + e2.Z * e2.Z);
+                    if (len1 > 1f && len2 > 1f)
                     {
-                        var center = (p1 + p2 + p3 + p4) * 0.25f;
-                        var e1 = ((p2 - p1) + (p3 - p4)) * 0.5f;
-                        var e2 = ((p3 - p2) + (p4 - p1)) * 0.5f;
-                        var len1 = MathF.Sqrt(e1.X * e1.X + e1.Z * e1.Z);
-                        var len2 = MathF.Sqrt(e2.X * e2.X + e2.Z * e2.Z);
-                        if (len1 > 1f && len2 > 1f)
-                        {
-                            // Choose edge aligned closer to X axis as width for clean ~0 rad rotation.
-                            var xScore1 = MathF.Abs(e1.X) / len1;
-                            var xScore2 = MathF.Abs(e2.X) / len2;
-                            var (wVec, hw, hd) = xScore1 >= xScore2 ? (e1, len1 * 0.5f, len2 * 0.5f) : (e2, len2 * 0.5f, len1 * 0.5f);
-                            var rot = MathF.Atan2(wVec.Z, wVec.X);
-                            if (rot > MathF.PI * 0.5f) rot -= MathF.PI;
-                            if (rot < -MathF.PI * 0.5f) rot += MathF.PI;
-                            if (MathF.Abs(rot) < 0.02f) rot = 0f;
+                        // Choose edge aligned closer to X axis as width for clean ~0 rad rotation.
+                        var xScore1 = MathF.Abs(e1.X) / len1;
+                        var xScore2 = MathF.Abs(e2.X) / len2;
+                        var (wVec, hw, hd) = xScore1 >= xScore2 ? (e1, len1 * 0.5f, len2 * 0.5f) : (e2, len2 * 0.5f, len1 * 0.5f);
+                        // Match DutyFlowGeometry / ArenaBounds sign convention: width axis = (cos rot, -sin rot).
+                        var rot = MathF.Atan2(-wVec.Z, wVec.X);
+                        if (rot > MathF.PI * 0.5f) rot -= MathF.PI;
+                        if (rot < -MathF.PI * 0.5f) rot += MathF.PI;
+                        if (MathF.Abs(rot) < 0.02f) rot = 0f;
 
-                            list.Add(new FlowArenaBoundsDto
-                            {
-                                Shape = "Rect",
-                                Center = Program.ToVec(center),
-                                HalfWidth = MathF.Round(hw, 2),
-                                HalfDepth = MathF.Round(hd, 2),
-                                RotationRad = MathF.Round(rot, 4)
-                            });
-                        }
+                        list.Add(new FlowArenaBoundsDto
+                        {
+                            Shape = "Rect",
+                            Center = Program.ToVec(center),
+                            HalfWidth = MathF.Round(hw, 2),
+                            HalfDepth = MathF.Round(hd, 2),
+                            RotationRad = MathF.Round(rot, 4)
+                        });
                     }
                 }
             }
@@ -2007,12 +2057,27 @@ internal static partial class TrustImporter
         return list;
     }
 
-    private static Vector3 ReadVec3(JsonElement el)
+    private static bool TryReadVec3(JsonElement el, out Vector3 result)
     {
-        var x = el.TryGetProperty("X", out var px) ? px.GetSingle() : (el.TryGetProperty("x", out var px2) ? px2.GetSingle() : 0f);
-        var y = el.TryGetProperty("Y", out var py) ? py.GetSingle() : (el.TryGetProperty("y", out var py2) ? py2.GetSingle() : 0f);
-        var z = el.TryGetProperty("Z", out var pz) ? pz.GetSingle() : (el.TryGetProperty("z", out var pz2) ? pz2.GetSingle() : 0f);
-        return new Vector3(x, y, z);
+        result = default;
+        if (el.ValueKind != JsonValueKind.Object) return false;
+        var x = 0f;
+        var y = 0f;
+        var z = 0f;
+        if (el.TryGetProperty("X", out var px) || el.TryGetProperty("x", out px))
+        {
+            if (!px.TryGetSingle(out x)) return false;
+        }
+        if (el.TryGetProperty("Y", out var py) || el.TryGetProperty("y", out py))
+        {
+            if (!py.TryGetSingle(out y)) return false;
+        }
+        if (el.TryGetProperty("Z", out var pz) || el.TryGetProperty("z", out pz))
+        {
+            if (!pz.TryGetSingle(out z)) return false;
+        }
+        result = new Vector3(x, y, z);
+        return true;
     }
 
     private static string GetStringProp(JsonElement? el, string name) =>
@@ -2021,25 +2086,22 @@ internal static partial class TrustImporter
             : string.Empty;
 
     private static float GetFloatProp(JsonElement? el, string name) =>
-        el is { ValueKind: JsonValueKind.Object } obj && obj.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number
-            ? p.GetSingle()
+        el is { ValueKind: JsonValueKind.Object } obj && obj.TryGetProperty(name, out var p) && p.TryGetSingle(out var v)
+            ? v
             : 0f;
 
     private static int GetIntProp(JsonElement? el, string name) =>
-        el is { ValueKind: JsonValueKind.Object } obj && obj.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number
-            ? p.GetInt32()
+        el is { ValueKind: JsonValueKind.Object } obj && obj.TryGetProperty(name, out var p) && p.TryGetInt32(out var v)
+            ? v
             : -1;
 
     private static bool GetBoolProp(JsonElement? el, string name) =>
         el is { ValueKind: JsonValueKind.Object } obj && obj.TryGetProperty(name, out var p) && p.ValueKind is JsonValueKind.True;
 
-    private static string? ResolveTrustFilePath(string trustDir, string fileName)
+    internal static string? ResolveTrustFilePath(string trustDir, string fileName)
     {
-        if (string.IsNullOrWhiteSpace(fileName)) return null;
-        if (Path.IsPathRooted(fileName) && File.Exists(fileName)) return fileName;
-        var direct = Path.Combine(trustDir, fileName);
-        if (File.Exists(direct)) return direct;
-        return null;
+        var contained = Program.ResolveContainedPath(trustDir, fileName);
+        return contained is not null && File.Exists(contained) ? contained : null;
     }
 
     private static string? ResolveBgPath(DawnEntry? dawn, ExcelSheet<TerritoryType>? terrSheet, uint territoryId)
@@ -2059,102 +2121,25 @@ internal static partial class TrustImporter
         {
             return gameData.GetExcelSheet<T>(lang);
         }
-        catch
+        catch (Exception ex) when (ex is ArgumentException or FileNotFoundException or InvalidOperationException or KeyNotFoundException)
         {
+            Console.Error.WriteLine($"  WARN Optional Excel sheet {typeof(T).Name} ({lang}) unavailable: {ex.Message}");
             return null;
         }
     }
 
-    private static FlowDocumentDto? TryReadExistingFlow(string path)
+    private static (FlowDocumentDto? Doc, string? Error) TryReadExistingFlow(string path)
     {
         try
         {
-            return JsonSerializer.Deserialize<FlowDocumentDto>(File.ReadAllText(path), AuditReadOptions);
+            var doc = JsonSerializer.Deserialize<FlowDocumentDto>(File.ReadAllText(path), AuditReadOptions);
+            return doc is null ? (null, "deserialized to null") : (doc, null);
         }
-        catch
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            return null;
+            return (null, ex.Message);
         }
     }
-
-    private static Dictionary<uint, DutyMetaRich> LoadDutyMetadata(string dataDir)
-    {
-        var map = new Dictionary<uint, DutyMetaRich>();
-        var dutiesPath = Path.Combine(dataDir, "metadata", "duties.json");
-        if (!File.Exists(dutiesPath)) return map;
-
-        var mechByKey = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        var manifestPath = Path.Combine(dataDir, "manifest.json");
-        if (File.Exists(manifestPath))
-        {
-            using var man = JsonDocument.Parse(File.ReadAllText(manifestPath));
-            foreach (var e in man.RootElement.GetProperty("entries").EnumerateArray())
-            {
-                var k = e.GetProperty("dutyKey").GetString() ?? "";
-                var m = e.TryGetProperty("mechanicsFile", out var mp) ? mp.GetString() : null;
-                mechByKey[k] = m;
-            }
-        }
-
-        using var doc = JsonDocument.Parse(File.ReadAllText(dutiesPath));
-        foreach (var d in doc.RootElement.GetProperty("duties").EnumerateArray())
-        {
-            var tid = d.GetProperty("territoryId").GetUInt32();
-            var cfc = d.GetProperty("contentFinderConditionId").GetUInt32();
-            var key = d.GetProperty("dutyKey").GetString() ?? "";
-            var ct = d.TryGetProperty("contentType", out var ctp) ? ctp.GetString() ?? "Dungeon" : "Dungeon";
-            var partySize = d.TryGetProperty("partySize", out var psp) ? psp.GetInt32() : 4;
-            ArenaDto? arena = null;
-            if (d.TryGetProperty("defaultArena", out var ap) && ap.ValueKind == JsonValueKind.Object)
-            {
-                arena = new ArenaDto(
-                    Shape: ap.GetProperty("shape").GetInt32(),
-                    CenterX: ap.GetProperty("centerX").GetSingle(),
-                    CenterZ: ap.GetProperty("centerZ").GetSingle(),
-                    HalfWidthOrRadius: ap.GetProperty("halfWidthOrRadius").GetSingle(),
-                    HalfLength: ap.GetProperty("halfLength").GetSingle(),
-                    RotationRad: ap.GetProperty("rotationRad").GetSingle());
-            }
-            mechByKey.TryGetValue(key, out var mechFile);
-            map[tid] = new DutyMetaRich(key, tid, cfc, ct, partySize, mechFile, arena);
-        }
-        return map;
-    }
-
-    private static List<MechStageInfo> LoadMechanicsStages(string dataDir, string? mechRel)
-    {
-        if (string.IsNullOrWhiteSpace(mechRel)) return [];
-        var full = Path.Combine(dataDir, mechRel.Replace('/', Path.DirectorySeparatorChar));
-        if (!File.Exists(full)) return [];
-        using var doc = JsonDocument.Parse(File.ReadAllText(full));
-        if (!doc.RootElement.TryGetProperty("stages", out var stages) || stages.ValueKind != JsonValueKind.Array)
-            return [];
-
-        var list = new List<MechStageInfo>();
-        foreach (var s in stages.EnumerateArray())
-        {
-            var id = s.TryGetProperty("stageId", out var idp) ? idp.GetString() ?? "" : "";
-            if (string.IsNullOrWhiteSpace(id)) continue;
-            if (TrashStageRegex().IsMatch(id)) continue;
-
-            ArenaDto? arena = null;
-            if (s.TryGetProperty("arena", out var ap) && ap.ValueKind == JsonValueKind.Object)
-            {
-                arena = new ArenaDto(
-                    Shape: ap.TryGetProperty("shape", out var sp) ? sp.GetInt32() : 1,
-                    CenterX: ap.TryGetProperty("centerX", out var cx) ? cx.GetSingle() : 0f,
-                    CenterZ: ap.TryGetProperty("centerZ", out var cz) ? cz.GetSingle() : 0f,
-                    HalfWidthOrRadius: ap.TryGetProperty("halfWidthOrRadius", out var hw) ? hw.GetSingle() : 20f,
-                    HalfLength: ap.TryGetProperty("halfLength", out var hl) ? hl.GetSingle() : 0f,
-                    RotationRad: ap.TryGetProperty("rotationRad", out var rr) ? rr.GetSingle() : 0f);
-            }
-            list.Add(new MechStageInfo(id, arena));
-        }
-        return list;
-    }
-
-    [GeneratedRegex(@"^d\d{2}0", RegexOptions.IgnoreCase)]
-    private static partial Regex TrashStageRegex();
 
     private sealed class ParsedTrustStep
     {
@@ -2163,10 +2148,8 @@ internal static partial class TrustImporter
         public string Remark { get; init; } = string.Empty;
         public int ActionType { get; init; }
         public bool IgnoreBattleState { get; init; }
-        public bool HumanMove { get; init; }
         public float TimeInSec { get; init; }
         public float WaitTimeInSec { get; init; }
-        public float TimeOut { get; init; }
         public float Distance { get; init; }
         public string UnitName { get; init; } = string.Empty;
         public bool FindNearestObject { get; set; }
@@ -2185,11 +2168,10 @@ internal static partial class TrustImporter
         public List<RawAnchor> AllNamedInteractables { get; } = [];
         public List<RawAnchor> Treasures { get; } = [];
         public List<Vector3> AllElevationPoints { get; } = [];
-        public Dictionary<uint, string> EnglishNames { get; } = [];
+        public Dictionary<uint, string> EnglishEObjNames { get; } = [];
+        public Dictionary<uint, string> EnglishENpcNames { get; } = [];
     }
 
-    private sealed record StitchGraph(List<RawAnchor> Candidates, HashSet<(int FromIdx, int ToIdx)> Warps);
-    private sealed record DutyMetaRich(string DutyKey, uint TerritoryId, uint ContentFinderConditionId, string ContentType, int PartySize, string? MechanicsFile, ArenaDto? DefaultArena);
-    private sealed record MechStageInfo(string StageId, ArenaDto? Arena);
+    private sealed record StitchGraph(List<RawAnchor> Candidates, List<(int To, float Cost)>[] WalkableAdj, HashSet<(int FromIdx, int ToIdx)> Warps);
     private sealed record ResolvedInteractable(uint BaseId, string UnitName, string DisplayLabel, string Kind, Vector3 AnchorPos, Vector3? WarpLanding, string FailReason);
 }

@@ -40,6 +40,7 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
 
     private readonly string _rootDir = Directory.CreateTempSubdirectory("ae4-m1m10-").FullName;
     private readonly List<ServiceProvider> _providers = [];
+    private readonly List<MockDalamudHost> _hosts = [];
 
     private string FlowsDir => Path.Combine(_rootDir, "flows");
 
@@ -676,6 +677,7 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
     // ─────────────────────────── M10 ───────────────────────────
 
     [Fact]
+    [Trait("suite", "slow")]
     public void M10_StillnessWindowEmergencyStopBlocksMacroAndControlMovementToggleOffIsZeroIntrusion()
     {
         WriteFlow("""
@@ -754,6 +756,8 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
     {
         for (var i = 0; i < _providers.Count; i++)
             _providers[i].Dispose();
+        for (var i = 0; i < _hosts.Count; i++)
+            _hosts[i].Dispose();
         if (Directory.Exists(_rootDir))
             Directory.Delete(_rootDir, recursive: true);
     }
@@ -763,8 +767,10 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
         out Configuration config,
         Action<IServiceCollection>? configureServices = null)
     {
+        var host = new MockDalamudHost(world);
+        _hosts.Add(host);
         var services = new ServiceCollection();
-        services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+        services.AddSingleton<IDalamudHost>(host);
         ServiceRegistrar.Register(services);
         SimulatorEnvironment.Apply(services, world);
         config = new Configuration { Probe = new ProbeSettings { Enabled = false } };

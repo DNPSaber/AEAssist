@@ -170,8 +170,4 @@ public sealed class TargetLifecycleCounterexampleTests
             Potency = CausticPotency,
             AppliedStatuses = [new SimulatedAppliedStatus(CausticStatusId, 45_000, Potency: CausticTick)]
         };
-
-    private static SimEntity Dummy(ulong objectId, uint dataId) =>
-        new(new EntitySnapshot(objectId, dataId, CombatEntityCategory.Hostile, Vector3.Zero, 1, 0, null, null, null,
-            null, true, true, false, true, 100_000, 100_000, null, null, null), "Training Dummy");
 }

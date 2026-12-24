@@ -85,10 +85,10 @@ public sealed class DutyFlowRecordingImporter
         if (!float.IsFinite(options.RouteStepYalms) || options.RouteStepYalms <= 0 ||
             !float.IsFinite(options.TeleportDistanceYalms) || options.TeleportDistanceYalms <= 0 ||
             !float.IsFinite(options.RouteClearRadiusYalms) || options.RouteClearRadiusYalms <= 0 ||
-            !float.IsFinite(options.MaxRouteSegmentYalms) || options.MaxRouteSegmentYalms <= 0 ||
+            !float.IsFinite(options.MaxRouteSegmentYalms) || options.MaxRouteSegmentYalms < 1f ||
             options.MaxRouteSegmentYalms > 120f)
             throw new ArgumentException(
-                "Route step, teleport distance and clear radius must be finite and positive; max route segment must be in (0, 120].",
+                "Route step, teleport distance and clear radius must be finite and positive; max route segment must be in [1, 120].",
                 nameof(options));
 
         var mode = options.EntryMode;
@@ -114,8 +114,11 @@ public sealed class DutyFlowRecordingImporter
         var index = 0;
 
         // 同一帧内录制器先 UpdateFrame 落采样，再记录交互/手动标记事件，因此同毫秒采样先进入路线；
-        // 转场事件则在落点所在帧记录，需先处理转场事件，再处理同毫秒的落点采样。
-        var events = recording.Events.OrderBy(e => e.ElapsedMs).ToArray();
+        // 转场事件则在落点所在帧记录，需先于同毫秒采样与其他同毫秒事件处理，防止非转场事件先吞掉落点采样。
+        var events = recording.Events
+            .OrderBy(e => e.ElapsedMs)
+            .ThenBy(e => e.Kind == DutyFlowRecordingEventKind.Transition ? 0 : 1)
+            .ToArray();
         for (var ei = 0; ei < events.Length; ei++)
         {
             var evt = events[ei];
@@ -149,6 +152,12 @@ public sealed class DutyFlowRecordingImporter
                 DutyFlowRecordingEventKind.Transition => DutyFlowNodeKind.Transition,
                 _ => throw new InvalidDataException($"Unknown recording event kind {evt.Kind}.")
             };
+            if (kind == DutyFlowNodeKind.Script)
+            {
+                report.Warnings.Add(
+                    $"manual mark Script at {Format(evt.Position)} skipped: Script nodes require explicit scriptKey/scriptStep.");
+                continue;
+            }
             if (kind == DutyFlowNodeKind.BossArena && evt.DataId != 0 && !bosses.Add(evt.DataId))
                 continue;
             if (evt.Kind == DutyFlowRecordingEventKind.ManualMark)
@@ -312,10 +321,12 @@ public sealed class DutyFlowRecordingImporter
         {
             var maxSegment = options.MaxRouteSegmentYalms;
             var gap = Distance(start, destination);
-            if (gap <= maxSegment)
+            if (!float.IsFinite(gap) || gap <= maxSegment)
                 return start;
 
-            var parts = (int)MathF.Ceiling(gap / maxSegment);
+            const int MaxBridgeSegments = 10_000;
+            var rawParts = Math.Ceiling((double)gap / maxSegment);
+            var parts = rawParts >= MaxBridgeSegments ? MaxBridgeSegments : (int)rawParts;
             var origin = start;
             for (var k = 1; k < parts; k++)
             {
@@ -329,12 +340,15 @@ public sealed class DutyFlowRecordingImporter
         bool EmitSegment(DutyFlowVector3 start, List<DutyFlowVector3> segment)
         {
             var end = segment[^1];
+            if (!end.IsFinite)
+                return false;
+
             var waypoints = new List<DutyFlowVector3>();
             var anchor = start;
             var dedupThreshold = MathF.Min(1f, options.MaxRouteSegmentYalms * 0.5f);
             for (var i = 0; i < segment.Count - 1; i++)
             {
-                if (Distance3D(anchor, segment[i]) < options.RouteStepYalms)
+                if (!segment[i].IsFinite || Distance3D(anchor, segment[i]) < options.RouteStepYalms)
                     continue;
                 anchor = segment[i];
                 waypoints.Add(anchor);

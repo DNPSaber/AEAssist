@@ -56,6 +56,9 @@ public sealed class CompiledTimelineScript : IDisposable
         FromCache = fromCache;
     }
 
+    /// <summary>脚本实例集合是否已释放并卸载。</summary>
+    public bool IsDisposed => _disposed;
+
     /// <summary>脚本种类（职业脚本或副本感知脚本）。</summary>
     public TimelineScriptKind Kind { get; }
 

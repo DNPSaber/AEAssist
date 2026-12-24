@@ -583,7 +583,7 @@ public sealed partial class TimelineInterpreter
                 {
                     if (spans[s].Mode == TimelineBurstMode.Allowed)
                     {
-                        var candidate = currentOffset + spans[s].StartMs;
+                        var candidate = SaturatingAdd(currentOffset, Math.Max(0L, spans[s].StartMs));
                         if (candidate < bestAllowedOffset)
                             bestAllowedOffset = candidate;
                         break;
@@ -593,12 +593,13 @@ public sealed partial class TimelineInterpreter
                 if (!phasesById.TryGetValue(currentId, out var currentPhase) || currentPhase.Transitions.Count == 0)
                     continue;
 
-                var currentDur = EstimatePhaseDurationForLookahead(currentPhase);
+                var currentDur = Math.Max(0L, EstimatePhaseDurationForLookahead(currentPhase));
                 for (var t = 0; t < currentPhase.Transitions.Count; t++)
                 {
                     var nextId = currentPhase.Transitions[t].TargetPhaseId;
-                    var nextOffset = currentOffset + currentDur;
-                    if (nextOffset < bestAllowedOffset
+                    var nextOffset = SaturatingAdd(currentOffset, currentDur);
+                    if (nextOffset < long.MaxValue
+                        && nextOffset < bestAllowedOffset
                         && (!dist.TryGetValue(nextId, out var existingNext) || nextOffset < existingNext))
                     {
                         dist[nextId] = nextOffset;

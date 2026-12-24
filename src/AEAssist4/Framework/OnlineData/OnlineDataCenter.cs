@@ -106,16 +106,18 @@ public sealed class OnlineDataCenter : IDisposable
     internal bool HasDamageVfx => _multiHitSharedVfx.Current is not null || _sharedDamageVfx.Current is not null
         || _spreadDamageVfx.Current is not null || _tankBusterVfx.Current is not null;
 
-    private VfxPrefixCache _multiHitSharedVfxCache;
-    private VfxPrefixCache _sharedDamageVfxCache;
-    private VfxPrefixCache _spreadDamageVfxCache;
-    private VfxPrefixCache _tankBusterVfxCache;
+    private VfxPrefixCache? _multiHitSharedVfxCache;
+    private VfxPrefixCache? _sharedDamageVfxCache;
+    private VfxPrefixCache? _spreadDamageVfxCache;
+    private VfxPrefixCache? _tankBusterVfxCache;
 
     internal DamageMarkerKind ClassifyDamageVfx(string path)
     {
-        SyncVfxCaches();
-        return ClassifyDamageVfx(path, _multiHitSharedVfxCache.Strings, _sharedDamageVfxCache.Strings,
-            _spreadDamageVfxCache.Strings, _tankBusterVfxCache.Strings);
+        var multi = SyncVfxCache(_multiHitSharedVfx.Current, ref _multiHitSharedVfxCache);
+        var shared = SyncVfxCache(_sharedDamageVfx.Current, ref _sharedDamageVfxCache);
+        var spread = SyncVfxCache(_spreadDamageVfx.Current, ref _spreadDamageVfxCache);
+        var tankBuster = SyncVfxCache(_tankBusterVfx.Current, ref _tankBusterVfxCache);
+        return ClassifyDamageVfx(path, multi?.Strings, shared?.Strings, spread?.Strings, tankBuster?.Strings);
     }
 
     internal bool MatchesAnyDamageVfx(ReadOnlySpan<byte> path) =>
@@ -123,9 +125,11 @@ public sealed class OnlineDataCenter : IDisposable
 
     internal DamageMarkerKind ClassifyDamageVfx(ReadOnlySpan<byte> path)
     {
-        SyncVfxCaches();
-        return ClassifyDamageVfx(path, _multiHitSharedVfxCache.AsciiPrefixes, _sharedDamageVfxCache.AsciiPrefixes,
-            _spreadDamageVfxCache.AsciiPrefixes, _tankBusterVfxCache.AsciiPrefixes);
+        var multi = SyncVfxCache(_multiHitSharedVfx.Current, ref _multiHitSharedVfxCache);
+        var shared = SyncVfxCache(_sharedDamageVfx.Current, ref _sharedDamageVfxCache);
+        var spread = SyncVfxCache(_spreadDamageVfx.Current, ref _spreadDamageVfxCache);
+        var tankBuster = SyncVfxCache(_tankBusterVfx.Current, ref _tankBusterVfxCache);
+        return ClassifyDamageVfx(path, multi?.AsciiPrefixes, shared?.AsciiPrefixes, spread?.AsciiPrefixes, tankBuster?.AsciiPrefixes);
     }
 
     internal static DamageMarkerKind ClassifyDamageVfx(ReadOnlySpan<byte> path, byte[][]? multiHitShared,
@@ -213,22 +217,15 @@ public sealed class OnlineDataCenter : IDisposable
         return true;
     }
 
-    private void SyncVfxCaches()
+    private static VfxPrefixCache? SyncVfxCache(ImmutableHashSet<string>? current, ref VfxPrefixCache? cacheSlot)
     {
-        SyncVfxCache(_multiHitSharedVfx.Current, ref _multiHitSharedVfxCache);
-        SyncVfxCache(_sharedDamageVfx.Current, ref _sharedDamageVfxCache);
-        SyncVfxCache(_spreadDamageVfx.Current, ref _spreadDamageVfxCache);
-        SyncVfxCache(_tankBusterVfx.Current, ref _tankBusterVfxCache);
-    }
-
-    private static void SyncVfxCache(ImmutableHashSet<string>? current, ref VfxPrefixCache cache)
-    {
-        if (ReferenceEquals(cache.Source, current))
-            return;
+        var existing = Volatile.Read(ref cacheSlot);
+        if (ReferenceEquals(existing?.Source, current))
+            return existing;
         if (current is null)
         {
-            cache = default;
-            return;
+            Volatile.Write(ref cacheSlot, null);
+            return null;
         }
 
         var strings = new string[current.Count];
@@ -240,10 +237,12 @@ public sealed class OnlineDataCenter : IDisposable
             ascii[index] = Encoding.ASCII.GetBytes(item.ToLowerInvariant());
             index++;
         }
-        cache = new VfxPrefixCache(current, strings, ascii);
+        var next = new VfxPrefixCache(current, strings, ascii);
+        Volatile.Write(ref cacheSlot, next);
+        return next;
     }
 
-    private readonly record struct VfxPrefixCache(ImmutableHashSet<string>? Source, string[]? Strings, byte[][]? AsciiPrefixes);
+    private sealed record VfxPrefixCache(ImmutableHashSet<string> Source, string[] Strings, byte[][] AsciiPrefixes);
 
     private static bool MatchesPrefix(string path, IReadOnlySet<string>? prefixes)
     {
@@ -344,6 +343,8 @@ public sealed class OnlineDataCenter : IDisposable
             }
         });
         TrackManualWorker(refreshTask);
+        if (Volatile.Read(ref _disposed) != 0)
+            Interlocked.Exchange(ref _manualWorker, null);
     }
 
     private void TrackManualWorker(Task task)
@@ -419,12 +420,12 @@ public sealed class OnlineDataCenter : IDisposable
         var workerStopped = true;
         try
         {
-            // 卸载路径：在线资源的 HTTP 请求最长可能挂几十秒，这里最多等 2 秒就放手，
-            // 让取消中的请求在后台自行收尾——不能在框架线程上无限期等。
-            if (pending is not null && !pending.Wait(TimeSpan.FromSeconds(2)))
+            // 卸载路径：在线资源的 HTTP 请求最长可能挂几十秒，这里最多等 500ms 就放手，
+            // 让取消中的请求在后台自行收尾——不能在框架线程上长时间阻塞。
+            if (pending is not null && !pending.Wait(TimeSpan.FromMilliseconds(500)))
             {
                 workerStopped = false;
-                CoreLogger.Warning("Online data worker did not stop within 2 s; deferring transport and cache disposal until worker completion");
+                CoreLogger.Warning("Online data worker did not stop within 500 ms; deferring transport and cache disposal until worker completion");
                 _ = pending.ContinueWith(
                     completed =>
                     {
@@ -459,7 +460,7 @@ public sealed class OnlineDataCenter : IDisposable
                 _sharedDamageVfx.DisposeAsync().AsTask(),
                 _spreadDamageVfx.DisposeAsync().AsTask(),
                 _tankBusterVfx.DisposeAsync().AsTask());
-            disposeCaches.Wait(TimeSpan.FromSeconds(2));
+            disposeCaches.Wait(TimeSpan.FromMilliseconds(500));
         }
         catch (Exception exception)
         {

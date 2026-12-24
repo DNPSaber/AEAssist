@@ -1,0 +1,8 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <!-- 必须在 Microsoft.Common.props 导入前设置，避免 MSB3539 及 obj/ 泄漏进工程目录。 -->
+    <BaseIntermediateOutputPath>$(ArtifactsDir)obj\DutyDataGen.Lumina\</BaseIntermediateOutputPath>
+  </PropertyGroup>
+</Project>

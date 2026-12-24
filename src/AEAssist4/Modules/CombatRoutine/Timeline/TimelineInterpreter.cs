@@ -497,20 +497,28 @@ public sealed partial class TimelineInterpreter(
         {
             var prePhaseState = _phaseTracker.CurrentState;
             encounterSensorHost?.BeginFrame(in frame, prePhaseState, _variableValues);
-
-            if (_hadCombatPhaseEntry)
+            try
             {
-                var preEffectivePhaseId = prePhaseState.PhaseId ?? string.Empty;
-                EvaluateEncounterSensors(
-                    preEffectivePhaseId,
-                    in frame,
-                    includeOnPhaseEnter: false,
-                    includeNonEnter: true,
-                    encounterSensorHost);
+                if (_hadCombatPhaseEntry)
+                {
+                    var preEffectivePhaseId = prePhaseState.PhaseId ?? string.Empty;
+                    EvaluateEncounterSensors(
+                        preEffectivePhaseId,
+                        in frame,
+                        includeOnPhaseEnter: false,
+                        includeNonEnter: true,
+                        encounterSensorHost);
+                }
+
+                phaseState = _phaseTracker.Tick(in frame, _variableValues);
+            }
+            finally
+            {
+                // 立即闭合感知帧，避免 Tick 因暂停/脱战/跳帧提前返回而导致 _inFrame 悬挂。
+                encounterSensorHost?.EndFrame();
             }
         }
 
-        phaseState = _phaseTracker.Tick(in frame, _variableValues);
         _preAdvancedPhaseValid = true;
         _preAdvancedPhaseAtMs = nowMs;
         _preAdvancedPhaseSessionId = sessionId;
@@ -613,6 +621,7 @@ public sealed partial class TimelineInterpreter(
         _lastCountdownRemainingMs = null;
 
         TimelinePhaseState phaseState;
+        var sensorFrameOpen = false;
         if (_preAdvancedPhaseValid
             && _preAdvancedPhaseAtMs == nowMs
             && _preAdvancedPhaseSessionId == frame.Header.RuntimeSessionId)
@@ -625,6 +634,7 @@ public sealed partial class TimelineInterpreter(
             _preAdvancedPhaseValid = false;
             var prePhaseState = _phaseTracker.CurrentState;
             encounterSensorHost?.BeginFrame(in frame, prePhaseState, _variableValues);
+            sensorFrameOpen = true;
 
             if (_hadCombatPhaseEntry)
             {
@@ -646,6 +656,7 @@ public sealed partial class TimelineInterpreter(
         DowntimeForecast = _downtimeForecaster.Observe(in frame, _schedule, phaseState);
 
         // 1. 阶段进入 / 重入切换时复位当前阶段监听项与感知器的单次访问状态，并触发 OnPhaseEnter 感知器。
+        try
         {
             var phaseEntered = !_hadCombatPhaseEntry
                 || (_hasPhaseGraph && phaseState.TransitionCount != _lastObservedTransitionCount);
@@ -664,7 +675,16 @@ public sealed partial class TimelineInterpreter(
                 ResetPhaseVisitState(effectivePhaseId, resetWildcardPrevCondition: isInitialCombatEntry);
                 ResetEncounterSensorVisitState(effectivePhaseId, resetWildcardPrevCondition: isInitialCombatEntry);
 
-                encounterSensorHost?.UpdatePhaseState(phaseState);
+                if (!sensorFrameOpen && encounterSensorHost is not null)
+                {
+                    encounterSensorHost.BeginFrame(in frame, phaseState, _variableValues);
+                    sensorFrameOpen = true;
+                }
+                else
+                {
+                    encounterSensorHost?.UpdatePhaseState(phaseState);
+                }
+
                 EvaluateEncounterSensors(
                     effectivePhaseId,
                     in frame,
@@ -672,8 +692,11 @@ public sealed partial class TimelineInterpreter(
                     includeNonEnter: isInitialCombatEntry,
                     encounterSensorHost);
             }
-
-            encounterSensorHost?.EndFrame();
+        }
+        finally
+        {
+            if (sensorFrameOpen)
+                encounterSensorHost?.EndFrame();
         }
 
         // 2. 在评估新触发之前先结算在途动态爆发暂缓与命令确认（阶段边界优先于超时判定）。
@@ -723,8 +746,9 @@ public sealed partial class TimelineInterpreter(
 
             if (_dynamicHoldActive)
             {
-                var effectiveNextIn = staticPolicy == TimelineBurstPolicy.Allowed && _dynamicHoldDeadlineMs > nowMs
-                    ? Math.Min(nextWindowInMs, _dynamicHoldDeadlineMs - nowMs < windowRemainingMs ? _dynamicHoldDeadlineMs - nowMs : nextWindowInMs)
+                var holdRemaining = _dynamicHoldDeadlineMs > nowMs ? _dynamicHoldDeadlineMs - nowMs : 0L;
+                var effectiveNextIn = staticPolicy == TimelineBurstPolicy.Allowed && holdRemaining > 0
+                    ? (holdRemaining < windowRemainingMs ? holdRemaining : Math.Max(holdRemaining, nextWindowInMs))
                     : nextWindowInMs;
                 BurstState = new TimelineBurstState(
                     _hasAnyAllowedBurstWindows,
@@ -802,7 +826,7 @@ public sealed partial class TimelineInterpreter(
                 watch.CommandName,
                 new ActionCatalogKey(confirmKey),
                 _watchRetryArmedNowMs[watchIndex],
-                _watchRetryArmedNowMs[watchIndex] + watch.ConfirmTimeoutMs,
+                SaturatingAdd(_watchRetryArmedNowMs[watchIndex], watch.ConfirmTimeoutMs),
                 _watchRetryArmedWatermark[watchIndex],
                 watch.ConfirmPhaseBound,
                 _watchRetryArmedTransitionCount[watchIndex]);

@@ -8,12 +8,6 @@ namespace AEAssist4.Jobs.Viper;
 /// <summary>结算蝰蛇剑士动态连击、锐牙强化、双刃连击、飞蛇之魂、祖灵降临与蛇尾/双牙追击。</summary>
 internal sealed class ViperSimulationHooks : IJobSimulationHooks
 {
-    // 内部双牙窗口追踪状态 ID：无状态地随各模拟世界持有，保证一次盘蛇/盘蝰最多打出一连一乱两发追击。
-    private const uint TwinfangCoilPendingStatus = 90_001;
-    private const uint TwinbloodCoilPendingStatus = 90_002;
-    private const uint TwinfangDenPendingStatus = 90_003;
-    private const uint TwinbloodDenPendingStatus = 90_004;
-
     public bool? EvaluateCondition(uint id, ISimulatedWorldView world)
     {
         var dread = (ViperDreadCombo)Read(world, DreadComboSlot);
@@ -83,17 +77,18 @@ internal sealed class ViperSimulationHooks : IJobSimulationHooks
         if (id == FourthLegacy.CanonicalId)
             return serpent == ViperSerpentCombo.FourthLegacy;
 
+        var pendingTwinMask = Read(world, PendingTwinMaskSlot);
         if (id == TwinfangBite.CanonicalId)
-            return world.HasPlayerStatus(TwinfangCoilPendingStatus) || world.HasPlayerStatus(HuntersVenomStatus);
+            return (pendingTwinMask & TwinfangCoilPendingBit) != 0 || world.HasPlayerStatus(HuntersVenomStatus);
 
         if (id == TwinbloodBite.CanonicalId)
-            return world.HasPlayerStatus(TwinbloodCoilPendingStatus) || world.HasPlayerStatus(SwiftskinsVenomStatus);
+            return (pendingTwinMask & TwinbloodCoilPendingBit) != 0 || world.HasPlayerStatus(SwiftskinsVenomStatus);
 
         if (id == TwinfangThresh.CanonicalId)
-            return world.HasPlayerStatus(TwinfangDenPendingStatus) || world.HasPlayerStatus(FellhuntersVenomStatus);
+            return (pendingTwinMask & TwinfangDenPendingBit) != 0 || world.HasPlayerStatus(FellhuntersVenomStatus);
 
         if (id == TwinbloodThresh.CanonicalId)
-            return world.HasPlayerStatus(TwinbloodDenPendingStatus) || world.HasPlayerStatus(FellskinsVenomStatus);
+            return (pendingTwinMask & TwinbloodDenPendingBit) != 0 || world.HasPlayerStatus(FellskinsVenomStatus);
 
         if (id == UncoiledTwinfang.CanonicalId)
             return world.HasPlayerStatus(PoisedForTwinfangStatus);
@@ -233,7 +228,7 @@ internal sealed class ViperSimulationHooks : IJobSimulationHooks
         if (id == HuntersCoil.CanonicalId)
         {
             mutator.ApplyPlayerStatus(HuntersInstinctStatus, BuffDurationMs);
-            ApplySingleCoilTwin(mutator, grantHunters: true);
+            ApplySingleCoilTwin(world, mutator, grantHunters: true);
             if (level >= ReawakenLevel)
                 AddClamped(world, mutator, SerpentOfferingSlot, 5, SerpentOfferingCap);
             var dread = (ViperDreadCombo)Read(world, DreadComboSlot);
@@ -245,7 +240,7 @@ internal sealed class ViperSimulationHooks : IJobSimulationHooks
         if (id == SwiftskinsCoil.CanonicalId)
         {
             mutator.ApplyPlayerStatus(SwiftscaledStatus, BuffDurationMs);
-            ApplySingleCoilTwin(mutator, grantHunters: false);
+            ApplySingleCoilTwin(world, mutator, grantHunters: false);
             if (level >= ReawakenLevel)
                 AddClamped(world, mutator, SerpentOfferingSlot, 5, SerpentOfferingCap);
             var dread = (ViperDreadCombo)Read(world, DreadComboSlot);
@@ -257,7 +252,7 @@ internal sealed class ViperSimulationHooks : IJobSimulationHooks
         if (id == HuntersDen.CanonicalId)
         {
             mutator.ApplyPlayerStatus(HuntersInstinctStatus, BuffDurationMs);
-            ApplyAoeDenTwin(mutator, grantFellhunter: true);
+            ApplyAoeDenTwin(world, mutator, grantFellhunter: true);
             if (level >= ReawakenLevel)
                 AddClamped(world, mutator, SerpentOfferingSlot, 5, SerpentOfferingCap);
             var dread = (ViperDreadCombo)Read(world, DreadComboSlot);
@@ -269,7 +264,7 @@ internal sealed class ViperSimulationHooks : IJobSimulationHooks
         if (id == SwiftskinsDen.CanonicalId)
         {
             mutator.ApplyPlayerStatus(SwiftscaledStatus, BuffDurationMs);
-            ApplyAoeDenTwin(mutator, grantFellhunter: false);
+            ApplyAoeDenTwin(world, mutator, grantFellhunter: false);
             if (level >= ReawakenLevel)
                 AddClamped(world, mutator, SerpentOfferingSlot, 5, SerpentOfferingCap);
             var dread = (ViperDreadCombo)Read(world, DreadComboSlot);
@@ -280,36 +275,40 @@ internal sealed class ViperSimulationHooks : IJobSimulationHooks
 
         if (id == TwinfangBite.CanonicalId)
         {
-            mutator.RemovePlayerStatus(TwinfangCoilPendingStatus);
+            var nextMask = Read(world, PendingTwinMaskSlot) & ~TwinfangCoilPendingBit;
+            mutator.TryWriteCustomGaugeField(PendingTwinMaskSlot, nextMask);
             mutator.RemovePlayerStatus(HuntersVenomStatus);
-            if (world.HasPlayerStatus(TwinbloodCoilPendingStatus) && !world.HasPlayerStatus(SwiftskinsVenomStatus))
+            if ((nextMask & TwinbloodCoilPendingBit) != 0 && !world.HasPlayerStatus(SwiftskinsVenomStatus))
                 mutator.ApplyPlayerStatus(SwiftskinsVenomStatus, TwinVenomDurationMs);
             return;
         }
 
         if (id == TwinbloodBite.CanonicalId)
         {
-            mutator.RemovePlayerStatus(TwinbloodCoilPendingStatus);
+            var nextMask = Read(world, PendingTwinMaskSlot) & ~TwinbloodCoilPendingBit;
+            mutator.TryWriteCustomGaugeField(PendingTwinMaskSlot, nextMask);
             mutator.RemovePlayerStatus(SwiftskinsVenomStatus);
-            if (world.HasPlayerStatus(TwinfangCoilPendingStatus) && !world.HasPlayerStatus(HuntersVenomStatus))
+            if ((nextMask & TwinfangCoilPendingBit) != 0 && !world.HasPlayerStatus(HuntersVenomStatus))
                 mutator.ApplyPlayerStatus(HuntersVenomStatus, TwinVenomDurationMs);
             return;
         }
 
         if (id == TwinfangThresh.CanonicalId)
         {
-            mutator.RemovePlayerStatus(TwinfangDenPendingStatus);
+            var nextMask = Read(world, PendingTwinMaskSlot) & ~TwinfangDenPendingBit;
+            mutator.TryWriteCustomGaugeField(PendingTwinMaskSlot, nextMask);
             mutator.RemovePlayerStatus(FellhuntersVenomStatus);
-            if (world.HasPlayerStatus(TwinbloodDenPendingStatus) && !world.HasPlayerStatus(FellskinsVenomStatus))
+            if ((nextMask & TwinbloodDenPendingBit) != 0 && !world.HasPlayerStatus(FellskinsVenomStatus))
                 mutator.ApplyPlayerStatus(FellskinsVenomStatus, TwinVenomDurationMs);
             return;
         }
 
         if (id == TwinbloodThresh.CanonicalId)
         {
-            mutator.RemovePlayerStatus(TwinbloodDenPendingStatus);
+            var nextMask = Read(world, PendingTwinMaskSlot) & ~TwinbloodDenPendingBit;
+            mutator.TryWriteCustomGaugeField(PendingTwinMaskSlot, nextMask);
             mutator.RemovePlayerStatus(FellskinsVenomStatus);
-            if (world.HasPlayerStatus(TwinfangDenPendingStatus) && !world.HasPlayerStatus(FellhuntersVenomStatus))
+            if ((nextMask & TwinfangDenPendingBit) != 0 && !world.HasPlayerStatus(FellhuntersVenomStatus))
                 mutator.ApplyPlayerStatus(FellhuntersVenomStatus, TwinVenomDurationMs);
             return;
         }
@@ -435,7 +434,7 @@ internal sealed class ViperSimulationHooks : IJobSimulationHooks
             AddClamped(world, mutator, SerpentOfferingSlot, 10, SerpentOfferingCap);
     }
 
-    private static void ApplySingleCoilTwin(ISimulatedWorldMutator mutator, bool grantHunters)
+    private static void ApplySingleCoilTwin(ISimulatedWorldView world, ISimulatedWorldMutator mutator, bool grantHunters)
     {
         if (grantHunters)
         {
@@ -448,11 +447,10 @@ internal sealed class ViperSimulationHooks : IJobSimulationHooks
             mutator.ApplyPlayerStatus(SwiftskinsVenomStatus, TwinVenomDurationMs);
         }
 
-        mutator.ApplyPlayerStatus(TwinfangCoilPendingStatus, TwinVenomDurationMs);
-        mutator.ApplyPlayerStatus(TwinbloodCoilPendingStatus, TwinVenomDurationMs);
+        mutator.TryWriteCustomGaugeField(PendingTwinMaskSlot, Read(world, PendingTwinMaskSlot) | CoilPendingBits);
     }
 
-    private static void ApplyAoeDenTwin(ISimulatedWorldMutator mutator, bool grantFellhunter)
+    private static void ApplyAoeDenTwin(ISimulatedWorldView world, ISimulatedWorldMutator mutator, bool grantFellhunter)
     {
         if (grantFellhunter)
         {
@@ -465,8 +463,7 @@ internal sealed class ViperSimulationHooks : IJobSimulationHooks
             mutator.ApplyPlayerStatus(FellskinsVenomStatus, TwinVenomDurationMs);
         }
 
-        mutator.ApplyPlayerStatus(TwinfangDenPendingStatus, TwinVenomDurationMs);
-        mutator.ApplyPlayerStatus(TwinbloodDenPendingStatus, TwinVenomDurationMs);
+        mutator.TryWriteCustomGaugeField(PendingTwinMaskSlot, Read(world, PendingTwinMaskSlot) | DenPendingBits);
     }
 
     private static void AdvanceGeneration(

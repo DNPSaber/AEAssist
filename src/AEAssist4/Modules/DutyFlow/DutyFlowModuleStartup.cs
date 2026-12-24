@@ -20,6 +20,8 @@ internal sealed class DutyFlowModuleStartup : IModuleStartup
     {
         services.TryAddSingleton<DutyFlowCatalog>();
         services.TryAddSingleton<StuckWatchdog>();
+        services.TryAddSingleton<DutyFlowScriptHost>();
+        services.TryAddSingleton<IDutyFlowScriptResolver>(static sp => sp.GetRequiredService<DutyFlowScriptHost>());
         services.TryAddSingleton<IDutyFlowPort>(static sp =>
         {
             var targetSelector = sp.GetService<ICombatFrameTargetSelector>();

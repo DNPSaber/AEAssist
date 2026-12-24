@@ -9,6 +9,8 @@ using Xunit;
 namespace AEAssist4.CombatRoutine.Tests;
 
 // 宿主热路径、ABI 联合体、实体索引与框架安全边界的业务回归测试。
+[Collection(RuntimePerfCollection.Name)]
+[Trait("gate", "perf")]
 public sealed class HotPathAndRegistryTests
 {
     [Fact]
@@ -130,7 +132,7 @@ public sealed class HotPathAndRegistryTests
             Assert.Equal(i + 1, warmup.Value);
         }
 
-        var minAllocated = long.MaxValue;
+        var maxAllocated = 0L;
         for (var round = 0; round < 8; round++)
         {
             var before = GC.GetAllocatedBytesForCurrentThread();
@@ -140,10 +142,10 @@ public sealed class HotPathAndRegistryTests
                 if (!res.Succeeded)
                     throw new InvalidOperationException("Unexpected failure.");
             }
-            minAllocated = Math.Min(minAllocated, GC.GetAllocatedBytesForCurrentThread() - before);
+            maxAllocated = Math.Max(maxAllocated, GC.GetAllocatedBytesForCurrentThread() - before);
         }
 
-        Assert.Equal(0, minAllocated);
+        Assert.Equal(0, maxAllocated);
         registry.Close(session);
         Assert.Equal(0, registry.SessionCount);
     }

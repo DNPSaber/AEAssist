@@ -30,7 +30,7 @@ internal sealed class PullWindowTracker
         var now = frame.Header.SampledAtMs;
         if (countdown is { } remaining)
         {
-            if (remaining <= PullLeadMs)
+            if (remaining is >= 0 and <= PullLeadMs)
                 _pullWindowUntilMs = now + PullWindowMs;
         }
         else if (_lastCountdownMs is { } last && last is > PullLeadMs and <= PullReacquireMs)

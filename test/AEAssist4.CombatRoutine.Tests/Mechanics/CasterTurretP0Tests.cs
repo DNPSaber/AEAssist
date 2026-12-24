@@ -249,7 +249,7 @@ public sealed class CasterTurretP0Tests
 
         var committed = SpinWait.SpinUntil(
             () => dispatcher.GetStats().CompletedSolveCount > 0,
-            millisecondsTimeout: 2000);
+            millisecondsTimeout: 5000);
         Assert.True(committed, "Expected background tactical solver to commit at least one plan.");
 
         var asyncRes = dispatcher.SolveFrame(

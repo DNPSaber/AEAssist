@@ -90,10 +90,7 @@ internal sealed class IntegrationsModule : IModule
     {
         _changed = false;
 
-        UiSectionHeader.Draw(App.Loc("module.integrations")); // 插件联动
-        using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
-            UiText.Wrapped(App.Loc("integrations.subtitle")); // 插件联动副标题
-        UiLayout.Spacer();
+        PageScaffold.DrawHeader(App.Loc("module.integrations"), App.Loc("integrations.subtitle")); // 插件联动 / 副标题
 
         _tabLabels[0] = App.Loc("integrations.tab_bmr"); // BossModReborn
         _tabLabels[1] = App.Loc("integrations.tab_ipc"); // IPC 与外部接口

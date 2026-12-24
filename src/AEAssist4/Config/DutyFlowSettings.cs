@@ -136,6 +136,16 @@ public sealed class DutyRunPlan
     {
         PlanId = string.IsNullOrWhiteSpace(PlanId) ? DefaultPlanId : PlanId.Trim();
         DisplayName = string.IsNullOrWhiteSpace(DisplayName) ? PlanId : DisplayName.Trim();
+        if (!Enum.IsDefined(EntryMode))
+            EntryMode = DutyEntryMode.DutySupport;
+        if (!Enum.IsDefined(RosterStrategy))
+            RosterStrategy = DutyRosterStrategy.GameDefault;
+        if (!Enum.IsDefined(SelectionMode))
+            SelectionMode = DutySelectionMode.AutoByLevel;
+        if (!Enum.IsDefined(LootRule))
+            LootRule = DutyLootRule.NeedThenGreed;
+        if (!Enum.IsDefined(RepairMode))
+            RepairMode = DutyRepairMode.SelfThenNpc;
         TargetDutyKey ??= string.Empty;
         FixedTrustMemberIds ??= [];
         LevelBandRules ??= [];
@@ -189,13 +199,18 @@ public sealed class DutyFlowSettings
     public DutyFlowSettings Normalize()
     {
         RunPlans ??= [];
-        for (var i = RunPlans.Count - 1; i >= 0; i--)
+        var seenPlanIds = new HashSet<string>(StringComparer.Ordinal);
+        var uniquePlans = new List<DutyRunPlan>(RunPlans.Count);
+        for (var i = 0; i < RunPlans.Count; i++)
         {
-            if (RunPlans[i] is null)
-                RunPlans.RemoveAt(i);
-            else
-                RunPlans[i].Normalize();
+            var plan = RunPlans[i];
+            if (plan is null)
+                continue;
+            plan.Normalize();
+            if (seenPlanIds.Add(plan.PlanId))
+                uniquePlans.Add(plan);
         }
+        RunPlans = uniquePlans;
 
         if (RunPlans.Count == 0)
             RunPlans.Add(CreateDefaultRunPlan());

@@ -311,19 +311,6 @@
       ]
     },
     {
-      "id": "wait_15",
-      "kind": "Wait",
-      "position": {
-        "x": -160.679,
-        "y": -400,
-        "z": 164.653
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 5
-    },
-    {
       "id": "wp_16_mid",
       "kind": "PullAnchor",
       "position": {
@@ -373,6 +360,16 @@
           "x": -16.211,
           "y": -395.361,
           "z": 192.854
+        },
+        {
+          "x": -0.35,
+          "y": -390.35,
+          "z": 181.99
+        },
+        {
+          "x": -0.44,
+          "y": -388.95,
+          "z": 133.51
         }
       ]
     },

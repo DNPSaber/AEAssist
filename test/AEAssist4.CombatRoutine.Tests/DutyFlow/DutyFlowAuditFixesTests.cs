@@ -669,13 +669,29 @@ public sealed class DutyFlowAuditFixesTests
         var startCtx = new DutyFlowContext { NowSec = 0f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(0f, 1f, 0f) };
         Assert.True(orch.StartInDutyAtNode(singleDoc, 0, in startCtx).IsValid);
 
-        // 完成唯一节点。
+        // 完成唯一节点，确认状态机已进入 Completed 且 60s 通关确认超时已启动。
         orch.Tick(new DutyCycleContext { PlayerLevel = 99, FlowContext = startCtx with { NowSec = 1f } });
+        Assert.Equal(DutyFlowState.Completed, flowEngine.State);
+
+        // 过场动画期间即使超过 60s，仍保持 RunningDuty。
         for (var t = 2f; t <= 90f; t += 5f)
         {
             var st = orch.Tick(new DutyCycleContext { PlayerLevel = 99, FlowContext = startCtx with { NowSec = t, IsCutscene = true } });
             Assert.Equal(DutyCycleState.RunningDuty, st.State);
         }
+
+        // 结束过场动画后计时器恢复：推进超过 60s 后应触发通关确认超时/退出。
+        var resumed = orch.Tick(new DutyCycleContext { PlayerLevel = 99, FlowContext = startCtx with { NowSec = 91f, IsCutscene = false } });
+        Assert.Equal(DutyCycleState.RunningDuty, resumed.State);
+
+        DutyCycleStepResult afterTimeout = resumed;
+        for (var t = 95f; t <= 165f; t += 5f)
+        {
+            afterTimeout = orch.Tick(new DutyCycleContext { PlayerLevel = 99, FlowContext = startCtx with { NowSec = t, IsCutscene = false } });
+            if (afterTimeout.State != DutyCycleState.RunningDuty)
+                break;
+        }
+        Assert.NotEqual(DutyCycleState.RunningDuty, afterTimeout.State);
     }
 
     [Fact]
@@ -902,8 +918,9 @@ public sealed class DutyFlowAuditFixesTests
 
             var world = new SimulatedCombatWorld();
             world.Declare(SimulatedActionSpec.Ogcd(SharedCombatFacts.SprintActionId, recastMs: 60_000f, animationLockMs: 600f));
+            using var host = new MockDalamudHost(world);
             var services = new ServiceCollection();
-            services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+            services.AddSingleton<IDalamudHost>(host);
             ServiceRegistrar.Register(services);
             SimulatorEnvironment.Apply(services, world);
             var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
@@ -974,8 +991,9 @@ public sealed class DutyFlowAuditFixesTests
                 """);
 
             var world = new SimulatedCombatWorld();
+            using var host = new MockDalamudHost(world);
             var services = new ServiceCollection();
-            services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+            services.AddSingleton<IDalamudHost>(host);
             ServiceRegistrar.Register(services);
             SimulatorEnvironment.Apply(services, world);
             var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };

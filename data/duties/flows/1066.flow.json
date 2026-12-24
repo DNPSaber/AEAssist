@@ -235,9 +235,9 @@
       "id": "trans_9",
       "kind": "Transition",
       "position": {
-        "x": 109.877,
+        "x": 113.582,
         "y": -263.977,
-        "z": -0.223
+        "z": -0.475
       },
       "toleranceYalms": 2.5,
       "expectedDestination": {
@@ -378,9 +378,9 @@
       "id": "trans_15",
       "kind": "Transition",
       "position": {
-        "x": -116.48,
+        "x": -120.99,
         "y": 0,
-        "z": -0.144
+        "z": -0.16
       },
       "toleranceYalms": 2.5,
       "expectedDestination": {

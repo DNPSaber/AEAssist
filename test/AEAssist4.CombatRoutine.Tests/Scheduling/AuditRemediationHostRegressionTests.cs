@@ -636,8 +636,9 @@ public sealed class AuditRemediationHostRegressionTests
         world.Declare(SimulatedActionSpec.Gcd(spellId, rangeYalms: 10));
 
         var spyActions = new CountingRangeCheckMemApi(world);
+        using var host = new MockDalamudHost(world);
         var services = new ServiceCollection();
-        services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+        services.AddSingleton<IDalamudHost>(host);
         ServiceRegistrar.Register(services);
         SimulatorEnvironment.Apply(services, world);
         services.AddSingleton<IMemApiAction>(spyActions);

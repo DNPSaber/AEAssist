@@ -92,6 +92,6 @@ public readonly record struct SummonerGauge(
     /// </remarks>
     public bool HasPet { get; init; }
 
-    /// <summary>宝石兽是否可参与战斗（在场，或量谱仍把它记为当前召唤兽）。</summary>
+    /// <summary>宝石兽是否可参与战斗（在场，或因旧版/战斗内回退仍由量谱 <see cref="ReturnSummon"/> 记为宝石兽；权威在场判据请读 <see cref="HasPet"/>）。</summary>
     public bool HasCarbuncle => HasPet || ReturnSummon == SummonerPet.Carbuncle;
 }

@@ -306,7 +306,7 @@ internal sealed class MeleePositionalOverlay(CombatRoutineService combat, Config
         }
 
         var extent = progress * Segments - firstSample;
-        if (extent <= 0f)
+        if (!float.IsFinite(extent) || extent <= 0f)
             return [];
         if (extent >= points.Length - 1)
             return points;

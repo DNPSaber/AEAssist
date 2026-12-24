@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace AEAssist4.Mechanics;
 
-/// <summary>击退/吸引（Knockback）组件（完整支持径向与定向击退语义，保留 TargetPartyMask）。</summary>
+/// <summary>击退/吸引（Knockback）组件（完整支持径向与定向击退语义，保留 TargetPartyMask 与真实 (0, 0) 坐标）。</summary>
 public sealed class Knockback : EncounterComponent
 {
     private bool _active;
@@ -45,7 +45,7 @@ public sealed class Knockback : EncounterComponent
     {
         if (cast.ActionId != ActionId) return;
         _active = true;
-        _originXZ = cast.LocationXZ.LengthSquared() > 1e-4f ? cast.LocationXZ : caster.PosXZ;
+        _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
         _directionRad = FixedDirectionRad ?? cast.RotationRad;
         _startSec = nowSec;
         _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f;
@@ -86,6 +86,7 @@ public sealed class Knockback : EncounterComponent
 public sealed class ForcedMarch : EncounterComponent
 {
     private bool _active;
+    private uint _activeStatusId;
     private float _directionOffsetRad;
     private float _startSec;
     private float _endSec;
@@ -113,24 +114,26 @@ public sealed class ForcedMarch : EncounterComponent
     public float MarchDistanceYalms { get; }
 
     /// <inheritdoc />
-    public override void Reset() => _active = false;
+    public override void Reset() { _active = false; _activeStatusId = 0u; }
 
     /// <inheritdoc />
     public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
     {
         if (!actor.IsPlayer) return;
-        if (ForwardStatusId != 0u && status.StatusId == ForwardStatusId) Activate(0f, nowSec, status.RemainingSec);
-        else if (BackwardStatusId != 0u && status.StatusId == BackwardStatusId) Activate(MathF.PI, nowSec, status.RemainingSec);
-        else if (LeftStatusId != 0u && status.StatusId == LeftStatusId) Activate(MathF.PI * 0.5f, nowSec, status.RemainingSec);
-        else if (RightStatusId != 0u && status.StatusId == RightStatusId) Activate(-MathF.PI * 0.5f, nowSec, status.RemainingSec);
+        if (ForwardStatusId != 0u && status.StatusId == ForwardStatusId) Activate(status.StatusId, 0f, nowSec, status.RemainingSec);
+        else if (BackwardStatusId != 0u && status.StatusId == BackwardStatusId) Activate(status.StatusId, MathF.PI, nowSec, status.RemainingSec);
+        else if (LeftStatusId != 0u && status.StatusId == LeftStatusId) Activate(status.StatusId, MathF.PI * 0.5f, nowSec, status.RemainingSec);
+        else if (RightStatusId != 0u && status.StatusId == RightStatusId) Activate(status.StatusId, -MathF.PI * 0.5f, nowSec, status.RemainingSec);
     }
 
     /// <inheritdoc />
     public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
     {
-        if (actor.IsPlayer && (status.StatusId == ForwardStatusId || status.StatusId == BackwardStatusId ||
-            status.StatusId == LeftStatusId || status.StatusId == RightStatusId))
+        if (actor.IsPlayer && _active && status.StatusId == _activeStatusId)
+        {
             _active = false;
+            _activeStatusId = 0u;
+        }
     }
 
     /// <inheritdoc />
@@ -146,9 +149,9 @@ public sealed class ForcedMarch : EncounterComponent
         });
     }
 
-    private void Activate(float offsetRad, float nowSec, float remainingSec)
+    private void Activate(uint statusId, float offsetRad, float nowSec, float remainingSec)
     {
-        _active = true; _directionOffsetRad = offsetRad; _startSec = nowSec; _endSec = nowSec + MathF.Max(0.5f, remainingSec);
+        _active = true; _activeStatusId = statusId; _directionOffsetRad = offsetRad; _startSec = nowSec; _endSec = nowSec + MathF.Max(0.5f, remainingSec);
     }
 }
 
@@ -180,7 +183,7 @@ public sealed class Gaze : EncounterComponent
     {
         if (cast.ActionId != ActionId) return;
         _active = true;
-        _originXZ = cast.LocationXZ.LengthSquared() > 1e-4f ? cast.LocationXZ : caster.PosXZ;
+        _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
         _startSec = nowSec;
         _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f;
     }
@@ -199,196 +202,6 @@ public sealed class Gaze : EncounterComponent
         {
             Kind = KinematicsKind.Gaze, OriginXZ = _originXZ, StartSec = _startSec, EndSec = _endSec,
             ExtraParam = InvertLookAt ? 1 : 0, TargetPartyMask = PartyBitMask.All8
-        });
-    }
-}
-
-/// <summary>静止/持续移动（StayMove）组件。</summary>
-public sealed class StayMove : EncounterComponent
-{
-    private bool _active;
-    private KinematicsKind _activeKind;
-    private float _startSec;
-    private float _endSec;
-
-    /// <summary>构造静止/持续移动组件。</summary>
-    public StayMove(EncounterModule module, uint pyreticStatusId = 0u, uint freezingStatusId = 0u, uint accelerationStatusId = 0u) : base(module)
-    {
-        PyreticStatusId = pyreticStatusId;
-        FreezingStatusId = freezingStatusId;
-        AccelerationStatusId = accelerationStatusId;
-    }
-
-    /// <summary>热病状态 ID。</summary>
-    public uint PyreticStatusId { get; }
-    /// <summary>冻结状态 ID。</summary>
-    public uint FreezingStatusId { get; }
-    /// <summary>加速度炸弹状态 ID。</summary>
-    public uint AccelerationStatusId { get; }
-
-    /// <inheritdoc />
-    public override void Reset() => _active = false;
-
-    /// <inheritdoc />
-    public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
-    {
-        if (!actor.IsPlayer) return;
-        if (PyreticStatusId != 0u && status.StatusId == PyreticStatusId) Activate(KinematicsKind.Pyretic, nowSec, status.RemainingSec);
-        else if (FreezingStatusId != 0u && status.StatusId == FreezingStatusId) Activate(KinematicsKind.Freezing, nowSec, status.RemainingSec);
-        else if (AccelerationStatusId != 0u && status.StatusId == AccelerationStatusId) Activate(KinematicsKind.Acceleration, nowSec, status.RemainingSec);
-    }
-
-    /// <inheritdoc />
-    public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
-    {
-        if (actor.IsPlayer && ((PyreticStatusId != 0u && status.StatusId == PyreticStatusId) ||
-            (FreezingStatusId != 0u && status.StatusId == FreezingStatusId) ||
-            (AccelerationStatusId != 0u && status.StatusId == AccelerationStatusId)))
-            _active = false;
-    }
-
-    /// <inheritdoc />
-    public override void Emit(in EncounterWorldView world, IMechanicSink sink)
-    {
-        if (!_active) return;
-        sink.SubmitKinematicsOverride(new KinematicsSpec
-        {
-            Kind = _activeKind, OriginXZ = world.Player.PosXZ, StartSec = _startSec, EndSec = _endSec,
-            TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8
-        });
-    }
-
-    private void Activate(KinematicsKind kind, float nowSec, float remainingSec)
-    {
-        _active = true; _activeKind = kind; _startSec = nowSec; _endSec = nowSec + MathF.Max(0.5f, remainingSec);
-    }
-}
-
-/// <summary>冰面滑行（ThinIce）组件。</summary>
-public sealed class ThinIce : EncounterComponent
-{
-    private bool _active;
-    private float _startSec;
-    private float _endSec;
-
-    /// <summary>构造冰面滑行组件。</summary>
-    public ThinIce(EncounterModule module, uint statusId, float slideDistanceYalms = 10f) : base(module)
-    {
-        StatusId = statusId;
-        SlideDistanceYalms = MathF.Max(1f, slideDistanceYalms);
-    }
-
-    /// <summary>状态 ID。</summary>
-    public uint StatusId { get; }
-    /// <summary>滑行距离。</summary>
-    public float SlideDistanceYalms { get; }
-
-    /// <inheritdoc />
-    public override void Reset() => _active = false;
-    /// <inheritdoc />
-    public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
-    {
-        if (actor.IsPlayer && status.StatusId == StatusId) { _active = true; _startSec = nowSec; _endSec = nowSec + MathF.Max(0.5f, status.RemainingSec); }
-    }
-    /// <inheritdoc />
-    public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
-    {
-        if (actor.IsPlayer && status.StatusId == StatusId) _active = false;
-    }
-    /// <inheritdoc />
-    public override void Emit(in EncounterWorldView world, IMechanicSink sink)
-    {
-        if (!_active) return;
-        sink.SubmitKinematicsOverride(new KinematicsSpec
-        {
-            Kind = KinematicsKind.ThinIce, OriginXZ = world.Player.PosXZ, DistanceYalms = SlideDistanceYalms,
-            StartSec = _startSec, EndSec = _endSec,
-            TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8
-        });
-    }
-}
-
-/// <summary>错乱指路（TemporaryMisdirection）组件。</summary>
-public sealed class TemporaryMisdirection : EncounterComponent
-{
-    private bool _active;
-    private float _startSec;
-    private float _endSec;
-
-    /// <summary>构造错乱指路组件。</summary>
-    public TemporaryMisdirection(EncounterModule module, uint statusId) : base(module) => StatusId = statusId;
-    /// <summary>状态 ID。</summary>
-    public uint StatusId { get; }
-
-    /// <inheritdoc />
-    public override void Reset() => _active = false;
-    /// <inheritdoc />
-    public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
-    {
-        if (actor.IsPlayer && status.StatusId == StatusId) { _active = true; _startSec = nowSec; _endSec = nowSec + MathF.Max(0.5f, status.RemainingSec); }
-    }
-    /// <inheritdoc />
-    public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
-    {
-        if (actor.IsPlayer && status.StatusId == StatusId) _active = false;
-    }
-    /// <inheritdoc />
-    public override void Emit(in EncounterWorldView world, IMechanicSink sink)
-    {
-        if (!_active) return;
-        sink.SubmitKinematicsOverride(new KinematicsSpec
-        {
-            Kind = KinematicsKind.Misdirection, OriginXZ = world.Player.PosXZ, StartSec = _startSec, EndSec = _endSec,
-            TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8
-        });
-    }
-}
-
-/// <summary>定向格挡/反击（DirectionalParry）组件。</summary>
-public sealed class DirectionalParry : EncounterComponent
-{
-    private bool _active;
-    private ulong _sourceEntityId;
-    private float _blockedOffsetRad;
-    private float _endSec;
-
-    /// <summary>构造定向格挡组件。</summary>
-    public DirectionalParry(EncounterModule module, uint statusId, float blockedHalfAngleRad = MathF.PI / 4f) : base(module)
-    {
-        StatusId = statusId;
-        BlockedHalfAngleRad = Math.Clamp(blockedHalfAngleRad, 0.1f, MathF.PI);
-    }
-
-    /// <summary>状态 ID。</summary>
-    public uint StatusId { get; }
-    /// <summary>封锁半角弧度。</summary>
-    public float BlockedHalfAngleRad { get; }
-
-    /// <inheritdoc />
-    public override void Reset() => _active = false;
-    /// <inheritdoc />
-    public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
-    {
-        if (status.StatusId != StatusId) return;
-        _active = true;
-        _sourceEntityId = actor.EntityId;
-        _blockedOffsetRad = status.ExtraParam switch { 2 => MathF.PI, 4 => MathF.PI * 0.5f, 8 => -MathF.PI * 0.5f, _ => 0f };
-        _endSec = nowSec + MathF.Max(0.5f, status.RemainingSec);
-    }
-    /// <inheritdoc />
-    public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
-    {
-        if (status.StatusId == StatusId && actor.EntityId == _sourceEntityId) _active = false;
-    }
-    /// <inheritdoc />
-    public override void Emit(in EncounterWorldView world, IMechanicSink sink)
-    {
-        if (!_active || !world.TryFindActor(_sourceEntityId, out var boss)) return;
-        sink.SubmitCombatHint(new CombatHintSpec
-        {
-            Kind = CombatHintKind.DirectionalParry, SourceEntityId = _sourceEntityId, ActionOrStatusId = StatusId,
-            TriggerAtSec = _endSec, DirectionRad = MechanicsMath.NormalizeSignedAngle(boss.FacingRad + _blockedOffsetRad),
-            ArcHalfAngleRad = BlockedHalfAngleRad, Severity = 3, HintCode = "directional_parry"
         });
     }
 }

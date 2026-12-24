@@ -107,19 +107,6 @@
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wait_4",
-      "kind": "Wait",
-      "position": {
-        "x": -252.642,
-        "y": -200,
-        "z": 238.46
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 10
-    },
-    {
       "id": "pull_5",
       "kind": "PullAnchor",
       "position": {
@@ -198,19 +185,6 @@
       "partyGatherDistanceYalms": 18
     },
     {
-      "id": "wait_9",
-      "kind": "Wait",
-      "position": {
-        "x": -299.982,
-        "y": -175,
-        "z": 33.615
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
-    },
-    {
       "id": "trans_10",
       "kind": "Transition",
       "label": "area_transition",
@@ -255,16 +229,19 @@
         "y": 0,
         "z": -176.7
       },
-      "toleranceYalms": 3
+      "toleranceYalms": 3,
+      "clearRadiusYalms": 25,
+      "pullPolicy": "NpcTankLead",
+      "postCombatWaveGraceSec": 12
     },
     {
       "id": "trans_21",
       "kind": "Transition",
       "label": "area_transition",
       "position": {
-        "x": 400.024,
-        "y": 0.002,
-        "z": -177.483
+        "x": 400.1,
+        "y": 0,
+        "z": -152.9
       },
       "toleranceYalms": 2.5,
       "expectedDestination": {
@@ -274,19 +251,6 @@
       },
       "transitionMinDisplacementYalms": 12,
       "transitionTimeoutSec": 20
-    },
-    {
-      "id": "wait_22",
-      "kind": "Wait",
-      "position": {
-        "x": 334.776,
-        "y": 0,
-        "z": 372.974
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 3
     },
     {
       "id": "pull_23",
@@ -345,58 +309,6 @@
       "partyGatherDistanceYalms": 18
     },
     {
-      "id": "wait_25",
-      "kind": "Wait",
-      "position": {
-        "x": 221.095,
-        "y": 1,
-        "z": 288.846
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 5
-    },
-    {
-      "id": "wait_26",
-      "kind": "Wait",
-      "position": {
-        "x": 220.875,
-        "y": 0,
-        "z": 251.827
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 5
-    },
-    {
-      "id": "wait_27",
-      "kind": "Wait",
-      "position": {
-        "x": 196.758,
-        "y": 0.329,
-        "z": 234.514
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 5
-    },
-    {
-      "id": "wait_28",
-      "kind": "Wait",
-      "position": {
-        "x": 158.422,
-        "y": 0,
-        "z": 232.841
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 5
-    },
-    {
       "id": "trans_29",
       "kind": "Transition",
       "label": "area_transition",
@@ -406,6 +318,28 @@
         "z": 188.779
       },
       "toleranceYalms": 2,
+      "waypoints": [
+        {
+          "x": 221.095,
+          "y": 1,
+          "z": 288.846
+        },
+        {
+          "x": 220.875,
+          "y": 0,
+          "z": 251.827
+        },
+        {
+          "x": 196.758,
+          "y": 0.329,
+          "z": 234.514
+        },
+        {
+          "x": 158.422,
+          "y": 0,
+          "z": 232.841
+        }
+      ],
       "expectedDestination": {
         "x": -0.092,
         "y": 500,
@@ -413,19 +347,6 @@
       },
       "transitionMinDisplacementYalms": 12,
       "transitionTimeoutSec": 20
-    },
-    {
-      "id": "wait_30",
-      "kind": "Wait",
-      "position": {
-        "x": -0.092,
-        "y": 500,
-        "z": 2.449
-      },
-      "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 5
     },
     {
       "id": "lever_control_terminal_31",
@@ -456,7 +377,7 @@
       "toleranceYalms": 2.5,
       "waitCondition": "None",
       "waitThreshold": 0,
-      "waitTimeoutSec": 10
+      "waitTimeoutSec": 15
     },
     {
       "id": "pull_33",

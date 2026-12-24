@@ -27,7 +27,9 @@ public sealed class LocalizationService : ILocalization, IDisposable
     private long _lastFormatWarnMs = long.MinValue;
     private const long FormatWarnIntervalMs = 5_000;
 
-    public string CurrentLanguage { get; private set; } = string.Empty;
+    private volatile string _currentLanguage = string.Empty;
+
+    public string CurrentLanguage => _currentLanguage;
 
     public event Action? LanguageChanged;
 
@@ -126,11 +128,28 @@ public sealed class LocalizationService : ILocalization, IDisposable
 
     private void Load(string lang)
     {
-        CurrentLanguage = lang;
+        _currentLanguage = lang;
         var asm = typeof(LocalizationService).Assembly;
-        _strings = LoadResource(asm, ResolveFileName(lang))
-                   ?? LoadResource(asm, "en.json")
-                   ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        var english = LoadResource(asm, "en.json");
+        var fileName = ResolveFileName(lang);
+        if (string.Equals(fileName, "en.json", StringComparison.OrdinalIgnoreCase))
+        {
+            _strings = english ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+        else
+        {
+            // 以 en.json 作为兜底基线逐键合并，确保非英文表缺个别键时仍回退英文而非直接暴露 key。
+            var localized = LoadResource(asm, fileName);
+            var merged = english is not null
+                ? new Dictionary<string, string>(english, StringComparer.Ordinal)
+                : new Dictionary<string, string>(StringComparer.Ordinal);
+            if (localized is not null)
+            {
+                foreach (var pair in localized)
+                    merged[pair.Key] = pair.Value;
+            }
+            _strings = merged;
+        }
         RebuildOverlay();
         LanguageChanged?.Invoke();
     }
@@ -138,11 +157,13 @@ public sealed class LocalizationService : ILocalization, IDisposable
     // 外部源翻译在语言切换后也需要按新语言重新扫描。
     private void RebuildOverlay()
     {
+        var currentLanguage = _currentLanguage;
         var merged = new Dictionary<string, string>(StringComparer.Ordinal);
-        // 按 sourceId 遍历而不是取 `.Values`：坏文案的 Warning 要能点名是哪个包（作者靠它定位文件）。
-        foreach (var source in _externalSources)
+        // 按 sourceId 确定性排序遍历，避免多 ACR 包同键覆盖顺序随哈希表扰动。
+        var sources = _externalSources.OrderBy(static pair => pair.Key, StringComparer.Ordinal);
+        foreach (var source in sources)
         {
-            var loaded = LoadExternalResource(source.Key, source.Value, ResolveFileName(CurrentLanguage))
+            var loaded = LoadExternalResource(source.Key, source.Value, ResolveFileName(currentLanguage))
                          ?? LoadExternalResource(source.Key, source.Value, "en.json");
             if (loaded is null) continue;
             foreach (var pair in loaded)
@@ -192,7 +213,14 @@ public sealed class LocalizationService : ILocalization, IDisposable
             using var doc = JsonDocument.Parse(stream);
             var dict = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (prop.Value.ValueKind == JsonValueKind.Null)
+                {
+                    CoreLogger.Warning($"Localization key '{prop.Name}' has null value and was skipped.");
+                    continue;
+                }
                 dict[prop.Name] = prop.Value.GetString() ?? prop.Name;
+            }
             return dict;
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException)

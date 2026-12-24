@@ -157,19 +157,21 @@ public sealed record AcrTimelineApiDocument(
         }
         foreach (var hostCmd in FrameworkHostCommands.All)
         {
-            commandMap.TryAdd(
-                hostCmd,
-                new AcrTimelineApiCommand(hostCmd, NormalizeSpec(FrameworkHostCommands.TryGetSpec(hostCmd))));
+            commandMap[hostCmd] = new AcrTimelineApiCommand(hostCmd, NormalizeSpec(FrameworkHostCommands.TryGetSpec(hostCmd)));
         }
 
         var commandDocs = commandMap.Values
             .OrderBy(static c => c.Name, StringComparer.Ordinal)
             .ToArray();
 
-        var factDocs = facts
-            .Where(static f => !string.IsNullOrWhiteSpace(f.Name))
+        var factMap = new Dictionary<string, AcrTimelineApiFact>(StringComparer.Ordinal);
+        foreach (var f in facts)
+        {
+            if (!string.IsNullOrWhiteSpace(f.Name))
+                factMap.TryAdd(f.Name, new AcrTimelineApiFact(f.Name, f.Kind, f.Summary));
+        }
+        var factDocs = factMap.Values
             .OrderBy(static f => f.Name, StringComparer.Ordinal)
-            .Select(static f => new AcrTimelineApiFact(f.Name, f.Kind, f.Summary))
             .ToArray();
 
         var controlByKey = new Dictionary<string, UiControl>(StringComparer.Ordinal);
@@ -207,39 +209,33 @@ public sealed record AcrTimelineApiDocument(
                 };
             }
         }
-        mutationMap.TryAdd(
-            FrameworkBurst.Enable,
-            new AcrTimelineApiMutation(FrameworkBurst.Enable, "framework.burst", SettingValueKind.Bool, "true", "Enable automatic burst actions."));
-        mutationMap.TryAdd(
-            FrameworkBurst.Disable,
-            new AcrTimelineApiMutation(FrameworkBurst.Disable, "framework.burst", SettingValueKind.Bool, "false", "Suppress automatic burst actions."));
-        mutationMap.TryAdd(
-            FrameworkInterrupt.Enable,
-            new AcrTimelineApiMutation(FrameworkInterrupt.Enable, "framework.interrupt", SettingValueKind.Bool, "true", "Enable automatic interrupt actions."));
-        mutationMap.TryAdd(
-            FrameworkInterrupt.Disable,
-            new AcrTimelineApiMutation(FrameworkInterrupt.Disable, "framework.interrupt", SettingValueKind.Bool, "false", "Suppress automatic interrupt actions."));
-        mutationMap.TryAdd(
-            FrameworkAoe.Enable,
-            new AcrTimelineApiMutation(FrameworkAoe.Enable, "framework.aoe", SettingValueKind.Bool, "true", "Enable automatic AoE actions."));
-        mutationMap.TryAdd(
-            FrameworkAoe.Disable,
-            new AcrTimelineApiMutation(FrameworkAoe.Disable, "framework.aoe", SettingValueKind.Bool, "false", "Suppress automatic AoE actions."));
+        for (var i = 0; i < AcrCapabilityManifest.FrameworkMutations.Length; i++)
+        {
+            var fm = AcrCapabilityManifest.FrameworkMutations[i];
+            mutationMap[fm.Key] = new AcrTimelineApiMutation(fm.Key, fm.SettingKey, SettingValueKind.Bool, fm.ValuePreview, fm.Summary);
+        }
 
         var mutationDocs = mutationMap.Values
             .OrderBy(static m => m.Key, StringComparer.Ordinal)
             .ToArray();
 
-        var hotkeyDocs = ui is null
-            ? []
-            : ui.Hotkeys
-                .Where(static h => !string.IsNullOrWhiteSpace(h.Key))
-                .OrderBy(static h => h.Key, StringComparer.Ordinal)
-                .Select(static h => new AcrTimelineApiHotkey(h.Key, h.Binding.Kind, h.Binding.Name, h.CombatOnly)
+        var hotkeyMap = new Dictionary<string, AcrTimelineApiHotkey>(StringComparer.Ordinal);
+        if (ui is not null)
+        {
+            foreach (var h in ui.Hotkeys)
+            {
+                if (!string.IsNullOrWhiteSpace(h.Key))
                 {
-                    LabelKey = string.IsNullOrWhiteSpace(h.LabelKey) ? null : h.LabelKey,
-                })
-                .ToArray();
+                    hotkeyMap.TryAdd(h.Key, new AcrTimelineApiHotkey(h.Key, h.Binding.Kind, h.Binding.Name, h.CombatOnly)
+                    {
+                        LabelKey = string.IsNullOrWhiteSpace(h.LabelKey) ? null : h.LabelKey,
+                    });
+                }
+            }
+        }
+        var hotkeyDocs = hotkeyMap.Values
+            .OrderBy(static h => h.Key, StringComparer.Ordinal)
+            .ToArray();
 
         var actionKeys = AcrCapabilityManifest.DistinctSorted(actions.Select(static a => a.Key.Value));
         var gaugeFields = AcrCapabilityManifest.DistinctSorted(jobGaugeFields);
@@ -268,10 +264,10 @@ public sealed record AcrTimelineApiDocument(
     public string ToMarkdown()
     {
         var sb = new StringBuilder(2048);
-        sb.Append("# ").Append(DisplayName).Append(" (`").Append(RotationId).Append("`)\n\n");
-        sb.Append("- **PackageId**: `").Append(PackageId).Append("`\n");
-        sb.Append("- **RotationId**: `").Append(RotationId).Append("`\n");
-        sb.Append("- **Author**: ").Append(Author).Append('\n');
+        sb.Append("# ").Append(EscapeMarkdownInline(DisplayName)).Append(" (`").Append(EscapeMarkdownInline(RotationId)).Append("`)\n\n");
+        sb.Append("- **PackageId**: `").Append(EscapeMarkdownInline(PackageId)).Append("`\n");
+        sb.Append("- **RotationId**: `").Append(EscapeMarkdownInline(RotationId)).Append("`\n");
+        sb.Append("- **Author**: ").Append(EscapeMarkdownInline(Author)).Append('\n');
         sb.Append("- **SupportedJobs**: ").Append(SupportedJobs.Count == 0 ? "(none)" : string.Join(", ", SupportedJobs.Select(static j => $"`{j}`"))).Append('\n');
         sb.Append("- **LevelRange**: ").Append(MinLevel.ToString(CultureInfo.InvariantCulture)).Append("..").Append(MaxLevel.ToString(CultureInfo.InvariantCulture)).Append('\n');
         sb.Append("- **ContractVersion**: ").Append(ContractVersion.ToString(CultureInfo.InvariantCulture)).Append("\n\n");
@@ -337,14 +333,14 @@ public sealed record AcrTimelineApiDocument(
 
         foreach (var group in groups)
         {
-            sb.Append("### Category: `").Append(group.Key).Append("`\n\n");
+            sb.Append("### Category: `").Append(EscapeMarkdownInline(group.Key)).Append("`\n\n");
             sb.Append("| Command | Summary | Parameters | C# Call |\n");
             sb.Append("|---|---|---|---|\n");
             foreach (var cmd in group.OrderBy(static c => c.Name, StringComparer.Ordinal))
             {
                 var summary = cmd.Spec?.Summary ?? string.Empty;
                 var paramSummary = cmd.Spec?.Parameters is { Count: > 0 } ps
-                    ? string.Join(", ", ps.Select(static p => $"`{p.Name}`: `{p.Kind}`{(p.Required ? string.Empty : "?")}"))
+                    ? string.Join(", ", ps.Select(static p => $"`{EscapeMarkdownInline(p.Name)}`: `{p.Kind}`{(p.Required ? string.Empty : "?")}"))
                     : "(none)";
                 var snippet = BuildInvokeSnippet(cmd);
                 sb.Append("| `").Append(EscapeMarkdownCell(cmd.Name)).Append("` | ")
@@ -359,7 +355,7 @@ public sealed record AcrTimelineApiDocument(
                 if (cmd.Spec is null)
                     continue;
 
-                sb.Append("#### `").Append(cmd.Name).Append("`\n\n");
+                sb.Append("#### `").Append(EscapeMarkdownInline(cmd.Name)).Append("`\n\n");
                 if (!string.IsNullOrWhiteSpace(cmd.Spec.Summary))
                     sb.Append(cmd.Spec.Summary).Append("\n\n");
 
@@ -370,7 +366,7 @@ public sealed record AcrTimelineApiDocument(
                     foreach (var p in parameters)
                     {
                         var defText = p.DefaultValue is { } dv ? FormatTimelineValueDisplay(dv) : string.Empty;
-                        var allowedText = p.AllowedValues is { Count: > 0 } av ? string.Join(", ", av.Select(static v => $"`{v}`")) : string.Empty;
+                        var allowedText = p.AllowedValues is { Count: > 0 } av ? string.Join(", ", av.Select(static v => $"`{EscapeMarkdownInline(v)}`")) : string.Empty;
                         sb.Append("| `").Append(EscapeMarkdownCell(p.Name)).Append("` | `")
                           .Append(p.Kind.ToString()).Append("` | ")
                           .Append(p.Required ? "true" : "false").Append(" | ")
@@ -386,7 +382,7 @@ public sealed record AcrTimelineApiDocument(
                 sb.Append("```\n\n");
 
                 if (!string.IsNullOrWhiteSpace(cmd.Spec.UsageExample))
-                    sb.Append("Example: `").Append(cmd.Spec.UsageExample).Append("`\n\n");
+                    sb.Append("Example: `").Append(EscapeMarkdownInline(cmd.Spec.UsageExample)).Append("`\n\n");
             }
         }
     }
@@ -423,7 +419,7 @@ public sealed record AcrTimelineApiDocument(
         }
 
         foreach (var field in JobGaugeFields)
-            sb.Append("- `").Append(field).Append("`\n");
+            sb.Append("- `").Append(EscapeMarkdownInline(field)).Append("`\n");
         sb.Append('\n');
     }
 
@@ -484,7 +480,7 @@ public sealed record AcrTimelineApiDocument(
         }
 
         foreach (var actionKey in ActionKeys)
-            sb.Append("- `").Append(actionKey).Append("`\n");
+            sb.Append("- `").Append(EscapeMarkdownInline(actionKey)).Append("`\n");
         sb.Append('\n');
     }
 
@@ -560,7 +556,9 @@ public sealed record AcrTimelineApiDocument(
     {
         TimelineValueKind.Bool => $"TimelineValue.FromBool({(value.Bool ? "true" : "false")})",
         TimelineValueKind.Int64 => $"TimelineValue.FromInt64({value.Int64.ToString(CultureInfo.InvariantCulture)})",
-        TimelineValueKind.FiniteDouble => $"TimelineValue.FromFiniteDouble({value.FiniteDouble.ToString(CultureInfo.InvariantCulture)})",
+        TimelineValueKind.FiniteDouble => double.IsFinite(value.FiniteDouble)
+            ? $"TimelineValue.FromFiniteDouble({value.FiniteDouble.ToString(CultureInfo.InvariantCulture)})"
+            : "TimelineValue.FromFiniteDouble(0)",
         TimelineValueKind.Utf8String => $"TimelineValue.FromUtf8String(\"{EscapeCSharpString(value.Utf8String ?? string.Empty)}\")",
         TimelineValueKind.DurationMs => $"TimelineValue.FromDurationMs({value.Int64.ToString(CultureInfo.InvariantCulture)})",
         _ => "default",
@@ -591,10 +589,19 @@ public sealed record AcrTimelineApiDocument(
     private static string EscapeMarkdownCell(string text)
         => text.Replace("\\", "\\\\", StringComparison.Ordinal)
                .Replace("|", "\\|", StringComparison.Ordinal)
+               .Replace("`", "'", StringComparison.Ordinal)
+               .Replace("\r", " ", StringComparison.Ordinal)
+               .Replace("\n", " ", StringComparison.Ordinal);
+
+    private static string EscapeMarkdownInline(string text)
+        => text.Replace("`", "'", StringComparison.Ordinal)
                .Replace("\r", " ", StringComparison.Ordinal)
                .Replace("\n", " ", StringComparison.Ordinal);
 
     private static string EscapeCSharpString(string text)
         => text.Replace("\\", "\\\\", StringComparison.Ordinal)
-               .Replace("\"", "\\\"", StringComparison.Ordinal);
+               .Replace("\"", "\\\"", StringComparison.Ordinal)
+               .Replace("\r", "\\r", StringComparison.Ordinal)
+               .Replace("\n", "\\n", StringComparison.Ordinal)
+               .Replace("\t", "\\t", StringComparison.Ordinal);
 }

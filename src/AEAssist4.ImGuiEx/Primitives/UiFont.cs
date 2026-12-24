@@ -12,8 +12,15 @@ namespace AEAssist4.ImGuiEx.Primitives;
 /// 所有自绘文字的坐标都取整到像素，落在半个像素上同样会发虚。
 /// 用于键位角标、热键格上的两行标签、设置行的说明这类次要文字。
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0011", Justification = "UI-thread-only registered font handles and per-frame resolved pointers.")]
 public static class UiFont
 {
+    /// <summary>页面主标题的逻辑字号。</summary>
+    public const float TitleLogicalSize = 18f;
+
+    /// <summary>卡片区段标题的逻辑字号。</summary>
+    public const float SectionLogicalSize = 15.5f;
+
     /// <summary>小字的逻辑字号：说明文字、热键格上的两行标签。</summary>
     public const float SmallLogicalSize = 13f;
 
@@ -22,11 +29,21 @@ public static class UiFont
 
     private static IFontHandle? _smallHandle;
     private static IFontHandle? _tinyHandle;
+    private static IFontHandle? _titleHandle;
     private static int _resolvedFrame = -1;
+    private static float _cachedBodyFontSize;
     private static ImFontPtr _small;
     private static ImFontPtr _tiny;
+    private static ImFontPtr _title;
     private static bool _hasSmall;
     private static bool _hasTiny;
+    private static bool _hasTitle;
+
+    /// <summary>页面主标题字号（屏幕像素）。</summary>
+    public static float TitleSize => MathF.Max(ImGui.GetFontSize(), TitleLogicalSize * ImGuiHelpers.GlobalScale);
+
+    /// <summary>卡片区段标题字号（屏幕像素）。</summary>
+    public static float SectionSize => MathF.Max(ImGui.GetFontSize(), SectionLogicalSize * ImGuiHelpers.GlobalScale);
 
     /// <summary>小字的字号（屏幕像素）：13 号乘界面缩放，但不超过正文字号。</summary>
     public static float SmallSize => MathF.Min(ImGui.GetFontSize(), SmallLogicalSize * ImGuiHelpers.GlobalScale);
@@ -39,12 +56,21 @@ public static class UiFont
     /// small 须覆盖正文的全部字形；tiny 只需要英文与数字。
     /// </summary>
     public static void UseHandles(IFontHandle? small, IFontHandle? tiny)
+        => UseHandles(small, tiny, null);
+
+    /// <summary>
+    /// 注册按小字号与标题字号单独烘焙的字体（宿主启动时调用，卸载时传 null 清掉）。
+    /// </summary>
+    public static void UseHandles(IFontHandle? small, IFontHandle? tiny, IFontHandle? title)
     {
         _smallHandle = small;
         _tinyHandle = tiny;
+        _titleHandle = title;
         _resolvedFrame = -1;
+        _cachedBodyFontSize = 0f;
         _hasSmall = false;
         _hasTiny = false;
+        _hasTitle = false;
     }
 
     /// <summary>把坐标取整到像素：自绘文字落在半个像素上会发虚。</summary>
@@ -159,14 +185,70 @@ public static class UiFont
         };
     }
 
+    /// <summary>用页面主标题字号在绘制列表上绘制文字（优先使用独立烘焙的标题字体）。</summary>
+    public static void DrawTitle(ImDrawListPtr drawList, Vector2 position, uint color, string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return;
+
+        Refresh();
+        var font = _hasTitle ? _title : ImGui.GetFont();
+        var size = _hasTitle ? _title.FontSize : TitleSize;
+        drawList.AddText(font, size, Snap(position), color, text);
+    }
+
+    /// <summary>测量页面主标题尺寸（与 <see cref="DrawTitle"/> 一致）。</summary>
+    public static Vector2 MeasureTitle(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return new Vector2(0f, TitleSize);
+
+        Refresh();
+        if (_hasTitle)
+        {
+            using var pushed = ImRaii.PushFont(_title);
+            return ImGui.CalcTextSize(text);
+        }
+
+        var nativeSize = MathF.Max(1f, ImGui.GetFontSize());
+        return ImGui.CalcTextSize(text) * (TitleSize / nativeSize);
+    }
+
+    /// <summary>用区段标题字号在绘制列表上绘制文字。</summary>
+    public static void DrawSection(ImDrawListPtr drawList, Vector2 position, uint color, string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return;
+
+        Refresh();
+        var font = _hasTitle ? _title : ImGui.GetFont();
+        var size = SectionSize;
+        drawList.AddText(font, size, Snap(position), color, text);
+    }
+
     private static void Refresh()
     {
         var frame = ImGui.GetFrameCount();
-        if (frame == _resolvedFrame)
+        var bodySize = ImGui.GetFontSize();
+        if ((uint)(frame - _resolvedFrame) == 0u && MathF.Abs(bodySize - _cachedBodyFontSize) <= 0.1f)
             return;
         _resolvedFrame = frame;
+        _cachedBodyFontSize = bodySize;
         _hasSmall = TryGet(_smallHandle, out _small);
         _hasTiny = TryGet(_tinyHandle, out _tiny);
+        _hasTitle = TryGetLarger(_titleHandle, out _title);
+    }
+
+    private static bool TryGetLarger(IFontHandle? handle, out ImFontPtr font)
+    {
+        font = default;
+        if (handle is null || !handle.Available)
+            return false;
+
+        var body = ImGui.GetFont();
+        using (handle.Push())
+            font = ImGui.GetFont();
+        return !font.IsNull && font.FontSize > body.FontSize + 0.5f;
     }
 
     // 字体图集是异步烘焙的：没烘焙好时 Available 为 false，这一帧退回缩小绘制，烘焙好的那一帧起自动换上。
@@ -196,9 +278,12 @@ public static class UiFont
     /// <summary>纯函数：文字宽度超过上限时等比缩小字号，但不低于下限。</summary>
     public static float FitSize(float fontSize, float naturalWidth, float maxWidth, float minFontSize)
     {
+        if (!float.IsFinite(fontSize) || !float.IsFinite(naturalWidth) || !float.IsFinite(maxWidth) || !float.IsFinite(minFontSize))
+            return float.IsFinite(fontSize) ? fontSize : 0f;
+        var floor = MathF.Min(fontSize, minFontSize);
         if (naturalWidth <= maxWidth || naturalWidth <= 0f)
             return fontSize;
-        return MathF.Max(minFontSize, fontSize * maxWidth / naturalWidth);
+        return MathF.Max(floor, fontSize * MathF.Max(0f, maxWidth) / naturalWidth);
     }
 
     /// <summary>

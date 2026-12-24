@@ -35,14 +35,15 @@ public sealed class DebugRpcRouter(DebugProjector projector, DebugRpcState state
         foreach (var info in projector.Sections)
             sections.Add(new JsonObject { ["name"] = info.Name, ["description"] = info.Description });
 
+        var status = state.Status;
         return DebugHttpResponse.Json(200, new JsonObject
         {
             ["rpc"] = new JsonObject
             {
-                ["enabled"] = state.Status.Enabled,
-                ["bound"] = state.Status.Bound,
-                ["url"] = state.Status.Url,
-                ["failureReason"] = state.Status.FailureReason
+                ["enabled"] = status.Enabled,
+                ["bound"] = status.Bound,
+                ["url"] = status.Url,
+                ["failureReason"] = status.FailureReason
             },
             ["sections"] = sections
         }.ToJsonString());

@@ -26,7 +26,7 @@ internal sealed unsafe class MemApiEventDialog(ICondition condition) : IMemApiEv
         {
             var dialog = GetDialog(index);
             if (dialog == null)
-                return;
+                continue;
             // 仅忽略交互前已就绪的确认框，避免重试时误将刚弹出但尚未 IsReady 的目标确认框拉黑。
             if (NativeConfirmDialog.IsReady(dialog))
                 _ignored.Add(dialog->Id);
@@ -58,7 +58,7 @@ internal sealed unsafe class MemApiEventDialog(ICondition condition) : IMemApiEv
         {
             var dialog = GetDialog(index);
             if (dialog == null)
-                return false;
+                continue;
             if (!NativeConfirmDialog.IsReady(dialog) || _ignored.Contains(dialog->Id) || IsOwnedByOtherFeature(dialog->Id))
                 continue;
 
@@ -84,7 +84,15 @@ internal sealed unsafe class MemApiEventDialog(ICondition condition) : IMemApiEv
 
     private static bool IsOwnedByOtherFeature(ushort addonId)
     {
-        var module = AgentModule.Instance();
+        AgentModule* module;
+        try
+        {
+            module = AgentModule.Instance();
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
         if (module == null)
             return false;
 

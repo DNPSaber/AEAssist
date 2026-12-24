@@ -20,11 +20,19 @@ using Xunit;
 namespace AEAssist4.CombatRoutine.Tests;
 
 /// <summary>
-/// 外部 ACR 仓库规范、URL 解析、Manifest 校验、按需下载安装（Release 优先与 zip 回退）、
-/// 安全拦截（SHA-256 / 越界路径 / 禁止宿主 DLL / 缺入口程序集）及本地化键对称回归测试。
+/// 外部 ACR 仓库规范、URL 解析、Manifest 校验、按需下载安装（Release 优先与 zip 回退）及安全拦截
+/// （SHA-256 / 越界路径 / 禁止宿主 DLL / 缺入口程序集）回归测试。
 /// </summary>
-public sealed class ExternalAcrRepositoryTests
+public sealed class ExternalAcrRepositoryTests : IDisposable
 {
+    private readonly List<ServiceProvider> _serviceProviders = [];
+
+    public void Dispose()
+    {
+        foreach (var provider in _serviceProviders)
+            provider.Dispose();
+        _serviceProviders.Clear();
+    }
     [Fact]
     public void UrlResolverParsesGitHubGiteeAndDirectUrlsAndRejectsUnsafeSchemes()
     {
@@ -168,7 +176,6 @@ public sealed class ExternalAcrRepositoryTests
         using (manager)
         using (service)
         {
-            var config = new Configuration();
             Assert.True(service.AddSource("https://github.com/owner/repo", "Demo", out var addErr));
             Assert.Null(addErr);
             Assert.True(await service.ProbeSourceAsync("https://github.com/owner/repo", ct));
@@ -197,7 +204,6 @@ public sealed class ExternalAcrRepositoryTests
             Assert.Equal(["DemoAcr", "DemoAcr"], unloaded);
             Assert.False(Directory.Exists(Path.Combine(acrRoot, "DemoAcr")));
             Assert.False(service.Snapshot.InstalledByFolder.ContainsKey("DemoAcr"));
-            _ = config;
         }
     }
 
@@ -519,19 +525,20 @@ public sealed class ExternalAcrRepositoryTests
 
             var installTask = service.InstallPackageAsync("https://127.0.0.1/acr-repo.json", "DispatchAcr", ct);
 
-            // 轮询等待安装协程推进到卸载投递点（在框架排空之前，目标目录尚不应落盘）。
-            for (var i = 0; i < 40 && !installTask.IsCompleted; i++)
+            // 在首次排空 FrameworkDispatcher 之前，卸载尚未执行，目标目录绝不应落盘。
+            await Task.Delay(30, ct);
+            Assert.False(installTask.IsCompleted);
+            Assert.False(File.Exists(Path.Combine(acrRoot, "DispatchAcr", "DispatchAcr.dll")));
+
+            // 持续排空 FrameworkDispatcher 直至安装完成（避免固定 i==3 单次排空在并发下死锁）。
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (!installTask.IsCompleted && sw.Elapsed < TimeSpan.FromSeconds(5))
             {
+                dispatcher.OnFrameworkUpdate();
                 await Task.Delay(10, ct);
-                if (i == 3)
-                {
-                    Assert.False(File.Exists(Path.Combine(acrRoot, "DispatchAcr", "DispatchAcr.dll")));
-                    dispatcher.OnFrameworkUpdate();
-                    break;
-                }
             }
 
-            Assert.True(await installTask);
+            Assert.True(await installTask.WaitAsync(TimeSpan.FromSeconds(5), ct));
             Assert.True(File.Exists(Path.Combine(acrRoot, "DispatchAcr", "DispatchAcr.dll")));
 
             // 排空提交后投递的 Reload 回调：未完整编译为 ACR DLL，应留下 PrepareFailed 记录而非未处理异常。
@@ -581,7 +588,65 @@ public sealed class ExternalAcrRepositoryTests
         }
     }
 
-    private static (AcrRepositoryService Service, RotationManager Manager) CreateRepositoryService(
+    [Fact]
+    public void InstallerRejectsRootedEntrySymlinkAndForbiddenScriptingAssembly()
+    {
+        using var dir = new TemporaryDirectory();
+        var acrRoot = Path.Combine(dir.Path, "ACR");
+        Directory.CreateDirectory(acrRoot);
+
+        // 1. 前导斜杠根路径条目。
+        var rootedZip = BuildZip(("/RootedAcr.dll", [1, 2]));
+        var rootedStage = Path.Combine(acrRoot, ".staging", "RootedAcr");
+        Assert.False(AcrPackageInstaller.TryStageFromZip(rootedZip, "RootedAcr", rootedStage, out var rootedErr));
+        Assert.False(string.IsNullOrWhiteSpace(rootedErr));
+        Assert.False(Directory.Exists(rootedStage));
+
+        // 2. Unix 符号链接条目（mode = 0xA000）。
+        byte[] symlinkZip;
+        using (var ms = new MemoryStream())
+        {
+            using (var archive = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                var dll = archive.CreateEntry("LinkAcr.dll");
+                using (var s = dll.Open())
+                    s.Write([1, 2]);
+
+                var link = archive.CreateEntry("link.dll");
+                link.ExternalAttributes = unchecked((int)(0xA1FFu << 16));
+                using (var s = link.Open())
+                    s.Write(Encoding.UTF8.GetBytes("/etc/passwd"));
+            }
+            symlinkZip = ms.ToArray();
+        }
+        var linkStage = Path.Combine(acrRoot, ".staging", "LinkAcr");
+        Assert.False(AcrPackageInstaller.TryStageFromZip(symlinkZip, "LinkAcr", linkStage, out var linkErr));
+        Assert.Contains("symbolic link", linkErr, StringComparison.OrdinalIgnoreCase);
+
+        // 3. 禁止捆绑宿主 AEAssist4.Scripting.dll。
+        var scriptingZip = BuildZip(
+            ("ScriptAcr/ScriptAcr.dll", [1]),
+            ("ScriptAcr/AEAssist4.Scripting.dll", [2]));
+        var scriptStage = Path.Combine(acrRoot, ".staging", "ScriptAcr");
+        Assert.False(AcrPackageInstaller.TryStageFromZip(scriptingZip, "ScriptAcr", scriptStage, out var scriptErr));
+        Assert.Contains("Forbidden host assembly", scriptErr, StringComparison.OrdinalIgnoreCase);
+
+        // 4. 伪造超大 entry.Length。
+        var bigZip = BuildZip(("BigAcr.dll", [1]));
+        const uint spoofedSize = 600u * 1024u * 1024u;
+        for (var i = 0; i <= bigZip.Length - 28; i++)
+        {
+            if (bigZip[i] == 0x50 && bigZip[i + 1] == 0x4B && bigZip[i + 2] == 0x03 && bigZip[i + 3] == 0x04)
+                BitConverter.TryWriteBytes(bigZip.AsSpan(i + 22, 4), spoofedSize);
+            else if (bigZip[i] == 0x50 && bigZip[i + 1] == 0x4B && bigZip[i + 2] == 0x01 && bigZip[i + 3] == 0x02)
+                BitConverter.TryWriteBytes(bigZip.AsSpan(i + 24, 4), spoofedSize);
+        }
+        var bigStage = Path.Combine(acrRoot, ".staging", "BigAcr");
+        Assert.False(AcrPackageInstaller.TryStageFromZip(bigZip, "BigAcr", bigStage, out var bigErr));
+        Assert.Contains("limit", bigErr, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private (AcrRepositoryService Service, RotationManager Manager) CreateRepositoryService(
         string rootDir,
         string acrRoot,
         HttpMessageHandler handler,
@@ -611,7 +676,7 @@ public sealed class ExternalAcrRepositoryTests
         Directory.SetLastWriteTimeUtc(bakDir, oldUtc);
         Directory.SetLastWriteTimeUtc(realDir, oldUtc);
 
-        var (manager, _, _) = CreateManagerCore(temp.Path, acrRoot);
+        using var manager = CreateManagerCore(temp.Path, acrRoot).Manager;
         manager.ReloadAll();
 
         // Hidden .staging and .bak directories must NOT appear in load records.
@@ -669,7 +734,7 @@ public sealed class ExternalAcrRepositoryTests
         Assert.Contains(candidates, c => c.Uri.AbsolutePath.Contains("/releases/latest/download/acr-repo.json", StringComparison.Ordinal));
     }
 
-    private static (AcrRepositoryService Service, RotationManager Manager) CreateRepositoryServiceWithDispatcher(
+    private (AcrRepositoryService Service, RotationManager Manager) CreateRepositoryServiceWithDispatcher(
         string rootDir,
         string acrRoot,
         FrameworkDispatcher dispatcher,
@@ -680,7 +745,7 @@ public sealed class ExternalAcrRepositoryTests
         return (service, manager);
     }
 
-    private static (RotationManager Manager, Configuration Config, IDalamudPluginInterface PluginInterface) CreateManagerCore(
+    private (RotationManager Manager, Configuration Config, IDalamudPluginInterface PluginInterface) CreateManagerCore(
         string rootDir,
         string acrRoot)
     {
@@ -709,6 +774,7 @@ public sealed class ExternalAcrRepositoryTests
         var chatGui = DispatchProxyStub.Create<IChatGui>((method, _) => DispatchProxyStub.Default(method.ReturnType));
         var toastGui = DispatchProxyStub.Create<IToastGui>((method, _) => DispatchProxyStub.Default(method.ReturnType));
         var services = new ServiceCollection().AddSingleton<IClock>(new Clock()).BuildServiceProvider();
+        _serviceProviders.Add(services);
         var config = new Configuration();
 
         var duty = DispatchProxyStub.Create<IMemApiDuty>((method, _) => DispatchProxyStub.Default(method.ReturnType));

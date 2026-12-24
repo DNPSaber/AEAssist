@@ -68,6 +68,9 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
     private readonly PartyMemberSnapshot[] _capturedParty = new PartyMemberSnapshot[MaxCapturedParty];
     private readonly ulong[] _capturedEnemyListIds = new ulong[MaxCapturedEnemyList];
     private int _capturedHostileCount;
+    private IMemApiNavigation? _cachedNavigation;
+    private Func<Vector3, Vector3, bool>? _cachedLosCheck;
+    private Func<Vector3, bool>? _cachedWalkableCheck;
     private int _capturedPartyCount;
     private int _capturedEnemyListCount;
     private CombatFrameHeader _capturedHeader;
@@ -185,7 +188,8 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
                 && e.IsHostile == true
                 && e.IsDead == false
                 && e.IsTargetable == true
-                && e.PositionYalms is not null)
+                && e.PositionYalms is { } pos
+                && IsFinite(pos))
             {
                 _capturedHostiles[hCount++] = e;
             }
@@ -261,12 +265,19 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         }
 
         var navReady = navigation is { IsAvailable: true, IsGroundReady: true };
-        Func<Vector3, Vector3, bool>? losCheck = navReady
-            ? navigation!.QueryGroundHasLineOfSight
-            : null;
-        Func<Vector3, bool>? walkableCheck = navReady
-            ? p => navigation!.QueryGroundContains(p)
-            : null;
+        Func<Vector3, Vector3, bool>? losCheck = null;
+        Func<Vector3, bool>? walkableCheck = null;
+        if (navReady)
+        {
+            if (!ReferenceEquals(_cachedNavigation, navigation))
+            {
+                _cachedNavigation = navigation;
+                _cachedLosCheck = navigation!.QueryGroundHasLineOfSight;
+                _cachedWalkableCheck = p => navigation.QueryGroundContains(p);
+            }
+            losCheck = _cachedLosCheck;
+            walkableCheck = _cachedWalkableCheck;
+        }
 
         var req = EvaluateCore(
             _capturedHeader.SampledAtMs,
@@ -321,7 +332,8 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
                 && e.IsHostile == true
                 && e.IsDead == false
                 && e.IsTargetable == true
-                && e.PositionYalms is not null)
+                && e.PositionYalms is { } pos
+                && IsFinite(pos))
             {
                 _capturedHostiles[hCount++] = e;
             }
@@ -1397,11 +1409,6 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         var bestWalkableDest = default(Vector3);
         var bestWalkableAngle = 0f;
 
-        var bestFallbackScore = float.PositiveInfinity;
-        var foundFallback = false;
-        var bestFallbackDest = default(Vector3);
-        var bestFallbackAngle = 0f;
-
         for (var i = 0; i < Samples; i++)
         {
             var angle = (MathF.PI * 2f * i) / Samples;
@@ -1424,22 +1431,12 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
                 score = MathF.Max(0f, score - AngleStickinessBonusYalms);
 
             var walkable = isPointWalkable is null || isPointWalkable(cand);
-            if (walkable)
+            if (walkable && score < bestWalkableScore)
             {
-                if (score < bestWalkableScore)
-                {
-                    bestWalkableScore = score;
-                    bestWalkableDest = cand;
-                    bestWalkableAngle = angle;
-                    foundWalkable = true;
-                }
-            }
-            else if (score < bestFallbackScore)
-            {
-                bestFallbackScore = score;
-                bestFallbackDest = cand;
-                bestFallbackAngle = angle;
-                foundFallback = true;
+                bestWalkableScore = score;
+                bestWalkableDest = cand;
+                bestWalkableAngle = angle;
+                foundWalkable = true;
             }
         }
 
@@ -1447,13 +1444,6 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         {
             safeDest = bestWalkableDest;
             chosenAngleRad = bestWalkableAngle;
-            return true;
-        }
-
-        if (foundFallback && isPointWalkable is null)
-        {
-            safeDest = bestFallbackDest;
-            chosenAngleRad = bestFallbackAngle;
             return true;
         }
 

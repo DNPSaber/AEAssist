@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using AEAssist4.Framework.Localization;
 
@@ -9,7 +10,7 @@ public sealed class StubLocalization : ILocalization
 {
     public string CurrentLanguage => "en";
 
-    public string Translate(string key, params object?[] args) => args.Length > 0 ? string.Format(key, args) : key;
+    public string Translate(string key, params object?[] args) => args.Length > 0 ? string.Format(CultureInfo.InvariantCulture, key, args) : key;
 
     public event Action? LanguageChanged { add { } remove { } }
 

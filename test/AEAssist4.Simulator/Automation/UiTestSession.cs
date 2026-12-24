@@ -289,7 +289,7 @@ internal sealed class UiTestSession : IDisposable
     }
 
     /// <summary>针对性捕获单个窗体的紧致截图，并执行像素质量校验、布局审计与可选视觉基准对比。</summary>
-    public void CaptureWindow(string selector, string fileName, bool auditLayout = true, IReadOnlySet<string>? allowAuditFindings = null)
+    public void CaptureWindow(string selector, string fileName, bool auditLayout = true)
     {
         StepFrame(2);
         var window = RequireWindow(selector);

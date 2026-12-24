@@ -5,24 +5,26 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <OutputPath>$(MSBuildThisFileDirectory)..\..\Output\$(Configuration)\AEAssist4\</OutputPath>
+    <IsPackable>false</IsPackable>
+    <OutputPath>$(OutputRoot)$(Configuration)\AEAssist4\</OutputPath>
     <Platforms>x64</Platforms>
     <DalamudApiLevel>15</DalamudApiLevel>
     <!-- 写入插件版本与展示版本：AssemblyVersion 随发布递增，供 Dalamud 自定义仓库检测更新；ACR 仅依赖 Contracts/Jobs/ImGuiEx，不受宿主版本号影响。 -->
     <AEAssistVersionFile Condition="'$(AEAssistVersionFile)' == ''">$(RepoRoot)version.json</AEAssistVersionFile>
     <AEAssistReleaseBump Condition="'$(AEAssistReleaseBump)' == ''">minor</AEAssistReleaseBump>
     <CoreBuildVersion Condition="'$(AEAssistReleaseVersion)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(AEAssistReleaseVersion)', '^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$').Value)</CoreBuildVersion>
-    <_VersionFileSchema Condition="'$(AEAssistReleaseVersion)' == '' And Exists('$(AEAssistVersionFile)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(AEAssistVersionFile)')), '&quot;schemaVersion&quot;\s*:\s*([0-9]+)').Groups[1].Value)</_VersionFileSchema>
-    <_VersionBaseMajor Condition="'$(AEAssistReleaseVersion)' == '' And Exists('$(AEAssistVersionFile)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(AEAssistVersionFile)')), '&quot;version&quot;\s*:\s*&quot;(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})&quot;').Groups[1].Value)</_VersionBaseMajor>
-    <_VersionBaseMinor Condition="'$(AEAssistReleaseVersion)' == '' And Exists('$(AEAssistVersionFile)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(AEAssistVersionFile)')), '&quot;version&quot;\s*:\s*&quot;(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})&quot;').Groups[2].Value)</_VersionBaseMinor>
-    <_VersionBasePatch Condition="'$(AEAssistReleaseVersion)' == '' And Exists('$(AEAssistVersionFile)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(AEAssistVersionFile)')), '&quot;version&quot;\s*:\s*&quot;(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})&quot;').Groups[3].Value)</_VersionBasePatch>
+    <_VersionFileText Condition="'$(AEAssistReleaseVersion)' == '' And Exists('$(AEAssistVersionFile)')">$([System.IO.File]::ReadAllText('$(AEAssistVersionFile)'))</_VersionFileText>
+    <_VersionFileSchema Condition="'$(_VersionFileText)' != ''">$([System.Text.RegularExpressions.Regex]::Match($(_VersionFileText), '&quot;schemaVersion&quot;\s*:\s*([0-9]+)').Groups[1].Value)</_VersionFileSchema>
+    <_VersionBaseMajor Condition="'$(_VersionFileText)' != ''">$([System.Text.RegularExpressions.Regex]::Match($(_VersionFileText), '&quot;version&quot;\s*:\s*&quot;(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})&quot;').Groups[1].Value)</_VersionBaseMajor>
+    <_VersionBaseMinor Condition="'$(_VersionFileText)' != ''">$([System.Text.RegularExpressions.Regex]::Match($(_VersionFileText), '&quot;version&quot;\s*:\s*&quot;(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})&quot;').Groups[2].Value)</_VersionBaseMinor>
+    <_VersionBasePatch Condition="'$(_VersionFileText)' != ''">$([System.Text.RegularExpressions.Regex]::Match($(_VersionFileText), '&quot;version&quot;\s*:\s*&quot;(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})&quot;').Groups[3].Value)</_VersionBasePatch>
     <CoreBuildVersion Condition="'$(AEAssistReleaseVersion)' == '' And '$(_VersionBaseMajor)' != '' And ('$(_VersionFileSchema)' == '' Or '$(_VersionFileSchema)' == '1')">$(_VersionBaseMajor).$(_VersionBaseMinor).$(_VersionBasePatch)</CoreBuildVersion>
     <CoreBuildVersion Condition="'$(AEAssistReleaseVersion)' == '' And '$(_VersionBaseMajor)' != '' And '$(_VersionFileSchema)' == '2' And '$(AEAssistReleaseBump)' == 'minor'">$(_VersionBaseMajor).$([MSBuild]::Add($(_VersionBaseMinor), 1)).0</CoreBuildVersion>
     <CoreBuildVersion Condition="'$(AEAssistReleaseVersion)' == '' And '$(_VersionBaseMajor)' != '' And '$(_VersionFileSchema)' == '2' And '$(AEAssistReleaseBump)' == 'patch'">$(_VersionBaseMajor).$(_VersionBaseMinor).$([MSBuild]::Add($(_VersionBasePatch), 1))</CoreBuildVersion>
     <CoreBuildVersion Condition="'$(AEAssistReleaseVersion)' == '' And '$(_VersionBaseMajor)' != '' And '$(_VersionFileSchema)' == '2' And '$(AEAssistReleaseBump)' == 'major'">$([MSBuild]::Add($(_VersionBaseMajor), 1)).0.0</CoreBuildVersion>
     <Version>$(CoreBuildVersion)</Version>
     <InformationalVersion>$(CoreBuildVersion)</InformationalVersion>
-    <CoreBuildDate Condition="'$(CoreBuildDate)' == ''">$([System.DateTime]::Now.ToString('yyyy-MM-dd'))</CoreBuildDate>
+    <CoreBuildDate Condition="'$(CoreBuildDate)' == ''">$([System.DateTime]::UtcNow.ToString('yyyy-MM-dd'))</CoreBuildDate>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
@@ -80,11 +82,6 @@
       <HintPath>$(DalamudDevPath)\Serilog.Sinks.File.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    <!-- TerraFX.Interop.Windows：D3D11/COM 互操作类型，由 Dalamud 运行时共享加载（Private=false） -->
-    <Reference Include="TerraFX.Interop.Windows">
-      <HintPath>$(DalamudDevPath)\TerraFX.Interop.Windows.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
   </ItemGroup>
 
   <!-- CopyLocalLockFileAssemblies 确保 ME.DI 与 Roslyn 等 NuGet 运行时依赖落盘到插件输出目录，供 Dalamud PluginLoadContext 加载。 -->
@@ -98,13 +95,28 @@
     <EmbeddedResource Include="$(IntermediateOutputPath)release-notes.json" LogicalName="AEAssist4.ReleaseNotes.json" />
   </ItemGroup>
 
-  <!-- 由 Git 发布边界生成，内容不变时不改时间戳；Core 更新、离线 zip 共用一份。 -->
-  <Target Name="GenerateReleaseNotes" BeforeTargets="PrepareResourceNames" DependsOnTargets="ValidateCoreBuildVersion">
-    <PropertyGroup>
-      <NotesNode Condition="'$(OS)' == 'Windows_NT'">&quot;$(RepoRoot)tools\run-node.cmd&quot;</NotesNode>
-      <NotesNode Condition="'$(NotesNode)' == ''">node</NotesNode>
-    </PropertyGroup>
-    <Exec Command="$(NotesNode) &quot;$(RepoRoot)tools/generate-release-notes.mjs&quot; &quot;$(AEAssistVersionFile)&quot; &quot;$(IntermediateOutputPath)release-notes.json&quot; &quot;$(AEAssistNotesMode)&quot; --version &quot;$(CoreBuildVersion)&quot;" />
+  <!-- 由 Git 发布边界生成，内容不变时不改时间戳；Core 更新、离线 zip 共用一份。
+       常规增量构建按 version.json、seed、脚本与 .git/HEAD（含分支 ref / packed-refs）跳过；
+       strict 模式、显式 AEAssistReleaseVersion 或无法定位 .git/HEAD（如 worktree）时强制重算。 -->
+  <PropertyGroup>
+    <_NotesNode Condition="'$(OS)' == 'Windows_NT'">&quot;$(RepoRoot)tools\run-node.cmd&quot;</_NotesNode>
+    <_NotesNode Condition="'$(_NotesNode)' == ''">node</_NotesNode>
+    <_GitHeadPath>$(RepoRoot).git/HEAD</_GitHeadPath>
+    <_GitHeadContent Condition="Exists('$(_GitHeadPath)')">$([System.IO.File]::ReadAllText('$(_GitHeadPath)').Trim())</_GitHeadContent>
+    <_GitSymRefPath Condition="'$(_GitHeadContent)' != '' And $(_GitHeadContent.StartsWith('ref: '))">$(RepoRoot).git/$(_GitHeadContent.Substring(5).Trim())</_GitSymRefPath>
+    <_ReleaseNotesGitInputs Condition="Exists('$(_GitHeadPath)')">$(_GitHeadPath)</_ReleaseNotesGitInputs>
+    <_ReleaseNotesGitInputs Condition="'$(_ReleaseNotesGitInputs)' != '' And '$(_GitSymRefPath)' != '' And Exists('$(_GitSymRefPath)')">$(_ReleaseNotesGitInputs);$(_GitSymRefPath)</_ReleaseNotesGitInputs>
+    <_ReleaseNotesGitInputs Condition="'$(_ReleaseNotesGitInputs)' != '' And Exists('$(RepoRoot).git/packed-refs')">$(_ReleaseNotesGitInputs);$(RepoRoot).git/packed-refs</_ReleaseNotesGitInputs>
+  </PropertyGroup>
+  <Target Name="GenerateReleaseNotes" BeforeTargets="PrepareResourceNames" DependsOnTargets="ValidateCoreBuildVersion"
+          Condition="'$(AEAssistNotesMode)' != 'strict' And '$(AEAssistReleaseVersion)' == '' And '$(_ReleaseNotesGitInputs)' != ''"
+          Inputs="$(AEAssistVersionFile);$(RepoRoot)tools/release-notes.seed.json;$(RepoRoot)tools/generate-release-notes.mjs;$(RepoRoot)tools/commit-policy.mjs;$(_ReleaseNotesGitInputs)"
+          Outputs="$(IntermediateOutputPath)release-notes.json">
+    <Exec Command="$(_NotesNode) &quot;$(RepoRoot)tools/generate-release-notes.mjs&quot; &quot;$(AEAssistVersionFile)&quot; &quot;$(IntermediateOutputPath)release-notes.json&quot; &quot;$(AEAssistNotesMode)&quot; --version &quot;$(CoreBuildVersion)&quot;" />
+  </Target>
+  <Target Name="GenerateReleaseNotesUnconditional" BeforeTargets="PrepareResourceNames" DependsOnTargets="ValidateCoreBuildVersion"
+          Condition="'$(AEAssistNotesMode)' == 'strict' Or '$(AEAssistReleaseVersion)' != '' Or '$(_ReleaseNotesGitInputs)' == ''">
+    <Exec Command="$(_NotesNode) &quot;$(RepoRoot)tools/generate-release-notes.mjs&quot; &quot;$(AEAssistVersionFile)&quot; &quot;$(IntermediateOutputPath)release-notes.json&quot; &quot;$(AEAssistNotesMode)&quot; --version &quot;$(CoreBuildVersion)&quot;" />
   </Target>
 
   <ItemGroup>
@@ -114,6 +126,11 @@
   </ItemGroup>
 
   <Target Name="ValidateCoreBuildVersion" BeforeTargets="PrepareForBuild">
-    <Error Condition="'$(CoreBuildVersion)' == ''" Text="Expected a major.minor.patch version in $(AEAssistVersionFile)." />
+    <Error Condition="'$(AEAssistReleaseVersion)' == '' And '$(_VersionFileSchema)' != '' And '$(_VersionFileSchema)' != '1' And '$(_VersionFileSchema)' != '2'"
+           Text="Unsupported schemaVersion '$(_VersionFileSchema)' in $(AEAssistVersionFile). Expected 1 or 2." />
+    <Error Condition="'$(AEAssistReleaseVersion)' == '' And '$(_VersionFileSchema)' == '2' And '$(AEAssistReleaseBump)' != 'major' And '$(AEAssistReleaseBump)' != 'minor' And '$(AEAssistReleaseBump)' != 'patch'"
+           Text="Invalid AEAssistReleaseBump '$(AEAssistReleaseBump)'. Expected major, minor, or patch." />
+    <Error Condition="'$(CoreBuildVersion)' == ''"
+           Text="Expected a major.minor.patch version in $(AEAssistVersionFile) (or valid AEAssistReleaseVersion)." />
   </Target>
 </Project>

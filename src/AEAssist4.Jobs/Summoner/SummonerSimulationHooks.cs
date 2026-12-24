@@ -7,10 +7,10 @@ namespace AEAssist4.Jobs.Summoner;
 /// <summary>结算召唤师亚灵神轮转、三蛮神同调以太、奥义与以太超流。</summary>
 internal sealed class SummonerSimulationHooks : IJobSimulationHooks
 {
-    private const SimulatedGaugeFieldId ReturnSummonFieldId = (SimulatedGaugeFieldId)200;
-    private const SimulatedGaugeFieldId DemiCycleStepFieldId = (SimulatedGaugeFieldId)201;
-    private const SimulatedGaugeFieldId ActiveDemiFieldId = (SimulatedGaugeFieldId)202;
-    private const SimulatedGaugeFieldId DemiAbilityMaskFieldId = (SimulatedGaugeFieldId)203;
+    private const SimulatedGaugeFieldId ReturnSummonFieldId = SimulatedGaugeFieldId.SummonerReturnSummon;
+    private const SimulatedGaugeFieldId DemiCycleStepFieldId = SimulatedGaugeFieldId.SummonerDemiCycleStep;
+    private const SimulatedGaugeFieldId ActiveDemiFieldId = SimulatedGaugeFieldId.SummonerActiveDemi;
+    private const SimulatedGaugeFieldId DemiAbilityMaskFieldId = SimulatedGaugeFieldId.SummonerDemiAbilityMask;
 
     public bool? EvaluateCondition(uint id, ISimulatedWorldView world)
     {
@@ -89,10 +89,6 @@ internal sealed class SummonerSimulationHooks : IJobSimulationHooks
 
     public void ApplyAfterAction(uint id, ISimulatedWorldView world, ISimulatedWorldMutator mutator)
     {
-        // 模拟器未内建战斗内自然回蓝（200 MP / 3s ≈ 167 MP / 2.5s GCD），在 GCD 落点补齐以免长战空蓝。
-        if (world.InCombat && IsGcdAction(id))
-            mutator.ModifyMp(167);
-
         switch (id)
         {
             // 亚灵神召唤 / 以太蓄能：清空残留蛮神以太与奥义，按等级赋予三蛮神奥秘。
@@ -168,9 +164,8 @@ internal sealed class SummonerSimulationHooks : IJobSimulationHooks
                 mutator.TryWriteCustomGaugeField(AetherflowSlot, Math.Max(0, ReadSlot(world, AetherflowSlot) - 1));
                 break;
 
-            // 醒梦：回蓝 3850。
+            // 醒梦：回蓝由状态 MpPerTick=550 驱动。
             case 7562:
-                mutator.ModifyMp(3850);
                 break;
         }
     }
@@ -200,12 +195,4 @@ internal sealed class SummonerSimulationHooks : IJobSimulationHooks
 
     private static int ReadSlot(ISimulatedWorldView world, byte slot) =>
         world.TryReadCustomGaugeField(slot, out var value) ? value : 0;
-
-    private static bool IsGcdAction(uint id) => id is
-        163 or 172 or 3579 or 16511 or 25826 or 7426 or 25798 or 16230 or 173
-        or 25800 or 3581 or 7427 or 25831 or 36992
-        or 25820 or 25821 or 16514 or 16515 or 36994 or 36995
-        or 25802 or 25805 or 25838 or 25803 or 25806 or 25839 or 25804 or 25807 or 25840
-        or >= 25808 and <= 25819 or >= 25823 and <= 25825 or >= 25827 and <= 25829
-        or >= 25832 and <= 25835 or 25837 or 25885;
 }

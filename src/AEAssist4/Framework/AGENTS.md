@@ -16,12 +16,12 @@
 - `Diagnostics/` — `IDebugStateProvider`、回环 HTTP `DebugRpcServer` 与 `runtime` section。
 - `Lifecycle/` — `IFrameworkUpdate`、`IFrameworkUpdateSuppression`。
 - `Localization/` — `ILocalization`、`LocalizationService`。
-- `Log/` — `CoreLogger`、五个限流门控（`LogChangeGate` / `LogKeyChangeGate` / `LogPeriodicGate` / `LogKeyPeriodicGate` / `LogOnceSet`）与结构化战斗日志（`CombatLog`、`CombatLogSession`、`CombatLogWriter`、`CombatLogToolsLauncher`、`CombatLogField`/`CombatLogStartInfo`）。
+- `Log/` — `CoreLogger`、五个限流门控（`LogChangeGate` / `LogKeyChangeGate` / `LogPeriodicGate` / `LogKeyPeriodicGate` / `LogOnceSet`）、日志脱敏（`LogSanitizer` / `LogSanitizerTracker`）与结构化战斗日志（`CombatLog`、`CombatLogSession`、`CombatLogWriter`、`CombatLogToolsLauncher`、`CombatLogField`/`CombatLogStartInfo`）。
 - `MemApi/` 与 `MemApiInterface/` — Dalamud 适配层与接口/DTO（共用命名空间 `AEAssist4.Framework.MemApi`），见 `MemApi/AGENTS.md`。
 - `Modules/` — `IModule` / `IModuleStartup` / `ModuleManager` / `ModuleInfo`、`ICombatFrameTargetSelector`、`IAoeTargetingProvider`。
 - `OnlineData/` — `OnlineDataCenter`（AoE、死刑、无敌 ID 名单与支持 `FullDuration`/`OnExpire` 分类的 `NoCastingStatusTable` 停手规则表）、`OnlineJsonResource<T>`（后台刷新并缓存最后有效快照）、`GitHubContributorsService`（后台拉取并缓存 GitHub 贡献者名单与头像）、`EnemyAoeRecorder`（本地全队 AoE 采集）；仅随真实插件入口启动、随 Core 卸载停止。
-- `Services/` — `Clock`（兼实现 `IClock` 与 `IComputeClock`）、`FrameworkDispatcher`、`HostCommandService`（`/ae` 斜杠命令）、`TimerManager`、`AtomicJsonStore`、`PotionItemResolver`、`DotnetHostResolver`（解析 `dotnet`/apphost 与 CoreCLR `DOTNET_ROOT`）、`StudioToolsService` / `StudioToolsModels`（按需从 GitHub Release 下载/更新独立 `AEAssist4-Tools.zip`）。
-- `Windows/` — `MainWindow`、`MainWindowDock`（恢复图标）、`ConfigWindow`（宿主设置页，画在主窗口内）、`HostWindowSwitchboard`（跨窗口/浮层开关总机）、`ReleaseNotesPage`（更新日志页）、`AboutPage` / `AboutLayout`（关于页与贡献者网格布局）、`UiFontHandles`（13/11 号小字烘焙句柄）、`IWindowHost`、`DalamudWindowHost`、`IUiOverlayRenderer`、`HotkeyIconSkin`、`OverlayGrid`、`OverlayLayout*`、`OverlayItemKind`。
+- `Services/` — `Clock`（兼实现 `IClock` 与 `IComputeClock`）、`FrameworkDispatcher`、`HostCommandService`（`/ae` 斜杠命令）、`HostChatFormatter`、`TimerManager`、`AtomicJsonStore`、`PotionItemResolver`、`DotnetHostResolver`（解析 `dotnet`/apphost 与 CoreCLR `DOTNET_ROOT`）、`StudioToolsService` / `StudioToolsModels`（按需从 GitHub Release 下载/更新独立 `AEAssist4-Tools.zip`）、`WaymarkPeer*`（`WaymarkPeerDiscoveryService` / `Codec` / `Flags` / `Packet` / `QueryResult`）。
+- `Windows/` — `MainWindow`、`MainWindowDock`（恢复图标）、`ConfigWindow`（宿主设置页，画在主窗口内）、`HostWindowSwitchboard`（跨窗口/浮层开关总机）、`ReleaseNotesPage`（更新日志页）、`AboutPage` / `AboutLayout`（关于页与贡献者网格布局）、`UiFontHandles`（13/11 号小字烘焙句柄）、`IWindowHost`、`DalamudWindowHost`、`IUiOverlayRenderer`、`IOverlayStyleForceApplier`、`HotkeyIconSkin`、`WorldDraw3D`、`OverlayGrid`、`OverlayLayout*`、`OverlayItemKind`。
 
 ## Di
 
@@ -46,7 +46,7 @@
 
 - `DebugRpcServer` 线程池接受连接，`SemaphoreSlim(4)` 限流（读完请求再占槽位防 RST，第 5 个回 429）；投影经 `Post` + `WaitAsync(2000ms)` 在框架线程执行，超时回 503 `framework-thread-timeout`；`Project` 禁阻塞/IO/`await`。
 - `Start()` 不外抛，绑定失败仅写状态并记 Error；端口取配置不扫描。`DebugHttpProtocol.ReadRequest` 区分 `Incomplete` 与 `Malformed` 且不抛异常（单行 8 KB、头块 16 KB、body 64 KB，支持 `GET`/`POST` + `Content-Length`）。
-- 各 section 独立隔离故障：`Project` 返回 `false` 为 `NotPublished`，抛异常为 `ProviderFault`，超 `MaxSectionBytes` 整段不可用；重名先注册胜出并记 Warning。`DebugLogLevelController` 与 `CombatRoutine.VerboseLog` 双向同步。
+- 各 section 独立隔离故障：`Project` 返回 `false` 为 `NotPublished`，抛异常为 `ProviderFault`，超 `MaxSectionBytes` 时在 `sections` 内替换为 `{ "unavailable": "ProviderFault", "oversizeBytes": N }`（不写入 `failures`）；重名先注册胜出并记 Warning。`DebugLogLevelController` 与 `CombatRoutine.VerboseLog` 双向同步。
 
 ## Localization、Modules 与 Windows
 

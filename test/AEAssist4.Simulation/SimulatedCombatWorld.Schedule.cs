@@ -13,7 +13,7 @@ public sealed partial class SimulatedCombatWorld
     // 固定常量与阶段状态：时间轴目标默认值与运行期 ID 段避开场景默认目标 7 与玩家 1。
     private const int TimelineTargetCapacity = 16;
     private const int DotBlacklistCapacity = 32;
-    private const int MaxPhaseCount = 32;
+    private const int MaxSyncPointsPerPhase = 32;
     private const int MaxActivePhaseWindows = 64;
     private const uint DefaultTimelineTargetMaxHp = 1_000_000;
     private const ulong TimelineTargetObjectIdBase = 0x4000_0000UL;
@@ -34,7 +34,7 @@ public sealed partial class SimulatedCombatWorld
     private long _phaseStartMs;
     private long _phaseClockOffsetMs;
     private int _phaseTransitionCount;
-    private readonly bool[] _phaseSyncFired = new bool[MaxPhaseCount];
+    private readonly bool[] _phaseSyncFired = new bool[MaxSyncPointsPerPhase];
     private readonly PhaseActiveWindow[] _phaseWindows = new PhaseActiveWindow[MaxActivePhaseWindows];
     private int _phaseWindowCount;
     private readonly ulong[] _phaseKnownActors = new ulong[EntityCapacity];
@@ -740,7 +740,8 @@ public sealed partial class SimulatedCombatWorld
     private void AddEntity(SimEntity entity)
     {
         if (_entityCount >= _entities.Length)
-            throw new InvalidOperationException("实体表满了，时间轴目标放不进去。");
+            throw new InvalidOperationException("Entity table is full; cannot insert timeline target.");
+        _nonTimelineBaseTargetable[_entityCount] = entity.Snapshot.IsTargetable == true;
         _entities[_entityCount++] = entity;
     }
 
@@ -849,7 +850,8 @@ public sealed partial class SimulatedCombatWorld
             else
             {
                 events.Add((target.SpawnMs, 1));
-                events.Add((target.DespawnMs ?? timeline.LengthMs, -1));
+                var despawnMs = target.DespawnMs ?? (timeline.LengthMs > 0 ? timeline.LengthMs : long.MaxValue);
+                events.Add((despawnMs, -1));
             }
         }
 
@@ -937,9 +939,12 @@ public sealed partial class SimulatedCombatWorld
 
         var phase = graph.Phases[phaseIndex];
         RebuildPhaseCountedTriggers(phase);
+        if (phase.Windows.Count > _phaseWindows.Length)
+            throw new InvalidOperationException($"Phase '{phase.Id}' has {phase.Windows.Count} windows, exceeding capacity {_phaseWindows.Length}.");
+        if (phase.SyncPoints.Count > _phaseSyncFired.Length)
+            throw new InvalidOperationException($"Phase '{phase.Id}' has {phase.SyncPoints.Count} sync points, exceeding capacity {_phaseSyncFired.Length}.");
         _phaseWindowCount = 0;
-        var limit = Math.Min(phase.Windows.Count, _phaseWindows.Length);
-        for (var index = 0; index < limit; index++)
+        for (var index = 0; index < phase.Windows.Count; index++)
         {
             var script = phase.Windows[index];
             _phaseWindows[_phaseWindowCount++] = new PhaseActiveWindow(

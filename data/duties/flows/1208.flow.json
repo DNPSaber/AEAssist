@@ -134,6 +134,20 @@
       "transitionTimeoutSec": 20
     },
     {
+      "id": "wait_lift_4",
+      "kind": "Wait",
+      "label": "elevator_console_wait",
+      "position": {
+        "x": -169.218,
+        "y": -504,
+        "z": 16.498
+      },
+      "toleranceYalms": 2.5,
+      "waitCondition": "None",
+      "waitThreshold": 0,
+      "waitTimeoutSec": 8
+    },
+    {
       "id": "pull_5",
       "kind": "PullAnchor",
       "position": {

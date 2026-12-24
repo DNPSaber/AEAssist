@@ -52,7 +52,8 @@ public sealed class RotationFactStore : INamedValueSink, ITimelineFactSource
             RotationFactKind.Bool => TimelineValue.FromBool(stored.Bool),
             RotationFactKind.Int64 => TimelineValue.FromInt64(stored.Integer),
             RotationFactKind.Text => TimelineValue.FromUtf8String(stored.Text ?? string.Empty),
-            _ => TimelineValue.FromFiniteDouble(stored.Number)
+            RotationFactKind.FiniteDouble => TimelineValue.FromFiniteDouble(stored.Number),
+            var unknown => throw new InvalidOperationException($"Unsupported RotationFactKind '{unknown}'.")
         };
         return true;
     }
@@ -67,7 +68,8 @@ public sealed class RotationFactStore : INamedValueSink, ITimelineFactSource
             RotationFactKind.Bool => SettingValueKind.Bool,
             RotationFactKind.Int64 => SettingValueKind.Int64,
             RotationFactKind.Text => SettingValueKind.Text,
-            _ => SettingValueKind.FiniteDouble
+            RotationFactKind.FiniteDouble => SettingValueKind.FiniteDouble,
+            var unknown => throw new InvalidOperationException($"Unsupported RotationFactKind '{unknown}'.")
         };
         if (value.Kind != expected)
             throw new SettingAccessException(name, expected, value.Kind);

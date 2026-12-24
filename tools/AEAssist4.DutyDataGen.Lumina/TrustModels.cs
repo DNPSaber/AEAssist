@@ -6,18 +6,7 @@ namespace AEAssist4.DutyDataGen.Lumina;
 /// <summary>Root schema for artifacts/handoff/trustconfig-audit.json.</summary>
 internal sealed class TrustAuditDocument
 {
-    public List<TrustAuditExcludedFile>? ExcludedFiles { get; set; }
     public List<TrustAuditDuty> Duties { get; set; } = [];
-    public JsonElement? SplitSuggestion { get; set; }
-    public JsonElement? Summary { get; set; }
-}
-
-/// <summary>Excluded non-DawnContent file entry from audit.</summary>
-internal sealed class TrustAuditExcludedFile
-{
-    public string? File { get; set; }
-    public string? FileName { get; set; }
-    public string? Reason { get; set; }
 }
 
 /// <summary>Per-duty entry in trustconfig-audit.json.</summary>
@@ -32,7 +21,6 @@ internal sealed class TrustAuditDuty
     public bool SupportsTrust { get; set; }
     public bool SupportsDutySupport { get; set; }
     public string PrimaryTrustFile { get; set; } = string.Empty;
-    public List<string>? SecondaryTrustFiles { get; set; }
     public int PrimaryStepCount { get; set; }
     public string? ExistingFlowFile { get; set; }
     public bool PreserveExisting { get; set; }
@@ -45,24 +33,6 @@ internal sealed class TrustAuditDuty
 /// <summary>Legacy TrustConfig root JSON DTO.</summary>
 internal sealed class TrustConfigFile
 {
-    [JsonPropertyName("EntryType")]
-    public int EntryType { get; set; }
-
-    [JsonPropertyName("DutyId")]
-    public int DutyId { get; set; }
-
-    [JsonPropertyName("TrustVersion")]
-    public int TrustVersion { get; set; }
-
-    [JsonPropertyName("Index")]
-    public int Index { get; set; }
-
-    [JsonPropertyName("DutyType")]
-    public int DutyType { get; set; }
-
-    [JsonPropertyName("TerritoryTypeId")]
-    public uint? TerritoryTypeId { get; set; }
-
     [JsonPropertyName("Remark")]
     public string? Remark { get; set; }
 
@@ -79,9 +49,6 @@ internal sealed class TrustStep
     [JsonPropertyName("TargetPos")]
     public TrustVec3 TargetPos { get; set; } = new();
 
-    [JsonPropertyName("HumanMove")]
-    public bool HumanMove { get; set; }
-
     [JsonPropertyName("IgnoreBattleState")]
     public bool IgnoreBattleState { get; set; }
 
@@ -90,12 +57,6 @@ internal sealed class TrustStep
 
     [JsonPropertyName("ArriveActionData")]
     public JsonElement? ArriveActionData { get; set; }
-
-    [JsonPropertyName("ReverseDir")]
-    public bool ReverseDir { get; set; }
-
-    [JsonPropertyName("ExDistance")]
-    public float ExDistance { get; set; }
 }
 
 /// <summary>Legacy TrustConfig 3D vector DTO (PascalCase keys).</summary>

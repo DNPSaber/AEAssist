@@ -246,15 +246,16 @@ public sealed class CombatLogIntegrationTests : IDisposable
             session.BeginFight(in start);
             var filePath = session.ActiveFilePath!;
 
-            var services = new ServiceCollection()
+            using var services = new ServiceCollection()
                 .AddSingleton<IClock>(clock)
                 .BuildServiceProvider();
+            using var pluginInterface = new MockPluginInterface(new MockUiBuilder());
             using var facade = new CombatRoutineHostAbilitiesFacade(
                 "BardAI",
                 new MockCommandManager(),
                 new MockChatGui(),
                 new MockToastGui(),
-                new MockPluginInterface(new MockUiBuilder()),
+                pluginInterface,
                 services);
 
             // Emit 61 Debug logs within the same 1s window; 60 should land immediately and 1 is suppressed.

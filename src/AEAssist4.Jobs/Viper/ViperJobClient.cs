@@ -12,7 +12,7 @@ internal sealed class ViperJobClient : IJobClient
         return true;
     }
 
-    public IReadOnlyList<JobGaugeBound> GaugeBounds => [];
+    public IReadOnlyList<JobGaugeBound> GaugeBounds { get; } = JobGaugeBounds.FromCustomFields(SnapshotFields);
 
     public IReadOnlyList<JobStatsDebugField> StatsDebugFields { get; } =
     [
@@ -40,7 +40,7 @@ internal sealed class ViperJobClient : IJobClient
         if (gauge.Kind != JobGaugeKind.Viper || gauge.Viper is not { } reading)
             return false;
 
-        foreach (var metadata in Fields)
+        foreach (var metadata in SnapshotFields)
         {
             if (!string.Equals(field, metadata.Name, StringComparison.Ordinal))
                 continue;

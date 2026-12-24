@@ -10,6 +10,7 @@ namespace AEAssist4.CombatRoutine.Tests.Mechanics;
 /// 非平面遍历（多岛拓扑、垂直叠置多层、弹跳垫/传送门/交互物/状态圈/特殊技能）、
 /// 状态条件危险过滤（免疫/条件易伤/有限期过期）、分层两级宏观规划器与声明式 JSON 引擎回归测试。
 /// </summary>
+[Collection(RuntimePerfCollection.Name)]
 public sealed class MechanicsTraversalAndStateTests
 {
     private sealed class RecordingTraversalSink : IMechanicSink
@@ -44,7 +45,7 @@ public sealed class MechanicsTraversalAndStateTests
         public void SubmitPriorityTarget(in PriorityTargetSpec priorityTarget) { }
         public void SubmitRadarMarker(in RadarMarkerSpec marker) { }
         public void SubmitCombatHint(in CombatHintSpec hint) { }
-        public void SetBranchState(byte activeBranchMask, byte resolvedBranchId = 0) { }
+        public void SetBranchState(byte activeBranchMask, bool hasResolvedBranch, byte resolvedBranchId) { }
         public void SubmitPlatformIsland(in PlatformIslandSpec spec) => Islands.Add(spec);
         public void SubmitAffordance(in AffordanceSpec spec) => Affordances.Add(spec);
         public void RegisterStateBinding(TraversalStateMask state, uint statusId) => StateBindings.Add((state, statusId));
@@ -561,7 +562,9 @@ public sealed class MechanicsTraversalAndStateTests
             TriggerRadiusYalms = 1.8f,
             LandingXZ = Vector2.Zero,
             StartY = 0f,
+            HasStartY = true,
             EndY = 12f,
+            HasEndY = true,
             ArcApexLiftY = 4.0f,
             FlightDurationSec = 0.9f
         };
