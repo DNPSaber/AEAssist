@@ -1742,6 +1742,147 @@ public sealed class AstrologianCombatRunTests
         });
     }
 
+    [Fact]
+    public void OffensiveCardSelectsBetterGearedAllyAdjustsInherentHpStripsTempBuffsAndAvoidsWeakness()
+    {
+        var baseAlly = Ally(FirstAlly, 2, 100, 4, JobId.Samurai, JobRole.MeleeDps);
+        InRotation(World(100, baseAlly), mitigate: false, heal: false, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            var balanceGauge = new AstrologianGauge(
+                AstrologianCard.Balance, AstrologianCard.Arrow, AstrologianCard.Spire, AstrologianCard.None, AstrologianDraw.Umbral);
+            var spearGauge = new AstrologianGauge(
+                AstrologianCard.Spear, AstrologianCard.Bole, AstrologianCard.Ewer, AstrologianCard.None, AstrologianDraw.Astral);
+            var activeDivination = new StatusSnapshot(1, AstrologianJobFacts.DivinationStatus, 1, 18_000, 1);
+            var dotStatus = new StatusSnapshot(Enemy, CombustIIIStatus, 1, 25_000, 1);
+            var cooldowns = new Dictionary<string, long>
+            {
+                [AstrologianActions.Divination.Key.Value] = 115_000,
+                [AstrologianActions.Lightspeed.Key.Value] = 60_000,
+                [AstrologianActions.MinorArcana.Key.Value] = 60_000,
+                [AstrologianActions.AstralDraw.Key.Value] = 50_000
+            };
+
+            CombatFrame CardFrame(long ts, AstrologianGauge gauge, PartyMemberSnapshot[] allies, params StatusSnapshot[] extraStatuses)
+            {
+                var statuses = new StatusSnapshot[2 + extraStatuses.Length];
+                statuses[0] = activeDivination;
+                statuses[1] = dotStatus;
+                Array.Copy(extraStatuses, 0, statuses, 2, extraStatuses.Length);
+
+                var frame = BuildAstrologianResolveFrame(
+                    rotation.ActionCatalog,
+                    isMoving: false,
+                    allies: allies,
+                    enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                    statuses: statuses,
+                    gauge: gauge,
+                    canSubmitGcd: false,
+                    canSubmitOgcd: true,
+                    cooldownsMs: cooldowns);
+
+                var states = frame.ActionStates.ToArray();
+                for (var i = 0; i < states.Length; i++)
+                {
+                    if (states[i].ActionKey == AstrologianActions.PlayI.Key)
+                    {
+                        states[i] = states[i] with
+                        {
+                            ResolvedId = gauge.Card1 == AstrologianCard.Spear
+                                ? AstrologianActions.TheSpearId
+                                : AstrologianActions.TheBalanceId
+                        };
+                    }
+                }
+
+                return frame with
+                {
+                    Header = new(ts, 1, 1),
+                    ActionStates = states
+                };
+            }
+
+            static PartyMemberSnapshot GearedAlly(ulong id, byte slot, uint maxHp, float x, JobId? job, JobRole? role) =>
+                new(slot, id, job, 100, maxHp, maxHp, 10_000, 10_000, false)
+                {
+                    IsTargetable = true,
+                    HitboxRadiusYalms = 0.5f,
+                    PositionYalms = new Vector3(x, 0, 0),
+                    Role = role
+                };
+
+            ulong ResolveCardTarget(CombatFrame frame)
+            {
+                var result = rotation.Resolve(frame, ogcdKey, epoch);
+                Assert.Equal(ResolverOutcome.Execute, result.Outcome);
+                Assert.Equal(AstrologianActions.PlayI.Key, result.Intent.ActionKey);
+                return result.Intent.Target.Value;
+            }
+
+            // 1. 近战位置装等识别：槽位 2 低装等武士 vs 槽位 3 高装等龙骑 → 发给龙骑。
+            var lowSam = GearedAlly(20, 2, 132_000, 4, JobId.Samurai, JobRole.MeleeDps);
+            var highDrg = GearedAlly(21, 3, 152_000, 5, JobId.Dragoon, JobRole.MeleeDps);
+            Assert.Equal(highDrg.ObjectId, ResolveCardTarget(CardFrame(600, balanceGauge, [lowSam, highDrg])));
+
+            // 2. 近战职业固有血量偏移校正：同装等 100 级龙骑(+780 HP 固有偏移) vs 武士 → 发给武士；龙骑装等更高则发给龙骑。
+            var sameGearDrg = GearedAlly(22, 2, 150_780, 4, JobId.Dragoon, JobRole.MeleeDps);
+            var sameGearSam = GearedAlly(23, 3, 150_000, 5, JobId.Samurai, JobRole.MeleeDps);
+            Assert.Equal(sameGearSam.ObjectId, ResolveCardTarget(CardFrame(601, balanceGauge, [sameGearDrg, sameGearSam])));
+
+            var betterGearDrg = GearedAlly(22, 2, 156_000, 4, JobId.Dragoon, JobRole.MeleeDps);
+            Assert.Equal(betterGearDrg.ObjectId, ResolveCardTarget(CardFrame(602, balanceGauge, [betterGearDrg, sameGearSam])));
+
+            // 3. 远程位置跨法系/远敏合并满收益池：低装等黑魔 vs 高装等舞者 → 战争神之枪发给舞者；同装等毕业时发给黑魔。
+            var lowBlm = GearedAlly(24, 2, 132_000, 4, JobId.BlackMage, JobRole.MagicDps);
+            var highDnc = GearedAlly(25, 3, 152_000, 5, JobId.Dancer, JobRole.RangedDps);
+            Assert.Equal(highDnc.ObjectId, ResolveCardTarget(CardFrame(603, spearGauge, [lowBlm, highDnc])));
+
+            var bisRoeDnc = GearedAlly(26, 2, 148_080, 4, JobId.Dancer, JobRole.RangedDps);
+            var bisLalaBlm = GearedAlly(27, 3, 148_000, 5, JobId.BlackMage, JobRole.MagicDps);
+            Assert.Equal(bisLalaBlm.ObjectId, ResolveCardTarget(CardFrame(604, spearGauge, [bisRoeDnc, bisLalaBlm])));
+
+            // 4. 临时最大血量增益剥离：低装等近战挂生命回生法(2710, x1.10) 显示 145_200 → 还原为 132_000，低于 142_000 队友。
+            var protractionLow = GearedAlly(28, 2, 145_200, 4, JobId.Samurai, JobRole.MeleeDps);
+            var normalHigher = GearedAlly(29, 3, 142_000, 5, JobId.Ninja, JobRole.MeleeDps);
+            Assert.Equal(normalHigher.ObjectId, ResolveCardTarget(CardFrame(
+                605, balanceGauge, [protractionLow, normalHigher],
+                new StatusSnapshot(protractionLow.ObjectId, 2710, 1, 10_000, 1))));
+
+            // 5. 衰弱(43)同组避让、濒死(44)降一档让健康坦克/近战接管。
+            var weakHighMelee = GearedAlly(30, 2, 160_000, 4, JobId.Viper, JobRole.MeleeDps);
+            var healthyLowMelee = GearedAlly(31, 3, 138_000, 5, JobId.Dragoon, JobRole.MeleeDps);
+            Assert.Equal(healthyLowMelee.ObjectId, ResolveCardTarget(CardFrame(
+                606, balanceGauge, [weakHighMelee, healthyLowMelee],
+                new StatusSnapshot(weakHighMelee.ObjectId, 43, 0, 60_000, 1))));
+
+            var brinkMelee = GearedAlly(32, 2, 160_000, 4, JobId.Viper, JobRole.MeleeDps);
+            var healthyTank = GearedAlly(33, 3, 210_000, 5, JobId.Paladin, JobRole.Tank);
+            Assert.Equal(healthyTank.ObjectId, ResolveCardTarget(CardFrame(
+                607, balanceGauge, [brinkMelee, healthyTank],
+                new StatusSnapshot(brinkMelee.ObjectId, 44, 0, 60_000, 1))));
+
+            var brinkRanged = GearedAlly(34, 2, 155_000, 4, JobId.BlackMage, JobRole.MagicDps);
+            Assert.Equal(healthyLowMelee.ObjectId, ResolveCardTarget(CardFrame(
+                608, spearGauge, [brinkRanged, healthyLowMelee],
+                new StatusSnapshot(brinkRanged.ObjectId, 44, 0, 60_000, 1))));
+
+            // 6. 同卡防覆盖 & Role == null 时按 JobId 推断近战身份。
+            var buffedBestMelee = GearedAlly(35, 2, 160_000, 4, JobId.Samurai, JobRole.MeleeDps);
+            var unbuffedNullRoleVpr = GearedAlly(36, 3, 145_000, 5, JobId.Viper, null);
+            var tankOnly = GearedAlly(37, 4, 210_000, 6, JobId.Warrior, JobRole.Tank);
+            Assert.Equal(unbuffedNullRoleVpr.ObjectId, ResolveCardTarget(CardFrame(
+                609, balanceGauge, [buffedBestMelee, unbuffedNullRoleVpr, tankOnly],
+                new StatusSnapshot(buffedBestMelee.ObjectId, BalanceStatus, 1, 12_000, 1))));
+
+            return true;
+        });
+    }
+
     private static CombatFrame BuildAstrologianResolveFrame(
         ActionCatalog catalog,
         bool isMoving,

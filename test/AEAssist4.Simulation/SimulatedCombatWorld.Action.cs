@@ -507,14 +507,6 @@ public sealed partial class SimulatedCombatWorld
             }
         }
 
-        ulong gaugeRuleMask = 0;
-        for (var index = 0; index < _gaugeRuleCount; index++)
-        {
-            var rule = _gaugeRules[index];
-            if (rule.TriggerKind == spec.Kind && ConditionMet(rule.Condition, castGauge))
-                gaugeRuleMask |= 1UL << index;
-        }
-
         // Deduct MP and consume resources atomically at cast/use time so in-flight effects cannot double-spend.
         if (mpCost > 0)
             RestoreMp(-(long)mpCost);
@@ -537,8 +529,7 @@ public sealed partial class SimulatedCombatWorld
                 damageMultiplier,
                 in hitSnapshot,
                 gaugeEffectMask,
-                extraGaugeEffectMask,
-                gaugeRuleMask);
+                extraGaugeEffectMask);
         }
         else
         {
@@ -551,8 +542,7 @@ public sealed partial class SimulatedCombatWorld
                 damageMultiplier,
                 in hitSnapshot,
                 gaugeEffectMask,
-                extraGaugeEffectMask,
-                gaugeRuleMask);
+                extraGaugeEffectMask);
         }
 
         RecordActionUsed(actionId, spec, statusTarget);
@@ -576,8 +566,7 @@ public sealed partial class SimulatedCombatWorld
         float damageMultiplier,
         in DirectDamageSnapshot hitSnapshot,
         ulong gaugeEffectMask,
-        bool[]? extraGaugeEffectMask,
-        ulong gaugeRuleMask)
+        bool[]? extraGaugeEffectMask)
     {
         if (spec.RestoreMpPercent > 0)
             RestoreMp((long)_player.MaxMp * spec.RestoreMpPercent / 100);
@@ -594,10 +583,12 @@ public sealed partial class SimulatedCombatWorld
             }
         }
 
+        // Evaluate gauge accumulation rules after this action's own GaugeEffects update CurrentGauge (e.g. the GCD that starts a song also accumulates).
         for (var index = 0; index < _gaugeRuleCount; index++)
         {
-            if ((gaugeRuleMask & (1UL << index)) != 0)
-                ApplyGaugeEffect(_gaugeRules[index].Effect);
+            var rule = _gaugeRules[index];
+            if (rule.TriggerKind == spec.Kind && ConditionMet(rule.Condition, CurrentGauge))
+                ApplyGaugeEffect(rule.Effect);
         }
 
         _lastActionDealtCriticalHit = false;

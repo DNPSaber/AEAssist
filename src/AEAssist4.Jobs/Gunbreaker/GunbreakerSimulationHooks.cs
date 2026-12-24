@@ -36,13 +36,13 @@ internal sealed class GunbreakerSimulationHooks : IJobSimulationHooks
         switch (actionId)
         {
             case 16145: // 迅连斩
-                if (world.LastComboActionId == SolidBarrel.CanonicalId && cap > 0)
+                if (world.LastActionMatchedCombo && cap > 0)
                     AddAmmo(world, mutator, 1, cap);
                 ClearReignStep(step, mutator);
                 break;
 
             case 16149: // 恶魔杀
-                if (world.LastComboActionId == DemonSlaughter.CanonicalId && cap > 0)
+                if (world.LastActionMatchedCombo && cap > 0)
                     AddAmmo(world, mutator, 1, cap);
                 ClearReignStep(step, mutator);
                 break;

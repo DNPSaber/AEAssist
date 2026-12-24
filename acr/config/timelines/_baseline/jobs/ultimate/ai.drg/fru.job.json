@@ -10,7 +10,7 @@
   },
   "territoryId": 1238,
   "encounterId": "fru",
-  "encounterHash": "d3cb94d9308b38b2",
+  "encounterHash": "508e4171ceb50a9f",
   "scripts": [
     "scripts/fru/P01_P1.cs",
     "scripts/fru/P02_P2.cs",

@@ -96,14 +96,14 @@ internal sealed class NinjaSimulationHooks : IJobSimulationHooks
                     AddGauge(world, mutator, NinkiSlot, 5);
                 break;
 
-            case 2255 when world.LastComboActionId == AeolianEdge.CanonicalId:
+            case 2255 when world.LastActionMatchedCombo:
                 if (world.PlayerLevel >= NinkiMasteryLevel)
                     AddGauge(world, mutator, NinkiSlot, finisherNinki);
                 if (Read(world, KazematoiSlot) > 0)
                     AddGauge(world, mutator, KazematoiSlot, -1);
                 break;
 
-            case 3563 when world.LastComboActionId == ArmorCrush.CanonicalId:
+            case 3563 when world.LastActionMatchedCombo:
                 if (world.PlayerLevel >= NinkiMasteryLevel)
                     AddGauge(world, mutator, NinkiSlot, finisherNinki);
                 AddGauge(world, mutator, KazematoiSlot, 2);
@@ -114,7 +114,7 @@ internal sealed class NinjaSimulationHooks : IJobSimulationHooks
                     AddGauge(world, mutator, NinkiSlot, 5);
                 break;
 
-            case 16488 when world.LastComboActionId == HakkeMujinsatsu.CanonicalId:
+            case 16488 when world.LastActionMatchedCombo:
                 if (world.PlayerLevel >= NinkiMasteryLevel)
                     AddGauge(world, mutator, NinkiSlot, 5);
                 break;

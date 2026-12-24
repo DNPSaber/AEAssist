@@ -14,6 +14,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="AEAssist4.DutyDataGen.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Reference Include="Lumina">
       <HintPath>$(DalamudDevPath)\Lumina.dll</HintPath>
     </Reference>

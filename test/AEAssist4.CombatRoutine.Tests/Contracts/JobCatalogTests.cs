@@ -248,8 +248,9 @@ public sealed class JobCatalogTests
         var actions = worldDef.ActionsForLevel(100);
         var balance = Assert.Single(actions, a => a.ActionId == AEAssist4.Jobs.Astrologian.AstrologianActions.TheBalanceId);
         var spear = Assert.Single(actions, a => a.ActionId == AEAssist4.Jobs.Astrologian.AstrologianActions.TheSpearId);
-        Assert.Contains(balance.AppliedStatuses ?? [], s => s.StatusId == AEAssist4.Jobs.Astrologian.AstrologianJobFacts.BalanceStatus && s.Side == SimulatedStatusSide.Self);
-        Assert.Contains(spear.AppliedStatuses ?? [], s => s.StatusId == AEAssist4.Jobs.Astrologian.AstrologianJobFacts.SpearStatus && s.Side == SimulatedStatusSide.Self);
+        // Friendly-targeted cards apply to the selected target (ally when targeting ally, self when targeting self).
+        Assert.Contains(balance.AppliedStatuses ?? [], s => s.StatusId == AEAssist4.Jobs.Astrologian.AstrologianJobFacts.BalanceStatus && s.Side == SimulatedStatusSide.Target);
+        Assert.Contains(spear.AppliedStatuses ?? [], s => s.StatusId == AEAssist4.Jobs.Astrologian.AstrologianJobFacts.SpearStatus && s.Side == SimulatedStatusSide.Target);
     }
 
     [Fact]

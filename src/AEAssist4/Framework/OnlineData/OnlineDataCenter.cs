@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Text;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
+using AEAssist4.Framework.Async;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
 using Dalamud.Plugin;
@@ -252,6 +253,18 @@ public sealed class OnlineDataCenter : IDisposable
             if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 return true;
         return false;
+    }
+
+    internal async ContextFreeTask RestoreFromCacheAsync(CancellationToken cancellationToken)
+    {
+        await _aoeActions.RestoreAsync(cancellationToken);
+        await _tankDeathSentence.RestoreAsync(cancellationToken);
+        await _invincibleStatus.RestoreAsync(cancellationToken);
+        await _noCastingStatus.RestoreAsync(cancellationToken);
+        await _multiHitSharedVfx.RestoreAsync(cancellationToken);
+        await _sharedDamageVfx.RestoreAsync(cancellationToken);
+        await _spreadDamageVfx.RestoreAsync(cancellationToken);
+        await _tankBusterVfx.RestoreAsync(cancellationToken);
     }
 
     internal void Start()

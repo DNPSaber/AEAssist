@@ -7,7 +7,7 @@ public static class PaladinJobFacts
     /// 这份骑士事实与动作表的稳定哈希：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// Fidelity 的 <c>EveryJobDefinitionExposesAFactsHashMatchingItsOwnFacts</c> 负责离线对账。
     /// </summary>
-    public const string FactsHash = "956dfdaae9eb5e4829ed563ea16ef05915ee8c75efe6a793e6672975e46f4da2";
+    public const string FactsHash = "01b0714e41791c6a8d52d25f59524b51477b0212c1219c5e66570cd87d08f3e0";
 
     public const byte OathCap = 100;
     public const byte OathCost = 50;

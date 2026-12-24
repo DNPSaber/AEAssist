@@ -100,12 +100,12 @@ internal sealed class ReaperSimulationHooks : IJobSimulationHooks
                 break;
 
             case InfernalSliceId:
-                if (world.PlayerLevel >= SoulGaugeLevel && world.LastComboActionId == InfernalSliceId)
+                if (world.PlayerLevel >= SoulGaugeLevel && world.LastActionMatchedCombo)
                     AddGauge(world, mutator, SoulSlot, ComboSoulGain);
                 break;
 
             case NightmareScytheId:
-                if (world.PlayerLevel >= SoulGaugeLevel && world.LastComboActionId == NightmareScytheId)
+                if (world.PlayerLevel >= SoulGaugeLevel && world.LastActionMatchedCombo)
                     AddGauge(world, mutator, SoulSlot, ComboSoulGain);
                 break;
 

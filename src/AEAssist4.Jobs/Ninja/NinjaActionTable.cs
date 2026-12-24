@@ -47,13 +47,13 @@ public static class NinjaActionTable
             {
                 ComboFromActionId = GustSlash.CanonicalId,
                 ComboPotency = aeolianCombo,
-                ComboDurationMs = 1
+                BreaksCombo = true
             },
             Gcd(ArmorCrush, ArmorCrushLevel, armorBase, gcdMs) with
             {
                 ComboFromActionId = GustSlash.CanonicalId,
                 ComboPotency = armorCombo,
-                ComboDurationMs = 1
+                BreaksCombo = true
             },
             Gcd(ThrowingDagger, ThrowingDaggerLevel, dagger, gcdMs, RangedReach),
             Gcd(DeathBlossom, DeathBlossomLevel, 100, gcdMs, 0f) with
@@ -68,7 +68,7 @@ public static class NinjaActionTable
                 AoeFromSelf = true,
                 ComboFromActionId = DeathBlossom.CanonicalId,
                 ComboPotency = 120,
-                ComboDurationMs = 1
+                BreaksCombo = true
             },
 
             MudraStart(Ten, TenLevel),

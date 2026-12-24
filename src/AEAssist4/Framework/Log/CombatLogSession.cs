@@ -15,6 +15,7 @@ public sealed partial class CombatLogSession : IDisposable
     private static readonly TimeSpan FlushTimeout = TimeSpan.FromSeconds(2);
 
     private readonly IClock? _clock;
+    private readonly Func<DateTime>? _utcNowProvider;
     private readonly int[] _countsByLevel = new int[4];
     private readonly int[] _countsByCategory = new int[10];
 
@@ -65,13 +66,15 @@ public sealed partial class CombatLogSession : IDisposable
         string logDirectory,
         string? coreVersion,
         IClock? clock = null,
-        int maxRetainedFiles = DefaultMaxRetainedFiles)
+        int maxRetainedFiles = DefaultMaxRetainedFiles,
+        Func<DateTime>? utcNowProvider = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(logDirectory);
 
         CombatsDirectory = Path.Combine(logDirectory, "combats");
         _defaultCoreVersion = coreVersion;
         _clock = clock;
+        _utcNowProvider = utcNowProvider;
         MaxRetainedFiles = Math.Max(1, maxRetainedFiles);
     }
 
@@ -550,6 +553,8 @@ public sealed partial class CombatLogSession : IDisposable
         return len == 0 ? "UNK" : new string(buffer[..len]);
     }
 
+    private DateTime UtcNow() => _utcNowProvider?.Invoke() ?? DefaultUtcNow();
+
     [SuppressMessage("AEAssist4", "AEAS0008", Justification = "Wall-clock UTC metadata for combat log filenames and start/end headers.")]
-    private static DateTime UtcNow() => DateTime.UtcNow;
+    private static DateTime DefaultUtcNow() => DateTime.UtcNow;
 }

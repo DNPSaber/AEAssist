@@ -22,7 +22,7 @@ public sealed class MonkJobWorld : IJobWorld
 
     public IReadOnlyList<SimulatedActionSpec> Actions { get; } = MonkActionTable.ForLevel(MaxLevel);
     public SimulatedActionSpec? Potion => SimulatedPotions.Strength;
-    public JobWorldTiming Timing { get; } = new() { GcdRecastMs = BaseGcdMs };
+    public JobWorldTiming Timing { get; } = new() { GcdRecastMs = 2_000f };
     public IReadOnlyList<SimulatedGaugeRule> GaugeRules => [];
     public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => Damage;
     public IReadOnlyList<SimulatedRateModifier> RateModifiers => [];

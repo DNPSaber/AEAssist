@@ -27,7 +27,7 @@ public static class BeastmasterActionTable
             {
                 ComboFromActionId = Bite.CanonicalId,
                 ComboPotency = ShieldSplitterComboPotency,
-                ComboDurationMs = 1
+                BreaksCombo = true
             },
             InstinctualAxe(MountainBuster, MountainBusterLevel),
             InstinctualAxe(ColdWind, ColdWindLevel),

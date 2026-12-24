@@ -354,47 +354,8 @@ internal static class AstrologianHealing
     /// <summary>
     /// 按 7.5x 规则选择太阳神之衡（近战/坦克优先）或战争神之枪（远程/法系优先）的目标；无符合队友时回退自身。
     /// </summary>
-    public static ActionTarget SelectOffensiveCardTarget(ICombatFrame frame, bool preferRanged, uint buffStatusId)
-    {
-        ulong bestId = 0;
-        var bestScore = -1;
-
-        foreach (ref readonly var member in frame.Party.Span)
-        {
-            if (!HealerPartySnapshot.InReach(frame, member, HealRange))
-                continue;
-
-            var roleScore = preferRanged
-                ? member.Role switch
-                {
-                    JobRole.MagicDps => 50,
-                    JobRole.RangedDps => 45,
-                    JobRole.MeleeDps => 25,
-                    JobRole.Tank => 20,
-                    JobRole.Healer => 15,
-                    _ => 10
-                }
-                : member.Role switch
-                {
-                    JobRole.MeleeDps => 50,
-                    JobRole.Tank => 45,
-                    JobRole.MagicDps => 25,
-                    JobRole.RangedDps => 20,
-                    JobRole.Healer => 15,
-                    _ => 10
-                };
-
-            var alreadyBuffed = HasStatus(frame, member.ObjectId, buffStatusId);
-            var score = roleScore + (alreadyBuffed ? 0 : 100);
-            if (score > bestScore)
-            {
-                bestScore = score;
-                bestId = member.ObjectId;
-            }
-        }
-
-        return bestId != 0 ? ActionTarget.ForObjectId(bestId) : ActionTarget.Self;
-    }
+    public static ActionTarget SelectOffensiveCardTarget(ICombatFrame frame, bool preferRanged, uint buffStatusId) =>
+        AstrologianCardTargeting.SelectOffensiveCardTarget(frame, preferRanged, buffStatusId);
 
     private static ResolverResult? TryPlaySupportCard(ICombatFrame frame, in HealerAlly ally)
     {

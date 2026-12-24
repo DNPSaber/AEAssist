@@ -67,9 +67,10 @@ public sealed class BlueMageCombatRunTests
 
         var model = pack.World.CreateGaugeModel();
         Assert.Equal(JobGaugeKind.BlueMage, model.Kind);
-        Assert.Equal(default, model.GetPayload());
+        var expectedEmpty = new JobGaugePayload(JobGaugeKind.BlueMage, 1, null);
+        Assert.Equal(expectedEmpty, model.GetPayload());
         model.SetPayload(new JobGaugePayload(JobGaugeKind.Bard, 1, null));
-        Assert.Equal(default, model.GetPayload());
+        Assert.Equal(expectedEmpty, model.GetPayload());
         Assert.False(model.TryReadField(SimulatedGaugeFieldId.ActiveSong, out _));
 
         var sink = new ProbeSink();

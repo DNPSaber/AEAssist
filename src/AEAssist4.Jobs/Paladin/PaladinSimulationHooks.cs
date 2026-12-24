@@ -89,7 +89,7 @@ internal sealed class PaladinSimulationHooks : IJobSimulationHooks
 
         if (id == Prominence.CanonicalId)
         {
-            if (world.LastComboActionId == Prominence.CanonicalId && world.PlayerLevel >= HolyCircleLevel)
+            if (world.LastActionMatchedCombo && world.PlayerLevel >= HolyCircleLevel)
                 mutator.ModifyMp(1000);
             return;
         }

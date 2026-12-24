@@ -59,20 +59,19 @@ public static class SamuraiActionTable
             {
                 ComboFromActionId = starterId,
                 ComboPotency = yukikazeCombo,
-                // 保留 1ms 以便 ApplyAfterAction 确认连击命中，同时在下一帧自动失效。
-                ComboDurationMs = 1
+                BreaksCombo = true
             },
             Gcd(Gekko.CanonicalId, GekkoLevel, finisherBase, MeleeRange) with
             {
                 ComboFromActionId = Jinpu.CanonicalId,
                 ComboPotency = gekkoCombo,
-                ComboDurationMs = 1
+                BreaksCombo = true
             },
             Gcd(Kasha.CanonicalId, KashaLevel, finisherBase, MeleeRange) with
             {
                 ComboFromActionId = Shifu.CanonicalId,
                 ComboPotency = gekkoCombo,
-                ComboDurationMs = 1
+                BreaksCombo = true
             },
             Gcd(Enpi.CanonicalId, EnpiLevel, 100, EnpiRange),
             level >= FukoLevel
@@ -94,7 +93,7 @@ public static class SamuraiActionTable
                 ComboPotency = 120,
                 AoeRadiusYalms = CircleRadius,
                 AoeFromSelf = true,
-                ComboDurationMs = 1
+                BreaksCombo = true
             },
             Gcd(Oka.CanonicalId, OkaLevel, 100, 0) with
             {
@@ -102,7 +101,7 @@ public static class SamuraiActionTable
                 ComboPotency = 120,
                 AoeRadiusYalms = CircleRadius,
                 AoeFromSelf = true,
-                ComboDurationMs = 1
+                BreaksCombo = true
             },
             Gcd(Higanbana.CanonicalId, HiganbanaLevel, 200, IaijutsuRange, castMs: iaijutsuCastMs) with
             {

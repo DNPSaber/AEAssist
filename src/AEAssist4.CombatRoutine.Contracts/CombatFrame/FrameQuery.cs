@@ -242,18 +242,21 @@ public static class FrameQuery
         for (var i = 0; i < entries.Length; i++)
         {
             ref readonly var candidate = ref entries[i];
-            if (candidate.ActionKey != key || candidate.OccurredAtMs < sinceMs || !IsActiveHistoryState(candidate.State))
+            if (candidate.ActionKey != key || candidate.OccurredAtMs < sinceMs)
                 continue;
             if (targetObjectId is { } expectedTarget && candidate.TargetObjectId != expectedTarget)
                 continue;
-            if (found && candidate.Sequence <= latest.Sequence)
-                continue;
-            if (RecentActionUse.HasLaterFailureForAttempt(entries, candidate.AttemptId, candidate.Sequence))
-                continue;
-            latest = candidate;
-            found = true;
+            if (!found || candidate.Sequence > latest.Sequence)
+            {
+                latest = candidate;
+                found = true;
+            }
         }
-        return found;
+
+        if (!found || !IsActiveHistoryState(latest.State))
+            return false;
+
+        return !RecentActionUse.HasLaterFailureForAttempt(entries, latest.AttemptId, latest.ActionKey, latest.Sequence);
     }
 
     private static bool TryFindLatestActiveEntryForActionIdAfter(
@@ -267,16 +270,19 @@ public static class FrameQuery
         for (var i = 0; i < entries.Length; i++)
         {
             ref readonly var candidate = ref entries[i];
-            if (candidate.Sequence <= afterSequence || candidate.ActualId != actualActionId || !IsActiveHistoryState(candidate.State))
+            if (candidate.Sequence <= afterSequence || candidate.ActualId != actualActionId)
                 continue;
-            if (found && candidate.Sequence <= latest.Sequence)
-                continue;
-            if (RecentActionUse.HasLaterFailureForAttempt(entries, candidate.AttemptId, candidate.Sequence))
-                continue;
-            latest = candidate;
-            found = true;
+            if (!found || candidate.Sequence > latest.Sequence)
+            {
+                latest = candidate;
+                found = true;
+            }
         }
-        return found;
+
+        if (!found || !IsActiveHistoryState(latest.State))
+            return false;
+
+        return !RecentActionUse.HasLaterFailureForAttempt(entries, latest.AttemptId, latest.ActualId, latest.Sequence);
     }
 
     /// <summary>按 ObjectId 查找实体快照；有索引时 O(1)，手工帧无索引时回退线扫。</summary>

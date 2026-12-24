@@ -93,7 +93,7 @@ public readonly record struct RecentActionUse(
             if (entry.State == ExecutionHistoryState.Submitted)
             {
                 if ((submitted is null || entry.Sequence > submitted.Value.Sequence)
-                    && !HasLaterFailureForAttempt(entries, entry.AttemptId, entry.Sequence))
+                    && !HasLaterFailureForAttempt(entries, entry.AttemptId, entry.ActionKey, entry.Sequence))
                 {
                     submitted = entry;
                 }
@@ -101,7 +101,7 @@ public readonly record struct RecentActionUse(
             else if (entry.State == ExecutionHistoryState.Confirmed)
             {
                 if ((confirmed is null || entry.Sequence > confirmed.Value.Sequence)
-                    && !HasLaterFailureForAttempt(entries, entry.AttemptId, entry.Sequence))
+                    && !HasLaterFailureForAttempt(entries, entry.AttemptId, entry.ActionKey, entry.Sequence))
                 {
                     confirmed = entry;
                 }
@@ -110,13 +110,30 @@ public readonly record struct RecentActionUse(
         return new(submitted, confirmed);
     }
 
-    internal static bool HasLaterFailureForAttempt(ReadOnlySpan<ExecutionHistoryEntry> entries, AttemptId attemptId, long sequence)
+    internal static bool HasLaterFailureForAttempt(ReadOnlySpan<ExecutionHistoryEntry> entries, AttemptId attemptId, ActionCatalogKey actionKey, long sequence)
     {
         for (var i = 0; i < entries.Length; i++)
         {
             ref readonly var entry = ref entries[i];
             if (entry.Sequence > sequence
                 && entry.AttemptId == attemptId
+                && entry.ActionKey == actionKey
+                && entry.State is ExecutionHistoryState.Rejected or ExecutionHistoryState.TimedOut or ExecutionHistoryState.Cancelled)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    internal static bool HasLaterFailureForAttempt(ReadOnlySpan<ExecutionHistoryEntry> entries, AttemptId attemptId, uint actualActionId, long sequence)
+    {
+        for (var i = 0; i < entries.Length; i++)
+        {
+            ref readonly var entry = ref entries[i];
+            if (entry.Sequence > sequence
+                && entry.AttemptId == attemptId
+                && entry.ActualId == actualActionId
                 && entry.State is ExecutionHistoryState.Rejected or ExecutionHistoryState.TimedOut or ExecutionHistoryState.Cancelled)
             {
                 return true;

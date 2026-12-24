@@ -55,8 +55,7 @@ public static class DarkKnightActionTable
             {
                 ComboFromActionId = Unleash.CanonicalId,
                 ComboPotency = 160,
-                // 仅保留 1ms 以便 ApplyAfterAction 确认连击命中，同时在下一帧自动失效。
-                ComboDurationMs = 1,
+                BreaksCombo = true,
                 AoeRadiusYalms = CircleRadius,
                 GaugeEffects = level >= BloodspillerLevel
                     ? [SimulatedGaugeEffect.Add(BloodComboEffectField, BloodComboGain) with { Condition = ComboAfter(Unleash.CanonicalId) }]

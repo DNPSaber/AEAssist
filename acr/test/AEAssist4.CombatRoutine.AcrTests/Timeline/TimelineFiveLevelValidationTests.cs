@@ -1112,7 +1112,9 @@ public sealed class TimelineFiveLevelValidationTests
                         plan.Phases("p1", "p2");
                         plan.AtPhaseTime("p1", 2_000, windowMs: 1_000).UseCommand("mit.party.troubadour");
                         plan.OnMechanic("p2", 1002, 1, TimelineAnchor.Start, leadMs: 0, windowMs: 1_000)
-                            .UseCommand("mit.party.troubadour")
+                            .UseCommand("mit.party.troubadour");
+                        plan.OnMechanic("p2", 1002, 1, TimelineAnchor.Start, leadMs: 0, windowMs: 1_000)
+                            .UseCommand("mit.party.natures_minne")
                             .Confirm("troubadour", timeoutMs: 120_000, phaseBound: false);
                     }
                 }

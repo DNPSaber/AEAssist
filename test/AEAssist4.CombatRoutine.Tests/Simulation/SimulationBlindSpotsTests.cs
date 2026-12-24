@@ -135,4 +135,68 @@ public sealed class SimulationBlindSpotsTests
         Assert.Equal(AdapterVerdict.SubstitutedForSimulator, manualEntry.Verdict);
         Assert.NotNull(manualEntry.Substitute);
     }
+
+    [Fact]
+    public void ComboFinishersClearComboImmediatelyWhileGrantingHookRewards()
+    {
+        const ulong bossId = 0x3001UL;
+        static SimulatedCombatWorld CreateJobWorld(JobId job, byte level, uint mp = 10_000)
+        {
+            var world = new SimulatedCombatWorld { EffectLandDelayMs = 0L };
+            world.SetPassiveMpRegen(false);
+            world.SetPlayer(world.Player with { Job = job, Level = level, CurrentMp = mp, MaxMp = 10_000 });
+            var def = JobCatalog.For(job)!;
+            foreach (var spec in def.World.ActionsForLevel(level))
+                world.Declare(spec);
+            world.SetEntities([new SimEntity(CombatRoutineServiceFixture.Enemy(bossId, 100) with { InCombat = true, PositionYalms = new Vector3(2f, 0f, 0f) }, "Boss")]);
+            return world;
+        }
+
+        var target = ResolvedActionTarget.ForObjectId(bossId);
+
+        // GNB: KeenEdge -> BrutalShell -> SolidBarrel (BreaksCombo = true, still grants cartridge).
+        var gnb = CreateJobWorld(JobId.Gunbreaker, level: 100);
+        Assert.True(gnb.TryUseAction(16137u, NativeActionKind.Action, target).Succeeded); // KeenEdge
+        gnb.Advance(2_500L);
+        Assert.True(gnb.TryUseAction(16139u, NativeActionKind.Action, target).Succeeded); // BrutalShell
+        gnb.Advance(2_500L);
+        Assert.True(gnb.TryUseAction(16145u, NativeActionKind.Action, target).Succeeded); // SolidBarrel
+        Assert.Equal(0u, gnb.ReadCombo()!.Value.LastActionId);
+        Assert.Equal(0L, gnb.ReadCombo()!.Value.RemainingMs);
+        Assert.True(gnb.TryReadCustomGaugeField(0, out var ammo) && ammo == 1);
+
+        // DRK: Unleash -> StalwartSoul (BreaksCombo = true, still grants MP & Blood).
+        var drk = CreateJobWorld(JobId.DarkKnight, level: 100, mp: 5_000);
+        Assert.True(drk.TryUseAction(3621u, NativeActionKind.Action, ResolvedActionTarget.ForObjectId(drk.Player.ObjectId)).Succeeded); // Unleash
+        drk.Advance(2_500L);
+        Assert.True(drk.TryUseAction(16468u, NativeActionKind.Action, ResolvedActionTarget.ForObjectId(drk.Player.ObjectId)).Succeeded); // StalwartSoul
+        Assert.Equal(0u, drk.ReadCombo()!.Value.LastActionId);
+        Assert.Equal(0L, drk.ReadCombo()!.Value.RemainingMs);
+        Assert.Equal(5_600u, drk.Player.CurrentMp);
+        Assert.True(drk.TryReadCustomGaugeField(0, out var blood) && blood == 20);
+
+        // SAM: Gyofu -> Yukikaze (BreaksCombo = true, still grants Setsu).
+        var sam = CreateJobWorld(JobId.Samurai, level: 100);
+        Assert.True(sam.TryUseAction(36963u, NativeActionKind.Action, target).Succeeded); // Gyofu
+        sam.Advance(2_500L);
+        Assert.True(sam.TryUseAction(7480u, NativeActionKind.Action, target).Succeeded); // Yukikaze
+        Assert.Equal(0u, sam.ReadCombo()!.Value.LastActionId);
+        Assert.Equal(0L, sam.ReadCombo()!.Value.RemainingMs);
+        Assert.True(sam.TryReadGaugeField(SimulatedGaugeFieldId.Sen, out var sen) && sen != 0);
+
+        // BST: Battlehorn1 -> Smash -> Bite -> ShieldSplitter (BreaksCombo = true, still grants Kinship).
+        var bst = CreateJobWorld(JobId.Beastmaster, level: 50);
+        Assert.True(bst.TryUseAction(44881u, NativeActionKind.Action, ResolvedActionTarget.ForObjectId(bst.Player.ObjectId)).Succeeded); // Battlehorn1
+        bst.Advance(2_500L);
+        Assert.True(bst.TryUseAction(44879u, NativeActionKind.Action, target).Succeeded); // Smash
+        bst.Advance(2_500L);
+        Assert.True(bst.TryUseAction(44883u, NativeActionKind.Action, target).Succeeded); // Bite
+        bst.Advance(2_500L);
+        Assert.True(bst.TryUseAction(44885u, NativeActionKind.Action, target).Succeeded); // ShieldSplitter
+        Assert.Equal(0u, bst.ReadCombo()!.Value.LastActionId);
+        Assert.Equal(0L, bst.ReadCombo()!.Value.RemainingMs);
+        var bstStatuses = new StatusSnapshot[8];
+        Assert.True(bst.TryCopyStatuses(bstStatuses, out var bstCount));
+        Assert.Contains(bstStatuses.AsSpan(0, bstCount).ToArray(), s => s.StatusId == 4601u); // KinshipStatus
+    }
 }

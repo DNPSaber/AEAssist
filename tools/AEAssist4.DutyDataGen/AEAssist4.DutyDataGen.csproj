@@ -14,6 +14,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="AEAssist4.DutyDataGen.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\AEAssist4.Mechanics\AEAssist4.Mechanics.csproj" />
     <ProjectReference Include="..\..\src\AEAssist4.DutyFlow\AEAssist4.DutyFlow.csproj" />
   </ItemGroup>

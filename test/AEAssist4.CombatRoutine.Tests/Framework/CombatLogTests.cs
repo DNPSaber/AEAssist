@@ -306,27 +306,20 @@ public sealed class CombatLogTests : IDisposable
     public void SessionsSharingALogDirectoryPreserveEachFightWhenFileNamesCollide()
     {
         var clock = new FakeClock(100);
+        var fixedUtc = new DateTime(2026, 12, 24, 12, 0, 0, DateTimeKind.Utc);
+        var expectedStamp = fixedUtc.ToString("yyyyMMdd_HHmmss", System.Globalization.CultureInfo.InvariantCulture);
         string[] paths = new string[3];
-        // CombatLogSession 使用静态 DateTime.UtcNow 生成文件名前缀（无墙钟注入点）；若跨秒则换新子目录重试一次以确保真实触发同名冲突。
-        for (var attempt = 0; attempt < 3; attempt++)
+        var attemptDir = Path.Combine(_tempDir, "collision");
+        for (var i = 0; i < paths.Length; i++)
         {
-            var attemptDir = Path.Combine(_tempDir, $"collision-{attempt}");
-            for (var i = 0; i < paths.Length; i++)
-            {
-                using var session = new CombatLogSession(attemptDir, "1.0.0", clock);
-                var start = CreateStartInfo(101, "SCH", 100) with { RuntimeSessionId = i + 1 };
-                session.BeginFight(start);
-                Assert.NotNull(session.ActiveFilePath);
-                paths[i] = session.ActiveFilePath;
-                session.EndFight(CombatEndReason.CombatEnded);
-            }
-
-            var firstStamp = Path.GetFileName(paths[0])[..15];
-            if (paths.All(p => Path.GetFileName(p).StartsWith(firstStamp, StringComparison.Ordinal)))
-                break;
+            using var session = new CombatLogSession(attemptDir, "1.0.0", clock, utcNowProvider: () => fixedUtc);
+            var start = CreateStartInfo(101, "SCH", 100) with { RuntimeSessionId = i + 1 };
+            session.BeginFight(start);
+            Assert.NotNull(session.ActiveFilePath);
+            paths[i] = session.ActiveFilePath;
+            session.EndFight(CombatEndReason.CombatEnded);
         }
 
-        var expectedStamp = Path.GetFileName(paths[0])[..15];
         Assert.All(paths, p => Assert.StartsWith(expectedStamp, Path.GetFileName(p), StringComparison.Ordinal));
         Assert.Distinct(paths);
         for (var i = 0; i < paths.Length; i++)

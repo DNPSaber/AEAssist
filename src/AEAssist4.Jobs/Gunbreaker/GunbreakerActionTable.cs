@@ -51,8 +51,7 @@ public static class GunbreakerActionTable
             {
                 ComboFromActionId = BrutalShell.CanonicalId,
                 ComboPotency = solidBarrelCombo,
-                // 仅保留 1ms 以便 ApplyAfterAction 确认连击命中，同时在下一帧自动失效。
-                ComboDurationMs = 1
+                BreaksCombo = true
             },
             Weapon(LightningShot, LightningShotLevel, 150, RangedReach),
             Weapon(DemonSlice, DemonSliceLevel, 100) with
@@ -65,7 +64,7 @@ public static class GunbreakerActionTable
                 ComboFromActionId = DemonSlice.CanonicalId,
                 ComboPotency = 160,
                 AoeRadiusYalms = CircleRadius,
-                ComboDurationMs = 1
+                BreaksCombo = true
             },
             Weapon(BurstStrike, BurstStrikeLevel, burstStrike) with
             {

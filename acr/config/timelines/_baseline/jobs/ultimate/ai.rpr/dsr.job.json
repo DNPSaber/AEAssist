@@ -10,7 +10,7 @@
   },
   "territoryId": 968,
   "encounterId": "dsr",
-  "encounterHash": "d928645156709a1a",
+  "encounterHash": "cb1838d85b3fac98",
   "scripts": [
     "scripts/dsr/P01_P1.cs",
     "scripts/dsr/P02_P2.cs",

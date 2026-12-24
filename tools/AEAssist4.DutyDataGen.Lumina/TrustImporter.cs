@@ -1987,7 +1987,7 @@ internal static class TrustImporter
 
     private static float HorizDist(Vector3 a, Vector3 b) => MathF.Sqrt(Program.HorizDistSq(a, b));
 
-    private static List<FlowArenaBoundsDto> ParseBossAreas(JsonElement? data)
+    internal static List<FlowArenaBoundsDto> ParseBossAreas(JsonElement? data)
     {
         var list = new List<FlowArenaBoundsDto>();
         if (data is not { ValueKind: JsonValueKind.Object } obj) return list;

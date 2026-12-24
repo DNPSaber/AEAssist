@@ -10,7 +10,7 @@
   },
   "territoryId": 1321,
   "encounterId": "m9s",
-  "encounterHash": "07e7a26641eeb8c9",
+  "encounterHash": "368c71e41a82cf33",
   "scripts": [
     "scripts/m9s/P01_P1.cs",
     "scripts/m9s/P02_P2.cs",

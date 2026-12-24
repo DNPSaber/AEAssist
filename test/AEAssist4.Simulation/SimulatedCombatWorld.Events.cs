@@ -312,7 +312,6 @@ public sealed partial class SimulatedCombatWorld
         DirectDamageSnapshot HitSnapshot,
         ulong GaugeEffectMask,
         bool[]? ExtraGaugeEffectMask,
-        ulong GaugeRuleMask,
         bool Pending,
         int NextFree,
         uint Generation);
@@ -326,8 +325,7 @@ public sealed partial class SimulatedCombatWorld
         float damageMultiplier,
         in DirectDamageSnapshot hitSnapshot,
         ulong gaugeEffectMask,
-        bool[]? extraGaugeEffectMask,
-        ulong gaugeRuleMask)
+        bool[]? extraGaugeEffectMask)
     {
         int slot;
         if (_effectLandingFreeHead >= 0)
@@ -359,7 +357,6 @@ public sealed partial class SimulatedCombatWorld
             hitSnapshot,
             gaugeEffectMask,
             extraGaugeEffectMask,
-            gaugeRuleMask,
             Pending: true,
             NextFree: -1,
             Generation: generation);
@@ -394,8 +391,7 @@ public sealed partial class SimulatedCombatWorld
             copy.DamageMultiplier,
             copy.HitSnapshot,
             copy.GaugeEffectMask,
-            copy.ExtraGaugeEffectMask,
-            copy.GaugeRuleMask);
+            copy.ExtraGaugeEffectMask);
     }
 
     private void HandleStatusLand(in WorldEvent value)

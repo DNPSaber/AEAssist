@@ -219,7 +219,7 @@ internal sealed class SamuraiSimulationHooks : IJobSimulationHooks
         uint buffStatus,
         int kenkiGain)
     {
-        var comboSucceeded = world.LastComboActionId == actionId;
+        var comboSucceeded = world.LastActionMatchedCombo;
         if (hasMeikyo)
             mutator.RemovePlayerStatus(MeikyoShisuiStatus, singleStack: true);
 
@@ -241,7 +241,7 @@ internal sealed class SamuraiSimulationHooks : IJobSimulationHooks
         int kenkiGain,
         uint extraBuff)
     {
-        var comboSucceeded = world.LastComboActionId == actionId;
+        var comboSucceeded = world.LastActionMatchedCombo;
         if (hasMeikyo)
             mutator.RemovePlayerStatus(MeikyoShisuiStatus, singleStack: true);
 

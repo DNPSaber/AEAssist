@@ -46,7 +46,7 @@ internal sealed class DarkKnightSimulationHooks : IJobSimulationHooks
                     mutator.ModifyMp(ComboMpGain);
                 break;
             case 16468:
-                if (world.LastComboActionId == StalwartSoul.CanonicalId)
+                if (world.LastActionMatchedCombo)
                     mutator.ModifyMp(ComboMpGain);
                 break;
             case 3641 or 3643:

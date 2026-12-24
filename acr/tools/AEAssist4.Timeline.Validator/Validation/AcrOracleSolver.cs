@@ -1440,7 +1440,7 @@ public static class AcrOracleSolver
         }
         else if (setup.Config.JobId == JobId.Summoner)
         {
-            var hasCarbuncle = world.TryReadGaugeField((SimulatedGaugeFieldId)200, out var pet) && pet != 0;
+            var hasCarbuncle = world.TryReadGaugeField(SimulatedGaugeFieldId.SummonerReturnSummon, out var pet) && pet != 0;
             world.TryReadCustomGaugeField(0, out var attunement);
             world.TryReadCustomGaugeField(1, out var attunementType);
             world.TryReadCustomGaugeField(2, out var aetherflow);

@@ -47,14 +47,14 @@ public static class ReaperActionTable
             {
                 ComboFromActionId = WaxingSliceId,
                 ComboPotency = infernalCombo,
-                ComboDurationMs = 1
+                BreaksCombo = true
             },
             SelfAoeGcd(SpinningScythe, SpinningScytheLevel, spinningPotency) with { ComboDurationMs = ComboDurationMs },
             SelfAoeGcd(NightmareScythe, NightmareScytheLevel, nightmareBase) with
             {
                 ComboFromActionId = SpinningScytheId,
                 ComboPotency = nightmareCombo,
-                ComboDurationMs = 1
+                BreaksCombo = true
             },
 
             // 死亡烙印维护

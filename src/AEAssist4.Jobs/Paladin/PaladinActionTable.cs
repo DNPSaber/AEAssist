@@ -241,8 +241,7 @@ public static class PaladinActionTable
         {
             ComboFromActionId = TotalEclipse.CanonicalId,
             ComboPotency = 220,
-            // 仅保留 1ms 以便 ApplyAfterAction 确认连击命中，同时在下一帧自动失效。
-            ComboDurationMs = 1,
+            BreaksCombo = true,
             AoeRadiusYalms = CircleRadius,
             AppliedStatuses = level >= HolyCircleLevel
                 ? [SelfStatus(DivineMightStatus, ReadyProcDurationMs) with { Condition = ComboAfter(TotalEclipse.CanonicalId) }]

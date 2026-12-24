@@ -125,9 +125,10 @@ public sealed class HotPathAndRegistryTests
         Func<int, int> handler = static x => x + 1;
         var callbackId = registry.Register(session, PackageCallbackKind.Resolve, handler);
 
+        Func<Delegate, int, int> invoker = static (cb, v) => ((Func<int, int>)cb)(v);
         for (var i = 0; i < 32; i++)
         {
-            var warmup = registry.Invoke(callbackId, session, PackageCallbackKind.Resolve, in i, static (cb, v) => ((Func<int, int>)cb)(v));
+            var warmup = registry.Invoke(callbackId, session, PackageCallbackKind.Resolve, in i, invoker);
             Assert.True(warmup.Succeeded);
             Assert.Equal(i + 1, warmup.Value);
         }
@@ -138,7 +139,7 @@ public sealed class HotPathAndRegistryTests
             var before = GC.GetAllocatedBytesForCurrentThread();
             for (var i = 0; i < 200; i++)
             {
-                var res = registry.Invoke(callbackId, session, PackageCallbackKind.Resolve, in i, static (cb, v) => ((Func<int, int>)cb)(v));
+                var res = registry.Invoke(callbackId, session, PackageCallbackKind.Resolve, in i, invoker);
                 if (!res.Succeeded)
                     throw new InvalidOperationException("Unexpected failure.");
             }

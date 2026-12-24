@@ -212,11 +212,31 @@ public sealed class RuntimePerfGateTests
     }
 
     [Fact]
-    public void OnlineDataCenterDamageVfxMatchingAndClassificationAllocateZeroBytes()
+    public async Task OnlineDataCenterDamageVfxMatchingAndClassificationAllocateZeroBytes()
     {
         using var directory = new TemporaryDirectory();
+        var onlineDataDir = Path.Combine(directory.Path, "OnlineData");
+        Directory.CreateDirectory(onlineDataDir);
+        await File.WriteAllTextAsync(
+            Path.Combine(onlineDataDir, OnlineDataCenter.MultiHitSharedVfxFile),
+            """{"formatVersion":1,"revision":1,"payload":{"data":["vfx/lockon/eff/com_share4a1"],"eTag":null}}""",
+            TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(
+            Path.Combine(onlineDataDir, OnlineDataCenter.SharedDamageVfxFile),
+            """{"formatVersion":1,"revision":1,"payload":{"data":["vfx/lockon/eff/com_share"],"eTag":null}}""",
+            TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(
+            Path.Combine(onlineDataDir, OnlineDataCenter.SpreadDamageVfxFile),
+            """{"formatVersion":1,"revision":1,"payload":{"data":["vfx/lockon/eff/x6r9_loc01_t0a1"],"eTag":null}}""",
+            TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(
+            Path.Combine(onlineDataDir, OnlineDataCenter.TankBusterVfxFile),
+            """{"formatVersion":1,"revision":1,"payload":{"data":["vfx/lockon/eff/tank_lockon"],"eTag":null}}""",
+            TestContext.Current.CancellationToken);
+
         var pluginInterface = new TempConfigPluginInterface(directory.Path);
         using var onlineData = new OnlineDataCenter(pluginInterface);
+        await onlineData.RestoreFromCacheAsync(TestContext.Current.CancellationToken);
 
         var multiHit = OnlineDataCenter.CompileVfxPrefixes(["vfx/lockon/eff/com_share4a1"]);
         var shared = OnlineDataCenter.CompileVfxPrefixes(["vfx/lockon/eff/com_share"]);
@@ -229,6 +249,7 @@ public sealed class RuntimePerfGateTests
         for (var i = 0; i < WarmupIterations; i++)
         {
             _ = onlineData.MatchesAnyDamageVfx(stackPath);
+            _ = onlineData.ClassifyDamageVfx(stackPath);
             _ = onlineData.ClassifyDamageVfx(missPath);
             _ = OnlineDataCenter.ClassifyDamageVfx(stackPath, multiHit, shared, spread, tankBuster);
             _ = OnlineDataCenter.ClassifyDamageVfx(missPath, multiHit, shared, spread, tankBuster);
@@ -237,10 +258,12 @@ public sealed class RuntimePerfGateTests
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < MeasureIterations; i++)
         {
-            if (onlineData.MatchesAnyDamageVfx(stackPath))
-                throw new InvalidOperationException("Unexpected unseeded match.");
+            if (!onlineData.MatchesAnyDamageVfx(stackPath))
+                throw new InvalidOperationException("Expected seeded match.");
+            if (onlineData.ClassifyDamageVfx(stackPath) != DamageMarkerKind.MultiHitStack)
+                throw new InvalidOperationException("Expected seeded MultiHitStack.");
             if (onlineData.ClassifyDamageVfx(missPath) != DamageMarkerKind.None)
-                throw new InvalidOperationException("Unexpected unseeded classification.");
+                throw new InvalidOperationException("Expected None.");
             if (OnlineDataCenter.ClassifyDamageVfx(stackPath, multiHit, shared, spread, tankBuster) != DamageMarkerKind.MultiHitStack)
                 throw new InvalidOperationException("Expected MultiHitStack.");
             if (OnlineDataCenter.ClassifyDamageVfx(missPath, multiHit, shared, spread, tankBuster) != DamageMarkerKind.None)
