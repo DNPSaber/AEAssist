@@ -23,11 +23,13 @@ public sealed class MechanicsUnplannedHitTracker
     /// <summary>Maximum recent records stored in memory.</summary>
     public const int RingCapacity = 16;
 
+    private const int MaxSourceTracks = 8;
+
     private readonly UnplannedHitRecord[] _recent = new UnplannedHitRecord[RingCapacity];
+    private readonly ulong[] _lastSeqBySource = new ulong[MaxSourceTracks];
     private int _writeIndex;
     private int _count;
     private int _totalCount;
-    private ulong _lastSeq;
 
     /// <summary>Total unplanned hits observed since startup or last history clear.</summary>
     public int TotalHitCount => _totalCount;
@@ -35,8 +37,8 @@ public sealed class MechanicsUnplannedHitTracker
     /// <summary>Number of entries currently held in the ring buffer.</summary>
     public int RecentCount => _count;
 
-    /// <summary>Resets event sequence cursor on zone change or wipe (keeps recent ring history for post-pull review).</summary>
-    public void Reset() => _lastSeq = 0;
+    /// <summary>Resets per-source event sequence cursors on zone change or wipe (keeps recent ring history for post-pull review).</summary>
+    public void Reset() => Array.Clear(_lastSeqBySource);
 
     /// <summary>Clears the in-memory ring buffer and total counter (e.g. from the debug UI button).</summary>
     public void ClearHistory()
@@ -72,10 +74,11 @@ public sealed class MechanicsUnplannedHitTracker
         for (var i = 0; i < events.Length; i++)
         {
             ref readonly var ev = ref events[i];
-            if (ev.SourceSequence != 0 && ev.SourceSequence <= _lastSeq)
+            var track = (int)(ev.SourceOrdinal & (MaxSourceTracks - 1));
+            if (ev.SourceSequence != 0 && ev.SourceSequence <= _lastSeqBySource[track])
                 continue;
-            if (ev.SourceSequence > _lastSeq)
-                _lastSeq = ev.SourceSequence;
+            if (ev.SourceSequence > _lastSeqBySource[track])
+                _lastSeqBySource[track] = ev.SourceSequence;
 
             if (ev.Kind != CombatEventKind.ActionEffect
                 || ev.TargetObjectId != playerId

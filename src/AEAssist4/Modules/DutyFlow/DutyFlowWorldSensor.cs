@@ -1,6 +1,7 @@
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Framework.Modules;
+using AEAssist4.Movement;
 
 namespace AEAssist4.DutyFlow;
 
@@ -16,6 +17,7 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
     private const uint WellFedStatusId = 48;
 
     private readonly Configuration _configuration;
+    private readonly DutyFlowRecorder? _recorder;
     private readonly DutyFlowActor[] _party = new DutyFlowActor[MaxParty];
     private readonly DutyFlowActor[] _enemies = new DutyFlowActor[MaxEnemies];
     private int _partyCount;
@@ -24,10 +26,14 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
     private bool _hasUnreadFrame;
 
     /// <summary>构造副本流程感知。</summary>
-    public DutyFlowWorldSensor(Configuration configuration) => _configuration = configuration;
+    public DutyFlowWorldSensor(Configuration configuration, DutyFlowRecorder? recorder = null)
+    {
+        _configuration = configuration;
+        _recorder = recorder;
+    }
 
     /// <inheritdoc />
-    public bool RequiresFullFrameSampling => _configuration.DutyFlow.Enabled;
+    public bool RequiresFullFrameSampling => _configuration.DutyFlow.Enabled || (_recorder?.IsRecording ?? false);
 
     /// <summary>当帧队伍成员，含玩家自身与 NPC 队友。</summary>
     public ReadOnlyMemory<DutyFlowActor> Party => _party.AsMemory(0, _partyCount);
@@ -47,7 +53,7 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
     /// <inheritdoc />
     public void OnCombatFrame(in CombatFrame frame, bool isCombatPaused, bool isCombatStopped)
     {
-        if (!_configuration.DutyFlow.Enabled || frame.Player.PositionYalms is not { } playerPosition)
+        if (!RequiresFullFrameSampling || frame.Player.PositionYalms is not { } playerPosition)
         {
             OnFrameUnavailable();
             return;
@@ -66,9 +72,11 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
             IsCasting: frame.Player.IsCasting == true,
             PlayerId: frame.Player.ObjectId,
             PlayerLevel: frame.Player.Level ?? 0,
-            PlayerRole: ToRole(frame.Player.Role),
+            PlayerRole: ToRole(frame.Player.JobId, frame.Player.Role),
             PlayerPosition: playerPosition,
-            FoodRemainingSec: ReadFoodRemainingSec(in frame));
+            FoodRemainingSec: ReadFoodRemainingSec(in frame),
+            EncounterInBossBattle: encounter.InBossBattle == true,
+            CurrentTargetObjectId: frame.CurrentTarget.ObjectId ?? 0UL);
 
         CopyParty(in frame);
         CopyEnemies(in frame);
@@ -98,6 +106,7 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
     private void CopyParty(in CombatFrame frame)
     {
         _partyCount = 0;
+        var entities = frame.Entities.Span;
         foreach (var member in frame.Party.Span)
         {
             if (_partyCount >= _party.Length)
@@ -107,16 +116,33 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
                 continue;
 
             var isSelf = member.ObjectId == frame.Player.ObjectId;
+            var memberInCombat = isSelf && frame.Encounter.InCombat == true;
+            var memberTargetId = isSelf ? (frame.CurrentTarget.ObjectId ?? 0UL) : 0UL;
+            if (!isSelf && member.ObjectId != 0UL)
+            {
+                for (var i = 0; i < entities.Length; i++)
+                {
+                    if (entities[i].ObjectId != member.ObjectId)
+                        continue;
+                    memberInCombat = entities[i].InCombat == true;
+                    memberTargetId = entities[i].CurrentTargetObjectId ?? 0UL;
+                    break;
+                }
+            }
+
             _party[_partyCount++] = new DutyFlowActor
             {
                 GameObjectId = member.ObjectId,
                 Kind = isSelf ? DutyFlowActorKind.Player : DutyFlowActorKind.PartyMember,
-                Role = ToRole(member.Role),
+                Role = ToRole(member.JobId, member.Role),
                 Position = position,
                 HpRatio = Ratio(member.CurrentHp, member.MaxHp),
                 MpRatio = Ratio(member.CurrentMp, member.MaxMp),
                 IsDead = member.IsDead == true,
-                IsNpcBuddy = member.IsNpcBuddy
+                IsNpcBuddy = member.IsNpcBuddy,
+                InCombat = memberInCombat,
+                HitboxRadiusYalms = member.HitboxRadiusYalms ?? 0f,
+                CurrentTargetObjectId = memberTargetId
             };
         }
     }
@@ -128,15 +154,25 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
         {
             if (_enemyCount >= _enemies.Length)
                 break;
-            // 敌人倒下后不再可攻击，会被归为友方；尸体仍要保留，供首领击杀判定使用。
-            var isCorpse = entity is { IsDead: true, ObjectKind: EntityObjectKind.BattleNpc }
-                && entity.Category != CombatEntityCategory.PartyMember;
-            if ((entity.Category != CombatEntityCategory.Hostile && !isCorpse)
+            if (entity.Category == CombatEntityCategory.PartyMember
                 || entity.ObjectKind is not (null or EntityObjectKind.BattleNpc)
                 || entity.PositionYalms is not { } position)
             {
                 continue;
             }
+
+            var isOwnedByParty = entity.OwnerObjectId is > 0UL and not 0xE000_0000UL
+                && IsPartyOrPlayerObjectId(in frame, entity.OwnerObjectId.Value);
+
+            // 敌人倒下后或首领转阶段不可选中时会被归为友方；尸体、存活首领与非友方归属的交战中 BattleNpc 均须保留。
+            var isHostileCategory = entity.Category == CombatEntityCategory.Hostile;
+            var isCorpse = entity is { IsDead: true, ObjectKind: EntityObjectKind.BattleNpc };
+            var isUntargetableBossOrCombatNpc = !isOwnedByParty && (entity.IsBoss == true || entity.InCombat == true);
+            if (!isHostileCategory && !isCorpse && !isUntargetableBossOrCombatNpc)
+                continue;
+
+            var isHostile = (entity.IsHostile != false && (isHostileCategory || entity.IsTargetable != false))
+                || (!isOwnedByParty && entity.IsDead != true && (entity.IsBoss == true || entity.InCombat == true));
 
             _enemies[_enemyCount++] = new DutyFlowActor
             {
@@ -147,22 +183,40 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
                 HpRatio = Ratio(entity.CurrentHp, entity.MaxHp),
                 MpRatio = 1f,
                 IsDead = entity.IsDead == true,
-                IsHostile = entity.IsHostile != false && entity.IsTargetable != false,
-                InCombat = entity.InCombat == true
+                IsHostile = isHostile,
+                InCombat = entity.InCombat == true,
+                HitboxRadiusYalms = entity.HitboxRadiusYalms ?? 0f,
+                IsBoss = entity.IsBoss == true,
+                CurrentTargetObjectId = entity.CurrentTargetObjectId ?? 0UL
             };
         }
+    }
+
+    private static bool IsPartyOrPlayerObjectId(in CombatFrame frame, ulong objectId)
+    {
+        if (objectId == frame.Player.ObjectId)
+            return true;
+
+        foreach (ref readonly var member in frame.Party.Span)
+        {
+            if (member.ObjectId == objectId)
+                return true;
+        }
+
+        return false;
     }
 
     private static float Ratio(uint? current, uint? max) =>
         current is { } value && max is > 0u ? (float)value / max.Value : 1f;
 
-    private static DutyFlowRoleCategory ToRole(JobRole? role) => role switch
-    {
-        JobRole.Tank => DutyFlowRoleCategory.Tank,
-        JobRole.MeleeDps => DutyFlowRoleCategory.Melee,
-        JobRole.RangedDps => DutyFlowRoleCategory.Ranged,
-        JobRole.Healer => DutyFlowRoleCategory.Healer,
-        JobRole.MagicDps => DutyFlowRoleCategory.Caster,
-        _ => DutyFlowRoleCategory.None
-    };
+    private static DutyFlowRoleCategory ToRole(JobId? jobId, JobRole? role) =>
+        CombatPositioningController.ResolveEffectiveRole(jobId, role) switch
+        {
+            JobRole.Tank => DutyFlowRoleCategory.Tank,
+            JobRole.MeleeDps => DutyFlowRoleCategory.Melee,
+            JobRole.RangedDps => DutyFlowRoleCategory.Ranged,
+            JobRole.Healer => DutyFlowRoleCategory.Healer,
+            JobRole.MagicDps => DutyFlowRoleCategory.Caster,
+            _ => DutyFlowRoleCategory.None
+        };
 }

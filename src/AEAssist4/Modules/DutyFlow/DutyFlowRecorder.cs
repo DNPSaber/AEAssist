@@ -529,7 +529,7 @@ public sealed class DutyFlowRecorder
             for (var i = 0; i < nearbyActors.Length; i++)
             {
                 ref readonly var actor = ref nearbyActors[i];
-                if (actor.Kind != DutyFlowActorKind.Enemy || actor.IsDead || !actor.InCombat || actor.DataId == 0u)
+                if (actor.Kind != DutyFlowActorKind.Enemy || !actor.IsBoss || actor.IsDead || !actor.InCombat || actor.DataId == 0u)
                     continue;
                 if (_recordedBosses.Contains(actor.DataId))
                     continue;

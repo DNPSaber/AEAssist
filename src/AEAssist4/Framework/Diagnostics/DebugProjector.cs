@@ -46,36 +46,9 @@ public sealed class DebugProjector
         foreach (var info in _sections)
         {
             var provider = _bySection[info.Name];
-            JsonObject body;
-            try
+            if (!TryProjectSection(info.Name, provider, effective, out var body, out var bytes, out var failureReason))
             {
-                body = new JsonObject();
-                if (!provider.Project(info.Name, body, effective))
-                {
-                    failures.Add(new(info.Name, DebugSectionUnavailableReason.NotPublished));
-                    continue;
-                }
-            }
-            catch (Exception exception)
-            {
-                failures.Add(new(info.Name, DebugSectionUnavailableReason.ProviderFault));
-                CoreLogger.Warning($"Debug section '{info.Name}' threw while projecting: {exception}");
-                continue;
-            }
-
-            Trim(body, effective, depth: 0);
-
-            var bytes = ByteCount(body);
-            if (bytes > effective.MaxSectionBytes)
-            {
-                // 不截半个 JSON 出去：整段换成占位，并如实报出它本来多大。
-                var replacement = new JsonObject
-                {
-                    ["unavailable"] = nameof(DebugSectionUnavailableReason.ProviderFault),
-                    ["oversizeBytes"] = bytes
-                };
-                sections[info.Name] = replacement;
-                totalBytes += ByteCount(replacement);
+                failures.Add(new(info.Name, failureReason));
                 continue;
             }
 
@@ -85,23 +58,45 @@ public sealed class DebugProjector
                 continue;
             }
 
-            sections[info.Name] = body;
+            sections[info.Name] = body!;
             totalBytes += bytes;
         }
 
         return new(sections, failures, truncated);
     }
 
-    // 逐层导航。path 用 '.' 分段，空 path 返回根（也就是 section 表本身）。
+    // 逐层导航。path 用 '.' 分段，空 path 返回根（也就是 section 表本身）；
+    // 非空 path 仅投影首段命中的单个 section，避免每次 /query 触发全量 13 个 provider 的框架线程开销与跨段故障蔓延。
     public DebugQueryResult Query(string path, DebugProjectionLimits? limits = null)
     {
         var effective = limits ?? DebugProjectionLimits.Default;
-        JsonNode current = Project(effective).Sections;
         if (string.IsNullOrEmpty(path))
-            return new(true, current, KeysOf(current, effective));
-
-        foreach (var segment in path.Split('.', StringSplitOptions.RemoveEmptyEntries))
         {
+            var root = Project(effective).Sections;
+            return new(true, root, KeysOf(root, effective));
+        }
+
+        var segments = path.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length == 0)
+        {
+            var root = Project(effective).Sections;
+            return new(true, root, KeysOf(root, effective));
+        }
+
+        var sectionName = segments[0];
+        if (!_bySection.TryGetValue(sectionName, out var provider))
+            return new(false, null, SectionNames(effective));
+
+        if (!TryProjectSection(sectionName, provider, effective, out var sectionBody, out var bytes, out _)
+            || bytes > effective.MaxTotalBytes)
+        {
+            return new(false, null, SectionNamesExcluding(sectionName, effective));
+        }
+
+        JsonNode current = sectionBody!;
+        for (var i = 1; i < segments.Length; i++)
+        {
+            var segment = segments[i];
             if (current is not JsonObject owner
                 || !owner.TryGetPropertyValue(segment, out var next)
                 || next is null)
@@ -114,6 +109,80 @@ public sealed class DebugProjector
         }
 
         return new(true, current, KeysOf(current, effective));
+    }
+
+    private static bool TryProjectSection(
+        string sectionName,
+        IDebugStateProvider provider,
+        DebugProjectionLimits effective,
+        out JsonObject? body,
+        out int bytes,
+        out DebugSectionUnavailableReason failureReason)
+    {
+        body = null;
+        bytes = 0;
+        failureReason = DebugSectionUnavailableReason.ProviderFault;
+        try
+        {
+            var candidate = new JsonObject();
+            if (!provider.Project(sectionName, candidate, effective))
+            {
+                failureReason = DebugSectionUnavailableReason.NotPublished;
+                return false;
+            }
+
+            // Trim 与 ByteCount（含 JSON 序列化校验，例如拦截 Infinity/NaN）统一纳入单 section 隔离范围，
+            // 确保单个提供者异常只降级自身为 ProviderFault，绝不导致整个 /snapshot 或 /query 报 HTTP 500。
+            Trim(candidate, effective, depth: 0);
+            var candidateBytes = ByteCount(candidate);
+            if (candidateBytes > effective.MaxSectionBytes)
+            {
+                // 不截半个 JSON 出去：整段换成占位，并如实报出它本来多大。
+                var replacement = new JsonObject
+                {
+                    ["unavailable"] = nameof(DebugSectionUnavailableReason.ProviderFault),
+                    ["oversizeBytes"] = candidateBytes
+                };
+                body = replacement;
+                bytes = ByteCount(replacement);
+                return true;
+            }
+
+            body = candidate;
+            bytes = candidateBytes;
+            return true;
+        }
+        catch (Exception exception)
+        {
+            CoreLogger.Warning($"Debug section '{sectionName}' threw while projecting: {exception}");
+            failureReason = DebugSectionUnavailableReason.ProviderFault;
+            return false;
+        }
+    }
+
+    private string[] SectionNames(DebugProjectionLimits limits)
+    {
+        if (_sections.Count == 0 || limits.MaxCollectionItems <= 0)
+            return [];
+        var count = Math.Min(_sections.Count, limits.MaxCollectionItems);
+        var keys = new string[count];
+        for (var i = 0; i < count; i++)
+            keys[i] = _sections[i].Name;
+        return keys;
+    }
+
+    private string[] SectionNamesExcluding(string excludedSection, DebugProjectionLimits limits)
+    {
+        if (_sections.Count == 0 || limits.MaxCollectionItems <= 0)
+            return [];
+        var keys = new List<string>(Math.Min(_sections.Count, limits.MaxCollectionItems));
+        for (var i = 0; i < _sections.Count && keys.Count < limits.MaxCollectionItems; i++)
+        {
+            var name = _sections[i].Name;
+            if (!string.Equals(name, excludedSection, StringComparison.Ordinal))
+                keys.Add(name);
+        }
+        return [.. keys];
     }
 
     // 数组不给键：它没有键可枚举，长度就在响应里。给一串编造的 "#0/#1" 只会让调用方以为那是可查询的键。

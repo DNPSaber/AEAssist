@@ -39,6 +39,9 @@ public sealed class MechanicsCoopSettings
     /// <summary>Hard spatial safety margin in yalms.</summary>
     public float SafetyMarginYalms { get; set; } = 0.25f;
 
+    /// <summary>Extra preferred clearance outside hazard edges in yalms (0.0..3.0, relaxes in tight spaces).</summary>
+    public float ExtraSafetyClearanceYalms { get; set; } = 1.0f;
+
     /// <summary>Soft edge safety margin in yalms.</summary>
     public float SoftMarginYalms { get; set; } = 0.75f;
 
@@ -67,6 +70,9 @@ public sealed class MechanicsCoopSettings
     public void Normalize()
     {
         SafetyMarginYalms = float.IsFinite(SafetyMarginYalms) ? Math.Clamp(SafetyMarginYalms, 0.10f, 1.5f) : 0.25f;
+        ExtraSafetyClearanceYalms = float.IsFinite(ExtraSafetyClearanceYalms)
+            ? Math.Clamp(ExtraSafetyClearanceYalms, 0f, 3.0f)
+            : 1.0f;
         SoftMarginYalms = float.IsFinite(SoftMarginYalms)
             ? Math.Clamp(SoftMarginYalms, SafetyMarginYalms, 3.0f)
             : 0.75f;
@@ -88,6 +94,7 @@ public sealed class MechanicsCoopSettings
     public SolverConfig ToSolverConfig() => SolverConfig.Default with
     {
         SafetyMarginYalms = SafetyMarginYalms,
+        ExtraSafetyClearanceYalms = ExtraSafetyClearanceYalms,
         SoftMarginYalms = SoftMarginYalms,
         SnapshotCushionSec = SnapshotCushionSec,
         ArrivalDeadbandYalms = ArrivalDeadbandYalms

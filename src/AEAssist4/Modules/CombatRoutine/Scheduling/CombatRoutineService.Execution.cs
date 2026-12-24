@@ -53,6 +53,23 @@ public sealed partial class CombatRoutineService
     private PendingQueuedGcd? _pendingQueuedGcd;
     private TrackedQueuedGcd? _trackedQueuedGcd;
 
+    /// <summary>最近一次动作校验观测到的超距或视线阻挡反馈；敌对动作成功提交或目标变更后清零。</summary>
+    public CombatRangeFeedback LatestRangeFeedback { get; private set; }
+
+    /// <inheritdoc />
+    AEAssist4.Movement.CombatPositioningRangeFeedback AEAssist4.Movement.ICombatPositioningRangeFeedbackSource.LatestRangeFeedback
+    {
+        get
+        {
+            var feedback = LatestRangeFeedback;
+            return new AEAssist4.Movement.CombatPositioningRangeFeedback(
+                feedback.TargetObjectId,
+                feedback.IsOutOfRange,
+                feedback.IsLineOfSightBlocked,
+                feedback.AtMs);
+        }
+    }
+
     private readonly record struct PendingQueuedGcd(
         ActionQueueRead Queue,
         long GcdCycle,
@@ -496,6 +513,12 @@ public sealed partial class CombatRoutineService
 
     FrozenSubmission IActionExecutionHost.Freeze(ActionIntent intent, CombatFrame frame)
     {
+        if (LatestRangeFeedback.TargetObjectId != 0
+            && frame.CurrentTarget.ObjectId != LatestRangeFeedback.TargetObjectId)
+        {
+            LatestRangeFeedback = CombatRangeFeedback.None;
+        }
+
         if (FrameworkActionDecision.OwnsKey(intent.ActionKey) || DutyActionAutomation.OwnsKey(intent.ActionKey))
             return new(ContractErrorCode.CapabilityDenied, 0, null);
 
@@ -799,6 +822,10 @@ public sealed partial class CombatRoutineService
         if (intent.Kind is Contracts.ActionKind.Gcd or Contracts.ActionKind.Ogcd)
         {
             var rangeCheck = _actions.CheckActionRange(actual, target);
+            var isHostileObjectTarget = !friendlyTarget
+                && target.Kind == ResolvedActionTargetKind.ObjectId
+                && target.ObjectId != 0
+                && target.ObjectId != frame.Player.ObjectId;
             if (rangeCheck != Framework.MemApi.ActionRangeCheck.Ok)
             {
                 var blockedCode = rangeCheck == Framework.MemApi.ActionRangeCheck.LineOfSightBlocked
@@ -806,12 +833,26 @@ public sealed partial class CombatRoutineService
                     : ContractErrorCode.OutOfRange;
                 if (recordDiagnostics)
                 {
+                    if (isHostileObjectTarget)
+                    {
+                        LatestRangeFeedback = new CombatRangeFeedback(
+                            target.ObjectId,
+                            IsOutOfRange: blockedCode == ContractErrorCode.OutOfRange,
+                            IsLineOfSightBlocked: blockedCode == ContractErrorCode.LineOfSightBlocked,
+                            frame.Header.SampledAtMs);
+                    }
                     // 视线被挡是游戏给的权威答案，记一小段：下一帧的选择不再挑它。
+                    // 但若整波敌人都被拐角遮挡（无其他未拉黑的存活敌对目标），则不把最后目标也拉黑，避免选敌与追击走位双饿死。
                     // 超距不记——那是"正在靠近"的正常状态，记了会形成"靠近→被排除→没有目标→不动"的自锁。
-                    if (blockedCode == ContractErrorCode.LineOfSightBlocked)
+                    if (blockedCode == ContractErrorCode.LineOfSightBlocked
+                        && HasAlternativeUnblockedHostile(in frame, target.ObjectId))
                         _rejections.Observe(target.ObjectId, _execution.LastFrame.Header.SampledAtMs);
                     _probe.ObserveBlocked(blockedCode, intent, actual, target, _execution.LastFrame, rangeCheck, ProbeRotationSettings);
                 }
+            }
+            else if (recordDiagnostics && isHostileObjectTarget && LatestRangeFeedback.TargetObjectId != 0)
+            {
+                LatestRangeFeedback = CombatRangeFeedback.None;
             }
             // 先记录友方目标的射程与视线，再向原生入口查询该队友的动作可用性。
             if (rangeCheck == Framework.MemApi.ActionRangeCheck.Ok && friendlyTarget
@@ -1033,6 +1074,12 @@ public sealed partial class CombatRoutineService
         }
         if (result.Succeeded)
         {
+            if (target.Kind == ResolvedActionTargetKind.ObjectId
+                && target.ObjectId != 0
+                && target.ObjectId != _execution.LastFrame.Player.ObjectId)
+            {
+                LatestRangeFeedback = CombatRangeFeedback.None;
+            }
             _targetOutlineController?.ObserveSubmitted(_execution.LastFrame, intent, target, state.NowMs);
             if (CombatLog.IsActive && intent.ActionKey.Value is "host.action.arms-length" or "host.action.surecast")
             {
@@ -1127,9 +1174,67 @@ public sealed partial class CombatRoutineService
         }
     }
 
+    private static bool HasAlternativeUnblockedHostile(in CombatFrame frame, ulong blockedTargetId)
+    {
+        var entities = frame.Entities.Span;
+        // 离线夹具未发布完整实体帧时沿用原有视线拒绝记忆语义。
+        if (entities.IsEmpty)
+            return true;
+
+        var nowMs = frame.Header.SampledAtMs;
+        var playerId = frame.Player.ObjectId;
+        var blocked = frame.BlockedTargets.Span;
+        var enemyList = frame.EnemyList;
+        var hasEnemyListEntries = enemyList.IsAvailable && !enemyList.Entries.IsEmpty;
+        var inCombat = (frame.Encounter.InCombat ?? frame.Player.InCombat) == true;
+
+        for (var i = 0; i < entities.Length; i++)
+        {
+            ref readonly var entity = ref entities[i];
+            var id = entity.ObjectId;
+            if (id == 0 || id == playerId || id == blockedTargetId)
+                continue;
+            if (entity.Category != CombatEntityCategory.Hostile
+                || entity.IsHostile != true
+                || entity.IsDead != false
+                || entity.CurrentHp is 0 or 1
+                || entity.IsTargetable != true
+                || entity.HasIgnoreMarker)
+            {
+                continue;
+            }
+
+            if (hasEnemyListEntries)
+            {
+                if (!enemyList.Contains(id) && entity.InCombat != true)
+                    continue;
+            }
+            else if (inCombat && entity.InCombat != true)
+            {
+                continue;
+            }
+
+            var alreadyBlocked = false;
+            for (var j = 0; j < blocked.Length; j++)
+            {
+                if (blocked[j].ObjectId == id && blocked[j].ExpiresAtMs > nowMs)
+                {
+                    alreadyBlocked = true;
+                    break;
+                }
+            }
+
+            if (!alreadyBlocked)
+                return true;
+        }
+
+        return false;
+    }
+
     private void ResetQueuedGcdTracking()
     {
         _pendingQueuedGcd = null;
         _trackedQueuedGcd = null;
+        LatestRangeFeedback = CombatRangeFeedback.None;
     }
 }

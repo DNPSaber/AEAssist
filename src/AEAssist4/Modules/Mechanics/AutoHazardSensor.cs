@@ -66,7 +66,29 @@ public sealed class AutoHazardSensor
         float nowSec,
         bool suppressGenericEventHazards = false,
         IReadOnlySet<uint>? onlineAoeActions = null,
-        ReadOnlySpan<uint> engineOwnedActionIds = default)
+        ReadOnlySpan<uint> engineOwnedActionIds = default) =>
+        SenseHazards(
+            in frame,
+            destination,
+            Span<HazardMetadata>.Empty,
+            nowSec,
+            suppressGenericEventHazards,
+            onlineAoeActions,
+            engineOwnedActionIds,
+            ReadOnlySpan<uint>.Empty);
+
+    /// <summary>
+    /// 采集当前活跃危险原语及其成对元数据（零堆分配），支持按技能 ID 与头标 ID 分别抑制。
+    /// </summary>
+    public int SenseHazards(
+        in CombatFrame frame,
+        Span<HazardPrimitive> destination,
+        Span<HazardMetadata> metadataDestination,
+        float nowSec,
+        bool suppressGenericEventHazards = false,
+        IReadOnlySet<uint>? onlineAoeActions = null,
+        ReadOnlySpan<uint> engineOwnedActionIds = default,
+        ReadOnlySpan<uint> engineOwnedHeadmarkerIds = default)
     {
         if (destination.IsEmpty)
             return 0;
@@ -74,12 +96,12 @@ public sealed class AutoHazardSensor
         var suppressAllGeneric = suppressGenericEventHazards && engineOwnedActionIds.IsEmpty;
         if (!suppressAllGeneric)
         {
-            IngestEvents(frame.Events.Events.Span, nowSec, engineOwnedActionIds);
+            IngestEvents(frame.Events.Events.Span, nowSec, engineOwnedActionIds, engineOwnedHeadmarkerIds);
             if (_eventCapture is not null)
             {
                 var peeked = _eventCapture.CopyPendingEvents(_captureScratch, out _);
                 if (peeked > 0)
-                    IngestEvents(_captureScratch.AsSpan(0, peeked), nowSec, engineOwnedActionIds);
+                    IngestEvents(_captureScratch.AsSpan(0, peeked), nowSec, engineOwnedActionIds, engineOwnedHeadmarkerIds);
             }
 
             PruneExpiredEvents(nowSec);
@@ -91,6 +113,7 @@ public sealed class AutoHazardSensor
 
         var written = 0;
         var playerId = frame.Player.ObjectId;
+        var playerSnapshot = frame.Player;
         var entities = frame.Entities.Span;
         var party = frame.Party.Span;
 
@@ -121,22 +144,36 @@ public sealed class AutoHazardSensor
                 ? remMs / 1000f
                 : 3.0f;
 
-            if (TryBuildGeometryHazard(in entity, in geom, actionId, castRemainingSec, nowSec, playerId, entities, party, out var hazard))
+            if (TryBuildGeometryHazard(in entity, in geom, actionId, castRemainingSec, nowSec, playerId, in playerSnapshot, entities, party, out var hazard))
+            {
+                if (written < metadataDestination.Length)
+                    metadataDestination[written] = new HazardMetadata(actionId, 0u, HazardSourceKind.AutoCast);
                 destination[written++] = hazard;
+            }
         }
 
         // 2. Append generic event hazards (skipping engine-owned IDs in per-ID mode).
         if (!suppressAllGeneric)
         {
-            var playerSnapshot = frame.Player;
             for (var i = 0; i < _activeEventHazardCount && written < destination.Length; i++)
             {
                 ref readonly var ev = ref _eventHazards[i];
-                if (ev.ActionId != 0u && IsEngineOwnedActionId(ev.ActionId, engineOwnedActionIds))
+                if (ev.EventKind == CombatEventKind.Headmarker)
+                {
+                    if (ev.ActionId != 0u && IsEngineOwnedActionId(ev.ActionId, engineOwnedHeadmarkerIds))
+                        continue;
+                }
+                else if (ev.ActionId != 0u && IsEngineOwnedActionId(ev.ActionId, engineOwnedActionIds))
+                {
                     continue;
+                }
 
                 if (TryMaterializeEventHazard(in ev, playerId, entities, party, in playerSnapshot, out var evHazard))
+                {
+                    if (written < metadataDestination.Length)
+                        metadataDestination[written] = new HazardMetadata(ev.ActionId, 0u, HazardSourceKind.AutoEvent);
                     destination[written++] = evHazard;
+                }
             }
         }
 
@@ -174,7 +211,11 @@ public sealed class AutoHazardSensor
         return false;
     }
 
-    private void IngestEvents(ReadOnlySpan<CombatEvent> events, float nowSec, ReadOnlySpan<uint> engineOwnedActionIds)
+    private void IngestEvents(
+        ReadOnlySpan<CombatEvent> events,
+        float nowSec,
+        ReadOnlySpan<uint> engineOwnedActionIds,
+        ReadOnlySpan<uint> engineOwnedHeadmarkerIds)
     {
         for (var i = 0; i < events.Length; i++)
         {
@@ -185,8 +226,15 @@ public sealed class AutoHazardSensor
             if (ev.SourceSequence > _lastSeqBySource[track])
                 _lastSeqBySource[track] = ev.SourceSequence;
 
-            if (ev.ActionId != 0u && IsEngineOwnedActionId(ev.ActionId, engineOwnedActionIds))
+            if (ev.Kind == CombatEventKind.Headmarker)
+            {
+                if (ev.ActionId != 0u && IsEngineOwnedActionId(ev.ActionId, engineOwnedHeadmarkerIds))
+                    continue;
+            }
+            else if (ev.ActionId != 0u && IsEngineOwnedActionId(ev.ActionId, engineOwnedActionIds))
+            {
                 continue;
+            }
 
             switch (ev.Kind)
             {
@@ -314,7 +362,7 @@ public sealed class AutoHazardSensor
         if (isOnlineAoe)
             return true;
 
-        return geom.CastType is 2 or 3 or 4 or 5 or 8 or 10 or 11 or 12 or 13;
+        return geom.CastType is 2 or 3 or 4 or 5 or 7 or 8 or 10 or 11 or 12 or 13;
     }
 
     private static bool TryBuildGeometryHazard(
@@ -324,34 +372,67 @@ public sealed class AutoHazardSensor
         float castRemainingSec,
         float nowSec,
         ulong playerId,
+        in PlayerSnapshot player,
         ReadOnlySpan<EntitySnapshot> entities,
         ReadOnlySpan<PartyMemberSnapshot> party,
         out HazardPrimitive hazard)
     {
         hazard = default;
+        var resolvedTargetId = caster.CastTargetObjectId ?? caster.CurrentTargetObjectId ?? 0UL;
+        var hasCastLoc = caster.CastLocation is { } castLoc && (geom.TargetArea || castLoc.LengthSquared() > 1e-4f);
+        var isTargetCenteredCircle = geom.CastType == 2 && geom.Range > 0 && !geom.TargetArea && !hasCastLoc;
+
         Vector2 origin;
-        if (caster.CastLocation is { } castLoc)
-            origin = new Vector2(castLoc.X, castLoc.Z);
+        if (hasCastLoc)
+        {
+            origin = new Vector2(caster.CastLocation!.Value.X, caster.CastLocation.Value.Z);
+        }
+        else if (isTargetCenteredCircle && resolvedTargetId != 0UL
+            && TryResolveEntityPos(resolvedTargetId, playerId, entities, party, in player, out var targetOrigin))
+        {
+            origin = targetOrigin;
+        }
         else if (caster.PositionYalms is { } pos)
+        {
             origin = new Vector2(pos.X, pos.Z);
+        }
         else
+        {
             return false;
+        }
 
         var facing = caster.CastRotation ?? caster.FacingRadians ?? 0f;
-        var certainty = DetermineCastCertainty(in caster, playerId, entities, party);
+        var certainty = DetermineCastCertainty(in caster, in geom, hasCastLoc, isTargetCenteredCircle, playerId, entities, party);
+        // 自身携带的动态圆无法通过走离自身来躲避，不作为自身避险障碍输出。
+        if (certainty == HazardCertainty.SelfOwnedDynamic)
+            return false;
+
+        var ownerEntityId = certainty == HazardCertainty.AllyOwnedDynamic && resolvedTargetId != 0UL
+            ? resolvedTargetId
+            : caster.ObjectId;
         var startSec = nowSec + MathF.Max(0f, castRemainingSec - CastSettlementWindowSec);
         var endSec = nowSec + MathF.Max(0.15f, castRemainingSec);
         var id = ComputeStableId(0x4341_0000u, actionId, caster.ObjectId);
         var range = (float)geom.EffectRange;
         var halfWidth = MathF.Max(1.0f, geom.XAxisModifier * 0.5f);
 
+        if (geom.CastType == 8
+            && resolvedTargetId != 0UL
+            && TryResolveEntityPos(resolvedTargetId, playerId, entities, party, in player, out var chargeEnd)
+            && Vector2.DistanceSquared(origin, chargeEnd) > 1e-4f)
+        {
+            hazard = HazardPrimitive.CreateCapsule(origin, chargeEnd, halfWidth, startSec, endSec, certainty, ownerEntityId: ownerEntityId, id: id);
+            return true;
+        }
+
         hazard = geom.CastType switch
         {
-            3 or 13 => HazardPrimitive.CreateCone(origin, facing, range, DefaultConeHalfAngleRad, startSec, endSec, certainty, id: id),
-            4 or 8 => HazardPrimitive.CreateRect(origin, facing, range, halfWidth, 0f, startSec, endSec, certainty, id: id),
-            10 => HazardPrimitive.CreateDonut(origin, MathF.Min(range * 0.45f, MathF.Max(2f, geom.XAxisModifier)), range, startSec, endSec, certainty, id: id),
-            11 => HazardPrimitive.CreateCross(origin, facing, range, halfWidth, startSec, endSec, certainty, id: id),
-            _ => HazardPrimitive.CreateCircle(origin, range, startSec, endSec, certainty, id: id)
+            3 or 13 => HazardPrimitive.CreateCone(origin, facing, range, DefaultConeHalfAngleRad, startSec, endSec, certainty, ownerEntityId: ownerEntityId, id: id),
+            4 or 8 => HazardPrimitive.CreateRect(origin, facing, range, halfWidth, 0f, startSec, endSec, certainty, ownerEntityId: ownerEntityId, id: id),
+            12 => HazardPrimitive.CreateRect(origin, facing, range, halfWidth, range, startSec, endSec, certainty, ownerEntityId: ownerEntityId, id: id),
+            10 => HazardPrimitive.CreateDonut(origin, MathF.Min(range * 0.45f, MathF.Max(2f, geom.XAxisModifier)), range, startSec, endSec, certainty, ownerEntityId: ownerEntityId, id: id),
+            11 => HazardPrimitive.CreateCross(origin, facing, range, halfWidth, startSec, endSec, certainty, ownerEntityId: ownerEntityId, id: id),
+            _ => HazardPrimitive.CreateCircle(origin, range, startSec, endSec, certainty, ownerEntityId: ownerEntityId, id: id)
         };
         return true;
     }
@@ -367,18 +448,22 @@ public sealed class AutoHazardSensor
         hazard = default;
         if (ev.EventKind == CombatEventKind.Tether)
         {
+            if (playerId != 0UL && (ev.TargetEntityId == playerId || ev.SourceEntityId == playerId))
+                return false;
             if (!TryResolveEntityPos(ev.SourceEntityId, playerId, entities, party, in player, out var a)
                 || !TryResolveEntityPos(ev.TargetEntityId, playerId, entities, party, in player, out var b))
             {
                 return false;
             }
 
-            var certainty = ev.TargetEntityId == playerId || ev.SourceEntityId == playerId
-                ? HazardCertainty.SelfOwnedDynamic
-                : HazardCertainty.AllyOwnedDynamic;
-            hazard = HazardPrimitive.CreateCapsule(a, b, ev.RadiusOrHalfWidth, ev.StartSec, ev.EndSec, certainty, id: ev.Id);
+            var tetherOwner = IsPartyObject(ev.TargetEntityId, party) ? ev.TargetEntityId : ev.SourceEntityId;
+            hazard = HazardPrimitive.CreateCapsule(a, b, ev.RadiusOrHalfWidth, ev.StartSec, ev.EndSec, HazardCertainty.AllyOwnedDynamic, ownerEntityId: tetherOwner, id: ev.Id);
             return true;
         }
+
+        // 自身头顶标点（如分散点名）随自身移动，不可当作阻挡自身的静态障碍。
+        if (ev.EventKind == CombatEventKind.Headmarker && playerId != 0UL && ev.TargetEntityId == playerId)
+            return false;
 
         Vector2 origin;
         if (ev.HasFixedOrigin)
@@ -386,32 +471,57 @@ public sealed class AutoHazardSensor
         else if (!TryResolveEntityPos(ev.TargetEntityId, playerId, entities, party, in player, out origin))
             return false;
 
-        var cert = ev.TargetEntityId == playerId
+        var cert = playerId != 0UL && ev.TargetEntityId == playerId
             ? HazardCertainty.SelfOwnedDynamic
             : ev.TargetEntityId != 0UL && IsPartyObject(ev.TargetEntityId, party)
                 ? HazardCertainty.AllyOwnedDynamic
                 : HazardCertainty.DeterministicStatic;
-        hazard = HazardPrimitive.CreateCircle(origin, ev.RadiusOrHalfWidth, ev.StartSec, ev.EndSec, cert, id: ev.Id);
+        if (cert == HazardCertainty.SelfOwnedDynamic)
+            return false;
+
+        var ownerId = ev.TargetEntityId != 0UL ? ev.TargetEntityId : ev.SourceEntityId;
+        hazard = HazardPrimitive.CreateCircle(origin, ev.RadiusOrHalfWidth, ev.StartSec, ev.EndSec, cert, ownerEntityId: ownerId, id: ev.Id);
         return true;
     }
 
     private static HazardCertainty DetermineCastCertainty(
         in EntitySnapshot caster,
+        in ActionGeometryInfo geom,
+        bool hasCastLoc,
+        bool isTargetCenteredCircle,
         ulong playerId,
         ReadOnlySpan<EntitySnapshot> entities,
         ReadOnlySpan<PartyMemberSnapshot> party)
     {
+        // 地面定点落点 AoE 在地面固定位置结算，不随目标移动。
+        if (hasCastLoc || geom.TargetArea)
+            return HazardCertainty.DeterministicStatic;
+
         var resolvedTargetId = caster.CastTargetObjectId ?? caster.CurrentTargetObjectId;
         if (resolvedTargetId is not { } targetId || targetId == 0)
             return HazardCertainty.DeterministicStatic;
-        if (targetId == playerId)
-            return HazardCertainty.SelfOwnedDynamic;
+        if (targetId == caster.ObjectId)
+            return HazardCertainty.DeterministicStatic;
+        if (playerId != 0UL && targetId == playerId)
+        {
+            // 仅以自身为圆心跟随移动的点名圆才是 SelfOwnedDynamic；首领原地朝向自身的扇形/直线属于可躲避的静态判定。
+            return isTargetCenteredCircle ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.DeterministicStatic;
+        }
+        // 首领瞄准队友释放的非跟随类技能（正面扇形、直线、PBAoE、月环、十字）属于固定几何危险，绝不可误判为队友动态归属。
+        if (!isTargetCenteredCircle && geom.CastType != 8)
+            return HazardCertainty.DeterministicStatic;
         if (IsPartyObject(targetId, party))
             return HazardCertainty.AllyOwnedDynamic;
         for (var i = 0; i < entities.Length; i++)
         {
-            if (entities[i].ObjectId == targetId && entities[i].Category == CombatEntityCategory.Friendly)
+            ref readonly var entity = ref entities[i];
+            if (entity.ObjectId == targetId
+                && (entity.Category == CombatEntityCategory.PartyMember
+                    || entity.ObjectKind == EntityObjectKind.Player
+                    || entity.IsPlayerCharacter == true))
+            {
                 return HazardCertainty.AllyOwnedDynamic;
+            }
         }
 
         return HazardCertainty.DeterministicStatic;

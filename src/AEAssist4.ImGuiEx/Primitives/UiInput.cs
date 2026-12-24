@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Globalization;
 using System.Numerics;
 using AEAssist4.ImGuiEx.Automation;
@@ -6,11 +7,182 @@ using Dalamud.Bindings.ImGui;
 namespace AEAssist4.ImGuiEx.Primitives;
 
 /// <summary>
-/// 可编辑控件封装（滑杆、拖动框、文本框、RGB 取色），返回本帧数值是否被用户修改。
+/// 可编辑控件封装（滑杆、拖动框、文本框、纯数字整数输入框、RGB 取色），返回本帧数值是否被用户修改。
 /// label 同时作为显示文本与 ImGui ID，同名控件须附加 <c>##id</c> 后缀区分。
 /// </summary>
 public static class UiInput
 {
+    private const int DigitsIntBufferCapacity = 16;
+
+    // 静态持有字符过滤回调委托，避免在每帧绘制热路径上分配或被 GC 提前回收。
+    private static readonly ImGui.ImGuiInputTextCallbackDelegate FilterAsciiDigitsCallback = FilterAsciiDigits;
+
+    // 记录当前被清空但仍在编辑态的 DigitsInt 控件 ID，确保按回车/失焦提交时能准确识别空缓冲并回落到 min。
+    private static uint _emptyDigitsInputId;
+
+    /// <summary>纯函数：计算非负上限 <paramref name="max"/> 所需的十进制最大位数（例如 99 返回 2）。</summary>
+    public static int MaxDigits(int max)
+    {
+        if (max <= 0)
+            return 1;
+
+        var digits = 0;
+        var remaining = max;
+        while (remaining > 0)
+        {
+            remaining /= 10;
+            digits++;
+        }
+
+        return digits;
+    }
+
+    /// <summary>纯函数：判断字符码点是否为 ASCII 数字 <c>'0'..'9'</c>。</summary>
+    public static bool IsAsciiDigit(uint ch) => ch is >= '0' and <= '9';
+
+    /// <summary>
+    /// 纯函数：解析仅由 ASCII 数字组成的非负整数并钳制到 <c>[min, max]</c>。
+    /// 空串或含任意非数字字符（符号、小数点、空格、字母等）返回 <c>false</c>。
+    /// </summary>
+    public static bool TryParseBoundedDigits(ReadOnlySpan<char> text, int min, int max, out int value)
+    {
+        ValidateDigitBounds(min, max);
+        if (text.IsEmpty)
+        {
+            value = 0;
+            return false;
+        }
+
+        long acc = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var ch = text[i];
+            if (!IsAsciiDigit(ch))
+            {
+                value = 0;
+                return false;
+            }
+
+            acc = Math.Min((long)max, (acc * 10L) + (ch - '0'));
+        }
+
+        value = Math.Clamp((int)acc, min, max);
+        return true;
+    }
+
+    /// <summary>
+    /// 仅允许 ASCII 数字的整数输入框（稳态零堆分配，输入与粘贴阶段直接拦截负号、小数点与非数字字符）。
+    /// 编辑中允许临时清空缓冲；失焦或回车提交空值时回落到 <paramref name="min"/>。
+    /// </summary>
+    public static bool DigitsInt(string label, ref int value, int min = 0, int max = 99)
+    {
+        ValidateDigitBounds(min, max);
+        var clamped = Math.Clamp(value, min, max);
+        var changed = clamped != value;
+        value = clamped;
+
+        var maxLen = Math.Min(MaxDigits(max) + 1, DigitsIntBufferCapacity);
+        Span<byte> buf = stackalloc byte[DigitsIntBufferCapacity];
+        var slice = buf[..maxLen];
+        var id = ImGui.GetID(label);
+
+        if (_emptyDigitsInputId == id)
+        {
+            slice[0] = 0;
+        }
+        else if (Utf8Formatter.TryFormat(value, slice[..^1], out var written))
+        {
+            slice[written] = 0;
+        }
+        else
+        {
+            slice[0] = (byte)'0';
+            slice[1] = 0;
+        }
+
+        const ImGuiInputTextFlags flags = ImGuiInputTextFlags.CharsDecimal
+            | ImGuiInputTextFlags.CallbackCharFilter
+            | ImGuiInputTextFlags.AutoSelectAll;
+
+        var boxWidth = ImGui.CalcItemWidth();
+        var edited = ImGui.InputText(label, slice, flags, FilterAsciiDigitsCallback);
+        var active = ImGui.IsItemActive();
+        var deactivatedAfterEdit = ImGui.IsItemDeactivatedAfterEdit();
+
+        if (edited)
+        {
+            var len = slice.IndexOf((byte)0);
+            if (len < 0)
+                len = slice.Length;
+
+            if (len == 0)
+            {
+                _emptyDigitsInputId = id;
+            }
+            else
+            {
+                if (_emptyDigitsInputId == id)
+                    _emptyDigitsInputId = 0;
+
+                if (Utf8Parser.TryParse(slice[..len], out int parsed, out var consumed) && consumed == len)
+                {
+                    var bounded = Math.Clamp(parsed, min, max);
+                    if (bounded != value)
+                    {
+                        value = bounded;
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        if (deactivatedAfterEdit)
+        {
+            if (_emptyDigitsInputId == id)
+            {
+                _emptyDigitsInputId = 0;
+                if (value != min)
+                {
+                    value = min;
+                    changed = true;
+                }
+            }
+        }
+        else if (!active && _emptyDigitsInputId == id)
+        {
+            _emptyDigitsInputId = 0;
+        }
+
+        if (UiAutomationProbe.Enabled)
+        {
+            var itemMin = ImGui.GetItemRectMin();
+            var itemMax = ImGui.GetItemRectMax();
+            var boxMax = new Vector2(MathF.Min(itemMin.X + boxWidth, itemMax.X), itemMax.Y);
+            UiAutomationProbe.RecordCustom(
+                UiWidgetRole.TextInput,
+                label,
+                itemMin,
+                boxMax,
+                imguiId: ImGuiP.GetItemID(),
+                hovered: ImGui.IsItemHovered(),
+                active: active,
+                visible: ImGui.IsItemVisible(),
+                valueText: value.ToString(CultureInfo.InvariantCulture));
+        }
+        return changed;
+    }
+
+    private static void ValidateDigitBounds(int min, int max)
+    {
+        if (min < 0)
+            throw new ArgumentOutOfRangeException(nameof(min), min, "Minimum value must be non-negative.");
+        if (max < min)
+            throw new ArgumentOutOfRangeException(nameof(max), max, "Maximum value must be greater than or equal to minimum.");
+    }
+
+    private static int FilterAsciiDigits(ref ImGuiInputTextCallbackData data) =>
+        IsAsciiDigit(data.EventChar) ? 0 : 1;
+
     /// <summary>浮点滑杆。</summary>
     public static bool SliderFloat(string label, ref float value, float min, float max)
         => SliderFloat(label, ref value, min, max, DefaultFloatFormat(min, max));

@@ -27,6 +27,7 @@ public readonly struct SolverConfig
     public static SolverConfig Default => new()
     {
         SafetyMarginYalms = 0.25f,
+        ExtraSafetyClearanceYalms = 0f,
         SoftMarginYalms = 0.75f,
         DefaultPlayerSpeedYalmsPerSec = 6.0f,
         SprintSpeedYalmsPerSec = 7.8f,
@@ -55,6 +56,8 @@ public readonly struct SolverConfig
 
     /// <summary>硬安全裕度。</summary>
     public float SafetyMarginYalms { get; init; }
+    /// <summary>在危险区边缘外额外保留的期望安全距离（yalms，空间紧张时自动渐进回退至硬安全裕度）。</summary>
+    public float ExtraSafetyClearanceYalms { get; init; }
     /// <summary>贴边软安全裕度。</summary>
     public float SoftMarginYalms { get; init; }
     /// <summary>常速（yalms/s）。</summary>

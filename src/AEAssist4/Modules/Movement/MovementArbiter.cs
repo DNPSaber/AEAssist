@@ -21,7 +21,15 @@ public enum MovementLockReason : byte
     /// <summary>Macro navigation (DutyFlow / Navex) holds ownership.</summary>
     MacroNavex = 7,
     /// <summary>Pre-cast stop flush active to zero velocity before next hardcast GCD.</summary>
-    MicroStopFlush = 8
+    MicroStopFlush = 8,
+    /// <summary>In-combat positioning driving local direct movement.</summary>
+    CombatPositioningDirect = 9,
+    /// <summary>In-combat positioning following Navex waypoints.</summary>
+    CombatPositioningNavex = 10,
+    /// <summary>In-combat positioning paused to protect an active cast.</summary>
+    CombatPositioningCastHold = 11,
+    /// <summary>Macro navigation paused to protect an active cast.</summary>
+    MacroCastHold = 12
 }
 
 /// <summary>
@@ -157,7 +165,31 @@ public sealed class MovementArbiter
         in MacroMovementRequest macro,
         float nowSec,
         bool isCastingOutsideSlidecast = false,
-        float gcdRemainingMs = float.PositiveInfinity)
+        float gcdRemainingMs = float.PositiveInfinity) =>
+        Update(
+            playerPos3D,
+            in micro,
+            CombatPositioningRequest.None,
+            in macro,
+            nowSec,
+            isCastingOutsideSlidecast,
+            gcdRemainingMs);
+
+    /// <summary>
+    /// Executes single-frame movement and facing arbitration enforcing strict priority:
+    /// <c>UserManualOverride</c> &gt; <c>MicroSolver</c> &gt; <c>CombatPositioning</c> &gt; <c>MacroNavex</c> &gt; <c>Idle</c>.
+    /// </summary>
+    public MovementArbiterDecision Update(
+        Vector3 playerPos3D,
+        in MicroMovementRequest micro,
+        in CombatPositioningRequest combatPositioning,
+        in MacroMovementRequest macro,
+        float nowSec,
+        bool isCastingOutsideSlidecast = false,
+        float gcdRemainingMs = float.PositiveInfinity,
+        bool needStopBeforeNextCast = false,
+        int stopFlushMarginMs = DefaultStopFlushMarginMs,
+        int plannedNextCastMs = 0)
     {
         IsStopFlushActive = false;
 
@@ -192,13 +224,13 @@ public sealed class MovementArbiter
         var wantsMicro = micro.IsActive || wantsFacing;
         var holdAfterClearSec = micro.IsTurretMode ? DefaultTurretMicroHoldAfterClearSec : _microHoldAfterClearSec;
 
-        // 2. Micro solver movement or facing lock preempts macro navigation on the same frame
+        // 2. Micro solver movement or facing lock preempts combat positioning and macro navigation on the same frame
         //    (all movement is executed locally via IMemApiMovement, so no handover wait is needed).
         if (wantsMicro)
         {
-            if (!macro.IsActive)
+            if (!macro.IsActive && !combatPositioning.IsActive)
                 ReleaseMacroTarget();
-            else if (_owner == MovementOwner.MacroNavex)
+            else if (_owner is MovementOwner.MacroNavex or MovementOwner.CombatPositioning)
                 _macroController.NotifyArbitrationPreempted();
 
             if (_owner != MovementOwner.MicroSolver)
@@ -234,11 +266,55 @@ public sealed class MovementArbiter
             _owner = MovementOwner.None;
         }
 
-        // 4. Macro navigation (Navex waypoint planning or degraded straight line), executed 100% locally.
+        // 4. In-combat positioning / engagement (strictly between MicroSolver and MacroNavex).
+        if (combatPositioning.IsActive)
+        {
+            if (_owner == MovementOwner.MacroNavex)
+                _macroController.NotifyArbitrationPreempted();
+
+            _owner = MovementOwner.CombatPositioning;
+            return DriveCombatPositioning(
+                playerPos3D,
+                in combatPositioning,
+                nowSec,
+                isCastingOutsideSlidecast,
+                gcdRemainingMs,
+                needStopBeforeNextCast,
+                stopFlushMarginMs,
+                plannedNextCastMs);
+        }
+
+        // 5. Macro navigation (Navex waypoint planning or degraded straight line), executed 100% locally.
         if (macro.IsActive)
         {
-            var stopDistance = MathF.Max(_arrivalDeadbandYalms, macro.StopDistanceYalms);
+            if (_owner == MovementOwner.CombatPositioning)
+                _macroController.NotifyArbitrationPreempted();
+
             _owner = MovementOwner.MacroNavex;
+
+            if (ShouldStopFlushBeforeCast(needStopBeforeNextCast, plannedNextCastMs, gcdRemainingMs, stopFlushMarginMs))
+            {
+                _movement.Stop();
+                IsStopFlushActive = true;
+                return Record(new MovementArbiterDecision(
+                    MovementOwner.MacroNavex,
+                    LocalMovementActive: false,
+                    WithinArrivalDeadband: false,
+                    RemainingHysteresisSec: 0f,
+                    StopFlushActive: true), MovementLockReason.MicroStopFlush);
+            }
+
+            if (isCastingOutsideSlidecast)
+            {
+                _movement.Stop();
+                return Record(new MovementArbiterDecision(
+                    MovementOwner.MacroNavex,
+                    LocalMovementActive: false,
+                    WithinArrivalDeadband: false,
+                    RemainingHysteresisSec: 0f), MovementLockReason.MacroCastHold);
+            }
+
+            var stopDistance = MathF.Max(_arrivalDeadbandYalms, macro.StopDistanceYalms);
             var step = _macroController.Follow(playerPos3D, macro.Destination3D, stopDistance, macro.ForceReplan, nowSec);
 
             if (step.Status == MacroNavigationStatus.Arrived)
@@ -252,9 +328,10 @@ public sealed class MovementArbiter
             }
 
             if (macro.DeflectDirection3D.LengthSquared() > 1e-6f
-                && step.Status is MacroNavigationStatus.Moving or MacroNavigationStatus.DegradedStraightLine)
+                && step.Status is MacroNavigationStatus.Moving or MacroNavigationStatus.DegradedStraightLine or MacroNavigationStatus.Failed)
             {
-                _movement.MoveInDirection(macro.DeflectDirection3D);
+                var deflectDir = ResolveMacroDeflectDirection(playerPos3D, macro.DeflectDirection3D, in step);
+                _movement.MoveInDirection(deflectDir);
             }
             else if (step.Status == MacroNavigationStatus.Moving && step.NextWaypoint is { } nextWaypoint)
             {
@@ -289,7 +366,7 @@ public sealed class MovementArbiter
                 RemainingHysteresisSec: 0f), MovementLockReason.MacroNavex);
         }
 
-        // 5. Idle: release all movement overrides and any pending plan started by this arbiter.
+        // 6. Idle: release all movement overrides and any pending plan started by this arbiter.
         ReleaseMacroTarget();
         _movement.Stop();
         _owner = MovementOwner.None;
@@ -299,6 +376,147 @@ public sealed class MovementArbiter
             WithinArrivalDeadband: true,
             RemainingHysteresisSec: 0f), MovementLockReason.Idle);
     }
+
+    private static Vector3 ResolveMacroDeflectDirection(Vector3 playerPos3D, Vector3 rawDeflectDir, in MacroNavigationStep step)
+    {
+        if (step.Status != MacroNavigationStatus.Moving || step.NextWaypoint is not { } nextWaypoint)
+            return rawDeflectDir;
+
+        var toWp = new Vector2(nextWaypoint.X - playerPos3D.X, nextWaypoint.Z - playerPos3D.Z);
+        var toWpLenSq = toWp.LengthSquared();
+        if (!float.IsFinite(toWpLenSq) || toWpLenSq <= 1e-6f)
+            return rawDeflectDir;
+
+        var rawXZ = new Vector2(rawDeflectDir.X, rawDeflectDir.Z);
+        var rawLenSq = rawXZ.LengthSquared();
+        if (!float.IsFinite(rawLenSq) || rawLenSq <= 1e-6f)
+            return rawDeflectDir;
+
+        // 原始直线偏转若指向下一路点的反方向（点积 < 0，例如隔墙指向远端终点），改为相对下一路点偏转 ±35°。
+        if (Vector2.Dot(rawXZ, toWp) >= 0f)
+            return rawDeflectDir;
+
+        const float WaypointDeflectAngleRad = 0.61f;
+        var wpUnit = toWp / MathF.Sqrt(toWpLenSq);
+        var cross = (wpUnit.X * rawXZ.Y) - (wpUnit.Y * rawXZ.X);
+        var sideSign = cross < 0f ? -1f : 1f;
+        var angle = sideSign * WaypointDeflectAngleRad;
+        var cos = MathF.Cos(angle);
+        var sin = MathF.Sin(angle);
+        return new Vector3(
+            (wpUnit.X * cos) - (wpUnit.Y * sin),
+            0f,
+            (wpUnit.X * sin) + (wpUnit.Y * cos));
+    }
+
+    private MovementArbiterDecision DriveCombatPositioning(
+        Vector3 playerPos3D,
+        in CombatPositioningRequest request,
+        float nowSec,
+        bool isCastingOutsideSlidecast,
+        float gcdRemainingMs,
+        bool needStopBeforeNextCast,
+        int stopFlushMarginMs,
+        int plannedNextCastMs)
+    {
+        if (request.RequireCastProtection)
+        {
+            if (ShouldStopFlushBeforeCast(needStopBeforeNextCast, plannedNextCastMs, gcdRemainingMs, stopFlushMarginMs))
+            {
+                _movement.Stop();
+                IsStopFlushActive = true;
+                return Record(new MovementArbiterDecision(
+                    MovementOwner.CombatPositioning,
+                    LocalMovementActive: false,
+                    WithinArrivalDeadband: false,
+                    RemainingHysteresisSec: 0f,
+                    StopFlushActive: true), MovementLockReason.MicroStopFlush);
+            }
+
+            if (isCastingOutsideSlidecast)
+            {
+                _movement.Stop();
+                return Record(new MovementArbiterDecision(
+                    MovementOwner.CombatPositioning,
+                    LocalMovementActive: false,
+                    WithinArrivalDeadband: false,
+                    RemainingHysteresisSec: 0f), MovementLockReason.CombatPositioningCastHold);
+            }
+        }
+
+        var stopDistance = MathF.Max(_arrivalDeadbandYalms, request.ArrivalToleranceYalms);
+        if (request.PreferNavex)
+        {
+            var step = _macroController.Follow(playerPos3D, request.Destination3D, stopDistance, forceReplan: false, nowSec);
+            if (step.Status == MacroNavigationStatus.Arrived)
+            {
+                _movement.Stop();
+                return Record(new MovementArbiterDecision(
+                    MovementOwner.CombatPositioning,
+                    LocalMovementActive: false,
+                    WithinArrivalDeadband: true,
+                    RemainingHysteresisSec: 0f), MovementLockReason.CombatPositioningNavex);
+            }
+
+            if (step.Status == MacroNavigationStatus.Moving && step.NextWaypoint is { } nextWaypoint)
+            {
+                if (!step.IsFinalWaypoint)
+                {
+                    _movement.MoveTowards(nextWaypoint, MacroNavexController.IntermediateWaypointMoveTowardsToleranceYalms);
+                }
+                else
+                {
+                    var finalTol = MacroNavexController.HorizontalDistance(nextWaypoint, request.Destination3D) > 0.1f
+                        ? MathF.Min(stopDistance, MacroNavexController.FinalWaypointTightToleranceYalms)
+                        : stopDistance;
+                    _movement.MoveTowards(nextWaypoint, finalTol);
+                }
+            }
+            else if (step.IsDegraded)
+            {
+                _movement.MoveTowards(request.Destination3D, stopDistance);
+            }
+            else
+            {
+                _movement.Stop();
+            }
+
+            return Record(new MovementArbiterDecision(
+                MovementOwner.CombatPositioning,
+                LocalMovementActive: _movement.IsOverrideActive,
+                WithinArrivalDeadband: false,
+                RemainingHysteresisSec: 0f), MovementLockReason.CombatPositioningNavex);
+        }
+
+        ReleaseMacroTarget();
+        var dist = HorizontalDistance(playerPos3D, request.Destination3D);
+        if (dist <= stopDistance)
+        {
+            _movement.Stop();
+            return Record(new MovementArbiterDecision(
+                MovementOwner.CombatPositioning,
+                LocalMovementActive: false,
+                WithinArrivalDeadband: true,
+                RemainingHysteresisSec: 0f), MovementLockReason.CombatPositioningDirect);
+        }
+
+        _movement.MoveTowards(request.Destination3D, stopDistance);
+        return Record(new MovementArbiterDecision(
+            MovementOwner.CombatPositioning,
+            LocalMovementActive: _movement.IsOverrideActive,
+            WithinArrivalDeadband: false,
+            RemainingHysteresisSec: 0f), MovementLockReason.CombatPositioningDirect);
+    }
+
+    private static bool ShouldStopFlushBeforeCast(
+        bool needStopBeforeNextCast,
+        int plannedNextCastMs,
+        float gcdRemainingMs,
+        int stopFlushMarginMs) =>
+        needStopBeforeNextCast
+        && plannedNextCastMs > 0
+        && float.IsFinite(gcdRemainingMs)
+        && gcdRemainingMs <= ClampStopFlushMarginMs(stopFlushMarginMs);
 
     private MovementArbiterDecision Record(MovementArbiterDecision decision, MovementLockReason reason)
     {

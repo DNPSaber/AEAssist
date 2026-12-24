@@ -23,6 +23,7 @@ internal sealed class TargetSelectorService(
 {
     private const long EvaluationIntervalMs = 150;
     private const long ManualSelectionHoldMs = 1_200;
+    private const long ProgrammaticSwitchGraceMs = 100;
     private const float RequestedTargetMaxRangeYalms = 30f;
     private const float SelectionRangeYalms = 30f;
 
@@ -37,10 +38,12 @@ internal sealed class TargetSelectorService(
     private HashSet<ulong> _nextBlockedTargets = new(16);
     private (uint TerritoryId, ulong RuntimeSessionId, ulong PlayerId)? _scope;
     private ulong? _observedTarget;
+    private ulong? _programmaticPreviousTarget;
+    private long _programmaticSwitchUntilMs;
     private (ulong ObjectId, uint DataId)? _automaticTarget;
     private (bool AutoSelectEnabled, bool PrioritizeAttackMarkers, TargetSelectorPriority Priority,
         ushort? ActiveFateId, bool InDeepDungeon, bool WaitingForDuty,
-        bool TimelineSuspended, TimelineTargetPriority TimelinePriority,
+        bool TimelineSuspended, bool ExternalSuspended, TimelineTargetPriority TimelinePriority,
         TimelineTargetSwitchPolicy TimelineSwitchPolicy, float TimelineSwitchMaxRangeYalms) _strategy;
     private long _nextEvaluationAtMs;
     private long _preserveCurrentUntilMs;
@@ -55,6 +58,7 @@ internal sealed class TargetSelectorService(
     private TimelineSchedule? _explicitTimelineSchedule;
     private bool _timelineAutoTargetSuspended;
     private bool _timelineAutoTargetSuspendPhaseBound;
+    private bool _externalAutoTargetSuspended;
     private TimelineTargetPriority _timelinePriorityOverride = TimelineTargetPriority.Default;
     private bool _timelinePriorityPhaseBound;
     private ulong _timelineRequestedTargetId;
@@ -67,10 +71,20 @@ internal sealed class TargetSelectorService(
 
     public bool LastSwitchTriggeredByDutyRule => _lastSwitchTriggeredByDutyRule;
     public string? LastSwitchDutyRuleNameKey => _lastSwitchDutyRuleNameKey;
+    public bool IsExternalAutoTargetSuspended => _externalAutoTargetSuspended;
 
     internal TargetSelectorService(Configuration configuration, IMemApiTarget targets, IEnumerable<IDutyTargetRule> dutyRules,
         Func<IReadOnlySet<uint>?> invincibleStatus) : this(configuration, targets, dutyRules)
         => _invincibleStatus = invincibleStatus;
+
+    /// <summary>由外部流程（如副本流程交互/转场阶段）暂缓或恢复自动切目标，不修改用户持久化配置。</summary>
+    public void SetExternalSuspendAutoTarget(bool suspended)
+    {
+        if (_externalAutoTargetSuspended == suspended)
+            return;
+        _externalAutoTargetSuspended = suspended;
+        _nextEvaluationAtMs = 0;
+    }
 
     public void SetTimelineAutoTargetSuspended(bool suspended, bool phaseBound)
     {
@@ -184,6 +198,8 @@ internal sealed class TargetSelectorService(
             _timelineRequestedTargetId = 0;
             _timelineRequestedTargetExpiresAtMs = 0;
             _observedTarget = current;
+            _programmaticPreviousTarget = null;
+            _programmaticSwitchUntilMs = 0;
             _automaticTarget = null;
             _nextEvaluationAtMs = now;
             _preserveCurrentUntilMs = now;
@@ -192,12 +208,28 @@ internal sealed class TargetSelectorService(
         }
         else if (current != _observedTarget)
         {
-            _observedTarget = current;
-            _automaticTarget = null;
-            _preserveCurrentUntilMs = current is > 0 ? now + ManualSelectionHoldMs : now;
-            _nextEvaluationAtMs = now;
-            _aoeDecision = default;
-            _aoeHostileCount = 0;
+            // 客户端目标状态回写可能滞后 1–2 帧：在短暂同步宽限窗内仍观测到切换前的旧目标时，
+            // 不误判为玩家手动切目标，避免清空自动状态并绕过 150ms 节流造成 8ms 内重复切目标。
+            if (IsWithinProgrammaticSwitchGrace(in frame, current, now))
+            {
+                // 等待客户端回写确认；保留 _observedTarget、_automaticTarget 与节流截止时刻。
+            }
+            else
+            {
+                _observedTarget = current;
+                _programmaticPreviousTarget = null;
+                _programmaticSwitchUntilMs = 0;
+                _automaticTarget = null;
+                _preserveCurrentUntilMs = current is > 0 ? now + ManualSelectionHoldMs : now;
+                _nextEvaluationAtMs = now;
+                _aoeDecision = default;
+                _aoeHostileCount = 0;
+            }
+        }
+        else if (_programmaticSwitchUntilMs != 0)
+        {
+            _programmaticPreviousTarget = null;
+            _programmaticSwitchUntilMs = 0;
         }
 
         if (waitingForDuty && !SmartTargetContext.IsFieldTreasureHuntArea(frame))
@@ -214,7 +246,7 @@ internal sealed class TargetSelectorService(
         var provider = (canScoreAoe, canScoreAoe ? epoch : 0);
         var strategy = (settings.Enabled, settings.PrioritizeAttackMarkers, settings.Priority,
             frame.Encounter.ActiveFateId, inDeepDungeon, waitingForDuty,
-            _timelineAutoTargetSuspended, _timelinePriorityOverride,
+            _timelineAutoTargetSuspended, _externalAutoTargetSuspended, _timelinePriorityOverride,
             _timelineSwitchPolicy, _timelineSwitchMaxRangeYalms);
         if (provider != _aoeProvider || strategy != _strategy)
         {
@@ -330,7 +362,7 @@ internal sealed class TargetSelectorService(
                     blockRankerSwitch = true;
                 }
             }
-            else if (!_timelineAutoTargetSuspended)
+            else if (!_timelineAutoTargetSuspended && !_externalAutoTargetSuspended)
             {
                 if (onPriorityTarget)
                 {
@@ -411,7 +443,7 @@ internal sealed class TargetSelectorService(
             blockedTargets: _blockedTargets);
         _aoeDecision = aoeDecision;
         _aoeHostileCount = aoeDecision.IsValid ? liveHostileCount : 0;
-        if (!settings.Enabled || _timelineAutoTargetSuspended)
+        if (!settings.Enabled || _timelineAutoTargetSuspended || _externalAutoTargetSuspended)
             return false;
         if (blockRankerSwitch)
             return false;
@@ -442,7 +474,7 @@ internal sealed class TargetSelectorService(
             if (!excluded || !targets.TryClearTarget(automatic.ObjectId, automatic.DataId))
                 return false;
 
-            _observedTarget = null;
+            RecordProgrammaticTargetChange(current, nextTarget: null, now);
             _automaticTarget = null;
             if (CombatLog.IsActive)
             {
@@ -474,7 +506,8 @@ internal sealed class TargetSelectorService(
         if (!selected)
             return false;
 
-        _observedTarget = selectedObjectId = candidate.ObjectId;
+        selectedObjectId = candidate.ObjectId;
+        RecordProgrammaticTargetChange(current, candidate.ObjectId, now);
         _automaticTarget = (candidate.ObjectId, candidate.DataId);
         _preserveCurrentUntilMs = now;
         _lastSwitchTriggeredByDutyRule = triggeredDutyRule is not null;
@@ -517,7 +550,8 @@ internal sealed class TargetSelectorService(
         if (!selected)
             return false;
 
-        _observedTarget = selectedObjectId = entity.ObjectId;
+        selectedObjectId = entity.ObjectId;
+        RecordProgrammaticTargetChange(current, entity.ObjectId, now);
         _automaticTarget = (entity.ObjectId, entity.DataId);
         _preserveCurrentUntilMs = now;
         if (CombatLog.IsActive)
@@ -616,7 +650,8 @@ internal sealed class TargetSelectorService(
         if (!targets.TrySetHostileTarget(entity.ObjectId, entity.DataId, current))
             return false;
 
-        _observedTarget = selectedObjectId = entity.ObjectId;
+        selectedObjectId = entity.ObjectId;
+        RecordProgrammaticTargetChange(current, entity.ObjectId, now);
         _automaticTarget = (entity.ObjectId, entity.DataId);
         _preserveCurrentUntilMs = now;
         if (CombatLog.IsActive)
@@ -633,6 +668,36 @@ internal sealed class TargetSelectorService(
                 CombatLog.Field("priority", priority));
         }
         return true;
+    }
+
+    private void RecordProgrammaticTargetChange(ulong? previousTarget, ulong? nextTarget, long now)
+    {
+        _programmaticPreviousTarget = previousTarget;
+        _observedTarget = nextTarget;
+        _programmaticSwitchUntilMs = now + ProgrammaticSwitchGraceMs;
+    }
+
+    private bool IsWithinProgrammaticSwitchGrace(in CombatFrame frame, ulong? current, long now)
+    {
+        if (_programmaticSwitchUntilMs == 0 || now > _programmaticSwitchUntilMs || current != _programmaticPreviousTarget)
+            return false;
+        if (current is > 0)
+            return true;
+
+        // 从空目标切换到新目标时，仅在期望目标仍存活且有效时视为回写滞后；若目标已离场或退表则立刻重选。
+        if (_observedTarget is not { } expectedId || expectedId == 0)
+            return false;
+        if (!TargetSelection.TryFindEntity(frame, expectedId, out var entity)
+            || entity.IsDead != false
+            || entity.CurrentHp == 0
+            || entity.IsTargetable != true)
+        {
+            return false;
+        }
+
+        return !frame.EnemyList.IsAvailable
+            || frame.EnemyList.Entries.IsEmpty
+            || frame.EnemyList.Contains(expectedId);
     }
 
     private bool IsCurrentTargetAliveAndEligible(in CombatFrame frame, ulong currentId, float maxRangeYalms)

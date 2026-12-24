@@ -8,6 +8,9 @@ namespace AEAssist4.TargetSelector;
 internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, Func<ulong, uint, bool>? canAttackUnflaggedBattleNpc = null)
 {
     private const float SelectionRangeYalms = 30f;
+    internal const float NearestHysteresisYalms = 1.5f;
+    private const float MeleeEffectiveRangeYalms = 3.5f;
+    private const float RangedEffectiveRangeYalms = 25f;
     private const long TimelineFocusPriorityBoost = 100L;
     internal const long TimelineTargetDriftToleranceMs = 2_000L;
 
@@ -47,8 +50,9 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
         var inCombat = (frame.Encounter.InCombat ?? frame.Player.InCombat) == true;
         var enemyList = frame.EnemyList;
         var ordinaryField = context.Scene == SmartTargetScene.Field;
-        var inDutyCombat = context.Scene == SmartTargetScene.Fixed && inCombat
+        var inActiveFixedDuty = context.Scene == SmartTargetScene.Fixed
             && frame.Encounter is { IsDutyStarted: not false, DutyState: not DutyState.Complete };
+        var inDutyCombat = inActiveFixedDuty && inCombat;
         if (ordinaryField && settings.ExcludeTrainingDummies && (!enemyList.IsAvailable || enemyList.Entries.IsEmpty))
             return null;
 
@@ -93,6 +97,9 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
         var keepCurrent = settings.KeepCurrentTarget && current != 0;
         var bestIndex = -1;
         (long Duty, int AttackMarker, int Activity, double Score, bool Current, float Distance, ulong ObjectOrder) bestRank = default;
+        var hasCurrentCandidate = false;
+        var currentDistance = 0f;
+        (long Duty, int AttackMarker, int Activity, double Score, bool Current, float Distance, ulong ObjectOrder) currentRank = default;
         var priority = priorityOverride ?? (context.Scene switch
         {
             SmartTargetScene.Fixed => settings.Priority,
@@ -132,7 +139,8 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
 
             if ((!hostile && !mechanicTarget && !attackableNpc) || !alive)
                 continue;
-            var partyCombatTarget = inDutyCombat && restrictToList && !onEnemyList && hostile && entity.InCombat == true
+            // 四人本等固定副本中，即使本地玩家尚未进战（如 NPC 队友先行接敌），正在与小队交战的敌对单位也应纳入候选。
+            var partyCombatTarget = inActiveFixedDuty && !onEnemyList && hostile && entity.InCombat == true
                 && IsPartyTarget(frame, entity.CurrentTargetObjectId);
             var treasureEnemy = SmartTargetContext.IsFieldTreasureHuntEnemy(frame, entity);
             var preDutyExcluded = blocked.Contains(id)
@@ -175,14 +183,17 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
             var attackMarkerPriority = settings.PrioritizeAttackMarkers && entity.AttackMarkerNumber is >= 1 and <= 8 and { } marker
                 ? 9 - marker : 0;
             var activityPriority = context.PriorityOf(frame, entity, onEnemyList);
+            if (!inCombat && inActiveFixedDuty && (partyCombatTarget || onEnemyList))
+                activityPriority += 1;
             if (canUseAoe && dutyPriority > candidateDutyPriority)
             {
                 candidateDutyPriority = dutyPriority;
                 candidateCount = 0;
             }
-            // 可计入溅射的额外单位仍要通过敌对动作的准入条件，才能成为 AoE 主目标。
+            // 可计入溅射的额外单位仍要通过敌对动作的准入条件，才能成为 AoE 主目标；
+            // 副本内正在与小队交战的未入表敌人允许进入 AoE 候选，便于玩家建立群体仇恨前即选出最优溅射中心。
             if (canUseAoe && dutyPriority == candidateDutyPriority
-                && (!(unlistedAttackableNpc || partyCombatTarget) || id == current)
+                && (!unlistedAttackableNpc || id == current)
                 && (context.Scene != SmartTargetScene.DeepDungeon || id == current || hostile && (!enemyList.IsAvailable || onEnemyList)))
             {
                 if (candidateCount < _candidates.Length)
@@ -193,6 +204,12 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
             // 同分时先保留当前目标。智能策略用距离处理其余并列，固定策略沿用实体 ID。
             var rank = (dutyPriority, attackMarkerPriority,
                 activityPriority, score, id == current, context.Scene == SmartTargetScene.Fixed ? 0f : -distance, ulong.MaxValue - id);
+            if (id == current)
+            {
+                hasCurrentCandidate = true;
+                currentDistance = distance;
+                currentRank = rank;
+            }
             if (bestIndex >= 0 && rank.CompareTo(bestRank) <= 0)
                 continue;
             bestIndex = i;
@@ -215,6 +232,21 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
         // 硬目标继续按用户和副本的优先级排序；AoE建议只供对应技能指定目标。
         if (keepCurrent || bestIndex < 0 || entities[bestIndex].ObjectId == current)
             return null;
+
+        // 最近优先策略加入距离滞回，防止两个移动中的小怪距离微弱交错时高频来回切目标；
+        // 若当前目标超出职业有效射程而新候选处于射程内，则立即切换。
+        if (priority == TargetSelectorPriority.Nearest
+            && hasCurrentCandidate
+            && bestRank.Duty == currentRank.Duty
+            && bestRank.AttackMarker == currentRank.AttackMarker
+            && bestRank.Activity == currentRank.Activity)
+        {
+            var bestDistance = (float)-bestRank.Score;
+            var roleRange = EffectiveRoleRangeYalms(frame.Player.Role);
+            var bestBringsIntoRange = roleRange > 0f && currentDistance > roleRange && bestDistance <= roleRange;
+            if (!bestBringsIntoRange && (currentDistance - bestDistance) < NearestHysteresisYalms)
+                return null;
+        }
 
         var selected = entities[bestIndex];
         if (rules is not null)
@@ -355,6 +387,13 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
 
         return false;
     }
+
+    private static float EffectiveRoleRangeYalms(JobRole? role) => role switch
+    {
+        JobRole.Tank or JobRole.MeleeDps => MeleeEffectiveRangeYalms,
+        JobRole.RangedDps or JobRole.Healer or JobRole.MagicDps => RangedEffectiveRangeYalms,
+        _ => 0f
+    };
 
     private static double Score(TargetSelectorPriority priority, in EntitySnapshot entity, float distance) => priority switch
     {

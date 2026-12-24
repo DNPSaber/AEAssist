@@ -145,7 +145,7 @@ public sealed class DutyRunPlan
             LevelBandRules[i].Normalize();
         }
 
-        TargetRunCount = Math.Max(0, TargetRunCount);
+        TargetRunCount = Math.Clamp(TargetRunCount, 0, MaxTargetRunCount);
         RepairThresholdPercent = Math.Clamp(RepairThresholdPercent, 1, 99);
         NpcRepairSearchRangeYalms = float.IsFinite(NpcRepairSearchRangeYalms)
             ? Math.Clamp(NpcRepairSearchRangeYalms, 5f, 60f)
@@ -178,6 +178,12 @@ public sealed class DutyFlowSettings
 
     /// <summary>Whether to render the compact in-duty floating status island overlay (default off).</summary>
     public bool ShowInDutyOverlay { get; set; }
+
+    /// <summary>Whether to render 3D in-scene waypoint, navigation polyline, and combat positioning debug guides inside duties (default off).</summary>
+    public bool ShowWaypoints3D { get; set; }
+
+    /// <summary>Whether to enable automatic in-combat positioning and engagement during 4-man non-boss dungeon pulls (and out-of-range boss arenas) while DutyFlow is running.</summary>
+    public bool EnableNonBossCombatMovement { get; set; } = true;
 
     /// <summary>Normalizes nullable collections and bounds.</summary>
     public DutyFlowSettings Normalize()

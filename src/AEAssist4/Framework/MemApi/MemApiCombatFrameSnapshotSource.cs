@@ -82,7 +82,11 @@ internal sealed class MemApiCombatFrameSnapshotSource(
     private bool _skipHeavyWhenIdle;
     private bool _trustActiveSampling;
 
-    private readonly record struct TrackedCastState(uint ActionId, long RemainingMs, ulong? TargetObjectId);
+    private readonly record struct TrackedCastState(
+        uint ActionId,
+        long RemainingMs,
+        ulong? TargetObjectId,
+        System.Numerics.Vector3? CastLocation);
 
     private readonly record struct StatusTrackKey(ulong ActorId, uint StatusId, ulong SourceId);
 
@@ -228,7 +232,8 @@ internal sealed class MemApiCombatFrameSnapshotSource(
                     _currentCasts[snapshot.ObjectId] = new TrackedCastState(
                         castActionId,
                         snapshot.CastRemainingMs ?? 0,
-                        snapshot.CastTargetObjectId);
+                        snapshot.CastTargetObjectId,
+                        snapshot.CastLocation);
                 }
             }
 
@@ -650,14 +655,20 @@ internal sealed class MemApiCombatFrameSnapshotSource(
             {
                 EnqueueDiffEvent(new CombatEvent(
                     CombatEventKind.CastStarted, actorId, current.ActionId, nowMs,
-                    DiffEventOrdinal, _nextDiffSequence++, current.TargetObjectId));
+                    DiffEventOrdinal, _nextDiffSequence++, current.TargetObjectId)
+                {
+                    EffectPositionYalms = current.CastLocation
+                });
             }
             else if (prev.ActionId != current.ActionId)
             {
                 EmitDisappearedCast(actorId, prev, nowMs);
                 EnqueueDiffEvent(new CombatEvent(
                     CombatEventKind.CastStarted, actorId, current.ActionId, nowMs,
-                    DiffEventOrdinal, _nextDiffSequence++, current.TargetObjectId));
+                    DiffEventOrdinal, _nextDiffSequence++, current.TargetObjectId)
+                {
+                    EffectPositionYalms = current.CastLocation
+                });
             }
         }
 
@@ -1223,7 +1234,10 @@ internal sealed class MemApiCombatFrameSnapshotSource(
         if (cast is not { IsCasting: true } value)
             return null;
         System.Numerics.Vector3 location = value.TargetLocation;
-        return float.IsFinite(location.X) && float.IsFinite(location.Y) && float.IsFinite(location.Z)
+        return float.IsFinite(location.X)
+            && float.IsFinite(location.Y)
+            && float.IsFinite(location.Z)
+            && location.LengthSquared() > 1e-4f
             ? location
             : null;
     }

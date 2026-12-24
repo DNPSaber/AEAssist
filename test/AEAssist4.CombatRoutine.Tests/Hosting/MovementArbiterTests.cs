@@ -379,15 +379,25 @@ public sealed class MovementArbiterTests
         Assert.NotNull(movement.DesiredDirection);
         Assert.InRange(movement.DesiredDirection!.Value.Z, 0.99f, 1.01f);
 
-        // 算路失败时不盲目执行偏移移动。
+        // 算路失败（如卡离导航网格）但存在显式卡死微偏方向时，必须允许按原始偏转方向脱离网格外死角；无偏转时则停止。
         navigation.CustomPathPlanner = (_, _) => null;
-        var failedMacro = new MacroMovementRequest(
+        var failedMacroWithDeflect = new MacroMovementRequest(
             IsActive: true,
             Destination3D: new Vector3(40f, 0f, 0f),
             DeflectDirection3D: deflectDir);
-        var dFailed = arbiter.Update(Vector3.Zero, MicroMovementRequest.None, in failedMacro, nowSec: 1f);
+        var dFailedDeflect = arbiter.Update(Vector3.Zero, MicroMovementRequest.None, in failedMacroWithDeflect, nowSec: 1f);
         Assert.Equal(MacroNavigationStatus.Failed, ctrl.Status);
-        Assert.False(dFailed.LocalMovementActive);
+        Assert.True(dFailedDeflect.LocalMovementActive);
+        Assert.True(movement.IsOverrideActive);
+        Assert.NotNull(movement.DesiredDirection);
+        Assert.InRange(movement.DesiredDirection!.Value.Z, 0.99f, 1.01f);
+
+        var failedMacroNoDeflect = new MacroMovementRequest(
+            IsActive: true,
+            Destination3D: new Vector3(40f, 0f, 0f));
+        var dFailedStop = arbiter.Update(Vector3.Zero, MicroMovementRequest.None, in failedMacroNoDeflect, nowSec: 1.5f);
+        Assert.Equal(MacroNavigationStatus.Failed, ctrl.Status);
+        Assert.False(dFailedStop.LocalMovementActive);
         Assert.False(movement.IsOverrideActive);
     }
 

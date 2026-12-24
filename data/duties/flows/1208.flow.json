@@ -130,12 +130,7 @@
       "maxInteractDistanceYalms": 3.5,
       "searchRadiusYalms": 15,
       "interactTimeoutSec": 15,
-      "expectedDestination": {
-        "x": -172.821,
-        "y": -504,
-        "z": 76.576
-      },
-      "transitionMinDisplacementYalms": 12,
+      "transitionMinDisplacementYalms": 0,
       "transitionTimeoutSec": 20
     },
     {
@@ -161,11 +156,18 @@
       "id": "lgb_wp_6",
       "kind": "PullAnchor",
       "position": {
-        "x": -146.822,
-        "y": -500.176,
-        "z": 83.394
+        "x": -125.6,
+        "y": -500,
+        "z": 157.5
       },
       "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -178.7,
+          "y": -500,
+          "z": 116.2
+        }
+      ],
       "clearRadiusYalms": 16,
       "pullPolicy": "NpcTankLead"
     },
@@ -174,10 +176,17 @@
       "kind": "Transition",
       "position": {
         "x": -99.944,
-        "y": -497.823,
+        "y": -500,
         "z": 138.515
       },
       "toleranceYalms": 2,
+      "waypoints": [
+        {
+          "x": -100.3,
+          "y": -500,
+          "z": 153.7
+        }
+      ],
       "dataId": 0,
       "interactableKind": "Generic",
       "requiresYesNo": false,
@@ -199,7 +208,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d051herpekaris",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 16773,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -346,21 +355,6 @@
       },
       "toleranceYalms": 2.5,
       "waypoints": [
-        {
-          "x": -15.364,
-          "y": -93.9,
-          "z": -80.14
-        },
-        {
-          "x": -35.29,
-          "y": -94,
-          "z": -79.956
-        },
-        {
-          "x": -65.049,
-          "y": -94,
-          "z": -80.951
-        },
         {
           "x": -91.19,
           "y": -94,

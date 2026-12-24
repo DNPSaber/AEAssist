@@ -11,14 +11,13 @@ using Dalamud.Interface.Utility;
 namespace AEAssist4.Mechanics;
 
 /// <summary>
-/// 3D ground-projected mechanics scene guide overlay rendered onto ImGui's background draw list
-/// (following <c>MeleePositionalOverlay</c>: zero mouse-intercepting windows, zero heap allocations per frame).
+/// 3D 场景安全点引导浮层：在 ImGui 背景绘制层上仅绘制玩家到安全点的引导折线、目标双圆环与可选 SIPP 路径点
+/// （不拦截鼠标、零每帧堆分配；场地边界、危险形状、击退矢量等调试层统一保留在 2D 战术雷达）。
 /// </summary>
 [Service(typeof(IUiOverlayRenderer))]
 public sealed class MechanicsSceneGuideOverlayRenderer : IUiOverlayRenderer
 {
     private const int RingSegments = 32;
-    private const int MaxDebugLabels = 16;
 
     private readonly ICombatRoutineService _combat;
     private readonly Configuration _configuration;
@@ -59,7 +58,7 @@ public sealed class MechanicsSceneGuideOverlayRenderer : IUiOverlayRenderer
         DrawSceneGuides(drawList, viewport.Pos, scale, in projection, snapshot, _configuration.Mechanics.Debug);
     }
 
-    /// <summary>Draws 3D arena bounds, hazards, knockback arrows, safe-spot rings, guiding polyline, and optional debug layers.</summary>
+    /// <summary>仅在 3D 场景中绘制玩家到安全点的引导折线、安全点双圆环及可选 SIPP 路径/等待点。</summary>
     internal static void DrawSceneGuides(
         ImDrawListPtr drawList,
         Vector2 origin,
@@ -70,87 +69,6 @@ public sealed class MechanicsSceneGuideOverlayRenderer : IUiOverlayRenderer
     {
         var y = snapshot.SelfY;
 
-        // 1. Arena boundary outline on the ground plane.
-        if (!snapshot.Arena.IsUnbounded)
-        {
-            var arenaCol = ImGui.GetColorU32(UiColors.IslandBorder with { W = 0.72f });
-            if (snapshot.Arena.Kind == ArenaBoundsKind.Circle)
-                DrawWorldCircle(drawList, origin, in projection, snapshot.Arena.Center, y, snapshot.Arena.Param1, arenaCol, 1.8f * scale);
-            else if (snapshot.Arena.TryComputeAabb(out var min, out var max))
-                DrawWorldQuad(
-                    drawList,
-                    origin,
-                    in projection,
-                    min,
-                    new Vector2(max.X, min.Y),
-                    max,
-                    new Vector2(min.X, max.Y),
-                    y,
-                    fillCol: 0u,
-                    arenaCol,
-                    1.8f * scale);
-        }
-
-        // 2. Active hazard outlines and optional compact tags.
-        Span<char> tagBuf = stackalloc char[40];
-        var labelCol = ImGui.GetColorU32(UiColors.IslandText);
-        for (var i = 0; i < snapshot.HazardCount; i++)
-        {
-            ref readonly var item = ref snapshot.Hazards[i];
-            var urgent = item.RemainingSec < 1.5f;
-            var alpha = urgent ? 0.85f : item.RemainingSec < 4.0f ? 0.60f : 0.38f;
-            var strokeCol = ImGui.GetColorU32(UiColors.Error with { W = alpha });
-            var fillCol = ImGui.GetColorU32(UiColors.Error with { W = alpha * 0.22f });
-            var prim = item.Primitive;
-            DrawWorldHazard(drawList, origin, scale, in projection, in prim, y, fillCol, strokeCol);
-
-            if (debug?.ShowHazardLabels == true && i < MaxDebugLabels)
-            {
-                var len = MechanicsRadarOverlayRenderer.FormatHazardTag(in item, tagBuf);
-                if (len > 0 && projection.TryProject(new Vector3(item.Primitive.Origin.X, y, item.Primitive.Origin.Y), out var labelPos))
-                    drawList.AddText(labelPos + origin, labelCol, tagBuf[..len]);
-            }
-        }
-
-        // 3. Knockback prediction vectors from player position.
-        var kbCol = ImGui.GetColorU32(UiColors.Warning with { W = 0.90f });
-        for (var i = 0; i < snapshot.KnockbackCount; i++)
-        {
-            ref readonly var kb = ref snapshot.Knockbacks[i];
-            var dir = kb.IsRadial
-                ? NormalizeOrDefault(snapshot.SelfPosition - kb.OriginXZ, new Vector2(0f, 1f))
-                : HazardPrimitive.DirectionFromFacing(kb.DirectionRad);
-            var endXZ = snapshot.SelfPosition + (dir * MathF.Abs(kb.DistanceYalms));
-            DrawWorldArrow(drawList, origin, scale, in projection, snapshot.SelfPosition, endXZ, y, kbCol, 2.4f * scale);
-            DrawWorldCircle(drawList, origin, in projection, endXZ, y, 0.7f, kbCol, 1.6f * scale);
-        }
-
-        // 4. Optional coarse SIPP corridor centers.
-        if (debug?.ShowCorridorCells == true && snapshot.SippCorridorCount > 0)
-        {
-            var cellCol = ImGui.GetColorU32(UiColors.Info with { W = 0.55f });
-            for (var i = 0; i < snapshot.SippCorridorCount; i++)
-            {
-                var c = snapshot.SippCorridorCenters[i];
-                if (projection.TryProject(new Vector3(c.X, y, c.Y), out var sc))
-                    drawList.AddCircleFilled(sc + origin, 3.0f * scale, cellCol, 6);
-            }
-        }
-
-        // 5. Optional slot anchors.
-        if (debug?.ShowSlotAnchors == true && snapshot.SlotAnchorCount > 0)
-        {
-            for (var i = 0; i < snapshot.SlotAnchorCount; i++)
-            {
-                ref readonly var sa = ref snapshot.SlotAnchors[i];
-                var col = ImGui.GetColorU32((sa.IsLocked ? UiColors.Warning : UiColors.Info) with { W = 0.85f });
-                DrawWorldCircle(drawList, origin, in projection, sa.AnchorXZ, y, 0.8f, col, 1.6f * scale);
-                if (sa.IsSelf)
-                    DrawWorldSegment(drawList, origin, in projection, snapshot.SelfPosition, sa.AnchorXZ, y, col, 1.4f * scale);
-            }
-        }
-
-        // 6. Player-to-safe-spot guiding polyline, arrow, and double-ring target beacon.
         if (snapshot.NeedsMove || (debug?.ShowSippPath == true && snapshot.WaypointCount > 0))
         {
             var baseCol = snapshot.IsUnavoidable ? UiColors.Error : UiColors.Success;
@@ -186,90 +104,6 @@ public sealed class MechanicsSceneGuideOverlayRenderer : IUiOverlayRenderer
         {
             var waitCol = ImGui.GetColorU32(UiColors.Warning with { W = 0.90f });
             DrawWorldCircle(drawList, origin, in projection, snapshot.WaitPointXZ, y, 0.75f, waitCol, 1.8f * scale);
-        }
-    }
-
-    private static void DrawWorldHazard(
-        ImDrawListPtr drawList,
-        Vector2 origin,
-        float scale,
-        in WorldProjection projection,
-        in HazardPrimitive prim,
-        float y,
-        uint fillCol,
-        uint strokeCol)
-    {
-        var thickness = 1.6f * scale;
-        switch (prim.Kind)
-        {
-            case HazardKind.Circle:
-                DrawWorldCircle(drawList, origin, in projection, prim.Origin, y, prim.Param1, strokeCol, thickness);
-                break;
-            case HazardKind.Donut:
-                DrawWorldCircle(drawList, origin, in projection, prim.Origin, y, prim.Param1, strokeCol, thickness);
-                DrawWorldCircle(drawList, origin, in projection, prim.Origin, y, prim.Param2, strokeCol, thickness);
-                break;
-            case HazardKind.Rect:
-            {
-                var fwd = HazardPrimitive.DirectionFromFacing(prim.FacingRadians);
-                var right = new Vector2(fwd.Y, -fwd.X);
-                var f = prim.Origin + (fwd * prim.Param1);
-                var b = prim.Origin - (fwd * prim.Param3);
-                DrawWorldQuad(drawList, origin, in projection, f - (right * prim.Param2), f + (right * prim.Param2), b + (right * prim.Param2), b - (right * prim.Param2), y, fillCol, strokeCol, thickness);
-                break;
-            }
-            case HazardKind.Cross:
-            {
-                var fwd = HazardPrimitive.DirectionFromFacing(prim.FacingRadians);
-                var right = new Vector2(fwd.Y, -fwd.X);
-                var len = prim.Param1;
-                var hw = prim.Param2;
-                DrawWorldQuad(drawList, origin, in projection, prim.Origin + (fwd * len) - (right * hw), prim.Origin + (fwd * len) + (right * hw), prim.Origin - (fwd * len) + (right * hw), prim.Origin - (fwd * len) - (right * hw), y, fillCol, strokeCol, thickness);
-                DrawWorldQuad(drawList, origin, in projection, prim.Origin + (right * len) - (fwd * hw), prim.Origin + (right * len) + (fwd * hw), prim.Origin - (right * len) + (fwd * hw), prim.Origin - (right * len) - (fwd * hw), y, fillCol, strokeCol, thickness);
-                break;
-            }
-            case HazardKind.Cone:
-            case HazardKind.DonutSector:
-            {
-                const int segs = 16;
-                var innerR = prim.Kind == HazardKind.DonutSector ? MathF.Max(0f, prim.Param2) : 0f;
-                var half = prim.Kind == HazardKind.DonutSector ? prim.Param3 : prim.Param2;
-                var outerR = prim.Param1;
-                var pStart = prim.Origin + (HazardPrimitive.DirectionFromFacing(prim.FacingRadians - half) * outerR);
-                var pEnd = prim.Origin + (HazardPrimitive.DirectionFromFacing(prim.FacingRadians + half) * outerR);
-                var iStart = prim.Origin + (HazardPrimitive.DirectionFromFacing(prim.FacingRadians - half) * innerR);
-                var iEnd = prim.Origin + (HazardPrimitive.DirectionFromFacing(prim.FacingRadians + half) * innerR);
-                DrawWorldSegment(drawList, origin, in projection, iStart, pStart, y, strokeCol, thickness);
-                DrawWorldSegment(drawList, origin, in projection, iEnd, pEnd, y, strokeCol, thickness);
-                DrawWorldArc(drawList, origin, in projection, prim.Origin, y, outerR, prim.FacingRadians - half, prim.FacingRadians + half, segs, strokeCol, thickness);
-                if (innerR > 0.1f)
-                    DrawWorldArc(drawList, origin, in projection, prim.Origin, y, innerR, prim.FacingRadians - half, prim.FacingRadians + half, segs, strokeCol, thickness);
-                break;
-            }
-            case HazardKind.Capsule:
-            {
-                var delta = prim.SecondaryPoint - prim.Origin;
-                var len = delta.Length();
-                if (len < 1e-3f)
-                    DrawWorldCircle(drawList, origin, in projection, prim.Origin, y, prim.Param1, strokeCol, thickness);
-                else
-                {
-                    var dir = delta / len;
-                    var right = new Vector2(dir.Y, -dir.X);
-                    DrawWorldQuad(drawList, origin, in projection, prim.Origin - (right * prim.Param1), prim.Origin + (right * prim.Param1), prim.SecondaryPoint + (right * prim.Param1), prim.SecondaryPoint - (right * prim.Param1), y, fillCol, strokeCol, thickness);
-                }
-                break;
-            }
-            case HazardKind.Polygon when prim.VertexCount >= 3:
-            {
-                var n = Math.Min((int)prim.VertexCount, 8);
-                for (var v = 0; v < n; v++)
-                    DrawWorldSegment(drawList, origin, in projection, prim.PolygonVertices[v], prim.PolygonVertices[(v + 1) % n], y, strokeCol, thickness);
-                break;
-            }
-            default:
-                DrawWorldCircle(drawList, origin, in projection, prim.Origin, y, prim.Param1, strokeCol, thickness);
-                break;
         }
     }
 
@@ -324,35 +158,6 @@ public sealed class MechanicsSceneGuideOverlayRenderer : IUiOverlayRenderer
             drawList.AddPolyline(ref pts[0], count, color, ImDrawFlags.None, thickness);
     }
 
-    private static void DrawWorldQuad(
-        ImDrawListPtr drawList,
-        Vector2 origin,
-        in WorldProjection projection,
-        Vector2 p0,
-        Vector2 p1,
-        Vector2 p2,
-        Vector2 p3,
-        float y,
-        uint fillCol,
-        uint strokeCol,
-        float thickness)
-    {
-        var ok0 = projection.TryProject(new Vector3(p0.X, y, p0.Y), out var s0, out _);
-        var ok1 = projection.TryProject(new Vector3(p1.X, y, p1.Y), out var s1, out _);
-        var ok2 = projection.TryProject(new Vector3(p2.X, y, p2.Y), out var s2, out _);
-        var ok3 = projection.TryProject(new Vector3(p3.X, y, p3.Y), out var s3, out _);
-        s0 += origin;
-        s1 += origin;
-        s2 += origin;
-        s3 += origin;
-        if (fillCol != 0u && ok0 && ok1 && ok2 && ok3)
-            drawList.AddQuadFilled(s0, s1, s2, s3, fillCol);
-        if (ok0 && ok1) drawList.AddLine(s0, s1, strokeCol, thickness);
-        if (ok1 && ok2) drawList.AddLine(s1, s2, strokeCol, thickness);
-        if (ok2 && ok3) drawList.AddLine(s2, s3, strokeCol, thickness);
-        if (ok3 && ok0) drawList.AddLine(s3, s0, strokeCol, thickness);
-    }
-
     private static void DrawWorldSegment(
         ImDrawListPtr drawList,
         Vector2 origin,
@@ -403,11 +208,5 @@ public sealed class MechanicsSceneGuideOverlayRenderer : IUiOverlayRenderer
             pb - (unit * headLen) + (perp * headWidth),
             pb - (unit * headLen) - (perp * headWidth),
             color);
-    }
-
-    private static Vector2 NormalizeOrDefault(Vector2 v, Vector2 fallback)
-    {
-        var lenSq = v.LengthSquared();
-        return lenSq > 1e-6f ? v / MathF.Sqrt(lenSq) : fallback;
     }
 }

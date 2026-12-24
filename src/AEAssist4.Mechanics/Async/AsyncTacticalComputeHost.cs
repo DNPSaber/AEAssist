@@ -43,6 +43,7 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
     private long _epoch = 1;
     private long _submissionGeneration;
     private long _lastPreemptionEdgeHash;
+    private long _lastP0CancelGen;
     private int _p0InFlight;
     private float _estimatedSolveLatencyMs;
     private long _completedSolveCount;
@@ -115,6 +116,7 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
             return;
 
         _cancellation.AdvanceGeneration();
+        Volatile.Write(ref _lastP0CancelGen, 0L);
         Volatile.Write(ref _p0InFlight, 0);
         SignalWorkerSafe();
     }
@@ -147,8 +149,9 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
         if (priority == ComputeTriggerPriority.P0Critical && (isTopologyEdge || Volatile.Read(ref _p0InFlight) == 0))
         {
             Volatile.Write(ref _lastPreemptionEdgeHash, edgeHash);
-            Volatile.Write(ref _p0InFlight, 1);
             cancelGen = _cancellation.AdvanceGeneration();
+            Volatile.Write(ref _lastP0CancelGen, cancelGen);
+            Volatile.Write(ref _p0InFlight, 1);
         }
         else if (isTopologyEdge)
         {
@@ -215,6 +218,7 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
     {
         Interlocked.Increment(ref _epoch);
         Volatile.Write(ref _lastPreemptionEdgeHash, 0L);
+        Volatile.Write(ref _lastP0CancelGen, 0L);
         Volatile.Write(ref _p0InFlight, 0);
         _cancellation.AdvanceGeneration();
     }
@@ -225,6 +229,7 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
         Interlocked.Exchange(ref _running, 0);
+        Volatile.Write(ref _lastP0CancelGen, 0L);
         Volatile.Write(ref _p0InFlight, 0);
         _cancellation.MarkDisposed();
         SignalWorkerSafe();
@@ -294,8 +299,11 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
             output.Clear();
             Interlocked.Increment(ref _failedSolveCount);
             _logger.Log(MechanicLogLevel.Warning, $"[AsyncTacticalComputeHost] Kernel exception on gen={input.Generation}: {ex.GetType().Name}: {ex.Message}");
-            if (input.TriggerPriority == ComputeTriggerPriority.P0Critical)
+            if (input.TriggerPriority == ComputeTriggerPriority.P0Critical
+                || input.CancelGeneration >= Volatile.Read(ref _lastP0CancelGen))
+            {
                 Volatile.Write(ref _p0InFlight, 0);
+            }
             return;
         }
 
@@ -308,8 +316,11 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
             return;
         }
 
-        if (input.TriggerPriority == ComputeTriggerPriority.P0Critical)
+        if (input.TriggerPriority == ComputeTriggerPriority.P0Critical
+            || input.CancelGeneration >= Volatile.Read(ref _lastP0CancelGen))
+        {
             Volatile.Write(ref _p0InFlight, 0);
+        }
 
         output.SolveDurationMicroseconds = elapsedUs;
         output.WasPreempted = false;

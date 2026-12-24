@@ -1,0 +1,1012 @@
+using System.Numerics;
+using System.Text.Json;
+using AEAssist4.CombatRoutine;
+using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.CombatRoutine.Ui;
+using AEAssist4.Config;
+using AEAssist4.DutyFlow;
+using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Lifecycle;
+using AEAssist4.Framework.MemApi;
+using AEAssist4.Jobs;
+using AEAssist4.Movement;
+using AEAssist4.Simulation;
+using AEAssist4.Simulator.Mocks;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using FlowQueueOptions = AEAssist4.DutyFlow.DutyQueueOptions;
+using FlowQueueState = AEAssist4.DutyFlow.DutyQueueState;
+
+namespace AEAssist4.CombatRoutine.Tests.DutyFlow;
+
+/// <summary>DutyFlow 审计缺陷、T1208 转场修复、首领回退、团灭恢复与宿主集成行为测试。</summary>
+public sealed class DutyFlowAuditFixesTests
+{
+    private sealed class StubFlowPort : IDutyFlowPort
+    {
+        public List<(ulong ObjectId, uint DataId, DutyInteractableKind Kind)> InteractCalls { get; } = [];
+        public List<(bool Active, bool SuspendAutoTarget)> CombatStates { get; } = [];
+        public Func<ulong, uint, DutyInteractableKind, DutyFlowPortResult>? OnInteract { get; set; }
+        public Func<bool, DutyFlowPortResult>? OnYesNo { get; set; }
+        public DutyFlowCapabilities Capabilities { get; set; } = DutyFlowCapabilities.ConfirmYesNo | DutyFlowCapabilities.UseReturn;
+
+        public DutyFlowPortResult TryInteract(ulong gameObjectId, uint dataId, DutyInteractableKind kind)
+        {
+            InteractCalls.Add((gameObjectId, dataId, kind));
+            return OnInteract?.Invoke(gameObjectId, dataId, kind) ?? DutyFlowPortResult.Succeeded;
+        }
+
+        public DutyFlowPortResult TryConfirmSelectYesNo(bool accept) =>
+            OnYesNo?.Invoke(accept) ?? DutyFlowPortResult.Succeeded;
+
+        public DutyFlowPortResult TryUseReturn() => DutyFlowPortResult.Succeeded;
+        public DutyFlowPortResult TryConfirmRevive() => DutyFlowPortResult.Succeeded;
+        public void SetCombatActive(bool active, bool suspendAutoTarget) => CombatStates.Add((active, suspendAutoTarget));
+        public DutyFlowPortResult TryLeaveDuty(bool forced) => DutyFlowPortResult.Succeeded;
+    }
+
+    private sealed class StubPrepPort : IDutyPrepPort
+    {
+        public DutyDurabilitySnapshot Durability { get; set; } = new(12, 10, 4, true);
+        public Func<DutyFlowPortResult>? OnEquip { get; set; }
+        public Func<DutyFlowPortResult>? OnSelfRepair { get; set; }
+        public Func<DutyFlowPortResult>? OnExtractMateria { get; set; }
+        public bool HasMateria { get; set; }
+        public bool ConfirmRepair { get; set; }
+
+        public DutyDurabilitySnapshot ReadDurability(int thresholdPercent) => Durability;
+        public DutyFlowPortResult EquipRecommendedGear() => OnEquip?.Invoke() ?? DutyFlowPortResult.Succeeded;
+        public DutyFlowPortResult RequestSelfRepair() => OnSelfRepair?.Invoke() ?? DutyFlowPortResult.Succeeded;
+        public DutyFlowPortResult AdvanceNpcRepair(ulong npcGameObjectId) => DutyFlowPortResult.Succeeded;
+        public DutyFlowPortResult CloseNpcRepair() => DutyFlowPortResult.Succeeded;
+        public bool IsRepairConfirmed(in DutyDurabilitySnapshot before, in DutyDurabilitySnapshot after) => ConfirmRepair;
+        public bool HasExtractableMateria() => HasMateria;
+        public DutyFlowPortResult RequestExtractMateria() => OnExtractMateria?.Invoke() ?? DutyFlowPortResult.Succeeded;
+        public bool IsMateriaExtractionConfirmed() => false;
+        public DutyFlowPortResult TryUseConsumable(uint itemId, ulong playerGameObjectId) => DutyFlowPortResult.Succeeded;
+    }
+
+    private sealed class StubCyclePort : IDutyCyclePort
+    {
+        public int ConfirmCalls { get; private set; }
+        public int QueueCalls { get; private set; }
+        public FlowQueueState QueueState { get; set; } = FlowQueueState.Idle;
+        public Func<DutyFlowPortResult>? OnConfirm { get; set; }
+
+        public DutyFlowPortResult OpenDutyPanel(DutyEntryMode entryMode) => DutyFlowPortResult.Succeeded;
+
+        public DutyFlowPortResult QueueDuty(DutyEntryMode entryMode, uint contentFinderConditionId, ReadOnlySpan<byte> trustMemberIds, in FlowQueueOptions options)
+        {
+            QueueCalls++;
+            return DutyFlowPortResult.Succeeded;
+        }
+
+        public FlowQueueState GetQueueState() => QueueState;
+        public void CancelQueue() => QueueState = FlowQueueState.Idle;
+
+        public DutyFlowPortResult ConfirmDutyEntry()
+        {
+            ConfirmCalls++;
+            return OnConfirm?.Invoke() ?? DutyFlowPortResult.Waiting("ConfirmPending");
+        }
+
+        public DutyFlowPortResult LeaveDuty(bool forced) => DutyFlowPortResult.Succeeded;
+        public int CopyPendingLoot(Span<DutyPendingLootItem> destination) => 0;
+        public DutyFlowPortResult RollLoot(int slotIndex, DutyLootAction action) => DutyFlowPortResult.Succeeded;
+    }
+
+    private static DutyFlowEngine StartEngine(IDutyFlowPort port, Vector3 initialPos, params DutyFlowNode[] nodes)
+    {
+        var engine = new DutyFlowEngine(port);
+        var doc = new DutyFlowDocument
+        {
+            TerritoryId = 1208u,
+            DutyKey = "audit_test",
+            Nodes = [.. nodes]
+        };
+        var res = engine.Start(doc, DutyFlowRoleCategory.Caster, initialPos, nowSec: 0f);
+        Assert.True(res.IsValid, string.Join("; ", res.Issues.Select(i => i.Message)));
+        return engine;
+    }
+
+    private static string FindRepoFlowsDirectory()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(dir.FullName, "data", "duties", "flows");
+            if (Directory.Exists(candidate))
+                return candidate;
+            dir = dir.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Could not locate data/duties/flows directory.");
+    }
+
+    [Fact]
+    public void T1208FlowHasValidWarp7WaypointFloorTriggerAndBoss1DataId()
+    {
+        var flowPath = Path.Combine(FindRepoFlowsDirectory(), "1208.flow.json");
+        var doc = JsonSerializer.Deserialize(File.ReadAllBytes(flowPath), DutyFlowJsonContext.Default.DutyFlowDocument);
+        Assert.NotNull(doc);
+
+        var validation = DutyFlowValidator.Validate(doc);
+        Assert.True(validation.IsValid);
+        Assert.Empty(validation.Issues);
+
+        var warp7 = Assert.Single(doc.Nodes, n => n.Id == "lgb_warp_7");
+        Assert.Equal(DutyFlowNodeKind.Transition, warp7.Kind);
+        Assert.Equal(-99.944f, warp7.Position.X, precision: 3);
+        Assert.Equal(-500f, warp7.Position.Y, precision: 3);
+        Assert.Equal(138.515f, warp7.Position.Z, precision: 3);
+        var turnWp = Assert.Single(warp7.Waypoints);
+        Assert.Equal(-100.3f, turnWp.X, precision: 3);
+        Assert.Equal(-500f, turnWp.Y, precision: 3);
+        Assert.Equal(153.7f, turnWp.Z, precision: 3);
+
+        var boss1 = Assert.Single(doc.Nodes, n => n.Id == "boss_1_d051herpekaris");
+        Assert.Equal(16773u, boss1.PrimaryBossDataId);
+    }
+
+    [Fact]
+    public void ExecuteTransitionWalksWaypointsAndNudgesWhenWalkThroughStallsBeforeTimeout()
+    {
+        var port = new StubFlowPort();
+        var warp = new DutyFlowNode
+        {
+            Id = "lgb_warp_7",
+            Kind = DutyFlowNodeKind.Transition,
+            Position = new DutyFlowVector3(-99.944f, -500f, 138.515f),
+            ToleranceYalms = 2f,
+            Waypoints = [new DutyFlowVector3(-100.3f, -500f, 153.7f)],
+            DataId = 0u,
+            ExpectedDestination = new DutyFlowVector3(-88f, -120f, -164.2f),
+            TransitionMinDisplacementYalms = 12f,
+            TransitionTimeoutSec = 10f
+        };
+        var next = new DutyFlowNode { Id = "boss_1", Position = new DutyFlowVector3(-87.8f, -120f, -192.2f) };
+
+        var engine = StartEngine(port, new Vector3(-125.6f, -500f, 157.5f), warp, next);
+
+        // 先走向走廊拐角路点。
+        var toWp = engine.Tick(new DutyFlowContext
+        {
+            NowSec = 1f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = new Vector3(-120f, -500f, 157f)
+        });
+        Assert.True(toWp.MoveRequest.IsActive);
+        Assert.Equal(new Vector3(-100.3f, -500f, 153.7f), toWp.MoveRequest.TargetPosition);
+
+        // 到达拐角路点后切向真实触发点。
+        engine.Tick(new DutyFlowContext
+        {
+            NowSec = 2f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = new Vector3(-100.3f, -500f, 153.7f)
+        });
+        var toTrigger = engine.Tick(new DutyFlowContext
+        {
+            NowSec = 2.5f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = new Vector3(-100.2f, -500f, 148f)
+        });
+        Assert.True(toTrigger.MoveRequest.IsActive);
+        Assert.Equal(new Vector3(-99.944f, -500f, 138.515f), toTrigger.MoveRequest.TargetPosition);
+
+        // 到位后前 3 秒静候切图，不发移动；超过 3 秒未切图时主动轻推；达到 TransitionTimeoutSec 仍超时失败。
+        var arrivedPos = new Vector3(-99.944f, -500f, 138.515f);
+        var waitStart = engine.Tick(new DutyFlowContext
+        {
+            NowSec = 5f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = arrivedPos
+        });
+        Assert.Equal(DutyFlowState.WaitingTransition, waitStart.State);
+        Assert.False(waitStart.MoveRequest.IsActive);
+
+        var nudge = engine.Tick(new DutyFlowContext
+        {
+            NowSec = 8.5f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = arrivedPos
+        });
+        Assert.Equal(DutyFlowState.WaitingTransition, nudge.State);
+        Assert.True(nudge.MoveRequest.IsActive);
+        // 沿 node.Waypoints[^1] (-100.3, -500, 153.7) -> anchor (-99.944, -500, 138.515) 朝南轻推 1.2y。
+        var expectedNudgeTarget = nudge.MoveRequest.TargetPosition;
+        Assert.True(expectedNudgeTarget.Z < arrivedPos.Z - 1.0f, $"Expected southward nudge past {arrivedPos.Z}, got {expectedNudgeTarget.Z}");
+
+        // 玩家朝轻推方向跨出 0.5y 后，目标必须保持 1.2y 偏移，不得在 0.35y 处拉回锚点产生抖动循环。
+        var steppedPos = new Vector3(arrivedPos.X, arrivedPos.Y, arrivedPos.Z - 0.5f);
+        var nudgeMidStep = engine.Tick(new DutyFlowContext
+        {
+            NowSec = 8.8f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = steppedPos
+        });
+        Assert.Equal(DutyFlowState.WaitingTransition, nudgeMidStep.State);
+        Assert.True(nudgeMidStep.MoveRequest.IsActive);
+        Assert.Equal(expectedNudgeTarget, nudgeMidStep.MoveRequest.TargetPosition);
+
+        var timedOut = engine.Tick(new DutyFlowContext
+        {
+            NowSec = 15.5f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = arrivedPos
+        });
+        Assert.Equal(DutyFlowState.Failed, timedOut.State);
+        Assert.Equal(DutyFlowFailureReason.TransitionTimeout, timedOut.FailureReason);
+    }
+
+    [Fact]
+    public void BossArenaWithZeroDataIdTracksBossAliveCorpseAndIgnoresTrailingTrash()
+    {
+        var port = new StubFlowPort();
+        var bossNode = new DutyFlowNode
+        {
+            Id = "boss_zero",
+            Kind = DutyFlowNodeKind.BossArena,
+            PrimaryBossDataId = 0u,
+            Position = new DutyFlowVector3(0f, 1f, 0f),
+            WaitForParty = false,
+            ArenaBounds = new DutyFlowArenaBounds { Shape = DutyArenaShape.Circle, Center = new DutyFlowVector3(0f, 1f, 0f), Radius = 20f }
+        };
+        var next = new DutyFlowNode { Id = "after_boss", Position = new DutyFlowVector3(40f, 1f, 0f) };
+        var engine = StartEngine(port, new Vector3(0f, 1f, 0f), bossNode, next);
+
+        var idleBoss = new DutyFlowActor
+        {
+            GameObjectId = 1001UL, DataId = 16774u, Kind = DutyFlowActorKind.Enemy,
+            IsBoss = true, IsHostile = true, IsDead = false, InCombat = false, Position = new Vector3(0f, 1f, 5f)
+        };
+        var trailingTrash = new DutyFlowActor
+        {
+            GameObjectId = 2001UL, DataId = 9001u, Kind = DutyFlowActorKind.Enemy,
+            IsBoss = false, IsHostile = true, IsDead = false, InCombat = true, Position = new Vector3(2f, 1f, 2f)
+        };
+
+        // 拖进首领房的小怪进入战斗，但首领未开打且非首领战：不得锁定 _bossEngaged，清完小怪后不得提前过点。
+        engine.Tick(new DutyFlowContext
+        {
+            NowSec = 1f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, InCombat = true,
+            EncounterInBossBattle = false, PlayerPosition = new Vector3(0f, 1f, 0f),
+            NearbyActors = new[] { idleBoss, trailingTrash }
+        });
+        for (var t = 2f; t <= 8f; t += 1f)
+        {
+            var step = engine.Tick(new DutyFlowContext
+            {
+                NowSec = t, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, InCombat = false,
+                PlayerPosition = new Vector3(0f, 1f, 0f),
+                NearbyActors = new[] { idleBoss, trailingTrash with { IsDead = true, InCombat = false } }
+            });
+            Assert.Equal("boss_zero", step.NodeId);
+        }
+
+        // 首领真正开打 -> 动态捕获 DataId 16774；击杀并消失 3s 后正常推进且写入 DefeatedBossDataIds。
+        engine.Tick(new DutyFlowContext
+        {
+            NowSec = 10f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, InCombat = true,
+            EncounterInBossBattle = true, PlayerPosition = new Vector3(0f, 1f, 0f),
+            NearbyActors = new[] { idleBoss with { InCombat = true } }
+        });
+        engine.Tick(new DutyFlowContext
+        {
+            NowSec = 12f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, InCombat = false,
+            PlayerPosition = new Vector3(0f, 1f, 0f),
+            NearbyActors = new[] { idleBoss with { IsDead = true, InCombat = false } }
+        });
+        var cleared = engine.Tick(new DutyFlowContext
+        {
+            NowSec = 15.5f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, InCombat = false,
+            PlayerPosition = new Vector3(0f, 1f, 0f),
+            NearbyActors = new[] { idleBoss with { IsDead = true, InCombat = false } }
+        });
+        Assert.Equal("after_boss", cleared.NodeId);
+        Assert.Contains(16774u, engine.DefeatedBossDataIds);
+
+        // 一击秒杀（未采样到战斗直接看到 IsBoss 尸体）须完整走完 3s BossGoneConfirmSec 确认窗，不得在 0.5s 后提前推进。
+        var oneShotEngine = StartEngine(new StubFlowPort(), new Vector3(0f, 1f, 0f), bossNode, next);
+        oneShotEngine.Tick(new DutyFlowContext
+        {
+            NowSec = 1f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = new Vector3(0f, 1f, 0f),
+            NearbyActors = new[] { idleBoss with { IsDead = true, InCombat = false } }
+        });
+        var earlyCheck = oneShotEngine.Tick(new DutyFlowContext
+        {
+            NowSec = 1.5f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = new Vector3(0f, 1f, 0f),
+            NearbyActors = new[] { idleBoss with { IsDead = true, InCombat = false } }
+        });
+        Assert.Equal("boss_zero", earlyCheck.NodeId);
+        Assert.DoesNotContain(16774u, oneShotEngine.DefeatedBossDataIds);
+
+        var stillConfirming = oneShotEngine.Tick(new DutyFlowContext
+        {
+            NowSec = 3.5f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = new Vector3(0f, 1f, 0f)
+        });
+        Assert.Equal("boss_zero", stillConfirming.NodeId);
+
+        var oneShotDone = oneShotEngine.Tick(new DutyFlowContext
+        {
+            NowSec = 4.5f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = new Vector3(0f, 1f, 0f)
+        });
+        Assert.Equal("after_boss", oneShotDone.NodeId);
+        Assert.Contains(16774u, oneShotEngine.DefeatedBossDataIds);
+
+        // ResumeWithDocument 在 PrimaryBossDataId==0 战斗中热重载时也能锁定 _bossEngaged。
+        var resumeEngine = new DutyFlowEngine(new StubFlowPort());
+        var resumeDoc = new DutyFlowDocument { TerritoryId = 1208u, DutyKey = "resume_zero", Nodes = [bossNode, next] };
+        var resumeCtx = new DutyFlowContext
+        {
+            NowSec = 1f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, InCombat = true,
+            EncounterInBossBattle = true, PlayerPosition = new Vector3(0f, 1f, 0f),
+            NearbyActors = new[] { idleBoss with { InCombat = true } }
+        };
+        Assert.True(resumeEngine.ResumeWithDocument(resumeDoc, DutyFlowRoleCategory.Caster, 0, in resumeCtx).IsValid);
+        Assert.True(resumeEngine.GetDebugSnapshot(new Vector3(0f, 1f, 0f), 1f).BossEngaged);
+    }
+
+    [Fact]
+    public void WorldSensorRetainsAliveUntargetableBossExcludesPartyPetsAndResolvesCasterRole()
+    {
+        var config = new Configuration();
+        config.DutyFlow.Enabled = true;
+        var sensor = new DutyFlowWorldSensor(config);
+
+        var frame = default(CombatFrame) with
+        {
+            Header = new CombatFrameHeader(1000L, 1208u, 1),
+            Player = new PlayerSnapshot(100UL, JobId.Summoner, 99, new Vector3(0f, 1f, 0f), 0f, 1000, 1000, 10000, 10000, false, false, null, null, false, false, 0UL)
+            {
+                Role = JobRole.RangedDps
+            },
+            Encounter = default(EncounterSnapshot) with { DutyState = DutyState.InProgress, IsDutyStarted = true, InBossBattle = true },
+            Party = new[]
+            {
+                new PartyMemberSnapshot(1, 100UL, JobId.Summoner, 99, 1000, 1000, 10000, 10000, false) { Role = JobRole.RangedDps, PositionYalms = new Vector3(0f, 1f, 0f) },
+                new PartyMemberSnapshot(2, 101UL, JobId.BlackMage, 99, 1000, 1000, 10000, 10000, false) { Role = JobRole.RangedDps, PositionYalms = new Vector3(2f, 1f, 0f) }
+            },
+            Entities = new[]
+            {
+                // 转阶段不可选中存活首领（Category=Friendly, IsTargetable=false, IsBoss=true）必须保留。
+                new EntitySnapshot(500UL, 16773u, CombatEntityCategory.Friendly, new Vector3(10f, 1f, 0f), 3f, 0f, null, false, null, null, IsTargetable: false, IsHostile: false, IsDead: false, InCombat: true, 500000, 1000000, 0, 0, 0UL)
+                {
+                    ObjectKind = EntityObjectKind.BattleNpc,
+                    IsBoss = true
+                },
+                // 刷新下降中短暂不可选中的敌对小怪也必须保留为敌对。
+                new EntitySnapshot(501UL, 17000u, CombatEntityCategory.Hostile, new Vector3(12f, 1f, 0f), 1f, 0f, null, false, null, null, IsTargetable: false, IsHostile: true, IsDead: false, InCombat: false, 50000, 50000, 0, 0, 0UL)
+                {
+                    ObjectKind = EntityObjectKind.BattleNpc
+                },
+                // 玩家召唤物（OwnerObjectId == 玩家）即使在战斗中也不得被误收进 Enemies。
+                new EntitySnapshot(502UL, 9999u, CombatEntityCategory.Friendly, new Vector3(1f, 1f, 0f), 0.5f, 0f, null, false, null, null, IsTargetable: false, IsHostile: false, IsDead: false, InCombat: true, 100, 100, 0, 0, 0UL)
+                {
+                    ObjectKind = EntityObjectKind.BattleNpc,
+                    OwnerObjectId = 100UL
+                }
+            }
+        };
+
+        sensor.OnCombatFrame(in frame, isCombatPaused: false, isCombatStopped: false);
+        Assert.True(sensor.TryTakeFrame(out var state));
+        Assert.Equal(DutyFlowRoleCategory.Caster, state.PlayerRole);
+        Assert.Equal(DutyFlowRoleCategory.Caster, sensor.Party.Span[1].Role);
+
+        var enemies = sensor.Enemies.ToArray();
+        Assert.Contains(enemies, e => e.GameObjectId == 500UL && e.IsBoss && !e.IsDead && e.IsHostile);
+        Assert.Contains(enemies, e => e.GameObjectId == 501UL && !e.IsDead && e.IsHostile);
+        Assert.DoesNotContain(enemies, e => e.GameObjectId == 502UL);
+    }
+
+    [Fact]
+    public void WipeRecoverySkipsAlreadyDefeatedBossAndCompletedInteractable()
+    {
+        var port = new StubFlowPort();
+        var lift = new DutyFlowNode
+        {
+            Id = "lift_4", Kind = DutyFlowNodeKind.Interactable, InteractableKind = DutyInteractableKind.Lift,
+            DataId = 2013731u, Position = new DutyFlowVector3(10f, 300f, 0f), MaxInteractDistanceYalms = 3.5f,
+            SearchRadiusYalms = 15f, InteractTimeoutSec = 15f, TransitionMinDisplacementYalms = 0f
+        };
+        var boss1 = new DutyFlowNode
+        {
+            Id = "boss_1", Kind = DutyFlowNodeKind.BossArena, PrimaryBossDataId = 16773u,
+            Position = new DutyFlowVector3(30f, 300f, 0f), WaitForParty = false
+        };
+        var warp = new DutyFlowNode
+        {
+            Id = "warp_down", Kind = DutyFlowNodeKind.Transition, DataId = 0u,
+            Position = new DutyFlowVector3(50f, 300f, 0f),
+            ExpectedDestination = new DutyFlowVector3(0f, -100f, 0f), TransitionMinDisplacementYalms = 12f
+        };
+        var boss2 = new DutyFlowNode
+        {
+            Id = "boss_2", Kind = DutyFlowNodeKind.BossArena, PrimaryBossDataId = 16774u,
+            Position = new DutyFlowVector3(10f, -100f, 0f), WaitForParty = false
+        };
+
+        var engine = StartEngine(port, new Vector3(10f, 300f, 0f), lift, boss1, warp, boss2);
+        var liftActor = new DutyFlowActor { GameObjectId = 41UL, DataId = 2013731u, Kind = DutyFlowActorKind.Interactable, IsInteractable = true, Position = new Vector3(10f, 300f, 0f) };
+        var boss1Actor = new DutyFlowActor { GameObjectId = 42UL, DataId = 16773u, Kind = DutyFlowActorKind.Enemy, IsBoss = true, IsHostile = true, InCombat = true, Position = new Vector3(30f, 300f, 0f) };
+
+        // 完成 lift_4。
+        engine.Tick(new DutyFlowContext { NowSec = 1f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(10f, 300f, 0f), NearbyActors = new[] { liftActor } });
+        engine.Tick(new DutyFlowContext { NowSec = 2f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(10f, 300f, 0f) });
+        Assert.Equal("boss_1", engine.CurrentNodeId);
+
+        // 击杀 boss_1。
+        engine.Tick(new DutyFlowContext { NowSec = 3f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, InCombat = true, PlayerPosition = new Vector3(30f, 300f, 0f), NearbyActors = new[] { boss1Actor } });
+        engine.Tick(new DutyFlowContext { NowSec = 4f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(30f, 300f, 0f), NearbyActors = new[] { boss1Actor with { IsDead = true, InCombat = false } } });
+        engine.Tick(new DutyFlowContext { NowSec = 7.5f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(30f, 300f, 0f) });
+        Assert.Equal("warp_down", engine.CurrentNodeId);
+
+        // 经过 warp_down 到达下层 boss_2，随后在 boss_2 团灭并复活回起点 (10, 300, 0)。
+        engine.Tick(new DutyFlowContext { NowSec = 8f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(0f, -100f, 0f) });
+        Assert.Equal("boss_2", engine.CurrentNodeId);
+        engine.Tick(new DutyFlowContext { NowSec = 9f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(10f, -100f, 0f) });
+        engine.Tick(new DutyFlowContext { NowSec = 10f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, IsDead = true, PlayerPosition = new Vector3(10f, -100f, 0f) });
+
+        // 复活回 Y=300（附近无实景捷径），重锚到 node 0 (lift_4)，随后立即跳过已消费的 lift_4 与已击杀的 boss_1，直奔 warp_down！
+        var afterRespawn = engine.Tick(new DutyFlowContext { NowSec = 11f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, IsDead = false, PlayerPosition = new Vector3(10f, 300f, 0f) });
+        Assert.Equal("boss_1", afterRespawn.NodeId);
+        var afterBossSkip = engine.Tick(new DutyFlowContext { NowSec = 11.5f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(10f, 300f, 0f) });
+        Assert.Equal("warp_down", afterBossSkip.NodeId);
+        Assert.Equal(DutyFlowState.RunningNode, afterBossSkip.State);
+    }
+
+    [Fact]
+    public void WipeRecoveryPrefersLiveInWorldShortcutAndIgnoresExitPortal()
+    {
+        var port = new StubFlowPort();
+        var start = new DutyFlowNode { Id = "pull_1", Position = new DutyFlowVector3(0f, 300f, 0f) };
+        var warp = new DutyFlowNode { Id = "warp_1", Kind = DutyFlowNodeKind.Transition, Position = new DutyFlowVector3(20f, 300f, 0f), ExpectedDestination = new DutyFlowVector3(0f, -120f, 0f) };
+        var mid = new DutyFlowNode { Id = "pull_mid", Position = new DutyFlowVector3(0f, -120f, 0f) };
+        var boss2 = new DutyFlowNode { Id = "boss_2", Kind = DutyFlowNodeKind.BossArena, PrimaryBossDataId = 16774u, Position = new DutyFlowVector3(20f, -120f, 0f), WaitForParty = false };
+
+        var engine = StartEngine(port, new Vector3(0f, -120f, 0f), start, warp, mid, boss2);
+        Assert.True(engine.JumpToNode(3, new Vector3(20f, -120f, 0f), 1f));
+        engine.Tick(new DutyFlowContext { NowSec = 2f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(20f, -120f, 0f) });
+        engine.Tick(new DutyFlowContext { NowSec = 3f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, IsDead = true, PlayerPosition = new Vector3(20f, -120f, 0f) });
+
+        var exitPortal = new DutyFlowActor { GameObjectId = 800UL, DataId = 2000139u, Kind = DutyFlowActorKind.Shortcut, IsInteractable = true, Position = new Vector3(1f, 300f, 0f) };
+        var realShortcut = new DutyFlowActor { GameObjectId = 801UL, DataId = 2000700u, Kind = DutyFlowActorKind.Shortcut, IsInteractable = true, Position = new Vector3(2f, 300f, 0f) };
+
+        // 复活在起点 Y=300：必须选择 2000700 捷径而非 2000139 副本出口，交互传送回 Y=-120 后直接重锚至 pull_mid。
+        var useShortcut = engine.Tick(new DutyFlowContext
+        {
+            NowSec = 5f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = new Vector3(0f, 300f, 0f),
+            NearbyActors = new[] { exitPortal, realShortcut }
+        });
+        Assert.Equal(DutyFlowState.WaitingTransition, useShortcut.State);
+        Assert.Contains(port.InteractCalls, c => c.ObjectId == 801UL && c.Kind == DutyInteractableKind.Shortcut);
+        Assert.DoesNotContain(port.InteractCalls, c => c.ObjectId == 800UL);
+
+        var landed = engine.Tick(new DutyFlowContext
+        {
+            NowSec = 7f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = new Vector3(-10f, -120f, 0f)
+        });
+        Assert.Equal("pull_mid", landed.NodeId);
+    }
+
+    [Fact]
+    public void WipeRecoveryWalks18YalmsToLiveShortcutWithoutSelfCancelling()
+    {
+        var port = new StubFlowPort();
+        var start = new DutyFlowNode { Id = "pull_1", Position = new DutyFlowVector3(0f, 300f, 0f) };
+        var warp = new DutyFlowNode { Id = "warp_1", Kind = DutyFlowNodeKind.Transition, Position = new DutyFlowVector3(30f, 300f, 0f), ExpectedDestination = new DutyFlowVector3(0f, -120f, 0f) };
+        var mid = new DutyFlowNode { Id = "pull_mid", Position = new DutyFlowVector3(0f, -120f, 0f) };
+        var boss2 = new DutyFlowNode { Id = "boss_2", Kind = DutyFlowNodeKind.BossArena, PrimaryBossDataId = 16774u, Position = new DutyFlowVector3(20f, -120f, 0f), WaitForParty = false };
+
+        var engine = StartEngine(port, new Vector3(0f, -120f, 0f), start, warp, mid, boss2);
+        Assert.True(engine.JumpToNode(3, new Vector3(20f, -120f, 0f), 1f));
+        engine.Tick(new DutyFlowContext { NowSec = 2f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(20f, -120f, 0f) });
+        engine.Tick(new DutyFlowContext { NowSec = 3f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, IsDead = true, PlayerPosition = new Vector3(20f, -120f, 0f) });
+
+        // 捷径距复活点 18y（位于 12..25y 区间）：步行超过 12y 前绝不得提前判为已传送并退回 node 0。
+        var farShortcut = new DutyFlowActor { GameObjectId = 802UL, DataId = 2000700u, Kind = DutyFlowActorKind.Shortcut, IsInteractable = true, Position = new Vector3(18f, 300f, 0f) };
+
+        var walk1 = engine.Tick(new DutyFlowContext { NowSec = 5f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(0f, 300f, 0f), NearbyActors = new[] { farShortcut } });
+        Assert.True(walk1.MoveRequest.IsActive);
+        Assert.Equal(new Vector3(18f, 300f, 0f), walk1.MoveRequest.TargetPosition);
+
+        // 走到 13y（距起点已超 12y）：仍须继续走向 18y 处的捷径。
+        var walk2 = engine.Tick(new DutyFlowContext { NowSec = 7f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(13f, 300f, 0f), NearbyActors = new[] { farShortcut } });
+        Assert.True(walk2.MoveRequest.IsActive);
+        Assert.Equal(new Vector3(18f, 300f, 0f), walk2.MoveRequest.TargetPosition);
+        Assert.Equal("boss_2", walk2.NodeId);
+        Assert.Empty(port.InteractCalls);
+
+        // 到达捷径交互距离 -> 停步 0.25s -> 交互提交 -> 传送落地至 Y=-120 并重锚至 pull_mid。
+        engine.Tick(new DutyFlowContext { NowSec = 8f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(16f, 300f, 0f), NearbyActors = new[] { farShortcut } });
+        var interacted = engine.Tick(new DutyFlowContext { NowSec = 8.4f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(16f, 300f, 0f), NearbyActors = new[] { farShortcut } });
+        Assert.Equal(DutyFlowState.WaitingTransition, interacted.State);
+        Assert.Contains(port.InteractCalls, c => c.ObjectId == 802UL && c.Kind == DutyInteractableKind.Shortcut);
+
+        var landed = engine.Tick(new DutyFlowContext { NowSec = 10f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(-10f, -120f, 0f) });
+        Assert.Equal("pull_mid", landed.NodeId);
+    }
+
+    [Fact]
+    public void InteractTargetAndRepairNpcIgnoreObjectsOnOtherFloors()
+    {
+        var port = new StubFlowPort();
+        var door = new DutyFlowNode
+        {
+            Id = "door", Kind = DutyFlowNodeKind.Interactable, DataId = 2001000u,
+            Position = new DutyFlowVector3(0f, 0f, 0f), MaxInteractDistanceYalms = 3.5f, SearchRadiusYalms = 15f
+        };
+        var next = new DutyFlowNode { Id = "next", Position = new DutyFlowVector3(10f, 0f, 0f) };
+        var engine = StartEngine(port, new Vector3(0f, 0f, 0f), door, next);
+
+        var upperFloor = new DutyFlowActor { GameObjectId = 10UL, DataId = 2001000u, Kind = DutyFlowActorKind.Interactable, IsInteractable = true, Position = new Vector3(0f, 12f, 0f) };
+        var sameFloor = new DutyFlowActor { GameObjectId = 11UL, DataId = 2001000u, Kind = DutyFlowActorKind.Interactable, IsInteractable = true, Position = new Vector3(2f, 0.5f, 0f) };
+
+        engine.Tick(new DutyFlowContext
+        {
+            NowSec = 1f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = new Vector3(0f, 0f, 0f),
+            NearbyActors = new[] { upperFloor, sameFloor }
+        });
+        Assert.Equal(11UL, Assert.Single(port.InteractCalls).ObjectId);
+
+        var prepPort = new StubPrepPort { Durability = new DutyDurabilitySnapshot(12, 10, 4, false) };
+        var planner = new PrepAndRecoveryPlanner(prepPort);
+        var opts = new DutyPrepOptions { RepairMode = DutyRepairMode.NpcRepair, RepairNpcSearchRangeYalms = 25f };
+        planner.BeginPrep(opts);
+        var ctx0 = new DutyFlowContext { NowSec = 0f, PlayerPosition = new Vector3(0f, 0f, 0f) };
+        Assert.Equal(DutyPrepState.ApproachingRepairNpc, planner.Tick(in ctx0, opts, default).State);
+
+        var upperMender = new DutyFlowActor { GameObjectId = 20UL, Kind = DutyFlowActorKind.Npc, IsRepairNpc = true, IsInteractable = true, Position = new Vector3(1f, 12f, 0f) };
+        var ctx1 = new DutyFlowContext { NowSec = 1f, PlayerPosition = new Vector3(0f, 0f, 0f), NearbyActors = new[] { upperMender } };
+        var waitStatus = planner.Tick(in ctx1, opts, default);
+        Assert.Equal(DutyPrepState.ApproachingRepairNpc, waitStatus.State);
+        Assert.False(waitStatus.MoveRequest.IsActive);
+        Assert.Equal(0UL, waitStatus.TargetRepairNpcGameObjectId);
+    }
+
+    [Fact]
+    public void StuckWatchdogPausesWhenMovementIsBlockedExternally()
+    {
+        var engine = StartEngine(
+            new StubFlowPort(),
+            new Vector3(0f, 1f, 0f),
+            new DutyFlowNode { Id = "far", Position = new DutyFlowVector3(40f, 1f, 0f) });
+
+        for (var t = 0f; t <= 12f; t += 0.5f)
+        {
+            var step = engine.Tick(new DutyFlowContext
+            {
+                NowSec = t, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true,
+                PlayerPosition = new Vector3(0f, 1f, 0f),
+                IsMovementBlockedExternally = true
+            });
+            Assert.True(step.MoveRequest.IsActive);
+            Assert.Equal(StuckRecoveryStage.Normal, step.StuckDecision.Stage);
+            Assert.False(step.MoveRequest.ShouldReplan);
+            Assert.False(step.MoveRequest.ShouldJump);
+        }
+    }
+
+    [Fact]
+    public void TransportInteractableYesNoResumeRetryAndAnswerOpenDialogFailExplicitly()
+    {
+        // 1) ResumeWithDocument + IsYesNoOpen=true 后进入等待传送态，不重复交互。
+        var port = new StubFlowPort { OnYesNo = _ => DutyFlowPortResult.Succeeded };
+        var lift = new DutyFlowNode
+        {
+            Id = "lift_yesno", Kind = DutyFlowNodeKind.Interactable, InteractableKind = DutyInteractableKind.Lift,
+            DataId = 2013731u, RequiresYesNo = true, Position = new DutyFlowVector3(0f, 1f, 0f),
+            ExpectedDestination = new DutyFlowVector3(0f, 50f, 0f), TransitionMinDisplacementYalms = 12f
+        };
+        var next = new DutyFlowNode { Id = "after", Position = new DutyFlowVector3(10f, 50f, 0f) };
+        var doc = new DutyFlowDocument { TerritoryId = 1208u, DutyKey = "lift_resume", Nodes = [lift, next] };
+        var liftActor = new DutyFlowActor { GameObjectId = 70UL, DataId = 2013731u, Kind = DutyFlowActorKind.Interactable, IsInteractable = true, Position = new Vector3(0f, 1f, 0f) };
+
+        var engine = new DutyFlowEngine(port);
+        var resumeCtx = new DutyFlowContext { NowSec = 1f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, IsYesNoOpen = true, PlayerPosition = new Vector3(0f, 1f, 0f), NearbyActors = new[] { liftActor } };
+        Assert.True(engine.ResumeWithDocument(doc, DutyFlowRoleCategory.Caster, 0, in resumeCtx).IsValid);
+
+        var confirmStep = engine.Tick(new DutyFlowContext { NowSec = 2f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, IsYesNoOpen = true, PlayerPosition = new Vector3(0f, 1f, 0f), NearbyActors = new[] { liftActor } });
+        Assert.Equal(DutyFlowState.WaitingTransition, confirmStep.State);
+        var nextPoll = engine.Tick(new DutyFlowContext { NowSec = 3f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(0f, 1f, 0f), NearbyActors = new[] { liftActor } });
+        Assert.Equal(DutyFlowState.WaitingTransition, nextPoll.State);
+        Assert.Empty(port.InteractCalls);
+
+        // 2) PollYesNoConfirmation 重试保留 DutyInteractableKind.Lift 且在 TryInteract Failed 时立即失败。
+        var retryCalls = 0;
+        var retryPort = new StubFlowPort
+        {
+            OnYesNo = _ => DutyFlowPortResult.Waiting(),
+            OnInteract = (_, _, _) => ++retryCalls == 1 ? DutyFlowPortResult.Succeeded : DutyFlowPortResult.Failed("InteractBroken")
+        };
+        var retryEngine = StartEngine(retryPort, new Vector3(0f, 1f, 0f), lift, next);
+        retryEngine.Tick(new DutyFlowContext { NowSec = 1f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(0f, 1f, 0f), NearbyActors = new[] { liftActor } });
+        var failedRetry = retryEngine.Tick(new DutyFlowContext { NowSec = 4.5f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(0f, 1f, 0f), NearbyActors = new[] { liftActor } });
+        Assert.Equal(DutyFlowState.Failed, failedRetry.State);
+        Assert.Equal(2, retryPort.InteractCalls.Count);
+        Assert.All(retryPort.InteractCalls, c => Assert.Equal(DutyInteractableKind.Lift, c.Kind));
+
+        // 3) AnswerOpenDialog 在 TryConfirmSelectYesNo Failed 时显式失败，不再静默空转到超时。
+        var dialogFailPort = new StubFlowPort { OnYesNo = _ => DutyFlowPortResult.Failed("YesNo handler unavailable") };
+        var door = new DutyFlowNode { Id = "door", Kind = DutyFlowNodeKind.Interactable, InteractableKind = DutyInteractableKind.Door, DataId = 5u, Position = new DutyFlowVector3(0f, 1f, 0f) };
+        var doorActor = new DutyFlowActor { GameObjectId = 80UL, DataId = 5u, Kind = DutyFlowActorKind.Interactable, IsInteractable = true, Position = new Vector3(0f, 1f, 0f) };
+        var dialogFailEngine = StartEngine(dialogFailPort, new Vector3(0f, 1f, 0f), door, next);
+        dialogFailEngine.Tick(new DutyFlowContext { NowSec = 1f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(0f, 1f, 0f), NearbyActors = new[] { doorActor } });
+        var dialogFailed = dialogFailEngine.Tick(new DutyFlowContext { NowSec = 2f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, IsYesNoOpen = true, PlayerPosition = new Vector3(0f, 1f, 0f), NearbyActors = new[] { doorActor } });
+        Assert.Equal(DutyFlowState.Failed, dialogFailed.State);
+        Assert.Equal(DutyFlowFailureReason.YesNoHandlerUnavailable, dialogFailed.FailureReason);
+    }
+
+    [Fact]
+    public void TransitionAndPostFlowCompletionTimeoutsPauseDuringLoadingAndCutscene()
+    {
+        var warp = new DutyFlowNode
+        {
+            Id = "warp", Kind = DutyFlowNodeKind.Transition, DataId = 0u,
+            Position = new DutyFlowVector3(0f, 1f, 0f),
+            ExpectedDestination = new DutyFlowVector3(0f, 100f, 0f),
+            TransitionTimeoutSec = 10f
+        };
+        var next = new DutyFlowNode { Id = "next", Position = new DutyFlowVector3(10f, 100f, 0f) };
+        var engine = StartEngine(new StubFlowPort(), new Vector3(0f, 1f, 0f), warp, next);
+
+        engine.Tick(new DutyFlowContext { NowSec = 1f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(0f, 1f, 0f) });
+        for (var t = 2f; t <= 35f; t += 1f)
+        {
+            var loading = engine.Tick(new DutyFlowContext { NowSec = t, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, IsBetweenAreas = true, PlayerPosition = new Vector3(0f, 1f, 0f) });
+            Assert.Equal(DutyFlowState.WaitingTransition, loading.State);
+        }
+
+        var landed = engine.Tick(new DutyFlowContext { NowSec = 36f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, IsBetweenAreas = false, PlayerPosition = new Vector3(0f, 100f, 0f) });
+        Assert.Equal("next", landed.NodeId);
+
+        // DutyCycleOrchestrator 节点全部完成后若处于过场动画，60s 通关确认超时暂停。
+        var catalog = new DutyFlowCatalog();
+        var flowEngine = new DutyFlowEngine(new StubFlowPort());
+        var orch = new DutyCycleOrchestrator(catalog, new StubCyclePort(), new PrepAndRecoveryPlanner(new StubPrepPort()), flowEngine);
+        var singleDoc = new DutyFlowDocument { TerritoryId = 1208u, ContentFinderConditionId = 825u, DutyKey = "cs_test", Nodes = [new DutyFlowNode { Id = "n1", Position = new DutyFlowVector3(0f, 1f, 0f) }] };
+        var startCtx = new DutyFlowContext { NowSec = 0f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(0f, 1f, 0f) };
+        Assert.True(orch.StartInDutyAtNode(singleDoc, 0, in startCtx).IsValid);
+
+        // 完成唯一节点。
+        orch.Tick(new DutyCycleContext { PlayerLevel = 99, FlowContext = startCtx with { NowSec = 1f } });
+        for (var t = 2f; t <= 90f; t += 5f)
+        {
+            var st = orch.Tick(new DutyCycleContext { PlayerLevel = 99, FlowContext = startCtx with { NowSec = t, IsCutscene = true } });
+            Assert.Equal(DutyCycleState.RunningDuty, st.State);
+        }
+    }
+
+    [Fact]
+    public void ShortcutAndTransitionHoldForCombatWaitForMissingDataIdAndConfirmYesNo()
+    {
+        var port = new StubFlowPort { OnYesNo = _ => DutyFlowPortResult.Succeeded };
+        var trans = new DutyFlowNode
+        {
+            Id = "portal_1", Kind = DutyFlowNodeKind.Transition, DataId = 2013001u,
+            RequiresYesNo = true, AllowInCombat = false,
+            Position = new DutyFlowVector3(0f, 1f, 0f),
+            ExpectedDestination = new DutyFlowVector3(0f, 50f, 0f),
+            TransitionTimeoutSec = 15f
+        };
+        var next = new DutyFlowNode { Id = "after", Position = new DutyFlowVector3(10f, 50f, 0f) };
+        var engine = StartEngine(port, new Vector3(0f, 1f, 0f), trans, next);
+
+        // 战斗中保持 CombatHold 而非挂起自动选敌空等转场。
+        var combatHold = engine.Tick(new DutyFlowContext { NowSec = 1f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, InCombat = true, PlayerPosition = new Vector3(0f, 1f, 0f) });
+        Assert.Equal(DutyFlowState.CombatHold, combatHold.State);
+
+        // 脱战但 DataId 物件尚未刷出：等待物件出现，不得无交互直接进入转场轮询。
+        var waitingActor = engine.Tick(new DutyFlowContext { NowSec = 2f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(0f, 1f, 0f) });
+        Assert.Equal(DutyFlowState.WaitingTransition, waitingActor.State);
+        Assert.Empty(port.InteractCalls);
+
+        // 物件出现后交互并确认 YesNo，随后落地推进。
+        var portalActor = new DutyFlowActor { GameObjectId = 900UL, DataId = 2013001u, Kind = DutyFlowActorKind.Interactable, IsInteractable = true, Position = new Vector3(0f, 1f, 0f) };
+        engine.Tick(new DutyFlowContext { NowSec = 3f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(0f, 1f, 0f), NearbyActors = new[] { portalActor } });
+        Assert.Single(port.InteractCalls);
+
+        var done = engine.Tick(new DutyFlowContext { NowSec = 4f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(0f, 50f, 0f) });
+        Assert.Equal("after", done.NodeId);
+    }
+
+    [Fact]
+    public void PrepPlannerEnforcesSpawnGraceInventoryWaitAndWaitingTimeouts()
+    {
+        // 1) CheckingDurability 在 EquippedItemCount==0 时等待背包加载，不跳过修理；加载后识别低耐久进入修理。
+        var port = new StubPrepPort { Durability = default, ConfirmRepair = true };
+        var planner = new PrepAndRecoveryPlanner(port);
+        var opts = new DutyPrepOptions { RepairMode = DutyRepairMode.NpcRepair, RepairNpcSearchRangeYalms = 25f };
+        planner.BeginPrep(opts);
+        Assert.Equal(DutyPrepState.CheckingDurability, planner.Tick(new DutyFlowContext { NowSec = 0f }, opts, default).State);
+        Assert.Equal(DutyPrepState.CheckingDurability, planner.Tick(new DutyFlowContext { NowSec = 1f }, opts, default).State);
+
+        port.Durability = new DutyDurabilitySnapshot(12, 10, 4, false);
+        Assert.Equal(DutyPrepState.ApproachingRepairNpc, planner.Tick(new DutyFlowContext { NowSec = 2f }, opts, default).State);
+
+        // 2) ApproachingRepairNpc 给予刷出宽限，t=4s（距开始 2s < 3.5s）仍等待而非首帧报 RepairNpcNotFound；超过 3.5s 后明确失败。
+        Assert.Equal(DutyPrepState.ApproachingRepairNpc, planner.Tick(new DutyFlowContext { NowSec = 3f }, opts, default).State);
+        Assert.Equal(DutyPrepState.ApproachingRepairNpc, planner.Tick(new DutyFlowContext { NowSec = 5f }, opts, default).State);
+        var notFound = planner.Tick(new DutyFlowContext { NowSec = 7f }, opts, default);
+        Assert.Equal(DutyPrepState.Failed, notFound.State);
+        Assert.Equal(DutyPrepFailureReason.RepairNpcNotFound, notFound.FailureReason);
+
+        // 3) EquippingRecommended / SelfRepairing / ExtractingMateria 持续 Waiting 时全部按超时收敛，不死循环。
+        var stuckEquipPort = new StubPrepPort { OnEquip = () => DutyFlowPortResult.Waiting("busy"), Durability = new DutyDurabilitySnapshot(12, 100, 0, false) };
+        var equipPlanner = new PrepAndRecoveryPlanner(stuckEquipPort);
+        var equipOpts = new DutyPrepOptions { AutoEquipRecommendedGear = true, RepairMode = DutyRepairMode.Disabled };
+        equipPlanner.BeginPrep(equipOpts);
+        Assert.Equal(DutyPrepState.EquippingRecommended, equipPlanner.Tick(new DutyFlowContext { NowSec = 0f }, equipOpts, default).State);
+        Assert.Equal(DutyPrepState.CheckingDurability, equipPlanner.Tick(new DutyFlowContext { NowSec = 11f }, equipOpts, default).State);
+
+        var stuckSelfRepairPort = new StubPrepPort { OnSelfRepair = () => DutyFlowPortResult.Waiting("busy"), Durability = new DutyDurabilitySnapshot(12, 10, 4, true) };
+        var repairPlanner = new PrepAndRecoveryPlanner(stuckSelfRepairPort);
+        var repairOpts = new DutyPrepOptions { RepairMode = DutyRepairMode.SelfDarkMatter };
+        repairPlanner.BeginPrep(repairOpts);
+        repairPlanner.Tick(new DutyFlowContext { NowSec = 0f }, repairOpts, default);
+        repairPlanner.Tick(new DutyFlowContext { NowSec = 1f }, repairOpts, default);
+        var repairTimeout = repairPlanner.Tick(new DutyFlowContext { NowSec = 12f }, repairOpts, default);
+        Assert.Equal(DutyPrepState.Failed, repairTimeout.State);
+        Assert.Equal(DutyPrepFailureReason.SelfRepairFailed, repairTimeout.FailureReason);
+
+        var stuckMateriaPort = new StubPrepPort { HasMateria = true, OnExtractMateria = () => DutyFlowPortResult.Waiting("busy"), Durability = new DutyDurabilitySnapshot(12, 100, 0, false) };
+        var materiaPlanner = new PrepAndRecoveryPlanner(stuckMateriaPort);
+        var materiaOpts = new DutyPrepOptions { RepairMode = DutyRepairMode.Disabled, AutoExtractMateria = true, MateriaConfirmTimeoutSec = 5f };
+        materiaPlanner.BeginPrep(materiaOpts);
+        materiaPlanner.Tick(new DutyFlowContext { NowSec = 0f }, materiaOpts, default);
+        materiaPlanner.Tick(new DutyFlowContext { NowSec = 1f }, materiaOpts, default);
+        var materiaTimeout = materiaPlanner.Tick(new DutyFlowContext { NowSec = 7f }, materiaOpts, default);
+        Assert.Equal(DutyPrepState.Failed, materiaTimeout.State);
+        Assert.Equal(DutyPrepFailureReason.MateriaExtractFailed, materiaTimeout.FailureReason);
+    }
+
+    [Fact]
+    public void OrchestratorThrottlesConfirmHandlesWithdrawalResetsOnStopAndTieBreaksDeterministically()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("ae4-df-orch-").FullName;
+        try
+        {
+            // 文件名 "995.flow.json" 字典序排在 "1367.flow.json" 之后，同 MinLevel=90 应按 TerritoryId 确定性选 1367。
+            var doc995 = new DutyFlowDocument { TerritoryId = 995u, ContentFinderConditionId = 995u, DutyKey = "d995", MinLevel = 90, Nodes = [new DutyFlowNode { Id = "n1", Position = new DutyFlowVector3(0f, 1f, 0f) }] };
+            var doc1367 = new DutyFlowDocument { TerritoryId = 1367u, ContentFinderConditionId = 1367u, DutyKey = "d1367", MinLevel = 90, Nodes = [new DutyFlowNode { Id = "n1", Position = new DutyFlowVector3(0f, 1f, 0f) }] };
+            File.WriteAllText(Path.Combine(tempDir, "995.flow.json"), JsonSerializer.Serialize(doc995, DutyFlowJsonContext.Default.DutyFlowDocument));
+            File.WriteAllText(Path.Combine(tempDir, "1367.flow.json"), JsonSerializer.Serialize(doc1367, DutyFlowJsonContext.Default.DutyFlowDocument));
+
+            var catalog = new DutyFlowCatalog();
+            Assert.Equal(2, catalog.LoadFromDirectory(tempDir));
+
+            var cyclePort = new StubCyclePort { QueueState = FlowQueueState.ConfirmOpen };
+            var prepPlanner = new PrepAndRecoveryPlanner(new StubPrepPort { Durability = new DutyDurabilitySnapshot(12, 100, 0, false) });
+            var orch = new DutyCycleOrchestrator(catalog, cyclePort, prepPlanner, new DutyFlowEngine(new StubFlowPort()));
+
+            var plan = new DutyCyclePlan { EntryMode = DutyEntryMode.DutySupport, TargetRunCount = 2, PrepOptions = new DutyPrepOptions { RepairMode = DutyRepairMode.Disabled } };
+            Assert.True(orch.TrySelectDutyForLevel(plan, playerLevel: 90, out var selected, out _));
+            Assert.Equal(1367u, selected.TerritoryId);
+
+            // ConfirmDutyEntry 0.5s 节流：连续多帧在 0.1s 内只调用 1 次。
+            orch.Start(plan, nowSec: 0f);
+            orch.Tick(new DutyCycleContext { PlayerLevel = 90, IsDutyPanelOpen = true, FlowContext = new DutyFlowContext { NowSec = 0.1f } }); // Selecting -> Preparing
+            orch.Tick(new DutyCycleContext { PlayerLevel = 90, IsDutyPanelOpen = true, FlowContext = new DutyFlowContext { NowSec = 0.2f } }); // Preparing -> Maintaining -> Completed?
+            orch.Tick(new DutyCycleContext { PlayerLevel = 90, IsDutyPanelOpen = true, FlowContext = new DutyFlowContext { NowSec = 0.3f } }); // Queueing
+            for (var i = 0; i < 10; i++)
+                orch.Tick(new DutyCycleContext { PlayerLevel = 90, IsDutyPanelOpen = true, FlowContext = new DutyFlowContext { NowSec = 1.0f + (i * 0.02f) } });
+            Assert.Equal(1, cyclePort.ConfirmCalls);
+
+            // 确认成功后进入 EnteringDuty；他人取消确认变成 Queued 立即退回 WaitingForMatch。
+            cyclePort.OnConfirm = () => DutyFlowPortResult.Succeeded;
+            orch.Tick(new DutyCycleContext { PlayerLevel = 90, IsDutyPanelOpen = true, FlowContext = new DutyFlowContext { NowSec = 2.0f } });
+            Assert.Equal(DutyCycleState.EnteringDuty, orch.State);
+
+            cyclePort.QueueState = FlowQueueState.Queued;
+            orch.Tick(new DutyCycleContext { PlayerLevel = 90, IsDutyPanelOpen = true, FlowContext = new DutyFlowContext { NowSec = 2.5f } });
+            Assert.Equal(DutyCycleState.WaitingForMatch, orch.State);
+
+            // 进入 EnteringDuty 后队列变为 Idle 且未切图：5s 宽限后切回 Queueing（不必等 60s）。
+            cyclePort.QueueState = FlowQueueState.Entering;
+            orch.Tick(new DutyCycleContext { PlayerLevel = 90, IsDutyPanelOpen = true, FlowContext = new DutyFlowContext { NowSec = 3.0f } });
+            Assert.Equal(DutyCycleState.EnteringDuty, orch.State);
+            cyclePort.QueueState = FlowQueueState.Idle;
+            orch.Tick(new DutyCycleContext { PlayerLevel = 90, IsDutyPanelOpen = true, FlowContext = new DutyFlowContext { NowSec = 4.0f } });
+            Assert.Equal(DutyCycleState.EnteringDuty, orch.State);
+            orch.Tick(new DutyCycleContext { PlayerLevel = 90, IsDutyPanelOpen = true, FlowContext = new DutyFlowContext { NowSec = 9.5f } });
+            Assert.Equal(DutyCycleState.Queueing, orch.State);
+
+            // Stop() 彻底清零轮次与计时，防止 StartInDutyAtNode 继承陈旧计数。
+            orch.Stop();
+            Assert.Equal(0, orch.CompletedRuns);
+            Assert.Equal(0, orch.GetDebugSnapshot(Vector3.Zero, 10f).ConsecutiveAbortedRuns);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void BossArenaAndWaitClearSuspendAutoTargetAndRecorderRequiresIsBoss()
+    {
+        var port = new StubFlowPort();
+        var door = new DutyFlowNode { Id = "door", Kind = DutyFlowNodeKind.Interactable, DataId = 5u, Position = new DutyFlowVector3(0f, 1f, 0f) };
+        var boss = new DutyFlowNode { Id = "boss", Kind = DutyFlowNodeKind.BossArena, PrimaryBossDataId = 16773u, Position = new DutyFlowVector3(20f, 1f, 0f), WaitForParty = false };
+        var wait = new DutyFlowNode { Id = "wait", Kind = DutyFlowNodeKind.Wait, WaitCondition = DutyFlowWaitCondition.OutOfCombat, Position = new DutyFlowVector3(20f, 1f, 0f) };
+        var engine = StartEngine(port, new Vector3(0f, 1f, 0f), door, boss, wait);
+        var doorActor = new DutyFlowActor { GameObjectId = 1UL, DataId = 5u, Kind = DutyFlowActorKind.Interactable, IsInteractable = true, Position = new Vector3(0f, 1f, 0f) };
+
+        // 交互时挂起自动选敌，推进至 BossArena 接近阶段必须恢复 suspendAutoTarget=false。
+        engine.Tick(new DutyFlowContext { NowSec = 1f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(0f, 1f, 0f), NearbyActors = new[] { doorActor } });
+        Assert.True(port.CombatStates[^1].SuspendAutoTarget);
+        engine.Tick(new DutyFlowContext { NowSec = 2f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(0f, 1f, 0f) });
+        engine.Tick(new DutyFlowContext { NowSec = 3f, TerritoryId = 1208u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(5f, 1f, 0f) });
+        Assert.False(port.CombatStates[^1].SuspendAutoTarget);
+
+        // DutyFlowRecorder 不把普通小怪（IsBoss=false）记录成 BossArena，仅记录 IsBoss=true 的首领。
+        var recorder = new DutyFlowRecorder(new AEAssist4.Framework.Services.Clock());
+        recorder.Start(1208u, 825u, "rec", "rec", 99, new Vector3(0f, 1f, 0f));
+        var trash = new DutyFlowActor { GameObjectId = 10UL, DataId = 555u, Kind = DutyFlowActorKind.Enemy, IsBoss = false, InCombat = true, Position = new Vector3(2f, 1f, 0f) };
+        var realBoss = new DutyFlowActor { GameObjectId = 11UL, DataId = 16773u, Kind = DutyFlowActorKind.Enemy, IsBoss = true, InCombat = true, Position = new Vector3(2f, 1f, 0f) };
+
+        recorder.UpdateFrame(new DutyFlowWorldState(1208u, true, true, false, true, false, false, 1UL, 99, DutyFlowRoleCategory.Caster, new Vector3(0f, 1f, 0f), null), [trash], false);
+        recorder.UpdateFrame(new DutyFlowWorldState(1208u, true, true, false, false, false, false, 1UL, 99, DutyFlowRoleCategory.Caster, new Vector3(0f, 1f, 0f), null), [trash with { IsDead = true, InCombat = false }], false);
+        Assert.DoesNotContain(recorder.Nodes, n => n.Kind == DutyFlowNodeKind.BossArena);
+
+        recorder.UpdateFrame(new DutyFlowWorldState(1208u, true, true, false, true, false, false, 1UL, 99, DutyFlowRoleCategory.Caster, new Vector3(0f, 1f, 0f), null), [realBoss], false);
+        recorder.UpdateFrame(new DutyFlowWorldState(1208u, true, true, false, false, false, false, 1UL, 99, DutyFlowRoleCategory.Caster, new Vector3(0f, 1f, 0f), null), [realBoss with { IsDead = true, InCombat = false }], false);
+        Assert.Contains(recorder.Nodes, n => n.Kind == DutyFlowNodeKind.BossArena && n.PrimaryBossDataId == 16773u);
+    }
+
+    [Fact]
+    public void DutyFlowCatalogSnapshotsErrorsAndOnlyFlagsChangedWhenEffectiveDocsChange()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("ae4-df-cat-").FullName;
+        try
+        {
+            var filePath = Path.Combine(tempDir, "1208.flow.json");
+            var doc = new DutyFlowDocument { TerritoryId = 1208u, ContentFinderConditionId = 825u, DutyKey = "d1208", Nodes = [new DutyFlowNode { Id = "n1", Position = new DutyFlowVector3(0f, 1f, 0f) }] };
+            File.WriteAllText(filePath, JsonSerializer.Serialize(doc, DutyFlowJsonContext.Default.DutyFlowDocument));
+
+            var catalog = new DutyFlowCatalog();
+            Assert.Equal(1, catalog.LoadFromDirectory(tempDir));
+
+            // 写入损坏 JSON 且保留旧合法文档：有效文档集未变化，Changed 必须为 false，且 Errors 快照不随 Clear 变动。
+            File.WriteAllText(filePath, "{ broken json");
+            Assert.False(catalog.TryReloadAtomic(out var brokenRes, keepLastValidOnError: true));
+            Assert.False(brokenRes.Changed);
+            Assert.Equal(1, brokenRes.ErrorCount);
+            Assert.Single(brokenRes.Errors);
+
+            catalog.Clear();
+            Assert.Single(brokenRes.Errors);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void DutyFlowServiceClearsStaleStateInTownExpiresMissedFramesAndTriggersSprint()
+    {
+        var flowsDir = Directory.CreateTempSubdirectory("ae4-df-svc-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(flowsDir, "1208.flow.json"), """
+                {
+                  "schemaVersion": 1, "territoryId": 1208, "contentFinderConditionId": 825, "dutyKey": "d05origenics",
+                  "minLevel": 99, "partySize": 4,
+                  "nodes": [
+                    { "id": "far_pull", "kind": "PullAnchor", "position": { "x": 40, "y": 1, "z": 0 } }
+                  ]
+                }
+                """);
+
+            var world = new SimulatedCombatWorld();
+            world.Declare(SimulatedActionSpec.Ogcd(SharedCombatFacts.SprintActionId, recastMs: 60_000f, animationLockMs: 600f));
+            var services = new ServiceCollection();
+            services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+            ServiceRegistrar.Register(services);
+            SimulatorEnvironment.Apply(services, world);
+            var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
+            config.DutyFlow.CustomFlowsDirectory = flowsDir;
+            services.AddSingleton(config);
+            using var provider = services.BuildServiceProvider();
+
+            var routine = provider.GetRequiredService<CombatRoutineService>();
+            var duty = provider.GetRequiredService<DutyFlowService>();
+
+            world.SetHeader(1208u, 1);
+            world.SetPlayer(world.Player with { Job = JobId.Warrior, Role = JobRole.Tank, PositionYalms = new Vector3(0f, 1f, 0f) });
+            world.SetEncounter(default(EncounterSnapshot) with { TerritoryId = 1208u, DutyState = DutyState.InProgress, IsDutyStarted = true, InCombat = false });
+
+            duty.StartCycle();
+            for (var i = 0; i < 3; i++)
+            {
+                world.Advance(100);
+                routine.ProcessFrame(
+                    provider.GetRequiredService<CombatRoutineHotkeys>(),
+                    provider.GetRequiredService<TimelineInterpreter>(),
+                    provider.GetRequiredService<IBindingDispatcher>());
+                ((IFrameworkUpdate)duty).OnFrameworkUpdate();
+            }
+
+            Assert.True(duty.LastInDuty);
+            Assert.True(duty.LatestMacroRequest.IsActive);
+            Assert.True(duty.LatestRequestSprint);
+            // 长距跑图触发冲刺（ActionId 3）并进入冷却。
+            Assert.True(provider.GetRequiredService<IMemApiAction>().GetCooldownMs(SharedCombatFacts.SprintActionId) > 0f);
+
+            // 连续 3 帧未产出新战斗帧后，旧宏观移动请求必须自动过期清空。
+            for (var i = 0; i < 3; i++)
+                ((IFrameworkUpdate)duty).OnFrameworkUpdate();
+            Assert.False(duty.LatestMacroRequest.IsActive);
+            Assert.False(duty.LatestRequestSprint);
+
+            // 停止并离开副本回城后，LastInDuty 立刻为 false，且 ReloadAndResume 不得在主城启动旧副本流程。
+            duty.StopCycle();
+            world.SetHeader(132u, 2);
+            world.SetEncounter(default(EncounterSnapshot) with { TerritoryId = 132u, DutyState = DutyState.None, IsDutyStarted = null });
+            Assert.False(duty.LastInDuty);
+            Assert.True(duty.ReloadAndResume(DutyFlowResumeMode.NearestValidNode, -1, out var feedback));
+            Assert.Contains("not in duty", feedback, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(DutyCycleState.Stopped, duty.CycleState);
+        }
+        finally
+        {
+            Directory.Delete(flowsDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void AbortCycleFollowedByReloadAndResumePreservesNonMeleeRoleAndLiveDutyState()
+    {
+        var flowsDir = Directory.CreateTempSubdirectory("ae4-df-abort-resume-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(flowsDir, "1208.flow.json"), """
+                {
+                  "schemaVersion": 1, "territoryId": 1208, "contentFinderConditionId": 825, "dutyKey": "d05origenics",
+                  "minLevel": 99, "partySize": 4,
+                  "nodes": [
+                    { "id": "pull_1", "kind": "PullAnchor", "position": { "x": 10, "y": 1, "z": 0 } },
+                    { "id": "pull_2", "kind": "PullAnchor", "position": { "x": 40, "y": 1, "z": 0 } }
+                  ]
+                }
+                """);
+
+            var world = new SimulatedCombatWorld();
+            var services = new ServiceCollection();
+            services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+            ServiceRegistrar.Register(services);
+            SimulatorEnvironment.Apply(services, world);
+            var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
+            config.DutyFlow.CustomFlowsDirectory = flowsDir;
+            services.AddSingleton(config);
+            using var provider = services.BuildServiceProvider();
+
+            var duty = provider.GetRequiredService<DutyFlowService>();
+            var engine = provider.GetRequiredService<DutyFlowEngine>();
+
+            // 以法系召唤师（JobId.Summoner）在副本战斗中调用 AbortCycle 后直接 ReloadAndResume（此时 _hasWorldState == false）。
+            world.SetHeader(1208u, 1);
+            world.SetPlayer(world.Player with { Job = JobId.Summoner, Role = JobRole.RangedDps, PositionYalms = new Vector3(38f, 1f, 0f) });
+            world.SetEncounter(default(EncounterSnapshot) with { TerritoryId = 1208u, DutyState = DutyState.InProgress, IsDutyStarted = true, InCombat = true });
+
+            duty.AbortCycle();
+            Assert.True(duty.ReloadAndResume(DutyFlowResumeMode.NearestValidNode, -1, out _));
+            Assert.Equal(1, duty.CurrentNodeIndex);
+            Assert.NotNull(engine.ActiveRoleProfile);
+            Assert.Equal(DutyFlowRoleCategory.Caster, engine.ActiveRoleProfile!.Role);
+            Assert.Equal(DutyFlowState.CombatHold, engine.State);
+
+            // 副本已通关（IsOver == true）且已 AbortCycle 清空缓存时，ReloadAndResume 必须拒绝恢复。
+            duty.AbortCycle();
+            world.SetEncounter(default(EncounterSnapshot) with { TerritoryId = 1208u, DutyState = DutyState.Complete, IsDutyStarted = false, InCombat = false });
+            Assert.False(duty.ReloadAndResume(DutyFlowResumeMode.NearestValidNode, -1, out var doneFeedback));
+            Assert.Contains("already completed", doneFeedback, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(flowsDir, recursive: true);
+        }
+    }
+}

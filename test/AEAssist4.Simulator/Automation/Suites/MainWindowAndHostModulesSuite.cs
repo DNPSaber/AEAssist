@@ -819,6 +819,21 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 var runPlan = dutyFlow.GetActiveRunPlan();
                 session.Locate(MainWin, UiWidgetRole.Card, idContains: "dutyflow_core_card").ExpectVisible();
 
+                var initialRunCount = runPlan.TargetRunCount;
+                var runCountInput = session.Locate(MainWin, UiWidgetRole.TextInput, label: App.Loc("dutyflow.run_count"));
+                runCountInput.Fill("25");
+                Require(runPlan.TargetRunCount == 25, $"DutyFlow run count expected 25 after Fill(\"25\"), got {runPlan.TargetRunCount}");
+                runCountInput.Fill("0");
+                Require(runPlan.TargetRunCount == 0, $"DutyFlow run count expected 0 after Fill(\"0\"), got {runPlan.TargetRunCount}");
+                runCountInput.Fill("-9a9");
+                Require(runPlan.TargetRunCount == 99, $"DutyFlow run count expected 99 after Fill(\"-9a9\"), got {runPlan.TargetRunCount}");
+                runCountInput.Fill("123");
+                Require(runPlan.TargetRunCount == 12, $"DutyFlow run count expected 12 after Fill(\"123\"), got {runPlan.TargetRunCount}");
+                runCountInput.Fill("");
+                Require(runPlan.TargetRunCount == 0, $"DutyFlow run count expected 0 after Fill(\"\"), got {runPlan.TargetRunCount}");
+                runCountInput.Fill(initialRunCount.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                Require(runPlan.TargetRunCount == initialRunCount, $"DutyFlow run count failed to restore to {initialRunCount}, got {runPlan.TargetRunCount}");
+
                 var foodCombo = session.Locate(MainWin, UiWidgetRole.Combo, label: App.Loc("dutyflow.food"));
                 foodCombo.SelectCombo("Clam Chowder (mock)");
                 Require(runPlan.FoodItemId == MockMemApiData.DefaultFoodItemId, "DutyFlow food selection did not persist");
@@ -831,6 +846,14 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 Require(dutyFlow.Enabled == !initialDutyFlowEnabled, "DutyFlow.Enabled did not flip after checkbox click");
                 dutyFlowSwitch.Click();
                 Require(dutyFlow.Enabled == initialDutyFlowEnabled, "DutyFlow.Enabled did not restore after second click");
+
+                var initialWaypoints3D = dutyFlow.ShowWaypoints3D;
+                var waypoints3DSwitch = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.show_waypoints_3d"));
+                waypoints3DSwitch.ExpectChecked(initialWaypoints3D);
+                waypoints3DSwitch.Click();
+                Require(dutyFlow.ShowWaypoints3D == !initialWaypoints3D, "DutyFlow.ShowWaypoints3D did not flip after checkbox click");
+                waypoints3DSwitch.Click();
+                Require(dutyFlow.ShowWaypoints3D == initialWaypoints3D, "DutyFlow.ShowWaypoints3D did not restore after second click");
 
                 session.Input.MoveMouse(new Vector2(1400f, 880f));
                 session.StepFrame(8);
@@ -860,6 +883,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             var initialEnabled = mechanics.Enabled;
             var initialAsyncSolver = mechanics.AsyncSolverEnabled;
             var initialAutoSprint = mechanics.AutoSprintEnabled;
+            var initialExtraClearance = mechanics.Coop.ExtraSafetyClearanceYalms;
             var initialOrientation = mechanics.Radar.Orientation;
 
             var enabledBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.enabled"));
@@ -882,6 +906,19 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             Require(mechanics.AutoSprintEnabled == !initialAutoSprint, "Mechanics.AutoSprintEnabled did not flip");
             autoSprintBox.Click();
             Require(mechanics.AutoSprintEnabled == initialAutoSprint, "Mechanics.AutoSprintEnabled did not restore");
+
+            var extraClearanceSlider = session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("mechanics.extra_safety_clearance"));
+            extraClearanceSlider.ExpectVisible();
+            extraClearanceSlider.SetSlider("1.5");
+            Require(MathF.Abs(mechanics.Coop.ExtraSafetyClearanceYalms - 1.5f) < 0.05f,
+                $"Mechanics.Coop.ExtraSafetyClearanceYalms expected 1.5, got {mechanics.Coop.ExtraSafetyClearanceYalms}");
+            extraClearanceSlider.SetSlider(initialExtraClearance.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+            Require(MathF.Abs(mechanics.Coop.ExtraSafetyClearanceYalms - initialExtraClearance) < 0.05f,
+                $"Mechanics.Coop.ExtraSafetyClearanceYalms failed to restore to {initialExtraClearance}, got {mechanics.Coop.ExtraSafetyClearanceYalms}");
+
+            session.Input.MoveMouse(new Vector2(1400f, 880f));
+            session.StepFrame(8);
+            session.CaptureWindow(MainWin, "05e_mechanics.png");
 
             Require(!mechanics.Radar.Enabled, "2D tactical radar should be disabled by default");
             Require(session.TryFindWindow(RadarWin) is not { Visible: true }, "2D tactical radar window should not be visible when disabled");
@@ -1014,6 +1051,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 mechanics.Enabled = initialEnabled;
                 mechanics.AsyncSolverEnabled = initialAsyncSolver;
                 mechanics.AutoSprintEnabled = initialAutoSprint;
+                mechanics.Coop.ExtraSafetyClearanceYalms = initialExtraClearance;
                 mechanics.Radar.Enabled = false;
                 mechanics.Radar.Orientation = initialOrientation;
                 coordinator.InvalidateEpoch();

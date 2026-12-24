@@ -27,7 +27,9 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
             return;
         }
 
-        var domain = WalkableDomain.FromArena(input.ArenaSummary.Arena);
+        var domain = input.ArenaSummary.HasCorridorPatch && input.CorridorPatch.HasAnchor
+            ? new WalkableDomain(input.ArenaSummary.Arena, input.CorridorPatch)
+            : WalkableDomain.FromArena(input.ArenaSummary.Arena);
         var player = input.ToSolverPlayerState(useExtrapolatedPosition: true);
         var hazards = input.Hazards.AsSpan(0, Math.Clamp(input.HazardCount, 0, TacticalInputSlot.MaxHazards));
         var startSec = input.HasExplicitSolveOrigin ? input.SolveOriginTimeSec : input.NowSec;
@@ -92,13 +94,35 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
         var curSec = startSec;
         var segCount = 0;
 
-        if (!res.NeedsMove || _workspace.WaypointCount == 0)
+        if (!res.NeedsMove)
         {
             output.Segments[segCount++] = new TrajectorySegment
             {
                 StartXZ = prevPt, EndXZ = prevPt, ArriveAtSec = curSec, DepartAtSec = curSec + 0.5f,
                 MoveMode = TrajectoryMoveMode.Stop
             };
+        }
+        else if (_workspace.WaypointCount == 0)
+        {
+            if (Vector2.Distance(prevPt, res.TargetPoint) > 1e-3f)
+            {
+                var dt = Vector2.Distance(prevPt, res.TargetPoint) / speed;
+                var arriveSec = curSec + dt;
+                output.Segments[segCount++] = new TrajectorySegment
+                {
+                    StartXZ = prevPt, EndXZ = res.TargetPoint, ArriveAtSec = arriveSec, DepartAtSec = arriveSec,
+                    MoveMode = TrajectoryMoveMode.Run,
+                    RequiresSprint = res.WantSprint
+                };
+            }
+            else
+            {
+                output.Segments[segCount++] = new TrajectorySegment
+                {
+                    StartXZ = prevPt, EndXZ = prevPt, ArriveAtSec = curSec, DepartAtSec = curSec + 0.5f,
+                    MoveMode = TrajectoryMoveMode.Stop
+                };
+            }
         }
         else
         {
@@ -111,7 +135,7 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
                 output.Segments[segCount++] = new TrajectorySegment
                 {
                     StartXZ = prevPt, EndXZ = wp, ArriveAtSec = arriveSec, DepartAtSec = arriveSec,
-                    MoveMode = res.WantSprint ? TrajectoryMoveMode.Run : TrajectoryMoveMode.Run,
+                    MoveMode = TrajectoryMoveMode.Run,
                     RequiresSprint = res.WantSprint
                 };
                 prevPt = wp;

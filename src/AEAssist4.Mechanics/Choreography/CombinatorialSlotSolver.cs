@@ -260,7 +260,7 @@ public sealed class CombinatorialSlotSolver
                         var reqDwell = strategy.GetAsymmetricYieldDwellSec(members[selfIdx].PartyPosition);
                         if (members[selfIdx].IsCasting || members[selfIdx].HasActiveLeyLines)
                             reqDwell += CasterYieldDwellBonusSec;
-                        var usurped = CheckAllyOccupyingSlot(state, members[..n], selfIdx, curSlot, reqDwell, out var passThrough, out var lowDwell);
+                        var usurped = CheckAllyOccupyingSlot(state, members[..n], in rule, selfIdx, curSlot, reqDwell, out var passThrough, out var lowDwell);
                         var travelSec = Vector2.Distance(members[selfIdx].PositionXZ, rule.Slots[solvedSelfSlot].AnchorXZ) / members[selfIdx].EffectiveMoveSpeed;
                         var reachOk = (travelSec + exitMarginSec) <= (remaining - MinEmptySlotReachMarginSec);
 
@@ -350,10 +350,12 @@ public sealed class CombinatorialSlotSolver
         }
     }
 
-    private static bool CheckAllyOccupyingSlot(StageState state, ReadOnlySpan<SlotMemberState> members, int selfIdx, int slotIdx, float requiredDwell, out bool passThrough, out bool lowDwell)
+    private static bool CheckAllyOccupyingSlot(StageState state, ReadOnlySpan<SlotMemberState> members, in SlotAssignmentSpec rule, int selfIdx, int slotIdx, float requiredDwell, out bool passThrough, out bool lowDwell)
     {
         passThrough = false;
         lowDwell = false;
+        var slotAnchor = rule.Slots[slotIdx].AnchorXZ;
+        var leaveRadius = MathF.Max(DefaultOccupancyLeaveRadiusYalms, rule.Slots[slotIdx].CoreRadiusYalms + 0.4f);
         for (var m = 0; m < members.Length; m++)
         {
             if (m == selfIdx || !members[m].IsAlive) continue;
@@ -362,7 +364,8 @@ public sealed class CombinatorialSlotSolver
                 return true;
             if (dwell > 0f)
                 lowDwell = true;
-            else if (members[m].VelocityXZ.Length() > PassThroughSpeedThresholdYps)
+            else if (Vector2.Distance(members[m].PositionXZ, slotAnchor) <= leaveRadius
+                && members[m].VelocityXZ.Length() > PassThroughSpeedThresholdYps)
                 passThrough = true;
         }
         return false;

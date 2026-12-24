@@ -228,6 +228,38 @@ public sealed class MechanicRuleDef
     /// <summary>关联槽位阶段索引（0..7）。</summary>
     [JsonPropertyName("stageIndex")]
     public byte StageIndex { get; set; }
+
+    /// <summary>咏唱结束后在地面残留的持续秒数（&gt; 0 时 <c>CastFinished</c> 转为残留危险而非立即移除）。</summary>
+    [JsonPropertyName("persistAfterCastSec")]
+    public float PersistAfterCastSec { get; set; }
+
+    /// <summary>收到匹配的 <c>MapEffect</c> 动作/参数 ID 时提前清理该规则的活跃效果（0 表示不启用）。</summary>
+    [JsonPropertyName("clearOnMapEffectId")]
+    public uint ClearOnMapEffectId { get; set; }
+
+    /// <summary>配合 <see cref="ClearOnMapEffectId"/> 使用的可选副 ID（0 表示匹配任意副 ID）。</summary>
+    [JsonPropertyName("clearOnMapEffectSubId")]
+    public uint ClearOnMapEffectSubId { get; set; }
+
+    /// <summary>触发后延迟生效秒数（&gt; 0 表示预告型延迟结算机制，不会在预告咏唱结束时被删除）。</summary>
+    [JsonPropertyName("delayAfterTriggerSec")]
+    public float DelayAfterTriggerSec { get; set; }
+
+    /// <summary>同一 <see cref="SequenceGroup"/> 中每多一条在途预告时扣减的延迟秒数。</summary>
+    [JsonPropertyName("sequenceStepDeltaSec")]
+    public float SequenceStepDeltaSec { get; set; }
+
+    /// <summary>串行队列分组名（非空时同组按最早结算时刻 FIFO 仅发射队首一条危险，避免互相覆盖成全屏无解）。</summary>
+    [JsonPropertyName("sequenceGroup")]
+    public string? SequenceGroup { get; set; }
+
+    /// <summary>收到指定 <c>ActionEffect</c>（不限施法实体）时按 FIFO 清理最早一条匹配的活跃效果（0 表示不启用）。</summary>
+    [JsonPropertyName("clearOnActionId")]
+    public uint ClearOnActionId { get; set; }
+
+    /// <summary>规则生效阶段内一并抑制的通用头顶标点 ID（0 表示不抑制）。</summary>
+    [JsonPropertyName("suppressHeadmarkerId")]
+    public uint SuppressHeadmarkerId { get; set; }
 }
 
 /// <summary>声明式触发器定义。</summary>

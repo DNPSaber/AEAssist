@@ -90,4 +90,72 @@ public sealed class WorldProjectionTests
 
         Assert.False(projection.TryProject(new Vector3(0f, 0f, 0.5f), out _));
     }
+
+    [Fact]
+    public void TryProjectSegmentKeepsBothEndpointsWhenFullyInFrontOfCamera()
+    {
+        var matrix = Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 2f, 1f, 0.1f, 50f);
+        var projection = new WorldProjection(matrix, new Vector2(800f, 600f));
+
+        Assert.True(projection.TryProjectSegment(
+            new Vector3(-1f, 0f, -2f),
+            new Vector3(1f, 0f, -2f),
+            out var screenA,
+            out var screenB,
+            out var clippedStart,
+            out var clippedEnd));
+        Assert.False(clippedStart);
+        Assert.False(clippedEnd);
+        Assert.Equal(200f, screenA.X, 2);
+        Assert.Equal(300f, screenA.Y, 2);
+        Assert.Equal(600f, screenB.X, 2);
+        Assert.Equal(300f, screenB.Y, 2);
+    }
+
+    [Fact]
+    public void TryProjectSegmentClipsBehindCameraEndpointWithoutInverting()
+    {
+        var matrix = Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 2f, 1f, 0.1f, 50f);
+        var projection = new WorldProjection(matrix, new Vector2(800f, 600f));
+
+        // 线段在相机右侧从前方 (-2) 延伸到后方 (+2)，应被裁剪并继续向右延伸，绝不能向左侧翻转。
+        Assert.True(projection.TryProjectSegment(
+            new Vector3(1f, 0f, -2f),
+            new Vector3(1f, 0f, 2f),
+            out var screenA,
+            out var screenB,
+            out var clippedStart,
+            out var clippedEnd));
+        Assert.False(clippedStart);
+        Assert.True(clippedEnd);
+        Assert.Equal(600f, screenA.X, 2);
+        Assert.Equal(300f, screenA.Y, 2);
+        Assert.True(screenB.X > screenA.X);
+        Assert.Equal(300f, screenB.Y, 2);
+        Assert.InRange(screenB.X, 800f, 2001f);
+    }
+
+    [Fact]
+    public void TryProjectSegmentRejectsSegmentCompletelyBehindCamera()
+    {
+        var matrix = Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 2f, 1f, 0.1f, 50f);
+        var projection = new WorldProjection(matrix, new Vector2(800f, 600f));
+
+        Assert.False(projection.TryProjectSegment(
+            new Vector3(-1f, 0f, 1f),
+            new Vector3(1f, 0f, 3f),
+            out _,
+            out _));
+    }
+
+    [Theory]
+    [InlineData(float.NaN, 0f, -1f)]
+    [InlineData(0f, float.PositiveInfinity, -1f)]
+    public void TryProjectSegmentRejectsNonFiniteInputs(float x, float y, float z)
+    {
+        var projection = new WorldProjection(Matrix4x4.Identity, new Vector2(800f, 600f));
+
+        Assert.False(projection.TryProjectSegment(new Vector3(x, y, z), new Vector3(0f, 0f, 0.5f), out _, out _));
+        Assert.False(projection.TryProjectSegment(new Vector3(0f, 0f, 0.5f), new Vector3(x, y, z), out _, out _));
+    }
 }

@@ -63,7 +63,10 @@ public sealed class MacroNavexController
     public const float MaxArrivalHeightDeltaYalms = 5.0f;
 
     /// <summary>Horizontal radius within which an intermediate waypoint advances to the next segment.</summary>
-    public const float IntermediateWaypointToleranceYalms = 0.50f;
+    public const float IntermediateWaypointToleranceYalms = 0.85f;
+
+    /// <summary>Pure-pursuit lookahead distance along remaining segments to smooth wall-hugging corners.</summary>
+    public const float LookaheadDistanceYalms = 1.25f;
 
     /// <summary>Smaller <see cref="IMemApiMovement.MoveTowards"/> tolerance for intermediate waypoints to avoid corner braking.</summary>
     public const float IntermediateWaypointMoveTowardsToleranceYalms = 0.15f;
@@ -79,6 +82,12 @@ public sealed class MacroNavexController
 
     /// <summary>Timeout after which a stalled Navex <c>Planning</c> request is released and marked failed.</summary>
     public const float PlanningTimeoutSec = 5.0f;
+
+    /// <summary>Maximum horizontal offset allowed when snapping an off-mesh same-floor target onto the navmesh.</summary>
+    public const float SameFloorSnapMaxHorizontalYalms = 3.0f;
+
+    private static readonly Vector3 SameFloorSnapHalfExtents = new(3.0f, 4.0f, 3.0f);
+    private static readonly float[] DisconnectedPullbackDistancesYalms = [2.0f, 4.0f, 6.0f, 10.0f, 15.0f];
 
     private readonly IMemApiNavigation _navigation;
     private readonly List<Vector3> _waypoints = [];
@@ -96,6 +105,7 @@ public sealed class MacroNavexController
     private bool _isPaused;
     private float _nowSec;
     private float _nextRetrySec = float.NegativeInfinity;
+    private bool _triedNearestPointSnap;
     private MacroNavigationStatus _status = MacroNavigationStatus.Idle;
 
     /// <summary>Constructs the macro navigation controller.</summary>
@@ -204,7 +214,13 @@ public sealed class MacroNavexController
         var started = false;
         if (retargeted || forceReplan || needsRestart)
         {
-            StartMoveTo(currentPos, destination, NavigationMoveMode.Ground, toleranceYalms);
+            // 仅目标微调重规划时保留当前缓存路点继续平滑前行，待新计划 Ready 后原子切换，消除追击/改目标停顿。
+            var preserveCached = retargeted
+                && !forceReplan
+                && !needsRestart
+                && _status == MacroNavigationStatus.Moving
+                && HasFollowableWaypoints();
+            StartMoveToCore(currentPos, destination, NavigationMoveMode.Ground, toleranceYalms, preserveCached);
             started = true;
         }
 
@@ -216,16 +232,27 @@ public sealed class MacroNavexController
         Vector3 currentPos,
         Vector3 destination,
         NavigationMoveMode mode = NavigationMoveMode.Ground,
-        float toleranceYalms = 0.35f)
+        float toleranceYalms = 0.35f) =>
+        StartMoveToCore(currentPos, destination, mode, toleranceYalms, preserveWaypointsWhilePlanning: false);
+
+    private bool StartMoveToCore(
+        Vector3 currentPos,
+        Vector3 destination,
+        NavigationMoveMode mode,
+        float toleranceYalms,
+        bool preserveWaypointsWhilePlanning)
     {
         if (!IsFinite(currentPos) || !IsFinite(destination))
             return false;
 
         var clampedTolerance = float.IsFinite(toleranceYalms) ? Math.Clamp(toleranceYalms, 0.25f, 4.0f) : 0.35f;
         ReleasePendingPlan();
-        ClearWaypoints();
+        if (!preserveWaypointsWhilePlanning)
+        {
+            ClearWaypoints();
+            _segmentStart = currentPos;
+        }
 
-        _segmentStart = currentPos;
         _lastPlayerPos = currentPos;
         _hasLastPlayerPos = true;
         _destination = destination;
@@ -236,6 +263,7 @@ public sealed class MacroNavexController
 
         if (IsWithinArrival(currentPos, destination, clampedTolerance))
         {
+            ClearWaypoints();
             _status = MacroNavigationStatus.Arrived;
             ConsecutiveFailures = 0;
             return true;
@@ -243,16 +271,21 @@ public sealed class MacroNavexController
 
         if (!_navigation.IsAvailable || !_navigation.IsGroundReady)
         {
+            ClearWaypoints();
             _status = MacroNavigationStatus.DegradedStraightLine;
             return true;
         }
 
         _lastSessionEpoch = _navigation.SessionEpoch;
         _hasSessionEpoch = true;
+        _triedNearestPointSnap = false;
 
         var planId = _navigation.PlanCreate(currentPos, destination, mode, clampedTolerance);
+        if (planId == 0 && TryCreateSameFloorSnappedPlan(currentPos, destination, mode, clampedTolerance, out planId))
+            _triedNearestPointSnap = true;
         if (planId == 0)
         {
+            ClearWaypoints();
             _status = MacroNavigationStatus.Failed;
             LastPathStatus = -1;
             LastFailedDestination = destination;
@@ -262,7 +295,9 @@ public sealed class MacroNavexController
 
         _pendingPlanId = planId;
         _planStartedAtSec = _nowSec;
-        _status = MacroNavigationStatus.Planning;
+        _status = preserveWaypointsWhilePlanning && HasFollowableWaypoints()
+            ? MacroNavigationStatus.Moving
+            : MacroNavigationStatus.Planning;
         return PollPendingPlan(currentPos, _nowSec);
     }
 
@@ -333,6 +368,7 @@ public sealed class MacroNavexController
         _destination = null;
         _isPaused = false;
         _hasLastPlayerPos = false;
+        _triedNearestPointSnap = false;
         _status = MacroNavigationStatus.Idle;
         ConsecutiveFailures = 0;
         LastPathStatus = 0;
@@ -412,8 +448,8 @@ public sealed class MacroNavexController
         var isDegraded = _status == MacroNavigationStatus.DegradedStraightLine;
         var degradedDir = isDegraded && !_isPaused ? ComputeHorizontalUnitDirection(currentPos, dest) : Vector3.Zero;
         var hasMovingWp = _status == MacroNavigationStatus.Moving && (uint)_waypointIndex < (uint)_waypoints.Count;
-        Vector3? nextWp = hasMovingWp ? _waypoints[_waypointIndex] : null;
         var isFinalWp = hasMovingWp && _waypointIndex == _waypoints.Count - 1;
+        Vector3? nextWp = hasMovingWp ? ComputeSteerTarget(currentPos) : null;
 
         return new MacroNavigationStep(
             _status,
@@ -458,6 +494,12 @@ public sealed class MacroNavexController
                     return false;
                 }
 
+                if (_status == MacroNavigationStatus.Moving && HasFollowableWaypoints())
+                {
+                    AdvanceWaypoints(currentPos);
+                    return true;
+                }
+
                 _status = MacroNavigationStatus.Planning;
                 return true;
 
@@ -496,11 +538,152 @@ public sealed class MacroNavexController
             default:
                 ReleasePendingPlan();
                 ClearWaypoints();
+                if (!_triedNearestPointSnap
+                    && _destination is { } failedDest
+                    && TryCreateSameFloorSnappedPlan(currentPos, failedDest, _moveMode, _arrivalToleranceYalms, out var snappedPlanId))
+                {
+                    _triedNearestPointSnap = true;
+                    _pendingPlanId = snappedPlanId;
+                    _planStartedAtSec = nowSec;
+                    _status = MacroNavigationStatus.Planning;
+                    return PollPendingPlan(currentPos, nowSec);
+                }
+
                 LastFailedDestination = _destination;
                 ConsecutiveFailures++;
                 _status = MacroNavigationStatus.Failed;
                 return false;
         }
+    }
+
+    private bool TryCreateSameFloorSnappedPlan(
+        Vector3 currentPos,
+        Vector3 destination,
+        NavigationMoveMode mode,
+        float toleranceYalms,
+        out ulong planId)
+    {
+        planId = 0UL;
+        // 仅同楼层（|ΔY| <= 5y）才尝试吸附或回拉到连通可行走网格，绝不跨副地图/楼层吸附。
+        if (MathF.Abs(destination.Y - currentPos.Y) > MaxArrivalHeightDeltaYalms)
+            return false;
+
+        // 1. 先尝试在目标周围小半径吸附，并验证与当前位置同岛连通。
+        var snappedOpt = _navigation.QueryGroundNearestPoint(destination, SameFloorSnapHalfExtents);
+        if (snappedOpt is { } snapped && IsFinite(snapped))
+        {
+            var snapDist = HorizontalDistance(snapped, destination);
+            if (snapDist >= 0.1f
+                && snapDist <= SameFloorSnapMaxHorizontalYalms
+                && MathF.Abs(snapped.Y - currentPos.Y) <= MaxArrivalHeightDeltaYalms
+                && _navigation.QueryGroundIsConnected(currentPos, snapped))
+            {
+                planId = _navigation.PlanCreate(currentPos, snapped, mode, toleranceYalms);
+                if (planId != 0UL)
+                    return true;
+            }
+        }
+
+        // 2. 若目标不在网格上或处于孤立网格岛（targetOnMesh=True 但 connected=False），沿 target->currentPos 分步回拉寻最近连通点。
+        if (_navigation.QueryGroundIsConnected(currentPos, destination))
+            return false;
+
+        var pullX = currentPos.X - destination.X;
+        var pullZ = currentPos.Z - destination.Z;
+        var horizDist = MathF.Sqrt((pullX * pullX) + (pullZ * pullZ));
+        if (!float.IsFinite(horizDist) || horizDist <= 1.0f)
+            return false;
+
+        var invDist = 1f / horizDist;
+        var dirX = pullX * invDist;
+        var dirZ = pullZ * invDist;
+        var minForwardDist = MathF.Min(toleranceYalms, 0.5f);
+
+        for (var i = 0; i < DisconnectedPullbackDistancesYalms.Length; i++)
+        {
+            var pullback = DisconnectedPullbackDistancesYalms[i];
+            if (pullback >= horizDist - 0.5f)
+                break;
+
+            var t = pullback * invDist;
+            var probe = new Vector3(
+                destination.X + (dirX * pullback),
+                destination.Y + ((currentPos.Y - destination.Y) * t),
+                destination.Z + (dirZ * pullback));
+            var candidateOpt = _navigation.QueryGroundNearestPoint(probe, SameFloorSnapHalfExtents);
+            if (candidateOpt is not { } candidate || !IsFinite(candidate))
+                continue;
+
+            if (MathF.Abs(candidate.Y - currentPos.Y) > MaxArrivalHeightDeltaYalms
+                || HorizontalDistance(candidate, destination) < 0.1f
+                || HorizontalDistance(currentPos, candidate) <= minForwardDist)
+            {
+                continue;
+            }
+
+            if (!_navigation.QueryGroundIsConnected(currentPos, candidate))
+                continue;
+
+            planId = _navigation.PlanCreate(currentPos, candidate, mode, toleranceYalms);
+            if (planId != 0UL)
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool HasFollowableWaypoints() =>
+        _waypoints.Count > 0 && (uint)_waypointIndex < (uint)_waypoints.Count;
+
+    private Vector3 ComputeSteerTarget(Vector3 currentPos)
+    {
+        var wp = _waypoints[_waypointIndex];
+        if (_waypointIndex >= _waypoints.Count - 1)
+            return wp;
+
+        var distToWp = HorizontalDistance(currentPos, wp);
+        if (distToWp >= LookaheadDistanceYalms)
+            return wp;
+
+        // 沿剩余折线前瞻至 LookaheadDistanceYalms，平滑绕过贴墙密拐点；仅在地面 LOS 通畅时生效，绝不切穿墙角。
+        var remaining = LookaheadDistanceYalms - distToWp;
+        var cursor = wp;
+        for (var i = _waypointIndex + 1; i < _waypoints.Count && remaining > 0.05f; i++)
+        {
+            var next = _waypoints[i];
+            if (MathF.Abs(next.Y - cursor.Y) > MaxWaypointHeightDeltaYalms)
+                break;
+
+            var segLen = HorizontalDistance(cursor, next);
+            if (segLen <= 1e-4f)
+            {
+                cursor = next;
+                continue;
+            }
+
+            if (remaining < segLen)
+            {
+                var t = remaining / segLen;
+                cursor = Vector3.Lerp(cursor, next, t);
+                remaining = 0f;
+                break;
+            }
+
+            cursor = next;
+            remaining -= segLen;
+        }
+
+        if (HorizontalDistance(cursor, wp) <= 0.05f)
+            return wp;
+
+        if (_navigation.IsAvailable
+            && _navigation.IsGroundReady
+            && !_navigation.QueryGroundHasLineOfSight(currentPos, cursor))
+        {
+            return wp;
+        }
+
+        return cursor;
     }
 
     private void AdvanceWaypoints(Vector3 currentPos)
@@ -547,12 +730,28 @@ public sealed class MacroNavexController
             var finalWpTol = MathF.Min(_arrivalToleranceYalms, FinalWaypointTightToleranceYalms);
             var reachedDest = _destination is { } dest && IsWithinArrival(currentPos, dest, _arrivalToleranceYalms);
             var reachedFinalWp = IsWithinArrival(currentPos, finalWp, finalWpTol);
-            if (reachedDest || reachedFinalWp)
+            if (reachedDest)
             {
+                ReleasePendingPlan();
                 ClearWaypoints();
                 _status = MacroNavigationStatus.Arrived;
                 _nextRetrySec = _nowSec + RetryIntervalSec;
                 ConsecutiveFailures = 0;
+            }
+            else if (reachedFinalWp)
+            {
+                ClearWaypoints();
+                if (_pendingPlanId != 0)
+                {
+                    // 旧路径已走完而新目标计划仍在规划中：等待新计划就绪，避免误报旧点已到达。
+                    _status = MacroNavigationStatus.Planning;
+                }
+                else
+                {
+                    _status = MacroNavigationStatus.Arrived;
+                    _nextRetrySec = _nowSec + RetryIntervalSec;
+                    ConsecutiveFailures = 0;
+                }
             }
         }
     }
@@ -582,6 +781,25 @@ public sealed class MacroNavexController
         }
 
         return written;
+    }
+
+    /// <summary>拷贝当前缓存的完整 3D 路点及当前路点下标（零 IPC、零堆分配），供 3D 导航可视化只读消费。</summary>
+    public int CopyWaypoints(Span<Vector3> destination, out int currentIndex)
+    {
+        if (destination.IsEmpty
+            || _waypoints.Count == 0
+            || _status is not (MacroNavigationStatus.Moving or MacroNavigationStatus.Paused))
+        {
+            currentIndex = 0;
+            return 0;
+        }
+
+        var count = Math.Min(_waypoints.Count, destination.Length);
+        for (var i = 0; i < count; i++)
+            destination[i] = _waypoints[i];
+
+        currentIndex = Math.Clamp(_waypointIndex, 0, count - 1);
+        return count;
     }
 
     private bool CheckSessionEpochChanged()

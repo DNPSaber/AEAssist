@@ -22,6 +22,7 @@ public sealed class DutyFlowDebugStateProvider : IDebugStateProvider
     private readonly MovementArbiter _movementArbiter;
     private readonly MacroNavexController _navex;
     private readonly IMemApiNavigation? _navigation;
+    private readonly CombatPositioningController? _combatPositioning;
 
     /// <summary>构造 DutyFlow 调试状态提供者。</summary>
     public DutyFlowDebugStateProvider(
@@ -30,7 +31,8 @@ public sealed class DutyFlowDebugStateProvider : IDebugStateProvider
         DutyFlowTraceBuffer trace,
         MovementArbiter movementArbiter,
         MacroNavexController navex,
-        IMemApiNavigation? navigation = null)
+        IMemApiNavigation? navigation = null,
+        CombatPositioningController? combatPositioning = null)
     {
         _configuration = configuration;
         _service = service;
@@ -38,6 +40,7 @@ public sealed class DutyFlowDebugStateProvider : IDebugStateProvider
         _movementArbiter = movementArbiter;
         _navex = navex;
         _navigation = navigation;
+        _combatPositioning = combatPositioning;
     }
 
     /// <inheritdoc />
@@ -72,7 +75,7 @@ public sealed class DutyFlowDebugStateProvider : IDebugStateProvider
             ["targetRuns"] = snap.TargetRuns,
             ["consecutiveAbortedRuns"] = snap.ConsecutiveAbortedRuns,
             ["queueAttemptsWithoutQueue"] = snap.QueueAttemptsWithoutQueue,
-            ["stateElapsedSec"] = snap.StateElapsedSec,
+            ["stateElapsedSec"] = Finite(snap.StateElapsedSec),
             ["foodIssue"] = snap.FoodIssue.ToString(),
             ["npcRepairWindowInUse"] = snap.IsNpcRepairWindowInUse,
             ["errorDetail"] = snap.ErrorDetail
@@ -125,19 +128,19 @@ public sealed class DutyFlowDebugStateProvider : IDebugStateProvider
             ["totalWaypoints"] = flow.TotalWaypoints,
             ["targetPos"] = new JsonObject
             {
-                ["x"] = flow.TargetPosition.X,
-                ["y"] = flow.TargetPosition.Y,
-                ["z"] = flow.TargetPosition.Z
+                ["x"] = Finite(flow.TargetPosition.X),
+                ["y"] = Finite(flow.TargetPosition.Y),
+                ["z"] = Finite(flow.TargetPosition.Z)
             },
-            ["distance3D"] = flow.Distance3DYalms,
-            ["horizontalDistance"] = flow.HorizontalDistanceYalms,
-            ["heightDelta"] = flow.HeightDeltaYalms,
-            ["toleranceYalms"] = flow.ToleranceYalms,
+            ["distance3D"] = Finite(flow.Distance3DYalms),
+            ["horizontalDistance"] = Finite(flow.HorizontalDistanceYalms),
+            ["heightDelta"] = Finite(flow.HeightDeltaYalms),
+            ["toleranceYalms"] = Finite(flow.ToleranceYalms),
             ["waitCondition"] = flow.WaitCondition.ToString(),
             ["waitPhase"] = flow.WaitPhase.ToString(),
-            ["waitElapsedSec"] = flow.WaitElapsedSec,
-            ["waitTimeoutSec"] = flow.WaitTimeoutSec,
-            ["waitRemainingSec"] = flow.WaitRemainingSec,
+            ["waitElapsedSec"] = Finite(flow.WaitElapsedSec),
+            ["waitTimeoutSec"] = Finite(flow.WaitTimeoutSec),
+            ["waitRemainingSec"] = Finite(flow.WaitRemainingSec),
             ["activeInteractGameObjectId"] = flow.ActiveInteractGameObjectId,
             ["activeInteractDataId"] = flow.ActiveInteractDataId,
             ["interactSubmitted"] = flow.InteractSubmitted,
@@ -157,8 +160,8 @@ public sealed class DutyFlowDebugStateProvider : IDebugStateProvider
         target["watchdog"] = new JsonObject
         {
             ["stage"] = watchdog.Stage.ToString(),
-            ["stuckDurationSec"] = watchdog.StuckDurationSec,
-            ["remainingToAbortSec"] = watchdog.RemainingToAbortSec,
+            ["stuckDurationSec"] = Finite(watchdog.StuckDurationSec),
+            ["remainingToAbortSec"] = Finite(watchdog.RemainingToAbortSec),
             ["deflectCount"] = watchdog.DeflectCount,
             ["replanCount"] = watchdog.ReplanCount,
             ["jumpCount"] = watchdog.JumpCount
@@ -167,6 +170,7 @@ public sealed class DutyFlowDebugStateProvider : IDebugStateProvider
         target["movement"] = new JsonObject
         {
             ["owner"] = _movementArbiter.Owner.ToString(),
+            ["lockReason"] = _movementArbiter.LastLockReason.ToString(),
             ["navexAvailable"] = _navigation?.IsAvailable ?? false,
             ["isGroundReady"] = _navigation?.IsGroundReady ?? false,
             ["navexStatus"] = _navex.Status.ToString(),
@@ -179,11 +183,78 @@ public sealed class DutyFlowDebugStateProvider : IDebugStateProvider
             ["lastPathStatus"] = _navex.LastPathStatus,
             ["lastIpcError"] = _navigation?.LastIpcError ?? string.Empty,
             ["sessionEpoch"] = _navex.LastKnownSessionEpoch,
-            ["arrivalToleranceYalms"] = _navex.ArrivalToleranceYalms,
+            ["arrivalToleranceYalms"] = Finite(_navex.ArrivalToleranceYalms),
             ["destination"] = _navex.CurrentDestination is { } dest
-                ? new JsonObject { ["x"] = dest.X, ["y"] = dest.Y, ["z"] = dest.Z }
+                ? new JsonObject { ["x"] = Finite(dest.X), ["y"] = Finite(dest.Y), ["z"] = Finite(dest.Z) }
                 : null
         };
+
+        var dutyCtx = _service.CurrentDutyContext;
+        var combatAnchor = _service.LatestCombatAnchor;
+        target["combatAnchor"] = new JsonObject
+        {
+            ["dutyFlowEnabled"] = dutyCtx.IsDutyFlowEnabled,
+            ["isActive"] = combatAnchor.IsActive,
+            ["isNonBossCombatHold"] = combatAnchor.IsNonBossCombatHold,
+            ["isBossArena"] = combatAnchor.IsBossArena,
+            ["isInsideBossArena"] = combatAnchor.IsInsideBossArena,
+            ["pullPolicy"] = combatAnchor.PullPolicy.ToString(),
+            ["leashRadiusYalms"] = Finite(combatAnchor.LeashRadiusYalms),
+            ["anchorPosition"] = new JsonObject
+            {
+                ["x"] = Finite(combatAnchor.AnchorPosition.X),
+                ["y"] = Finite(combatAnchor.AnchorPosition.Y),
+                ["z"] = Finite(combatAnchor.AnchorPosition.Z)
+            }
+        };
+
+        if (_combatPositioning is not null)
+        {
+            var cp = _combatPositioning.LastDiagnostics;
+            target["combatPositioning"] = new JsonObject
+            {
+                ["available"] = true,
+                ["enabled"] = cp.Enabled,
+                ["hasCapturedFrame"] = cp.HasCapturedFrame,
+                ["capturedHostileCount"] = cp.CapturedHostileCount,
+                ["partyOrPlayerInCombat"] = cp.PartyOrPlayerInCombat,
+                ["effectiveRole"] = cp.EffectiveRole.ToString(),
+                ["isActive"] = cp.IsActive,
+                ["skipReason"] = cp.SkipReason,
+                ["reason"] = cp.Reason,
+                ["selectedTargetId"] = cp.SelectedTargetId,
+                ["targetDistanceYalms"] = Finite(cp.TargetDistanceYalms),
+                ["preferNavex"] = cp.PreferNavex,
+                ["destination"] = new JsonObject
+                {
+                    ["x"] = Finite(cp.Destination3D.X),
+                    ["y"] = Finite(cp.Destination3D.Y),
+                    ["z"] = Finite(cp.Destination3D.Z)
+                },
+                ["dutyContext"] = new JsonObject
+                {
+                    ["isDutyFlowEnabled"] = cp.DutyContext.IsDutyFlowEnabled,
+                    ["isActive"] = cp.DutyContext.IsActive,
+                    ["isNonBossCombatHold"] = cp.DutyContext.IsNonBossCombatHold,
+                    ["isBossArena"] = cp.DutyContext.IsBossArena,
+                    ["isInsideBossArena"] = cp.DutyContext.IsInsideBossArena,
+                    ["leashRadiusYalms"] = Finite(cp.DutyContext.LeashRadiusYalms),
+                    ["anchorPosition"] = new JsonObject
+                    {
+                        ["x"] = Finite(cp.DutyContext.AnchorPosition.X),
+                        ["y"] = Finite(cp.DutyContext.AnchorPosition.Y),
+                        ["z"] = Finite(cp.DutyContext.AnchorPosition.Z)
+                    }
+                }
+            };
+        }
+        else
+        {
+            target["combatPositioning"] = new JsonObject
+            {
+                ["available"] = false
+            };
+        }
 
         var traceTake = Math.Min(_trace.Count, limits.MaxCollectionItems);
         var traceArray = new JsonArray();
@@ -193,7 +264,7 @@ public sealed class DutyFlowDebugStateProvider : IDebugStateProvider
             var entry = _trace.GetAt(startIdx + i);
             traceArray.Add(new JsonObject
             {
-                ["atSec"] = entry.AtSec,
+                ["atSec"] = Finite(entry.AtSec),
                 ["cycleState"] = entry.CycleState.ToString(),
                 ["flowState"] = entry.FlowState.ToString(),
                 ["nodeIndex"] = entry.NodeIndex,
@@ -211,6 +282,8 @@ public sealed class DutyFlowDebugStateProvider : IDebugStateProvider
         return true;
     }
 
+    private static float? Finite(float value) => float.IsFinite(value) ? value : null;
+
     private static JsonObject FormatPortCall(DutyFlowPortCallRecord record) => new()
     {
         ["op"] = record.OpName,
@@ -218,6 +291,6 @@ public sealed class DutyFlowDebugStateProvider : IDebugStateProvider
         ["reason"] = record.Reason,
         ["gameObjectId"] = record.TargetGameObjectId,
         ["dataId"] = record.DataId,
-        ["atSec"] = record.AtSec
+        ["atSec"] = Finite(record.AtSec)
     };
 }

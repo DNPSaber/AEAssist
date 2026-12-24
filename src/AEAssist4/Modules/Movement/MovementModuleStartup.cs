@@ -21,6 +21,10 @@ internal sealed class MovementModuleStartup : IModuleStartup
         services.TryAddSingleton(static sp => new RollingPatchSampler(
             sp.GetRequiredService<IMemApiNavigation>(),
             sp.GetRequiredService<RollingWalkablePatch>()));
+        services.TryAddSingleton<CombatPositioningGoalChannel>();
+        services.TryAddSingleton<CombatPositioningController>();
+        services.AddSingleton<ICombatFrameConsumer>(static sp => sp.GetRequiredService<CombatPositioningController>());
+        services.TryAddSingleton<ICombatPositioningSource>(static sp => sp.GetRequiredService<CombatPositioningController>());
         services.TryAddSingleton<MovementArbiter>();
     }
 }

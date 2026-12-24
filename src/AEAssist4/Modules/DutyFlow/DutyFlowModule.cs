@@ -21,6 +21,7 @@ internal sealed class DutyFlowModule : IModule
 {
     private const float FoodComboWidth = 320f;
     private const float SelectorComboWidth = 340f;
+    private const float RunCountInputWidth = 84f;
     private const float FoodIconSize = 24f;
     private const long FoodRefreshIntervalMs = 2_000;
 
@@ -198,6 +199,14 @@ internal sealed class DutyFlowModule : IModule
             _changed = true;
         }
 
+        var showWaypoints3D = settings.ShowWaypoints3D;
+        if (ConfigCheckbox.Draw(App.Loc("dutyflow.show_waypoints_3d"), ref showWaypoints3D)) // 显示 3D 路点可视化
+        {
+            settings.ShowWaypoints3D = showWaypoints3D;
+            _changed = true;
+        }
+        UiTooltip.ForLast(App.Loc("dutyflow.show_waypoints_3d_hint")); // 在副本场景中以 3D 叠加绘制流程节点、寻路折线与战斗站位目标，便于调试。
+
         // 运行态三套控制动作：暂停/继续、中止、重载并继续
         if (enabled || _service.LastInDuty)
         {
@@ -254,10 +263,13 @@ internal sealed class DutyFlowModule : IModule
                 UiText.Wrapped(mismatchWarning);
 
             var runCount = runPlan.TargetRunCount;
-            if (UiInput.SliderInt(App.Loc("dutyflow.run_count"), ref runCount, 0, DutyRunPlan.MaxTargetRunCount)) // 运行次数（0 为一直运行）
+            using (UiLayout.WithItemWidth(RunCountInputWidth))
             {
-                runPlan.TargetRunCount = runCount;
-                _changed = true;
+                if (UiInput.DigitsInt(App.Loc("dutyflow.run_count"), ref runCount, 0, DutyRunPlan.MaxTargetRunCount)) // 运行次数（0 = 无限）
+                {
+                    runPlan.TargetRunCount = runCount;
+                    _changed = true;
+                }
             }
 
             using (UiLayout.WithItemWidth(FoodComboWidth))

@@ -87,10 +87,21 @@ public readonly record struct StuckWatchdogSnapshot(
 /// </summary>
 public sealed class StuckWatchdog
 {
+    private const float TargetChangeThresholdSq = 4.0f;
+    private const float StuckBubbleEscapeRadiusYalms = 1.5f;
+    private const float ReplanDeflectBurstDurationSec = 1.2f;
+
     private StuckWatchdogConfig _config;
     private Vector3 _anchorPos;
     private bool _hasAnchor;
+    private Vector3 _stuckOriginPos;
+    private bool _hasStuckOrigin;
+    private Vector3 _trackedTargetPos;
+    private bool _hasTrackedTarget;
+    private float _bestDistToTarget = float.PositiveInfinity;
+    private float _abortBestDistToTarget = float.PositiveInfinity;
     private float _lastProgressSec;
+    private float _abortProgressSec;
     private float _lastReplanTriggerSec = float.NegativeInfinity;
     private float _lastJumpTriggerSec = float.NegativeInfinity;
     private int _deflectSign = 1;
@@ -118,9 +129,17 @@ public sealed class StuckWatchdog
     /// <summary>重置卡死计时器与基准锚点。</summary>
     public void Reset(Vector3 currentPos, float nowSec)
     {
+        var safeNow = float.IsFinite(nowSec) ? nowSec : 0f;
         _anchorPos = currentPos;
         _hasAnchor = float.IsFinite(currentPos.X) && float.IsFinite(currentPos.Z);
-        _lastProgressSec = float.IsFinite(nowSec) ? nowSec : 0f;
+        _stuckOriginPos = Vector3.Zero;
+        _hasStuckOrigin = false;
+        _trackedTargetPos = Vector3.Zero;
+        _hasTrackedTarget = false;
+        _bestDistToTarget = float.PositiveInfinity;
+        _abortBestDistToTarget = float.PositiveInfinity;
+        _lastProgressSec = safeNow;
+        _abortProgressSec = safeNow;
         _lastReplanTriggerSec = float.NegativeInfinity;
         _lastJumpTriggerSec = float.NegativeInfinity;
         _stage = StuckRecoveryStage.Normal;
@@ -131,7 +150,14 @@ public sealed class StuckWatchdog
     {
         _anchorPos = Vector3.Zero;
         _hasAnchor = false;
+        _stuckOriginPos = Vector3.Zero;
+        _hasStuckOrigin = false;
+        _trackedTargetPos = Vector3.Zero;
+        _hasTrackedTarget = false;
+        _bestDistToTarget = float.PositiveInfinity;
+        _abortBestDistToTarget = float.PositiveInfinity;
         _lastProgressSec = 0f;
+        _abortProgressSec = 0f;
         _lastReplanTriggerSec = float.NegativeInfinity;
         _lastJumpTriggerSec = float.NegativeInfinity;
         _deflectSign = 1;
@@ -147,12 +173,16 @@ public sealed class StuckWatchdog
         var stuckSec = _hasAnchor && float.IsFinite(nowSec)
             ? MathF.Max(0f, nowSec - _lastProgressSec)
             : 0f;
-        var remaining = MathF.Max(0f, _config.AbortAfterSec - stuckSec);
+        var abortElapsed = _hasAnchor && float.IsFinite(nowSec)
+            ? MathF.Max(0f, nowSec - _abortProgressSec)
+            : 0f;
+        var effectiveStuckSec = MathF.Max(stuckSec, abortElapsed);
+        var remaining = MathF.Max(0f, _config.AbortAfterSec - abortElapsed);
         return new StuckWatchdogSnapshot(
             _stage,
             _anchorPos,
             _hasAnchor,
-            stuckSec,
+            effectiveStuckSec,
             remaining,
             _deflectCount,
             _replanCount,
@@ -177,20 +207,43 @@ public sealed class StuckWatchdog
         if (!_hasAnchor)
         {
             Reset(currentPos, nowSec);
+            InitializeTargetTracking(currentPos, desiredForwardOrToTarget);
             return NormalDecision(0f);
         }
 
-        var movedSq = HorizontalDistanceSquared(_anchorPos, currentPos);
-        if (movedSq >= _config.MinProgressYalms * _config.MinProgressYalms)
+        var hasValidVec = float.IsFinite(desiredForwardOrToTarget.X) && float.IsFinite(desiredForwardOrToTarget.Z);
+        var impliedTarget = hasValidVec ? currentPos + desiredForwardOrToTarget : currentPos;
+        var distToTarget = hasValidVec ? MathF.Sqrt(HorizontalDistanceSquared(currentPos, impliedTarget)) : 0f;
+
+        if (!_hasTrackedTarget)
         {
+            InitializeTargetTracking(currentPos, desiredForwardOrToTarget);
+        }
+        else if (hasValidVec && HorizontalDistanceSquared(_trackedTargetPos, impliedTarget) > TargetChangeThresholdSq)
+        {
+            // 目标点发生实质切换（节点/路点变更）：同步刷新目标高水位与单调中止计时。
             Reset(currentPos, nowSec);
+            InitializeTargetTracking(currentPos, desiredForwardOrToTarget);
             return NormalDecision(0f);
         }
 
-        var stuckSec = MathF.Max(0f, nowSec - _lastProgressSec);
+        // 1. 单调目标中止计时严格要求朝目标净距离缩短，防止兜圈/来回震荡重置 180s 中止保护。
+        var distFromAnchor = MathF.Sqrt(HorizontalDistanceSquared(currentPos, _anchorPos));
+        var netTargetProgress = _bestDistToTarget - distToTarget;
+        var netAbortProgress = _abortBestDistToTarget - distToTarget;
+        var abortResetThreshold = _stage == StuckRecoveryStage.Normal
+            ? _config.MinProgressYalms
+            : MathF.Max(_config.MinProgressYalms * 3f, StuckBubbleEscapeRadiusYalms);
+        if (netAbortProgress >= abortResetThreshold)
+        {
+            _abortBestDistToTarget = distToTarget;
+            _abortProgressSec = nowSec;
+        }
 
-        // 第三段：超时上限 → 请求优雅退本重排。
-        if (stuckSec >= _config.AbortAfterSec)
+        var abortStuckSec = MathF.Max(0f, nowSec - _abortProgressSec);
+
+        // 第三段：单调中止计时达到上限 → 请求优雅退本重排。
+        if (abortStuckSec >= _config.AbortAfterSec)
         {
             _stage = StuckRecoveryStage.AbortAndRequeue;
             return new StuckRecoveryDecision(
@@ -200,13 +253,54 @@ public sealed class StuckWatchdog
                 ShouldJump: false,
                 ShouldReplan: false,
                 ShouldAbortDuty: true,
-                StuckDurationSec: stuckSec);
+                StuckDurationSec: abortStuckSec);
         }
 
-        // 第二段：微偏无效 → 周期性触发宏观路径重算。
+        // 2. 正常推进阶段：沿 Navex 绕 L/U 形拐角行走时物理位移本身即为有效进展，避免误判卡死把角色推向墙壁。
+        if (_stage == StuckRecoveryStage.Normal)
+        {
+            if (distFromAnchor >= _config.MinProgressYalms || netTargetProgress >= _config.MinProgressYalms)
+            {
+                _anchorPos = currentPos;
+                if (distToTarget < _bestDistToTarget)
+                    _bestDistToTarget = distToTarget;
+                _lastProgressSec = nowSec;
+                _lastReplanTriggerSec = float.NegativeInfinity;
+                _lastJumpTriggerSec = float.NegativeInfinity;
+                return NormalDecision(0f);
+            }
+        }
+        else
+        {
+            // 非 Normal 阶段仅在真正脱离卡死气泡（>= 1.5y）或净目标进展 >= 1.5y 时恢复，防止微小侧移反复重置计时。
+            var distFromStuckOrigin = _hasStuckOrigin
+                ? MathF.Sqrt(HorizontalDistanceSquared(currentPos, _stuckOriginPos))
+                : 0f;
+            if (distFromStuckOrigin >= StuckBubbleEscapeRadiusYalms || netTargetProgress >= StuckBubbleEscapeRadiusYalms)
+            {
+                _anchorPos = currentPos;
+                _bestDistToTarget = distToTarget;
+                _lastProgressSec = nowSec;
+                _lastReplanTriggerSec = float.NegativeInfinity;
+                _lastJumpTriggerSec = float.NegativeInfinity;
+                _stuckOriginPos = Vector3.Zero;
+                _hasStuckOrigin = false;
+                _stage = StuckRecoveryStage.Normal;
+                return NormalDecision(0f);
+            }
+        }
+
+        var stuckSec = MathF.Max(0f, nowSec - _lastProgressSec);
+
+        // 第二段：微偏无效 → 周期性触发宏观路径重算，并附带 1.2s 交替侧向微偏 + 跳跃以脱离墙角凸缘。
         if (stuckSec >= _config.ReplanAfterSec)
         {
             var wasReplan = _stage == StuckRecoveryStage.NavexReplan;
+            if (_stage == StuckRecoveryStage.Normal)
+            {
+                _stuckOriginPos = currentPos;
+                _hasStuckOrigin = true;
+            }
             _stage = StuckRecoveryStage.NavexReplan;
 
             var shouldReplan = !wasReplan || (nowSec - _lastReplanTriggerSec) >= _config.ReplanCooldownSec;
@@ -217,11 +311,25 @@ public sealed class StuckWatchdog
                 _replanCount++;
             }
 
+            var elapsedSinceReplan = nowSec - _lastReplanTriggerSec;
+            var inDeflectBurst = elapsedSinceReplan >= 0f && elapsedSinceReplan < ReplanDeflectBurstDurationSec;
+            var deflectDir = inDeflectBurst
+                ? ComputeDeflectedDirectionXZ(desiredForwardOrToTarget, _deflectSign * _config.DeflectAngleRadians)
+                : Vector2.Zero;
+            var shouldJump = inDeflectBurst
+                && _config.AllowJumpOnDeflect
+                && (nowSec - _lastJumpTriggerSec) >= _config.JumpCooldownSec;
+            if (shouldJump)
+            {
+                _lastJumpTriggerSec = nowSec;
+                _jumpCount++;
+            }
+
             return new StuckRecoveryDecision(
                 StuckRecoveryStage.NavexReplan,
-                ShouldDeflect: false,
-                DeflectDirectionXZ: Vector2.Zero,
-                ShouldJump: false,
+                ShouldDeflect: inDeflectBurst,
+                DeflectDirectionXZ: deflectDir,
+                ShouldJump: shouldJump,
                 ShouldReplan: shouldReplan,
                 ShouldAbortDuty: false,
                 StuckDurationSec: stuckSec);
@@ -232,6 +340,8 @@ public sealed class StuckWatchdog
         {
             if (_stage == StuckRecoveryStage.Normal)
             {
+                _stuckOriginPos = currentPos;
+                _hasStuckOrigin = true;
                 _deflectSign = -_deflectSign;
                 _deflectCount++;
             }
@@ -257,6 +367,24 @@ public sealed class StuckWatchdog
 
         _stage = StuckRecoveryStage.Normal;
         return NormalDecision(stuckSec);
+    }
+
+    private void InitializeTargetTracking(Vector3 currentPos, Vector3 desiredForwardOrToTarget)
+    {
+        if (!float.IsFinite(desiredForwardOrToTarget.X) || !float.IsFinite(desiredForwardOrToTarget.Z))
+        {
+            _trackedTargetPos = currentPos;
+            _hasTrackedTarget = false;
+            _bestDistToTarget = float.PositiveInfinity;
+            _abortBestDistToTarget = float.PositiveInfinity;
+            return;
+        }
+
+        _trackedTargetPos = currentPos + desiredForwardOrToTarget;
+        _hasTrackedTarget = true;
+        var dist = MathF.Sqrt(HorizontalDistanceSquared(currentPos, _trackedTargetPos));
+        _bestDistToTarget = dist;
+        _abortBestDistToTarget = dist;
     }
 
     private static StuckRecoveryDecision NormalDecision(float stuckSec) =>

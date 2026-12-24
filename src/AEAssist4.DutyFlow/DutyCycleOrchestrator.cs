@@ -342,6 +342,8 @@ public readonly record struct DutyCycleDebugSnapshot(
 public sealed class DutyCycleOrchestrator
 {
     private const float EnterDutyTimeoutSec = 60f;
+    private const float EnterDutyIdleGraceSec = 5f;
+    private const float ConfirmDutyRetryIntervalSec = 0.5f;
     private const float CompletionConfirmTimeoutSec = 60f;
     private const float LootTimeoutSec = 30f;
     private const float LeaveDutyTimeoutSec = 60f;
@@ -365,9 +367,12 @@ public sealed class DutyCycleOrchestrator
     private bool _abortedCurrentRun;
     private int _consecutiveAbortedRuns;
     private float _flowCompletedSec = float.NegativeInfinity;
+    private float _lastFlowCompletedTickSec = float.NegativeInfinity;
     private string _errorDetail = string.Empty;
     private float _stateEnteredSec;
     private float _lastQueueAttemptSec = float.NegativeInfinity;
+    private float _lastConfirmAttemptSec = float.NegativeInfinity;
+    private float _enteringIdleSinceSec = float.NegativeInfinity;
     private int _queueAttemptsWithoutQueue;
     private DutyPrepStatus _lastPrepStatus;
     private bool _isPaused;
@@ -422,8 +427,12 @@ public sealed class DutyCycleOrchestrator
         _selectedDocument = null;
         _selectedConditionId = 0u;
         _abortedCurrentRun = false;
+        _flowCompletedSec = float.NegativeInfinity;
+        _lastFlowCompletedTickSec = float.NegativeInfinity;
         _errorDetail = string.Empty;
         _lastQueueAttemptSec = float.NegativeInfinity;
+        _lastConfirmAttemptSec = float.NegativeInfinity;
+        _enteringIdleSinceSec = float.NegativeInfinity;
         _queueAttemptsWithoutQueue = 0;
         _lastPrepStatus = default;
         _isPaused = false;
@@ -462,8 +471,14 @@ public sealed class DutyCycleOrchestrator
             _stateEnteredSec += delta;
             if (!float.IsNegativeInfinity(_flowCompletedSec))
                 _flowCompletedSec += delta;
+            if (!float.IsNegativeInfinity(_lastFlowCompletedTickSec))
+                _lastFlowCompletedTickSec += delta;
             if (!float.IsNegativeInfinity(_lastQueueAttemptSec))
                 _lastQueueAttemptSec += delta;
+            if (!float.IsNegativeInfinity(_lastConfirmAttemptSec))
+                _lastConfirmAttemptSec += delta;
+            if (!float.IsNegativeInfinity(_enteringIdleSinceSec))
+                _enteringIdleSinceSec += delta;
         }
 
         _isPaused = false;
@@ -487,6 +502,7 @@ public sealed class DutyCycleOrchestrator
         _selectedDocument = document;
         _selectedConditionId = document.ContentFinderConditionId;
         _flowCompletedSec = float.NegativeInfinity;
+        _lastFlowCompletedTickSec = float.NegativeInfinity;
         _abortedCurrentRun = false;
         _errorDetail = string.Empty;
         _isPaused = false;
@@ -543,7 +559,16 @@ public sealed class DutyCycleOrchestrator
         _prepPlanner.Reset();
         _selectedDocument = null;
         _selectedConditionId = 0u;
+        _completedRuns = 0;
+        _consecutiveAbortedRuns = 0;
         _abortedCurrentRun = false;
+        _flowCompletedSec = float.NegativeInfinity;
+        _lastFlowCompletedTickSec = float.NegativeInfinity;
+        _lastQueueAttemptSec = float.NegativeInfinity;
+        _lastConfirmAttemptSec = float.NegativeInfinity;
+        _enteringIdleSinceSec = float.NegativeInfinity;
+        _queueAttemptsWithoutQueue = 0;
+        _lastPrepStatus = default;
         _errorDetail = string.Empty;
         _isPaused = false;
         _pausedAtSec = float.NegativeInfinity;
@@ -652,7 +677,10 @@ public sealed class DutyCycleOrchestrator
             var doc = all[i];
             if (playerLevel < doc.MinLevel || !SupportsEntryMode(doc, plan.EntryMode))
                 continue;
-            if (best is null || doc.MinLevel >= best.MinLevel)
+            if (best is null
+                || doc.MinLevel > best.MinLevel
+                || (doc.MinLevel == best.MinLevel && doc.TerritoryId > best.TerritoryId)
+                || (doc.MinLevel == best.MinLevel && doc.TerritoryId == best.TerritoryId && doc.ContentFinderConditionId > best.ContentFinderConditionId))
                 best = doc;
         }
 
@@ -816,7 +844,7 @@ public sealed class DutyCycleOrchestrator
                     _queueAttemptsWithoutQueue = 0;
                 if (qState == DutyQueueState.ConfirmOpen)
                 {
-                    var confirm = _port.ConfirmDutyEntry();
+                    var confirm = TryConfirmDutyEntryThrottled(nowSec);
                     if (confirm.IsSucceeded)
                         TransitionTo(DutyCycleState.EnteringDuty, nowSec);
                     return BuildResult(default);
@@ -862,7 +890,7 @@ public sealed class DutyCycleOrchestrator
                     _queueAttemptsWithoutQueue = 0;
                 if (qState == DutyQueueState.ConfirmOpen)
                 {
-                    var confirm = _port.ConfirmDutyEntry();
+                    var confirm = TryConfirmDutyEntryThrottled(nowSec);
                     if (confirm.IsSucceeded)
                         TransitionTo(DutyCycleState.EnteringDuty, nowSec);
                 }
@@ -888,13 +916,29 @@ public sealed class DutyCycleOrchestrator
 
                 var qState = _port.GetQueueState();
                 if (qState == DutyQueueState.ConfirmOpen)
-                    _port.ConfirmDutyEntry();
-                else if (qState == DutyQueueState.Idle
-                    && !flowCtx.IsBetweenAreas
-                    && (nowSec - _stateEnteredSec) >= EnterDutyTimeoutSec)
                 {
-                    // 他人未确认等原因导致进本取消时回到排本。
-                    TransitionTo(DutyCycleState.Queueing, nowSec);
+                    _enteringIdleSinceSec = float.NegativeInfinity;
+                    TryConfirmDutyEntryThrottled(nowSec);
+                }
+                else if (qState == DutyQueueState.Queued)
+                {
+                    // 他人取消确认导致重新回到排队中，立即切回等待匹配。
+                    TransitionTo(DutyCycleState.WaitingForMatch, nowSec);
+                }
+                else if (qState == DutyQueueState.Idle && !flowCtx.IsBetweenAreas)
+                {
+                    if (float.IsNegativeInfinity(_enteringIdleSinceSec))
+                        _enteringIdleSinceSec = nowSec;
+
+                    // 队列已落空且未切图：短宽限后立刻重新排本，不必干等 60 秒。
+                    if ((nowSec - _enteringIdleSinceSec) >= EnterDutyIdleGraceSec)
+                        TransitionTo(DutyCycleState.Queueing, nowSec);
+                }
+                else
+                {
+                    _enteringIdleSinceSec = float.NegativeInfinity;
+                    if (!flowCtx.IsBetweenAreas && (nowSec - _stateEnteredSec) >= EnterDutyTimeoutSec)
+                        TransitionTo(DutyCycleState.Queueing, nowSec);
                 }
 
                 return BuildResult(default);
@@ -923,9 +967,24 @@ public sealed class DutyCycleOrchestrator
 
                 if (flowOut.State == DutyFlowState.Completed)
                 {
-                    // 节点走完不等于通关：等副本自身报告完成，超时则说明流程数据缺步骤。
+                    // 节点走完不等于通关：等副本自身报告完成，过场动画或切图期间暂停计时。
                     if (float.IsNegativeInfinity(_flowCompletedSec))
+                    {
                         _flowCompletedSec = nowSec;
+                        _lastFlowCompletedTickSec = nowSec;
+                    }
+                    else if (flowCtx.IsCutscene || flowCtx.IsBetweenAreas)
+                    {
+                        if (!float.IsNegativeInfinity(_lastFlowCompletedTickSec) && float.IsFinite(nowSec))
+                            _flowCompletedSec += MathF.Max(0f, nowSec - _lastFlowCompletedTickSec);
+                        _lastFlowCompletedTickSec = nowSec;
+                        return BuildResult(flowOut);
+                    }
+                    else
+                    {
+                        _lastFlowCompletedTickSec = nowSec;
+                    }
+
                     if ((nowSec - _flowCompletedSec) >= CompletionConfirmTimeoutSec)
                         return EnterError("All flow nodes finished but the duty was not completed.", flowOut);
                     return BuildResult(flowOut);
@@ -1000,7 +1059,11 @@ public sealed class DutyCycleOrchestrator
             case DutyCycleState.CooldownBetweenRuns:
             {
                 if (flowCtx.IsBetweenAreas || inDuty)
+                {
+                    // 离开副本切图读条结束后才开始计算冷却，给城市 NPC 与背包留出加载窗口。
+                    _stateEnteredSec = nowSec;
                     return BuildResult(default);
+                }
 
                 if (_plan.TargetRunCount > 0 && _completedRuns >= _plan.TargetRunCount)
                 {
@@ -1059,6 +1122,7 @@ public sealed class DutyCycleOrchestrator
         }
 
         _flowCompletedSec = float.NegativeInfinity;
+        _lastFlowCompletedTickSec = float.NegativeInfinity;
         _queueAttemptsWithoutQueue = 0;
 
         TransitionTo(DutyCycleState.RunningDuty, flowCtx.NowSec);
@@ -1184,10 +1248,26 @@ public sealed class DutyCycleOrchestrator
         return BuildResult(flowOut);
     }
 
+    private DutyFlowPortResult TryConfirmDutyEntryThrottled(float nowSec)
+    {
+        if (!float.IsNegativeInfinity(_lastConfirmAttemptSec)
+            && float.IsFinite(nowSec)
+            && (nowSec - _lastConfirmAttemptSec) < ConfirmDutyRetryIntervalSec)
+        {
+            return DutyFlowPortResult.Waiting("ConfirmThrottle");
+        }
+
+        _lastConfirmAttemptSec = nowSec;
+        return _port.ConfirmDutyEntry();
+    }
+
     private void TransitionTo(DutyCycleState next, float nowSec)
     {
         _state = next;
         _stateEnteredSec = nowSec;
+        _enteringIdleSinceSec = float.NegativeInfinity;
+        if (next is not (DutyCycleState.Queueing or DutyCycleState.WaitingForMatch or DutyCycleState.EnteringDuty))
+            _lastConfirmAttemptSec = float.NegativeInfinity;
     }
 
     private DutyCycleStepResult BuildResult(in DutyFlowStepResult flowOut) =>

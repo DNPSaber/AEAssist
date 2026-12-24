@@ -78,6 +78,29 @@ public sealed class RollingWalkablePatch : IWalkableDomain
         _softObstacleHead = 0;
     }
 
+    /// <summary>原地拷贝另一份局部可行走位图（零堆分配，供异步求解输入槽跨线程快照复用）。</summary>
+    public void CopyFrom(RollingWalkablePatch source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (ReferenceEquals(this, source))
+            return;
+
+        Array.Copy(source._cells, _cells, CellCount);
+        Array.Copy(source._footprints, _footprints, FootprintCapacity);
+        Array.Copy(source._softObstacles, _softObstacles, SoftObstacleCapacity);
+        Array.Copy(source._hullVertices, _hullVertices, HullBufferCapacity);
+        _anchorCellX = source._anchorCellX;
+        _anchorCellZ = source._anchorCellZ;
+        _hasAnchor = source._hasAnchor;
+        _sessionEpoch = source._sessionEpoch;
+        _footprintCount = source._footprintCount;
+        _footprintHead = source._footprintHead;
+        _hullCount = source._hullCount;
+        _hullExpandRadius = source._hullExpandRadius;
+        _softObstacleHead = source._softObstacleHead;
+        HasNavexSupport = source.HasNavexSupport;
+    }
+
     /// <summary>更新滚动锚点；纪元变化时整块清零。</summary>
     public bool UpdateAnchor(Vector2 playerPos, ulong sessionEpoch)
     {

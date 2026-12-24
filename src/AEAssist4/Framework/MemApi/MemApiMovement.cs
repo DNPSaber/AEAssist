@@ -49,8 +49,15 @@ internal sealed unsafe class MemApiMovement(
     private bool _userManualInputInHook;
     private Vector3? _desiredDirection;
     private Vector3? _desiredDestination;
+    private Vector2 _smoothedWorldDir;
+    private bool _hasSmoothedWorldDir;
     private float _arrivalToleranceYalms = 0.3f;
     private bool _disposed;
+
+    // 水平方向平滑阈值：小于 ~1.5° 视为墙体微抖直接忽略，大于 45° 立即吸附以保证闪避与急转响应。
+    private const float DirectionDeadbandCos = 0.99965f;
+    private const float DirectionSnapCos = 0.70710678f;
+    private const float DirectionBlendAlpha = 0.35f;
 
     public bool IsOverrideActive => _overrideActive;
 
@@ -259,6 +266,8 @@ internal sealed unsafe class MemApiMovement(
         _overrideActive = false;
         _desiredDirection = null;
         _desiredDestination = null;
+        _smoothedWorldDir = Vector2.Zero;
+        _hasSmoothedWorldDir = false;
         _userManualInputInHook = false;
     }
 
@@ -316,10 +325,10 @@ internal sealed unsafe class MemApiMovement(
 
         hook.Original(self, sumLeft, sumForward, sumTurnLeft, haveBackwardOrStrafe, a6, bAdditiveUnk);
 
-        if (!_overrideActive || sumLeft == null || sumForward == null || sumTurnLeft == null)
+        if (!_overrideActive || bAdditiveUnk != 0 || sumLeft == null || sumForward == null || sumTurnLeft == null)
             return;
 
-        // 优先尊重原始手动输入（bAdditiveUnk 标记叠加输入通道，仅在 Original 结算后检查非零输入并立即让权，不改动 bAdditiveUnk）。
+        // 仅在主移动结算通道（bAdditiveUnk == 0）注入移动，优先尊重原始手动输入。
         var userInput = MathF.Abs(*sumLeft) > 0.01f || MathF.Abs(*sumForward) > 0.01f || MathF.Abs(*sumTurnLeft) > 0.01f;
         _userManualInputInHook = userInput;
         if (userInput)
@@ -351,7 +360,17 @@ internal sealed unsafe class MemApiMovement(
         if (dir is not { } worldDir)
             return;
 
-        if (!TryComputeCameraRelativeInput(worldDir, out var left, out var forward))
+        var rawXZ = new Vector2(worldDir.X, worldDir.Z);
+        var rawLenSq = rawXZ.LengthSquared();
+        if (!float.IsFinite(rawLenSq) || rawLenSq < 1e-6f)
+            return;
+
+        var unitXZ = rawXZ / MathF.Sqrt(rawLenSq);
+        var smoothedXZ = SmoothHorizontalDirection(_smoothedWorldDir, _hasSmoothedWorldDir, unitXZ, out _);
+        _smoothedWorldDir = smoothedXZ;
+        _hasSmoothedWorldDir = true;
+
+        if (!TryComputeCameraRelativeInput(new Vector3(smoothedXZ.X, 0f, smoothedXZ.Y), out var left, out var forward))
             return;
 
         // 无论 Standard/Legacy 模式均按相机水平前/左轴精确投影世界方向，避免盲目 SetRotation + forward=1；
@@ -361,6 +380,38 @@ internal sealed unsafe class MemApiMovement(
         *sumTurnLeft = 0f;
         if (haveBackwardOrStrafe != null)
             *haveBackwardOrStrafe = 0;
+    }
+
+    /// <summary>
+    /// 对注入的水平单位方向施加轻度平滑与微抖死区：微小偏移（&lt; ~1.5°）保持原向防贴墙抽搐，
+    /// 急转或避险（&gt; 45°）立即吸附不拖泥带水。
+    /// </summary>
+    internal static Vector2 SmoothHorizontalDirection(
+        Vector2 currentSmoothed,
+        bool hasSmoothed,
+        Vector2 targetUnitDir,
+        out bool snapped)
+    {
+        if (!hasSmoothed || currentSmoothed.LengthSquared() < 1e-6f)
+        {
+            snapped = true;
+            return targetUnitDir;
+        }
+
+        var dot = Math.Clamp(Vector2.Dot(currentSmoothed, targetUnitDir), -1f, 1f);
+        if (dot < DirectionSnapCos)
+        {
+            snapped = true;
+            return targetUnitDir;
+        }
+
+        snapped = false;
+        if (dot >= DirectionDeadbandCos)
+            return currentSmoothed;
+
+        var blended = Vector2.Lerp(currentSmoothed, targetUnitDir, DirectionBlendAlpha);
+        var lenSq = blended.LengthSquared();
+        return lenSq > 1e-6f ? blended / MathF.Sqrt(lenSq) : targetUnitDir;
     }
 
     private bool TryComputeCameraRelativeInput(Vector3 worldDir, out float sumLeft, out float sumForward)

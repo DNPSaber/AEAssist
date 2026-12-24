@@ -119,6 +119,9 @@ public sealed class CooperativeHazardResolver
             ref readonly var h = ref rawHazards[i];
             if (h.EndSec <= nowSec || h.DangerWeight <= 0f) continue;
 
+            // 自身携带的动态危险（如自身分散圈/自身连线）无法通过远离自身躲避，绝不可作为避险障碍输入求解器。
+            if (h.Certainty == HazardCertainty.SelfOwnedDynamic) continue;
+
             if (h.Certainty != HazardCertainty.AllyOwnedDynamic || !options.Enabled)
             {
                 if (resolvedCount < outResolvedHazards.Length) outResolvedHazards[resolvedCount++] = h;

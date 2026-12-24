@@ -265,7 +265,9 @@ public sealed class DutyFlowEngineTests
             PlayerPosition = new Vector3(20f, 1f, 0f), NearbyActors = new[] { item }
         };
         Assert.True(Tick(engine, away).MoveRequest.IsActive);
-        Tick(engine, At(63f, item));
+        // 刚回到交互距离先停步静置 0.25s 再提交交互。
+        Assert.False(Tick(engine, At(63f, item)).MoveRequest.IsActive);
+        Tick(engine, At(63.3f, item));
         Assert.Equal(2, port.InteractedObjectIds.Count);
         Assert.Equal("next", Tick(engine, At(64f)).NodeId);
     }

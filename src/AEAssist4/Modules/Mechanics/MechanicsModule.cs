@@ -95,6 +95,14 @@ internal sealed class MechanicsModule : IModule
                     changed = true;
                 }
 
+                var extraClearance = settings.Coop.ExtraSafetyClearanceYalms;
+                if (UiInput.SliderFloat(_localization.Translate("mechanics.extra_safety_clearance"), ref extraClearance, 0f, 3.0f, "%.1f y")) // 危险边缘额外距离
+                {
+                    settings.Coop.ExtraSafetyClearanceYalms = MathF.Round(extraClearance * 10f) * 0.1f;
+                    changed = true;
+                }
+                UiTooltip.ForLast(_localization.Translate("mechanics.extra_safety_clearance_hint")); // 躲避时在危险区边缘外额外留出的距离（雅尔姆），空间紧张时自动缩小距离（0 最小边距）。
+
                 var modeKey = !settings.ComputeIsEffectivelyActive()
                     ? "mechanics.mode_idle" // 休眠（零占用）
                     : (settings.Enabled && settings.ControlMovement
@@ -128,6 +136,7 @@ internal sealed class MechanicsModule : IModule
                     settings.Radar.ShowWorld3DOverlay = sceneEnabled;
                     changed = true;
                 }
+                UiTooltip.ForLast(_localization.Translate("mechanics.scene_guide_enabled_hint")); // 在 3D 场景中仅绘制自身到安全点的引导线与目标圆环。
 
                 var cameraUp = settings.Radar.Orientation == RadarOrientationMode.CameraUp;
                 if (ConfigCheckbox.Draw(_localization.Translate("mechanics.radar_camera_up"), ref cameraUp)) // 镜头朝上

@@ -1,4 +1,5 @@
 using System.Numerics;
+using AEAssist4.Config;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
@@ -345,5 +346,56 @@ public sealed class ImGuiExTests
         Assert.Equal(10f, clampedNan.Y);
         var infPos = new Vector2(10f, float.PositiveInfinity);
         Assert.Equal(infPos, UiWindow.ClampToViewport(infPos, windowSize, viewportPos, viewportSize));
+    }
+
+    [Fact]
+    public void UiInputDigitsHelpersValidateAsciiDigitsBoundsAndRunPlanNormalization()
+    {
+        Assert.Equal(1, UiInput.MaxDigits(0));
+        Assert.Equal(1, UiInput.MaxDigits(9));
+        Assert.Equal(2, UiInput.MaxDigits(10));
+        Assert.Equal(2, UiInput.MaxDigits(99));
+        Assert.Equal(3, UiInput.MaxDigits(100));
+        Assert.Equal(4, UiInput.MaxDigits(1000));
+
+        Assert.True(UiInput.IsAsciiDigit('0'));
+        Assert.True(UiInput.IsAsciiDigit('9'));
+        Assert.False(UiInput.IsAsciiDigit('-'));
+        Assert.False(UiInput.IsAsciiDigit('+'));
+        Assert.False(UiInput.IsAsciiDigit('.'));
+        Assert.False(UiInput.IsAsciiDigit('a'));
+        Assert.False(UiInput.IsAsciiDigit(' '));
+        Assert.False(UiInput.IsAsciiDigit('\uFF10'));
+
+        Assert.True(UiInput.TryParseBoundedDigits("0", 0, 99, out var v0));
+        Assert.Equal(0, v0);
+        Assert.True(UiInput.TryParseBoundedDigits("05", 0, 99, out var v5));
+        Assert.Equal(5, v5);
+        Assert.True(UiInput.TryParseBoundedDigits("99", 0, 99, out var v99));
+        Assert.Equal(99, v99);
+        Assert.True(UiInput.TryParseBoundedDigits("123", 0, 99, out var vClampHigh));
+        Assert.Equal(99, vClampHigh);
+        Assert.True(UiInput.TryParseBoundedDigits("999999999999", 0, 99, out var vOverflow));
+        Assert.Equal(99, vOverflow);
+        Assert.True(UiInput.TryParseBoundedDigits("3", 10, 99, out var vClampLow));
+        Assert.Equal(10, vClampLow);
+
+        Assert.False(UiInput.TryParseBoundedDigits("", 0, 99, out _));
+        Assert.False(UiInput.TryParseBoundedDigits("-5", 0, 99, out _));
+        Assert.False(UiInput.TryParseBoundedDigits("+5", 0, 99, out _));
+        Assert.False(UiInput.TryParseBoundedDigits("1.5", 0, 99, out _));
+        Assert.False(UiInput.TryParseBoundedDigits("12a", 0, 99, out _));
+        Assert.False(UiInput.TryParseBoundedDigits(" 5", 0, 99, out _));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => UiInput.TryParseBoundedDigits("1", -1, 99, out _));
+        Assert.Throws<ArgumentOutOfRangeException>(() => UiInput.TryParseBoundedDigits("1", 50, 10, out _));
+
+        var plan = new DutyRunPlan { TargetRunCount = -5 };
+        plan.Normalize();
+        Assert.Equal(0, plan.TargetRunCount);
+
+        plan.TargetRunCount = 150;
+        plan.Normalize();
+        Assert.Equal(DutyRunPlan.MaxTargetRunCount, plan.TargetRunCount);
     }
 }

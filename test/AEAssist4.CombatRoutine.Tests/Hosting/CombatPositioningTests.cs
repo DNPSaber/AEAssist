@@ -1,0 +1,783 @@
+using System.Numerics;
+using System.Text.Json.Nodes;
+using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Config;
+using AEAssist4.Framework.Diagnostics;
+using AEAssist4.Framework.MemApi;
+using AEAssist4.Mechanics;
+using AEAssist4.Movement;
+using AEAssist4.Simulation;
+using AEAssist4.Simulator.Mocks;
+using Xunit;
+
+namespace AEAssist4.CombatRoutine.Tests.Hosting;
+
+/// <summary>
+/// 4 人本非首领战斗走位、4 级运动主权仲裁与读条保护、同楼层 Navex 吸附、走廊可行走位图接入，
+/// 以及避险阶段误报、陈旧方案误熔断与 Debug RPC 无穷大防护回归测试。
+/// </summary>
+public sealed class CombatPositioningTests
+{
+    private static readonly CombatPositioningDutyContext DefaultTrashContext = new(
+        IsDutyFlowEnabled: true,
+        IsActive: true,
+        IsNonBossCombatHold: true,
+        IsBossArena: false,
+        IsInsideBossArena: false,
+        AnchorPosition: Vector3.Zero,
+        LeashRadiusYalms: 30f);
+
+    [Fact]
+    public void MeleeRoleAppliesEnterStopHysteresisAndHalfSecondStopHold()
+    {
+        var controller = new CombatPositioningController();
+        // 玩家碰撞箱 0.5 + 目标 0.5 = 1.0：中心距 4.2y → 净距 3.2y (> 2.8y 触发近战接敌)。
+        var frameFar = MakeFrame(
+            JobRole.MeleeDps,
+            Vector3.Zero,
+            inCombat: true,
+            currentTargetId: 200UL,
+            entities: [MakeHostile(200UL, new Vector3(4.2f, 0f, 0f))]);
+
+        var r1 = controller.Evaluate(in frameFar, in DefaultTrashContext, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.0f);
+        Assert.True(r1.IsActive);
+        Assert.False(r1.PreferNavex);
+        Assert.False(r1.RequireCastProtection);
+
+        // 进入滞后区间：中心距 3.2y → 净距 2.2y (介于 1.8y 与 2.8y 之间)，应继续保持移动直至 <= 1.8y。
+        var frameMid = MakeFrame(
+            JobRole.MeleeDps,
+            new Vector3(1.0f, 0f, 0f),
+            inCombat: true,
+            currentTargetId: 200UL,
+            entities: [MakeHostile(200UL, new Vector3(4.2f, 0f, 0f))]);
+        var r2 = controller.Evaluate(in frameMid, in DefaultTrashContext, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.1f);
+        Assert.True(r2.IsActive);
+
+        // 到达停止距离内：中心距 2.6y → 净距 1.6y (<= 1.8y)，停止移动并启动 0.5s 停稳锁。
+        var frameInRange = MakeFrame(
+            JobRole.MeleeDps,
+            new Vector3(1.6f, 0f, 0f),
+            inCombat: true,
+            currentTargetId: 200UL,
+            entities: [MakeHostile(200UL, new Vector3(4.2f, 0f, 0f))]);
+        var r3 = controller.Evaluate(in frameInRange, in DefaultTrashContext, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.2f);
+        Assert.False(r3.IsActive);
+
+        // 停稳后 0.2s 目标略微拉开到 3.1y (> 2.8y)：无超距反馈时仍受 0.5s 停稳锁抑制，不抽搐重启。
+        var rHold = controller.Evaluate(in frameFar, in DefaultTrashContext, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.4f);
+        Assert.False(rHold.IsActive);
+
+        // 满 0.5s 停稳锁后（t=1.75s >= 1.2 + 0.5），恢复接敌。
+        var rResume = controller.Evaluate(in frameFar, in DefaultTrashContext, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.75f);
+        Assert.True(rResume.IsActive);
+    }
+
+    [Fact]
+    public void TankRoleCentersOnTrashPackCentroid()
+    {
+        var controller = new CombatPositioningController();
+        var frame = MakeFrame(
+            JobRole.Tank,
+            Vector3.Zero,
+            inCombat: true,
+            currentTargetId: 201UL,
+            entities:
+            [
+                MakeHostile(201UL, new Vector3(5.0f, 0f, 0f)),
+                MakeHostile(202UL, new Vector3(7.0f, 0f, 4.0f))
+            ]);
+
+        var req = controller.Evaluate(in frame, in DefaultTrashContext, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.0f);
+        Assert.True(req.IsActive);
+        Assert.False(req.RequireCastProtection);
+        Assert.Equal("tank_engage", req.Reason);
+        Assert.True(req.Destination3D.X > 2.5f);
+        Assert.True(req.Destination3D.Z > 0.5f);
+    }
+
+    [Fact]
+    public void CasterRoleUsesRangeBandWithCastProtectionAndRoutesFarViaNavex()
+    {
+        var controller = new CombatPositioningController();
+        // 玩家在 (0,0,0)，敌人被亲信拉到 28y 外（净距 27y > 21y）。
+        var frame = MakeFrame(
+            JobRole.MagicDps,
+            Vector3.Zero,
+            inCombat: false, // 本地尚未进战，但敌对实体正在打亲信队友！
+            currentTargetId: 0UL,
+            party: [MakePartyMember(10UL, JobRole.Tank, new Vector3(26f, 0f, 0f), isNpc: true)],
+            entities: [MakeHostile(201UL, new Vector3(28f, 0f, 0f), inCombat: true, targetId: 10UL)]);
+
+        var req = controller.Evaluate(in frame, in DefaultTrashContext, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.0f);
+        Assert.True(req.IsActive);
+        Assert.True(req.RequireCastProtection);
+        Assert.True(req.PreferNavex); // 位移 > 9y 走 Navex。
+        Assert.True(req.Destination3D.X is > 8f and < 15f);
+
+        // 走到 16y 内（净距 15y <= 17y）停止。
+        var arrivedFrame = MakeFrame(
+            JobRole.MagicDps,
+            new Vector3(12f, 0f, 0f),
+            inCombat: true,
+            currentTargetId: 201UL,
+            party: [MakePartyMember(10UL, JobRole.Tank, new Vector3(26f, 0f, 0f), isNpc: true)],
+            entities: [MakeHostile(201UL, new Vector3(28f, 0f, 0f), inCombat: true, targetId: 10UL)]);
+        var stopReq = controller.Evaluate(in arrivedFrame, in DefaultTrashContext, CombatPositioningRangeFeedback.None, default, null, nowSec: 2.0f);
+        Assert.False(stopReq.IsActive);
+    }
+
+    [Fact]
+    public void PhysRangedTightensRangeForCloseAoeOnThreePlusMobs()
+    {
+        var controller = new CombatPositioningController();
+        var closeAoeAction = new ActionStateSnapshot(
+            new ActionCatalogKey("dnc.windmill"),
+            Availability.Available,
+            15993u,
+            15993u,
+            IsUnlocked: true,
+            IsUsable: true,
+            CooldownDurationMs: 2500,
+            CooldownRemainingMs: 0,
+            CurrentCharges: 1,
+            MaximumCharges: 1,
+            NextChargeRemainingMs: 0,
+            CastTimeMs: 0,
+            AnimationLockMs: 600,
+            RecastGroup: 57,
+            RangeYalms: 5.0f,
+            TargetCompatibility: ActionTargetCompatibility.Self);
+
+        // 15y 距离：常规远敏（Enter=21y）不动，但 3+ 小怪且存在 <=12y 近距 AoE 时收紧至 Enter=11y / Stop=8y。
+        var frame = MakeFrame(
+            JobRole.RangedDps,
+            Vector3.Zero,
+            inCombat: true,
+            currentTargetId: 201UL,
+            entities:
+            [
+                MakeHostile(201UL, new Vector3(15f, 0f, 0f)),
+                MakeHostile(202UL, new Vector3(16f, 0f, 1f)),
+                MakeHostile(203UL, new Vector3(14f, 0f, -1f))
+            ],
+            actions: [closeAoeAction]);
+
+        var req = controller.Evaluate(in frame, in DefaultTrashContext, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.0f);
+        Assert.True(req.IsActive);
+        Assert.False(req.RequireCastProtection);
+        Assert.Equal("ranged_aoe_engage", req.Reason);
+    }
+
+    [Fact]
+    public void SummonerWithClassJobRoleThreeResolvesAsMagicDpsWithCastProtectionAndNoCloseAoeTightening()
+    {
+        var controller = new CombatPositioningController();
+        Assert.Equal(JobRole.MagicDps, CombatPositioningController.ResolveEffectiveRole(JobId.Summoner, JobRole.RangedDps));
+        Assert.Equal(JobRole.MagicDps, CombatPositioningController.ResolveEffectiveRole(JobId.BlackMage, JobRole.RangedDps));
+        Assert.Equal(JobRole.MagicDps, CombatPositioningController.ResolveEffectiveRole(JobId.RedMage, JobRole.RangedDps));
+        Assert.Equal(JobRole.MagicDps, CombatPositioningController.ResolveEffectiveRole(JobId.Pictomancer, JobRole.RangedDps));
+        Assert.Equal(JobRole.RangedDps, CombatPositioningController.ResolveEffectiveRole(JobId.Bard, JobRole.RangedDps));
+
+        var closeAoeAction = new ActionStateSnapshot(
+            new ActionCatalogKey("smn.close_aoe"),
+            Availability.Available,
+            25822u,
+            25822u,
+            IsUnlocked: true,
+            IsUsable: true,
+            CooldownDurationMs: 2500,
+            CooldownRemainingMs: 0,
+            CurrentCharges: 1,
+            MaximumCharges: 1,
+            NextChargeRemainingMs: 0,
+            CastTimeMs: 0,
+            AnimationLockMs: 600,
+            RecastGroup: 57,
+            RangeYalms: 5.0f,
+            TargetCompatibility: ActionTargetCompatibility.Self);
+
+        // 15y 距离 + 3 只小怪 + 近距 AoE：模拟游戏 ClassJob.Role==3（JobRole.RangedDps）上报的召唤师，
+        // 必须解析为 MagicDps，不得按远敏收紧到 11y 近距 AoE 射程，因此 15y 处原地不动。
+        var frameInRange = MakeFrame(
+            JobRole.RangedDps,
+            Vector3.Zero,
+            inCombat: true,
+            currentTargetId: 201UL,
+            entities:
+            [
+                MakeHostile(201UL, new Vector3(15f, 0f, 0f)),
+                MakeHostile(202UL, new Vector3(16f, 0f, 1f)),
+                MakeHostile(203UL, new Vector3(14f, 0f, -1f))
+            ],
+            actions: [closeAoeAction],
+            jobId: JobId.Summoner);
+
+        var stayReq = controller.Evaluate(in frameInRange, in DefaultTrashContext, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.0f);
+        Assert.False(stayReq.IsActive);
+        Assert.Equal(JobRole.MagicDps, controller.LastDiagnostics.EffectiveRole);
+        Assert.Equal("WithinRange", controller.LastDiagnostics.SkipReason);
+
+        // 28y 超距时应走法系接敌并开启读条保护（RequireCastProtection == true）。
+        var frameFar = MakeFrame(
+            JobRole.RangedDps,
+            Vector3.Zero,
+            inCombat: true,
+            currentTargetId: 201UL,
+            entities: [MakeHostile(201UL, new Vector3(28f, 0f, 0f))],
+            actions: [closeAoeAction],
+            jobId: JobId.Summoner);
+
+        var moveReq = controller.Evaluate(in frameFar, in DefaultTrashContext, CombatPositioningRangeFeedback.None, default, null, nowSec: 2.0f);
+        Assert.True(moveReq.IsActive);
+        Assert.True(moveReq.RequireCastProtection);
+        Assert.Equal("caster_engage", moveReq.Reason);
+        Assert.Equal("Active", controller.LastDiagnostics.SkipReason);
+        Assert.Equal(JobRole.MagicDps, controller.LastDiagnostics.EffectiveRole);
+    }
+
+    [Fact]
+    public void Pull2BehindAnchorEngagesEnemyListMobTargetingAmbientNpcAndFallsBackToNpcTankWithZeroHostiles()
+    {
+        var pull2Context = new CombatPositioningDutyContext(
+            IsDutyFlowEnabled: true,
+            IsActive: true,
+            IsNonBossCombatHold: true,
+            IsBossArena: false,
+            IsInsideBossArena: false,
+            AnchorPosition: new Vector3(24.575f, 302f, 109.58f),
+            LeashRadiusYalms: 25f);
+        var playerPos = new Vector3(27.97f, 302f, 70.17f); // 距 pull_2 锚点 39.55y。
+
+        // 场景 A：目标在 pull_2 处、InCombat=false 且锁的是场景中立 NPC（9999），但已在 EnemyList 仇恨列表内。
+        var controller = new CombatPositioningController();
+        var frameEnemyList = MakeFrame(
+            JobRole.RangedDps,
+            playerPos,
+            inCombat: true,
+            currentTargetId: 0UL,
+            entities: [MakeHostile(301UL, new Vector3(24.575f, 302f, 109.58f), inCombat: false, targetId: 9999UL)],
+            jobId: JobId.Summoner,
+            enemyListIds: [301UL]);
+
+        var reqMob = controller.Evaluate(in frameEnemyList, in pull2Context, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.0f);
+        Assert.True(reqMob.IsActive);
+        Assert.True(reqMob.PreferNavex);
+        Assert.True(reqMob.RequireCastProtection);
+        Assert.Equal("caster_engage", reqMob.Reason);
+        Assert.Equal(301UL, controller.LastDiagnostics.SelectedTargetId);
+        Assert.Equal("Active", controller.LastDiagnostics.SkipReason);
+        Assert.True(reqMob.Destination3D.Z > playerPos.Z + 15f);
+
+        // 场景 B：距离过远导致 0 只活体敌对在实体范围内，但本地玩家已进战 → 必须兜底跟随前方的亲信坦克。
+        var controllerFallback = new CombatPositioningController();
+        var frameNoHostiles = MakeFrame(
+            JobRole.RangedDps,
+            playerPos,
+            inCombat: true,
+            currentTargetId: 0UL,
+            party: [MakePartyMember(10UL, JobRole.Tank, new Vector3(25.0f, 302f, 108.0f), isNpc: true)],
+            entities: [],
+            jobId: JobId.Summoner);
+
+        var reqTank = controllerFallback.Evaluate(in frameNoHostiles, in pull2Context, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.0f);
+        Assert.True(reqTank.IsActive);
+        Assert.True(reqTank.PreferNavex);
+        Assert.True(reqTank.RequireCastProtection);
+        Assert.Equal("npc_tank_fallback", reqTank.Reason);
+        Assert.Equal(10UL, controllerFallback.LastDiagnostics.SelectedTargetId);
+        Assert.Equal("Active", controllerFallback.LastDiagnostics.SkipReason);
+        Assert.True(reqTank.Destination3D.Z > playerPos.Z + 20f);
+
+        // 场景 C：已进战目标距 pull_2 锚点超过 leash+25y（>50y），但在玩家 35y 搜索半径内（如 25y）→ 仍须选中并接敌。
+        var controllerNearPlayer = new CombatPositioningController();
+        var frameNearPlayerMob = MakeFrame(
+            JobRole.RangedDps,
+            playerPos,
+            inCombat: true,
+            currentTargetId: 0UL,
+            entities: [MakeHostile(302UL, new Vector3(27.97f, 302f, 45.17f), inCombat: false, targetId: 9999UL)],
+            jobId: JobId.Summoner,
+            enemyListIds: [302UL]);
+
+        var reqNearMob = controllerNearPlayer.Evaluate(in frameNearPlayerMob, in pull2Context, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.0f);
+        Assert.True(reqNearMob.IsActive);
+        Assert.Equal(302UL, controllerNearPlayer.LastDiagnostics.SelectedTargetId);
+        Assert.Equal("Active", controllerNearPlayer.LastDiagnostics.SkipReason);
+    }
+
+    [Fact]
+    public void HealerRoleRespectsDualConstraintBetweenTankAndTarget()
+    {
+        var controller = new CombatPositioningController();
+        // 坦克跑到 24y 外（> 20y 治疗距离），即使目标就在 15y 内，治疗也应先靠向坦克。
+        var frame = MakeFrame(
+            JobRole.Healer,
+            Vector3.Zero,
+            inCombat: true,
+            currentTargetId: 201UL,
+            party: [MakePartyMember(10UL, JobRole.Tank, new Vector3(24f, 0f, 0f), isNpc: true)],
+            entities: [MakeHostile(201UL, new Vector3(15f, 0f, 0f))]);
+
+        var req = controller.Evaluate(in frame, in DefaultTrashContext, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.0f);
+        Assert.True(req.IsActive);
+        Assert.True(req.RequireCastProtection);
+        Assert.Equal("healer_follow_tank", req.Reason);
+        Assert.True(req.Destination3D.X > 8f);
+    }
+
+    [Fact]
+    public void NpcTankFallbackFollowsAheadTankAndClampsToLeash()
+    {
+        var controller = new CombatPositioningController();
+        var tightLeash = DefaultTrashContext with { AnchorPosition = Vector3.Zero, LeashRadiusYalms = 15f };
+        // 敌人尚未标记 InCombat 且未选中目标，但亲信坦克已跑出 22y 准备开怪。
+        var frame = MakeFrame(
+            JobRole.MagicDps,
+            Vector3.Zero,
+            inCombat: false,
+            currentTargetId: 0UL,
+            party: [MakePartyMember(10UL, JobRole.Tank, new Vector3(22f, 0f, 0f), isNpc: true)],
+            entities: [MakeHostile(201UL, new Vector3(25f, 0f, 0f), inCombat: false, targetId: 0UL)]);
+
+        var req = controller.Evaluate(in frame, in tightLeash, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.0f);
+        Assert.True(req.IsActive);
+        Assert.Equal("npc_tank_fallback", req.Reason);
+        // 拴绳钳位 <= 15y。
+        Assert.InRange(req.Destination3D.X, 14.9f, 15.05f);
+    }
+
+    [Fact]
+    public void DirectApproachNeverWalksIntoActiveAoeHazardAndUsesNavexWhenLosBlocked()
+    {
+        var controller = new CombatPositioningController();
+        var frame = MakeFrame(
+            JobRole.MeleeDps,
+            Vector3.Zero,
+            inCombat: true,
+            currentTargetId: 201UL,
+            entities: [MakeHostile(201UL, new Vector3(6f, 0f, 0f))]);
+
+        // 巨大 AoE 覆盖整个目标周围：直接近距接敌绝不踩火，返回非活跃。
+        ReadOnlySpan<HazardPrimitive> fullCoverHazard =
+        [
+            HazardPrimitive.CreateCircle(new Vector2(6f, 0f), 10f, startSec: 1.0f, endSec: 5.0f)
+        ];
+        var blockedByAoe = controller.Evaluate(in frame, in DefaultTrashContext, CombatPositioningRangeFeedback.None, fullCoverHazard, null, nowSec: 1.0f);
+        Assert.False(blockedByAoe.IsActive);
+
+        // 清晰场地但视线受阻（562 / QueryGroundHasLineOfSight=false）：强制切 Navex 绕柱。
+        controller.Reset();
+        var losReq = controller.Evaluate(
+            in frame,
+            in DefaultTrashContext,
+            new CombatPositioningRangeFeedback(201UL, IsOutOfRange: false, IsLineOfSightBlocked: true, AtMs: 1_000L),
+            default,
+            hasLineOfSight: static (_, _) => false,
+            nowSec: 1.0f);
+        Assert.True(losReq.IsActive);
+        Assert.True(losReq.PreferNavex);
+        Assert.Equal("los_blocked", losReq.Reason);
+    }
+
+    [Fact]
+    public void MovementArbiterEnforcesFourTierPriorityAndCastProtectionOnCombatAndMacro()
+    {
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with { PositionYalms = Vector3.Zero });
+        var movement = new MockMemApiMovement(world);
+        var navigation = new MockMemApiNavigation(world);
+        var arbiter = new MovementArbiter(movement, navigation);
+
+        var macro = new MacroMovementRequest(true, new Vector3(30f, 0f, 0f));
+        var combatDirect = new CombatPositioningRequest(true, new Vector3(6f, 0f, 0f), 0.5f, PreferNavex: false, RequireCastProtection: true, "caster_engage");
+        var micro = new MicroMovementRequest(true, true, new Vector3(0f, 0f, 5f));
+
+        // 1. MacroNavex 读条保护：滑步窗外读条时暂停宏移动。
+        var dMacroCastHold = arbiter.Update(Vector3.Zero, MicroMovementRequest.None, CombatPositioningRequest.None, in macro, nowSec: 1.0f, isCastingOutsideSlidecast: true);
+        Assert.Equal(MovementOwner.MacroNavex, dMacroCastHold.Owner);
+        Assert.Equal(MovementLockReason.MacroCastHold, arbiter.LastLockReason);
+        Assert.False(movement.IsOverrideActive);
+
+        // 2. CombatPositioning 抢占 MacroNavex，且读条外同样受保护。
+        var dCombatCastHold = arbiter.Update(Vector3.Zero, MicroMovementRequest.None, in combatDirect, in macro, nowSec: 1.1f, isCastingOutsideSlidecast: true);
+        Assert.Equal(MovementOwner.CombatPositioning, dCombatCastHold.Owner);
+        Assert.Equal(MovementLockReason.CombatPositioningCastHold, arbiter.LastLockReason);
+        Assert.False(movement.IsOverrideActive);
+
+        // 3. 预读条刹停（StopFlush）同样暂停 CombatPositioning。
+        var dCombatFlush = arbiter.Update(
+            Vector3.Zero,
+            MicroMovementRequest.None,
+            in combatDirect,
+            in macro,
+            nowSec: 1.2f,
+            isCastingOutsideSlidecast: false,
+            gcdRemainingMs: 45f,
+            needStopBeforeNextCast: true,
+            stopFlushMarginMs: 60,
+            plannedNextCastMs: 1500);
+        Assert.Equal(MovementOwner.CombatPositioning, dCombatFlush.Owner);
+        Assert.True(dCombatFlush.StopFlushActive);
+        Assert.Equal(MovementLockReason.MicroStopFlush, arbiter.LastLockReason);
+        Assert.False(movement.IsOverrideActive);
+
+        // 4. 未读条时 CombatPositioning 正常接管并压制 MacroNavex。
+        var dCombatMove = arbiter.Update(Vector3.Zero, MicroMovementRequest.None, in combatDirect, in macro, nowSec: 1.3f, isCastingOutsideSlidecast: false);
+        Assert.Equal(MovementOwner.CombatPositioning, dCombatMove.Owner);
+        Assert.Equal(MovementLockReason.CombatPositioningDirect, arbiter.LastLockReason);
+        Assert.True(movement.IsOverrideActive);
+
+        // 5. MicroSolver 立即抢占 CombatPositioning。
+        var dMicro = arbiter.Update(Vector3.Zero, in micro, in combatDirect, in macro, nowSec: 1.4f);
+        Assert.Equal(MovementOwner.MicroSolver, dMicro.Owner);
+        Assert.True(movement.IsOverrideActive);
+
+        // 6. UserManualOverride 立即抢占一切。
+        movement.SimulatedUserManualOverride = true;
+        var dManual = arbiter.Update(Vector3.Zero, in micro, in combatDirect, in macro, nowSec: 1.5f);
+        Assert.Equal(MovementOwner.UserManualOverride, dManual.Owner);
+        Assert.False(movement.IsOverrideActive);
+    }
+
+    [Fact]
+    public void MacroNavexControllerSnapsSameFloorOffMeshTargetButNeverAcrossSubMaps()
+    {
+        var stub = new SnapTestNavigationStub();
+        var ctrl = new MacroNavexController(stub);
+
+        // 同楼层轻微越界目标：PlanCreate 原始坐标失败后，自动吸附 <= 3y 的可行走点并成功算路。
+        var offMeshSameFloor = new Vector3(12f, 0f, 0f);
+        stub.NearestPointResult = new Vector3(10.5f, 0f, 0f);
+        Assert.True(ctrl.StartMoveTo(Vector3.Zero, offMeshSameFloor));
+        Assert.Equal(MacroNavigationStatus.Moving, ctrl.Status);
+        Assert.Equal(1, stub.NearestPointQueries);
+
+        // 跨副地图/跨楼层目标（如 T1208 Map 906 Y=-504 到 Map 905 Y=308）：绝不吸附，直接失败。
+        var crossSubMap = new Vector3(30f, 308f, 168.8f);
+        var beforeQueries = stub.NearestPointQueries;
+        Assert.False(ctrl.StartMoveTo(new Vector3(-179.5f, -504f, -3.1f), crossSubMap));
+        Assert.Equal(MacroNavigationStatus.Failed, ctrl.Status);
+        Assert.Equal(beforeQueries, stub.NearestPointQueries);
+    }
+
+    [Fact]
+    public void SyncRealtimeGuardExpiresCompletedPlanInsteadOfSpuriousPlanStaleFallback()
+    {
+        var guard = new SyncRealtimeGuard();
+        var budget = new LatencyBudgetModel(80f, hasRttSample: true);
+        var oldPlan = new CommittedTrajectoryPlan
+        {
+            IsValid = true,
+            Epoch = 1UL,
+            Generation = 1L,
+            InputSampledAtMs = 1_000L,
+            SolvedAtSec = 1.0f,
+            CommitAtSec = 1.0f,
+            SegmentCount = 1,
+            TargetPointXZ = Vector2.Zero
+        };
+        oldPlan.Segments[0] = new TrajectorySegment
+        {
+            StartXZ = Vector2.Zero,
+            EndXZ = Vector2.Zero,
+            ArriveAtSec = 1.5f,
+            DepartAtSec = 1.5f,
+            MoveMode = TrajectoryMoveMode.Stop
+        };
+
+        // 1.1s 时吸收旧方案。
+        var input1 = new RealtimeGuardInput
+        {
+            CurrentEpoch = 1UL,
+            SampledAtMs = 1_100L,
+            NowSec = 1.1f,
+            SelfPositionXZ = Vector2.Zero,
+            MoveSpeedYalmsPerSec = 6.0f,
+            LatencyBudget = budget,
+            WalkableDomain = WalkableDomain.FromArena(ArenaBounds.CreateUnbounded()),
+            Goal = GoalSpec.None()
+        };
+        var d1 = guard.Evaluate(in input1, default, default, oldPlan);
+        Assert.Equal(RealtimeGuardReason.TrackingCommittedPlan, d1.Reason);
+
+        // 50s 后（远超 oldPlan.EndSec = 1.5s），新小怪读条 3s 远期 AoE：旧方案应自然过期，不误报 PlanStaleFallback。
+        ReadOnlySpan<HazardPrimitive> freshHazard =
+        [
+            HazardPrimitive.CreateCircle(new Vector2(20f, 0f), 4f, startSec: 53.0f, endSec: 55.0f)
+        ];
+        var input2 = input1 with { SampledAtMs = 51_000L, NowSec = 51.0f };
+        var d2 = guard.Evaluate(in input2, freshHazard, default, newlyPublishedPlan: null);
+        Assert.NotEqual(RealtimeGuardReason.PlanStaleFallback, d2.Reason);
+        Assert.Equal(RealtimeGuardReason.IdleSafe, d2.Reason);
+    }
+
+    [Fact]
+    public void MechanicsDebugStateProviderSerializesUnboundedArenaWithoutInfinityException()
+    {
+        var config = new Configuration();
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = false;
+        config.Mechanics.Radar.Enabled = true;
+        config.Mechanics.CustomDutiesDirectory = FindDutiesDirectory();
+        var clock = new ZeroClock();
+        using var host = new EncounterHost(config, computeClock: clock);
+        using var dispatcher = new MechanicsSolveDispatcher(config, clock);
+        var hints = new MechanicsWorldHintsChannel();
+        using var coordinator = new MechanicsCoordinator(
+            config,
+            host,
+            new AutoHazardSensor(new MockMemApiData()),
+            dispatcher,
+            hints,
+            new MechanicsUnplannedHitTracker());
+
+        // 1. 无声明式场地的区域（如未知地图/主城）：BossArenaGate.LastSignedDistanceInside == +Infinity。
+        var unboundedFrame = new CombatFrame
+        {
+            Header = new CombatFrameHeader(900L, 9999u, 1UL),
+            Encounter = new EncounterSnapshot { TerritoryId = 9999u, InCombat = false },
+            Player = new PlayerSnapshot { ObjectId = 1UL, PositionYalms = new Vector3(10f, 0f, 10f), InCombat = false },
+            Entities = ReadOnlyMemory<EntitySnapshot>.Empty
+        };
+        coordinator.OnCombatFrame(in unboundedFrame, isCombatPaused: false, isCombatStopped: false);
+        Assert.False(coordinator.IsBossEngaged);
+        Assert.True(float.IsPositiveInfinity(coordinator.LastArenaSignedDistanceInside));
+
+        var arbiter = new MovementArbiter(new NoopMovement(), new NoopNavigation());
+        var provider = new MechanicsDebugStateProvider(config, coordinator, arbiter);
+        var root = new JsonObject();
+        Assert.True(provider.Project("mechanics", root, DebugProjectionLimits.Default));
+        Assert.Null(root["arenaGate"]?["signedDistanceInside"]);
+
+        // 必须能无异常序列化为合法 JSON。
+        var json = root.ToJsonString();
+        Assert.Contains("\"arenaGate\"", json, StringComparison.Ordinal);
+
+        // 2. T1208 4 人本非首领小怪战与脱战重置：不误触发首领交战或阶段切换。
+        var trashFrame = new CombatFrame
+        {
+            Header = new CombatFrameHeader(1_000L, 1208u, 1UL),
+            Encounter = new EncounterSnapshot { TerritoryId = 1208u, InCombat = true },
+            Player = new PlayerSnapshot { ObjectId = 1UL, PositionYalms = new Vector3(25f, 302f, 37f), InCombat = true },
+            Entities = new[] { MakeHostile(200UL, new Vector3(26f, 302f, 38f), isBoss: false) }
+        };
+        coordinator.OnCombatFrame(in trashFrame, isCombatPaused: false, isCombatStopped: false);
+        Assert.False(coordinator.IsBossEngaged);
+
+        var postTrashFrame = trashFrame with
+        {
+            Header = new CombatFrameHeader(1_100L, 1208u, 1UL),
+            Encounter = trashFrame.Encounter with { InCombat = false },
+            Player = trashFrame.Player with { InCombat = false }
+        };
+        coordinator.OnCombatFrame(in postTrashFrame, isCombatPaused: false, isCombatStopped: false);
+        Assert.False(coordinator.IsBossEngaged);
+    }
+
+    [Fact]
+    public void CorridorRollingWalkablePatchConstrainsTrashAoeAvoidanceAwayFromWalls()
+    {
+        var patch = new RollingWalkablePatch { HasNavexSupport = true };
+        patch.UpdateAnchor(Vector2.Zero, sessionEpoch: 1UL);
+        // 东侧 (+X) 为不可行走墙壁，西侧 (-X) 为已采样可行走走廊。
+        for (var x = -9.0f; x <= 0.0f; x += 1.5f)
+        {
+            for (var z = -6.0f; z <= 6.0f; z += 1.5f)
+                patch.ApplyProbeResult(new Vector2(x, z), isWalkable: true);
+        }
+        for (var x = 1.5f; x <= 9.0f; x += 1.5f)
+        {
+            for (var z = -6.0f; z <= 6.0f; z += 1.5f)
+                patch.MarkBlockedAt(new Vector2(x, z));
+        }
+
+        var config = new Configuration();
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = true;
+        config.Mechanics.AsyncSolverEnabled = false;
+        var clock = new ZeroClock();
+        using var host = new EncounterHost(config, computeClock: clock);
+        using var dispatcher = new MechanicsSolveDispatcher(config, clock);
+        var hints = new MechanicsWorldHintsChannel();
+        using var coordinator = new MechanicsCoordinator(
+            config,
+            host,
+            new AutoHazardSensor(new MockMemApiData()),
+            dispatcher,
+            hints,
+            new MechanicsUnplannedHitTracker(),
+            corridorPatch: patch);
+
+        // 玩家在 (0,0)，AoE 圆心偏东在 (-0.5, 0) 半径 3.5y：如果不看走廊墙，往东走更近 (+3.3)；
+        // 接入 RollingWalkablePatch 后，求解器必须避开东墙，选择向西/非墙侧可行走点。
+        var domain = new WalkableDomain(ArenaBounds.CreateUnbounded(), patch);
+        ReadOnlySpan<HazardPrimitive> hazards =
+        [
+            HazardPrimitive.CreateCircle(new Vector2(-0.2f, 0f), 3.5f, startSec: 1.0f, endSec: 4.0f)
+        ];
+        var res = dispatcher.SolveFrame(in domain, hazards, GoalSpec.None(), SolverPlayerState.Standing(Vector2.Zero), nowSec: 1.0f);
+        Assert.True(res.NeedsMove);
+        Assert.True(patch.GetCellState(res.TargetPoint) != WalkableCellState.Blocked);
+    }
+
+    private static CombatFrame MakeFrame(
+        JobRole role,
+        Vector3 playerPos,
+        bool inCombat,
+        ulong currentTargetId,
+        PartyMemberSnapshot[]? party = null,
+        EntitySnapshot[]? entities = null,
+        ActionStateSnapshot[]? actions = null,
+        JobId? jobId = null,
+        ulong[]? enemyListIds = null) => new()
+        {
+            Header = new CombatFrameHeader(1_000L, 1208u, 1UL),
+            Encounter = new EncounterSnapshot
+            {
+                TerritoryId = 1208u,
+                InCombat = inCombat,
+                DutyState = DutyState.InProgress,
+                IsDutyStarted = true,
+                IsDungeon = true,
+                IsPvp = false
+            },
+            Player = new PlayerSnapshot
+            {
+                ObjectId = 1UL,
+                JobId = jobId,
+                Role = role,
+                PositionYalms = playerPos,
+                HitboxRadiusYalms = 0.5f,
+                InCombat = inCombat,
+                IsDead = false,
+                CurrentTargetObjectId = currentTargetId == 0UL ? null : currentTargetId
+            },
+            CurrentTarget = new CurrentTargetSnapshot(currentTargetId == 0UL ? null : currentTargetId),
+            Party = party ?? [],
+            Entities = entities ?? [],
+            ActionStates = actions ?? [],
+            EnemyList = enemyListIds is { Length: > 0 }
+                ? new EnemyListSnapshot(
+                    Availability.Available,
+                    enemyListIds.Select(static id => new EnemyListEntry(id, 100)).ToArray())
+                : default
+        };
+
+    private static PartyMemberSnapshot MakePartyMember(ulong id, JobRole role, Vector3 pos, bool isNpc) => new(
+        Slot: 2,
+        ObjectId: id,
+        JobId: null,
+        Level: 100,
+        CurrentHp: 100_000,
+        MaxHp: 100_000,
+        CurrentMp: 10_000,
+        MaxMp: 10_000,
+        IsDead: false)
+    {
+        Role = role,
+        PositionYalms = pos,
+        HitboxRadiusYalms = 0.5f,
+        IsTargetable = true,
+        IsNpcBuddy = isNpc
+    };
+
+    private static EntitySnapshot MakeHostile(
+        ulong id,
+        Vector3 pos,
+        bool inCombat = true,
+        ulong targetId = 1UL,
+        bool isBoss = false) => new()
+        {
+            ObjectId = id,
+            DataId = (uint)(10000 + id),
+            Category = CombatEntityCategory.Hostile,
+            PositionYalms = pos,
+            HitboxRadiusYalms = 0.5f,
+            IsHostile = true,
+            IsDead = false,
+            IsTargetable = true,
+            InCombat = inCombat,
+            CurrentHp = 50_000,
+            MaxHp = 50_000,
+            CurrentTargetObjectId = targetId == 0UL ? null : targetId,
+            IsBoss = isBoss
+        };
+
+    private static string FindDutiesDirectory()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "AEAssist4.sln")))
+            dir = dir.Parent;
+        return Path.Combine(Assert.IsType<DirectoryInfo>(dir).FullName, "data", "duties");
+    }
+
+    private sealed class ZeroClock : IComputeClock
+    {
+        public long ElapsedMicroseconds => 0L;
+    }
+
+    private sealed class NoopMovement : IMemApiMovement
+    {
+        public bool IsOverrideActive => false;
+        public Vector3? DesiredDirection => null;
+        public Vector3? DesiredDestination => null;
+        public void MoveInDirection(Vector3 worldDirection) { }
+        public void MoveTowards(Vector3 worldDestination, float arrivalToleranceYalms = 0.3f) { }
+        public void SetFacing(float radians) { }
+        public void Stop() { }
+        public bool TryJump() => false;
+        public float? GetMovementSpeed() => 6f;
+        public bool IsManualMovementActive() => false;
+    }
+
+    private sealed class NoopNavigation : IMemApiNavigation
+    {
+        public bool IsAvailable => false;
+        public long SessionEpoch => 0L;
+        public bool IsGroundReady => false;
+        public bool QueryGroundContains(Vector3 point, float halfExtentY = 2.0f) => false;
+        public Vector3? QueryGroundNearestPoint(Vector3 point, Vector3 halfExtents) => null;
+        public bool QueryGroundIsConnected(Vector3 from, Vector3 to) => false;
+        public bool QueryGroundHasLineOfSight(Vector3 from, Vector3 to) => false;
+        public ulong PlanCreate(Vector3 from, Vector3 to, NavigationMoveMode mode = NavigationMoveMode.Ground, float tolerance = 0.25f) => 0UL;
+        public bool PlanCancel(ulong planId) => false;
+        public NavigationPlanInfo? PlanGetInfo(ulong planId) => null;
+        public void PlanRelease(ulong planId) { }
+    }
+
+    private sealed class SnapTestNavigationStub : IMemApiNavigation
+    {
+        private ulong _nextId = 1UL;
+        private readonly Dictionary<ulong, Vector3> _plans = [];
+
+        public Vector3? NearestPointResult { get; set; }
+        public int NearestPointQueries { get; private set; }
+
+        public bool IsAvailable => true;
+        public long SessionEpoch => 1L;
+        public bool IsGroundReady => true;
+        public bool QueryGroundContains(Vector3 point, float halfExtentY = 2.0f) => point.X <= 11f;
+        public Vector3? QueryGroundNearestPoint(Vector3 point, Vector3 halfExtents)
+        {
+            NearestPointQueries++;
+            return NearestPointResult;
+        }
+        public bool QueryGroundIsConnected(Vector3 from, Vector3 to) => true;
+        public bool QueryGroundHasLineOfSight(Vector3 from, Vector3 to) => true;
+        public ulong PlanCreate(Vector3 from, Vector3 to, NavigationMoveMode mode = NavigationMoveMode.Ground, float tolerance = 0.25f)
+        {
+            if (to.X > 11f)
+                return 0UL;
+            var id = _nextId++;
+            _plans[id] = to;
+            return id;
+        }
+        public bool PlanCancel(ulong planId) => _plans.Remove(planId);
+        public NavigationPlanInfo? PlanGetInfo(ulong planId) =>
+            _plans.TryGetValue(planId, out var dest)
+                ? new NavigationPlanInfo(NavigationPlanState.Ready, 0, 0, 1, 0, dest, [dest])
+                : null;
+        public void PlanRelease(ulong planId) => _plans.Remove(planId);
+    }
+}

@@ -162,6 +162,10 @@ public readonly struct TrajectorySample
     public byte StageIndex { get; init; }
     /// <summary>是否需疾跑。</summary>
     public bool RequiresSprint { get; init; }
+    /// <summary>当前轨迹段终点（前瞻目标路点 XZ）。</summary>
+    public Vector2 SegmentEndXZ { get; init; }
+    /// <summary>当前命中的轨迹段索引。</summary>
+    public int ActiveSegmentIndex { get; init; }
     /// <summary>是否已完成。</summary>
     public bool IsCompleted { get; init; }
 }
@@ -290,6 +294,8 @@ public sealed class TacticalInputSlot
     public SolverConfig SolverConfig;
     /// <summary>场地摘要。</summary>
     public TacticalArenaSummary ArenaSummary;
+    /// <summary>可选走廊滚动可行走位图快照（预分配复用，避免跨线程争用）。</summary>
+    public readonly RollingWalkablePatch CorridorPatch = new();
     /// <summary>静止/热病时间窗。</summary>
     public StillnessWindowSpec StillnessWindow;
     /// <summary>队友位姿缓冲。</summary>
@@ -328,6 +334,12 @@ public sealed class TacticalInputSlot
             ref readonly var hz = ref Hazards[i];
             h = (h ^ hz.Id) * prime;
             h = (h ^ (ulong)hz.Kind) * prime;
+            var qx = unchecked((uint)(int)MathF.Floor(hz.Origin.X * 2f));
+            var qz = unchecked((uint)(int)MathF.Floor(hz.Origin.Y * 2f));
+            var qf = unchecked((uint)(int)MathF.Floor(hz.FacingRadians * 5f));
+            var qe = unchecked((uint)(int)MathF.Floor(hz.EndSec * 2f));
+            h = (h ^ (((ulong)qx << 32) | qz)) * prime;
+            h = (h ^ (((ulong)qf << 32) | qe)) * prime;
         }
         var aliveMask = 0UL;
         for (var i = 0; i < AllyCount && i < 64; i++)
@@ -352,6 +364,7 @@ public sealed class TacticalInputSlot
         EffectiveGcdSec = 2.5f; HasActiveLeyLines = false; ActiveLeyLinesCenterXZ = Vector2.Zero;
         Goal = GoalSpec.None(); LatencyBudget = LatencyBudgetModel.Default; SolverConfig = SolverConfig.Default;
         ArenaSummary = new TacticalArenaSummary { Arena = ArenaBounds.CreateUnbounded() };
+        CorridorPatch.Reset();
         StillnessWindow = default;
         AllyCount = 0; HazardCount = 0; ForbiddenArcCount = 0;
         BranchRegions = default; ActiveBranchMask = 0; ResolvedBranchId = 0;
@@ -472,6 +485,19 @@ public sealed class CommittedTrajectoryPlan
     /// <summary>是否有效。</summary>
     public bool IsValid;
 
+    /// <summary>当前轨迹方案的结束逻辑时刻（秒）。</summary>
+    public float EndSec
+    {
+        get
+        {
+            var count = Math.Clamp(SegmentCount, 0, MaxSegments);
+            if (!IsValid || count == 0)
+                return SolvedAtSec;
+            ref readonly var last = ref Segments[count - 1];
+            return MathF.Max(last.ArriveAtSec, last.DepartAtSec);
+        }
+    }
+
     /// <summary>清空本槽。</summary>
     public void Clear()
     {
@@ -547,7 +573,7 @@ public sealed class CommittedTrajectoryPlan
         {
             var dur = first.ArriveAtSec - CommitAtSec;
             var vel = dur > 1e-5f && first.MoveMode is not (TrajectoryMoveMode.Wait or TrajectoryMoveMode.Stop) ? (first.EndXZ - first.StartXZ) / dur : Vector2.Zero;
-            sample = new TrajectorySample { IsValid = true, PositionXZ = first.StartXZ, VelocityXZ = vel, MoveMode = first.MoveMode, IsWaiting = first.MoveMode == TrajectoryMoveMode.Wait, HasFacingLock = first.HasFacingLock, LockedFacingRad = first.LockedFacingRad, StageIndex = first.StageIndex, RequiresSprint = first.RequiresSprint };
+            sample = new TrajectorySample { IsValid = true, PositionXZ = first.StartXZ, SegmentEndXZ = first.EndXZ, ActiveSegmentIndex = 0, VelocityXZ = vel, MoveMode = first.MoveMode, IsWaiting = first.MoveMode == TrajectoryMoveMode.Wait, HasFacingLock = first.HasFacingLock, LockedFacingRad = first.LockedFacingRad, StageIndex = first.StageIndex, RequiresSprint = first.RequiresSprint };
             return true;
         }
         int lo = 0, hi = count - 1, matched = count;
@@ -560,7 +586,7 @@ public sealed class CommittedTrajectoryPlan
         if (matched >= count)
         {
             ref readonly var last = ref Segments[count - 1];
-            sample = new TrajectorySample { IsValid = true, PositionXZ = last.EndXZ, MoveMode = TrajectoryMoveMode.Stop, HasFacingLock = last.HasFacingLock, LockedFacingRad = last.LockedFacingRad, StageIndex = last.StageIndex, IsCompleted = true };
+            sample = new TrajectorySample { IsValid = true, PositionXZ = last.EndXZ, SegmentEndXZ = last.EndXZ, ActiveSegmentIndex = count - 1, MoveMode = TrajectoryMoveMode.Stop, HasFacingLock = last.HasFacingLock, LockedFacingRad = last.LockedFacingRad, StageIndex = last.StageIndex, IsCompleted = true };
             return true;
         }
         ref readonly var active = ref Segments[matched];
@@ -569,11 +595,11 @@ public sealed class CommittedTrajectoryPlan
         {
             var dur = active.ArriveAtSec - segStart;
             var alpha = dur > 1e-5f ? Math.Clamp((nowSec - segStart) / dur, 0f, 1f) : 1f;
-            sample = new TrajectorySample { IsValid = true, PositionXZ = Vector2.Lerp(active.StartXZ, active.EndXZ, alpha), VelocityXZ = dur > 1e-5f ? (active.EndXZ - active.StartXZ) / dur : Vector2.Zero, MoveMode = active.MoveMode, HasFacingLock = active.HasFacingLock, LockedFacingRad = active.LockedFacingRad, StageIndex = active.StageIndex, RequiresSprint = active.RequiresSprint };
+            sample = new TrajectorySample { IsValid = true, PositionXZ = Vector2.Lerp(active.StartXZ, active.EndXZ, alpha), SegmentEndXZ = active.EndXZ, ActiveSegmentIndex = matched, VelocityXZ = dur > 1e-5f ? (active.EndXZ - active.StartXZ) / dur : Vector2.Zero, MoveMode = active.MoveMode, HasFacingLock = active.HasFacingLock, LockedFacingRad = active.LockedFacingRad, StageIndex = active.StageIndex, RequiresSprint = active.RequiresSprint };
             return true;
         }
         var wait = active.MoveMode == TrajectoryMoveMode.Wait || active.DepartAtSec > active.ArriveAtSec + 1e-4f;
-        sample = new TrajectorySample { IsValid = true, PositionXZ = active.EndXZ, MoveMode = wait ? TrajectoryMoveMode.Wait : active.MoveMode, IsWaiting = wait, HasFacingLock = active.HasFacingLock, LockedFacingRad = active.LockedFacingRad, StageIndex = active.StageIndex, RequiresSprint = active.RequiresSprint };
+        sample = new TrajectorySample { IsValid = true, PositionXZ = active.EndXZ, SegmentEndXZ = active.EndXZ, ActiveSegmentIndex = matched, MoveMode = wait ? TrajectoryMoveMode.Wait : active.MoveMode, IsWaiting = wait, HasFacingLock = active.HasFacingLock, LockedFacingRad = active.LockedFacingRad, StageIndex = active.StageIndex, RequiresSprint = active.RequiresSprint };
         return true;
     }
 }

@@ -70,6 +70,7 @@ public static class DutyFlowValidator
 {
     private const float SuspectFloorDeltaYalms = 5f;
     private const float LargeElevationStepYalms = 15f;
+    private const float BacktrackDistanceThresholdYalms = 15f;
 
     /// <summary>对 <see cref="DutyFlowDocument"/> 执行完整静态校验。</summary>
     public static DutyFlowValidationResult Validate(
@@ -242,6 +243,30 @@ public static class DutyFlowValidator
                         "DF_DISCONTINUOUS_NODES",
                         node.Id,
                         $"Distance {landingDist:F1}y from '{prev.Id}' ExpectedDestination to '{node.Id}' exceeds MaxAdjacentJumpYalms ({maxJump:F1}y)."));
+                }
+            }
+
+            // 检查跨节点折返路点：上一节点落地/锚点到本节点第一个 waypoint 明显绕回或倒退（排除多层合法盘旋坡道）。
+            if (node.Kind == DutyFlowNodeKind.PullAnchor && node.Waypoints.Count > 0 && node.Waypoints[0].IsFinite)
+            {
+                var prevAnchor = prev.ExpectedDestination is { IsFinite: true } dest ? dest : prev.Position;
+                var wp0 = node.Waypoints[0];
+                var dPrevWp0 = MathF.Sqrt(DutyFlowVector3.HorizontalDistanceSquared(prevAnchor, wp0));
+                var dPrevPos = MathF.Sqrt(DutyFlowVector3.HorizontalDistanceSquared(prevAnchor, node.Position));
+                var dWp0Pos = MathF.Sqrt(DutyFlowVector3.HorizontalDistanceSquared(wp0, node.Position));
+                if (dWp0Pos > dPrevPos + BacktrackDistanceThresholdYalms && dPrevWp0 > BacktrackDistanceThresholdYalms)
+                {
+                    var sameFloor = MathF.Abs(node.Position.Y - prevAnchor.Y) <= SuspectFloorDeltaYalms;
+                    var minY = MathF.Min(prevAnchor.Y, node.Position.Y) - 1f;
+                    var maxY = MathF.Max(prevAnchor.Y, node.Position.Y) + 1f;
+                    var monotonicY = wp0.Y >= minY && wp0.Y <= maxY;
+                    if (sameFloor || dPrevPos <= 1f || !monotonicY)
+                    {
+                        issues.Add(Warn(
+                            "DF_BACKTRACK_WAYPOINT",
+                            node.Id,
+                            $"Waypoint[0] of '{node.Id}' backtracks {dPrevWp0:F1}y from '{prev.Id}' (dPrevPos={dPrevPos:F1}y, dWp0Pos={dWp0Pos:F1}y)."));
+                    }
                 }
             }
         }

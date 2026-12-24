@@ -148,10 +148,7 @@ public sealed class RollingPatchSampler
 
         _lastValidationQueries++;
         if (!_navigation.QueryGroundHasLineOfSight(playerPos3D, candidate3D))
-        {
-            _patch.MarkBlockedAt(candidateXZ);
             return false;
-        }
 
         _patch.ApplyProbeResult(candidateXZ, isWalkable: true);
         return true;

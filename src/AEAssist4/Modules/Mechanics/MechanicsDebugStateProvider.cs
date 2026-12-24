@@ -71,7 +71,7 @@ internal sealed class MechanicsDebugStateProvider(
         {
             ["bossEngaged"] = coordinator.IsBossEngaged,
             ["allows"] = coordinator.LastArenaGateAllows,
-            ["signedDistanceInside"] = coordinator.LastArenaSignedDistanceInside,
+            ["signedDistanceInside"] = Finite(coordinator.LastArenaSignedDistanceInside),
             ["arenaKind"] = coordinator.LastArenaBounds.Kind.ToString()
         };
 
@@ -87,16 +87,16 @@ internal sealed class MechanicsDebugStateProvider(
             ["failedCount"] = stats.FailedSolveCount,
             ["p0InFlight"] = stats.IsP0InFlight,
             ["lastDurationUs"] = stats.LastSolveDurationUs,
-            ["estimatedLatencyMs"] = stats.EstimatedSolveLatencyMs,
+            ["estimatedLatencyMs"] = Finite(stats.EstimatedSolveLatencyMs),
             ["guardReason"] = stats.LastGuardReason.ToString(),
             ["guardFallbackCount"] = stats.GuardFallbackCount,
             ["tier"] = res.Tier.ToString(),
             ["needsMove"] = res.NeedsMove,
-            ["targetX"] = res.TargetPoint.X,
-            ["targetZ"] = res.TargetPoint.Y,
-            ["nextWaypointX"] = res.NextWaypoint.X,
-            ["nextWaypointZ"] = res.NextWaypoint.Y,
-            ["minHazardSdf"] = float.IsFinite(res.TargetMinHazardSdf) ? res.TargetMinHazardSdf : null,
+            ["targetX"] = Finite(res.TargetPoint.X),
+            ["targetZ"] = Finite(res.TargetPoint.Y),
+            ["nextWaypointX"] = Finite(res.NextWaypoint.X),
+            ["nextWaypointZ"] = Finite(res.NextWaypoint.Y),
+            ["minHazardSdf"] = Finite(res.TargetMinHazardSdf),
             ["evaluatedCandidates"] = res.EvaluatedCandidates,
             ["expandedSippNodes"] = res.ExpandedSippNodes,
             ["narrowGapRetries"] = res.NarrowGapRetries,
@@ -154,7 +154,7 @@ internal sealed class MechanicsDebugStateProvider(
             ["lockReason"] = movementArbiter.LastLockReason.ToString(),
             ["localMovementActive"] = decision.LocalMovementActive,
             ["withinArrivalDeadband"] = decision.WithinArrivalDeadband,
-            ["remainingHysteresisSec"] = decision.RemainingHysteresisSec,
+            ["remainingHysteresisSec"] = Finite(decision.RemainingHysteresisSec),
             ["facingApplied"] = decision.FacingApplied
         };
 
@@ -170,8 +170,8 @@ internal sealed class MechanicsDebugStateProvider(
                 ["actionId"] = hit.ActionId,
                 ["sourceEntityId"] = hit.SourceEntityId,
                 ["damage"] = hit.Damage,
-                ["playerX"] = hit.PlayerX,
-                ["playerZ"] = hit.PlayerZ,
+                ["playerX"] = Finite(hit.PlayerX),
+                ["playerZ"] = Finite(hit.PlayerZ),
                 ["hint"] = hit.Hint
             });
         }
@@ -184,4 +184,6 @@ internal sealed class MechanicsDebugStateProvider(
 
         return true;
     }
+
+    private static float? Finite(float value) => float.IsFinite(value) ? value : null;
 }

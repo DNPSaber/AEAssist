@@ -1773,8 +1773,8 @@ internal static partial class TrustImporter
         ctx.VerifiedEntrance = Program.ResolveVerifiedEntrance(startRings, shortcuts, exitPoint);
         ctx.BossClusters = Program.DetectBossArenas(bossMarkers, bossGates, pops, defaultArena: null);
 
+        // 不把 MapRange 盒中心加入可行走寻路候选：L/U 型走廊的 MapRange 中心常落在网格外虚空（如 T1208 lgb_wp_6）。
         ctx.PathCandidates.AddRange(pops);
-        ctx.PathCandidates.AddRange(mranges);
         ctx.PathCandidates.AddRange(eranges);
         ctx.PathCandidates.AddRange(eobjs.Where(e => e.Kind is "Portal" or "Lift" or "Door" or "Lever"));
         ctx.PathCandidates.AddRange(bossMarkers);

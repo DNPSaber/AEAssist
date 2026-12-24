@@ -26,7 +26,10 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
     private readonly IMemApiReturn _return;
     private readonly DutyFlowTraceBuffer? _trace;
     private readonly IClock? _clock;
+    private Action<bool>? _onSuspendAutoTargetChanged;
     private bool _dialogAnswered;
+    private ulong _dialogIgnoredForObjectId;
+    private int _lastObservedNodeIndex = -1;
 
     /// <summary>Constructs the host duty-flow port.</summary>
     public HostDutyFlowPort(
@@ -35,7 +38,8 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
         IMemApiEventDialog dialog,
         IMemApiReturn returnAction,
         DutyFlowTraceBuffer? trace = null,
-        IClock? clock = null)
+        IClock? clock = null,
+        Action<bool>? onSuspendAutoTargetChanged = null)
     {
         _worldInteraction = worldInteraction;
         _dutyControl = dutyControl;
@@ -43,7 +47,12 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
         _return = returnAction;
         _trace = trace;
         _clock = clock;
+        _onSuspendAutoTargetChanged = onSuspendAutoTargetChanged;
     }
+
+    /// <summary>挂载或替换自动选敌挂起状态回调（供集成层衔接 TargetSelectorService）。</summary>
+    public void SetSuspendAutoTargetCallback(Action<bool>? callback) =>
+        _onSuspendAutoTargetChanged = callback;
 
     /// <summary>最近一次流程端口调用快照。</summary>
     public DutyFlowPortCallRecord LastCall { get; private set; }
@@ -57,8 +66,14 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
         if (gameObjectId == 0)
             return Record("TryInteract", DutyFlowPortResult.Failed("InvalidGameObjectId"), gameObjectId, dataId);
 
-        _dialog.IgnoreOpenDialogs();
-        _dialogAnswered = false;
+        // 仅在首次与该物件交互时屏蔽交互前已存在的无关确认框；后续重试绝不再次屏蔽，避免拉黑正在弹出的目标确认框。
+        if (gameObjectId != _dialogIgnoredForObjectId)
+        {
+            _dialog.IgnoreOpenDialogs();
+            _dialogIgnoredForObjectId = gameObjectId;
+            _dialogAnswered = false;
+        }
+
         var res = _worldInteraction.TryInteract(gameObjectId, checkLineOfSight: true)
             ? DutyFlowPortResult.Succeeded
             : DutyFlowPortResult.Waiting("InteractRetry");
@@ -102,7 +117,8 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
     /// <inheritdoc />
     public void SetCombatActive(bool active, bool suspendAutoTarget)
     {
-        // Combat routine scheduling remains controlled by the host; this hook is kept side-effect free by default.
+        _onSuspendAutoTargetChanged?.Invoke(suspendAutoTarget);
+        CoreLogger.Info($"[DutyFlow] CombatState: active={active}, suspendAutoTarget={suspendAutoTarget}");
     }
 
     /// <inheritdoc />
@@ -114,7 +130,14 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
     /// <inheritdoc />
     public void OnNodeChanged(int nodeIndex, string nodeId, DutyFlowNodeKind kind, DutyFlowState state)
     {
-        // 脱战跑图/交互/转场同样写入内存环形缓冲，避免仅战斗内落盘的 CombatLog 丢失节点记录。
+        if (nodeIndex != _lastObservedNodeIndex || state is DutyFlowState.Idle or DutyFlowState.Completed or DutyFlowState.Failed)
+        {
+            _lastObservedNodeIndex = nodeIndex;
+            _dialogIgnoredForObjectId = 0UL;
+            _dialogAnswered = false;
+        }
+
+        // 脱战跑图/交互/转场同样写入内存环形缓冲与运行日志，避免仅战斗内落盘的 CombatLog 丢失节点记录。
         _trace?.Push(
             NowSec(),
             DutyCycleState.RunningDuty,
@@ -125,11 +148,29 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
             DutyFlowTraceEventKind.Node,
             state.ToString());
 
+        CoreLogger.Info($"[DutyFlow] Node [{nodeIndex}] {nodeId} ({kind}) -> {state}");
+
         CombatLog.TrustFlowNode(
             nodeId,
             kind.ToString(),
             state.ToString(),
             src: nameof(HostDutyFlowPort));
+    }
+
+    /// <inheritdoc />
+    public void OnNodeSkipped(int nodeIndex, string nodeId, DutyFlowNodeKind kind, string reason)
+    {
+        _trace?.Push(
+            NowSec(),
+            DutyCycleState.RunningDuty,
+            DutyFlowState.RunningNode,
+            nodeIndex,
+            nodeId,
+            kind,
+            DutyFlowTraceEventKind.Node,
+            $"Skipped: {reason}");
+
+        CoreLogger.Warning($"[DutyFlow] Skipped node [{nodeIndex}] {nodeId} ({kind}): {reason}");
     }
 
     private DutyFlowPortResult Record(string op, DutyFlowPortResult result, ulong objId = 0UL, uint dataId = 0u)

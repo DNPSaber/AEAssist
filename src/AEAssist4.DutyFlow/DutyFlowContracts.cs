@@ -71,6 +71,15 @@ public readonly struct DutyFlowActor
 
     /// <summary>是否处于战斗状态。</summary>
     public bool InCombat { get; init; }
+
+    /// <summary>碰撞箱半径（雅尔姆）。</summary>
+    public float HitboxRadiusYalms { get; init; }
+
+    /// <summary>是否为首领单位。</summary>
+    public bool IsBoss { get; init; }
+
+    /// <summary>当前锁定的目标 64 位 GameObjectId（0 表示无目标）。</summary>
+    public ulong CurrentTargetObjectId { get; init; }
 }
 
 /// <summary>端口操作三态状态码（禁止静默假成功）。</summary>
@@ -253,6 +262,36 @@ public readonly struct DutyFlowContext
 
     /// <summary>是否强制中止当前流程。</summary>
     public bool ForceAbort { get; init; }
+
+    /// <summary>当前是否处于宿主判定的首领战中。</summary>
+    public bool EncounterInBossBattle { get; init; }
+
+    /// <summary>本地玩家当前选中的目标 64 位 GameObjectId（0 表示无目标）。</summary>
+    public ulong CurrentTargetGameObjectId { get; init; }
+
+    /// <summary>当前宏观移动是否被外部更高优先级控制权（手动移动、机制避险、战斗走位、读条保持或寻路规划中）暂停。</summary>
+    public bool IsMovementBlockedExternally { get; init; }
+}
+
+/// <summary>战斗保持或首领场地阶段的战斗站位锚点快照（纯值类型）。</summary>
+public readonly record struct DutyFlowCombatAnchor(
+    bool IsActive,
+    bool IsNonBossCombatHold,
+    bool IsBossArena,
+    bool IsInsideBossArena,
+    Vector3 AnchorPosition,
+    float LeashRadiusYalms,
+    DutyPullPolicy PullPolicy)
+{
+    /// <summary>空战斗锚点（当前不处于战斗站位阶段）。</summary>
+    public static DutyFlowCombatAnchor None { get; } = new(
+        IsActive: false,
+        IsNonBossCombatHold: false,
+        IsBossArena: false,
+        IsInsideBossArena: false,
+        AnchorPosition: Vector3.Zero,
+        LeashRadiusYalms: 0f,
+        PullPolicy: DutyPullPolicy.NpcTankLead);
 }
 
 /// <summary>单局副本流程单帧输出快照。</summary>
@@ -269,7 +308,8 @@ public readonly record struct DutyFlowStepResult(
     StuckRecoveryDecision StuckDecision,
     bool ShouldAbortDuty,
     bool AwaitingYesNoConfirm,
-    ulong ActiveInteractGameObjectId);
+    ulong ActiveInteractGameObjectId,
+    DutyFlowCombatAnchor CombatAnchor = default);
 
 /// <summary>宿主可选能力；未声明的能力视为不可用。</summary>
 [Flags]
@@ -313,6 +353,11 @@ public interface IDutyFlowPort
 
     /// <summary>节点或状态发生变更时的只读观测钩子。</summary>
     void OnNodeChanged(int nodeIndex, string nodeId, DutyFlowNodeKind kind, DutyFlowState state)
+    {
+    }
+
+    /// <summary>可选节点（例如已开启或未刷出的宝箱）被跳过时的只读观测钩子。</summary>
+    void OnNodeSkipped(int nodeIndex, string nodeId, DutyFlowNodeKind kind, string reason)
     {
     }
 }

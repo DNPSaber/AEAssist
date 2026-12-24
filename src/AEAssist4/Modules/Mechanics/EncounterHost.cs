@@ -235,6 +235,7 @@ public sealed class EncounterHost : IDisposable
             return false;
 
         var world = _worldTracker.ProcessFrame(in frame, activeModule: null);
+        sink.SetEncounterTimeOffset(nowSec - world.NowSec);
         if (_activeScriptResult?.Script is { } script)
         {
             sink.SetActiveSource(HazardSourceKind.Script);
@@ -246,11 +247,16 @@ public sealed class EncounterHost : IDisposable
         if (_activeDeclarative is { } engine)
         {
             sink.SetActiveSource(HazardSourceKind.Declarative);
+            // 先处理当帧事件与多阶段自动切换，再导出当前活跃阶段的抑制列表，确保切阶段首帧同步生效。
+            engine.ProcessFrame(in frame, in world);
             Span<uint> ownedIds = stackalloc uint[EncounterMechanicSink.MaxEngineOwnedActionIds];
             var ownedCount = engine.CopyOwnedActionIds(ownedIds);
             for (var i = 0; i < ownedCount; i++)
                 sink.RegisterEngineOwnedActionId(ownedIds[i]);
-            engine.ProcessFrame(in frame, in world);
+            Span<uint> ownedHeadmarkers = stackalloc uint[EncounterMechanicSink.MaxEngineOwnedActionIds];
+            var hmCount = engine.CopyOwnedHeadmarkerIds(ownedHeadmarkers);
+            for (var i = 0; i < hmCount; i++)
+                sink.RegisterEngineOwnedHeadmarkerId(ownedHeadmarkers[i]);
             engine.Emit(in world, sink);
             return true;
         }
@@ -286,11 +292,14 @@ public sealed class EncounterHost : IDisposable
     }
 
     /// <summary>Resets per-run state atomically on wipe or combat end (without unloading duty assets).</summary>
-    public void ResetRun()
+    public void ResetRun() => ResetRun(preserveStage: false);
+
+    /// <summary>重置单局状态；<paramref name="preserveStage"/> 为 true 时保留多阶段副本当前阶段。</summary>
+    public void ResetRun(bool preserveStage)
     {
         _runState.ResetRun();
         _worldTracker.Reset();
-        _activeDeclarative?.ResetRun();
+        _activeDeclarative?.ResetRun(preserveStage);
         _activeScriptResult?.Script?.ResetRun();
     }
 

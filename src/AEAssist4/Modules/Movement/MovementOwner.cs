@@ -13,6 +13,9 @@ public enum MovementOwner : byte
     /// <summary>Macro navigation (Navex waypoint planning or degraded straight line) holds movement sovereignty.</summary>
     MacroNavex = 1,
 
+    /// <summary>In-combat positioning/engagement holds movement sovereignty (between MicroSolver and MacroNavex).</summary>
+    CombatPositioning = 2,
+
     /// <summary>Micro geometric avoidance solver holds movement sovereignty.</summary>
     MicroSolver = 3,
 

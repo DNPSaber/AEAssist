@@ -227,6 +227,12 @@ public sealed class PrepAndRecoveryPlanner
     // 每步都要等原生窗口出现或消失，逐帧重复点击没有意义。
     private const float NpcWindowStepIntervalSec = 0.5f;
     private const float FoodTimeoutSec = 30f;
+    private const float MaxRepairNpcHeightDeltaYalms = 5f;
+    private const float RepairNpcSpawnGraceSec = 3.5f;
+    private const float EquipRecommendedTimeoutSec = 10f;
+    private const float DurabilityLoadTimeoutSec = 10f;
+    private const float SelfRepairSubmitTimeoutSec = 10f;
+    private const float MateriaSubmitTimeoutSec = 10f;
 
     private readonly IDutyPrepPort _port;
 
@@ -337,11 +343,23 @@ public sealed class PrepAndRecoveryPlanner
 
             case DutyPrepState.EquippingRecommended:
             {
+                if (float.IsNegativeInfinity(_waitStartSec))
+                    _waitStartSec = ctx.NowSec;
+
                 var res = _port.EquipRecommendedGear();
                 if (res.IsWaiting)
+                {
+                    if ((ctx.NowSec - _waitStartSec) < EquipRecommendedTimeoutSec)
+                        return BuildStatus(0u, DutyFlowMoveRequest.None);
+
+                    _equippedGear = false;
+                    _waitStartSec = float.NegativeInfinity;
+                    _state = DutyPrepState.CheckingDurability;
                     return BuildStatus(0u, DutyFlowMoveRequest.None);
+                }
 
                 _equippedGear = res.IsSucceeded;
+                _waitStartSec = float.NegativeInfinity;
                 _state = DutyPrepState.CheckingDurability;
                 return BuildStatus(0u, DutyFlowMoveRequest.None);
             }
@@ -351,6 +369,16 @@ public sealed class PrepAndRecoveryPlanner
                 _latestDurability = _port.ReadDurability(threshold);
                 _durabilityBeforeRepair = _latestDurability;
 
+                // 切图落地初期背包容器可能尚未加载完成：等待短暂时间，避免装备数为 0 时跳过修理直接排本。
+                if (options.RepairMode != DutyRepairMode.Disabled && _latestDurability.EquippedItemCount == 0)
+                {
+                    if (float.IsNegativeInfinity(_waitStartSec))
+                        _waitStartSec = ctx.NowSec;
+                    if ((ctx.NowSec - _waitStartSec) < DurabilityLoadTimeoutSec)
+                        return BuildStatus(0u, DutyFlowMoveRequest.None);
+                }
+
+                _waitStartSec = float.NegativeInfinity;
                 var needsRepair = options.RepairMode != DutyRepairMode.Disabled
                     && _latestDurability.EquippedItemCount > 0
                     && (_latestDurability.HasBrokenItem
@@ -374,10 +402,22 @@ public sealed class PrepAndRecoveryPlanner
 
             case DutyPrepState.SelfRepairing:
             {
+                if (float.IsNegativeInfinity(_waitStartSec))
+                    _waitStartSec = ctx.NowSec;
+
                 var res = _port.RequestSelfRepair();
                 if (res.IsWaiting)
-                    return BuildStatus(0u, DutyFlowMoveRequest.None);
+                {
+                    if ((ctx.NowSec - _waitStartSec) < SelfRepairSubmitTimeoutSec)
+                        return BuildStatus(0u, DutyFlowMoveRequest.None);
 
+                    if (options.RepairMode == DutyRepairMode.SelfThenNpc)
+                        return FallBackToNpc();
+
+                    return Fail(DutyPrepFailureReason.SelfRepairFailed, "Timed out waiting for self repair.");
+                }
+
+                _waitStartSec = float.NegativeInfinity;
                 if (res.IsSucceeded)
                 {
                     _usedNpcRepair = false;
@@ -411,7 +451,13 @@ public sealed class PrepAndRecoveryPlanner
                     _waitStartSec = ctx.NowSec;
 
                 if (!TryFindRepairNpc(in ctx, options.RepairNpcSearchRangeYalms, out var npc))
+                {
+                    // 刚退出副本回到主城时，周边 NPC 可能晚数秒才加载进对象表，给予短宽限后再报错。
+                    if ((ctx.NowSec - _waitStartSec) < RepairNpcSpawnGraceSec)
+                        return BuildStatus(0u, DutyFlowMoveRequest.None);
+
                     return Fail(DutyPrepFailureReason.RepairNpcNotFound, $"No repair NPC within {options.RepairNpcSearchRangeYalms:0} yalms; move near one or repair manually.");
+                }
 
                 _targetRepairNpcId = npc.GameObjectId;
 
@@ -524,15 +570,28 @@ public sealed class PrepAndRecoveryPlanner
             {
                 if (!_port.HasExtractableMateria())
                 {
+                    _waitStartSec = float.NegativeInfinity;
                     _materiaConfirmed = true;
                     _state = DutyPrepState.MaintainingConsumables;
                     return BuildStatus(0u, DutyFlowMoveRequest.None);
                 }
 
+                if (float.IsNegativeInfinity(_waitStartSec))
+                    _waitStartSec = ctx.NowSec;
+
                 var res = _port.RequestExtractMateria();
                 if (res.IsWaiting)
-                    return BuildStatus(0u, DutyFlowMoveRequest.None);
+                {
+                    var submitTimeout = float.IsFinite(options.MateriaConfirmTimeoutSec) && options.MateriaConfirmTimeoutSec > 0f
+                        ? options.MateriaConfirmTimeoutSec
+                        : MateriaSubmitTimeoutSec;
+                    if ((ctx.NowSec - _waitStartSec) < submitTimeout)
+                        return BuildStatus(0u, DutyFlowMoveRequest.None);
 
+                    return Fail(DutyPrepFailureReason.MateriaExtractFailed, "Timed out waiting to start materia extraction.");
+                }
+
+                _waitStartSec = float.NegativeInfinity;
                 if (res.IsFailed)
                     return Fail(DutyPrepFailureReason.MateriaExtractFailed, res.Reason);
 
@@ -770,6 +829,8 @@ public sealed class PrepAndRecoveryPlanner
         {
             ref readonly var actor = ref span[i];
             if (!actor.IsRepairNpc || !actor.IsInteractable || actor.GameObjectId == 0UL)
+                continue;
+            if (MathF.Abs(ctx.PlayerPosition.Y - actor.Position.Y) > MaxRepairNpcHeightDeltaYalms)
                 continue;
 
             var dSq = HorizontalDistanceSquared(ctx.PlayerPosition, actor.Position);

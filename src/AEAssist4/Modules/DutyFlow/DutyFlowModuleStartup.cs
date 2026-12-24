@@ -1,5 +1,6 @@
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
+using AEAssist4.Framework.Services;
 using AEAssist4.Movement;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -18,7 +19,18 @@ internal sealed class DutyFlowModuleStartup : IModuleStartup
     {
         services.TryAddSingleton<DutyFlowCatalog>();
         services.TryAddSingleton<StuckWatchdog>();
-        services.TryAddSingleton<IDutyFlowPort, HostDutyFlowPort>();
+        services.TryAddSingleton<IDutyFlowPort>(static sp =>
+        {
+            var targetSelector = sp.GetService<ICombatFrameTargetSelector>();
+            return new HostDutyFlowPort(
+                sp.GetRequiredService<IMemApiWorldInteraction>(),
+                sp.GetRequiredService<IMemApiDutyControl>(),
+                sp.GetRequiredService<IMemApiEventDialog>(),
+                sp.GetRequiredService<IMemApiReturn>(),
+                sp.GetService<DutyFlowTraceBuffer>(),
+                sp.GetService<IClock>(),
+                targetSelector is null ? null : targetSelector.SetExternalSuspendAutoTarget);
+        });
         services.TryAddSingleton<IDutyPrepPort, HostDutyPrepPort>();
         services.TryAddSingleton<IDutyCyclePort, HostDutyCyclePort>();
         services.TryAddSingleton<DutyFlowEngine>();
@@ -29,6 +41,7 @@ internal sealed class DutyFlowModuleStartup : IModuleStartup
         services.TryAddSingleton<DutyFlowWorldSensor>();
         services.AddSingleton<ICombatFrameConsumer>(static sp => sp.GetRequiredService<DutyFlowWorldSensor>());
         services.TryAddSingleton<IMacroMovementSource>(static sp => sp.GetRequiredService<DutyFlowService>());
+        services.TryAddSingleton<ICombatPositioningDutyContextSource>(static sp => sp.GetRequiredService<DutyFlowService>());
 
         services.TryAddSingleton<DutyFlowModule>();
         services.AddSingleton<IModule>(static sp => sp.GetRequiredService<DutyFlowModule>());

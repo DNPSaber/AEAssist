@@ -27,7 +27,8 @@ internal sealed unsafe class MemApiEventDialog(ICondition condition) : IMemApiEv
             var dialog = GetDialog(index);
             if (dialog == null)
                 return;
-            if (dialog->IsVisible)
+            // 仅忽略交互前已就绪的确认框，避免重试时误将刚弹出但尚未 IsReady 的目标确认框拉黑。
+            if (NativeConfirmDialog.IsReady(dialog))
                 _ignored.Add(dialog->Id);
         }
     }

@@ -166,8 +166,6 @@ public sealed class DutyFlowCatalog
         var nextErrors = new List<DutyFlowLoadError>();
         var keptFallbackList = new List<(string Path, DutyFlowDocument Doc, DutyFlowDocumentMeta Meta, byte[]? Hash)>();
 
-        var changed = files.Length != _fileHashes.Count;
-
         for (var i = 0; i < files.Length; i++)
         {
             var path = files[i];
@@ -184,16 +182,11 @@ public sealed class DutyFlowCatalog
                     _fileHashes.TryGetValue(path, out var prevHash);
                     keptFallbackList.Add((path, oldDoc, oldMeta, prevHash));
                 }
-                else
-                {
-                    changed = true;
-                }
                 continue;
             }
 
             var hash = SHA256.HashData(bytes);
-            if (!_fileHashes.TryGetValue(path, out var oldHash) || !oldHash.AsSpan().SequenceEqual(hash))
-                changed = true;
+            _fileHashes.TryGetValue(path, out var oldHash);
 
             if (!TryParseAndValidate(path, bytes, _validationOptions, out var doc, out var err))
             {
@@ -256,6 +249,8 @@ public sealed class DutyFlowCatalog
             }
         }
 
+        var changed = HasEffectiveCatalogChanged(_lastMetaByPath, nextMetaByPath);
+
         // 无致命清表：将临时验证完成的全部集合原子替换到当前目录。
         ReplaceDictionary(_byTerritory, nextByTerritory);
         ReplaceDictionary(_byDutyKey, nextByDutyKey);
@@ -271,8 +266,27 @@ public sealed class DutyFlowCatalog
         _lastErrors.Clear();
         _lastErrors.AddRange(nextErrors);
 
-        result = new DutyFlowReloadResult(changed, _documents.Count, _lastErrors.Count, _lastErrors);
+        result = new DutyFlowReloadResult(changed, _documents.Count, _lastErrors.Count, _lastErrors.ToArray());
         return _lastErrors.Count == 0;
+    }
+
+    private static bool HasEffectiveCatalogChanged(
+        Dictionary<string, DutyFlowDocumentMeta> previous,
+        Dictionary<string, DutyFlowDocumentMeta> next)
+    {
+        if (previous.Count != next.Count)
+            return true;
+
+        foreach (var kv in next)
+        {
+            if (!previous.TryGetValue(kv.Key, out var oldMeta)
+                || !string.Equals(oldMeta.Sha256Hex, kv.Value.Sha256Hex, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

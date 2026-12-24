@@ -28,6 +28,8 @@ public sealed class EncounterMechanicSink : IMechanicSink
 {
     /// <summary>Maximum knockback specs retained per frame.</summary>
     public const int MaxKnockbacks = 8;
+    /// <summary>Maximum gaze specs retained per frame.</summary>
+    public const int MaxGazes = 8;
     /// <summary>Maximum engine-owned action IDs tracked for per-ID Layer A suppression.</summary>
     public const int MaxEngineOwnedActionIds = 32;
     /// <summary>Maximum coupled bands retained per frame.</summary>
@@ -47,21 +49,25 @@ public sealed class EncounterMechanicSink : IMechanicSink
     private readonly RadarMarkerSpec[] _radarMarkers = new RadarMarkerSpec[32];
     private readonly SlotAssignmentSpec[] _slotAssignments = new SlotAssignmentSpec[8];
     private readonly KinematicsSpec[] _knockbacks = new KinematicsSpec[MaxKnockbacks];
+    private readonly KinematicsSpec[] _gazes = new KinematicsSpec[MaxGazes];
     private readonly CoupledBandSpec[] _coupledBands = new CoupledBandSpec[MaxCoupledBands];
     private readonly CloneProjectionSpec[] _cloneProjections = new CloneProjectionSpec[MaxCloneProjections];
     private readonly DebuffWaveSpec[] _debuffWaves = new DebuffWaveSpec[MaxDebuffWaves];
     private readonly TrailingWaveSpec[] _trailingWaves = new TrailingWaveSpec[MaxTrailingWaves];
     private readonly uint[] _engineOwnedActionIds = new uint[MaxEngineOwnedActionIds];
+    private readonly uint[] _engineOwnedHeadmarkerIds = new uint[MaxEngineOwnedActionIds];
     private BranchSafeRegionBuffer8 _branchRegions;
     private int _hazardCount;
     private int _radarMarkerCount;
     private int _slotAssignmentCount;
     private int _knockbackCount;
+    private int _gazeCount;
     private int _coupledBandCount;
     private int _cloneProjectionCount;
     private int _debuffWaveCount;
     private int _trailingWaveCount;
     private int _engineOwnedActionIdCount;
+    private int _engineOwnedHeadmarkerIdCount;
     private HazardSourceKind _activeSource = HazardSourceKind.Declarative;
 
     /// <summary>Current frame hazards emitted by the encounter engine/script.</summary>
@@ -79,6 +85,9 @@ public sealed class EncounterMechanicSink : IMechanicSink
     /// <summary>Active knockback specs emitted this frame.</summary>
     public ReadOnlySpan<KinematicsSpec> Knockbacks => _knockbacks.AsSpan(0, _knockbackCount);
 
+    /// <summary>Active gaze specs emitted this frame.</summary>
+    public ReadOnlySpan<KinematicsSpec> Gazes => _gazes.AsSpan(0, _gazeCount);
+
     /// <summary>Active coupled band specs emitted this frame.</summary>
     public ReadOnlySpan<CoupledBandSpec> CoupledBands => _coupledBands.AsSpan(0, _coupledBandCount);
 
@@ -93,6 +102,9 @@ public sealed class EncounterMechanicSink : IMechanicSink
 
     /// <summary>Fixed-capacity table of engine-owned ActionIds used for per-ID Layer A suppression.</summary>
     public ReadOnlySpan<uint> EngineOwnedActionIds => _engineOwnedActionIds.AsSpan(0, _engineOwnedActionIdCount);
+
+    /// <summary>Fixed-capacity table of engine-owned Headmarker IDs used for Layer A generic headmarker suppression.</summary>
+    public ReadOnlySpan<uint> EngineOwnedHeadmarkerIds => _engineOwnedHeadmarkerIds.AsSpan(0, _engineOwnedHeadmarkerIdCount);
 
     /// <summary>Active stochastic branch safe regions (fixed length 8).</summary>
     public ReadOnlySpan<BranchSafeRegion> BranchRegions => _branchRegions;
@@ -164,9 +176,23 @@ public sealed class EncounterMechanicSink : IMechanicSink
     public PriorityTargetSpec? PriorityTarget { get; private set; }
 
     private float _nowSec;
+    private float _timeOffsetSec;
 
     /// <summary>Sets the active source classification for subsequent submissions in this frame.</summary>
     public void SetActiveSource(HazardSourceKind source) => _activeSource = source;
+
+    /// <summary>
+    /// Sets the additive offset (<c>coordinatorNowSec - worldNowSec</c>) used to translate
+    /// encounter-epoch timestamps into the coordinator clock epoch for the current frame.
+    /// </summary>
+    public void SetEncounterTimeOffset(float offsetSec) =>
+        _timeOffsetSec = float.IsFinite(offsetSec) ? offsetSec : 0f;
+
+    private float ShiftTime(float timeSec) =>
+        float.IsFinite(timeSec) ? timeSec + _timeOffsetSec : timeSec;
+
+    private float ShiftOptionalTime(float timeSec) =>
+        timeSec > 0f && float.IsFinite(timeSec) ? timeSec + _timeOffsetSec : timeSec;
 
     /// <summary>Registers a non-zero encounter-owned ActionId for per-ID suppression in Layer A sensing.</summary>
     public void RegisterEngineOwnedActionId(uint actionId)
@@ -184,7 +210,26 @@ public sealed class EncounterMechanicSink : IMechanicSink
     }
 
     /// <summary>Clears all registered encounter-owned ActionIds.</summary>
-    public void ClearEngineOwnedActionIds() => _engineOwnedActionIdCount = 0;
+    public void ClearEngineOwnedActionIds()
+    {
+        _engineOwnedActionIdCount = 0;
+        _engineOwnedHeadmarkerIdCount = 0;
+    }
+
+    /// <summary>Registers a non-zero encounter-owned Headmarker ID for generic headmarker suppression.</summary>
+    public void RegisterEngineOwnedHeadmarkerId(uint headmarkerId)
+    {
+        if (headmarkerId == 0u || _engineOwnedHeadmarkerIdCount >= _engineOwnedHeadmarkerIds.Length)
+            return;
+
+        for (var i = 0; i < _engineOwnedHeadmarkerIdCount; i++)
+        {
+            if (_engineOwnedHeadmarkerIds[i] == headmarkerId)
+                return;
+        }
+
+        _engineOwnedHeadmarkerIds[_engineOwnedHeadmarkerIdCount++] = headmarkerId;
+    }
 
     /// <summary>Stores a safe region descriptor for a stochastic branch (0..7).</summary>
     public void SubmitBranchSafeRegion(in BranchSafeRegion region)
@@ -197,15 +242,18 @@ public sealed class EncounterMechanicSink : IMechanicSink
     public void BeginFrame(float nowSec)
     {
         _nowSec = nowSec;
+        _timeOffsetSec = 0f;
         _hazardCount = 0;
         _radarMarkerCount = 0;
         _slotAssignmentCount = 0;
         _knockbackCount = 0;
+        _gazeCount = 0;
         _coupledBandCount = 0;
         _cloneProjectionCount = 0;
         _debuffWaveCount = 0;
         _trailingWaveCount = 0;
         _engineOwnedActionIdCount = 0;
+        _engineOwnedHeadmarkerIdCount = 0;
         _branchRegions = default;
         ActiveBranchMask = 0;
         ResolvedBranchId = 0;
@@ -237,6 +285,27 @@ public sealed class EncounterMechanicSink : IMechanicSink
         if (_hazardCount >= _hazards.Length)
             return;
 
+        if (_timeOffsetSec == 0f)
+        {
+            AddHazardCore(in hazard);
+            return;
+        }
+
+        var shifted = hazard with
+        {
+            StartSec = ShiftTime(hazard.StartSec),
+            EndSec = ShiftTime(hazard.EndSec),
+            MotionRefSec = hazard.IsMovingOrRotating ? ShiftTime(hazard.MotionRefSec) : hazard.MotionRefSec,
+            ActionEffectConfirmedAtSec = ShiftOptionalTime(hazard.ActionEffectConfirmedAtSec)
+        };
+        AddHazardCore(in shifted);
+    }
+
+    private void AddHazardCore(in HazardSpec hazard)
+    {
+        if (_hazardCount >= _hazards.Length)
+            return;
+
         _hazards[_hazardCount] = hazard.ToPrimitive();
         _hazardMeta[_hazardCount] = new HazardMetadata(0u, hazard.Id, _activeSource);
         _hazardCount++;
@@ -251,6 +320,22 @@ public sealed class EncounterMechanicSink : IMechanicSink
 
     /// <inheritdoc />
     public void SubmitGoal(in GoalHintSpec goal)
+    {
+        if (_timeOffsetSec == 0f)
+        {
+            SetGoalCore(in goal);
+            return;
+        }
+
+        var shifted = goal with
+        {
+            StartSec = ShiftTime(goal.StartSec),
+            EndSec = ShiftTime(goal.EndSec)
+        };
+        SetGoalCore(in shifted);
+    }
+
+    private void SetGoalCore(in GoalHintSpec goal)
     {
         HasGoal = true;
         GoalIsMandatory = goal.IsMandatory;
@@ -271,50 +356,62 @@ public sealed class EncounterMechanicSink : IMechanicSink
     /// <inheritdoc />
     public void SubmitSlotAssignment(in SlotAssignmentSpec assignment)
     {
-        if (_slotAssignmentCount < _slotAssignments.Length)
-            _slotAssignments[_slotAssignmentCount++] = assignment;
+        if (_slotAssignmentCount >= _slotAssignments.Length)
+            return;
+
+        _slotAssignments[_slotAssignmentCount++] = _timeOffsetSec == 0f
+            ? assignment
+            : assignment with { ResolveAtSec = ShiftTime(assignment.ResolveAtSec) };
     }
 
     /// <inheritdoc />
     public void SubmitCoupledBand(in CoupledBandSpec band)
     {
+        var shifted = _timeOffsetSec == 0f
+            ? band
+            : band with
+            {
+                StartSec = ShiftTime(band.StartSec),
+                EndSec = ShiftTime(band.EndSec)
+            };
+
         if (_coupledBandCount < _coupledBands.Length)
-            _coupledBands[_coupledBandCount++] = band;
+            _coupledBands[_coupledBandCount++] = shifted;
 
-        var startSec = band.EndSec > band.StartSec ? band.StartSec : _nowSec;
-        var endSec = band.EndSec > startSec ? band.EndSec : startSec + 1.0f;
-        var dangerWeight = band.Weight > 0f ? band.Weight : 1f;
+        var startSec = shifted.EndSec > shifted.StartSec ? shifted.StartSec : _nowSec;
+        var endSec = shifted.EndSec > startSec ? shifted.EndSec : startSec + 1.0f;
+        var dangerWeight = shifted.Weight > 0f ? shifted.Weight : 1f;
 
-        var radius = band.Kind switch
+        var radius = shifted.Kind switch
         {
-            CoupledBandKind.AllyCrystalMinkowski => band.ExclusionRadiusYalms > 0f
-                ? band.ExclusionRadiusYalms
-                : MathF.Max(0f, band.MinDistanceYalms),
-            CoupledBandKind.ExtremumBait => MathF.Max(band.ExclusionRadiusYalms, band.MinDistanceYalms),
-            _ => MathF.Max(0f, band.MinDistanceYalms) + MathF.Max(0f, band.ExclusionRadiusYalms)
+            CoupledBandKind.AllyCrystalMinkowski => shifted.ExclusionRadiusYalms > 0f
+                ? shifted.ExclusionRadiusYalms
+                : MathF.Max(0f, shifted.MinDistanceYalms),
+            CoupledBandKind.ExtremumBait => MathF.Max(shifted.ExclusionRadiusYalms, shifted.MinDistanceYalms),
+            _ => MathF.Max(0f, shifted.MinDistanceYalms) + MathF.Max(0f, shifted.ExclusionRadiusYalms)
         };
 
         if (radius > 0.05f)
         {
-            SubmitHazard(HazardSpec.Circle(
-                band.AnchorXZ,
+            AddHazardCore(HazardSpec.Circle(
+                shifted.AnchorXZ,
                 radius,
                 startSec,
                 endSec,
-                certainty: band.PartnerEntityId != 0UL ? HazardCertainty.AllyOwnedDynamic : HazardCertainty.DeterministicStatic,
-                ownerEntityId: band.PartnerEntityId,
-                id: band.RuleId,
+                certainty: shifted.PartnerEntityId != 0UL ? HazardCertainty.AllyOwnedDynamic : HazardCertainty.DeterministicStatic,
+                ownerEntityId: shifted.PartnerEntityId,
+                id: shifted.RuleId,
                 dangerWeight: dangerWeight));
         }
 
-        if (band.Kind == CoupledBandKind.PairDistanceBand && band.MaxDistanceYalms > radius + 0.1f && !HasGoal)
+        if (shifted.Kind == CoupledBandKind.PairDistanceBand && shifted.MaxDistanceYalms > radius + 0.1f && !HasGoal)
         {
-            SubmitGoal(new GoalHintSpec
+            SetGoalCore(new GoalHintSpec
             {
                 Kind = GoalHintKind.SoakDisk,
-                TargetXZ = band.AnchorXZ,
-                RadiusYalms = band.MaxDistanceYalms,
-                TargetEntityId = band.PartnerEntityId,
+                TargetXZ = shifted.AnchorXZ,
+                RadiusYalms = shifted.MaxDistanceYalms,
+                TargetEntityId = shifted.PartnerEntityId,
                 Weight = dangerWeight,
                 StartSec = startSec,
                 EndSec = endSec,
@@ -333,24 +430,28 @@ public sealed class EncounterMechanicSink : IMechanicSink
     /// <inheritdoc />
     public void SubmitCloneProjection(in CloneProjectionSpec clone)
     {
-        if (_cloneProjectionCount < _cloneProjections.Length)
-            _cloneProjections[_cloneProjectionCount++] = clone;
+        var shifted = _timeOffsetSec == 0f
+            ? clone
+            : clone with { ResolveAtSec = ShiftTime(clone.ResolveAtSec) };
 
-        var ownerId = clone.CloneEntityId != 0UL ? clone.CloneEntityId : clone.SourceEntityId;
+        if (_cloneProjectionCount < _cloneProjections.Length)
+            _cloneProjections[_cloneProjectionCount++] = shifted;
+
+        var ownerId = shifted.CloneEntityId != 0UL ? shifted.CloneEntityId : shifted.SourceEntityId;
         var id = unchecked((uint)(ownerId ^ (ownerId >> 32)) ^ 0x434C_0000u);
         var startSec = _nowSec;
-        var endSec = clone.ResolveAtSec > startSec ? clone.ResolveAtSec : startSec + 0.5f;
+        var endSec = shifted.ResolveAtSec > startSec ? shifted.ResolveAtSec : startSec + 0.5f;
 
-        SubmitHazard(new HazardSpec
+        AddHazardCore(new HazardSpec
         {
             Id = id,
-            Shape = clone.Shape,
+            Shape = shifted.Shape,
             Certainty = HazardCertainty.DeterministicStatic,
-            OriginXZ = clone.OriginXZ,
-            FacingRad = clone.FacingRad,
-            Param1 = MathF.Max(0f, clone.Param1),
-            Param2 = MathF.Max(0f, clone.Param2),
-            Param3 = MathF.Max(0f, clone.Param3),
+            OriginXZ = shifted.OriginXZ,
+            FacingRad = shifted.FacingRad,
+            Param1 = MathF.Max(0f, shifted.Param1),
+            Param2 = MathF.Max(0f, shifted.Param2),
+            Param3 = MathF.Max(0f, shifted.Param3),
             OwnerEntityId = ownerId,
             TargetPartyMask = PartyBitMask.All8,
             StartSec = startSec,
@@ -362,36 +463,40 @@ public sealed class EncounterMechanicSink : IMechanicSink
     /// <inheritdoc />
     public void SubmitDebuffWave(in DebuffWaveSpec wave)
     {
+        var shifted = _timeOffsetSec == 0f
+            ? wave
+            : wave with { ResolveAtSec = ShiftTime(wave.ResolveAtSec) };
+
         if (_debuffWaveCount < _debuffWaves.Length)
-            _debuffWaves[_debuffWaveCount++] = wave;
+            _debuffWaves[_debuffWaveCount++] = shifted;
 
         var startSec = _nowSec;
-        var endSec = wave.ResolveAtSec > startSec ? wave.ResolveAtSec : startSec + 1.0f;
+        var endSec = shifted.ResolveAtSec > startSec ? shifted.ResolveAtSec : startSec + 1.0f;
 
-        if (wave.CleanseRequired)
-            ShouldCleanseMask |= (byte)(wave.AffectedPartyMask.Bits & 0xFFu);
+        if (shifted.CleanseRequired)
+            ShouldCleanseMask |= (byte)(shifted.AffectedPartyMask.Bits & 0xFFu);
 
-        if (wave.RequiresSpread && wave.RadiusYalms > 0f)
+        if (shifted.RequiresSpread && shifted.RadiusYalms > 0f)
         {
-            SubmitHazard(HazardSpec.Circle(
-                wave.TargetXZ,
-                wave.RadiusYalms,
+            AddHazardCore(HazardSpec.Circle(
+                shifted.TargetXZ,
+                shifted.RadiusYalms,
                 startSec,
                 endSec,
                 certainty: HazardCertainty.AllyOwnedDynamic,
-                id: wave.WaveId,
+                id: shifted.WaveId,
                 dangerWeight: 1f,
-                targetPartyMask: wave.AffectedPartyMask));
+                targetPartyMask: shifted.AffectedPartyMask));
         }
 
-        if (wave.RequiresStack && !HasGoal)
+        if (shifted.RequiresStack && !HasGoal)
         {
-            SubmitGoal(new GoalHintSpec
+            SetGoalCore(new GoalHintSpec
             {
                 Kind = GoalHintKind.StackOnAlly,
-                TargetXZ = wave.TargetXZ,
-                RadiusYalms = MathF.Max(1.0f, wave.RadiusYalms),
-                TargetPartyMask = wave.AffectedPartyMask,
+                TargetXZ = shifted.TargetXZ,
+                RadiusYalms = MathF.Max(1.0f, shifted.RadiusYalms),
+                TargetPartyMask = shifted.AffectedPartyMask,
                 Weight = 5f,
                 StartSec = startSec,
                 EndSec = endSec,
@@ -403,23 +508,31 @@ public sealed class EncounterMechanicSink : IMechanicSink
     /// <inheritdoc />
     public void SubmitTrailingWave(in TrailingWaveSpec wave)
     {
-        if (_trailingWaveCount < _trailingWaves.Length)
-            _trailingWaves[_trailingWaveCount++] = wave;
+        var shifted = _timeOffsetSec == 0f
+            ? wave
+            : wave with
+            {
+                FirstHitAtSec = ShiftTime(wave.FirstHitAtSec),
+                ActionEffectConfirmedAtSec = ShiftOptionalTime(wave.ActionEffectConfirmedAtSec)
+            };
 
-        var steps = Math.Clamp(wave.RemainingSteps, 0, MaxTrailingWaveStepsEmitted);
-        if (steps <= 0 || wave.RadiusYalms <= 0f)
+        if (_trailingWaveCount < _trailingWaves.Length)
+            _trailingWaves[_trailingWaveCount++] = shifted;
+
+        var steps = Math.Clamp(shifted.RemainingSteps, 0, MaxTrailingWaveStepsEmitted);
+        if (steps <= 0 || shifted.RadiusYalms <= 0f)
             return;
 
-        var dirLenSq = wave.DirectionXZ.LengthSquared();
-        var dir = dirLenSq > 1e-6f ? wave.DirectionXZ / MathF.Sqrt(dirLenSq) : Vector2.UnitX;
-        var radius = MathF.Max(0.5f, wave.RadiusYalms);
-        var interval = MathF.Max(0.05f, wave.IntervalSec);
-        var stepDist = MathF.Max(0f, wave.StepDistanceYalms);
-        var confirmedSec = wave.ActionEffectConfirmedAtSec;
+        var dirLenSq = shifted.DirectionXZ.LengthSquared();
+        var dir = dirLenSq > 1e-6f ? shifted.DirectionXZ / MathF.Sqrt(dirLenSq) : Vector2.UnitX;
+        var radius = MathF.Max(0.5f, shifted.RadiusYalms);
+        var interval = MathF.Max(0.05f, shifted.IntervalSec);
+        var stepDist = MathF.Max(0f, shifted.StepDistanceYalms);
+        var confirmedSec = shifted.ActionEffectConfirmedAtSec;
 
         for (var k = 0; k < steps && _hazardCount < _hazards.Length; k++)
         {
-            var hitAtSec = wave.FirstHitAtSec + (interval * k);
+            var hitAtSec = shifted.FirstHitAtSec + (interval * k);
             if (confirmedSec > 0f && hitAtSec <= confirmedSec)
                 continue;
 
@@ -428,14 +541,14 @@ public sealed class EncounterMechanicSink : IMechanicSink
                 continue;
 
             var startSec = MathF.Max(_nowSec, hitAtSec - TrailingWavePreSnapshotSec);
-            var center = wave.OriginXZ + (dir * (stepDist * k));
-            SubmitHazard(HazardSpec.Circle(
+            var center = shifted.OriginXZ + (dir * (stepDist * k));
+            AddHazardCore(HazardSpec.Circle(
                 center,
                 radius,
                 startSec,
                 endSec,
                 certainty: HazardCertainty.DeterministicStatic,
-                id: unchecked(wave.WaveId + (uint)k),
+                id: unchecked(shifted.WaveId + (uint)k),
                 dangerWeight: 1f,
                 isTrailingWave: true,
                 actionEffectConfirmedAtSec: confirmedSec));
@@ -445,22 +558,30 @@ public sealed class EncounterMechanicSink : IMechanicSink
     /// <inheritdoc />
     public void SubmitKinematicsOverride(in KinematicsSpec kinematics)
     {
-        switch (kinematics.Kind)
+        var shifted = _timeOffsetSec == 0f
+            ? kinematics
+            : kinematics with
+            {
+                StartSec = ShiftTime(kinematics.StartSec),
+                EndSec = ShiftTime(kinematics.EndSec)
+            };
+
+        switch (shifted.Kind)
         {
             case KinematicsKind.Gaze:
                 ForbiddenDirectionsActive = true;
                 SuppressTargetFacingActions = true;
-                if (float.IsFinite(kinematics.DirectionRad))
-                    LockedFacingRad = kinematics.DirectionRad + MathF.PI;
+                if (_gazeCount < _gazes.Length)
+                    _gazes[_gazeCount++] = shifted;
                 break;
             case KinematicsKind.ForcedMarch:
-                if (float.IsFinite(kinematics.DirectionRad))
-                    LockedFacingRad = kinematics.DirectionRad;
+                if (float.IsFinite(shifted.DirectionRad))
+                    LockedFacingRad = shifted.DirectionRad;
                 break;
             case KinematicsKind.Knockback:
-                NextKnockbackInSec = MinPositive(NextKnockbackInSec, kinematics.EndSec - _nowSec);
+                NextKnockbackInSec = MinPositive(NextKnockbackInSec, shifted.EndSec - _nowSec);
                 if (_knockbackCount < _knockbacks.Length)
-                    _knockbacks[_knockbackCount++] = kinematics;
+                    _knockbacks[_knockbackCount++] = shifted;
                 break;
             case KinematicsKind.Pyretic:
                 ImminentSpecialMode = WorldSpecialMode.Pyretic;
@@ -492,20 +613,25 @@ public sealed class EncounterMechanicSink : IMechanicSink
     /// <inheritdoc />
     public void SubmitRadarMarker(in RadarMarkerSpec marker)
     {
-        if (_radarMarkerCount < _radarMarkers.Length)
-            _radarMarkers[_radarMarkerCount++] = marker;
+        if (_radarMarkerCount >= _radarMarkers.Length)
+            return;
+
+        _radarMarkers[_radarMarkerCount++] = _timeOffsetSec == 0f
+            ? marker
+            : marker with { ExpiresAtSec = ShiftOptionalTime(marker.ExpiresAtSec) };
     }
 
     /// <inheritdoc />
     public void SubmitCombatHint(in CombatHintSpec hint)
     {
+        var triggerAtSec = ShiftTime(hint.TriggerAtSec);
         switch (hint.Kind)
         {
             case CombatHintKind.Raidwide:
-                NextRaidwideInSec = MinPositive(NextRaidwideInSec, hint.TriggerAtSec - _nowSec);
+                NextRaidwideInSec = MinPositive(NextRaidwideInSec, triggerAtSec - _nowSec);
                 break;
             case CombatHintKind.TankBuster:
-                NextTankBusterInSec = MinPositive(NextTankBusterInSec, hint.TriggerAtSec - _nowSec);
+                NextTankBusterInSec = MinPositive(NextTankBusterInSec, triggerAtSec - _nowSec);
                 TankBusterPlayersMask |= (byte)(hint.TargetPartyMask.Bits & 0xFFu);
                 break;
             case CombatHintKind.Cleanse:

@@ -183,6 +183,68 @@ public sealed class DebugRpcProjectionTests
         Assert.Equal(config.CombatRoutine.SimulateHotbarPress, projector.Query("config.simulateHotbarPress").Node!.GetValue<bool>());
     }
 
+    [Fact]
+    public void AProviderWritingInfinityDegradesToProviderFaultWithoutBreakingSnapshotOrOtherQueries()
+    {
+        var projector = new DebugProjector(
+        [
+            new FakeProvider("good", (target, _) => target["value"] = 42),
+            new FakeProvider("inf", (target, _) =>
+            {
+                target["signedDistanceInside"] = double.PositiveInfinity;
+            })
+        ]);
+
+        var projection = projector.Project();
+        Assert.Equal(42, projection.Sections["good"]!["value"]!.GetValue<int>());
+        Assert.False(projection.Sections.ContainsKey("inf"));
+        var failure = Assert.Single(projection.Failures);
+        Assert.Equal("inf", failure.Section);
+        Assert.Equal(DebugSectionUnavailableReason.ProviderFault, failure.Reason);
+
+        var goodHit = projector.Query("good.value");
+        Assert.True(goodHit.Found);
+        Assert.Equal(42, goodHit.Node!.GetValue<int>());
+
+        var infMiss = projector.Query("inf.signedDistanceInside");
+        Assert.False(infMiss.Found);
+        Assert.Null(infMiss.Node);
+        Assert.Equal(["good"], infMiss.AvailableKeys);
+    }
+
+    [Fact]
+    public void QueryProjectsOnlyTheTargetedSectionAndPreservesAvailableKeysOnUnknownSection()
+    {
+        var runtimeCalls = 0;
+        var expensiveCalls = 0;
+        var projector = new DebugProjector(
+        [
+            new FakeProvider("runtime", (target, _) =>
+            {
+                runtimeCalls++;
+                target["ok"] = true;
+            }),
+            new FakeProvider("actions", (target, _) =>
+            {
+                expensiveCalls++;
+                target["count"] = 100;
+            })
+        ]);
+
+        var hit = projector.Query("runtime.ok");
+        Assert.True(hit.Found);
+        Assert.True(hit.Node!.GetValue<bool>());
+        Assert.Equal(1, runtimeCalls);
+        Assert.Equal(0, expensiveCalls);
+
+        var unknown = projector.Query("nonexistent.field");
+        Assert.False(unknown.Found);
+        Assert.Null(unknown.Node);
+        Assert.Equal(["runtime", "actions"], unknown.AvailableKeys);
+        Assert.Equal(1, runtimeCalls);
+        Assert.Equal(0, expensiveCalls);
+    }
+
     private sealed class SnapshotOnlyService(CombatScheduler scheduler) : ICombatRoutineService
     {
         public bool IsEnabled { get; set; }

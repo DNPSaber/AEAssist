@@ -109,4 +109,44 @@ public sealed class AsyncTacticalComputeHostTests
 
         host.Stop();
     }
+
+    [Fact]
+    public void HybridAvoidanceSolverKeepsL0StayWhenCorridorCellUnderPlayerIsBlockedWithoutImminentHazard()
+    {
+        var patch = new RollingWalkablePatch { HasNavexSupport = true };
+        var playerPos = new Vector2(-27.0f, 51.3f);
+        patch.UpdateAnchor(playerPos, sessionEpoch: 1UL);
+
+        // 模拟 1.5y 粗格中心略微偏离网格而被标为 Blocked，同时周边相邻格为 Walkable。
+        patch.ApplyProbeResult(playerPos, isWalkable: false);
+        Assert.Equal(WalkableCellState.Blocked, patch.GetCellState(playerPos));
+        patch.ApplyProbeResult(playerPos + new Vector2(1.5f, 0f), isWalkable: true);
+        patch.ApplyProbeResult(playerPos + new Vector2(-1.5f, 0f), isWalkable: true);
+        patch.ApplyProbeResult(playerPos + new Vector2(0f, 1.5f), isWalkable: true);
+        patch.ApplyProbeResult(playerPos + new Vector2(0f, -1.5f), isWalkable: true);
+
+        var domain = WalkableDomain.FromCorridor(patch);
+        var workspace = new SolverWorkspace();
+        var solver = new HybridAvoidanceSolver();
+        var player = new SolverPlayerState { Position = playerPos, MoveSpeedYalmsPerSec = 6.0f };
+        var config = new SolverConfig();
+        var noGoal = GoalSpec.None();
+
+        // 1. 0 危险源：保持 L0Stay，不误把玩家拉回邻格。
+        var idleResult = solver.Solve(workspace, in domain, ReadOnlySpan<HazardPrimitive>.Empty, in noGoal, in player, nowSec: 1.0f, in config);
+        Assert.Equal(SolveTier.L0Stay, idleResult.Tier);
+        Assert.False(idleResult.NeedsMove);
+
+        // 2. 存在远端非重叠危险源（stayMinSdf >= 0）：同样保持 L0Stay。
+        ReadOnlySpan<HazardPrimitive> distantHazards = [HazardPrimitive.CreateCircle(playerPos + new Vector2(12f, 0f), 3f, 0f, 5f, id: 201u)];
+        var safeResult = solver.Solve(workspace, in domain, distantHazards, in noGoal, in player, nowSec: 1.0f, in config);
+        Assert.Equal(SolveTier.L0Stay, safeResult.Tier);
+        Assert.False(safeResult.NeedsMove);
+
+        // 3. 真实危险源覆盖玩家位置时仍正常躲避，且落点不得选在 Blocked 格内。
+        ReadOnlySpan<HazardPrimitive> hitHazards = [HazardPrimitive.CreateCircle(playerPos, 1.2f, 0f, 5f, id: 202u)];
+        var dodgeResult = solver.Solve(workspace, in domain, hitHazards, in noGoal, in player, nowSec: 1.0f, in config);
+        Assert.True(dodgeResult.NeedsMove);
+        Assert.NotEqual(WalkableCellState.Blocked, patch.GetCellState(dodgeResult.TargetPoint));
+    }
 }

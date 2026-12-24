@@ -44,4 +44,111 @@ public readonly record struct WorldProjection(Matrix4x4 ViewProjection, Vector2 
         inViewport = x >= -1f && x <= 1f && y >= -1f && y <= 1f;
         return true;
     }
+
+    /// <summary>
+    /// 在齐次裁剪空间对三维线段执行近平面、远平面与视口保护带裁剪后投影到像素坐标，
+    /// 避免单端点位于相机后方时整段消失或透视翻转。
+    /// </summary>
+    public bool TryProjectSegment(Vector3 worldA, Vector3 worldB, out Vector2 screenA, out Vector2 screenB)
+        => TryProjectSegment(worldA, worldB, out screenA, out screenB, out _, out _);
+
+    /// <summary>
+    /// 在齐次裁剪空间对三维线段执行裁剪并投影到像素坐标，同时回报两端点是否被裁剪。
+    /// </summary>
+    public bool TryProjectSegment(
+        Vector3 worldA,
+        Vector3 worldB,
+        out Vector2 screenA,
+        out Vector2 screenB,
+        out bool clippedStart,
+        out bool clippedEnd)
+    {
+        screenA = default;
+        screenB = default;
+        clippedStart = false;
+        clippedEnd = false;
+
+        if (!IsFinite(worldA) || !IsFinite(worldB)
+            || !float.IsFinite(ViewportSize.X) || !float.IsFinite(ViewportSize.Y)
+            || ViewportSize.X <= 0f || ViewportSize.Y <= 0f)
+        {
+            return false;
+        }
+
+        var clipA = Vector4.Transform(new Vector4(worldA, 1f), ViewProjection);
+        var clipB = Vector4.Transform(new Vector4(worldB, 1f), ViewProjection);
+        if (!IsFinite(clipA) || !IsFinite(clipB))
+            return false;
+
+        const float nearW = 1e-4f;
+        const float guard = 4f;
+        var t0 = 0f;
+        var t1 = 1f;
+
+        // 依次对 w >= nearW、0 <= z <= w（兼容标准深度与反向深度）以及 4 倍视口保护带执行 Liang-Barsky 裁剪。
+        if (!ClipHalfSpace(clipA.W - nearW, clipB.W - nearW, ref t0, ref t1)
+            || !ClipHalfSpace(clipA.Z, clipB.Z, ref t0, ref t1)
+            || !ClipHalfSpace(clipA.W - clipA.Z, clipB.W - clipB.Z, ref t0, ref t1)
+            || !ClipHalfSpace((guard * clipA.W) + clipA.X, (guard * clipB.W) + clipB.X, ref t0, ref t1)
+            || !ClipHalfSpace((guard * clipA.W) - clipA.X, (guard * clipB.W) - clipB.X, ref t0, ref t1)
+            || !ClipHalfSpace((guard * clipA.W) + clipA.Y, (guard * clipB.W) + clipB.Y, ref t0, ref t1)
+            || !ClipHalfSpace((guard * clipA.W) - clipA.Y, (guard * clipB.W) - clipB.Y, ref t0, ref t1))
+        {
+            return false;
+        }
+
+        var c0 = Vector4.Lerp(clipA, clipB, t0);
+        var c1 = Vector4.Lerp(clipA, clipB, t1);
+        if (!TryClipToPixel(c0, out var p0) || !TryClipToPixel(c1, out var p1))
+            return false;
+
+        screenA = p0;
+        screenB = p1;
+        clippedStart = t0 > 0f;
+        clippedEnd = t1 < 1f;
+        return true;
+    }
+
+    private bool TryClipToPixel(Vector4 clip, out Vector2 pixel)
+    {
+        pixel = default;
+        if (!float.IsFinite(clip.W) || clip.W <= 0f)
+            return false;
+
+        var x = clip.X / clip.W;
+        var y = clip.Y / clip.W;
+        var result = new Vector2((x + 1f) * 0.5f * ViewportSize.X, (1f - y) * 0.5f * ViewportSize.Y);
+        if (!float.IsFinite(result.X) || !float.IsFinite(result.Y))
+            return false;
+
+        pixel = result;
+        return true;
+    }
+
+    private static bool ClipHalfSpace(float distA, float distB, ref float t0, ref float t1)
+    {
+        if (distA < 0f && distB < 0f)
+            return false;
+
+        if (distA < 0f)
+        {
+            var t = distA / (distA - distB);
+            if (t > t0)
+                t0 = t;
+        }
+        else if (distB < 0f)
+        {
+            var t = distA / (distA - distB);
+            if (t < t1)
+                t1 = t;
+        }
+
+        return t0 <= t1;
+    }
+
+    private static bool IsFinite(Vector3 v) =>
+        float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
+
+    private static bool IsFinite(Vector4 v) =>
+        float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z) && float.IsFinite(v.W);
 }

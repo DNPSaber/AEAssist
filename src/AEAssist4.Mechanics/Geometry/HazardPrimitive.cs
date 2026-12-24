@@ -269,11 +269,36 @@ public readonly struct HazardPrimitive
             return this;
 
         var offset = LinearVelocity * dt;
+        var dAngle = AngularVelocityRadPerSec * dt;
+        var newOrigin = Origin + offset;
+        var newPoly = PolygonVertices;
+        if (Kind == HazardKind.Polygon && VertexCount > 0)
+        {
+            var count = Math.Min((int)VertexCount, 8);
+            if (MathF.Abs(dAngle) > 1e-6f)
+            {
+                // 游戏朝向约定 (sin f, cos f)：顺时针增加弧度对应 (x*cos + z*sin, -x*sin + z*cos)。
+                var (sin, cos) = MathF.SinCos(dAngle);
+                for (var i = 0; i < count; i++)
+                {
+                    var rel = newPoly[i] - Origin;
+                    var rot = new Vector2((rel.X * cos) + (rel.Y * sin), (-rel.X * sin) + (rel.Y * cos));
+                    newPoly[i] = newOrigin + rot;
+                }
+            }
+            else if (offset.LengthSquared() > 0f)
+            {
+                for (var i = 0; i < count; i++)
+                    newPoly[i] += offset;
+            }
+        }
+
         return this with
         {
-            Origin = Origin + offset,
+            Origin = newOrigin,
             SecondaryPoint = Kind == HazardKind.Capsule ? SecondaryPoint + offset : SecondaryPoint,
-            FacingRadians = FacingRadians + (AngularVelocityRadPerSec * dt),
+            FacingRadians = FacingRadians + dAngle,
+            PolygonVertices = newPoly,
             MotionRefSec = timeSec
         };
     }

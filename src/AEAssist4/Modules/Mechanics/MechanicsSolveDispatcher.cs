@@ -80,6 +80,9 @@ public sealed class MechanicsSolveDispatcher : IDisposable
     /// <summary>Most recent realtime guard decision reason.</summary>
     public RealtimeGuardReason LastGuardReason { get; private set; } = RealtimeGuardReason.IdleSafe;
 
+    /// <summary>Most recent realtime guard decision snapshot.</summary>
+    public RealtimeGuardDecision LastGuardDecision { get; private set; }
+
     /// <summary>Most recent solver output.</summary>
     public SolverResult LastResult { get; private set; }
 
@@ -175,7 +178,8 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         ReadOnlySpan<BranchSafeRegion> branchRegions = default,
         byte activeBranchMask = 0,
         byte resolvedBranchId = 0,
-        TimelineTurretHoldMode holdPolicyMode = TimelineTurretHoldMode.Default)
+        TimelineTurretHoldMode holdPolicyMode = TimelineTurretHoldMode.Default,
+        ReadOnlySpan<ForbiddenFacingArc> forbiddenArcs = default)
     {
         EnsureStarted();
         var config = _configuration.Mechanics.Coop.ToSolverConfig();
@@ -183,11 +187,17 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             config = config with { TurretModeEnabled = true, SlidecastWindowSec = 0.45f, MaxRatchetSteps = 4, HoldPolicyMode = holdPolicyMode };
 
         if (!_configuration.Mechanics.AsyncSolverEnabled || _asyncHost is null)
-            return SolveSync(in domain, hazards, in goal, in player, nowSec, in config, MechanicsSolveMode.SyncDirect, branchRegions, activeBranchMask, resolvedBranchId);
-
-        // Fast safe-idle path when there are no hazards, no active goal, and no unresolved stochastic branch.
-        if (hazards.IsEmpty && goal.Kind == GoalKind.None && activeBranchMask == 0 && domain.ContainsWalkable(player.Position, nowSec))
         {
+            LastGuardDecision = default;
+            return SolveSync(in domain, hazards, in goal, in player, nowSec, in config, MechanicsSolveMode.SyncDirect, branchRegions, activeBranchMask, resolvedBranchId);
+        }
+
+        // Fast safe-idle path when there are no hazards, no active goal, no forbidden arcs, and no unresolved stochastic branch.
+        // 走廊（无界场地）下不以 1.5y 粗格中心的 CorridorPatch 探针破坏安全空转判定，避免贴墙/拐角时不断触发异步求解并抢占寻路。
+        var playerWithinArena = domain.Arena.IsUnbounded || domain.Arena.ContainsPlayer(player.Position);
+        if (hazards.IsEmpty && goal.Kind == GoalKind.None && activeBranchMask == 0 && forbiddenArcs.IsEmpty && playerWithinArena)
+        {
+            _guard?.Reset();
             _lastEdgeHash = 0UL;
             _wasInGuardFallback = false;
             _lastWaypointCount = 0;
@@ -207,6 +217,7 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             };
             LastSolveMode = MechanicsSolveMode.AsyncCommitted;
             LastGuardReason = RealtimeGuardReason.IdleSafe;
+            LastGuardDecision = default;
             LastResult = stay;
             _lastSolveDurationUs = 0L;
             return stay;
@@ -215,7 +226,10 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         // 1. Submit snapshot into lock-free triple buffer (zero allocation).
         var budget = new LatencyBudgetModel(_configuration.Mechanics.NetworkLatencyCapMs, hasRttSample: true);
         var slot = _asyncHost.BeginSubmit();
-        slot.ArenaSummary = new TacticalArenaSummary { Arena = arena };
+        var hasCorridorPatch = domain.CorridorPatch is { HasAnchor: true };
+        slot.ArenaSummary = new TacticalArenaSummary { Arena = arena, HasCorridorPatch = hasCorridorPatch };
+        if (hasCorridorPatch)
+            slot.CorridorPatch.CopyFrom(domain.CorridorPatch!);
         slot.Goal = goal;
         slot.SolverConfig = config;
         slot.LatencyBudget = budget;
@@ -248,6 +262,11 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         slot.ActiveBranchMask = activeBranchMask;
         slot.ResolvedBranchId = resolvedBranchId;
 
+        var fc = Math.Min(forbiddenArcs.Length, TacticalInputSlot.MaxForbiddenArcs);
+        for (var i = 0; i < fc; i++)
+            slot.ForbiddenArcs[i] = forbiddenArcs[i];
+        slot.ForbiddenArcCount = fc;
+
         var edgeHash = slot.ComputePreemptionEdgeHash();
         var priority = (edgeHash != _lastEdgeHash || playerInDangerHint)
             ? ComputeTriggerPriority.P0Critical
@@ -271,14 +290,17 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             LatencyBudget = budget,
             WalkableDomain = domain,
             Goal = goal,
-            TurretModeEnabled = turretModeEnabled
+            TurretModeEnabled = turretModeEnabled,
+            SolverConfig = config,
+            SkipReflexSolve = true
         };
         var guardDecision = _guard!.Evaluate(
             in guardInput,
             hazards,
-            ReadOnlySpan<ForbiddenFacingArc>.Empty,
+            forbiddenArcs,
             hasFresh ? freshPlan : null);
         LastGuardReason = guardDecision.Reason;
+        LastGuardDecision = guardDecision;
 
         if (guardDecision.GuardFallbackActive)
         {
@@ -301,7 +323,7 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         _wasInGuardFallback = false;
 
         if (guardDecision.Reason == RealtimeGuardReason.TrackingCommittedPlan
-            && _asyncHost.TryGetActivePlan(out var activePlan)
+            && _guard!.TryGetActivePlan(out var activePlan)
             && activePlan.Epoch == _asyncHost.CurrentEpoch
             && activePlan.IsValid)
         {
@@ -327,6 +349,7 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         _lastWaypointCount = 0;
         _lastCorridorCenterCount = 0;
         LastGuardReason = RealtimeGuardReason.IdleSafe;
+        LastGuardDecision = default;
     }
 
     /// <summary>Stops background compute thread and drops allocated solver workspace when disabled.</summary>
@@ -398,13 +421,15 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         float nowSec)
     {
         var target = plan.SegmentCount > 0 ? plan.Segments[plan.SegmentCount - 1].EndXZ : plan.TargetPointXZ;
-        var nextWp = guard.NeedsMove ? guard.TargetPointXZ : (plan.SegmentCount > 0 ? plan.Segments[0].EndXZ : player.Position);
+        var nextWp = guard.NeedsMove
+            ? guard.TargetPointXZ
+            : (plan.SegmentCount > 0 ? plan.Segments[0].EndXZ : plan.NextWaypointXZ);
         var elapsedSec = MathF.Max(0f, nowSec - plan.SolvedAtSec);
-        var timeUntilMandatory = (guard.NeedsMove || guard.ForceCancelCast)
+        var timeUntilMandatory = guard.ForceCancelCast
             ? 0f
             : (float.IsFinite(plan.TimeUntilMandatoryMoveSec)
                 ? MathF.Max(0f, plan.TimeUntilMandatoryMoveSec - elapsedSec)
-                : float.PositiveInfinity);
+                : (guard.NeedsMove ? 0f : float.PositiveInfinity));
         var slackSec = float.IsFinite(plan.SlackToDeadlineSec)
             ? plan.SlackToDeadlineSec - elapsedSec
             : float.PositiveInfinity;

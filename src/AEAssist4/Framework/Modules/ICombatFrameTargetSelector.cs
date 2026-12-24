@@ -18,6 +18,12 @@ public interface ICombatFrameTargetSelector
     /// <summary>由时间轴设置或恢复自动选敌暂缓（可绑定阶段边界）。</summary>
     void SetTimelineAutoTargetSuspended(bool suspended, bool phaseBound) { }
 
+    /// <summary>由外部流程（如副本流程交互/转场阶段）暂缓或恢复自动切目标，不修改用户持久化配置。</summary>
+    void SetExternalSuspendAutoTarget(bool suspended) { }
+
+    /// <summary>当前是否处于外部流程暂缓自动切目标状态。</summary>
+    bool IsExternalAutoTargetSuspended => false;
+
     /// <summary>由时间轴覆写自动选敌优先级（传 <see cref="TimelineTargetPriority.Default"/> 恢复默认，可绑定阶段边界）。</summary>
     void SetTimelinePriorityOverride(TimelineTargetPriority priority, bool phaseBound) { }
 
