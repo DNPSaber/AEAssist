@@ -36,6 +36,87 @@ public sealed class CombinatorialSlotSolverTests
     }
 
     [Fact]
+    public void CommitLockKeepsSelfSlotAndMinimizesRemainingTravel()
+    {
+        var solver = new CombinatorialSlotSolver();
+        var rule = BuildRule(1, 0, Vector2.Zero, 10f);
+        var slots = rule.Slots;
+        slots[2] = slots[1] with { SlotIndex = 2, AnchorXZ = new Vector2(20f, 0f) };
+        rule = rule with { Slots = slots, SlotCount = 3 };
+        SlotMemberState[] members =
+        [
+            new() { EntityId = 1, PositionXZ = slots[0].AnchorXZ, IsSelf = true, IsAlive = true },
+            new() { EntityId = 2, PositionXZ = slots[1].AnchorXZ, IsAlive = true },
+            new() { EntityId = 3, PositionXZ = slots[2].AnchorXZ, IsAlive = true }
+        ];
+        var initial = solver.Solve(in rule, DutyStrategyRuntime.Default, members, 1f);
+        members[0] = members[0] with { PositionXZ = slots[2].AnchorXZ };
+        members[1] = members[1] with { PositionXZ = slots[0].AnchorXZ };
+        members[2] = members[2] with { PositionXZ = new Vector2(11f, 0f) };
+
+        var locked = solver.Solve(in rule, DutyStrategyRuntime.Default, members, 9.5f);
+
+        Assert.True(locked.IsSelfLocked);
+        Assert.Equal(0, locked.SelfSlotIndex);
+        Assert.Equal(1, locked.GetAssignment(1).SlotIndex);
+        Assert.Equal(2, locked.GetAssignment(2).SlotIndex);
+        Assert.Equal(initial.TotalCost + 39f, locked.TotalCost, 3);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 64; i++)
+            solver.Solve(in rule, DutyStrategyRuntime.Default, members, 9.5f);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void ShrinkingSlotSetReleasesInvalidCommitLock()
+    {
+        var solver = new CombinatorialSlotSolver();
+        var rule = BuildRule(1, 0, Vector2.Zero, 10f);
+        SlotMemberState[] members =
+        [
+            new() { EntityId = 1, PositionXZ = rule.Slots[1].AnchorXZ, IsSelf = true, IsAlive = true },
+            new() { EntityId = 2, PositionXZ = rule.Slots[0].AnchorXZ, IsAlive = true }
+        ];
+        solver.Solve(in rule, DutyStrategyRuntime.Default, members, 1f);
+        var locked = solver.Solve(in rule, DutyStrategyRuntime.Default, members, 9.5f);
+        Assert.True(locked.IsSelfLocked);
+        Assert.Equal(1, locked.SelfSlotIndex);
+
+        rule = rule with { SlotCount = 1 };
+        var reduced = solver.Solve(in rule, DutyStrategyRuntime.Default, members, 9.6f);
+
+        Assert.False(reduced.IsSelfLocked);
+        Assert.Equal(0, reduced.SelfSlotIndex);
+        Assert.Equal(0, reduced.StandardSelfSlotIndex);
+        Assert.Equal(SlotRebindReason.InitialAssignment, reduced.RebindReason);
+    }
+
+    [Theory]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    public void UnreachableMemberSkipsAssignmentAndRecoversOnNextFrame(float invalidX)
+    {
+        var solver = new CombinatorialSlotSolver();
+        var rule = BuildRule(1, 0, Vector2.Zero, 10f);
+        SlotMemberState[] members =
+        [
+            new() { EntityId = 1, PositionXZ = Vector2.Zero, IsSelf = true, IsAlive = true },
+            new() { EntityId = 2, PositionXZ = new Vector2(invalidX, 0f), IsAlive = true }
+        ];
+
+        var skipped = solver.Solve(in rule, DutyStrategyRuntime.Default, members, 1f);
+        Assert.Equal(0, skipped.AssignmentCount);
+        Assert.Equal(-1, skipped.SelfSlotIndex);
+        Assert.True(float.IsFinite(skipped.TotalCost));
+
+        members[1] = members[1] with { PositionXZ = rule.Slots[1].AnchorXZ };
+        var recovered = solver.Solve(in rule, DutyStrategyRuntime.Default, members, 1.1f);
+        Assert.Equal(2, recovered.AssignmentCount);
+        Assert.Equal(SlotRebindReason.InitialAssignment, recovered.RebindReason);
+    }
+
+    [Fact]
     public void AlternatingTwoActiveStagesPreserveIndependentCommitLockAndTabuState()
     {
         var solver = new CombinatorialSlotSolver();
@@ -75,6 +156,10 @@ public sealed class CombinatorialSlotSolverTests
         Assert.NotEqual(SlotRebindReason.InitialAssignment, next1.RebindReason);
         Assert.Equal(0, next0.SelfSlotIndex);
         Assert.Equal(1, next1.SelfSlotIndex);
+        Assert.Equal(1, next0.GetAssignment(1).SlotIndex);
+        Assert.Equal(0, next1.GetAssignment(1).SlotIndex);
+        Assert.Equal(init0.TotalCost + 20f, next0.TotalCost, 3);
+        Assert.Equal(init1.TotalCost + 20f, next1.TotalCost, 3);
         Assert.Equal((byte)0, next0.StageIndex);
         Assert.Equal((byte)1, next1.StageIndex);
 

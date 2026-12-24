@@ -273,6 +273,7 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
         ulong flags = 0;
         if (SettingQuery.ReadBoolOrDefault(context, MonkSettings.HoldThunderclapWhileMoving, true))
             flags |= 1UL << 3;
+        flags |= ((ulong)(byte)MonkSettings.ReadOpenerBlitzPattern(context)) << 12;
         if (frame.AoeDisabled)
             flags |= 1UL << 4;
         if (frame.BurstDisabled)

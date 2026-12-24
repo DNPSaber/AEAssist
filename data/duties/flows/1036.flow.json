@@ -220,7 +220,7 @@
       },
       "toleranceYalms": 2.5,
       "bossKey": "d011chopper",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 411,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -308,7 +308,7 @@
       },
       "toleranceYalms": 2.5,
       "bossKey": "d012captain_madison",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 413,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -453,7 +453,7 @@
       },
       "toleranceYalms": 2.5,
       "bossKey": "d013denn_the_orcatoothed",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 417,
       "arenaBounds": {
         "shape": "Rect",
         "center": {

@@ -172,10 +172,106 @@
     ctx.restore();
   }
 
+  function drawCurvedArrow(ctx, x1, y1, x2, y2, color, label, lineWidth = 2, dashed = true) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 12) return;
+    const ux = dx / len;
+    const uy = dy / len;
+    const sx = x1 + ux * Math.min(16, len * 0.25);
+    const sy = y1 + uy * Math.min(16, len * 0.25);
+    const ex = x2 - ux * Math.min(18, len * 0.25);
+    const ey = y2 - uy * Math.min(18, len * 0.25);
+    const curveOffset = Math.min(54, Math.max(18, len * 0.16));
+    const cx = (sx + ex) * 0.5 - uy * curveOffset;
+    const cy = (sy + ey) * 0.5 + ux * curveOffset;
+
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+    if (dashed) ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo(cx, cy, ex, ey);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const head = 8;
+    const angle = Math.atan2(ey - cy, ex - cx);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(ex, ey);
+    ctx.lineTo(ex - head * Math.cos(angle - 0.45), ey - head * Math.sin(angle - 0.45));
+    ctx.lineTo(ex - head * Math.cos(angle + 0.45), ey - head * Math.sin(angle + 0.45));
+    ctx.closePath();
+    ctx.fill();
+
+    if (label) {
+      const mx = 0.25 * sx + 0.5 * cx + 0.25 * ex;
+      const my = 0.25 * sy + 0.5 * cy + 0.25 * ey;
+      ctx.font = 'bold 10px system-ui, ui-monospace, sans-serif';
+      const tw = ctx.measureText(label).width;
+      const bw = tw + 12;
+      const bh = 18;
+      ctx.fillStyle = 'rgba(30, 16, 54, 0.92)';
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.72)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(mx - bw * 0.5, my - bh * 0.5, bw, bh, 9);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#e9d5ff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, mx, my + 0.5);
+    }
+    ctx.restore();
+  }
+
+  function drawConnectorPill(ctx, anchorX, anchorY, dirX, text, targetZoneIdx) {
+    ctx.save();
+    ctx.font = 'bold 11px system-ui, sans-serif';
+    const tw = ctx.measureText(text).width;
+    const pw = tw + 16;
+    const ph = 22;
+    const stubLen = 28;
+    const pillCx = anchorX + dirX * (stubLen + pw * 0.5);
+    const pillCy = anchorY;
+
+    // Dashed purple stub line
+    ctx.strokeStyle = '#c084fc';
+    ctx.lineWidth = 1.8;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(anchorX + dirX * 16, anchorY);
+    ctx.lineTo(anchorX + dirX * stubLen, anchorY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const rx = pillCx - pw * 0.5;
+    const ry = pillCy - ph * 0.5;
+    ctx.fillStyle = 'rgba(88, 28, 135, 0.85)';
+    ctx.strokeStyle = '#c084fc';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, pw, ph, 11);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#f3e8ff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, pillCx, pillCy + 0.5);
+    ctx.restore();
+
+    return { x: rx, y: ry, w: pw, h: ph, targetZoneIdx };
+  }
+
   function isWarpNode(n) {
     if (!n) return false;
     if (n.kind === 'Shortcut' || n.kind === 'Transition') return true;
-    return n.kind === 'Interactable' && (n.interactableKind === 'Portal' || n.interactableKind === 'Lift');
+    return n.kind === 'Interactable' && (n.interactableKind === 'Portal' || n.interactableKind === 'Lift' || n.interactableKind === 'Shortcut');
   }
 
   function getNodePos(n) {
@@ -184,7 +280,7 @@
       : null;
   }
 
-  function computeFlowTransform(nodes, w, h, panX, panY, zoom) {
+  function computeFlowTransform(nodes, w, h, panX, panY, zoom, includeFarDestinations = true) {
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     const expand = (x, z, pad = 0) => {
       if (!Number.isFinite(x) || !Number.isFinite(z)) return;
@@ -195,18 +291,28 @@
     };
     nodes.forEach(n => {
       const p = getNodePos(n);
-      if (p) expand(p.x, p.z, n.kind === 'BossArena' && n.arenaBounds?.radius ? n.arenaBounds.radius : 4);
-      if (Array.isArray(n.waypoints)) {
-        n.waypoints.forEach(wp => expand(wp.x, wp.z, 2));
+      if (p) {
+        const pad = n.kind === 'BossArena' && n.arenaBounds
+          ? Math.max(n.arenaBounds.radius || 0, n.arenaBounds.halfWidth || 0, n.arenaBounds.halfDepth || 0, 8)
+          : 5;
+        expand(p.x, p.z, pad);
       }
-      if (n.expectedDestination) expand(n.expectedDestination.x, n.expectedDestination.z, 4);
+      if (Array.isArray(n.waypoints)) {
+        n.waypoints.forEach(wp => expand(wp.x, wp.z, 3));
+      }
+      if (n.expectedDestination && p) {
+        const d = Math.hypot(n.expectedDestination.x - p.x, n.expectedDestination.z - p.z);
+        if (includeFarDestinations || d <= 60) {
+          expand(n.expectedDestination.x, n.expectedDestination.z, 4);
+        }
+      }
     });
     if (!Number.isFinite(minX)) {
       minX = -50; maxX = 50; minZ = -50; maxZ = 50;
     }
-    const spanX = Math.max(30, maxX - minX + 36);
-    const spanZ = Math.max(30, maxZ - minZ + 36);
-    const scale = Math.min((w - 110) / spanX, (h - 110) / spanZ) * zoom;
+    const spanX = Math.max(28, maxX - minX + 42);
+    const spanZ = Math.max(28, maxZ - minZ + 42);
+    const scale = Math.min((w - 130) / spanX, (h - 120) / spanZ) * zoom;
     const cx = (minX + maxX) * 0.5;
     const cz = (minZ + maxZ) * 0.5;
     return {
@@ -222,7 +328,12 @@
     };
   }
 
-  // 1. Interactive DutyFlow 2D Coordinate Map & DAG Renderer
+  function truncateLabel(str, maxLen = 22) {
+    const s = String(str || '');
+    return s.length > maxLen ? `${s.slice(0, maxLen - 1)}…` : s;
+  }
+
+  // 1. Interactive DutyFlow 2D Coordinate Map & DAG Renderer (Scene-Zone Aware)
   function renderFlowCanvas(canvas, doc, options) {
     const { ctx, w, h } = setupHiDpiCanvas(canvas);
     ctx.clearRect(0, 0, w, h);
@@ -234,7 +345,7 @@
       ctx.font = '13px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('No dungeon flow loaded', w / 2, h / 2);
-      return { hitBoxes: [], wpHitBoxes: [], transform: null };
+      return { hitBoxes: [], wpHitBoxes: [], zoneJumpHitBoxes: [], transform: null };
     }
 
     const mode = options.mode || 'map';
@@ -242,17 +353,26 @@
     const panY = options.panY || 0;
     const zoom = options.zoom || 1;
     const selectedId = options.selectedNodeId || null;
-    const floorFilter = options.floorFilter; // null/undefined = all, else { minY, maxY }
+    const zones = Array.isArray(options.zones) && options.zones.length > 0
+      ? options.zones
+      : [{ index: 0, startNodeIdx: 0, endNodeIdx: nodes.length - 1, nodeIndices: nodes.map((_, i) => i), nodes }];
+    const activeZoneIdx = Number.isInteger(options.activeZoneIdx) ? options.activeZoneIdx : -1;
+    const activeZone = activeZoneIdx >= 0 && activeZoneIdx < zones.length ? zones[activeZoneIdx] : null;
     const issueMap = options.issueSeverityByNode || new Map();
+    const displayNameById = options.displayNameById || new Map();
+    const zoneLabelPrefix = options.zoneLabelPrefix || '区域';
 
-    const isNodeVisible = (n) => {
-      if (!floorFilter) return true;
-      const y = Number(n?.position?.y ?? 0);
-      return y >= floorFilter.minY && y <= floorFilter.maxY;
-    };
+    const zoneIdxByNodeIdx = new Map();
+    zones.forEach((z, zi) => {
+      (z.nodeIndices || []).forEach(ni => zoneIdxByNodeIdx.set(ni, zi));
+    });
+
+    const isNodeVisibleIdx = (idx) => !activeZone || zoneIdxByNodeIdx.get(idx) === activeZoneIdx;
+    const visibleNodes = activeZone ? activeZone.nodes : nodes;
 
     const hitBoxes = [];
     const wpHitBoxes = [];
+    const zoneJumpHitBoxes = [];
     const nodePos = new Map();
     const indexById = new Map();
     nodes.forEach((n, i) => indexById.set(n.id, i));
@@ -260,30 +380,79 @@
     let transform = null;
 
     if (mode === 'dag') {
-      const cols = Math.max(3, Math.min(5, Math.ceil(Math.sqrt(nodes.length))));
-      const cellW = Math.max(150, (w - 80) / cols);
-      const cellH = 88;
-      nodes.forEach((n, i) => {
-        const row = Math.floor(i / cols);
-        const colInRow = i % cols;
+      const renderIndices = activeZone ? activeZone.nodeIndices : nodes.map((_, i) => i);
+      const cols = Math.max(3, Math.min(5, Math.ceil(Math.sqrt(renderIndices.length))));
+      const cellW = Math.max(165, (w - 90) / cols);
+      const cellH = 92;
+      renderIndices.forEach((origIdx, localPos) => {
+        const n = nodes[origIdx];
+        const row = Math.floor(localPos / cols);
+        const colInRow = localPos % cols;
         const col = row % 2 === 0 ? colInRow : cols - 1 - colInRow;
-        const sx = 54 + col * cellW + panX;
+        const sx = 64 + col * cellW + panX;
         const sy = 56 + row * cellH + panY;
         nodePos.set(n.id, { x: sx * zoom, y: sy * zoom });
       });
     } else {
-      transform = options.lockedTransform || computeFlowTransform(nodes, w, h, panX, panY, zoom);
+      transform = options.lockedTransform || computeFlowTransform(
+        visibleNodes.length > 0 ? visibleNodes : nodes,
+        w, h, panX, panY, zoom,
+        !activeZone
+      );
       const { toScreen, scale } = transform;
 
-      // Arena bounds behind everything
-      nodes.forEach(n => {
+      // Subtle zone bounds framing when viewing All Zones with multiple zones
+      if (!activeZone && zones.length > 1) {
+        const zonePalette = [
+          'rgba(56, 189, 248, 0.16)',
+          'rgba(168, 85, 247, 0.18)',
+          'rgba(34, 197, 94, 0.16)',
+          'rgba(245, 158, 11, 0.16)',
+          'rgba(236, 72, 153, 0.16)',
+        ];
+        zones.forEach((z, zi) => {
+          let zMinX = Infinity, zMaxX = -Infinity, zMinY = Infinity, zMaxY = -Infinity;
+          z.nodes.forEach(n => {
+            const p = getNodePos(n);
+            if (!p) return;
+            const sp = toScreen(p.x, p.z);
+            zMinX = Math.min(zMinX, sp.x);
+            zMaxX = Math.max(zMaxX, sp.x);
+            zMinY = Math.min(zMinY, sp.y);
+            zMaxY = Math.max(zMaxY, sp.y);
+          });
+          if (!Number.isFinite(zMinX)) return;
+          const pad = 26;
+          ctx.save();
+          ctx.strokeStyle = zonePalette[zi % zonePalette.length];
+          ctx.fillStyle = zonePalette[zi % zonePalette.length].replace(/0\.\d+\)$/, '0.04)');
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          ctx.roundRect(zMinX - pad, zMinY - pad, (zMaxX - zMinX) + pad * 2, (zMaxY - zMinY) + pad * 2, 12);
+          ctx.fill();
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = 'rgba(203, 213, 225, 0.65)';
+          ctx.font = 'bold 10px system-ui, sans-serif';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillText(`${zoneLabelPrefix} ${zi + 1}`, zMinX - pad + 8, zMinY - pad + 6);
+          ctx.restore();
+        });
+      }
+
+      // Arena bounds behind visible nodes
+      nodes.forEach((n, i) => {
+        if (!isNodeVisibleIdx(i)) return;
         if ((n.kind === 'BossArena' || n.kind === 'Boss') && n.arenaBounds) {
-          drawArenaBounds(ctx, n.arenaBounds, toScreen, scale, isNodeVisible(n) ? 1 : 0.2);
+          drawArenaBounds(ctx, n.arenaBounds, toScreen, scale, 1);
         }
       });
 
       let lastScreen = toScreen(transform.cx, transform.cz);
       nodes.forEach((n, i) => {
+        if (!isNodeVisibleIdx(i)) return;
         const p = getNodePos(n);
         if (p) {
           lastScreen = toScreen(p.x, p.z);
@@ -293,17 +462,16 @@
         }
       });
 
-      // Waypoints polyline & draggable handles
+      // Waypoints polyline & draggable handles (respecting zone boundaries)
       nodes.forEach((n, i) => {
+        if (!isNodeVisibleIdx(i)) return;
         if (!Array.isArray(n.waypoints) || n.waypoints.length === 0) return;
-        const alpha = isNodeVisible(n) ? 0.9 : 0.18;
         const endPt = nodePos.get(n.id);
-        const prevNode = i > 0 ? nodes[i - 1] : null;
-        const startPt = prevNode ? nodePos.get(prevNode.id) : null;
+        const sameZonePrev = i > 0 && zoneIdxByNodeIdx.get(i - 1) === zoneIdxByNodeIdx.get(i);
+        const startPt = sameZonePrev ? nodePos.get(nodes[i - 1].id) : null;
 
         ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.58)';
         ctx.lineWidth = 1.5;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
@@ -335,17 +503,19 @@
         ctx.restore();
       });
 
-      // ExpectedDestination warp arrows
-      nodes.forEach(n => {
-        if (!n.expectedDestination) return;
+      // ExpectedDestination warp markers (only in All Zones view, or when within same zone)
+      nodes.forEach((n, i) => {
+        if (!isNodeVisibleIdx(i) || !n.expectedDestination) return;
         const fromPt = nodePos.get(n.id);
-        const destPt = toScreen(n.expectedDestination.x, n.expectedDestination.z);
+        const p = getNodePos(n);
         if (!fromPt) return;
-        const alpha = isNodeVisible(n) ? 0.95 : 0.22;
+        if (activeZone && p) {
+          const d = Math.hypot(n.expectedDestination.x - p.x, n.expectedDestination.z - p.z);
+          if (d > 60) return; // Shown via cross-zone connector pill instead
+        }
+        const destPt = toScreen(n.expectedDestination.x, n.expectedDestination.z);
         ctx.save();
-        ctx.globalAlpha = alpha;
         drawArrow(ctx, fromPt.x, fromPt.y, destPt.x, destPt.y, '#c084fc', 'warp dest', 1.8, true, 12, 8);
-        // Diamond destination marker
         ctx.fillStyle = 'rgba(192, 132, 252, 0.28)';
         ctx.strokeStyle = '#e9d5ff';
         ctx.lineWidth = 1.6;
@@ -361,7 +531,10 @@
       });
     }
 
-    // Sequential & explicit edges (highlight >120y non-warp jumps in RED)
+    // Sequential & explicit edges + cross-zone connectors
+    const entryConnectorDrawn = new Set();
+    const exitConnectorDrawn = new Set();
+
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
       const nextId = (n.nextNodeId && String(n.nextNodeId).trim())
@@ -371,11 +544,47 @@
       const targetIdx = indexById.get(nextId);
       if (targetIdx == null) continue;
       const target = nodes[targetIdx];
+
+      const zFrom = zoneIdxByNodeIdx.get(i) ?? 0;
+      const zTo = zoneIdxByNodeIdx.get(targetIdx) ?? 0;
+      const isCrossZone = zFrom !== zTo;
+
+      if (activeZone) {
+        const fromVis = zFrom === activeZoneIdx;
+        const toVis = zTo === activeZoneIdx;
+        if (fromVis && !toVis) {
+          const a = nodePos.get(n.id);
+          if (a && !exitConnectorDrawn.has(`${n.id}->${zTo}`)) {
+            exitConnectorDrawn.add(`${n.id}->${zTo}`);
+            const dir = a.x > w * 0.72 ? -1 : 1;
+            const box = drawConnectorPill(ctx, a.x, a.y, dir, `→ ${zoneLabelPrefix} ${zTo + 1}`, zTo);
+            zoneJumpHitBoxes.push(box);
+          }
+          continue;
+        }
+        if (!fromVis && toVis) {
+          const b = nodePos.get(target.id);
+          if (b && !entryConnectorDrawn.has(`${zFrom}->${target.id}`)) {
+            entryConnectorDrawn.add(`${zFrom}->${target.id}`);
+            const dir = b.x < w * 0.28 ? 1 : -1;
+            const box = drawConnectorPill(ctx, b.x, b.y, dir, `← ${zoneLabelPrefix} ${zFrom + 1}`, zFrom);
+            zoneJumpHitBoxes.push(box);
+          }
+          continue;
+        }
+        if (!fromVis && !toVis) continue;
+      }
+
       const a = nodePos.get(n.id);
       const b = nodePos.get(target.id);
       if (!a || !b) continue;
 
-      const bothVis = isNodeVisible(n) && isNodeVisible(target);
+      if (isCrossZone) {
+        const badge = `Z${zFrom + 1}→Z${zTo + 1}`;
+        drawCurvedArrow(ctx, a.x, a.y, b.x, b.y, '#c084fc', badge, 2.0, true);
+        continue;
+      }
+
       const warp = isWarpNode(n) || isWarpNode(target);
       let horizDist = 0;
       const pa = getNodePos(n);
@@ -390,24 +599,20 @@
         ? `${horizDist.toFixed(1)}y >120!`
         : (warp ? 'warp' : (n.nextNodeId && targetIdx !== i + 1 ? 'jump' : (mode === 'map' && (n.id === selectedId || target.id === selectedId) ? `${horizDist.toFixed(1)}y` : '')));
 
-      ctx.save();
-      ctx.globalAlpha = (bothVis || isTooFar) ? 1 : 0.16;
       drawArrow(ctx, a.x, a.y, b.x, b.y, color, label, isTooFar ? 2.6 : 1.6, warp && !isTooFar);
-      ctx.restore();
     }
 
-    // Nodes
+    // Nodes (visible zone only when filtered)
     nodes.forEach((n, i) => {
+      if (!isNodeVisibleIdx(i)) return;
       const p = nodePos.get(n.id);
       if (!p) return;
       const color = NODE_COLORS[n.kind] || '#94a3b8';
       const isSel = n.id === selectedId;
       const sev = issueMap.get(n.id);
       const r = (n.kind === 'BossArena' || n.kind === 'Boss') ? 15 : 12;
-      const alpha = (isNodeVisible(n) || isSel || sev === 'Error') ? 1 : 0.22;
 
       ctx.save();
-      ctx.globalAlpha = alpha;
 
       if (sev) {
         ctx.beginPath();
@@ -433,22 +638,30 @@
       ctx.textBaseline = 'middle';
       ctx.fillText(String(i + 1), p.x, p.y);
 
-      ctx.fillStyle = isSel ? '#38bdf8' : (sev === 'Error' ? '#fca5a5' : '#cbd5e1');
-      ctx.font = '11px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      const label = n.label ? `${n.id}` : n.id;
-      ctx.fillText(label, p.x, p.y + r + 12);
-      if (mode === 'map' && n.position) {
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
-        ctx.font = '9px ui-monospace, monospace';
-        ctx.fillText(`y:${Number(n.position.y || 0).toFixed(1)}`, p.x, p.y + r + 23);
+      const displayText = truncateLabel(displayNameById.get(n.id) || n.label || n.id, mode === 'dag' ? 20 : 24);
+      ctx.font = isSel ? '600 11px system-ui, sans-serif' : '11px system-ui, sans-serif';
+      const tw = ctx.measureText(displayText).width;
+      const lx = p.x - tw * 0.5 - 4;
+      const ly = p.y + r + 5;
+      ctx.fillStyle = isSel ? 'rgba(8, 47, 73, 0.92)' : 'rgba(8, 14, 26, 0.82)';
+      ctx.beginPath();
+      ctx.roundRect(lx, ly, tw + 8, 15, 4);
+      ctx.fill();
+      if (isSel) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
       }
+      ctx.fillStyle = isSel ? '#7dd3fc' : (sev === 'Error' ? '#fca5a5' : '#e2e8f0');
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(displayText, p.x, ly + 7.5);
       ctx.restore();
 
       hitBoxes.push({ node: n, nodeIndex: i, nodeId: n.id, x: p.x, y: p.y, r: r + 8 });
     });
 
-    return { hitBoxes, wpHitBoxes, transform };
+    return { hitBoxes, wpHitBoxes, zoneJumpHitBoxes, transform };
   }
 
   // 2. Boss Arena & 8-Player Strategy Preview Canvas

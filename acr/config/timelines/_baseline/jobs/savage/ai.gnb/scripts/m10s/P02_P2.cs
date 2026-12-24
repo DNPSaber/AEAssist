@@ -18,18 +18,22 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_44486_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("深海冲击 (死刑物理/致死) · 伪装减伤", "P2 Deep Impact (Physical Tankbuster / Lethal) - Camouflage (personal mitigation & parry)")
             .UseCommand("mit.self.camouflage")
+            .RetryUntilWindowEnd()
             .Confirm("camouflage", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_44486_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("深海冲击 (死刑物理/致死) · 刚玉之心", "P2 Deep Impact (Physical Tankbuster / Lethal) - Heart of Corundum (personal mitigation)")
             .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_46521_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("斗志昂扬 (全屏魔法/中伤) · 雪仇团减", "P2 Divers' Dare (Magical Raidwide / Medium) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_47050_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("极限炫技 (全屏魔法/致死) · 光之心魔法团减", "P2 Xtreme Spectacular (Magical Raidwide / Lethal) - Heart of Light (party magic mitigation)")
             .UseCommand("mit.party.heart_of_light")
+            .RetryUntilWindowEnd()
             .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
     }
 }

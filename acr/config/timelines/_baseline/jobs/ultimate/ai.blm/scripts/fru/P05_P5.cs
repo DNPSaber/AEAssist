@@ -73,19 +73,24 @@ public sealed class P05_P5Script : ITimelineJobScript
 
         plan.OnMechanic("p5_40311_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 第一次死亡轮回（连续分摊致命魔法AOE交昏乱）", "P5 Akh Morn (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle");
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p5_40315_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 第一次光与暗的孤翼（高伤点名死刑开魔罩自保）", "P5 Wings Dark and Light (Physical Tankbuster / Lethal) - Manaward (personal shield) [tank swap]")
-            .UseCommand("mit.self.manaward");
+            .UseCommand("mit.self.manaward")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p5_40312_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 第二次死亡轮回（连续分摊致命魔法AOE交昏乱）", "P5 Akh Morn (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle");
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p5_40314_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 第二次光与暗的孤翼（高伤点名死刑开魔罩自保）", "P5 Wings Dark and Light (Physical Tankbuster / Lethal) - Manaward (personal shield)")
-            .UseCommand("mit.self.manaward");
+            .UseCommand("mit.self.manaward")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p5_40312_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 第三次死亡轮回（狂暴前致命魔法AOE交昏乱）", "P5 Akh Morn (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle");
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
     }
 
     private static void InitPhase5(in CombatFrame frame, ITimelineJobContext ctx)

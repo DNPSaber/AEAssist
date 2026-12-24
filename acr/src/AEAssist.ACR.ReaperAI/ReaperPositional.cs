@@ -20,9 +20,13 @@ internal static class ReaperPositional
     public static byte EvaluatePlayerSector(in PlayerSnapshot player, in EntitySnapshot target) =>
         MeleePositionalQuery.EvaluatePlayerSector(in player, in target);
 
-    /// <inheritdoc cref="MeleePositionalQuery.NeedsTrueNorth"/>
+    /// <inheritdoc cref="MeleePositionalQuery.NeedsTrueNorth(in PlayerSnapshot, in EntitySnapshot, byte)"/>
     public static bool NeedsTrueNorth(in PlayerSnapshot player, in EntitySnapshot target, byte requiredPositional) =>
         MeleePositionalQuery.NeedsTrueNorth(in player, in target, requiredPositional);
+
+    /// <inheritdoc cref="MeleePositionalQuery.NeedsTrueNorth(ICombatFrame, in EntitySnapshot, byte)"/>
+    public static bool NeedsTrueNorth(ICombatFrame frame, in EntitySnapshot target, byte requiredPositional) =>
+        MeleePositionalQuery.NeedsTrueNorth(frame, in target, requiredPositional);
 
     /// <inheritdoc cref="MeleePositionalQuery.CanWeaveTrueNorth"/>
     public static bool CanWeaveTrueNorth(

@@ -24,11 +24,12 @@ AEAssist4.zip
 ├── images/icon.png            # 插件安装器图标
 ├── ACR/<Folder>/<Folder>.dll  # 内置 23 个战斗职业循环包
 ├── Timelines/_baseline/       # 官方副本时间轴基线仓库
-├── Duties/                    # 声明式机制/策略/标点/流程纯数据（来自 data/duties/）
-└── TimelineSkills/            # 时间轴创作技能、离线校验 CLI 与本地 Studio 编辑器
+└── Duties/                    # 声明式机制/策略/标点/流程纯数据（来自 data/duties/）
 ```
 
-打包脚本 `tools/package-dalamud-release.ps1` 自动排除 `.pdb`（除非传 `-IncludePdb`）、`.xml`、`Log/`、`*.log`、`*.tmp-*`、`.acr-source.json`，并在插件根目录防御性剔除 Dalamud 运行时共享程序集（`Dalamud*`、`Lumina*`、`FFXIVClientStructs*`、`InteropGenerator.Runtime`、`Serilog*`、`Newtonsoft.Json`、`TerraFX.*`）。打包完成后自动对 `AEAssist4.zip` 与 `pluginmaster.json` 做结构与字段自检。
+独立的离线编辑器与校验工具（`TimelineSkills/` 与 `Studio/`，以及共享的 `shared/Microsoft.CodeAnalysis*.dll`）不再打入 `AEAssist4.zip`，而是作为单独资产 **`AEAssist4-Tools.zip`** 随 Release 发布，并在插件设置页或点击「打开编辑器」时按需下载至持久化目录 `{DataRoot}/Tools/`。
+
+打包脚本 `tools/package-dalamud-release.ps1` 自动排除 `.pdb`（除非传 `-IncludePdb`）、`.xml`、`Log/`、`*.log`、`*.tmp-*`、`.acr-source.json`，并在插件根目录防御性剔除 Dalamud 运行时共享程序集（`Dalamud*`、`Lumina*`、`FFXIVClientStructs*`、`InteropGenerator.Runtime`、`Serilog*`、`Newtonsoft.Json`、`TerraFX.*`）。打包脚本 `tools/package-studio-tools.ps1` 生成独立 `AEAssist4-Tools.zip` 并对 `Timeline Studio` 与 `AEAssist4.Studio` 执行真实 HTTP 200 独立冒烟自检。
 
 ## 安装目录与持久化用户目录分离
 
@@ -36,10 +37,10 @@ Dalamud 每次升级插件都会切换到新的 `<AssemblyVersion>/` 安装目�
 
 | 类别 | 生产运行期路径 | 说明 |
 |---|---|---|
-| 插件程序与只读随包内容 | `installedPlugins/AEAssist4/<ver>/` | `AEAssist4.dll`、`Duties/`、`TimelineSkills/`，以及随包只读基线 `ACR/`（`BundledAcrRootDirectory`）与 `Timelines/_baseline/`（`BundledTimelinesDirectory`） |
-| 持久化用户数据 | `pluginConfigs/AEAssist4/`（`IDalamudPluginInterface.GetPluginConfigDirectory()`） | `Log/`（运行与战斗日志）、`ACR/`（用户安装或覆盖的外部 ACR）、`Timelines/`（用户自建或第三方时间轴仓库） |
+| 插件程序与只读随包内容 | `installedPlugins/AEAssist4/<ver>/` | `AEAssist4.dll`、随包只读基线 `ACR/`（`BundledAcrRootDirectory`）、`Timelines/_baseline/`（`BundledTimelinesDirectory`）与 `Duties/`（`BundledDutiesDirectory`） |
+| 持久化用户数据 | `pluginConfigs/AEAssist4/`（或 `Configuration.DataRootOverride` 指定的绝对路径） | `Log/`（运行与战斗日志）、`ACR/`（外部 ACR）、`Timelines/`（用户或第三方时间轴仓库，兼容根目录扁平 `encounters/`/`jobs/`）、`Duties/`（录制流程、覆写 JSON 与脚本缓存）、`Tools/`（`AEAssist4-Tools.zip` 解压目录） |
 
-`RotationManager` 与时间轴加载器合并读取随包目录与用户目录；同名包或同名仓库以用户目录优先，确保升级插件不会清空外部 ACR、第三方时间轴与历史日志。本地开发布局（`Output/<Config>/AEAssist4/`）仍使用单层 `Output/<Config>/{ACR,Timelines,Duties,TimelineSkills,Log/AEAssist4}`。
+`RotationManager`、`EncounterTimelineLoader`、`EncounterHost` 与 `DutyFlowService` 均合并读取随包目录与用户目录；同名包、同名仓库、同副本 `TerritoryId`/`DutyKey` 或同相对路径 JSON 以用户目录优先。`Timeline Studio` 与 `AEAssist4.Studio` 同样支持双目录模式，拒绝原位覆写只读随包基线。本地开发布局（`Output/<Config>/AEAssist4/` 且未设 `DataRootOverride`）仍使用单层 `Output/<Config>/{ACR,Timelines,Duties,TimelineSkills,Log/AEAssist4}`。
 
 ## 版本号与主窗口更新日志
 
@@ -57,7 +58,7 @@ Dalamud 每次升级插件都会切换到新的 `<AssemblyVersion>/` 安装目�
 .\build-release.bat
 ```
 
-依次编译 `AEAssist4.sln`、`acr/AEAssist.ACR.sln`，打包 `TimelineSkills/`，暂存 `Timelines/_baseline/` 与 `Duties/`，并调用 `tools/package-dalamud-release.ps1` 生成 `Output/Release/AEAssist4.zip` 与 `Output/Release/pluginmaster.json`。
+依次编译 `AEAssist4.sln`、`acr/AEAssist.ACR.sln`，打包 `TimelineSkills/`，暂存 `Timelines/_baseline/` 与 `Duties/`，并调用 `tools/package-dalamud-release.ps1` 与 `tools/package-studio-tools.ps1` 生成 `Output/Release/AEAssist4.zip`、`Output/Release/AEAssist4-Tools.zip` 与 `Output/Release/pluginmaster.json`。
 
 ### 一键发布至 GitHub Releases
 
@@ -75,4 +76,21 @@ Dalamud 每次升级插件都会切换到新的 `<AssemblyVersion>/` 安装目�
 2. **构建与打包**：携带锁定目标版本执行 `build-release.bat`，产出 `Output/Release/AEAssist4.zip` 与 `Output/Release/pluginmaster.json` 并核对。
 3. **DryRun 出口**：传 `-DryRun` 时打印目标版本、zip 体积、`pluginmaster.json` 预览与 `gh release create` 命令后退出，不触碰 `version.json`、git 或 GitHub。
 4. **写回与推送**：仅写回并提交 `version.json`（`chore(release): 更新发布版本号为 <ver>`），创建 Tag `v<ver>` 并推送分支与 Tag 至 `origin`。
-5. **创建 Release**：执行 `gh release create v<ver> Output/Release/AEAssist4.zip Output/Release/pluginmaster.json --title "AEAssist4 v<ver>" --notes-file Output/Release/ReleaseNotes-<ver>.md`。交互模式成功后自动将更新日志 Markdown 复制到剪贴板并弹窗汇报。
+5. **创建 Release**：执行 `gh release create v<ver> Output/Release/AEAssist4.zip Output/Release/AEAssist4-Tools.zip Output/Release/pluginmaster.json --title "AEAssist4 v<ver>" --notes-file Output/Release/ReleaseNotes-<ver>.md`。交互模式成功后自动将更新日志 Markdown 复制到剪贴板并弹窗汇报。
+
+### 自动清理历史 Release
+
+仓库配置了 `.github/workflows/cleanup-releases.yml`：每次新 Release 发布（`release` 的 `published` 事件）后自动运行，仅保留最新的 3 个已发布 GitHub Release：
+
+- **草稿与 `latest` 保护**：跳过草稿（draft）不计入也不删除；始终保护当前 `latest` 正式版 Release，避免后续发布 prerelease 时导致 `releases/latest/download/pluginmaster.json` 失效。
+- **保留 Git Tag**：仅删除 GitHub Release 对象，不删除对应的 Git Tag。
+- **手动触发**：可在 Actions 页面通过 `workflow_dispatch` 手动执行，支持 `keep_count`（默认 `3`）与 `dry_run`（仅预览待删除列表，不实际删除）。
+
+### 自动推送更新日志到 Discord
+
+仓库配置了 `.github/workflows/notify-discord-release.yml` 与脚本 `tools/notify-discord-release.mjs`：每次新 Release 发布（`release` 的 `published` 事件）后自动向已配置的 Discord 频道推送更新日志：
+
+- **GitHub Secrets 配置**：在仓库 Settings → Secrets and variables → Actions 中按需添加 `DISCORD_WEBHOOK_ZH`（中文频道）与 `DISCORD_WEBHOOK_EN`（英文频道）；两者均为可选，未配置时自动跳过且不报错，支持带 `?thread_id=` 的论坛/子区 Webhook URL。
+- **双语内容来源**：中文频道优先发送 GitHub Release 正文（为空时回退至本地 `generate-release-notes.mjs` 输出）；英文频道直接读取本地 `generate-release-notes.mjs` 的英文结果（仅包含纯英文条目，来源为提交中的 `Release-Note-en` 与 `tools/release-notes.seed.json` 的 `enOverrides`，绝不混入或回退中文；插件内英文「更新日志」页亦遵守相同规则，不调用外部翻译 API）。
+- **超长自动分段与安全**：单条消息严格控制在 2000 字符以内，自动在换行处分段、避免标题孤立在段尾、保持代码块闭合，并设置 `allowed_mentions.parse: []` 禁用 `@everyone` / `@here` 提及。
+- **手动触发与本地预览**：可在 Actions 页面通过 `workflow_dispatch` 指定 `tag`（留空取最新 Release）、`channels`（`both` / `zh` / `en`）与 `dry_run`；本地预览可执行 `node tools/notify-discord-release.mjs --tag v<ver> --dry-run`。

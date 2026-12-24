@@ -17,10 +17,12 @@ public sealed class P08_P7Script : ITimelineJobScript
         plan.OnMechanic("p7_28065_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 首轮三剑一体（物理顺劈死刑交牵制）", "P7 Trinity (Physical Tankbuster / High) - Feint (party physical mitigation)")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p7_28065_9", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 末段三剑一体（物理顺劈死刑交牵制）", "P7 Trinity (Physical Tankbuster / High) - Feint (party physical mitigation)")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

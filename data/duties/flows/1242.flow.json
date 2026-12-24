@@ -147,7 +147,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d091lindblum_zaghnal",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 17985,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -242,7 +242,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d092overseer_kanilokka",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 17994,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -345,18 +345,30 @@
       "kind": "Transition",
       "label": "area_transition",
       "position": {
-        "x": 92,
+        "x": 92.299,
         "y": -22.7,
-        "z": -476.5
+        "z": -478.895
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 1.5,
       "expectedDestination": {
-        "x": 33.569,
-        "y": -87.9,
-        "z": -714.577
+        "x": 34.4,
+        "y": -88.028,
+        "z": -697.185
       },
       "transitionMinDisplacementYalms": 12,
-      "transitionTimeoutSec": 20
+      "transitionTimeoutSec": 20,
+      "waypoints": [
+        {
+          "x": 96.6,
+          "y": -14,
+          "z": -440
+        },
+        {
+          "x": 90.853,
+          "y": -22.8,
+          "z": -463.23
+        }
+      ]
     },
     {
       "id": "boss_3_d093lunipyati",
@@ -368,7 +380,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d093lunipyati",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 17996,
       "arenaBounds": {
         "shape": "Rect",
         "center": {

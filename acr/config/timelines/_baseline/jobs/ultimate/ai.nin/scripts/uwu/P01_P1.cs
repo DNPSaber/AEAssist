@@ -22,11 +22,13 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_11088_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 下行突风（二连分摊物理顺劈交牵制）", "P1 Downburst (Physical Tankbuster / Medium) - Feint (party physical mitigation)")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_11088_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 下行突风（尾段物理顺劈交牵制）", "P1 Downburst (Physical Tankbuster / High) - Feint (party physical mitigation) [finale]")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 

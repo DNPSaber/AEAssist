@@ -19,6 +19,7 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.OnMechanic("p6_27970_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P6 无尽轮回（一轮致命分摊AOE交残影）", "P6 Akh Afah (Magical Raidwide / Lethal) - Shade Shift (personal shield)")
             .UseCommand("mit.self.shade_shift")
+            .RetryUntilWindowEnd()
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
     }
 

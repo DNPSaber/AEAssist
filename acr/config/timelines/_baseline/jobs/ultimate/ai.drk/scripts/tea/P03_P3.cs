@@ -16,6 +16,7 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_19072_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P3 神罚射线（高伤魔法死刑开弃明投暗）", "P3 Chastening Heat (Magical Tankbuster / Lethal) - Dark Mind (personal magic mitigation) [tank swap]")
             .UseCommand("mit.self.dark_mind")
+            .RetryUntilWindowEnd()
             .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_19072_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P3 神罚射线（魔力充足时叠加黑盾）", "P3 Chastening Heat (Magical Tankbuster / Lethal) - The Blackest Night (poll until MP ready) [tank swap]")
@@ -23,10 +24,12 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_19074_1", TimelineAnchor.Impact, leadMs: 5500, windowMs: 2000)
             .Note("P3 圣炎（提前开铁壁覆盖后续平A）", "P3 Divine Spear (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_19074_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P3 圣炎（叠加暗影墙减伤）", "P3 Divine Spear (Magical Tankbuster / Lethal) - Shadowed Vigil (major personal mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.self.shadow_wall")
+            .RetryUntilWindowEnd()
             .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
     }
 

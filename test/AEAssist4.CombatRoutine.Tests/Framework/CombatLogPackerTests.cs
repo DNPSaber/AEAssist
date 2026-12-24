@@ -105,8 +105,19 @@ public sealed class CombatLogPackerTests
         Assert.Contains(scriptPath, captured.Arguments, StringComparison.Ordinal);
         Assert.Contains($"--log-dir \"{logDir}\"", captured.Arguments, StringComparison.Ordinal);
         Assert.Contains("--count 10", captured.Arguments, StringComparison.Ordinal);
+        Assert.DoesNotContain("--log-count", captured.Arguments, StringComparison.Ordinal);
         Assert.Contains("--select", captured.Arguments, StringComparison.Ordinal);
         Assert.Contains("--no-pause", captured.Arguments, StringComparison.Ordinal);
+
+        // generalLogCount 与 count 相同时省略 --log-count；不相同时显式透传。
+        var equalResult = launcher.LaunchPackRecentLogs(logDir, runtimeRoot, null, count: 12, generalLogCount: 12);
+        Assert.True(equalResult.Ok);
+        Assert.Contains("--count 12", captured!.Arguments, StringComparison.Ordinal);
+        Assert.DoesNotContain("--log-count", captured.Arguments, StringComparison.Ordinal);
+
+        var explicitResult = launcher.LaunchPackRecentLogs(logDir, runtimeRoot, null, count: 12, generalLogCount: 5);
+        Assert.True(explicitResult.Ok);
+        Assert.Contains("--count 12 --log-count 5", captured.Arguments, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -244,6 +255,106 @@ public sealed class CombatLogPackerTests
     }
 
     [Fact]
+    public void PackCombatLogsBatch_AlsoPacksNewestGeneralLogsWithFileShareReadWrite()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Requires Windows cmd.exe to execute pack-combat-logs.bat.");
+        var scriptPath = LocateRepoPackScript();
+
+        using var root = new TemporaryDirectory();
+        var logDir = Path.Combine(root.Path, "Log");
+        var combatsDir = Path.Combine(logDir, "combats");
+        Directory.CreateDirectory(combatsDir);
+
+        var baseTime = new DateTime(2026, 2, 1, 12, 0, 0, DateTimeKind.Utc);
+        var expectedGeneral = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var i = 1; i <= 12; i++)
+        {
+            var fightPath = Path.Combine(combatsDir, $"fight-{i:D2}.jsonl");
+            File.WriteAllText(fightPath, $"{{\"i\":{i}}}\n", new UTF8Encoding(false));
+            File.SetLastWriteTimeUtc(fightPath, baseTime.AddMinutes(i));
+
+            var generalName = $"Log-20260201{i:D2}.log";
+            var generalPath = Path.Combine(logDir, generalName);
+            var generalBody = $"2026-02-01 12:{i:D2}:00.000 | INF | general log {i}\n";
+            File.WriteAllText(generalPath, generalBody, new UTF8Encoding(false));
+            File.SetLastWriteTimeUtc(generalPath, baseTime.AddMinutes(i));
+            if (i >= 3)
+                expectedGeneral[generalName] = generalBody;
+        }
+
+        // 无关文件（Error-*.log、历史 zip、tmp 文件）不应进入 logs/。
+        File.WriteAllText(Path.Combine(logDir, "Error-2026020101.log"), "err\n");
+        File.WriteAllText(Path.Combine(logDir, "combat-logs-old.zip"), "zip");
+        File.WriteAllText(Path.Combine(logDir, "Log-2026020199.log.tmp-123"), "tmp");
+
+        var newestGeneral = Path.Combine(logDir, "Log-2026020112.log");
+        using var activeLogLock = new FileStream(newestGeneral, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+
+        // 1) 默认 --count 10：同时打包最近 10 场战斗日志与最近 10 份 Log-* 常规日志。
+        var defaultZip = Path.Combine(root.Path, "out", "default.zip");
+        var (defCode, defOut, defErr) = RunBatchScript(scriptPath, $"--log-dir \"{logDir}\" --count 10 --out \"{defaultZip}\" --no-pause", root.Path);
+        Assert.True(defCode == 0, $"Default pack failed ({defCode}): stdout={defOut} stderr={defErr}");
+        using (var archive = ZipFile.OpenRead(defaultZip))
+        {
+            using var manifestDoc = JsonDocument.Parse(archive.GetEntry("bundle-manifest.json")!.Open());
+            Assert.Equal(10, manifestDoc.RootElement.GetProperty("count").GetInt32());
+            Assert.Equal(10, manifestDoc.RootElement.GetProperty("generalLogCount").GetInt32());
+            Assert.Equal(10, manifestDoc.RootElement.GetProperty("generalLogs").GetArrayLength());
+
+            var logEntries = archive.Entries.Where(static e => e.FullName.StartsWith("logs/", StringComparison.Ordinal)).ToList();
+            Assert.Equal(10, logEntries.Count);
+            Assert.DoesNotContain(logEntries, static e => e.Name is "Log-2026020101.log" or "Log-2026020102.log" or "Error-2026020101.log");
+            Assert.DoesNotContain(archive.Entries, static e => e.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || e.Name.Contains(".tmp-", StringComparison.Ordinal));
+            foreach (var entry in logEntries)
+            {
+                Assert.True(expectedGeneral.TryGetValue(entry.Name, out var body));
+                using var reader = new StreamReader(entry.Open(), Encoding.UTF8);
+                Assert.Equal(body, reader.ReadToEnd());
+            }
+        }
+
+        // 2) 显式 --count 5 --log-count 3。
+        var customZip = Path.Combine(root.Path, "out", "custom.zip");
+        var (cusCode, cusOut, cusErr) = RunBatchScript(scriptPath, $"--log-dir \"{logDir}\" --count 5 --log-count 3 --out \"{customZip}\" --no-pause", root.Path);
+        Assert.True(cusCode == 0, $"Custom pack failed ({cusCode}): stdout={cusOut} stderr={cusErr}");
+        using (var archive = ZipFile.OpenRead(customZip))
+        {
+            using var manifestDoc = JsonDocument.Parse(archive.GetEntry("bundle-manifest.json")!.Open());
+            Assert.Equal(5, manifestDoc.RootElement.GetProperty("count").GetInt32());
+            Assert.Equal(3, manifestDoc.RootElement.GetProperty("generalLogCount").GetInt32());
+            Assert.Equal(5, archive.Entries.Count(static e => e.FullName.StartsWith("combats/", StringComparison.Ordinal)));
+            Assert.Equal(3, archive.Entries.Count(static e => e.FullName.StartsWith("logs/", StringComparison.Ordinal)));
+        }
+
+        // 3) 显式 --count 5 --log-count 0：只打包战斗日志。
+        var zeroZip = Path.Combine(root.Path, "out", "zero.zip");
+        var (zeroCode, zeroOut, zeroErr) = RunBatchScript(scriptPath, $"--log-dir \"{logDir}\" --count 5 --log-count 0 --out \"{zeroZip}\" --no-pause", root.Path);
+        Assert.True(zeroCode == 0, $"Zero general pack failed ({zeroCode}): stdout={zeroOut} stderr={zeroErr}");
+        using (var archive = ZipFile.OpenRead(zeroZip))
+        {
+            using var manifestDoc = JsonDocument.Parse(archive.GetEntry("bundle-manifest.json")!.Open());
+            Assert.Equal(5, manifestDoc.RootElement.GetProperty("count").GetInt32());
+            Assert.Equal(0, manifestDoc.RootElement.GetProperty("generalLogCount").GetInt32());
+            Assert.DoesNotContain(archive.Entries, static e => e.FullName.StartsWith("logs/", StringComparison.Ordinal));
+        }
+
+        // 4) 无 combats/ 目录但存在 Log-*.log 时仍可成功打包。
+        var generalOnlyDir = Path.Combine(root.Path, "GeneralOnly");
+        Directory.CreateDirectory(generalOnlyDir);
+        File.WriteAllText(Path.Combine(generalOnlyDir, "Log-only.log"), "hello\n", new UTF8Encoding(false));
+        var onlyZip = Path.Combine(root.Path, "out", "only.zip");
+        var (onlyCode, onlyOut, onlyErr) = RunBatchScript(scriptPath, $"--log-dir \"{generalOnlyDir}\" --count 5 --out \"{onlyZip}\" --no-pause", root.Path);
+        Assert.True(onlyCode == 0, $"General-only pack failed ({onlyCode}): stdout={onlyOut} stderr={onlyErr}");
+        using (var archive = ZipFile.OpenRead(onlyZip))
+        {
+            using var manifestDoc = JsonDocument.Parse(archive.GetEntry("bundle-manifest.json")!.Open());
+            Assert.Equal(0, manifestDoc.RootElement.GetProperty("count").GetInt32());
+            Assert.Equal(1, manifestDoc.RootElement.GetProperty("generalLogCount").GetInt32());
+            Assert.NotNull(archive.GetEntry("logs/Log-only.log"));
+        }
+    }
+
+    [Fact]
     public void LocResources_ContainMatchingCombatLogKeysAndPlaceholders()
     {
         string[] requiredKeys =
@@ -273,7 +384,9 @@ public sealed class CombatLogPackerTests
         Assert.Contains("{0}", zhDoc.RootElement.GetProperty("config.combat_log_action_failed").GetString(), StringComparison.Ordinal);
         Assert.Contains("{0}", enDoc.RootElement.GetProperty("config.combat_log_action_failed").GetString(), StringComparison.Ordinal);
         Assert.Contains("{0}", zhDoc.RootElement.GetProperty("command.log_pack_started").GetString(), StringComparison.Ordinal);
+        Assert.Contains("{1}", zhDoc.RootElement.GetProperty("command.log_pack_started").GetString(), StringComparison.Ordinal);
         Assert.Contains("{0}", enDoc.RootElement.GetProperty("command.log_pack_started").GetString(), StringComparison.Ordinal);
+        Assert.Contains("{1}", enDoc.RootElement.GetProperty("command.log_pack_started").GetString(), StringComparison.Ordinal);
         Assert.Contains("log", zhDoc.RootElement.GetProperty("command.ae_help").GetString(), StringComparison.Ordinal);
         Assert.Contains("log", enDoc.RootElement.GetProperty("command.ae_help").GetString(), StringComparison.Ordinal);
         Assert.Contains("log", zhDoc.RootElement.GetProperty("command.ae_usage").GetString(), StringComparison.Ordinal);

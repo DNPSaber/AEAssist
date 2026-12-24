@@ -276,6 +276,83 @@ public sealed class AutoTrueNorthSchedulingTests
         Assert.Equal(JobActionPositional.TrueNorthActionId, choice.Value.ActionId);
     }
 
+    [Fact]
+    public void EmergencyTrueNorthRescuesManagedHighPotencyMeleeBetween550And750Ms()
+    {
+        var settings = new CombatRoutineSettings { AutoTrueNorth = true };
+        var scheduler = CreateScheduler(settings, trueNorthReady: true, out _);
+        var executor = new HarnessExecutionHost();
+        var rotation = new StubMeleeRotation(managesAutoTrueNorth: true, desiredPositional: JobActionPositional.Rear);
+
+        scheduler.ExecuteFrame(
+            BuildFrame(jobId: JobId.Samurai, enemyFacingRadians: -MathF.PI * 0.5f),
+            State(nowMs: 10_000, gcdRemainingMs: 600),
+            executor,
+            rotation,
+            enabled: true,
+            paused: false);
+
+        var attempt = Assert.Single(scheduler.Attempts);
+        Assert.Equal(JobActionPositional.TrueNorthActionId, attempt.ActualId);
+        Assert.Equal(1, executor.Requests);
+    }
+
+    [Theory]
+    [InlineData(JobId.Dragoon, 600, -MathF.PI * 0.5f, false)]   // 龙骑 40 威力不微卡
+    [InlineData(JobId.Samurai, 500, -MathF.PI * 0.5f, false)]   // 低于 550ms 物理保护线
+    [InlineData(JobId.Samurai, 600, MathF.PI * 0.5f, true)]     // 当前身位正确（即使脚下危险区）不推测性微卡
+    public void EmergencyTrueNorthRespectsJobThresholdLowerBoundAndActualWrongSector(
+        JobId jobId,
+        float gcdRemainingMs,
+        float enemyFacingRadians,
+        bool unsafePosition)
+    {
+        var settings = new CombatRoutineSettings { AutoTrueNorth = true };
+        var scheduler = CreateScheduler(settings, trueNorthReady: true, out _);
+        var executor = new HarnessExecutionHost();
+        var rotation = new StubMeleeRotation(managesAutoTrueNorth: true, desiredPositional: JobActionPositional.Rear);
+
+        var frame = BuildFrame(jobId: jobId, enemyFacingRadians: enemyFacingRadians);
+        if (unsafePosition)
+        {
+            frame = frame with
+            {
+                WorldHints = new WorldHints { IsAvailable = true, IsPositionSafe = false, MaxCastTimeMs = 400 }
+            };
+        }
+
+        scheduler.ExecuteFrame(
+            frame,
+            State(nowMs: 10_000, gcdRemainingMs: gcdRemainingMs),
+            executor,
+            rotation,
+            enabled: true,
+            paused: false);
+
+        Assert.Empty(scheduler.Attempts);
+        Assert.Equal(0, executor.Requests);
+    }
+
+    [Fact]
+    public void EmergencyTrueNorthIgnoresUnreadableGcdSentinel()
+    {
+        var settings = new CombatRoutineSettings { AutoTrueNorth = true };
+        var scheduler = CreateScheduler(settings, trueNorthReady: true, out _);
+        var executor = new HarnessExecutionHost();
+        var rotation = new StubMeleeRotation(managesAutoTrueNorth: true, desiredPositional: JobActionPositional.Rear);
+
+        scheduler.ExecuteFrame(
+            BuildFrame(jobId: JobId.Samurai, enemyFacingRadians: -MathF.PI * 0.5f),
+            State(nowMs: 10_000, gcdRemainingMs: 600, gcdDurationMs: 0),
+            executor,
+            rotation,
+            enabled: true,
+            paused: false);
+
+        Assert.Empty(scheduler.Attempts);
+        Assert.Equal(0, executor.Requests);
+    }
+
     private static CombatScheduler CreateScheduler(
         CombatRoutineSettings settings,
         bool trueNorthReady,
@@ -295,8 +372,8 @@ public sealed class AutoTrueNorthSchedulingTests
             frameworkActionDecision: frameworkActions, actions: actions);
     }
 
-    private static ExecutionHostState State(long nowMs, float gcdRemainingMs) =>
-        new(nowMs, PlayerId, gcdRemainingMs, 2_500, 0, false,
+    private static ExecutionHostState State(long nowMs, float gcdRemainingMs, float gcdDurationMs = 2_500) =>
+        new(nowMs, PlayerId, gcdRemainingMs, gcdDurationMs, 0, false,
             LatencyMs: 50, SafetyMarginMs: 100, WeaveLockBudgetMs: 600);
 
     private static CombatFrame BuildFrame(

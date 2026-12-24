@@ -9,6 +9,9 @@ namespace AEAssist.ACR.ViperAI;
 /// <summary>蝰蛇剑士 oGCD 分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class ViperOgcdRules
 {
+    // 已知长轴高难跳过 0m 起手药、改为对齐 2m/8m 爆发的剩余时长门槛（按爆发窗口起点冻结，不在窗口内翻转）。
+    private const long OpenerPotionDeferRemainingMs = 505_000;
+
     internal static readonly PriorityRule<ViperContext>[] TwinFollowupRules =
     [
         new("vpr.ogcd.thresh-twin", ThreshTwin),
@@ -187,7 +190,7 @@ internal static class ViperOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 6. 灵巧爆发药（双数分钟祖灵入窗前启用；已知 >=490s 长时间轴高难优先对齐 2m 双祖灵与 8m 爆发）。
+    // 6. 灵巧爆发药（双数分钟祖灵入窗前启用；已知 >=505s 长时间轴高难优先对齐 2m 双祖灵与 8m 爆发）。
     private static ResolverResult BurstPotion(in ViperContext ctx)
     {
         if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 1)) != 0)
@@ -197,9 +200,12 @@ internal static class ViperOgcdRules
         var inOpenerCycle = burst.OwnBurstCount <= 1
             && (burst.SinceBurstStartMs is null || burst.SinceBurstStartMs < 60_000)
             && ctx.NowMs < 60_000;
+        // 用爆发窗起点的剩余时长判定（当前剩余 + 已入窗时长），整个开场窗内保持同一结论，
+        // 避免窗口中途跌破门槛后补出一瓶与爆发错位的晚起手药。
+        var burstElapsedMs = Math.Max(0L, burst.SinceBurstStartMs ?? 0L);
         var deferOpenerPotTo2m = inOpenerCycle
             && ctx.FightRemainingMs < long.MaxValue
-            && ctx.FightRemainingMs >= 505_000;
+            && ctx.FightRemainingMs >= OpenerPotionDeferRemainingMs - burstElapsedMs;
 
         if (!deferOpenerPotTo2m
             && ctx.Frame.AutoPotionEnabled

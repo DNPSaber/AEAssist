@@ -37,10 +37,16 @@ public sealed class DutyDataCatalog
     private Dictionary<uint, DutyDataBundle> _byTerritory = [];
     private DutyManifest? _manifest;
     private string? _rootDirectory;
+    private string? _bundledRootDirectory;
+    private string? _userRootDirectory;
     private int _reloadVersion;
 
-    /// <summary>当前数据目录根路径。</summary>
+    /// <summary>当前数据目录主根路径（双目录模式下为用户目录）。</summary>
     public string? RootDirectory => _rootDirectory;
+    /// <summary>只读内置基线数据目录路径（单目录模式下为 null）。</summary>
+    public string? BundledRootDirectory => _bundledRootDirectory;
+    /// <summary>可写用户数据目录路径（单目录模式下等同 <see cref="RootDirectory"/>）。</summary>
+    public string? UserRootDirectory => _userRootDirectory;
     /// <summary>当前加载的清单。</summary>
     public DutyManifest? Manifest => _manifest;
     /// <summary>已加载副本总数。</summary>
@@ -48,7 +54,7 @@ public sealed class DutyDataCatalog
     /// <summary>热重载版本号（每次成功加载递增）。</summary>
     public int ReloadVersion => _reloadVersion;
 
-    /// <summary>从目录加载并严格校验全部 JSON 资产。</summary>
+    /// <summary>从单目录加载并严格校验全部 JSON 资产。</summary>
     public DutyCatalogLoadReport LoadFromDirectory(string rootDirectory, IMechanicLogger? logger = null)
     {
         var report = new DutyCatalogLoadReport();
@@ -60,11 +66,165 @@ public sealed class DutyDataCatalog
             return report;
         }
 
+        var nextByKey = new Dictionary<string, DutyDataBundle>(StringComparer.OrdinalIgnoreCase);
+        var nextByTerritory = new Dictionary<uint, DutyDataBundle>();
+        var manifest = LoadManifestLayer(rootDirectory, overrideRoot: null, nextByKey, nextByTerritory, report, required: true);
+        if (manifest is null)
+            return report;
+
+        // 原子切换已加载快照（无锁读安全）。
+        _bundledRootDirectory = null;
+        _userRootDirectory = rootDirectory;
+        _rootDirectory = rootDirectory;
+        _manifest = manifest;
+        _byKey = nextByKey;
+        _byTerritory = nextByTerritory;
+        _reloadVersion++;
+        report.LoadedDutyCount = nextByKey.Count;
+
+        if (!report.IsSuccess)
+        {
+            foreach (var err in report.Errors)
+                log.Log(MechanicLogLevel.Warning, $"[DutyDataCatalog] {err}");
+        }
+        return report;
+    }
+
+    /// <summary>
+    /// 从只读内置目录与可写用户目录合并加载 JSON 资产：
+    /// 先载内置基线；再叠加用户目录下的 <c>manifest.json</c> 条目及同相对路径的覆写 JSON 文件（无需复制整份清单）。
+    /// </summary>
+    public DutyCatalogLoadReport LoadFromDirectories(
+        string? bundledRootDirectory,
+        string? userRootDirectory,
+        IMechanicLogger? logger = null)
+    {
+        var normalizedBundled = NormalizeOptionalDirectory(bundledRootDirectory);
+        var normalizedUser = NormalizeOptionalDirectory(userRootDirectory);
+        if (normalizedBundled is not null
+            && normalizedUser is not null
+            && string.Equals(normalizedBundled, normalizedUser, StringComparison.OrdinalIgnoreCase))
+        {
+            normalizedBundled = null;
+        }
+
+        if (normalizedBundled is null)
+        {
+            return normalizedUser is null
+                ? new DutyCatalogLoadReport { Errors = { "No duties directory configured." } }
+                : LoadFromDirectory(normalizedUser, logger);
+        }
+
+        var report = new DutyCatalogLoadReport();
+        var log = logger ?? NullMechanicLogger.Instance;
+
+        var hasBundled = Directory.Exists(normalizedBundled) && File.Exists(Path.Combine(normalizedBundled, "manifest.json"));
+        var hasUser = normalizedUser is not null && Directory.Exists(normalizedUser);
+        var hasUserManifest = hasUser && File.Exists(Path.Combine(normalizedUser!, "manifest.json"));
+        if (!hasBundled && !hasUserManifest)
+        {
+            report.Errors.Add($"Manifest root directory not found: {normalizedBundled}");
+            return report;
+        }
+
+        var nextByKey = new Dictionary<string, DutyDataBundle>(StringComparer.OrdinalIgnoreCase);
+        var nextByTerritory = new Dictionary<uint, DutyDataBundle>();
+        var mergedEntries = new List<DutyManifestEntry>();
+        var entryIndexByKey = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        DutyManifest? effectiveManifest = null;
+
+        if (hasBundled)
+        {
+            var bundledManifest = LoadManifestLayer(
+                normalizedBundled,
+                hasUser ? normalizedUser : null,
+                nextByKey,
+                nextByTerritory,
+                report,
+                required: true);
+            if (bundledManifest is not null)
+            {
+                effectiveManifest = bundledManifest;
+                foreach (var entry in bundledManifest.Entries)
+                {
+                    if (string.IsNullOrWhiteSpace(entry.DutyKey))
+                        continue;
+                    var key = entry.DutyKey.Trim();
+                    entryIndexByKey[key] = mergedEntries.Count;
+                    mergedEntries.Add(entry);
+                }
+            }
+        }
+
+        if (hasUserManifest)
+        {
+            var userManifest = LoadManifestLayer(
+                normalizedUser!,
+                overrideRoot: null,
+                nextByKey,
+                nextByTerritory,
+                report,
+                required: !hasBundled);
+            if (userManifest is not null)
+            {
+                effectiveManifest ??= userManifest;
+                foreach (var entry in userManifest.Entries)
+                {
+                    if (string.IsNullOrWhiteSpace(entry.DutyKey))
+                        continue;
+                    var key = entry.DutyKey.Trim();
+                    if (entryIndexByKey.TryGetValue(key, out var idx))
+                        mergedEntries[idx] = entry;
+                    else
+                    {
+                        entryIndexByKey[key] = mergedEntries.Count;
+                        mergedEntries.Add(entry);
+                    }
+                }
+            }
+        }
+
+        if (effectiveManifest is null)
+            return report;
+
+        var mergedManifest = new DutyManifest
+        {
+            SchemaVersion = effectiveManifest.SchemaVersion,
+            DutiesFile = effectiveManifest.DutiesFile,
+            Entries = mergedEntries
+        };
+
+        _bundledRootDirectory = normalizedBundled;
+        _userRootDirectory = normalizedUser;
+        _rootDirectory = normalizedUser ?? normalizedBundled;
+        _manifest = mergedManifest;
+        _byKey = nextByKey;
+        _byTerritory = nextByTerritory;
+        _reloadVersion++;
+        report.LoadedDutyCount = nextByKey.Count;
+
+        if (!report.IsSuccess)
+        {
+            foreach (var err in report.Errors)
+                log.Log(MechanicLogLevel.Warning, $"[DutyDataCatalog] {err}");
+        }
+        return report;
+    }
+
+    private static DutyManifest? LoadManifestLayer(
+        string rootDirectory,
+        string? overrideRoot,
+        Dictionary<string, DutyDataBundle> nextByKey,
+        Dictionary<uint, DutyDataBundle> nextByTerritory,
+        DutyCatalogLoadReport report,
+        bool required)
+    {
         var manifestPath = Path.Combine(rootDirectory, "manifest.json");
         if (!File.Exists(manifestPath))
         {
-            report.Errors.Add($"Missing manifest.json at: {manifestPath}");
-            return report;
+            if (required)
+                report.Errors.Add($"Missing manifest.json at: {manifestPath}");
+            return null;
         }
 
         DutyManifest? manifest;
@@ -76,16 +236,16 @@ public sealed class DutyDataCatalog
         catch (Exception ex)
         {
             report.Errors.Add($"Failed to parse manifest.json: {ex.Message}");
-            return report;
+            return null;
         }
 
         if (manifest is null)
         {
             report.Errors.Add("manifest.json deserialized to null.");
-            return report;
+            return null;
         }
 
-        var dutiesPath = Path.Combine(rootDirectory, manifest.DutiesFile);
+        var dutiesPath = ResolveLayeredPath(rootDirectory, overrideRoot, manifest.DutiesFile);
         var metadataByKey = new Dictionary<string, DutyMetadataEntry>(StringComparer.OrdinalIgnoreCase);
         if (File.Exists(dutiesPath))
         {
@@ -111,9 +271,6 @@ public sealed class DutyDataCatalog
             report.Errors.Add($"Missing duties file '{manifest.DutiesFile}' referenced by manifest.json.");
         }
 
-        var nextByKey = new Dictionary<string, DutyDataBundle>(manifest.Entries.Count, StringComparer.OrdinalIgnoreCase);
-        var nextByTerritory = new Dictionary<uint, DutyDataBundle>(manifest.Entries.Count);
-
         foreach (var entry in manifest.Entries)
         {
             if (string.IsNullOrWhiteSpace(entry.DutyKey))
@@ -137,7 +294,7 @@ public sealed class DutyDataCatalog
             DutyMechanicsDocument? mechanics = null;
             if (!string.IsNullOrWhiteSpace(entry.MechanicsFile))
             {
-                var mechPath = Path.Combine(rootDirectory, entry.MechanicsFile);
+                var mechPath = ResolveLayeredPath(rootDirectory, overrideRoot, entry.MechanicsFile);
                 if (File.Exists(mechPath))
                 {
                     try
@@ -159,7 +316,7 @@ public sealed class DutyDataCatalog
             var strategies = DutyStrategyCatalog.Empty;
             if (!string.IsNullOrWhiteSpace(entry.StrategiesFile))
             {
-                var stratPath = Path.Combine(rootDirectory, entry.StrategiesFile);
+                var stratPath = ResolveLayeredPath(rootDirectory, overrideRoot, entry.StrategiesFile);
                 if (File.Exists(stratPath))
                 {
                     try
@@ -188,7 +345,7 @@ public sealed class DutyDataCatalog
             DutyWaymarksDocument? waymarks = null;
             if (!string.IsNullOrWhiteSpace(entry.WaymarksFile))
             {
-                var wmPath = Path.Combine(rootDirectory, entry.WaymarksFile);
+                var wmPath = ResolveLayeredPath(rootDirectory, overrideRoot, entry.WaymarksFile);
                 if (File.Exists(wmPath))
                 {
                     try
@@ -214,33 +371,48 @@ public sealed class DutyDataCatalog
                 Strategies = strategies,
                 Waymarks = waymarks
             };
+
+            if (nextByKey.TryGetValue(key, out var prevBundle))
+            {
+                var prevTid = prevBundle.Metadata.TerritoryId;
+                if (prevTid != 0u && nextByTerritory.TryGetValue(prevTid, out var mapped) && ReferenceEquals(mapped, prevBundle))
+                    nextByTerritory.Remove(prevTid);
+            }
+
             nextByKey[key] = bundle;
             var tid = meta.TerritoryId != 0u ? meta.TerritoryId : entry.TerritoryId;
             if (tid != 0u)
                 nextByTerritory[tid] = bundle;
         }
 
-        // 原子切换已加载快照（无锁读安全）。
-        _rootDirectory = rootDirectory;
-        _manifest = manifest;
-        _byKey = nextByKey;
-        _byTerritory = nextByTerritory;
-        _reloadVersion++;
-        report.LoadedDutyCount = nextByKey.Count;
-
-        if (!report.IsSuccess)
-        {
-            foreach (var err in report.Errors)
-                log.Log(MechanicLogLevel.Warning, $"[DutyDataCatalog] {err}");
-        }
-        return report;
+        return manifest;
     }
 
-    /// <summary>热重载当前根目录。</summary>
-    public DutyCatalogLoadReport Reload(IMechanicLogger? logger = null) =>
-        string.IsNullOrWhiteSpace(_rootDirectory)
+    private static string ResolveLayeredPath(string baseRoot, string? overrideRoot, string relativePath)
+    {
+        if (!string.IsNullOrWhiteSpace(overrideRoot))
+        {
+            var overridePath = Path.Combine(overrideRoot, relativePath);
+            if (File.Exists(overridePath))
+                return overridePath;
+        }
+
+        return Path.Combine(baseRoot, relativePath);
+    }
+
+    private static string? NormalizeOptionalDirectory(string? path)
+        => string.IsNullOrWhiteSpace(path) ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim()));
+
+    /// <summary>热重载当前目录（单目录或双目录叠加）。</summary>
+    public DutyCatalogLoadReport Reload(IMechanicLogger? logger = null)
+    {
+        if (!string.IsNullOrWhiteSpace(_bundledRootDirectory))
+            return LoadFromDirectories(_bundledRootDirectory, _userRootDirectory, logger);
+
+        return string.IsNullOrWhiteSpace(_rootDirectory)
             ? new DutyCatalogLoadReport { Errors = { "Catalog has not been loaded yet." } }
             : LoadFromDirectory(_rootDirectory, logger);
+    }
 
     /// <summary>按统一 dutyKey 查询副本束。</summary>
     public bool TryGetByDutyKey(string? dutyKey, out DutyDataBundle bundle)

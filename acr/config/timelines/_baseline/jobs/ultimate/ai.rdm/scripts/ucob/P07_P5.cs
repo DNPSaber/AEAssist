@@ -18,10 +18,12 @@ public sealed class P07_P5Script : ITimelineJobScript
 
         plan.OnMechanic("p5_9964_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 黄金巴哈·首次无尽顿悟（致命AOE交昏乱）", "P5 Morn Afah (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle");
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p5_9964_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 黄金巴哈·四次无尽顿悟（致命AOE交昏乱）", "P5 Morn Afah (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle");
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
     }
 }

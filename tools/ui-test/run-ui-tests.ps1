@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('all', 'host', 'combat', 'bard')]
+    [ValidateSet('all', 'host', 'combat', 'bard', 'tank')]
     [string]$Suite = 'all',
     [ValidateSet('zh-CN', 'en')]
     [string]$Lang = 'zh-CN',

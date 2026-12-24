@@ -17,6 +17,7 @@ public sealed class P01_P1Script : ITimelineJobScript
 
         plan.OnMechanic("p1_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("无控急行 (全屏物理/致命) · 魔罩吸收自保", "P1 Unlimited Express (Physical Raidwide / Lethal) - Manaward (personal shield)")
-            .UseCommand("mit.self.manaward");
+            .UseCommand("mit.self.manaward")
+            .RetryUntilWindowEnd();
     }
 }

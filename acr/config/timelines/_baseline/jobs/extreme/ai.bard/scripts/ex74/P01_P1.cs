@@ -21,6 +21,7 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("无控急行（物理全屏/Lethal）：行吟 15% 团减覆盖判定", "P1 Unlimited Express (Physical Raidwide / Lethal) - Troubadour (party mitigation)")
             .UseCommand("mit.party.troubadour")
+            .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
     }
 }

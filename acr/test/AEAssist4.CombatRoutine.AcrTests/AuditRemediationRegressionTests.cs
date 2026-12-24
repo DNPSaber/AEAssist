@@ -656,9 +656,9 @@ public sealed class AuditRemediationRegressionTests
         Assert.NotEqual(BlueMageActions.WhiteWind.Key, bluGcd.Intent.ActionKey);
     }
 
-    /// <summary>五职业引导状态下，宿主的减伤与死刑回调也不得打断当前引导。</summary>
+    /// <summary>需持续引导的技能保护减伤与死刑回调，命运之轮则按减伤覆盖时间决策。</summary>
     [Fact]
-    public void ChannelGuard_BlocksMitigationCallbacksWhileChannelingAcrossFiveJobs()
+    public void ChannelGuard_ProtectsSustainedChannelsAndResumesAfterCollectiveUnconscious()
     {
         var req = new MitigationRequest(EnemyId, 1001u, 7_500) { Severity = TimelineEventSeverity.High, IsMultiHit = true };
         var ctx = new ResolverContext(1, default);
@@ -671,7 +671,7 @@ public sealed class AuditRemediationRegressionTests
         Assert.Null(pld.Mitigation!(pldFrame, ctx, req));
         Assert.Null(pld.TankBusterMitigation!(pldFrame, ctx, req with { MarkerKind = DamageMarkerKind.TankBuster }));
 
-        // 占星命运之轮（848）：即使减伤 buff 849 即将过期也不打断引导。
+        // 命运之轮的引导（848）不妨碍后续减伤，但不重复交轮，且已有减伤（849）能覆盖落点时不叠交。
         var ast = LoadFrozenRotation("AstrologianAI", "AstrologianAI.dll", out _);
         var astFrame = BuildFrame(ast.ActionCatalog, JobId.Astrologian, JobRole.Healer, 100,
             new JobGaugePayload(JobGaugeKind.Astrologian, 1, null)
@@ -679,7 +679,14 @@ public sealed class AuditRemediationRegressionTests
                 Astrologian = new AstrologianGauge(AstrologianCard.None, AstrologianCard.None, AstrologianCard.None, AstrologianCard.None, AstrologianDraw.Astral)
             },
             inCombat: true, statuses: [new StatusSnapshot(PlayerId, 848u, PlayerId, 10_000, 1)]);
-        Assert.Null(ast.Mitigation!(astFrame, ctx, req));
+        var next = Assert.IsType<MitigationAction>(ast.Mitigation!(astFrame, ctx, req));
+        Assert.Equal(AstrologianActions.NeutralSect.Key, next.ActionKey);
+        var covered = astFrame with
+        {
+            Statuses = new[] { new StatusSnapshot(PlayerId, AstrologianJobFacts.CollectiveUnconsciousMitStatus, PlayerId, 5_000, 1) },
+            StatusIndex = default
+        };
+        Assert.Null(ast.Mitigation!(covered, ctx, req));
 
         // 武士默想（1231）
         var sam = LoadFrozenRotation("SamuraiAI", "SamuraiAI.dll", out _);

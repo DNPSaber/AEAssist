@@ -24,6 +24,7 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_25543_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 天踵（雷枪后物理死刑交牵制）", "P1 Heavenly Heel (Physical Tankbuster / Lethal) - Feint (party physical mitigation) [tank swap]")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_25308_1", TimelineAnchor.Start, leadMs: 0, windowMs: 6500)

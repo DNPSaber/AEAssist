@@ -13,42 +13,50 @@ public sealed class P04_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4", "p4_19080_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 结晶破碎（时空潜行上天期间交石之心）", "P4 Tetrashatter (Magical Tankbuster / Low) - Heart of Corundum (personal mitigation)")
-            .UseCommand("mit.self.heart_of_corundum");
+            .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd();
 
 
         plan.OnMechanic("p4", "p4_19072_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 神罚射线（致命魔法死刑交极光抬血）", "P4 Chastening Heat (Magical Tankbuster / Lethal) - Aurora (regen)")
             .UseCommand("mit.self.aurora")
+            .RetryUntilWindowEnd()
             .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4", "p4_19072_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 神罚射线（致命魔法死刑叠石之心）", "P4 Chastening Heat (Magical Tankbuster / Lethal) - Heart of Corundum (personal mitigation)")
             .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4", "p4_19074_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 圣炎（致命魔法死刑交铁壁）", "P4 Divine Spear (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4", "p4_19074_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P4 圣炎（致命魔法死刑叠极光）", "P4 Divine Spear (Magical Tankbuster / Lethal) - Aurora (regen) [tank swap, 3 hits]")
             .UseCommand("mit.self.aurora")
+            .RetryUntilWindowEnd()
             .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
 
 
 
         plan.OnMechanic("p4", "p4_18506_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 超级跳跃 #2（引导死刑交星云）", "P4 Super Jump (Physical Tankbuster / Low) - Great Nebula (major personal mitigation)")
-            .UseCommand("mit.self.nebula");
+            .UseCommand("mit.self.nebula")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p4", "p4_18535_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 罪恶感（连线承伤交石之心）", "P4 Repentance (Magical Tankbuster / Medium) - Heart of Corundum (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.heart_of_corundum");
+            .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p4", "p4_19075_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 百万神圣 #1（致命全屏AOE交雪仇）", "P4 Mega Holy (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
 
 
@@ -56,6 +64,7 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4", "p4_19075_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 百万神圣 #2（连续致命魔法AOE交光之心）", "P4 Mega Holy (Magical Raidwide / Lethal) - Heart of Light (party magic mitigation)")
             .UseCommand("mit.party.heart_of_light")
+            .RetryUntilWindowEnd()
             .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
 
 

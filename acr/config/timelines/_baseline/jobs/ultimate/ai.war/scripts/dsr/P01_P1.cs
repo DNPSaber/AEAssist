@@ -21,31 +21,38 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_25541_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 阿斯卡隆之威（雷枪前高伤死刑开复仇）", "P1 Ascalon's Might (Physical Tankbuster / High) - Damnation (major personal mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.self.vengeance")
+            .RetryUntilWindowEnd()
             .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_25299_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1 圣光剑舞（雷枪连击死刑开战栗抬血线）", "P1 Holy Bladedance (Physical Tankbuster / High) - Thrill of Battle (max HP & healing boost) [tank swap, 5 hits]")
-            .UseCommand("mit.self.thrill");
+            .UseCommand("mit.self.thrill")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p1_25542_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 古代爆震（雷枪后致命全团AOE交雪仇）", "P1 Ancient Quaga (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_25543_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 天踵（换T致命死刑开铁壁）", "P1 Heavenly Heel (Physical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap]")
             .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_25543_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 天踵（换T致命死刑补原初的血气）", "P1 Heavenly Heel (Physical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap]")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_25553_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 龙眼之邪（圣杖中段开原初的血气）", "P1 the Dragon's Gaze (Magical Tankbuster / Low) - Bloodwhetting (personal mitigation & heal)")
-            .UseCommand("mit.self.bloodwhetting");
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p1_25308_1", TimelineAnchor.Start, leadMs: 0, windowMs: 6500)
             .Note("P1 圣杖·坚定信仰（远离骑士时防击退）", "P1 Faith Unmoving (prevent knockback away from the knight)")
             .Poll(TryPreventFaithUnmovingKnockback);
         plan.OnMechanic("p1_25534_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 万物终结（托尔丹致命AOE交雪仇）", "P1 Ultimate End (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
     }
 

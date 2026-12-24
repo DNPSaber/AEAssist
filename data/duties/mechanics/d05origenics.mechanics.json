@@ -21,7 +21,7 @@
           "param1": 0,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 5,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 1,
@@ -71,7 +71,7 @@
           "param1": 2,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 4.2,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
@@ -80,7 +80,8 @@
           "targetPartyMask": 255,
           "stageIndex": 0,
           "persistAfterCastSec": 24,
-          "clearOnMapEffectId": 524292
+          "clearOnMapEffectId": 524292,
+          "voidzoneObjectDataId": 2006588
         },
         {
           "ruleId": "d051herpekaris_writhing_riot_right_36465",
@@ -213,6 +214,56 @@
           "priority": 80,
           "targetPartyMask": 255,
           "stageIndex": 0
+        },
+        {
+          "ruleId": "d051herpekaris_tankbuster_36518",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 36518,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "TankBusterHint",
+          "shape": "Circle",
+          "originSource": "TargetActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 5,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0,
+          "hintCode": "tank_buster",
+          "suppressHeadmarkerId": 218
+        },
+        {
+          "ruleId": "d051herpekaris_linestack_36473",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 36473,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Stack",
+          "shape": "Circle",
+          "originSource": "TargetActor",
+          "param1": 4,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 5.5,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
         }
       ],
       "arena": {
@@ -263,11 +314,11 @@
           },
           "action": "Hazard",
           "shape": "Circle",
-          "originSource": "SourceActor",
+          "originSource": "CastLocation",
           "param1": 5,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 3,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
@@ -279,10 +330,10 @@
       ],
       "arena": {
         "shape": 2,
-        "centerX": -172,
+        "centerX": -127.5,
         "centerZ": -80,
-        "halfWidthOrRadius": 39,
-        "halfLength": 6,
+        "halfWidthOrRadius": 83.5,
+        "halfLength": 19.6,
         "rotationRad": 0,
         "edgeInsetYalms": 0.5
       }
@@ -305,7 +356,7 @@
           "param1": 0,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 5,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 1,
@@ -330,7 +381,7 @@
           "param1": 30,
           "param2": 0.785,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 8,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
@@ -354,7 +405,7 @@
           "param1": 40,
           "param2": 2,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 5,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
@@ -378,7 +429,7 @@
           "param1": 4,
           "param2": 5,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 4.7,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
@@ -402,7 +453,7 @@
           "param1": 40,
           "param2": 5,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 5,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
@@ -426,14 +477,15 @@
           "param1": 5,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 8,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 1,
           "severity": 3,
           "priority": 80,
           "targetPartyMask": 255,
-          "stageIndex": 0
+          "stageIndex": 0,
+          "suppressHeadmarkerId": 345
         },
         {
           "ruleId": "d052deceiver_knockback_36367",
@@ -446,11 +498,11 @@
           },
           "action": "Knockback",
           "shape": "Circle",
-          "originSource": "SourceActor",
-          "param1": 15,
+          "originSource": "CastLocation",
+          "param1": 30,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 8,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 1,
@@ -468,7 +520,27 @@
         "halfLength": 25,
         "rotationRad": 0,
         "edgeInsetYalms": 0.5
-      }
+      },
+      "suppressActionIds": [
+        36373,
+        36426,
+        38807
+      ],
+      "arenaChanges": [
+        {
+          "mapEffectId": 131073,
+          "mapEffectSubId": 18,
+          "arena": {
+            "shape": 2,
+            "centerX": -172,
+            "centerZ": -142,
+            "halfWidthOrRadius": 20,
+            "halfLength": 20,
+            "rotationRad": 0,
+            "edgeInsetYalms": 0.5
+          }
+        }
+      ]
     },
     {
       "stageId": "d053ambrose",
@@ -488,7 +560,7 @@
           "param1": 0,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 5,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 1,
@@ -513,7 +585,7 @@
           "param1": 70,
           "param2": 6.5,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 10,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
@@ -523,31 +595,7 @@
           "stageIndex": 0
         },
         {
-          "ruleId": "d053ambrose_knockback_36433",
-          "trigger": {
-            "kind": "CastStarted",
-            "id": 36433,
-            "subId": 0,
-            "afterSec": 0,
-            "selfOnly": false
-          },
-          "action": "Knockback",
-          "shape": "Circle",
-          "originSource": "SourceActor",
-          "param1": 15,
-          "param2": 0,
-          "param3": 0,
-          "durationSec": 4,
-          "isRadial": true,
-          "immuneCanNegate": true,
-          "dangerWeight": 1,
-          "severity": 3,
-          "priority": 80,
-          "targetPartyMask": 255,
-          "stageIndex": 0
-        },
-        {
-          "ruleId": "d053ambrose_knockback_36434",
+          "ruleId": "d053ambrose_selftargetedaoe_36434",
           "trigger": {
             "kind": "CastStarted",
             "id": 36434,
@@ -555,16 +603,16 @@
             "afterSec": 0,
             "selfOnly": false
           },
-          "action": "Knockback",
-          "shape": "Circle",
-          "originSource": "SourceActor",
+          "action": "Hazard",
+          "shape": "Rect",
+          "originSource": "CastLocation",
           "param1": 15,
-          "param2": 0,
+          "param2": 10,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 7,
           "isRadial": true,
           "immuneCanNegate": true,
-          "dangerWeight": 1,
+          "dangerWeight": 2,
           "severity": 3,
           "priority": 80,
           "targetPartyMask": 255,
@@ -581,11 +629,11 @@
           },
           "action": "Hazard",
           "shape": "Circle",
-          "originSource": "SourceActor",
+          "originSource": "CastLocation",
           "param1": 22,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 6,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
@@ -609,14 +657,139 @@
           "param1": 5,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 5,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 1,
           "severity": 3,
           "priority": 80,
           "targetPartyMask": 255,
+          "stageIndex": 0,
+          "suppressHeadmarkerId": 376
+        },
+        {
+          "ruleId": "d053ambrose_selftargetedaoe_39233",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 39233,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 26,
+          "param2": 1.5708,
+          "param3": 0,
+          "durationSec": 5,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
           "stageIndex": 0
+        },
+        {
+          "ruleId": "d053ambrose_selftargetedaoe_39072",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 39072,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 26,
+          "param2": 1.5708,
+          "param3": 0,
+          "durationSec": 9.8,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d053ambrose_selftargetedaoe_38953",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 38953,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Rect",
+          "originSource": "SourceActor",
+          "param1": 33,
+          "param2": 5,
+          "param3": 0,
+          "durationSec": 0.3,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0,
+          "delayAfterTriggerSec": 9.3,
+          "clearOnActionId": 38954
+        },
+        {
+          "ruleId": "d053ambrose_selftargetedaoe_36431",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 36431,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Rect",
+          "originSource": "SourceActor",
+          "param1": 33,
+          "param2": 5,
+          "param3": 0,
+          "durationSec": 1,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d053ambrose_tankbuster_36437",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 36437,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "TankBusterHint",
+          "shape": "Circle",
+          "originSource": "TargetActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 5,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0,
+          "hintCode": "tank_buster",
+          "suppressHeadmarkerId": 218
         }
       ],
       "arena": {
@@ -627,7 +800,25 @@
         "halfLength": 24,
         "rotationRad": 0,
         "edgeInsetYalms": 0.5
-      }
+      },
+      "arenaChanges": [
+        {
+          "mapEffectId": 131073,
+          "mapEffectSubId": 40,
+          "arena": {
+            "shape": 2,
+            "centerX": 190,
+            "centerZ": 0,
+            "halfWidthOrRadius": 15,
+            "halfLength": 19.5,
+            "rotationRad": 0,
+            "edgeInsetYalms": 0.5
+          }
+        }
+      ],
+      "suppressActionIds": [
+        36433
+      ]
     }
   ],
   "globalRules": [],

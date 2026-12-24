@@ -17,21 +17,25 @@ public sealed class P06_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4_9896_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 垂直下落（双体物理死刑交天眼通）", "P4 Plummet (Physical Tankbuster / Medium) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu");
+            .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p4_9914_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 百万核爆（双体致命全团AOE交天眼通）", "P4 Megaflare (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd()
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4_9897_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 死刑（双体物理死刑交牵制）", "P4 Death Sentence (Physical Tankbuster / Lethal) - Feint (party physical mitigation) [tank swap]")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4_9961_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 万亿核爆（转场致命AOE交天眼通）", "P4 Teraflare (Magical Raidwide / Lethal) - Tengentsu (personal mitigation) [intermission]")
             .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd()
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
     }
 }

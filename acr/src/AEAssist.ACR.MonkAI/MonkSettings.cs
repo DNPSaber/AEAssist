@@ -11,6 +11,13 @@ internal static class MonkSettings
 
     public const string MutHoldThunderclapMovingOn = "mut.hold_thunderclap_moving.on";
 
+    public const string OpenerBlitz = "opener-blitz";
+    public const string OpenerBlitzAuto = "auto";
+    public const string OpenerBlitzYinYang = "yin-yang";
+    public const string OpenerBlitzYangYin = "yang-yin";
+    public const string OpenerBlitzDoubleYin = "double-yin";
+    public const string OpenerBlitzDoubleYang = "double-yang";
+
     public const string PresetHighEnd = "preset.high_end";
     public const string PresetDungeon = "preset.dungeon";
 
@@ -23,8 +30,28 @@ internal static class MonkSettings
     public const string OverlayPaneControls = "controls";
     public const string OverlayPaneHotkeys = "hotkeys";
 
+    private static readonly IReadOnlyList<UiOption> OpenerBlitzOptions =
+    [
+        new(OpenerBlitzAuto, "ai.mnk.opener_blitz_auto"), // 自动
+        new(OpenerBlitzYinYang, "ai.mnk.opener_blitz_yin_yang"), // 阴阳（太阴→太阳）
+        new(OpenerBlitzYangYin, "ai.mnk.opener_blitz_yang_yin"), // 阳阴（太阳→太阴）
+        new(OpenerBlitzDoubleYin, "ai.mnk.opener_blitz_double_yin"), // 双阴（双太阴→太阳）
+        new(OpenerBlitzDoubleYang, "ai.mnk.opener_blitz_double_yang"), // 双阳（双太阳→太阴）
+    ];
+
     /// <summary>武僧声明的完整 UI、热键、更新日志与浮层窗格。</summary>
     public static readonly RotationUi Ui = BuildUi();
+
+    /// <summary>读取起手必杀技命轮组合；缺失或未知值回退自动策略。</summary>
+    public static MonkOpenerBlitzPattern ReadOpenerBlitzPattern(ICallbackContext? context) =>
+        SettingQuery.ReadOptionOrDefault(context, OpenerBlitz, OpenerBlitzAuto) switch
+        {
+            OpenerBlitzYinYang => MonkOpenerBlitzPattern.YinYang,
+            OpenerBlitzYangYin => MonkOpenerBlitzPattern.YangYin,
+            OpenerBlitzDoubleYin => MonkOpenerBlitzPattern.DoubleYin,
+            OpenerBlitzDoubleYang => MonkOpenerBlitzPattern.DoubleYang,
+            _ => MonkOpenerBlitzPattern.Auto,
+        };
 
     private static RotationUi BuildUi() =>
         new AcrStandardUiBuilder()
@@ -35,6 +62,13 @@ internal static class MonkSettings
                 defaultValue: true,
                 sectionKey: "ai.mnk.section.combat", // 战斗控制
                 descriptionKey: "ai.mnk.hold_thunderclap_moving_hint")
+            .AddSelectSetting(
+                OpenerBlitz,
+                "ai.mnk.opener_blitz", // 起手必杀技
+                OpenerBlitzAuto,
+                OpenerBlitzOptions,
+                sectionKey: "ai.mnk.section.combat", // 战斗控制
+                descriptionKey: "ai.mnk.opener_blitz_hint")
             .AddOverlayHotkey(
                 HotkeyFeint,
                 "ai.mnk.hotkey.feint", // 牵制（目标减伤）
@@ -67,6 +101,11 @@ internal static class MonkSettings
             .AddPreset(
                 PresetDungeon,
                 MutHoldThunderclapMovingOn)
+            .AddChangelog(
+                "4.3.0",
+                "2026-12-24",
+                "ai.mnk.changelog.4_3_0.title",
+                "ai.mnk.changelog.4_3_0.opener")
             .AddChangelog(
                 "4.2.0",
                 "2026-12-15",

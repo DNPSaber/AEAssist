@@ -12,6 +12,14 @@ public sealed class DeclarativeEncounterEngine
     /// <summary>最大并发活跃声明式效果数。</summary>
     public const int MaxActiveEffects = 64;
 
+    /// <summary>单帧最大实时追踪地面/移动残留区域数。</summary>
+    public const int MaxLiveVoidzones = 32;
+
+    /// <summary>单帧最大实时追踪优先转火目标数。</summary>
+    public const int MaxLivePriorityTargets = 8;
+
+    private const float VoidzoneDedupDistSqYalms = 2.25f;
+
     private struct ActiveEffect
     {
         public int RuleIndex;
@@ -27,12 +35,74 @@ public sealed class DeclarativeEncounterEngine
         public bool IsActive;
     }
 
+    private struct LiveVoidzone
+    {
+        public int RuleIndex;
+        public uint DataId;
+        public uint NumericId;
+        public Vector2 OriginXZ;
+        public float RadiusYalms;
+        public float DangerWeight;
+        public PartyBitMask TargetPartyMask;
+    }
+
+    private readonly struct CompiledArenaChange
+    {
+        public required uint MapEffectId { get; init; }
+        public required uint? MapEffectSubId { get; init; }
+        public required ArenaBoundsSpec Arena { get; init; }
+    }
+
+    private readonly struct CompiledStateBinding
+    {
+        public required TraversalStateMask State { get; init; }
+        public required uint StatusId { get; init; }
+    }
+
+    private struct CompiledIsland
+    {
+        public byte IslandId;
+        public ArenaBoundsSpec Bounds;
+        public float ElevationY;
+        public float ElevationToleranceY;
+        public bool InitiallyWalkable;
+        public bool IsWalkableNow;
+        public uint ToggleMapEffectId;
+        public uint? ToggleMapEffectSubId;
+        public uint EnableState;
+        public uint DisableState;
+    }
+
+    private readonly struct CompiledDynamicAffordance
+    {
+        public required AffordanceDef Def { get; init; }
+        public required uint NumericId { get; init; }
+    }
+
     private readonly DutyMechanicsDocument _document;
     private readonly CompiledRule[] _rules;
+    private readonly int[] _liveVoidzoneRuleIndices;
+    private readonly int[] _livePriorityTargetRuleIndices;
     private readonly ArenaBounds[] _stageArenas;
+    private readonly uint[][] _stageSuppressActionIds;
+    private readonly CompiledArenaChange[][] _stageArenaChanges;
+    private readonly CompiledStateBinding[] _docStateBindings;
+    private readonly CompiledStateBinding[][] _stageStateBindings;
+    private readonly CompiledIsland[] _docIslands;
+    private readonly CompiledIsland[][] _stageIslands;
+    private readonly AffordanceSpec[] _docStaticAffordances;
+    private readonly AffordanceSpec[][] _stageStaticAffordances;
+    private readonly CompiledDynamicAffordance[] _docDynamicAffordances;
+    private readonly CompiledDynamicAffordance[][] _stageDynamicAffordances;
     private readonly ActiveEffect[] _activeEffects = new ActiveEffect[MaxActiveEffects];
+    private readonly LiveVoidzone[] _liveVoidzones = new LiveVoidzone[MaxLiveVoidzones];
+    private readonly PriorityTargetSpec[] _livePriorityTargets = new PriorityTargetSpec[MaxLivePriorityTargets];
+    private readonly AffordanceSpec[] _liveAffordances = new AffordanceSpec[TacticalInputSlot.MaxAffordances];
     private readonly bool[] _timeoutFired;
     private int _activeCount;
+    private int _liveVoidzoneCount;
+    private int _livePriorityTargetCount;
+    private int _liveAffordanceCount;
     private uint _effectInstanceSeq;
     private string _currentStageId;
     private int _currentStageIndex;
@@ -60,11 +130,49 @@ public sealed class DeclarativeEncounterEngine
         _currentStageIndex = document.Stages.Count > 0 ? 0 : -1;
         _currentArena = document.DefaultArena?.ToSpec() ?? ArenaBoundsSpec.Unbounded();
         _stageArenas = new ArenaBounds[document.Stages.Count];
+        _stageSuppressActionIds = new uint[document.Stages.Count][];
+        _stageArenaChanges = new CompiledArenaChange[document.Stages.Count][];
+        _docStateBindings = CompileStateBindings(document.StateBindings);
+        _stageStateBindings = new CompiledStateBinding[document.Stages.Count][];
+        _docIslands = CompileIslands(document.Islands);
+        _stageIslands = new CompiledIsland[document.Stages.Count][];
+        CompileAffordances(document.Affordances, out _docStaticAffordances, out _docDynamicAffordances);
+        _stageStaticAffordances = new AffordanceSpec[document.Stages.Count][];
+        _stageDynamicAffordances = new CompiledDynamicAffordance[document.Stages.Count][];
         for (var i = 0; i < document.Stages.Count; i++)
         {
-            _stageArenas[i] = document.Stages[i].Arena is { } a
+            var stage = document.Stages[i];
+            _stageArenas[i] = stage.Arena is { } a
                 ? a.ToSpec().ToArenaBounds()
                 : ArenaBounds.CreateUnbounded();
+            _stageSuppressActionIds[i] = stage.SuppressActionIds is { Count: > 0 } sids
+                ? sids.ToArray()
+                : [];
+            _stageStateBindings[i] = CompileStateBindings(stage.StateBindings);
+            _stageIslands[i] = CompileIslands(stage.Islands);
+            CompileAffordances(stage.Affordances, out _stageStaticAffordances[i], out _stageDynamicAffordances[i]);
+            if (stage.ArenaChanges is { Count: > 0 } changes)
+            {
+                var compiledChanges = new List<CompiledArenaChange>(changes.Count);
+                for (var c = 0; c < changes.Count; c++)
+                {
+                    var ch = changes[c];
+                    if (ch.MapEffectId != 0u && ch.Arena is not null)
+                    {
+                        compiledChanges.Add(new CompiledArenaChange
+                        {
+                            MapEffectId = ch.MapEffectId,
+                            MapEffectSubId = ch.MapEffectSubId,
+                            Arena = ch.Arena.ToSpec()
+                        });
+                    }
+                }
+                _stageArenaChanges[i] = compiledChanges.ToArray();
+            }
+            else
+            {
+                _stageArenaChanges[i] = [];
+            }
         }
 
         var groupIds = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -78,6 +186,20 @@ public sealed class DeclarativeEncounterEngine
         }
 
         _rules = compiled.ToArray();
+        var liveVzIndices = new List<int>();
+        var livePrioIndices = new List<int>();
+        for (var i = 0; i < _rules.Length; i++)
+        {
+            var def = _rules[i].Def;
+            if (def.VoidzoneObjectDataId != 0u || def.VoidzoneActorDataId != 0u)
+                liveVzIndices.Add(i);
+            if (def.Trigger.Kind == MechanicTriggerKind.ActorCreated
+                && def.Action == MechanicActionKind.PriorityTarget
+                && def.Trigger.Id != 0u)
+                livePrioIndices.Add(i);
+        }
+        _liveVoidzoneRuleIndices = liveVzIndices.ToArray();
+        _livePriorityTargetRuleIndices = livePrioIndices.ToArray();
         _timeoutFired = new bool[_rules.Length];
         ApplyStageArena(_currentStageId);
     }
@@ -113,6 +235,14 @@ public sealed class DeclarativeEncounterEngine
             if (r.Def.ClearOnActionId != 0u)
                 AddUniqueId(destination, ref count, r.Def.ClearOnActionId);
         }
+
+        if ((uint)_currentStageIndex < (uint)_stageSuppressActionIds.Length)
+        {
+            var suppressed = _stageSuppressActionIds[_currentStageIndex];
+            for (var i = 0; i < suppressed.Length && count < destination.Length; i++)
+                AddUniqueId(destination, ref count, suppressed[i]);
+        }
+
         return count;
     }
 
@@ -147,15 +277,20 @@ public sealed class DeclarativeEncounterEngine
         Array.Clear(_activeEffects, 0, _activeEffects.Length);
         Array.Clear(_timeoutFired, 0, _timeoutFired.Length);
         _activeCount = 0;
+        _liveVoidzoneCount = 0;
+        _livePriorityTargetCount = 0;
+        _liveAffordanceCount = 0;
         _effectInstanceSeq = 0;
         _stageEnterSec = 0f;
+        ResetIslandStates();
         if (!preserveStage)
         {
             _currentStageId = _document.Stages.Count > 0 ? _document.Stages[0].StageId : "P1";
             _currentStageIndex = _document.Stages.Count > 0 ? 0 : -1;
-            _currentArena = _document.DefaultArena?.ToSpec() ?? ArenaBoundsSpec.Unbounded();
-            ApplyStageArena(_currentStageId);
         }
+
+        _currentArena = _document.DefaultArena?.ToSpec() ?? ArenaBoundsSpec.Unbounded();
+        ApplyStageArena(_currentStageId);
     }
 
     /// <summary>显式切换至指定阶段。</summary>
@@ -167,6 +302,10 @@ public sealed class DeclarativeEncounterEngine
         _currentStageId = stageId;
         _currentStageIndex = FindStageIndex(stageId);
         _stageEnterSec = nowSec;
+        _liveVoidzoneCount = 0;
+        _livePriorityTargetCount = 0;
+        _liveAffordanceCount = 0;
+        ResetStageIslandStates(_currentStageIndex);
         ApplyStageArena(stageId);
 
         // 清理仅属于旧阶段的非全局活跃效果与超时标志。
@@ -232,6 +371,8 @@ public sealed class DeclarativeEncounterEngine
                 case CombatEventKind.MapEffect:
                 {
                     var mapSubId = ev.AuxiliaryValue & 0xFFu;
+                    TryApplyStageArenaChange(ev.ActionId, mapSubId);
+                    TryApplyIslandMapEffectToggle(ev.ActionId, mapSubId);
                     ClearEffectsByMapEffect(ev.ActionId, mapSubId);
                     FireTrigger(MechanicTriggerKind.MapEffect, ev.ActionId, mapSubId, 0UL, 0UL, null, world.NowSec, in world);
                     break;
@@ -281,6 +422,10 @@ public sealed class DeclarativeEncounterEngine
             if (world.NowSec > eff.EndSec + 0.1f)
                 RemoveEffectAt(i);
         }
+
+        RefreshLiveVoidzones(in world);
+        RefreshLivePriorityTargets(in world);
+        RefreshLiveAffordances(in world);
     }
 
     /// <summary>向统一机制槽提交全部当前活跃声明式效果（零堆分配）。</summary>
@@ -288,6 +433,7 @@ public sealed class DeclarativeEncounterEngine
     {
         ArgumentNullException.ThrowIfNull(sink);
         sink.SetArenaBounds(_currentArena);
+        EmitBindingsIslandsAndAffordances(sink);
 
         for (var i = 0; i < _activeCount; i++)
         {
@@ -305,11 +451,33 @@ public sealed class DeclarativeEncounterEngine
             switch (def.Action)
             {
                 case MechanicActionKind.Hazard:
+                    if ((def.VoidzoneObjectDataId != 0u || def.VoidzoneActorDataId != 0u)
+                        && HasLiveVoidzoneNear(eff.RuleIndex, def.VoidzoneObjectDataId, def.VoidzoneActorDataId, eff.OriginXZ))
+                    {
+                        break;
+                    }
                     sink.SubmitHazard(BuildHazardSpec(compiled, in eff, mask, def.DangerWeight));
                     break;
                 case MechanicActionKind.Stack:
                 {
                     var pos = ResolveLivePos(eff.TargetEntityId, eff.OriginXZ, in world);
+                    if (def.Shape == MechanicShapeKind.Donut && def.Param2 > 0f && def.Param1 > def.Param2)
+                    {
+                        if (eff.TargetEntityId != world.Player.EntityId)
+                        {
+                            sink.SubmitHazard(HazardSpec.Donut(pos, def.Param2, def.Param1, eff.StartSec, eff.EndSec,
+                                HazardCertainty.AllyOwnedDynamic, eff.TargetEntityId, eff.NumericId, def.DangerWeight,
+                                targetPartyMask: mask));
+                            sink.SubmitGoal(new GoalHintSpec
+                            {
+                                Kind = GoalHintKind.StackOnAlly, TargetXZ = pos,
+                                RadiusYalms = MathF.Max(1.0f, MathF.Min(def.Param2 - 0.5f, def.Param2 * 0.6f)),
+                                TargetEntityId = eff.TargetEntityId, TargetPartyMask = mask,
+                                Weight = 5f, StartSec = eff.StartSec, EndSec = eff.EndSec, IsMandatory = true
+                            });
+                        }
+                        break;
+                    }
                     sink.SubmitGoal(new GoalHintSpec
                     {
                         Kind = GoalHintKind.StackOnAlly, TargetXZ = pos, RadiusYalms = def.Param1,
@@ -340,11 +508,12 @@ public sealed class DeclarativeEncounterEngine
                 }
                 case MechanicActionKind.Knockback:
                 {
+                    var kbDist = def.IsPull ? -MathF.Abs(def.Param1) : def.Param1;
                     sink.SubmitKinematicsOverride(new KinematicsSpec
                     {
                         Kind = KinematicsKind.Knockback, OriginXZ = eff.OriginXZ,
                         DirectionRad = def.FixedDirectionRad ?? eff.FacingRad,
-                        DistanceYalms = def.Param1, StartSec = eff.StartSec, EndSec = eff.EndSec,
+                        DistanceYalms = kbDist, StartSec = eff.StartSec, EndSec = eff.EndSec,
                         IsRadial = def.IsRadial, ImmuneCanNegate = def.ImmuneCanNegate, TargetPartyMask = mask
                     });
                     break;
@@ -407,8 +576,103 @@ public sealed class DeclarativeEncounterEngine
                     });
                     break;
                 }
+                case MechanicActionKind.SpawnAffordance:
+                {
+                    if (def.Affordance is { } affDef)
+                    {
+                        var overridePos = affDef.TriggerXZ is null && eff.OriginXZ.LengthSquared() > 1e-4f
+                            ? (Vector2?)eff.OriginXZ
+                            : null;
+                        sink.SubmitAffordance(affDef.ToSpec(
+                            targetEntityId: eff.SourceEntityId != 0UL ? eff.SourceEntityId : eff.TargetEntityId,
+                            overrideTriggerXZ: overridePos,
+                            validFromSec: eff.StartSec,
+                            validUntilSec: eff.EndSec,
+                            overrideId: affDef.Id != 0u ? affDef.Id : eff.NumericId));
+                    }
+                    break;
+                }
+                case MechanicActionKind.RequireState:
+                {
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.PointAnchor,
+                        TargetXZ = eff.OriginXZ,
+                        RadiusYalms = MathF.Max(0.5f, def.Param1),
+                        TargetPartyMask = mask,
+                        Weight = 6f,
+                        StartSec = eff.StartSec,
+                        EndSec = eff.EndSec,
+                        IsMandatory = true,
+                        RequiredIslandId = def.IslandId ?? HazardStateCondition.AnyIsland,
+                        RequiredStateMask = def.RequiredState ?? TraversalStateMask.None,
+                        ForbiddenStateMask = def.ForbiddenState ?? TraversalStateMask.None
+                    });
+                    break;
+                }
             }
         }
+
+        for (var i = 0; i < _liveVoidzoneCount; i++)
+        {
+            ref readonly var lv = ref _liveVoidzones[i];
+            sink.SubmitHazard(HazardSpec.Circle(
+                lv.OriginXZ, lv.RadiusYalms, world.NowSec, world.NowSec + 1.0f,
+                id: lv.NumericId, dangerWeight: lv.DangerWeight, targetPartyMask: lv.TargetPartyMask));
+        }
+
+        for (var i = 0; i < _livePriorityTargetCount; i++)
+            sink.SubmitPriorityTarget(in _livePriorityTargets[i]);
+    }
+
+    /// <summary>
+    /// 收集串行队列（<c>SequenceGroup</c>）中尚未发射的后续延迟危险原语（零堆分配），
+    /// 按生效起始时刻升序写入 <paramref name="destination"/>，供多段前瞻轨迹规划使用。
+    /// </summary>
+    public int CollectDeferredSequenceHazards(
+        double nowSec,
+        double lookaheadSec,
+        Span<HazardPrimitive> destination)
+    {
+        if (destination.IsEmpty || lookaheadSec <= 0d)
+            return 0;
+
+        var nowF = (float)nowSec;
+        var horizonEndF = (float)(nowSec + lookaheadSec);
+        var written = 0;
+
+        for (var i = 0; i < _activeCount && written < destination.Length; i++)
+        {
+            ref readonly var eff = ref _activeEffects[i];
+            if (!eff.IsActive || eff.EndSec <= nowF || eff.StartSec > horizonEndF)
+                continue;
+
+            var compiled = _rules[eff.RuleIndex];
+            if (compiled.SequenceGroupId == 0 || IsEarliestInSequenceGroup(i, compiled.SequenceGroupId))
+                continue;
+
+            var def = compiled.Def;
+            if (def.Action != MechanicActionKind.Hazard)
+                continue;
+
+            var mask = def.TargetPartyMask == 0UL ? PartyBitMask.All8 : new PartyBitMask(def.TargetPartyMask);
+            destination[written++] = BuildHazardSpec(compiled, in eff, mask, def.DangerWeight).ToPrimitive();
+        }
+
+        // 就地按 StartSec 升序插入排序（n <= 32，零堆分配）。
+        for (var i = 1; i < written; i++)
+        {
+            var key = destination[i];
+            var j = i - 1;
+            while (j >= 0 && destination[j].StartSec > key.StartSec)
+            {
+                destination[j + 1] = destination[j];
+                j--;
+            }
+            destination[j + 1] = key;
+        }
+
+        return written;
     }
 
     private void FireTrigger(MechanicTriggerKind kind, uint id, uint subId, ulong sourceId, ulong targetId,
@@ -464,6 +728,13 @@ public sealed class DeclarativeEncounterEngine
         {
             if (!string.IsNullOrWhiteSpace(def.TargetStageId))
                 TransitionToStage(def.TargetStageId, nowSec);
+            return;
+        }
+
+        if (def.Action == MechanicActionKind.IslandToggle)
+        {
+            if (def.IslandId.HasValue)
+                SetIslandWalkable(def.IslandId.Value, def.TargetIslandWalkable);
             return;
         }
 
@@ -593,10 +864,248 @@ public sealed class DeclarativeEncounterEngine
             if (def.ClearOnMapEffectId == mapEffectId
                 && (def.ClearOnMapEffectSubId == 0u || def.ClearOnMapEffectSubId == subId))
             {
-                // 持续区域仅在转入残留态后才响应消失 MapEffect，避免误删仍在读条的新一轮落点。
-                if (def.PersistAfterCastSec > 0f && !eff.IsLingering)
+                // 持续区域仅在读条转入残留态后才响应消失 MapEffect，避免误删仍在读条的新一轮落点。
+                if (def.Trigger.Kind == MechanicTriggerKind.CastStarted && def.PersistAfterCastSec > 0f && !eff.IsLingering)
                     continue;
                 RemoveEffectAt(i);
+            }
+        }
+    }
+
+    private void TryApplyStageArenaChange(uint mapEffectId, uint mapSubId)
+    {
+        if (mapEffectId == 0u || (uint)_currentStageIndex >= (uint)_stageArenaChanges.Length)
+            return;
+
+        var changes = _stageArenaChanges[_currentStageIndex];
+        for (var i = 0; i < changes.Length; i++)
+        {
+            ref readonly var ch = ref changes[i];
+            if (ch.MapEffectId == mapEffectId && (!ch.MapEffectSubId.HasValue || ch.MapEffectSubId.Value == mapSubId))
+            {
+                _currentArena = ch.Arena;
+                return;
+            }
+        }
+    }
+
+    private void RefreshLiveVoidzones(in EncounterWorldView world)
+    {
+        _liveVoidzoneCount = 0;
+        if (_liveVoidzoneRuleIndices.Length == 0 || world.Actors.IsEmpty)
+            return;
+
+        var actors = world.Actors;
+        for (var rIdx = 0; rIdx < _liveVoidzoneRuleIndices.Length; rIdx++)
+        {
+            var ruleIndex = _liveVoidzoneRuleIndices[rIdx];
+            var r = _rules[ruleIndex];
+            if (!IsRuleEligible(r))
+                continue;
+
+            var def = r.Def;
+            if (def.Param1 <= 0f)
+                continue;
+
+            var objDataId = def.VoidzoneObjectDataId;
+            var actorDataId = def.VoidzoneActorDataId;
+            var despawnState = def.VoidzoneDespawnEventState;
+            var mask = def.TargetPartyMask == 0UL ? PartyBitMask.All8 : new PartyBitMask(def.TargetPartyMask);
+
+            for (var a = 0; a < actors.Length; a++)
+            {
+                ref readonly var actor = ref actors[a];
+                if (objDataId != 0u
+                    && actor.DataId == objDataId
+                    && (actor.ObjectKind == 0 || actor.ObjectKind == (byte)EntityObjectKind.EventObj))
+                {
+                    if (actor.EventState == despawnState)
+                    {
+                        ClearLingeringOrEventVoidzoneNear(ruleIndex, objDataId, actor.PosXZ);
+                        continue;
+                    }
+
+                    UpsertLiveVoidzone(
+                        ruleIndex,
+                        objDataId,
+                        ComputeLiveVoidzoneNumericId(r.NumericId, in actor),
+                        actor.PosXZ,
+                        def.Param1,
+                        def.DangerWeight,
+                        mask);
+                    continue;
+                }
+
+                if (actorDataId != 0u
+                    && actor.DataId == actorDataId
+                    && actor.IsAlive
+                    && !actor.IsPlayer
+                    && actor.ObjectKind != (byte)EntityObjectKind.EventObj
+                    && actor.EventState != despawnState)
+                {
+                    UpsertLiveVoidzone(
+                        ruleIndex,
+                        actorDataId,
+                        ComputeLiveVoidzoneNumericId(r.NumericId, in actor),
+                        actor.PosXZ,
+                        def.Param1,
+                        def.DangerWeight,
+                        mask);
+                }
+            }
+        }
+    }
+
+    private void UpsertLiveVoidzone(
+        int ruleIndex,
+        uint dataId,
+        uint numericId,
+        Vector2 originXZ,
+        float radiusYalms,
+        float dangerWeight,
+        PartyBitMask mask)
+    {
+        for (var i = 0; i < _liveVoidzoneCount; i++)
+        {
+            ref var existing = ref _liveVoidzones[i];
+            if (existing.DataId == dataId
+                && Vector2.DistanceSquared(existing.OriginXZ, originXZ) <= VoidzoneDedupDistSqYalms)
+            {
+                if (radiusYalms > existing.RadiusYalms)
+                    existing.RadiusYalms = radiusYalms;
+                if (dangerWeight > existing.DangerWeight)
+                    existing.DangerWeight = dangerWeight;
+                return;
+            }
+        }
+
+        if (_liveVoidzoneCount < MaxLiveVoidzones)
+        {
+            _liveVoidzones[_liveVoidzoneCount++] = new LiveVoidzone
+            {
+                RuleIndex = ruleIndex,
+                DataId = dataId,
+                NumericId = numericId,
+                OriginXZ = originXZ,
+                RadiusYalms = radiusYalms,
+                DangerWeight = dangerWeight,
+                TargetPartyMask = mask
+            };
+        }
+    }
+
+    private void ClearLingeringOrEventVoidzoneNear(int ruleIndex, uint dataId, Vector2 posXZ)
+    {
+        for (var i = _activeCount - 1; i >= 0; i--)
+        {
+            ref readonly var eff = ref _activeEffects[i];
+            var def = _rules[eff.RuleIndex].Def;
+            if (eff.RuleIndex != ruleIndex
+                && (dataId == 0u || (def.VoidzoneObjectDataId != dataId && def.VoidzoneActorDataId != dataId)))
+            {
+                continue;
+            }
+
+            if (!eff.IsLingering && def.Trigger.Kind != MechanicTriggerKind.EventCast)
+                continue;
+
+            if (Vector2.DistanceSquared(eff.OriginXZ, posXZ) <= VoidzoneDedupDistSqYalms)
+                RemoveEffectAt(i);
+        }
+    }
+
+    private bool HasLiveVoidzoneNear(int ruleIndex, uint objDataId, uint actorDataId, Vector2 posXZ)
+    {
+        for (var i = 0; i < _liveVoidzoneCount; i++)
+        {
+            ref readonly var lv = ref _liveVoidzones[i];
+            var matchesRuleOrDataId = lv.RuleIndex == ruleIndex
+                || (objDataId != 0u && lv.DataId == objDataId)
+                || (actorDataId != 0u && lv.DataId == actorDataId);
+            if (matchesRuleOrDataId
+                && Vector2.DistanceSquared(lv.OriginXZ, posXZ) <= VoidzoneDedupDistSqYalms)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static uint ComputeLiveVoidzoneNumericId(uint ruleNumericId, in EncounterActor actor)
+    {
+        uint id;
+        if (actor.EntityId != 0UL && actor.EntityId != 0xE0000000UL)
+        {
+            id = unchecked(ruleNumericId ^ (uint)actor.EntityId ^ (uint)(actor.EntityId >> 32));
+        }
+        else
+        {
+            var qx = unchecked((uint)(int)MathF.Round(actor.PosXZ.X * 10f));
+            var qz = unchecked((uint)(int)MathF.Round(actor.PosXZ.Y * 10f));
+            id = unchecked(ruleNumericId ^ (qx * 73856093u) ^ (qz * 19349663u));
+        }
+        return id != 0u ? id : (ruleNumericId != 0u ? ruleNumericId : 1u);
+    }
+
+    private void RefreshLivePriorityTargets(in EncounterWorldView world)
+    {
+        _livePriorityTargetCount = 0;
+        if (_livePriorityTargetRuleIndices.Length == 0 || world.Actors.IsEmpty)
+            return;
+
+        var actors = world.Actors;
+        for (var rIdx = 0; rIdx < _livePriorityTargetRuleIndices.Length && _livePriorityTargetCount < MaxLivePriorityTargets; rIdx++)
+        {
+            var ruleIndex = _livePriorityTargetRuleIndices[rIdx];
+            var r = _rules[ruleIndex];
+            if (!IsRuleEligible(r))
+                continue;
+
+            var def = r.Def;
+            var targetDataId = def.Trigger.Id;
+            for (var a = 0; a < actors.Length && _livePriorityTargetCount < MaxLivePriorityTargets; a++)
+            {
+                ref readonly var actor = ref actors[a];
+                if (actor.DataId != targetDataId
+                    || !actor.IsAlive
+                    || !actor.IsTargetable
+                    || !actor.IsHostile)
+                {
+                    continue;
+                }
+
+                var duplicate = false;
+                for (var j = 0; j < _livePriorityTargetCount; j++)
+                {
+                    if (_livePriorityTargets[j].EntityId == actor.EntityId)
+                    {
+                        if (def.Priority > _livePriorityTargets[j].Priority)
+                        {
+                            _livePriorityTargets[j] = new PriorityTargetSpec
+                            {
+                                EntityId = actor.EntityId,
+                                DataId = actor.DataId,
+                                Kind = PriorityTargetKind.FocusAdd,
+                                Priority = def.Priority,
+                                ReasonCode = def.HintCode ?? "priority_target"
+                            };
+                        }
+                        duplicate = true;
+                        break;
+                    }
+                }
+
+                if (!duplicate)
+                {
+                    _livePriorityTargets[_livePriorityTargetCount++] = new PriorityTargetSpec
+                    {
+                        EntityId = actor.EntityId,
+                        DataId = actor.DataId,
+                        Kind = PriorityTargetKind.FocusAdd,
+                        Priority = def.Priority,
+                        ReasonCode = def.HintCode ?? "priority_target"
+                    };
+                }
             }
         }
     }
@@ -760,7 +1269,7 @@ public sealed class DeclarativeEncounterEngine
     private HazardSpec BuildHazardSpec(CompiledRule r, in ActiveEffect eff, PartyBitMask mask, float weight)
     {
         var def = r.Def;
-        return def.Shape switch
+        var spec = def.Shape switch
         {
             MechanicShapeKind.Donut => HazardSpec.Donut(eff.OriginXZ, def.Param2, def.Param1, eff.StartSec, eff.EndSec,
                 id: eff.NumericId, dangerWeight: weight, targetPartyMask: mask),
@@ -776,6 +1285,250 @@ public sealed class DeclarativeEncounterEngine
             _ => HazardSpec.Circle(eff.OriginXZ, def.Param1, eff.StartSec, eff.EndSec,
                 id: eff.NumericId, dangerWeight: weight, targetPartyMask: mask)
         };
+        if (def.ImmuneWhenAny.HasValue || def.VulnerableOnlyWhenAny.HasValue || def.IslandId.HasValue)
+        {
+            spec = spec with
+            {
+                StateCondition = HazardStateCondition.Create(
+                    def.ImmuneWhenAny ?? TraversalStateMask.None,
+                    def.VulnerableOnlyWhenAny ?? TraversalStateMask.None,
+                    def.IslandId ?? HazardStateCondition.AnyIsland)
+            };
+        }
+        return spec;
+    }
+
+    private void EmitBindingsIslandsAndAffordances(IMechanicSink sink)
+    {
+        for (var i = 0; i < _docStateBindings.Length; i++)
+            sink.RegisterStateBinding(_docStateBindings[i].State, _docStateBindings[i].StatusId);
+        if ((uint)_currentStageIndex < (uint)_stageStateBindings.Length)
+        {
+            var stageBindings = _stageStateBindings[_currentStageIndex];
+            for (var i = 0; i < stageBindings.Length; i++)
+                sink.RegisterStateBinding(stageBindings[i].State, stageBindings[i].StatusId);
+        }
+
+        for (var i = 0; i < _docIslands.Length; i++)
+            sink.SubmitPlatformIsland(ToPlatformIslandSpec(in _docIslands[i]));
+        if ((uint)_currentStageIndex < (uint)_stageIslands.Length)
+        {
+            var stageIslands = _stageIslands[_currentStageIndex];
+            for (var i = 0; i < stageIslands.Length; i++)
+                sink.SubmitPlatformIsland(ToPlatformIslandSpec(in stageIslands[i]));
+        }
+
+        for (var i = 0; i < _docStaticAffordances.Length; i++)
+            sink.SubmitAffordance(in _docStaticAffordances[i]);
+        if ((uint)_currentStageIndex < (uint)_stageStaticAffordances.Length)
+        {
+            var stageStatic = _stageStaticAffordances[_currentStageIndex];
+            for (var i = 0; i < stageStatic.Length; i++)
+                sink.SubmitAffordance(in stageStatic[i]);
+        }
+
+        for (var i = 0; i < _liveAffordanceCount; i++)
+            sink.SubmitAffordance(in _liveAffordances[i]);
+    }
+
+    private void RefreshLiveAffordances(in EncounterWorldView world)
+    {
+        _liveAffordanceCount = 0;
+        if (world.Actors.IsEmpty)
+            return;
+
+        ScanDynamicAffordances(_docDynamicAffordances, in world);
+        if ((uint)_currentStageIndex < (uint)_stageDynamicAffordances.Length)
+            ScanDynamicAffordances(_stageDynamicAffordances[_currentStageIndex], in world);
+    }
+
+    private void ScanDynamicAffordances(CompiledDynamicAffordance[] defs, in EncounterWorldView world)
+    {
+        if (defs.Length == 0 || _liveAffordanceCount >= _liveAffordances.Length)
+            return;
+
+        var actors = world.Actors;
+        for (var d = 0; d < defs.Length && _liveAffordanceCount < _liveAffordances.Length; d++)
+        {
+            var def = defs[d].Def;
+            var objDataId = def.EventObjDataId;
+            var actorDataId = def.ActorDataId;
+            var despawnState = def.DespawnEventState;
+
+            for (var a = 0; a < actors.Length && _liveAffordanceCount < _liveAffordances.Length; a++)
+            {
+                ref readonly var actor = ref actors[a];
+                var matchedObj = objDataId != 0u
+                    && actor.DataId == objDataId
+                    && (actor.ObjectKind == 0 || actor.ObjectKind == (byte)EntityObjectKind.EventObj)
+                    && actor.EventState != despawnState;
+                var matchedActor = actorDataId != 0u
+                    && actor.DataId == actorDataId
+                    && actor.IsAlive
+                    && !actor.IsPlayer
+                    && actor.ObjectKind != (byte)EntityObjectKind.EventObj
+                    && actor.EventState != despawnState;
+                if (!matchedObj && !matchedActor)
+                    continue;
+
+                var numericId = ComputeLiveVoidzoneNumericId(defs[d].NumericId, in actor);
+                var duplicate = false;
+                for (var k = 0; k < _liveAffordanceCount; k++)
+                {
+                    if ((actor.EntityId != 0UL && _liveAffordances[k].TargetEntityId == actor.EntityId)
+                        || (_liveAffordances[k].Id == numericId))
+                    {
+                        duplicate = true;
+                        break;
+                    }
+                }
+                if (duplicate)
+                    continue;
+
+                _liveAffordances[_liveAffordanceCount++] = def.ToSpec(
+                    targetEntityId: actor.EntityId,
+                    overrideTriggerXZ: actor.PosXZ,
+                    overrideStartY: def.StartY != 0f ? def.StartY : actor.PositionYalms.Y,
+                    overrideId: numericId);
+            }
+        }
+    }
+
+    private void TryApplyIslandMapEffectToggle(uint mapEffectId, uint mapSubId)
+    {
+        if (mapEffectId == 0u)
+            return;
+        ApplyIslandMapEffectToggle(_docIslands, mapEffectId, mapSubId);
+        if ((uint)_currentStageIndex < (uint)_stageIslands.Length)
+            ApplyIslandMapEffectToggle(_stageIslands[_currentStageIndex], mapEffectId, mapSubId);
+    }
+
+    private static void ApplyIslandMapEffectToggle(CompiledIsland[] islands, uint mapEffectId, uint mapSubId)
+    {
+        for (var i = 0; i < islands.Length; i++)
+        {
+            ref var isl = ref islands[i];
+            if (isl.ToggleMapEffectSubId.HasValue && isl.ToggleMapEffectSubId.Value != mapSubId)
+                continue;
+            if (isl.EnableState != 0u && mapEffectId == isl.EnableState)
+                isl.IsWalkableNow = true;
+            else if (isl.DisableState != 0u && mapEffectId == isl.DisableState)
+                isl.IsWalkableNow = false;
+            else if (isl.ToggleMapEffectId != 0u && mapEffectId == isl.ToggleMapEffectId)
+                isl.IsWalkableNow = !isl.IsWalkableNow;
+        }
+    }
+
+    private void SetIslandWalkable(byte islandId, bool? walkable)
+    {
+        SetIslandWalkableIn(_docIslands, islandId, walkable);
+        if ((uint)_currentStageIndex < (uint)_stageIslands.Length)
+            SetIslandWalkableIn(_stageIslands[_currentStageIndex], islandId, walkable);
+    }
+
+    private static void SetIslandWalkableIn(CompiledIsland[] islands, byte islandId, bool? walkable)
+    {
+        for (var i = 0; i < islands.Length; i++)
+        {
+            if (islands[i].IslandId == islandId)
+                islands[i].IsWalkableNow = walkable ?? !islands[i].IsWalkableNow;
+        }
+    }
+
+    private void ResetIslandStates()
+    {
+        for (var i = 0; i < _docIslands.Length; i++)
+            _docIslands[i].IsWalkableNow = _docIslands[i].InitiallyWalkable;
+        for (var s = 0; s < _stageIslands.Length; s++)
+            ResetStageIslandStates(s);
+    }
+
+    private void ResetStageIslandStates(int stageIndex)
+    {
+        if ((uint)stageIndex >= (uint)_stageIslands.Length)
+            return;
+        var islands = _stageIslands[stageIndex];
+        for (var i = 0; i < islands.Length; i++)
+            islands[i].IsWalkableNow = islands[i].InitiallyWalkable;
+    }
+
+    private static PlatformIslandSpec ToPlatformIslandSpec(in CompiledIsland isl) =>
+        new()
+        {
+            IslandId = isl.IslandId,
+            Bounds = isl.Bounds,
+            ElevationY = isl.ElevationY,
+            ElevationToleranceY = isl.ElevationToleranceY,
+            IsWalkableNow = isl.IsWalkableNow
+        };
+
+    private static CompiledStateBinding[] CompileStateBindings(List<StateBindingDef>? bindings)
+    {
+        if (bindings is null || bindings.Count == 0)
+            return [];
+        var list = new List<CompiledStateBinding>(bindings.Count);
+        for (var i = 0; i < bindings.Count; i++)
+        {
+            if (bindings[i].State != TraversalStateMask.None && bindings[i].StatusId != 0u)
+                list.Add(new CompiledStateBinding { State = bindings[i].State, StatusId = bindings[i].StatusId });
+        }
+        return list.ToArray();
+    }
+
+    private static CompiledIsland[] CompileIslands(List<PlatformIslandDef>? islands)
+    {
+        if (islands is null || islands.Count == 0)
+            return [];
+        var arr = new CompiledIsland[islands.Count];
+        for (var i = 0; i < islands.Count; i++)
+        {
+            var src = islands[i];
+            arr[i] = new CompiledIsland
+            {
+                IslandId = src.IslandId,
+                Bounds = src.Arena?.ToSpec() ?? ArenaBoundsSpec.Unbounded(),
+                ElevationY = src.ElevationY,
+                ElevationToleranceY = src.ElevationToleranceY,
+                InitiallyWalkable = src.InitiallyWalkable,
+                IsWalkableNow = src.InitiallyWalkable,
+                ToggleMapEffectId = src.ToggleMapEffectId,
+                ToggleMapEffectSubId = src.ToggleMapEffectSubId,
+                EnableState = src.EnableState,
+                DisableState = src.DisableState
+            };
+        }
+        return arr;
+    }
+
+    private static void CompileAffordances(
+        List<AffordanceDef>? affordances,
+        out AffordanceSpec[] staticAffordances,
+        out CompiledDynamicAffordance[] dynamicAffordances)
+    {
+        if (affordances is null || affordances.Count == 0)
+        {
+            staticAffordances = [];
+            dynamicAffordances = [];
+            return;
+        }
+
+        var statics = new List<AffordanceSpec>();
+        var dynamics = new List<CompiledDynamicAffordance>();
+        for (var i = 0; i < affordances.Count; i++)
+        {
+            var def = affordances[i];
+            if (def.EventObjDataId != 0u || def.ActorDataId != 0u)
+            {
+                var baseId = def.Id != 0u ? def.Id : unchecked((def.EventObjDataId * 397u) ^ def.ActorDataId ^ (uint)(i + 1));
+                dynamics.Add(new CompiledDynamicAffordance { Def = def, NumericId = baseId });
+            }
+            else
+            {
+                statics.Add(def.ToSpec());
+            }
+        }
+        staticAffordances = statics.ToArray();
+        dynamicAffordances = dynamics.ToArray();
     }
 
     private static Vector2 ResolveLivePos(ulong entityId, Vector2 fallback, in EncounterWorldView world) =>

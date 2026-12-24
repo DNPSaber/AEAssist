@@ -15,10 +15,12 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4", "p4_40284_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 真夜舞蹈 #1（双体阶段致命死刑交武装解除）", "P4 Somber Dance (Physical Tankbuster / Lethal) - Dismantle (party mitigation)")
             .UseCommand("mit.party.dismantle")
+            .RetryUntilWindowEnd()
             .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4", "p4_40250_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 无尽顿悟 #1（光暗龙诗后致命AOE交策动）", "P4 Morn Afah (Magical Raidwide / Lethal) - Tactician (party mitigation)")
-            .UseCommand("mit.party.tactician");
+            .UseCommand("mit.party.tactician")
+            .RetryUntilWindowEnd();
     }
 }

@@ -76,6 +76,8 @@ public sealed class TimelineSessionCoordinator : IDisposable
     // 时间轴两条静默 continue 各一个集合：键直接取包内的声明键（已存在的字符串），不拼新的。
     private LogOnceSet _timelineHotkeyMissGate;
     private LogOnceSet _timelineRequestMissGate;
+    // 时间轴命令被拒后的窗口内重试：同一命令按 2 秒节流提示，不重复记复盘。
+    private LogChangeGate _timelineCommandRejectGate;
 
     [ActivatorUtilitiesConstructor]
     public TimelineSessionCoordinator(
@@ -273,6 +275,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
     {
         _timelineHotkeyMissGate.Reset();
         _timelineRequestMissGate.Reset();
+        _timelineCommandRejectGate.Reset();
     }
 
     /// <summary>在当帧 Trust 消费者之前加载时间轴并同步只读阶段状态（不派发时间轴命令/开关），消除 1 帧阶段错位。</summary>
@@ -512,9 +515,29 @@ public sealed class TimelineSessionCoordinator : IDisposable
                     invokerKey: null,
                     arguments: command.Arguments);
                 timeline.ReportDispatchedCommandResult(watchIndex, dispatchResult.Accepted);
-                _recapTracker.RecordActionDispatched(combatElapsedMs, phaseId, "command", command.Name);
-                if (CombatLog.IsActive)
-                    EmitActionDispatch("command", command.Name, FormatCommandArgs(command.Arguments), nodeId, phaseId);
+                if (dispatchResult.Accepted)
+                {
+                    _recapTracker.RecordActionDispatched(combatElapsedMs, phaseId, "command", command.Name);
+                    if (CombatLog.IsActive)
+                        EmitActionDispatch("command", command.Name, FormatCommandArgs(command.Arguments), nodeId, phaseId);
+                    continue;
+                }
+
+                // 被拒后仍会在触发窗口内重试：不记入复盘，同命令按 2 秒节流提示一次。
+                if (CombatLog.IsActive
+                    && _timelineCommandRejectGate.ShouldLog(command.Name.GetHashCode(), frame.Header.SampledAtMs, 2_000, out _))
+                {
+                    CombatLog.Write(
+                        CombatLogLevel.Debug,
+                        CombatLogCategory.Job,
+                        "job.action.rejected",
+                        nameof(TimelineSessionCoordinator),
+                        null,
+                        CombatLog.Field("kind", "command"),
+                        CombatLog.Field("target", command.Name),
+                        nodeId is null ? CombatLog.FieldNull("nodeId") : CombatLog.Field("nodeId", nodeId),
+                        phaseId is null ? CombatLog.FieldNull("phaseId") : CombatLog.Field("phaseId", phaseId));
+                }
             }
         }
 

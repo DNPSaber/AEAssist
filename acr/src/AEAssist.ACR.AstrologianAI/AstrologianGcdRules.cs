@@ -33,10 +33,10 @@ internal static class AstrologianGcdRules
 
     public static ResolverResult Evaluate(in AstrologianContext ctx, out string? matchedRuleId)
     {
-        if (ChannelGuard.HoldIfChannelingOrStarting(ctx.Frame, ChannelGuard.AstrologianCollectiveUnconsciousStatus, CollectiveUnconscious.Key) is { } channelHold)
+        if (AstrologianPolicy.IsCollectiveUnconsciousPending(ctx.Frame))
         {
             matchedRuleId = ChannelHoldRuleId;
-            return channelHold;
+            return ResolverResult.StopLane;
         }
 
         if (CanEvaluatePrePull(in ctx))

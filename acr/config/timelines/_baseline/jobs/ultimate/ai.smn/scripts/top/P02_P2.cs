@@ -14,6 +14,7 @@ public sealed class P02_P2Script : ITimelineJobScript
 
         plan.OnMechanic("p2_31538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 欧米茄陨石流星（连击及宇宙记忆转场致命AOE交昏乱）", "P2 Optimized Meteor (Magical Multi-Hit / Lethal) - Addle (party magic mitigation) [intermission, 3 hits]")
-            .UseCommand("mit.party.addle");
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
     }
 }

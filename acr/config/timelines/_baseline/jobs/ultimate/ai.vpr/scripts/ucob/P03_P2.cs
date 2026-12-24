@@ -15,6 +15,7 @@ public sealed class P03_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_9910_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 奈尔·凶鸟尖喙（高伤物理死刑交牵制）", "P2 Ravensbeak (Physical Tankbuster / High) - Feint (party physical mitigation) [tank swap]")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

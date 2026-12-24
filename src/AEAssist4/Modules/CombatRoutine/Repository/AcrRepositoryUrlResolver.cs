@@ -153,6 +153,9 @@ public static class AcrRepositoryUrlResolver
                 result.Add(new AcrManifestProbeCandidate(
                     new Uri($"https://raw.githubusercontent.com/{location.Owner}/{location.Repo}/{branch}/acr-repo.json"),
                     IsGiteeLatestReleaseApi: false));
+                result.Add(new AcrManifestProbeCandidate(
+                    new Uri($"https://cdn.jsdelivr.net/gh/{location.Owner}/{location.Repo}@{branch}/acr-repo.json"),
+                    IsGiteeLatestReleaseApi: false));
             }
 
             result.Add(new AcrManifestProbeCandidate(

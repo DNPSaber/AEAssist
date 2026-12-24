@@ -308,7 +308,7 @@ internal static class SamuraiOgcdRules
             && ((ctx.HasMeikyo && ctx.SenCount < 3) || midBranchCombo)
             && MeleePositionalQuery.CanWeaveTrueNorth(ctx.Frame, in TrueNorth, in target, debounceMs: TrueNorthDebounceMs)
             && MeleePositionalQuery.NeedsTrueNorth(
-                ctx.Frame.Player,
+                ctx.Frame,
                 in target,
                 ctx.Policy.EvaluateDesiredPositional(ctx.Frame, ctx.CallbackContext)))
         {

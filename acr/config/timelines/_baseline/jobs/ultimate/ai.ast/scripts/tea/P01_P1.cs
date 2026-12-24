@@ -18,11 +18,13 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_18864_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 流体摆动（顺劈死刑交天星交错）", "P1 Fluid Swing (Physical Tankbuster / High) - Celestial Intersection (single-target shield)")
             .UseCommand("mit.ally.celestial_intersection")
+            .RetryUntilWindowEnd()
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_18470_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 倾泻（第一次全屏AOE交命运之轮）", "P1 Cascade (Magical Raidwide / High) - Collective Unconscious (party mitigation & regen)")
             .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_18870_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 3000)
@@ -32,6 +34,7 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_18470_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 倾泻（第二次致命全屏AOE交命运之轮）", "P1 Cascade (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
             .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
 
     }

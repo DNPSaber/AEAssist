@@ -5,7 +5,8 @@
 # 内部：refactor / docs / test / build / ci / chore / style
 # 范围：ui / combat / acr / target / timeline / 职业小写缩写等，见 CONTRIBUTING.md
 #
-# 标题下空一行，可补充技术细节。需覆盖标题时，取消下方注释并填写；多条按顺序配对。
+# 标题下空一行，可补充技术细节。面向用户的公开提交须附带英文说明 Release-Note-en:；
+# 单条变更可省略 Release-Note:（默认取标题）；多条变更按顺序成对填写。
 # Release-Note: 中文用户说明
 # Release-Note-en: English description
 # 不对用户展示时单独写 Release-Note: skip

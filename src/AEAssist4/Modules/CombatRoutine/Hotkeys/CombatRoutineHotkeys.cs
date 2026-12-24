@@ -5,6 +5,7 @@ using AEAssist4.Framework.Lifecycle;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Framework.Windows;
 using AEAssist4.Framework.Services;
+using AEAssist4.TankSupportBar;
 
 namespace AEAssist4.CombatRoutine;
 
@@ -16,22 +17,26 @@ public sealed class CombatRoutineHotkeys
     private readonly IBindingDispatcher _dispatcher;
     private readonly ICombatHotkeyInput _input;
     private readonly HotkeyCapture _capture;
+    private readonly TankSupportBarInput? _tankSupport;
     private readonly Func<HotkeyDispatch, bool> _dispatchHandler;
     private IRotationUiSession? _activeSession;
 
-    public CombatRoutineHotkeys(IRotationUiService ui, IBindingDispatcher dispatcher, ICombatHotkeyInput input, HotkeyCapture capture)
+    public CombatRoutineHotkeys(IRotationUiService ui, IBindingDispatcher dispatcher, ICombatHotkeyInput input,
+        HotkeyCapture capture, TankSupportBarInput? tankSupport = null)
     {
         _ui = ui;
         _dispatcher = dispatcher;
         _input = input;
         _capture = capture;
+        _tankSupport = tankSupport;
         _dispatchHandler = DispatchActive;
     }
 
     public void Process(bool enabled, bool paused, bool stopped, bool inCombat, long monotonicMs)
     {
         var session = _ui.Current;
-        if (session is null)
+        // 没有 ACR 会话时沿用旧行为直接返回；只有正在录制支援栏键位时才需要读键盘。
+        if (session is null && _tankSupport?.IsRecording != true)
             return;
 
         var snapshot = _input.Capture(paused, inCombat) with { IsEnabled = enabled, IsStopped = stopped, MonotonicMs = monotonicMs };
@@ -39,8 +44,15 @@ public sealed class CombatRoutineHotkeys
         // 边沿先采、且不受录制状态影响：录制期间"上一帧按住的集合"照样每帧推进，
         // 否则退出录制的那一帧会把录制时按着的那个键算成一次新按下。
         _capture.Observe(snapshot.PressedKeys);
+        // 支援栏录制不依赖会话。两套热键共用一次采样，先让原录制器观察按键。
+        var tankWasRecording = _tankSupport?.IsRecording == true;
+        var tankConsumed = _tankSupport?.Process(snapshot,
+            allowDispatch: session is not null && enabled && !paused && !stopped && !_capture.IsRecording) == true;
+        if (session is null)
+            return;
 
-        if (_capture.IsRecording)
+        // 录制结束帧和支援键命中帧也只推进会话按键状态，避免重复派发。
+        if (_capture.IsRecording || tankWasRecording || _tankSupport?.IsRecording == true || tankConsumed)
         {
             // 录制期间一次都不派发：改键时按下去的那一下真的打出动作（或喝掉一瓶药），在副本里是事故。
             // 但输入仍要交给会话——它据此把按住的键记进抑制集合、并把这些键标成"这一帧已经按过了"，

@@ -15,21 +15,25 @@ public sealed class P06_P5Script : ITimelineJobScript
         plan.OnMechanic("p5_47892_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P5 连续致命全团AOE1（交天眼通）", "P5 _rsv_47892_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd()
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p5_47905_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P5 连续致命全团AOE（交天眼通）", "P5 _rsv_47905_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd()
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p5_49738_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P5 扑腾腾究极1（致命全团AOE交天眼通）", "P5 Ultima Upsurge (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd()
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p5_49738_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P5 扑腾腾究极2（致命全团AOE交天眼通）", "P5 Ultima Upsurge (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd()
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
     }
 }

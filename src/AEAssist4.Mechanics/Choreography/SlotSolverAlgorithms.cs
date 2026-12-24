@@ -15,13 +15,16 @@ internal static class SlotSolverAlgorithms
         Span<int> way = stackalloc int[n + 1];
         Span<float> minv = stackalloc float[n + 1];
         Span<bool> used = stackalloc bool[n + 1];
+        u.Clear();
+        v.Clear();
+        p.Clear();
 
         for (var i = 1; i <= n; i++)
         {
             p[0] = i;
             var j0 = 0;
             minv.Fill(float.PositiveInfinity);
-            used.Fill(false);
+            used.Clear();
 
             do
             {
@@ -37,6 +40,10 @@ internal static class SlotSolverAlgorithms
                     if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
                     if (minv[j] < delta) { delta = minv[j]; j1 = j; }
                 }
+
+                // 没有可达的未访问列时无法继续增广，回到哨兵列 0 会无限循环。
+                if (j1 == 0 || !float.IsFinite(delta))
+                    return float.PositiveInfinity;
 
                 for (var j = 0; j <= n; j++)
                 {

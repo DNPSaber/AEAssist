@@ -12,17 +12,21 @@ public sealed class P03_P3Script : ITimelineJobScript
 
         plan.OnMechanic("p3_26810_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 苦闷怒嚎（开场全屏AOE交坚角清汁）", "P3 Resentment (Magical Raidwide / High) - Kerachole (party 10% mitigation & regen) [opener]")
-            .UseCommand("mit.party.kerachole");
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p3_26817_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 核爆灾祸（连线撞球AOE交泛输血覆盖耀星）", "P3 Flare Nova (Magical Multi-Hit / High) - Panhaima (party multi-stack shield) [3 hits]")
             .UseCommand("mit.party.panhaima")
+            .RetryUntilWindowEnd()
             .Confirm("panhaima", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_26820_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 幻象冲（第1次连线死刑交输血）", "P3 Mirage Dive (Physical Tankbuster / High) - Haima (multi-stack single-target shield) [3 hits]")
             .UseCommand("mit.ally.haima")
+            .RetryUntilWindowEnd()
             .Confirm("haima", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_26820_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P3 幻象冲（第3次连线死刑交白牛清汁）", "P3 Mirage Dive (Physical Tankbuster / High) - Taurochole (single-target heal & 10% mitigation) [3 hits]")
-            .UseCommand("mit.ally.taurochole");
+            .UseCommand("mit.ally.taurochole")
+            .RetryUntilWindowEnd();
     }
 }

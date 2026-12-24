@@ -15,10 +15,12 @@ public sealed class P02_P2Script : ITimelineJobScript
             .Run(TryCastLiturgy);
         plan.OnMechanic("p2_46116_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("霸王飓风/统治的战舞 (多段+全场AOE/高伤) · 全大赦 10% 减伤并联动群疗", "P2 Eye of the Hurricane (Magical Multi-Hit / High) - Plenary Indulgence (party AoE heal boost) [4 hits]")
-            .UseCommand("mit.party.plenary");
+            .UseCommand("mit.party.plenary")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p2_46107_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("重打击 (全场AOE/物理·高伤) · 全大赦 10% 减伤并联动群疗", "P2 Heavy Weight (Physical Raidwide / High) - Plenary Indulgence (party AoE heal boost)")
-            .UseCommand("mit.party.plenary");
+            .UseCommand("mit.party.plenary")
+            .RetryUntilWindowEnd();
     }
 
     private static void TryCastLiturgy(in CombatFrame frame, ITimelineJobContext ctx)

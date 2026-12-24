@@ -27,6 +27,7 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
     private readonly DutyFlowTraceBuffer? _trace;
     private readonly IClock? _clock;
     private Action<bool>? _onSuspendAutoTargetChanged;
+    private Action<bool>? _onCombatSuppressedChanged;
     private bool _dialogAnswered;
     private ulong _dialogIgnoredForObjectId;
     private int _lastObservedNodeIndex = -1;
@@ -39,7 +40,8 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
         IMemApiReturn returnAction,
         DutyFlowTraceBuffer? trace = null,
         IClock? clock = null,
-        Action<bool>? onSuspendAutoTargetChanged = null)
+        Action<bool>? onSuspendAutoTargetChanged = null,
+        Action<bool>? onCombatSuppressedChanged = null)
     {
         _worldInteraction = worldInteraction;
         _dutyControl = dutyControl;
@@ -48,11 +50,25 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
         _trace = trace;
         _clock = clock;
         _onSuspendAutoTargetChanged = onSuspendAutoTargetChanged;
+        _onCombatSuppressedChanged = onCombatSuppressedChanged;
     }
 
     /// <summary>挂载或替换自动选敌挂起状态回调（供集成层衔接 TargetSelectorService）。</summary>
     public void SetSuspendAutoTargetCallback(Action<bool>? callback) =>
         _onSuspendAutoTargetChanged = callback;
+
+    /// <summary>挂载或替换外部战斗输出抑制回调（供集成层衔接 CombatRoutineService）。</summary>
+    public void SetCombatSuppressedCallback(Action<bool>? callback) =>
+        _onCombatSuppressedChanged = callback;
+
+    /// <summary>在流程暂停、中止、结束或释放时统一解除自动选敌挂起、战斗输出抑制及残留弹窗状态。</summary>
+    public void ReleaseExternalCombatControls()
+    {
+        _dialogIgnoredForObjectId = 0UL;
+        _dialogAnswered = false;
+        _onSuspendAutoTargetChanged?.Invoke(false);
+        _onCombatSuppressedChanged?.Invoke(false);
+    }
 
     /// <summary>最近一次流程端口调用快照。</summary>
     public DutyFlowPortCallRecord LastCall { get; private set; }
@@ -73,8 +89,17 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
             _dialogIgnoredForObjectId = gameObjectId;
             _dialogAnswered = false;
         }
+        else if (!_dialog.IsOpen())
+        {
+            // 同节点同物件重入发起新交互时若当前无确认框打开，复位上次残余确认标记，防止假成功跳过新弹窗。
+            _dialogAnswered = false;
+        }
 
-        var res = _worldInteraction.TryInteract(gameObjectId, checkLineOfSight: true)
+        var interacted = _worldInteraction.TryInteract(gameObjectId, checkLineOfSight: true);
+        if (interacted && !_dialog.IsOpen())
+            _dialogAnswered = false;
+
+        var res = interacted
             ? DutyFlowPortResult.Succeeded
             : DutyFlowPortResult.Waiting("InteractRetry");
         return Record("TryInteract", res, gameObjectId, dataId);
@@ -117,8 +142,10 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
     /// <inheritdoc />
     public void SetCombatActive(bool active, bool suspendAutoTarget)
     {
+        var suppressCombat = !active && suspendAutoTarget;
         _onSuspendAutoTargetChanged?.Invoke(suspendAutoTarget);
-        CoreLogger.Info($"[DutyFlow] CombatState: active={active}, suspendAutoTarget={suspendAutoTarget}");
+        _onCombatSuppressedChanged?.Invoke(suppressCombat);
+        CoreLogger.Info($"[DutyFlow] CombatState: active={active}, suspendAutoTarget={suspendAutoTarget}, suppressCombat={suppressCombat}");
     }
 
     /// <inheritdoc />
@@ -130,11 +157,18 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
     /// <inheritdoc />
     public void OnNodeChanged(int nodeIndex, string nodeId, DutyFlowNodeKind kind, DutyFlowState state)
     {
-        if (nodeIndex != _lastObservedNodeIndex || state is DutyFlowState.Idle or DutyFlowState.Completed or DutyFlowState.Failed)
+        var isTerminal = state is DutyFlowState.Idle or DutyFlowState.Completed or DutyFlowState.Failed;
+        if (nodeIndex != _lastObservedNodeIndex || isTerminal)
         {
             _lastObservedNodeIndex = nodeIndex;
             _dialogIgnoredForObjectId = 0UL;
             _dialogAnswered = false;
+        }
+
+        if (isTerminal)
+        {
+            _onSuspendAutoTargetChanged?.Invoke(false);
+            _onCombatSuppressedChanged?.Invoke(false);
         }
 
         // 脱战跑图/交互/转场同样写入内存环形缓冲与运行日志，避免仅战斗内落盘的 CombatLog 丢失节点记录。

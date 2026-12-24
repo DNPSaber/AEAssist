@@ -56,6 +56,9 @@ internal static class SharedAssemblyResolver
     private static IEnumerable<string> CandidateDirectories()
     {
         var baseDirectory = AppContext.BaseDirectory;
+        // 独立工具包布局：Tools/TimelineSkills/cli/ 与 Tools/shared/ 同级。
+        yield return Path.GetFullPath(Path.Combine(baseDirectory, "..", "..", "shared"));
+        yield return Path.GetFullPath(Path.Combine(baseDirectory, "..", "shared"));
         // 打包布局：TimelineSkills/cli/ 位于插件根目录下的子目录，向上两级即为平铺的插件根目录。
         yield return Path.GetFullPath(Path.Combine(baseDirectory, "..", ".."));
         yield return Path.GetFullPath(Path.Combine(baseDirectory, ".."));

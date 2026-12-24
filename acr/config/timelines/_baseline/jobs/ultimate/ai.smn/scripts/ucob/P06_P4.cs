@@ -1,4 +1,4 @@
-﻿using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.CombatRoutine.Contracts;
 
 namespace TimelineScripts.Ucob.Summoner;
 
@@ -17,12 +17,12 @@ public sealed class P06_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4_9914_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 百万核爆（双体阶段致命AOE交昏乱）", "P4 Megaflare (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle");
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p4_9961_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P4 万亿核爆（转场最终致命AOE交守护之光）", "P4 Teraflare (Magical Raidwide / Lethal) - Radiant Aegis (personal shield) [intermission]")
-            .UseCommand("mit.self.radiant_aegis");
+            .UseCommand("mit.self.radiant_aegis")
+            .RetryUntilWindowEnd();
     }
 }
-
-

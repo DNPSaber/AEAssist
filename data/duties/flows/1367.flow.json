@@ -127,13 +127,13 @@
       "id": "boss_1_d021amikiri",
       "kind": "BossArena",
       "position": {
-        "x": -0.365,
+        "x": 0.191,
         "y": 18.5,
-        "z": 91.107
+        "z": 83.336
       },
       "toleranceYalms": 3,
       "bossKey": "d021amikiri",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 6924,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -198,21 +198,21 @@
       "id": "boss_2_d022ruby_princess",
       "kind": "BossArena",
       "position": {
-        "x": 0.399,
+        "x": 0.091,
         "y": 27.25,
-        "z": -187.218
+        "z": -194.562
       },
       "toleranceYalms": 3,
       "bossKey": "d022ruby_princess",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 6926,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
-          "x": 0.399,
+          "x": -0.046,
           "y": 27.25,
-          "z": -187.218
+          "z": -208.362
         },
-        "radius": 12
+        "radius": 20
       },
       "waitForParty": true,
       "partyGatherDistanceYalms": 18
@@ -269,21 +269,23 @@
       "id": "boss_3_d023shisui_yohi",
       "kind": "BossArena",
       "position": {
-        "x": 2.984,
+        "x": -0.008,
         "y": 45.922,
-        "z": -425.977
+        "z": -419.347
       },
       "toleranceYalms": 3,
       "bossKey": "d023shisui_yohi",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 6927,
       "arenaBounds": {
-        "shape": "Circle",
+        "shape": "Rect",
         "center": {
-          "x": 2.984,
+          "x": 0,
           "y": 45.922,
-          "z": -425.977
+          "z": -433.21
         },
-        "radius": 14.4
+        "halfWidth": 19.6,
+        "halfDepth": 19.14,
+        "rotationRad": 0
       },
       "waitForParty": true,
       "partyGatherDistanceYalms": 18

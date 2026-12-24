@@ -784,6 +784,114 @@ public sealed class CombatLogIntegrationTests : IDisposable
         Assert.Equal(17819, targets2[0].GetProperty("d").GetProperty("dataId").GetInt32());
     }
 
+    [Fact]
+    public void EnvironmentalStatusesOnLocalPlayerAreLoggedWhileFriendlyPartyAndSelfBuffsRemainFiltered()
+    {
+        var clock = new FakeClock(3_000);
+        using var session = new CombatLogSession(_tempDir, "1.0.0-test", clock);
+        CombatLog.SetCurrent(session);
+
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(SimulatedPlayer.Default with { Job = JobId.Bard, Role = JobRole.RangedDps, Level = 100 });
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+
+        const ulong healerId = 205;
+        const ulong bossId = 300;
+        const uint puddlePoisonStatusId = 2750;
+        const uint sentinelEnvStatusId = 2751;
+        const uint healerPanhaimaStatusId = 2610;
+        const uint playerSelfSprintStatusId = 50;
+
+        var boss = new EntitySnapshot(
+            bossId, 9200, CombatEntityCategory.Hostile, new(0, 0, 5), 2f, 0f,
+            null, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, player.ObjectId)
+        {
+            IsBoss = true
+        };
+        world.SetEntities([new(player, "Player"), new(boss, "Boss")]);
+        world.SetParty(
+        [
+            new PartyMemberSnapshot(1, player.ObjectId, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false),
+            new PartyMemberSnapshot(2, healerId, JobId.Sage, 100, 100_000, 100_000, 10_000, 10_000, false)
+        ]);
+        world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with
+        {
+            TerritoryId = 1208,
+            InCombat = true,
+            CombatElapsedMs = 0,
+            IsPvp = false,
+            DutyState = DutyState.InProgress
+        });
+
+        var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
+        var auras = CombatRoutineServiceStubs.Aura();
+        var eventSource = new EventOverrideSource(world);
+        using var service = new CombatRoutineService(
+            world,
+            auras,
+            CombatRoutineServiceStubs.Client(),
+            eventSource,
+            config,
+            CombatRoutineServiceStubs.PluginInterface(),
+            new EncounterTimelineLoader(),
+            null,
+            new WorldProbe(config, world, auras));
+
+        var dispatcher = DispatchProxyStub.Create<IBindingDispatcher>((_, _) => null);
+        var hotkeys = CreateHotkeys(dispatcher);
+        var timeline = new TimelineInterpreter();
+
+        // Frame 1: environmental statuses (SourceId == 0 and 0xE0000000) plus friendly party buff & self buff on local player.
+        eventSource.PendingEvents.Add(new CombatEvent(CombatEventKind.StatusApplied, 0UL, puddlePoisonStatusId, world.MonotonicTimeMs, 3, 1, player.ObjectId, AuxiliaryValue: 1));
+        eventSource.PendingEvents.Add(new CombatEvent(CombatEventKind.StatusApplied, 0xE000_0000UL, sentinelEnvStatusId, world.MonotonicTimeMs, 3, 2, player.ObjectId, AuxiliaryValue: 1));
+        eventSource.PendingEvents.Add(new CombatEvent(CombatEventKind.StatusApplied, healerId, healerPanhaimaStatusId, world.MonotonicTimeMs, 3, 3, player.ObjectId, AuxiliaryValue: 5));
+        eventSource.PendingEvents.Add(new CombatEvent(CombatEventKind.StatusApplied, player.ObjectId, playerSelfSprintStatusId, world.MonotonicTimeMs, 3, 4, player.ObjectId, AuxiliaryValue: 1));
+        Step(world, clock, 100, service, hotkeys, timeline, dispatcher);
+        var activePath = session.ActiveFilePath!;
+
+        // Frame 2: removal edges for all four statuses.
+        eventSource.PendingEvents.Add(new CombatEvent(CombatEventKind.StatusRemoved, 0UL, puddlePoisonStatusId, world.MonotonicTimeMs, 3, 5, player.ObjectId));
+        eventSource.PendingEvents.Add(new CombatEvent(CombatEventKind.StatusRemoved, 0xE000_0000UL, sentinelEnvStatusId, world.MonotonicTimeMs, 3, 6, player.ObjectId));
+        eventSource.PendingEvents.Add(new CombatEvent(CombatEventKind.StatusRemoved, healerId, healerPanhaimaStatusId, world.MonotonicTimeMs, 3, 7, player.ObjectId));
+        eventSource.PendingEvents.Add(new CombatEvent(CombatEventKind.StatusRemoved, player.ObjectId, playerSelfSprintStatusId, world.MonotonicTimeMs, 3, 8, player.ObjectId));
+        Step(world, clock, 100, service, hotkeys, timeline, dispatcher);
+
+        // End fight cleanly and flush JSONL.
+        world.SetEncounter(world.Encounter with { InCombat = false, CombatElapsedMs = null });
+        Step(world, clock, 100, service, hotkeys, timeline, dispatcher);
+        Assert.False(session.IsFightActive);
+
+        var encEvents = ReadAllRecords(activePath)
+            .Where(r => r.GetProperty("ev").GetString() == "enc.event")
+            .ToArray();
+
+        // (a) Environmental statuses on local player are preserved and logged for both Applied and Removed.
+        Assert.Contains(encEvents, e =>
+            e.GetProperty("d").GetProperty("kind").GetString() == "StatusApplied"
+            && e.GetProperty("d").GetProperty("actorId").GetUInt64() == 0UL
+            && e.GetProperty("d").GetProperty("targetId").GetUInt64() == player.ObjectId
+            && e.GetProperty("d").GetProperty("actionId").GetUInt32() == puddlePoisonStatusId);
+        Assert.Contains(encEvents, e =>
+            e.GetProperty("d").GetProperty("kind").GetString() == "StatusRemoved"
+            && e.GetProperty("d").GetProperty("actorId").GetUInt64() == 0UL
+            && e.GetProperty("d").GetProperty("targetId").GetUInt64() == player.ObjectId
+            && e.GetProperty("d").GetProperty("actionId").GetUInt32() == puddlePoisonStatusId);
+        Assert.Contains(encEvents, e =>
+            e.GetProperty("d").GetProperty("kind").GetString() == "StatusApplied"
+            && e.GetProperty("d").GetProperty("actorId").GetUInt64() == 0xE000_0000UL
+            && e.GetProperty("d").GetProperty("targetId").GetUInt64() == player.ObjectId
+            && e.GetProperty("d").GetProperty("actionId").GetUInt32() == sentinelEnvStatusId);
+        Assert.Contains(encEvents, e =>
+            e.GetProperty("d").GetProperty("kind").GetString() == "StatusRemoved"
+            && e.GetProperty("d").GetProperty("actorId").GetUInt64() == 0xE000_0000UL
+            && e.GetProperty("d").GetProperty("targetId").GetUInt64() == player.ObjectId
+            && e.GetProperty("d").GetProperty("actionId").GetUInt32() == sentinelEnvStatusId);
+
+        // (b) Regular friendly party-member buff and local player self-buff remain filtered out.
+        Assert.DoesNotContain(encEvents, e => e.GetProperty("d").GetProperty("actionId").GetUInt32() == healerPanhaimaStatusId);
+        Assert.DoesNotContain(encEvents, e => e.GetProperty("d").GetProperty("actionId").GetUInt32() == playerSelfSprintStatusId);
+    }
+
     private static void Step(
         SimulatedCombatWorld world,
         FakeClock clock,

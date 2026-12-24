@@ -46,10 +46,17 @@ public sealed class AutoHazardSensor
     public int TrackedEventHazardCount => _activeEventHazardCount;
 
     /// <summary>Clears transient event hazards and per-source sequence cursors on zone change or wipe.</summary>
-    public void ResetTransientEvents()
+    public void ResetTransientEvents() => ResetTransientEvents(preserveSequenceCursors: false);
+
+    /// <summary>
+    /// 清理瞬态事件危险；<paramref name="preserveSequenceCursors"/> 为 true 时保留各来源序号游标，
+    /// 避免单帧跳过或同区恢复后重复摄入捕获环形缓冲里的旧事件并重置倒计时。
+    /// </summary>
+    public void ResetTransientEvents(bool preserveSequenceCursors)
     {
         Array.Clear(_eventHazards);
-        Array.Clear(_lastSeqBySource);
+        if (!preserveSequenceCursors)
+            Array.Clear(_lastSeqBySource);
         _activeEventHazardCount = 0;
     }
 

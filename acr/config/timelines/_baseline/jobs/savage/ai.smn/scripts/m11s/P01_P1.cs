@@ -13,6 +13,7 @@ public sealed class P01_P1Script : ITimelineJobScript
 
         plan.OnMechanic("p1_46086_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("天顶的主宰 (全场AOE·物理/致命) - 守护之光", "P1 Crown of Arcadia (Physical Raidwide / Lethal) - Radiant Aegis (personal shield)")
-            .UseCommand("mit.self.radiant_aegis");
+            .UseCommand("mit.self.radiant_aegis")
+            .RetryUntilWindowEnd();
     }
 }

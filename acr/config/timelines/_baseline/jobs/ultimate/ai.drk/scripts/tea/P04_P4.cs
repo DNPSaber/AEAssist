@@ -22,6 +22,7 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_19072_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 神罚射线（魔法死刑开奉献）", "P4 Chastening Heat (Magical Tankbuster / Lethal) - Oblation (10% mitigation)")
             .UseCommand("mit.self.oblation")
+            .RetryUntilWindowEnd()
             .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_19072_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
             .Note("P4 神罚射线（魔力充足时叠加黑盾）", "P4 Chastening Heat (Magical Tankbuster / Lethal) - The Blackest Night (poll until MP ready)")
@@ -29,23 +30,28 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_19074_1", TimelineAnchor.Impact, leadMs: 5500, windowMs: 2000)
             .Note("P4 圣炎（提前开铁壁覆盖后续平A）", "P4 Divine Spear (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_19074_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P4 圣炎（魔法死刑叠加弃明投暗）", "P4 Divine Spear (Magical Tankbuster / Lethal) - Dark Mind (personal magic mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.self.dark_mind")
+            .RetryUntilWindowEnd()
             .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_18506_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 超级跳跃（上天阶段开暗影墙）", "P4 Super Jump (Physical Tankbuster / Low) - Shadowed Vigil (major personal mitigation)")
-            .UseCommand("mit.self.shadow_wall");
+            .UseCommand("mit.self.shadow_wall")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p4_18535_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 罪恶感（魔力充足时开启黑盾）", "P4 Repentance (Magical Tankbuster / Medium) - The Blackest Night (poll until MP ready) [2 hits]")
             .Poll(TryBlackestNight);
         plan.OnMechanic("p4_19025_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 净化射线（断绝结束魔法AOE交暗黑布道）", "P4 Incinerating Heat (Magical Raidwide / High) - Dark Missionary (party magic mitigation)")
-            .UseCommand("mit.party.dark_missionary");
+            .UseCommand("mit.party.dark_missionary")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p4_19075_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 百万神圣（连续致命AOE交雪仇覆盖两波）", "P4 Mega Holy (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
     }
 

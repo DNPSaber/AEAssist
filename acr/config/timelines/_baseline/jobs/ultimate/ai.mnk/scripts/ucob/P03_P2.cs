@@ -15,6 +15,7 @@ public sealed class P03_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_9909_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 巴哈姆特之爪 #2（物理连击死刑交牵制）", "P2 Bahamut's Claw (Physical Tankbuster / Low) - Feint (party physical mitigation) [5 hits]")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

@@ -381,10 +381,9 @@ public sealed partial class TimelineInterpreter
                 EmitWatchFire(idx, watch, effectivePhaseId);
             }
         }
-        else if (!isRetryableCommand || !_watchRetryFireLogged[idx])
+        else if (!_watchRetryFireLogged[idx])
         {
-            if (isRetryableCommand)
-                _watchRetryFireLogged[idx] = true;
+            _watchRetryFireLogged[idx] = true;
             EmitWatchFire(idx, watch, effectivePhaseId);
         }
 
@@ -735,15 +734,16 @@ public sealed partial class TimelineInterpreter
                 {
                     var history = frame.ExecutionHistory.Entries.Span;
                     var watermark = history.IsEmpty ? 0L : history[^1].Sequence;
+                    _watchRetryArmedNowMs[idx] = nowMs;
                     if (isRetryableCommand)
                     {
-                        _watchRetryArmedNowMs[idx] = nowMs;
                         _watchRetryArmedWatermark[idx] = watermark;
                         _watchRetryArmedTransitionCount[idx] = transitionCount;
                     }
                     else
                     {
                         ArmPendingConfirmation(
+                            idx,
                             watch.CommandName,
                             new ActionCatalogKey(confirmKey),
                             nowMs,

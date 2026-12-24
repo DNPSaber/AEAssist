@@ -17,6 +17,7 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("无控急行 (Raidwide/Lethal) · 命运之轮团减", "P1 Unlimited Express (Physical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
             .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
     }
 }

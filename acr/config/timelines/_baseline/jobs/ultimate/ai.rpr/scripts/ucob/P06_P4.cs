@@ -20,16 +20,19 @@ public sealed class P06_P4Script : ITimelineJobScript
         plan.OnMechanic("p4", "p4_9917_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 热离子光束（双体高伤全屏分摊交神秘纹）", "P4 Thermionic Beam (Magical Raidwide / High) - Arcane Crest (personal shield)")
             .UseCommand("mit.self.arcane_crest")
+            .RetryUntilWindowEnd()
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4", "p4_9897_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 死刑（双体致命物理死刑交牵制）", "P4 Death Sentence (Physical Tankbuster / Lethal) - Feint (party physical mitigation) [tank swap]")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4", "p4_9961_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 万亿核爆（双体狂暴前致命AOE交神秘纹）", "P4 Teraflare (Magical Raidwide / Lethal) - Arcane Crest (personal shield)")
             .UseCommand("mit.self.arcane_crest")
+            .RetryUntilWindowEnd()
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
     }
 }

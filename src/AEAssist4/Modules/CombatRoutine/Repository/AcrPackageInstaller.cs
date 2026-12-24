@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -275,6 +276,40 @@ public static class AcrPackageInstaller
         var targetDir = Path.Combine(acrRootDir, folderName);
         if (Directory.Exists(targetDir))
             Directory.Delete(targetDir, recursive: true);
+    }
+
+    /// <summary>清理超过保留期的 <c>.staging</c> 与 <c>.*.bak.*</c> 临时目录，不触碰正式 ACR 包目录。</summary>
+    [SuppressMessage("AEAssist4", "AEAS0008",
+        Justification = "Staging-folder age is evaluated on startup/background installer path, outside any combat frame.")]
+    public static void PruneStaleFolders(string acrRootDir, int maxAgeMinutes = 60)
+    {
+        if (string.IsNullOrWhiteSpace(acrRootDir))
+            return;
+
+        var root = Path.GetFullPath(acrRootDir);
+        if (!Directory.Exists(root))
+            return;
+
+        var cutoff = DateTime.UtcNow.AddMinutes(-Math.Max(1, maxAgeMinutes));
+        foreach (var directory in Directory.EnumerateDirectories(root, ".*", SearchOption.TopDirectoryOnly))
+        {
+            var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(directory));
+            if (!string.Equals(name, ".staging", StringComparison.OrdinalIgnoreCase)
+                && !name.Contains(".bak.", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            try
+            {
+                if (Directory.GetLastWriteTimeUtc(directory) > cutoff)
+                    continue;
+                TryDeleteDirectory(directory);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
     }
 
     /// <summary>扫描本地 <c>ACR/</c> 目录，读取 <c>.acr-source.json</c> 及已存在但无元数据的本地包。</summary>

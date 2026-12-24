@@ -14,6 +14,7 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_40290_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 黑色光环（致命物理死刑交牵制，兼顾P4真夜舞蹈CD）", "P3 Black Halo (Physical Tankbuster / Lethal) - Feint (party physical mitigation)")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

@@ -14,9 +14,11 @@ public sealed class P04_P3Script : ITimelineJobScript
 
         plan.OnMechanic("p3_31575_2", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
             .Note("P3 严重错误：上溢（HW二轮炸线后交治疗之华尔兹抬血）", "P3 Critical Overflow Bug (Magical Raidwide / Medium) - Curing Waltz (party heal) [2 hits]")
-            .UseCommand("mit.party.curing_waltz");
+            .UseCommand("mit.party.curing_waltz")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p3_31588_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 严重错误（HW全屏致命AOE交防守之桑巴）", "P3 Critical Error (Magical Raidwide / Lethal) - Shield Samba (party mitigation)")
-            .UseCommand("mit.party.shield_samba");
+            .UseCommand("mit.party.shield_samba")
+            .RetryUntilWindowEnd();
     }
 }

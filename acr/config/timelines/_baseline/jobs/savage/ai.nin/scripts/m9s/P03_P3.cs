@@ -14,6 +14,7 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_45935_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("致命的闭幕曲 (全场AOE · 魔法/致命) — 残影自保", "P3 Finale Fatale (Magical Raidwide / Lethal) - Shade Shift (personal shield)")
             .UseCommand("mit.self.shade_shift")
+            .RetryUntilWindowEnd()
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
 
     }

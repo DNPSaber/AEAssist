@@ -40,6 +40,7 @@ public sealed class StudioProjector
         var flowDocs = _workspace.FlowCatalog.Documents;
         var flows = new List<TrustFlowSummaryDto>(flowDocs.Count);
         var flowTerritoryIds = new HashSet<uint>();
+        var flowMinLevels = new Dictionary<uint, int>();
         var encounters = new List<TrustEncounterSummaryDto>(dutyCat.Count);
         var duties = new List<StudioDutySummaryDto>(dutyCat.Count);
         var catCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -47,6 +48,15 @@ public sealed class StudioProjector
         foreach (var flowDoc in flowDocs)
         {
             flowTerritoryIds.Add(flowDoc.TerritoryId);
+            flowMinLevels[flowDoc.TerritoryId] = flowDoc.MinLevel;
+            var flowDisplayName = string.IsNullOrWhiteSpace(flowDoc.DisplayName) ? flowDoc.DutyKey : flowDoc.DisplayName;
+            if (string.Equals(flowDisplayName, flowDoc.DutyKey, StringComparison.OrdinalIgnoreCase)
+                && dutyCat.TryGetByDutyKey(flowDoc.DutyKey, out var flowBundle)
+                && !string.IsNullOrWhiteSpace(flowBundle.Metadata.Name))
+            {
+                flowDisplayName = flowBundle.Metadata.Name;
+            }
+
             flows.Add(new TrustFlowSummaryDto
             {
                 DutyKey = flowDoc.DutyKey,
@@ -54,7 +64,8 @@ public sealed class StudioProjector
                 ContentFinderConditionId = flowDoc.ContentFinderConditionId,
                 FlowTypeName = "DeclarativeJsonFlow",
                 FlowSourcePath = $"flows/{flowDoc.TerritoryId}.flow.json",
-                DisplayName = string.IsNullOrWhiteSpace(flowDoc.DisplayName) ? flowDoc.DutyKey : flowDoc.DisplayName,
+                DisplayName = flowDisplayName,
+                LocalizedNames = _workspace.GetLocalizedNames(flowDoc.DutyKey, flowDoc.TerritoryId),
                 MinLevel = flowDoc.MinLevel,
                 NodeCount = flowDoc.Nodes.Count,
                 BossCount = flowDoc.Nodes.Count(static n => n.Kind == DutyFlowNodeKind.BossArena),
@@ -111,6 +122,8 @@ public sealed class StudioProjector
                     TerritoryId = entry.TerritoryId,
                     ContentFinderConditionId = entry.ContentFinderConditionId,
                     DisplayName = displayName,
+                    LocalizedNames = _workspace.GetLocalizedNames(entry.DutyKey, entry.TerritoryId),
+                    MinLevel = flowMinLevels.GetValueOrDefault(entry.TerritoryId),
                     ContentType = contentType,
                     PartySize = partySize,
                     HasFlow = flowTerritoryIds.Contains(entry.TerritoryId),
@@ -276,6 +289,7 @@ public sealed class StudioProjector
             SchemaVersion = doc.SchemaVersion,
             DutyKey = doc.DutyKey,
             DisplayName = string.IsNullOrWhiteSpace(doc.DisplayName) ? doc.DutyKey : doc.DisplayName,
+            LocalizedNames = _workspace.GetLocalizedNames(doc.DutyKey, doc.TerritoryId),
             TerritoryId = doc.TerritoryId,
             ContentFinderConditionId = doc.ContentFinderConditionId,
             FlowTypeName = "DeclarativeJsonFlow",

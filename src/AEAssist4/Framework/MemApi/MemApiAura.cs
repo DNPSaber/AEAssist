@@ -19,7 +19,7 @@ internal sealed class MemApiAura : IMemApiAura
         _condition[ConditionFlag.InCombat];
 
     public bool IsBetweenAreas() =>
-        _condition[ConditionFlag.BetweenAreas];
+        _condition[ConditionFlag.BetweenAreas] || _condition[ConditionFlag.BetweenAreas51];
 
     // 这些状态里游戏不接受动作请求，或者会接受请求之后再做一件我们不想要的事（骑乘时用动作**会下坐骑**）。
     // `IsTargetable` 不在这一组：它不是 condition flag，由 `MemApiCombat.IsTargetable` 单独回答。
@@ -40,4 +40,24 @@ internal sealed class MemApiAura : IMemApiAura
         || _condition[ConditionFlag.InThisState89]
         || _condition[ConditionFlag.MeldingMateria]
         || _condition[ConditionFlag.BetweenAreas51];
+
+    public PlayerLocomotionFlags ReadLocomotionFlags()
+    {
+        var flags = PlayerLocomotionFlags.None;
+        var normalJump = _condition[ConditionFlag.Jumping];
+        var specialJump = _condition[ConditionFlag.Jumping61];
+        if (normalJump)
+            flags |= PlayerLocomotionFlags.IsNormalJumping | PlayerLocomotionFlags.IsJumping;
+        if (specialJump)
+        {
+            flags |= PlayerLocomotionFlags.IsSpecialJumping;
+            if (normalJump)
+                flags |= PlayerLocomotionFlags.IsForcedAirborne;
+        }
+        if (_condition[ConditionFlag.BetweenAreas] || _condition[ConditionFlag.BetweenAreas51])
+            flags |= PlayerLocomotionFlags.IsBetweenAreas;
+        if (IsPlayerOccupied())
+            flags |= PlayerLocomotionFlags.IsOccupied;
+        return flags;
+    }
 }

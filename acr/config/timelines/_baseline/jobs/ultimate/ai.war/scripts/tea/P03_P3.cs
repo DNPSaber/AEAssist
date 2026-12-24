@@ -10,10 +10,12 @@ public sealed class P03_P3Script : ITimelineJobScript
 
         plan.OnMechanic("p3_18529_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P3 重罚神判（时间停止后高伤死刑开战栗抬血线）", "P3 Plaint of Severity (Magical Tankbuster / High) - Thrill of Battle (max HP & healing boost) [2 hits]")
-            .UseCommand("mit.self.thrill");
+            .UseCommand("mit.self.thrill")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p3_19072_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P3 神罚射线（多段致命死刑开原初的勇猛）", "P3 Chastening Heat (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap]")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
 
     }

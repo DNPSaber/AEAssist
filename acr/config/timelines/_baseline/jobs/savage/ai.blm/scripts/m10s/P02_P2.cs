@@ -15,6 +15,7 @@ public sealed class P02_P2Script : ITimelineJobScript
             .UseCommand("util.anti_kb");
         plan.OnMechanic("p2_44486_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("深海冲击：致命爆发判定，提前开魔罩保命避免掉天语", "P2 Deep Impact (Physical Tankbuster / Lethal) - Manaward (personal shield)")
-            .UseCommand("mit.self.manaward");
+            .UseCommand("mit.self.manaward")
+            .RetryUntilWindowEnd();
     }
 }

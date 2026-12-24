@@ -160,7 +160,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d041commander_r8",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 16669,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -264,7 +264,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d042protector",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 16951,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -394,7 +394,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d043zander",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 16670,
       "arenaBounds": {
         "shape": "Circle",
         "center": {

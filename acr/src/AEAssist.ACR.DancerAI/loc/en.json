@@ -9,6 +9,8 @@
   "ai.dnc.auto_partner_hint": "Automatically apply Closed Position by Melee > Ranged > Caster > Tank priority when missing a partner.",
   "ai.dnc.auto_improvisation": "Auto Improvisation (120s)",
   "ai.dnc.auto_improvisation_hint": "Uses Improvisation and Improvised Finish during filler weave windows or downtime.",
+  "ai.dnc.auto_downtime_dance": "Auto Standard Step in Downtime",
+  "ai.dnc.auto_downtime_dance_hint": "Starts Standard Step when no enemy is attackable in combat; with a downtime forecast, waits so the finish lands on return.",
   "ai.dnc.strong_align": "Strict Technical Step Alignment",
   "ai.dnc.strong_align_hint": "Briefly holds filler GCDs and Saber Dance to align with Technical Step (max 0.6 GCD / 1.5s).",
   "ai.dnc.saber_threshold": "Min Esprit",

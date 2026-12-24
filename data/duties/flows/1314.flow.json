@@ -128,7 +128,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d121treno_catoblepas",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 18497,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -146,18 +146,30 @@
       "kind": "Transition",
       "label": "area_transition",
       "position": {
-        "x": 84,
-        "y": 48,
-        "z": 370
+        "x": 106.82,
+        "y": 41.5,
+        "z": 265.506
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 1.5,
       "expectedDestination": {
         "x": 161.665,
         "y": -110.143,
         "z": -34.769
       },
       "transitionMinDisplacementYalms": 12,
-      "transitionTimeoutSec": 20
+      "transitionTimeoutSec": 20,
+      "waypoints": [
+        {
+          "x": 84,
+          "y": 48,
+          "z": 349.4
+        },
+        {
+          "x": 106.469,
+          "y": 46.37,
+          "z": 290.857
+        }
+      ]
     },
     {
       "id": "pull_6",
@@ -229,7 +241,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d122amdusias",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 19063,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -247,7 +259,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 276.88,
-        "y": -108.1,
+        "y": -98,
         "z": -324.66
       },
       "toleranceYalms": 2.5,
@@ -273,11 +285,6 @@
           "x": 240.45,
           "y": -109.771,
           "z": -344.481
-        },
-        {
-          "x": 239.535,
-          "y": -107.251,
-          "z": -338.09
         }
       ],
       "clearRadiusYalms": 18,
@@ -354,7 +361,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d123thundergust_griffin",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 19045,
       "arenaBounds": {
         "shape": "Circle",
         "center": {

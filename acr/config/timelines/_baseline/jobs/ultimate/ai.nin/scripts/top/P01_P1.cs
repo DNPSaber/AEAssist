@@ -20,6 +20,7 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_31498_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1 冲击波（连线踩塔连击交残影）", "P1 Blaster (Magical Tankbuster / Lethal) - Shade Shift (personal shield) [2 hits]")
             .UseCommand("mit.self.shade_shift")
+            .RetryUntilWindowEnd()
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
     }
 

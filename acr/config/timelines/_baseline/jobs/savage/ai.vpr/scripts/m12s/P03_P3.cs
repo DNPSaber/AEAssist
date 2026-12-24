@@ -24,6 +24,7 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_46369_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("双重飞踢 (TankBuster/Lethal) - 致死换坦物理死刑，牵制减伤", "P3 Double Sobat (Physical Tankbuster / Lethal) - Feint (party physical mitigation) [tank swap]")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

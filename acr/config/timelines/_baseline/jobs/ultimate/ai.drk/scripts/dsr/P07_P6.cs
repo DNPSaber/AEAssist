@@ -17,10 +17,12 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.OnMechanic("p6_27970_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 无尽轮回（第1次冰火吐息交暗黑布道）", "P6 Akh Afah (Magical Raidwide / Lethal) - Dark Missionary (party magic mitigation)")
             .UseCommand("mit.party.dark_missionary")
+            .RetryUntilWindowEnd()
             .Confirm("dark-missionary", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p6_27945_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 神圣之羽（第1次喷吐死刑开暗影墙）", "P6 Hallowed Plume (Magical Tankbuster / Low) - Shadowed Vigil (major personal mitigation)")
             .UseCommand("mit.self.shadow_wall")
+            .RetryUntilWindowEnd()
             .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p6_27953_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P6 灭杀的誓言（传毒期间魔力充足时开启黑盾）", "P6 Mortal Vow (Magical Tankbuster / Medium) - The Blackest Night (poll until MP ready)")
@@ -28,6 +30,7 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.OnMechanic("p6_27965_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P6 交错吐息（双龙连吐死刑开奉献）", "P6 Staggering Breath (Magical Tankbuster / Lethal) - Oblation (10% mitigation)")
             .UseCommand("mit.self.oblation")
+            .RetryUntilWindowEnd()
             .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p6_27965_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P6 交错吐息（魔力充足时叠加黑盾）", "P6 Staggering Breath (Magical Tankbuster / Lethal) - The Blackest Night (poll until MP ready)")
@@ -38,10 +41,12 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.OnMechanic("p6_27970_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 无尽轮回（第2次冰火吐息交雪仇）", "P6 Akh Afah (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p6_27945_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P6 神圣之羽（第2次致命喷吐死刑开弃明投暗）", "P6 Hallowed Plume (Magical Tankbuster / Lethal) - Dark Mind (personal magic mitigation) [2 hits]")
             .UseCommand("mit.self.dark_mind")
+            .RetryUntilWindowEnd()
             .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p6_27945_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P6 神圣之羽（魔力充足时叠加黑盾）", "P6 Hallowed Plume (Magical Tankbuster / Lethal) - The Blackest Night (poll until MP ready) [2 hits]")
@@ -49,6 +54,7 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.OnMechanic("p6_27967_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 圣力俯冲（双龙俯冲致命AOE交暗黑布道）", "P6 Cauterize (Magical Raidwide / Lethal) - Dark Missionary (party magic mitigation)")
             .UseCommand("mit.party.dark_missionary")
+            .RetryUntilWindowEnd()
             .Confirm("dark-missionary", timeoutMs: 4000, phaseBound: true);
     }
 

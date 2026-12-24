@@ -1,7 +1,8 @@
 namespace AEAssist4.CombatRoutine.Contracts;
 
 /// <summary>
-/// 战斗职业职能（值对齐游戏 <c>ClassJob.Role</c>），由帧从游戏表采样；契约只提供数据，不内置职业映射或优先级策略。
+/// 战斗职业职能（1 坦克 / 2 近战物理 / 3 远程物理 / 4 治疗 / 5 远程魔法）。
+/// 由帧按职业消歧后给出（游戏 <c>ClassJob.Role</c> 把远程物理与法系都记为 3）；契约只提供数据，不内置职业映射或优先级策略。
 /// </summary>
 public enum JobRole : byte
 {

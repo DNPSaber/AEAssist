@@ -1,7 +1,40 @@
 namespace AEAssist4.Framework.MemApi;
 
+/// <summary>玩家位移、跨区与占用状态位标志（零分配只读枚举，由 <see cref="IMemApiAura.ReadLocomotionFlags"/> 返回）。</summary>
+[Flags]
+public enum PlayerLocomotionFlags : byte
+{
+    /// <summary>无特殊位移或占用状态。</summary>
+    None = 0,
+    /// <summary>玩家处于跳板或特殊强制腾空态（ConditionFlag.Jumping61）；为兼容既有调用方，普通跳跃也会同步置位 <see cref="IsJumping"/>。</summary>
+    IsSpecialJumping = 1 << 0,
+    /// <summary>向后兼容综合跳跃位（普通跳跃或跳板特殊腾空均置位）。</summary>
+    IsJumping = IsSpecialJumping,
+    /// <summary>玩家处于区域切换/读图态（ConditionFlag.BetweenAreas / BetweenAreas51）。</summary>
+    IsBetweenAreas = 1 << 1,
+    /// <summary>玩家被游戏事件、过场、骑乘等状态占用（对应 <see cref="IMemApiAura.IsPlayerOccupied"/>）。</summary>
+    IsOccupied = 1 << 2,
+    /// <summary>玩家处于普通起跳态（ConditionFlag.Jumping），单独置位时不触发跳板滞空锁。</summary>
+    IsNormalJumping = 1 << 3,
+    /// <summary>普通跳跃与跳板特殊腾空同时置位时的消歧位，保证 <see cref="PlayerLocomotionFlagsExtensions.HasSpecialJumping"/> 四态完全可逆。</summary>
+    IsForcedAirborne = 1 << 4
+}
+
+/// <summary><see cref="PlayerLocomotionFlags"/> 位标志便捷判定扩展。</summary>
+public static class PlayerLocomotionFlagsExtensions
+{
+    /// <summary>是否处于跳板或特殊强制腾空态（<c>ConditionFlag.Jumping61</c>，严格排除纯普通起跳）。</summary>
+    public static bool HasSpecialJumping(this PlayerLocomotionFlags flags) =>
+        (flags & PlayerLocomotionFlags.IsForcedAirborne) != 0
+        || ((flags & PlayerLocomotionFlags.IsSpecialJumping) != 0 && (flags & PlayerLocomotionFlags.IsNormalJumping) == 0);
+
+    /// <summary>是否处于任意跳跃态（普通跳跃或跳板特殊腾空）。</summary>
+    public static bool IsAnyJumping(this PlayerLocomotionFlags flags) =>
+        (flags & (PlayerLocomotionFlags.IsJumping | PlayerLocomotionFlags.IsNormalJumping | PlayerLocomotionFlags.IsForcedAirborne)) != 0;
+}
+
 // 战斗/区域状态 MemApi 接口。
-// 本接口仅暴露非帧内的全局环境标量（IsInCombat / IsBetweenAreas / IsPlayerOccupied）。
+// 本接口仅暴露非帧内的全局环境标量（IsInCombat / IsBetweenAreas / IsPlayerOccupied / ReadLocomotionFlags）。
 // 状态与 Aura 的详细查询统一走每帧的 StatusSnapshot 与 FrameQuery（见 MemApi/AGENTS.md 的"环境面"一节）。
 public interface IMemApiAura
 {
@@ -16,4 +49,6 @@ public interface IMemApiAura
     /// ——骑乘时用动作**会下坐骑**。</para>
     /// </summary>
     bool IsPlayerOccupied();
+    /// <summary>读取玩家当前的跳跃/读图/占用复合状态标志；来源不可用或未覆写时返回 <see cref="PlayerLocomotionFlags.None"/>。</summary>
+    PlayerLocomotionFlags ReadLocomotionFlags() => PlayerLocomotionFlags.None;
 }

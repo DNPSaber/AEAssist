@@ -85,18 +85,6 @@
         "z": 335.11
       },
       "toleranceYalms": 2.5,
-      "waypoints": [
-        {
-          "x": 0.445,
-          "y": -3.951,
-          "z": 321.708
-        },
-        {
-          "x": -63.487,
-          "y": -13.501,
-          "z": 274.509
-        }
-      ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
     },
@@ -108,7 +96,14 @@
         "y": -13.5,
         "z": 274.5
       },
-      "toleranceYalms": 3
+      "toleranceYalms": 3,
+      "waypoints": [
+        {
+          "x": 0.445,
+          "y": -3.951,
+          "z": 321.708
+        }
+      ]
     },
     {
       "id": "pull_4",
@@ -119,13 +114,6 @@
         "z": 200.461
       },
       "toleranceYalms": 2.5,
-      "waypoints": [
-        {
-          "x": -195.643,
-          "y": -40.323,
-          "z": 175.19
-        }
-      ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
     },
@@ -139,7 +127,14 @@
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 16,
-      "pullPolicy": "NpcTankLead"
+      "pullPolicy": "NpcTankLead",
+      "waypoints": [
+        {
+          "x": -195.643,
+          "y": -40.323,
+          "z": 175.19
+        }
+      ]
     },
     {
       "id": "lgb_wp_6",
@@ -187,7 +182,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d101gargant",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 18321,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -245,18 +240,6 @@
         "z": -12.795
       },
       "toleranceYalms": 2.5,
-      "waypoints": [
-        {
-          "x": -166.672,
-          "y": -99.264,
-          "z": -17.114
-        },
-        {
-          "x": -137.538,
-          "y": -99.4,
-          "z": -39.594
-        }
-      ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
     },
@@ -268,7 +251,7 @@
         "y": -99.3,
         "z": -41.741
       },
-      "toleranceYalms": 2,
+      "toleranceYalms": 0.8,
       "dataId": 0,
       "interactableKind": "Generic",
       "requiresYesNo": false,
@@ -278,7 +261,19 @@
         "z": -41.957
       },
       "transitionMinDisplacementYalms": 12,
-      "transitionTimeoutSec": 20
+      "transitionTimeoutSec": 20,
+      "waypoints": [
+        {
+          "x": -166.672,
+          "y": -99.264,
+          "z": -17.114
+        },
+        {
+          "x": -137.538,
+          "y": -99.4,
+          "z": -39.594
+        }
+      ]
     },
     {
       "id": "pull_14",
@@ -289,14 +284,19 @@
         "z": -95.877
       },
       "toleranceYalms": 2.5,
-      "waypoints": [
-        {
-          "x": 0.669,
-          "y": -233.884,
-          "z": -131.119
-        }
-      ],
       "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_14b",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 0.669,
+        "y": -233.884,
+        "z": -131.119
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 14,
       "pullPolicy": "NpcTankLead"
     },
     {
@@ -309,7 +309,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d102soldier_s0",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 18349,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -444,7 +444,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d103valia_pira",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 18318,
       "arenaBounds": {
         "shape": "Rect",
         "center": {

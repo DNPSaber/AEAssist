@@ -162,7 +162,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d011minduruva",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 13294,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -180,18 +180,30 @@
       "kind": "Transition",
       "label": "area_transition",
       "position": {
-        "x": 68.098,
-        "y": -442.968,
-        "z": -129.686
+        "x": 61.663,
+        "y": -440.631,
+        "z": -187.272
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 1.5,
       "expectedDestination": {
-        "x": -299.514,
-        "y": -184.713,
-        "z": 201.883
+        "x": -296,
+        "y": -189.958,
+        "z": 251
       },
       "transitionMinDisplacementYalms": 12,
-      "transitionTimeoutSec": 20
+      "transitionTimeoutSec": 20,
+      "waypoints": [
+        {
+          "x": 68.046,
+          "y": -442.992,
+          "z": -149.389
+        },
+        {
+          "x": 63,
+          "y": -443.472,
+          "z": -177
+        }
+      ]
     },
     {
       "id": "pull_6",
@@ -203,7 +215,19 @@
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
+      "pullPolicy": "NpcTankLead",
+      "waypoints": [
+        {
+          "x": -297.5,
+          "y": -187.5,
+          "z": 222
+        },
+        {
+          "x": -299.514,
+          "y": -184.713,
+          "z": 201.883
+        }
+      ]
     },
     {
       "id": "pull_7",
@@ -282,7 +306,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d012sanduruva",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 13295,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -300,18 +324,30 @@
       "kind": "Transition",
       "label": "area_transition",
       "position": {
-        "x": -258.27,
-        "y": -169,
-        "z": -23.632
+        "x": -264.974,
+        "y": -165.377,
+        "z": -96.113
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 1.5,
       "expectedDestination": {
-        "x": 0.297,
-        "y": 536.168,
-        "z": 26.048
+        "x": 0,
+        "y": 539.921,
+        "z": 48
       },
       "transitionMinDisplacementYalms": 12,
-      "transitionTimeoutSec": 20
+      "transitionTimeoutSec": 20,
+      "waypoints": [
+        {
+          "x": -257.5,
+          "y": -168.685,
+          "z": -50.5
+        },
+        {
+          "x": -261,
+          "y": -167.957,
+          "z": -87
+        }
+      ]
     },
     {
       "id": "pull_13",
@@ -323,7 +359,14 @@
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
+      "pullPolicy": "NpcTankLead",
+      "waypoints": [
+        {
+          "x": 0.297,
+          "y": 536.168,
+          "z": 26.048
+        }
+      ]
     },
     {
       "id": "pull_14",
@@ -402,7 +445,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d013magus_sisters",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 13297,
       "arenaBounds": {
         "shape": "Circle",
         "center": {

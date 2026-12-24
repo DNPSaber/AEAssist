@@ -46,6 +46,7 @@ internal sealed record SaveRequest
     public bool? Backup { get; init; }
     public string? Repository { get; init; }
     public bool? AllowBaselineDeploy { get; init; }
+    public bool? AllowManagedRepoInPlace { get; init; }
 }
 
 /// <summary>Studio 草稿附带的 C# 脚本条目。</summary>
@@ -221,7 +222,9 @@ internal sealed record DiscoveredEncounterItem(
     string EncounterId,
     IReadOnlyDictionary<string, string>? TitleI18n = null,
     uint? ContentId = null,
-    string Tier = "custom");
+    string Tier = "custom",
+    bool ReadOnly = false,
+    string? ManagedRepoId = null);
 
 /// <summary>已扫描发现的职业时间轴摘要。</summary>
 internal sealed record DiscoveredJobItem(
@@ -231,7 +234,9 @@ internal sealed record DiscoveredJobItem(
     string? AcrId,
     string EncounterId,
     IReadOnlyDictionary<string, string>? TitleI18n = null,
-    string Tier = "custom");
+    string Tier = "custom",
+    bool ReadOnly = false,
+    string? ManagedRepoId = null);
 
 /// <summary>当前会话已加载的副本时间轴状态。</summary>
 internal sealed record LoadedEncounterState(string Path, string Json, string? EncounterId, string? EncounterHash);

@@ -83,6 +83,7 @@ public sealed class AcrRepositoryService : IDisposable
         {
             _http.DefaultRequestHeaders.UserAgent.ParseAdd("AEAssist4/1.0");
             _http.DefaultRequestHeaders.Accept.ParseAdd("application/json, application/octet-stream, */*");
+            AcrPackageInstaller.PruneStaleFolders(_rotationManager.AcrRootDirectory);
             SyncSourcesFromConfiguration();
             RefreshInstalledSnapshot();
         }
@@ -217,6 +218,14 @@ public sealed class AcrRepositoryService : IDisposable
             RefreshInstalledSnapshot();
             SetPackageOperation(folderName, AcrPackageOperationState.Succeeded, null);
             CoreLogger.Info($"Uninstalled external ACR package '{folderName}'.");
+            if (_rotationManager.HasBundledPackage(folderName))
+            {
+                if (_reloadOverride is not null)
+                    _reloadOverride(folderName);
+                else
+                    _rotationManager.Reload(folderName);
+                CoreLogger.Info($"Restored bundled ACR package '{folderName}' after uninstalling external override.");
+            }
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

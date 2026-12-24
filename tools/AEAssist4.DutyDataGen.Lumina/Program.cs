@@ -44,6 +44,7 @@ public static partial class Program
             return cmd switch
             {
                 "sync-metadata" => RunSyncMetadata(opts),
+                "sync-localized-names" => RunSyncLocalizedNames(opts),
                 "extract-flows" => RunExtractFlows(opts),
                 "import-trust" => TrustImporter.Run(opts),
                 _ => UnknownCommand(cmd)
@@ -155,6 +156,13 @@ public static partial class Program
                 ["partySize"] = e.PartySize,
                 ["isHighEnd"] = false
             };
+            if (!string.IsNullOrWhiteSpace(e.ZhName))
+            {
+                newDuty["localizedNames"] = new JsonObject
+                {
+                    ["zh"] = NormalizeLocalizedName("zh", e.ZhName)
+                };
+            }
             dutiesArr.Add(newDuty);
 
             var newManifest = new JsonObject
@@ -179,6 +187,311 @@ public static partial class Program
 
         Console.WriteLine($"[sync-metadata] Done: Updated={updated}, Added={added}, MechanicsTerritoryUpdated={mechanicsUpdated}, TotalDuties={dutiesArr.Count}, TotalManifest={manifestArr.Count}.");
         return 0;
+    }
+
+    private static int RunSyncLocalizedNames(Dictionary<string, string> opts)
+    {
+        var dataDir = RequireOption(opts, "data");
+        opts.TryGetValue("game-cn", out var gameCnDir);
+        opts.TryGetValue("game-global", out var gameGlobalDir);
+        opts.TryGetValue("csv-dir", out var csvDir);
+
+        if (string.IsNullOrWhiteSpace(gameCnDir)
+            && string.IsNullOrWhiteSpace(gameGlobalDir)
+            && string.IsNullOrWhiteSpace(csvDir))
+        {
+            throw new ArgumentException("At least one of --game-cn, --game-global, or --csv-dir is required.");
+        }
+
+        string[] orderedLangs = ["zh", "en", "ja", "de", "fr"];
+        var tables = new Dictionary<string, Dictionary<uint, CfcNameRow>>(StringComparer.OrdinalIgnoreCase);
+
+        if (!string.IsNullOrWhiteSpace(gameCnDir))
+        {
+            var cnData = OpenGameData(gameCnDir, Language.ChineseSimplified);
+            tables["zh"] = LoadCfcNamesFromLumina(cnData, Language.ChineseSimplified);
+            Console.WriteLine($"[sync-localized-names] Loaded zh from Lumina CN: {tables["zh"].Count} CFC rows.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(gameGlobalDir))
+        {
+            var globalData = OpenGameData(gameGlobalDir, Language.English);
+            (string Code, Language Lang)[] globalLangs =
+            [
+                ("en", Language.English),
+                ("ja", Language.Japanese),
+                ("de", Language.German),
+                ("fr", Language.French)
+            ];
+            foreach (var (code, lang) in globalLangs)
+            {
+                var map = LoadCfcNamesFromLumina(globalData, lang);
+                if (map.Count > 0)
+                {
+                    tables[code] = map;
+                    Console.WriteLine($"[sync-localized-names] Loaded {code} from Lumina Global: {map.Count} CFC rows.");
+                }
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(csvDir))
+        {
+            foreach (var lang in orderedLangs)
+            {
+                if (tables.ContainsKey(lang))
+                    continue;
+
+                var csvPath = Path.Combine(csvDir, $"ContentFinderCondition.{lang}.csv");
+                if (!File.Exists(csvPath))
+                    continue;
+
+                var map = LoadCfcNamesFromCsv(csvPath);
+                if (map.Count > 0)
+                {
+                    tables[lang] = map;
+                    Console.WriteLine($"[sync-localized-names] Loaded {lang} from CSV ({Path.GetFileName(csvPath)}): {map.Count} CFC rows.");
+                }
+            }
+        }
+
+        if (tables.Count == 0)
+            throw new InvalidOperationException("No ContentFinderCondition name tables were loaded from the provided sources.");
+
+        var dutiesPath = Path.Combine(dataDir, "metadata", "duties.json");
+        var dutiesRoot = JsonNode.Parse(File.ReadAllText(dutiesPath))!.AsObject();
+        var dutiesArr = dutiesRoot["duties"]!.AsArray();
+
+        var coverage = orderedLangs.ToDictionary(l => l, _ => 0, StringComparer.OrdinalIgnoreCase);
+        var mismatches = 0;
+
+        for (var i = 0; i < dutiesArr.Count; i++)
+        {
+            var obj = dutiesArr[i]!.AsObject();
+            var dutyKey = obj["dutyKey"]!.GetValue<string>();
+            var territoryId = obj["territoryId"]!.GetValue<uint>();
+            var cfcId = obj["contentFinderConditionId"]!.GetValue<uint>();
+
+            var merged = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (obj["localizedNames"] is JsonObject existingLoc)
+            {
+                foreach (var kv in existingLoc)
+                {
+                    var val = kv.Value?.GetValue<string>();
+                    if (!string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(val))
+                        merged[kv.Key.Trim().ToLowerInvariant()] = val.Trim();
+                }
+            }
+
+            foreach (var lang in orderedLangs)
+            {
+                if (!tables.TryGetValue(lang, out var map) || !map.TryGetValue(cfcId, out var row))
+                    continue;
+
+                if (row.TerritoryId != 0u && row.TerritoryId != territoryId)
+                {
+                    Console.Error.WriteLine($"  WARN [{dutyKey}] ({lang}) CFC {cfcId} territory mismatch: duties.json={territoryId} vs source={row.TerritoryId}");
+                    mismatches++;
+                }
+
+                var normalized = NormalizeLocalizedName(lang, row.Name);
+                if (!string.IsNullOrWhiteSpace(normalized))
+                    merged[lang] = normalized;
+            }
+
+            if (merged.Count > 0)
+            {
+                var locObj = new JsonObject();
+                foreach (var lang in orderedLangs)
+                {
+                    if (merged.TryGetValue(lang, out var val))
+                    {
+                        locObj[lang] = val;
+                        coverage[lang]++;
+                    }
+                }
+                foreach (var kv in merged.OrderBy(k => k.Key, StringComparer.Ordinal))
+                {
+                    if (!locObj.ContainsKey(kv.Key))
+                        locObj[kv.Key] = kv.Value;
+                }
+
+                dutiesArr[i] = RebuildDutyObjectWithLocalizedNames(obj, locObj);
+            }
+        }
+
+        File.WriteAllText(dutiesPath, dutiesRoot.ToJsonString(FlowJsonOptions.Write), FlowJsonOptions.Utf8NoBom);
+        Console.WriteLine($"[sync-localized-names] Updated {dutiesArr.Count} duties (territoryMismatches={mismatches}).");
+        foreach (var lang in orderedLangs)
+            Console.WriteLine($"  {lang}: {coverage[lang]}/{dutiesArr.Count}");
+
+        return mismatches == 0 ? 0 : 3;
+    }
+
+    private static JsonObject RebuildDutyObjectWithLocalizedNames(JsonObject source, JsonObject localizedNames)
+    {
+        var rebuilt = new JsonObject();
+        var inserted = false;
+        foreach (var kv in source)
+        {
+            if (string.Equals(kv.Key, "localizedNames", StringComparison.Ordinal))
+                continue;
+
+            rebuilt[kv.Key] = kv.Value?.DeepClone();
+            if (string.Equals(kv.Key, "name", StringComparison.Ordinal))
+            {
+                rebuilt["localizedNames"] = localizedNames;
+                inserted = true;
+            }
+        }
+
+        if (!inserted)
+            rebuilt["localizedNames"] = localizedNames;
+
+        return rebuilt;
+    }
+
+    private static Dictionary<uint, CfcNameRow> LoadCfcNamesFromLumina(GameData gameData, Language language)
+    {
+        var sheet = gameData.GetExcelSheet<ContentFinderCondition>(language);
+        var map = new Dictionary<uint, CfcNameRow>();
+        if (sheet is null)
+            return map;
+
+        foreach (var row in sheet)
+        {
+            var name = row.Name.ToString();
+            if (string.IsNullOrWhiteSpace(name))
+                continue;
+
+            var terrId = row.TerritoryType.IsValid ? row.TerritoryType.RowId : 0u;
+            map[row.RowId] = new CfcNameRow(name, terrId);
+        }
+
+        return map;
+    }
+
+    private static Dictionary<uint, CfcNameRow> LoadCfcNamesFromCsv(string csvPath)
+    {
+        var map = new Dictionary<uint, CfcNameRow>();
+        using var reader = new StreamReader(csvPath, FlowJsonOptions.Utf8NoBom);
+        var headerLine = reader.ReadLine();
+        if (headerLine is null)
+            return map;
+
+        var header = ParseCsvLine(headerLine);
+        var idIdx = header.IndexOf("#");
+        var nameIdx = header.IndexOf("Name");
+        var terrIdx = header.IndexOf("TerritoryType");
+
+        if (idIdx < 0 || nameIdx < 0)
+        {
+            // Support 3-header-row SaintCoinach/EXD CSV format where line 1 is key,0,1,... and line 2 is #,Name,...
+            var secondLine = reader.ReadLine();
+            if (secondLine is not null)
+            {
+                header = ParseCsvLine(secondLine);
+                idIdx = header.IndexOf("#");
+                nameIdx = header.IndexOf("Name");
+                terrIdx = header.IndexOf("TerritoryType");
+            }
+        }
+
+        if (idIdx < 0 || nameIdx < 0)
+            throw new InvalidDataException($"CSV '{csvPath}' missing '#' or 'Name' column.");
+
+        while (reader.ReadLine() is { } line)
+        {
+            if (string.IsNullOrWhiteSpace(line))
+                continue;
+
+            var cols = ParseCsvLine(line);
+            if (idIdx >= cols.Count || nameIdx >= cols.Count)
+                continue;
+
+            if (!uint.TryParse(cols[idIdx], out var cfcId) || cfcId == 0u)
+                continue;
+
+            var name = cols[nameIdx];
+            if (string.IsNullOrWhiteSpace(name))
+                continue;
+
+            var terrId = 0u;
+            if (terrIdx >= 0 && terrIdx < cols.Count)
+                uint.TryParse(cols[terrIdx], out terrId);
+
+            map[cfcId] = new CfcNameRow(name, terrId);
+        }
+
+        return map;
+    }
+
+    private static List<string> ParseCsvLine(string line)
+    {
+        var fields = new List<string>();
+        var sb = new System.Text.StringBuilder(line.Length);
+        var inQuotes = false;
+
+        for (var i = 0; i < line.Length; i++)
+        {
+            var c = line[i];
+            if (inQuotes)
+            {
+                if (c == '"' && i + 1 < line.Length && line[i + 1] == '"')
+                {
+                    sb.Append('"');
+                    i++;
+                }
+                else if (c == '"')
+                {
+                    inQuotes = false;
+                }
+                else
+                {
+                    sb.Append(c);
+                }
+            }
+            else if (c == '"')
+            {
+                inQuotes = true;
+            }
+            else if (c == ',')
+            {
+                fields.Add(sb.ToString());
+                sb.Clear();
+            }
+            else
+            {
+                sb.Append(c);
+            }
+        }
+
+        fields.Add(sb.ToString());
+        return fields;
+    }
+
+    private static string NormalizeLocalizedName(string lang, string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return string.Empty;
+
+        // Strip invisible soft hyphens (U+00AD) so substring search matches naturally.
+        var cleaned = raw.Replace("\u00AD", string.Empty, StringComparison.Ordinal).Trim();
+        if (cleaned.Length == 0)
+            return string.Empty;
+
+        if (string.Equals(lang, "en", StringComparison.OrdinalIgnoreCase))
+        {
+            // Normalize FFXIV en-dash (U+2013) in names like Tam-Tara / Toto-Rak to ASCII hyphen.
+            cleaned = cleaned.Replace('\u2013', '-');
+        }
+
+        if (lang is "en" or "de" or "fr" && char.IsLower(cleaned[0]))
+        {
+            // Match FFXIV Duty Finder title casing (capitalize leading article/letter).
+            cleaned = string.Concat(char.ToUpper(cleaned[0], System.Globalization.CultureInfo.InvariantCulture).ToString(), cleaned.AsSpan(1));
+        }
+
+        return cleaned;
     }
 
     private static int RunExtractFlows(Dictionary<string, string> opts)
@@ -1023,7 +1336,7 @@ public static partial class Program
         return lgb.Layers.SelectMany(l => l.InstanceObjects.Select(o => (l.Name ?? string.Empty, o))).ToList();
     }
 
-    internal static GameData OpenGameData(string gameDir)
+    internal static GameData OpenGameData(string gameDir, Language defaultLanguage = Language.ChineseSimplified)
     {
         var sqpack = Directory.Exists(Path.Combine(gameDir, "sqpack"))
             ? Path.Combine(gameDir, "sqpack")
@@ -1036,7 +1349,7 @@ public static partial class Program
 
         return new GameData(sqpack, new LuminaOptions
         {
-            DefaultExcelLanguage = Language.ChineseSimplified
+            DefaultExcelLanguage = defaultLanguage
         });
     }
 
@@ -1245,9 +1558,12 @@ public static partial class Program
         Console.WriteLine("AEAssist4.DutyDataGen.Lumina - Standalone DawnContent & LGB 3D Flow extractor");
         Console.WriteLine("Usage:");
         Console.WriteLine("  sync-metadata --game <ffxiv-game-dir> --data <data/duties>");
+        Console.WriteLine("  sync-localized-names --data <data/duties> [--game-cn <cn-dir>] [--game-global <global-dir>] [--csv-dir <csv-dir>]");
         Console.WriteLine("  extract-flows --game <ffxiv-game-dir> --data <data/duties> [--skip-territories 1040] [--report <json>]");
         Console.WriteLine("  import-trust --game <ffxiv-game-dir> --data <data/duties> --trust-dir <dir> --audit <json> [--report <json>]");
     }
+
+    private sealed record CfcNameRow(string Name, uint TerritoryId);
 
     internal sealed record DawnEntry(uint RowId, uint TerritoryId, uint ContentFinderConditionId, int MinLevel, int PartySize, bool IsTrial, bool SupportsTrust, string BgPath, string ZhName);
     internal sealed record ArenaDto(int Shape, float CenterX, float CenterZ, float HalfWidthOrRadius, float HalfLength, float RotationRad);

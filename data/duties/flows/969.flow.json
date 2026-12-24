@@ -184,7 +184,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d021barnabas",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 13303,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -329,7 +329,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d022lugae",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 13306,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -401,11 +401,11 @@
       "kind": "Transition",
       "label": "area_transition",
       "position": {
-        "x": 158.422,
+        "x": 149.142,
         "y": 0,
-        "z": 232.841
+        "z": 188.779
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 2,
       "expectedDestination": {
         "x": -0.092,
         "y": 500,
@@ -568,7 +568,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d023anima",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 13309,
       "arenaBounds": {
         "shape": "Rect",
         "center": {

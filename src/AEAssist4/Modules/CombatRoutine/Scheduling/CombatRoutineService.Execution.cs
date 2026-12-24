@@ -18,6 +18,7 @@ public sealed partial class CombatRoutineService
 {
     private const string CustomHotkeyKeyPrefix = "host.custom-hotkey.";
     private const string HostUtilityKeyPrefix = "host.utility.";
+    private const string MechanicActionKeyPrefix = "host.mechanic-action.";
     // 代码路径的动作意图统一包装成 forced 请求再进调度：策略由宿主封闭，作者不在回调返回值里覆盖。
     private const long CodePathRequestTtlMs = 3_000;
     private const int CodePathRequestPriority = 100;
@@ -36,6 +37,31 @@ public sealed partial class CombatRoutineService
             System.Globalization.CultureInfo.InvariantCulture,
             out actionId) && actionId > 0;
     }
+
+    internal static bool TryParseMechanicActionId(ActionCatalogKey key, out uint actionId)
+    {
+        actionId = 0;
+        if (key.Value is not { } value || !value.StartsWith(MechanicActionKeyPrefix, StringComparison.Ordinal))
+            return false;
+        return uint.TryParse(
+            value.AsSpan(MechanicActionKeyPrefix.Length),
+            System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out actionId) && actionId > 0;
+    }
+
+    internal static ActionIntent CreateMechanicActionIntent(in MechanicActionScheduleRequest request, bool inCombat)
+        => new(
+            new($"{MechanicActionKeyPrefix}{request.ActionId}"),
+            request.IsGcd ? Contracts.ActionKind.Gcd : Contracts.ActionKind.Ogcd,
+            request.IsGcd ? ActionLane.Gcd : ActionLane.Ogcd,
+            request.IsTargetArea ? ActionTarget.ForLocation(request.TargetLocation) : ActionTarget.Self,
+            DeadlineMs: request.DeadlineMs,
+            Source: string.IsNullOrWhiteSpace(request.Source) ? "mechanic-duty-action" : request.Source)
+        {
+            AllowIdleOgcd = !request.IsGcd,
+            PrePull = !inCombat
+        };
 
     internal static ActionIntent CreateSprintIntent(string source, bool inCombat, long? deadlineMs = null)
         => new(
@@ -149,6 +175,79 @@ public sealed partial class CombatRoutineService
             ResolvedActionTarget.ForObjectId(playerId));
         if (result.Succeeded)
             _execution.CancelScheduledSprint(null);
+        return result.Succeeded;
+    }
+
+    public ContractExecutionResult RequestMechanicActionScheduled(in MechanicActionScheduleRequest request)
+        => _execution.RequestMechanicActionScheduled(in request);
+
+    public bool CancelScheduledMechanicAction(string? source = null)
+        => _execution.CancelScheduledMechanicAction(source);
+
+    public MechanicActionScheduleRequest? PendingScheduledMechanicAction
+        => _execution.PendingScheduledMechanicAction;
+
+    public bool TryExecutePausedMechanicActionDirect(
+        in MechanicActionScheduleRequest request,
+        bool actionsSuppressed,
+        bool imminentSpecialBlocksAction)
+    {
+        if (!IsPaused && _rotation is not null)
+            return false;
+        if (request.ActionId == 0u || actionsSuppressed || imminentSpecialBlocksAction)
+            return false;
+
+        var lastFrame = _execution.LastFrame;
+        if (lastFrame.Encounter.IsPvp == true && _configuration.DisableInPvp)
+            return false;
+        if (_noCastingStatusId.HasValue
+            || _execution.LastHostState.ActionsSuppressed
+            || _execution.LastHostState.SuppressActions
+            || _execution.LastHostState.ExternalNoCasting)
+            return false;
+        if (lastFrame.WorldHints.ImminentSpecialMode is WorldSpecialMode.Pyretic or WorldSpecialMode.Freezing)
+            return false;
+
+        var occupied = _auras.IsPlayerOccupied();
+        var isDead = _client.IsDead;
+        var betweenAreas = _auras.IsBetweenAreas();
+        var isCasting = _actions.ReadCurrentCast() is not null || _actions.CurrentCastingActionId() > 0;
+        if (occupied || isDead || betweenAreas || isCasting)
+            return false;
+        if (_actions.AnimationLock > 0f)
+            return false;
+
+        var nowMs = _source.MonotonicTimeMs;
+        if (nowMs < request.EarliestMs || nowMs > request.DeadlineMs)
+            return false;
+
+        var gcdRemMs = _actions.GetRemainingGCDMs();
+        if (!request.IsInHardPonrWindow(nowMs, gcdRemMs) && SprintJobGuardrails.HasDisruptiveStatus(in lastFrame))
+            return false;
+
+        var playerId = lastFrame.Player.ObjectId != 0
+            ? lastFrame.Player.ObjectId
+            : (_client.LocalPlayer?.EntityId ?? 0UL);
+        var targetId = request.TargetObjectId != 0UL ? request.TargetObjectId : playerId;
+        if (!request.IsTargetArea && targetId == 0UL)
+            return false;
+
+        var isReady = _actions.CurrentCharges(request.ActionId) > 0u
+            || (_actions.IsActionOffCooldown(request.ActionId) && _actions.GetCooldownMs(request.ActionId) <= 0f)
+            || (request.IsGcd && !request.IsTargetArea && _actions.CanQueueGcd(request.ActionId, _actions.GetCooldownMs(request.ActionId), targetId));
+        if (!isReady)
+            return false;
+
+        var resolvedTarget = request.IsTargetArea
+            ? ResolvedActionTarget.ForLocation(request.TargetLocation)
+            : ResolvedActionTarget.ForObjectId(targetId);
+
+        var result = _actions.TryUseAction(
+            request.ActionId,
+            Framework.MemApi.NativeActionKind.Action,
+            resolvedTarget);
+        if (result.Succeeded)
+            _execution.CancelScheduledMechanicAction(null);
         return result.Succeeded;
     }
 
@@ -723,6 +822,19 @@ public sealed partial class CombatRoutineService
                 return ContractErrorCode.ActionUnavailable;
             return ContractErrorCode.None;
         }
+        if (TryParseMechanicActionId(intent.ActionKey, out var mechanicActionId))
+        {
+            if (mechanicActionId != actual)
+                return ContractErrorCode.ActionUnavailable;
+            if (target.Kind == ResolvedActionTargetKind.ObjectId && target.ObjectId == 0)
+                return ContractErrorCode.InvalidTarget;
+            var ready = _actions.CurrentCharges(actual) > 0u
+                || (_actions.IsActionOffCooldown(actual) && _actions.GetCooldownMs(actual) <= 0f)
+                || (intent.Kind == Contracts.ActionKind.Gcd
+                    && target.Kind == ResolvedActionTargetKind.ObjectId
+                    && _actions.CanQueueGcd(actual, _actions.GetCooldownMs(actual), target.ObjectId));
+            return ready ? ContractErrorCode.None : ContractErrorCode.ActionUnavailable;
+        }
         if (_rotation is null && !FrameworkActionDecision.OwnsKey(intent.ActionKey))
             return ContractErrorCode.StaleSession;
         if (FrameworkActionDecision.IsTankStance(intent.ActionKey) && _actions.CheckActionChange(actual) != actual)
@@ -861,7 +973,6 @@ public sealed partial class CombatRoutineService
                     ? ReportUnavailableAction(intent, actual, target, checkExplicitTarget: true)
                     : ContractErrorCode.ActionUnavailable;
             if (rangeCheck == Framework.MemApi.ActionRangeCheck.Ok
-                && _configuration.CombatRoutine.BossModIntegrationEnabled
                 && _execution.LastHostState.SuppressTargetFacingActions
                 && (target.Kind == ResolvedActionTargetKind.Location
                     || (target.Kind == ResolvedActionTargetKind.ObjectId && target.ObjectId != frame.Player.ObjectId)))

@@ -14,6 +14,7 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_45714_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("重雷 (连续魔法多段伤害 · 神秘纹护盾回复)", "P4 Hyperconductive Plasma (Magical Multi-Hit / Low) - Arcane Crest (personal shield)")
             .UseCommand("mit.self.arcane_crest")
+            .RetryUntilWindowEnd()
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
     }
 }

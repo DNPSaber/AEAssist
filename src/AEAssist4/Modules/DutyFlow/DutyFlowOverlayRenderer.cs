@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using AEAssist4.Config;
 using AEAssist4.Framework.Di;
@@ -22,8 +23,11 @@ public sealed class DutyFlowOverlayRenderer : IUiOverlayRenderer
 {
     private const uint OverlayFadeId = 0x4446_4F56u; // "DFOV"
     private const float PanelRadius = 12f;
-    private const float PanelPadX = 10f;
-    private const float PanelPadY = 8f;
+    private const float PanelPadX = 12f;
+    private const float PanelPadY = 9f;
+    private const float StatusDotRadius = 4f;
+    private const float ProgressMinWidth = 228f;
+    private const float ProgressHeight = 20f;
 
     private readonly Configuration _configuration;
     private readonly DutyFlowService _service;
@@ -78,29 +82,82 @@ public sealed class DutyFlowOverlayRenderer : IUiOverlayRenderer
         using (IslandPanel.Begin(style))
         {
             var flow = snap.FlowSnapshot;
-            var stateText = snap.IsPaused ? App.Loc("dutyflow.state.paused") : snap.State.ToString(); // 已暂停
-            var dutyText = string.IsNullOrEmpty(snap.SelectedDutyKey) ? "-" : snap.SelectedDutyKey;
-            UiText.Label(App.Loc("dutyflow.overlay.header", stateText, dutyText)); // 流程：{0} | {1}
+            var accent = UiColors.Accent();
+            var stateColor = DutyFlowUiLabels.CycleStateColor(snap.State, snap.IsPaused);
+            var stateText = DutyFlowUiLabels.CycleStateLabel(snap.State, snap.IsPaused);
+            var isRunning = snap.State is not (DutyCycleState.Stopped or DutyCycleState.Error or DutyCycleState.Finished);
 
-            UiText.Label(App.Loc(
-                "dutyflow.overlay.node",
-                flow.NodeIndex,
-                flow.TotalNodes,
-                string.IsNullOrEmpty(flow.NodeId) ? "-" : flow.NodeId)); // 节点：[{0}/{1}] {2}
+            // 首行：呼吸状态圆点 + 本地化状态名 + 当前副本名 + 可选轮次计数
+            DrawHeaderRow(stateText, stateColor, isRunning && !snap.IsPaused, snap.SelectedDutyKey, snap.CompletedRuns, snap.TargetRuns, scale);
+
+            UiLayout.Spacer();
+
+            // 进度行：有节点时绘制内嵌节点信息的进度条，无节点时显示弱化等待态
+            if (flow.TotalNodes > 0)
+            {
+                var nodeName = string.IsNullOrEmpty(flow.NodeId) ? "-" : flow.NodeId;
+                var overlayText = string.Create(CultureInfo.InvariantCulture, $"[{flow.NodeIndex}/{flow.TotalNodes}] {nodeName}");
+                var fraction = Math.Clamp((float)flow.NodeIndex / flow.TotalNodes, 0f, 1f);
+                DrawNodeProgressBar(overlayText, fraction, snap.IsPaused ? UiColors.StatePaused : accent, scale);
+            }
+            else
+            {
+                using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+                    UiText.Label(App.Loc("dutyflow.overlay.idle_node_status")); // 等待进入副本流程
+            }
+
+            // 指标行：弱化小字展示距离、剩余等待与本地化移动持锁；仅异常阶段显示防卡死徽章
+            var owner = _movementArbiter.Owner;
+            var distText = App.Loc("dutyflow.overlay.dist_status", flow.Distance3DYalms); // 距离 {0:F1}y
+            var moveText = MovementOwnerLabels.Label(owner);
+            var smallSize = UiFont.SmallSize;
+            var mutedCol = ImGui.GetColorU32(UiColors.TextMuted());
+            var moveCol = ImGui.GetColorU32(MovementOwnerLabels.Color(owner));
+            var sep = "  ·  ";
+
+            var rowMin = ImGui.GetCursorScreenPos();
+            var drawList = ImGui.GetWindowDrawList();
+            var x = rowMin.X;
+            var distSize = UiFont.Measure(distText, smallSize);
+            UiFont.Draw(drawList, new Vector2(x, rowMin.Y), mutedCol, distText, smallSize);
+            x += distSize.X;
+
+            if (flow.WaitRemainingSec > 0.05f)
+            {
+                var waitText = App.Loc("dutyflow.overlay.wait_status", flow.WaitRemainingSec); // 余 {0:F1}s
+                var sepSize = UiFont.Measure(sep, smallSize);
+                UiFont.Draw(drawList, new Vector2(x, rowMin.Y), mutedCol, sep, smallSize);
+                x += sepSize.X;
+                var waitSize = UiFont.Measure(waitText, smallSize);
+                UiFont.Draw(drawList, new Vector2(x, rowMin.Y), mutedCol, waitText, smallSize);
+                x += waitSize.X;
+            }
+
+            var moveSepSize = UiFont.Measure(sep, smallSize);
+            UiFont.Draw(drawList, new Vector2(x, rowMin.Y), mutedCol, sep, smallSize);
+            x += moveSepSize.X;
+            var moveSize = UiFont.Measure(moveText, smallSize);
+            UiFont.Draw(drawList, new Vector2(x, rowMin.Y), moveCol, moveText, smallSize);
+            x += moveSize.X;
+
+            ImGui.Dummy(new Vector2(MathF.Max(1f, x - rowMin.X), distSize.Y));
 
             var stuckStage = flow.StuckSnapshot.Stage;
-            UiText.Label(App.Loc(
-                "dutyflow.overlay.metrics",
-                flow.Distance3DYalms,
-                flow.WaitRemainingSec,
-                _movementArbiter.Owner.ToString(),
-                stuckStage.ToString())); // 距离：{0:F1}y | 剩余：{1:F1}s | 移动：{2} | 卡死：{3}
+            if (stuckStage != StuckRecoveryStage.Normal)
+            {
+                UiLayout.SameLine();
+                StatusBadge.Warning(DutyFlowUiLabels.StuckStageLabel(stuckStage));
+            }
 
-            var accent = UiColors.Accent();
+            UiLayout.Spacer();
+
+            // 操作行：暂停/继续、中止、重载继续
             var pauseLabel = snap.IsPaused
                 ? App.Loc("dutyflow.action.resume") // 继续
                 : App.Loc("dutyflow.action.pause"); // 暂停
-            if (IslandButton.Draw("##df-ov-pause", pauseLabel, IslandButtonKind.Chip, snap.IsPaused ? UiColors.Warning : accent))
+            var pauseKind = snap.IsPaused ? IslandButtonKind.Primary : IslandButtonKind.Chip;
+            var pauseColor = snap.IsPaused ? UiColors.StateRunning : UiColors.StatePaused;
+            if (IslandButton.Draw("##df-ov-pause", pauseLabel, pauseKind, pauseColor))
             {
                 if (snap.IsPaused)
                     _service.ResumeCycle();
@@ -113,7 +170,7 @@ public sealed class DutyFlowOverlayRenderer : IUiOverlayRenderer
                 _service.AbortCycle();
 
             UiLayout.SameLine();
-            if (IslandButton.Draw("##df-ov-reload", App.Loc("dutyflow.action.reload"), IslandButtonKind.Primary, accent)) // 重载继续
+            if (IslandButton.Draw("##df-ov-reload", App.Loc("dutyflow.action.reload"), IslandButtonKind.Bordered, accent)) // 重载继续
                 _service.ReloadAndResume(DutyFlowResumeMode.ByOriginalNodeId);
         }
 
@@ -122,5 +179,81 @@ public sealed class DutyFlowOverlayRenderer : IUiOverlayRenderer
             IslandPanel.LastBackingMin,
             IslandPanel.LastBackingMax - IslandPanel.LastBackingMin,
             out _);
+    }
+
+    private static void DrawHeaderRow(
+        string stateText,
+        Vector4 stateColor,
+        bool pulse,
+        string? dutyKey,
+        int completedRuns,
+        int targetRuns,
+        float scale)
+    {
+        var lineH = ImGui.GetTextLineHeight();
+        var dotR = StatusDotRadius * scale;
+        var dotSlotW = (dotR * 2f + 6f * scale);
+        var pos = ImGui.GetCursorScreenPos();
+        var drawList = ImGui.GetWindowDrawList();
+
+        UiFx.DrawStatusDot(
+            drawList,
+            new Vector2(pos.X + dotR + 2f * scale, pos.Y + lineH * 0.5f),
+            dotR,
+            stateColor,
+            ImGui.GetTime(),
+            pulse);
+        ImGui.Dummy(new Vector2(dotSlotW, lineH));
+        UiLayout.SameLine(0f, 0f);
+
+        using (UiColors.Push(ImGuiCol.Text, stateColor))
+            UiText.Label(stateText);
+
+        if (!string.IsNullOrEmpty(dutyKey))
+        {
+            UiLayout.SameLine(0f, 6f * scale);
+            using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+                UiText.Label("·");
+            UiLayout.SameLine(0f, 6f * scale);
+            UiText.Label(dutyKey);
+        }
+
+        if (targetRuns > 0)
+        {
+            UiLayout.SameLine(0f, 8f * scale);
+            using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+                UiText.Label(string.Create(CultureInfo.InvariantCulture, $"{completedRuns}/{targetRuns}"));
+        }
+    }
+
+    private static void DrawNodeProgressBar(string overlayText, float fraction, Vector4 fillColor, float scale)
+    {
+        var width = MathF.Max(ProgressMinWidth * scale, ImGui.GetContentRegionAvail().X);
+        var height = MathF.Max(ProgressHeight * scale, ImGui.GetTextLineHeight() + 4f * scale);
+        var min = ImGui.GetCursorScreenPos();
+        var max = min + new Vector2(width, height);
+        var rounding = height * 0.3f;
+        var drawList = ImGui.GetWindowDrawList();
+
+        drawList.AddRectFilled(min, max, ImGui.GetColorU32(UiColors.ProgressTrack), rounding);
+        var clamped = Math.Clamp(fraction, 0f, 1f);
+        if (clamped > 0f)
+        {
+            var fillMax = new Vector2(min.X + width * clamped, max.Y);
+            drawList.AddRectFilled(min, fillMax, ImGui.GetColorU32(fillColor with { W = 0.78f }), rounding);
+        }
+        drawList.AddRect(min, max, ImGui.GetColorU32(UiColors.ProgressBorder), rounding);
+
+        var smallSize = UiFont.SmallSize;
+        var textSize = UiFont.Measure(overlayText, smallSize);
+        var textPos = new Vector2(
+            MathF.Max(min.X + 6f * scale, min.X + (width - textSize.X) * 0.5f),
+            min.Y + (height - textSize.Y) * 0.5f);
+        using (new ClipRectScope(drawList, min + new Vector2(4f * scale, 0f), max - new Vector2(4f * scale, 0f), true))
+        {
+            UiFont.Draw(drawList, textPos, ImGui.GetColorU32(UiColors.TextPrimary), overlayText, smallSize);
+        }
+
+        ImGui.Dummy(new Vector2(width, height));
     }
 }

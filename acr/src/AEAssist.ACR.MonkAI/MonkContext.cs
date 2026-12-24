@@ -212,6 +212,16 @@ internal readonly ref struct MonkGcdContext
 
     public bool IsLunarNadiOpen => _tracker.IsLunarNadiOpen(in _gauge);
     public bool IsSolarNadiOpen => _tracker.IsSolarNadiOpen(in _gauge);
+    public MonkOpenerBlitzPattern OpenerBlitzPattern => MonkSettings.ReadOpenerBlitzPattern(Context);
+    public int OpenerBlitzCount => _tracker.OpenerBlitzCount;
+    public bool WantDistinctBeastChakra =>
+        Level >= MasterfulBlitzLevel
+        && MonkOpenerBlitzPlan.WantDistinct(
+            OpenerBlitzPattern,
+            IsLunarNadiOpen,
+            IsSolarNadiOpen,
+            _tracker.OpenerBlitzCount,
+            PreferDoubleLunarOpener);
 }
 
 /// <summary>

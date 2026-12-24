@@ -21,10 +21,80 @@ public sealed class MockMemApiWorldInteraction(SimulatedCombatWorld world) : IMe
     /// <summary>交互成功后的结果，供测试模拟弹出确认框或打开机关。</summary>
     public Action<ulong>? OnInteracted { get; set; }
 
+    /// <summary>交互成功后的状态副作用回调，供测试模拟施加状态、传送位移或修改实体。</summary>
+    public Action<SimulatedCombatWorld, WorldInteractableSnapshot>? OnInteractEffect { get; set; }
+
+    /// <summary>交互成功后是否模拟原生 <c>TargetSystem.InteractWithObject</c> 改写当前目标。</summary>
+    public bool SimulateTargetSwitchOnInteract { get; set; }
+
     /// <summary>累计成功交互的实体 ID 历史记录。</summary>
     public IReadOnlyList<ulong> InteractedEntityIds => _interactedEntityIds;
 
-    public int CopyInteractables(Span<WorldInteractableSnapshot> destination, float maxDistanceYalms = 60f)
+    public int CopyInteractables(Span<WorldInteractableSnapshot> destination, float maxDistanceYalms = 60f) =>
+        CopyInteractablesCore(destination, maxDistanceYalms, includeBattleNpcs: false);
+
+    public int CopyInteractables(Span<WorldInteractableSnapshot> destination, bool includeBattleNpcs) =>
+        CopyInteractablesCore(destination, maxDistanceYalms: 60f, includeBattleNpcs);
+
+    public bool TryFindNearestInteractable(
+        uint dataId,
+        Vector3 nearPosition,
+        float maxMatchRadius,
+        bool includeBattleNpcs,
+        out WorldInteractableSnapshot snapshot)
+    {
+        snapshot = default;
+        if (dataId == 0
+            || !float.IsFinite(maxMatchRadius)
+            || maxMatchRadius < 0f
+            || world.IsSourceLost
+            || world.IsBetweenAreas)
+        {
+            return false;
+        }
+
+        var maxDistSq = maxMatchRadius * maxMatchRadius;
+        var bestDistSq = float.PositiveInfinity;
+        var found = false;
+        SimEntity bestEntity = default;
+        var bestKind = WorldInteractableKind.Unknown;
+
+        foreach (var entity in world.Entities)
+        {
+            if (entity.Snapshot.DataId != dataId)
+                continue;
+
+            var kind = MapKind(entity.ObjectKind, includeBattleNpcs);
+            if (kind == WorldInteractableKind.Unknown)
+                continue;
+
+            var isTargetable = entity.Snapshot.IsTargetable == true;
+            var isInteractable = entity.IsInteractable ?? isTargetable;
+            if (!isTargetable || !isInteractable)
+                continue;
+
+            var pos = entity.Snapshot.PositionYalms ?? Vector3.Zero;
+            var distSq = Vector3.DistanceSquared(nearPosition, pos);
+            if (distSq > maxDistSq || distSq >= bestDistSq)
+                continue;
+
+            bestDistSq = distSq;
+            bestEntity = entity;
+            bestKind = kind;
+            found = true;
+        }
+
+        if (!found)
+            return false;
+
+        snapshot = ToSnapshot(in bestEntity, bestKind);
+        return true;
+    }
+
+    private int CopyInteractablesCore(
+        Span<WorldInteractableSnapshot> destination,
+        float maxDistanceYalms,
+        bool includeBattleNpcs)
     {
         if (destination.IsEmpty || world.IsSourceLost || world.IsBetweenAreas)
             return 0;
@@ -40,9 +110,17 @@ public sealed class MockMemApiWorldInteraction(SimulatedCombatWorld world) : IMe
             if (written >= destination.Length)
                 break;
 
-            var kind = MapKind(entity.ObjectKind);
+            var kind = MapKind(entity.ObjectKind, includeBattleNpcs);
             if (kind == WorldInteractableKind.Unknown)
                 continue;
+
+            if (kind == WorldInteractableKind.BattleNpc)
+            {
+                var isTargetable = entity.Snapshot.IsTargetable == true;
+                var isInteractable = entity.IsInteractable ?? isTargetable;
+                if (!isTargetable || !isInteractable)
+                    continue;
+            }
 
             var pos = entity.Snapshot.PositionYalms ?? Vector3.Zero;
             if (Vector3.DistanceSquared(playerPos, pos) > maxDistSq)
@@ -58,7 +136,7 @@ public sealed class MockMemApiWorldInteraction(SimulatedCombatWorld world) : IMe
     {
         if (!world.IsSourceLost && entityId != 0 && world.TryGetEntity(entityId, out var entity))
         {
-            var kind = MapKind(entity.ObjectKind);
+            var kind = MapKind(entity.ObjectKind, includeBattleNpcs: true);
             if (kind != WorldInteractableKind.Unknown)
             {
                 interactable = ToSnapshot(in entity, kind);
@@ -78,7 +156,7 @@ public sealed class MockMemApiWorldInteraction(SimulatedCombatWorld world) : IMe
         if (!world.TryGetEntity(entityId, out var entity))
             return false;
 
-        var kind = MapKind(entity.ObjectKind);
+        var kind = MapKind(entity.ObjectKind, includeBattleNpcs: true);
         if (kind == WorldInteractableKind.Unknown)
             return false;
 
@@ -91,7 +169,11 @@ public sealed class MockMemApiWorldInteraction(SimulatedCombatWorld world) : IMe
         if (Vector3.Distance(world.Player.PositionYalms, pos) > maxDist)
             return false;
 
+        var snapshot = ToSnapshot(in entity, kind);
         _interactedEntityIds.Add(entityId);
+        if (SimulateTargetSwitchOnInteract)
+            world.SetCurrentTarget(entityId);
+
         if (AutoConsumeTreasure && kind == WorldInteractableKind.Treasure)
         {
             world.TryUpdateEntity(entityId, static e => e with
@@ -101,17 +183,19 @@ public sealed class MockMemApiWorldInteraction(SimulatedCombatWorld world) : IMe
             });
         }
 
+        OnInteractEffect?.Invoke(world, snapshot);
         OnInteracted?.Invoke(entityId);
         return true;
     }
 
-    private static WorldInteractableKind MapKind(SimObjectKind? kind) => kind switch
+    private static WorldInteractableKind MapKind(SimObjectKind? kind, bool includeBattleNpcs) => kind switch
     {
         SimObjectKind.Treasure => WorldInteractableKind.Treasure,
         SimObjectKind.EventObj => WorldInteractableKind.EventObject,
         SimObjectKind.EventNpc => WorldInteractableKind.EventNpc,
         SimObjectKind.Aetheryte => WorldInteractableKind.Aetheryte,
         SimObjectKind.Area => WorldInteractableKind.AreaExit,
+        SimObjectKind.BattleNpc when includeBattleNpcs => WorldInteractableKind.BattleNpc,
         _ => WorldInteractableKind.Unknown
     };
 

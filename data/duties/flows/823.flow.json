@@ -198,7 +198,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d031lozatl",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 10159,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -360,7 +360,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d032batsquatch",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 10160,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -412,7 +412,14 @@
         "z": -204.619
       },
       "transitionMinDisplacementYalms": 12,
-      "transitionTimeoutSec": 20
+      "transitionTimeoutSec": 20,
+      "waypoints": [
+        {
+          "x": 38,
+          "y": -31,
+          "z": -178
+        }
+      ]
     },
     {
       "id": "pull_16",
@@ -582,11 +589,11 @@
       "kind": "Transition",
       "label": "waterfall_drop",
       "position": {
-        "x": 17.1,
+        "x": 16.51,
         "y": -58.8,
-        "z": -437
+        "z": -439.23
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 1.5,
       "expectedDestination": {
         "x": 26.701,
         "y": -77,
@@ -617,7 +624,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d033eros",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 10161,
       "arenaBounds": {
         "shape": "Rect",
         "center": {

@@ -18,17 +18,21 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_44486_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("深海冲击 (致命物理死刑) - 守护者", "P2 Deep Impact (Physical Tankbuster / Lethal) - Guardian (major personal mitigation)")
             .UseCommand("mit.self.sentinel")
+            .RetryUntilWindowEnd()
             .Confirm("sentinel", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_44486_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("深海冲击 (致命物理死刑) - 圣盾阵叠减", "P2 Deep Impact (Physical Tankbuster / Lethal) - Holy Sheltron (personal mitigation)")
-            .UseCommand("mit.self.sheltron");
+            .UseCommand("mit.self.sheltron")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p2_46521_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("斗志昂扬 (中伤魔法全屏) - 雪仇", "P2 Divers' Dare (Magical Raidwide / Medium) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_47050_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("极限炫技 (致命魔法全屏) - 神圣幕帘", "P2 Xtreme Spectacular (Magical Raidwide / Lethal) - Divine Veil (party shield)")
             .UseCommand("mit.party.divine_veil")
+            .RetryUntilWindowEnd()
             .Confirm("divine-veil", timeoutMs: 4000, phaseBound: true);
     }
 }

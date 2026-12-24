@@ -21,8 +21,11 @@ internal sealed class StudioWorkspaceDiscovery
     private readonly List<AcrCapabilityManifest> _capabilities = [];
     private StudioLocalizationBundle _localization = new();
 
-    /// <summary>解析后的游戏时间轴根目录（<c>Timelines/</c>）。</summary>
+    /// <summary>解析后的游戏时间轴用户可写根目录（<c>Timelines/</c>）。</summary>
     public string TimelinesDir { get; }
+
+    /// <summary>可选的只读内置基线时间轴根目录（与 <see cref="TimelinesDir"/> 相同时为 null）。</summary>
+    public string? BundledTimelinesDir { get; }
 
     /// <summary>解析后的 ACR 能力清单目录。</summary>
     public string? CapabilitiesDir { get; }
@@ -30,22 +33,96 @@ internal sealed class StudioWorkspaceDiscovery
     /// <summary>解析后的职业档案目录。</summary>
     public string? JobProfilesDir { get; }
 
-    /// <summary>解析后的 ACR 包根目录。</summary>
+    /// <summary>解析后的 ACR 用户包根目录。</summary>
     public string? AcrDir { get; }
+
+    /// <summary>可选的只读内置 ACR 根目录（与 <see cref="AcrDir"/> 相同时为 null）。</summary>
+    public string? BundledAcrDir { get; }
 
     /// <summary>初始化工作区发现服务并加载预置职业档案与 ACR 能力清单。</summary>
     public StudioWorkspaceDiscovery(TimelineStudioOptions options)
     {
         TimelinesDir = ResolveTimelinesDir(options.TimelinesDir, options.CliConfigPath);
+        var rawBundledTimelines = !string.IsNullOrWhiteSpace(options.BundledTimelinesDir)
+            ? options.BundledTimelinesDir
+            : TimelineCliConfig.DetectDefaultBundledTimelinesDir();
+        if (!string.IsNullOrWhiteSpace(rawBundledTimelines))
+        {
+            var fullBundled = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rawBundledTimelines));
+            var fullPrimary = Path.TrimEndingDirectorySeparator(Path.GetFullPath(TimelinesDir));
+            BundledTimelinesDir = string.Equals(fullBundled, fullPrimary, StringComparison.OrdinalIgnoreCase)
+                ? null
+                : fullBundled;
+        }
+
         CapabilitiesDir = ResolveCapabilitiesDir(options.CapabilitiesDir, options.CliConfigPath);
         JobProfilesDir = ResolveJobProfilesDir(options.JobProfilesDir, options.CliConfigPath);
         AcrDir = !string.IsNullOrWhiteSpace(options.AcrDir)
             ? CapabilitiesCommand.TryResolveAcrDirectory(options.AcrDir)
             : TimelineCliConfig.DetectDefaultAcrDir() ?? CapabilitiesCommand.TryResolveAcrDirectory(null);
+        var rawBundledAcr = !string.IsNullOrWhiteSpace(options.BundledAcrDir)
+            ? options.BundledAcrDir
+            : TimelineCliConfig.DetectDefaultBundledAcrDir();
+        if (!string.IsNullOrWhiteSpace(rawBundledAcr))
+        {
+            var resolvedBundledAcr = CapabilitiesCommand.TryResolveAcrDirectory(rawBundledAcr);
+            BundledAcrDir = resolvedBundledAcr is not null
+                && !string.Equals(
+                    Path.TrimEndingDirectorySeparator(resolvedBundledAcr),
+                    Path.TrimEndingDirectorySeparator(AcrDir ?? string.Empty),
+                    StringComparison.OrdinalIgnoreCase)
+                ? resolvedBundledAcr
+                : null;
+        }
 
         LoadJobProfiles();
         LoadCapabilities();
         BuildLocalizationBundle();
+    }
+
+    /// <summary>按需返回包含 ACR 包的有效目录（优先用户 <see cref="AcrDir"/>，缺失或未包含目标包时回退 <see cref="BundledAcrDir"/>）。</summary>
+    public string? ResolveAcrDirFor(string? acrId = null)
+    {
+        var userHasDir = !string.IsNullOrWhiteSpace(AcrDir) && Directory.Exists(AcrDir);
+        var bundledHasDir = !string.IsNullOrWhiteSpace(BundledAcrDir) && Directory.Exists(BundledAcrDir);
+        if (!userHasDir && !bundledHasDir)
+            return null;
+        if (!userHasDir)
+            return BundledAcrDir;
+        if (!bundledHasDir)
+            return AcrDir;
+
+        if (!string.IsNullOrWhiteSpace(acrId))
+        {
+            var (userManifest, _) = TimelineValidatorRunner.ResolveCapabilitiesAndSpecs(acrId, null, AcrDir);
+            if (userManifest is not null)
+                return AcrDir;
+            var (bundledManifest, _) = TimelineValidatorRunner.ResolveCapabilitiesAndSpecs(acrId, null, BundledAcrDir);
+            if (bundledManifest is not null)
+                return BundledAcrDir;
+        }
+
+        // 无特定 acrId 时：用户目录存在任何 ACR 包子目录则优先，否则回退内置只读目录。
+        try
+        {
+            if (Directory.EnumerateDirectories(AcrDir!).Any())
+                return AcrDir;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        return BundledAcrDir;
+    }
+
+    /// <summary>从职业轴 JSON 推断 <c>acrId</c> 并解析生效 ACR 目录。</summary>
+    public string? ResolveAcrDirForJobJson(string? jobJson)
+    {
+        if (string.IsNullOrWhiteSpace(jobJson))
+            return ResolveAcrDirFor();
+
+        var (acrId, _, _) = TryInspectJob(jobJson);
+        return ResolveAcrDirFor(acrId);
     }
 
     /// <summary>构建发送给前端的工作区状态快照。</summary>
@@ -208,16 +285,17 @@ internal sealed class StudioWorkspaceDiscovery
             IReadOnlyDictionary<string, CommandSpec>? commandSpecs = null;
             if (!string.IsNullOrWhiteSpace(context.AcrId))
             {
+                var effectiveAcrDir = ResolveAcrDirFor(context.AcrId);
                 (manifest, commandSpecs) = TimelineValidatorRunner.ResolveCapabilitiesAndSpecs(
                     context.AcrId!,
                     CapabilitiesDir,
-                    AcrDir);
+                    effectiveAcrDir);
                 manifest ??= _capabilities.FirstOrDefault(
                     m => string.Equals(m.AcrId, context.AcrId, StringComparison.Ordinal));
 
                 var hasCapabilities = manifest is not null
                     || !string.IsNullOrWhiteSpace(CapabilitiesDir)
-                    || !string.IsNullOrWhiteSpace(AcrDir);
+                    || !string.IsNullOrWhiteSpace(effectiveAcrDir);
                 if (hasCapabilities)
                 {
                     var l3Findings = TimelineL3Validator.Validate(
@@ -465,25 +543,76 @@ internal sealed class StudioWorkspaceDiscovery
         return items;
     }
 
-    // 时间轴按仓库分目录：根目录与每个仓库子目录（`_baseline`、第三方）都可能是 encounters/jobs 的父目录。
+    // 时间轴按仓库分目录：用户根目录与可选只读内置根目录都可能是 encounters/jobs 的父目录（用户优先）。
     private IEnumerable<string> RepoRoots(string folderName)
     {
-        var direct = Path.Combine(TimelinesDir, folderName);
-        if (Directory.Exists(direct))
-            yield return direct;
-
-        if (!Directory.Exists(TimelinesDir))
-            yield break;
-
-        foreach (var sub in Directory.EnumerateDirectories(TimelinesDir))
+        foreach (var root in EnumerateTimelinesRoots())
         {
-            var name = Path.GetFileName(sub);
-            if (string.IsNullOrEmpty(name) || name.StartsWith('.'))
+            var direct = Path.Combine(root, folderName);
+            if (Directory.Exists(direct))
+                yield return direct;
+
+            if (!Directory.Exists(root))
                 continue;
-            var repoFolder = Path.Combine(sub, folderName);
-            if (Directory.Exists(repoFolder))
-                yield return repoFolder;
+
+            foreach (var sub in Directory.EnumerateDirectories(root))
+            {
+                var name = Path.GetFileName(sub);
+                if (string.IsNullOrEmpty(name) || name.StartsWith('.'))
+                    continue;
+                var repoFolder = Path.Combine(sub, folderName);
+                if (Directory.Exists(repoFolder))
+                    yield return repoFolder;
+            }
         }
+    }
+
+    private IEnumerable<string> EnumerateTimelinesRoots()
+    {
+        if (!string.IsNullOrWhiteSpace(TimelinesDir))
+            yield return TimelinesDir;
+        if (!string.IsNullOrWhiteSpace(BundledTimelinesDir))
+            yield return BundledTimelinesDir;
+    }
+
+    private bool IsInBundledTimelinesDir(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(BundledTimelinesDir))
+            return false;
+        var bundledWithSep = StudioPathGuard.EnsureTrailingSeparator(BundledTimelinesDir);
+        return Path.GetFullPath(filePath).StartsWith(bundledWithSep, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// 若目标文件位于用户 <see cref="TimelinesDir"/> 下由远端清单托管的第三方仓库（排除 <c>local</c> 与 <c>_baseline</c>），
+    /// 返回该仓库 id；用于提示用户原位修改会在下次更新时被覆盖。
+    /// </summary>
+    public string? TryGetManagedRepositoryId(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || string.IsNullOrWhiteSpace(TimelinesDir))
+            return null;
+
+        var full = Path.GetFullPath(filePath);
+        var rootWithSep = StudioPathGuard.EnsureTrailingSeparator(Path.GetFullPath(TimelinesDir));
+        if (!full.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        var rel = full[rootWithSep.Length..];
+        var sepIdx = rel.IndexOfAny([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar]);
+        if (sepIdx <= 0)
+            return null;
+
+        var repoId = rel[..sepIdx];
+        if (repoId.StartsWith('.')
+            || string.Equals(repoId, "local", StringComparison.OrdinalIgnoreCase)
+            || TimelineRepositoryLayout.IsBaselineRepositoryId(repoId)
+            || TimelineRepositoryLayout.ReservedRepositoryIds.Contains(repoId))
+        {
+            return null;
+        }
+
+        var manifestPath = Path.Combine(TimelinesDir, repoId, TimelineRepositoryLayout.ManifestFileName);
+        return File.Exists(manifestPath) ? repoId : null;
     }
 
     private DiscoveredEncounterItem ReadDiscoveredEncounterItem(string filePath)
@@ -529,7 +658,9 @@ internal sealed class StudioWorkspaceDiscovery
         territoryId ??= TryParseParentTerritoryId(filePath);
         encounterId ??= StripCompoundExtension(filePath, ".encounter");
         var tier = InferTierFromPath(filePath);
-        var item = new DiscoveredEncounterItem(name, filePath, territoryId, encounterId, titleI18n, contentId, tier);
+        var isReadOnly = IsInBundledTimelinesDir(filePath);
+        var managedRepoId = isReadOnly ? null : TryGetManagedRepositoryId(filePath);
+        var item = new DiscoveredEncounterItem(name, filePath, territoryId, encounterId, titleI18n, contentId, tier, isReadOnly, managedRepoId);
         _encounterCache[filePath] = new CachedFileMeta<DiscoveredEncounterItem>(mtime, len, item);
         return item;
     }
@@ -576,7 +707,9 @@ internal sealed class StudioWorkspaceDiscovery
         territoryId ??= TryParseAncestorTerritoryId(filePath);
         encounterId ??= StripCompoundExtension(filePath, ".job");
         var tier = InferTierFromPath(filePath);
-        var item = new DiscoveredJobItem(name, filePath, territoryId, acrId, encounterId, titleI18n, tier);
+        var isReadOnly = IsInBundledTimelinesDir(filePath);
+        var managedRepoId = isReadOnly ? null : TryGetManagedRepositoryId(filePath);
+        var item = new DiscoveredJobItem(name, filePath, territoryId, acrId, encounterId, titleI18n, tier, isReadOnly, managedRepoId);
         _jobCache[filePath] = new CachedFileMeta<DiscoveredJobItem>(mtime, len, item);
         return item;
     }
@@ -628,7 +761,20 @@ internal sealed class StudioWorkspaceDiscovery
             }
         }
 
-        if (loadedByAcr.Count == 0 && !string.IsNullOrWhiteSpace(AcrDir))
+        if (loadedByAcr.Count == 0 && !string.IsNullOrWhiteSpace(BundledAcrDir) && Directory.Exists(BundledAcrDir))
+        {
+            try
+            {
+                foreach (var pkg in CapabilitiesCommand.ExportFromAcrDirectory(BundledAcrDir))
+                    loadedByAcr[pkg.Manifest.AcrId] = pkg.Manifest;
+            }
+            catch
+            {
+            }
+        }
+
+        // 即使已加载静态 capabilities/ 基线 JSON，仍始终扫描用户可写 ACR 目录以发现并覆盖外部 ACR 能力清单。
+        if (!string.IsNullOrWhiteSpace(AcrDir) && Directory.Exists(AcrDir) && HasAnyNonHiddenSubdirectory(AcrDir))
         {
             try
             {
@@ -643,9 +789,34 @@ internal sealed class StudioWorkspaceDiscovery
         _capabilities.AddRange(loadedByAcr.Values.OrderBy(static m => m.AcrId, StringComparer.Ordinal));
     }
 
+    private static bool HasAnyNonHiddenSubdirectory(string directory)
+    {
+        try
+        {
+            foreach (var sub in Directory.EnumerateDirectories(directory))
+            {
+                var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(sub));
+                if (!string.IsNullOrWhiteSpace(name) && !name.StartsWith('.'))
+                    return true;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+        return false;
+    }
+
+    private IEnumerable<string> EnumerateAcrDirsBundledFirst()
+    {
+        if (!string.IsNullOrWhiteSpace(BundledAcrDir) && Directory.Exists(BundledAcrDir))
+            yield return BundledAcrDir;
+        if (!string.IsNullOrWhiteSpace(AcrDir) && Directory.Exists(AcrDir))
+            yield return AcrDir;
+    }
+
     private void BuildLocalizationBundle()
     {
-        var gameDict = StudioGameDictionaryLoader.Load(TimelinesDir);
+        var gameDict = StudioGameDictionaryLoader.Load(TimelinesDir, BundledTimelinesDir);
 
         var actionKeys = new Dictionary<string, Dictionary<string, uint>>(StringComparer.Ordinal);
         foreach (var (acrId, map) in StudioGameDictionaryLoader.GetBuiltinActionKeys())
@@ -670,11 +841,11 @@ internal sealed class StudioWorkspaceDiscovery
         var mutationLabelKeys = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
         var hotkeyLabelKeys = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
 
-        if (!string.IsNullOrWhiteSpace(AcrDir) && Directory.Exists(AcrDir))
+        foreach (var acrRoot in EnumerateAcrDirsBundledFirst())
         {
             try
             {
-                foreach (var pkg in CapabilitiesCommand.ExportFromAcrDirectory(AcrDir))
+                foreach (var pkg in CapabilitiesCommand.ExportFromAcrDirectory(acrRoot))
                 {
                     var acrId = pkg.Manifest.AcrId;
                     if (string.IsNullOrWhiteSpace(acrId))

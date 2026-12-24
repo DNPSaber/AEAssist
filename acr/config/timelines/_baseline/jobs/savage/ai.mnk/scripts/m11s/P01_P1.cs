@@ -14,6 +14,7 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_46086_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("天顶的主宰 (全屏AOE/致命 · 真言)", "P1 Crown of Arcadia (Physical Raidwide / Lethal) - Mantra (party healing boost)")
             .UseCommand("mit.party.mantra")
+            .RetryUntilWindowEnd()
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
     }
 }

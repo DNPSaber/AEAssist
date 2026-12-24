@@ -1,6 +1,7 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
+using AEAssist4.Framework;
 using AEAssist4.Framework.Automation;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Windows;
@@ -27,21 +28,61 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
 
     public void Run(UiTestSession session)
     {
-        session.ArrangeWindow(MainWin, 40f, 40f, 920f, 620f);
+        session.ArrangeWindow(MainWin, 40f, 40f, 920f, 760f);
         session.StepFrame(2);
 
         session.RecordStep("Upgrade shows only new releases once; manual history includes older versions", () =>
         {
+            var latest = session.ReleaseNotesLatestVersion;
+            var middle = session.ReleaseNotesMiddleVersion;
+            var oldest = session.ReleaseNotesOldestVersion;
+
             session.StepFrame(18);
-            session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("main.release_notes_since", "1.0.1", "1.0.3")).ExpectVisible(); // 升级范围
-            session.Locate(MainWin, UiWidgetRole.Card, idContains: "release-notes-1.0.3").ExpectVisible();
-            session.Locate(MainWin, UiWidgetRole.Card, idContains: "release-notes-1.0.2").ExpectCount(1);
-            session.Locate(MainWin, UiWidgetRole.Card, idContains: "release-notes-1.0.1").ExpectCount(0);
-            Require(session.Configuration.LastSeenReleaseVersion == "1.0.3", "Displayed notes must be acknowledged");
-            session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("main.release_notes_feature")).ExpectVisible(); // 新增功能
-            session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("main.release_notes_job")).At(0).ExpectVisible(); // 职业调整
-            session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("main.release_notes_fix")).At(0).ExpectVisible(); // 问题修复
-            session.Locate(MainWin, UiWidgetRole.Badge).At(0).ExpectVisible(); // 合并后的前缀分组徽章
+            session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("main.release_notes_since", oldest, latest)).ExpectVisible(); // 升级范围
+            session.Locate(MainWin, UiWidgetRole.Card, idContains: $"release-notes-{latest}").ExpectVisible();
+            session.Locate(MainWin, UiWidgetRole.Card, idContains: $"release-notes-{middle}").ExpectCount(1);
+            session.Locate(MainWin, UiWidgetRole.Card, idContains: $"release-notes-{oldest}").ExpectCount(0);
+            Require(session.Configuration.LastSeenReleaseVersion == latest, "Displayed notes must be acknowledged");
+
+            var unreadReleases = session.EmbeddedReleases.Take(2).ToArray();
+            var presentCategories = new HashSet<string>(StringComparer.Ordinal);
+            var hasMergedBadge = false;
+            foreach (var rel in unreadReleases)
+            {
+                var sections = ReleaseNotes.GroupByCategoryAndPrefix(rel.Items, chinese: true);
+                foreach (var section in sections)
+                {
+                    if (!string.IsNullOrEmpty(section.Category))
+                        presentCategories.Add(section.Category);
+                    if (section.Groups.Any(static g => g.Prefix is not null && g.Entries.Length >= 2))
+                        hasMergedBadge = true;
+                }
+            }
+
+            var checkedCategoryCount = 0;
+            if (presentCategories.Contains("feature"))
+            {
+                session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("main.release_notes_feature")).At(0).ExpectVisible(); // 新增功能
+                checkedCategoryCount++;
+            }
+            if (presentCategories.Contains("improvement"))
+            {
+                session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("main.release_notes_improvement")).At(0).ExpectVisible(); // 功能优化
+                checkedCategoryCount++;
+            }
+            if (presentCategories.Contains("job"))
+            {
+                session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("main.release_notes_job")).At(0).ExpectVisible(); // 职业调整
+                checkedCategoryCount++;
+            }
+            if (presentCategories.Contains("fix"))
+            {
+                session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("main.release_notes_fix")).At(0).ExpectVisible(); // 问题修复
+                checkedCategoryCount++;
+            }
+            Require(checkedCategoryCount > 0, "Expected at least one release note category heading in unread releases");
+            if (hasMergedBadge)
+                session.Locate(MainWin, UiWidgetRole.Badge).At(0).ExpectVisible(); // 合并后的前缀分组徽章
             session.CaptureWindow(MainWin, "00_release_notes.png");
 
             session.MainWindow.IsOpen = false;
@@ -52,7 +93,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             session.Locate(MainWin, UiWidgetRole.Card, idContains: "home-combat-status").ExpectVisible();
             session.Locate(MainWin, UiWidgetRole.Selectable, label: App.Loc("main.release_notes")).Click(); // 更新日志
             session.StepFrame(3);
-            session.Locate(MainWin, UiWidgetRole.Card, idContains: "release-notes-1.0.1").ExpectCount(1);
+            session.Locate(MainWin, UiWidgetRole.Card, idContains: $"release-notes-{oldest}").ExpectCount(1);
             session.Locate(MainWin, UiWidgetRole.Selectable, label: App.Loc("module.home")).Click(); // 首页
             session.StepFrame(18);
         });
@@ -805,6 +846,8 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             var savedDutyEncounter = session.World.Encounter;
             var mockDutyControl = App.Resolve<IMemApiDutyControl>() as MockMemApiDutyControl;
             var savedAutoReady = mockDutyControl?.AutoReadyOnQueue ?? true;
+            var mockNav = App.Resolve<IMemApiNavigation>() as MockMemApiNavigation;
+            var savedNavexAvailable = mockNav?.IsAvailable ?? true;
             if (mockDutyControl is not null)
                 mockDutyControl.AutoReadyOnQueue = false;
             session.World.Declare(SimulatedActionSpec.Item(MockMemApiData.DefaultFoodItemId, recastMs: 5_000f, animationLockMs: 600f));
@@ -841,6 +884,8 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 Require(runPlan.FoodItemId == 0u, "DutyFlow food selection did not clear back to none");
 
                 var dutyFlowSwitch = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.enabled"));
+                session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("dutyflow.navex_missing")).ExpectNotVisible();
+                Require(dutyFlowSwitch.ResolveOne().Enabled, "DutyFlow start checkbox should be enabled when Navex is available");
                 dutyFlowSwitch.ExpectChecked(initialDutyFlowEnabled);
                 dutyFlowSwitch.Click();
                 Require(dutyFlow.Enabled == !initialDutyFlowEnabled, "DutyFlow.Enabled did not flip after checkbox click");
@@ -858,9 +903,57 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 session.Input.MoveMouse(new Vector2(1400f, 880f));
                 session.StepFrame(8);
                 session.CaptureWindow(MainWin, "05d_dutyflow.png");
+
+                // 切换到 Tab 1：录制与调试，验证卡片并截图
+                session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##dutyflow-tabs-1").Click();
+                session.StepFrame(12);
+                session.Locate(MainWin, UiWidgetRole.Card, idContains: "dutyflow_recorder_card").ExpectVisible();
+                session.Locate(MainWin, UiWidgetRole.Card, idContains: "dutyflow_diag_card").ExpectVisible();
+                session.Locate(MainWin, UiWidgetRole.Card, idContains: "dutyflow_trace_card").ExpectVisible();
+                session.CaptureWindow(MainWin, "05d_dutyflow_debug.png");
+                session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##dutyflow-tabs-0").Click();
+                session.StepFrame(12);
+
+                // 验证副本内精简浮岛状态卡可见并截图
+                const string DutyFlowOverlayWin = "###ae4_dutyflow_overlay";
+                var savedShowOverlay = dutyFlow.ShowInDutyOverlay;
+                var savedOverlayEncounter = session.World.Encounter;
+                try
+                {
+                    dutyFlow.ShowInDutyOverlay = true;
+                    session.World.SetEncounter(default(EncounterSnapshot) with { InCombat = false, IsPvp = false, DutyState = DutyState.InProgress, TerritoryId = 1040u });
+                    session.StepFrame(6);
+                    var ovWin = session.RequireWindow(DutyFlowOverlayWin);
+                    Require(ovWin.Visible, "DutyFlow overlay should be visible inside duty when ShowInDutyOverlay is enabled");
+                    session.ArrangeWindow(DutyFlowOverlayWin, 980f, 180f, ovWin.Size.X, ovWin.Size.Y);
+                    session.StepFrame(4);
+                    session.CaptureWindow(DutyFlowOverlayWin, "05d_dutyflow_overlay.png");
+                }
+                finally
+                {
+                    dutyFlow.ShowInDutyOverlay = savedShowOverlay;
+                    session.World.SetEncounter(savedOverlayEncounter);
+                    session.StepFrame(2);
+                }
+
+                if (mockNav is not null)
+                {
+                    mockNav.IsAvailable = false;
+                    session.StepFrame(6);
+                    session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("dutyflow.navex_missing")).ExpectVisible();
+                    Require(!dutyFlowSwitch.ResolveOne().Enabled, "DutyFlow start checkbox should be disabled when Navex is unavailable");
+                    session.CaptureWindow(MainWin, "05d_dutyflow_no_navex.png");
+
+                    mockNav.IsAvailable = true;
+                    session.StepFrame(6);
+                    session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("dutyflow.navex_missing")).ExpectNotVisible();
+                    Require(dutyFlowSwitch.ResolveOne().Enabled, "DutyFlow start checkbox should re-enable after Navex becomes available");
+                }
             }
             finally
             {
+                if (mockNav is not null)
+                    mockNav.IsAvailable = savedNavexAvailable;
                 if (mockDutyControl is not null)
                     mockDutyControl.AutoReadyOnQueue = savedAutoReady;
                 dutyFlow.CustomFlowsDirectory = savedFlowsDir;
@@ -919,6 +1012,22 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             session.Input.MoveMouse(new Vector2(1400f, 880f));
             session.StepFrame(8);
             session.CaptureWindow(MainWin, "05e_mechanics.png");
+
+            // 切换到 Tab 1：调试与诊断，验证卡片并双向切换调试图层
+            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##mechanics-tabs-1").Click();
+            session.StepFrame(12);
+            session.Locate(MainWin, UiWidgetRole.Card, idContains: "mechanics_debug_layers_card").ExpectVisible();
+            session.Locate(MainWin, UiWidgetRole.Card, idContains: "mechanics_debug_card").ExpectVisible();
+            var initialSippLayer = mechanics.Debug.ShowSippPath;
+            var sippLayerBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.debug_sipp_path"));
+            sippLayerBox.ExpectChecked(initialSippLayer);
+            sippLayerBox.Click();
+            Require(mechanics.Debug.ShowSippPath == !initialSippLayer, "Mechanics.Debug.ShowSippPath did not flip");
+            sippLayerBox.Click();
+            Require(mechanics.Debug.ShowSippPath == initialSippLayer, "Mechanics.Debug.ShowSippPath did not restore");
+            session.CaptureWindow(MainWin, "05e_mechanics_debug.png");
+            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##mechanics-tabs-0").Click();
+            session.StepFrame(12);
 
             Require(!mechanics.Radar.Enabled, "2D tactical radar should be disabled by default");
             Require(session.TryFindWindow(RadarWin) is not { Visible: true }, "2D tactical radar window should not be visible when disabled");
@@ -1095,7 +1204,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             Require(!session.Configuration.DebugRpc.Enabled, "DebugRpc should be disabled after second click");
 
             session.MainWindow.ToggleSettings();
-            session.ArrangeWindow(MainWin, 40f, 40f, 920f, 620f);
+            session.ArrangeWindow(MainWin, 40f, 40f, 920f, 760f);
             session.StepFrame(2);
         });
 

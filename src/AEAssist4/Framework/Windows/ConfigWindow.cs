@@ -32,11 +32,21 @@ internal sealed class ConfigWindow
     private readonly WaymarkPeerDiscoveryService _waymarkPeers;
     private readonly CombatLogToolsLauncher _logTools;
     private readonly RuntimePathLayout? _pathLayout;
+    private readonly StudioToolsService? _studioTools;
     private readonly Card _debugRpcCard;
     private readonly Card _probeCard;
     private readonly Card _waymarkPeersCard;
     private readonly Card _combatLogCard;
+    private readonly Card _storageAndToolsCard;
+    private readonly Action _openLogDirAction;
+    private readonly Action _openTimelinesDirAction;
+    private readonly Action _openDutiesDirAction;
+    private readonly Action _openAcrDirAction;
+    private readonly Action _openToolsDirAction;
     private string? _combatLogActionStatus;
+    private string _dataRootInput;
+    private string? _dataRootStatus;
+    private bool _dataRootStatusIsError;
 
     public ConfigWindow(
         Configuration configuration,
@@ -48,7 +58,8 @@ internal sealed class ConfigWindow
         ILocalization localization,
         WaymarkPeerDiscoveryService waymarkPeers,
         CombatLogToolsLauncher? logTools = null,
-        RuntimePathLayout? pathLayout = null)
+        RuntimePathLayout? pathLayout = null,
+        StudioToolsService? studioTools = null)
     {
         _configuration = configuration;
         _icons = icons;
@@ -60,11 +71,20 @@ internal sealed class ConfigWindow
         _waymarkPeers = waymarkPeers;
         _logTools = logTools ?? new CombatLogToolsLauncher();
         _pathLayout = pathLayout;
+        _studioTools = studioTools;
+        _dataRootInput = configuration.DataRootOverride ?? string.Empty;
 
         _debugRpcCard = new Card { Id = "##cfg-debug-rpc", ContentsAction = DrawDebugRpcSection };
         _probeCard = new Card { Id = "##cfg-probe", ContentsAction = DrawProbeSection };
         _waymarkPeersCard = new Card { Id = "##cfg-waymark-peers", ContentsAction = DrawWaymarkPeersSection };
         _combatLogCard = new Card { Id = "##cfg-combat-log", ContentsAction = DrawCombatLogSection };
+        _storageAndToolsCard = new Card { Id = "##cfg-storage-tools", ContentsAction = DrawStorageAndToolsSection };
+
+        _openLogDirAction = () => OpenDirectorySafe(ResolveLogDirectory());
+        _openTimelinesDirAction = () => OpenDirectorySafe(_pathLayout?.TimelinesDirectory ?? App.TimelinesDirectory);
+        _openDutiesDirAction = () => OpenDirectorySafe(_pathLayout?.DutiesDirectory ?? string.Empty);
+        _openAcrDirAction = () => OpenDirectorySafe(_pathLayout?.AcrRootDirectory ?? string.Empty);
+        _openToolsDirAction = () => OpenDirectorySafe(_pathLayout?.ToolsDirectory ?? _pathLayout?.TimelineSkillsDirectory ?? string.Empty);
     }
 
     /// <summary>画在主窗口右侧内容区里；滚动、毛玻璃由外层容器负责。</summary>
@@ -76,6 +96,7 @@ internal sealed class ConfigWindow
         _debugRpcCard.Draw();
         _probeCard.Draw();
         _waymarkPeersCard.Draw();
+        _storageAndToolsCard.Draw();
         _combatLogCard.Draw();
     }
 
@@ -153,11 +174,136 @@ internal sealed class ConfigWindow
         }
     }
 
-    // 战斗日志：提供打开日志目录与一键打包最近 10 场战斗日志的快捷入口，方便排障反馈。
+    // 数据目录与独立编辑器工具：展示安装目录与持久化用户数据目录，支持 DataRootOverride 与按需下载 AEAssist4-Tools.zip。
+    private void DrawStorageAndToolsSection()
+    {
+        UiText.Label(App.Loc("config.storage_section")); // 数据目录与编辑器工具
+        UiText.Wrapped(App.Loc("config.storage_hint")); // 插件更新时仅替换安装目录；日志、时间轴、流程、外部 ACR 与编辑器工具均保存在用户数据目录。
+
+        var installDir = _pathLayout?.RuntimeRoot ?? App.BaseDirectory;
+        var dataRootDir = _pathLayout?.EffectiveDataRootDirectory ?? string.Empty;
+        UiText.Disabled(App.Loc("config.storage_install_dir", installDir)); // 安装目录：{0}
+        UiText.Disabled(App.Loc("config.storage_data_dir", dataRootDir)); // 用户数据目录：{0}
+
+        if (ScaledButton.Draw(App.Loc("config.storage_open_log"))) // 日志
+            _openLogDirAction();
+        UiLayout.SameLine();
+        if (ScaledButton.Draw(App.Loc("config.storage_open_timelines"))) // 时间轴
+            _openTimelinesDirAction();
+        UiLayout.SameLine();
+        if (ScaledButton.Draw(App.Loc("config.storage_open_duties"))) // 副本流程
+            _openDutiesDirAction();
+        UiLayout.SameLine();
+        if (ScaledButton.Draw(App.Loc("config.storage_open_acr"))) // ACR
+            _openAcrDirAction();
+        UiLayout.SameLine();
+        if (ScaledButton.Draw(App.Loc("config.storage_open_tools"))) // 编辑器工具
+            _openToolsDirAction();
+
+        UiLayout.Spacer();
+        UiLayout.Width(320f, () =>
+        {
+            _ = UiInput.Text(App.Loc("config.storage_override_label") + "##DataRootOverride", ref _dataRootInput, 512); // 自定义数据根目录
+        });
+        UiTooltip.ForLast(App.Loc("config.storage_override_hint")); // 留空使用默认 pluginConfigs/AEAssist4/；填入绝对路径后重载插件生效。
+
+        if (ScaledButton.Draw(App.Loc("config.storage_save_btn"))) // 保存路径
+        {
+            var trimmed = _dataRootInput.Trim();
+            if (trimmed.Length > 0 && RuntimePathLayout.TryNormalizeRootedDirectory(trimmed) is null)
+            {
+                _dataRootStatus = App.Loc("config.storage_override_invalid"); // 请输入有效的绝对路径，或留空以恢复默认。
+                _dataRootStatusIsError = true;
+            }
+            else
+            {
+                _configuration.DataRootOverride = trimmed;
+                _configuration.Save(_pluginInterface);
+                _dataRootStatus = App.Loc("config.storage_override_saved"); // 已保存；重载插件后生效。
+                _dataRootStatusIsError = false;
+            }
+        }
+
+        UiLayout.SameLine();
+        if (ScaledButton.Draw(App.Loc("config.storage_reset_btn"))) // 恢复默认
+        {
+            _dataRootInput = string.Empty;
+            _configuration.DataRootOverride = string.Empty;
+            _configuration.Save(_pluginInterface);
+            _dataRootStatus = App.Loc("config.storage_override_saved"); // 已保存；重载插件后生效。
+            _dataRootStatusIsError = false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_dataRootStatus))
+        {
+            if (_dataRootStatusIsError)
+                UiBanner.Error(_dataRootStatus);
+            else
+                UiBanner.Info(_dataRootStatus);
+        }
+
+        if (_studioTools is not null)
+        {
+            UiLayout.Divider();
+            DrawStudioToolsStatus(_studioTools);
+        }
+    }
+
+    private static void DrawStudioToolsStatus(StudioToolsService studioTools)
+    {
+        var snap = studioTools.Snapshot;
+        UiText.Label(App.Loc("config.tools_section")); // 外部编辑器工具
+        UiLayout.SameLine();
+        switch (snap.State)
+        {
+            case StudioToolsState.DevManaged:
+                StatusBadge.Info(App.Loc("config.tools_status_dev")); // 开发模式
+                break;
+            case StudioToolsState.Installed:
+                StatusBadge.Success(App.Loc("config.tools_status_installed", snap.InstalledVersion ?? "-")); // 已安装 v{0}
+                break;
+            case StudioToolsState.UpdateAvailable:
+                StatusBadge.Warning(App.Loc("config.tools_status_update", snap.InstalledVersion ?? "-", snap.TargetVersion)); // 可更新 {0} -> {1}
+                break;
+            case StudioToolsState.Downloading:
+                StatusBadge.Info(App.Loc("config.tools_status_downloading", (int)(snap.Progress01 * 100f))); // 下载中 {0}%
+                break;
+            case StudioToolsState.Failed:
+                StatusBadge.Error(App.Loc("config.tools_status_failed")); // 安装失败
+                break;
+            default:
+                StatusBadge.Warning(App.Loc("config.tools_status_missing")); // 未安装
+                break;
+        }
+
+        if (snap.State == StudioToolsState.Failed && !string.IsNullOrWhiteSpace(snap.Error))
+            UiBanner.Error(snap.Error);
+
+        if (snap.State is StudioToolsState.NotInstalled or StudioToolsState.UpdateAvailable or StudioToolsState.Failed)
+        {
+            var btnLabel = snap.State == StudioToolsState.UpdateAvailable
+                ? App.Loc("config.tools_update_btn") // 更新编辑器工具
+                : App.Loc("config.tools_install_btn"); // 下载编辑器工具
+            if (ScaledButton.Draw(btnLabel))
+                studioTools.StartInstallOrUpdate();
+        }
+    }
+
+    private void OpenDirectorySafe(string directory)
+    {
+        if (string.IsNullOrWhiteSpace(directory))
+            return;
+        var result = _logTools.OpenLogDirectory(directory);
+        _combatLogActionStatus = result.Ok
+            ? null
+            : App.Loc("config.combat_log_action_failed", result.Error ?? string.Empty); // 日志操作失败：{0}
+    }
+
+    // 战斗日志：提供打开日志目录与一键打包最近 10 场战斗日志及 10 份常规日志的快捷入口，方便排障反馈。
     private void DrawCombatLogSection()
     {
         UiText.Label(App.Loc("config.combat_log_section")); // 战斗日志
-        UiText.Wrapped(App.Loc("config.combat_log_hint")); // 按场次保存在 Log/combats，反馈问题时可一键打包最近 10 场。
+        UiText.Wrapped(App.Loc("config.combat_log_hint")); // 按场次保存在 Log/combats，反馈问题时可一键打包最近 10 场战斗日志与 10 份常规日志。
 
         if (ScaledButton.Draw(App.Loc("config.combat_log_open_dir"))) // 打开日志目录
         {
@@ -176,7 +322,7 @@ internal sealed class ConfigWindow
 
     private void DrawPackCombatLogsButton()
     {
-        if (ScaledButton.Draw(App.Loc("config.combat_log_pack_recent"))) // 打包最近 10 场战斗日志
+        if (ScaledButton.Draw(App.Loc("config.combat_log_pack_recent"))) // 打包最近 10 份日志
         {
             var result = _logTools.LaunchPackRecentLogs(
                 ResolveLogDirectory(),

@@ -26,21 +26,25 @@ public sealed class P05_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_9940_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P3 核爆吐息（黑炎后死刑吐息交残影）", "P3 Flare Breath (Magical Tankbuster / High) - Shade Shift (personal shield) [tank swap]")
             .UseCommand("mit.self.shade_shift")
+            .RetryUntilWindowEnd()
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p3_9941_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 夷为平地（黑炎后致命物理死刑交牵制）", "P3 Flatten (Physical Tankbuster / Lethal) - Feint (party physical mitigation) [tank swap]")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p3_9941_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 夷为平地（连击后致命物理死刑交牵制）", "P3 Flatten (Physical Tankbuster / Lethal) - Feint (party physical mitigation)")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p3_9940_6", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P3 核爆吐息（群龙前死刑吐息交残影）", "P3 Flare Breath (Magical Tankbuster / Medium) - Shade Shift (personal shield)")
             .UseCommand("mit.self.shade_shift")
+            .RetryUntilWindowEnd()
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
     }
 

@@ -166,7 +166,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d031feather_ray",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 16851,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -203,18 +203,35 @@
       "kind": "Transition",
       "label": "area_transition",
       "position": {
-        "x": -105.028,
-        "y": -52,
-        "z": -169.024
+        "x": -168.836,
+        "y": -57.623,
+        "z": -208.73
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 2,
       "expectedDestination": {
-        "x": -230.226,
-        "y": -199.9,
-        "z": -187.647
+        "x": -166.384,
+        "y": -201.3,
+        "z": -208.54
       },
       "transitionMinDisplacementYalms": 12,
-      "transitionTimeoutSec": 20
+      "transitionTimeoutSec": 20,
+      "waypoints": [
+        {
+          "x": -105,
+          "y": -52,
+          "z": -176.71
+        },
+        {
+          "x": -125,
+          "y": -53.5,
+          "z": -196
+        },
+        {
+          "x": -150,
+          "y": -55.5,
+          "z": -208.5
+        }
+      ]
     },
     {
       "id": "pull_8",
@@ -226,7 +243,19 @@
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
+      "pullPolicy": "NpcTankLead",
+      "waypoints": [
+        {
+          "x": -188.693,
+          "y": -201,
+          "z": -208.063
+        },
+        {
+          "x": -230.226,
+          "y": -199.9,
+          "z": -187.647
+        }
+      ]
     },
     {
       "id": "pull_9",
@@ -356,7 +385,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d032firearms",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 16772,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -508,7 +537,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d033maulskull",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 16839,
       "arenaBounds": {
         "shape": "Rect",
         "center": {

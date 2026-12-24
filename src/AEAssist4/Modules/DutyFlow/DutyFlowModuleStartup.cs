@@ -1,3 +1,4 @@
+using AEAssist4.CombatRoutine;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
 using AEAssist4.Framework.Services;
@@ -22,6 +23,7 @@ internal sealed class DutyFlowModuleStartup : IModuleStartup
         services.TryAddSingleton<IDutyFlowPort>(static sp =>
         {
             var targetSelector = sp.GetService<ICombatFrameTargetSelector>();
+            var combatRoutine = sp.GetService<ICombatRoutineService>();
             return new HostDutyFlowPort(
                 sp.GetRequiredService<IMemApiWorldInteraction>(),
                 sp.GetRequiredService<IMemApiDutyControl>(),
@@ -29,7 +31,8 @@ internal sealed class DutyFlowModuleStartup : IModuleStartup
                 sp.GetRequiredService<IMemApiReturn>(),
                 sp.GetService<DutyFlowTraceBuffer>(),
                 sp.GetService<IClock>(),
-                targetSelector is null ? null : targetSelector.SetExternalSuspendAutoTarget);
+                targetSelector is null ? null : targetSelector.SetExternalSuspendAutoTarget,
+                combatRoutine is null ? null : combatRoutine.SetExternalCombatSuppressed);
         });
         services.TryAddSingleton<IDutyPrepPort, HostDutyPrepPort>();
         services.TryAddSingleton<IDutyCyclePort, HostDutyCyclePort>();

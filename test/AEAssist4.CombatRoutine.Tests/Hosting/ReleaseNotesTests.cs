@@ -163,4 +163,58 @@ public sealed class ReleaseNotesTests
         Assert.Equal("BLM", enSections[0].Groups[0].Prefix);
         Assert.Equal(["First.", "Second."], enSections[0].Groups[0].Entries);
     }
+
+    [Fact]
+    public void EmbeddedReleaseNotesContainOnlyChineseFreeEnglishEntries()
+    {
+        var loaded = ReleaseNotes.Load(new Version(int.MaxValue, int.MaxValue, int.MaxValue));
+        Assert.NotEmpty(loaded);
+        for (var i = 0; i < loaded.Length; i++)
+        {
+            var release = loaded[i];
+            foreach (var item in release.Items)
+            {
+                Assert.False(string.IsNullOrWhiteSpace(item.Zh), $"v{release.Version} has empty zh note");
+                if (i == 0)
+                    Assert.False(string.IsNullOrWhiteSpace(item.En), $"v{release.Version} missing en note for: {item.Zh}");
+                Assert.False(ReleaseNotes.ContainsChinese(item.En), $"v{release.Version} en note contains Chinese: {item.En}");
+            }
+
+            foreach (var section in ReleaseNotes.GroupByCategoryAndPrefix(release.Items, chinese: false))
+            {
+                foreach (var group in section.Groups)
+                {
+                    if (group.Prefix is not null)
+                        Assert.False(ReleaseNotes.ContainsChinese(group.Prefix), $"v{release.Version} en prefix contains Chinese: {group.Prefix}");
+                    foreach (var entry in group.Entries)
+                        Assert.False(ReleaseNotes.ContainsChinese(entry), $"v{release.Version} en entry contains Chinese: {entry}");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void ReadAndGroupKeepUntranslatedForChineseAndFilterChineseOutForEnglish()
+    {
+        using var stream = new MemoryStream("""
+            {"1.2.0":[
+                {"zh":"\u754c\u9762\uff1a\u65b0\u589e\u5f00\u5173\u3002","en":"UI: Added toggle.","category":"feature"},
+                {"zh":"\u6838\u5fc3\uff1a\u4ec5\u4e2d\u6587\u3002","en":"","category":"fix"},
+                {"zh":"\u6218\u6597\uff1a\u8bef\u586b\u4e2d\u6587\u3002","en":"\u6218\u6597\uff1a\u8bef\u586b\u4e2d\u6587\u3002","category":"fix"}
+            ]}
+            """u8.ToArray());
+        var loaded = ReleaseNotes.Read(stream, new Version(1, 2, 0));
+        Assert.Single(loaded);
+        Assert.Equal(3, loaded[0].Items.Length);
+
+        var zhSections = ReleaseNotes.GroupByCategoryAndPrefix(loaded[0].Items, chinese: true);
+        Assert.Equal(2, zhSections.Length);
+        Assert.Equal(2, zhSections[1].Groups.Length);
+
+        var enSections = ReleaseNotes.GroupByCategoryAndPrefix(loaded[0].Items, chinese: false);
+        Assert.Single(enSections);
+        Assert.Equal("feature", enSections[0].Category);
+        Assert.Single(enSections[0].Groups);
+        Assert.Equal("UI: Added toggle.", enSections[0].Groups[0].SingleFullText);
+    }
 }

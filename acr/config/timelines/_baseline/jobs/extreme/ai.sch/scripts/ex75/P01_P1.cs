@@ -32,6 +32,7 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_50007_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("强爆炸 · 高压魔法死刑，生命回生法抬高最大HP并强化受疗", "P1 Violent Burst (Magical Tankbuster / High) - Protraction (max HP & healing boost)")
             .UseCommand("mit.ally.protraction")
+            .RetryUntilWindowEnd()
             .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_50035_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("集束波动 · 高压魔法全屏AOE（2段），炽天附体瞬发群盾与20s持续HoT", "P1 Dense Emptiness (Magical Raidwide / High) - Seraphism (instant party shields & 20s HoT) [2 hits]")

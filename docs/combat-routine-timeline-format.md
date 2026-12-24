@@ -68,7 +68,7 @@ public interface ITimelineJobScript
 ### `ITimelineWatchBuilder` 终端动作
 
 每条监听链可可选附加 `.Note(text)`，并以以下 7 种终端动作之一收尾：
-- `UseCommand(commandName)` / `UseCommand(commandName, argName, value)` / `UseCommand(commandName, params (Name, Value)[])`：可紧跟 `.Confirm(actionKey, timeoutMs, phaseBound)` 追踪同一 `AttemptId` 的执行确认、超时（`UnconfirmedCommands`）、历史截断（`UndecidableConfirmations`）与阶段边界退出（`PhaseBoundScopeExits`）。
+- `UseCommand(commandName)` / `UseCommand(commandName, argName, value)` / `UseCommand(commandName, params (Name, Value)[])`：可紧跟 `.Confirm(actionKey, timeoutMs, phaseBound)` 追踪同一 `AttemptId` 的执行确认、超时（`UnconfirmedCommands`）、历史截断（`UndecidableConfirmations`）与阶段边界退出（`PhaseBoundScopeExits`）。窗口型监听（`OnMechanic` / `AtPhaseTime`）的命名命令被拒（冷却/资源/目标未就绪等）时在触发窗口内继续重试直至受理或窗口结束，`.RetryUntilWindowEnd()` 可显式声明同一语义（基线脚本统一显式写出）；被拒时按监听下标撤销本次刚挂上的 `.Confirm` 槽位（`job.confirm` 记 `cancelled` / `dispatch_rejected`），同帧同名命令互不误删，受理后重新挂确认。被 `mit.*` 命令监听接管的机制事件由脚本负责，宿主自动减伤不再重复响应同一机制：接管按机制事件粒度判定，脚本只写自保减伤时该事件的团伤通道同样归脚本，不再由自动减伤补其它技能。
 - `ApplyMutation(mutationKey)`：触发已声明的设置变更（含框架全局 `burst.on` / `burst.off`）。
 - `UseHotkey(hotkeyKey)`：强制触发已声明热键（不检查热键自身条件与开关）。
 - `HoldBurst(maxDurationMs = 60_000, phaseBound = false)` / `ReleaseBurst()`：开启有限期爆发暂缓（绑定阶段边界或最大时长上限）或提前释放。

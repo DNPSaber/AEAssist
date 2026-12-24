@@ -80,8 +80,10 @@ internal static class RedMageGcdRules
     private static bool CanEvaluateCombatGcd(in RedMageContext ctx) =>
         ctx.HasAttackTarget && !ctx.HoldForDualcastPending && !ctx.IsPrecombatGcd;
 
+    // 开启超距等待时，只有 MeleeCombo 阶段保留求值；读条、瞬发、显贵冲击与魔续斩等后续 GCD 全部暂停。
     private static bool CanEvaluateStandardGcd(in RedMageContext ctx) =>
-        ctx.HasAttackTarget && !ctx.HoldForDualcastPending && !ctx.IsPrecombatGcd && !ctx.HoldFinisherForMp;
+        ctx.HasAttackTarget && !ctx.HoldForDualcastPending && !ctx.IsPrecombatGcd && !ctx.HoldFinisherForMp
+        && !ctx.HoldMeleeComboForRange;
 
     private static bool CanEvaluateHardcastGcd(in RedMageContext ctx) =>
         CanEvaluateStandardGcd(in ctx)
@@ -227,33 +229,12 @@ internal static class RedMageGcdRules
         if (ctx.HoldFinisherForMp)
             return ResolverResult.NoDecision;
 
-        var bladeRange = ctx.ManaficationRange ? SpellRange : MeleeRange;
-        var second = ctx.ManaficationRange ? RangedZwerchhau : EnchantedZwerchhau;
-        var third = ctx.ManaficationRange ? RangedRedoublement : EnchantedRedoublement;
+        if (!RedMagePolicy.TryPendingMeleeComboStep(in ctx, out var next, out var range, out _))
+            return ResolverResult.NoDecision;
 
-        if (ctx.Combo == EnchantedMoulinetDeux.CanonicalId
-            && ctx.CanReach(EnchantedMoulinetTrois, MoulinetRange)
-            && ctx.CanUse(EnchantedMoulinetTrois))
-            return Hit(EnchantedMoulinetTrois);
-
-        if (ctx.Combo == EnchantedMoulinet.CanonicalId
-            && ctx.CanReach(EnchantedMoulinetDeux, MoulinetRange)
-            && ctx.CanUse(EnchantedMoulinetDeux))
-            return Hit(EnchantedMoulinetDeux);
-
-        if ((ctx.Combo == EnchantedZwerchhau.CanonicalId || ctx.Combo == Zwerchhau.CanonicalId)
-            && ctx.Level >= RedoublementLevel
-            && ctx.CanReach(third, bladeRange)
-            && ctx.CanUse(third))
-            return Hit(third);
-
-        if ((ctx.Combo == EnchantedRiposte.CanonicalId || ctx.Combo == Riposte.CanonicalId)
-            && ctx.Level >= ZwerchhauLevel
-            && ctx.CanReach(second, bladeRange)
-            && ctx.CanUse(second))
-            return Hit(second);
-
-        return ResolverResult.NoDecision;
+        return ctx.CanReach(next, range) && ctx.CanUse(next)
+            ? Hit(next)
+            : ResolverResult.NoDecision;
     }
 
     // 2.5. 自定义起手首轮爆发窗内优先消耗非连咏状态下的显贵冲击。

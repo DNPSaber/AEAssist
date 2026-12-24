@@ -28,10 +28,18 @@ public sealed class RollingPatchSampler
     /// <summary>Default probes per frame.</summary>
     public const int DefaultMaxProbesPerFrame = 6;
 
+    /// <summary>玩家高度层变化超过该阈值时刷新局部滚动位图，防止多层副本跨层缓存污染。</summary>
+    public const float ElevationInvalidationDeltaYalms = 2.0f;
+
+    /// <summary>斜坡/阶梯地面网格探测使用的垂直半盒高度（雅尔姆）。</summary>
+    public const float SlopeProbeHalfExtentYalms = 3.5f;
+
     private readonly IMemApiNavigation _navigation;
     private readonly RollingWalkablePatch _patch;
     private int _maxProbesPerFrame;
     private int _lastValidationQueries;
+    private float _baselineY;
+    private bool _hasBaselineY;
     private RollingPatchSampleStats _lastFrameStats;
 
     /// <summary>Constructs the rolling patch sampler.</summary>
@@ -74,7 +82,23 @@ public sealed class RollingPatchSampler
         _patch.HasNavexSupport = navexReady;
 
         var epoch = navexReady ? (ulong)Math.Max(0L, _navigation.SessionEpoch) : 0UL;
-        var epochInvalidated = _patch.UpdateAnchor(playerXZ, epoch);
+        var elevationInvalidated = false;
+        if (float.IsFinite(playerPos3D.Y))
+        {
+            if (_hasBaselineY && MathF.Abs(playerPos3D.Y - _baselineY) > ElevationInvalidationDeltaYalms)
+            {
+                _patch.Reset();
+                _baselineY = playerPos3D.Y;
+                elevationInvalidated = true;
+            }
+            else if (!_hasBaselineY)
+            {
+                _baselineY = playerPos3D.Y;
+                _hasBaselineY = true;
+            }
+        }
+
+        var epochInvalidated = _patch.UpdateAnchor(playerXZ, epoch) || elevationInvalidated;
 
         var prefilled = 0;
         var probesIssued = 0;
@@ -94,7 +118,7 @@ public sealed class RollingPatchSampler
             {
                 var cellCenter = dirtyCells[i];
                 var probePoint = new Vector3(cellCenter.X, playerPos3D.Y, cellCenter.Y);
-                var walkable = _navigation.QueryGroundContains(probePoint);
+                var walkable = _navigation.QueryGroundContains(probePoint, SlopeProbeHalfExtentYalms);
                 _patch.ApplyProbeResult(cellCenter, walkable);
                 probesIssued++;
             }
@@ -140,7 +164,7 @@ public sealed class RollingPatchSampler
 
         var candidate3D = new Vector3(candidateXZ.X, playerPos3D.Y, candidateXZ.Y);
         _lastValidationQueries++;
-        if (!_navigation.QueryGroundContains(candidate3D))
+        if (!_navigation.QueryGroundContains(candidate3D, SlopeProbeHalfExtentYalms))
         {
             _patch.MarkBlockedAt(candidateXZ);
             return false;

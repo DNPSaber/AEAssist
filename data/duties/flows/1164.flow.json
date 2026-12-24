@@ -96,7 +96,7 @@
         "y": -446.6,
         "z": 76.8
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 1.5,
       "expectedDestination": {
         "x": -521.7,
         "y": -497.6,
@@ -138,7 +138,7 @@
         "y": -505,
         "z": -115.5
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 1.5,
       "expectedDestination": {
         "x": -401.3,
         "y": -550.4,
@@ -157,7 +157,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d131dark_elf",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 16354,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -181,7 +181,7 @@
         "y": -553.4,
         "z": -277.6
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 1.5,
       "expectedDestination": {
         "x": -373.9,
         "y": -566.9,
@@ -208,9 +208,9 @@
       "kind": "Transition",
       "label": "cutscene_transition",
       "position": {
-        "x": -374.215,
-        "y": -567.149,
-        "z": -421.916
+        "x": -373.77,
+        "y": -567.15,
+        "z": -429.76
       },
       "toleranceYalms": 2.5,
       "expectedDestination": {
@@ -375,7 +375,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d132damcyan_antlion",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 16418,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -395,7 +395,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 0.912,
-        "y": 207.225,
+        "y": 200,
         "z": -6.498
       },
       "toleranceYalms": 2.5,
@@ -525,7 +525,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d133durante",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 16450,
       "arenaBounds": {
         "shape": "Circle",
         "center": {

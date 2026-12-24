@@ -6,6 +6,8 @@ using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.Movement;
+using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Plugin.Services;
 
 namespace AEAssist4.Mechanics;
 
@@ -50,6 +52,13 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
 {
     private const float KnockbackTakeoverLeadSec = 2.5f;
     private const float MovePlanEdgeDistanceYalms = 0.5f;
+    private const float EmergencyArrivalToleranceYalms = 0.08f;
+    private const float MaxVelocityClampYalmsPerSec = 10.0f;
+    private const float VelocityTeleportResetDistSq = 25.0f;
+    private const float VelocitySmoothingTimeConstSec = 0.08f;
+    private const uint DirectorUpdateWipeFadeOut = 0x40000005u;
+    private const uint DirectorUpdateWipeRecommenceAlt = 0x4000000Fu;
+    private const uint DirectorUpdateWipeRecommence = 0x40000010u;
     private const float NormalMoveSpeedYalmsPerSec = 6.0f;
     private const float SprintMoveSpeedYalmsPerSec = 7.8f;
     private const long SlidecastWindowMaxMs = 450L;
@@ -82,6 +91,12 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
     private readonly ICasterMoveCommitmentChannel? _moveCommitment;
     private readonly RollingWalkablePatch? _corridorPatch;
     private readonly CombatPositioningGoalChannel? _combatGoalChannel;
+    private readonly RollingPatchSampler? _patchSampler;
+    private readonly ICondition? _condition;
+    private readonly IMemApiAura? _auras;
+    private readonly IMemApiAction? _actions;
+    private readonly MovementArbiter? _movementArbiter;
+    private readonly MechanicsActuationCoordinator? _actuationCoordinator;
     private readonly EncounterMechanicSink _sink = new();
     private readonly BossArenaGate _arenaGate = new();
     private readonly CombinatorialSlotSolver _slotSolver = new();
@@ -97,6 +112,10 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
     private readonly TacticalAllyPose[] _allyPoses = new TacticalAllyPose[TacticalInputSlot.MaxAllies];
     private readonly SlotMemberState[] _slotMembers = new SlotMemberState[CombinatorialSlotSolver.MaxSize];
     private readonly SlotDebugEntry[] _slotDebugEntries = new SlotDebugEntry[CombinatorialSlotSolver.MaxStages];
+    private readonly HazardPrimitive[] _futureHazards = new HazardPrimitive[TacticalInputSlot.MaxFutureHazards];
+    private readonly Vector2[] _nextStageSlotAnchors = new Vector2[TacticalInputSlot.MaxNextStageSlots];
+    private readonly float[] _nextStageSlotDeadlines = new float[TacticalInputSlot.MaxNextStageSlots];
+    private readonly KinematicsSpec[] _sortedKnockbacks = new KinematicsSpec[EncounterMechanicSink.MaxKnockbacks];
     private readonly RadarRenderSnapshot[] _radarBuffers = [new(), new()];
     private readonly Func<Vector3, bool> _positionSafeProbe;
     private readonly Func<Vector3, Vector3, bool> _dashSafeProbe;
@@ -116,12 +135,16 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
     private Vector2 _prevTargetXZ;
     private string _lastStageId = string.Empty;
     private Vector2 _lastPlayerXZ;
+    private Vector2 _smoothedVelocityXZ;
     private float _lastSampledSec;
     private float _lastSafetyMargin = 0.25f;
     private bool _hasLastPlayerPos;
+    private bool _playerDiedDuringCombat;
     private uint _lastTerritoryId;
+    private ulong _lastRuntimeSessionId;
     private ArenaBounds _lastArenaBounds = ArenaBounds.CreateUnbounded();
     private WalkableDomain _lastDomain = WalkableDomain.FromArena(ArenaBounds.CreateUnbounded());
+    private long _lastObservedTransitLandedAtMs;
     private bool _disposed;
 
     /// <summary>Constructs the slim mechanics coordinator.</summary>
@@ -135,7 +158,13 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         ITimelineTurretGuidanceChannel? turretGuidance = null,
         ICasterMoveCommitmentChannel? moveCommitment = null,
         RollingWalkablePatch? corridorPatch = null,
-        CombatPositioningGoalChannel? combatGoalChannel = null)
+        CombatPositioningGoalChannel? combatGoalChannel = null,
+        RollingPatchSampler? patchSampler = null,
+        ICondition? condition = null,
+        IMemApiAura? auras = null,
+        IMemApiAction? actions = null,
+        MovementArbiter? movementArbiter = null,
+        MechanicsActuationCoordinator? actuationCoordinator = null)
     {
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _encounterHost = encounterHost ?? throw new ArgumentNullException(nameof(encounterHost));
@@ -147,6 +176,12 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         _moveCommitment = moveCommitment;
         _corridorPatch = corridorPatch;
         _combatGoalChannel = combatGoalChannel;
+        _patchSampler = patchSampler;
+        _condition = condition;
+        _auras = auras;
+        _actions = actions;
+        _movementArbiter = movementArbiter;
+        _actuationCoordinator = actuationCoordinator;
         _positionSafeProbe = ProbeIsPositionSafe;
         _dashSafeProbe = ProbeIsDashSafe;
     }
@@ -289,15 +324,38 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
 
         var nowSec = frame.Header.SampledAtMs / 1000f;
         var territoryId = frame.Encounter.TerritoryId ?? 0u;
+        var runtimeSessionId = frame.Header.RuntimeSessionId;
         var inCombat = frame.Player.InCombat == true;
+        var isDead = frame.Player.IsDead == true;
+        var locoFlags = _auras?.ReadLocomotionFlags() ?? PlayerLocomotionFlags.None;
+        var isBetweenAreas = frame.Encounter.IsBetweenAreas == true
+            || (locoFlags & PlayerLocomotionFlags.IsBetweenAreas) != 0
+            || (_condition is not null && (_condition[ConditionFlag.BetweenAreas] || _condition[ConditionFlag.BetweenAreas51]));
+        var isOccupied = (locoFlags & PlayerLocomotionFlags.IsOccupied) != 0
+            || (_condition is not null && (_condition[ConditionFlag.WatchingCutscene]
+                || _condition[ConditionFlag.WatchingCutscene78]
+                || _condition[ConditionFlag.OccupiedInCutSceneEvent]
+                || _condition[ConditionFlag.OccupiedInQuestEvent]
+                || _condition[ConditionFlag.OccupiedInEvent]));
 
-        // 切区完全复位（回 Stages[0]）；同区脱战仅清理瞬态效果，保留多阶段副本当前阶段以免小怪脱战把后续首领阶段重置。
         var territoryChanged = territoryId != _lastTerritoryId;
-        if (territoryChanged || (_wasInCombat && !inCombat))
+        var sessionChanged = runtimeSessionId != 0UL && _lastRuntimeSessionId != 0UL && runtimeSessionId != _lastRuntimeSessionId;
+        var wipeDirectorUpdate = HasWipeDirectorUpdate(frame.Events.Events.Span);
+
+        if (isDead && (_wasInCombat || inCombat || _arenaGate.IsBossEngaged))
+            _playerDiedDuringCombat = true;
+
+        // 切区/换会话/团灭完全复位（回 Stages[0]）；同区小怪脱战仅清理瞬态并保留阶段。
+        var combatEnded = _wasInCombat && !inCombat;
+        if (territoryChanged || sessionChanged || wipeDirectorUpdate || combatEnded)
         {
+            var isFullReset = territoryChanged || sessionChanged || wipeDirectorUpdate;
+            var isWipeReset = isFullReset || _playerDiedDuringCombat || isDead || IsAllPartyDead(in frame);
+            var hadPriorTerritory = _lastTerritoryId != 0u;
             _lastTerritoryId = territoryId;
-            _encounterHost.ResetRun(preserveStage: !territoryChanged);
-            _hazardSensor.ResetTransientEvents();
+            _lastRuntimeSessionId = runtimeSessionId;
+            _encounterHost.ResetRun(preserveStage: !isWipeReset);
+            _hazardSensor.ResetTransientEvents(preserveSequenceCursors: !isFullReset);
             _solveDispatcher.ResetTransientAndInvalidateEpoch();
             _unplannedHits.Reset();
             _arenaGate.Reset();
@@ -305,6 +363,9 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             _allyKinematics.Reset();
             _coopResolver.Reset();
             _moveCommitment?.Clear();
+            if (hadPriorTerritory && (territoryChanged || sessionChanged))
+                (_corridorPatch ?? _patchSampler?.Patch)?.Reset();
+            _actuationCoordinator?.Reset();
             _isLeyLinesDisplaced = false;
             _leyLinesDisplacedSinceMs = 0L;
             _slotDebugCount = 0;
@@ -314,11 +375,46 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             _prevNeedsMove = false;
             _prevWantSprint = false;
             _hasLastPlayerPos = false;
+            _smoothedVelocityXZ = Vector2.Zero;
+            if (!inCombat || isWipeReset)
+                _playerDiedDuringCombat = false;
         }
+        else if (_lastRuntimeSessionId == 0UL && runtimeSessionId != 0UL)
+        {
+            _lastRuntimeSessionId = runtimeSessionId;
+        }
+
+        // M-06: 死亡、读图、过场占用或坐标缺失时立即释放移动意图与通道并早退，绝不回退 Vector3.Zero 原点求解。
+        if (isDead || isBetweenAreas || isOccupied || frame.Player.PositionYalms is not { } playerPos3D)
+        {
+            _wasInCombat = inCombat;
+            _lastSampledSec = nowSec;
+            LatestMicroRequest = MicroMovementRequest.None;
+            LastTakeoverActive = false;
+            LastTakeoverReason = MechanicsTakeoverReason.None;
+            LastHazardCount = 0;
+            _mergedHazardCount = 0;
+            _resolvedHazardCount = 0;
+            _hintsChannel.Deactivate();
+            _probesRegistered = false;
+            _hasLastPlayerPos = false;
+            _smoothedVelocityXZ = Vector2.Zero;
+            _solveDispatcher.ResetTransientAndInvalidateEpoch();
+            return;
+        }
+
+        // 战中成功复活并继续作战时清除阵亡标记，避免后续正常击杀首领误判团灭。
+        if (inCombat)
+            _playerDiedDuringCombat = false;
 
         var prevSampledSec = _lastSampledSec;
         _wasInCombat = inCombat;
         _lastSampledSec = nowSec;
+        if (_movementArbiter is not null && _movementArbiter.LastTransitLandedAtMs > _lastObservedTransitLandedAtMs)
+        {
+            _lastObservedTransitLandedAtMs = _movementArbiter.LastTransitLandedAtMs;
+            _solveDispatcher.ResetTransientAndInvalidateEpoch();
+        }
         _arenaGate.Observe(in frame);
         LastHasNearbyHostiles = HasAnyHostile(in frame);
 
@@ -368,17 +464,36 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         }
 
         var goal = _sink.HasGoal ? _sink.Goal : GoalSpec.None(settings.Coop.SoftMarginYalms);
-        var playerPos3D = frame.Player.PositionYalms ?? Vector3.Zero;
         var playerXZ = new Vector2(playerPos3D.X, playerPos3D.Z);
-        var selfVelocityXZ = Vector2.Zero;
         var dt = nowSec - prevSampledSec;
-        if (_hasLastPlayerPos && dt is > 0.005f and < 0.5f)
+        // M-04: 轻量 EMA 平滑与限幅速度估计，避免单帧位置跳变或时间戳抖动拉爆异步外推拼接校验。
+        if (frame.Player.IsMoving == false || !_hasLastPlayerPos || dt is <= 0.005f or >= 0.5f)
         {
-            // Keep velocity estimate bounded for async extrapolation (0 when stationary or teleported).
-            var delta = playerXZ - _lastPlayerXZ;
-            if (delta.LengthSquared() is > 1e-6f and < 100f)
-                selfVelocityXZ = delta / dt;
+            _smoothedVelocityXZ = Vector2.Zero;
         }
+        else
+        {
+            var delta = playerXZ - _lastPlayerXZ;
+            var deltaSq = delta.LengthSquared();
+            if (deltaSq <= 1e-6f || deltaSq >= VelocityTeleportResetDistSq)
+            {
+                _smoothedVelocityXZ = Vector2.Zero;
+            }
+            else
+            {
+                var rawVel = delta / dt;
+                var rawSpeedSq = rawVel.LengthSquared();
+                if (rawSpeedSq > MaxVelocityClampYalmsPerSec * MaxVelocityClampYalmsPerSec)
+                    rawVel *= MaxVelocityClampYalmsPerSec / MathF.Sqrt(rawSpeedSq);
+
+                var alpha = Math.Clamp(dt / VelocitySmoothingTimeConstSec, 0.20f, 0.65f);
+                _smoothedVelocityXZ = Vector2.Lerp(_smoothedVelocityXZ, rawVel, alpha);
+                var smoothSpeedSq = _smoothedVelocityXZ.LengthSquared();
+                if (smoothSpeedSq > MaxVelocityClampYalmsPerSec * MaxVelocityClampYalmsPerSec)
+                    _smoothedVelocityXZ *= MaxVelocityClampYalmsPerSec / MathF.Sqrt(smoothSpeedSq);
+            }
+        }
+        var selfVelocityXZ = _smoothedVelocityXZ;
         _lastPlayerXZ = playerXZ;
         _hasLastPlayerPos = true;
 
@@ -386,8 +501,21 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         if (!_arenaGate.Allows(in arena, playerXZ))
             arena = ArenaBounds.CreateUnbounded();
         _lastArenaBounds = arena;
-        var activeCorridorPatch = arena.IsUnbounded && _corridorPatch is { HasAnchor: true, HasNavexSupport: true }
-            ? _corridorPatch
+
+        // M-08: 移除对 HasNavexSupport == true 的硬过滤，让无 Navex 走廊降级补丁也能生效；首帧无锚点且有危险时按需预热。
+        var corridorPatch = _corridorPatch ?? _patchSampler?.Patch;
+        if (arena.IsUnbounded
+            && _patchSampler is not null
+            && corridorPatch is not null
+            && !corridorPatch.HasAnchor
+            && mergedCount > 0)
+        {
+            Span<Vector2> fallbackEntities = stackalloc Vector2[16];
+            var fallbackCount = CollectFallbackEntityPositions(entities, frame.Player.ObjectId, fallbackEntities);
+            _patchSampler.UpdateFrame(playerPos3D, nowSec, fallbackEntitiesXZ: fallbackEntities[..fallbackCount]);
+        }
+        var activeCorridorPatch = arena.IsUnbounded && corridorPatch is { HasAnchor: true }
+            ? corridorPatch
             : null;
         var domain = new WalkableDomain(arena, activeCorridorPatch);
         _lastDomain = domain;
@@ -403,11 +531,15 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             out var hasSprint,
             out var hasLeyLinesStatus);
 
+        var localPlayerSlot = ResolveLocalPlayerPartySlot(in frame);
         if (!arena.IsUnbounded && _sink.Knockbacks.Length > 0)
         {
             var kbs = _sink.Knockbacks;
             for (var i = 0; i < kbs.Length && mergedCount < _mergedHazards.Length; i++)
             {
+                if (!kbs[i].TargetPartyMask.IsEmpty && !kbs[i].TargetPartyMask.Has(localPlayerSlot))
+                    continue;
+
                 var preImage = kbs[i].ToKnockbackPreImage();
                 if (preImage.IsExemptByImmunity(hasAntiKb, antiKbRemSec, nowSec))
                     continue;
@@ -459,13 +591,26 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             hasLeyLinesCenter,
             leyLinesCenterXZ,
             out var slotGoal,
-            out var slotGoalMandatory);
+            out var slotGoalMandatory,
+            out var slotGoalDeadlineSec,
+            _nextStageSlotAnchors,
+            _nextStageSlotDeadlines,
+            out var nextStageSlotCount);
         var goalIsMandatory = _sink.GoalIsMandatory;
+        var goalDeadlineSec = _sink.HasGoal ? _sink.GoalDeadlineSec : float.PositiveInfinity;
         if (hasSlotGoal && (!_sink.HasGoal || !_sink.GoalIsMandatory))
         {
             goal = slotGoal;
             goalIsMandatory = slotGoalMandatory;
+            goalDeadlineSec = slotGoalDeadlineSec;
         }
+        if (goal.DeadlineSec > 0f && float.IsFinite(goal.DeadlineSec))
+            goalDeadlineSec = float.IsFinite(goalDeadlineSec) ? MathF.Min(goalDeadlineSec, goal.DeadlineSec) : goal.DeadlineSec;
+
+        var futureHazardCount = _encounterHost.CollectDeferredSequenceHazards(
+            nowSec,
+            TacticalPipelineKernel.DefaultLookaheadHorizonSec,
+            _futureHazards);
 
         // 6. Build ally poses (with real PartyPosition & smoothed velocity), read turret guidance, and solve avoidance.
         var allyCount = FillAllyPoses(in frame, in partyRoster, _allyPoses);
@@ -555,6 +700,13 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         if (isCasting && FrameQuery.TryFindEntity(frame, frame.Player.ObjectId, out var selfEnt) && selfEnt.CastTotalMs is { } totMs && totMs > 0)
             castTotalSec = totMs / 1000f;
 
+        var traversalState = BuildTraversalStateSnapshot(
+            in frame,
+            playerPos3D,
+            nowSec,
+            _sink.StateBindings,
+            _sink.PlatformIslands);
+
         var castRemainingMs = frame.Player.CastRemainingMs;
         var playerState = new SolverPlayerState
         {
@@ -572,9 +724,10 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             NextCastDurationSec = hasCommitment ? Math.Max(0, commitment.PlannedNextCastMs) / 1000f : null,
             StopFlushMarginSec = hasCommitment && commitment.StopFlushMarginMs > 0
                 ? commitment.StopFlushMarginMs / 1000f
-                : 0f
+                : 0f,
+            TraversalState = traversalState
         };
-        // 凝视禁止弧：按玩家到凝视原点的实时方位构建禁止朝向弧，经 SyncRealtimeGuard 求解最小转角安全朝向。
+        // 凝视禁止弧、强制移动与回返锚点预锁向窗（M-07）：统一按 ComputeFacingPreLockSec 判定。
         Span<ForbiddenFacingArc> forbiddenArcs = stackalloc ForbiddenFacingArc[EncounterMechanicSink.MaxGazes];
         var forbiddenArcCount = BuildGazeForbiddenArcs(_sink.Gazes, playerXZ, forbiddenArcs);
         var selfFacingRad = frame.Player.FacingRadians ?? 0f;
@@ -588,9 +741,34 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
                 forbiddenArcs[..forbiddenArcCount],
                 ReadOnlySpan<ForbiddenFacingArc>.Empty,
                 out solvedGazeFacing);
-        var effectiveLockedFacingRad = _sink.LockedFacingRad is { } forcedFace && float.IsFinite(forcedFace)
-            ? forcedFace
-            : (gazeFacingLocked ? solvedGazeFacing : (float?)null);
+        var forcedMarchLocked = TryResolvePreLockForcedMarchFacing(
+            _sink.ForcedMarches,
+            localPlayerSlot,
+            nowSec,
+            in latencyBudget,
+            out var forcedMarchFacingRad);
+        var temporalAnchorLocked = TryResolvePreLockTemporalAnchorFacing(
+            _sink.TemporalAnchors,
+            nowSec,
+            in latencyBudget,
+            out var temporalAnchorFacingRad);
+        var effectiveLockedFacingRad = temporalAnchorLocked
+            ? temporalAnchorFacingRad
+            : (forcedMarchLocked
+                ? forcedMarchFacingRad
+                : (gazeFacingLocked
+                    ? solvedGazeFacing
+                    : (_sink.LockedFacingRad is { } forcedFace && float.IsFinite(forcedFace) ? forcedFace : (float?)null)));
+        var facingPreLockActive = temporalAnchorLocked
+            || forcedMarchLocked
+            || gazeFacingLocked
+            || effectiveLockedFacingRad.HasValue;
+
+        // M-05: 透传本帧静止/热病/冻结/加速度炸弹时间窗至调度器与护栏。
+        var effectiveStillness = _sink.StillnessWindow.IsActive
+            && (_sink.StillnessTargetPartyMask.IsEmpty || _sink.StillnessTargetPartyMask.Has(localPlayerSlot))
+            ? _sink.StillnessWindow
+            : default;
 
         var playerInDangerHint = IsPointInsideAnyHazard(activeHazards, playerXZ, nowSec, settings.Coop.SafetyMarginYalms);
         var result = _solveDispatcher.SolveFrame(
@@ -610,7 +788,117 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             activeBranchMask: _sink.ActiveBranchMask,
             resolvedBranchId: _sink.ResolvedBranchId,
             holdPolicyMode: holdPolicyMode,
-            forbiddenArcs: forbiddenArcs[..forbiddenArcCount]);
+            forbiddenArcs: forbiddenArcs[..forbiddenArcCount],
+            goalDeadlineSec: goalDeadlineSec,
+            futureHazards: _futureHazards.AsSpan(0, futureHazardCount),
+            nextStageSlotAnchors: _nextStageSlotAnchors.AsSpan(0, nextStageSlotCount),
+            nextStageSlotDeadlines: _nextStageSlotDeadlines.AsSpan(0, nextStageSlotCount),
+            stillnessWindow: effectiveStillness,
+            platformIslands: _sink.PlatformIslands,
+            affordances: _sink.Affordances);
+
+        // M-08: 无界走廊 L0 解析落点按需经 RollingPatchSampler.ValidateL0LandingPoint 兜底校验（每帧至多 3 次，严格受控 IPC 预算）。
+        if (arena.IsUnbounded && _patchSampler is not null && _patchSampler.Patch.HasAnchor)
+        {
+            const int MaxL0LandingValidationRetries = 3;
+            for (var validationAttempt = 0;
+                 validationAttempt < MaxL0LandingValidationRetries
+                 && result.NeedsMove
+                 && result.Tier == SolveTier.L0Analytic;
+                 validationAttempt++)
+            {
+                if (_patchSampler.ValidateL0LandingPoint(playerPos3D, result.TargetPoint, nowSec))
+                    break;
+
+                var blockedVec = result.TargetPoint - playerXZ;
+                if (blockedVec.LengthSquared() > 1e-4f)
+                    _patchSampler.RecordBlockedDirection(playerXZ, blockedVec, nowSec);
+
+                domain = new WalkableDomain(arena, _patchSampler.Patch);
+                _lastDomain = domain;
+                _solveDispatcher.ResetTransientAndInvalidateEpoch();
+                result = _solveDispatcher.SolveFrame(
+                    in domain,
+                    in arena,
+                    activeHazards,
+                    in goal,
+                    in playerState,
+                    nowSec,
+                    nowMs,
+                    selfVelocityXZ,
+                    selfFacingRad,
+                    _allyPoses.AsSpan(0, allyCount),
+                    playerInDangerHint,
+                    turretModeEnabled: isTurretMode,
+                    branchRegions: _sink.BranchRegions,
+                    activeBranchMask: _sink.ActiveBranchMask,
+                    resolvedBranchId: _sink.ResolvedBranchId,
+                    holdPolicyMode: holdPolicyMode,
+                    forbiddenArcs: forbiddenArcs[..forbiddenArcCount],
+                    goalDeadlineSec: goalDeadlineSec,
+                    futureHazards: _futureHazards.AsSpan(0, futureHazardCount),
+                    nextStageSlotAnchors: _nextStageSlotAnchors.AsSpan(0, nextStageSlotCount),
+                    nextStageSlotDeadlines: _nextStageSlotDeadlines.AsSpan(0, nextStageSlotCount),
+                    stillnessWindow: effectiveStillness,
+                    platformIslands: _sink.PlatformIslands,
+                    affordances: _sink.Affordances);
+            }
+        }
+
+        // 合并求解器/实时护栏产出的定向弹跳垫锁向（仅当无更高优先级的脚本锁向或凝视锁向时生效）。
+        if (effectiveLockedFacingRad is null)
+        {
+            var guardDec = _solveDispatcher.LastGuardDecision;
+            if (guardDec.HasFacingLock && float.IsFinite(guardDec.LockedFacingRad))
+            {
+                effectiveLockedFacingRad = guardDec.LockedFacingRad;
+            }
+            else if (_solveDispatcher.LastHasActiveTransitionAction)
+            {
+                var activeSeg = _solveDispatcher.LastActiveTransitionSegment;
+                if (activeSeg.HasFacingLock
+                    && (activeSeg.Flags & TrajectorySegmentFlags.RequiresFacingLockForTrigger) != 0
+                    && float.IsFinite(activeSeg.LockedFacingRad))
+                {
+                    effectiveLockedFacingRad = activeSeg.LockedFacingRad;
+                }
+            }
+        }
+
+        // 6.5. 单线程非平面执行协调器（全部自动开关关闭时严格干跑顾问模式，不发起移动/交互/特殊技能）。
+        MechanicsActuationOutput actuationOut = default;
+        if (_actuationCoordinator is not null)
+        {
+            var curTargetId = frame.CurrentTarget.ObjectId;
+            var curTargetDataId = curTargetId is > 0UL && FrameQuery.TryFindEntity(frame, curTargetId.Value, out var curTargetEnt)
+                ? curTargetEnt.DataId
+                : 0u;
+            var gcdRemMs = frame.ExecutionWindow.GcdRemainingMs is { } gr && gr > 0L ? (float)gr : 0f;
+            var actInput = new MechanicsActuationFrameInput
+            {
+                NowMs = nowMs,
+                NowSec = nowSec,
+                EstimatedRttMs = settings.NetworkLatencyCapMs,
+                PlayerPos3D = playerPos3D,
+                PlayerObjectId = frame.Player.ObjectId,
+                CurrentTargetObjectId = curTargetId,
+                CurrentTargetDataId = curTargetDataId,
+                IsPlayerCasting = isCasting,
+                IsActionsSuppressed = _sink.SuppressActions,
+                ImminentSpecialMode = _sink.ImminentSpecialMode,
+                ControlMovement = controlMove,
+                AutoInteractInCombat = settings.Enabled && settings.AutoInteractInCombat,
+                AutoUseMechanicDutyActions = settings.Enabled && settings.AutoUseMechanicDutyActions,
+                IsUserManualOverride = _movementArbiter?.Owner == MovementOwner.UserManualOverride,
+                IsInTransitLockout = _movementArbiter?.IsInTransitLockout == true || traversalState.IsAirborneOrLocked,
+                LastTransitLandedAtMs = _movementArbiter?.LastTransitLandedAtMs ?? 0L,
+                HasActiveTransition = _solveDispatcher.LastHasActiveTransitionAction,
+                ActiveTransitionSegment = _solveDispatcher.LastActiveTransitionSegment,
+                TraversalState = traversalState,
+                GcdRemainingMs = gcdRemMs
+            };
+            actuationOut = _actuationCoordinator.Update(in actInput);
+        }
 
         // Track continuous duration spent outside the active Ley Lines disk.
         if (!hasLeyLinesCenter || Vector2.Distance(playerXZ, leyLinesCenterXZ) <= LeyLinesDisplacedResetRadiusYalms)
@@ -657,8 +945,14 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         }
 
         // 7. Strict movement takeover gating (anti-starvation for player / DutyFlow).
-        var hasActiveHazardOrBranch = activeHazards.Length > 0 || _sink.ActiveBranchMask != 0;
-        var takeoverActive = ShouldTakeOverMovement(
+        var stillnessEnforced = effectiveStillness.IsEnforcedAt(nowSec, in latencyBudget)
+            || _solveDispatcher.LastGuardReason == RealtimeGuardReason.StillnessEmergencyStop;
+        var hasActiveHazardOrBranch = activeHazards.Length > 0
+            || _sink.ActiveBranchMask != 0
+            || _solveDispatcher.LastHasActiveTransitionAction
+            || _sink.Affordances.Length > 0;
+        var takeoverReason = MechanicsTakeoverReason.None;
+        var takeoverActive = !stillnessEnforced && ShouldTakeOverMovement(
             controlMove,
             isTurretMode,
             in result,
@@ -669,7 +963,10 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             hasActiveHazardOrBranch,
             domain.Arena.IsUnbounded,
             effectiveLockedFacingRad,
-            out var takeoverReason);
+            _sink.Knockbacks,
+            nowSec,
+            localPlayerSlot,
+            out takeoverReason);
         LastTakeoverActive = takeoverActive;
         LastTakeoverReason = takeoverReason;
 
@@ -684,10 +981,77 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         var reqMarginMs = reqNeedStop ? commitment.StopFlushMarginMs : 60;
         var reqPlannedCastMs = reqNeedStop ? commitment.PlannedNextCastMs : 0;
 
+        var isHardDanger = playerInDangerHint
+            || (!domain.Arena.IsUnbounded && !domain.Arena.ContainsPlayer(playerXZ))
+            || result.Tier == SolveTier.Unavoidable;
+        var willMoveThisFrame = !stillnessEnforced && (isTurretMode ? result.MovePermittedNow : result.NeedsMove);
+
+        // M-07: 预锁向窗内，强制移动/回返锚点或凝视方向会被位移破坏时优先保朝向，禁止同帧 MoveTowards 覆写 SetFacing。
+        var preferFacingOverMove = false;
+        if (effectiveLockedFacingRad is { } lockedFace && float.IsFinite(lockedFace))
+        {
+            if (temporalAnchorLocked || forcedMarchLocked)
+            {
+                preferFacingOverMove = true;
+            }
+            else if (gazeFacingLocked)
+            {
+                if (!willMoveThisFrame || !isHardDanger)
+                {
+                    preferFacingOverMove = true;
+                }
+                else
+                {
+                    var moveDelta = result.NextWaypoint - playerXZ;
+                    if (moveDelta.LengthSquared() <= 1e-4f
+                        || IsDirectionInsideActiveForbiddenArc(
+                            MathF.Atan2(moveDelta.X, moveDelta.Y),
+                            forbiddenArcs[..forbiddenArcCount],
+                            nowSec,
+                            in latencyBudget))
+                    {
+                        preferFacingOverMove = true;
+                    }
+                }
+            }
+        }
+
         if (controlMove)
         {
-            if (takeoverActive)
+            if (stillnessEnforced)
             {
+                // M-05: 静止/热病/冻结/加速度炸弹窗内强制锁停移动并占锁保护，绝不穿透给 MacroNavex/CombatPositioning。
+                LatestMicroRequest = new MicroMovementRequest(
+                    IsActive: false,
+                    HasActiveHazard: true,
+                    TargetPoint3D: playerPos3D,
+                    LockedFacingRad: effectiveLockedFacingRad,
+                    AllowMoveWhileCasting: false,
+                    IsTurretMode: isTurretMode,
+                    AllowEmergencyBreak: false,
+                    HoldPosition: true,
+                    PreferFacingOverMove: preferFacingOverMove);
+            }
+            else if (takeoverActive && actuationOut.RequestStopMove)
+            {
+                // 非平面交互/副本特殊技能触发窗要求急停，保持 Micro 占锁避免穿透给下层寻路。
+                LatestMicroRequest = new MicroMovementRequest(
+                    IsActive: false,
+                    HasActiveHazard: true,
+                    TargetPoint3D: playerPos3D,
+                    LockedFacingRad: effectiveLockedFacingRad,
+                    AllowMoveWhileCasting: false,
+                    IsTurretMode: isTurretMode,
+                    AllowEmergencyBreak: false,
+                    HoldPosition: true,
+                    PreferFacingOverMove: preferFacingOverMove);
+            }
+            else if (takeoverActive)
+            {
+                // M-02: 真处于硬危险区且需应急脱险时透传 0.08y 紧到达容差，根除 0.05y vs 0.30y 边缘停步死锁。
+                var emergencyTol = isHardDanger && willMoveThisFrame
+                    ? EmergencyArrivalToleranceYalms
+                    : (float?)null;
                 LatestMicroRequest = MicroMovementRequest.FromSolverResult(
                     in result,
                     playerPos3D.Y,
@@ -696,14 +1060,45 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
                     isTurretMode: isTurretMode,
                     needStopBeforeNextCast: reqNeedStop,
                     stopFlushMarginMs: reqMarginMs,
-                    plannedNextCastMs: reqPlannedCastMs);
+                    plannedNextCastMs: reqPlannedCastMs,
+                    holdPosition: !willMoveThisFrame && (hasActiveHazardOrBranch || goalIsMandatory || effectiveLockedFacingRad.HasValue),
+                    arrivalToleranceYalms: emergencyTol,
+                    preferFacingOverMove: preferFacingOverMove);
+            }
+            else if (result.PlanNeedsMove
+                || (goalIsMandatory && !goal.IsSatisfiedAt(playerXZ, playerState.HasActiveLeyLines))
+                || _sink.ActiveBranchMask != 0
+                || IsPointInsideAnyHazard(
+                    activeHazards,
+                    playerXZ,
+                    nowSec,
+                    settings.Coop.SafetyMarginYalms + settings.Coop.ExtraSafetyClearanceYalms + 1.5f))
+            {
+                // M-02: 仅当玩家临近活跃 AoE 边缘、炮台计划待机、必踩目标未满足或处于随机分支时保持 Micro 保锁防乒乓，避免冻结远距安全的战斗走位与拉怪跑图。
+                LatestMicroRequest = new MicroMovementRequest(
+                    IsActive: false,
+                    HasActiveHazard: true,
+                    TargetPoint3D: playerPos3D,
+                    LockedFacingRad: effectiveLockedFacingRad,
+                    AllowMoveWhileCasting: false,
+                    IsTurretMode: isTurretMode,
+                    AllowEmergencyBreak: false,
+                    NeedStopBeforeNextCast: reqNeedStop,
+                    StopFlushMarginMs: reqMarginMs,
+                    PlannedNextCastMs: reqPlannedCastMs,
+                    HoldPosition: true,
+                    PreferFacingOverMove: preferFacingOverMove);
             }
             else
             {
                 LatestMicroRequest = MicroMovementRequest.None;
             }
 
-            var movementProhibited = _sink.ImminentSpecialMode is WorldSpecialMode.NoMovement or WorldSpecialMode.Pyretic or WorldSpecialMode.Freezing;
+            var effectiveSpecialMode = stillnessEnforced && effectiveStillness.Mode != WorldSpecialMode.None
+                ? effectiveStillness.Mode
+                : _sink.ImminentSpecialMode;
+            var movementProhibited = stillnessEnforced
+                || effectiveSpecialMode is WorldSpecialMode.NoMovement or WorldSpecialMode.Pyretic or WorldSpecialMode.Freezing;
             var wouldMissSprintDeadline = float.IsFinite(result.TimeUntilMandatoryMoveSec)
                 && result.TimeUntilMandatoryMoveSec >= 0f
                 && (result.RequiredMoveDistanceYalms / SprintMoveSpeedYalmsPerSec) > result.TimeUntilMandatoryMoveSec;
@@ -762,7 +1157,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             var hintsCtx = new MechanicsSolverHintsContext
             {
                 SampledAtMs = nowMs,
-                IsMovingToSafety = takeoverActive && (isTurretMode
+                IsMovingToSafety = !stillnessEnforced && takeoverActive && (isTurretMode
                     ? (result.MovePermittedNow && result.Regime is CasterMovementRegime.PlannedInstant or CasterMovementRegime.EmergencyBreak)
                     : result.NeedsMove),
                 NextKnockbackInSec = _sink.NextKnockbackInSec,
@@ -773,11 +1168,12 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
                 TankBusterLeadMs = 5_000,
                 ShouldCleanseMask = _sink.ShouldCleanseMask,
                 TankBusterPlayersMask = _sink.TankBusterPlayersMask,
-                SuppressActions = _sink.SuppressActions,
-                SuppressTargetFacingActions = _sink.SuppressTargetFacingActions,
-                ImminentSpecialMode = _sink.ImminentSpecialMode,
-                ForbiddenDirectionsActive = _sink.ForbiddenDirectionsActive,
-                HasActiveModule = hasEncounterEngine || mergedCount > 0,
+                SuppressActions = _sink.SuppressActions
+                    || (stillnessEnforced && effectiveSpecialMode is WorldSpecialMode.Pyretic or WorldSpecialMode.Freezing),
+                SuppressTargetFacingActions = facingPreLockActive,
+                ImminentSpecialMode = effectiveSpecialMode,
+                ForbiddenDirectionsActive = facingPreLockActive || _sink.ForbiddenDirectionsActive,
+                HasActiveModule = hasEncounterEngine || mergedCount > 0 || effectiveStillness.IsActive,
                 IsTurretMode = isTurretMode,
                 EffectiveMoveSpeedYalmsPerSec = moveSpeed,
                 RecommendedTeleportAllyObjectId = recAllyId,
@@ -807,6 +1203,11 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             }
 
             _hintsChannel.PublishFromSolver(in result, in hintsCtx, _sink.PriorityTarget);
+            if (actuationOut.RequestHoldCasts && !_hintsChannel.LatestOutput.HoldCasts)
+            {
+                var held = _hintsChannel.LatestOutput with { HoldCasts = true };
+                _hintsChannel.Publish(in held, nowMs, _sink.PriorityTarget);
+            }
         }
         else
         {
@@ -829,8 +1230,11 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
                 playerPos3D,
                 in arena,
                 rawActiveHazards,
+                activeHazards,
                 _mergedHazardMeta.AsSpan(0, mergedCount),
                 in result,
+                in playerState,
+                localPlayerSlot,
                 nowSec,
                 controlMove,
                 hasEncounterEngine);
@@ -850,9 +1254,14 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         _mergedHazardCount = 0;
         _resolvedHazardCount = 0;
         LastHazardCount = 0;
+        _hasLastPlayerPos = false;
+        _smoothedVelocityXZ = Vector2.Zero;
         _probesRegistered = false;
         _hintsChannel.Deactivate();
-        _hazardSensor.ResetTransientEvents();
+        // M-06: 瞬时跳帧不清空 AutoHazardSensor._lastSeqBySource（防重复摄入旧事件重置计时），同时复位异步护栏旧计划与非平面执行协调器。
+        _actuationCoordinator?.Reset();
+        _hazardSensor.ResetTransientEvents(preserveSequenceCursors: true);
+        _solveDispatcher.ResetTransientAndInvalidateEpoch();
         _unplannedHits.Reset();
     }
 
@@ -875,7 +1284,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         _solveDispatcher.Dispose();
     }
 
-    private bool ShouldTakeOverMovement(
+    internal static bool ShouldTakeOverMovement(
         bool controlMove,
         bool isTurretMode,
         in SolverResult result,
@@ -886,6 +1295,9 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         bool hasActiveHazardOrBranch,
         bool isUnboundedArena,
         float? lockedFacingRad,
+        ReadOnlySpan<KinematicsSpec> knockbacks,
+        float nowSec,
+        int localPlayerSlot,
         out MechanicsTakeoverReason reason)
     {
         if (!controlMove)
@@ -915,11 +1327,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             return true;
         }
 
-        if (movePermitted
-            && !playerState.HasObservedAntiKnockbackImmunity
-            && _sink.NextKnockbackInSec is { } kbSec
-            && kbSec >= 0f
-            && kbSec <= KnockbackTakeoverLeadSec)
+        if (movePermitted && HasImminentUnexemptKnockback(knockbacks, in playerState, nowSec, localPlayerSlot))
         {
             reason = MechanicsTakeoverReason.KnockbackPrePosition;
             return true;
@@ -927,6 +1335,56 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
 
         reason = MechanicsTakeoverReason.None;
         return false;
+    }
+
+    internal static bool HasImminentUnexemptKnockback(
+        ReadOnlySpan<KinematicsSpec> knockbacks,
+        in SolverPlayerState playerState,
+        float nowSec,
+        int localPlayerSlot)
+    {
+        for (var i = 0; i < knockbacks.Length; i++)
+        {
+            ref readonly var kb = ref knockbacks[i];
+            if (!kb.TargetPartyMask.IsEmpty && !kb.TargetPartyMask.Has(localPlayerSlot))
+                continue;
+
+            var kbRemSec = kb.EndSec - nowSec;
+            if (kbRemSec < 0f || kbRemSec > KnockbackTakeoverLeadSec)
+                continue;
+
+            var state = KnockbackPreImage.EvaluateImmunityState(
+                kb.ImmuneCanNegate,
+                playerState.HasObservedAntiKnockbackImmunity,
+                playerState.AntiKnockbackImmunityRemainingSec,
+                kbRemSec,
+                latencyBufferSec: 0f);
+            if (state != KnockbackImmunityState.ImmuneCovered)
+                return true;
+        }
+
+        return false;
+    }
+
+    internal static int ResolveLocalPlayerPartySlot(in CombatFrame frame)
+    {
+        var selfId = frame.Player.ObjectId;
+        if (selfId == 0UL)
+            return 0;
+
+        var party = frame.Party.Span;
+        var count = 0;
+        for (var i = 0; i < party.Length && count < 8; i++)
+        {
+            var id = party[i].ObjectId;
+            if (id == 0UL)
+                continue;
+            if (id == selfId)
+                return count;
+            count++;
+        }
+
+        return count < 8 ? count : 0;
     }
 
     internal static int BuildGazeForbiddenArcs(
@@ -995,7 +1453,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             _lastSafetyMargin);
     }
 
-    private static void ReadPlayerMobilityStatuses(
+    internal static void ReadPlayerMobilityStatuses(
         in CombatFrame frame,
         out bool hasAntiKb,
         out float antiKbRemainingSec,
@@ -1016,7 +1474,10 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             if (KnockbackPreImage.IsAntiKnockbackImmunityStatus(st.StatusId))
             {
                 hasAntiKb = true;
-                var rem = st.RemainingMs is { } ms && ms > 0 ? ms / 1000f : 0f;
+                // 剩余时间为 null 表示无上限/持续覆写型免疫，按完整覆盖处理（正无穷）。
+                var rem = st.RemainingMs is null
+                    ? float.PositiveInfinity
+                    : (st.RemainingMs.Value > 0 ? st.RemainingMs.Value / 1000f : 0f);
                 if (rem > antiKbRemainingSec)
                     antiKbRemainingSec = rem;
             }
@@ -1183,7 +1644,8 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         return false;
     }
 
-    private bool EvaluateSlots(
+    internal bool EvaluateSlotsForSpecs(
+        ReadOnlySpan<SlotAssignmentSpec> specs,
         in CombatFrame frame,
         in PartyRosterSnapshot partyRoster,
         Vector2 playerXZ,
@@ -1192,11 +1654,16 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         bool selfHasActiveLeyLines,
         Vector2 selfLeyLinesCenterXZ,
         out GoalSpec slotGoal,
-        out bool slotGoalMandatory)
+        out bool slotGoalMandatory,
+        out float slotGoalDeadlineSec,
+        Span<Vector2> nextStageAnchors,
+        Span<float> nextStageDeadlines,
+        out int nextStageSlotCount)
     {
         slotGoal = GoalSpec.None();
         slotGoalMandatory = false;
-        var specs = _sink.SlotAssignments;
+        slotGoalDeadlineSec = float.PositiveInfinity;
+        nextStageSlotCount = 0;
         if (specs.IsEmpty)
         {
             _slotDebugCount = 0;
@@ -1211,12 +1678,42 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             selfHasActiveLeyLines,
             selfLeyLinesCenterXZ,
             _slotMembers);
+        var strategyRuntime = _encounterHost.ActiveStrategyRuntime;
+        var specCount = Math.Min(specs.Length, _slotDebugEntries.Length);
+        Span<int> sortedOrder = stackalloc int[specCount];
+        for (var i = 0; i < specCount; i++)
+            sortedOrder[i] = i;
+
+        // M-09: 按 (ResolveAtSec, StageIndex) 升序稳定排序，选取最早活跃阶段作为主 slotGoal（零堆分配）。
+        for (var i = 1; i < specCount; i++)
+        {
+            var keyIdx = sortedOrder[i];
+            ref readonly var keyRule = ref specs[keyIdx];
+            var keyResolve = keyRule.ResolveAtSec > 0f && float.IsFinite(keyRule.ResolveAtSec)
+                ? keyRule.ResolveAtSec
+                : float.PositiveInfinity;
+            var j = i - 1;
+            while (j >= 0)
+            {
+                ref readonly var prevRule = ref specs[sortedOrder[j]];
+                var prevResolve = prevRule.ResolveAtSec > 0f && float.IsFinite(prevRule.ResolveAtSec)
+                    ? prevRule.ResolveAtSec
+                    : float.PositiveInfinity;
+                if (prevResolve < keyResolve || (prevResolve == keyResolve && prevRule.StageIndex <= keyRule.StageIndex))
+                    break;
+                sortedOrder[j + 1] = sortedOrder[j];
+                j--;
+            }
+            sortedOrder[j + 1] = keyIdx;
+        }
+
         var hasSlotGoal = false;
         var written = 0;
-        for (var i = 0; i < specs.Length && written < _slotDebugEntries.Length; i++)
+        var nextCap = Math.Min(nextStageAnchors.Length, nextStageDeadlines.Length);
+        for (var ord = 0; ord < specCount && written < _slotDebugEntries.Length; ord++)
         {
-            ref readonly var rule = ref specs[i];
-            var sr = _slotSolver.Solve(in rule, DutyStrategyRuntime.Default, _slotMembers.AsSpan(0, memberCount), nowSec);
+            ref readonly var rule = ref specs[sortedOrder[ord]];
+            var sr = _slotSolver.Solve(in rule, strategyRuntime, _slotMembers.AsSpan(0, memberCount), nowSec);
             _slotSolver.TryGetStageDebugState(sr.StageIndex, nowSec, out _, out _, out _, out _, out _, out var tabuMask);
             _slotDebugEntries[written++] = new SlotDebugEntry(
                 sr.StageIndex,
@@ -1230,15 +1727,40 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
                 tabuMask,
                 sr.SelfAnchorXZ);
 
-            if (!hasSlotGoal && (uint)sr.SelfSlotIndex < rule.SlotCount)
+            if ((uint)sr.SelfSlotIndex < rule.SlotCount)
             {
-                var assignedSlot = rule.Slots[sr.SelfSlotIndex];
-                var isVital = assignedSlot.IsVitalSlot;
-                var deadband = MathF.Max(0.35f, assignedSlot.CoreRadiusYalms);
-                var weight = sr.IsSelfLocked ? 6.0f : (isVital ? 4.0f : 2.5f);
-                slotGoal = GoalSpec.CreatePointAnchor(sr.SelfAnchorXZ, deadband, anchorWeight: weight, requiresExactOccupancy: isVital);
-                slotGoalMandatory = isVital;
-                hasSlotGoal = true;
+                var resolveAt = rule.ResolveAtSec > 0f && float.IsFinite(rule.ResolveAtSec)
+                    ? rule.ResolveAtSec
+                    : float.PositiveInfinity;
+
+                if (!hasSlotGoal)
+                {
+                    var assignedSlot = rule.Slots[sr.SelfSlotIndex];
+                    var isVital = assignedSlot.IsVitalSlot;
+                    var deadband = MathF.Max(0.35f, assignedSlot.CoreRadiusYalms);
+                    var weight = sr.IsSelfLocked ? 6.0f : (isVital ? 4.0f : 2.5f);
+                    slotGoal = GoalSpec.CreatePointAnchor(sr.SelfAnchorXZ, deadband, anchorWeight: weight, requiresExactOccupancy: isVital) with
+                    {
+                        DeadlineSec = float.IsFinite(resolveAt) ? resolveAt : 0f
+                    };
+                    slotGoalMandatory = isVital;
+                    slotGoalDeadlineSec = resolveAt;
+                    hasSlotGoal = true;
+                }
+                else if (float.IsFinite(resolveAt) && resolveAt > nowSec && nextStageSlotCount < nextCap)
+                {
+                    // 按截止时刻升序插入后续阶段槽位锚点（Stage +1/+2 虚线前瞻，零堆分配）。
+                    var insertIdx = nextStageSlotCount;
+                    while (insertIdx > 0 && nextStageDeadlines[insertIdx - 1] > resolveAt)
+                    {
+                        nextStageAnchors[insertIdx] = nextStageAnchors[insertIdx - 1];
+                        nextStageDeadlines[insertIdx] = nextStageDeadlines[insertIdx - 1];
+                        insertIdx--;
+                    }
+                    nextStageAnchors[insertIdx] = sr.SelfAnchorXZ;
+                    nextStageDeadlines[insertIdx] = resolveAt;
+                    nextStageSlotCount++;
+                }
             }
 
             if (sr.RebindReason == SlotRebindReason.InitialAssignment)
@@ -1271,7 +1793,37 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         return hasSlotGoal;
     }
 
-    private int FillSlotMembers(
+    private bool EvaluateSlots(
+        in CombatFrame frame,
+        in PartyRosterSnapshot partyRoster,
+        Vector2 playerXZ,
+        float nowSec,
+        bool selfIsCasting,
+        bool selfHasActiveLeyLines,
+        Vector2 selfLeyLinesCenterXZ,
+        out GoalSpec slotGoal,
+        out bool slotGoalMandatory,
+        out float slotGoalDeadlineSec,
+        Span<Vector2> nextStageAnchors,
+        Span<float> nextStageDeadlines,
+        out int nextStageSlotCount) =>
+        EvaluateSlotsForSpecs(
+            _sink.SlotAssignments,
+            in frame,
+            in partyRoster,
+            playerXZ,
+            nowSec,
+            selfIsCasting,
+            selfHasActiveLeyLines,
+            selfLeyLinesCenterXZ,
+            out slotGoal,
+            out slotGoalMandatory,
+            out slotGoalDeadlineSec,
+            nextStageAnchors,
+            nextStageDeadlines,
+            out nextStageSlotCount);
+
+    internal int FillSlotMembers(
         in CombatFrame frame,
         in PartyRosterSnapshot partyRoster,
         Vector2 playerXZ,
@@ -1281,6 +1833,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         Span<SlotMemberState> dest)
     {
         var count = 0;
+        var selfSlotIndex = ResolveLocalPlayerPartySlot(in frame);
         if (count < dest.Length)
         {
             var selfPos = partyRoster.SelfPosition != PartyPosition.None
@@ -1289,6 +1842,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             dest[count++] = new SlotMemberState
             {
                 EntityId = frame.Player.ObjectId,
+                PartySlotIndex = selfSlotIndex,
                 PartyPosition = selfPos,
                 Role = frame.Player.Role ?? PartyPositionResolver.InferRole(frame.Player.JobId, frame.Player.Role),
                 PositionXZ = playerXZ,
@@ -1302,9 +1856,14 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         }
 
         var party = frame.Party.Span;
+        var partySlot = 0;
         for (var i = 0; i < party.Length && count < dest.Length; i++)
         {
             ref readonly var p = ref party[i];
+            if (p.ObjectId == 0UL)
+                continue;
+
+            var memberSlot = partySlot++;
             if (p.ObjectId == frame.Player.ObjectId)
                 continue;
             var pos = p.PositionYalms is { } pp ? new Vector2(pp.X, pp.Z) : Vector2.Zero;
@@ -1317,6 +1876,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             dest[count++] = new SlotMemberState
             {
                 EntityId = p.ObjectId,
+                PartySlotIndex = memberSlot < 8 ? memberSlot : count - 1,
                 PartyPosition = partyPos,
                 Role = p.Role ?? PartyPositionResolver.InferRole(p.JobId, p.Role),
                 PositionXZ = pos,
@@ -1476,13 +2036,16 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         _wasActive = false;
         _wasControllingMovement = false;
         _wasInCombat = false;
+        _playerDiedDuringCombat = false;
         _lastTerritoryId = 0u;
+        _lastRuntimeSessionId = 0UL;
         _lastStageId = string.Empty;
         _prevNeedsMove = false;
         _prevWantSprint = false;
         _isLeyLinesDisplaced = false;
         _leyLinesDisplacedSinceMs = 0L;
         _hasLastPlayerPos = false;
+        _smoothedVelocityXZ = Vector2.Zero;
         _lastArenaBounds = ArenaBounds.CreateUnbounded();
         _lastDomain = WalkableDomain.FromArena(ArenaBounds.CreateUnbounded());
         _arenaGate.Reset();
@@ -1500,19 +2063,139 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         LastHazardCount = 0;
         LastHasNearbyHostiles = false;
         _hintsChannel.Deactivate();
+        _actuationCoordinator?.Reset();
         _hazardSensor.ResetTransientEvents();
         _unplannedHits.Reset();
         _solveDispatcher.StopAndRelease();
         _encounterHost.ReleaseAll();
     }
 
+    private TraversalStateSnapshot BuildTraversalStateSnapshot(
+        in CombatFrame frame,
+        Vector3 playerPos3D,
+        float nowSec,
+        ReadOnlySpan<TraversalStateBinding> stateBindings,
+        ReadOnlySpan<PlatformIslandSpec> platformIslands)
+    {
+        var snapshot = TraversalStateSnapshot.Default;
+        snapshot.ElevationY = playerPos3D.Y;
+
+        // 1. 通过声明式 StateBindings 将本地玩家状态映射到 8 位遍历掩码及绝对过期时刻。
+        var playerId = frame.Player.ObjectId;
+        if (playerId != 0UL && !stateBindings.IsEmpty)
+        {
+            var statuses = frame.Statuses.Span;
+            var activeMask = TraversalStateMask.None;
+            for (var i = 0; i < statuses.Length; i++)
+            {
+                ref readonly var st = ref statuses[i];
+                if (st.TargetObjectId != playerId)
+                    continue;
+
+                for (var b = 0; b < stateBindings.Length; b++)
+                {
+                    if (stateBindings[b].StatusId != st.StatusId)
+                        continue;
+
+                    var mask = stateBindings[b].State;
+                    activeMask |= mask;
+                    var absExpiry = st.RemainingMs is { } remMs && remMs > 0L
+                        ? nowSec + (remMs / 1000f)
+                        : 0f;
+                    var bits = (byte)mask;
+                    for (var bit = 0; bit < 8; bit++)
+                    {
+                        if ((bits & (1 << bit)) != 0)
+                        {
+                            var existing = snapshot.GetStateExpirySec(bit);
+                            if (existing <= 0f || absExpiry <= 0f || absExpiry > existing)
+                                snapshot.SetStateExpirySec(bit, absExpiry);
+                        }
+                    }
+                }
+            }
+
+            snapshot.ActiveMask = activeMask;
+        }
+
+        // 2. 按玩家 3D 坐标匹配当前所在平台岛屿（同时核对二维边界与高度容差）。
+        if (!platformIslands.IsEmpty)
+        {
+            var playerXZ = new Vector2(playerPos3D.X, playerPos3D.Z);
+            var matchedIsland = TraversalStateSnapshot.AnyIsland;
+            var bestElevationDiff = float.PositiveInfinity;
+            for (var i = 0; i < platformIslands.Length; i++)
+            {
+                ref readonly var island = ref platformIslands[i];
+                var dy = MathF.Abs(playerPos3D.Y - island.ElevationY);
+                if (dy > island.EffectiveElevationToleranceY)
+                    continue;
+
+                var bounds = island.Bounds.ToArenaBounds();
+                if (!bounds.IsUnbounded && !bounds.ContainsPlayer(playerXZ))
+                    continue;
+
+                if (dy < bestElevationDiff)
+                {
+                    bestElevationDiff = dy;
+                    matchedIsland = island.IslandId;
+                }
+            }
+
+            snapshot.CurrentIslandId = matchedIsland;
+        }
+
+        // 3. 采样玩家滞空/跨区状态（仅在 ComputeIsEffectivelyActive() 为真时到达此处，严格惰性；严格排除普通起跳）。
+        var locoFlags = _auras?.ReadLocomotionFlags() ?? PlayerLocomotionFlags.None;
+        var flagAirborne = locoFlags.HasSpecialJumping() || (locoFlags & PlayerLocomotionFlags.IsBetweenAreas) != 0;
+        var arbiterLocked = _movementArbiter?.IsInTransitLockout == true;
+        snapshot.IsAirborneOrLocked = flagAirborne || arbiterLocked;
+        snapshot.AirborneLockRemainingSec = arbiterLocked
+            ? _movementArbiter!.TransitLockoutRemainingSec
+            : (flagAirborne ? 0.40f : 0f);
+
+        // 4. 采样副本特殊技能槽位（最多 2 个槽位，零堆分配栈上读取）。
+        if (_actions is not null)
+        {
+            Span<DutyActionSlotSnapshot> dutySlots = stackalloc DutyActionSlotSnapshot[2];
+            var count = _actions.ReadDutyActions(dutySlots);
+            if (count > 0)
+                snapshot.DutyAction0 = ToDutyActionSlotState(in dutySlots[0]);
+            if (count > 1)
+                snapshot.DutyAction1 = ToDutyActionSlotState(in dutySlots[1]);
+        }
+
+        return snapshot;
+    }
+
+    private static DutyActionSlotState ToDutyActionSlotState(in DutyActionSlotSnapshot raw) => new()
+    {
+        ActionId = raw.ActionId,
+        AdjustedActionId = raw.AdjustedActionId,
+        IsActive = raw.IsActive,
+        CurrentCharges = raw.CurrentCharges,
+        MaxCharges = raw.MaxCharges,
+        CooldownRemainingSec = raw.CooldownRemainingMs > 0f && float.IsFinite(raw.CooldownRemainingMs)
+            ? raw.CooldownRemainingMs / 1000f
+            : 0f,
+        CastTimeSec = raw.CastTimeMs > 0f && float.IsFinite(raw.CastTimeMs)
+            ? raw.CastTimeMs / 1000f
+            : 0f,
+        IsGcd = raw.IsGcd,
+        IsTargetArea = raw.IsTargetArea,
+        RangeYalms = raw.RangeYalms
+    };
+
     private void PublishVisualSnapshot(
         in CombatFrame frame,
         Vector3 playerPos3D,
         in ArenaBounds arena,
-        ReadOnlySpan<HazardPrimitive> hazards,
+        ReadOnlySpan<HazardPrimitive> rawHazards,
+        ReadOnlySpan<HazardPrimitive> resolvedHazards,
         ReadOnlySpan<HazardMetadata> hazardMeta,
         in SolverResult result,
+        in SolverPlayerState playerState,
+        int localPlayerSlot,
         float nowSec,
         bool controlMove,
         bool hasEncounterEngine)
@@ -1527,6 +2210,22 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         snap.SelfFacingRad = frame.Player.FacingRadians ?? 0f;
         snap.Arena = arena;
         snap.NeedsMove = result.NeedsMove;
+        snap.PlanNeedsMove = result.PlanNeedsMove;
+        snap.MovePermittedNow = result.MovePermittedNow;
+        snap.Regime = result.Regime;
+        snap.SlackToDeadlineSec = result.SlackToDeadlineSec;
+        snap.TimeUntilMandatoryMoveSec = result.TimeUntilMandatoryMoveSec;
+        snap.EarliestThreatSec = result.EarliestThreatSec;
+        snap.PathLengthYalms = result.PathLengthYalms;
+        snap.EstimatedTravelSec = result.EstimatedTravelSec;
+        snap.UrgencyTier = result.UrgencyTier;
+        snap.Urgency01 = result.Urgency01;
+        snap.WantSprint = result.WantSprint;
+        snap.WantAntiKnockback = result.WantAntiKnockback;
+        snap.MustInterruptCast = result.MustInterruptCast;
+        snap.HasAntiKnockbackImmunity = playerState.HasObservedAntiKnockbackImmunity;
+        snap.AntiKnockbackImmunityRemainingSec = playerState.AntiKnockbackImmunityRemainingSec;
+        snap.MoveSpeedYalmsPerSec = playerState.MoveSpeedYalmsPerSec > 0.1f ? playerState.MoveSpeedYalmsPerSec : NormalMoveSpeedYalmsPerSec;
         snap.LastTier = result.Tier;
         snap.IsUnavoidable = result.Tier == SolveTier.Unavoidable;
         snap.TargetPointXZ = result.TargetPoint;
@@ -1539,16 +2238,16 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         snap.ActiveDutyKey = _encounterHost.ActiveDutyKey ?? string.Empty;
 
         var writtenHazards = 0;
-        for (var i = 0; i < hazards.Length && writtenHazards < RadarRenderSnapshot.MaxHazards; i++)
+        for (var i = 0; i < rawHazards.Length && writtenHazards < RadarRenderSnapshot.MaxHazards; i++)
         {
             // 击退逆像已通过 snap.Knockbacks[] 渲染，跳过以免 2D 雷达回退绘制误导圆圈。
-            if (hazards[i].Kind == HazardKind.KnockbackPreImage)
+            if (rawHazards[i].Kind == HazardKind.KnockbackPreImage)
                 continue;
 
             var meta = i < hazardMeta.Length ? hazardMeta[i] : default;
             snap.Hazards[writtenHazards++] = new RadarHazardItem(
-                hazards[i],
-                MathF.Max(0f, hazards[i].EndSec - nowSec),
+                rawHazards[i],
+                MathF.Max(0f, rawHazards[i].EndSec - nowSec),
                 meta.ActionId,
                 meta.RuleId,
                 meta.Source,
@@ -1556,20 +2255,18 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         }
         snap.HazardCount = writtenHazards;
 
-        var kbs = _sink.Knockbacks;
-        var kc = Math.Min(kbs.Length, RadarRenderSnapshot.MaxKnockbacks);
-        for (var i = 0; i < kc; i++)
-        {
-            ref readonly var kb = ref kbs[i];
-            snap.Knockbacks[i] = new KnockbackGuideItem(
-                kb.OriginXZ,
-                kb.DirectionRad,
-                kb.DistanceYalms,
-                kb.IsRadial,
-                MathF.Max(0f, kb.EndSec - nowSec),
-                kb.ImmuneCanNegate);
-        }
-        snap.KnockbackCount = kc;
+        snap.KnockbackCount = PopulateKnockbackGuides(
+            _sink.Knockbacks,
+            _sortedKnockbacks,
+            snap.Knockbacks,
+            playerXZ,
+            in arena,
+            resolvedHazards,
+            in result,
+            in playerState,
+            localPlayerSlot,
+            nowSec,
+            _lastSafetyMargin);
 
         var sc = Math.Min(_slotDebugCount, RadarRenderSnapshot.MaxSlotAnchors);
         for (var i = 0; i < sc; i++)
@@ -1590,6 +2287,27 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         for (var i = 0; i < wc; i++)
             snap.Waypoints[i] = wps[i];
         snap.WaypointCount = wc;
+
+        var segs = _solveDispatcher.LastSegments;
+        var segCount = Math.Min(segs.Length, RadarRenderSnapshot.MaxTrajectorySegments);
+        for (var i = 0; i < segCount; i++)
+            snap.TrajectorySegments[i] = segs[i];
+        snap.TrajectorySegmentCount = segCount;
+        snap.HasActiveTransitionAction = _solveDispatcher.LastHasActiveTransitionAction;
+        snap.ActiveTransitionSegment = _solveDispatcher.LastActiveTransitionSegment;
+
+        var islands = _sink.PlatformIslands;
+        var ic = Math.Min(islands.Length, RadarRenderSnapshot.MaxIslands);
+        for (var i = 0; i < ic; i++)
+        {
+            ref readonly var isl = ref islands[i];
+            snap.Islands[i] = new RadarIslandFootprint(
+                isl.IslandId,
+                isl.Bounds.ToArenaBounds(),
+                isl.ElevationY,
+                isl.IsWalkableNow);
+        }
+        snap.IslandCount = ic;
 
         var debug = _configuration.Mechanics.Debug;
         if (debug.ShowCorridorCells || debug.ShowSippPath)
@@ -1627,6 +2345,93 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         _hasRadarSnapshot = true;
     }
 
+    internal static int PopulateKnockbackGuides(
+        ReadOnlySpan<KinematicsSpec> sourceKnockbacks,
+        Span<KinematicsSpec> sortScratch,
+        Span<KnockbackGuideItem> destination,
+        Vector2 playerXZ,
+        in ArenaBounds arena,
+        ReadOnlySpan<HazardPrimitive> activeHazards,
+        in SolverResult result,
+        in SolverPlayerState playerState,
+        int localPlayerSlot,
+        float nowSec,
+        float safetyMarginYalms)
+    {
+        var cap = Math.Min(sortScratch.Length, destination.Length);
+        var filtered = 0;
+        for (var i = 0; i < sourceKnockbacks.Length && filtered < cap; i++)
+        {
+            ref readonly var kb = ref sourceKnockbacks[i];
+            if (!kb.TargetPartyMask.IsEmpty && !kb.TargetPartyMask.Has(localPlayerSlot))
+                continue;
+
+            sortScratch[filtered++] = kb;
+        }
+
+        // 按剩余结算时间升序就地插入排序（n <= 8，零堆分配）。
+        for (var i = 1; i < filtered; i++)
+        {
+            var key = sortScratch[i];
+            var keyRem = MathF.Max(0f, key.EndSec - nowSec);
+            var j = i - 1;
+            while (j >= 0 && MathF.Max(0f, sortScratch[j].EndSec - nowSec) > keyRem)
+            {
+                sortScratch[j + 1] = sortScratch[j];
+                j--;
+            }
+            sortScratch[j + 1] = key;
+        }
+
+        for (var i = 0; i < filtered; i++)
+        {
+            ref readonly var kb = ref sortScratch[i];
+            var remSec = MathF.Max(0f, kb.EndSec - nowSec);
+            var immunityState = KnockbackPreImage.EvaluateImmunityState(
+                kb.ImmuneCanNegate,
+                playerState.HasObservedAntiKnockbackImmunity,
+                playerState.AntiKnockbackImmunityRemainingSec,
+                remSec,
+                latencyBufferSec: 0.30f);
+
+            var landingSafety = KnockbackPreImage.EvaluateLandingSafety(
+                in kb,
+                playerXZ,
+                in arena,
+                activeHazards,
+                nowSec,
+                out var predictedLanding,
+                out var clampedLanding,
+                safetyMarginYalms);
+
+            var hasTargetLanding = false;
+            var targetLanding = Vector2.Zero;
+            if (result.PlanNeedsMove
+                && landingSafety is KnockbackLandingSafety.OutOfBounds or KnockbackLandingSafety.LandsInHazard)
+            {
+                var preImage = kb.ToKnockbackPreImage();
+                targetLanding = preImage.ComputeLandingPoint(result.TargetPoint);
+                hasTargetLanding = true;
+            }
+
+            destination[i] = new KnockbackGuideItem(
+                kb.OriginXZ,
+                kb.DirectionRad,
+                kb.DistanceYalms,
+                kb.IsRadial,
+                remSec,
+                kb.ImmuneCanNegate,
+                predictedLanding,
+                clampedLanding,
+                landingSafety,
+                immunityState,
+                hasTargetLanding,
+                targetLanding);
+        }
+
+        return filtered;
+    }
+
     private static bool HasAnyHostile(in CombatFrame frame)
     {
         var entities = frame.Entities.Span;
@@ -1645,6 +2450,156 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         {
             ref readonly var e = ref entities[i];
             if (e.IsHostile == true && e.IsTargetable == true && e.IsDead == false)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool HasWipeDirectorUpdate(ReadOnlySpan<CombatEvent> events)
+    {
+        for (var i = 0; i < events.Length; i++)
+        {
+            ref readonly var ev = ref events[i];
+            if (ev.Kind == CombatEventKind.DirectorUpdate
+                && ev.ActionId is DirectorUpdateWipeFadeOut or DirectorUpdateWipeRecommenceAlt or DirectorUpdateWipeRecommence)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsAllPartyDead(in CombatFrame frame)
+    {
+        if (frame.Player.IsDead != true)
+            return false;
+
+        var party = frame.Party.Span;
+        for (var i = 0; i < party.Length; i++)
+        {
+            ref readonly var m = ref party[i];
+            if (m.ObjectId == 0UL || m.ObjectId == frame.Player.ObjectId)
+                continue;
+            if (m.IsDead != true)
+                return false;
+        }
+
+        return true;
+    }
+
+    private static int CollectFallbackEntityPositions(
+        ReadOnlySpan<EntitySnapshot> entities,
+        ulong localPlayerId,
+        Span<Vector2> destination)
+    {
+        var count = 0;
+        for (var i = 0; i < entities.Length && count < destination.Length; i++)
+        {
+            ref readonly var e = ref entities[i];
+            if (e.ObjectId == 0UL
+                || e.ObjectId == localPlayerId
+                || e.IsDead == true
+                || e.PositionYalms is not { } pos)
+            {
+                continue;
+            }
+
+            if (e.Category is CombatEntityCategory.Hostile or CombatEntityCategory.PartyMember)
+                destination[count++] = new Vector2(pos.X, pos.Z);
+        }
+
+        return count;
+    }
+
+    private static bool TryResolvePreLockForcedMarchFacing(
+        ReadOnlySpan<KinematicsSpec> forcedMarches,
+        int localPlayerSlot,
+        float nowSec,
+        in LatencyBudgetModel budget,
+        out float lockedFacingRad)
+    {
+        lockedFacingRad = 0f;
+        var preLockSec = budget.ComputeFacingPreLockSec(isReturnStun: false);
+        var earliestEnd = float.PositiveInfinity;
+        var found = false;
+        for (var i = 0; i < forcedMarches.Length; i++)
+        {
+            ref readonly var fm = ref forcedMarches[i];
+            if (!float.IsFinite(fm.DirectionRad))
+                continue;
+            if (!fm.TargetPartyMask.IsEmpty && !fm.TargetPartyMask.Has(localPlayerSlot))
+                continue;
+
+            var untimed = fm.EndSec <= 0f || !float.IsFinite(fm.EndSec);
+            if (!untimed && (nowSec < fm.EndSec - preLockSec || nowSec > fm.EndSec + 0.25f))
+                continue;
+
+            var sortKey = untimed ? nowSec : fm.EndSec;
+            if (!found || sortKey < earliestEnd)
+            {
+                found = true;
+                earliestEnd = sortKey;
+                lockedFacingRad = fm.DirectionRad;
+            }
+        }
+
+        return found;
+    }
+
+    private static bool TryResolvePreLockTemporalAnchorFacing(
+        ReadOnlySpan<TemporalAnchorSpec> anchors,
+        float nowSec,
+        in LatencyBudgetModel budget,
+        out float lockedFacingRad)
+    {
+        lockedFacingRad = 0f;
+        var preLockSec = budget.ComputeFacingPreLockSec(isReturnStun: true);
+        var earliestDeadline = float.PositiveInfinity;
+        var found = false;
+        for (var i = 0; i < anchors.Length; i++)
+        {
+            ref readonly var anchor = ref anchors[i];
+            if (!anchor.HasFacingLock || !float.IsFinite(anchor.LockFacingRad))
+                continue;
+
+            var deadline = anchor.FreezeBeforeSec > 0f && float.IsFinite(anchor.FreezeBeforeSec)
+                ? anchor.FreezeBeforeSec
+                : anchor.ReturnAtSec;
+            var untimed = deadline <= 0f || !float.IsFinite(deadline);
+            if (!untimed && (nowSec < deadline - preLockSec || nowSec > deadline + 0.25f))
+                continue;
+
+            var sortKey = untimed ? nowSec : deadline;
+            if (!found || sortKey < earliestDeadline)
+            {
+                found = true;
+                earliestDeadline = sortKey;
+                lockedFacingRad = anchor.LockFacingRad;
+            }
+        }
+
+        return found;
+    }
+
+    private static bool IsDirectionInsideActiveForbiddenArc(
+        float directionRad,
+        ReadOnlySpan<ForbiddenFacingArc> arcs,
+        float nowSec,
+        in LatencyBudgetModel budget)
+    {
+        for (var i = 0; i < arcs.Length; i++)
+        {
+            ref readonly var arc = ref arcs[i];
+            if (arc.HalfAngleRad <= 1e-5f)
+                continue;
+            var preLockSec = budget.ComputeFacingPreLockSec(arc.IsReturnStun);
+            if (nowSec < arc.ActivateAtSec - preLockSec || nowSec > arc.ExpireAtSec)
+                continue;
+
+            var diff = MathF.Abs(MechanicsMath.WrapAngleRad(directionRad - arc.CenterAngleRad));
+            if (diff <= arc.HalfAngleRad + 0.02f)
                 return true;
         }
 

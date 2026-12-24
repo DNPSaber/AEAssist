@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs;
 
 namespace AEAssist4.Mechanics;
 
@@ -199,16 +200,7 @@ public sealed class PartyPositionResolver
     public static JobRole InferRole(JobId? jobId, JobRole? declaredRole)
     {
         if (declaredRole is { } r && r != JobRole.None) return r;
-        if (jobId is not { } id) return JobRole.None;
-        return id switch
-        {
-            JobId.Gladiator or JobId.Paladin or JobId.Marauder or JobId.Warrior or JobId.DarkKnight or JobId.Gunbreaker => JobRole.Tank,
-            JobId.Conjurer or JobId.WhiteMage or JobId.Scholar or JobId.Astrologian or JobId.Sage => JobRole.Healer,
-            JobId.Pugilist or JobId.Monk or JobId.Lancer or JobId.Dragoon or JobId.Rogue or JobId.Ninja or JobId.Samurai or JobId.Reaper or JobId.Viper => JobRole.MeleeDps,
-            JobId.Archer or JobId.Bard or JobId.Machinist or JobId.Dancer => JobRole.RangedDps,
-            JobId.Thaumaturge or JobId.BlackMage or JobId.Arcanist or JobId.Summoner or JobId.RedMage or JobId.BlueMage or JobId.Pictomancer => JobRole.MagicDps,
-            _ => JobRole.None
-        };
+        return JobRoleFacts.RoleOf(jobId);
     }
 
     /// <summary>跨客户端一致的职业排序权重。</summary>

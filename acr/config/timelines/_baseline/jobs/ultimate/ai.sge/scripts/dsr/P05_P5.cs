@@ -12,16 +12,20 @@ public sealed class P05_P5Script : ITimelineJobScript
 
         plan.OnMechanic("p5_27530_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P5 螺旋枪（至天风枪致命死刑交白牛清汁）", "P5 Spiral Pierce (Magical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation) [2 hits]")
-            .UseCommand("mit.ally.taurochole");
+            .UseCommand("mit.ally.taurochole")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p5_25542_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 古代爆震（风枪后致命AOE交坚角清汁）", "P5 Ancient Quaga (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
-            .UseCommand("mit.party.kerachole");
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p5_25543_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 天踵（换坦致命死刑交输血）", "P5 Heavenly Heel (Physical Tankbuster / Lethal) - Haima (multi-stack single-target shield) [tank swap]")
             .UseCommand("mit.ally.haima")
+            .RetryUntilWindowEnd()
             .Confirm("haima", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p5_25542_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 古代爆震（死刻后致命AOE交坚角清汁）", "P5 Ancient Quaga (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
-            .UseCommand("mit.party.kerachole");
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
     }
 }

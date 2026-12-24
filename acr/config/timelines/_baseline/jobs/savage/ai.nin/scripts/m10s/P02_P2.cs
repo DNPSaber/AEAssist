@@ -19,6 +19,7 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_47050_1", TimelineAnchor.Impact, leadMs: 14000, windowMs: 2000)
             .Note("极限炫技 (全场AOE · 魔法/致命) — 提前残影自保", "P2 Xtreme Spectacular (Magical Raidwide / Lethal) - Shade Shift (personal shield)")
             .UseCommand("mit.self.shade_shift")
+            .RetryUntilWindowEnd()
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
     }
 }

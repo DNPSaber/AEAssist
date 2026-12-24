@@ -13,6 +13,7 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
 {
     private const int MaxParty = 8;
     private const int MaxEnemies = 128;
+    private const int MaxTrackedBossObjects = 16;
     // Status 表“进食”的行号。
     private const uint WellFedStatusId = 48;
 
@@ -20,8 +21,10 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
     private readonly DutyFlowRecorder? _recorder;
     private readonly DutyFlowActor[] _party = new DutyFlowActor[MaxParty];
     private readonly DutyFlowActor[] _enemies = new DutyFlowActor[MaxEnemies];
+    private readonly HashSet<ulong> _trackedBossObjectIds = [];
     private int _partyCount;
     private int _enemyCount;
+    private uint _trackedBossTerritoryId;
     private DutyFlowWorldState _state;
     private bool _hasUnreadFrame;
 
@@ -31,6 +34,9 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
         _configuration = configuration;
         _recorder = recorder;
     }
+
+    /// <summary>当前流程首领节点正在跟踪的 <c>PrimaryBossDataId</c>（0 表示无），防止首领短暂转阶段不可选中时被误过滤。</summary>
+    public uint TrackedPrimaryBossDataId { get; set; }
 
     /// <inheritdoc />
     public bool RequiresFullFrameSampling => _configuration.DutyFlow.Enabled || (_recorder?.IsRecording ?? false);
@@ -61,10 +67,15 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
 
         var encounter = frame.Encounter;
         var isOver = encounter.DutyState == DutyState.Complete;
+        var inDuty = encounter.IsDutyStarted is not null || encounter.DutyState is DutyState.InProgress or DutyState.Complete;
+        if (!inDuty || (frame.Header.TerritoryId != 0u && _trackedBossTerritoryId != 0u && frame.Header.TerritoryId != _trackedBossTerritoryId))
+            _trackedBossObjectIds.Clear();
+        _trackedBossTerritoryId = frame.Header.TerritoryId;
+
         _state = new DutyFlowWorldState(
             TerritoryId: frame.Header.TerritoryId,
             // 客户端在通关与团灭时都会清掉“已开始”，因此是否在副本内只看绑定状态。
-            InDuty: encounter.IsDutyStarted is not null || encounter.DutyState is DutyState.InProgress or DutyState.Complete,
+            InDuty: inDuty,
             IsDutyStarted: encounter.IsDutyStarted == true && !isOver,
             IsDutyOver: isOver,
             InCombat: encounter.InCombat == true,
@@ -150,6 +161,7 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
     private void CopyEnemies(in CombatFrame frame)
     {
         _enemyCount = 0;
+        var trackedBossDataId = TrackedPrimaryBossDataId;
         foreach (var entity in frame.Entities.Span)
         {
             if (_enemyCount >= _enemies.Length)
@@ -164,15 +176,27 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
             var isOwnedByParty = entity.OwnerObjectId is > 0UL and not 0xE000_0000UL
                 && IsPartyOrPlayerObjectId(in frame, entity.OwnerObjectId.Value);
 
-            // 敌人倒下后或首领转阶段不可选中时会被归为友方；尸体、存活首领与非友方归属的交战中 BattleNpc 均须保留。
+            var matchesTrackedBossDataId = !isOwnedByParty && trackedBossDataId != 0u && entity.DataId == trackedBossDataId;
+            if (!isOwnedByParty && (entity.IsBoss == true || matchesTrackedBossDataId) && entity.ObjectId != 0UL)
+            {
+                if (_trackedBossObjectIds.Count < MaxTrackedBossObjects)
+                    _trackedBossObjectIds.Add(entity.ObjectId);
+            }
+
+            var isTrackedBoss = !isOwnedByParty
+                && (entity.IsBoss == true
+                    || matchesTrackedBossDataId
+                    || (entity.ObjectId != 0UL && _trackedBossObjectIds.Contains(entity.ObjectId)));
+
+            // 敌人倒下后或首领转阶段不可选中时会被归为友方；尸体、当前跟踪首领与非友方归属的交战中 BattleNpc 均须保留。
             var isHostileCategory = entity.Category == CombatEntityCategory.Hostile;
             var isCorpse = entity is { IsDead: true, ObjectKind: EntityObjectKind.BattleNpc };
-            var isUntargetableBossOrCombatNpc = !isOwnedByParty && (entity.IsBoss == true || entity.InCombat == true);
+            var isUntargetableBossOrCombatNpc = isTrackedBoss || (!isOwnedByParty && entity.InCombat == true);
             if (!isHostileCategory && !isCorpse && !isUntargetableBossOrCombatNpc)
                 continue;
 
             var isHostile = (entity.IsHostile != false && (isHostileCategory || entity.IsTargetable != false))
-                || (!isOwnedByParty && entity.IsDead != true && (entity.IsBoss == true || entity.InCombat == true));
+                || (!isOwnedByParty && entity.IsDead != true && (isTrackedBoss || entity.InCombat == true));
 
             _enemies[_enemyCount++] = new DutyFlowActor
             {
@@ -186,7 +210,7 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
                 IsHostile = isHostile,
                 InCombat = entity.InCombat == true,
                 HitboxRadiusYalms = entity.HitboxRadiusYalms ?? 0f,
-                IsBoss = entity.IsBoss == true,
+                IsBoss = isTrackedBoss,
                 CurrentTargetObjectId = entity.CurrentTargetObjectId ?? 0UL
             };
         }

@@ -12,6 +12,7 @@ public sealed class P06_P5Script : ITimelineJobScript
 
         plan.OnMechanic("p5_31624_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 德尔塔代码：＊能＊（群体致命魔法AOE交昏乱）", "P5 Run: ****mi* (Delta Version) (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle");
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
     }
 }

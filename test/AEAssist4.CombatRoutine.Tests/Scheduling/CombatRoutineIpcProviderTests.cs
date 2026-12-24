@@ -314,6 +314,23 @@ public sealed class CombatRoutineIpcProviderTests
         Frame();
         Assert.Equal(new PresetCall("Add", "Movement Only", "BossMod.Autorotation.MiscAI.GoToPositional", "Positional", "Flank"), ipc.PresetCalls[^1]);
 
+        // 内置机制移动控制或副本流程启用时互斥关闭 BMR 身位桥接，防止双控抢方向。
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = true;
+        Frame();
+        Assert.Equal(new PresetCall("Clear", "Movement Only", "BossMod.Autorotation.MiscAI.GoToPositional", "Positional", null), ipc.PresetCalls[^1]);
+        config.Mechanics.ControlMovement = false;
+        config.Mechanics.Enabled = false;
+        Frame();
+        Assert.Equal(new PresetCall("Add", "Movement Only", "BossMod.Autorotation.MiscAI.GoToPositional", "Positional", "Flank"), ipc.PresetCalls[^1]);
+
+        config.DutyFlow.Enabled = true;
+        Frame();
+        Assert.Equal(new PresetCall("Clear", "Movement Only", "BossMod.Autorotation.MiscAI.GoToPositional", "Positional", null), ipc.PresetCalls[^1]);
+        config.DutyFlow.Enabled = false;
+        Frame();
+        Assert.Equal(new PresetCall("Add", "Movement Only", "BossMod.Autorotation.MiscAI.GoToPositional", "Positional", "Flank"), ipc.PresetCalls[^1]);
+
         config.CombatRoutine.BossModPresetPositionalBridge = false;
         Frame();
         Assert.Equal(new PresetCall("Clear", "Movement Only", "BossMod.Autorotation.MiscAI.GoToPositional", "Positional", null), ipc.PresetCalls[^1]);

@@ -15,6 +15,7 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_46521_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("斗志昂扬 (魔法AOE/高伤) · 昏乱", "P3 Divers' Dare (Magical Raidwide / High) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd()
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p3_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
@@ -25,11 +26,13 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_46538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("火浪回切 (魔法AOE/高伤) · 抗死", "P3 Cutback Blaze (Magical Raidwide / High) - Magick Barrier (party magic mitigation & heal boost)")
             .UseCommand("mit.party.magick_barrier")
+            .RetryUntilWindowEnd()
             .Confirm("magick-barrier", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p3_46520_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("斗志昂扬 (魔法AOE/中伤) · 昏乱", "P3 Divers' Dare (Magical Raidwide / Medium) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd()
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
     }
 }

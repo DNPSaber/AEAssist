@@ -454,11 +454,14 @@ public sealed class DutyCycleOrchestrator
 
         _isPaused = true;
         _pausedAtSec = float.IsFinite(nowSec) ? nowSec : 0f;
+        _lastPrepStatus = ClearPrepMoveRequest(in _lastPrepStatus);
         if (_state == DutyCycleState.RunningDuty)
             _flowEngine.Pause(_pausedAtSec);
+        else if (_state == DutyCycleState.Preparing)
+            _prepPlanner.Pause(_pausedAtSec);
     }
 
-    /// <summary>从原地暂停恢复，平移相对时间戳并恢复内层流程引擎。</summary>
+    /// <summary>从原地暂停恢复，平移相对时间戳并恢复内层流程引擎或战备状态机。</summary>
     public void Resume(in DutyFlowContext flowCtx)
     {
         if (!_isPaused)
@@ -485,6 +488,8 @@ public sealed class DutyCycleOrchestrator
         _pausedAtSec = float.NegativeInfinity;
         if (_state == DutyCycleState.RunningDuty)
             _flowEngine.Resume(flowCtx.PlayerPosition, safeNow);
+        else if (_state == DutyCycleState.Preparing)
+            _prepPlanner.Resume(safeNow);
     }
 
     /// <summary>在副本运行期间热切换新流程文档并从指定节点继续。</summary>
@@ -787,12 +792,16 @@ public sealed class DutyCycleOrchestrator
             {
                 if (inDuty)
                 {
+                    _lastPrepStatus = ClearPrepMoveRequest(in _lastPrepStatus);
                     EnterRunningDuty(in flowCtx);
                     return BuildResult(default);
                 }
 
                 if (flowCtx.IsBetweenAreas || flowCtx.IsCutscene)
+                {
+                    _lastPrepStatus = ClearPrepMoveRequest(in _lastPrepStatus);
                     return BuildResult(default);
+                }
 
                 var consumables = ctx.Consumables;
                 _lastPrepStatus = _prepPlanner.Tick(in flowCtx, _plan.PrepOptions, in consumables);
@@ -1121,12 +1130,19 @@ public sealed class DutyCycleOrchestrator
             return;
         }
 
+        _prepPlanner.Reset();
+        _lastPrepStatus = default;
         _flowCompletedSec = float.NegativeInfinity;
         _lastFlowCompletedTickSec = float.NegativeInfinity;
         _queueAttemptsWithoutQueue = 0;
 
         TransitionTo(DutyCycleState.RunningDuty, flowCtx.NowSec);
     }
+
+    private static DutyPrepStatus ClearPrepMoveRequest(in DutyPrepStatus status) =>
+        status.MoveRequest.IsActive
+            ? status with { MoveRequest = DutyFlowMoveRequest.None }
+            : status;
 
     private static int FindMidDutyStartNodeIndex(DutyFlowDocument doc, Vector3 playerPos)
     {

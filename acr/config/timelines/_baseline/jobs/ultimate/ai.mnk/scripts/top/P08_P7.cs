@@ -20,16 +20,19 @@ public sealed class P08_P7Script : ITimelineJobScript
         plan.OnMechanic("p7_31649_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 宇宙记忆（阿尔法欧米茄开场致命AOE交真言增疗）", "P7 Cosmo Memory (Magical Raidwide / Lethal) - Mantra (party healing boost) [opener]")
             .UseCommand("mit.party.mantra")
+            .RetryUntilWindowEnd()
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7_31658_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 波动炮 #2（致命全屏AOE交真言增疗）", "P7 Wave Cannon (Magical Raidwide / Lethal) - Mantra (party healing boost)")
             .UseCommand("mit.party.mantra")
+            .RetryUntilWindowEnd()
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7_31670_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 魔数 #2（分摊致命AOE交真言增疗）", "P7 Magic Number (Magical Raidwide / Lethal) - Mantra (party healing boost)")
             .UseCommand("mit.party.mantra")
+            .RetryUntilWindowEnd()
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
     }
 }

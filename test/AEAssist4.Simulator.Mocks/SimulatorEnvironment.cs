@@ -30,8 +30,8 @@ public static class SimulatorEnvironment
             "读世界：一个环境要能把当前战斗状态按帧回填成纯值"),
         new(
             typeof(IMemApiAction),
-            world => world,
-            "动作机制：读写同一个子系统（它同时是帧的动作状态分区与执行侧的提交入口）"),
+            world => new MockMemApiAction(world),
+            "动作机制：由 MockMemApiAction 透传模拟战斗世界，并支持副本特殊动作与延迟生效测试"),
         new(
             typeof(IClock),
             world => world.Clock,
@@ -163,16 +163,42 @@ public static class SimulatorEnvironment
     /// <summary>把三张表里该注册的项注册进容器。这是模拟器唯一的替换入口。</summary>
     public static void Apply(IServiceCollection services, SimulatedCombatWorld world, bool enableFileLogging = false)
     {
+        MockMemApiAction? mockAction = null;
+        MockMemApiMovement? mockMovement = null;
+
         foreach (var member in Face)
         {
             if (member.Provider is { } provider)
-                Register(services, member.Service, provider(world));
+            {
+                var instance = provider(world);
+                if (instance is MockMemApiAction actionMock)
+                    mockAction = actionMock;
+                Register(services, member.Service, instance);
+            }
         }
 
         foreach (var entry in Ledger)
         {
             if (entry.Substitute is { } substitute)
-                Register(services, entry.Service, substitute(world));
+            {
+                var instance = substitute(world);
+                if (instance is MockMemApiMovement movementMock)
+                    mockMovement = movementMock;
+                Register(services, entry.Service, instance);
+            }
+        }
+
+        if (mockMovement is not null)
+        {
+            var mockCondition = services
+                .Select(descriptor => descriptor.ImplementationInstance)
+                .OfType<MockDalamudHost>()
+                .FirstOrDefault()?.MockCondition;
+            if (mockCondition is not null)
+                mockMovement.AttachCondition(mockCondition);
+
+            if (mockAction is not null)
+                mockMovement.RegisterAdvanceCallback(_ => mockAction.FlushDueEffects());
         }
 
         foreach (var port in Ports)

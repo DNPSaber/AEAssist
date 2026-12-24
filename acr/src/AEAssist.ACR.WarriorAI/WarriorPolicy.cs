@@ -216,8 +216,8 @@ internal sealed class WarriorPolicy
         bool withinMeleeRange, int hits, bool preferAreaSpenders)
     {
         var singleReady = ReadyOnTarget(frame, SingleSpender, target, withinMeleeRange);
-        var singleInRange = withinMeleeRange || singleReady;
-        if (hits > 0 && (preferAreaSpenders || !singleInRange
+        var areaFallback = AreaFallbackPastMelee(hits, withinMeleeRange, singleReady);
+        if (hits > 0 && (preferAreaSpenders || areaFallback
             || hits * WarriorActionTable.AreaSpenderPotency(level) > WarriorActionTable.SingleSpenderPotency(level))
             && Ready(frame, AreaSpender))
             return AreaSpender;
@@ -228,13 +228,17 @@ internal sealed class WarriorPolicy
         bool withinMeleeRange, int hits, bool preferAreaSpenders)
     {
         var singleReady = ReadyOnTarget(frame, InnerChaos, target, withinMeleeRange);
-        var singleInRange = withinMeleeRange || singleReady;
-        if (hits > 0 && (preferAreaSpenders || !singleInRange || level < InnerChaosLevel
+        var areaFallback = AreaFallbackPastMelee(hits, withinMeleeRange, singleReady);
+        if (hits > 0 && (preferAreaSpenders || areaFallback || level < InnerChaosLevel
             || hits * WarriorActionTable.ChaoticCyclonePotency > WarriorActionTable.InnerChaosPotency)
             && Ready(frame, ChaoticCyclone))
             return ChaoticCyclone;
         return singleReady ? InnerChaos : null;
     }
+
+    // 单体战技够不到时，只有附近至少两只目标才值得改打自身中心群攻；单体目标刚出近战距离应改飞斧或等待进近战。
+    private static bool AreaFallbackPastMelee(int hits, bool withinMeleeRange, bool singleReady) =>
+        hits >= 2 && !withinMeleeRange && !singleReady;
 
     internal static bool NeedsInfuriateRoom(ICombatFrame frame, byte? beast, long horizon) =>
         beast is > BeastCap - BeastCost && !HasStatus(frame, NascentChaosStatus)

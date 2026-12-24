@@ -14,6 +14,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Loc\node-labels.json" LogicalName="AEAssist4.DutyFlow.Loc.node-labels.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\AEAssist4.Analyzers\AEAssist4.Analyzers.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>

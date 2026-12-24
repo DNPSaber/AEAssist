@@ -22,14 +22,17 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_40192_1", TimelineAnchor.Impact, leadMs: 5500, windowMs: 2000)
             .Note("P2 四剑斩（二段死刑提前开铁壁）", "P2 Quadruple Slap (Physical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap]")
             .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_40192_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P2 四剑斩（二段死刑叠加暗影墙）", "P2 Quadruple Slap (Physical Tankbuster / Lethal) - Shadowed Vigil (major personal mitigation) [tank swap]")
             .UseCommand("mit.self.shadow_wall")
+            .RetryUntilWindowEnd()
             .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_40197_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 钻石星尘（开场致命AOE交雪仇）", "P2 Diamond Dust (Magical Raidwide / Lethal) - Reprisal (party mitigation) [opener]")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_40185_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P2 闪光护甲（DD期间魔力充足时开启黑盾）", "P2 Shining Armor (Magical Tankbuster / Low) - The Blackest Night (poll until MP ready)")
@@ -37,26 +40,31 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_40211_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 神圣射线（镜子期致命AOE交暗黑布道）", "P2 Hallowed Ray (Magical Raidwide / Lethal) - Dark Missionary (party magic mitigation)")
             .UseCommand("mit.party.dark_missionary")
+            .RetryUntilWindowEnd()
             .Confirm("dark-missionary", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_40212_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 光之失控（致命AOE交雪仇）", "P2 Light Rampant (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_40218_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P2 光流侵蚀（光爆期魔力充足时开启黑盾）", "P2 Luminous Hammer (Magical Tankbuster / Medium) - The Blackest Night (poll until MP ready) [8 hits]")
             .Poll(TryBlackestNight);
         plan.OnMechanic("p2_40217_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P2 光爆（高伤魔法AOE开弃明投暗自保）", "P2 Powerful Light (Magical Raidwide / High) - Dark Mind (personal magic mitigation) [2 hits]")
-            .UseCommand("mit.self.dark_mind");
+            .UseCommand("mit.self.dark_mind")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p2_40333_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 绝对零度（转冰晶前致命AOE交暗黑布道）", "P2 Absolute Zero (Magical Raidwide / Lethal) - Dark Missionary (party magic mitigation)")
-            .UseCommand("mit.party.dark_missionary");
+            .UseCommand("mit.party.dark_missionary")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p2_40257_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P2 严冬射线（魔力充足时开启黑盾）", "P2 Hiemal Ray (Magical Tankbuster / Low) - The Blackest Night (poll until MP ready)")
             .Poll(TryBlackestNight);
         plan.OnMechanic("p2_40226_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 融合光波（P2狂暴前致命AOE交雪仇）", "P2 Junction (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
     }
 

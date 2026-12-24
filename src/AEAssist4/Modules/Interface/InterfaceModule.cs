@@ -9,8 +9,10 @@ using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Effects;
 using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
+using AEAssist4.TankSupportBar;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 using Dalamud.Plugin;
 
 namespace AEAssist4.Interface;
@@ -34,11 +36,13 @@ internal sealed class InterfaceModule : IModule
     private readonly IOverlayStyleForceApplier _overlayStyleForceApplier;
     private readonly IRotationUiService? _rotationUiService;
     private readonly ICombatRoutineService? _combatRoutine;
+    private readonly TankSupportBarInput? _tankSupport;
 
     private readonly string[] _tabLabels = new string[3];
     private readonly Action _drawLanguage;
     private readonly Action _drawAppearance;
     private readonly Action _drawCapsule;
+    private readonly Action _drawTankSupport;
     private readonly Action _drawOverlayStyle;
     private readonly Action _drawPositionalHint;
     private readonly Action _drawPositionalRanges;
@@ -49,6 +53,7 @@ internal sealed class InterfaceModule : IModule
     private readonly Card _languageCard;
     private readonly Card _appearanceCard;
     private readonly Card _capsuleCard;
+    private readonly Card _tankSupportCard;
     private readonly Card _overlayStyleCard;
     private readonly Card _positionalHintCard;
     private readonly Card _positionalRangesCard;
@@ -71,7 +76,8 @@ internal sealed class InterfaceModule : IModule
         ILocalization localization,
         IOverlayStyleForceApplier overlayStyleForceApplier,
         IRotationUiService? rotationUiService = null,
-        ICombatRoutineService? combatRoutine = null)
+        ICombatRoutineService? combatRoutine = null,
+        TankSupportBarInput? tankSupport = null)
     {
         _configuration = configuration;
         _pluginInterface = pluginInterface;
@@ -79,10 +85,12 @@ internal sealed class InterfaceModule : IModule
         _overlayStyleForceApplier = overlayStyleForceApplier;
         _rotationUiService = rotationUiService;
         _combatRoutine = combatRoutine;
+        _tankSupport = tankSupport;
 
         _drawLanguage = DrawLanguageSection;
         _drawAppearance = DrawAppearanceSection;
         _drawCapsule = DrawCapsuleSection;
+        _drawTankSupport = DrawTankSupportSection;
         _drawOverlayStyle = DrawOverlayStyleSection;
         _drawPositionalHint = DrawPositionalHintSection;
         _drawPositionalRanges = DrawPositionalRangesSection;
@@ -93,6 +101,7 @@ internal sealed class InterfaceModule : IModule
         _languageCard = new Card { Id = "interface-language", ContentsAction = _drawLanguage };
         _appearanceCard = new Card { Id = "interface-appearance", ContentsAction = _drawAppearance };
         _capsuleCard = new Card { Id = "interface-capsule", ContentsAction = _drawCapsule };
+        _tankSupportCard = new Card { Id = "interface-tank-support", ContentsAction = _drawTankSupport };
         _overlayStyleCard = new Card { Id = "interface-overlay-style", ContentsAction = _drawOverlayStyle };
         _positionalHintCard = new Card { Id = "interface-positional-hint", ContentsAction = _drawPositionalHint };
         _positionalRangesCard = new Card { Id = "interface-positional-ranges", ContentsAction = _drawPositionalRanges };
@@ -126,6 +135,7 @@ internal sealed class InterfaceModule : IModule
                 break;
             case 1:
                 _capsuleCard.Draw();
+                _tankSupportCard.Draw();
                 _overlayStyleCard.Draw();
                 break;
             default:
@@ -411,6 +421,95 @@ internal sealed class InterfaceModule : IModule
         var current = _configuration.StatusCapsule ?? new StatusCapsuleSettings();
         _configuration.StatusCapsule = mutateSettings(current).Normalize();
         _configuration.Save(_pluginInterface);
+    }
+
+    // 坦克支援减热键栏：启用、外观、位置与 7 个槽位键位，四坦共用一份配置。
+    private void DrawTankSupportSection()
+    {
+        var settings = _configuration.TankSupportBar ??= new TankSupportBarSettings();
+        settings.Normalize();
+
+        UiText.Label(App.Loc("interface.tank_support_section")); // 支援减热键栏
+        UiText.Wrapped(App.Loc("interface.tank_support_hint")); // 为四个坦克职业显示小队 2–8 号位的支援技能；四个职业共用同一套布局与热键。
+
+        var enabled = settings.Enabled;
+        if (ConfigCheckbox.Draw(App.Loc("interface.tank_support_enable"), ref enabled)) // 显示支援减热键栏
+        {
+            settings.Enabled = enabled;
+            _configuration.Save(_pluginInterface);
+        }
+        UiTooltip.ForLast(App.Loc("interface.tank_support_enable_hint")); // 仅在骑士、战士、暗黑骑士、绝枪战士且非 PvP 时显示。
+
+        var iconSize = settings.IconSize;
+        if (UiInput.SliderFloat($"{App.Loc("interface.tank_support_icon_size")}##ts-icon-size", ref iconSize,
+                TankSupportBarSettings.MinIconSize, TankSupportBarSettings.MaxIconSize, "%.0f")) // 图标大小
+            settings.IconSize = iconSize;
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            _configuration.Save(_pluginInterface);
+
+        var locked = settings.Locked;
+        if (ConfigCheckbox.Draw(App.Loc("interface.tank_support_lock"), ref locked)) // 锁定位置
+        {
+            settings.Locked = locked;
+            _configuration.Save(_pluginInterface);
+        }
+
+        var background = settings.BackgroundAlpha * 100f;
+        if (UiInput.SliderFloat($"{App.Loc("interface.tank_support_background")}##ts-background-alpha", ref background,
+                0f, 100f, "%.0f%%")) // 背景不透明度
+            settings.BackgroundAlpha = Math.Clamp(background / 100f, 0f, 1f);
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            _configuration.Save(_pluginInterface);
+
+        if (ScaledButton.Draw($"{App.Loc("interface.tank_support_reset_position")}##ts-reset-position")) // 恢复默认位置
+        {
+            settings.X = null;
+            settings.Y = null;
+            _configuration.Save(_pluginInterface);
+        }
+        UiTooltip.ForLast(App.Loc("interface.tank_support_reset_hint")); // 回到屏幕左侧的默认位置。
+
+        UiText.Label(App.Loc("interface.tank_support_bindings")); // 槽位热键
+        UiText.Wrapped(App.Loc("interface.tank_support_bindings_hint")); // 四个坦克共用；录制时按 Esc 取消。
+
+        for (var i = 0; i < TankSupportBarSettings.SlotCount; i++)
+        {
+            var slot = (byte)(TankSupportBarSettings.FirstSlot + i);
+            using (ImRaii.PushId($"ts-bind-{slot}"))
+            {
+                UiText.Label(App.Loc("interface.tank_support_slot", slot)); // {0} 号位
+                ImGui.SameLine();
+                var recording = _tankSupport is { IsRecording: true } && _tankSupport.RecordingSlot == slot;
+                var chord = settings.GetChord(i);
+                var text = recording
+                    ? App.Loc("interface.tank_support_recording") // 等待输入…
+                    : chord.KeyCode > 0
+                        ? HotkeyFormatter.Describe(chord)
+                        : App.Loc("interface.tank_support_unbound"); // 未绑定
+                if (chord.KeyCode > 0 || recording)
+                    UiText.Label(text);
+                else
+                    UiText.Disabled(text);
+                ImGui.SameLine();
+                var recordLabel = (recording
+                    ? App.Loc("interface.tank_support_cancel") // 取消
+                    : App.Loc("interface.tank_support_bind")) // 录制
+                    + $"##ts-record-{slot}";
+                if (_tankSupport is not null && ScaledButton.Draw(recordLabel, 64f, 26f))
+                {
+                    if (recording)
+                        _tankSupport.CancelRecording();
+                    else
+                        _tankSupport.BeginRecording(slot);
+                }
+                ImGui.SameLine();
+                if (ScaledButton.Draw(App.Loc("interface.tank_support_clear") + $"##ts-clear-{slot}", 56f, 26f)) // 清除
+                {
+                    settings.ClearBinding(i);
+                    _configuration.Save(_pluginInterface);
+                }
+            }
+        }
     }
 
     // ACR 外观样式：外观页「恢复默认样式」与新建 ACR 从这里取值；刷新按钮会覆盖当前已加载的 ACR。

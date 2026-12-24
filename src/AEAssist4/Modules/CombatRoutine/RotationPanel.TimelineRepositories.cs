@@ -243,7 +243,8 @@ internal sealed partial class RotationPanel
 
         var encounter = FindFirstTimelineFile(Path.Combine(repositoryDirectory, "encounters"), "*.encounter.json");
         var job = encounter is null ? FindFirstTimelineFile(Path.Combine(repositoryDirectory, "jobs"), "*.job.json") : null;
-        OpenTimelineStudioDirectory(repositoryDirectory, encounter, job);
+        // 始终传顶层 Timelines/ 根目录作为 --timelines-dir，避免编辑器点击「部署」时嵌套写入 Timelines/<repoId>/local/。
+        OpenTimelineStudioDirectory(_timelineRepositoryService!.TimelinesRoot, encounter, job);
     }
 
     private static string? FindFirstTimelineFile(string directory, string pattern)

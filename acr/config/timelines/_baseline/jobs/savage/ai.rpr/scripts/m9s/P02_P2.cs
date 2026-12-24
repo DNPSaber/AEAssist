@@ -13,6 +13,7 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_45926_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("施虐的尖啸 (全屏魔法高伤) → 神秘纹护盾与群体回血", "P2 Sadistic Screech (Magical Raidwide / High) - Arcane Crest (personal shield)")
             .UseCommand("mit.self.arcane_crest")
+            .RetryUntilWindowEnd()
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
     }
 }

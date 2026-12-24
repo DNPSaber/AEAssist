@@ -1,0 +1,69 @@
+# 发布新的 GitHub Release 后，自动向配置的 Discord 中/英文频道推送更新日志。
+#
+# - 触发：release.published 自动触发；也支持 workflow_dispatch 手动补发/预览。
+# - Secrets：DISCORD_WEBHOOK_ZH（中文频道）、DISCORD_WEBHOOK_EN（英文频道），均可选；
+#   未配置的频道会自动跳过，支持带 ?thread_id= 的论坛/子区 Webhook URL。
+# - 双语文案：中文优先采用 GitHub Release 正文；英文直接读取本地 generate-release-notes
+#   生成的结果（仅含纯英文条目，来源为提交中的 Release-Note-en 与 release-notes.seed.json
+#   的 enOverrides，绝不混入或回退中文，不调用外部翻译 API）。
+# - 分段策略：单条消息严格不超过 2000 字符，避免标题孤立、保持代码块闭合、禁用 @ 提及。
+# - 需使用 fetch-depth: 0 检出完整历史，以便根据 tools/release-notes.seed.json 生成版本日志。
+
+name: Notify Discord on release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to announce (e.g. v1.4.2; defaults to latest release)
+        type: string
+        required: false
+        default: ''
+      channels:
+        description: Target Discord channels
+        type: choice
+        default: both
+        options:
+          - both
+          - zh
+          - en
+      dry_run:
+        description: Preview formatted messages and chunks without sending to Discord
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notify-discord-release-${{ github.event.release.tag_name || inputs.tag || 'latest' }}
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name == 'workflow_dispatch' || github.event.release.draft != true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Send release notes to Discord
+        env:
+          DISCORD_WEBHOOK_ZH: ${{ secrets.DISCORD_WEBHOOK_ZH }}
+          DISCORD_WEBHOOK_EN: ${{ secrets.DISCORD_WEBHOOK_EN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag || '' }}
+          INPUT_CHANNELS: ${{ inputs.channels || 'both' }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: node tools/notify-discord-release.mjs

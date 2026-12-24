@@ -14,12 +14,20 @@ public class Configuration : IPluginConfiguration
 
     public int Version { get; set; } = CurrentVersion;
 
+    /// <summary>四坦共享的支援减热键栏设置。</summary>
+    public TankSupportBarSettings TankSupportBar { get; set; } = new();
+
     // 更新日志的已读版本上限，独立于配置结构版本。回退或调试构建不降低它。
     public string? LastSeenReleaseVersion { get; set; }
 
     // 界面语言覆盖：空串 = 跟随游戏客户端语言（Dalamud `PluginInterface.UiLanguage`）；
     // 非空为显式选择（`zh-CN` / `en`）。只影响插件自己的文案，与游戏语言无关。
     public string UiLanguage { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 可选的自定义用户数据根目录（绝对路径）；留空时生产环境默认使用 <c>pluginConfigs/AEAssist4/</c>，修改后重载插件生效。
+    /// </summary>
+    public string DataRootOverride { get; set; } = string.Empty;
 
     internal const int DefaultDockIconSize = 48;
     internal const int MinDockIconSize = 24;
@@ -92,7 +100,11 @@ public class Configuration : IPluginConfiguration
     // 规范化反序列化后的嵌套配置，防止 JSON 中显式写入 null 导致运行期空引用。
     public Configuration Normalize()
     {
+        TankSupportBar ??= new();
+        TankSupportBar.Normalize();
+
         UiLanguage ??= string.Empty;
+        DataRootOverride = DataRootOverride?.Trim() ?? string.Empty;
         StatusCapsule = StatusCapsule?.Normalize();
         OverlayStyle ??= new();
         OverlayStyle.Normalize();

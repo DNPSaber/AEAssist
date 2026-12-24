@@ -12,6 +12,7 @@ public sealed class P04_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4_45715_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("雷电爆发致命死刑：神祝祷单保", "P4 Lightning Burst (Magical Tankbuster / Lethal) - Aquaveil (single-target mitigation) [2 hits]")
-            .UseCommand("mit.ally.aquaveil");
+            .UseCommand("mit.ally.aquaveil")
+            .RetryUntilWindowEnd();
     }
 }

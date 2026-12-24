@@ -12,6 +12,7 @@ public sealed class P04_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4_49985_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("聚能波动 (TankBuster/Medium) · 圣盾阵自保", "P4 Passage of Naught (Magical Tankbuster / Medium) - Holy Sheltron (personal mitigation)")
-            .UseCommand("mit.self.sheltron");
+            .UseCommand("mit.self.sheltron")
+            .RetryUntilWindowEnd();
     }
 }

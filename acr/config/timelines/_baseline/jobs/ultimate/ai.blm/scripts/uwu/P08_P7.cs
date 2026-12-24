@@ -13,7 +13,8 @@ public sealed class P08_P7Script : ITimelineJobScript
 
         plan.OnMechanic("p7_11147_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 三运究极（落地致命AOE交昏乱）", "P7 Ultima (Magical Raidwide / Lethal) - Addle (party magic mitigation) [post-retarget]")
-            .UseCommand("mit.party.addle");
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p7_11144_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P7 以太波动（击退前开沉稳咏唱防击退）", "P7 Aetheric Boom (Magical Knockback / Medium) - Surecast (knockback immunity)")
             .UseCommand("util.anti_kb");

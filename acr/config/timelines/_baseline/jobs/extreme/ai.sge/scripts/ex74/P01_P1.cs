@@ -16,6 +16,7 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Confirm("surecast", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("无控急行（Raidwide/Lethal）：预开坚角清汁覆盖全屏致死物理AOE", "P1 Unlimited Express (Physical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
-            .UseCommand("mit.party.kerachole");
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
     }
 }

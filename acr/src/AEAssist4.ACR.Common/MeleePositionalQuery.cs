@@ -66,9 +66,21 @@ public static class MeleePositionalQuery
     public static byte EvaluatePlayerSector(in PlayerSnapshot player, in EntitySnapshot target) =>
         JobActionPositional.EvaluatePlayerSector(in player, in target);
 
-    /// <inheritdoc cref="JobActionPositional.NeedsTrueNorth"/>
+    /// <inheritdoc cref="JobActionPositional.NeedsTrueNorth(in PlayerSnapshot, in EntitySnapshot, byte)"/>
     public static bool NeedsTrueNorth(in PlayerSnapshot player, in EntitySnapshot target, byte requiredPositional) =>
         JobActionPositional.NeedsTrueNorth(in player, in target, requiredPositional);
+
+    /// <inheritdoc cref="JobActionPositional.NeedsTrueNorth(in PlayerSnapshot, in EntitySnapshot, byte, in WorldHints, long)"/>
+    public static bool NeedsTrueNorth(ICombatFrame frame, in EntitySnapshot target, byte requiredPositional)
+    {
+        var worldHints = frame.WorldHints;
+        return JobActionPositional.NeedsTrueNorth(
+            frame.Player,
+            in target,
+            requiredPositional,
+            in worldHints,
+            Math.Max(0L, frame.ExecutionWindow.GcdRemainingMs ?? 0));
+    }
 
     /// <inheritdoc cref="JobActionPositional.ComputeTrueNorthWeaveWindowMs"/>
     public static long ComputeTrueNorthWeaveWindowMs(

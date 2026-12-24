@@ -16,14 +16,17 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_45963_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("掉落 (物理死刑/中伤 · 牵制)", "P4 Plummet (Physical Tankbuster / Medium) - Feint (party physical mitigation) [2 hits]")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_45936_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("致命的闭幕曲 (全屏AOE/致命 · 真言)", "P4 Finale Fatale (Magical Raidwide / Lethal) - Mantra (party healing boost)")
             .UseCommand("mit.party.mantra")
+            .RetryUntilWindowEnd()
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_47235_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("音速流散 (魔法死刑与全屏AOE/致命 · 金刚极意)", "P4 Ultrasonic Spread (Magical Tankbuster / Lethal) - Riddle of Earth (personal mitigation)")
             .UseCommand("mit.self.riddle_of_earth")
+            .RetryUntilWindowEnd()
             .Confirm("riddle-of-earth", timeoutMs: 4000, phaseBound: true);
     }
 }

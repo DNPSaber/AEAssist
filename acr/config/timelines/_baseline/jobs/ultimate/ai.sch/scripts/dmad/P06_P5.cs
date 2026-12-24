@@ -15,22 +15,28 @@ public sealed class P06_P5Script : ITimelineJobScript
 
         plan.OnMechanic("p5", "p5_47892_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 致命AOE #1（召唤炽天铺慰藉盾）", "P5 _rsv_47892_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Summon Seraph (party Consolation shields)")
-            .UseCommand("mit.party.seraph");
+            .UseCommand("mit.party.seraph")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p5", "p5_47904_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 连续致命AOE（交野战治疗阵）", "P5 _rsv_47904_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
-            .UseCommand("mit.party.sacred_soil");
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p5", "p5_47892_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 致命AOE #2（开炽天附体全队HoT+瞬发盾）", "P5 _rsv_47892_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Seraphism (party instant shields & HoT)")
-            .UseCommand("mit.party.seraphism");
+            .UseCommand("mit.party.seraphism")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p5", "p5_47905_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 致命AOE连击（跑位开疾风怒涛之计）", "P5 _rsv_47905_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Expedient (party mitigation & sprint)")
-            .UseCommand("mit.party.expedient");
+            .UseCommand("mit.party.expedient")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p5", "p5_49738_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 扑腾腾究极 #1（致命全屏AOE交野战治疗阵）", "P5 Ultima Upsurge (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
-            .UseCommand("mit.party.sacred_soil");
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p5", "p5_49738_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 扑腾腾究极 #2（致命全屏AOE交野战治疗阵）", "P5 Ultima Upsurge (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
-            .UseCommand("mit.party.sacred_soil");
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
     }
 
     private static void TryExcogitation(in CombatFrame frame, ITimelineJobContext ctx)

@@ -68,9 +68,23 @@ public readonly struct DutyFlowValidationOptions
 /// <summary>纯 JSON 副本流程文档严格校验器。</summary>
 public static class DutyFlowValidator
 {
+    /// <summary>节点到达容差下限（不低于运动仲裁最大到达死区，避免停步死区大于节点容差造成永久死锁）。</summary>
+    public const float MinNodeToleranceYalms = 0.45f;
+
     private const float SuspectFloorDeltaYalms = 5f;
     private const float LargeElevationStepYalms = 15f;
+    private const float SteepModerateElevationStepYalms = 25f;
+    private const float ExtremeElevationStepYalms = 35f;
+    private const float ShortRangeSteepDistanceYalms = 15f;
+    private const float VerticalWallHorizontalThresholdYalms = 5f;
     private const float BacktrackDistanceThresholdYalms = 15f;
+    private const float WaypointOvershootExtraYalms = 30f;
+    private const float WaypointOvershootMinTailYalms = 35f;
+    private const float PingPongReturnRadiusYalms = 2f;
+    private const float PingPongMinExcursionYalms = 15f;
+    private const float CopiedWarpPosThresholdYalms = 0.5f;
+    private const float ArenaContainmentEpsilonYalms = 0.05f;
+    private const uint EntranceShortcutDataId = 2000700u;
 
     /// <summary>对 <see cref="DutyFlowDocument"/> 执行完整静态校验。</summary>
     public static DutyFlowValidationResult Validate(
@@ -155,8 +169,8 @@ public static class DutyFlowValidator
                     nonZeroElevationFound = true;
             }
 
-            if (!float.IsFinite(node.ToleranceYalms) || node.ToleranceYalms <= 0f)
-                issues.Add(Error("DF_INVALID_TOLERANCE", node.Id, "ToleranceYalms must be finite and greater than zero."));
+            if (!float.IsFinite(node.ToleranceYalms) || node.ToleranceYalms < MinNodeToleranceYalms)
+                issues.Add(Error("DF_INVALID_TOLERANCE", node.Id, $"ToleranceYalms must be finite and at least {MinNodeToleranceYalms:F2} yalms."));
 
             ValidateNodeSpecificFields(node, ref totalCoords, ref nonZeroElevationFound, zeroEps, issues);
         }
@@ -184,7 +198,17 @@ public static class DutyFlowValidator
             }
 
             if (i == 0)
+            {
+                // 首节点自带多个路点时同样校验路点链跳距、垂直墙与过冲折返。
+                ValidateWaypointSegments(node, prevAnchor: null, prevId: null, maxJump, maxJumpSq, issues);
+                if (node.Kind is DutyFlowNodeKind.PullAnchor or DutyFlowNodeKind.Transition
+                    && node.Waypoints.Count >= 2
+                    && node.Waypoints[0].IsFinite)
+                {
+                    ValidateWaypointBacktrackAndOvershoot(node, $"{node.Id}.waypoints[0]", node.Waypoints[0], issues, startIndex: 1);
+                }
                 continue;
+            }
 
             var prev = document.Nodes[i - 1];
             if (prev is null || !prev.Position.IsFinite || !node.Position.IsFinite)
@@ -193,7 +217,10 @@ public static class DutyFlowValidator
             // 若上一个节点显式跳转到了别处，不按数组相邻做跳距检查。
             if (!string.IsNullOrWhiteSpace(prev.NextNodeId) &&
                 !string.Equals(prev.NextNodeId, node.Id, StringComparison.Ordinal))
+            {
+                ValidateWaypointSegments(node, prevAnchor: null, prevId: null, maxJump, maxJumpSq, issues);
                 continue;
+            }
 
             var prevIsWarp = IsWarpNode(prev);
             var nodeIsWarp = IsWarpNode(node);
@@ -211,6 +238,38 @@ public static class DutyFlowValidator
                     $"Boss node '{node.Id}' has Y=0 while the previous node is at Y={prev.Position.Y:F1}."));
             }
 
+            // 非首领节点高度恰为 0、而前后非传送相邻节点均在另一层：多半是高度丢失。
+            if (!document.AllowZeroElevation
+                && !isSeparatedByWarp
+                && node.Kind != DutyFlowNodeKind.BossArena
+                && i + 1 < document.Nodes.Count
+                && document.Nodes[i + 1] is { Position.IsFinite: true } next
+                && !IsWarpNode(next)
+                && (string.IsNullOrWhiteSpace(node.NextNodeId) || string.Equals(node.NextNodeId, next.Id, StringComparison.Ordinal))
+                && MathF.Abs(node.Position.Y) <= zeroEps
+                && MathF.Abs(prev.Position.Y) > SuspectFloorDeltaYalms
+                && MathF.Abs(next.Position.Y) > SuspectFloorDeltaYalms)
+            {
+                issues.Add(Warn(
+                    "DF_SUSPECT_ZERO_FLOOR",
+                    node.Id,
+                    $"Node '{node.Id}' has Y=0 while neighbors '{prev.Id}' (Y={prev.Position.Y:F1}) and '{next.Id}' (Y={next.Position.Y:F1}) are off zero."));
+            }
+
+            // 步行踩点转场若直接复制了前一个 Boss/交互节点坐标，多半未走到真实传送触发盒。
+            if (node.Kind == DutyFlowNodeKind.Transition
+                && node.DataId == 0u
+                && !node.UseReturnSpell
+                && prev.Kind is DutyFlowNodeKind.BossArena or DutyFlowNodeKind.Interactable
+                && !string.Equals(node.Label, "cutscene_transition", StringComparison.OrdinalIgnoreCase)
+                && DutyFlowVector3.HorizontalDistanceSquared(prev.Position, node.Position) < CopiedWarpPosThresholdYalms * CopiedWarpPosThresholdYalms)
+            {
+                issues.Add(Warn(
+                    "DF_WARP_COPIED_BOSS_POS",
+                    node.Id,
+                    $"Walk-in transition '{node.Id}' copies preceding {prev.Kind} '{prev.Id}' position without cutscene_transition label."));
+            }
+
             if (!isSeparatedByWarp)
             {
                 var distSq = DutyFlowVector3.HorizontalDistanceSquared(prev.Position, node.Position);
@@ -223,15 +282,8 @@ public static class DutyFlowValidator
                         $"Distance {dist:F1}y from '{prev.Id}' to '{node.Id}' exceeds MaxAdjacentJumpYalms ({maxJump:F1}y) without a Shortcut/Transition/Portal/Lift node."));
                 }
 
-                // 仅在陡峭竖直落差（高差超过阈值且大于水平距离）时告警，避免误报正常楼梯步行。
-                var deltaY = MathF.Abs(node.Position.Y - prev.Position.Y);
-                if (deltaY > LargeElevationStepYalms && deltaY * deltaY > distSq)
-                {
-                    issues.Add(Warn(
-                        "DF_LARGE_ELEVATION_STEP",
-                        node.Id,
-                        $"Steep elevation change {deltaY:F1}y from '{prev.Id}' to '{node.Id}' exceeds {LargeElevationStepYalms:F1}y and horizontal distance."));
-                }
+                if (node.Waypoints.Count == 0)
+                    ValidateElevationTransition(prev.Position, node.Position, prev.Id, node.Id, issues);
             }
             else if (prevIsWarp && prev.ExpectedDestination is { IsFinite: true } landing && !nodeIsWarp)
             {
@@ -244,28 +296,57 @@ public static class DutyFlowValidator
                         node.Id,
                         $"Distance {landingDist:F1}y from '{prev.Id}' ExpectedDestination to '{node.Id}' exceeds MaxAdjacentJumpYalms ({maxJump:F1}y)."));
                 }
+
+                if (node.Waypoints.Count == 0)
+                    ValidateElevationTransition(landing, node.Position, prev.Id, node.Id, issues);
+            }
+            else if (!prevIsWarp && nodeIsWarp && !node.UseReturnSpell
+                && !string.Equals(node.Label, "cutscene_transition", StringComparison.OrdinalIgnoreCase))
+            {
+                // 走向传送/捷径入口自身仍是地面步行，若没有路点则校验直连高差。
+                if (node.Waypoints.Count == 0)
+                    ValidateElevationTransition(prev.Position, node.Position, prev.Id, node.Id, issues);
             }
 
-            // 检查跨节点折返路点：上一节点落地/锚点到本节点第一个 waypoint 明显绕回或倒退（排除多层合法盘旋坡道）。
-            if (node.Kind == DutyFlowNodeKind.PullAnchor && node.Waypoints.Count > 0 && node.Waypoints[0].IsFinite)
+            var hasReachablePrevAnchor = !prevIsWarp || prev.ExpectedDestination is { IsFinite: true };
+            var prevAnchorForWaypoints = prevIsWarp ? prev.ExpectedDestination : prev.Position;
+            ValidateWaypointSegments(
+                node,
+                hasReachablePrevAnchor ? prevAnchorForWaypoints : null,
+                hasReachablePrevAnchor ? prev.Id : null,
+                maxJump,
+                maxJumpSq,
+                issues);
+
+            // 检查跨节点折返与过冲路点：覆盖全部 waypoints（排除多层合法盘旋坡道）。
+            if (node.Kind is DutyFlowNodeKind.PullAnchor or DutyFlowNodeKind.Transition
+                && node.Waypoints.Count > 0
+                && hasReachablePrevAnchor
+                && prevAnchorForWaypoints is { IsFinite: true } prevAnchor)
             {
-                var prevAnchor = prev.ExpectedDestination is { IsFinite: true } dest ? dest : prev.Position;
-                var wp0 = node.Waypoints[0];
-                var dPrevWp0 = MathF.Sqrt(DutyFlowVector3.HorizontalDistanceSquared(prevAnchor, wp0));
-                var dPrevPos = MathF.Sqrt(DutyFlowVector3.HorizontalDistanceSquared(prevAnchor, node.Position));
-                var dWp0Pos = MathF.Sqrt(DutyFlowVector3.HorizontalDistanceSquared(wp0, node.Position));
-                if (dWp0Pos > dPrevPos + BacktrackDistanceThresholdYalms && dPrevWp0 > BacktrackDistanceThresholdYalms)
+                ValidateWaypointBacktrackAndOvershoot(node, prev.Id, prevAnchor, issues);
+            }
+
+            // 检测无交互目的的 A -> B -> A 往返乒乓节点。
+            if (i >= 2)
+            {
+                var prev2 = document.Nodes[i - 2];
+                if (prev2 is { Position.IsFinite: true }
+                    && (string.IsNullOrWhiteSpace(prev2.NextNodeId) || string.Equals(prev2.NextNodeId, prev.Id, StringComparison.Ordinal))
+                    && !IsWarpNode(prev2) && !prevIsWarp && !nodeIsWarp
+                    && prev.Kind != DutyFlowNodeKind.Interactable)
                 {
-                    var sameFloor = MathF.Abs(node.Position.Y - prevAnchor.Y) <= SuspectFloorDeltaYalms;
-                    var minY = MathF.Min(prevAnchor.Y, node.Position.Y) - 1f;
-                    var maxY = MathF.Max(prevAnchor.Y, node.Position.Y) + 1f;
-                    var monotonicY = wp0.Y >= minY && wp0.Y <= maxY;
-                    if (sameFloor || dPrevPos <= 1f || !monotonicY)
+                    var acSq = DutyFlowVector3.HorizontalDistanceSquared(prev2.Position, node.Position);
+                    var abSq = DutyFlowVector3.HorizontalDistanceSquared(prev2.Position, prev.Position);
+                    if (acSq < PingPongReturnRadiusYalms * PingPongReturnRadiusYalms
+                        && MathF.Abs(prev2.Position.Y - node.Position.Y) <= SuspectFloorDeltaYalms
+                        && abSq > PingPongMinExcursionYalms * PingPongMinExcursionYalms)
                     {
+                        var ab = MathF.Sqrt(abSq);
                         issues.Add(Warn(
-                            "DF_BACKTRACK_WAYPOINT",
+                            "DF_PING_PONG_ROUTE",
                             node.Id,
-                            $"Waypoint[0] of '{node.Id}' backtracks {dPrevWp0:F1}y from '{prev.Id}' (dPrevPos={dPrevPos:F1}y, dWp0Pos={dWp0Pos:F1}y)."));
+                            $"Ping-pong route detected: '{prev2.Id}' -> '{prev.Id}' ({ab:F1}y) -> '{node.Id}' returns to origin without an Interactable detour."));
                     }
                 }
             }
@@ -283,8 +364,9 @@ public static class DutyFlowValidator
                 $"All {totalCoords} node coordinates have Y=0 (within {zeroEps}). Set AllowZeroElevation=true only for genuinely flat duties."));
         }
 
-        // 检测 NextNodeId 构成的环路。
+        // 检测 NextNodeId 构成的环路与从入口不可达的孤立节点。
         DetectCycles(document.Nodes, nodeIds, issues);
+        DetectUnreachableNodes(document.Nodes, nodeIds, issues);
 
         return new DutyFlowValidationResult(issues);
     }
@@ -349,6 +431,33 @@ public static class DutyFlowValidator
             }
         }
 
+        if (node.DataId == EntranceShortcutDataId && !node.RequiresYesNo)
+        {
+            issues.Add(Warn(
+                "DF_SHORTCUT_MISSING_YESNO",
+                node.Id,
+                $"Entrance shortcut node '{node.Id}' (DataId={EntranceShortcutDataId}) must set RequiresYesNo=true."));
+        }
+
+        if (IsWarpNode(node)
+            && node.Position.IsFinite
+            && node.ExpectedDestination is { IsFinite: true } warpDest
+            && float.IsFinite(node.TransitionMinDisplacementYalms)
+            && node.TransitionMinDisplacementYalms > 0f)
+        {
+            var dx = warpDest.X - node.Position.X;
+            var dy = warpDest.Y - node.Position.Y;
+            var dz = warpDest.Z - node.Position.Z;
+            var dist3DSq = (dx * dx) + (dy * dy) + (dz * dz);
+            if (dist3DSq < node.TransitionMinDisplacementYalms * node.TransitionMinDisplacementYalms)
+            {
+                issues.Add(Warn(
+                    "DF_WARP_SELF_DEST",
+                    node.Id,
+                    $"Warp node '{node.Id}' ExpectedDestination is only {MathF.Sqrt(dist3DSq):F1}y from Position (< TransitionMinDisplacementYalms {node.TransitionMinDisplacementYalms:F1}y)."));
+            }
+        }
+
         switch (node.Kind)
         {
             case DutyFlowNodeKind.PullAnchor:
@@ -401,16 +510,23 @@ public static class DutyFlowValidator
             return;
 
         if (!bounds.Center.IsFinite)
+        {
             issues.Add(Error("DF_NON_FINITE_ARENA_CENTER", node.Id, "ArenaBounds.Center contains NaN or Infinity."));
+            return;
+        }
 
+        var geometryValid = true;
         switch (bounds.Shape)
         {
             case DutyArenaShape.Unbounded:
-                break;
+                return;
 
             case DutyArenaShape.Circle:
                 if (!float.IsFinite(bounds.Radius) || bounds.Radius <= 0f)
+                {
                     issues.Add(Error("DF_INVALID_ARENA_RADIUS", node.Id, "Circle ArenaBounds.Radius must be finite and positive."));
+                    geometryValid = false;
+                }
                 break;
 
             case DutyArenaShape.Rect:
@@ -419,6 +535,7 @@ public static class DutyFlowValidator
                     || !float.IsFinite(bounds.RotationRad))
                 {
                     issues.Add(Error("DF_INVALID_ARENA_RECT", node.Id, "Rect ArenaBounds HalfWidth/HalfDepth must be positive and finite, RotationRad finite."));
+                    geometryValid = false;
                 }
                 break;
 
@@ -426,20 +543,262 @@ public static class DutyFlowValidator
                 if (bounds.Vertices.Count < 3)
                 {
                     issues.Add(Error("DF_INVALID_ARENA_POLY", node.Id, "ConvexPolygon ArenaBounds requires at least 3 vertices."));
+                    geometryValid = false;
                 }
                 else
                 {
                     for (var v = 0; v < bounds.Vertices.Count; v++)
                     {
                         if (!bounds.Vertices[v].IsFinite)
+                        {
                             issues.Add(Error("DF_NON_FINITE_ARENA_VERTEX", node.Id, $"ArenaBounds.Vertices[{v}] contains NaN or Infinity."));
+                            geometryValid = false;
+                        }
                     }
                 }
                 break;
 
             default:
                 issues.Add(Error("DF_UNKNOWN_ARENA_SHAPE", node.Id, $"Unknown ArenaBounds.Shape '{bounds.Shape}'."));
+                geometryValid = false;
                 break;
+        }
+
+        if (geometryValid && node.Position.IsFinite && !IsPositionInsideArenaBounds(node.Position, bounds))
+        {
+            issues.Add(Error(
+                "DF_BOSS_POS_OUTSIDE_ARENA",
+                node.Id,
+                $"BossArena '{node.Id}' Position ({node.Position.X:F2}, {node.Position.Y:F2}, {node.Position.Z:F2}) lies outside its {bounds.Shape} ArenaBounds centered at ({bounds.Center.X:F2}, {bounds.Center.Y:F2}, {bounds.Center.Z:F2})."));
+        }
+    }
+
+    private static bool IsPositionInsideArenaBounds(DutyFlowVector3 pos, DutyFlowArenaBounds bounds)
+    {
+        if (bounds.Shape == DutyArenaShape.ConvexPolygon)
+        {
+            var refY = bounds.Vertices[0].Y;
+            if (MathF.Abs(pos.Y - refY) > SuspectFloorDeltaYalms + ArenaContainmentEpsilonYalms
+                && MathF.Abs(pos.Y - bounds.Center.Y) > SuspectFloorDeltaYalms + ArenaContainmentEpsilonYalms)
+            {
+                return false;
+            }
+        }
+        else if (MathF.Abs(pos.Y - bounds.Center.Y) > SuspectFloorDeltaYalms + ArenaContainmentEpsilonYalms)
+        {
+            return false;
+        }
+
+        switch (bounds.Shape)
+        {
+            case DutyArenaShape.Circle:
+            {
+                var r = bounds.Radius + ArenaContainmentEpsilonYalms;
+                return DutyFlowVector3.HorizontalDistanceSquared(pos, bounds.Center) <= r * r;
+            }
+            case DutyArenaShape.Rect:
+            {
+                var dx = pos.X - bounds.Center.X;
+                var dz = pos.Z - bounds.Center.Z;
+                var cos = MathF.Cos(bounds.RotationRad);
+                var sin = MathF.Sin(bounds.RotationRad);
+                var forward = (dx * sin) + (dz * cos);
+                var side = (dx * cos) - (dz * sin);
+                return MathF.Abs(side) <= bounds.HalfWidth + ArenaContainmentEpsilonYalms
+                    && MathF.Abs(forward) <= bounds.HalfDepth + ArenaContainmentEpsilonYalms;
+            }
+            case DutyArenaShape.ConvexPolygon:
+            {
+                var inside = false;
+                var count = bounds.Vertices.Count;
+                for (int i = 0, j = count - 1; i < count; j = i++)
+                {
+                    var xi = bounds.Vertices[i].X;
+                    var zi = bounds.Vertices[i].Z;
+                    var xj = bounds.Vertices[j].X;
+                    var zj = bounds.Vertices[j].Z;
+                    var intersects = ((zi > pos.Z) != (zj > pos.Z))
+                        && (pos.X < ((xj - xi) * (pos.Z - zi) / ((zj - zi) + 1e-12f)) + xi);
+                    if (intersects)
+                        inside = !inside;
+                }
+                return inside;
+            }
+            default:
+                return true;
+        }
+    }
+
+    private static void ValidateWaypointSegments(
+        DutyFlowNode node,
+        DutyFlowVector3? prevAnchor,
+        string? prevId,
+        float maxJump,
+        float maxJumpSq,
+        List<DutyFlowValidationIssue> issues)
+    {
+        if (node.Waypoints.Count == 0 || !node.Position.IsFinite)
+            return;
+
+        DutyFlowVector3? cursor = prevAnchor;
+        var cursorLabel = prevId ?? "start";
+        for (var w = 0; w < node.Waypoints.Count; w++)
+        {
+            var wp = node.Waypoints[w];
+            if (!wp.IsFinite)
+            {
+                cursor = null;
+                continue;
+            }
+
+            if (cursor is { IsFinite: true } from)
+            {
+                var segLabel = $"{node.Id}.waypoints[{w}]";
+                var dSq = DutyFlowVector3.HorizontalDistanceSquared(from, wp);
+                if (dSq > maxJumpSq)
+                {
+                    issues.Add(Error(
+                        "DF_WAYPOINT_DISCONTINUOUS",
+                        node.Id,
+                        $"Waypoint segment {cursorLabel} -> {segLabel} distance {MathF.Sqrt(dSq):F1}y exceeds MaxAdjacentJumpYalms ({maxJump:F1}y)."));
+                }
+
+                ValidateElevationTransition(from, wp, cursorLabel, segLabel, issues);
+            }
+
+            cursor = wp;
+            cursorLabel = $"{node.Id}.waypoints[{w}]";
+        }
+
+        if (cursor is { IsFinite: true } lastWp)
+        {
+            var dSq = DutyFlowVector3.HorizontalDistanceSquared(lastWp, node.Position);
+            if (dSq > maxJumpSq)
+            {
+                issues.Add(Error(
+                    "DF_WAYPOINT_DISCONTINUOUS",
+                    node.Id,
+                    $"Waypoint segment {cursorLabel} -> {node.Id} distance {MathF.Sqrt(dSq):F1}y exceeds MaxAdjacentJumpYalms ({maxJump:F1}y)."));
+            }
+
+            ValidateElevationTransition(lastWp, node.Position, cursorLabel, node.Id, issues);
+        }
+    }
+
+    private static void ValidateElevationTransition(
+        DutyFlowVector3 from,
+        DutyFlowVector3 to,
+        string fromLabel,
+        string toNodeId,
+        List<DutyFlowValidationIssue> issues)
+    {
+        var distSq = DutyFlowVector3.HorizontalDistanceSquared(from, to);
+        var deltaY = MathF.Abs(to.Y - from.Y);
+        if (deltaY > SuspectFloorDeltaYalms && distSq < VerticalWallHorizontalThresholdYalms * VerticalWallHorizontalThresholdYalms)
+        {
+            issues.Add(Error(
+                "DF_VERTICAL_WALL_STEP",
+                toNodeId,
+                $"Vertical jump |dY|={deltaY:F1}y over {MathF.Sqrt(distSq):F1}y horizontal from '{fromLabel}' to '{toNodeId}' exceeds {SuspectFloorDeltaYalms:F1}y without a warp."));
+            return;
+        }
+
+        var hDist = MathF.Sqrt(distSq);
+        if ((deltaY > LargeElevationStepYalms && deltaY > hDist)
+            || (deltaY > SteepModerateElevationStepYalms && deltaY > 0.5f * hDist)
+            || deltaY > ExtremeElevationStepYalms
+            || (deltaY > SuspectFloorDeltaYalms && hDist < ShortRangeSteepDistanceYalms && deltaY > 0.75f * hDist))
+        {
+            issues.Add(Warn(
+                "DF_LARGE_ELEVATION_STEP",
+                toNodeId,
+                $"Steep or oversized elevation change |dY|={deltaY:F1}y over {hDist:F1}y horizontal from '{fromLabel}' to '{toNodeId}'."));
+        }
+    }
+
+    private static void ValidateWaypointBacktrackAndOvershoot(
+        DutyFlowNode node,
+        string prevId,
+        DutyFlowVector3 prevAnchor,
+        List<DutyFlowValidationIssue> issues,
+        int startIndex = 0)
+    {
+        var dPrevPos = MathF.Sqrt(DutyFlowVector3.HorizontalDistanceSquared(prevAnchor, node.Position));
+        var sameFloor = MathF.Abs(node.Position.Y - prevAnchor.Y) <= SuspectFloorDeltaYalms;
+        var minY = MathF.Min(prevAnchor.Y, node.Position.Y) - 1f;
+        var maxY = MathF.Max(prevAnchor.Y, node.Position.Y) + 1f;
+
+        for (var w = startIndex; w < node.Waypoints.Count; w++)
+        {
+            var wp = node.Waypoints[w];
+            if (!wp.IsFinite)
+                continue;
+
+            var dPrevWp = MathF.Sqrt(DutyFlowVector3.HorizontalDistanceSquared(prevAnchor, wp));
+            var dWpPos = MathF.Sqrt(DutyFlowVector3.HorizontalDistanceSquared(wp, node.Position));
+            var monotonicY = wp.Y >= minY && wp.Y <= maxY;
+            if (!(sameFloor || dPrevPos <= 1f || !monotonicY))
+                continue;
+
+            var isClassicBacktrack = w == 0
+                && dWpPos > dPrevPos + BacktrackDistanceThresholdYalms
+                && dPrevWp > BacktrackDistanceThresholdYalms;
+            var isSevereOvershoot = (dPrevWp + dWpPos) > (dPrevPos + WaypointOvershootExtraYalms)
+                && dWpPos > WaypointOvershootMinTailYalms;
+
+            if (isClassicBacktrack || isSevereOvershoot)
+            {
+                issues.Add(Warn(
+                    "DF_BACKTRACK_WAYPOINT",
+                    node.Id,
+                    $"Waypoint[{w}] of '{node.Id}' backtracks or overshoots from '{prevId}' (dPrevPos={dPrevPos:F1}y, dPrevWp={dPrevWp:F1}y, dWpPos={dWpPos:F1}y)."));
+                break;
+            }
+        }
+    }
+
+    private static void DetectUnreachableNodes(
+        List<DutyFlowNode> nodes,
+        Dictionary<string, int> nodeIds,
+        List<DutyFlowValidationIssue> issues)
+    {
+        if (nodes.Count == 0)
+            return;
+
+        var visited = new bool[nodes.Count];
+        var cursor = 0;
+        while (cursor >= 0 && cursor < nodes.Count && !visited[cursor])
+        {
+            visited[cursor] = true;
+            var current = nodes[cursor];
+            if (current is null)
+                break;
+
+            if (!string.IsNullOrWhiteSpace(current.NextNodeId))
+            {
+                if (!nodeIds.TryGetValue(current.NextNodeId, out cursor))
+                    break;
+            }
+            else if (cursor + 1 < nodes.Count)
+            {
+                cursor++;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            if (!visited[i])
+            {
+                var node = nodes[i];
+                issues.Add(Error(
+                    "DF_UNREACHABLE_NODE",
+                    node?.Id ?? $"#{i}",
+                    $"Node '{node?.Id ?? $"#{i}"}' is unreachable from entry node '{nodes[0]?.Id ?? "#0"}'."));
+            }
         }
     }
 
@@ -498,7 +857,8 @@ public static class DutyFlowValidator
     private static bool IsWarpNode(DutyFlowNode node) =>
         node.Kind is DutyFlowNodeKind.Shortcut or DutyFlowNodeKind.Transition
         || (node.Kind == DutyFlowNodeKind.Interactable
-            && node.InteractableKind is DutyInteractableKind.Portal or DutyInteractableKind.Lift);
+            && node.InteractableKind is DutyInteractableKind.Portal or DutyInteractableKind.Lift
+            && (node.ExpectedDestination is not null || node.TransitionMinDisplacementYalms > 0f));
 
     private static DutyFlowValidationIssue Error(string code, string nodeId, string message) =>
         new(DutyFlowValidationSeverity.Error, code, nodeId, message);

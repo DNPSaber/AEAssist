@@ -442,10 +442,10 @@ public sealed class CombatLogWriter : IDisposable
         }
 
         if (!string.IsNullOrEmpty(src))
-            _writer.WriteString("src", src);
+            _writer.WriteString("src", LogSanitizer.Sanitize(src));
 
         if (!string.IsNullOrEmpty(msg))
-            _writer.WriteString("msg", msg);
+            _writer.WriteString("msg", LogSanitizer.Sanitize(msg));
 
         if (fields is { Count: > 0 })
         {
@@ -487,7 +487,7 @@ public sealed class CombatLogWriter : IDisposable
                 if (field.StringValue is null)
                     writer.WriteNullValue();
                 else
-                    writer.WriteStringValue(field.StringValue);
+                    writer.WriteStringValue(LogSanitizer.Sanitize(field.StringValue));
                 break;
 
             case CombatLogFieldKind.Int64:

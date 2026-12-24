@@ -13,6 +13,7 @@ public sealed class P06_P5Script : ITimelineJobScript
         plan.OnMechanic("p5_31624_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 代码：＊能＊（德尔塔）（一运开场致命AOE交行吟）", "P5 Run: ****mi* (Delta Version) (Magical Raidwide / Lethal) - Troubadour (party mitigation) [opener]")
             .UseCommand("mit.party.troubadour")
+            .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
     }
 }

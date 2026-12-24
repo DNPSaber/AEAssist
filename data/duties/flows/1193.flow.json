@@ -188,7 +188,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d021ryoqor_terteh",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 16729,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -347,7 +347,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d022kahderyor",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 16733,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -474,7 +474,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d023gurfurlur",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 16735,
       "arenaBounds": {
         "shape": "Rect",
         "center": {

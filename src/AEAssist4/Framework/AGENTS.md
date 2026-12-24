@@ -6,7 +6,7 @@
 
 - `CoreVersionInfo`（`CoreVersionInfo.cs`）— 主窗口版本展示及实际运行版本号。
 - `ReleaseNotes` / `ReleaseNote`（`ReleaseNotes.cs`）— 读取内嵌发布历史及旧版升级快照；`Windows/ReleaseNotesPage` 在主窗口展示后保存已读版本。
-- `RuntimePathLayout`（`RuntimePathLayout.cs`）— 以 Loader 运行目录为锚解析 `Core/`、`Resources/`、`ACR/`、`TimelineSkills/`、`Timelines/` 与 `Log/`（兼容 `Output/<Cfg>/` 与旧 `{pluginConfigDir}/Timelines`）；`CoreDirectory` 规范落点为 `{RuntimeRoot}/Core`，平铺布局由 `ResolveCoreAssemblyFilePath` 兼容，规则与 Loader `RuntimeLayout` 一致（`Loader/RuntimeLayoutParityTests` 锁定）。
+- `RuntimePathLayout`（`RuntimePathLayout.cs`）— 统一解析安装目录与持久化用户数据目录（`ACR/`、`Timelines/`、`Duties/`、`Tools/`、`Log/`，支持 `Configuration.DataRootOverride` 覆盖与双层 `Bundled*` 基线；开发布局兼容 `Output/<Cfg>/`）。
 
 ## 直属子目录
 
@@ -20,12 +20,12 @@
 - `MemApi/` 与 `MemApiInterface/` — Dalamud 适配层与接口/DTO（共用命名空间 `AEAssist4.Framework.MemApi`），见 `MemApi/AGENTS.md`。
 - `Modules/` — `IModule` / `IModuleStartup` / `ModuleManager` / `ModuleInfo`、`ICombatFrameTargetSelector`、`IAoeTargetingProvider`。
 - `OnlineData/` — `OnlineDataCenter`（AoE、死刑、无敌 ID 名单与支持 `FullDuration`/`OnExpire` 分类的 `NoCastingStatusTable` 停手规则表）、`OnlineJsonResource<T>`（后台刷新并缓存最后有效快照）、`GitHubContributorsService`（后台拉取并缓存 GitHub 贡献者名单与头像）、`EnemyAoeRecorder`（本地全队 AoE 采集）；仅随真实插件入口启动、随 Core 卸载停止。
-- `Services/` — `Clock`（兼实现 `IClock` 与 `IComputeClock`）、`FrameworkDispatcher`、`HostCommandService`（`/ae` 斜杠命令）、`TimerManager`、`AtomicJsonStore`、`PotionItemResolver`。
+- `Services/` — `Clock`（兼实现 `IClock` 与 `IComputeClock`）、`FrameworkDispatcher`、`HostCommandService`（`/ae` 斜杠命令）、`TimerManager`、`AtomicJsonStore`、`PotionItemResolver`、`DotnetHostResolver`（解析 `dotnet`/apphost 与 CoreCLR `DOTNET_ROOT`）、`StudioToolsService` / `StudioToolsModels`（按需从 GitHub Release 下载/更新独立 `AEAssist4-Tools.zip`）。
 - `Windows/` — `MainWindow`、`MainWindowDock`（恢复图标）、`ConfigWindow`（宿主设置页，画在主窗口内）、`HostWindowSwitchboard`（跨窗口/浮层开关总机）、`ReleaseNotesPage`（更新日志页）、`AboutPage` / `AboutLayout`（关于页与贡献者网格布局）、`UiFontHandles`（13/11 号小字烘焙句柄）、`IWindowHost`、`DalamudWindowHost`、`IUiOverlayRenderer`、`HotkeyIconSkin`、`OverlayGrid`、`OverlayLayout*`、`OverlayItemKind`。
 
 ## Di
 
-- `AddCore` 注册顺序固定：Dalamud 单服务 → `[Service]` 与 MemApi → 手工注册（如 `Clock` 同时映射到 `IClock` 与 `IComputeClock`）→ `Configuration` 工厂 → `[Module]`。
+- `AddCore` 注册顺序固定：Dalamud 单服务 → `Configuration` 工厂（为 `RuntimePathLayout` 提供 `DataRootOverride`）→ `RuntimePathLayout` → `[Service]` 与 MemApi → 手工注册（如 `Clock` 同时映射到 `IClock` 与 `IComputeClock`）→ `[Module]`。
 - 三个 `partial void` 钩子（`AddGeneratedDalamudServices` / `AddGeneratedServices` / `AddGeneratedModules`）由源生成器填充；扫不到目标时钩子保持为空且无编译告警。
 
 ## 每帧、时钟与单线程

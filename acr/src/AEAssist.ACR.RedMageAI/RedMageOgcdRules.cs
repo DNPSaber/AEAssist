@@ -297,7 +297,8 @@ internal static class RedMageOgcdRules
         var spareCharge = FrameQuery.Action(ctx.Frame, Acceleration.Key) is { CurrentCharges: >= 2 };
         var preDowntime = ctx.NextDowntimeInMs is > 5_500 and <= 10_000 && !ctx.InCombo && !nextGcdEntersMelee;
 
-        if (ctx.Moving
+        // 超距等待期间跑向目标不消耗促进：下一发是连击战技而非读条魔法，等待中交出只会浪费充能。
+        if ((ctx.Moving && !ctx.HoldMeleeComboForRange)
             || (safeBeforeDowntime && (ctx.InBurst || aoe2
                 || capSoon
                 || (spareCharge && (needProc || ctx.AoeSpell))))

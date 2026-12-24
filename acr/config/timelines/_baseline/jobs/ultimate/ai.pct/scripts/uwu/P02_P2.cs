@@ -19,6 +19,7 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_11102_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P2 柱子后地狱之火炎（全团致命魔法AOE，落地后交昏乱）", "P2 Hellfire (Magical Raidwide / Lethal) - Addle (party magic mitigation) [post-retarget]")
             .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd()
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
     }
 }

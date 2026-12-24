@@ -16,11 +16,13 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
     private const int StateUnknown = 0;
     private const int StateNotLoaded = 1;
     private const int StateLoaded = 2;
+    private const int UnsubscribedReprobeCallInterval = 60;
 
     private readonly IDalamudPluginInterface _plugins;
     private readonly HashSet<string> _loggedErrorChannels = new(StringComparer.Ordinal);
     private string _lastIpcError = string.Empty;
     private int _loadedState;
+    private int _unsubscribedProbeCountdown;
     private bool _subscribed;
     private bool _disposed;
 
@@ -179,7 +181,11 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
     {
         var state = Volatile.Read(ref _loadedState);
         if (state != StateUnknown)
-            return state == StateLoaded;
+        {
+            // 若 ActivePluginsChanged 事件订阅失败，降级为带节流的周期探测，避免永久固化 StateNotLoaded。
+            if (_subscribed || --_unsubscribedProbeCountdown > 0)
+                return state == StateLoaded;
+        }
 
         var loaded = false;
         try
@@ -197,6 +203,9 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
         {
             loaded = false;
         }
+
+        if (!_subscribed)
+            _unsubscribedProbeCountdown = UnsubscribedReprobeCallInterval;
 
         Volatile.Write(ref _loadedState, loaded ? StateLoaded : StateNotLoaded);
         return loaded;

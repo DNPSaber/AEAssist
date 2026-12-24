@@ -18,6 +18,7 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2", "p2_47050_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 极限炫技（转场高危全屏AOE交行吟）", "P2 Xtreme Spectacular (Magical Raidwide / Lethal) - Troubadour (party mitigation) [intermission]")
             .UseCommand("mit.party.troubadour")
+            .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
     }
 }

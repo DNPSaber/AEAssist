@@ -15,6 +15,7 @@ public sealed class P03_P3Script : ITimelineJobScript
 
         plan.OnMechanic("p3_11152_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 大地之怒（泰坦落地致命AOE，交坦培拉扩散团盾）", "P3 Earthen Fury (Magical Raidwide / Lethal) - Tempera Grassa (party shield) [post-retarget]")
-            .UseCommand("mit.party.tempera_grassa");
+            .UseCommand("mit.party.tempera_grassa")
+            .RetryUntilWindowEnd();
     }
 }

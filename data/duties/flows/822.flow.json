@@ -204,7 +204,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d051forgiven_cruelty",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 10186,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -272,18 +272,30 @@
       "kind": "Transition",
       "label": "area_transition",
       "position": {
-        "x": 2.557,
-        "y": -31,
-        "z": -198.642
+        "x": -45.82,
+        "y": -26,
+        "z": -201.852
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 2,
       "expectedDestination": {
-        "x": -112.387,
-        "y": 185.693,
-        "z": -213.157
+        "x": -66.468,
+        "y": 172.766,
+        "z": -213.326
       },
       "transitionMinDisplacementYalms": 12,
-      "transitionTimeoutSec": 20
+      "transitionTimeoutSec": 20,
+      "waypoints": [
+        {
+          "x": -11,
+          "y": -31,
+          "z": -193
+        },
+        {
+          "x": -30.181,
+          "y": -26.491,
+          "z": -195.04
+        }
+      ]
     },
     {
       "id": "wait_12",
@@ -371,7 +383,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d053forgiven_whimsy",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 10188,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -501,7 +513,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d055forgiven_obscenity",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 10190,
       "arenaBounds": {
         "shape": "Rect",
         "center": {

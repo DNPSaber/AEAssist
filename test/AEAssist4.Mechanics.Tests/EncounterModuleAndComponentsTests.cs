@@ -176,6 +176,39 @@ public sealed class EncounterModuleAndComponentsTests
     }
 
     [Fact]
+    public void FallbackHullKeepsAll64ConvexVerticesWithoutRepeatingTheStart()
+    {
+        var patch = new RollingWalkablePatch { HasNavexSupport = false };
+        var points = new Vector2[64];
+        for (var i = 0; i < points.Length; i++)
+            points[i] = new Vector2(i, i * i);
+
+        Assert.Equal(points.Length, patch.UpdateFallbackEntityHull(points, 0f));
+        foreach (var point in points)
+            Assert.True(patch.FallbackHullVertices.Contains(point));
+        Assert.True(patch.ContainsWalkable(new Vector2(1f, 5f), 0f));
+        Assert.False(patch.ContainsWalkable(new Vector2(1f, 0f), 0f));
+    }
+
+    [Fact]
+    public void RollingPatchKeepsOverlappingCellsAndOnlyProbesUnknownCellsAfterShift()
+    {
+        var patch = new RollingWalkablePatch();
+        patch.UpdateAnchor(Vector2.Zero, 1);
+        var blocked = patch.GetCellCenter(8, 8);
+        patch.MarkBlockedAt(blocked);
+        patch.UpdateAnchor(new Vector2(RollingWalkablePatch.CellSizeYalms, 0f), 1);
+
+        Assert.Equal(WalkableCellState.Blocked, patch.GetCellState(blocked));
+        var focus = patch.GetCellCenter(RollingWalkablePatch.GridSide - 1, 8);
+        var probes = new Vector2[RollingWalkablePatch.CellCount + 1];
+        var count = patch.CollectDirtyProbeCells(focus, probes, int.MaxValue);
+        Assert.Equal(RollingWalkablePatch.CellCount - 1, count);
+        Assert.Equal(focus, probes[0]);
+        Assert.False(probes.AsSpan(0, count).Contains(blocked));
+    }
+
+    [Fact]
     public void EncounterWorldTrackerSupports512StatusesAndUsesRelativeTimestamps()
     {
         var tracker = new EncounterWorldTracker();

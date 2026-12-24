@@ -67,8 +67,6 @@ public sealed class Knockback : EncounterComponent
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
         if (!_active) return;
-        var remaining = MathF.Max(0f, _endSec - world.NowSec);
-        if (!IgnoreImmunity && world.HasKnockbackImmunity(world.Player.EntityId, remaining)) return;
         sink.SubmitKinematicsOverride(new KinematicsSpec
         {
             Kind = KinematicsKind.Knockback,

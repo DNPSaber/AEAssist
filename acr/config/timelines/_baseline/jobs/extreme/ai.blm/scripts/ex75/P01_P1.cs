@@ -15,16 +15,19 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_49984_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("回归重波动 (全屏魔法/致命) · 昏乱全队减伤", "P1 Great Return to Nothing (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd()
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_50044_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("深度冻结 (全屏魔法/致命) · 昏乱全队减伤", "P1 Deep Freeze (Magical Raidwide / Lethal) - Addle (party magic mitigation) [2 hits]")
             .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd()
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_50049_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("流星雨 (全屏魔法/致命) · 魔罩吸收自保", "P1 Meteorain (Magical Raidwide / Lethal) - Manaward (personal shield)")
             .UseCommand("mit.self.manaward")
+            .RetryUntilWindowEnd()
             .Confirm("manaward", timeoutMs: 4000, phaseBound: true);
     }
 }

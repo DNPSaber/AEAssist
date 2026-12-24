@@ -3,9 +3,11 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net.Http;
 using System.Text;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Config;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
 using Dalamud.Plugin;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AEAssist4.Framework.OnlineData;
 
@@ -13,7 +15,7 @@ namespace AEAssist4.Framework.OnlineData;
 [Service]
 [SuppressMessage("AEAssist4", "AEAS0010",
     Justification = "Downloads run on background tasks; only immutable snapshots reach the framework thread.")]
-public sealed class OnlineDataCenter(IDalamudPluginInterface pluginInterface) : IDisposable
+public sealed class OnlineDataCenter : IDisposable
 {
     private const string AeAssistResourcesRoot = "https://raw.githubusercontent.com/AEAssistDev/Resources/main/";
     internal const string AoeActionsFile = "AoeActions.json";
@@ -24,14 +26,48 @@ public sealed class OnlineDataCenter(IDalamudPluginInterface pluginInterface) : 
     internal const string SharedDamageVfxFile = "SharedDamageVfx.json";
     internal const string SpreadDamageVfxFile = "SpreadDamageVfx.json";
     internal const string TankBusterVfxFile = "TankBusterVfx.json";
-    private readonly OnlineJsonResource<ImmutableHashSet<uint>> _aoeActions = CreateIdList(pluginInterface, AoeActionsFile);
-    private readonly OnlineJsonResource<ImmutableHashSet<uint>> _tankDeathSentence = CreateIdList(pluginInterface, TankDeathSentenceFile);
-    private readonly OnlineJsonResource<ImmutableHashSet<uint>> _invincibleStatus = CreateIdList(pluginInterface, InvincibleStatusFile);
-    private readonly OnlineJsonResource<NoCastingStatusTable> _noCastingStatus = CreateNoCastingStatusTable(pluginInterface);
-    private readonly OnlineJsonResource<ImmutableHashSet<string>> _multiHitSharedVfx = CreateVfxList(pluginInterface, MultiHitSharedVfxFile);
-    private readonly OnlineJsonResource<ImmutableHashSet<string>> _sharedDamageVfx = CreateVfxList(pluginInterface, SharedDamageVfxFile);
-    private readonly OnlineJsonResource<ImmutableHashSet<string>> _spreadDamageVfx = CreateVfxList(pluginInterface, SpreadDamageVfxFile);
-    private readonly OnlineJsonResource<ImmutableHashSet<string>> _tankBusterVfx = CreateVfxList(pluginInterface, TankBusterVfxFile);
+    private readonly OnlineJsonResource<ImmutableHashSet<uint>> _aoeActions;
+    private readonly OnlineJsonResource<ImmutableHashSet<uint>> _tankDeathSentence;
+    private readonly OnlineJsonResource<ImmutableHashSet<uint>> _invincibleStatus;
+    private readonly OnlineJsonResource<NoCastingStatusTable> _noCastingStatus;
+    private readonly OnlineJsonResource<ImmutableHashSet<string>> _multiHitSharedVfx;
+    private readonly OnlineJsonResource<ImmutableHashSet<string>> _sharedDamageVfx;
+    private readonly OnlineJsonResource<ImmutableHashSet<string>> _spreadDamageVfx;
+    private readonly OnlineJsonResource<ImmutableHashSet<string>> _tankBusterVfx;
+
+    public OnlineDataCenter(IDalamudPluginInterface pluginInterface)
+        : this(pluginInterface, configuration: null, pathLayout: null)
+    {
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public OnlineDataCenter(
+        IDalamudPluginInterface pluginInterface,
+        Configuration? configuration,
+        RuntimePathLayout? pathLayout)
+    {
+        var dataRoot = ResolveOnlineDataDirectory(pluginInterface, configuration, pathLayout);
+        _aoeActions = CreateIdList(dataRoot, AoeActionsFile);
+        _tankDeathSentence = CreateIdList(dataRoot, TankDeathSentenceFile);
+        _invincibleStatus = CreateIdList(dataRoot, InvincibleStatusFile);
+        _noCastingStatus = CreateNoCastingStatusTable(dataRoot);
+        _multiHitSharedVfx = CreateVfxList(dataRoot, MultiHitSharedVfxFile);
+        _sharedDamageVfx = CreateVfxList(dataRoot, SharedDamageVfxFile);
+        _spreadDamageVfx = CreateVfxList(dataRoot, SpreadDamageVfxFile);
+        _tankBusterVfx = CreateVfxList(dataRoot, TankBusterVfxFile);
+    }
+
+    internal static string ResolveOnlineDataDirectory(
+        IDalamudPluginInterface pluginInterface,
+        Configuration? configuration,
+        RuntimePathLayout? pathLayout)
+    {
+        var hasOverride = RuntimePathLayout.TryNormalizeRootedDirectory(configuration?.DataRootOverride) is not null;
+        var root = hasOverride && pathLayout is not null
+            ? pathLayout.EffectiveDataRootDirectory
+            : pluginInterface.GetPluginConfigDirectory();
+        return Path.Combine(root, "OnlineData");
+    }
     private readonly HttpClient _client = new()
     {
         Timeout = TimeSpan.FromSeconds(10),
@@ -339,21 +375,21 @@ public sealed class OnlineDataCenter(IDalamudPluginInterface pluginInterface) : 
         }
     }
 
-    private static OnlineJsonResource<ImmutableHashSet<uint>> CreateIdList(IDalamudPluginInterface pluginInterface, string fileName) =>
-        new(new Uri(AeAssistResourcesRoot + fileName), Path.Combine(pluginInterface.GetPluginConfigDirectory(), "OnlineData", fileName),
+    private static OnlineJsonResource<ImmutableHashSet<uint>> CreateIdList(string onlineDataDirectory, string fileName) =>
+        new(new Uri(AeAssistResourcesRoot + fileName), Path.Combine(onlineDataDirectory, fileName),
             static ids => ids.Count > 0 && !ids.Contains(0));
 
-    private static OnlineJsonResource<NoCastingStatusTable> CreateNoCastingStatusTable(IDalamudPluginInterface pluginInterface) =>
+    private static OnlineJsonResource<NoCastingStatusTable> CreateNoCastingStatusTable(string onlineDataDirectory) =>
         new(new Uri(AeAssistResourcesRoot + NoCastingStatusFile),
-            Path.Combine(pluginInterface.GetPluginConfigDirectory(), "OnlineData", NoCastingStatusFile),
+            Path.Combine(onlineDataDirectory, NoCastingStatusFile),
             IsValidNoCastingStatusTable,
             cacheFormatVersion: 3);
 
     internal static bool IsValidNoCastingStatusTable(NoCastingStatusTable table)
         => table.Count + table.HoldMovementStatusIds.Count is > 0 and <= 4096;
 
-    private static OnlineJsonResource<ImmutableHashSet<string>> CreateVfxList(IDalamudPluginInterface pluginInterface, string fileName) =>
-        new(new Uri(AeAssistResourcesRoot + fileName), Path.Combine(pluginInterface.GetPluginConfigDirectory(), "OnlineData", fileName),
+    private static OnlineJsonResource<ImmutableHashSet<string>> CreateVfxList(string onlineDataDirectory, string fileName) =>
+        new(new Uri(AeAssistResourcesRoot + fileName), Path.Combine(onlineDataDirectory, fileName),
             IsValidVfxList);
 
     internal static bool IsValidVfxList(ImmutableHashSet<string> paths) => paths.Count is > 0 and <= 1024

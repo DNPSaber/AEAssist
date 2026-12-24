@@ -17,47 +17,60 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_50179_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("恶狠狠毁荡：极致防御应对致命魔法死刑", "P1 Revolting Ruin III (Magical Tankbuster / Lethal) - Guardian (major personal mitigation) [tank swap]")
             .UseCommand("mit.self.sentinel")
+            .RetryUntilWindowEnd()
             .Confirm("sentinel", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_50179_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("恶狠狠毁荡：圣盾阵叠加自减", "P1 Revolting Ruin III (Magical Tankbuster / Lethal) - Holy Sheltron (personal mitigation) [tank swap]")
-            .UseCommand("mit.self.sheltron");
+            .UseCommand("mit.self.sheltron")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p1_50401_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("恶狠狠毁荡：铁壁应对魔法死刑", "P1 Revolting Ruin III (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap]")
             .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_47786_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("爆炸多段致命：圣光幕帘提供团盾", "P1 Explosion (Magical Multi-Hit / Lethal) - Divine Veil (party shield) [4 hits]")
             .UseCommand("mit.party.divine_veil")
+            .RetryUntilWindowEnd()
             .Confirm("divine-veil", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_47786_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("爆炸多段致命：武装戍卫覆盖全队", "P1 Explosion (Magical Multi-Hit / Lethal) - Passage of Arms (party mitigation) [4 hits]")
             .UseCommand("mit.party.passage_of_arms")
+            .RetryUntilWindowEnd()
             .Confirm("passage-of-arms", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_50722_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("制裁之光：雪仇覆盖全屏 AOE", "P1 Light of Judgment (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_49739_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("超驱动：圣盾阵兜底（接后续物理顺劈）", "P1 Hyperdrive (Magical Tankbuster / Lethal) - Holy Sheltron (personal mitigation) [tank swap, 3 hits]")
-            .UseCommand("mit.self.sheltron");
+            .UseCommand("mit.self.sheltron")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p1_50179_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("恶狠狠毁荡：干预支援副坦", "P1 Revolting Ruin III (Magical Tankbuster / Lethal) - Intervention (co-tank mitigation) [tank swap]")
-            .UseCommand("mit.ally.intervention");
+            .UseCommand("mit.ally.intervention")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p1_50179_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("恶狠狠毁荡：圣盾阵减伤", "P1 Revolting Ruin III (Magical Tankbuster / Lethal) - Holy Sheltron (personal mitigation) [tank swap]")
-            .UseCommand("mit.self.sheltron");
+            .UseCommand("mit.self.sheltron")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p1_47791_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("强重力：干预支援副坦", "P1 Gravity III (Magical Tankbuster / Low) - Intervention (co-tank mitigation)")
-            .UseCommand("mit.ally.intervention");
+            .UseCommand("mit.ally.intervention")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p1_50722_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("制裁之光：雪仇覆盖全屏 AOE", "P1 Light of Judgment (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_49739_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("超驱动：极致防御覆盖致命魔法死刑及后续顺劈", "P1 Hyperdrive (Magical Tankbuster / Lethal) - Guardian (major personal mitigation) [tank swap, 3 hits]")
-            .UseCommand("mit.self.sentinel");
+            .UseCommand("mit.self.sentinel")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p1_49739_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("超驱动：圣盾阵叠加自减", "P1 Hyperdrive (Magical Tankbuster / Lethal) - Holy Sheltron (personal mitigation) [tank swap, 3 hits]")
-            .UseCommand("mit.self.sheltron");
+            .UseCommand("mit.self.sheltron")
+            .RetryUntilWindowEnd();
     }
 }

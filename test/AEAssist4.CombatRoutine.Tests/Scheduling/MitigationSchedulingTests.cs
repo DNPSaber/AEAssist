@@ -427,7 +427,9 @@ public sealed class MitigationSchedulingTests
         var frame = Frame(100, []) with
         {
             Player = default(PlayerSnapshot) with { ObjectId = 7, Role = JobRole.Tank, IsDead = false },
-            Party = inParty ? new[] { default(PartyMemberSnapshot) with { ObjectId = 8, IsDead = false } } : [],
+            Party = inParty
+                ? new[] { new PartyMemberSnapshot(2, 8, JobId.Warrior, 100, 100, 100, 10_000, 10_000, false) { Role = JobRole.Tank, IsTargetable = true } }
+                : [],
             ActionStates = new[] { ItemState(MitigationKey, 0) with { IsUsable = false, IsOffCooldown = true } }
         };
         tracker.Observe(frame, active: true);
@@ -447,6 +449,74 @@ public sealed class MitigationSchedulingTests
             Assert.Equal(8ul, rotation.LastRequest.TargetObjectId);
             Assert.Equal(marker ? 3_150 : 1_600, rotation.LastRequest.ImpactAtMs);
         }
+    }
+
+    [Theory]
+    [InlineData(JobRole.Healer, false)]
+    [InlineData(JobRole.MeleeDps, false)]
+    [InlineData(JobRole.Tank, true)]
+    public void TankBusterMarkerAllyMitigationOnlyTargetsPartyTanks(JobRole role, bool expected)
+    {
+        // 4 人本里单体圆 AoE 的锁定特效也会命中 TankBuster 特效名单，非坦克队友不应因此被判定为死刑点名。
+        var source = new MarkerSource();
+        var tracker = new DamageMarkerTracker(source, ClassifyMarker);
+        var scheduler = new CombatScheduler(new CombatRoutineSettings { AutoMitigation = true },
+            aoeActions: null, diagnosticsEnabled: false, damageMarkers: tracker);
+        var host = new Host();
+        using var rotation = new MitigationRotation(tankBuster: true, includePartyTargets: true);
+        var job = role == JobRole.Tank ? JobId.Warrior : role == JobRole.Healer ? JobId.WhiteMage : JobId.Dragoon;
+        var frame = Frame(100, []) with
+        {
+            Player = default(PlayerSnapshot) with { ObjectId = 7, Role = JobRole.Tank, IsDead = false },
+            Party = new[]
+            {
+                new PartyMemberSnapshot(2, 8, job, 100, 100, 100, 10_000, 10_000, false)
+                {
+                    Role = role,
+                    IsTargetable = true
+                }
+            },
+            ActionStates = new[] { ItemState(MitigationKey, 0) with { IsUsable = false, IsOffCooldown = true } }
+        };
+        tracker.Observe(frame, active: true);
+        source.Pending.Enqueue(new(8, TankPath, 150));
+        frame = frame with { Header = new(200, 1, 1), Entities = Array.Empty<EntitySnapshot>() };
+        tracker.Observe(frame, active: true);
+
+        Assert.Equal(expected, scheduler.ExecuteFrame(frame, State(200, gcd: 0), host, rotation, true, false).Succeeded);
+        Assert.Equal(expected ? 1 : 0, rotation.TankBusterCalls);
+        if (expected)
+            Assert.Equal(8ul, rotation.LastRequest.TargetObjectId);
+    }
+
+    [Theory]
+    [InlineData(JobRole.Healer, false)]
+    [InlineData(JobRole.MeleeDps, false)]
+    [InlineData(JobRole.Tank, true)]
+    public void BossModTankBusterCastFallbackOnlyProtectsPartyTanks(JobRole role, bool expected)
+    {
+        var scheduler = new CombatScheduler(new CombatRoutineSettings { AutoMitigation = true }, aoeActions: null);
+        using var rotation = new MitigationRotation(tankBuster: true, includePartyTargets: true);
+        var enemy = Enemy(30, 26153, 1_800) with { CastTargetObjectId = 8 };
+        var job = role == JobRole.Tank ? JobId.Warrior : role == JobRole.Healer ? JobId.WhiteMage : JobId.Dragoon;
+        var frame = Frame(1_000, [enemy]) with
+        {
+            Player = default(PlayerSnapshot) with { ObjectId = 7, Role = JobRole.Tank, IsDead = false },
+            Party = new[]
+            {
+                new PartyMemberSnapshot(2, 8, job, 100, 100, 100, 10_000, 10_000, false)
+                {
+                    Role = role,
+                    IsTargetable = true
+                }
+            }
+        };
+        var state = State(1_000, gcd: 0) with { TankBusterAtMs = 2_750 };
+
+        Assert.Equal(expected, scheduler.ExecuteFrame(frame, state, new Host(), rotation, true, false).Succeeded);
+        Assert.Equal(expected ? 1 : 0, rotation.TankBusterCalls);
+        if (expected)
+            Assert.Equal(new MitigationRequest(30, 26153, 2_800) { TargetObjectId = 8 }, rotation.LastRequest);
     }
 
     [Fact]
@@ -1077,6 +1147,108 @@ public sealed class MitigationSchedulingTests
         new HashSet<string> { "vfx/lockon/eff/x6r9_loc01_t0a1" },
         new HashSet<string> { "vfx/lockon/eff/tank_lockon" });
 
+    // 时间轴脚本 mit.* 监听已接管的机制事件：自动减伤不再重复响应，未接管事件照常由自动减伤兜底。
+    [Fact]
+    public void TimelineScriptCoveredEventSuppressesAutoMitigation()
+    {
+        var ev = Hit("p1_hit1", 4_000, actionId: 9001);
+        var schedule = Timeline(ev);
+        using var covered = new MitigationRotation();
+        var coveredScheduler = MitigationScheduler(schedule, (phase, id) => phase == "p1" && id == "p1_hit1");
+        Assert.False(coveredScheduler.ExecuteFrame(Frame(1_000, []), State(1_000, gcd: 0), new Host(), covered, true, false).Succeeded);
+        Assert.Equal(0, covered.Calls);
+
+        using var uncovered = new MitigationRotation();
+        var uncoveredScheduler = MitigationScheduler(schedule, static (_, _) => false);
+        Assert.True(uncoveredScheduler.ExecuteFrame(Frame(1_000, []), State(1_000, gcd: 0), new Host(), uncovered, true, false).Succeeded);
+        Assert.Equal(1, uncovered.Calls);
+        Assert.Equal(new MitigationRequest(0, 9001, 4_000) { DamageType = ev.DamageType, Severity = ev.Severity }, uncovered.LastRequest);
+    }
+
+    // 已接管的较早事件不能让同窗口内更晚的未接管事件饿死：过滤在候选入池前逐条判定。
+    [Fact]
+    public void ScriptCoveredEarlierEventDoesNotStarveLaterUncoveredEvent()
+    {
+        var first = Hit("p1_hit1", 3_500, actionId: 9001);
+        var second = Hit("p1_hit2", 4_000, actionId: 9002);
+        var schedule = Timeline(first, second);
+        using var rotation = new MitigationRotation();
+        var scheduler = MitigationScheduler(schedule, (_, id) => id == "p1_hit1");
+
+        Assert.True(scheduler.ExecuteFrame(Frame(1_000, []), State(1_000, gcd: 0), new Host(), rotation, true, false).Succeeded);
+        Assert.Equal(1, rotation.Calls);
+        Assert.Equal(new MitigationRequest(0, 9002, 4_000) { DamageType = second.DamageType, Severity = second.Severity }, rotation.LastRequest);
+    }
+
+    // 读条技能 ID 命中时间轴事件别名时同样视为脚本接管；命中时刻按 ±1.2 秒容差比对。
+    [Fact]
+    public void ScriptCoverageMatchesTimelineActionAliasAndImpactTolerance()
+    {
+        var ev = Hit("p1_hit", 2_800, actionId: 9001, aliases: [9101]);
+        var schedule = Timeline(ev);
+        var frame = Frame(1_000, [Enemy(30, 9101, 1_800)]);
+        using var covered = new MitigationRotation();
+        var coveredScheduler = MitigationScheduler(schedule, (_, id) => id == "p1_hit");
+        Assert.False(coveredScheduler.ExecuteFrame(frame, State(1_000, gcd: 0), new Host(), covered, true, false).Succeeded);
+        Assert.Equal(0, covered.Calls);
+
+        using var uncovered = new MitigationRotation();
+        var uncoveredScheduler = MitigationScheduler(schedule, static (_, _) => false);
+        Assert.True(uncoveredScheduler.ExecuteFrame(frame, State(1_000, gcd: 0), new Host(), uncovered, true, false).Succeeded);
+        Assert.Equal(1, uncovered.Calls);
+        Assert.Equal(new MitigationRequest(30, 9101, 2_800) { DamageType = ev.DamageType, Severity = ev.Severity }, uncovered.LastRequest);
+
+        // 事件命中 4000、阶段已流逝 1000 -> 期望剩余 3000；读条剩余 1800 差 1200（边界内）判为已接管，1750 差 1250 则放行。
+        var toleranceSchedule = Timeline(Hit("p1_hit", 4_000, actionId: 9001));
+        using var atBoundary = new MitigationRotation();
+        var atBoundaryScheduler = MitigationScheduler(toleranceSchedule, (_, id) => id == "p1_hit");
+        Assert.False(atBoundaryScheduler.ExecuteFrame(Frame(1_000, [Enemy(30, 9001, 1_800)]), State(1_000, gcd: 0), new Host(), atBoundary, true, false).Succeeded);
+        Assert.Equal(0, atBoundary.Calls);
+
+        using var beyondBoundary = new MitigationRotation();
+        var beyondBoundaryScheduler = MitigationScheduler(toleranceSchedule, (_, id) => id == "p1_hit");
+        Assert.True(beyondBoundaryScheduler.ExecuteFrame(Frame(1_000, [Enemy(30, 9001, 1_750)]), State(1_000, gcd: 0), new Host(), beyondBoundary, true, false).Succeeded);
+        Assert.Equal(1, beyondBoundary.Calls);
+    }
+
+    // 无技能 ID 的 BossMod 团伤/死刑提示：脚本接管的死刑事件不能误杀团伤通道，反之亦然。
+    [Fact]
+    public void ScriptCoverageDoesNotCrossChannelsWhenEnemyActionIdIsUnknown()
+    {
+        var tankBusterSchedule = Timeline(Hit("p1_tb", 3_000, actionId: 9200, kind: TimelineEncounterEventKind.TankBuster));
+        using var aoeRotation = new MitigationRotation();
+        var aoeScheduler = MitigationScheduler(tankBusterSchedule, (_, id) => id == "p1_tb");
+        var raidwideState = State(1_000, gcd: 0) with { RaidwideAtMs = 3_500 };
+        Assert.True(aoeScheduler.ExecuteFrame(Frame(1_000, []), raidwideState, new Host(), aoeRotation, true, false).Succeeded);
+        Assert.Equal(1, aoeRotation.Calls);
+        Assert.Equal(new MitigationRequest(0, 0, 3_500), aoeRotation.LastRequest);
+
+        var raidwideSchedule = Timeline(Hit("p1_aoe", 3_000, actionId: 9001));
+        using var busterRotation = new MitigationRotation(tankBuster: true);
+        var busterScheduler = MitigationScheduler(raidwideSchedule, (_, id) => id == "p1_aoe");
+        var busterFrame = Frame(1_000, []) with
+        {
+            Player = default(PlayerSnapshot) with { ObjectId = 7, JobId = JobId.Paladin, Role = JobRole.Tank, IsDead = false }
+        };
+        var busterState = State(1_000, gcd: 0) with { TankBusterAtMs = 3_500, TankBusterPlayersMask = 1UL };
+        Assert.True(busterScheduler.ExecuteFrame(busterFrame, busterState, new Host(), busterRotation, true, false).Succeeded);
+        Assert.Equal(1, busterRotation.TankBusterCalls);
+    }
+
+    // 全局事件带阶段时只匹配当前阶段：别的阶段事件不参与本阶段的接管判定。
+    [Fact]
+    public void ScriptCoverageIgnoresGlobalEventsFromAnotherPhase()
+    {
+        var globalEvent = Hit("p2_hit", 3_000, phaseId: "p2");
+        var schedule = new TimelineSchedule(60_000, [], [], [], [], [globalEvent],
+            new TimelinePhaseGraph("p1", [new TimelinePhase("p1", "P1", null, [], [], [], [])]));
+        using var rotation = new MitigationRotation();
+        var scheduler = MitigationScheduler(schedule, (_, id) => id == "p2_hit");
+
+        Assert.True(scheduler.ExecuteFrame(Frame(1_000, []), State(1_000, gcd: 0) with { RaidwideAtMs = 3_000 }, new Host(), rotation, true, false).Succeeded);
+        Assert.Equal(1, rotation.Calls);
+    }
+
     // 只替换原生特效输入，识别和减伤提交都走生产路径。
     private sealed class MarkerSource : IMemApiDamageVfx
     {
@@ -1103,6 +1275,25 @@ public sealed class MitigationSchedulingTests
         ObjectId = id, Category = CombatEntityCategory.Hostile, IsHostile = true, IsDead = false,
         IsCasting = true, CastActionId = actionId, CastRemainingMs = remaining
     };
+
+    private static TimelineSchedule Timeline(params TimelineEncounterEvent[] phaseEvents) =>
+        new(60_000, [], [], [], [], [], new TimelinePhaseGraph("p1",
+            [new TimelinePhase("p1", "P1", null, [], phaseEvents, [], [])]));
+
+    private static TimelineEncounterEvent Hit(string id, long impactAtMs, uint actionId = 0,
+        TimelineEncounterEventKind kind = TimelineEncounterEventKind.Raidwide,
+        TimelineEventSeverity severity = TimelineEventSeverity.High,
+        string phaseId = "p1",
+        IReadOnlyList<uint>? aliases = null) =>
+        new(id, 0, actionId, null, 0, impactAtMs, kind, TimelineDamageType.Magical, severity, phaseId)
+        {
+            ActionIds = aliases ?? []
+        };
+
+    private static CombatScheduler MitigationScheduler(TimelineSchedule schedule, Func<string?, string, bool> coverage) =>
+        new(new CombatRoutineSettings { AutoMitigation = true }, aoeActions: null, diagnosticsEnabled: false,
+            timelineContext: () => (schedule, new TimelinePhaseState("p1", 1_000, 0)),
+            timelineMitigationCoverage: coverage);
 
     // 包回调给出能力技建议，宿主独立校验动作键与能力技窗口。
     private sealed class MitigationRotation(ActionKind kind = ActionKind.Ogcd, bool tankBuster = false,

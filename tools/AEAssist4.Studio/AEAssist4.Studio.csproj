@@ -15,6 +15,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="AEAssist4.CombatRoutine.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\AEAssist4\AEAssist4.csproj" />
     <ProjectReference Include="..\..\src\AEAssist4.CombatRoutine.Contracts\AEAssist4.CombatRoutine.Contracts.csproj" />
     <ProjectReference Include="..\..\src\AEAssist4.DutyFlow\AEAssist4.DutyFlow.csproj" />

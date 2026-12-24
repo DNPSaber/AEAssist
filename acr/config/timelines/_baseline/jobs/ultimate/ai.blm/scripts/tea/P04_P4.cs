@@ -15,7 +15,8 @@ public sealed class P04_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4_19072_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 二体落地神罚射线（高伤死刑开魔罩自保）", "P4 Chastening Heat (Magical Tankbuster / Lethal) - Manaward (personal shield) [post-retarget]")
-            .UseCommand("mit.self.manaward");
+            .UseCommand("mit.self.manaward")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p4_19075_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 第一次百万神圣（群体致命魔法AOE按目标与冷却状态交昏乱）", "P4 Mega Holy (Magical Raidwide / Lethal) - Addle if targetable & ready")

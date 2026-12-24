@@ -5,6 +5,7 @@
 ## 本目录顶层类型
 
 - `DutyFlowSchema.cs` — `*.flow.json` 纯数据模型与源生成 `DutyFlowJsonContext`。
+- `DutyFlowNodeLabeler.cs` — 步骤可读自动命名器（按 Boss 阶段分段并附加动作语义标签，支持 `Zh`/`En` 嵌入式模板与机械标签识别）。
 - `DutyFlowValidator.cs` — 严格静态校验器（空节点、非有限坐标、相邻跳距衔接、全图 `Y=0` 塌缩、环路/断链/职能参数校验）。
 - `DutyFlowCatalog.cs` — 目录驱动扫描、校验与基于 SHA-256 哈希的被动热重载（无硬编码路径、无后台线程）。
 - `DutyFlowContracts.cs` — `DutyFlowContext`、64 位 `GameObjectId` 的 `DutyFlowActor`、三态 `DutyFlowPortResult`、`IDutyFlowPort` 及状态/失败枚举。

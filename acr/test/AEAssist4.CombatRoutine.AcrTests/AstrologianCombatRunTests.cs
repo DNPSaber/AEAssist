@@ -790,7 +790,31 @@ public sealed class AstrologianCombatRunTests
     }
 
     [Fact]
-    public void ChannelingCollectiveUnconsciousStopsGcdAndOgcdLanes()
+    public void CollectiveUnconsciousResumesDamageWhileTheChannelStatusIsStillPresent()
+    {
+        var world = World();
+        world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 0 });
+        var self = Framework.MemApi.ResolvedActionTarget.ForObjectId(world.Player.ObjectId);
+        Assert.True(world.TryUseAction(CollectiveUnconsciousId, Framework.MemApi.NativeActionKind.Action, self).Succeeded,
+            world.LastFailureReason);
+        world.Advance(400);
+        Assert.True(world.TryGetStatus(AstrologianJobFacts.CollectiveUnconsciousStatus, (uint)world.Player.ObjectId, out _));
+
+        var run = Run(world, 3_000, heal: false);
+        Assert.Contains(run, a => a.ActualId is CombustIIIId or FallMaleficId);
+        Assert.DoesNotContain(run, a => a.ActualId == CollectiveUnconsciousId);
+    }
+
+    [Theory]
+    [InlineData(848u, 1UL, 12_000L, false)]
+    [InlineData(848u, 1UL, null, false)]
+    [InlineData(849u, 1UL, 0L, false)]
+    [InlineData(956u, 1UL, 15_000L, false)]
+    [InlineData(848u, 0xE0000000UL, 0L, false)]
+    [InlineData(849u, FirstAlly, 10_000L, true)]
+    [InlineData(956u, FirstAlly, 15_000L, true)]
+    [InlineData(848u, 1UL, -1L, true)]
+    public void CollectiveUnconsciousWaitsOnlyForOurOwnEffect(uint status, ulong source, long? remainingMs, bool wait)
     {
         InRotation(World(), mitigate: true, heal: true, (_, combat, rotation) =>
         {
@@ -827,21 +851,63 @@ public sealed class AstrologianCombatRunTests
             Assert.NotEqual(ResolverOutcome.StopLane, normalGcd.Outcome);
             Assert.Equal(ResolverOutcome.Execute, normalOgcd.Outcome);
 
-            var channeling = baseFrame with
+            var pending = new ExecutionHistoryEntry(1, new AttemptId(1, 1), null, AstrologianActions.CollectiveUnconscious.Key,
+                CollectiveUnconsciousId, 1, 1, null, 4_800, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var afterUse = baseFrame with
             {
-                Statuses = new[] { new StatusSnapshot(1, 848u, 1, 12_000, 1) }
+                ExecutionHistory = new(new[] { pending }),
+                Statuses = new[] { new StatusSnapshot(1, status, source, remainingMs, 1) }
             };
-            Assert.Equal(ResolverOutcome.StopLane, rotation.Resolve(channeling, gcdKey, combat.Snapshot.Epoch).Outcome);
-            Assert.Equal(ResolverOutcome.StopLane, rotation.Resolve(channeling, ogcdKey, combat.Snapshot.Epoch).Outcome);
+            Assert.Equal(wait ? ResolverOutcome.StopLane : normalGcd.Outcome, rotation.Resolve(afterUse, gcdKey, combat.Snapshot.Epoch).Outcome);
+            var nextOgcd = rotation.Resolve(afterUse, ogcdKey, combat.Snapshot.Epoch);
+            Assert.Equal(wait ? ResolverOutcome.StopLane : ResolverOutcome.Execute, nextOgcd.Outcome);
+            if (!wait)
+                Assert.Equal(normalOgcd.Intent.ActionKey, nextOgcd.Intent.ActionKey);
 
-            var countdownChanneling = channeling with
+            var countdown = afterUse with
             {
-                Encounter = default(EncounterSnapshot) with { InCombat = false, CountdownRemainingMs = 4_000 },
-                Statuses = new[] { new StatusSnapshot(1, 848u, 1, 12_000, 1) }
+                Encounter = default(EncounterSnapshot) with { InCombat = false, CountdownRemainingMs = 4_000 }
             };
-            Assert.Equal(ResolverOutcome.StopLane, rotation.Resolve(countdownChanneling, countdownKey, combat.Snapshot.Epoch).Outcome);
+            Assert.Equal(wait, rotation.Resolve(countdown, countdownKey, combat.Snapshot.Epoch).Outcome == ResolverOutcome.StopLane);
             return true;
         }, linked: true);
+    }
+
+    [Theory]
+    [InlineData(ExecutionHistoryState.Submitted, 1_199, true)]
+    [InlineData(ExecutionHistoryState.Submitted, 1_201, false)]
+    [InlineData(ExecutionHistoryState.Confirmed, 100, false)]
+    [InlineData(ExecutionHistoryState.Rejected, 100, false)]
+    [InlineData(ExecutionHistoryState.TimedOut, 100, false)]
+    [InlineData(ExecutionHistoryState.Cancelled, 100, false)]
+    public void CollectiveUnconsciousReleasesOnConfirmationOrExpirationWithoutStatus(
+        ExecutionHistoryState state, int elapsedMs, bool wait)
+    {
+        InRotation(World(), mitigate: true, heal: true, (_, combat, rotation) =>
+        {
+            var pending = new ExecutionHistoryEntry(1, new AttemptId(1, 1), null, AstrologianActions.CollectiveUnconscious.Key,
+                CollectiveUnconsciousId, 1, 1, null, 1_000, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var latest = pending with
+            {
+                Sequence = 2, State = state, OccurredAtMs = 1_000 + elapsedMs,
+                Evidence = state switch
+                {
+                    ExecutionHistoryState.Confirmed => ExecutionEvidenceKind.ActionEffect,
+                    ExecutionHistoryState.TimedOut => ExecutionEvidenceKind.HostTimeout,
+                    _ => ExecutionEvidenceKind.HostCancellation,
+                }
+            };
+            var frame = BuildAstrologianResolveFrame(rotation.ActionCatalog, false, [], [Hostile(Enemy, 8, dummy: true).Snapshot],
+                [], new AstrologianGauge(AstrologianCard.None, AstrologianCard.None, AstrologianCard.None, AstrologianCard.None, AstrologianDraw.Astral),
+                canSubmitGcd: true, canSubmitOgcd: false) with
+            {
+                Header = new(1_000 + elapsedMs, 1, 1),
+                ExecutionHistory = new(state == ExecutionHistoryState.Submitted ? new[] { pending } : new[] { pending, latest })
+            };
+            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            Assert.Equal(wait ? ResolverOutcome.StopLane : ResolverOutcome.Execute, rotation.Resolve(frame, gcd, combat.Snapshot.Epoch).Outcome);
+            return true;
+        });
     }
 
     [Fact]
@@ -1543,7 +1609,7 @@ public sealed class AstrologianCombatRunTests
             var noRepeatIntersection = rotation.Resolve(bothOnAlly1, ogcdKey, epoch);
             Assert.NotEqual(AstrologianActions.CelestialIntersection.Key, noRepeatIntersection.Intent.ActionKey);
 
-            // 3. 命运之轮起始引导保护（HoldIfChannelingOrStarting）：状态未落地前 1200ms 内 GCD/oGCD StopLane、Mitigation 返回 null。
+            // 3. 命运之轮刚提交、战果与自身效果均未到达时，短暂保护 GCD、oGCD 与减伤。
             var pendingCu = new ExecutionHistoryEntry(
                 1, new AttemptId(1, 1), null, AstrologianActions.CollectiveUnconscious.Key, AstrologianActions.CollectiveUnconscious.CanonicalId,
                 1, 1, null, 300, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);

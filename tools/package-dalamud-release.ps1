@@ -21,7 +21,6 @@ $PluginSrcDir = Join-Path $ConfigurationDir "AEAssist4"
 $AcrSrcDir = Join-Path $ConfigurationDir "ACR"
 $TimelinesBaselineSrcDir = Join-Path $ConfigurationDir "Timelines\_baseline"
 $DutiesSrcDir = Join-Path $ConfigurationDir "Duties"
-$TimelineSkillsSrcDir = Join-Path $ConfigurationDir "TimelineSkills"
 $VersionFile = if ([string]::IsNullOrWhiteSpace($env:AEAssistVersionFile)) { Join-Path $RepoRoot "version.json" } else { $env:AEAssistVersionFile }
 
 $EffectiveRepoSlug = if (-not [string]::IsNullOrWhiteSpace($RepoSlug)) {
@@ -40,8 +39,7 @@ foreach ($required in @(
     (Join-Path $PluginSrcDir "pack-combat-logs.bat"),
     $AcrSrcDir,
     (Join-Path $TimelinesBaselineSrcDir "timeline-repo.json"),
-    (Join-Path $DutiesSrcDir "manifest.json"),
-    (Join-Path $TimelineSkillsSrcDir "cli\AEAssist4.Timeline.Validator.dll")
+    (Join-Path $DutiesSrcDir "manifest.json")
 )) {
     if (-not (Test-Path -LiteralPath $required)) {
         throw "Required build artifact not found: $required. Run build-release.bat first."
@@ -258,11 +256,7 @@ Copy-FilteredTree -SourceDir $TimelinesBaselineSrcDir -DestDir (Join-Path $Stage
 # 4. Bundled declarative duty data (Duties/).
 Copy-FilteredTree -SourceDir $DutiesSrcDir -DestDir (Join-Path $StageRoot "Duties") -ExpectedRelPaths $ExpectedRelPaths -StageRootFull $StageRootFull -ExcludedExtensions @(".pdb", ".xml")
 
-# 5. Bundled TimelineSkills (TimelineSkills/). Note: cli/ intentionally carries Dalamud/FFXIVClientStructs/Lumina for offline L5 validation.
-$SkillsExcludedExt = if ($IncludePdb) { @(".xml") } else { @(".xml", ".pdb") }
-Copy-FilteredTree -SourceDir $TimelineSkillsSrcDir -DestDir (Join-Path $StageRoot "TimelineSkills") -ExpectedRelPaths $ExpectedRelPaths -StageRootFull $StageRootFull -ExcludedExtensions $SkillsExcludedExt
-
-# 6. Final hygiene sweep on staged tree (remove stale files no longer in source + transient dirs/logs).
+# 5. Final hygiene sweep on staged tree (remove stale files no longer in source + transient dirs/logs).
 Get-ChildItem -LiteralPath $StageRootFull -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
     $stageRel = $_.FullName.Substring($StageRootFull.Length).TrimStart('\', '/') -replace '\\', '/'
     if (-not $ExpectedRelPaths.Contains($stageRel) -or $_.Extension -ieq ".log" -or $_.Name -like "*.tmp-*") {
@@ -384,13 +378,15 @@ try {
         "images/icon.png",
         "pack-combat-logs.bat",
         "Timelines/_baseline/timeline-repo.json",
-        "Duties/manifest.json",
-        "TimelineSkills/cli/AEAssist4.Timeline.Validator.dll"
+        "Duties/manifest.json"
     )
     foreach ($reqEntry in $RequiredEntries) {
         if (-not $EntrySet.Contains($reqEntry)) {
             throw "ZIP validation failed: missing required entry '$reqEntry'."
         }
+    }
+    if ($EntrySet | Where-Object { $_.StartsWith("TimelineSkills/", [System.StringComparison]::OrdinalIgnoreCase) }) {
+        throw "ZIP validation failed: TimelineSkills/ must be shipped in AEAssist4-Tools.zip, not AEAssist4.zip."
     }
     if ($AcrEntryDllCount -lt 1) {
         throw "ZIP validation failed: no bundled ACR entry assemblies found under ACR/<Name>/<Name>.dll."

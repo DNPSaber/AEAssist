@@ -18,6 +18,7 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_45680_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
             .Note("无控急行全屏物理死刑AOE：上场前牵制覆减（49.4s，避开53.2s不可选中）", "P1 Unlimited Express (Physical Raidwide / Lethal) - Feint (party physical mitigation)")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

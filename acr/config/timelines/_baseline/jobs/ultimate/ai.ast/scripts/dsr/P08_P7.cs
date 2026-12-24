@@ -14,20 +14,24 @@ public sealed class P08_P7Script : ITimelineJobScript
 
         plan.OnMechanic("p7_28064_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 天龙托尔丹·第一轮三剑一体（交天星交错）", "P7 Trinity (Magical Tankbuster / High) - Celestial Intersection (single-target shield) [tank swap]")
-            .UseCommand("mit.ally.celestial_intersection");
+            .UseCommand("mit.ally.celestial_intersection")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p7_28063_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P7 天龙托尔丹·第一轮三剑一体（交擢升）", "P7 Trinity (Magical Tankbuster / High) - Exaltation (single-target mitigation) [tank swap]")
-            .UseCommand("mit.ally.exaltation");
+            .UseCommand("mit.ally.exaltation")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p7_28058_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 第一轮十亿核爆剑（连续分摊致命AOE交命运之轮）", "P7 Gigaflare's Edge (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
             .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7_28114_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
             .Note("P7 第一轮十亿核爆剑（开启中间学派强化群盾）", "P7 Gigaflare's Edge (Magical Raidwide / Lethal) - Neutral Sect (party shield & healing boost)")
             .UseCommand("mit.party.neutral_sect")
+            .RetryUntilWindowEnd()
             .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7_28063_5", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
@@ -68,7 +72,8 @@ public sealed class P08_P7Script : ITimelineJobScript
 
         plan.OnMechanic("p7_28064_16", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 狂暴前第四轮三剑一体（第二段交天星交错第二层）", "P7 Trinity (Magical Tankbuster / Lethal) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection");
+            .UseCommand("mit.ally.celestial_intersection")
+            .RetryUntilWindowEnd();
     }
 
     private static readonly ActionCatalogKey MacrocosmosKey = new("macrocosmos");

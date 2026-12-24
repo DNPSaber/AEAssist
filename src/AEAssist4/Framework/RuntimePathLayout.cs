@@ -1,10 +1,10 @@
 namespace AEAssist4.Framework;
 
 /// <summary>
-/// 宿主运行时路径布局：统一解析插件安装目录（只读内置内容：Core、Resources、Duties、TimelineSkills、
-/// 内置 ACR 与基线 Timelines）与持久化用户数据目录（生产布局位于 <c>pluginConfigs/AEAssist4/</c>：
-/// Log、用户/第三方 ACR 与时间轴），避免 Dalamud 按版本号更新插件目录时覆盖用户数据。
-/// 开发布局（<c>Output/&lt;Debug|Release&gt;/AEAssist4</c>）保持原有兄弟目录布局。
+/// 宿主运行时路径布局：统一解析插件安装目录（只读内置内容：Core、Resources、内置 ACR、基线 Timelines 与内置 Duties）
+/// 与持久化用户数据目录（生产布局默认位于 <c>pluginConfigs/AEAssist4/</c>，可通过 <c>Configuration.DataRootOverride</c> 覆盖：
+/// Log、用户/第三方 ACR、时间轴、流程/机制与外部编辑器 Tools），避免 Dalamud 按版本号更新插件目录时覆盖用户数据。
+/// 开发布局（<c>Output/&lt;Debug|Release&gt;/AEAssist4</c> 且未设置覆盖根目录）保持原有兄弟目录布局。
 /// </summary>
 public sealed record RuntimePathLayout(
     string RuntimeRoot,
@@ -16,8 +16,17 @@ public sealed record RuntimePathLayout(
     string LogDirectory,
     string DutiesDirectory,
     string? BundledAcrRootDirectory = null,
-    string? BundledTimelinesDirectory = null)
+    string? BundledTimelinesDirectory = null,
+    string? BundledDutiesDirectory = null,
+    string? ToolsDirectory = null,
+    string? DataRootDirectory = null)
 {
+    /// <summary>当前生效的数据根目录（非空；用于展示、快捷打开及判断覆写目录是否变更）。</summary>
+    public string EffectiveDataRootDirectory =>
+        !string.IsNullOrWhiteSpace(DataRootDirectory)
+            ? DataRootDirectory
+            : Path.GetDirectoryName(LogDirectory) ?? RuntimeRoot;
+
     /// <summary>兼容旧版 7 参数构造：自动按运行时根目录解析 <see cref="DutiesDirectory"/>。</summary>
     public RuntimePathLayout(
         string RuntimeRoot,
@@ -39,62 +48,94 @@ public sealed record RuntimePathLayout(
     {
     }
 
-    /// <summary>按插件程序集所在目录与插件配置目录解析统一路径布局。</summary>
+    /// <summary>按插件程序集所在目录、插件配置目录与可选自定义用户数据根解析统一路径布局。</summary>
     public static RuntimePathLayout Resolve(
         string? assemblyDirectory,
-        string? pluginConfigDirectory)
+        string? pluginConfigDirectory,
+        string? dataRootOverride = null)
     {
         var rawRoot = !string.IsNullOrWhiteSpace(assemblyDirectory)
             ? assemblyDirectory
             : ResolveFallbackAssemblyDirectory();
 
         var runtimeRoot = NormalizeDirectoryPath(Path.GetFullPath(rawRoot));
-        var configDir = string.IsNullOrWhiteSpace(pluginConfigDirectory)
-            ? null
-            : NormalizeDirectoryPath(Path.GetFullPath(pluginConfigDirectory));
+        var configDir = TryNormalizeRootedDirectory(pluginConfigDirectory);
+        var overrideRoot = TryNormalizeRootedDirectory(dataRootOverride);
         var isDevLayout = IsDevLayout(runtimeRoot);
 
         var coreDirectory = ResolveCoreDirectory(runtimeRoot);
         var resourcesDirectory = ResolveResourcesDirectory(runtimeRoot, coreDirectory);
-        var timelineSkillsDirectory = ResolveTimelineSkillsDirectory(runtimeRoot);
-        var dutiesDirectory = ResolveDutiesDirectory(runtimeRoot);
 
         string acrRootDirectory;
         string? bundledAcrRootDirectory;
         string timelinesDirectory;
         string? bundledTimelinesDirectory;
+        string dutiesDirectory;
+        string? bundledDutiesDirectory;
+        string timelineSkillsDirectory;
+        string? toolsDirectory;
         string logDirectory;
+        string dataRootDirectory;
 
-        if (isDevLayout)
+        if (isDevLayout && overrideRoot is null)
         {
             acrRootDirectory = ResolveAcrRootDirectory(runtimeRoot, pluginConfigDirectory: null);
             bundledAcrRootDirectory = null;
             timelinesDirectory = ResolveTimelinesDirectory(runtimeRoot, pluginConfigDirectory: null);
             bundledTimelinesDirectory = null;
+            dutiesDirectory = ResolveDutiesDirectory(runtimeRoot);
+            bundledDutiesDirectory = null;
+            timelineSkillsDirectory = ResolveTimelineSkillsDirectory(runtimeRoot);
+            toolsDirectory = null;
             logDirectory = ResolveLogDirectory(runtimeRoot, pluginConfigDirectory: null);
+            dataRootDirectory = configDir ?? Directory.GetParent(runtimeRoot)?.FullName ?? runtimeRoot;
         }
-        else if (configDir is not null)
+        else if ((overrideRoot ?? configDir) is { } effectiveDataRoot)
         {
-            acrRootDirectory = Path.Combine(configDir, "ACR");
-            var bundledAcr = Path.Combine(runtimeRoot, "ACR");
+            dataRootDirectory = effectiveDataRoot;
+
+            acrRootDirectory = Path.Combine(effectiveDataRoot, "ACR");
+            var bundledAcr = ResolveBundledSiblingDirectory(runtimeRoot, "ACR");
             bundledAcrRootDirectory = string.Equals(bundledAcr, acrRootDirectory, StringComparison.OrdinalIgnoreCase)
                 ? null
                 : bundledAcr;
 
-            timelinesDirectory = Path.Combine(configDir, "Timelines");
-            var bundledTimelines = Path.Combine(runtimeRoot, "Timelines");
+            timelinesDirectory = Path.Combine(effectiveDataRoot, "Timelines");
+            var bundledTimelines = ResolveBundledSiblingDirectory(runtimeRoot, "Timelines");
             bundledTimelinesDirectory = string.Equals(bundledTimelines, timelinesDirectory, StringComparison.OrdinalIgnoreCase)
                 ? null
                 : bundledTimelines;
 
-            logDirectory = Path.Combine(configDir, "Log");
+            dutiesDirectory = Path.Combine(effectiveDataRoot, "Duties");
+            var bundledDuties = ResolveDutiesDirectory(runtimeRoot);
+            bundledDutiesDirectory = string.Equals(bundledDuties, dutiesDirectory, StringComparison.OrdinalIgnoreCase)
+                ? null
+                : bundledDuties;
+
+            logDirectory = Path.Combine(effectiveDataRoot, "Log");
+
+            if (string.Equals(effectiveDataRoot, runtimeRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                toolsDirectory = null;
+                timelineSkillsDirectory = ResolveTimelineSkillsDirectory(runtimeRoot);
+            }
+            else
+            {
+                toolsDirectory = Path.Combine(effectiveDataRoot, "Tools");
+                timelineSkillsDirectory = Path.Combine(toolsDirectory, "TimelineSkills");
+            }
         }
         else
         {
+            dataRootDirectory = runtimeRoot;
             acrRootDirectory = Path.Combine(runtimeRoot, "ACR");
             bundledAcrRootDirectory = null;
             timelinesDirectory = Path.Combine(runtimeRoot, "Timelines");
             bundledTimelinesDirectory = null;
+            dutiesDirectory = ResolveDutiesDirectory(runtimeRoot);
+            bundledDutiesDirectory = null;
+            timelineSkillsDirectory = ResolveTimelineSkillsDirectory(runtimeRoot);
+            toolsDirectory = null;
             logDirectory = Path.Combine(runtimeRoot, "Log");
         }
 
@@ -108,7 +149,10 @@ public sealed record RuntimePathLayout(
             logDirectory,
             dutiesDirectory,
             bundledAcrRootDirectory,
-            bundledTimelinesDirectory);
+            bundledTimelinesDirectory,
+            bundledDutiesDirectory,
+            toolsDirectory,
+            dataRootDirectory);
     }
 
     /// <summary>
@@ -287,6 +331,39 @@ public sealed record RuntimePathLayout(
             return Path.Combine(NormalizeDirectoryPath(Path.GetFullPath(pluginConfigDirectory)), "Log");
 
         return Path.Combine(runtimeRoot, "Log");
+    }
+
+    /// <summary>校验并规范化绝对路径；为空、相对路径或格式非法时返回 null。</summary>
+    public static string? TryNormalizeRootedDirectory(string? rawPath)
+    {
+        if (string.IsNullOrWhiteSpace(rawPath))
+            return null;
+
+        var trimmed = rawPath.Trim();
+        if (!Path.IsPathRooted(trimmed))
+            return null;
+
+        try
+        {
+            return NormalizeDirectoryPath(Path.GetFullPath(trimmed));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+    }
+
+    private static string ResolveBundledSiblingDirectory(string runtimeRoot, string folderName)
+    {
+        var direct = Path.Combine(runtimeRoot, folderName);
+        if (Directory.Exists(direct))
+            return direct;
+
+        var parent = Directory.GetParent(runtimeRoot);
+        if (parent is not null && IsBuildConfigurationDirectory(parent.Name))
+            return Path.Combine(parent.FullName, folderName);
+
+        return direct;
     }
 
     private static bool IsDevLayout(string runtimeRoot)

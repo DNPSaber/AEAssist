@@ -225,7 +225,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d041magitek_rearguard",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 7116,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -250,7 +250,14 @@
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 16,
-      "pullPolicy": "NpcTankLead"
+      "pullPolicy": "NpcTankLead",
+      "waypoints": [
+        {
+          "x": 91.566,
+          "y": 40.575,
+          "z": 9.348
+        }
+      ]
     },
     {
       "id": "pull_7",
@@ -262,11 +269,6 @@
       },
       "toleranceYalms": 2.5,
       "waypoints": [
-        {
-          "x": 91.566,
-          "y": 40.575,
-          "z": 9.348
-        },
         {
           "x": 51.722,
           "y": 40,
@@ -382,7 +384,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d042magitek_hexadrone",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 7120,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -515,7 +517,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d043hypertuned_grynewaht",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 7124,
       "arenaBounds": {
         "shape": "Rect",
         "center": {

@@ -7,6 +7,9 @@ using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
+using FFXIVClientStructs.FFXIV.Client.System.Input;
+using FFXIVClientStructs.FFXIV.Client.UI;
+using NativeFramework = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework;
 
 namespace AEAssist4.Framework.MemApi;
 
@@ -58,6 +61,12 @@ internal sealed unsafe class MemApiMovement(
     private const float DirectionDeadbandCos = 0.99965f;
     private const float DirectionSnapCos = 0.70710678f;
     private const float DirectionBlendAlpha = 0.35f;
+
+    // 手柄移动摇杆检测常量：InputData.GetAxisInput(3/4) 返回 [-100, 100] 的标定移动轴（已适配摇杆互换设置）。
+    internal const float GamepadStickDeadzone = 0.18f;
+    private const float GamepadAxisScale = 100f;
+    private const int MovementStickAxisX = 3;
+    private const int MovementStickAxisY = 4;
 
     public bool IsOverrideActive => _overrideActive;
 
@@ -212,21 +221,25 @@ internal sealed unsafe class MemApiMovement(
 
         try
         {
-            if (InputManager.StaticAddressPointers.pInstance != null
-                && InputManager.MemberFunctionPointers.GetInputStatus != null)
+            if (InputManager.MemberFunctionPointers.IsAutoRunning != null
+                && InputManager.IsAutoRunning())
+            {
+                return true;
+            }
+
+            if (InputManager.StaticAddressPointers.pInstance != null)
             {
                 var input = InputManager.Instance();
-                if (input != null)
-                {
-                    if (input->GetInputStatus(InputCode.MOVE_FORE)
+                if (input != null
+                    && InputManager.MemberFunctionPointers.GetInputStatus != null
+                    && (input->GetInputStatus(InputCode.MOVE_FORE)
                         || input->GetInputStatus(InputCode.MOVE_BACK)
                         || input->GetInputStatus(InputCode.MOVE_LEFT)
                         || input->GetInputStatus(InputCode.MOVE_RIGHT)
                         || input->GetInputStatus(InputCode.MOVE_STRIFE_L)
-                        || input->GetInputStatus(InputCode.MOVE_STRIFE_R))
-                    {
-                        return true;
-                    }
+                        || input->GetInputStatus(InputCode.MOVE_STRIFE_R)))
+                {
+                    return true;
                 }
             }
 
@@ -239,10 +252,69 @@ internal sealed unsafe class MemApiMovement(
                     return true;
                 }
             }
+
+            if (IsGamepadMovementActive())
+                return true;
         }
         catch (InvalidOperationException)
         {
             // 原生输入管理器不可用时零异常降级为 false，不再回退 IKeyState 键盘轮询。
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 判定手柄移动摇杆原始轴值（FFXIV <c>InputData.GetAxisInput(3/4)</c> 与 <c>GamepadInputData.LeftStickX/Y</c> 标定范围 [-100, 100]）
+    /// 的径向模长是否严格超过死区阈值。
+    /// </summary>
+    internal static bool IsGamepadStickActive(int rawAxisX, int rawAxisY, float deadzone = GamepadStickDeadzone) =>
+        IsNormalizedStickActive(rawAxisX / GamepadAxisScale, rawAxisY / GamepadAxisScale, deadzone);
+
+    /// <summary>
+    /// 判定归一化二维摇杆向量（各轴 [-1, 1]）的径向模长是否严格超过死区阈值；非有限值安全返回 false。
+    /// </summary>
+    internal static bool IsNormalizedStickActive(float normalizedX, float normalizedY, float deadzone = GamepadStickDeadzone)
+    {
+        if (!float.IsFinite(normalizedX) || !float.IsFinite(normalizedY))
+            return false;
+
+        var threshold = float.IsFinite(deadzone) ? Math.Clamp(deadzone, 0f, 1f) : GamepadStickDeadzone;
+        var magSq = (normalizedX * normalizedX) + (normalizedY * normalizedY);
+        return float.IsFinite(magSq) && magSq > threshold * threshold;
+    }
+
+    private static bool IsGamepadMovementActive()
+    {
+        if (NativeFramework.StaticAddressPointers.ppInstance != null
+            && NativeFramework.MemberFunctionPointers.GetUIModule != null)
+        {
+            var uiInput = UIInputData.Instance();
+            if (uiInput != null)
+            {
+                if (InputData.MemberFunctionPointers.GetAxisInput != null)
+                {
+                    return IsGamepadStickActive(
+                        uiInput->GetAxisInput(MovementStickAxisX),
+                        uiInput->GetAxisInput(MovementStickAxisY));
+                }
+
+                return IsGamepadStickActive(
+                    uiInput->GamepadInputs.LeftStickX,
+                    uiInput->GamepadInputs.LeftStickY);
+            }
+        }
+
+        if (InputDeviceManager.StaticAddressPointers.ppInstance != null)
+        {
+            var deviceManager = InputDeviceManager.Instance();
+            var pad = deviceManager != null ? deviceManager->PadDevice : null;
+            if (pad != null && pad->Settings.PadAvailable)
+            {
+                return IsGamepadStickActive(
+                    pad->GamepadInputData.LeftStickX,
+                    pad->GamepadInputData.LeftStickY);
+            }
         }
 
         return false;
@@ -329,7 +401,8 @@ internal sealed unsafe class MemApiMovement(
             return;
 
         // 仅在主移动结算通道（bAdditiveUnk == 0）注入移动，优先尊重原始手动输入。
-        var userInput = MathF.Abs(*sumLeft) > 0.01f || MathF.Abs(*sumForward) > 0.01f || MathF.Abs(*sumTurnLeft) > 0.01f;
+        // 与 IsGamepadMovementActive 统一死区口径（GamepadStickDeadzone），消除手柄微漂移在 (0.01, 0.18] 的 2.5Hz 抢占风暴。
+        var userInput = IsHookManualInputActive(*sumLeft, *sumForward, *sumTurnLeft);
         _userManualInputInHook = userInput;
         if (userInput)
             return;
@@ -414,6 +487,25 @@ internal sealed unsafe class MemApiMovement(
         return lenSq > 1e-6f ? blended / MathF.Sqrt(lenSq) : targetUnitDir;
     }
 
+    /// <summary>
+    /// 统一判定 <c>RMIWalk</c> 原始结算输出是否属于有效人工移动/转向输入；
+    /// 使用与手柄摇杆检测一致的径向死区（<see cref="GamepadStickDeadzone"/>），避免微漂移引发反复抢占。
+    /// </summary>
+    internal static bool IsHookManualInputActive(
+        float sumLeft,
+        float sumForward,
+        float sumTurnLeft,
+        float deadzone = GamepadStickDeadzone)
+    {
+        if (!float.IsFinite(sumLeft) || !float.IsFinite(sumForward) || !float.IsFinite(sumTurnLeft))
+            return false;
+
+        var threshold = float.IsFinite(deadzone) ? Math.Clamp(deadzone, 0f, 1f) : GamepadStickDeadzone;
+        var moveMagSq = (sumLeft * sumLeft) + (sumForward * sumForward);
+        return (float.IsFinite(moveMagSq) && moveMagSq > threshold * threshold)
+            || MathF.Abs(sumTurnLeft) > threshold;
+    }
+
     private bool TryComputeCameraRelativeInput(Vector3 worldDir, out float sumLeft, out float sumForward)
     {
         sumLeft = 0f;
@@ -429,27 +521,56 @@ internal sealed unsafe class MemApiMovement(
                 return false;
 
             var view = (Matrix4x4)camera->SceneCamera.ViewMatrix;
-            // 视图矩阵右轴为 (M11, M31)，前轴（相机视线水平投影）为 (-M13, -M33)。
-            var camForward = new Vector2(-view.M13, -view.M33);
-            if (camForward.LengthSquared() < 1e-6f)
-                return false;
-            camForward = Vector2.Normalize(camForward);
-            // 水平左向量（面向 camForward 时向左旋转 90 度）。
-            var camLeft = new Vector2(camForward.Y, -camForward.X);
-
-            var target = new Vector2(worldDir.X, worldDir.Z);
-            var len = target.Length();
-            if (len < 1e-6f)
-                return false;
-            target /= len;
-
-            sumForward = Math.Clamp(Vector2.Dot(target, camForward), -1f, 1f);
-            sumLeft = Math.Clamp(Vector2.Dot(target, camLeft), -1f, 1f);
-            return true;
+            return TryProjectWorldDirectionToCamera(in view, worldDir, out sumLeft, out sumForward);
         }
         catch (InvalidOperationException)
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// 经相机视图矩阵水平右轴 <c>(M11, M31)</c> 构造正交水平前/左基底并投影世界方向，
+    /// 在近垂直俯视角（前向量水平分量趋零）下依然保持数值稳定；仅在右轴退化时回退前向列。
+    /// </summary>
+    internal static bool TryProjectWorldDirectionToCamera(
+        in Matrix4x4 view,
+        Vector3 worldDir,
+        out float sumLeft,
+        out float sumForward)
+    {
+        sumLeft = 0f;
+        sumForward = 0f;
+
+        Vector2 camLeft;
+        Vector2 camForward;
+        var camRight = new Vector2(view.M11, view.M31);
+        var rightLenSq = camRight.LengthSquared();
+        if (float.IsFinite(rightLenSq) && rightLenSq >= 1e-6f)
+        {
+            camRight /= MathF.Sqrt(rightLenSq);
+            camLeft = -camRight;
+            // FFXIV 右手系 (+X 东, +Y 上, +Z 南)：Up(0,1,0) × Right(rx,0,rz) = (rz, 0, -rx)。
+            camForward = new Vector2(camRight.Y, -camRight.X);
+        }
+        else
+        {
+            camForward = new Vector2(-view.M13, -view.M33);
+            var fwdLenSq = camForward.LengthSquared();
+            if (!float.IsFinite(fwdLenSq) || fwdLenSq < 1e-6f)
+                return false;
+            camForward /= MathF.Sqrt(fwdLenSq);
+            camLeft = new Vector2(camForward.Y, -camForward.X);
+        }
+
+        var target = new Vector2(worldDir.X, worldDir.Z);
+        var lenSq = target.LengthSquared();
+        if (!float.IsFinite(lenSq) || lenSq < 1e-6f)
+            return false;
+        target /= MathF.Sqrt(lenSq);
+
+        sumForward = Math.Clamp(Vector2.Dot(target, camForward), -1f, 1f);
+        sumLeft = Math.Clamp(Vector2.Dot(target, camLeft), -1f, 1f);
+        return true;
     }
 }

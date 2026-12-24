@@ -14,6 +14,7 @@ public sealed class P02_P2Script : ITimelineJobScript
 
         plan.OnMechanic("p2_26388_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 邪龙 暴君之瞳#2（全团致命魔法AOE，交坦培拉扩散团盾）", "P2 Eye of the Tyrant (Magical Raidwide / Lethal) - Tempera Grassa (party shield)")
-            .UseCommand("mit.party.tempera_grassa");
+            .UseCommand("mit.party.tempera_grassa")
+            .RetryUntilWindowEnd();
     }
 }

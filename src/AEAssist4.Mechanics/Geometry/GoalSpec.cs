@@ -63,6 +63,48 @@ public readonly struct GoalSpec
     public bool RequiresExactOccupancy { get; init; }
     /// <summary>目标求值时玩家是否处于活跃黑魔纹圆盘内。</summary>
     public bool IsInActiveLeyLines { get; init; }
+    /// <summary>目标绝对截止时刻（秒；0 或非有限值表示无截止死线）。</summary>
+    public float DeadlineSec { get; init; }
+
+    private readonly byte _requiredIslandIdPlusOne;
+
+    /// <summary>要求所在平台岛屿 ID + 1（0 表示不限岛屿，1..255 对应岛屿 0..254；保证零初始化安全）。</summary>
+    public byte RequiredIslandIdPlusOne
+    {
+        get => _requiredIslandIdPlusOne;
+        init => _requiredIslandIdPlusOne = value;
+    }
+
+    /// <summary>要求所在平台岛屿 ID（<see cref="HazardStateCondition.AnyIsland"/> 表示不限岛屿）。</summary>
+    public byte RequiredIslandId
+    {
+        get => _requiredIslandIdPlusOne == 0 ? HazardStateCondition.AnyIsland : (byte)(_requiredIslandIdPlusOne - 1);
+        init => _requiredIslandIdPlusOne = value == HazardStateCondition.AnyIsland ? (byte)0 : (byte)(value + 1);
+    }
+
+    /// <summary>目标要求具备的遍历状态位掩码（必须全部具备）。</summary>
+    public TraversalStateMask RequiredStateMask { get; init; }
+
+    /// <summary>目标禁止具备的遍历状态位掩码（任意一位激活即违背）。</summary>
+    public TraversalStateMask ForbiddenStateMask { get; init; }
+
+    /// <summary>是否包含跨岛或遍历状态约束。</summary>
+    public bool HasIslandOrStateRequirement =>
+        _requiredIslandIdPlusOne != 0
+        || RequiredStateMask != TraversalStateMask.None
+        || ForbiddenStateMask != TraversalStateMask.None;
+
+    /// <summary>判断给定平台岛屿与遍历状态是否满足本目标的非平面约束。</summary>
+    public bool IsStateAndIslandSatisfied(byte currentIslandId, TraversalStateMask activeStateMask)
+    {
+        if (_requiredIslandIdPlusOne != 0 && currentIslandId != (byte)(_requiredIslandIdPlusOne - 1))
+            return false;
+        if (RequiredStateMask != TraversalStateMask.None && (activeStateMask & RequiredStateMask) != RequiredStateMask)
+            return false;
+        if (ForbiddenStateMask != TraversalStateMask.None && (activeStateMask & ForbiddenStateMask) != TraversalStateMask.None)
+            return false;
+        return true;
+    }
 
     /// <summary>默认无目标规约。</summary>
     public static GoalSpec None(float softMarginYalms = 0.75f) => new()

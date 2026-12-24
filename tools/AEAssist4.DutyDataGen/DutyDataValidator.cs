@@ -172,6 +172,21 @@ public static class DutyDataValidator
 
             if (d.TerritoryId != 0u && d.TerritoryId == d.ContentFinderConditionId)
                 report.Errors.Add($"[{d.DutyKey}] Suspect TerritoryId == CFC ({d.TerritoryId}).");
+
+            if (d.LocalizedNames is not null)
+            {
+                var seenLangs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var kv in d.LocalizedNames)
+                {
+                    if (string.IsNullOrWhiteSpace(kv.Key))
+                        report.Errors.Add($"[{d.DutyKey}] LocalizedNames contains an empty language key.");
+                    else if (!seenLangs.Add(kv.Key.Trim()))
+                        report.Errors.Add($"[{d.DutyKey}] LocalizedNames contains duplicate language key '{kv.Key}'.");
+
+                    if (string.IsNullOrWhiteSpace(kv.Value))
+                        report.Errors.Add($"[{d.DutyKey}] LocalizedNames['{kv.Key}'] is empty.");
+                }
+            }
         }
 
         return byKey;

@@ -16,34 +16,42 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_50179_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 恶狠狠毁荡（首轮致命死刑开铁壁）", "P1 Revolting Ruin III (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap]")
             .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_50179_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 恶狠狠毁荡（首轮致命死刑补原初的血气）", "P1 Revolting Ruin III (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap]")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_47786_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 爆炸（多段致命AOE交雪仇）", "P1 Explosion (Magical Multi-Hit / Lethal) - Reprisal (party mitigation) [4 hits]")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_49739_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 超驱动（致命死刑开原初的血气）", "P1 Hyperdrive (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap, 3 hits]")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_50179_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 恶狠狠毁荡（二轮致命死刑开原初的血气）", "P1 Revolting Ruin III (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap]")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_50722_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 制裁之光（二轮致命全团AOE交雪仇）", "P1 Light of Judgment (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_49739_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 超驱动（二轮致命死刑开铁壁）", "P1 Hyperdrive (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_49739_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 超驱动（二轮致命死刑补原初的血气）", "P1 Hyperdrive (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap, 3 hits]")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
     }
 }

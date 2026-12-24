@@ -50,6 +50,7 @@ public sealed class RotationManager : IDisposable
     private readonly PackageInvocationRegistry _registry = new();
     private readonly ILocalization _localization;
     private readonly IServiceProvider _services;
+    private readonly RuntimePathLayout? _pathLayout;
     private LoadedRotation? _currentRotation;
     private JobId? _observedJob;
     private AcrDutyContext? _observedDutyContext;
@@ -70,6 +71,7 @@ public sealed class RotationManager : IDisposable
         _configuration = configuration;
         _services = services;
         _timeline = timeline;
+        _pathLayout = pathLayout;
         if (pathLayout is not null)
         {
             AcrRootDirectory = pathLayout.AcrRootDirectory;
@@ -95,11 +97,21 @@ public sealed class RotationManager : IDisposable
 
     /// <summary>覆写 ACR 根目录（供无头验收工具与模拟器 <c>--acr=&lt;dir&gt;</c> 指定包目录，保证首帧自动重载扫同一目录）。</summary>
     public void SetAcrRootDirectory(string directory)
+        => SetAcrRootDirectories(directory, null);
+
+    /// <summary>同时覆写用户可写 ACR 根目录与可选内置只读 ACR 根目录。</summary>
+    public void SetAcrRootDirectories(string userAcrDirectory, string? bundledAcrDirectory)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
-        AcrRootDirectory = Path.GetFullPath(directory);
-        BundledAcrRootDirectory = null;
+        ArgumentException.ThrowIfNullOrWhiteSpace(userAcrDirectory);
+        AcrRootDirectory = Path.GetFullPath(userAcrDirectory);
+        BundledAcrRootDirectory = NormalizeDistinctRoot(bundledAcrDirectory, AcrRootDirectory);
     }
+
+    /// <summary>判断指定目录名在内置只读 ACR 目录中是否存在可加载的入口包。</summary>
+    internal bool HasBundledPackage(string folderName)
+        => !string.IsNullOrWhiteSpace(folderName)
+            && !string.IsNullOrWhiteSpace(BundledAcrRootDirectory)
+            && File.Exists(Path.Combine(BundledAcrRootDirectory, folderName, folderName + ".dll"));
     public WeakReference? LastFailedCandidateContext { get; private set; }
     internal JobId? CurrentJob => _client.CurrentJob;
     internal AcrDutyContext CurrentDutyContext => _observedDutyContext ?? ResolveDutyContext();
@@ -118,7 +130,7 @@ public sealed class RotationManager : IDisposable
         get
         {
             var rotations = Volatile.Read(ref _rotations);
-            return new() { AcrRootDirectory = AcrRootDirectory, LoadedFolderCount = Volatile.Read(ref _sessions).Count, LoadedRotationCount = rotations.Length, CurrentRotation = _currentRotation, LoadedRotations = rotations, Records = Volatile.Read(ref _records) };
+            return new() { AcrRootDirectory = AcrRootDirectory, BundledAcrRootDirectory = BundledAcrRootDirectory, LoadedFolderCount = Volatile.Read(ref _sessions).Count, LoadedRotationCount = rotations.Length, CurrentRotation = _currentRotation, LoadedRotations = rotations, Records = Volatile.Read(ref _records) };
         }
     }
 
@@ -228,14 +240,14 @@ public sealed class RotationManager : IDisposable
     public void ReloadAll()
     {
         Directory.CreateDirectory(AcrRootDirectory);
-        // 生产分层目录：先收集只读内置 ACR，再用可写用户目录同名覆盖（外部/用户包优先）。
+        // 生产分层目录：先收集只读内置 ACR，再用可写用户目录同名覆盖（外部/用户包优先）；跳过 `.staging`、`.*.bak.*` 等隐藏目录。
         var folders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (!string.IsNullOrWhiteSpace(BundledAcrRootDirectory) && Directory.Exists(BundledAcrRootDirectory))
         {
             foreach (var folder in Directory.EnumerateDirectories(BundledAcrRootDirectory))
             {
                 var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder));
-                if (!string.IsNullOrWhiteSpace(name))
+                if (!string.IsNullOrWhiteSpace(name) && !name.StartsWith('.'))
                     folders[name] = folder;
             }
         }
@@ -243,7 +255,7 @@ public sealed class RotationManager : IDisposable
         foreach (var folder in Directory.EnumerateDirectories(AcrRootDirectory))
         {
             var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder));
-            if (!string.IsNullOrWhiteSpace(name))
+            if (!string.IsNullOrWhiteSpace(name) && !name.StartsWith('.'))
                 folders[name] = folder;
         }
 
@@ -318,6 +330,16 @@ public sealed class RotationManager : IDisposable
         }
 
         return userPath;
+    }
+
+    private bool IsUnderBundledAcrRoot(string folderPath)
+    {
+        if (string.IsNullOrWhiteSpace(BundledAcrRootDirectory))
+            return false;
+
+        var bundledWithSep = Path.TrimEndingDirectorySeparator(Path.GetFullPath(BundledAcrRootDirectory)) + Path.DirectorySeparatorChar;
+        var full = Path.GetFullPath(folderPath);
+        return full.StartsWith(bundledWithSep, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string? NormalizeDistinctRoot(string? candidate, string primary)
@@ -530,7 +552,8 @@ public sealed class RotationManager : IDisposable
                 // 构造时就把设置值塞进去：OnEnter 可能早于第一帧 RunFrame，那时候读设置不能是空的。
                 var actionsApi = _services.GetService(typeof(AEAssist4.Framework.MemApi.IMemApiAction)) as AEAssist4.Framework.MemApi.IMemApiAction;
                 var proxy = new PackageRotationProxy(_registry, sessionKey, metadata, callbacks, factStore, actionsApi) { SettingsValues = uiSession.ContractSettings };
-                loaded.Add(new LoadedRotation(folderName, assemblyPath, proxy, uiSession, identity, sessionKey));
+                var isBundled = IsUnderBundledAcrRoot(folderPath);
+                loaded.Add(new LoadedRotation(folderName, assemblyPath, proxy, uiSession, identity, sessionKey, isBundled));
             }
             RotationCandidateValidator.ValidateDeclaredActions(loaded);
             // 成功路径和失败路径都要留痕：ACR 没加载起来是最常见的"什么都没发生"之一。
@@ -904,7 +927,14 @@ public sealed class RotationManager : IDisposable
     }
 
     private const int MaxRecords = 200;
-    private string ResolveSettingsDirectory(RotationIdentity identity) => Path.Combine(_pluginInterface.GetPluginConfigDirectory(), "CombatRoutine", "Settings", identity.PackageId.Value, identity.RotationId.Value);
+    private string ResolveSettingsDirectory(RotationIdentity identity)
+    {
+        var hasOverride = RuntimePathLayout.TryNormalizeRootedDirectory(_configuration.DataRootOverride) is not null;
+        var settingsRoot = hasOverride && _pathLayout is not null
+            ? _pathLayout.EffectiveDataRootDirectory
+            : _pluginInterface.GetPluginConfigDirectory();
+        return Path.Combine(settingsRoot, "CombatRoutine", "Settings", identity.PackageId.Value, identity.RotationId.Value);
+    }
     // `RotationManager` 的 ACR 根统一委托给 `RuntimePathLayout`，装载与卸载走同一份口径。
     public static string ResolveAcrRootDirectory(IDalamudPluginInterface pluginInterface)
     {

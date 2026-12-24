@@ -15,12 +15,15 @@ public sealed class P04_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4_40250_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 无尽顿悟 #1（双体致命分摊交防守之桑巴）", "P4 Morn Afah (Magical Raidwide / Lethal) - Shield Samba (party mitigation)")
-            .UseCommand("mit.party.shield_samba");
+            .UseCommand("mit.party.shield_samba")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p4_40298_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
             .Note("P4 时间结晶（大圈转场致命AOE交治疗之华尔兹抬血）", "P4 Crystallize Time (Magical Raidwide / Lethal) - Curing Waltz (party heal) [intermission]")
-            .UseCommand("mit.party.curing_waltz");
+            .UseCommand("mit.party.curing_waltz")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p4_40250_2", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
             .Note("P4 无尽顿悟 #2（二运收尾致命分摊交治疗之华尔兹抬血）", "P4 Morn Afah (Magical Raidwide / Lethal) - Curing Waltz (party heal) [finale]")
-            .UseCommand("mit.party.curing_waltz");
+            .UseCommand("mit.party.curing_waltz")
+            .RetryUntilWindowEnd();
     }
 }

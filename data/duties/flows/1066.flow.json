@@ -149,7 +149,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d_r2d2_1066_b1",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 4177,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -313,7 +313,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d_r2d2_1066_b2",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 4180,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -367,7 +367,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -116.48,
-        "y": -0,
+        "y": 0,
         "z": -0.144
       },
       "toleranceYalms": 2.5,
@@ -379,7 +379,7 @@
       "kind": "Transition",
       "position": {
         "x": -116.48,
-        "y": -0,
+        "y": 0,
         "z": -0.144
       },
       "toleranceYalms": 2.5,
@@ -444,7 +444,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d_r2d2_1066_b3",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 4182,
       "arenaBounds": {
         "shape": "Rect",
         "center": {

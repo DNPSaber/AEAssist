@@ -9,6 +9,7 @@
 - `JobCatalog`（`JobCatalog.cs`）— 只读全职业索引：`All`（23 职业）、`For`、`Has`、`ForGauge`、`TryGetAnimationLockMs`；`For`/`ForGauge` 共享同一单例，未知键返回 `null`。
 - `JobActionPositional`（`JobActionPositional.cs`）— 六近战职业技能 ID 到身位要求常量（`None`/`Rear`/`Flank`/`Front`）的静态映射 `Of(uint)`、未命中威力惩罚表 `MissedPotencyPenalty(uint)` 及真北常量（`TrueNorthActionId`/`TrueNorthStatusId`）。
 - `JobRangeFacts`（`JobRangeFacts.cs`）— 按职能划分的基础射程：坦克/近战 3 米、其余战斗职能 25 米，未知或非战斗职业返回 0。
+- `JobRoleFacts`（`JobRoleFacts.cs`）— 按职业推出 `JobRole` 的事实表 `RoleOf(JobId?)`：游戏 `ClassJob.Role` 把远程物理与法系都记为 3，分不出两者，帧快照据此以职业身份定量职能（含基础职业与驯兽师），非战斗/未知职业返回 `None`。
 - `SharedCombatFacts`（`SharedCombatFacts.cs`）— 跨职业通用战斗常量（如 `SprintActionId`/`SprintStatusId`）。
 - `JobFactsHasher`（`JobFactsHasher.cs`）— `ComputeHash` 确定性 SHA-256 指纹计算器，供职业定义初始化与离线对账 `FactsHash`。
 - `AcrCapabilityExporter`（`AcrCapabilityExporter.cs`）— 向时间轴导出动作、设置、命令、热键、事实与量谱字段清单。

@@ -53,6 +53,7 @@ internal sealed partial class RotationPanel
     private readonly IRotationUiService? _uiService;
     private readonly IClock? _clock;
     private readonly RuntimePathLayout? _pathLayout;
+    private readonly StudioToolsService? _studioTools;
     private UiToastState _recapCopyToast;
     private IReadOnlyList<TimelineOptionDefinition>? _cachedTimelineOptions;
     private string[] _cachedOptionControlIds = [];
@@ -74,7 +75,8 @@ internal sealed partial class RotationPanel
         AcrRepositoryService? repositoryService = null, IRotationUiService? uiService = null,
         IClock? clock = null, RuntimePathLayout? pathLayout = null,
         TimelineRepositoryService? timelineRepositoryService = null,
-        ILocalization? localization = null)
+        ILocalization? localization = null,
+        StudioToolsService? studioTools = null)
     {
         _combatRoutine = combatRoutine;
         _rotationManager = rotationManager;
@@ -88,6 +90,7 @@ internal sealed partial class RotationPanel
         _uiService = uiService;
         _clock = clock;
         _pathLayout = pathLayout;
+        _studioTools = studioTools;
         _reloadFolderName = configuration.CombatRoutine.LastReloadFolder;
         _drawDutyModeOptions = DrawDutyModeOptions;
         _drawCurrentPartyPositionOptions = DrawCurrentPartyPositionOptions;
@@ -667,7 +670,17 @@ internal sealed partial class RotationPanel
         UiToast.DrawSameLine(ref _recapCopyToast, nowMs);
 
         if (!string.IsNullOrWhiteSpace(_studioLaunchError))
+        {
             StatusBadge.Warning(_studioLaunchError);
+            if (_studioTools is not null && _studioTools.Snapshot.State is StudioToolsState.NotInstalled or StudioToolsState.Failed or StudioToolsState.UpdateAvailable)
+            {
+                UiLayout.SameLine(() =>
+                {
+                    if (ScaledButton.Draw(App.Loc("config.tools_install_btn"))) // 下载编辑器工具
+                        _studioTools.StartInstallOrUpdate();
+                });
+            }
+        }
 
         if (!string.IsNullOrWhiteSpace(status.LastDiagnostic))
         {
@@ -825,9 +838,10 @@ internal sealed partial class RotationPanel
         var skillsDir = !string.IsNullOrEmpty(_pathLayout?.TimelineSkillsDirectory)
             ? _pathLayout.TimelineSkillsDirectory
             : App.TimelineSkillsDirectory;
-        var cliDll = string.IsNullOrWhiteSpace(skillsDir)
-            ? string.Empty
-            : Path.Combine(skillsDir, "cli", "AEAssist4.Timeline.Validator.dll");
+        var cliDll = _studioTools?.ResolveTimelineStudioDllPath()
+            ?? (string.IsNullOrWhiteSpace(skillsDir)
+                ? string.Empty
+                : Path.Combine(skillsDir, "cli", "AEAssist4.Timeline.Validator.dll"));
         var openBat = string.IsNullOrWhiteSpace(skillsDir)
             ? string.Empty
             : Path.Combine(skillsDir, "open-studio.bat");
@@ -840,13 +854,17 @@ internal sealed partial class RotationPanel
             ProcessStartInfo startInfo;
             if (!string.IsNullOrEmpty(cliDll) && File.Exists(cliDll))
             {
-                startInfo = new ProcessStartInfo
+                var launchCmd = DotnetHostResolver.ResolveLaunchCommand(cliDll);
+                if (!launchCmd.Found)
                 {
-                    FileName = "dotnet",
-                    WorkingDirectory = skillsDir,
-                    UseShellExecute = true,
-                };
-                startInfo.ArgumentList.Add(cliDll);
+                    _studioLaunchError = App.Loc("combat.timeline_studio_launch_failed", launchCmd.ErrorMessage ?? "No .NET runtime found"); // 启动时间轴编辑器失败：{0}
+                    CoreLogger.Warning($"Timeline Studio runtime not found: {launchCmd.ErrorMessage}");
+                    return;
+                }
+
+                startInfo = DotnetHostResolver.CreateProcessStartInfo(
+                    launchCmd,
+                    Path.GetDirectoryName(cliDll) ?? skillsDir);
                 startInfo.ArgumentList.Add("studio");
             }
             else if (!string.IsNullOrEmpty(openBat) && File.Exists(openBat))
@@ -860,16 +878,21 @@ internal sealed partial class RotationPanel
             }
             else
             {
-                _studioLaunchError = App.Loc("combat.timeline_studio_missing", skillsDir); // 未找到时间轴编辑器（目录：{0}）
-                CoreLogger.Warning($"Timeline Studio CLI not found under '{skillsDir}'.");
+                _studioLaunchError = App.Loc("combat.timeline_studio_missing", _pathLayout?.ToolsDirectory ?? skillsDir); // 未找到时间轴编辑器，请在设置页点击「下载编辑器工具」或检查：{0}
+                CoreLogger.Warning($"Timeline Studio CLI not found under '{_pathLayout?.ToolsDirectory ?? skillsDir}'.");
                 return;
             }
 
-            var acrDir = _rotationManager.AcrRootDirectory;
+            var userAcrDir = _rotationManager.AcrRootDirectory;
+            var bundledAcrDir = _rotationManager.BundledAcrRootDirectory;
+            var bundledTimelinesDir = _pathLayout?.BundledTimelinesDirectory;
+
             AppendTimelineStudioArguments(
                 startInfo.ArgumentList,
                 timelinesDir,
-                !string.IsNullOrWhiteSpace(acrDir) && Directory.Exists(acrDir) ? acrDir : null,
+                bundledTimelinesDir,
+                !string.IsNullOrWhiteSpace(userAcrDir) && Directory.Exists(userAcrDir) ? userAcrDir : null,
+                !string.IsNullOrWhiteSpace(bundledAcrDir) && Directory.Exists(bundledAcrDir) ? bundledAcrDir : null,
                 !string.IsNullOrWhiteSpace(encounterPath) && File.Exists(encounterPath) ? encounterPath : null,
                 !string.IsNullOrWhiteSpace(jobPath) && File.Exists(jobPath) ? jobPath : null,
                 CurrentUiLanguage);
@@ -883,11 +906,23 @@ internal sealed partial class RotationPanel
         }
     }
 
-    // 纯函数：拼装传给 Timeline Studio CLI 的命令行参数（含当前宿主语言 `--lang`），供无头单元测试直接验证。
+    // 纯函数：拼装传给 Timeline Studio CLI 的命令行参数（兼容单目录签名）。
     internal static void AppendTimelineStudioArguments(
         IList<string> args,
         string? timelinesDir,
         string? acrDir,
+        string? encounterPath,
+        string? jobPath,
+        string? uiLanguage)
+        => AppendTimelineStudioArguments(args, timelinesDir, bundledTimelinesDir: null, acrDir, bundledAcrDir: null, encounterPath, jobPath, uiLanguage);
+
+    // 纯函数：拼装传给 Timeline Studio CLI 的双根目录命令行参数（含当前宿主语言 `--lang`），供无头单元测试直接验证。
+    internal static void AppendTimelineStudioArguments(
+        IList<string> args,
+        string? timelinesDir,
+        string? bundledTimelinesDir,
+        string? acrDir,
+        string? bundledAcrDir,
         string? encounterPath,
         string? jobPath,
         string? uiLanguage)
@@ -901,10 +936,22 @@ internal sealed partial class RotationPanel
             args.Add(timelinesDir);
         }
 
+        if (!string.IsNullOrWhiteSpace(bundledTimelinesDir))
+        {
+            args.Add("--bundled-timelines-dir");
+            args.Add(bundledTimelinesDir);
+        }
+
         if (!string.IsNullOrWhiteSpace(acrDir))
         {
             args.Add("--acr-dir");
             args.Add(acrDir);
+        }
+
+        if (!string.IsNullOrWhiteSpace(bundledAcrDir))
+        {
+            args.Add("--bundled-acr-dir");
+            args.Add(bundledAcrDir);
         }
 
         if (!string.IsNullOrWhiteSpace(encounterPath))

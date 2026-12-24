@@ -15,9 +15,11 @@ public sealed class P01_P1Script : ITimelineJobScript
 
         plan.OnMechanic("p1_31503_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 大功率波动炮P（全塔阶段高伤AOE交防守之桑巴）", "P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Shield Samba (party mitigation) [2 hits]")
-            .UseCommand("mit.party.shield_samba");
+            .UseCommand("mit.party.shield_samba")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p1_31505_2", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
             .Note("P1 波动炮P（尾段点名多段交治疗之华尔兹抬血）", "P1 Wave Cannon Kyrios (Magical Multi-Hit / Medium) - Curing Waltz (party heal) [finale, 3 hits]")
-            .UseCommand("mit.party.curing_waltz");
+            .UseCommand("mit.party.curing_waltz")
+            .RetryUntilWindowEnd();
     }
 }

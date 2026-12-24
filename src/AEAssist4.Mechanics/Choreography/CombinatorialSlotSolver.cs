@@ -153,11 +153,11 @@ public sealed class CombinatorialSlotSolver
         var n = Math.Min(slotCount, memberCount);
 
         if (n <= 0)
-            return new SlotSolveResult(default, 0, SlotSolveMode.HungarianIndependent,
-                RebindGatePhase.StartupProtection, SlotRebindReason.None, false, false, -1, -1, Vector2.Zero, 0, 0f, (byte)stageIdx);
+            return EmptyResult(stageIdx);
 
-        // 仅在本阶段自身 RuleId 变化或时间回退时重置本阶段槽，绝不误清其他阶段！
-        if (!state.Initialized || state.ActiveRuleId != rule.RuleId || nowSec < state.LastUpdateSec - 0.5f)
+        // 规则切换、时间回退或承诺槽超出当前分配范围时，只重置本阶段。
+        if (!state.Initialized || state.ActiveRuleId != rule.RuleId || nowSec < state.LastUpdateSec - 0.5f
+            || state.CommittedSelfSlot >= n)
         {
             state.Reset();
             state.ActiveRuleId = rule.RuleId;
@@ -182,7 +182,8 @@ public sealed class CombinatorialSlotSolver
         for (var m = 0; m < n; m++)
         {
             ref readonly var mem = ref members[m];
-            var allowedMember = rule.AllowedPartyMask.IsEmpty || rule.AllowedPartyMask.Has(m);
+            var partyMaskSlot = mem.PartySlotIndex >= 0 ? mem.PartySlotIndex : m;
+            var allowedMember = rule.AllowedPartyMask.IsEmpty || rule.AllowedPartyMask.Has(partyMaskSlot);
             var ineligible = !allowedMember || !mem.IsAlive || mem.IsIncapacitated;
             for (var s = 0; s < n; s++)
             {
@@ -199,7 +200,7 @@ public sealed class CombinatorialSlotSolver
                     cost += 500f;
                 if (cand.PreferredPosition != PartyPosition.None && cand.PreferredPosition == mem.PartyPosition)
                     cost -= 25f;
-                if (mem.Role == JobRole.MagicDps && state.CommittedSelfSlot >= 0 && mem.IsSelf && s != state.CommittedSelfSlot)
+                if (mem.Role is JobRole.MagicDps or JobRole.Healer && state.CommittedSelfSlot >= 0 && mem.IsSelf && s != state.CommittedSelfSlot)
                     cost += CasterRebindInertiaPenalty;
                 if (mem.HasActiveLeyLines && Vector2.Distance(cand.AnchorXZ, mem.ActiveLeyLinesCenterXZ) > EffectiveLeyLinesRadiusYalms)
                     cost += LeyLinesLeavePenalty;
@@ -211,6 +212,8 @@ public sealed class CombinatorialSlotSolver
         Span<int> assign = stackalloc int[n];
         assign.Fill(-1);
         var totalCost = SlotSolverAlgorithms.SolveHungarian(costs, n, assign);
+        if (!float.IsFinite(totalCost))
+            return EmptyResult(stageIdx);
 
         var gatePhase = elapsed < StartupProtectionDurationSec && remaining > StartupMinRemainingSec
             ? RebindGatePhase.StartupProtection
@@ -261,6 +264,7 @@ public sealed class CombinatorialSlotSolver
                         if (members[selfIdx].IsCasting || members[selfIdx].HasActiveLeyLines)
                             reqDwell += CasterYieldDwellBonusSec;
                         var usurped = CheckAllyOccupyingSlot(state, members[..n], in rule, selfIdx, curSlot, reqDwell, out var passThrough, out var lowDwell);
+                        var anyDead = HasDeadAlly(members[..n]);
                         var travelSec = Vector2.Distance(members[selfIdx].PositionXZ, rule.Slots[solvedSelfSlot].AnchorXZ) / members[selfIdx].EffectiveMoveSpeed;
                         var reachOk = (travelSec + exitMarginSec) <= (remaining - MinEmptySlotReachMarginSec);
 
@@ -270,7 +274,7 @@ public sealed class CombinatorialSlotSolver
                             reason = SlotRebindReason.RejectedHighSpeedPassThrough;
                         else if (lowDwell)
                             reason = SlotRebindReason.RejectedInsufficientDwell;
-                        else if (usurped && !reachOk)
+                        else if ((usurped || anyDead) && !reachOk)
                             reason = SlotRebindReason.RejectedInsufficientReachMargin;
                         else if (usurped)
                         {
@@ -278,10 +282,26 @@ public sealed class CombinatorialSlotSolver
                             didRebind = true;
                             reason = SlotRebindReason.AllyConfirmedOccupancyFill;
                         }
+                        else if (anyDead)
+                        {
+                            CommitRebind(state, curSlot, solvedSelfSlot, nowSec);
+                            didRebind = true;
+                            reason = SlotRebindReason.AllyDiedImmediateFill;
+                        }
                     }
                 }
             }
-            assign[selfIdx] = state.CommittedSelfSlot;
+            if (solvedSelfSlot != state.CommittedSelfSlot)
+            {
+                // 门控拒绝换位时固定本机槽位，重新求解队友分配，避免两人占同一槽。
+                var selfCosts = costs.Slice(selfIdx * n, n);
+                var committedCost = selfCosts[state.CommittedSelfSlot];
+                selfCosts.Fill(float.PositiveInfinity);
+                selfCosts[state.CommittedSelfSlot] = committedCost;
+                totalCost = SlotSolverAlgorithms.SolveHungarian(costs, n, assign);
+                if (!float.IsFinite(totalCost))
+                    return EmptyResult(stageIdx);
+            }
         }
 
         var entries = default(SlotAssignmentEntryBuffer8);
@@ -306,6 +326,10 @@ public sealed class CombinatorialSlotSolver
             didRebind, state.SelfLocked, selfSlotFinal, state.StandardSelfSlot, selfAnchor,
             state.TotalSelfRebinds, totalCost, (byte)stageIdx);
     }
+
+    private static SlotSolveResult EmptyResult(int stageIdx) =>
+        new(default, 0, SlotSolveMode.HungarianIndependent, RebindGatePhase.StartupProtection,
+            SlotRebindReason.None, false, false, -1, -1, Vector2.Zero, 0, 0f, (byte)stageIdx);
 
     private static void CommitRebind(StageState state, int oldSlot, int newSlot, float nowSec)
     {

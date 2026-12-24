@@ -15,12 +15,15 @@ public sealed class P02_P2Script : ITimelineJobScript
             .UseCommand("util.anti_kb");
         plan.OnMechanic("p2_44486_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("深海冲击死刑 (TankBuster/Lethal) · 白牛清汁单体10%减伤", "P2 Deep Impact (Physical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation)")
-            .UseCommand("mit.ally.taurochole");
+            .UseCommand("mit.ally.taurochole")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p2_46521_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("斗志昂扬 (Raidwide/Medium) · 哲学增疗与全团HOT", "P2 Divers' Dare (Magical Raidwide / Medium) - Philosophia (party healing boost & HoT)")
-            .UseCommand("mit.party.philosophia");
+            .UseCommand("mit.party.philosophia")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p2_47050_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("极限炫技大AOE (Raidwide/Lethal) · 坚角清汁强力群减", "P2 Xtreme Spectacular (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
-            .UseCommand("mit.party.kerachole");
+            .UseCommand("mit.party.kerachole")
+            .RetryUntilWindowEnd();
     }
 }

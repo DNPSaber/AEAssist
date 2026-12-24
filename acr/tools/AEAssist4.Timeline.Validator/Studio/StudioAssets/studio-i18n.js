@@ -577,6 +577,7 @@
       'toast.reparsedErr': '脚本解析存在 {0} 个错误',
       'toast.reloadedOk': '已从磁盘重载脚本并完成解析',
       'toast.copiedSnippet': '已复制 OnMechanic C# 片段到剪贴板',
+      'confirm.managedRepoOverwrite': '此文件属于远端托管时间轴仓库「{0}」，后续更新该仓库时会覆盖原位修改（旧版本会备份到 .backups/）。建议改用「部署」保存到 local 仓库。\n\n确定仍要原位覆盖吗？',
       'busy.init': '正在初始化 Studio 工作区…',
       'busy.initHint': '正在扫描时间轴并解析已加载的脚本…',
       'busy.loadingJob': '正在加载职业轴并编译 C# 脚本…',
@@ -864,6 +865,7 @@
       'toast.reparsedErr': 'Script parse reported {0} error(s)',
       'toast.reloadedOk': 'Reloaded scripts from disk & re-parsed',
       'toast.copiedSnippet': 'Copied OnMechanic C# snippet to clipboard',
+      'confirm.managedRepoOverwrite': 'This file belongs to remote-managed timeline repository "{0}". Future repository updates will overwrite in-place edits (backups are kept in .backups/). Deploying to "local" is recommended.\n\nOverwrite in place anyway?',
       'busy.init': 'Initializing Studio workspace…',
       'busy.initHint': 'Scanning timelines and parsing loaded scripts…',
       'busy.loadingJob': 'Loading job timeline & compiling C# scripts…',
@@ -1151,6 +1153,7 @@
       'toast.reparsedErr': 'スクリプト解析で {0} 件のエラー',
       'toast.reloadedOk': 'ディスクから再読込し再解析しました',
       'toast.copiedSnippet': 'OnMechanic C# スニペットをコピーしました',
+      'confirm.managedRepoOverwrite': 'このファイルは外部管理リポジトリ「{0}」に属しています。今後の更新で上書きされます（旧版は .backups/ に退避）。「local」への配備を推奨します。\n\nこのまま上書き保存しますか？',
       'busy.init': 'Studio ワークスペースを初期化中…',
       'busy.initHint': 'タイムラインを検索しスクリプトを解析中…',
       'busy.loadingJob': 'ジョブ軸を読込・C# スクリプトをコンパイル中…',
@@ -1272,7 +1275,9 @@
       'STUDIO-MISSING-JOB-JSON': '缺少职业轴 JSON 内容',
       'STUDIO-INVALID-SAVE-MODE': '无效的保存模式',
       'STUDIO-MISSING-SAVE-TARGET': '缺少待保存的目标文件',
-      'STUDIO-SAVE-VALIDATION-FAILED': '部署前校验未通过，请查看校验报告'
+      'STUDIO-SAVE-VALIDATION-FAILED': '部署前校验未通过，请查看校验报告',
+      'STUDIO-READONLY-BUNDLED': '内置只读时间轴禁止原位覆盖，请使用「部署」保存到 local 仓库',
+      'STUDIO-MANAGED-REPO-INPLACE': '该时间轴属于远端托管仓库「{repoId}」，更新仓库时会覆盖原位修改，建议部署到 local 仓库'
     },
     'en': {
       'STUDIO-FORBIDDEN-HOST': 'Forbidden host header',
@@ -1306,7 +1311,9 @@
       'STUDIO-MISSING-JOB-JSON': 'Missing job JSON payload',
       'STUDIO-INVALID-SAVE-MODE': 'Invalid save mode',
       'STUDIO-MISSING-SAVE-TARGET': 'No target file specified to save',
-      'STUDIO-SAVE-VALIDATION-FAILED': 'Pre-deploy validation failed — see the Validation tab'
+      'STUDIO-SAVE-VALIDATION-FAILED': 'Pre-deploy validation failed — see the Validation tab',
+      'STUDIO-READONLY-BUNDLED': 'Read-only bundled timelines cannot be overwritten in place; deploy to "local" instead',
+      'STUDIO-MANAGED-REPO-INPLACE': 'Timeline belongs to managed repository "{repoId}"; updates will overwrite in-place edits. Deploy to "local" instead'
     },
     'ja': {
       'STUDIO-FORBIDDEN-HOST': '許可されていないホストです',
@@ -1340,7 +1347,9 @@
       'STUDIO-MISSING-JOB-JSON': 'ジョブ軸 JSON が不足しています',
       'STUDIO-INVALID-SAVE-MODE': '無効な保存モードです',
       'STUDIO-MISSING-SAVE-TARGET': '保存対象ファイルが指定されていません',
-      'STUDIO-SAVE-VALIDATION-FAILED': '配備前の検証に失敗しました。検証タブを確認してください'
+      'STUDIO-SAVE-VALIDATION-FAILED': '配備前の検証に失敗しました。検証タブを確認してください',
+      'STUDIO-READONLY-BUNDLED': '同梱の読み取り専用タイムラインは上書きできません。「local」へ配備してください',
+      'STUDIO-MANAGED-REPO-INPLACE': '外部管理リポジトリ「{repoId}」のファイルです。更新時に上書きされるため「local」への配備を推奨します'
     }
   };
 

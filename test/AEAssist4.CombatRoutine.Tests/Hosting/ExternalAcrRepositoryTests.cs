@@ -34,10 +34,12 @@ public sealed class ExternalAcrRepositoryTests
         Assert.Equal("https://github.com/AEAssistDev/ExampleACRs", gh.NormalizedInputUrl);
 
         var ghProbes = AcrRepositoryUrlResolver.BuildManifestProbeCandidates(gh);
-        Assert.Equal(3, ghProbes.Count);
+        Assert.Equal(5, ghProbes.Count);
         Assert.Equal("https://raw.githubusercontent.com/AEAssistDev/ExampleACRs/main/acr-repo.json", ghProbes[0].Uri.AbsoluteUri);
-        Assert.Equal("https://raw.githubusercontent.com/AEAssistDev/ExampleACRs/master/acr-repo.json", ghProbes[1].Uri.AbsoluteUri);
-        Assert.Equal("https://github.com/AEAssistDev/ExampleACRs/releases/latest/download/acr-repo.json", ghProbes[2].Uri.AbsoluteUri);
+        Assert.Equal("https://cdn.jsdelivr.net/gh/AEAssistDev/ExampleACRs@main/acr-repo.json", ghProbes[1].Uri.AbsoluteUri);
+        Assert.Equal("https://raw.githubusercontent.com/AEAssistDev/ExampleACRs/master/acr-repo.json", ghProbes[2].Uri.AbsoluteUri);
+        Assert.Equal("https://cdn.jsdelivr.net/gh/AEAssistDev/ExampleACRs@master/acr-repo.json", ghProbes[3].Uri.AbsoluteUri);
+        Assert.Equal("https://github.com/AEAssistDev/ExampleACRs/releases/latest/download/acr-repo.json", ghProbes[4].Uri.AbsoluteUri);
 
         Assert.True(AcrRepositoryUrlResolver.TryParse("https://gitee.com/aeassist/acrs/tree/dev", out var gitee, out _));
         Assert.Equal(AcrRepositoryProvider.Gitee, gitee!.Provider);
@@ -591,6 +593,82 @@ public sealed class ExternalAcrRepositoryTests
         return (service, manager);
     }
 
+    [Fact]
+    public void ReloadAllIgnoresHiddenStagingAndBackupDirectoriesAndPruneCleansOnlyStaleOnes()
+    {
+        using var temp = new TemporaryDirectory();
+        var acrRoot = Path.Combine(temp.Path, "ACR");
+        var stagingDir = Path.Combine(acrRoot, ".staging");
+        var bakDir = Path.Combine(acrRoot, ".FakeAcr.bak.123456");
+        var realDir = Path.Combine(acrRoot, "RealAcr");
+        Directory.CreateDirectory(stagingDir);
+        Directory.CreateDirectory(bakDir);
+        Directory.CreateDirectory(realDir);
+
+        // Make staging & backup old enough to prune; keep realDir untouched.
+        var oldUtc = DateTime.UtcNow.AddHours(-3);
+        Directory.SetLastWriteTimeUtc(stagingDir, oldUtc);
+        Directory.SetLastWriteTimeUtc(bakDir, oldUtc);
+        Directory.SetLastWriteTimeUtc(realDir, oldUtc);
+
+        var (manager, _, _) = CreateManagerCore(temp.Path, acrRoot);
+        manager.ReloadAll();
+
+        // Hidden .staging and .bak directories must NOT appear in load records.
+        Assert.DoesNotContain(manager.Snapshot.Records, r => r.FolderName.StartsWith('.'));
+        Assert.Contains(manager.Snapshot.Records, r => r.FolderName == "RealAcr");
+
+        AcrPackageInstaller.PruneStaleFolders(acrRoot, maxAgeMinutes: 60);
+        Assert.False(Directory.Exists(stagingDir));
+        Assert.False(Directory.Exists(bakDir));
+        Assert.True(Directory.Exists(realDir));
+    }
+
+    [Fact]
+    public void UninstallPackageRestoresBundledAcrWhenSameNameExists()
+    {
+        using var temp = new TemporaryDirectory();
+        var userAcr = Path.Combine(temp.Path, "user", "ACR");
+        var bundledAcr = Path.Combine(temp.Path, "bundled", "ACR");
+        Directory.CreateDirectory(Path.Combine(userAcr, "DemoAcr"));
+        File.WriteAllBytes(Path.Combine(userAcr, "DemoAcr", "DemoAcr.dll"), [1, 2, 3]);
+        Directory.CreateDirectory(Path.Combine(bundledAcr, "DemoAcr"));
+        File.WriteAllBytes(Path.Combine(bundledAcr, "DemoAcr", "DemoAcr.dll"), [4, 5, 6]);
+
+        var (manager, config, pluginInterface) = CreateManagerCore(temp.Path, userAcr);
+        manager.SetAcrRootDirectories(userAcr, bundledAcr);
+
+        var reloaded = new List<string>();
+        using var service = new AcrRepositoryService(
+            config,
+            pluginInterface,
+            manager,
+            new StubHttpMessageHandler(_ => StubHttpMessageHandler.Empty(HttpStatusCode.NotFound)),
+            reloadOverride: reloaded.Add,
+            unloadOverride: _ => true);
+
+        Assert.True(service.UninstallPackage("DemoAcr"));
+        Assert.False(Directory.Exists(Path.Combine(userAcr, "DemoAcr")));
+        Assert.True(Directory.Exists(Path.Combine(bundledAcr, "DemoAcr")));
+        Assert.Equal(["DemoAcr"], reloaded);
+    }
+
+    [Fact]
+    public void VersionComparisonAndGitHubMirrorFallbackWorkAsExpected()
+    {
+        Assert.False(AcrRepositoryManifest.IsNewerVersion("v1.0.0", "1.0.0"));
+        Assert.True(AcrRepositoryManifest.IsNewerVersion("1.2.0", "1.1.0"));
+        Assert.False(AcrRepositoryManifest.IsNewerVersion("1.0.0", "1.1.0"));
+        Assert.True(AcrRepositoryManifest.IsNewerVersion("1.0.0", null));
+        Assert.False(AcrRepositoryManifest.IsNewerVersion(null, "1.0.0"));
+
+        Assert.True(AcrRepositoryUrlResolver.TryParse("https://github.com/example/acrs", out var loc, out var err), err);
+        var candidates = AcrRepositoryUrlResolver.BuildManifestProbeCandidates(loc!);
+        Assert.Contains(candidates, c => c.Uri.Host == "raw.githubusercontent.com");
+        Assert.Contains(candidates, c => c.Uri.Host == "cdn.jsdelivr.net");
+        Assert.Contains(candidates, c => c.Uri.AbsolutePath.Contains("/releases/latest/download/acr-repo.json", StringComparison.Ordinal));
+    }
+
     private static (AcrRepositoryService Service, RotationManager Manager) CreateRepositoryServiceWithDispatcher(
         string rootDir,
         string acrRoot,
@@ -633,6 +711,7 @@ public sealed class ExternalAcrRepositoryTests
         var services = new ServiceCollection().AddSingleton<IClock>(new Clock()).BuildServiceProvider();
         var config = new Configuration();
 
+        var duty = DispatchProxyStub.Create<IMemApiDuty>((method, _) => DispatchProxyStub.Default(method.ReturnType));
         var manager = new RotationManager(
             combatRoutine,
             client,
@@ -644,7 +723,9 @@ public sealed class ExternalAcrRepositoryTests
             toastGui,
             config,
             services,
-            new TimelineInterpreter());
+            new TimelineInterpreter(),
+            pathLayout: null,
+            duty: duty);
         manager.SetAcrRootDirectory(acrRoot);
 
         return (manager, config, pluginInterface);

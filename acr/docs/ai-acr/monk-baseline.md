@@ -17,7 +17,7 @@
   - 红莲尾声防漏拍与防抢跑保护：通过 `MonkMicroRollout.CanCompleteBlitzInsideRof`（`K <= 5` 步栈上直线推演，计入 `GcdRemainingMs`、可能插队的临期 `乾坤斗气弹`/`绝空拳` 与 `3 - BeastChakraCount` 战技 GCD）与 `CanHoldForNextRofWithoutOvercap` 判定必杀技是否仍在当前红莲极意有效期内或能否无溢出保留至下轮红莲前，从而稳定维持奇数分钟单必杀（`凤凰舞`）、偶数分钟双必杀（`梦幻斗舞` + `真空波`）对齐 2 分钟团辅；防 2/2 充能溢出分支（`pbOvercapSoon`）仅在 `<= 1 * GcdMs` 临近满溢且下轮红莲距今 `> 7.5 * GcdMs` 时触发，避免在 2 分钟红莲前提前交震脚导致 `梦幻斗舞` 抢跑出爆发窗；终战或停手前无下一轮红莲时自动放行倾泻。
   - 在 `无相身形` 未消耗完前（除非红莲剩余 `<= 5 * GcdMs` 且能覆盖必杀技）、`BlitzRemainingMs > 0` 或刚释放震脚 `1s` 内延后开启以免覆盖免费身形或未打必杀。
   - `ProtectPerfectBalance`：震脚生效期间、刚释放震脚 `1s` 内与 60 级及以上待发必杀技（`Level >= MasterfulBlitzLevel && BlitzRemainingMs > 0`）期间，对近战可达且非终战/停手倾泻场景保护震脚序列，不让 `乾坤斗气弹` 或 `绝空拳` 插队覆盖；50–59 级尚未习得 `必杀技` 时在 3 层震脚战技打完后立即退回常规身形连击，战前 `演武` 同样不因 50–59 级累积的兽形查克拉受阻。
-  - 按当前命轮状态构造兽形查克拉：存在团队团辅职业或高难时间轴（非四人本且剩余战斗时长 `> 125s`）时，起手 40s 内采用双太阴（0m 双 `真空波` → 1m `凤凰舞` → 2m/4m/6m/8m 起 `梦幻斗舞` 稳定落入 2 分钟团辅爆发窗）；四人本与单人无团辅木桩保持太阴 → 太阳 → 梦幻斗舞顺序。
+  - 按当前命轮状态构造兽形查克拉：`opener-blitz` 为 `auto` 时，存在团队团辅职业或高难时间轴（非四人本且剩余战斗时长 `> 125s`）时，起手 40s 内采用双太阴（0m 双 `真空波` → 1m `凤凰舞` → 2m/4m/6m/8m 起 `梦幻斗舞` 稳定落入 2 分钟团辅爆发窗）；四人本与单人无团辅木桩保持太阴 → 太阳 → 梦幻斗舞顺序。手动可选 `yin-yang`（阴阳）、`yang-yin`（阳阴）、`double-yin`（双阴）与 `double-yang`（双阳），按本场战斗前 2–3 个必杀技执行所选命轮顺序并覆盖自动策略，之后回到缺什么补什么的常规判断。
 - **团辅、回应战技与斗气（`BurstCycleAnchor` + `PartyBurstWindow` + `PartyBuffOverlapQuery` + `AcrTimelineView`）**：
   - 起手在相对进战 3 GCD / 爆发锚点铺垫后开启 `义结金兰`（120s，全队 +5% 伤害与斗气获取；开启前经 `PartyBuffOverlapQuery.HasOtherPartyMemberBuff` 避让同队其他武僧已施放的 `义结金兰`）与 `红莲极意`（60s，自身 +15% 伤害），并在接近 `PartyBurstWindow` 预期团辅窗或时间轴 `BurstWindows` 前做短停留（`<= 2.5s`）以使两者完整落入爆发窗；偶数分钟爆发药通过 `ctx.BurstClock.IsWithinBurstWindow(25_000, preBurstLead)` 与 2 分钟 `义结金兰`/团辅锚点守卫在 `红莲极意`/`义结金兰` 或团辅窗极临近（`<= 3s`）且具备有效输出接触（`HasUptime`）时提前 1 拍顺插，完整覆盖双必杀技与 `乾坤斗气弹`/`绝空拳`，并经 `BurstPotionGuard` 校验 800ms 织入窗、防重交、>15s 战斗/停手余量及道中留爆发保护。
   - `疾风极意`（90s）若距离下轮 `红莲极意` `<= 6s`（含红莲已就绪待团辅落齐且非道中扣留）且战斗与停手余量充足则短等对齐红莲，否则卡 CD 释放；100 级 `乾坤斗气弹`（20 码，附加 `无相身形`）与 96 级 `绝空拳`（10 码直线）在爆发期优先打出或临期抢救（红莲即将开启时 `绝空拳` 短等），同时不覆盖未消费的 `无相身形` 与震脚必杀链。
@@ -32,7 +32,7 @@
 
 - **自动减伤（`MonkMitigation`）**：响应宿主识别的团队伤害，优先对 10 码内可达施法者施放 `牵制`（98 级起 15s），其次使用个人减伤 `金刚极意`（20% 减伤与 `金刚周天预备`），最后在临近判定（`<= 3s`）且附近有队友时使用 `真言`。开启宿主的「自动减伤」时，战斗内按血量自动穿插 `金刚周天`（`浴血` 由宿主共通技能统一管理）。
 - **标准化控制命令（`MonkCommands`）**：注册 `mit.party.feint`、`mit.party.mantra`、`mit.self.riddle_of_earth`（若 `金刚周天预备` 生效中则转为施放 `金刚周天`）、`util.true_north` 与 `util.anti_kb`，均附带 `CommandSpec` 元数据供时间轴脚本与 `export-api` 导出。
-- **面板、双预设与调试视图（`MonkSettings` + `MonkDebugPanel`）**：提供 `auto-meditation`、`auto-form-shift`、`countdown-pull`、`potion` 与 `dungeon-save-burst` 开关（自动真北统一由宿主共通动作 `CombatRoutineSettings.AutoTrueNorth` 控制，本包通过 `ManagesAutoTrueNorth()` 保留在 `MonkOgcdRules` 中的精细优先级）、私有设置 `hold-thunderclap-moving`、高难（`preset.high_end`）与四人本（`preset.dungeon`）双预设、5 组对应标准热键（保持 5 槽浮窗锁点）及独立调试面板（斗气/兽形查克拉进度条、命轮、三系功力、当前身形、红莲/金兰/疾风/震脚冷却与决策轨迹）。
+- **面板、双预设与调试视图（`MonkSettings` + `MonkDebugPanel`）**：提供 `auto-meditation`、`auto-form-shift`、`countdown-pull`、`potion` 与 `dungeon-save-burst` 开关（自动真北统一由宿主共通动作 `CombatRoutineSettings.AutoTrueNorth` 控制，本包通过 `ManagesAutoTrueNorth()` 保留在 `MonkOgcdRules` 中的精细优先级）、私有设置 `hold-thunderclap-moving` 与 `opener-blitz`（起手必杀技命轮组合：自动/阴阳/阳阴/双阴/双阳）、高难（`preset.high_end`）与四人本（`preset.dungeon`）双预设、5 组对应标准热键（保持 5 槽浮窗锁点）及独立调试面板（斗气/兽形查克拉进度条、命轮、三系功力、当前身形、红莲/金兰/疾风/震脚冷却与决策轨迹）。
 
 ## 模拟基准快照（`eval-acr` 三种子均值，Release x64）
 

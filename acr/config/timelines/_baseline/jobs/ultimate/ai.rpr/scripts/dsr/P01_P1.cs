@@ -21,16 +21,19 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1", "p1_25541_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 阿斯卡隆之威 #1（起手高伤死刑开神秘纹）", "P1 Ascalon's Might (Physical Tankbuster / High) - Arcane Crest (personal shield) [opener, tank swap, 3 hits]")
             .UseCommand("mit.self.arcane_crest")
+            .RetryUntilWindowEnd()
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1", "p1_25542_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 古代爆震（雷枪后致命全屏AOE交神秘纹）", "P1 Ancient Quaga (Magical Raidwide / Lethal) - Arcane Crest (personal shield)")
             .UseCommand("mit.self.arcane_crest")
+            .RetryUntilWindowEnd()
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1", "p1_25543_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 天踵（致命物理死刑交牵制）", "P1 Heavenly Heel (Physical Tankbuster / Lethal) - Feint (party physical mitigation) [tank swap]")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1", "p1_25308_1", TimelineAnchor.Start, leadMs: 0, windowMs: 6500)
@@ -40,6 +43,7 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1", "p1_25534_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 万物终结（致命全屏AOE交神秘纹）", "P1 Ultimate End (Magical Raidwide / Lethal) - Arcane Crest (personal shield)")
             .UseCommand("mit.self.arcane_crest")
+            .RetryUntilWindowEnd()
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
     }
 

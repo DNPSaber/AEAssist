@@ -27,7 +27,8 @@ internal readonly record struct MonkTrackerSnapshot(
     BlitzTargetKind PendingBlitzKind,
     long RangedChakraStallStartMs,
     SelfBurstCadenceSnapshot BurstCadence,
-    int EngagementGcdCount)
+    int EngagementGcdCount,
+    int OpenerBlitzCount)
 {
     /// <summary>判断太阴命轮是否开启（优先读取量谱真实值，空缺时回退跨帧补偿）。</summary>
     public bool IsLunarNadiOpen(in MonkGauge gauge) =>
@@ -62,6 +63,9 @@ internal readonly record struct MonkTrackerSnapshot(
 /// </summary>
 internal sealed class MonkTracker
 {
+    // 同一发必杀技会同时经过 GCD 决策与 Submitted 事件，3 秒去抖避免重复计数；连续两发必杀技至少相隔 4 个 GCD。
+    private const long OpenerBlitzCountDebounceMs = 3_000;
+
     private bool _hasObservedSession;
     private uint _territoryId;
     private ulong _runtimeSessionId;
@@ -76,6 +80,8 @@ internal sealed class MonkTracker
     private int _engagementGcdCount;
     private long _lastEngagementActiveSampledAtMs = long.MinValue;
     private long _lastGcdCountedAtMs = long.MinValue;
+    private int _openerBlitzCount;
+    private long _lastOpenerBlitzCountedAtMs = long.MinValue;
 
     /// <summary>获取当前帧跨帧追踪器只读快照。</summary>
     public MonkTrackerSnapshot Snapshot => new(
@@ -87,7 +93,8 @@ internal sealed class MonkTracker
         _pendingBlitzKind,
         _rangedChakraStallStartMs,
         _burstCadence.Snapshot,
-        _engagementGcdCount);
+        _engagementGcdCount,
+        _openerBlitzCount);
 
     /// <summary>判断当前帧是否切换了地图或运行时会话。</summary>
     public bool NeedsSessionReset(ICombatFrame frame) =>
@@ -111,6 +118,8 @@ internal sealed class MonkTracker
         _engagementGcdCount = 0;
         _lastEngagementActiveSampledAtMs = long.MinValue;
         _lastGcdCountedAtMs = long.MinValue;
+        _openerBlitzCount = 0;
+        _lastOpenerBlitzCountedAtMs = long.MinValue;
     }
 
     /// <summary>在每帧更新时推进会话、进战起止、相对爆发锚点、交战 GCD 计数、远距满斗气停滞计时与阴阳命轮补偿状态。</summary>
@@ -128,6 +137,8 @@ internal sealed class MonkTracker
         if (inCombat && !_inCombat)
         {
             _combatStartSampledAtMs = frame.Header.SampledAtMs;
+            _openerBlitzCount = 0;
+            _lastOpenerBlitzCountedAtMs = long.MinValue;
         }
         else if (!inCombat)
         {
@@ -135,6 +146,8 @@ internal sealed class MonkTracker
             _engagementGcdCount = 0;
             _lastEngagementActiveSampledAtMs = long.MinValue;
             _lastGcdCountedAtMs = long.MinValue;
+            _openerBlitzCount = 0;
+            _lastOpenerBlitzCountedAtMs = long.MinValue;
         }
         _inCombat = inCombat;
 
@@ -183,7 +196,7 @@ internal sealed class MonkTracker
             UpdateNadiTracking(frame, in gauge);
     }
 
-    /// <summary>响应宿主执行事件：必杀技进入 Submitted 或 Confirmed 时结合解析 ID 记录待定必杀技种类。</summary>
+    /// <summary>响应宿主执行事件：必杀技进入 Submitted 或 Confirmed 时结合解析 ID 记录待定必杀技种类，并在 Submitted 时计入起手必杀技数。</summary>
     public void OnExecutionEvent(ExecutionEvent executionEvent, ICombatFrame frame)
     {
         if (executionEvent.Kind != ExecutionEventKind.AttemptTransition
@@ -202,7 +215,11 @@ internal sealed class MonkTracker
 
             var kind = ClassifyExecutionEntry(frame, in entry);
             if (kind != BlitzTargetKind.None)
+            {
                 _pendingBlitzKind = kind;
+                if (executionEvent.AttemptState == ActionAttemptState.Submitted)
+                    CountOpenerBlitz(frame, kind);
+            }
             return;
         }
     }
@@ -228,7 +245,24 @@ internal sealed class MonkTracker
             ? ClassifyBlitzId(FrameQuery.Action(frame, MasterfulBlitz.Key)?.ResolvedId ?? 0)
             : ClassifyBlitzKey(key);
         if (kind != BlitzTargetKind.None)
+        {
             _pendingBlitzKind = kind;
+            CountOpenerBlitz(frame, kind);
+        }
+    }
+
+    private void CountOpenerBlitz(ICombatFrame frame, BlitzTargetKind kind)
+    {
+        if (kind == BlitzTargetKind.None)
+            return;
+        if (_lastOpenerBlitzCountedAtMs != long.MinValue
+            && frame.Header.SampledAtMs - _lastOpenerBlitzCountedAtMs < OpenerBlitzCountDebounceMs)
+        {
+            return;
+        }
+
+        _openerBlitzCount++;
+        _lastOpenerBlitzCountedAtMs = frame.Header.SampledAtMs;
     }
 
     private void UpdateNadiTracking(ICombatFrame frame, in MonkGauge gauge)
@@ -239,6 +273,8 @@ internal sealed class MonkTracker
             _solarOpen = false;
             _prevNadi = MonkNadi.None;
             _pendingBlitzKind = BlitzTargetKind.None;
+            _openerBlitzCount = 0;
+            _lastOpenerBlitzCountedAtMs = long.MinValue;
             return;
         }
 

@@ -12,6 +12,8 @@
   "ai.rdm.reserve_displace_hint": "Displacement and Engagement share charges. Neither will automatically spend the last charge, including in the opener.",
   "ai.rdm.hold_displacement_moving": "Hold dash/backstep while moving",
   "ai.rdm.hold_displacement_moving_hint": "Holds Corps-a-corps and Displacement while moving to avoid unintended movement; Engagement is unaffected.",
+  "ai.rdm.hold_combo_out_of_range": "Wait when melee combo is out of range",
+  "ai.rdm.hold_combo_out_of_range_hint": "During an enchanted melee or Moulinet combo, pause other weaponskills and spells until the next attack is in range, then resume the combo. Abilities remain available.",
   "ai.rdm.section.healing": "Healing",
   "ai.rdm.heal": "Auto Vercure",
   "ai.rdm.short.heal": "Vercure",

@@ -80,7 +80,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 0,
-        "y": 8,
+        "y": 4,
         "z": 262.069
       },
       "toleranceYalms": 2.5,
@@ -92,7 +92,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 0,
-        "y": 8,
+        "y": 4,
         "z": 215.633
       },
       "toleranceYalms": 2.5,
@@ -104,7 +104,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 0,
-        "y": 8,
+        "y": 4,
         "z": 152
       },
       "toleranceYalms": 2.5,
@@ -121,7 +121,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d101chudo_yudo",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 1461,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -139,7 +139,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 0,
-        "y": 8,
+        "y": 0,
         "z": 64
       },
       "toleranceYalms": 2.5,
@@ -151,7 +151,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -4,
-        "y": 8,
+        "y": 0,
         "z": 24.046
       },
       "toleranceYalms": 2.5,
@@ -163,7 +163,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 28,
-        "y": 8,
+        "y": 0,
         "z": -17.029
       },
       "toleranceYalms": 2.5,
@@ -180,7 +180,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d102koshchei",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 14535,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -200,7 +200,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 24,
-        "y": 8,
+        "y": 0,
         "z": -143.893
       },
       "toleranceYalms": 2.5,
@@ -229,7 +229,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d103isgebind",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 1455,
       "arenaBounds": {
         "shape": "Circle",
         "center": {

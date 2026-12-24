@@ -113,6 +113,9 @@ public readonly struct HazardSpec
     /// <summary>ActionEffect 已确认结算的时刻（秒，&lt;= 0 表示尚未收到确认）。</summary>
     public float ActionEffectConfirmedAtSec { get; init; }
 
+    /// <summary>危险原语的遍历状态免疫/易伤与岛屿作用域条件。</summary>
+    public HazardStateCondition StateCondition { get; init; }
+
     /// <summary>创建圆形危险规约。</summary>
     public static HazardSpec Circle(
         Vector2 originXZ,
@@ -308,9 +311,10 @@ public readonly struct HazardSpec
         };
     }
 
-    /// <summary>将本规约无损转换为求解器 <see cref="HazardPrimitive"/>（保留真实多边形顶点与定向几何）。</summary>
-    public HazardPrimitive ToPrimitive() =>
-        Shape switch
+    /// <summary>将本规约无损转换为求解器 <see cref="HazardPrimitive"/>（保留真实多边形顶点、定向几何与状态条件）。</summary>
+    public HazardPrimitive ToPrimitive()
+    {
+        var prim = Shape switch
         {
             HazardShape.Circle => HazardPrimitive.CreateCircle(
                 OriginXZ, Param1, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight,
@@ -335,6 +339,8 @@ public readonly struct HazardSpec
             _ => HazardPrimitive.CreateCircle(
                 OriginXZ, Param1, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight)
         };
+        return StateCondition.HasAnyCondition ? prim with { StateCondition = StateCondition } : prim;
+    }
 
     private HazardPrimitive ToPolygonPrimitive()
     {
@@ -561,4 +567,26 @@ public readonly struct GoalHintSpec
 
     /// <summary>是否要求精确站位占格（null 视为 true，保持既有行为兼容）。</summary>
     public bool? RequiresExactOccupancy { get; init; }
+
+    private readonly byte _requiredIslandIdPlusOne;
+
+    /// <summary>要求所在岛屿 ID + 1（0 = 不限岛屿，1..255 = 岛屿 0..254；零初始化安全）。</summary>
+    public byte RequiredIslandIdPlusOne
+    {
+        get => _requiredIslandIdPlusOne;
+        init => _requiredIslandIdPlusOne = value;
+    }
+
+    /// <summary>目标要求所在平台岛屿 ID（<see cref="HazardStateCondition.AnyIsland"/> 表示不限）。</summary>
+    public byte RequiredIslandId
+    {
+        get => _requiredIslandIdPlusOne == 0 ? HazardStateCondition.AnyIsland : (byte)(_requiredIslandIdPlusOne - 1);
+        init => _requiredIslandIdPlusOne = value == HazardStateCondition.AnyIsland ? (byte)0 : (byte)(value + 1);
+    }
+
+    /// <summary>目标要求具备的遍历状态位掩码。</summary>
+    public TraversalStateMask RequiredStateMask { get; init; }
+
+    /// <summary>目标禁止具备的遍历状态位掩码。</summary>
+    public TraversalStateMask ForbiddenStateMask { get; init; }
 }

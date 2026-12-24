@@ -13,10 +13,12 @@ public sealed class P01_P1Script : ITimelineJobScript
 
         plan.OnMechanic("p1_18870_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 首次万变水波（多段高伤魔法AOE交昏乱）", "P1 Protean Wave (Magical Multi-Hit / Lethal) - Addle (party magic mitigation) [3 hits]")
-            .UseCommand("mit.party.addle");
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p1_18470_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 第二次倾泻（群体致命魔法AOE开魔罩自保）", "P1 Cascade (Magical Raidwide / Lethal) - Manaward (personal shield)")
-            .UseCommand("mit.self.manaward");
+            .UseCommand("mit.self.manaward")
+            .RetryUntilWindowEnd();
 
     }
 }

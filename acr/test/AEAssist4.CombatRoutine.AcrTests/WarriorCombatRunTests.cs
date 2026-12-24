@@ -958,6 +958,49 @@ public sealed class WarriorCombatRunTests
     }
 
     [Theory]
+    [InlineData(WarriorJobFacts.NascentChaosStatus, (byte)50)]
+    [InlineData(WarriorJobFacts.ReleaseStatus, (byte)0)]
+    public void SingleTargetPastMeleeRangeDoesNotFallBackToAreaChaosSpenders(uint status, byte beast)
+    {
+        // 目标刚出近战距离（4 码）仍在自身圆 AoE 半径内时，单体目标不应被当成怪群改交地毁人亡/混沌旋风。
+        var world = World(distance: 4f);
+        var player = world.Player.ObjectId;
+        if (beast > 0)
+            world.SetGauge(new(JobGaugeKind.Warrior, 1, null) { Warrior = new(beast) });
+        StatusSnapshot tempest = new(player, WarriorJobFacts.TempestStatus, player, 40_000, 1);
+        world.SetStatuses([tempest, new(player, status, player, 1_500, 1)]);
+        world.PutOnRecast(52, 0);
+
+        var gcds = Run(world, 2000).Where(a => a.ActionKind == ActionKind.Gcd).ToArray();
+
+        Assert.NotEmpty(gcds);
+        Assert.DoesNotContain(gcds, a => a.ActualId is 41 or 16462 or 51 or 3550 or 16463);
+        Assert.All(gcds, a => Assert.Equal(WarriorActions.Tomahawk.CanonicalId, a.ActualId));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TwoTargetsInAreaRangeStillUseAreaSpendersPastMelee(bool nascentChaos)
+    {
+        var world = World(enemies: 2, distance: 4f);
+        var player = world.Player.ObjectId;
+        if (nascentChaos)
+            world.SetGauge(new(JobGaugeKind.Warrior, 1, null) { Warrior = new(50) });
+        StatusSnapshot tempest = new(player, WarriorJobFacts.TempestStatus, player, 40_000, 1);
+        List<StatusSnapshot> statuses = [tempest, new(player, WarriorJobFacts.ReleaseStatus, player, 1_500, 3)];
+        if (nascentChaos)
+            statuses.Add(new(player, WarriorJobFacts.NascentChaosStatus, player, 1_500, 1));
+        world.SetStatuses([.. statuses]);
+        world.PutOnRecast(52, 0);
+
+        var gcd = Assert.Single(Run(world, 2000), a => a.ActionKind == ActionKind.Gcd);
+
+        Assert.Contains(gcd.ActualId, new[] { 3550u, 16463u });
+        Assert.Equal(player, gcd.TargetObjectId);
+    }
+
+    [Theory]
     [InlineData(3f, true, false, new uint[] { 41, 16462 })]
     [InlineData(8f, true, false, new uint[] { 31, 37 })]
     [InlineData(3f, false, false, new uint[] { 41, 16462 })]

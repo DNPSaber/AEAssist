@@ -44,6 +44,8 @@ public interface IMemApiAction
     bool IsReadyOnTarget(uint spellId, ulong targetObjectId) => IsReady(spellId);
     /// <summary>读取新月岛当前已解锁的辅助技能槽，来源不可用时返回全空。</summary>
     PhantomActionSlots ReadPhantomActions() => default;
+    /// <summary>按槽位独立读取当前副本特殊动作（Duty Action）快照写入目标缓冲区；来源不可用时返回 0。</summary>
+    int ReadDutyActions(Span<DutyActionSlotSnapshot> destination) => 0;
     /// <summary>目标型 GCD 能否在复唱结束前进入游戏队列；读不到时为 false。</summary>
     bool CanQueueGcd(uint spellId, float cooldownRemainingMs, ulong targetObjectId = 0xE000_0000) => false;
     /// <summary>等级是否满足技能要求</summary>
@@ -136,6 +138,19 @@ public interface IMemApiAction
     /// <summary>执行动作</summary>
     ActionUseResult TryUseAction(uint actionId, NativeActionKind actionKind, ResolvedActionTarget target);
 }
+
+/// <summary>单个副本特殊动作（Duty Action）槽位的只读快照（零分配纯值）。</summary>
+public readonly record struct DutyActionSlotSnapshot(
+    uint ActionId,
+    uint AdjustedActionId,
+    bool IsActive,
+    byte CurrentCharges,
+    byte MaxCharges,
+    float CooldownRemainingMs,
+    float CastTimeMs,
+    bool IsGcd,
+    bool IsTargetArea,
+    float RangeYalms);
 
 /// <summary>当前本地玩家原生读条快照（零分配纯值）。</summary>
 public readonly record struct BattleCastRead(uint ActionId, byte ActionType, ulong TargetObjectId, bool IsMountOrEventItem);

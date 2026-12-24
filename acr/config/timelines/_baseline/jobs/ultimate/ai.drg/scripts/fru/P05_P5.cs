@@ -20,10 +20,12 @@ public sealed class P05_P5Script : ITimelineJobScript
         plan.OnMechanic("p5_40315_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 首轮光与暗的孤翼（致命物理死刑交牵制）", "P5 Wings Dark and Light (Physical Tankbuster / Lethal) - Feint (party physical mitigation) [tank swap]")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p5_40315_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 次轮光与暗的孤翼（致命物理死刑交牵制）", "P5 Wings Dark and Light (Physical Tankbuster / Lethal) - Feint (party physical mitigation) [tank swap]")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

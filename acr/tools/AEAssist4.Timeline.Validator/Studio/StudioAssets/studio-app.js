@@ -762,27 +762,36 @@
       let deployRepo;
       if (mode === 'deploy') {
         deployRepo = 'local';
-        const refPath = (sendJob && srv.job && srv.job.path) || (srv.encounter && srv.encounter.path) || '';
-        const baseDir = (srv.timelinesDir || '').replace(/\\/g, '/').replace(/\/+$/, '');
-        const normRef = refPath.replace(/\\/g, '/');
-        if (baseDir && normRef.toLowerCase().startsWith((baseDir + '/').toLowerCase())) {
-          const rest = normRef.slice(baseDir.length + 1);
-          const firstSeg = rest.split('/')[0];
-          if (firstSeg && firstSeg !== '_baseline' && firstSeg !== 'encounters' && firstSeg !== 'jobs') {
-            deployRepo = firstSeg;
+      }
+      const savePayload = {
+        mode, encounterJson: sendEnc ? JSON.stringify(S.state.encounterDoc, null, 2) : null,
+        jobJson: sendJob ? JSON.stringify(S.state.jobDoc, null, 2) : null,
+        encounterPath: srv.encounter ? srv.encounter.path : null, jobPath: sendJob && srv.job ? srv.job.path : null,
+        scripts: sendJob ? S.state.scripts.map(s => ({ relativePath: s.relativePath, content: s.content })) : [], backup: true,
+        repository: deployRepo
+      };
+      let res;
+      try {
+        res = await apiJson('/api/save', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(savePayload)
+        });
+      } catch (saveErr) {
+        if (mode === 'inplace' && saveErr && saveErr.errorCode === 'STUDIO-MANAGED-REPO-INPLACE') {
+          const repoId = (saveErr.errorArgs && saveErr.errorArgs.repoId) || '';
+          const msg = S.t('confirm.managedRepoOverwrite', repoId);
+          if (window.confirm(msg)) {
+            res = await apiJson('/api/save', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(Object.assign({}, savePayload, { allowManagedRepoInPlace: true }))
+            });
+          } else {
+            return;
           }
+        } else {
+          throw saveErr;
         }
       }
-      const res = await apiJson('/api/save', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mode, encounterJson: sendEnc ? JSON.stringify(S.state.encounterDoc, null, 2) : null,
-          jobJson: sendJob ? JSON.stringify(S.state.jobDoc, null, 2) : null,
-          encounterPath: srv.encounter ? srv.encounter.path : null, jobPath: sendJob && srv.job ? srv.job.path : null,
-          scripts: sendJob ? S.state.scripts.map(s => ({ relativePath: s.relativePath, content: s.content })) : [], backup: true,
-          repository: deployRepo
-        })
-      });
       if (sendEnc) S.state.encounterDirty = false;
       if (sendJob) S.state.jobDirty = false;
       if (res.validation) { S.state.lastReport = res.validation; }

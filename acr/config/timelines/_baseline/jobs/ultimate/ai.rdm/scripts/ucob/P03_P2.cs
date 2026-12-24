@@ -14,6 +14,7 @@ public sealed class P03_P2Script : ITimelineJobScript
 
         plan.OnMechanic("p2_9917_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 热离子光束（双冰火后分摊AOE交昏乱）", "P2 Thermionic Beam (Magical Raidwide / High) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle");
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
     }
 }

@@ -1,5 +1,7 @@
 using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.Di;
+using AEAssist4.Jobs;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
@@ -122,8 +124,15 @@ public sealed class MemApiCombat : IMemApiCombat
         return go->GetIsTargetable();
     }
 
-    public byte Role(ICharacter? chara) =>
-        chara is null ? (byte)0 : ReadClassJobRole(chara.ClassJob) ?? 0;
+    // 以职业身份为准：游戏的 ClassJob.Role 把远程物理与法系都记为 3，单看表值分不出两者。
+    public byte Role(ICharacter? chara)
+    {
+        if (chara is null)
+            return 0;
+        var rowId = chara.ClassJob.RowId;
+        var fromJob = JobRoleFacts.RoleOf(Enum.IsDefined((JobId)rowId) ? (JobId)rowId : null);
+        return fromJob != JobRole.None ? (byte)fromJob : ReadClassJobRole(chara.ClassJob) ?? 0;
+    }
 
     // 静态 ClassJob.RowId -> ClassJob.Role 缓存：避免每帧对每个实体反复查 Excel 表。
     private static readonly short[] ClassJobRoleCache = CreateClassJobRoleCache();

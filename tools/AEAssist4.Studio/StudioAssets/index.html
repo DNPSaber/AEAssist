@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AEAssist4 Trust Studio</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1120'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%2338bdf8'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/assets/studio.css" />
 </head>
 <body>
@@ -29,124 +30,138 @@
   </header>
 
   <main class="studio-main">
-    <!-- TAB 1: Interactive DutyFlow Visual Editor -->
-    <section id="tab-flow" class="tab-panel active">
-      <aside class="island sidebar">
-        <div class="panel-header">
-          <h2 data-i18n="flow.listTitle">副本流程</h2>
-          <div class="btn-group">
-            <span class="count-badge" id="flow-filtered-count">0</span>
-            <button id="btn-flow-new" class="xs primary" data-i18n="flow.newBtn">+ 新建</button>
-          </div>
+    <!-- TAB 1: Interactive Single-Duty DutyFlow Visual Editor -->
+    <section id="tab-flow" class="tab-panel tab-panel-flow active">
+      <div id="flow-duty-bar" class="island duty-bar">
+        <div class="duty-bar-left">
+          <button id="btn-duty-bar-title" class="duty-identity-btn" type="button" title="Switch Duty (Ctrl+K)">
+            <span class="duty-bar-dot"></span>
+            <span class="duty-bar-titles">
+              <span id="flow-stage-title" class="duty-primary-title" data-i18n="flow.selectPrompt">选择副本流程或新建草稿</span>
+              <span id="flow-stage-subtitle" class="duty-secondary-subtitle"></span>
+            </span>
+          </button>
+          <span id="flow-meta-pills" class="meta-pills"></span>
         </div>
-        <div id="flow-new-drawer" class="new-flow-drawer hidden">
-          <label class="inline-label" data-i18n="flow.newPickDuty">选择尚无流程的副本</label>
-          <select id="flow-new-duty-select"></select>
-          <div class="form-grid-2">
-            <input id="flow-new-tid" type="number" min="1" placeholder="TerritoryId" />
-            <input id="flow-new-key" type="text" placeholder="dutyKey" />
-          </div>
-          <div class="btn-row">
-            <button id="btn-flow-new-confirm" class="xs primary" data-i18n="flow.newCreate">创建骨架</button>
-            <button id="btn-flow-new-cancel" class="xs ghost" data-i18n="btn.cancel">取消</button>
-          </div>
+        <div class="duty-bar-right">
+          <button id="btn-toggle-steps" class="xs ghost" data-i18n="flow.toggleSteps">步骤列表</button>
+          <button id="btn-duty-picker" class="xs primary">
+            <span data-i18n="flow.switchDuty">切换副本</span>
+            <kbd class="kbd">Ctrl+K</kbd>
+          </button>
         </div>
-        <div class="search-box">
-          <input id="flow-search" type="search" placeholder="搜索 dutyKey / TerritoryId..." data-i18n-placeholder="flow.searchPlaceholder" />
-        </div>
-        <div id="flow-list" class="item-list"></div>
-      </aside>
+      </div>
 
-      <section class="island center-stage">
-        <div class="panel-header">
-          <div class="stage-title">
-            <h2 id="flow-stage-title" data-i18n="flow.selectPrompt">选择左侧副本流程或新建骨架</h2>
-            <span id="flow-meta-pills" class="meta-pills"></span>
+      <div id="flow-workspace" class="flow-workspace">
+        <aside id="flow-step-sidebar" class="island step-sidebar">
+          <div class="panel-header">
+            <h2 data-i18n="flow.stepsTitle">当前步骤</h2>
+            <div class="btn-group">
+              <span class="count-badge" id="flow-step-count">0</span>
+              <button id="btn-step-add" class="xs primary" data-i18n="flow.stepAdd">+ 步骤</button>
+            </div>
           </div>
-          <div class="toolbar">
-            <button id="btn-flow-add-mode" class="xs" data-i18n="flow.addMode">+ 点击加点</button>
-            <button id="btn-flow-view-map" class="xs primary" data-i18n="flow.viewMap">2D 坐标图</button>
-            <button id="btn-flow-view-dag" class="xs" data-i18n="flow.viewDag">DAG 拓扑</button>
-            <button id="btn-flow-reset-cam" class="xs ghost" data-i18n="btn.resetView">重置视角</button>
-          </div>
-        </div>
-        <div id="flow-floor-bar" class="floor-bar">
-          <span class="floor-bar-label" data-i18n="flow.floorFilter">楼层分层</span>
-          <div id="flow-floor-pills" class="floor-pills"></div>
-          <span id="flow-canvas-hint" class="canvas-hint" data-i18n="flow.dragHint">拖拽节点/路点改 (X,Z)，保留 Y</span>
-        </div>
-        <div class="canvas-wrap">
-          <canvas id="flow-canvas"></canvas>
-          <div class="canvas-legend">
-            <span class="legend-item"><i class="dot dot-pull"></i>PullAnchor</span>
-            <span class="legend-item"><i class="dot dot-interact"></i>Interactable</span>
-            <span class="legend-item"><i class="dot dot-boss"></i>BossArena</span>
-            <span class="legend-item"><i class="dot dot-shortcut"></i>Shortcut</span>
-            <span class="legend-item"><i class="dot dot-transition"></i>Transition</span>
-            <span class="legend-item"><i class="dot dot-wait"></i>Wait</span>
-            <span class="legend-item"><i class="dot dot-danger"></i>&gt;120y</span>
-          </div>
-        </div>
-        <div class="sub-panel">
-          <div class="sub-header">
-            <h3 data-i18n="flow.roleMatrix">T / H / D 职能行为矩阵</h3>
-          </div>
-          <div class="table-wrap">
-            <table class="data-table" id="flow-role-table">
-              <thead>
-                <tr>
-                  <th>Role</th>
-                  <th>PullPolicy</th>
-                  <th>MaxHealerDist</th>
-                  <th>TankOffset</th>
-                  <th>DragAggro</th>
-                  <th>EngageDist</th>
-                  <th>HealerMP</th>
-                  <th>Sprint</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
+          <div id="flow-step-list" class="item-list step-list"></div>
+        </aside>
 
-      <aside class="island inspector">
-        <div class="panel-header">
-          <h2 data-i18n="flow.inspectorTitle">流程编辑器 &amp; 校验</h2>
-          <span id="flow-dirty-badge" class="badge hidden">Unsaved</span>
-        </div>
-        <div class="editor-bar">
-          <span class="file-label" id="flow-file-label">-</span>
-          <div class="btn-group">
-            <button id="btn-flow-validate" class="xs" data-i18n="flow.validateBtn">校验流程</button>
-            <button id="btn-flow-save" class="xs primary" data-i18n="flow.saveBtn">保存 .flow.json</button>
-            <button id="btn-flow-revert" class="xs danger-ghost" data-i18n="flow.revertBtn">重载</button>
+        <section class="island center-stage">
+          <div class="panel-header">
+            <div class="stage-title">
+              <h2 id="flow-zone-summary" data-i18n="flow.canvasTitle">2D 路线画布</h2>
+            </div>
+            <div class="toolbar">
+              <div class="autoname-wrap">
+                <button id="btn-flow-autoname" class="xs" data-i18n="flow.autoNameBtn">一键规范命名</button>
+                <div id="flow-autoname-menu" class="popover-menu hidden">
+                  <button id="btn-autoname-fill" class="popover-item" type="button" data-i18n="flow.autoNameFill">补全空白 / 机械名称</button>
+                  <button id="btn-autoname-all" class="popover-item" type="button" data-i18n="flow.autoNameOverwrite">覆盖全部步骤名称</button>
+                </div>
+              </div>
+              <button id="btn-flow-add-mode" class="xs" data-i18n="flow.addMode">+ 点击加点</button>
+              <button id="btn-flow-view-map" class="xs primary" data-i18n="flow.viewMap">2D 坐标图</button>
+              <button id="btn-flow-view-dag" class="xs" data-i18n="flow.viewDag">DAG 拓扑</button>
+              <button id="btn-flow-reset-cam" class="xs ghost" data-i18n="btn.resetView">重置视角</button>
+            </div>
           </div>
-        </div>
-        <div class="inspector-tabs" id="flow-inspector-tabs">
-          <button class="pill active" data-ftab="node" data-i18n="flow.tabNode">节点表单</button>
-          <button class="pill" data-ftab="doc" data-i18n="flow.tabDoc">文档头</button>
-          <button class="pill" data-ftab="json" data-i18n="flow.tabJson">JSON 源码</button>
-        </div>
-        <div id="flow-pane-node" class="inspector-pane">
-          <div class="node-ops-bar">
-            <button id="btn-flow-node-up" class="xs" data-i18n="flow.nodeUp">上移</button>
-            <button id="btn-flow-node-down" class="xs" data-i18n="flow.nodeDown">下移</button>
-            <button id="btn-flow-node-insert" class="xs" data-i18n="flow.nodeInsert">+ 此后插入</button>
-            <button id="btn-flow-node-wp" class="xs" data-i18n="flow.nodeAddWp">+ 路点</button>
-            <button id="btn-flow-node-del" class="xs danger-ghost" data-i18n="flow.nodeDel">删除</button>
+          <div id="flow-floor-bar" class="floor-bar">
+            <span class="floor-bar-label" data-i18n="flow.zoneFilter">区域分层</span>
+            <div id="flow-floor-pills" class="floor-pills"></div>
+            <span id="flow-canvas-hint" class="canvas-hint" data-i18n="flow.dragHint">拖拽节点/路点改 (X,Z)，保留 Y</span>
           </div>
-          <div id="flow-node-form" class="flow-form-scroll muted-box" data-i18n="flow.nodePrompt">点击画布中的任意流程节点编辑属性。</div>
-        </div>
-        <div id="flow-pane-doc" class="inspector-pane hidden">
-          <div id="flow-doc-form" class="flow-form-scroll muted-box"></div>
-        </div>
-        <div id="flow-pane-json" class="inspector-pane hidden">
-          <textarea id="flow-code-editor" class="code-editor" spellcheck="false"></textarea>
-        </div>
-        <div id="flow-diag-panel" class="diag-panel hidden"></div>
-      </aside>
+          <div class="canvas-wrap">
+            <canvas id="flow-canvas"></canvas>
+            <div class="canvas-legend">
+              <span class="legend-item"><i class="dot dot-pull"></i>PullAnchor</span>
+              <span class="legend-item"><i class="dot dot-interact"></i>Interactable</span>
+              <span class="legend-item"><i class="dot dot-boss"></i>BossArena</span>
+              <span class="legend-item"><i class="dot dot-shortcut"></i>Shortcut</span>
+              <span class="legend-item"><i class="dot dot-transition"></i>Transition</span>
+              <span class="legend-item"><i class="dot dot-wait"></i>Wait</span>
+              <span class="legend-item"><i class="dot dot-warp"></i>Zone Warp</span>
+              <span class="legend-item"><i class="dot dot-danger"></i>&gt;120y</span>
+            </div>
+          </div>
+          <div class="sub-panel">
+            <div class="sub-header">
+              <h3 data-i18n="flow.roleMatrix">T / H / D 职能行为矩阵</h3>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="flow-role-table">
+                <thead>
+                  <tr>
+                    <th>Role</th>
+                    <th>PullPolicy</th>
+                    <th>MaxHealerDist</th>
+                    <th>TankOffset</th>
+                    <th>DragAggro</th>
+                    <th>EngageDist</th>
+                    <th>HealerMP</th>
+                    <th>Sprint</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <aside class="island inspector">
+          <div class="panel-header">
+            <h2 data-i18n="flow.inspectorTitle">流程编辑器 &amp; 校验</h2>
+            <span id="flow-dirty-badge" class="badge hidden">Unsaved</span>
+          </div>
+          <div class="editor-bar">
+            <span class="file-label" id="flow-file-label">-</span>
+            <div class="btn-group">
+              <button id="btn-flow-validate" class="xs" data-i18n="flow.validateBtn">校验流程</button>
+              <button id="btn-flow-save" class="xs primary" data-i18n="flow.saveBtn">保存 .flow.json</button>
+              <button id="btn-flow-revert" class="xs danger-ghost" data-i18n="flow.revertBtn">重载</button>
+            </div>
+          </div>
+          <div class="inspector-tabs" id="flow-inspector-tabs">
+            <button class="pill active" data-ftab="node" data-i18n="flow.tabNode">节点表单</button>
+            <button class="pill" data-ftab="doc" data-i18n="flow.tabDoc">文档头</button>
+            <button class="pill" data-ftab="json" data-i18n="flow.tabJson">JSON 源码</button>
+          </div>
+          <div id="flow-pane-node" class="inspector-pane">
+            <div class="node-ops-bar">
+              <button id="btn-flow-node-up" class="xs" data-i18n="flow.nodeUp">上移</button>
+              <button id="btn-flow-node-down" class="xs" data-i18n="flow.nodeDown">下移</button>
+              <button id="btn-flow-node-insert" class="xs" data-i18n="flow.nodeInsert">+ 此后插入</button>
+              <button id="btn-flow-node-wp" class="xs" data-i18n="flow.nodeAddWp">+ 路点</button>
+              <button id="btn-flow-node-del" class="xs danger-ghost" data-i18n="flow.nodeDel">删除</button>
+            </div>
+            <div id="flow-node-form" class="flow-form-scroll muted-box" data-i18n="flow.nodePrompt">点击画布或左侧步骤列表中的任意节点编辑属性。</div>
+          </div>
+          <div id="flow-pane-doc" class="inspector-pane hidden">
+            <div id="flow-doc-form" class="flow-form-scroll muted-box"></div>
+          </div>
+          <div id="flow-pane-json" class="inspector-pane hidden">
+            <textarea id="flow-code-editor" class="code-editor" spellcheck="false"></textarea>
+          </div>
+          <div id="flow-diag-panel" class="diag-panel hidden"></div>
+        </aside>
+      </div>
     </section>
 
     <!-- TAB 2: Boss Mechanics & Multi-Strategy Workbench -->
@@ -347,6 +362,34 @@
       </aside>
     </section>
   </main>
+
+  <!-- Multi-Language Duty Selector Modal -->
+  <div id="duty-picker-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="picker-modal-title">
+    <div class="modal-dialog island">
+      <div class="panel-header">
+        <h2 id="picker-modal-title" data-i18n="picker.title">切换副本 / 新建流程</h2>
+        <button id="btn-picker-close" class="xs ghost" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="picker-search-wrap">
+        <input id="picker-search" type="search" autocomplete="off" placeholder="搜索中文 / EN / 日本語 副本名、dutyKey、TerritoryId、CFC..." data-i18n-placeholder="picker.searchPlaceholder" />
+      </div>
+      <div class="picker-tabs-bar">
+        <div id="picker-filter-tabs" class="picker-tabs">
+          <button class="pill active" data-pfilter="withFlow" type="button" data-i18n="picker.tabWithFlow">已有流程</button>
+          <button class="pill" data-pfilter="all" type="button" data-i18n="picker.tabAll">全部副本</button>
+          <button class="pill" data-pfilter="missing" type="button" data-i18n="picker.tabMissing">待补全</button>
+        </div>
+        <span id="picker-result-count" class="count-badge">0</span>
+      </div>
+      <div id="picker-list" class="picker-list"></div>
+      <div class="picker-footer">
+        <span class="picker-custom-label" data-i18n="picker.customLabel">自定义 TerritoryId：</span>
+        <input id="picker-custom-tid" type="number" min="1" placeholder="TerritoryId" />
+        <input id="picker-custom-key" type="text" placeholder="dutyKey" />
+        <button id="btn-picker-custom-create" class="xs primary" type="button" data-i18n="picker.customCreate">创建草稿</button>
+      </div>
+    </div>
+  </div>
 
   <div id="toast" class="toast hidden"></div>
 

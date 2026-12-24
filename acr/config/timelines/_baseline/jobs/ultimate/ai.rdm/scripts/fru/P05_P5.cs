@@ -19,14 +19,17 @@ public sealed class P05_P5Script : ITimelineJobScript
 
         plan.OnMechanic("p5_40326_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 潘多拉魔盒（致命全屏魔法AOE交昏乱）", "P5 Pandora's Box (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle");
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p5_40311_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 二次死亡轮回（连续分摊魔法AOE交抗魔振奋）", "P5 Akh Morn (Magical Raidwide / Lethal) - Magick Barrier (party magic mitigation & heal boost)")
-            .UseCommand("mit.party.magick_barrier");
+            .UseCommand("mit.party.magick_barrier")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p5_40311_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 三次死亡轮回（连续分摊魔法AOE交昏乱）", "P5 Akh Morn (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle");
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
     }
 }

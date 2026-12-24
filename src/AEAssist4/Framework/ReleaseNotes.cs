@@ -33,10 +33,29 @@ internal sealed record ReleaseNotes(Version Version, ReleaseNote[] Items)
         foreach (var (key, items) in entries)
         {
             if (Parse(key) is { } version && version <= current && items != null)
-                history.Add(new(version, items.Where(item => item != null && !string.IsNullOrWhiteSpace(item.Zh)
-                    && !string.IsNullOrWhiteSpace(item.En)).ToArray()));
+                history.Add(new(version, items
+                    .Where(item => item != null && (!string.IsNullOrWhiteSpace(item.Zh) || !string.IsNullOrWhiteSpace(item.En)))
+                    .Select(item => item with { Zh = item.Zh ?? string.Empty, En = item.En ?? string.Empty })
+                    .ToArray()));
         }
         return history.OrderByDescending(entry => entry.Version).Take(MaxRecentReleases).ToArray();
+    }
+
+    // 判断文本是否包含汉字（CJK 统一表意文字及扩展区），供英文更新日志过滤使用。
+    internal static bool ContainsChinese(string text)
+    {
+        foreach (var rune in text.EnumerateRunes())
+        {
+            var v = rune.Value;
+            if (v is (>= 0x4E00 and <= 0x9FFF)
+                or (>= 0x3400 and <= 0x4DBF)
+                or (>= 0xF900 and <= 0xFAFF)
+                or (>= 0x20000 and <= 0x2EE5F)
+                or (>= 0x2F800 and <= 0x2FA1F))
+                return true;
+        }
+
+        return false;
     }
 
     private const int MaxPrefixLength = 24;
@@ -97,7 +116,7 @@ internal sealed record ReleaseNotes(Version Version, ReleaseNote[] Items)
         {
             var item = items[i];
             var text = chinese ? item.Zh : item.En;
-            if (string.IsNullOrWhiteSpace(text))
+            if (string.IsNullOrWhiteSpace(text) || (!chinese && ContainsChinese(text)))
                 continue;
 
             int sectionIndex;
@@ -181,5 +200,5 @@ internal sealed record ReleaseNoteGroup(string? Prefix, string[] Entries, string
 // 同一分类及其下的条目组集合。
 internal sealed record ReleaseNoteSection(string? Category, ReleaseNoteGroup[] Groups);
 
-// 单条发布说明；生成器缺少翻译时保留原文。
+// 单条发布说明；英文缺失时留空，英文界面不回退显示中文。
 internal sealed record ReleaseNote(string Zh, string En, string? Category = null);

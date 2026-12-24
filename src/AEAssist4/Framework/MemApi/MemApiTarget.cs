@@ -67,6 +67,33 @@ public sealed class MemApiTarget : IMemApiTarget
     public bool TrySetMechanicTarget(ulong objectId, uint dataId, ulong? expectedCurrentTargetId) =>
         TrySetBattleNpcTarget(objectId, dataId, expectedCurrentTargetId, requireHostile: false);
 
+    public bool TryRestoreTarget(ulong objectId, ulong? expectedCurrentTargetId)
+    {
+        if (expectedCurrentTargetId is { } expected)
+        {
+            if (_targetManager.Target is not { } current
+                || (current.GameObjectId != expected && current.EntityId != expected))
+            {
+                return false;
+            }
+        }
+
+        if (objectId == 0UL)
+        {
+            ClearTarget();
+            return _targetManager.Target is null;
+        }
+
+        var candidate = _objectTable.SearchById(objectId)
+            ?? (objectId <= uint.MaxValue ? _objectTable.SearchByEntityId((uint)objectId) : null);
+        if (candidate is null || !candidate.IsTargetable)
+            return false;
+
+        SetTarget(candidate);
+        return _targetManager.Target is { } actual
+            && (actual.GameObjectId == objectId || actual.EntityId == objectId);
+    }
+
     private bool TrySetBattleNpcTarget(ulong objectId, uint dataId, ulong? expectedCurrentTargetId, bool requireHostile)
     {
         if (objectId == expectedCurrentTargetId || _targetManager.Target?.EntityId != expectedCurrentTargetId

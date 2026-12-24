@@ -12,6 +12,7 @@ public sealed class P05_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4_11147_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 究极（LB3转场致命AOE交防守之桑巴）", "P4 Ultima (Magical Raidwide / Lethal) - Shield Samba (party mitigation) [intermission]")
-            .UseCommand("mit.party.shield_samba");
+            .UseCommand("mit.party.shield_samba")
+            .RetryUntilWindowEnd();
     }
 }

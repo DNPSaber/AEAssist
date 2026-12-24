@@ -52,4 +52,13 @@ public interface IMechanicSink
 
     /// <summary>提交单个随机分支（0..7）的安全区描述。</summary>
     void SubmitBranchSafeRegion(in BranchSafeRegion region) { }
+
+    /// <summary>提交独立平台岛屿规约（多岛/多层拓扑）。</summary>
+    void SubmitPlatformIsland(in PlatformIslandSpec spec) { }
+
+    /// <summary>提交非平面遍历或状态切换交互物规约。</summary>
+    void SubmitAffordance(in AffordanceSpec spec) { }
+
+    /// <summary>注册遍历状态位与游戏内 StatusId 的绑定映射。</summary>
+    void RegisterStateBinding(TraversalStateMask state, uint statusId) { }
 }

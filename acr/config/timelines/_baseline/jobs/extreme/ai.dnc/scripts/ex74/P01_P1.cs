@@ -18,6 +18,7 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("无控急行（全屏AOE/致死）· 防守之桑巴", "P1 Unlimited Express (Physical Raidwide / Lethal) - Shield Samba (party mitigation)")
             .UseCommand("mit.party.shield_samba")
+            .RetryUntilWindowEnd()
             .Confirm("shield-samba", timeoutMs: 4000, phaseBound: true);
     }
 }

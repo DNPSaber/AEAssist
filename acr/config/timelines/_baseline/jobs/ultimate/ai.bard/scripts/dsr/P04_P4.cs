@@ -14,6 +14,7 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p5_25316_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 纯洁心灵（骑士团尾段致命AOE交行吟）", "P4 Pure of Heart (Magical Raidwide / Lethal) - Troubadour (party mitigation) [finale]")
             .UseCommand("mit.party.troubadour")
+            .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
     }
 }

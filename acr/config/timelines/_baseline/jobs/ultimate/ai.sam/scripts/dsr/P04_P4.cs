@@ -15,11 +15,13 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_25368_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 冲击波（救奥尔什方高伤多段AOE交天眼通）", "P4 Shockwave (Magical Multi-Hit / High) - Tengentsu (personal mitigation) [10 hits]")
             .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd()
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p5_25316_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 纯洁心灵（致命全团AOE交天眼通）", "P4 Pure of Heart (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd()
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
     }
 }

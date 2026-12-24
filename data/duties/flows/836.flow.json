@@ -177,7 +177,7 @@
       },
       "toleranceYalms": 2.5,
       "bossKey": "d041greater_armadillo",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 9849,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -231,11 +231,11 @@
       "kind": "Transition",
       "label": "shaft_drop",
       "position": {
-        "x": 145.54,
+        "x": 150.5,
         "y": -20,
-        "z": 289.657
+        "z": 291.2
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 1.5,
       "expectedDestination": {
         "x": 205.896,
         "y": -85.881,
@@ -255,7 +255,7 @@
       },
       "toleranceYalms": 2.5,
       "bossKey": "d042amphibious_talos",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 9850,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -297,7 +297,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 195.51,
-        "y": -76.565,
+        "y": -84,
         "z": 122.302
       },
       "toleranceYalms": 2.5,
@@ -344,9 +344,9 @@
       "id": "lgb_wp_16",
       "kind": "PullAnchor",
       "position": {
-        "x": 196.312,
-        "y": -70.424,
-        "z": -46.551
+        "x": 197.29,
+        "y": -92.982,
+        "z": -58.832
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 16,
@@ -357,7 +357,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 195.853,
-        "y": -87.563,
+        "y": -93.04,
         "z": -71.058
       },
       "toleranceYalms": 2.5,
@@ -375,7 +375,7 @@
       },
       "toleranceYalms": 2.5,
       "bossKey": "d043storge",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 9851,
       "arenaBounds": {
         "shape": "Rect",
         "center": {

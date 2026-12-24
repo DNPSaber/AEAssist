@@ -15,6 +15,7 @@ public sealed class P05_P5Script : ITimelineJobScript
         plan.OnMechanic("p5_45706_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("脱轨捶打物理死刑连击：牵制覆盖前两段物理死刑（07.1s与10.0s）", "P5 Derailment Siege (Physical Tankbuster / Lethal) - Feint (party physical mitigation) [3 hits]")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

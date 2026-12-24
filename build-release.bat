@@ -180,7 +180,7 @@ if exist "data\duties\manifest.json" (
 
 if "%DO_SMOKE%"=="1" (
   echo.
-  echo === [5/5] Package Dalamud plugin zip and pluginmaster.json ===
+  echo === [5/5] Package Dalamud plugin zip, studio tools zip, and pluginmaster.json ===
   powershell -NoProfile -ExecutionPolicy Bypass -File tools\package-dalamud-release.ps1 -Configuration %CONFIG%
   if errorlevel 1 (
     echo.
@@ -188,9 +188,16 @@ if "%DO_SMOKE%"=="1" (
     set "EXITCODE=1"
     goto done
   )
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools\package-studio-tools.ps1 -Configuration %CONFIG%
+  if errorlevel 1 (
+    echo.
+    echo [ERR] Studio tools packaging failed.
+    set "EXITCODE=1"
+    goto done
+  )
 ) else (
   echo.
-  echo === [5/5] Skipped zip packaging in fast mode ^(run "build-release.bat full" to package AEAssist4.zip^) ===
+  echo === [5/5] Skipped zip packaging in fast mode ^(run "build-release.bat full" to package AEAssist4.zip and AEAssist4-Tools.zip^) ===
 )
 
 echo.
@@ -203,6 +210,7 @@ echo    duties  Output\%CONFIG%\Duties\  (declarative mechanics/strategies/wayma
 echo    skills  Output\%CONFIG%\TimelineSkills\
 if "%DO_SMOKE%"=="1" (
 echo    zip     Output\%CONFIG%\AEAssist4.zip  ^(flat Dalamud custom repo package^)
+echo    tools   Output\%CONFIG%\AEAssist4-Tools.zip  ^(standalone Timeline Studio + AEAssist4.Studio bundle^)
 echo    master  Output\%CONFIG%\pluginmaster.json
 ) else (
 echo    zip     skipped ^(fast mode; pass "full" to create AEAssist4.zip and pluginmaster.json^)

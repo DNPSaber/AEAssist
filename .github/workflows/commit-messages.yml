@@ -22,4 +22,4 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node tools/check-commits.mjs --range "$BASE_SHA" "$HEAD_SHA"
       - name: Test release notes, commit policy, and combat log analyzer
-        run: node --test tools/generate-release-notes.test.mjs tools/combat-log-analyzer.test.mjs
+        run: node --test tools/generate-release-notes.test.mjs tools/notify-discord-release.test.mjs tools/combat-log-analyzer.test.mjs tools/issue-assign.test.mjs tools/issue-status-labels.test.mjs

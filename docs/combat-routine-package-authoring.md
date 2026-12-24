@@ -26,7 +26,7 @@
   - 宿主会在 `MitigationRequest.Forecast` 上附带本地玩家的存活预测（`PredictedDamage` / `EffectiveHp` / `Lethal`，致死判定含 5% 伤害浮动余量）。基线来自同动作历史实际受伤（按观测时减伤还原），再按当前覆盖命中时刻的玩家减伤、施法者伤害下降与护盾折算；没有同动作样本或非本地目标时为 `null`。循环可用它在常规减伤之外决定是否补个人盾或无敌。
   - 回调返回 `new MitigationAction(key, ActionTarget.Self)` 或（`CasterObjectId` 有效时）`ActionTarget.ForObjectId(request.CasterObjectId)`；`key` 必须是当前目录已声明的 oGCD。不适用时返回 `null`。同一读条或同批标记成功提交后去重。
   - 需要连续施放时，将前置动作的 `IsPreparation` 设为 `true`，并在包上显式声明 `ContractVersion` 为 2 或更高版本。宿主等待该动作确认，随后可针对仍在有效窗口内的同一机制重新调用回调，例如先上个人盾再转团盾，或坦克先开长减再补短减。后续动作走常规插槽检查，成功提交后去重。
-- **死刑减伤**：坦克循环通过 `rotation.TankBusterMitigation(callback, includePartyTargets: false)` 在 4.5 秒前置窗内接收宿主匹配的 `TankDeathSentence.json` 读条、已加载时间轴 `TankBuster` 事件、周围 Boss 对坦克的非可打断单体读条兜底、`TankBusterVfx.json` 特效或 BossModReborn 预测，确认目标位于 `MitigationRequest.TargetObjectId`（命中时间轴事件时附带 `DamageType`、`Severity` 与 `IsMultiHit`）。`includePartyTargets: true` 时在自身死刑与团伤之后额外处理指向队友的死刑。
+- **死刑减伤**：坦克循环通过 `rotation.TankBusterMitigation(callback, includePartyTargets: false)` 在 4.5 秒前置窗内接收宿主匹配的 `TankDeathSentence.json` 读条、已加载时间轴 `TankBuster` 事件、周围 Boss 对坦克的非可打断单体读条兜底、`TankBusterVfx.json` 特效或 BossModReborn 预测，确认目标位于 `MitigationRequest.TargetObjectId`（命中时间轴事件时附带 `DamageType`、`Severity` 与 `IsMultiHit`）。`includePartyTargets: true` 时在自身死刑与团伤之后额外处理指向队友的死刑；仅靠特效标记或 BossMod 唯一读条反推的候选只保护坦克队友，非坦克队友需由死刑名单读条/时间轴或 BossMod 受击人位掩码明确点名才会触发。
 - **循环内读取开关**：通过 `ICombatFrame.AutoMitigationEnabled` 读取本帧「自动减伤」状态；通过 `ICombatFrame.AutoPotionEnabled` 读取宿主「自动爆发药」（`CombatRoutineSettings.AutoPotion`，默认关闭，作为浮层第 5 个框架开关 `FrameworkCombatToggle.AutoPotion` 下发）状态；通过 `ICombatFrame.DungeonSaveBurstDisabled` 读取宿主「副本道中保留爆发」（`CombatRoutineSettings.DungeonSaveBurst`，默认开启）状态，全职业共用一份设置且不重复声明在各 ACR 中。
 - **停手状态**：ACR 处于运行或手动暂停时，命中以下任一条件即暂停动作提交与时间轴派发，并取消当前读条、原生队列动作与战斗动作（开启 `AutoAutos` 时同时抑制平 A），条件消失后恢复：
   - 在线 `AEAssistDev/Resources/main/NoCastingStatusV2.json` 停手规则表（旧版 `NoCastingStatus.json` 保留给未升级客户端），区分全程停手（`FullDuration`，如热病）与结束判定停手（`OnExpire`，如加速度炸弹、极度警戒）：前者在状态存在期间全程抑制，后者在剩余时间进入提前停手窗（默认 `1.5s`，可按规则覆盖 `leadMs`）或剩余时间未知时才触发抑制，并在倒计时期间收紧 `MaxCastTimeMs` 避免长读条跨过判定时刻。`OnExpire` 规则可带可选 `hazard`（`facingCone` / `selfCircle`，只有会波及队友时才停手）与 `holdMovement`；规则级 `holdMovement` 与顶层 `holdMovement` 数组在状态存在期间通过 `WorldHints.ImminentSpecialMode = NoMovement` 禁止 ACR 突进/位移技能，不停动作、不锁玩家手动移动；
@@ -103,7 +103,7 @@ Forced 请求、High 请求、宿主 utility、`OnUpdate` 与 timeline 不受战
 
 ### 帧输入面（`ICombatFrame`）与派生查询（`FrameQuery`）
 
-- **玩家**：身份、职业、等级、`Role`（`ClassJob.Role`）、位置/朝向/hitbox、HP/MP、读条、移动、死亡、战斗状态、当前目标。
+- **玩家**：身份、职业、等级、`Role`（按职业消歧后的 1 坦克 / 2 近战 / 3 远程物理 / 4 治疗 / 5 法系；游戏 `ClassJob.Role` 把远程物理与法系都记为 3）、位置/朝向/hitbox、HP/MP、读条、移动、死亡、战斗状态、当前目标。
 - **小队**：槽位（1..8）、ObjectId、职业、`Role`、等级、HP/MP、位置/朝向/hitbox、读条、可选中、死亡。
 - **实体**：位置/朝向/hitbox、读条、可选中、敌对、死亡、HP/MP、目标、训练假人、Boss 标记、护盾百分比。
 - **状态**：挂载者、状态 ID、施加者、剩余毫秒、层数、可驱散；按 `(targetObjectId, statusId)` 查询使用 `FrameQuery.Status`。

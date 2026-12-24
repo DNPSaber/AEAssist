@@ -14,15 +14,18 @@ public sealed class P02_P2Script : ITimelineJobScript
 
         plan.OnMechanic("p2_32362_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 双体·太阳射线（双T死刑第一目标交天星交错）", "P2 Solar Ray (Magical Tankbuster / Lethal) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection");
+            .UseCommand("mit.ally.celestial_intersection")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p2_32363_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 双体·太阳射线（双T死刑第二目标交天星交错第二层）", "P2 Solar Ray (Magical Tankbuster / Lethal) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection");
+            .UseCommand("mit.ally.celestial_intersection")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p2_31528_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 盾连击S（二运分摊前死刑交天星交错）", "P2 Beyond Defense (Physical Tankbuster / Low) - Celestial Intersection (single-target shield)")
             .UseCommand("mit.ally.celestial_intersection")
+            .RetryUntilWindowEnd()
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p2_31538_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 3000)
@@ -32,6 +35,7 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_31524_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 宇宙记忆（转场致命全屏AOE交命运之轮）", "P2 Cosmo Memory (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen) [intermission]")
             .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
     }
 

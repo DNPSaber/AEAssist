@@ -33,7 +33,7 @@
         {
           "ruleId": "dd30ningishzida_voidzone_6427",
           "trigger": {
-            "kind": "CastStarted",
+            "kind": "EventCast",
             "id": 6427,
             "subId": 0,
             "afterSec": 0,
@@ -52,12 +52,13 @@
           "severity": 3,
           "priority": 80,
           "targetPartyMask": 255,
-          "stageIndex": 0
+          "stageIndex": 0,
+          "voidzoneObjectDataId": 2002331
         },
         {
           "ruleId": "dd30ningishzida_voidzone_6428",
           "trigger": {
-            "kind": "CastStarted",
+            "kind": "EventCast",
             "id": 6428,
             "subId": 0,
             "afterSec": 0,
@@ -76,7 +77,8 @@
           "severity": 3,
           "priority": 80,
           "targetPartyMask": 255,
-          "stageIndex": 0
+          "stageIndex": 0,
+          "voidzoneObjectDataId": 2002332
         },
         {
           "ruleId": "dd30ningishzida_selftargetedaoe_6429",
@@ -93,7 +95,7 @@
           "param1": 50,
           "param2": 5,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 6,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,

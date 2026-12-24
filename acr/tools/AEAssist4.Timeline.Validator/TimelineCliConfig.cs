@@ -107,18 +107,97 @@ public sealed record TimelineCliConfig
             || Directory.Exists(Path.Combine(dir, "Timelines"));
     }
 
-    /// <summary>基于运行时根目录探测默认的同级 <c>ACR/</c> 目录（不存在时返回 null）。</summary>
+    /// <summary>基于运行时根目录或独立工具包目录探测默认的同级 <c>ACR/</c> 目录（不存在时返回 null）。</summary>
     public static string? DetectDefaultAcrDir(string? baseDir = null)
     {
-        var runtimeRoot = TryDetectRuntimeRootFromBaseDirectory(baseDir);
-        if (runtimeRoot is null)
-            return null;
+        if (TryDetectDataRootFromToolsDirectory(baseDir) is { } dataRoot)
+        {
+            var dataAcr = Path.Combine(dataRoot, "ACR");
+            if (Directory.Exists(dataAcr))
+                return dataAcr;
+        }
 
-        var acrDir = Path.Combine(runtimeRoot, "ACR");
-        return Directory.Exists(acrDir) ? acrDir : null;
+        if (TryLoadRuntimePathsPointer(baseDir) is { AcrDir.Length: > 0 } pointer && Directory.Exists(pointer.AcrDir))
+            return pointer.AcrDir;
+
+        var runtimeRoot = TryDetectRuntimeRootFromBaseDirectory(baseDir);
+        if (runtimeRoot is not null)
+        {
+            var acrDir = Path.Combine(runtimeRoot, "ACR");
+            if (Directory.Exists(acrDir))
+                return acrDir;
+        }
+
+        return null;
     }
 
-    /// <summary>自动探测默认 Timelines 目录（优先取 Loader 运行时根目录下的 <c>Timelines/</c>，否则回退至 <c>XIVLauncherCN</c> / <c>XIVLauncher</c>）。</summary>
+    /// <summary>从 <c>{DataRoot}/Tools/runtime-paths.json</c> 探测插件内置只读时间轴根目录（不存在时返回 null）。</summary>
+    public static string? DetectDefaultBundledTimelinesDir(string? baseDir = null)
+    {
+        var pointer = TryLoadRuntimePathsPointer(baseDir);
+        return pointer is { BundledTimelinesDir.Length: > 0 } && Directory.Exists(pointer.BundledTimelinesDir)
+            ? pointer.BundledTimelinesDir
+            : null;
+    }
+
+    /// <summary>从 <c>{DataRoot}/Tools/runtime-paths.json</c> 探测插件内置只读 ACR 根目录（不存在时返回 null）。</summary>
+    public static string? DetectDefaultBundledAcrDir(string? baseDir = null)
+    {
+        var pointer = TryLoadRuntimePathsPointer(baseDir);
+        return pointer is { BundledAcrDir.Length: > 0 } && Directory.Exists(pointer.BundledAcrDir)
+            ? pointer.BundledAcrDir
+            : null;
+    }
+
+    /// <summary>从独立工具目录下的 <c>runtime-paths.json</c> 读取宿主路径指针。</summary>
+    internal static RuntimePathsPointer? TryLoadRuntimePathsPointer(string? baseDir = null)
+    {
+        var dataRoot = TryDetectDataRootFromToolsDirectory(baseDir);
+        if (string.IsNullOrWhiteSpace(dataRoot))
+            return null;
+
+        var pointerPath = Path.Combine(dataRoot, "Tools", "runtime-paths.json");
+        if (!File.Exists(pointerPath))
+            return null;
+
+        try
+        {
+            return JsonSerializer.Deserialize<RuntimePathsPointer>(File.ReadAllText(pointerPath), JsonOptions);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    internal sealed record RuntimePathsPointer
+    {
+        [JsonPropertyName("schemaVersion")]
+        public int SchemaVersion { get; init; } = 1;
+
+        [JsonPropertyName("installDir")]
+        public string? InstallDir { get; init; }
+
+        [JsonPropertyName("dataRootDir")]
+        public string? DataRootDir { get; init; }
+
+        [JsonPropertyName("bundledTimelinesDir")]
+        public string? BundledTimelinesDir { get; init; }
+
+        [JsonPropertyName("bundledAcrDir")]
+        public string? BundledAcrDir { get; init; }
+
+        [JsonPropertyName("bundledDutiesDir")]
+        public string? BundledDutiesDir { get; init; }
+
+        [JsonPropertyName("timelinesDir")]
+        public string? TimelinesDir { get; init; }
+
+        [JsonPropertyName("acrDir")]
+        public string? AcrDir { get; init; }
+    }
+
+    /// <summary>自动探测默认 Timelines 目录（优先取用户可写数据目录 <c>Timelines/</c>，避开只读版本目录）。</summary>
     public static string DetectDefaultTimelinesDir()
     {
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
@@ -134,12 +213,23 @@ public sealed record TimelineCliConfig
 
     /// <summary>
     /// 基于指定 Roaming AppData 根目录与工具基准目录探测默认 Timelines 目录：
-    /// 优先命中与 Loader 同级的运行时 <c>Timelines/</c>，未命中时回退至 <c>XIVLauncherCN</c> / <c>XIVLauncher</c>。
+    /// 独立工具包（<c>.../Tools/TimelineSkills/</c>）优先取同级数据根 <c>Timelines/</c>；
+    /// 已安装插件版本目录（<c>installedPlugins/AEAssist4/&lt;ver&gt;/</c>）避开只读目录并改指 <c>pluginConfigs/AEAssist4/Timelines</c>；
+    /// 开发布局保持命中同级运行时 <c>Timelines/</c>。
     /// </summary>
     public static string DetectDefaultTimelinesDir(string appDataDir, string? baseDir)
     {
+        if (TryDetectDataRootFromToolsDirectory(baseDir) is { } dataRoot)
+            return Path.Combine(dataRoot, "Timelines");
+
         if (!string.IsNullOrWhiteSpace(baseDir) && TryDetectRuntimeRootFromBaseDirectory(baseDir) is { } runtimeRoot)
-            return Path.Combine(runtimeRoot, "Timelines");
+        {
+            if (TryResolveConfigDirForInstalledPlugin(runtimeRoot) is { } installedConfigDir)
+                return Path.Combine(installedConfigDir, "Timelines");
+
+            if (!IsInsideInstalledPlugins(runtimeRoot))
+                return Path.Combine(runtimeRoot, "Timelines");
+        }
 
         var cnPath = Path.Combine(appDataDir, "XIVLauncherCN", "pluginConfigs", "AEAssist4", "Timelines");
         if (Directory.Exists(cnPath))
@@ -150,6 +240,80 @@ public sealed record TimelineCliConfig
             return globalPath;
 
         return cnPath;
+    }
+
+    private static string? TryDetectDataRootFromToolsDirectory(string? baseDir)
+    {
+        var start = string.IsNullOrWhiteSpace(baseDir) ? AppContext.BaseDirectory : baseDir;
+        if (string.IsNullOrWhiteSpace(start))
+            return null;
+
+        string cursor;
+        try
+        {
+            cursor = Path.TrimEndingDirectorySeparator(Path.GetFullPath(start));
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+
+        for (var depth = 0; depth < 4 && !string.IsNullOrEmpty(cursor); depth++)
+        {
+            var name = Path.GetFileName(cursor);
+            if (string.Equals(name, "TimelineSkills", StringComparison.OrdinalIgnoreCase))
+            {
+                var parent = Path.GetDirectoryName(cursor);
+                if (!string.IsNullOrEmpty(parent)
+                    && string.Equals(Path.GetFileName(parent), "Tools", StringComparison.OrdinalIgnoreCase))
+                {
+                    var dataRoot = Path.GetDirectoryName(parent);
+                    if (!string.IsNullOrEmpty(dataRoot))
+                        return dataRoot;
+                }
+            }
+
+            var next = Path.GetDirectoryName(cursor);
+            if (string.IsNullOrEmpty(next) || string.Equals(next, cursor, StringComparison.OrdinalIgnoreCase))
+                break;
+            cursor = next;
+        }
+
+        return null;
+    }
+
+    private static bool IsInsideInstalledPlugins(string path)
+    {
+        var segments = path.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+        foreach (var seg in segments)
+        {
+            if (string.Equals(seg, "installedPlugins", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    private static string? TryResolveConfigDirForInstalledPlugin(string runtimeRoot)
+    {
+        var cursor = Path.TrimEndingDirectorySeparator(Path.GetFullPath(runtimeRoot));
+        while (!string.IsNullOrEmpty(cursor))
+        {
+            var name = Path.GetFileName(cursor);
+            if (string.Equals(name, "installedPlugins", StringComparison.OrdinalIgnoreCase))
+            {
+                var launcherRoot = Path.GetDirectoryName(cursor);
+                if (!string.IsNullOrEmpty(launcherRoot))
+                    return Path.Combine(launcherRoot, "pluginConfigs", "AEAssist4");
+                break;
+            }
+
+            var next = Path.GetDirectoryName(cursor);
+            if (string.IsNullOrEmpty(next) || string.Equals(next, cursor, StringComparison.OrdinalIgnoreCase))
+                break;
+            cursor = next;
+        }
+
+        return null;
     }
 
     /// <summary>从指定路径（缺省为默认用户配置路径）加载配置；文件不存在时返回空配置。</summary>

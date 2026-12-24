@@ -350,9 +350,9 @@ public sealed class DutyFlowRecorder
     {
         var nodesCopy = new List<DutyFlowNode>(_nodes.Count);
         for (var i = 0; i < _nodes.Count; i++)
-            nodesCopy.Add(_nodes[i]);
+            nodesCopy.Add(CloneNode(_nodes[i]));
 
-        return new DutyFlowDocument
+        var document = new DutyFlowDocument
         {
             SchemaVersion = DutyFlowDocument.CurrentSchemaVersion,
             TerritoryId = _territoryId,
@@ -366,6 +366,8 @@ public sealed class DutyFlowRecorder
             SupportsDutyFinder = true,
             Nodes = nodesCopy
         };
+        DutyFlowNodeLabeler.ApplyAutoLabels(document, overwriteExisting: false);
+        return document;
     }
 
     /// <summary>构建当前录制的原始样本与事件文档，供离线生成工具使用。</summary>
@@ -655,6 +657,47 @@ public sealed class DutyFlowRecorder
         _nodeSeq++;
         return $"{prefix}_{_nodeSeq:D2}";
     }
+
+    private static DutyFlowNode CloneNode(DutyFlowNode source) => new()
+    {
+        Id = source.Id,
+        Kind = source.Kind,
+        Label = source.Label,
+        Position = source.Position,
+        ToleranceYalms = source.ToleranceYalms,
+        NextNodeId = source.NextNodeId,
+        Waypoints = [.. source.Waypoints],
+        ClearRadiusYalms = source.ClearRadiusYalms,
+        PullPolicy = source.PullPolicy,
+        DataId = source.DataId,
+        InteractableKind = source.InteractableKind,
+        RequiresYesNo = source.RequiresYesNo,
+        AllowInCombat = source.AllowInCombat,
+        MaxInteractDistanceYalms = source.MaxInteractDistanceYalms,
+        SearchRadiusYalms = source.SearchRadiusYalms,
+        InteractTimeoutSec = source.InteractTimeoutSec,
+        BossKey = source.BossKey,
+        PrimaryBossDataId = source.PrimaryBossDataId,
+        ArenaBounds = source.ArenaBounds is null ? null : new DutyFlowArenaBounds
+        {
+            Shape = source.ArenaBounds.Shape,
+            Center = source.ArenaBounds.Center,
+            Radius = source.ArenaBounds.Radius,
+            HalfWidth = source.ArenaBounds.HalfWidth,
+            HalfDepth = source.ArenaBounds.HalfDepth,
+            RotationRad = source.ArenaBounds.RotationRad,
+            Vertices = [.. source.ArenaBounds.Vertices]
+        },
+        WaitForParty = source.WaitForParty,
+        PartyGatherDistanceYalms = source.PartyGatherDistanceYalms,
+        ExpectedDestination = source.ExpectedDestination,
+        TransitionMinDisplacementYalms = source.TransitionMinDisplacementYalms,
+        TransitionTimeoutSec = source.TransitionTimeoutSec,
+        UseReturnSpell = source.UseReturnSpell,
+        WaitCondition = source.WaitCondition,
+        WaitThreshold = source.WaitThreshold,
+        WaitTimeoutSec = source.WaitTimeoutSec
+    };
 
     private static float HorizontalDistance(Vector3 a, Vector3 b)
     {

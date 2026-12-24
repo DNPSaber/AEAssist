@@ -179,7 +179,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d291einhander",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 14631,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -418,7 +418,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d292magitek_gunship",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 3688,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -607,7 +607,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d293midgardsormr",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 14634,
       "arenaBounds": {
         "shape": "Circle",
         "center": {

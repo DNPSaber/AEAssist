@@ -227,8 +227,9 @@ public sealed class PrepAndRecoveryPlanner
     // 每步都要等原生窗口出现或消失，逐帧重复点击没有意义。
     private const float NpcWindowStepIntervalSec = 0.5f;
     private const float FoodTimeoutSec = 30f;
-    private const float MaxRepairNpcHeightDeltaYalms = 5f;
+    private const float MaxRepairNpcHeightDeltaYalms = 3.0f;
     private const float RepairNpcSpawnGraceSec = 3.5f;
+    private const float RepairNpcLostGraceSec = 2.0f;
     private const float EquipRecommendedTimeoutSec = 10f;
     private const float DurabilityLoadTimeoutSec = 10f;
     private const float SelfRepairSubmitTimeoutSec = 10f;
@@ -252,6 +253,9 @@ public sealed class PrepAndRecoveryPlanner
     private float _nextNpcWindowStepSec;
     private ulong _targetRepairNpcId;
     private float _waitStartSec = float.NegativeInfinity;
+    private float _targetRepairNpcMissingSinceSec = float.NegativeInfinity;
+    private bool _isPaused;
+    private double _pausedAtSec = double.NegativeInfinity;
 
     private float _nextActionAllowedSec;
     private float _lastFoodAttemptSec = float.NegativeInfinity;
@@ -286,6 +290,9 @@ public sealed class PrepAndRecoveryPlanner
     /// <summary>是否已真实确认魔晶石精炼完成。</summary>
     public bool MateriaExtractionConfirmed => _materiaConfirmed;
 
+    /// <summary>当前是否处于原地暂停状态。</summary>
+    public bool IsPaused => _isPaused;
+
     /// <summary>启动新一轮进本前战备流程。</summary>
     public void BeginPrep(DutyPrepOptions options)
     {
@@ -294,6 +301,40 @@ public sealed class PrepAndRecoveryPlanner
         _state = options.AutoEquipRecommendedGear
             ? DutyPrepState.EquippingRecommended
             : DutyPrepState.CheckingDurability;
+    }
+
+    /// <summary>原地暂停战备状态机并冻结超时计时，保留耐久快照与目标修理 NPC。</summary>
+    public void Pause(double nowSec)
+    {
+        if (_isPaused || _state is DutyPrepState.Idle or DutyPrepState.Completed or DutyPrepState.Failed)
+            return;
+
+        _isPaused = true;
+        _pausedAtSec = double.IsFinite(nowSec) ? nowSec : 0d;
+    }
+
+    /// <summary>从原地暂停恢复战备状态机，并将全部相对超时与节流时间戳平移暂停时长。</summary>
+    public void Resume(double nowSec)
+    {
+        if (!_isPaused)
+            return;
+
+        var safeNow = double.IsFinite(nowSec) ? nowSec : 0d;
+        var delta = double.IsFinite(_pausedAtSec) ? (float)Math.Max(0d, safeNow - _pausedAtSec) : 0f;
+        if (delta > 0f && float.IsFinite(delta))
+        {
+            ShiftTimer(ref _waitStartSec, delta);
+            ShiftTimer(ref _targetRepairNpcMissingSinceSec, delta);
+            ShiftPositiveTimer(ref _nextNpcWindowStepSec, delta);
+            ShiftPositiveTimer(ref _nextActionAllowedSec, delta);
+            ShiftTimer(ref _lastFoodAttemptSec, delta);
+            ShiftTimer(ref _foodStartSec, delta);
+            ShiftTimer(ref _lastSpiritbondAttemptSec, delta);
+            ShiftTimer(ref _lastExpScrollAttemptSec, delta);
+        }
+
+        _isPaused = false;
+        _pausedAtSec = double.NegativeInfinity;
     }
 
     /// <summary>彻底清空战备状态与临时目标引用。</summary>
@@ -313,6 +354,9 @@ public sealed class PrepAndRecoveryPlanner
         _nextNpcWindowStepSec = 0f;
         _targetRepairNpcId = 0UL;
         _waitStartSec = float.NegativeInfinity;
+        _targetRepairNpcMissingSinceSec = float.NegativeInfinity;
+        _isPaused = false;
+        _pausedAtSec = double.NegativeInfinity;
         _nextActionAllowedSec = 0f;
         _lastFoodAttemptSec = float.NegativeInfinity;
         _foodStartSec = float.NegativeInfinity;
@@ -331,6 +375,9 @@ public sealed class PrepAndRecoveryPlanner
         in DutyConsumableSnapshot consumables)
     {
         ArgumentNullException.ThrowIfNull(options);
+
+        if (_isPaused)
+            return BuildStatus(0u, DutyFlowMoveRequest.None);
 
         var threshold = Math.Clamp(options.RepairThresholdPercent, 0, 99);
 
@@ -452,19 +499,35 @@ public sealed class PrepAndRecoveryPlanner
 
                 if (!TryFindRepairNpc(in ctx, options.RepairNpcSearchRangeYalms, out var npc))
                 {
-                    // 刚退出副本回到主城时，周边 NPC 可能晚数秒才加载进对象表，给予短宽限后再报错。
-                    if ((ctx.NowSec - _waitStartSec) < RepairNpcSpawnGraceSec)
+                    if (_targetRepairNpcId != 0UL)
+                    {
+                        // 已锁定修理 NPC 但主城拥挤对象表偶尔单帧漏扫：给予短暂丢失宽限避免误中断。
+                        if (float.IsNegativeInfinity(_targetRepairNpcMissingSinceSec))
+                            _targetRepairNpcMissingSinceSec = ctx.NowSec;
+
+                        if ((ctx.NowSec - _targetRepairNpcMissingSinceSec) < RepairNpcLostGraceSec
+                            && (ctx.NowSec - _waitStartSec) < options.RepairNpcApproachTimeoutSec)
+                        {
+                            return BuildStatus(0u, DutyFlowMoveRequest.None);
+                        }
+                    }
+                    else if ((ctx.NowSec - _waitStartSec) < RepairNpcSpawnGraceSec)
+                    {
+                        // 刚退出副本回到主城时，周边 NPC 可能晚数秒才加载进对象表，给予短宽限后再报错。
                         return BuildStatus(0u, DutyFlowMoveRequest.None);
+                    }
 
                     return Fail(DutyPrepFailureReason.RepairNpcNotFound, $"No repair NPC within {options.RepairNpcSearchRangeYalms:0} yalms; move near one or repair manually.");
                 }
 
+                _targetRepairNpcMissingSinceSec = float.NegativeInfinity;
                 _targetRepairNpcId = npc.GameObjectId;
 
-                // 计入高度差，避免在修理 NPC 的正上方或正下方误判为到达。
-                var distSq = Vector3.DistanceSquared(ctx.PlayerPosition, npc.Position);
+                // 与 MacroNavexController 保持一致的 2D 水平距离 + 合理高度窗口，消除高台/柜台修理 NPC 3D/2D 死锁。
+                var horizDistSq = HorizontalDistanceSquared(ctx.PlayerPosition, npc.Position);
+                var heightDelta = MathF.Abs(ctx.PlayerPosition.Y - npc.Position.Y);
                 var interactDist = MathF.Max(1.0f, options.RepairNpcInteractDistanceYalms);
-                if (distSq > interactDist * interactDist)
+                if (horizDistSq > interactDist * interactDist || heightDelta > MaxRepairNpcHeightDeltaYalms)
                 {
                     if ((ctx.NowSec - _waitStartSec) >= options.RepairNpcApproachTimeoutSec)
                         return Fail(DutyPrepFailureReason.RepairNpcNotFound, "Timed out walking to the repair NPC.");
@@ -472,7 +535,7 @@ public sealed class PrepAndRecoveryPlanner
                     var move = new DutyFlowMoveRequest(
                         IsActive: true,
                         TargetPosition: npc.Position,
-                        StopDistanceYalms: interactDist * 0.8f,
+                        StopDistanceYalms: Math.Clamp(interactDist * 0.8f, 0.45f, 3.8f),
                         RequestSprint: false,
                         ShouldJump: false,
                         DeflectDirectionXZ: Vector2.Zero,
@@ -843,6 +906,18 @@ public sealed class PrepAndRecoveryPlanner
         }
 
         return hasFound;
+    }
+
+    private static void ShiftTimer(ref float value, float delta)
+    {
+        if (!float.IsNegativeInfinity(value) && float.IsFinite(value))
+            value += delta;
+    }
+
+    private static void ShiftPositiveTimer(ref float value, float delta)
+    {
+        if (value > 0f && float.IsFinite(value))
+            value += delta;
     }
 
     private static bool IsCooldownReady(float nowSec, float lastAttemptSec, float cooldownSec) =>

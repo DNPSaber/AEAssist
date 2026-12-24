@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using AEAssist4.CombatRoutine;
@@ -7,6 +8,7 @@ using AEAssist4.Config;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.Services;
+using AEAssist4.Jobs;
 using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.ClientState.Objects.Types;
@@ -56,6 +58,10 @@ internal sealed class MemApiCombatFrameSnapshotSource(
     private bool _dungeonBossActive;
     private uint _territoryId;
     private ulong _runtimeSessionId;
+    private ulong _lastPlayerVelocityId;
+    private Vector3 _lastPlayerVelocityPos;
+    private long _lastPlayerVelocityMs;
+    private Vector3? _lastPlayerVelocity;
     // 避免同一帧反复查询 IMemApiCombat 时的接口虚调用与重复读 LocalPlayer。
     private readonly MemApiCombat? _nativeCombat = combat as MemApiCombat;
     // 单帧内由 TryCopyEntities 顺手收集的实体与映射，供同一帧内 ToSnapshot/TryCopyParty/TryCopyStatuses 复用，
@@ -143,16 +149,63 @@ internal sealed class MemApiCombatFrameSnapshotSource(
         if (player is null)
             return null;
         var cast = NativeBattleCast.Read(player.Address);
-        return new PlayerSnapshot(player.EntityId, ToJobId(player.ClassJob.RowId), player.Level, player.Position, player.Rotation,
-            player.CurrentHp, player.MaxHp, player.CurrentMp, player.MaxMp, combat.IsMoving(), cast?.IsCasting,
+        var jobId = ToJobId(player.ClassJob.RowId);
+        var isMoving = combat.IsMoving();
+        var nowMs = clock is not null ? clock.ElapsedMs : 0L;
+        var velocity = SamplePlayerVelocity(player.EntityId, player.Position, nowMs, isMoving);
+        return new PlayerSnapshot(player.EntityId, jobId, player.Level, player.Position, player.Rotation,
+            player.CurrentHp, player.MaxHp, player.CurrentMp, player.MaxMp, isMoving, cast?.IsCasting,
             CastingActionId(cast), CastRemainingMs(cast, local: true),
             player.CurrentHp == 0, condition[ConditionFlag.InCombat], player.TargetObject?.EntityId)
         {
-            Role = ToJobRole(MemApiCombat.ReadClassJobRole(player.ClassJob)),
+            Role = ToJobRole(jobId, MemApiCombat.ReadClassJobRole(player.ClassJob)),
             HitboxRadiusYalms = player.HitboxRadius,
+            VelocityYalmsPerSecond = velocity,
             Combo = actions.ReadCombo(),
             ShieldPercent = player.ShieldPercentage
         };
+    }
+
+    private Vector3? SamplePlayerVelocity(ulong entityId, Vector3 position, long nowMs, bool? isMoving)
+    {
+        if (isMoving != true)
+        {
+            _lastPlayerVelocityId = entityId;
+            _lastPlayerVelocityPos = position;
+            _lastPlayerVelocityMs = nowMs;
+            _lastPlayerVelocity = Vector3.Zero;
+            return Vector3.Zero;
+        }
+
+        if (_lastPlayerVelocityId == entityId && nowMs >= _lastPlayerVelocityMs)
+        {
+            var dtMs = nowMs - _lastPlayerVelocityMs;
+            if (dtMs is >= 20 and <= 500)
+            {
+                var dtSec = dtMs / 1000f;
+                var vel = (position - _lastPlayerVelocityPos) / dtSec;
+                var horizSpeedSq = vel.X * vel.X + vel.Z * vel.Z;
+                _lastPlayerVelocity = float.IsFinite(horizSpeedSq) && horizSpeedSq <= 20f * 20f
+                    ? new Vector3(vel.X, 0f, vel.Z)
+                    : Vector3.Zero;
+                _lastPlayerVelocityPos = position;
+                _lastPlayerVelocityMs = nowMs;
+            }
+            else if (dtMs > 500)
+            {
+                _lastPlayerVelocityPos = position;
+                _lastPlayerVelocityMs = nowMs;
+                _lastPlayerVelocity = null;
+            }
+
+            return _lastPlayerVelocity;
+        }
+
+        _lastPlayerVelocityId = entityId;
+        _lastPlayerVelocityPos = position;
+        _lastPlayerVelocityMs = nowMs;
+        _lastPlayerVelocity = null;
+        return null;
     }
 
     public bool TryReadCurrentTarget(out CurrentTargetSnapshot target)
@@ -374,10 +427,11 @@ internal sealed class MemApiCombatFrameSnapshotSource(
         var cast = character is IBattleChara battle ? NativeBattleCast.Read(battle.Address) : null;
         var classJob = character?.ClassJob;
         var currentHp = character?.CurrentHp;
-        return new PartyMemberSnapshot(slot, id, classJob is { } job ? ToJobId(job.RowId) : null,
+        var jobId = classJob is { } job ? ToJobId(job.RowId) : null;
+        return new PartyMemberSnapshot(slot, id, jobId,
             character?.Level, currentHp, character?.MaxHp, character?.CurrentMp, character?.MaxMp, currentHp == 0)
         {
-            Role = classJob is { } row ? ToJobRole(MemApiCombat.ReadClassJobRole(row)) : null,
+            Role = classJob is { } row ? ToJobRole(jobId, MemApiCombat.ReadClassJobRole(row)) : null,
             PositionYalms = character?.Position,
             FacingRadians = character?.Rotation,
             HitboxRadiusYalms = character?.HitboxRadius,
@@ -643,6 +697,8 @@ internal sealed class MemApiCombatFrameSnapshotSource(
         _copiedPendingAction = false;
         _copiedCaptureCount = 0;
         _copiedDiffCount = 0;
+        _lastPlayerVelocityId = 0;
+        _lastPlayerVelocity = null;
     }
 
     private void DiffEnemyCasts(long nowMs)
@@ -717,9 +773,10 @@ internal sealed class MemApiCombatFrameSnapshotSource(
         {
             if (!_previousStatuses.TryGetValue(key, out var prevStacks) || stacks > prevStacks)
             {
-                var actor = key.SourceId != 0 ? key.SourceId : key.ActorId;
+                // 保留无施法者/环境状态（SourceId == 0）的 0 语义，不再改写为宿主目标 ActorId，
+                // 避免本地玩家踩场地毒池等环境 DoT 在遥测中被误判为友方自施加而丢弃。
                 EnqueueDiffEvent(new CombatEvent(
-                    CombatEventKind.StatusApplied, actor, key.StatusId, nowMs,
+                    CombatEventKind.StatusApplied, key.SourceId, key.StatusId, nowMs,
                     DiffEventOrdinal, _nextDiffSequence++, TargetObjectId: key.ActorId, AuxiliaryValue: stacks));
             }
         }
@@ -728,9 +785,8 @@ internal sealed class MemApiCombatFrameSnapshotSource(
         {
             if (!_currentStatuses.ContainsKey(key))
             {
-                var actor = key.SourceId != 0 ? key.SourceId : key.ActorId;
                 EnqueueDiffEvent(new CombatEvent(
-                    CombatEventKind.StatusRemoved, actor, key.StatusId, nowMs,
+                    CombatEventKind.StatusRemoved, key.SourceId, key.StatusId, nowMs,
                     DiffEventOrdinal, _nextDiffSequence++, TargetObjectId: key.ActorId));
             }
         }
@@ -1028,6 +1084,7 @@ internal sealed class MemApiCombatFrameSnapshotSource(
     {
         var battleChara = gameObject as IBattleChara;
         var player = gameObject as IPlayerCharacter;
+        var playerJobId = player is null ? null : ToJobId(player.ClassJob.RowId);
         var cast = battleChara is not null ? NativeBattleCast.Read(gameObject.Address) : null;
         var flags = battleChara?.StatusFlags ?? StatusFlags.None;
         var isDummy = IsDummy(battleChara);
@@ -1052,6 +1109,12 @@ internal sealed class MemApiCombatFrameSnapshotSource(
                 out animState1,
                 out animState2);
         }
+        else if (gameObject.ObjectKind == ObjectKind.EventObj)
+        {
+            // 实时 EventObj 毒池/机关即使未开启 Trust 采样也需读取单字节 EventState，
+            // 否则池化退场的 EventObj（EventState == 7）会始终退化为 0 导致地面毒区永不清退。
+            eventState = ReadEventState(gameObject.Address);
+        }
         return new EntitySnapshot(gameObject.EntityId, gameObject.BaseId, category,
             gameObject.Position, gameObject.HitboxRadius, gameObject.Rotation,
             IsMoving: null, IsCasting: cast?.IsCasting, CastActionId: CastingActionId(cast),
@@ -1073,7 +1136,7 @@ internal sealed class MemApiCombatFrameSnapshotSource(
             IsPlayerCharacter = player is not null,
             BattleNpcNameId = gameObject.ObjectKind == ObjectKind.BattleNpc ? battleChara?.NameId : null,
             IsAllianceMember = player is not null && (flags & StatusFlags.AllianceMember) != 0,
-            Role = player is null ? null : ToJobRole(MemApiCombat.ReadClassJobRole(player.ClassJob)),
+            Role = player is null ? null : ToJobRole(playerJobId, MemApiCombat.ReadClassJobRole(player.ClassJob)),
             IsCastInterruptible = cast is { IsCasting: true } currentCast ? currentCast.Interruptible : null,
             CastTargetObjectId = ResolveCastTarget(cast, useFrameMap),
             CastLocation = ReadCastLocation(cast),
@@ -1125,6 +1188,20 @@ internal sealed class MemApiCombatFrameSnapshotSource(
     private static unsafe bool? ReadTreasureHuntMarker(nint address) =>
         address == 0 ? null : ((NativeGameObject*)address)->NamePlateIconId == TreasureHuntEnemyIconId;
 
+    // 读取原生 GameObject.EventState；经进程内有界复制防止离线模拟或无效指针触发硬件异常。
+    private static unsafe byte? ReadEventState(nint address)
+    {
+        if (address == 0)
+            return null;
+
+        byte rawEventState = 0;
+        return NativeCaptureMemory.TryCopy(
+            (byte*)address + NativeTrustOffsets.EventState,
+            MemoryMarshal.CreateSpan(ref rawEventState, 1))
+            ? rawEventState
+            : null;
+    }
+
     // 仅在 Trust 活跃采样期间读取原生对象状态/模型姿态/动画与渲染标志，全部经进程内有界复制防止野指针崩溃。
     // 字段偏移在类型加载期基于 FFXIVClientStructs 真实字段布局一次计算，避免运行时解引用无效基址触发硬件异常。
     private static unsafe void ReadTrustNativeFields(
@@ -1146,9 +1223,7 @@ internal sealed class MemApiCombatFrameSnapshotSource(
             return;
 
         var basePtr = (byte*)address;
-        byte rawEventState = 0;
-        if (NativeCaptureMemory.TryCopy(basePtr + NativeTrustOffsets.EventState, MemoryMarshal.CreateSpan(ref rawEventState, 1)))
-            eventState = rawEventState;
+        eventState = ReadEventState(address);
 
         VisibilityFlags rawRenderFlags = default;
         if (NativeCaptureMemory.TryCopy((VisibilityFlags*)(basePtr + NativeTrustOffsets.RenderFlags), MemoryMarshal.CreateSpan(ref rawRenderFlags, 1)))
@@ -1278,11 +1353,16 @@ internal sealed class MemApiCombatFrameSnapshotSource(
     // ClassJob RowId → JobId；未知 RowId 归一为 null。
     private static JobId? ToJobId(uint rowId) => Enum.IsDefined((JobId)rowId) ? (JobId)rowId : null;
 
-    // ClassJob.Role → JobRole。0 是"非战斗职业"（能工巧匠/采集），是真实事实所以报 None 而不是 null；
+    // 职业身份 → JobRole，优先于表值：游戏的 ClassJob.Role 把远程物理与法系都记为 3，单看表值分不出两者。
+    // 职业未知时回退到表值：0 是"非战斗职业"（能工巧匠/采集），是真实事实所以报 None 而不是 null；
     // 表外（游戏新增的档位）报 null 表示未知，不猜成某一档。
-    private static JobRole? ToJobRole(byte role) => role <= (byte)JobRole.MagicDps ? (JobRole)role : null;
-
-    private static JobRole? ToJobRole(byte? role) => role is { } value ? ToJobRole(value) : null;
+    internal static JobRole? ToJobRole(JobId? jobId, byte? classJobRole)
+    {
+        var fromJob = JobRoleFacts.RoleOf(jobId);
+        if (fromJob != JobRole.None)
+            return fromJob;
+        return classJobRole is { } role && role <= (byte)JobRole.MagicDps ? (JobRole)role : null;
+    }
 
     private CombatEntityCategory GetCategory(IGameObject gameObject, bool isDummy, ReadOnlySpan<ulong> partyIds, bool isPvp)
     {

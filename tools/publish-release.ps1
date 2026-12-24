@@ -214,6 +214,7 @@ try {
     $targetVersion = ''
     $releaseNotesFile = ''
     $zipPath = Join-Path $repo 'Output\Release\AEAssist4.zip'
+    $toolsZipPath = Join-Path $repo 'Output\Release\AEAssist4-Tools.zip'
     $stagedMasterPath = Join-Path $repo 'Output\Release\pluginmaster.json'
     $summaryMessage = ''
 
@@ -339,17 +340,22 @@ try {
         if (-not (Test-Path -LiteralPath $zipPath)) {
             throw "缺少打包产物：$zipPath"
         }
+        if (-not (Test-Path -LiteralPath $toolsZipPath)) {
+            throw "缺少打包产物：$toolsZipPath"
+        }
         if (-not (Test-Path -LiteralPath $stagedMasterPath)) {
             throw "缺少打包产物：$stagedMasterPath"
         }
         $zipInfo = Get-Item -LiteralPath $zipPath
+        $toolsZipInfo = Get-Item -LiteralPath $toolsZipPath
         $masterContent = Get-Content -LiteralPath $stagedMasterPath -Raw -Encoding UTF8
-        $ghCommandPreview = "gh release create `"$tagName`" `"$zipPath`" `"$stagedMasterPath`" --repo `"$effectiveRepoSlug`" --title `"AEAssist4 $tagName`" --notes-file `"$releaseNotesFile`""
+        $ghCommandPreview = "gh release create `"$tagName`" `"$zipPath`" `"$toolsZipPath`" `"$stagedMasterPath`" --repo `"$effectiveRepoSlug`" --title `"AEAssist4 $tagName`" --notes-file `"$releaseNotesFile`""
 
         $customRepoUrl = "https://github.com/$effectiveRepoSlug/releases/latest/download/pluginmaster.json"
         $pkgSummaryLines = @(
             "TargetVersion : $targetVersion ($tagName)",
             ("ZipArtifact   : {0} ({1:N2} MB)" -f $zipInfo.FullName, ($zipInfo.Length / 1MB)),
+            ("ToolsArtifact : {0} ({1:N2} MB)" -f $toolsZipInfo.FullName, ($toolsZipInfo.Length / 1MB)),
             "PluginMaster  : $stagedMasterPath",
             "CustomRepoUrl : $customRepoUrl",
             "ReleaseNotes  : $releaseNotesFile",
@@ -365,7 +371,7 @@ try {
             Write-Host '=== DryRun 预览（未修改 version.json、git 或 GitHub） ===' -ForegroundColor Yellow
             Write-Host ($pkgSummaryLines -join [Environment]::NewLine)
             $outcome = 'success'
-            $summaryMessage = "DryRun 完成：目标版本 $targetVersion（$tagName）。`n`n产物：`n- $zipPath ({0:N2} MB)`n- $stagedMasterPath`n- $releaseNotesFile`n`n自定义插件库：$customRepoUrl`n`n未改动 version.json、git 或 GitHub。" -f ($zipInfo.Length / 1MB)
+            $summaryMessage = "DryRun 完成：目标版本 $targetVersion（$tagName）。`n`n产物：`n- $zipPath ({0:N2} MB)`n- $toolsZipPath ({1:N2} MB)`n- $stagedMasterPath`n- $releaseNotesFile`n`n自定义插件库：$customRepoUrl`n`n未改动 version.json、git 或 GitHub。" -f ($zipInfo.Length / 1MB), ($toolsZipInfo.Length / 1MB)
         } else {
             $stage = '更新 version.json 并推送 Tag'
             $activeLog = $gitLog
@@ -401,7 +407,7 @@ try {
             $stage = '创建 GitHub Release'
             $activeLog = $releaseLog
             $code = Invoke-Logged -Title "创建 GitHub Release ($tagName)" -LogPath $releaseLog -Action {
-                & gh release create $tagName $zipPath $stagedMasterPath --repo $effectiveRepoSlug --title "AEAssist4 $tagName" --notes-file $releaseNotesFile
+                & gh release create $tagName $zipPath $toolsZipPath $stagedMasterPath --repo $effectiveRepoSlug --title "AEAssist4 $tagName" --notes-file $releaseNotesFile
             }
             if ($code -ne 0) {
                 throw "gh release create 失败（退出码 $code）。Tag $tagName 已推送，排查日志后可手动补发 Release：$ghCommandPreview"

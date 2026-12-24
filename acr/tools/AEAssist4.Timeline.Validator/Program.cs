@@ -34,7 +34,7 @@ internal static class Program
           AEAssist4.Timeline.Validator --file <timeline.json> [--file ...] [--dir <folder>]
           AEAssist4.Timeline.Validator init [--client-id <id>] [--client-secret <secret>] [--realm cn|global] [--timelines-dir <dir>] [--show] [--config <path>]
           AEAssist4.Timeline.Validator deploy [--encounter <path>] [--job <path>] [--repo <id>] [--allow-baseline] [--timelines-dir <dir>] [--no-backup] [--config <path>]
-          AEAssist4.Timeline.Validator studio [--encounter <path>] [--job <path>] [--timelines-dir <dir>] [--acr-dir <dir>] [--capabilities-dir <dir>] [--job-profiles-dir <dir>] [--port <int>] [--no-open] [--config <path>]
+          AEAssist4.Timeline.Validator studio [--encounter <path>] [--job <path>] [--timelines-dir <dir>] [--bundled-timelines-dir <dir>] [--acr-dir <dir>] [--bundled-acr-dir <dir>] [--capabilities-dir <dir>] [--job-profiles-dir <dir>] [--port <int>] [--no-open] [--config <path>]
           AEAssist4.Timeline.Validator export-capabilities [--acr-dir <dir>] (--out-dir <dir> | --out <file>) [--acr <id|folder>]
           AEAssist4.Timeline.Validator export-api [--acr-dir <dir>] [--acr <id|folder>] [--out-dir <dir>]
           AEAssist4.Timeline.Validator verify-acr --acr-dir <dir> [--acr <folder|id>] [--duration-sec <30>] [--export-capabilities <out-dir-or-file>] [--json <report.json>]
@@ -1925,7 +1925,9 @@ internal static class Program
             opts.TryGetValue("job-file", out jobPath);
 
         opts.TryGetValue("timelines-dir", out var timelinesDir);
+        opts.TryGetValue("bundled-timelines-dir", out var bundledTimelinesDir);
         opts.TryGetValue("acr-dir", out var acrDir);
+        opts.TryGetValue("bundled-acr-dir", out var bundledAcrDir);
         opts.TryGetValue("capabilities-dir", out var capabilitiesDir);
         opts.TryGetValue("job-profiles-dir", out var jobProfilesDir);
         opts.TryGetValue("config", out var configPath);
@@ -1951,7 +1953,9 @@ internal static class Program
                 EncounterPath = encPath,
                 JobPath = jobPath,
                 TimelinesDir = timelinesDir,
+                BundledTimelinesDir = bundledTimelinesDir,
                 AcrDir = acrDir,
+                BundledAcrDir = bundledAcrDir,
                 CapabilitiesDir = capabilitiesDir,
                 JobProfilesDir = jobProfilesDir,
                 Port = port,

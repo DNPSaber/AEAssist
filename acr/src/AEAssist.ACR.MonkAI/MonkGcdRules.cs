@@ -483,8 +483,8 @@ internal static class MonkGcdRules
             ctx.UseAoeFinishers,
             ctx.Hits,
             ctx.Forecast);
-        // 已有太阳或双命轮待开时直接同形；开场有团辅/高难时间轴且双命轮皆无时先双太阴（0m 双真空波，1m 凤凰舞，2m 起梦幻斗舞对齐团辅）。
-        var wantDistinct = ctx.IsLunarNadiOpen && !ctx.IsSolarNadiOpen && !ctx.PreferDoubleLunarOpener;
+        // 已有太阳或双命轮待开时直接同形；起手命轮组合由设置决定（自动沿用团辅/高难时间轴的双太阴策略）。
+        var wantDistinct = ctx.WantDistinctBeastChakra;
 
         if (!wantDistinct)
         {

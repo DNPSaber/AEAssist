@@ -17,7 +17,7 @@
           },
           "action": "Hazard",
           "shape": "Circle",
-          "originSource": "SourceActor",
+          "originSource": "CastLocation",
           "param1": 5,
           "param2": 0,
           "param3": 0,
@@ -238,7 +238,7 @@
           },
           "action": "Hazard",
           "shape": "Circle",
-          "originSource": "SourceActor",
+          "originSource": "CastLocation",
           "param1": 5,
           "param2": 0,
           "param3": 0,
@@ -250,6 +250,31 @@
           "priority": 80,
           "targetPartyMask": 255,
           "stageIndex": 0
+        },
+        {
+          "ruleId": "d093chimera_voidzone_rams_keeper",
+          "trigger": {
+            "kind": "ActorCreated",
+            "id": 2000659,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 6,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0,
+          "voidzoneObjectDataId": 2000659
         }
       ],
       "arena": {

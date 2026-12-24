@@ -67,20 +67,23 @@
       "id": "boss_1",
       "kind": "BossArena",
       "position": {
-        "x": 99.986,
+        "x": 100,
         "y": 0,
-        "z": 136.394
+        "z": 105
       },
       "toleranceYalms": 3,
       "bossKey": "t_x6fa_1200",
       "primaryBossDataId": 0,
       "arenaBounds": {
-        "shape": "Unbounded",
+        "shape": "Rect",
         "center": {
-          "x": 99.986,
+          "x": 100,
           "y": 0,
-          "z": 136.394
-        }
+          "z": 100
+        },
+        "halfWidth": 20,
+        "halfDepth": 20,
+        "rotationRad": 0.7854
       },
       "waitForParty": true,
       "partyGatherDistanceYalms": 18

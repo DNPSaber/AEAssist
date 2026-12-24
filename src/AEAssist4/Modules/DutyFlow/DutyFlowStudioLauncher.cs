@@ -4,6 +4,7 @@ using System.Net.NetworkInformation;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
+using AEAssist4.Framework.Services;
 
 namespace AEAssist4.DutyFlow;
 
@@ -21,16 +22,38 @@ public sealed class DutyFlowStudioLauncher
     public const int DefaultStudioPort = 39480;
 
     private readonly RuntimePathLayout? _pathLayout;
+    private readonly StudioToolsService? _studioTools;
 
     /// <summary>构造编辑器启动器。</summary>
-    public DutyFlowStudioLauncher(RuntimePathLayout? pathLayout = null) => _pathLayout = pathLayout;
+    public DutyFlowStudioLauncher(RuntimePathLayout? pathLayout = null, StudioToolsService? studioTools = null)
+    {
+        _pathLayout = pathLayout;
+        _studioTools = studioTools;
+    }
 
-    /// <summary>探测可执行入口或复用运行中的 Studio 并打开目标副本流程。</summary>
+    /// <summary>探测可执行入口或复用运行中的 Studio 并打开目标副本流程（兼容单目录调用）。</summary>
     public DutyFlowStudioLaunchResult Launch(
         string? dutiesDir,
         string? logsDir,
         string? uiLanguage,
         string? openDutyKeyOrTerritoryId)
+        => Launch(
+            bundledDutiesDir: null,
+            userDutiesDir: dutiesDir,
+            logsDir: logsDir,
+            acrDir: null,
+            uiLanguage: uiLanguage,
+            openDutyKeyOrTerritoryId: openDutyKeyOrTerritoryId);
+
+    /// <summary>探测可执行入口或复用运行中的 Studio 并以双目录模式打开目标副本流程。</summary>
+    public DutyFlowStudioLaunchResult Launch(
+        string? bundledDutiesDir,
+        string? userDutiesDir,
+        string? logsDir,
+        string? acrDir,
+        string? uiLanguage,
+        string? openDutyKeyOrTerritoryId,
+        string? userAcrDir = null)
     {
         try
         {
@@ -48,7 +71,7 @@ public sealed class DutyFlowStudioLauncher
             var candidate = ResolveLauncherCandidate();
             if (candidate is null)
             {
-                var msg = "AEAssist4.Studio executable was not found.";
+                var msg = "AEAssist4.Studio executable was not found. Download Studio Tools in Settings.";
                 CoreLogger.Warning(msg);
                 return new DutyFlowStudioLaunchResult(false, msg);
             }
@@ -56,13 +79,17 @@ public sealed class DutyFlowStudioLauncher
             ProcessStartInfo startInfo;
             if (candidate.Value.IsDll)
             {
-                startInfo = new ProcessStartInfo
+                var launchCmd = DotnetHostResolver.ResolveLaunchCommand(candidate.Value.Path);
+                if (!launchCmd.Found)
                 {
-                    FileName = "dotnet",
-                    WorkingDirectory = Path.GetDirectoryName(candidate.Value.Path) ?? string.Empty,
-                    UseShellExecute = true
-                };
-                startInfo.ArgumentList.Add(candidate.Value.Path);
+                    var msg = launchCmd.ErrorMessage ?? "No .NET runtime found to launch AEAssist4.Studio.";
+                    CoreLogger.Warning(msg);
+                    return new DutyFlowStudioLaunchResult(false, msg);
+                }
+
+                startInfo = DotnetHostResolver.CreateProcessStartInfo(
+                    launchCmd,
+                    Path.GetDirectoryName(candidate.Value.Path) ?? string.Empty);
             }
             else
             {
@@ -74,7 +101,15 @@ public sealed class DutyFlowStudioLauncher
                 };
             }
 
-            AppendStudioArguments(startInfo.ArgumentList, dutiesDir, logsDir, uiLanguage, openDutyKeyOrTerritoryId);
+            AppendStudioArguments(
+                startInfo.ArgumentList,
+                bundledDutiesDir,
+                userDutiesDir,
+                logsDir,
+                acrDir,
+                uiLanguage,
+                openDutyKeyOrTerritoryId,
+                userAcrDir);
             using var proc = Process.Start(startInfo);
             return new DutyFlowStudioLaunchResult(true, string.Empty);
         }
@@ -94,24 +129,65 @@ public sealed class DutyFlowStudioLauncher
         return $"http://127.0.0.1:{port}/#tab=flow&duty={Uri.EscapeDataString(openDuty.Trim())}";
     }
 
-    /// <summary>按约定拼装 Studio CLI 参数。</summary>
+    /// <summary>按约定拼装 Studio CLI 参数（兼容单目录调用）。</summary>
     internal static void AppendStudioArguments(
         IList<string> args,
         string? dutiesDir,
         string? logsDir,
         string? uiLanguage,
         string? openDuty)
+        => AppendStudioArguments(args, bundledDutiesDir: null, userDutiesDir: dutiesDir, logsDir, acrDir: null, uiLanguage, openDuty);
+
+    /// <summary>按约定拼装 Studio CLI 双目录参数。</summary>
+    internal static void AppendStudioArguments(
+        IList<string> args,
+        string? bundledDutiesDir,
+        string? userDutiesDir,
+        string? logsDir,
+        string? acrDir,
+        string? uiLanguage,
+        string? openDuty,
+        string? userAcrDir = null)
     {
-        if (!string.IsNullOrWhiteSpace(dutiesDir))
+        var effectiveDutiesDir = !string.IsNullOrWhiteSpace(bundledDutiesDir) ? bundledDutiesDir : userDutiesDir;
+        if (!string.IsNullOrWhiteSpace(effectiveDutiesDir))
         {
             args.Add("--duties-dir");
-            args.Add(dutiesDir);
+            args.Add(effectiveDutiesDir);
+        }
+
+        if (!string.IsNullOrWhiteSpace(bundledDutiesDir)
+            && !string.IsNullOrWhiteSpace(userDutiesDir)
+            && !string.Equals(
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(bundledDutiesDir)),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(userDutiesDir)),
+                StringComparison.OrdinalIgnoreCase))
+        {
+            args.Add("--user-duties-dir");
+            args.Add(userDutiesDir);
         }
 
         if (!string.IsNullOrWhiteSpace(logsDir))
         {
             args.Add("--logs-dir");
             args.Add(logsDir);
+        }
+
+        if (!string.IsNullOrWhiteSpace(acrDir))
+        {
+            args.Add("--acr-dir");
+            args.Add(acrDir);
+        }
+
+        if (!string.IsNullOrWhiteSpace(userAcrDir)
+            && (string.IsNullOrWhiteSpace(acrDir)
+                || !string.Equals(
+                    Path.TrimEndingDirectorySeparator(Path.GetFullPath(userAcrDir)),
+                    Path.TrimEndingDirectorySeparator(Path.GetFullPath(acrDir)),
+                    StringComparison.OrdinalIgnoreCase)))
+        {
+            args.Add("--user-acr-dir");
+            args.Add(userAcrDir);
         }
 
         if (!string.IsNullOrWhiteSpace(uiLanguage))
@@ -129,6 +205,16 @@ public sealed class DutyFlowStudioLauncher
 
     private (string Path, bool IsDll)? ResolveLauncherCandidate()
     {
+        if (_studioTools?.ResolveDutyFlowStudioDllPath() is { } managedDll)
+            return (managedDll, true);
+
+        if (!string.IsNullOrWhiteSpace(_pathLayout?.ToolsDirectory))
+        {
+            var fromTools = Path.Combine(_pathLayout.ToolsDirectory, "Studio", "AEAssist4.Studio.dll");
+            if (File.Exists(fromTools))
+                return (fromTools, true);
+        }
+
         var runtimeRoot = !string.IsNullOrWhiteSpace(_pathLayout?.RuntimeRoot)
             ? _pathLayout.RuntimeRoot
             : App.BaseDirectory;

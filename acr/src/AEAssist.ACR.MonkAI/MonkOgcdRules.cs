@@ -352,7 +352,7 @@ internal static class MonkOgcdRules
                 downtimeInMs: ctx.DowntimeInMs)
             && ctx.Policy.ForecastGcd(ctx.Frame, ctx.Context, GcdEvalMode.ForecastConstrained, out _) is { Outcome: ResolverOutcome.Execute, Intent.Kind: ActionKind.Gcd } nextGcd
             && MeleePositionalQuery.NeedsTrueNorth(
-                ctx.Frame.Player,
+                ctx.Frame,
                 in target,
                 MeleePositionalQuery.FromPredictedGcd(ctx.Frame, TrueNorthStatus, in nextGcd)))
         {

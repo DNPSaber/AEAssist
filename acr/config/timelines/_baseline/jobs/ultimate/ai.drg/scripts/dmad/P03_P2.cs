@@ -15,6 +15,7 @@ public sealed class P03_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_49740_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 末段终末双腕（致命物理死刑交牵制）", "P2 Ultimate Embrace (Physical Tankbuster / Lethal) - Feint (party physical mitigation)")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

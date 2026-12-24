@@ -104,6 +104,9 @@ public readonly struct HazardPrimitive
     /// <summary>危险权重。</summary>
     public float DangerWeight { get; init; }
 
+    /// <summary>危险原语的遍历状态免疫/易伤与岛屿作用域条件。</summary>
+    public HazardStateCondition StateCondition { get; init; }
+
     /// <summary>创建圆形危险原语。</summary>
     public static HazardPrimitive CreateCircle(
         Vector2 origin, float radiusYalms, float startSec, float endSec,
@@ -249,7 +252,9 @@ public readonly struct HazardPrimitive
             Id = id, Kind = HazardKind.KnockbackPreImage, Certainty = HazardCertainty.DeterministicStatic,
             KnockbackMode = mode, Origin = originOrPushDir, SecondaryPoint = arenaCenter,
             FacingRadians = arenaRotationRadians,
-            Param1 = MathF.Max(0f, pushDistanceYalms),
+            Param1 = mode is KnockbackPreImageMode.RadialInCircle or KnockbackPreImageMode.RadialInRect
+                ? pushDistanceYalms
+                : MathF.Max(0f, pushDistanceYalms),
             Param2 = MathF.Max(0f, arenaEffectiveParam1),
             Param3 = MathF.Max(0f, arenaEffectiveParam2),
             StartSec = startSec, EndSec = endSec, DangerWeight = dangerWeight
@@ -565,7 +570,7 @@ public readonly struct HazardPrimitive
             HazardKind.Rect => MathF.Sqrt((MathF.Max(Param1, Param3) * MathF.Max(Param1, Param3)) + (Param2 * Param2)),
             HazardKind.Cross => MathF.Sqrt((Param1 * Param1) + (Param2 * Param2)),
             HazardKind.Capsule => (Vector2.Distance(Origin, SecondaryPoint) * 0.5f) + Param1,
-            HazardKind.KnockbackPreImage => Param2 + Param1,
+            HazardKind.KnockbackPreImage => Param2 + MathF.Abs(Param1),
             _ => 0f
         };
 
@@ -631,7 +636,7 @@ public readonly struct HazardPrimitive
             }
             case HazardKind.KnockbackPreImage:
             {
-                var r = MathF.Max(Param2, Param3) + Param1 + expandMargin + 2f;
+                var r = MathF.Max(Param2, Param3) + MathF.Abs(Param1) + expandMargin + 2f;
                 min = SecondaryPoint - new Vector2(r, r);
                 max = SecondaryPoint + new Vector2(r, r);
                 break;
@@ -683,6 +688,14 @@ public readonly struct HazardPrimitive
                     : ArenaBounds.CreateRect(SecondaryPoint, Param2, Param3, FacingRadians, playerEdgeInsetYalms: 0f);
                 var delta = p - Origin;
                 var len = delta.Length();
+                if (Param1 < 0f)
+                {
+                    var pullDist = -Param1;
+                    var landing = len <= pullDist || len < 1e-5f ? Origin : p - ((delta / len) * pullDist);
+                    return arena.SignedDistanceInside(landing, applyPlayerInset: false, extraMargin: margin) >= 0f
+                        ? arena.ClampInside(p, applyPlayerInset: false, extraMargin: margin)
+                        : arena.ClampInside(SecondaryPoint, applyPlayerInset: false, extraMargin: margin);
+                }
                 var dir = len > 1e-5f ? delta / len : new Vector2(0f, 1f);
                 if (!arena.TryRaycastExit(Origin, dir, Param2 + Param3 + Param1 + 10f, out var exitDist, out _, applyPlayerInset: false, extraMargin: margin))
                     return Origin;
@@ -698,6 +711,14 @@ public readonly struct HazardPrimitive
     {
         var delta = p - sourceOrigin;
         var distFromOrigin = delta.Length();
+        if (pushDist < 0f)
+        {
+            var pullDist = -pushDist;
+            var landing = distFromOrigin <= pullDist || distFromOrigin < 1e-5f
+                ? sourceOrigin
+                : p - ((delta / distFromOrigin) * pullDist);
+            return effectiveArena.SignedDistanceInside(landing, applyPlayerInset: false);
+        }
         if (distFromOrigin < 1e-5f)
         {
             var worst = float.PositiveInfinity;

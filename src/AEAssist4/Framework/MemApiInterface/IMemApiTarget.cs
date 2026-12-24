@@ -43,6 +43,12 @@ public interface IMemApiTarget
     /// </summary>
     bool TrySetMechanicTarget(ulong objectId, uint dataId, ulong? expectedCurrentTargetId);
 
+    /// <summary>
+    /// 静默恢复先前保存的目标（如战斗中交互机关后还原原 Boss 或队友目标）；
+    /// 仅当当前目标仍为 <paramref name="expectedCurrentTargetId"/> 时执行，避免覆盖用户手动切换的新目标。
+    /// </summary>
+    bool TryRestoreTarget(ulong objectId, ulong? expectedCurrentTargetId) => false;
+
     // ── 位置计算 ──────────────────────────────────────────────────────
 
     /// <summary>目标前方位置</summary>

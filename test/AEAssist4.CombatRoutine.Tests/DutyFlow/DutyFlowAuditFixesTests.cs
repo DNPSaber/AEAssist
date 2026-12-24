@@ -1009,4 +1009,163 @@ public sealed class DutyFlowAuditFixesTests
             Directory.Delete(flowsDir, recursive: true);
         }
     }
+
+    [Fact]
+    public void WipeRecoveryReachesFarOrElevatedEntranceShortcut2000700AndIgnoresOtherFloorNonEntrance()
+    {
+        // 1) T978 模式：入口捷径 2000700 距复活点 45.2y（步行耗时 >15s），不得漏检且不得在步行期间提前超时。
+        var port978 = new StubFlowPort();
+        var engine978 = StartEngine(
+            port978,
+            new Vector3(0f, -200f, 0f),
+            new DutyFlowNode { Id = "pull_1", Position = new DutyFlowVector3(0f, 200f, 600f) },
+            new DutyFlowNode { Id = "warp_1", Kind = DutyFlowNodeKind.Transition, Position = new DutyFlowVector3(0f, 200f, 520f), ExpectedDestination = new DutyFlowVector3(0f, -200f, 0f) },
+            new DutyFlowNode { Id = "pull_mid", Position = new DutyFlowVector3(0f, -200f, 0f) },
+            new DutyFlowNode { Id = "boss_2", Kind = DutyFlowNodeKind.BossArena, PrimaryBossDataId = 13419u, Position = new DutyFlowVector3(20f, -200f, 0f), WaitForParty = false });
+        Assert.True(engine978.JumpToNode(3, new Vector3(20f, -200f, 0f), 1f));
+        engine978.Tick(new DutyFlowContext { NowSec = 2f, TerritoryId = 978u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(20f, -200f, 0f) });
+        engine978.Tick(new DutyFlowContext { NowSec = 3f, TerritoryId = 978u, InDuty = true, IsDutyStarted = true, IsDead = true, PlayerPosition = new Vector3(20f, -200f, 0f) });
+
+        var farEntranceShortcut = new DutyFlowActor { GameObjectId = 901UL, DataId = 2000700u, Kind = DutyFlowActorKind.Shortcut, IsInteractable = true, Position = new Vector3(-8.7f, 200f, 557.86f) };
+        var stepWalkStart = engine978.Tick(new DutyFlowContext { NowSec = 5f, TerritoryId = 978u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(-1.64f, 200f, 602.47f), NearbyActors = new[] { farEntranceShortcut } });
+        Assert.True(stepWalkStart.MoveRequest.IsActive);
+        Assert.Equal(farEntranceShortcut.Position, stepWalkStart.MoveRequest.TargetPosition);
+
+        // 步行 18s（超过旧 15s 交互超时，但仍在 30s 接近超时内）后抵达并交互。
+        engine978.Tick(new DutyFlowContext { NowSec = 15f, TerritoryId = 978u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(-5f, 200f, 580f), NearbyActors = new[] { farEntranceShortcut } });
+        engine978.Tick(new DutyFlowContext { NowSec = 23f, TerritoryId = 978u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(-8.5f, 200f, 559.5f), NearbyActors = new[] { farEntranceShortcut } });
+        var stepInteract = engine978.Tick(new DutyFlowContext { NowSec = 23.4f, TerritoryId = 978u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(-8.5f, 200f, 559.5f), NearbyActors = new[] { farEntranceShortcut } });
+        Assert.Equal(DutyFlowState.WaitingTransition, stepInteract.State);
+        Assert.Contains(port978.InteractCalls, c => c.ObjectId == 901UL && c.Kind == DutyInteractableKind.Shortcut);
+
+        var stepLanded = engine978.Tick(new DutyFlowContext { NowSec = 25f, TerritoryId = 978u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(-10f, -200f, 0f) });
+        Assert.Equal("pull_mid", stepLanded.NodeId);
+
+        // 2) T1267 模式：入口捷径 2000700 距复活点水平 29.1y 且高差 12y -> 必须命中；非 2000700 的跨层捷径仍须忽略。
+        var port1267 = new StubFlowPort();
+        var engine1267 = StartEngine(
+            port1267,
+            new Vector3(55f, -47.8f, -8.8f),
+            new DutyFlowNode { Id = "pull_1", Position = new DutyFlowVector3(-190.8f, 3.7f, 0.7f) },
+            new DutyFlowNode { Id = "warp_1", Kind = DutyFlowNodeKind.Transition, Position = new DutyFlowVector3(-170f, 3.7f, 0.7f), ExpectedDestination = new DutyFlowVector3(45f, -47.8f, -8.8f) },
+            new DutyFlowNode { Id = "boss_2", Kind = DutyFlowNodeKind.BossArena, PrimaryBossDataId = 18300u, Position = new DutyFlowVector3(55f, -47.8f, -8.8f), WaitForParty = false });
+        Assert.True(engine1267.JumpToNode(2, new Vector3(55f, -47.8f, -8.8f), 1f));
+        engine1267.Tick(new DutyFlowContext { NowSec = 2f, TerritoryId = 1267u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(55f, -47.8f, -8.8f) });
+        engine1267.Tick(new DutyFlowContext { NowSec = 3f, TerritoryId = 1267u, InDuty = true, IsDutyStarted = true, IsDead = true, PlayerPosition = new Vector3(55f, -47.8f, -8.8f) });
+
+        var otherFloorNonEntrance = new DutyFlowActor { GameObjectId = 902UL, DataId = 2012969u, Kind = DutyFlowActorKind.Shortcut, IsInteractable = true, Position = new Vector3(-200f, 12f, 2f) };
+        var qarnEntranceShortcut = new DutyFlowActor { GameObjectId = 903UL, DataId = 2000700u, Kind = DutyFlowActorKind.Shortcut, IsInteractable = true, Position = new Vector3(-173f, 12f, 4.5f) };
+        var stepQarn = engine1267.Tick(new DutyFlowContext
+        {
+            NowSec = 5f, TerritoryId = 1267u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = new Vector3(-202f, 0f, 2f),
+            NearbyActors = new[] { otherFloorNonEntrance, qarnEntranceShortcut }
+        });
+        Assert.True(stepQarn.MoveRequest.IsActive);
+        Assert.Equal(qarnEntranceShortcut.Position, stepQarn.MoveRequest.TargetPosition);
+
+        // 仅有非入口跨层捷径（DataId != 2000700, |dY|=12y）时，不得误选，直接重锚至同层 pull_1。
+        var portNeg = new StubFlowPort();
+        var engineNeg = StartEngine(
+            portNeg,
+            new Vector3(55f, -47.8f, -8.8f),
+            new DutyFlowNode { Id = "pull_1", Position = new DutyFlowVector3(-190.8f, 3.7f, 0.7f) },
+            new DutyFlowNode { Id = "warp_1", Kind = DutyFlowNodeKind.Transition, Position = new DutyFlowVector3(-170f, 3.7f, 0.7f), ExpectedDestination = new DutyFlowVector3(45f, -47.8f, -8.8f) },
+            new DutyFlowNode { Id = "boss_2", Kind = DutyFlowNodeKind.BossArena, PrimaryBossDataId = 18300u, Position = new DutyFlowVector3(55f, -47.8f, -8.8f), WaitForParty = false });
+        Assert.True(engineNeg.JumpToNode(2, new Vector3(55f, -47.8f, -8.8f), 1f));
+        engineNeg.Tick(new DutyFlowContext { NowSec = 2f, TerritoryId = 1267u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(55f, -47.8f, -8.8f) });
+        engineNeg.Tick(new DutyFlowContext { NowSec = 3f, TerritoryId = 1267u, InDuty = true, IsDutyStarted = true, IsDead = true, PlayerPosition = new Vector3(55f, -47.8f, -8.8f) });
+        var stepNeg = engineNeg.Tick(new DutyFlowContext
+        {
+            NowSec = 5f, TerritoryId = 1267u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = new Vector3(-202f, 0f, 2f),
+            NearbyActors = new[] { otherFloorNonEntrance }
+        });
+        Assert.Equal("pull_1", stepNeg.NodeId);
+        Assert.Equal(new Vector3(-190.8f, 3.7f, 0.7f), stepNeg.MoveRequest.TargetPosition);
+
+        // 3) 提交交互后若角色漂移出 3.5y 再回到范围内，不得重复刷新 15s 超时计时。
+        var portDrift = new StubFlowPort();
+        var engineDrift = StartEngine(
+            portDrift,
+            new Vector3(0f, -200f, 0f),
+            new DutyFlowNode { Id = "pull_1", Position = new DutyFlowVector3(0f, 200f, 600f) },
+            new DutyFlowNode { Id = "warp_1", Kind = DutyFlowNodeKind.Transition, Position = new DutyFlowVector3(0f, 200f, 520f), ExpectedDestination = new DutyFlowVector3(0f, -200f, 0f) },
+            new DutyFlowNode { Id = "boss_2", Kind = DutyFlowNodeKind.BossArena, PrimaryBossDataId = 13419u, Position = new DutyFlowVector3(20f, -200f, 0f), WaitForParty = false });
+        Assert.True(engineDrift.JumpToNode(2, new Vector3(20f, -200f, 0f), 1f));
+        engineDrift.Tick(new DutyFlowContext { NowSec = 2f, TerritoryId = 978u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(20f, -200f, 0f) });
+        engineDrift.Tick(new DutyFlowContext { NowSec = 3f, TerritoryId = 978u, InDuty = true, IsDutyStarted = true, IsDead = true, PlayerPosition = new Vector3(20f, -200f, 0f) });
+
+        var driftShortcut = new DutyFlowActor { GameObjectId = 904UL, DataId = 2000700u, Kind = DutyFlowActorKind.Shortcut, IsInteractable = true, Position = new Vector3(0f, 200f, 590f) };
+        engineDrift.Tick(new DutyFlowContext { NowSec = 5f, TerritoryId = 978u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(0f, 200f, 600f), NearbyActors = new[] { driftShortcut } });
+        engineDrift.Tick(new DutyFlowContext { NowSec = 10f, TerritoryId = 978u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(0f, 200f, 591f), NearbyActors = new[] { driftShortcut } });
+        var submitted = engineDrift.Tick(new DutyFlowContext { NowSec = 10.4f, TerritoryId = 978u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(0f, 200f, 591f), NearbyActors = new[] { driftShortcut } });
+        Assert.Equal(DutyFlowState.WaitingTransition, submitted.State);
+        // 19s 漂移到 5y 外再于 20s 回到 1y 内，到 25.1s（距 10s 到达已超 15s）必须按时超时回退到 pull_1。
+        engineDrift.Tick(new DutyFlowContext { NowSec = 19f, TerritoryId = 978u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(0f, 200f, 595f), NearbyActors = new[] { driftShortcut } });
+        engineDrift.Tick(new DutyFlowContext { NowSec = 20f, TerritoryId = 978u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(0f, 200f, 591f), NearbyActors = new[] { driftShortcut } });
+        var timedOut = engineDrift.Tick(new DutyFlowContext { NowSec = 25.1f, TerritoryId = 978u, InDuty = true, IsDutyStarted = true, PlayerPosition = new Vector3(0f, 200f, 591f), NearbyActors = new[] { driftShortcut } });
+        Assert.Equal("pull_1", timedOut.NodeId);
+    }
+
+    [Fact]
+    public void Shipped49FlowsHavePopulatedBossDataIdsConcreteBoundsAndFixedAuditTargets()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        string? flowsDir = null;
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(dir.FullName, "data", "duties", "flows");
+            if (Directory.Exists(candidate))
+            {
+                flowsDir = candidate;
+                break;
+            }
+            dir = dir.Parent;
+        }
+        Assert.NotNull(flowsDir);
+
+        var files = Directory.GetFiles(flowsDir!, "*.flow.json");
+        Assert.Equal(49, files.Length);
+
+        var docs = new Dictionary<uint, DutyFlowDocument>();
+        var populatedBossCount = 0;
+        foreach (var file in files)
+        {
+            var doc = JsonSerializer.Deserialize(File.ReadAllText(file), DutyFlowJsonContext.Default.DutyFlowDocument);
+            Assert.NotNull(doc);
+            var validation = DutyFlowValidator.Validate(doc!);
+            Assert.Empty(validation.Issues);
+            docs[doc.TerritoryId] = doc;
+
+            foreach (var boss in doc.Nodes.Where(n => n.Kind == DutyFlowNodeKind.BossArena))
+            {
+                Assert.NotNull(boss.ArenaBounds);
+                Assert.NotEqual(DutyArenaShape.Unbounded, boss.ArenaBounds!.Shape);
+                if (boss.PrimaryBossDataId > 0u)
+                    populatedBossCount++;
+            }
+        }
+
+        // 131 BossArenas total: 128 populated (only 1039 b1/b2 & 1200 multi-phase remain 0).
+        Assert.True(populatedBossCount >= 128, $"Expected >=128 populated BossArena primaryBossDataIds, got {populatedBossCount}.");
+
+        // 关键回归点核验：T1208 全部 3 个 Boss 与高差修复、T884 3 Boss 重建、T1038 升降梯与 2001531、T1167 3 段梯子、T1292 路线1->2传送。
+        var d1208 = docs[1208u];
+        Assert.Equal(302f, d1208.Nodes.Single(n => n.Id == "lgb_warp_3").Position.Y, 1);
+        var w20 = d1208.Nodes.Single(n => n.Id == "lgb_warp_20");
+        Assert.Equal(-90f, w20.Position.Y, 1);
+        Assert.True(w20.ToleranceYalms <= 1.0f);
+        Assert.Equal(16752u, d1208.Nodes.Single(n => n.Id == "boss_2_d052deceiver").PrimaryBossDataId);
+        Assert.Equal(16765u, d1208.Nodes.Single(n => n.Id == "boss_3_d053ambrose").PrimaryBossDataId);
+
+        Assert.Equal(3, docs[884u].Nodes.Count(n => n.Kind == DutyFlowNodeKind.BossArena));
+        Assert.Equal(3, docs[1267u].Nodes.Count(n => n.Kind == DutyFlowNodeKind.BossArena));
+        Assert.Contains(docs[1038u].Nodes, n => n.DataId == 2000163u && n.InteractableKind == DutyInteractableKind.Lift && n.ExpectedDestination is not null && n.TransitionMinDisplacementYalms >= 28f);
+        Assert.Contains(docs[1038u].Nodes, n => n.DataId == 2000175u && n.InteractableKind == DutyInteractableKind.Lift && n.ExpectedDestination is not null && n.TransitionMinDisplacementYalms >= 28f);
+        foreach (var sealObjId in new[] { 2000061u, 2000062u, 2000057u, 2000060u, 2000063u, 2000067u })
+            Assert.Contains(docs[1037u].Nodes, n => n.Kind == DutyFlowNodeKind.Interactable && n.DataId == sealObjId);
+        Assert.True(docs[1167u].Nodes.Count(n => n.Kind == DutyFlowNodeKind.Transition) >= 3);
+        Assert.True(docs[1292u].Nodes.Count(n => n.Kind == DutyFlowNodeKind.Transition) >= 3);
+    }
 }

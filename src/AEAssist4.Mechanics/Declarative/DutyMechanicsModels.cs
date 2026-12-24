@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text.Json.Serialization;
 
 namespace AEAssist4.Mechanics;
@@ -77,7 +78,13 @@ public enum MechanicActionKind : byte
     /// <summary>康复驱散提示。</summary>
     CleanseHint = 10,
     /// <summary>切换阶段。</summary>
-    PhaseTransition = 11
+    PhaseTransition = 11,
+    /// <summary>动态生成非平面交互物/弹跳垫/状态圈。</summary>
+    SpawnAffordance = 12,
+    /// <summary>切换指定平台岛屿的可通行状态。</summary>
+    IslandToggle = 13,
+    /// <summary>要求或禁止特定遍历状态/所在岛屿。</summary>
+    RequireState = 14
 }
 
 /// <summary>声明式规则原点来源。</summary>
@@ -120,6 +127,233 @@ public sealed class DutyMechanicsDocument
     /// <summary>跨阶段常驻全局规则列表。</summary>
     [JsonPropertyName("globalRules")]
     public List<MechanicRuleDef> GlobalRules { get; set; } = [];
+
+    /// <summary>全副本遍历状态与游戏 StatusId 绑定列表（可选）。</summary>
+    [JsonPropertyName("stateBindings")]
+    public List<StateBindingDef>? StateBindings { get; set; }
+
+    /// <summary>全副本离散平台岛屿定义列表（可选）。</summary>
+    [JsonPropertyName("islands")]
+    public List<PlatformIslandDef>? Islands { get; set; }
+
+    /// <summary>全副本非平面交互物/特殊技能定义列表（可选）。</summary>
+    [JsonPropertyName("affordances")]
+    public List<AffordanceDef>? Affordances { get; set; }
+}
+
+/// <summary>遍历状态掩码位与游戏内 StatusId 的声明式绑定定义。</summary>
+public sealed class StateBindingDef
+{
+    /// <summary>目标遍历状态位。</summary>
+    [JsonPropertyName("state")]
+    public TraversalStateMask State { get; set; }
+
+    /// <summary>对应的游戏 StatusId。</summary>
+    [JsonPropertyName("statusId")]
+    public uint StatusId { get; set; }
+}
+
+/// <summary>声明式离散平台岛屿定义（支持多层高度与 MapEffect 启停）。</summary>
+public sealed class PlatformIslandDef
+{
+    /// <summary>岛屿编号（0..11）。</summary>
+    [JsonPropertyName("islandId")]
+    public byte IslandId { get; set; }
+
+    /// <summary>本岛屿二维边界。</summary>
+    [JsonPropertyName("arena")]
+    public ArenaBoundsDto? Arena { get; set; }
+
+    /// <summary>平台基准高度 Y（雅尔姆）。</summary>
+    [JsonPropertyName("elevationY")]
+    public float ElevationY { get; set; }
+
+    /// <summary>高度归属判定容差（雅尔姆）。</summary>
+    [JsonPropertyName("elevationToleranceY")]
+    public float ElevationToleranceY { get; set; } = PlatformIslandSpec.DefaultElevationToleranceY;
+
+    /// <summary>进入阶段时初始是否可行走。</summary>
+    [JsonPropertyName("initiallyWalkable")]
+    public bool InitiallyWalkable { get; set; } = true;
+
+    /// <summary>可选 MapEffect 翻转开关状态 ID（0 表示不启用通用翻转）。</summary>
+    [JsonPropertyName("toggleMapEffectId")]
+    public uint ToggleMapEffectId { get; set; }
+
+    /// <summary>可选 MapEffect 索引过滤（null 表示任意索引）。</summary>
+    [JsonPropertyName("toggleMapEffectSubId")]
+    public uint? ToggleMapEffectSubId { get; set; }
+
+    /// <summary>收到该 MapEffect 状态值时启用本岛屿（0 表示不启用）。</summary>
+    [JsonPropertyName("enableState")]
+    public uint EnableState { get; set; }
+
+    /// <summary>收到该 MapEffect 状态值时禁用/塌陷本岛屿（0 表示不启用）。</summary>
+    [JsonPropertyName("disableState")]
+    public uint DisableState { get; set; }
+}
+
+/// <summary>声明式非平面交互物/弹跳垫/传送门/特殊技能定义。</summary>
+public sealed class AffordanceDef
+{
+    /// <summary>交互物稳定 ID。</summary>
+    [JsonPropertyName("id")]
+    public uint Id { get; set; }
+
+    /// <summary>触发方式。</summary>
+    [JsonPropertyName("triggerKind")]
+    public AffordanceTriggerKind TriggerKind { get; set; } = AffordanceTriggerKind.WalkInZone;
+
+    /// <summary>状态掩码操作类型。</summary>
+    [JsonPropertyName("stateOp")]
+    public AffordanceStateOp StateOp { get; set; } = AffordanceStateOp.None;
+
+    /// <summary>位移弹射模式。</summary>
+    [JsonPropertyName("launchMode")]
+    public AffordanceLaunchMode LaunchMode { get; set; } = AffordanceLaunchMode.None;
+
+    /// <summary>起点岛屿 ID（默认 255 = 任意岛屿）。</summary>
+    [JsonPropertyName("fromIslandId")]
+    public byte FromIslandId { get; set; } = HazardStateCondition.AnyIsland;
+
+    /// <summary>目标岛屿 ID（默认 255 = 保持当前岛屿）。</summary>
+    [JsonPropertyName("toIslandId")]
+    public byte ToIslandId { get; set; } = HazardStateCondition.AnyIsland;
+
+    /// <summary>静态触发点 XZ 坐标。</summary>
+    [JsonPropertyName("triggerXZ")]
+    public Vec2Dto? TriggerXZ { get; set; }
+
+    /// <summary>触发有效半径（雅尔姆）。</summary>
+    [JsonPropertyName("triggerRadius")]
+    public float TriggerRadius { get; set; } = 2.0f;
+
+    /// <summary>落点 XZ 坐标。</summary>
+    [JsonPropertyName("landingXZ")]
+    public Vec2Dto? LandingXZ { get; set; }
+
+    /// <summary>定向/径向弹射距离（雅尔姆）。</summary>
+    [JsonPropertyName("launchDistance")]
+    public float LaunchDistance { get; set; }
+
+    /// <summary>起点高度 Y（可选）。</summary>
+    [JsonPropertyName("startY")]
+    public float StartY { get; set; }
+
+    /// <summary>终点高度 Y（可选）。</summary>
+    [JsonPropertyName("endY")]
+    public float EndY { get; set; }
+
+    /// <summary>弹跳抛物线额外抬升高度（可选）。</summary>
+    [JsonPropertyName("arcApexLiftY")]
+    public float ArcApexLiftY { get; set; }
+
+    /// <summary>动态追踪的 NPC/实体 DataId（0 表示非动态实体）。</summary>
+    [JsonPropertyName("actorDataId")]
+    public uint ActorDataId { get; set; }
+
+    /// <summary>动态追踪的 EventObj DataId（0 表示非动态场景物件）。</summary>
+    [JsonPropertyName("eventObjDataId")]
+    public uint EventObjDataId { get; set; }
+
+    /// <summary>动态场景物件消失判定的 EventState 状态值（默认 7）。</summary>
+    [JsonPropertyName("despawnEventState")]
+    public byte DespawnEventState { get; set; } = 7;
+
+    /// <summary>副本特殊技能 0-based 槽位（0 = 槽位 1，1 = 槽位 2）。</summary>
+    [JsonPropertyName("dutyActionSlot")]
+    public byte DutyActionSlot { get; set; }
+
+    /// <summary>副本特殊技能 ActionId。</summary>
+    [JsonPropertyName("dutyActionId")]
+    public uint DutyActionId { get; set; }
+
+    /// <summary>触发前必须具备的遍历状态位掩码。</summary>
+    [JsonPropertyName("requiredEntryState")]
+    public TraversalStateMask RequiredEntryState { get; set; } = TraversalStateMask.None;
+
+    /// <summary>触发时是否需要静止。</summary>
+    [JsonPropertyName("requiresStillness")]
+    public bool RequiresStillness { get; set; }
+
+    /// <summary>变更的遍历状态位掩码。</summary>
+    [JsonPropertyName("stateDelta")]
+    public TraversalStateMask StateDelta { get; set; } = TraversalStateMask.None;
+
+    /// <summary>赋予状态的持续秒数（0 表示不限时）。</summary>
+    [JsonPropertyName("grantedDurationSec")]
+    public float GrantedDurationSec { get; set; }
+
+    /// <summary>触发僵直/锁定秒数。</summary>
+    [JsonPropertyName("lockoutSec")]
+    public float LockoutSec { get; set; }
+
+    /// <summary>空中飞行/传送耗时秒数。</summary>
+    [JsonPropertyName("flightSec")]
+    public float FlightSec { get; set; }
+
+    /// <summary>是否为一次性消耗品。</summary>
+    [JsonPropertyName("isOneShot")]
+    public bool IsOneShot { get; set; }
+
+    /// <summary>是否为传送门类型。</summary>
+    [JsonPropertyName("isPortal")]
+    public bool IsPortal { get; set; }
+
+    /// <summary>转换为运行时值类型 <see cref="AffordanceSpec"/>。</summary>
+    public AffordanceSpec ToSpec(
+        ulong targetEntityId = 0UL,
+        Vector2? overrideTriggerXZ = null,
+        float? overrideStartY = null,
+        float validFromSec = 0f,
+        float validUntilSec = 0f,
+        uint? overrideId = null) =>
+        new()
+        {
+            Id = overrideId ?? Id,
+            TriggerKind = TriggerKind,
+            StateOp = StateOp,
+            LaunchMode = LaunchMode,
+            FromIslandId = FromIslandId,
+            TriggerXZ = overrideTriggerXZ ?? (TriggerXZ?.ToVector2() ?? Vector2.Zero),
+            TriggerRadiusYalms = MathF.Max(0.1f, TriggerRadius),
+            TargetEntityId = targetEntityId,
+            TargetDataId = EventObjDataId != 0u ? EventObjDataId : ActorDataId,
+            DutyActionSlot = DutyActionSlot,
+            DutyActionId = DutyActionId,
+            RequiredEntryStateMask = RequiredEntryState,
+            RequiresStillnessToTrigger = RequiresStillness,
+            ToIslandId = ToIslandId,
+            LandingXZ = LandingXZ?.ToVector2() ?? Vector2.Zero,
+            LaunchDistanceYalms = LaunchDistance,
+            StartY = overrideStartY ?? StartY,
+            EndY = EndY,
+            ArcApexLiftY = ArcApexLiftY,
+            StateDeltaMask = StateDelta,
+            GrantedStateDurationSec = GrantedDurationSec,
+            ActionLockoutSec = LockoutSec,
+            FlightDurationSec = FlightSec,
+            ValidFromSec = validFromSec,
+            ValidUntilSec = validUntilSec,
+            IsOneShotConsumable = IsOneShot,
+            IsPortal = IsPortal
+        };
+}
+
+/// <summary>由 MapEffect 触发的阶段场地边界变更定义。</summary>
+public sealed class StageArenaChangeDef
+{
+    /// <summary>触发变更的 MapEffect 状态值（如 <c>0x00020001</c> = 131073）。</summary>
+    [JsonPropertyName("mapEffectId")]
+    public uint MapEffectId { get; set; }
+
+    /// <summary>触发变更的 MapEffect 索引（null 表示匹配任意索引；0 表示索引 0）。</summary>
+    [JsonPropertyName("mapEffectSubId")]
+    public uint? MapEffectSubId { get; set; }
+
+    /// <summary>变更后的场地边界。</summary>
+    [JsonPropertyName("arena")]
+    public ArenaBoundsDto? Arena { get; set; }
 }
 
 /// <summary>声明式机制阶段定义。</summary>
@@ -136,6 +370,26 @@ public sealed class MechanicStageDef
     /// <summary>本阶段规则列表。</summary>
     [JsonPropertyName("rules")]
     public List<MechanicRuleDef> Rules { get; set; } = [];
+
+    /// <summary>本阶段需交由引擎抑制的假读条/无关技能 ActionId 列表（避免自动感知误判为危险）。</summary>
+    [JsonPropertyName("suppressActionIds")]
+    public List<uint>? SuppressActionIds { get; set; }
+
+    /// <summary>本阶段由 MapEffect 触发的场地边界缩圈/变更列表（可选）。</summary>
+    [JsonPropertyName("arenaChanges")]
+    public List<StageArenaChangeDef>? ArenaChanges { get; set; }
+
+    /// <summary>本阶段遍历状态与 StatusId 绑定列表（可选）。</summary>
+    [JsonPropertyName("stateBindings")]
+    public List<StateBindingDef>? StateBindings { get; set; }
+
+    /// <summary>本阶段离散平台岛屿定义列表（可选）。</summary>
+    [JsonPropertyName("islands")]
+    public List<PlatformIslandDef>? Islands { get; set; }
+
+    /// <summary>本阶段非平面交互物定义列表（可选）。</summary>
+    [JsonPropertyName("affordances")]
+    public List<AffordanceDef>? Affordances { get; set; }
 }
 
 /// <summary>单条声明式机制规则定义（触发器 + 形状 + 动作）。</summary>
@@ -260,6 +514,50 @@ public sealed class MechanicRuleDef
     /// <summary>规则生效阶段内一并抑制的通用头顶标点 ID（0 表示不抑制）。</summary>
     [JsonPropertyName("suppressHeadmarkerId")]
     public uint SuppressHeadmarkerId { get; set; }
+
+    /// <summary>实时追踪的地面残留区域 EventObj DataId（如 <c>0x1E9E3C</c>，0 表示不启用）。</summary>
+    [JsonPropertyName("voidzoneObjectDataId")]
+    public uint VoidzoneObjectDataId { get; set; }
+
+    /// <summary>地面残留区域 EventObj 视为消失的 <c>EventState</c> 状态值（默认 7）。</summary>
+    [JsonPropertyName("voidzoneDespawnEventState")]
+    public byte VoidzoneDespawnEventState { get; set; } = 7;
+
+    /// <summary>实时追踪的移动型实体残留区域 Actor DataId（如 <c>0x3AEC</c>/<c>0x3F47</c>，0 表示不启用）。</summary>
+    [JsonPropertyName("voidzoneActorDataId")]
+    public uint VoidzoneActorDataId { get; set; }
+
+    /// <summary>击退规则是否为拉近/吸引（true 表示向原点吸引，配合正值 <see cref="Param1"/> 使用）。</summary>
+    [JsonPropertyName("isPull")]
+    public bool IsPull { get; set; }
+
+    /// <summary>危险原语免疫状态位掩码（任意一位激活时免疫）。</summary>
+    [JsonPropertyName("immuneWhenAny")]
+    public TraversalStateMask? ImmuneWhenAny { get; set; }
+
+    /// <summary>危险原语条件易伤状态位掩码（仅任意一位激活时受影响）。</summary>
+    [JsonPropertyName("vulnerableOnlyWhenAny")]
+    public TraversalStateMask? VulnerableOnlyWhenAny { get; set; }
+
+    /// <summary>危险/岛屿切换/状态要求关联的平台岛屿 ID（null 表示全部岛屿）。</summary>
+    [JsonPropertyName("islandId")]
+    public byte? IslandId { get; set; }
+
+    /// <summary>动态生成交互物定义（<see cref="MechanicActionKind.SpawnAffordance"/> 使用）。</summary>
+    [JsonPropertyName("affordance")]
+    public AffordanceDef? Affordance { get; set; }
+
+    /// <summary>目标岛屿可通行状态（<see cref="MechanicActionKind.IslandToggle"/> 使用；null 表示翻转当前状态）。</summary>
+    [JsonPropertyName("targetIslandWalkable")]
+    public bool? TargetIslandWalkable { get; set; }
+
+    /// <summary>要求具备的遍历状态位掩码（<see cref="MechanicActionKind.RequireState"/> 使用）。</summary>
+    [JsonPropertyName("requiredState")]
+    public TraversalStateMask? RequiredState { get; set; }
+
+    /// <summary>禁止具备的遍历状态位掩码（<see cref="MechanicActionKind.RequireState"/> 使用）。</summary>
+    [JsonPropertyName("forbiddenState")]
+    public TraversalStateMask? ForbiddenState { get; set; }
 }
 
 /// <summary>声明式触发器定义。</summary>

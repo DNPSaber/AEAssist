@@ -1454,6 +1454,106 @@ public sealed class DancerCombatRunTests
     }
 
     [Fact]
+    public void DowntimeStartsStandardStepWithoutTargetableEnemyAndFinishesWhenTargetReturns()
+    {
+        var world = World(100);
+        world.PutOnRecast(TechnicalStepId, 60_000);
+        world.PutOnRecast(FlourishId, 30_000);
+        world.PutOnRecast(DevilmentId, 60_000);
+        // Boss 上天（战斗中暂时不可选中）：仍应自动起舞，不必等玩家手按小舞。
+        world.SetEntities([Self(), UntargetableEnemy()]);
+
+        InRotation(world, mitigate: false, (host, combat, _) =>
+        {
+            combat.IsEnabled = true;
+            for (var elapsed = 0; elapsed < 4_000; elapsed += 100)
+            {
+                world.Advance(100);
+                host.MockFramework.TriggerFrame();
+                host.MockFramework.TriggerFrame();
+            }
+
+            Assert.Contains(world.UseLog, x => x.ActionId == StandardStepId);
+            Assert.DoesNotContain(world.UseLog, x => x.ActionId == TechnicalStepId);
+            Assert.True(world.TryGetStatus(DancerJobFacts.StandardStepStatus, (uint)world.Player.ObjectId, out long _));
+
+            // 首领回到可选中后立即收尾，标准舞步结束增益正常落地。
+            world.SetEntities([Self(), Hostile(Enemy, 3, dummy: true)]);
+            for (var elapsed = 0; elapsed < 3_000; elapsed += 100)
+            {
+                world.Advance(100);
+                host.MockFramework.TriggerFrame();
+                host.MockFramework.TriggerFrame();
+            }
+
+            Assert.Equal(0u, world.LastFailureActionId);
+            Assert.Contains(world.UseLog, x => x.ActionId == DoubleStandardFinishId);
+            Assert.True(world.TryGetStatus(StandardFinishStatus, (uint)world.Player.ObjectId, out long _));
+            return 0;
+        });
+    }
+
+    [Fact]
+    public void DowntimeStandardStepToggleOffSkipsDance()
+    {
+        var world = World(100);
+        world.PutOnRecast(TechnicalStepId, 60_000);
+        world.PutOnRecast(FlourishId, 30_000);
+        world.PutOnRecast(DevilmentId, 60_000);
+        world.SetEntities([Self(), UntargetableEnemy()]);
+
+        InRotation(world, mitigate: false, (host, combat, _) =>
+        {
+            var loadedRotation = Assert.IsType<LoadedRotation>(App.Resolve<RotationManager>().Snapshot.CurrentRotation);
+            loadedRotation.Ui.SetSetting("auto-downtime-dance", SettingValue.FromBool(false));
+            loadedRotation.Ui.PublishFrame();
+            combat.IsEnabled = true;
+            for (var elapsed = 0; elapsed < 4_000; elapsed += 100)
+            {
+                world.Advance(100);
+                host.MockFramework.TriggerFrame();
+                host.MockFramework.TriggerFrame();
+            }
+
+            Assert.DoesNotContain(world.UseLog, x => x.ActionId == StandardStepId);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public void TimelineDowntimeDelaysStandardStepUntilFinishCanLandOnReturn()
+    {
+        // 停手窗 [0, 10s)：10 秒的停手不在开头起舞，等到回场前约 6 秒再起舞，让双色收尾正好落在回场时。
+        var timeline = new StaticCombatTimeline(new TimelineSchedule(120_000,
+            [new TimelineSegment(0, 10_000, TimelineWindowFlags.Untargetable)], [], [], []));
+        var world = World(100);
+        world.PutOnRecast(TechnicalStepId, 60_000);
+        world.PutOnRecast(FlourishId, 30_000);
+        world.PutOnRecast(DevilmentId, 60_000);
+        world.SetEntities([Self(), UntargetableEnemy()]);
+
+        InRotation(world, mitigate: false, (host, combat, _) =>
+        {
+            combat.IsEnabled = true;
+            for (var elapsed = 0; elapsed < 14_000; elapsed += 100)
+            {
+                world.Advance(100);
+                world.SetEncounter(world.Encounter with { CombatElapsedMs = world.CombatElapsedMs });
+                var returned = world.CombatElapsedMs >= 10_000;
+                world.SetEntities(returned ? [Self(), Hostile(Enemy, 3, dummy: true)] : [Self(), UntargetableEnemy()]);
+                host.MockFramework.TriggerFrame();
+                host.MockFramework.TriggerFrame();
+            }
+
+            var cast = Assert.Single(world.UseLog, x => x.ActionId == StandardStepId);
+            Assert.InRange(cast.AtMs, 3_800, 4_800);
+            Assert.Equal(0u, world.LastFailureActionId);
+            Assert.Contains(world.UseLog, x => x.ActionId == DoubleStandardFinishId);
+            return 0;
+        }, timeline);
+    }
+
+    [Fact]
     public void SelectingAnIdleEnemyWithoutCountdownDoesNotStartADanceOrAttack()
     {
         var world = World();
@@ -1464,6 +1564,165 @@ public sealed class DancerCombatRunTests
         ]);
 
         Assert.Empty(Run(world, 2_000));
+    }
+
+    [Fact]
+    public void DowntimeStandardStepSkipsWhenAttackableHostileIsStillInRange()
+    {
+        // 未选中目标：场上仍有 3 米内可选中存活敌人，不属于停手。
+        var world = World(100);
+        world.PutOnRecast(TechnicalStepId, 60_000);
+        world.PutOnRecast(FlourishId, 30_000);
+        world.PutOnRecast(DevilmentId, 60_000);
+        world.SetEntities([Self(), Hostile(Enemy, 3, dummy: true)]);
+        world.SetCurrentTarget(null);
+
+        InRotation(world, mitigate: false, (host, combat, _) =>
+        {
+            combat.IsEnabled = true;
+            for (var elapsed = 0; elapsed < 3_000; elapsed += 100)
+            {
+                world.Advance(100);
+                host.MockFramework.TriggerFrame();
+                host.MockFramework.TriggerFrame();
+            }
+
+            Assert.DoesNotContain(world.UseLog, x => x.ActionId == StandardStepId);
+            return 0;
+        });
+
+        // 当前目标临时切到队友：场上仍有 3 米内可选中存活敌人，同样不属于停手。
+        var ally = Ally(FirstAlly, 2, JobId.Dragoon, JobRole.MeleeDps);
+        var allyTargetWorld = World(100, ally);
+        allyTargetWorld.PutOnRecast(TechnicalStepId, 60_000);
+        allyTargetWorld.PutOnRecast(FlourishId, 30_000);
+        allyTargetWorld.PutOnRecast(DevilmentId, 60_000);
+        allyTargetWorld.SetCurrentTarget(FirstAlly);
+
+        InRotation(allyTargetWorld, mitigate: false, (host, combat, _) =>
+        {
+            combat.IsEnabled = true;
+            for (var elapsed = 0; elapsed < 3_000; elapsed += 100)
+            {
+                allyTargetWorld.Advance(100);
+                host.MockFramework.TriggerFrame();
+                host.MockFramework.TriggerFrame();
+            }
+
+            Assert.DoesNotContain(allyTargetWorld.UseLog, x => x.ActionId == StandardStepId);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public void DowntimeStandardStepStillStartsWhenAllHostilesAreBeyondAttackRange()
+    {
+        var world = World(100);
+        world.PutOnRecast(TechnicalStepId, 60_000);
+        world.PutOnRecast(FlourishId, 30_000);
+        world.PutOnRecast(DevilmentId, 60_000);
+        world.SetEntities([Self(), Hostile(Enemy, 30, dummy: true)]);
+
+        InRotation(world, mitigate: false, (host, combat, _) =>
+        {
+            combat.IsEnabled = true;
+            for (var elapsed = 0; elapsed < 4_000; elapsed += 100)
+            {
+                world.Advance(100);
+                host.MockFramework.TriggerFrame();
+                host.MockFramework.TriggerFrame();
+            }
+
+            Assert.Contains(world.UseLog, x => x.ActionId == StandardStepId);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public void DowntimeStandardStepWaitsWhenFlourishTransitionIsPending()
+    {
+        var frozen = LoadFrozenDancerRotation();
+        var gcdHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Gcd).Key];
+        var world = World(100);
+        world.PutOnRecast(TechnicalStepId, 60_000);
+        world.PutOnRecast(FlourishId, 30_000);
+        world.PutOnRecast(DevilmentId, 60_000);
+        world.SetEntities([Self(), UntargetableEnemy()]);
+
+        var publisher = new CombatFramePublisher(world, new TargetMemory());
+        publisher.ConfigureActions([.. frozen.ActionCatalog.Entries.Select(static e => new ActionSamplerEntry(
+            e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution))]);
+
+        ResolverResult pending = ResolverResult.NoDecision;
+        ResolverResult settled = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            var flourishEntry = new ExecutionHistoryEntry(
+                Sequence: 1,
+                AttemptId: new AttemptId(1, 1),
+                RequestId: null,
+                ActionKey: DancerActions.Flourish.Key,
+                ActualId: FlourishId,
+                ActorObjectId: world.Player.ObjectId,
+                TargetObjectId: Enemy,
+                TargetLocationYalms: null,
+                OccurredAtMs: frame.Header.SampledAtMs - 500,
+                State: ExecutionHistoryState.Submitted,
+                Evidence: ExecutionEvidenceKind.RequestAccepted);
+            pending = gcdHandler(frame with
+            {
+                ExecutionWindow = OpenDancerWindow(),
+                ExecutionHistory = new ExecutionHistory(new[] { flourishEntry }),
+            }, new ResolverContext(1, default));
+            settled = gcdHandler(frame with { ExecutionWindow = OpenDancerWindow() }, new ResolverContext(1, default));
+        }));
+
+        Assert.NotEqual("standard-step", pending.Intent.ActionKey.Value);
+        Assert.Equal(ResolverOutcome.Execute, settled.Outcome);
+        Assert.Equal("standard-step", settled.Intent.ActionKey.Value);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0L)]
+    public void WorldHintsDowntimeEndDelaysStandardStepForBothDowntimeHintForms(long? nextDowntimeInMs)
+    {
+        var frozen = LoadFrozenDancerRotation();
+        var gcdHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Gcd).Key];
+        var world = World(100);
+        world.PutOnRecast(TechnicalStepId, 60_000);
+        world.PutOnRecast(FlourishId, 30_000);
+        world.PutOnRecast(DevilmentId, 60_000);
+        world.SetEntities([Self(), UntargetableEnemy()]);
+
+        var publisher = new CombatFramePublisher(world, new TargetMemory());
+        publisher.ConfigureActions([.. frozen.ActionCatalog.Entries.Select(static e => new ActionSamplerEntry(
+            e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution))]);
+
+        ResolverResult waiting = ResolverResult.NoDecision;
+        ResolverResult due = ResolverResult.NoDecision;
+        ResolverResult noForecast = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            var window = OpenDancerWindow();
+            waiting = gcdHandler(frame with
+            {
+                ExecutionWindow = window,
+                WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = nextDowntimeInMs, NextDowntimeEndInMs = 10_000 },
+            }, new ResolverContext(1, default));
+            due = gcdHandler(frame with
+            {
+                ExecutionWindow = window,
+                WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = nextDowntimeInMs, NextDowntimeEndInMs = 4_000 },
+            }, new ResolverContext(1, default));
+            noForecast = gcdHandler(frame with { ExecutionWindow = window }, new ResolverContext(1, default));
+        }));
+
+        Assert.NotEqual("standard-step", waiting.Intent.ActionKey.Value);
+        Assert.Equal(ResolverOutcome.Execute, due.Outcome);
+        Assert.Equal("standard-step", due.Intent.ActionKey.Value);
+        Assert.Equal(ResolverOutcome.Execute, noForecast.Outcome);
+        Assert.Equal("standard-step", noForecast.Intent.ActionKey.Value);
     }
 
     [Fact]
@@ -3207,6 +3466,12 @@ public sealed class DancerCombatRunTests
 
     private static SimEntity Hostile(ulong id, float x, bool dummy = false) =>
         Entity(id, CombatEntityCategory.Hostile, new Vector3(x, 0, 0), 100_000, dummy);
+
+    private static SimEntity UntargetableEnemy()
+    {
+        var enemy = Hostile(Enemy, 3, dummy: true);
+        return enemy with { Snapshot = enemy.Snapshot with { IsTargetable = false } };
+    }
 
     private static SimEntity PartyEntity(PartyMemberSnapshot member) =>
         Entity(member.ObjectId, CombatEntityCategory.PartyMember, member.PositionYalms!.Value, member.CurrentHp!.Value);

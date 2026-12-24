@@ -14,6 +14,7 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_45714_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
             .Note("重雷 (魔法连续伤害/低伤 · 抗魔振奋)", "P4 Hyperconductive Plasma (Magical Multi-Hit / Low) - Magick Barrier (party magic mitigation & heal boost)")
             .UseCommand("mit.party.magick_barrier")
+            .RetryUntilWindowEnd()
             .Confirm("magick-barrier", timeoutMs: 4000, phaseBound: true);
     }
 }

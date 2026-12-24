@@ -364,7 +364,12 @@ public sealed class TurretP0V2SafetyTests
         };
         plan.Segments[0] = new TrajectorySegment { StartXZ = Vector2.Zero, EndXZ = new Vector2(6f, 0f) };
 
-        var guard = new RealtimeGuardDecision { Reason = RealtimeGuardReason.TrackingCommittedPlan };
+        var guard = new RealtimeGuardDecision
+        {
+            Reason = RealtimeGuardReason.TrackingCommittedPlan,
+            NeedsMove = true,
+            TargetPointXZ = new Vector2(6f, 0f)
+        };
         var castingOutside = new SolverPlayerState
         {
             Position = Vector2.Zero,

@@ -19,6 +19,7 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2", "p2_11102_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 地狱之火炎 #2（楔子后致命AOE交策动）", "P2 Hellfire (Magical Raidwide / Lethal) - Tactician (party mitigation)")
             .UseCommand("mit.party.tactician")
+            .RetryUntilWindowEnd()
             .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
     }
 }

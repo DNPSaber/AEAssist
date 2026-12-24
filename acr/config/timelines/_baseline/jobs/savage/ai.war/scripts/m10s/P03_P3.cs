@@ -15,14 +15,17 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_46586_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("立式水浪 (致死魔法死刑) · 原初的血气", "P3 Vertical Plunge (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal)")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46521_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("斗志昂扬 (双体高伤魔法AOE) · 雪仇团减", "P3 Divers' Dare (Magical Raidwide / High) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_47390_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("腾火踏浪连击 (高伤魔法死刑) · 复仇40%覆罩全段", "P3 Hot Aerial (Magical Tankbuster / High) - Damnation (major personal mitigation)")
             .UseCommand("mit.self.vengeance")
+            .RetryUntilWindowEnd()
             .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46519_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
             .Note("P3 深海冲击（坦克击退死刑）· 亲疏自行防击退", "P3 Deep Impact (Physical Knockback / Medium) - Arm's Length (knockback immunity)")
@@ -31,18 +34,22 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_46538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("火浪回切 (全屏魔法AOE) · 雪仇团减", "P3 Cutback Blaze (Magical Raidwide / High) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_44486_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("深海冲击 (致死物理死刑) · 铁壁覆罩并衔接平A", "P3 Deep Impact (Physical Tankbuster / Lethal) - Rampart (20% personal mitigation)")
             .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_44486_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("深海冲击 (致死物理死刑) · 原初的血气", "P3 Deep Impact (Physical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal)")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46564_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("腾水踏浪 (转场前死刑) · 战栗抬一击线", "P3 Deep Aerial (Magical Tankbuster / Medium) - Thrill of Battle (max HP & healing boost) [pre-intermission]")
             .UseCommand("mit.self.thrill")
+            .RetryUntilWindowEnd()
             .Confirm("thrill-of-battle", timeoutMs: 4000, phaseBound: true);
     }
 }

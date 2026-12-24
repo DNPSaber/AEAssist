@@ -284,13 +284,18 @@ public sealed class TriEngineReplayRunner
             var combatService = App.Resolve<CombatRoutineService>();
             var hintsChannel = App.Resolve<MechanicsWorldHintsChannel>();
 
-            // 可选加载真实 ACR 包。
+            // 可选加载真实 ACR 包（支持用户外部 ACR 目录叠加内置只读 ACR 目录，用户同名包优先）。
             var acrLoaded = false;
             string? loadedRotationId = null;
-            if (options.EnableAcr && !string.IsNullOrWhiteSpace(options.AcrDirectory) && Directory.Exists(options.AcrDirectory))
+            var hasUserAcr = !string.IsNullOrWhiteSpace(options.AcrDirectory) && Directory.Exists(options.AcrDirectory);
+            var hasBundledAcr = !string.IsNullOrWhiteSpace(options.BundledAcrDirectory) && Directory.Exists(options.BundledAcrDirectory);
+            if (options.EnableAcr && (hasUserAcr || hasBundledAcr))
             {
                 var manager = App.Resolve<RotationManager>();
-                manager.SetAcrRootDirectory(options.AcrDirectory);
+                if (hasUserAcr)
+                    manager.SetAcrRootDirectories(options.AcrDirectory!, hasBundledAcr ? options.BundledAcrDirectory : null);
+                else
+                    manager.SetAcrRootDirectory(options.BundledAcrDirectory!);
                 manager.ReloadAll();
 
                 var candidates = manager.Snapshot.LoadedRotations;

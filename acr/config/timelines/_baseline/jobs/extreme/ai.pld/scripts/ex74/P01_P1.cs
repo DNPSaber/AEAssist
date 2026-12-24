@@ -17,10 +17,12 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_45696_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("超增压抽雾 (TankBuster/Low) · 圣盾阵自保", "P1 Dead Man's Windpipe (Magical Tankbuster / Low) - Holy Sheltron (personal mitigation)")
-            .UseCommand("mit.self.sheltron");
+            .UseCommand("mit.self.sheltron")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p1_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("无控急行 (Raidwide/Lethal) · 雪仇团减", "P1 Unlimited Express (Physical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
     }
 }

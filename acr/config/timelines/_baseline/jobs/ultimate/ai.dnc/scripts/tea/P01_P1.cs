@@ -15,13 +15,16 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_18470_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
             .Note("P1 倾泻 #1（开场全屏AOE交治疗之华尔兹抬血）", "P1 Cascade (Magical Raidwide / High) - Curing Waltz (party heal) [opener]")
             .UseCommand("mit.party.curing_waltz")
+            .RetryUntilWindowEnd()
             .Confirm("curing-waltz", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_18870_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 万变水波（多段高伤AOE交防守之桑巴）", "P1 Protean Wave (Magical Multi-Hit / Lethal) - Shield Samba (party mitigation) [3 hits]")
             .UseCommand("mit.party.shield_samba")
+            .RetryUntilWindowEnd()
             .Confirm("shield-samba", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_18470_2", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
             .Note("P1 倾泻 #2（致命全屏AOE交治疗之华尔兹抬血）", "P1 Cascade (Magical Raidwide / Lethal) - Curing Waltz (party heal)")
-            .UseCommand("mit.party.curing_waltz");
+            .UseCommand("mit.party.curing_waltz")
+            .RetryUntilWindowEnd();
     }
 }

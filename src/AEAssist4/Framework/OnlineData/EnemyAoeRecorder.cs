@@ -36,9 +36,9 @@ public sealed class EnemyAoeRecorder : IDisposable
 
     [ActivatorUtilitiesConstructor]
     public EnemyAoeRecorder(IMemApiEnemyActionEffects effects, Configuration configuration, OnlineDataCenter data,
-        IDalamudPluginInterface pluginInterface)
+        IDalamudPluginInterface pluginInterface, RuntimePathLayout? pathLayout = null)
         : this(effects, configuration, () => data.AoeActions,
-            Path.Combine(pluginInterface.GetPluginConfigDirectory(), "OnlineData", "RecordedAoeActions.json"),
+            Path.Combine(OnlineDataCenter.ResolveOnlineDataDirectory(pluginInterface, configuration, pathLayout), "RecordedAoeActions.json"),
             () => data.TankDeathSentence) { }
 
     internal EnemyAoeRecorder(IMemApiEnemyActionEffects effects, Configuration configuration,

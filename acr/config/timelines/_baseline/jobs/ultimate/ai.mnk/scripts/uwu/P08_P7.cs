@@ -14,6 +14,7 @@ public sealed class P08_P7Script : ITimelineJobScript
         plan.OnMechanic("p7_11147_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P7 三运究极（落地致命AOE交真言增疗）", "P7 Ultima (Magical Raidwide / Lethal) - Mantra (party healing boost) [post-retarget]")
             .UseCommand("mit.party.mantra")
+            .RetryUntilWindowEnd()
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7_11144_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)

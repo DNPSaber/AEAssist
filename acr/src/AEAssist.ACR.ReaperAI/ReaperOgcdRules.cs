@@ -418,7 +418,7 @@ internal static class ReaperOgcdRules
             && ctx.WithinMelee
             && ReaperPositional.CanWeaveTrueNorth(ctx.Frame, TrueNorth, in ctx.Target, ctx.DowntimeInMs)
             && ReaperPositional.NeedsTrueNorth(
-                ctx.Frame.Player,
+                ctx.Frame,
                 in ctx.Target,
                 ctx.Policy.EvaluateDesiredPositional(ctx.Frame, ctx.Context)))
         {

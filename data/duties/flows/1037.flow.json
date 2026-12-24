@@ -100,48 +100,258 @@
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wp_4_poprange",
+      "id": "wp_4_seal1_approach",
       "kind": "PullAnchor",
       "position": {
-        "x": 3.89,
-        "y": 29.55,
-        "z": -17.506
+        "x": 33.537,
+        "y": 31.857,
+        "z": -23.052
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wp_5_maprange",
+      "id": "pull_seal1_soulcounter",
       "kind": "PullAnchor",
+      "label": "Void Soulcounter 1",
       "position": {
-        "x": -52.071,
-        "y": 17.322,
-        "z": -12.825
+        "x": 3.875,
+        "y": 29.55,
+        "z": -16.711
       },
       "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "orb_1",
+      "kind": "Interactable",
+      "label": "Cultist Orb 1",
+      "position": {
+        "x": -8.116,
+        "y": 31.428,
+        "z": -15.95
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000061,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "wp_5_seal2_approach",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -0.743,
+        "y": 23.185,
+        "z": 46.621
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_seal2_soulcounter",
+      "kind": "PullAnchor",
+      "label": "Void Soulcounter 2",
+      "position": {
+        "x": -15.157,
+        "y": 23.41,
+        "z": 29.518
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "orb_2",
+      "kind": "Interactable",
+      "label": "Cultist Orb 2",
+      "position": {
+        "x": -22.784,
+        "y": 25.526,
+        "z": 20.482
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000062,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "wp_6_north_corridor",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -71.388,
+        "y": 18.969,
+        "z": 89.33
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_7_seal3_approach",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -100.224,
+        "y": 14.962,
+        "z": 49.635
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_west_wing_approach",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -160.375,
+        "y": 14.259,
+        "z": -6.084
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -130,
+          "y": 14.5,
+          "z": 4
+        }
+      ],
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "cultist_rosary",
+      "kind": "Interactable",
+      "label": "Cultist Rosary",
+      "position": {
+        "x": -179.953,
+        "y": 14.712,
+        "z": -4.996
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000057,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "sealed_barrier",
+      "kind": "Interactable",
+      "label": "Sealed Barrier",
+      "position": {
+        "x": -103.197,
+        "y": 16.826,
+        "z": 15.152
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000060,
+      "interactableKind": "Door",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "pull_seal3_soulcounter",
+      "kind": "PullAnchor",
+      "label": "Void Soulcounter 3",
+      "position": {
+        "x": -100.7,
+        "y": 13.859,
+        "z": 13.661
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "orb_3",
+      "kind": "Interactable",
+      "label": "Cultist Orb 3",
+      "position": {
+        "x": -89.734,
+        "y": 15.701,
+        "z": 13.924
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000063,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "orb_4",
+      "kind": "Interactable",
+      "label": "Cultist Orb 4",
+      "position": {
+        "x": -94.767,
+        "y": 15.71,
+        "z": 3.82
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000067,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "wp_8_galvanth_approach",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -63.76,
+        "y": 14.047,
+        "z": -6.069
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -85.742,
+          "y": 15.046,
+          "z": 5.485
+        }
+      ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
     },
     {
       "id": "boss_1_d_f1d1_1037_b1",
       "kind": "BossArena",
+      "label": "Galvanth the Dominator",
       "position": {
-        "x": -42.771,
-        "y": 14.068,
-        "z": -17.289
+        "x": -49.046,
+        "y": 14.046,
+        "z": -13.284
       },
       "toleranceYalms": 3,
       "bossKey": "d_f1d1_1037_b1",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 76,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
-          "x": -42.771,
+          "x": -52.765,
           "y": 14.068,
-          "z": -17.289
+          "z": -12.789
         },
-        "radius": 20
+        "radius": 18
       },
       "waitForParty": true,
       "partyGatherDistanceYalms": 18

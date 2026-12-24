@@ -24,6 +24,7 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_45715_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("雷电爆发 · 致命魔法死刑（2段），生命回生法抬高最大HP并强化受疗", "P3 Lightning Burst (Magical Tankbuster / Lethal) - Protraction (max HP & healing boost) [2 hits]")
             .UseCommand("mit.ally.protraction")
+            .RetryUntilWindowEnd()
             .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_45693_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("以太射线 · 魔法死刑，视资源挂深谋远虑之策兜底", "P3 Aetherial Ray (Magical Tankbuster / Low) - Excogitation fallback if Aetherflow ready")
@@ -34,6 +35,7 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_45699_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("冲击波 · 高压魔法全屏AOE，异想的幻光-5%魔伤并+10%群疗", "P3 Shockwave (Magical Raidwide / High) - Fey Illumination (party magic mitigation & heal boost)")
             .UseCommand("mit.party.fey_illumination")
+            .RetryUntilWindowEnd()
             .Confirm("fey-illumination", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_45715_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("雷电爆发 · 致命魔法死刑（2段），视资源挂深谋远虑之策兜底", "P3 Lightning Burst (Magical Tankbuster / Lethal) - Excogitation fallback if Aetherflow ready [2 hits]")

@@ -73,7 +73,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "t_w1d5_1048_b1",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 14587,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -114,7 +114,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "t_w1d5_1048_b2",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 14592,
       "arenaBounds": {
         "shape": "Circle",
         "center": {

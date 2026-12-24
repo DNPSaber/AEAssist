@@ -16,6 +16,7 @@ public sealed class P01_P1Script : ITimelineJobScript
             .UseCommand("util.anti_kb");
         plan.OnMechanic("p1_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("无控急行 (物理全屏/致死)：坦培拉草绘全队减伤", "P1 Unlimited Express (Physical Raidwide / Lethal) - Tempera Grassa (party shield)")
-            .UseCommand("mit.party.tempera_grassa");
+            .UseCommand("mit.party.tempera_grassa")
+            .RetryUntilWindowEnd();
     }
 }

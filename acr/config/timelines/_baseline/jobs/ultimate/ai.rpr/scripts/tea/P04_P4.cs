@@ -16,11 +16,13 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4", "p4_19074_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 圣炎（致命死刑分摊开神秘纹）", "P4 Divine Spear (Magical Tankbuster / Lethal) - Arcane Crest (personal shield) [tank swap, 3 hits]")
             .UseCommand("mit.self.arcane_crest")
+            .RetryUntilWindowEnd()
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4", "p4_19075_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 百万神圣 #1（落地致命全屏AOE交神秘纹）", "P4 Mega Holy (Magical Raidwide / Lethal) - Arcane Crest (personal shield) [post-retarget]")
             .UseCommand("mit.self.arcane_crest")
+            .RetryUntilWindowEnd()
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
     }
 

@@ -388,4 +388,304 @@ public sealed class CombatReplayAndStudioTests
                 Directory.Delete(tempRoot, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task StudioIndexAndFlowExposeLocalizedNamesFromMetadata()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"ae4_studio_loc_{Guid.NewGuid():N}");
+        var tempDuties = Path.Combine(tempRoot, "duties");
+        Directory.CreateDirectory(Path.Combine(tempDuties, "metadata"));
+        Directory.CreateDirectory(Path.Combine(tempDuties, "flows"));
+        try
+        {
+            var zhName = new string([(char)0x9759, (char)0x8BED, (char)0x5E84, (char)0x56ED]);
+            var jaName = new string([(char)0x30CF, (char)0x30A6, (char)0x30B1, (char)0x30BF, (char)0x5FA1, (char)0x7528, (char)0x90B8]);
+            const string enName = "Haukke Manor";
+
+            File.WriteAllText(
+                Path.Combine(tempDuties, "manifest.json"),
+                """
+                {
+                  "schemaVersion": 1,
+                  "dataVersion": "1.0.0",
+                  "dutiesFile": "metadata/duties.json",
+                  "entries": [
+                    {
+                      "dutyKey": "d06haukke",
+                      "territoryId": 1040,
+                      "contentFinderConditionId": 6
+                    }
+                  ]
+                }
+                """);
+
+            var metadataJson = JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                duties = new[]
+                {
+                    new
+                    {
+                        dutyKey = "d06haukke",
+                        territoryId = 1040u,
+                        contentFinderConditionId = 6u,
+                        name = enName,
+                        localizedNames = new Dictionary<string, string>
+                        {
+                            ["zh"] = zhName,
+                            ["en"] = enName,
+                            ["ja"] = jaName,
+                        },
+                        contentType = "Dungeon",
+                        partySize = 4,
+                        isHighEnd = false,
+                    }
+                }
+            });
+            File.WriteAllText(Path.Combine(tempDuties, "metadata", "duties.json"), metadataJson);
+
+            File.WriteAllText(
+                Path.Combine(tempDuties, "flows", "1040.flow.json"),
+                """
+                {
+                  "schemaVersion": 1,
+                  "territoryId": 1040,
+                  "contentFinderConditionId": 6,
+                  "dutyKey": "d06haukke",
+                  "displayName": "d06haukke",
+                  "minLevel": 28,
+                  "partySize": 4,
+                  "supportsTrust": false,
+                  "supportsDutySupport": true,
+                  "supportsDutyFinder": true,
+                  "allowZeroElevation": false,
+                  "nodes": [
+                    { "id": "start", "kind": "PullAnchor", "position": { "x": 0, "y": 1.0, "z": 0 }, "toleranceYalms": 2.5, "clearRadiusYalms": 18 },
+                    { "id": "boss_1", "kind": "BossArena", "position": { "x": 0, "y": 1.0, "z": -20 }, "toleranceYalms": 2.5 }
+                  ]
+                }
+                """);
+
+            var options = new StudioOptions
+            {
+                Port = 0,
+                ScriptsDirectory = tempDuties,
+                OverridesDirectory = Path.Combine(tempRoot, "overrides"),
+                CacheDirectory = Path.Combine(tempRoot, "cache"),
+                CombatLogsDirectory = Path.Combine(tempRoot, "logs"),
+                OpenBrowser = false
+            };
+            Directory.CreateDirectory(options.OverridesDirectory);
+            Directory.CreateDirectory(options.CacheDirectory);
+            Directory.CreateDirectory(options.CombatLogsDirectory);
+
+            await using var server = new StudioServer(options);
+            server.Start();
+            using var client = new HttpClient();
+            var ct = TestContext.Current.CancellationToken;
+
+            using var idxResp = await client.GetAsync(new Uri(server.BaseUri, "/api/index"), ct);
+            var idxBody = await idxResp.Content.ReadAsStringAsync(ct);
+            Assert.Equal(HttpStatusCode.OK, idxResp.StatusCode);
+
+            using (var idxDoc = JsonDocument.Parse(idxBody))
+            {
+                var dutyEl = idxDoc.RootElement.GetProperty("duties")[0];
+                Assert.Equal(28, dutyEl.GetProperty("minLevel").GetInt32());
+                var dutyLoc = dutyEl.GetProperty("localizedNames");
+                Assert.Equal(zhName, dutyLoc.GetProperty("zh").GetString());
+                Assert.Equal(enName, dutyLoc.GetProperty("en").GetString());
+                Assert.Equal(jaName, dutyLoc.GetProperty("ja").GetString());
+
+                var flowEl = idxDoc.RootElement.GetProperty("flows")[0];
+                var flowLoc = flowEl.GetProperty("localizedNames");
+                Assert.Equal(zhName, flowLoc.GetProperty("zh").GetString());
+                Assert.Equal(enName, flowLoc.GetProperty("en").GetString());
+                Assert.Equal(jaName, flowLoc.GetProperty("ja").GetString());
+            }
+
+            using var flowResp = await client.GetAsync(new Uri(server.BaseUri, "/api/flow?territoryId=1040"), ct);
+            var flowBody = await flowResp.Content.ReadAsStringAsync(ct);
+            Assert.Equal(HttpStatusCode.OK, flowResp.StatusCode);
+
+            using var flowDoc = JsonDocument.Parse(flowBody);
+            var projLoc = flowDoc.RootElement.GetProperty("localizedNames");
+            Assert.Equal(zhName, projLoc.GetProperty("zh").GetString());
+            Assert.Equal(enName, projLoc.GetProperty("en").GetString());
+            Assert.Equal(jaName, projLoc.GetProperty("ja").GetString());
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task StudioServesSingleDutyUxAndZoneLayeringAssets()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"ae4_studio_assets_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            await using var server = StartIsolatedStudioServer(tempRoot);
+            using var client = new HttpClient();
+            var ct = TestContext.Current.CancellationToken;
+
+            var html = await client.GetStringAsync(new Uri(server.BaseUri, "/"), ct);
+            Assert.Contains("duty-picker-modal", html);
+            Assert.Contains("flow-duty-bar", html);
+            Assert.Contains("flow-step-sidebar", html);
+            Assert.Contains("btn-flow-autoname", html);
+
+            var appJs = await client.GetStringAsync(new Uri(server.BaseUri, "/assets/studio-app.js"), ct);
+            Assert.Contains("segmentFlowZones", appJs);
+            Assert.Contains("computeAutoLabels", appJs);
+            Assert.Contains("matchesDutySearch", appJs);
+            Assert.DoesNotContain("clusterFloors", appJs);
+
+            var canvasJs = await client.GetStringAsync(new Uri(server.BaseUri, "/assets/studio-canvas.js"), ct);
+            Assert.Contains("zoneJumpHitBoxes", canvasJs);
+            Assert.Contains("drawCurvedArrow", canvasJs);
+
+            var css = await client.GetStringAsync(new Uri(server.BaseUri, "/assets/studio.css"), ct);
+            Assert.Contains(".duty-bar", css);
+            Assert.Contains(".modal-backdrop", css);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task StudioDualDirectoryReadsBaselineAndSavesFlowToUserDirectoryOnly()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"ae4_studio_dual_{Guid.NewGuid():N}");
+        var baselineDir = Path.Combine(tempRoot, "baseline");
+        var userDir = Path.Combine(tempRoot, "user");
+        var logsDir = Path.Combine(tempRoot, "logs");
+        var cacheDir = Path.Combine(tempRoot, "cache");
+        Directory.CreateDirectory(Path.Combine(baselineDir, "flows"));
+        Directory.CreateDirectory(Path.Combine(baselineDir, "metadata"));
+        Directory.CreateDirectory(userDir);
+        Directory.CreateDirectory(logsDir);
+        Directory.CreateDirectory(cacheDir);
+
+        try
+        {
+            File.WriteAllText(Path.Combine(baselineDir, "manifest.json"), """
+                {
+                  "schemaVersion": 1,
+                  "dutiesFile": "metadata/duties.json",
+                  "entries": []
+                }
+                """);
+            File.WriteAllText(Path.Combine(baselineDir, "metadata", "duties.json"), """
+                {
+                  "schemaVersion": 1,
+                  "duties": []
+                }
+                """);
+
+            const string baselineFlowJson = """
+                {
+                  "schemaVersion": 1,
+                  "territoryId": 1040,
+                  "contentFinderConditionId": 6,
+                  "dutyKey": "d06haukke",
+                  "displayName": "BaselineFlow",
+                  "minLevel": 28,
+                  "partySize": 4,
+                  "nodes": [
+                    { "id": "n1", "kind": "PullAnchor", "position": { "x": 0, "y": 1, "z": 0 } },
+                    { "id": "n2", "kind": "BossArena", "position": { "x": 10, "y": 2, "z": 0 } }
+                  ]
+                }
+                """;
+            var baselineFlowPath = Path.Combine(baselineDir, "flows", "1040.flow.json");
+            File.WriteAllText(baselineFlowPath, baselineFlowJson);
+
+            var options = new StudioOptions
+            {
+                Port = 0,
+                ScriptsDirectory = baselineDir,
+                UserDutiesDirectory = userDir,
+                CombatLogsDirectory = logsDir,
+                CacheDirectory = cacheDir,
+                OpenBrowser = false
+            };
+
+            await using var server = new StudioServer(options);
+            server.Start();
+            using var client = new HttpClient();
+            var ct = TestContext.Current.CancellationToken;
+
+            // 1) Reads baseline flow when user dir has none.
+            var initialBody = await client.GetStringAsync(new Uri(server.BaseUri, "/api/flow?territoryId=1040"), ct);
+            Assert.Contains("BaselineFlow", initialBody);
+
+            // 2) Saving writes ONLY into userDir/flows/1040.flow.json, leaving baseline untouched.
+            var updatedFlowJson = baselineFlowJson.Replace("BaselineFlow", "UserSavedFlow");
+            var saveReq = JsonSerializer.Serialize(new { territoryId = 1040u, sourceText = updatedFlowJson });
+            using var saveResp = await PostJsonAsync(client, server, "/api/flow/save", saveReq);
+            var saveBody = await saveResp.Content.ReadAsStringAsync(ct);
+            Assert.Equal(HttpStatusCode.OK, saveResp.StatusCode);
+
+            var userFlowPath = Path.Combine(userDir, "flows", "1040.flow.json");
+            Assert.True(File.Exists(userFlowPath));
+            Assert.Contains("UserSavedFlow", File.ReadAllText(userFlowPath));
+            Assert.Contains("BaselineFlow", File.ReadAllText(baselineFlowPath));
+            Assert.DoesNotContain("UserSavedFlow", File.ReadAllText(baselineFlowPath));
+            Assert.Contains(userFlowPath.Replace("\\", "\\\\"), saveBody, StringComparison.OrdinalIgnoreCase);
+
+            // 3) Reloaded catalog serves user override without duplicates.
+            var afterBody = await client.GetStringAsync(new Uri(server.BaseUri, "/api/flow?territoryId=1040"), ct);
+            Assert.Contains("UserSavedFlow", afterBody);
+            Assert.Single(server.Workspace.FlowCatalog.Documents);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void StudioProgramReadsRuntimePathsPointerFromToolsRoot()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"ae4_studio_ptr_{Guid.NewGuid():N}");
+        var toolsDir = Path.Combine(tempRoot, "Tools");
+        var studioBinDir = Path.Combine(toolsDir, "Studio");
+        Directory.CreateDirectory(studioBinDir);
+        try
+        {
+            var pointerPath = Path.Combine(toolsDir, "runtime-paths.json");
+            File.WriteAllText(pointerPath, """
+                {
+                  "schemaVersion": 1,
+                  "installDir": "C:\\Install\\AEAssist4",
+                  "bundledDutiesDir": "C:\\Install\\AEAssist4\\Duties",
+                  "bundledAcrDir": "C:\\Install\\AEAssist4\\ACR",
+                  "dutiesDir": "C:\\Data\\Duties",
+                  "acrDir": "C:\\Data\\ACR",
+                  "logDir": "C:\\Data\\Log"
+                }
+                """);
+
+            var parsed = AEAssist4.Studio.Program.TryLoadRuntimePathsPointer(studioBinDir);
+            Assert.NotNull(parsed);
+            Assert.Equal(@"C:\Install\AEAssist4\Duties", parsed!.BundledDutiesDir);
+            Assert.Equal(@"C:\Install\AEAssist4\ACR", parsed.BundledAcrDir);
+            Assert.Equal(@"C:\Data\Duties", parsed.DutiesDir);
+            Assert.Equal(@"C:\Data\ACR", parsed.AcrDir);
+            Assert.Equal(@"C:\Data\Log", parsed.LogDir);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
 }

@@ -84,6 +84,9 @@ public sealed class SolverWorkspace
     internal readonly float[] CorridorArrivalTimes = new float[MaxCorridorLength];
     internal readonly float[] CorridorDepartTimes = new float[MaxCorridorLength];
     internal readonly Vector2[] Waypoints = new Vector2[MaxWaypoints];
+    internal readonly float[] WaypointArriveTimes = new float[MaxWaypoints];
+    internal readonly float[] WaypointDepartTimes = new float[MaxWaypoints];
+    internal readonly TrajectoryMoveMode[] WaypointModes = new TrajectoryMoveMode[MaxWaypoints];
     internal readonly BlockedCellEdge[] BlockedEdges = new BlockedCellEdge[MaxBlockedEdges];
 
     /// <summary>当前帧粗栅格代数。</summary>
@@ -111,8 +114,27 @@ public sealed class SolverWorkspace
 
     /// <summary>只读精修航点序列。</summary>
     public ReadOnlySpan<Vector2> RefinedWaypoints => Waypoints.AsSpan(0, WaypointCount);
+    /// <summary>只读精修航点相对到达时刻（秒）。</summary>
+    public ReadOnlySpan<float> RefinedWaypointArriveTimes => WaypointArriveTimes.AsSpan(0, WaypointCount);
+    /// <summary>只读精修航点相对离开时刻（秒）。</summary>
+    public ReadOnlySpan<float> RefinedWaypointDepartTimes => WaypointDepartTimes.AsSpan(0, WaypointCount);
+    /// <summary>只读精修航点移动模式。</summary>
+    public ReadOnlySpan<TrajectoryMoveMode> RefinedWaypointModes => WaypointModes.AsSpan(0, WaypointCount);
     /// <summary>只读活跃危险原语。</summary>
     public ReadOnlySpan<HazardPrimitive> ActiveHazards => Hazards.AsSpan(0, ActiveHazardCount);
+
+    internal void SetSingleWaypoint(
+        Vector2 point,
+        float arriveRelSec,
+        float departRelSec,
+        TrajectoryMoveMode mode = TrajectoryMoveMode.Run)
+    {
+        Waypoints[0] = point;
+        WaypointArriveTimes[0] = arriveRelSec;
+        WaypointDepartTimes[0] = MathF.Max(arriveRelSec, departRelSec);
+        WaypointModes[0] = mode;
+        WaypointCount = 1;
+    }
 
     /// <summary>零分配拷贝 L1 粗栅格 SIPP 走廊单元中心点（XZ）。</summary>
     public int CopyCorridorCenters(Span<Vector2> destination)

@@ -15,22 +15,27 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_46546_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("连续浪波 · 极限浪波 (TankBuster/Magical/Low) - 天眼通", "P4 Xtreme Wave (Magical Tankbuster / Low) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd()
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_46546_5", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("连续浪波 · 极限浪波 (TankBuster/Magical/Medium) - 天眼通", "P4 Xtreme Wave (Magical Tankbuster / Medium) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd()
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_46510_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("致命双蛇AOE · 极限火蛇夺浪 (Raidwide/Magical/Lethal) - 天眼通", "P4 Xtreme Firesnaking (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd()
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_46586_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("致命双体死刑 · 立式水浪 (TankBuster/Magical/Lethal) - 天眼通", "P4 Vertical Plunge (Magical Tankbuster / Lethal) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd()
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_46577_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("急转死刑 · 火浪急转 (TankBuster/Magical/Medium) - 天眼通", "P4 Blasting Snap (Magical Tankbuster / Medium) - Tengentsu (personal mitigation) [4 hits]")
             .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd()
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
             .Note("P4 惊涛骇浪（全团击退）· 亲疏自行防击退", "P4 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")

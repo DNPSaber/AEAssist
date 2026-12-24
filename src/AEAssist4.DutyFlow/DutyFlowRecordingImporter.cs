@@ -21,6 +21,9 @@ public sealed class DutyFlowRecordingImportOptions
     /// 长走廊会切成多个 PullAnchor，避免超过校验器的相邻节点距离上限。
     /// </summary>
     public float MaxRouteSegmentYalms { get; set; } = 80f;
+
+    /// <summary>导入后自动生成步骤可读名称时使用的语言（默认简体中文）。</summary>
+    public DutyFlowLabelLanguage LabelLanguage { get; set; } = DutyFlowLabelLanguage.Zh;
 }
 
 /// <summary>录制数据转流程的生成报告。</summary>
@@ -219,6 +222,7 @@ public sealed class DutyFlowRecordingImporter
         while (index < samples.Length)
             AppendSample(samples[index++]);
         FlushRoute();
+        DutyFlowNodeLabeler.ApplyAutoLabels(document, overwriteExisting: false, options.LabelLanguage);
         report.EmittedNodes = document.Nodes.Count;
         report.Validation = DutyFlowValidator.Validate(document);
         return new(document, report);

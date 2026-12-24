@@ -13,6 +13,7 @@ public sealed class P04_P3Script : ITimelineJobScript
         plan.OnMechanic("p3", "p3_31588_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 严重错误（Hello World 尾段致命AOE交策动）", "P3 Critical Error (Magical Raidwide / Lethal) - Tactician (party mitigation) [finale]")
             .UseCommand("mit.party.tactician")
+            .RetryUntilWindowEnd()
             .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
     }
 }

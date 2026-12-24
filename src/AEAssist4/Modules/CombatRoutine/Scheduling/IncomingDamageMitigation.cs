@@ -10,15 +10,21 @@ internal enum MitigationHintSource : byte { EnemyCast, DamageMarker, BossModRaid
 // 候选保留已核验的目标、施法者以及用于去重的命中时间。
 internal readonly record struct IncomingMitigation(MitigationRequest Request, MitigationHintSource Source);
 
+// 候选所属通道：脚本接管匹配按通道校验时间轴事件类别（团伤与死刑互不跨类）。
+internal enum MitigationChannel : byte { Aoe, TankBuster }
+
 // 从在线名单、副本时间轴事件、周边 Boss 读条、特效标记与 BMR 提示中选择团减及死刑候选，并跟踪提交与重试。
 internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeActions, Func<IReadOnlySet<uint>?>? tankBusterActions,
     DamageMarkerTracker? damageMarkers, Func<IReadOnlyList<TimelineEncounterEvent>?>? timelineEvents = null,
-    Func<(TimelineSchedule? Schedule, TimelinePhaseState PhaseState)>? timelineContext = null)
+    Func<(TimelineSchedule? Schedule, TimelinePhaseState PhaseState)>? timelineContext = null,
+    Func<string?, string, bool>? isMitigationEventCovered = null)
 {
     internal const long LeadMs = 3_000;
     internal const long TankBusterLeadMs = 4_500;
     internal const long PhantomLeadMs = 4_000;
     private const long ApplicationMarginMs = 650;
+    // 请求命中时刻与时间轴事件命中时刻的容差：已由职业脚本接管的事件不再由自动减伤重复响应。
+    private const long ScriptCoveredImpactToleranceMs = 1_200;
     private const long ImpactToleranceMs = 400;
     private const long MarkerCastEarlyToleranceMs = 1_500;
     private const long MarkerCastLateToleranceMs = 2_500;
@@ -70,6 +76,8 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
             }
         }
         var phaseEvents = activePhase?.Events;
+        var scriptCoverage = new ScriptCoverage(activePhaseState.PhaseId, activePhaseState.PhaseElapsedMs,
+            phaseEvents, globalEvents, isMitigationEventCovered);
         var partyMarker = allowAoe ? damageMarkers?.Party : null;
         var tankMarkers = observeThreats && damageMarkers is not null ? damageMarkers.TankBusters : [];
         Span<bool> matchedTankMarkers = stackalloc bool[tankMarkers.Length];
@@ -154,7 +162,8 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
             if (allowAoe && withinAoeWindow && isEffectiveAoe)
             {
                 var source = listedAoe ? MitigationHintSource.EnemyCast : MitigationHintSource.TimelineEvent;
-                Consider(WithMatchingPartyMarker(request, enemy.CastTargetObjectId, ref partyMarker), ref earliestAoe, now, source);
+                Consider(in scriptCoverage, WithMatchingPartyMarker(request, enemy.CastTargetObjectId, ref partyMarker), ref earliestAoe, now,
+                    MitigationChannel.Aoe, source);
             }
 
             if (!canMitigateTankBuster || !withinBusterWindow)
@@ -200,20 +209,20 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
                     : timelineBuster ? MitigationHintSource.TimelineEvent
                     : MitigationHintSource.BossCast;
                 ref var earliest = ref (target == frame.Player.ObjectId ? ref earliestTankBuster : ref earliestAllyTankBuster);
-                Consider(buster, ref earliest, now, busterSource);
+                Consider(in scriptCoverage, buster, ref earliest, now, MitigationChannel.TankBuster, busterSource);
             }
         }
         if (activePhaseState.PhaseId is { } activePhaseId && observeThreats)
         {
             var primaryBoss = FindPrimaryBoss(in frame);
             ObservePhaseTimelineEvents(
-                in frame, phaseEvents, requirePhaseMatch: false, activePhaseId, activePhaseState.PhaseElapsedMs,
+                in frame, in scriptCoverage, phaseEvents, requirePhaseMatch: false, activePhaseId, activePhaseState.PhaseElapsedMs,
                 now, allowAoe, canMitigateTankBuster, includePartyTargets, leadMs, effectiveBusterLeadMs, observeBusterLeadMs,
                 primaryBoss, tankMarkers, matchedTankMarkers, ref partyMarker,
                 observedBusters, ref observedBusterCount,
                 ref earliestTankBuster, ref earliestAllyTankBuster, ref earliestAoe);
             ObservePhaseTimelineEvents(
-                in frame, globalEvents, requirePhaseMatch: true, activePhaseId, activePhaseState.PhaseElapsedMs,
+                in frame, in scriptCoverage, globalEvents, requirePhaseMatch: true, activePhaseId, activePhaseState.PhaseElapsedMs,
                 now, allowAoe, canMitigateTankBuster, includePartyTargets, leadMs, effectiveBusterLeadMs, observeBusterLeadMs,
                 primaryBoss, tankMarkers, matchedTankMarkers, ref partyMarker,
                 observedBusters, ref observedBusterCount,
@@ -228,12 +237,13 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
             if (!canMitigateTankBuster)
                 continue;
             if (marker.TargetObjectId == frame.Player.ObjectId)
-                Consider(marker, ref earliestTankBuster, now);
-            else if (includePartyTargets)
-                Consider(marker, ref earliestAllyTankBuster, now);
+                Consider(in scriptCoverage, marker, ref earliestTankBuster, now, MitigationChannel.TankBuster);
+            // 特效标记没有可核对的读条受击目标：队友死刑保护只对坦克队友生效，避免单体圆 AoE 等标记误让奶妈/输出吃到支援减。
+            else if (includePartyTargets && IsPartyTank(frame, marker.TargetObjectId))
+                Consider(in scriptCoverage, marker, ref earliestAllyTankBuster, now, MitigationChannel.TankBuster);
         }
         if (partyMarker is { } party)
-            Consider(party, ref earliestAoe, now);
+            Consider(in scriptCoverage, party, ref earliestAoe, now, MitigationChannel.Aoe);
         // 优先使用 BMR 提供的死刑受击人位掩码（支持无读条死刑精准识别）；无位掩码时回退到唯一敌方读条反推。
         if (tankBusterPlayersMask != 0UL && tankBusterAtMs is { } bmrTbImpact
             && bmrTbImpact - now > ApplicationMarginMs && bmrTbImpact - now <= effectiveBmrBusterLeadMs)
@@ -266,7 +276,8 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
                     if (earliestTankBuster is not { } localSelfBuster
                         || localSelfBuster.Request.TargetObjectId != frame.Player.ObjectId
                         || !SameImpact(selfBuster.ImpactAtMs, localSelfBuster.Request.ImpactAtMs))
-                        Consider(selfBuster, ref earliestTankBuster, now, MitigationHintSource.BossModTankBuster);
+                        Consider(in scriptCoverage, selfBuster, ref earliestTankBuster, now, MitigationChannel.TankBuster,
+                            MitigationHintSource.BossModTankBuster);
                 }
             }
 
@@ -294,7 +305,8 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
                 if (earliestAllyTankBuster is not { } localAllyBuster
                     || localAllyBuster.Request.TargetObjectId != bmrAllyId
                     || !SameImpact(allyBuster.ImpactAtMs, localAllyBuster.Request.ImpactAtMs))
-                    Consider(allyBuster, ref earliestAllyTankBuster, now, MitigationHintSource.BossModTankBuster);
+                    Consider(in scriptCoverage, allyBuster, ref earliestAllyTankBuster, now, MitigationChannel.TankBuster,
+                        MitigationHintSource.BossModTankBuster);
             }
 
             if (matchedAnyRecipient && (actionId == 0 || knownAoeActions?.Contains(actionId) != true))
@@ -314,13 +326,15 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
                 && tankBusterAtMs!.Value - now <= effectiveBmrBusterLeadMs
                 && knownTankBusters?.Contains(bmrAction) != true
                 && knownAoeActions?.Contains(bmrAction) != true
-                && (bmrTarget == frame.Player.ObjectId || includePartyTargets))
+                && (bmrTarget == frame.Player.ObjectId
+                    || includePartyTargets && IsPartyTank(frame, bmrTarget)))
             {
                 var buster = new MitigationRequest(caster.ObjectId, bmrAction, bmrCastImpactAtMs) { TargetObjectId = bmrTarget };
                 ref var earliest = ref (bmrTarget == frame.Player.ObjectId ? ref earliestTankBuster : ref earliestAllyTankBuster);
                 if (earliest is not { } localBuster || localBuster.Request.TargetObjectId != bmrTarget
                     || !SameImpact(buster.ImpactAtMs, localBuster.Request.ImpactAtMs))
-                    Consider(buster, ref earliest, now, MitigationHintSource.BossModTankBuster);
+                    Consider(in scriptCoverage, buster, ref earliest, now, MitigationChannel.TankBuster,
+                        MitigationHintSource.BossModTankBuster);
             }
         }
         // BMR 只给出命中时间。相近的本地读条或标记保留其来源信息，供职业选择定向减伤。
@@ -329,12 +343,80 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
             && impact - now <= effectiveBmrRaidwideLeadMs
             && (earliestAoe is not { } local || !SameImpact(impact, local.Request.ImpactAtMs))
             && !MatchesObservedBuster(impact, observedBusters[..observedBusterCount]))
-            Consider(new MitigationRequest(0, 0, impact), ref earliestAoe, now, MitigationHintSource.BossModRaidwide);
+            Consider(in scriptCoverage, new MitigationRequest(0, 0, impact), ref earliestAoe, now, MitigationChannel.Aoe,
+                MitigationHintSource.BossModRaidwide);
         return (earliestTankBuster, earliestAoe, earliestAllyTankBuster);
+    }
+
+    // 候选对应的机制是否已被职业时间轴脚本的 mit.* 监听接管：按通道校事件类别、按阶段过滤全局事件、动作（含别名）与命中时刻匹配。
+    private static bool IsScriptCovered(in ScriptCoverage coverage, MitigationRequest request, long now, MitigationChannel channel)
+    {
+        if (coverage.IsCovered is not { } isCovered || coverage.PhaseId is not { Length: > 0 } phaseId)
+            return false;
+
+        return MatchesScriptCoveredEvent(request, phaseId, coverage.PhaseElapsedMs, now, coverage.PhaseEvents,
+                   requirePhaseMatch: false, channel, isCovered)
+               || MatchesScriptCoveredEvent(request, phaseId, coverage.PhaseElapsedMs, now, coverage.GlobalEvents,
+                   requirePhaseMatch: true, channel, isCovered);
+    }
+
+    private static bool MatchesScriptCoveredEvent(
+        MitigationRequest request,
+        string phaseId,
+        long phaseElapsedMs,
+        long now,
+        IReadOnlyList<TimelineEncounterEvent>? events,
+        bool requirePhaseMatch,
+        MitigationChannel channel,
+        Func<string?, string, bool> isCovered)
+    {
+        if (events is null)
+            return false;
+
+        var enemyActionId = request.EnemyActionId;
+        var remainingMs = request.ImpactAtMs - now;
+        for (var i = 0; i < events.Count; i++)
+        {
+            var ev = events[i];
+            if (!IsChannelEventKind(ev.Kind, channel))
+                continue;
+            if (requirePhaseMatch && !string.Equals(ev.PhaseId, phaseId, StringComparison.Ordinal))
+                continue;
+            if (enemyActionId != 0
+                && ev.ActionId != enemyActionId
+                && !ContainsActionAlias(ev, enemyActionId))
+                continue;
+            var expectedRemainingMs = ev.ImpactAtMs - phaseElapsedMs;
+            if (expectedRemainingMs - remainingMs > ScriptCoveredImpactToleranceMs
+                || remainingMs - expectedRemainingMs > ScriptCoveredImpactToleranceMs)
+                continue;
+            if (isCovered(phaseId, ev.Id))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsChannelEventKind(TimelineEncounterEventKind kind, MitigationChannel channel) =>
+        channel == MitigationChannel.Aoe
+            ? kind is TimelineEncounterEventKind.Raidwide or TimelineEncounterEventKind.MultiHit
+                or TimelineEncounterEventKind.Bleed or TimelineEncounterEventKind.Stack or TimelineEncounterEventKind.Spread
+            : kind == TimelineEncounterEventKind.TankBuster;
+
+    private static bool ContainsActionAlias(in TimelineEncounterEvent ev, uint actionId)
+    {
+        var aliases = ev.ActionIds;
+        for (var i = 0; i < aliases.Count; i++)
+        {
+            if (aliases[i] == actionId)
+                return true;
+        }
+        return false;
     }
 
     private void ObservePhaseTimelineEvents(
         in CombatFrame frame,
+        in ScriptCoverage coverage,
         IReadOnlyList<TimelineEncounterEvent>? events,
         bool requirePhaseMatch,
         string activePhaseId,
@@ -386,7 +468,8 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
                     Severity = ev.Severity,
                     IsMultiHit = ev.Kind == TimelineEncounterEventKind.MultiHit
                 };
-                Consider(WithMatchingPartyMarker(request, null, ref partyMarker), ref earliestAoe, now, MitigationHintSource.TimelineEvent);
+                Consider(in coverage, WithMatchingPartyMarker(request, null, ref partyMarker), ref earliestAoe, now, MitigationChannel.Aoe,
+                    MitigationHintSource.TimelineEvent);
             }
             else if (ev.Kind == TimelineEncounterEventKind.TankBuster && remainingToImpact <= observeBusterLeadMs)
             {
@@ -420,7 +503,7 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
                     break;
                 }
                 ref var earliest = ref (aggroTarget == frame.Player.ObjectId ? ref earliestTankBuster : ref earliestAllyTankBuster);
-                Consider(buster, ref earliest, now, MitigationHintSource.TimelineEvent);
+                Consider(in coverage, buster, ref earliest, now, MitigationChannel.TankBuster, MitigationHintSource.TimelineEvent);
             }
         }
     }
@@ -567,8 +650,27 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
         && (frame.Encounter.DutyState == DutyState.InProgress
             || frame.Encounter.DutyState != DutyState.Complete && OccultCrescentActionRules.InOccultCrescent(frame.Header.TerritoryId));
 
-    private void Consider(MitigationRequest candidate, ref IncomingMitigation? earliest, long now, MitigationHintSource? source = null)
+    // 本次 Find 期间的脚本接管上下文；无接管判定函数或当前不在阶段内时 IsScriptCovered 直接返回 false。
+    private readonly struct ScriptCoverage(string? phaseId, long phaseElapsedMs,
+        IReadOnlyList<TimelineEncounterEvent>? phaseEvents,
+        IReadOnlyList<TimelineEncounterEvent>? globalEvents,
+        Func<string?, string, bool>? isCovered)
     {
+        public string? PhaseId { get; } = phaseId;
+        public long PhaseElapsedMs { get; } = phaseElapsedMs;
+        public IReadOnlyList<TimelineEncounterEvent>? PhaseEvents { get; } = phaseEvents;
+        public IReadOnlyList<TimelineEncounterEvent>? GlobalEvents { get; } = globalEvents;
+        public Func<string?, string, bool>? IsCovered { get; } = isCovered;
+    }
+
+    private void Consider(in ScriptCoverage coverage, MitigationRequest candidate, ref IncomingMitigation? earliest, long now,
+        MitigationChannel channel, MitigationHintSource? source = null)
+    {
+        if (IsScriptCovered(in coverage, candidate, now, channel))
+        {
+            EmitSkip(now, "script_covered", candidate.EnemyActionId, candidate.TargetObjectId);
+            return;
+        }
         if (Deadline(candidate) <= now)
         {
             EmitSkip(now, "deadline_passed", candidate.EnemyActionId, candidate.TargetObjectId);

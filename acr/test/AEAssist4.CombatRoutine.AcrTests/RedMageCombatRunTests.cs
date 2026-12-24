@@ -40,6 +40,7 @@ public sealed class RedMageCombatRunTests
     private const uint EnchantedZwerchhauId = 7528;
     private const uint EnchantedRedoublementId = 7529;
     private const uint EnchantedMoulinetId = 7530;
+    private const uint EnchantedMoulinetDeuxId = 37002;
     private const uint VerflareId = 7525;
     private const uint VerholyId = 7526;
     private const uint ScorchId = 16530;
@@ -711,6 +712,291 @@ public sealed class RedMageCombatRunTests
     }
 
     [Fact]
+    public void HoldComboOutOfRangeWaitsInsteadOfCastingWhenEnabled()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var defaultCtx = new ResolverContext(1, default);
+        var holdCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["hold-combo-out-of-range"] = SettingValue.FromBool(true)
+        });
+        var gcd = frozen.ResolverHandlers["Gcd:redmage-gcd"];
+
+        // 1. 默认关闭：魔回刺后目标在 12y，仍按原逻辑读条兜底（会打断连击）。
+        var defaultFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(40, 40, 1),
+            inCombat: true, targetDistance: 12f, combo: new ComboSnapshot(EnchantedRiposteId, 20_000));
+        frozen.Update?.Invoke(defaultFrame, lifecycleCtx);
+        var defaultDecision = gcd(defaultFrame, defaultCtx);
+        Assert.Equal(ResolverOutcome.Execute, defaultDecision.Outcome);
+        Assert.Equal("jolt-iii", defaultDecision.Intent.ActionKey.Value);
+
+        // 2. 开启：同一帧空转等待，不出读条也不出其他 GCD。
+        var holdFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(40, 40, 1),
+            inCombat: true, targetDistance: 12f, combo: new ComboSnapshot(EnchantedRiposteId, 20_000));
+        frozen.Update?.Invoke(holdFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(holdFrame, holdCtx).Outcome);
+
+        // 魔交击斩阶段同样等待：超距空转，进距后继续魔连攻。
+        var zwerchhauFarFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(25, 25, 2),
+            inCombat: true, targetDistance: 12f, combo: new ComboSnapshot(EnchantedZwerchhauId, 20_000));
+        frozen.Update?.Invoke(zwerchhauFarFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(zwerchhauFarFrame, holdCtx).Outcome);
+
+        // 3. 进入近战距离后立刻继续魔交击斩；进入 2y 后继续魔连攻。
+        var zwerchhauFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(40, 40, 1),
+            inCombat: true, targetDistance: 2f, combo: new ComboSnapshot(EnchantedRiposteId, 20_000));
+        frozen.Update?.Invoke(zwerchhauFrame, lifecycleCtx);
+        var zwerchhauDecision = gcd(zwerchhauFrame, holdCtx);
+        Assert.Equal(ResolverOutcome.Execute, zwerchhauDecision.Outcome);
+        Assert.Equal("enchanted-zwerchhau", zwerchhauDecision.Intent.ActionKey.Value);
+
+        var redoublementFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(25, 25, 2),
+            inCombat: true, targetDistance: 2f, combo: new ComboSnapshot(EnchantedZwerchhauId, 20_000));
+        frozen.Update?.Invoke(redoublementFrame, lifecycleCtx);
+        var redoublementDecision = gcd(redoublementFrame, holdCtx);
+        Assert.Equal(ResolverOutcome.Execute, redoublementDecision.Outcome);
+        Assert.Equal("enchanted-redoublement", redoublementDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void HoldComboOutOfRangeCoversMoulinetAndManaficationBlade()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var holdCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["hold-combo-out-of-range"] = SettingValue.FromBool(true)
+        });
+        var gcd = frozen.ResolverHandlers["Gcd:redmage-gcd"];
+
+        ResolverResult Decide(
+            RedMageGauge gauge,
+            float distance,
+            ComboSnapshot? combo = null,
+            StatusSnapshot[]? statuses = null)
+        {
+            var frame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true, targetDistance: distance,
+                statuses: statuses, combo: combo);
+            frozen.Update?.Invoke(frame, lifecycleCtx);
+            return gcd(frame, holdCtx);
+        }
+
+        // 1. 魔划圆斩连击：12y 超出 8y 空转等待，6y 内继续第二段与第三段。
+        var moulinetFar = Decide(new RedMageGauge(30, 30, 1), 12f, new ComboSnapshot(EnchantedMoulinetId, 20_000));
+        Assert.Equal(ResolverOutcome.NoDecision, moulinetFar.Outcome);
+        var moulinetNear = Decide(new RedMageGauge(30, 30, 1), 6f, new ComboSnapshot(EnchantedMoulinetId, 20_000));
+        Assert.Equal(ResolverOutcome.Execute, moulinetNear.Outcome);
+        Assert.Equal("enchanted-moulinet-deux", moulinetNear.Intent.ActionKey.Value);
+
+        var moulinetDeuxFar = Decide(new RedMageGauge(15, 15, 2), 12f,
+            new ComboSnapshot(EnchantedMoulinetDeuxId, 20_000));
+        Assert.Equal(ResolverOutcome.NoDecision, moulinetDeuxFar.Outcome);
+        var moulinetDeuxNear = Decide(new RedMageGauge(15, 15, 2), 6f,
+            new ComboSnapshot(EnchantedMoulinetDeuxId, 20_000));
+        Assert.Equal(ResolverOutcome.Execute, moulinetDeuxNear.Outcome);
+        Assert.Equal("enchanted-moulinet-trois", moulinetDeuxNear.Intent.ActionKey.Value);
+
+        // 2. 魔元化远程段：增益生效时 12y 直接打远程魔交击斩；增益消失后按近战段等待。
+        var manafication = new StatusSnapshot[] { new(1, ManaficationStatus, 1, 20_000, 1) };
+        var ranged = Decide(new RedMageGauge(40, 40, 1), 12f, new ComboSnapshot(EnchantedRiposteId, 20_000),
+            manafication);
+        Assert.Equal(ResolverOutcome.Execute, ranged.Outcome);
+        Assert.Equal("ranged-zwerchhau", ranged.Intent.ActionKey.Value);
+
+        // 远程起手后增益消失：按近战段的 3y 射程判断并等待。
+        var rangedExpired = Decide(new RedMageGauge(40, 40, 1), 12f, new ComboSnapshot(45960, 20_000));
+        Assert.Equal(ResolverOutcome.NoDecision, rangedExpired.Outcome);
+    }
+
+    [Fact]
+    public void HoldComboOutOfRangeFallsBackWhenExpiredUnfundedPlainOrBlocked()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var holdCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["hold-combo-out-of-range"] = SettingValue.FromBool(true)
+        });
+        var gcd = frozen.ResolverHandlers["Gcd:redmage-gcd"];
+
+        ResolverResult Decide(
+            RedMageGauge gauge,
+            float distance,
+            ComboSnapshot? combo = null,
+            StatusSnapshot[]? statuses = null,
+            bool moving = false)
+        {
+            var frame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true, targetDistance: distance,
+                statuses: statuses, combo: combo, moving: moving);
+            frozen.Update?.Invoke(frame, lifecycleCtx);
+            return gcd(frame, holdCtx);
+        }
+
+        // 1. 连击过期、魔元不足（双侧或单侧）、普通非附魔连击、未在连击时都不拦截，照常兜底。
+        var expired = Decide(new RedMageGauge(40, 40, 1), 12f, new ComboSnapshot(EnchantedRiposteId, 0));
+        Assert.Equal(ResolverOutcome.Execute, expired.Outcome);
+        Assert.Equal("jolt-iii", expired.Intent.ActionKey.Value);
+        var poorMana = Decide(new RedMageGauge(10, 10, 2), 12f, new ComboSnapshot(EnchantedZwerchhauId, 20_000));
+        Assert.Equal(ResolverOutcome.Execute, poorMana.Outcome);
+        var oneSideMana = Decide(new RedMageGauge(25, 10, 2), 12f, new ComboSnapshot(EnchantedZwerchhauId, 20_000));
+        Assert.Equal(ResolverOutcome.Execute, oneSideMana.Outcome);
+        var plainRiposte = Decide(new RedMageGauge(40, 40, 1), 12f, new ComboSnapshot(7504, 20_000));
+        Assert.Equal(ResolverOutcome.Execute, plainRiposte.Outcome);
+        Assert.Equal("jolt-iii", plainRiposte.Intent.ActionKey.Value);
+        var noCombo = Decide(new RedMageGauge(40, 40, 0), 12f);
+        Assert.Equal(ResolverOutcome.Execute, noCombo.Outcome);
+
+        // 2. 魔元恰好够或持有魔法剑术（免费施放）时仍然等待。
+        var exactMana = Decide(new RedMageGauge(15, 15, 2), 12f, new ComboSnapshot(EnchantedZwerchhauId, 20_000));
+        Assert.Equal(ResolverOutcome.NoDecision, exactMana.Outcome);
+        var freeSwordplay = Decide(new RedMageGauge(0, 0, 1), 12f, new ComboSnapshot(EnchantedRiposteId, 20_000),
+            [new(1, MagickedSwordplayStatus, 1, 20_000, 3)]);
+        Assert.Equal(ResolverOutcome.NoDecision, freeSwordplay.Outcome);
+
+        // 3. 连续咏唱、显贵冲击、移动魔续斩等兜底在等待期间都被阻断。
+        var dualcast = Decide(new RedMageGauge(40, 40, 1), 12f, new ComboSnapshot(EnchantedRiposteId, 20_000),
+            [new(1, DualcastStatus, 1, 10_000, 1)]);
+        Assert.Equal(ResolverOutcome.NoDecision, dualcast.Outcome);
+        var grandImpact = Decide(new RedMageGauge(40, 40, 1), 12f, new ComboSnapshot(EnchantedRiposteId, 20_000),
+            [new(1, GrandImpactReadyStatus, 1, 15_000, 1)]);
+        Assert.Equal(ResolverOutcome.NoDecision, grandImpact.Outcome);
+        var movingHold = Decide(new RedMageGauge(40, 40, 1), 12f, new ComboSnapshot(EnchantedRiposteId, 20_000),
+            moving: true);
+        Assert.Equal(ResolverOutcome.NoDecision, movingHold.Outcome);
+
+        // 4. 能力技通道不受影响：开关前后都能交出同一发能力技。
+        var ogcdFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(40, 40, 1),
+            inCombat: true, targetDistance: 12f, combo: new ComboSnapshot(EnchantedRiposteId, 20_000),
+            canSubmitGcd: false, canSubmitOgcd: true);
+        frozen.Update?.Invoke(ogcdFrame, lifecycleCtx);
+        var ogcdHold = frozen.ResolverHandlers["Ogcd:redmage-ogcd"](ogcdFrame, holdCtx);
+        var ogcdDefault = frozen.ResolverHandlers["Ogcd:redmage-ogcd"](ogcdFrame, new ResolverContext(1, default));
+        Assert.Equal(ResolverOutcome.Execute, ogcdHold.Outcome);
+        Assert.Equal("embolden", ogcdHold.Intent.ActionKey.Value);
+        Assert.Equal(ogcdDefault.Outcome, ogcdHold.Outcome);
+        Assert.Equal(ogcdDefault.Intent.ActionKey, ogcdHold.Intent.ActionKey);
+    }
+
+    [Fact]
+    public void HoldComboOutOfRangeRespectsAoeDisabledAndForecastWindow()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var holdCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["hold-combo-out-of-range"] = SettingValue.FromBool(true)
+        });
+        var gcd = frozen.ResolverHandlers["Gcd:redmage-gcd"];
+
+        // 1. 禁用 AoE 时魔划圆斩下一段本就不能释放，不得超距空转等待。
+        var aoeOffFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(30, 30, 1),
+            inCombat: true, targetDistance: 12f, combo: new ComboSnapshot(EnchantedMoulinetId, 20_000)) with
+        {
+            AoeDisabled = true
+        };
+        frozen.Update?.Invoke(aoeOffFrame, lifecycleCtx);
+        var aoeOffDecision = gcd(aoeOffFrame, holdCtx);
+        Assert.Equal(ResolverOutcome.Execute, aoeOffDecision.Outcome);
+        Assert.Equal("jolt-iii", aoeOffDecision.Intent.ActionKey.Value);
+
+        // 2. GCD 冷却中（IsUsable/IsOffCooldown 均为 false）的受限前瞻同样保持超距等待，不会预测出被禁止的 AoE 魔法。
+        var enemies = new EntitySnapshot[]
+        {
+            new(Dummy, 1, CombatEntityCategory.Hostile, new Vector3(0, 0, 12f), 0.5f, 0f,
+                false, false, null, null, true, true, false, true, 10_000_000, 10_000_000, 0, 0, null),
+            new(Dummy + 1, 2, CombatEntityCategory.Hostile, new Vector3(1f, 0, 12.5f), 0.5f, 0f,
+                false, false, null, null, true, true, false, true, 10_000_000, 10_000_000, 0, 0, null),
+            new(Dummy + 2, 3, CombatEntityCategory.Hostile, new Vector3(-1f, 0, 12.5f), 0.5f, 0f,
+                false, false, null, null, true, true, false, true, 10_000_000, 10_000_000, 0, 0, null)
+        };
+        var forecastFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(40, 40, 1),
+            inCombat: true, targetDistance: 12f, combo: new ComboSnapshot(EnchantedRiposteId, 20_000),
+            canSubmitGcd: false, entities: enemies,
+            actionOverride: s => s.ActionKey.Value == "enchanted-zwerchhau"
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 1_200 }
+                : s);
+        frozen.Update?.Invoke(forecastFrame, lifecycleCtx);
+        var candidates = new AoeTargetCandidate[]
+        {
+            new(enemies[0], 10),
+            new(enemies[1], 9),
+            new(enemies[2], 8)
+        };
+        var targetCtx = new AoeTargetingContext(
+            candidates,
+            enemies,
+            ReadOnlyMemory<EntitySnapshot>.Empty,
+            Dummy);
+        var selector = Assert.IsType<AoeTargetingCallback>(frozen.AoeTargeting);
+        Assert.False(selector(forecastFrame, holdCtx, targetCtx).IsValid);
+
+        // 3. 关闭开关时同一帧仍会给出 AoE 建议，确认上面确实由等待逻辑拦截。
+        Assert.True(selector(forecastFrame, new ResolverContext(1, default), targetCtx).IsValid);
+
+        // 4. 冷却晚 1ms 赶不上下一发 GCD 时不等待，照常给出 AoE 建议。
+        var lateFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(40, 40, 1),
+            inCombat: true, targetDistance: 12f, combo: new ComboSnapshot(EnchantedRiposteId, 20_000),
+            canSubmitGcd: false, entities: enemies,
+            actionOverride: s => s.ActionKey.Value == "enchanted-zwerchhau"
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 1_201 }
+                : s);
+        frozen.Update?.Invoke(lateFrame, lifecycleCtx);
+        Assert.True(selector(lateFrame, holdCtx, targetCtx).IsValid);
+
+        // 5. 连击会在下一发 GCD 前过期时不等待。
+        var expiringFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(40, 40, 1),
+            inCombat: true, targetDistance: 12f, combo: new ComboSnapshot(EnchantedRiposteId, 800),
+            canSubmitGcd: false, entities: enemies,
+            actionOverride: s => s.ActionKey.Value == "enchanted-zwerchhau"
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 1_200 }
+                : s);
+        frozen.Update?.Invoke(expiringFrame, lifecycleCtx);
+        Assert.True(selector(expiringFrame, holdCtx, targetCtx).IsValid);
+    }
+
+    [Fact]
+    public void HoldComboOutOfRangeDoesNotBurnAccelerationWhileMoving()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var holdCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["hold-combo-out-of-range"] = SettingValue.FromBool(true)
+        });
+
+        static ActionStateSnapshot DisableCompetingOgcds(ActionStateSnapshot s) => s.ActionKey.Value switch
+        {
+            "fleche" or "contre-sixte" or "embolden" or "manafication" or "engagement" or "displacement" or "corps-a-corps"
+                => s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 30_000 },
+            "acceleration" => s with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = 30_000 },
+            _ => s
+        };
+
+        // 1. GCD 冷却中的 oGCD 插槽：移动靠近目标且超距等待时不交促进。
+        var ogcdFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(40, 40, 1),
+            inCombat: true, targetDistance: 12f, moving: true, combo: new ComboSnapshot(EnchantedRiposteId, 20_000),
+            canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: s => s.ActionKey.Value == "enchanted-zwerchhau"
+                ? DisableCompetingOgcds(s) with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 1_200 }
+                : DisableCompetingOgcds(s));
+        frozen.Update?.Invoke(ogcdFrame, lifecycleCtx);
+        AssertNotAction(frozen.ResolverHandlers["Ogcd:redmage-ogcd"](ogcdFrame, holdCtx), "acceleration");
+
+        // 2. 空闲能力技通道同样不交促进。
+        var idleFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(40, 40, 1),
+            inCombat: true, targetDistance: 12f, moving: true, combo: new ComboSnapshot(EnchantedRiposteId, 20_000),
+            canSubmitGcd: true, canSubmitOgcd: false, ogcdQueueOpen: true, actionOverride: DisableCompetingOgcds);
+        frozen.Update?.Invoke(idleFrame, lifecycleCtx);
+        AssertNotAction(frozen.ResolverHandlers["Always:redmage-idle-ogcd"](idleFrame, holdCtx), "acceleration");
+
+        // 3. 默认关闭时同一移动帧仍会交出促进。
+        var defaultDecision = frozen.ResolverHandlers["Ogcd:redmage-ogcd"](ogcdFrame, new ResolverContext(1, default));
+        Assert.Equal(ResolverOutcome.Execute, defaultDecision.Outcome);
+        Assert.Equal("acceleration", defaultDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
     public void DungeonTrashDyingPackHoldsEmboldenManaficationMeleeAndAccelerationWithEmptyContext()
     {
         var frozen = LoadFrozenRotation();
@@ -1082,6 +1368,8 @@ public sealed class RedMageCombatRunTests
         var holdSetting = Assert.Single(ui.Settings, s => s.Key == "hold-displacement-moving");
         Assert.True(holdSetting.DefaultValue.Bool);
         Assert.DoesNotContain(ui.Controls, c => c.Key == "hold-displacement-moving");
+        var comboRangeSetting = Assert.Single(ui.Settings, s => s.Key == "hold-combo-out-of-range");
+        Assert.False(comboRangeSetting.DefaultValue.Bool);
 
         var mutations = ui.Mutations.ToDictionary(m => m.Key, StringComparer.Ordinal);
         var highEnd = Assert.Single(ui.Presets, p => p.Key == "preset.high_end");

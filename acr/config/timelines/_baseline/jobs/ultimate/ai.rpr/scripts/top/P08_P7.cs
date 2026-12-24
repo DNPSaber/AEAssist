@@ -20,36 +20,43 @@ public sealed class P08_P7Script : ITimelineJobScript
         plan.OnMechanic("p7", "p7_31649_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P6 宇宙记忆（起手致命全屏AOE交神秘纹）", "P6 Cosmo Memory (Magical Raidwide / Lethal) - Arcane Crest (personal shield) [opener]")
             .UseCommand("mit.self.arcane_crest")
+            .RetryUntilWindowEnd()
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7", "p7_31656_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P6 宇宙龙炎 #1（致命全屏分摊交神秘纹）", "P6 Cosmo Dive (Magical Raidwide / Lethal) - Arcane Crest (personal shield)")
             .UseCommand("mit.self.arcane_crest")
+            .RetryUntilWindowEnd()
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7", "p7_31658_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P6 波动炮 #1（致命分摊全屏交神秘纹）", "P6 Wave Cannon (Magical Raidwide / Lethal) - Arcane Crest (personal shield)")
             .UseCommand("mit.self.arcane_crest")
+            .RetryUntilWindowEnd()
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7", "p7_31658_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P6 波动炮 #2（致命分摊全屏交神秘纹）", "P6 Wave Cannon (Magical Raidwide / Lethal) - Arcane Crest (personal shield)")
             .UseCommand("mit.self.arcane_crest")
+            .RetryUntilWindowEnd()
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7", "p7_31656_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P6 宇宙龙炎 #2（致命全屏分摊交神秘纹）", "P6 Cosmo Dive (Magical Raidwide / Lethal) - Arcane Crest (personal shield)")
             .UseCommand("mit.self.arcane_crest")
+            .RetryUntilWindowEnd()
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7", "p7_31670_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P6 魔数 #1（塔后致命全屏AOE交神秘纹）", "P6 Magic Number (Magical Raidwide / Lethal) - Arcane Crest (personal shield)")
             .UseCommand("mit.self.arcane_crest")
+            .RetryUntilWindowEnd()
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7", "p7_31648_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P6 代码：＊能＊（狂暴前致命分摊开神秘纹）", "P6 Run: ****mi* (Magical Tankbuster / Lethal) - Arcane Crest (personal shield)")
             .UseCommand("mit.self.arcane_crest")
+            .RetryUntilWindowEnd()
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
     }
 }

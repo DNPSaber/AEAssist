@@ -342,7 +342,7 @@ public sealed class RotationUiTests
 
         // 状态由"无失败"翻成"有失败"时必须打一条 Error，且带文件路径与异常类型：这是用户
         // 唯一的线索（界面上的提示只说"见日志"）。
-        var line = Assert.Single(log.ErrorsMatching(path));
+        var line = Assert.Single(log.ErrorsMatching(LogSanitizer.Sanitize(path)));
         Assert.Contains(nameof(IOException), line, StringComparison.Ordinal);
     }
 
@@ -363,7 +363,7 @@ public sealed class RotationUiTests
         store.QueueSave(new("two"), 2, TestContext.Current.CancellationToken);
         await store.DrainAsync();
         // 两次同类型失败共一条 Error（第二次只降到 Debug，Release 构建里根本不收）。
-        var first = Assert.Single(log.ErrorsMatching(path));
+        var first = Assert.Single(log.ErrorsMatching(LogSanitizer.Sanitize(path)));
         Assert.Contains(nameof(IOException), first, StringComparison.Ordinal);
 
         // payload 自引用 → 序列化当场抛 JsonException，它是另一种失败，必须再报一条。
@@ -372,7 +372,7 @@ public sealed class RotationUiTests
         store.QueueSave(cyclic, 3, TestContext.Current.CancellationToken);
         await store.DrainAsync();
 
-        var lines = log.ErrorsMatching(path);
+        var lines = log.ErrorsMatching(LogSanitizer.Sanitize(path));
         Assert.Equal(2, lines.Length);
         Assert.Contains(nameof(JsonException), lines[1], StringComparison.Ordinal);
         Assert.Equal(nameof(JsonException), store.State.LastFailure);
@@ -399,10 +399,10 @@ public sealed class RotationUiTests
         await settings.DrainAsync();
 
         // 两个文件、同一个异常类型、都是各自的第一次失败：两条 Error，一条含一个路径。
-        var lines = log.ErrorsMatching(directory.Path);
+        var lines = log.ErrorsMatching(LogSanitizer.Sanitize(directory.Path));
         Assert.Equal(2, lines.Length);
-        Assert.Contains(lines, line => line.Contains(controlPanel, StringComparison.Ordinal));
-        Assert.Contains(lines, line => line.Contains(privateSettings, StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Contains(LogSanitizer.Sanitize(controlPanel), StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Contains(LogSanitizer.Sanitize(privateSettings), StringComparison.Ordinal));
         Assert.Equal(nameof(IOException), controls.State.LastFailure);
         Assert.Equal(nameof(IOException), settings.State.LastFailure);
     }
@@ -437,7 +437,7 @@ public sealed class RotationUiTests
         store.QueueSave(new("three"), 3, TestContext.Current.CancellationToken);
         await store.DrainAsync();
         Assert.True(store.State.HasFailure);
-        Assert.Equal(2, log.ErrorsMatching(path).Length);
+        Assert.Equal(2, log.ErrorsMatching(LogSanitizer.Sanitize(path)).Length);
     }
 
     // 面板那一行的判据。ImGui 在无头测试进程里没有 context（调它是进程级访问违例，连 catch

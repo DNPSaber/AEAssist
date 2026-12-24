@@ -8,7 +8,7 @@
 - **滚动保留**：默认保留最近 `50` 份 `.jsonl`（`CombatLogSession.DefaultMaxRetainedFiles`），新建时清理最旧文件；文件以 `FileShare.ReadWrite | FileShare.Delete` 打开，支持战斗进行中读取或打包。
 - **创建失败**时，战斗调度继续运行。若日志目录或文件暂时不可写，战斗期间每隔至少 `5s` 重试一次，恢复后开始记录。
 - **异步写入与丢弃计数**采用容量 `16384` 的有界 `Channel`，批刷新上限 `256` 条或 `250ms`。战斗事件通过 `TryWrite` 非阻塞入队，队列满时丢弃并计数，在序号缺口或收尾时补写 `log.dropped`。仅显式刷盘请求会异步等待空位。
-- **打包脚本入口**：`CombatLogToolsLauncher.LaunchPackRecentLogs` 定位并调用 `pack-combat-logs.bat`（`--log-dir <dir> --count <N> --select --no-pause`）将近期战斗日志与主日志打成 `.zip`；可通过界面按钮（默认 10 场）或聊天命令 `/ae log [3-100]`（默认 `10`）触发。
+- **打包脚本入口**：`CombatLogToolsLauncher.LaunchPackRecentLogs` 定位并调用 `pack-combat-logs.bat`（`--log-dir <dir> --count <N> [--log-count <M>] --select --no-pause`）将近期战斗日志（`combats/*.jsonl`）与 `Log-*` 常规日志（`logs/`）打成 `.zip`；可通过界面按钮（默认各 10 份）或聊天命令 `/ae log [3-100] [0-100]`（默认均为 `10`）触发。
 
 ## 记录信封（Envelope）
 
@@ -47,7 +47,7 @@
 | `target` | `target.reject`, `target.resolve_fail`, `target.override`, `target.enemy_list_unavailable`, `target.switch` |
 | `frame` | `frame.skip`, `frame.event_loss`, `frame.gauge.drop`, `frame.gauge.anomaly` |
 | `enc` | `enc.load`, `enc.phase.enter`, `enc.phase.transition`, `enc.phase.sync`, `enc.phase.count`, `enc.phase.reset`, `enc.bb.write`, `enc.bb.reset`, `enc.sensor.var`, `enc.sensor.watch`, `enc.sensor.log`, `enc.sensor.error`, `enc.sensor.trip`, `enc.event`, `enc.weather`（战中天气切换边沿 `{ prev, next }`，无条件记录）, `enc.target_seen`（战中敌对目标首次可选中记录 `{ dataId, bnpcNameId, name }`，单场每 `dataId` 一次）, `enc.bmr.hint`, `enc.bmr.unavailable` |
-| `job` | `job.load`, `job.compile`, `job.run_reset`, `job.action.dispatch`, `job.action.drop`, `job.watch.fire`, `job.watch.expire`, `job.confirm`, `job.hold_burst`, `job.hold_interrupt`, `job.script.log`, `job.script.error`, `job.script.trip` |
+| `job` | `job.load`, `job.compile`, `job.run_reset`, `job.action.dispatch`, `job.action.drop`, `job.action.rejected`, `job.watch.fire`, `job.watch.expire`, `job.confirm`, `job.hold_burst`, `job.hold_interrupt`, `job.script.log`, `job.script.error`, `job.script.trip` |
 | `acr` | `acr.log`（汇总 ACR 的 `Log.Debug/Info/Warning/Error`，`src` 为 `<acrFolder>`） |
 | `trust` | `trust.load`（`EncounterHost` 声明式目录加载/重载与耗时，`kind`: `catalog`/`catalog_reload`）、`trust.compile`（`EncounterHost` 主线程刷出单副本按需 Roslyn 编译结果、耗时与诊断数）、`trust.flow.node`（`DutyFlowPortAdapters` 纯 JSON 副本流程节点推进）、`trust.phase`（`MechanicsCoordinator` 阶段切换边沿 `{ prev, next, trigger: "stage_change" }`）、`trust.slot.assign`（`MechanicsCoordinator` 组合槽位分配 `{ ruleId, slotIndex, partyPos, allowedMask, reason }`）、`trust.slot.rebind`（`MechanicsCoordinator` 槽位重绑定 `{ ruleId, standardSlot, actualSlot, reason, partyPos }`）、`trust.move.plan`（`MechanicsCoordinator` 走位计划边沿变更，含目标坐标、距离、紧急度与控制模式 `reason`）、`trust.sprint.plan`（`MechanicsCoordinator` 冲刺请求/清除边沿，含距离、余量秒数与 `hasSprintReady`）、`trust.guard.fallback`（`MechanicsSolveDispatcher` 异步管线首帧/主线程护栏熔断回退同步保底，`fallbackLevel`: `sync_bootstrap`）、`trust.hit.unplanned`（`MechanicsUnplannedHitTracker` 未规划受击保底抓拍：`actionId`/`actionName`/`sourceEntityId`/`sourceDataId`/`damage`/`mechanicHint`/`playerX`/`playerZ`） |
 

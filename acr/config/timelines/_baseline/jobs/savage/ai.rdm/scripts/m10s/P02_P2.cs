@@ -17,6 +17,7 @@ public sealed class P02_P2Script : ITimelineJobScript
 
         plan.OnMechanic("p2_47050_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("极限炫技 (魔法AOE/致命/不可选中期) · 抗死", "P2 Xtreme Spectacular (Magical Raidwide / Lethal) - Magick Barrier (party magic mitigation & heal boost)")
-            .UseCommand("mit.party.magick_barrier");
+            .UseCommand("mit.party.magick_barrier")
+            .RetryUntilWindowEnd();
     }
 }

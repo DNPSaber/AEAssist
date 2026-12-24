@@ -36,10 +36,15 @@ public readonly record struct CombatPositioningRequest(
     float ArrivalToleranceYalms,
     bool PreferNavex,
     bool RequireCastProtection,
-    string Reason)
+    string Reason,
+    bool SuppressMacroFallback = false)
 {
-    /// <summary>空请求。</summary>
-    public static CombatPositioningRequest None => new(false, Vector3.Zero, 0f, false, false, string.Empty);
+    /// <summary>空请求（允许下层宏观寻路接管）。</summary>
+    public static CombatPositioningRequest None => new(false, Vector3.Zero, 0f, false, false, string.Empty, false);
+
+    /// <summary>原地保持战斗站位并抑制仲裁器穿透至下层宏观寻路（用于已到位、停稳锁或接敌环被 AoE 封锁）。</summary>
+    public static CombatPositioningRequest HoldPosition(string reason) =>
+        new(false, Vector3.Zero, 0f, false, false, reason, SuppressMacroFallback: true);
 }
 
 /// <summary>战斗走位控制器最近一次评估的零分配诊断快照（供 Debug RPC 与边缘日志观测）。</summary>

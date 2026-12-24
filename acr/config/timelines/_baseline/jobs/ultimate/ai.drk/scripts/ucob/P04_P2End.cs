@@ -12,10 +12,12 @@ public sealed class P04_P2EndScript : ITimelineJobScript
 
         plan.OnMechanic("p2-end_9937_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2退场 第七灵灾（转场提前交暗黑布道覆盖灵灾之炎与灵灾之焰）", "P2 Seventh Umbral Era (Magical Raidwide / High) - Dark Missionary (party magic mitigation) [intermission]")
-            .UseCommand("mit.party.dark_missionary");
+            .UseCommand("mit.party.dark_missionary")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p2-end_9940_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P2退场 核爆吐息（落地致命魔法死刑开奉献）", "P2 Flare Breath (Magical Tankbuster / Lethal) - Oblation (10% mitigation) [post-retarget, tank swap]")
             .UseCommand("mit.self.oblation")
+            .RetryUntilWindowEnd()
             .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2-end_9940_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P2退场 核爆吐息（魔力充足时叠加黑盾）", "P2 Flare Breath (Magical Tankbuster / Lethal) - The Blackest Night (poll until MP ready) [tank swap]")

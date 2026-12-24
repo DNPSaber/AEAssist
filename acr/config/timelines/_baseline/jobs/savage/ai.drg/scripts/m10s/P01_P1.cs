@@ -15,6 +15,7 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_46518_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("炽焰冲击（物理致命死刑）→ 牵制减伤", "P1 Hot Impact (Physical Tankbuster / Lethal) - Feint (party physical mitigation)")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

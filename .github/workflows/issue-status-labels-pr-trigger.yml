@@ -1,0 +1,58 @@
+# 零权限 PR 事件采集器：避免使用在公开仓库被 GitHub 默认禁用的 `pull_request_target`。
+#
+# - 仅运行在 `pull_request`（permissions: {}）下，不检出 PR 代码、不接触任何写权限或 Secret。
+# - 仅将 PR 编号、动作类型与编辑前正文写入短期 Artifact，供默认分支上的
+#   `.github/workflows/issue-status-labels.yml` 通过 `workflow_run` 安全消费并实时核验 PR 状态。
+
+name: Issue status labels (PR trigger)
+
+on:
+  pull_request:
+    types: [opened, edited, closed, reopened, ready_for_review, converted_to_draft]
+
+permissions: {}
+
+concurrency:
+  group: issue-status-labels-pr-trigger-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  emit-signal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Write PR signal
+        run: |
+          node <<'EOF'
+          const fs = require('node:fs')
+          const path = require('node:path')
+          const eventPath = process.env.GITHUB_EVENT_PATH
+          const runnerTemp = process.env.RUNNER_TEMP
+          if (!eventPath || !runnerTemp) {
+            throw new Error('Missing GITHUB_EVENT_PATH or RUNNER_TEMP.')
+          }
+          const payload = JSON.parse(fs.readFileSync(eventPath, 'utf8'))
+          const prNumber = payload?.pull_request?.number
+          if (!Number.isInteger(prNumber) || prNumber <= 0) {
+            throw new Error(`Invalid pull_request.number: ${prNumber}`)
+          }
+          const action = String(payload?.action ?? '')
+          const prevBody = action === 'edited' && typeof payload?.changes?.body?.from === 'string'
+            ? payload.changes.body.from.slice(0, 65536)
+            : null
+          const outDir = path.join(runnerTemp, 'pr-label-signal')
+          fs.mkdirSync(outDir, { recursive: true })
+          fs.writeFileSync(
+            path.join(outDir, 'signal.json'),
+            JSON.stringify({ prNumber, action, prevBody }),
+            'utf8',
+          )
+          EOF
+
+      - name: Upload PR signal
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-label-signal
+          path: ${{ runner.temp }}/pr-label-signal/signal.json
+          retention-days: 1
+          if-no-files-found: error

@@ -240,7 +240,7 @@ public sealed class TargetSelectorIntegrationTests
     public void MasterSwitchEnablesAcquisitionAndPriorityChangesOutsideCombat()
     {
         var world = World(inCombat: false);
-        world.SetEncounter(world.Encounter with { DutyState = DutyState.InProgress, IsDutyStarted = true });
+        world.SetEncounter(world.Encounter with { ContentId = 1, DutyState = DutyState.InProgress, IsDutyStarted = true });
         world.SetEnemyList([]);
         using var provider = Services(world);
         var routine = provider.GetRequiredService<CombatRoutineService>();
@@ -795,7 +795,7 @@ public sealed class TargetSelectorIntegrationTests
     {
         var world = World();
         world.SetHeader(70, 1);
-        world.SetEncounter(world.Encounter with { DutyState = DutyState.InProgress, IsDutyStarted = true });
+        world.SetEncounter(world.Encounter with { ContentId = 1, DutyState = DutyState.InProgress, IsDutyStarted = true });
         var boss = new SimEntity(EnemyTargetRankerTests.Enemy(11, 15), "Boss");
         var neutral = EnemyTargetRankerTests.Enemy(12, 5) with
         {
@@ -823,6 +823,45 @@ public sealed class TargetSelectorIntegrationTests
         world.Advance(160);
         Publish(provider, routine);
         Assert.Equal(11UL, world.CurrentTargetObjectId);
+    }
+
+    [Fact]
+    public void FieldTreasureHuntFinishDoesNotSwitchToUnlistedAmbientEnemy()
+    {
+        var world = World();
+        world.SetHeader(1192, 1);
+        world.SetEncounter(world.Encounter with { ContentId = 0, DutyState = DutyState.InProgress, IsDutyStarted = true, InCombat = true });
+        var guardian = new SimEntity(EnemyTargetRankerTests.Enemy(11, 8) with { IsTreasureHuntEnemy = true }, "Treasure guardian");
+        var ambientPassive = new SimEntity(EnemyTargetRankerTests.Enemy(12, 5) with
+        {
+            Category = CombatEntityCategory.Friendly,
+            IsHostile = false,
+            InCombat = false,
+            BattleNpcNameId = 13128,
+            IsTreasureHuntEnemy = false
+        }, "Ambient elemental") { ObjectKind = SimObjectKind.BattleNpc };
+        world.SetEnemyList([11]);
+        world.SetEntities([guardian, ambientPassive]);
+        world.DeclareActionUsableOnTarget(12, 7411, true);
+        using var provider = Services(world);
+        var routine = provider.GetRequiredService<CombatRoutineService>();
+        provider.GetRequiredService<Configuration>().TargetSelector.Enabled = true;
+
+        Publish(provider, routine);
+        Assert.Equal(11UL, world.CurrentTargetObjectId);
+
+        // 挖宝收尾：最后一只护领怪倒下且仇恨列表清空，但挖宝绑定与战斗状态尚未结束。
+        world.SetEnemyList([]);
+        world.SetEntities([guardian with { Snapshot = guardian.Snapshot with { CurrentHp = 0, IsDead = true } }, ambientPassive]);
+        world.Advance(160);
+        Publish(provider, routine);
+        Assert.NotEqual(12UL, world.CurrentTargetObjectId);
+
+        // 清空目标后也不得自动选中周围可攻击的野外被动怪。
+        world.SetCurrentTarget(null);
+        world.Advance(160);
+        Publish(provider, routine);
+        Assert.Null(world.CurrentTargetObjectId);
     }
 
     [Fact]

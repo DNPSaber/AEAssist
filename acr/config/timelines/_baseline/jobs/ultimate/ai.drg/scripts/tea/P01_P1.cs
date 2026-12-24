@@ -15,6 +15,7 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_18864_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 流体摆动（起手物理顺劈死刑交牵制）", "P1 Fluid Swing (Physical Tankbuster / High) - Feint (party physical mitigation) [opener]")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

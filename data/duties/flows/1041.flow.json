@@ -126,7 +126,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d_s1d2_1041_b1",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 423,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -173,7 +173,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d_s1d2_1041_b2",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 990,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -232,7 +232,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d_s1d2_1041_b3",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 427,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -291,7 +291,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d_s1d2_1041_b4",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 14533,
       "arenaBounds": {
         "shape": "Circle",
         "center": {

@@ -20,6 +20,7 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_9900_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 火球（致命AOE交雪仇）", "P1 Fireball (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_9897_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 死刑（魔力充足时开启黑盾）", "P1 Death Sentence (Physical Tankbuster / High) - The Blackest Night (poll until MP ready) [tank swap]")
@@ -27,14 +28,17 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_9901_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1 液体地狱（引导期间开奉献）", "P1 Liquid Hell (Magical Tankbuster / Low) - Oblation (10% mitigation) [5 hits]")
             .UseCommand("mit.self.oblation")
+            .RetryUntilWindowEnd()
             .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_9903_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
             .Note("P1 魔力爆散（魔法分摊/自保开弃明投暗）", "P1 Hatch (Magical Tankbuster / Low) - Dark Mind (personal magic mitigation)")
             .UseCommand("mit.self.dark_mind")
+            .RetryUntilWindowEnd()
             .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_9901_2", TimelineAnchor.Impact, leadMs: 5500, windowMs: 2000)
             .Note("P1 液体地狱（提前开铁壁覆盖后续死刑）", "P1 Liquid Hell (Magical Tankbuster / Low) - Rampart (20% personal mitigation) [5 hits]")
             .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_9897_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 死刑（换T前魔力充足时开启黑盾）", "P1 Death Sentence (Physical Tankbuster / High) - The Blackest Night (poll until MP ready) [tank swap]")
@@ -45,14 +49,17 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_9901_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 液体地狱（开暗影墙覆盖后续火球与死刑）", "P1 Liquid Hell (Magical Tankbuster / Low) - Shadowed Vigil (major personal mitigation) [5 hits]")
             .UseCommand("mit.self.shadow_wall")
+            .RetryUntilWindowEnd()
             .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_9900_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 火球（致命AOE交雪仇）", "P1 Fireball (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_9897_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1 死刑（致命死刑交奉献）", "P1 Death Sentence (Physical Tankbuster / Lethal) - Oblation (10% mitigation) [tank swap]")
             .UseCommand("mit.self.oblation")
+            .RetryUntilWindowEnd()
             .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_9897_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 死刑（致命死刑叠加黑盾）", "P1 Death Sentence (Physical Tankbuster / Lethal) - The Blackest Night (poll until MP ready) [tank swap]")

@@ -130,7 +130,7 @@ public sealed class EncounterWorldTracker
         for (var i = 0; i < entities.Length && actorCount < MaxTrackedEntities; i++)
         {
             ref readonly var entity = ref entities[i];
-            if (entity.ObjectId == 0UL)
+            if (entity.ObjectId == 0UL && (entity.ObjectKind != EntityObjectKind.EventObj || entity.DataId == 0u))
                 continue;
 
             ResolvePartyMeta(entity.ObjectId, partyCount, out var pSlot, out var pPos, out var isBuddy);
@@ -152,7 +152,8 @@ public sealed class EncounterWorldTracker
                 hasPrimaryBoss = true;
             }
 
-            DiffAndTrackEntity(in actor, activeModule, nowSec);
+            if (actor.EntityId is not 0UL and not 0xE0000000UL)
+                DiffAndTrackEntity(in actor, activeModule, nowSec);
         }
         _lastActorCount = actorCount;
 

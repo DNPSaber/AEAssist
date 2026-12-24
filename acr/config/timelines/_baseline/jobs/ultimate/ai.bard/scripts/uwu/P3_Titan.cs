@@ -13,6 +13,7 @@ public sealed class P3_TitanScript : ITimelineJobScript
         plan.OnMechanic("p3", "p3_11111_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 大怒震（石牢后全屏AOE交行吟）", "P3 Upheaval (Magical Raidwide / Medium) - Troubadour (party mitigation)")
             .UseCommand("mit.party.troubadour")
+            .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p3", "p3_11288_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)

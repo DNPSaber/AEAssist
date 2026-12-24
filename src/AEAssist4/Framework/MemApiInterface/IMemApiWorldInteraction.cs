@@ -1,8 +1,9 @@
+using System.Buffers;
 using System.Numerics;
 
 namespace AEAssist4.Framework.MemApi;
 
-/// <summary>世界中可枚举的非战斗交互体类别。</summary>
+/// <summary>世界中可枚举的交互体类别（含可选的战斗内可交互 BattleNpc）。</summary>
 public enum WorldInteractableKind : byte
 {
     /// <summary>其他未知交互体。</summary>
@@ -16,7 +17,9 @@ public enum WorldInteractableKind : byte
     /// <summary>以太之光（ObjectKind.Aetheryte）。</summary>
     Aetheryte = 4,
     /// <summary>区域切换点/出口（ObjectKind.Area）。</summary>
-    AreaExit = 5
+    AreaExit = 5,
+    /// <summary>战斗 NPC（ObjectKind.BattleNpc，含副本中可交互的开关、气泡、坐骑等）。</summary>
+    BattleNpc = 6
 }
 
 /// <summary>周边非战斗交互体只读快照。</summary>
@@ -36,6 +39,53 @@ public interface IMemApiWorldInteraction
 {
     /// <summary>将当前可见的非战斗交互体（宝箱/机关/出口/事件 NPC）写入目标缓冲区，返回实际写入数量。</summary>
     int CopyInteractables(Span<WorldInteractableSnapshot> destination, float maxDistanceYalms = 60f);
+
+    /// <summary>将当前可见的交互体写入目标缓冲区，按需包含可选中且可见的战斗 NPC；默认实现回落到非战斗交互体枚举。</summary>
+    int CopyInteractables(Span<WorldInteractableSnapshot> destination, bool includeBattleNpcs) =>
+        CopyInteractables(destination);
+
+    /// <summary>在指定位置与半径内查找最近且可交互（可选中且可见）的匹配 <paramref name="dataId"/> 交互体；未找到时返回 false。</summary>
+    bool TryFindNearestInteractable(
+        uint dataId,
+        Vector3 nearPosition,
+        float maxMatchRadius,
+        bool includeBattleNpcs,
+        out WorldInteractableSnapshot snapshot)
+    {
+        snapshot = default;
+        if (dataId == 0 || !float.IsFinite(maxMatchRadius) || maxMatchRadius < 0f)
+            return false;
+
+        var buffer = ArrayPool<WorldInteractableSnapshot>.Shared.Rent(64);
+        try
+        {
+            var count = CopyInteractables(buffer, includeBattleNpcs);
+            var maxDistSq = maxMatchRadius * maxMatchRadius;
+            var bestDistSq = float.PositiveInfinity;
+            var found = false;
+
+            for (var index = 0; index < count; index++)
+            {
+                var item = buffer[index];
+                if (item.DataId != dataId || !item.IsTargetable || !item.IsInteractable)
+                    continue;
+
+                var distSq = Vector3.DistanceSquared(nearPosition, item.PositionYalms);
+                if (distSq > maxDistSq || distSq >= bestDistSq)
+                    continue;
+
+                bestDistSq = distSq;
+                snapshot = item;
+                found = true;
+            }
+
+            return found;
+        }
+        finally
+        {
+            ArrayPool<WorldInteractableSnapshot>.Shared.Return(buffer, clearArray: true);
+        }
+    }
 
     /// <summary>按实体 ID 查询单个交互体快照；不存在或非交互体时返回 false。</summary>
     bool TryGetInteractable(ulong entityId, out WorldInteractableSnapshot interactable);

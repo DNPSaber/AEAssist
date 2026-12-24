@@ -165,7 +165,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d041lyssa",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 13091,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -335,7 +335,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 0.097,
-        "y": 630.384,
+        "y": 624,
         "z": 131.58
       },
       "toleranceYalms": 2.5,
@@ -364,7 +364,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d042ladon_lord",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 13349,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -461,7 +461,7 @@
         "y": -699.743,
         "z": -0.021
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 1.5,
       "expectedDestination": {
         "x": 15.704,
         "y": -600,
@@ -504,7 +504,7 @@
         "y": -599.743,
         "z": -72.431
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 1.5,
       "expectedDestination": {
         "x": -28.198,
         "y": -140,
@@ -542,11 +542,11 @@
       "kind": "Transition",
       "label": "area_transition",
       "position": {
-        "x": -35.354,
+        "x": -35.067,
         "y": -139.743,
-        "z": -10.033
+        "z": -8.768
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 1.5,
       "expectedDestination": {
         "x": -0.23,
         "y": 0,
@@ -565,7 +565,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d043hermes",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 13450,
       "arenaBounds": {
         "shape": "Circle",
         "center": {

@@ -65,6 +65,36 @@ public sealed class AsyncTacticalComputeHostTests
     }
 
     [Fact]
+    public void RestartWhileSolveIsBlockedCancelsOldInputAndSerializesNextSolve()
+    {
+        var kernel = new BlockingKernel();
+        using var host = new AsyncTacticalComputeHost(kernel, new StubComputeClock());
+        host.Start();
+        host.BeginSubmit();
+        host.CommitSubmit(ComputeTriggerPriority.P0Critical, 0, 0f);
+        try
+        {
+            kernel.WaitUntilEntered();
+            Assert.Equal(1, kernel.SolveCalls);
+            host.Stop();
+            host.Start();
+            host.BeginSubmit();
+            host.CommitSubmit(ComputeTriggerPriority.P0Critical, 100, 0.1f);
+            Assert.False(SpinWait.SpinUntil(() => kernel.SolveCalls > 1, 200));
+        }
+        finally
+        {
+            kernel.Release();
+        }
+
+        Assert.True(SpinWait.SpinUntil(() => host.CompletedSolveCount > 0, 2000));
+        Assert.Equal(1, kernel.CancelObserved);
+        Assert.Equal(2, kernel.SolveCalls);
+        Assert.True(host.TryConsumeLatestPlan(out var plan));
+        Assert.Equal(100L, plan.InputSampledAtMs);
+    }
+
+    [Fact]
     public void ConsecutiveInFlightP0SubmitsWithUnchangedTopologyDoNotPreemptAndLivelock()
     {
         var clock = new StubComputeClock();

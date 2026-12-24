@@ -31,6 +31,7 @@ internal sealed class MechanicsModuleStartup : IModuleStartup
         services.TryAddSingleton(static sp => new MechanicsSolveDispatcher(
             sp.GetRequiredService<Configuration>(),
             sp.GetRequiredService<IComputeClock>()));
+        services.TryAddSingleton<MechanicsActuationCoordinator>();
         services.TryAddSingleton<MechanicsCoordinator>();
         services.AddSingleton<ICombatFrameConsumer>(static sp => sp.GetRequiredService<MechanicsCoordinator>());
         services.TryAddSingleton<IMicroMovementSource>(static sp => sp.GetRequiredService<MechanicsCoordinator>());

@@ -13,28 +13,34 @@ public sealed class P04_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4_19080_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 一运·结晶破碎（上天阶段单目标伤害交天星交错）", "P4 Tetrashatter (Magical Tankbuster / Low) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection");
+            .UseCommand("mit.ally.celestial_intersection")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p4_18539_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 一运·阿尔法之剑（落地前连击交命运之轮）", "P4 Alpha Sword (Physical Multi-Hit / High) - Collective Unconscious (party mitigation & regen) [post-retarget, 3 hits]")
-            .UseCommand("mit.party.collective_unconscious");
+            .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p4_19072_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P4 神罚射线（落地后致命死刑交擢升）", "P4 Chastening Heat (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation) [post-retarget]")
-            .UseCommand("mit.ally.exaltation");
+            .UseCommand("mit.ally.exaltation")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p4_19074_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 圣炎（后续分摊死刑交天星交错）", "P4 Divine Spear (Magical Tankbuster / Lethal) - Celestial Intersection (single-target shield) [tank swap, 3 hits]")
             .UseCommand("mit.ally.celestial_intersection")
+            .RetryUntilWindowEnd()
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4_18535_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 二运·罪恶感（上天高伤交天星交错）", "P4 Repentance (Magical Tankbuster / Medium) - Celestial Intersection (single-target shield) [2 hits]")
-            .UseCommand("mit.ally.celestial_intersection");
+            .UseCommand("mit.ally.celestial_intersection")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p4_19025_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
             .Note("P4 二运·净化射线（分摊AOE前交中间学派）", "P4 Incinerating Heat (Magical Raidwide / High) - Neutral Sect (party shield & healing boost)")
-            .UseCommand("mit.party.neutral_sect");
+            .UseCommand("mit.party.neutral_sect")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p4_19075_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 3000)
             .Note("P4 百万神圣（第一发全屏致命AOE交大宇宙）", "P4 Mega Holy (Magical Raidwide / Lethal) - Macrocosmos (party damage-revert heal)")
@@ -43,6 +49,7 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_19075_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 百万神圣（第二发全屏致命AOE交命运之轮）", "P4 Mega Holy (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
             .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
     }
 

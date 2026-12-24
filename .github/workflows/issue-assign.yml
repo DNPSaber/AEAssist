@@ -1,0 +1,44 @@
+# 贡献者在开放的 Issue 下单独评论 `/assign` 自助认领，或评论 `/unassign` 取消自己的认领。
+#
+# - 仅处理 Issue 新建评论（不响应 PR 评论、Bot 评论或评论编辑）。
+# - 按 Issue 维度串行执行（cancel-in-progress: false），避免多人同时认领时互相取消或竞态覆盖。
+# - 不将评论正文拼接进 shell，统一由 tools/issue-assign.mjs 直接读取 GITHUB_EVENT_PATH 并实时查询 Issue 状态。
+
+name: Issue self-assign
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: issue-assign-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  assign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      !github.event.issue.pull_request &&
+      github.event.comment.user.type != 'Bot' &&
+      (contains(github.event.comment.body, '/assign') || contains(github.event.comment.body, '/unassign'))
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Handle assign command
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node tools/issue-assign.mjs

@@ -3,6 +3,7 @@ using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Jobs;
+using AEAssist4.Mechanics;
 using ContractActionKind = AEAssist4.CombatRoutine.Contracts.ActionKind;
 
 namespace AEAssist4.Actions;
@@ -23,11 +24,6 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
     private const uint PelotonStatusId = 1199;
     private const uint ArmsLengthId = 7548;
     private const uint SurecastId = 7559;
-    private const uint ArmsLengthStatusId = 1209;
-    private const uint SurecastStatusId = 160;
-    private const uint InnerStrengthStatusId = 2663;
-    private const uint DiamondbackStatusId = 1722;
-    private const uint LostManawallStatusId = 2345;
     private const long AntiKnockbackApplicationMarginMs = 650;
     private const long EsunaEffectGraceMs = 1_000;
     private const long RetryDelayMs = 250;
@@ -129,7 +125,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
         => !canUseOgcd ? null : SelectSecondWind(frame) ?? SelectBloodbath(frame) ?? SelectLucidDreaming(frame) ?? SelectPeloton(frame);
 
     public FrameworkActionChoice? SelectTrueNorth(in CombatFrame frame, byte desiredPositional,
-        Func<uint, bool>? hasSubmittedAction = null)
+        Func<uint, bool>? hasSubmittedAction = null, bool emergencyWindow = false)
     {
         if (!settings.AutoTrueNorth
             || frame.Header.SampledAtMs < _trueNorthRetryAtMs
@@ -164,22 +160,37 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
         }
 
         var window = frame.ExecutionWindow;
-        if (window.RemainingWeaveCapacity < 1
-            || (window.GcdRemainingMs ?? 0) > JobActionPositional.ComputeTrueNorthWeaveWindowMs(in window))
+        var gcdRemainingMs = window.GcdRemainingMs ?? 0;
+        var weaveWindowMs = JobActionPositional.ComputeTrueNorthWeaveWindowMs(in window);
+        if (emergencyWindow)
+        {
+            if ((window.GcdDurationMs ?? 0) <= 0
+                || gcdRemainingMs < JobActionPositional.EmergencyTrueNorthMinGcdRemainingMs
+                || gcdRemainingMs <= (window.GcdQueueOpenMs ?? 0)
+                || gcdRemainingMs > weaveWindowMs)
+            {
+                return null;
+            }
+        }
+        else if (window.RemainingWeaveCapacity < 1 || gcdRemainingMs > weaveWindowMs)
         {
             return null;
         }
 
+        var worldHints = frame.WorldHints;
+        var needsTrueNorth = emergencyWindow
+            ? JobActionPositional.NeedsTrueNorth(frame.Player, in target, desiredPositional)
+            : JobActionPositional.NeedsTrueNorth(frame.Player, in target, desiredPositional, in worldHints, Math.Max(0L, gcdRemainingMs));
         if (FrameQuery.Status(in frame, frame.Player.ObjectId, JobActionPositional.TrueNorthStatusId) is { RemainingMs: null or > 0 }
             || hasSubmittedAction?.Invoke(JobActionPositional.TrueNorthActionId) == true
             || IsRecentActiveTrueNorth(in frame)
-            || !JobActionPositional.NeedsTrueNorth(frame.Player, in target, desiredPositional)
+            || !needsTrueNorth
             || !CanUse(JobActionPositional.TrueNorthActionId))
         {
             return null;
         }
 
-        return SelfAbility(TrueNorthKey, JobActionPositional.TrueNorthActionId);
+        return SelfAbility(TrueNorthKey, JobActionPositional.TrueNorthActionId, allowIdleOgcd: emergencyWindow);
     }
 
     private static bool IsRecentActiveTrueNorth(in CombatFrame frame)
@@ -326,8 +337,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
         foreach (ref readonly var status in frame.Statuses.Span)
         {
             if (status.TargetObjectId == playerId
-                && status.StatusId is ArmsLengthStatusId or SurecastStatusId or InnerStrengthStatusId
-                    or DiamondbackStatusId or LostManawallStatusId
+                && KnockbackPreImage.IsAntiKnockbackImmunityStatus(status.StatusId)
                 && (status.RemainingMs is null || status.RemainingMs.Value > remainingMs))
                 return true;
         }
@@ -454,6 +464,9 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
 
     private bool CanUse(uint actionId) => actions.IsUnlocked(actionId) && actions.IsLevelEnough(actionId) && actions.IsReady(actionId);
 
-    private static FrameworkActionChoice SelfAbility(ActionCatalogKey key, uint actionId) =>
-        new(new(key, ContractActionKind.Ogcd, ActionLane.Ogcd, ActionTarget.Self, Source: "host.action"), actionId);
+    private static FrameworkActionChoice SelfAbility(ActionCatalogKey key, uint actionId, bool allowIdleOgcd = false) =>
+        new(new(key, ContractActionKind.Ogcd, ActionLane.Ogcd, ActionTarget.Self, Source: "host.action")
+        {
+            AllowIdleOgcd = allowIdleOgcd
+        }, actionId);
 }

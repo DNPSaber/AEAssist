@@ -13,12 +13,15 @@ public sealed class P03_P2Script : ITimelineJobScript
 
         plan.OnMechanic("p2_47804_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 遗弃末世（群体致命魔法AOE交昏乱）", "P2 Forsaken (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle");
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p2_47805_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 制裁之光（群体致命魔法AOE交昏乱）", "P2 Light of Judgment (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle");
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p2_47823_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 破坏之翼（致命点名开魔罩自保）", "P2 Wings of Destruction (Magical Tankbuster / Lethal) - Manaward (personal shield) [2 hits]")
-            .UseCommand("mit.self.manaward");
+            .UseCommand("mit.self.manaward")
+            .RetryUntilWindowEnd();
     }
 }

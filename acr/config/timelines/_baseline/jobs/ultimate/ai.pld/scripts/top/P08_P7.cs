@@ -20,44 +20,55 @@ public sealed class P08_P7Script : ITimelineJobScript
         plan.OnMechanic("p7_31649_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 宇宙记忆（P6开场致命全屏AOE交雪仇）", "P7 Cosmo Memory (Magical Raidwide / Lethal) - Reprisal (party mitigation) [opener]")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p7_31655_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 宇宙龙炎（第一轮双T死刑开警戒）", "P7 Cosmo Dive (Magical Tankbuster / Lethal) - Guardian (major personal mitigation) [2 hits]")
             .UseCommand("mit.self.sentinel")
+            .RetryUntilWindowEnd()
             .Confirm("sentinel", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p7_31655_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 宇宙龙炎（第一轮双T死刑叠圣盾阵）", "P7 Cosmo Dive (Magical Tankbuster / Lethal) - Holy Sheltron (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.sheltron");
+            .UseCommand("mit.self.sheltron")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p7_31656_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
             .Note("P7 宇宙龙炎（第一轮分摊致命AOE开神圣幕帘）", "P7 Cosmo Dive (Magical Raidwide / Lethal) - Divine Veil (party shield)")
             .UseCommand("mit.party.divine_veil")
+            .RetryUntilWindowEnd()
             .Confirm("divine-veil", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p7_31658_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 波动炮（一轮全团致命AOE交雪仇）", "P7 Wave Cannon (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p7_31658_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 波动炮（二轮全团致命AOE开武装戍卫）", "P7 Wave Cannon (Magical Raidwide / Lethal) - Passage of Arms (party mitigation)")
             .UseCommand("mit.party.passage_of_arms")
+            .RetryUntilWindowEnd()
             .Confirm("passage-of-arms", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p7_31656_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 宇宙龙炎（第二轮分摊致命AOE交雪仇）", "P7 Cosmo Dive (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p7_31670_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 魔数（第一发全屏致命AOE开神圣幕帘）", "P7 Magic Number (Magical Raidwide / Lethal) - Divine Veil (party shield)")
             .UseCommand("mit.party.divine_veil")
+            .RetryUntilWindowEnd()
             .Confirm("divine-veil", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p7_31670_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 魔数（第二发全屏致命AOE交雪仇）", "P7 Magic Number (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p7_31648_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 代码：＊能＊（狂暴前死刑开警戒）", "P7 Run: ****mi* (Magical Tankbuster / Lethal) - Guardian (major personal mitigation)")
             .UseCommand("mit.self.sentinel")
+            .RetryUntilWindowEnd()
             .Confirm("sentinel", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p7_31648_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 代码：＊能＊（狂暴前死刑叠圣盾阵）", "P7 Run: ****mi* (Magical Tankbuster / Lethal) - Holy Sheltron (personal mitigation)")
-            .UseCommand("mit.self.sheltron");
+            .UseCommand("mit.self.sheltron")
+            .RetryUntilWindowEnd();
     }
 }

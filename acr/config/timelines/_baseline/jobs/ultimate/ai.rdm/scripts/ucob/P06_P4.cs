@@ -20,11 +20,13 @@ public sealed class P06_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_9914_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 双体复活·百万核爆（致命全屏AOE交昏乱）", "P4 Megaflare (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd()
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4_9961_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 万亿核爆（入P5前致命AOE交抗魔振奋）", "P4 Teraflare (Magical Raidwide / Lethal) - Magick Barrier (party magic mitigation & heal boost)")
             .UseCommand("mit.party.magick_barrier")
+            .RetryUntilWindowEnd()
             .Confirm("magick-barrier", timeoutMs: 4000, phaseBound: true);
     }
 }

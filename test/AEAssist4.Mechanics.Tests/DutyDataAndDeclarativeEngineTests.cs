@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Mechanics;
 using Xunit;
@@ -197,5 +198,168 @@ public sealed class DutyDataAndDeclarativeEngineTests
         Assert.True(quantizer.RecordClientSample(120L, new Vector2(0.72f, 0f), 0f, isMoving: false));
         Assert.Equal(1, quantizer.StopFlushPacketCount);
         Assert.True(quantizer.WasServerStationaryAt(350L));
+    }
+
+    [Fact]
+    public void RealDataDutiesCatalogPopulatesAuthoritativeLocalizedNamesForAllDuties()
+    {
+        var root = FindRepoDataDutiesDirectory();
+        var catalog = new DutyDataCatalog();
+        var report = catalog.LoadFromDirectory(root);
+
+        Assert.True(report.IsSuccess, string.Join(Environment.NewLine, report.Errors));
+        Assert.True(catalog.Count >= 155);
+
+        string[] requiredLangs = ["zh", "en", "ja", "de", "fr"];
+        foreach (var entry in catalog.Manifest!.Entries)
+        {
+            Assert.True(catalog.TryGetByDutyKey(entry.DutyKey, out var bundle));
+            var meta = bundle.Metadata;
+            Assert.NotNull(meta.LocalizedNames);
+
+            foreach (var lang in requiredLangs)
+            {
+                Assert.True(
+                    meta.TryGetLocalizedName(lang, out var localized) && !string.IsNullOrWhiteSpace(localized),
+                    $"Duty '{entry.DutyKey}' (T:{entry.TerritoryId}, CFC:{entry.ContentFinderConditionId}) missing localizedNames['{lang}'].");
+            }
+        }
+
+        // Spot-check known duties and BCP-47 region fallback (zh-CN -> zh, en-US -> en, ja-JP -> ja).
+        Assert.True(catalog.TryGetByTerritoryId(1040u, out var haukke));
+        Assert.True(haukke.Metadata.TryGetLocalizedName("en-US", out var haukkeEn));
+        Assert.Equal("Haukke Manor", haukkeEn);
+        Assert.True(haukke.Metadata.TryGetLocalizedName("zh-CN", out var haukkeZh));
+        Assert.True(haukkeZh.Length >= 4 && haukkeZh.Any(c => c >= 0x4E00 && c <= 0x9FFF));
+        Assert.True(haukke.Metadata.TryGetLocalizedName("ja-JP", out var haukkeJa));
+        Assert.True(haukkeJa.Length >= 4);
+
+        Assert.True(catalog.TryGetByTerritoryId(837u, out var holminster));
+        Assert.True(holminster.Metadata.TryGetLocalizedName("en", out var holminsterEn));
+        Assert.Equal("Holminster Switch", holminsterEn);
+
+        Assert.True(catalog.TryGetByTerritoryId(733u, out var ucob));
+        Assert.True(ucob.Metadata.TryGetLocalizedName("EN", out var ucobEn));
+        Assert.Equal("The Unending Coil of Bahamut (Ultimate)", ucobEn);
+    }
+
+    [Fact]
+    public void DutyMetadataEntryLocalizedNamesSupportsBackwardCompatibilityAndFallback()
+    {
+        const string legacyJson = """
+            {
+              "schemaVersion": 1,
+              "duties": [
+                {
+                  "dutyKey": "legacy_duty",
+                  "territoryId": 9991,
+                  "contentFinderConditionId": 9992,
+                  "name": "Legacy Duty",
+                  "contentType": "Dungeon",
+                  "partySize": 4,
+                  "isHighEnd": false
+                }
+              ]
+            }
+            """;
+
+        var legacyDoc = JsonSerializer.Deserialize(legacyJson, MechanicsJsonContext.Default.DutiesMetadataDocument);
+        Assert.NotNull(legacyDoc);
+        var legacy = Assert.Single(legacyDoc!.Duties);
+        Assert.Null(legacy.LocalizedNames);
+        Assert.False(legacy.TryGetLocalizedName("en", out _));
+
+        // Omitting null localizedNames keeps serialized JSON backward-compatible.
+        var reserialized = JsonSerializer.Serialize(legacyDoc, MechanicsJsonContext.Default.DutiesMetadataDocument);
+        Assert.DoesNotContain("localizedNames", reserialized, StringComparison.Ordinal);
+
+        const string localizedJson = """
+            {
+              "schemaVersion": 1,
+              "duties": [
+                {
+                  "dutyKey": "d06haukke",
+                  "territoryId": 1040,
+                  "contentFinderConditionId": 6,
+                  "name": "Haukke Manor",
+                  "localizedNames": {
+                    "en": "Haukke Manor",
+                    "de": "Haukke-Herrenhaus",
+                    "fr": "Le Manoir des Haukke"
+                  },
+                  "contentType": "Dungeon",
+                  "partySize": 4,
+                  "isHighEnd": false
+                }
+              ]
+            }
+            """;
+
+        var locDoc = JsonSerializer.Deserialize(localizedJson, MechanicsJsonContext.Default.DutiesMetadataDocument);
+        Assert.NotNull(locDoc);
+        var entry = Assert.Single(locDoc!.Duties);
+        Assert.True(entry.TryGetLocalizedName("en-US", out var en));
+        Assert.Equal("Haukke Manor", en);
+        Assert.True(entry.TryGetLocalizedName("DE_de", out var de));
+        Assert.Equal("Haukke-Herrenhaus", de);
+        Assert.False(entry.TryGetLocalizedName("ko", out _));
+        Assert.False(entry.TryGetLocalizedName(null, out _));
+    }
+
+    [Fact]
+    public void LoadFromDirectoriesAppliesUserFileOverrideWithoutDuplicatingManifest()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "ae4-mech-dual-" + Guid.NewGuid().ToString("N"));
+        var bundledDir = Path.Combine(tempRoot, "bundled");
+        var userDir = Path.Combine(tempRoot, "user");
+        Directory.CreateDirectory(Path.Combine(bundledDir, "metadata"));
+        Directory.CreateDirectory(Path.Combine(bundledDir, "strategies"));
+        Directory.CreateDirectory(Path.Combine(userDir, "strategies"));
+        try
+        {
+            File.WriteAllText(Path.Combine(bundledDir, "manifest.json"), """
+                {
+                  "schemaVersion": 1,
+                  "dutiesFile": "metadata/duties.json",
+                  "entries": [
+                    { "dutyKey": "demo", "territoryId": 999, "strategiesFile": "strategies/demo.json" }
+                  ]
+                }
+                """);
+            File.WriteAllText(Path.Combine(bundledDir, "metadata", "duties.json"), """
+                {
+                  "schemaVersion": 1,
+                  "duties": [
+                    { "dutyKey": "demo", "territoryId": 999, "name": "Demo" }
+                  ]
+                }
+                """);
+            File.WriteAllText(Path.Combine(bundledDir, "strategies", "demo.json"), """
+                {
+                  "schemaVersion": 1,
+                  "strategies": [
+                    { "strategyId": "bundled_strat", "dutyKey": "demo", "name": "Bundled" }
+                  ]
+                }
+                """);
+            File.WriteAllText(Path.Combine(userDir, "strategies", "demo.json"), """
+                {
+                  "schemaVersion": 1,
+                  "strategies": [
+                    { "strategyId": "user_strat", "dutyKey": "demo", "name": "User" }
+                  ]
+                }
+                """);
+
+            var catalog = new DutyDataCatalog();
+            var report = catalog.LoadFromDirectories(bundledDir, userDir);
+            Assert.True(report.IsSuccess, string.Join("; ", report.Errors));
+            Assert.True(catalog.TryGetByTerritoryId(999u, out var bundle));
+            Assert.Equal("user_strat", bundle.Strategies.Profiles[0].StrategyId);
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
     }
 }

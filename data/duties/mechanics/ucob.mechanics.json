@@ -45,7 +45,7 @@
           "param1": 4,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 5.3,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 1,
@@ -66,7 +66,7 @@
           "action": "Knockback",
           "shape": "Circle",
           "originSource": "SourceActor",
-          "param1": 15,
+          "param1": 11,
           "param2": 0,
           "param3": 0,
           "durationSec": 4,
@@ -113,7 +113,7 @@
           },
           "action": "Hazard",
           "shape": "Circle",
-          "originSource": "SourceActor",
+          "originSource": "CastLocation",
           "param1": 4,
           "param2": 0,
           "param3": 0,
@@ -138,37 +138,13 @@
           "action": "Knockback",
           "shape": "Circle",
           "originSource": "SourceActor",
-          "param1": 15,
+          "param1": 11,
           "param2": 0,
           "param3": 0,
           "durationSec": 4,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 1,
-          "severity": 3,
-          "priority": 80,
-          "targetPartyMask": 255,
-          "stageIndex": 0
-        },
-        {
-          "ruleId": "ucob_voidzone_9937",
-          "trigger": {
-            "kind": "CastStarted",
-            "id": 9937,
-            "subId": 0,
-            "afterSec": 0,
-            "selfOnly": false
-          },
-          "action": "Hazard",
-          "shape": "Circle",
-          "originSource": "CastLocation",
-          "param1": 8,
-          "param2": 0,
-          "param3": 0,
-          "durationSec": 4,
-          "isRadial": true,
-          "immuneCanNegate": true,
-          "dangerWeight": 2,
           "severity": 3,
           "priority": 80,
           "targetPartyMask": 255,
@@ -281,7 +257,7 @@
           },
           "action": "Hazard",
           "shape": "Circle",
-          "originSource": "SourceActor",
+          "originSource": "CastLocation",
           "param1": 6,
           "param2": 0,
           "param3": 0,
@@ -297,7 +273,7 @@
         {
           "ruleId": "ucob_voidzone_9946",
           "trigger": {
-            "kind": "CastStarted",
+            "kind": "EventCast",
             "id": 9946,
             "subId": 0,
             "afterSec": 0,
@@ -316,7 +292,8 @@
           "severity": 3,
           "priority": 80,
           "targetPartyMask": 255,
-          "stageIndex": 0
+          "stageIndex": 0,
+          "voidzoneObjectDataId": 2004579
         },
         {
           "ruleId": "ucob_towers_9951",
@@ -333,31 +310,7 @@
           "param1": 3,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
-          "isRadial": true,
-          "immuneCanNegate": true,
-          "dangerWeight": 1,
-          "severity": 3,
-          "priority": 80,
-          "targetPartyMask": 255,
-          "stageIndex": 0
-        },
-        {
-          "ruleId": "ucob_towers_9919",
-          "trigger": {
-            "kind": "CastStarted",
-            "id": 9919,
-            "subId": 0,
-            "afterSec": 0,
-            "selfOnly": false
-          },
-          "action": "Tower",
-          "shape": "Circle",
-          "originSource": "CastLocation",
-          "param1": 3,
-          "param2": 0,
-          "param3": 0,
-          "durationSec": 4,
+          "durationSec": 8,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 1,
@@ -369,7 +322,7 @@
         {
           "ruleId": "ucob_voidzone_9919",
           "trigger": {
-            "kind": "CastStarted",
+            "kind": "EventCast",
             "id": 9919,
             "subId": 0,
             "afterSec": 0,
@@ -381,14 +334,15 @@
           "param1": 5,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 16,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
           "severity": 3,
           "priority": 80,
           "targetPartyMask": 255,
-          "stageIndex": 0
+          "stageIndex": 0,
+          "voidzoneObjectDataId": 2003393
         },
         {
           "ruleId": "ucob_exaflare_9968",
@@ -453,7 +407,7 @@
           "param1": 4,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 6,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 1,
@@ -513,30 +467,6 @@
           "hintCode": "tank_buster"
         },
         {
-          "ruleId": "ucob_towers_9912",
-          "trigger": {
-            "kind": "CastStarted",
-            "id": 9912,
-            "subId": 0,
-            "afterSec": 0,
-            "selfOnly": false
-          },
-          "action": "Tower",
-          "shape": "Circle",
-          "originSource": "CastLocation",
-          "param1": 3,
-          "param2": 0,
-          "param3": 0,
-          "durationSec": 4,
-          "isRadial": true,
-          "immuneCanNegate": true,
-          "dangerWeight": 1,
-          "severity": 3,
-          "priority": 80,
-          "targetPartyMask": 255,
-          "stageIndex": 0
-        },
-        {
           "ruleId": "ucob_selftargetedaoe_9951",
           "trigger": {
             "kind": "CastStarted",
@@ -546,10 +476,34 @@
             "selfOnly": false
           },
           "action": "Hazard",
-          "shape": "Cone",
+          "shape": "Circle",
+          "originSource": "CastLocation",
+          "param1": 3,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 8,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "ucob_voidzone_bahamut_moon",
+          "trigger": {
+            "kind": "ActorCreated",
+            "id": 2009061,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
           "originSource": "SourceActor",
-          "param1": 24.5,
-          "param2": 0.196,
+          "param1": 8,
+          "param2": 0,
           "param3": 0,
           "durationSec": 4,
           "isRadial": true,
@@ -558,7 +512,8 @@
           "severity": 3,
           "priority": 80,
           "targetPartyMask": 255,
-          "stageIndex": 0
+          "stageIndex": 0,
+          "voidzoneObjectDataId": 2009061
         }
       ]
     }
@@ -567,7 +522,7 @@
     {
       "ruleId": "ucob_voidzone_9901",
       "trigger": {
-        "kind": "CastStarted",
+        "kind": "EventCast",
         "id": 9901,
         "subId": 0,
         "afterSec": 0,
@@ -579,14 +534,15 @@
       "param1": 6,
       "param2": 0,
       "param3": 0,
-      "durationSec": 4,
+      "durationSec": 15,
       "isRadial": true,
       "immuneCanNegate": true,
       "dangerWeight": 2,
       "severity": 3,
       "priority": 80,
       "targetPartyMask": 255,
-      "stageIndex": 0
+      "stageIndex": 0,
+      "voidzoneObjectDataId": 2001150
     }
   ],
   "defaultArena": {

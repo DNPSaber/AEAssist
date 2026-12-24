@@ -47,6 +47,7 @@ internal readonly struct MonkEndWindowInput
         int raidBuffRemainingMs,
         byte level,
         byte hits,
+        MonkOpenerBlitzPattern openerPattern,
         bool preferDoubleLunarOpener,
         bool continuesAfterWindow)
     {
@@ -58,6 +59,7 @@ internal readonly struct MonkEndWindowInput
         RaidBuffRemainingMs = Math.Max(0, raidBuffRemainingMs);
         Level = level;
         Hits = Math.Max((byte)1, hits);
+        OpenerPattern = openerPattern;
         PreferDoubleLunarOpener = preferDoubleLunarOpener;
         ContinuesAfterWindow = continuesAfterWindow;
     }
@@ -70,6 +72,7 @@ internal readonly struct MonkEndWindowInput
     public int RaidBuffRemainingMs { get; }
     public byte Level { get; }
     public byte Hits { get; }
+    public MonkOpenerBlitzPattern OpenerPattern { get; }
     public bool PreferDoubleLunarOpener { get; }
     public bool ContinuesAfterWindow { get; }
 }
@@ -95,6 +98,7 @@ internal struct MonkEndWindowState
     public bool LunarOpen;
     public bool SolarOpen;
     public bool HasFormless;
+    public int OpenerBlitzCount;
 }
 
 /// <summary>
@@ -334,6 +338,7 @@ internal static class MonkMicroRollout
             raidBuffRemainingMs: raidBuffRemMs,
             level: ctx.Level,
             hits: (byte)Math.Clamp(ctx.Hits, 1, 2),
+            openerPattern: ctx.OpenerBlitzPattern,
             preferDoubleLunarOpener: ctx.PreferDoubleLunarOpener,
             continuesAfterWindow: ctx.DowntimeInMs < ctx.FightRemainingMs);
 
@@ -356,6 +361,7 @@ internal static class MonkMicroRollout
             LunarOpen = ctx.IsLunarNadiOpen,
             SolarOpen = ctx.IsSolarNadiOpen,
             HasFormless = ctx.HasFormless,
+            OpenerBlitzCount = ctx.OpenerBlitzCount,
         };
 
         var nodesVisited = 0;
@@ -418,7 +424,12 @@ internal static class MonkMicroRollout
                 && state.ElapsedMs + neededForBlitz * input.GcdMs + EndSearchSafetyMarginMs <= input.WindowMs;
             if (canCompleteBlitz)
             {
-                var wantDistinct = state.LunarOpen && !state.SolarOpen && !input.PreferDoubleLunarOpener;
+                var wantDistinct = MonkOpenerBlitzPlan.WantDistinct(
+                    input.OpenerPattern,
+                    state.LunarOpen,
+                    state.SolarOpen,
+                    state.OpenerBlitzCount,
+                    input.PreferDoubleLunarOpener);
                 var pbAction = !wantDistinct
                     ? BestFormActionForChakra(input.Level, in state, DetermineSearchSameChakraTarget(in state))
                     : PickBestDistinctPbAction(input.Level, in state);
@@ -683,6 +694,7 @@ internal static class MonkMicroRollout
         state.BlitzLeftMs = -1;
         state.Form = MonkSimForm.None;
         state.HasFormless = true;
+        state.OpenerBlitzCount++;
     }
 
     private static void AdvanceFormOrPb(

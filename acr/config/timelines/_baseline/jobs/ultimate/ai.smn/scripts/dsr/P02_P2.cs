@@ -1,4 +1,4 @@
-﻿using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.CombatRoutine.Contracts;
 
 namespace TimelineScripts.Dsr.Summoner;
 
@@ -14,6 +14,7 @@ public sealed class P02_P2Script : ITimelineJobScript
 
         plan.OnMechanic("p2_26396_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P2 追魂炮（致命分摊死刑交守护之光）", "P2 Soul Tether (Magical Tankbuster / Lethal) - Radiant Aegis (personal shield) [2 hits]")
-            .UseCommand("mit.self.radiant_aegis");
+            .UseCommand("mit.self.radiant_aegis")
+            .RetryUntilWindowEnd();
     }
 }

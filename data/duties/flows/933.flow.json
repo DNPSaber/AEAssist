@@ -283,7 +283,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d121mudman",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 12300,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -477,11 +477,11 @@
       "kind": "Transition",
       "label": "area_transition",
       "position": {
-        "x": 51.32,
+        "x": 50.8,
         "y": 234,
-        "z": -161.631
+        "z": -153.5
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 1.5,
       "expectedDestination": {
         "x": 49.597,
         "y": 202,
@@ -593,38 +593,54 @@
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wp_35",
-      "kind": "PullAnchor",
+      "id": "trans_water_drop_2",
+      "kind": "Transition",
+      "label": "waterfall_drop",
       "position": {
-        "x": -0.004,
-        "y": 150,
-        "z": -135.376
+        "x": -45,
+        "y": 202,
+        "z": -131.5
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 1.5,
       "waypoints": [
         {
           "x": -51.882,
           "y": 202,
           "z": -136.785
-        },
-        {
-          "x": -8.136,
-          "y": 169.9,
-          "z": -103.807
-        },
+        }
+      ],
+      "expectedDestination": {
+        "x": -8.136,
+        "y": 169.9,
+        "z": -103.807
+      },
+      "transitionMinDisplacementYalms": 12,
+      "transitionTimeoutSec": 20
+    },
+    {
+      "id": "trans_nixie_cloud",
+      "kind": "Transition",
+      "label": "cloud_drop",
+      "position": {
+        "x": 0,
+        "y": 169.9,
+        "z": -108.223
+      },
+      "toleranceYalms": 1.5,
+      "waypoints": [
         {
           "x": -0.388,
           "y": 169.9,
           "z": -103.709
-        },
-        {
-          "x": 0.108,
-          "y": 169.9,
-          "z": -111.831
         }
       ],
-      "clearRadiusYalms": 14,
-      "pullPolicy": "NpcTankLead"
+      "expectedDestination": {
+        "x": 0,
+        "y": 150,
+        "z": -136.679
+      },
+      "transitionMinDisplacementYalms": 12,
+      "transitionTimeoutSec": 20
     },
     {
       "id": "boss_2_d122nixie",
@@ -636,7 +652,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d122nixie",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 12415,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -952,7 +968,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d123mother_porxie",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 12299,
       "arenaBounds": {
         "shape": "Rect",
         "center": {

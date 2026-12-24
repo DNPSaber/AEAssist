@@ -13,12 +13,15 @@ public sealed class P04_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4_18539_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
             .Note("P4 阿尔法之剑（潜行后高伤多段交治疗之华尔兹抬血）", "P4 Alpha Sword (Physical Multi-Hit / High) - Curing Waltz (party heal) [3 hits]")
-            .UseCommand("mit.party.curing_waltz");
+            .UseCommand("mit.party.curing_waltz")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p4_19075_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 百万神圣 #1（致命全屏AOE交防守之桑巴）", "P4 Mega Holy (Magical Raidwide / Lethal) - Shield Samba (party mitigation)")
-            .UseCommand("mit.party.shield_samba");
+            .UseCommand("mit.party.shield_samba")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p4_19075_2", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
             .Note("P4 百万神圣 #2（二连致命全屏交治疗之华尔兹抬血）", "P4 Mega Holy (Magical Raidwide / Lethal) - Curing Waltz (party heal)")
-            .UseCommand("mit.party.curing_waltz");
+            .UseCommand("mit.party.curing_waltz")
+            .RetryUntilWindowEnd();
     }
 }

@@ -725,6 +725,27 @@ public sealed class MonkCombatRunTests
             return combat.Snapshot.Attempts.Where(a => a.State is ActionAttemptState.Confirmed or ActionAttemptState.Submitted).ToArray();
         }, timeline: timeline);
 
+    private static ActionAttempt[] RunWithOpenerBlitz(SimulatedCombatWorld world, int duration, string openerBlitz) =>
+        InRotation(world, (host, loaded) =>
+        {
+            Assert.True(loaded.Ui.SetSetting("opener-blitz", SettingValue.FromOptionKey(openerBlitz)));
+            loaded.Ui.PublishFrame();
+            var combat = App.Resolve<ICombatRoutineService>();
+            combat.IsEnabled = true;
+
+            for (var elapsed = 0; elapsed < duration; elapsed += 100)
+            {
+                world.Advance(100);
+                host.MockFramework.TriggerFrame();
+                host.MockFramework.TriggerFrame();
+            }
+
+            Assert.Equal(0u, world.LastFailureActionId);
+            Assert.DoesNotContain(combat.Snapshot.Attempts,
+                attempt => attempt.State is ActionAttemptState.Rejected or ActionAttemptState.TimedOut);
+            return combat.Snapshot.Attempts.Where(a => a.State is ActionAttemptState.Confirmed or ActionAttemptState.Submitted).ToArray();
+        });
+
     private static T InRotation<T>(SimulatedCombatWorld world, Func<MockDalamudHost, LoadedRotation, T> run,
         TimelineSchedule? timeline = null)
     {
@@ -2400,6 +2421,92 @@ public sealed class MonkCombatRunTests
         };
         frozen.Update?.Invoke(worldHintDtFrame, lifecycleCtx);
         Assert.Equal(ResolverOutcome.NoDecision, ogcd(worldHintDtFrame, resolverCtx).Outcome);
+    }
+
+    [Theory]
+    [InlineData("auto", true, "dragon-kick")]
+    [InlineData("auto", false, "dragon-kick")]
+    [InlineData("yin-yang", true, "twin-snakes")]
+    [InlineData("yin-yang", false, "dragon-kick")]
+    [InlineData("yang-yin", true, "twin-snakes")]
+    [InlineData("yang-yin", false, "twin-snakes")]
+    [InlineData("double-yin", true, "dragon-kick")]
+    [InlineData("double-yin", false, "dragon-kick")]
+    [InlineData("double-yang", true, "twin-snakes")]
+    [InlineData("double-yang", false, "twin-snakes")]
+    [InlineData("bogus", true, "dragon-kick")]
+    [InlineData("bogus", false, "dragon-kick")]
+    public void OpenerBlitzSettingOverridesFirstChakraBuild(string option, bool lunarOpen, string expected)
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var gauge = new MonkGauge(0, MonkBeastChakra.OpoOpo, MonkBeastChakra.None, MonkBeastChakra.None,
+            lunarOpen ? MonkNadi.Lunar : MonkNadi.None, 0, 0, 0, 0);
+        PartyMemberSnapshot[] bardParty =
+        [
+            new(1, 1, JobId.Monk, 100, 100_000, 100_000, 10_000, 10_000, false),
+            new(2, 20, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false)
+        ];
+
+        var frame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 10_000, combatElapsedMs: 10_000,
+            statuses: [new(1, PerfectBalanceStatus, 1, 18_000, 2)]) with
+        {
+            Party = bardParty
+        };
+        frozen.Update?.Invoke(frame, lifecycleCtx);
+        var resolverCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["opener-blitz"] = SettingValue.FromOptionKey(option)
+        });
+        var decision = frozen.ResolverHandlers["Gcd:monk-gcd"](frame, resolverCtx);
+
+        Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+        Assert.Equal(expected, decision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void OpenerBlitzSettingIgnoredBelowMasterfulBlitzLevel()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var gauge = new MonkGauge(0, MonkBeastChakra.OpoOpo, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0);
+        var frame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 10_000, combatElapsedMs: 10_000,
+            statuses: [new(1, PerfectBalanceStatus, 1, 18_000, 2)]);
+        frame = frame with { Player = frame.Player with { Level = 50 } };
+        frozen.Update?.Invoke(frame, lifecycleCtx);
+        var resolverCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["opener-blitz"] = SettingValue.FromOptionKey("yang-yin")
+        });
+        var decision = frozen.ResolverHandlers["Gcd:monk-gcd"](frame, resolverCtx);
+
+        Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+        Assert.Equal("dragon-kick", decision.Intent.ActionKey.Value);
+    }
+
+    [Theory]
+    [InlineData("yin-yang", new uint[] { ElixirBurstId, RisingPhoenixId, PhantomRushId })]
+    [InlineData("yang-yin", new uint[] { RisingPhoenixId, ElixirBurstId, PhantomRushId })]
+    [InlineData("double-yin", new uint[] { ElixirBurstId, ElixirBurstId, RisingPhoenixId, PhantomRushId })]
+    [InlineData("double-yang", new uint[] { RisingPhoenixId, RisingPhoenixId, ElixirBurstId, PhantomRushId })]
+    public void OpenerBlitzSettingBuildsRequestedOpeningNadiSequence(string option, uint[] expected)
+    {
+        var world = World(100);
+        RunWithOpenerBlitz(world, 155_000, option);
+        var blitzIds = new HashSet<uint> { ElixirBurstId, RisingPhoenixId, PhantomRushId };
+        var blitzCasts = world.UseLog
+            .Where(c => blitzIds.Contains(c.ActionId))
+            .OrderBy(c => c.AtMs)
+            .ToArray();
+        var observed = blitzCasts
+            .Select(c => c.ActionId)
+            .Take(expected.Length)
+            .ToArray();
+
+        Assert.True(expected.SequenceEqual(observed),
+            $"{option}: expected [{string.Join(", ", expected)}], actual [{string.Join(", ", blitzCasts.Select(c => $"{c.ActionId}@{c.AtMs}"))}]");
     }
 
     private static DecisionTraceEntry[] CaptureTraces(FrozenRotation frozen)

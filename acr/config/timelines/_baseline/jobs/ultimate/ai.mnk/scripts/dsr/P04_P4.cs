@@ -15,6 +15,7 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p5_25316_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 纯洁心灵（战女神之枪致命AOE交真言增疗）", "P4 Pure of Heart (Magical Raidwide / Lethal) - Mantra (party healing boost)")
             .UseCommand("mit.party.mantra")
+            .RetryUntilWindowEnd()
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
     }
 }

@@ -13,7 +13,8 @@ public sealed class P02_P2Script : ITimelineJobScript
 
         plan.OnMechanic("p2_50023_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("恶魔之瞳 (TankBuster/Low) · 圣盾阵自保", "P2 Demon Eye (Magical Tankbuster / Low) - Holy Sheltron (personal mitigation)")
-            .UseCommand("mit.self.sheltron");
+            .UseCommand("mit.self.sheltron")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p2_49982_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 1500)
             .Note("虚无大冲击 (Knockback/Medium) · 亲疏自行防击退", "P2 Looming Emptiness (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
             .UseCommand("util.anti_kb")

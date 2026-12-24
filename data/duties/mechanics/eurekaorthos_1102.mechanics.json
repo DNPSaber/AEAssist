@@ -28,7 +28,8 @@
           "severity": 3,
           "priority": 80,
           "targetPartyMask": 255,
-          "stageIndex": 0
+          "stageIndex": 0,
+          "voidzoneActorDataId": 15646
         },
         {
           "ruleId": "dd40twintanias_clone_selftargetedaoe_31466",
@@ -41,11 +42,11 @@
           },
           "action": "Hazard",
           "shape": "Circle",
-          "originSource": "SourceActor",
+          "originSource": "CastLocation",
           "param1": 5,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 5,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
@@ -69,7 +70,7 @@
           "param1": 15,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 6,
           "isRadial": true,
           "immuneCanNegate": false,
           "dangerWeight": 1,

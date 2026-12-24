@@ -21,6 +21,11 @@ namespace AEAssist4.Movement;
 public sealed class MovementService : IFrameworkUpdate, IDisposable
 {
     private const long SlidecastWindowMaxMs = 450L;
+    private const float VerticalTeleportThresholdYalms = 4.0f;
+    private const float NonCombatHorizontalTeleportThresholdYalms = 12.0f;
+    private const float LandingSettleDeltaYThresholdYalms = 0.05f;
+    private const int LandingSettleRequiredFrames = 3;
+    private const long LandingSettleHysteresisMs = 400L;
 
     private readonly Configuration _configuration;
     private readonly MovementArbiter _arbiter;
@@ -39,9 +44,19 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
     private readonly IMemApiNavigation? _navigation;
     private readonly ICasterMoveCommitmentChannel? _moveCommitment;
     private readonly ICondition? _condition;
+    private readonly IMemApiAura? _auras;
+    private readonly IExternalFacingSource? _externalFacingSource;
     private readonly HazardPrimitive[] _hazardScratch = new HazardPrimitive[SolverWorkspace.MaxHazards];
     private bool _wasActive;
     private bool _wasControllingMovement;
+    private bool _hasLastPlayerPos;
+    private Vector3 _lastPlayerPos3D;
+    private long _lastSampleMs;
+    private bool _transitAirborneActive;
+    private int _landingSettleFrames;
+    private long _transitSettleUntilMs;
+    private bool _isInTransitLockout;
+    private long _lastTransitLandedAtMs;
     private bool _lastCpLoggedDutyActive;
     private bool _lastCpLoggedActive;
     private string _lastCpLoggedSkipReason = string.Empty;
@@ -66,7 +81,9 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
         MechanicsCoordinator? mechanicsCoordinator = null,
         IMemApiNavigation? navigation = null,
         ICasterMoveCommitmentChannel? moveCommitment = null,
-        ICondition? condition = null)
+        ICondition? condition = null,
+        IMemApiAura? auras = null,
+        IExternalFacingSource? externalFacingSource = null)
     {
         _configuration = configuration;
         _arbiter = arbiter;
@@ -85,6 +102,8 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
         _navigation = navigation;
         _moveCommitment = moveCommitment;
         _condition = condition;
+        _auras = auras;
+        _externalFacingSource = externalFacingSource;
     }
 
     /// <inheritdoc />
@@ -99,40 +118,64 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
     /// <summary>当前宏观导航控制器状态。</summary>
     public MacroNavigationStatus MacroStatus => _macroController.Status;
 
-    /// <summary>宏观寻路当前是否被手动输入、微观避险、战斗走位、读条保护或 Navex 异步规划阻塞/抢占。</summary>
+    /// <summary>当前是否处于跳板滞空/跨区转场及其落地稳定锁定期。</summary>
+    public bool IsInTransitLockout => _isInTransitLockout;
+
+    /// <summary>最近一次跳板/转场落地稳定完成时的单调时间戳（毫秒；未发生时为 0）。</summary>
+    public long LastTransitLandedAtMs => _lastTransitLandedAtMs;
+
+    /// <summary>当前宏观导航执行回执快照（供副本流程区分外部抢占与宏导航自身态）。</summary>
+    public MovementMacroFeedback MacroFeedback => _arbiter.GetMacroFeedback();
+
+    /// <summary>当前宏观寻路阻塞分类。</summary>
+    public MovementMacroBlockKind MacroBlockKind => _arbiter.MacroBlockKind;
+
+    /// <summary>宏观寻路当前是否仅到达吸附/回拉短停点。</summary>
+    public bool IsMacroArrivedShort => _arbiter.IsMacroArrivedShort;
+
+    /// <summary>宏观寻路当前连续失败次数。</summary>
+    public int MacroConsecutiveFailures => _arbiter.MacroConsecutiveFailures;
+
+    /// <summary>上一帧是否由宏观寻路驱动本地移动。</summary>
+    public bool WasMacroDrivingMovement => _arbiter.WasMacroDrivingMovement;
+
+    /// <summary>是否建议战斗调度器暂缓新硬读条以完成移位。</summary>
+    public bool ShouldHoldCastsForMovement => _arbiter.ShouldHoldCastsForMovement;
+
+    /// <summary>宏观寻路当前是否被手动输入、滞空转场、微观避险、战斗走位或读条保护等外部原因抢占（不含 Navex 自身 Planning 态）。</summary>
     public bool IsMacroMovementBlocked => IsMacroMovementBlockedBy(_arbiter, _macroController);
 
-    /// <summary>按仲裁器与 Navex 控制器状态判定宏观寻路是否正被外部阻塞或抢占（供统一运动与副本流程共用）。</summary>
+    /// <summary>按仲裁器状态判定宏观寻路是否正被外部合法抢占（严禁将宏导航自身 <c>Planning</c> 计为外部阻塞，避免看门狗自毁复位）。</summary>
     internal static bool IsMacroMovementBlockedBy(MovementArbiter? arbiter, MacroNavexController? macroController)
     {
-        if (arbiter is not null)
+        _ = macroController;
+        if (arbiter is null)
+            return false;
+
+        if (arbiter.IsStopFlushActive)
+            return true;
+
+        if (arbiter.Owner is MovementOwner.UserManualOverride
+            or MovementOwner.TransitLockout
+            or MovementOwner.MicroSolver
+            or MovementOwner.CombatPositioning)
         {
-            if (arbiter.IsStopFlushActive)
-                return true;
-
-            if (arbiter.Owner is MovementOwner.UserManualOverride
-                or MovementOwner.MicroSolver
-                or MovementOwner.CombatPositioning)
-            {
-                return true;
-            }
-
-            if (arbiter.LastLockReason is MovementLockReason.ManualOverride
-                or MovementLockReason.ManualHysteresis
-                or MovementLockReason.MicroHazard
-                or MovementLockReason.MicroFacing
-                or MovementLockReason.MicroHoldClear
-                or MovementLockReason.MicroStopFlush
-                or MovementLockReason.MacroCastHold
-                or MovementLockReason.CombatPositioningDirect
-                or MovementLockReason.CombatPositioningNavex
-                or MovementLockReason.CombatPositioningCastHold)
-            {
-                return true;
-            }
+            return true;
         }
 
-        return macroController is { Status: MacroNavigationStatus.Planning };
+        return arbiter.LastLockReason is MovementLockReason.ManualOverride
+            or MovementLockReason.ManualHysteresis
+            or MovementLockReason.AirborneOrTransit
+            or MovementLockReason.MicroHazard
+            or MovementLockReason.MicroFacing
+            or MovementLockReason.MicroHoldClear
+            or MovementLockReason.MicroStopFlush
+            or MovementLockReason.MacroCastHold
+            or MovementLockReason.CombatPositioningDirect
+            or MovementLockReason.CombatPositioningNavex
+            or MovementLockReason.CombatPositioningCastHold
+            or MovementLockReason.CombatPositioningHold
+            or MovementLockReason.ExternalFacing;
     }
 
     /// <inheritdoc />
@@ -147,9 +190,26 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
             _arbiter.ReleaseMicroOwnership();
         _wasControllingMovement = controlMove;
 
-        var active = (dutyFlowActive || controlMove)
+        var externalFacing = _externalFacingSource?.LatestExternalFacingRequest ?? ExternalFacingRequest.None;
+        var hasExternalFacing = externalFacing.IsActive && float.IsFinite(externalFacing.FacingRadians);
+        var active = (dutyFlowActive || controlMove || hasExternalFacing)
             && !_configuration.ShouldDisableInPvp(_duty.IsPvP());
         if (!active || _objectTable.LocalPlayer is not { } player)
+        {
+            Release();
+            return;
+        }
+
+        var locoFlags = _auras?.ReadLocomotionFlags() ?? PlayerLocomotionFlags.None;
+        var isBetweenAreas = (locoFlags & PlayerLocomotionFlags.IsBetweenAreas) != 0
+            || (_condition is not null && (_condition[ConditionFlag.BetweenAreas] || _condition[ConditionFlag.BetweenAreas51]));
+        var isOccupied = (locoFlags & PlayerLocomotionFlags.IsOccupied) != 0
+            || (_condition is not null && (_condition[ConditionFlag.WatchingCutscene]
+                || _condition[ConditionFlag.WatchingCutscene78]
+                || _condition[ConditionFlag.OccupiedInCutSceneEvent]
+                || _condition[ConditionFlag.OccupiedInQuestEvent]
+                || _condition[ConditionFlag.OccupiedInEvent]));
+        if (player.IsDead || isBetweenAreas || isOccupied)
         {
             Release();
             return;
@@ -205,6 +265,10 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
             plannedNextCastMs = commitment.PlannedNextCastMs;
         }
 
+        var inCombat = (_condition is not null && _condition[ConditionFlag.InCombat])
+            || (_auras is not null && _auras.IsInCombat());
+        var transitLockRemainingSec = UpdateTransitLockout(player.Position, nowMs, inCombat, locoFlags);
+
         _arbiter.Update(
             player.Position,
             in micro,
@@ -215,15 +279,23 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
             gcdRemainingMs,
             needStopBeforeNextCast,
             stopFlushMarginMs,
-            plannedNextCastMs);
+            plannedNextCastMs,
+            isAirborneOrTransit: _isInTransitLockout,
+            transitLockRemainingSec: transitLockRemainingSec,
+            lastTransitLandedAtMs: _lastTransitLandedAtMs,
+            externalFacing: in externalFacing);
 
-        var inCombat = _condition is not null && _condition[ConditionFlag.InCombat];
-        var shouldSampleCorridor = (macro.IsActive || combatPositioningReq.IsActive || inCombat)
-            && (_configuration.Mechanics.ComputeIsEffectivelyActive() || dutyFlowActive);
+        // 仅在机制避险实际启用且非转场锁定时采样走廊可行走位图，避免主城/脱战非避险场景浪费 Navex IPC。
+        var shouldSampleCorridor = !_isInTransitLockout
+            && _configuration.Mechanics.ComputeIsEffectivelyActive()
+            && (macro.IsActive || combatPositioningReq.IsActive || inCombat);
         if (shouldSampleCorridor)
         {
             Span<Vector2> waypointsXZ = stackalloc Vector2[64];
-            var wpCount = _macroController.CopyActiveWaypointsXZ(waypointsXZ);
+            var activeNavController = _arbiter.Owner == MovementOwner.CombatPositioning
+                ? _arbiter.CombatNavexController
+                : _macroController;
+            var wpCount = activeNavController.CopyActiveWaypointsXZ(waypointsXZ);
             _patchSampler.UpdateFrame(player.Position, nowSec, activeWaypointsXZ: waypointsXZ[..wpCount]);
         }
     }
@@ -231,12 +303,13 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
     private bool IsCastingOutsideSlidecast(IPlayerCharacter player)
     {
         var liveCast = _actions?.ReadCurrentCast();
-        if (liveCast is { IsMountOrEventItem: true })
-            return false;
-
         var isCasting = liveCast is { ActionId: > 0 } || player.IsCasting;
         if (!isCasting)
             return false;
+
+        // 坐骑、返回与任务道具/机关交互读条（Mount / EventItem）不可滑步，整段读条期间一律保持 CastHold。
+        if (liveCast is { IsMountOrEventItem: true })
+            return true;
 
         var totalSec = player.TotalCastTime;
         var currentSec = player.CurrentCastTime;
@@ -290,6 +363,74 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
         }
     }
 
+    private float UpdateTransitLockout(Vector3 playerPos3D, long nowMs, bool inCombat, PlayerLocomotionFlags flags)
+    {
+        // 仅跳板/强制腾空（Jumping61）与跨区读图触发滞空安全锁；严禁将纯普通起跳（IsNormalJumping）或战斗水平突进/击退锁死。
+        var flagTransit = flags.HasSpecialJumping()
+            || (flags & PlayerLocomotionFlags.IsBetweenAreas) != 0;
+
+        var absDy = 0f;
+        var hasTeleportDiscontinuity = false;
+        if (_hasLastPlayerPos)
+        {
+            var dtSec = (nowMs - _lastSampleMs) / 1000f;
+            absDy = MathF.Abs(playerPos3D.Y - _lastPlayerPos3D.Y);
+            if (dtSec > 0f && dtSec <= 0.5f)
+            {
+                var dx = playerPos3D.X - _lastPlayerPos3D.X;
+                var dz = playerPos3D.Z - _lastPlayerPos3D.Z;
+                var deltaXZ = MathF.Sqrt((dx * dx) + (dz * dz));
+                hasTeleportDiscontinuity = absDy > VerticalTeleportThresholdYalms
+                    || (!inCombat && deltaXZ > NonCombatHorizontalTeleportThresholdYalms);
+            }
+        }
+
+        if (flagTransit || hasTeleportDiscontinuity)
+        {
+            _transitAirborneActive = true;
+            _landingSettleFrames = 0;
+            _transitSettleUntilMs = 0L;
+            _isInTransitLockout = true;
+        }
+        else if (_transitAirborneActive)
+        {
+            if (_hasLastPlayerPos && absDy < LandingSettleDeltaYThresholdYalms)
+            {
+                _landingSettleFrames++;
+                if (_landingSettleFrames >= LandingSettleRequiredFrames)
+                {
+                    _transitAirborneActive = false;
+                    _transitSettleUntilMs = checked(nowMs + LandingSettleHysteresisMs);
+                }
+            }
+            else
+            {
+                _landingSettleFrames = 0;
+            }
+
+            _isInTransitLockout = true;
+        }
+        else if (_isInTransitLockout)
+        {
+            if (nowMs >= _transitSettleUntilMs)
+            {
+                _isInTransitLockout = false;
+                _lastTransitLandedAtMs = nowMs;
+            }
+        }
+
+        _lastPlayerPos3D = playerPos3D;
+        _lastSampleMs = nowMs;
+        _hasLastPlayerPos = true;
+
+        if (!_isInTransitLockout)
+            return 0f;
+
+        return _transitAirborneActive
+            ? LandingSettleHysteresisMs / 1000f
+            : MathF.Max(0f, (_transitSettleUntilMs - nowMs) / 1000f);
+    }
+
     private void ResetCombatPositioningLogState()
     {
         _lastCpLoggedDutyActive = false;
@@ -305,6 +446,11 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
 
         _wasActive = false;
         _wasControllingMovement = false;
+        _hasLastPlayerPos = false;
+        _transitAirborneActive = false;
+        _landingSettleFrames = 0;
+        _transitSettleUntilMs = 0L;
+        _isInTransitLockout = false;
         _combatPositioning?.Reset();
         ResetCombatPositioningLogState();
         _arbiter.Reset();

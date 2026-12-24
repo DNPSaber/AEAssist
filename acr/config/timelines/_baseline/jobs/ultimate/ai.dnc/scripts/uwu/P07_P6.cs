@@ -13,6 +13,7 @@ public sealed class P07_P6Script : ITimelineJobScript
 
         plan.OnMechanic("p6_11143_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
             .Note("P6 二运魔导核爆（高伤AOE后交治疗之华尔兹抬血）", "P6 Tank Purge (Magical Raidwide / High) - Curing Waltz (party heal)")
-            .UseCommand("mit.party.curing_waltz");
+            .UseCommand("mit.party.curing_waltz")
+            .RetryUntilWindowEnd();
     }
 }

@@ -369,6 +369,78 @@ internal readonly ref struct RedMageContext
     public bool ReserveCorps => SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.ReserveCorps, false);
     public bool ReserveDisplace => SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.ReserveDisplace, false);
     public bool HoldDisplacementWhileMoving => SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.HoldDisplacementWhileMoving, true);
+
+    /// <summary>
+    /// 开启“魔三连打不到时等待”且附魔连击下一步仅因距离够不到、魔元或魔法剑术足以继续时返回 true，
+    /// 供 GCD 阶段暂停读条与其他技能空转等待；普通连击、连击过期、资源不足或动作本身不可用时返回 false。
+    /// </summary>
+    public bool HoldMeleeComboForRange
+    {
+        get
+        {
+            if (!EnchantedMeleeComboInProgress)
+                return false;
+            // 连击会在下一发 GCD 前过期时无需等待：届时连击已断，按常规决策处理。
+            if (Frame.ExecutionWindow.GcdRemainingMs is > 0 and var gcdRemaining
+                && Frame.Player.Combo is { RemainingMs: var comboRemaining }
+                && comboRemaining <= gcdRemaining)
+                return false;
+            if (!SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.HoldComboOutOfRange, false))
+                return false;
+            if (!RedMagePolicy.TryPendingMeleeComboStep(in this, out var next, out var range, out var manaCost))
+                return false;
+            if (Swordplay <= 0 && (WhiteMana < manaCost || BlackMana < manaCost))
+                return false;
+            if (!ComboStepReady(next))
+                return false;
+            return !CanReach(next, range);
+        }
+    }
+
+    // 当前连击步是否为附魔魔法剑/魔划圆斩连击（远程动作已归一为附魔 ID）。
+    private bool EnchantedMeleeComboInProgress
+    {
+        get
+        {
+            var combo = Combo;
+            return combo == EnchantedRiposte.CanonicalId || combo == EnchantedZwerchhau.CanonicalId
+                || combo == EnchantedMoulinet.CanonicalId || combo == EnchantedMoulinetDeux.CanonicalId;
+        }
+    }
+
+    // 下一步动作除射程外应已可用（解锁、解析、AoE 禁用、原生目标与前瞻冷却均通过），避免被禁用或联动别的技能时白等。
+    private bool ComboStepReady(ActionCatalogEntry next)
+    {
+        if (CanUse(next))
+            return true;
+
+        if (FrameQuery.Action(Frame, next.Key) is not { } state
+            || state.Availability != Availability.Available
+            || state.IsUnlocked != true
+            || (!next.RequiresReplacementResolution && state.ResolvedId != next.CanonicalId)
+            || (Frame.AoeDisabled && next.HasOffensiveAoe(state.ResolvedId))
+            || !ActionReadyQuery.AcceptsNativeTarget(state, NativeTarget))
+            return false;
+
+        // 前瞻模态已由 CanUse 按下一发 GCD 窗口校验冷却；实际提交模态再兼容目标超距导致 IsUsable 为 false 的情况。
+        if (Forecast)
+            return false;
+
+        if (state.IsUsable == true
+            || (state.IsOffCooldown == true && state.IsResourceSufficient != false))
+            return true;
+
+        // oGCD 插槽或 GCD 冷却中的评估按下一发 GCD 窗口判断冷却与资源，与前瞻路径保持一致。
+        return ActionReadyQuery.TryReadyByResolved(
+                state,
+                next,
+                Math.Max(0L, Frame.ExecutionWindow.GcdRemainingMs ?? 0L),
+                Frame.AoeDisabled,
+                out var resolved,
+                nativeTargetObjectId: NativeTarget)
+            && (next.RequiresReplacementResolution || resolved == next.CanonicalId);
+    }
+
     public bool AutoHeal => SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.Heal, false);
     public int HealHpThreshold => RedMagePolicy.ReadHealThresholdPercent(CallbackContext);
 

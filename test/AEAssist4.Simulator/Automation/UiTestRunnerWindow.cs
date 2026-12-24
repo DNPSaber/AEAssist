@@ -68,13 +68,15 @@ internal sealed class UiTestRunnerWindow : GameWindow
         "host" => [new MainWindowAndHostModulesSuite()],
         "combat" => [new CombatRoutineMainPanelSuite()],
         "bard" => [new BardThreePopupsSuite()],
+        "tank" => [new TankSupportBarSuite()],
         "all" =>
         [
             new MainWindowAndHostModulesSuite(),
             new CombatRoutineMainPanelSuite(),
             new BardThreePopupsSuite(),
+            new TankSupportBarSuite(),
         ],
-        _ => throw new ArgumentException($"Unknown --suite value '{suiteFilter}'. Expected all|host|combat|bard."),
+        _ => throw new ArgumentException($"Unknown --suite value '{suiteFilter}'. Expected all|host|combat|bard|tank."),
     };
 
     private static void PrintSummary(UiTestRunReport report, string outputDir)

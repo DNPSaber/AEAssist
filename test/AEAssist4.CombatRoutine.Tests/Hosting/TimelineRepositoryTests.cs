@@ -293,6 +293,93 @@ public sealed class TimelineRepositoryTests
         Assert.Contains("cannot be installed", state.Error, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void CommitStagedFolderArchivesAndRotatesBackupsPreservedByPruneStaleFolders()
+    {
+        using var temp = new TemporaryDirectory();
+        var timelinesRoot = Path.Combine(temp.Path, "Timelines");
+        Directory.CreateDirectory(timelinesRoot);
+
+        // First commit (v1) has no prior directory to back up.
+        CommitTestVersion(timelinesRoot, "my-repo", "1.0.0");
+        var backupsRoot = Path.Combine(timelinesRoot, TimelineRepositoryInstaller.BackupsFolderName);
+        Assert.False(Directory.Exists(backupsRoot));
+
+        // 4 more updates produce 4 backups, rotated down to MaxBackupsPerRepository (3).
+        for (var i = 2; i <= 5; i++)
+        {
+            Thread.Sleep(20);
+            CommitTestVersion(timelinesRoot, "my-repo", $"{i}.0.0");
+        }
+
+        var backups = Directory.GetDirectories(backupsRoot, "my-repo-*");
+        Assert.Equal(TimelineRepositoryInstaller.MaxBackupsPerRepository, backups.Length);
+
+        // Even when .backups is old, PruneStaleFolders must keep it while pruning .staging.
+        var stagingOld = Path.Combine(timelinesRoot, TimelineRepositoryInstaller.StagingFolderName);
+        Directory.CreateDirectory(stagingOld);
+        var oldUtc = DateTime.UtcNow.AddHours(-3);
+        Directory.SetLastWriteTimeUtc(stagingOld, oldUtc);
+        Directory.SetLastWriteTimeUtc(backupsRoot, oldUtc);
+
+        TimelineRepositoryInstaller.PruneStaleFolders(timelinesRoot, maxAgeMinutes: 60);
+        Assert.False(Directory.Exists(stagingOld));
+        Assert.True(Directory.Exists(backupsRoot));
+        Assert.Equal(TimelineRepositoryInstaller.MaxBackupsPerRepository, Directory.GetDirectories(backupsRoot, "my-repo-*").Length);
+    }
+
+    [Fact]
+    public async Task InstallAndUninstallTriggerRepositoriesChangedNotification()
+    {
+        using var temp = new TemporaryDirectory();
+        var timelinesRoot = Path.Combine(temp.Path, "Timelines");
+        var manifest = Manifest("my-timelines", "1.0.0");
+        var zip = BuildZip(
+            ("my-timelines-main/timeline-repo.json", manifest),
+            ("my-timelines-main/encounters/arcadion/m9s.encounter.json", Encoding.UTF8.GetBytes("{}")));
+
+        var config = new Configuration();
+        config.CombatRoutine.TimelineRepositorySources.Add(new TimelineRepositorySourceEntry
+        {
+            Url = "https://github.com/example/timelines",
+            Label = "Example",
+        });
+
+        var notifications = 0;
+        using var service = new TimelineRepositoryService(
+            config,
+            NullPluginInterface(),
+            timelinesRoot,
+            bundledTimelinesRoot: null,
+            handler: new StubHttpMessageHandler(request =>
+            {
+                var url = request.RequestUri!;
+                if (url.Host == "raw.githubusercontent.com")
+                    return StubHttpMessageHandler.Bytes(HttpStatusCode.OK, manifest);
+                if (url.Host == "codeload.github.com")
+                    return StubHttpMessageHandler.Bytes(HttpStatusCode.OK, zip);
+                return StubHttpMessageHandler.Empty(HttpStatusCode.NotFound);
+            }),
+            timelineCoordinator: null,
+            dispatcher: null,
+            aura: null,
+            onRepositoriesChanged: () => notifications++);
+
+        Assert.True(await service.InstallSourceAsync("https://github.com/example/timelines", TestContext.Current.CancellationToken));
+        Assert.Equal(1, notifications);
+
+        Assert.True(service.Uninstall("my-timelines"));
+        Assert.Equal(2, notifications);
+    }
+
+    private static void CommitTestVersion(string timelinesRoot, string repoId, string version)
+    {
+        var staged = Path.Combine(timelinesRoot, TimelineRepositoryInstaller.StagingFolderName, $"{repoId}-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(staged);
+        File.WriteAllBytes(Path.Combine(staged, TimelineRepositoryLayout.ManifestFileName), Manifest(repoId, version));
+        TimelineRepositoryInstaller.CommitStagedFolder(timelinesRoot, repoId, staged);
+    }
+
     private static byte[] Manifest(string id, string version) => Encoding.UTF8.GetBytes($$"""
         {"schema":"aeassist4-timeline-repo-v1","id":"{{id}}","displayName":"Example","official":false,"version":"{{version}}","updatedAt":"2024-05-01"}
         """);

@@ -22,6 +22,7 @@ public sealed class P03_p3_p4Script : ITimelineJobScript
         plan.OnMechanic("p3", "p3_46521_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 斗志昂扬（双体开场全屏AOE交大地神增疗）", "P3 Divers' Dare (Magical Raidwide / High) - Nature's Minne (party healing boost) [opener]")
             .UseCommand("mit.party.natures_minne")
+            .RetryUntilWindowEnd()
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p3", "p3_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
@@ -32,6 +33,7 @@ public sealed class P03_p3_p4Script : ITimelineJobScript
         plan.OnMechanic("p3", "p3_46538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 火浪回切（全屏魔法AOE交行吟）", "P3 Cutback Blaze (Magical Raidwide / High) - Troubadour (party mitigation)")
             .UseCommand("mit.party.troubadour")
+            .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p3", 46570, occurrence: 1, TimelineAnchor.Start, leadMs: 17_000, windowMs: 25_000)
@@ -49,16 +51,19 @@ public sealed class P03_p3_p4Script : ITimelineJobScript
         plan.OnMechanic("p4", "p4_44487_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 混合爆破（连环分摊掉血交大地神增疗）", "P4 Scathing Steam (Magical Raidwide / Medium) - Nature's Minne (party healing boost)")
             .UseCommand("mit.party.natures_minne")
+            .RetryUntilWindowEnd()
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4", "p4_46510_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 极限火蛇夺浪（高危双蛇全屏AOE交行吟）", "P4 Xtreme Firesnaking (Magical Raidwide / Lethal) - Troubadour (party mitigation)")
             .UseCommand("mit.party.troubadour")
+            .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4", "p4_46581_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 炽红返场（终盘全屏AOE交大地神增疗）", "P4 Re-entry Blast (Magical Raidwide / Medium) - Nature's Minne (party healing boost) [finale]")
             .UseCommand("mit.party.natures_minne")
+            .RetryUntilWindowEnd()
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4", "p4_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
             .Note("P4 惊涛骇浪（全团击退）· 亲疏自行防击退", "P4 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")

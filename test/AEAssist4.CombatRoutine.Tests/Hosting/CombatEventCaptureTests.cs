@@ -17,6 +17,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using GameObjectId = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObjectId;
 using NativeCharacter = FFXIVClientStructs.FFXIV.Client.Game.Character.Character;
+using NativeGameObject = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 
 namespace AEAssist4.CombatRoutine.Tests;
 
@@ -279,6 +280,133 @@ public sealed unsafe class CombatEventCaptureTests
         Assert.Equal(7UL, eventsBuffer[0].ActorObjectId);
         Assert.Equal(2001u, eventsBuffer[0].ActionId);
         Assert.Equal(20UL, eventsBuffer[0].TargetObjectId);
+    }
+
+    [Fact]
+    public void SnapshotSourcePreservesZeroActorForEnvironmentalStatusesOnLocalPlayer()
+    {
+        var clock = new FakeClock { ElapsedMs = 100 };
+        var statusVtable = new NativeCharacter.CharacterVirtualTable { GetStatusManager = &PresentStatusManager };
+        var playerNative = new CharacterWithStatuses { Character = new() { VirtualTable = &statusVtable } };
+        const uint localPlayerId = 42;
+        const uint partyHealerId = 9;
+        // 槽位 0：场地毒池环境 DoT（SourceObject = 0）
+        playerNative.Statuses.Status[0] = new()
+        {
+            StatusId = 3001,
+            Param = 1,
+            RemainingTime = 12f,
+            SourceObject = new() { Id = 0UL }
+        };
+        // 槽位 1：无效对象哨兵（SourceObject = 0xE0000000）的环境状态
+        playerNative.Statuses.Status[1] = new()
+        {
+            StatusId = 3002,
+            Param = 1,
+            RemainingTime = 10f,
+            SourceObject = new() { Id = 0xE000_0000UL }
+        };
+        // 槽位 2：友方治疗施加的常规增益（SourceObject = partyHealerId）
+        playerNative.Statuses.Status[2] = new()
+        {
+            StatusId = 158,
+            Param = 1,
+            RemainingTime = 15f,
+            SourceObject = new() { Id = 0x1_0000_0000UL | partyHealerId }
+        };
+
+        var player = Player(localPlayerId, (nint)(&playerNative));
+        var source = CreateSnapshotSource(clock, [player], localPlayer: player);
+        var statusesBuffer = new StatusSnapshot[8];
+        var eventsBuffer = new CombatEvent[8];
+
+        // 1) 施加边沿：环境状态保留 ActorObjectId == 0UL 且 TargetObjectId == localPlayerId；友方增益保留真实来源 ID。
+        Assert.True(source.TryCopyStatuses(statusesBuffer, out var statusCount));
+        Assert.Equal(3, statusCount);
+        var eventCount = source.CopyEvents(0, 100, eventsBuffer, out _);
+        Assert.Equal(3, eventCount);
+        var applied = eventsBuffer[..eventCount].ToArray();
+
+        Assert.Contains(applied, e => e.Kind == CombatEventKind.StatusApplied
+            && e.ActionId == 3001u
+            && e.ActorObjectId == 0UL
+            && e.TargetObjectId == localPlayerId
+            && e.AuxiliaryValue == 1u);
+        Assert.Contains(applied, e => e.Kind == CombatEventKind.StatusApplied
+            && e.ActionId == 3002u
+            && e.ActorObjectId == 0UL
+            && e.TargetObjectId == localPlayerId
+            && e.AuxiliaryValue == 1u);
+        Assert.Contains(applied, e => e.Kind == CombatEventKind.StatusApplied
+            && e.ActionId == 158u
+            && e.ActorObjectId == partyHealerId
+            && e.TargetObjectId == localPlayerId);
+        source.OnPublished();
+
+        // 2) 移出毒池并移除状态：StatusRemoved 同样保留 ActorObjectId == 0UL 且 TargetObjectId == localPlayerId。
+        clock.ElapsedMs = 200;
+        playerNative.Statuses.Status[0] = default;
+        playerNative.Statuses.Status[1] = default;
+        Assert.True(source.TryCopyStatuses(statusesBuffer, out statusCount));
+        Assert.Equal(1, statusCount);
+        eventCount = source.CopyEvents(100, 200, eventsBuffer, out _);
+        Assert.Equal(2, eventCount);
+        var removed = eventsBuffer[..eventCount].ToArray();
+
+        Assert.Contains(removed, e => e.Kind == CombatEventKind.StatusRemoved
+            && e.ActionId == 3001u
+            && e.ActorObjectId == 0UL
+            && e.TargetObjectId == localPlayerId);
+        Assert.Contains(removed, e => e.Kind == CombatEventKind.StatusRemoved
+            && e.ActionId == 3002u
+            && e.ActorObjectId == 0UL
+            && e.TargetObjectId == localPlayerId);
+    }
+
+    [Fact]
+    public void SnapshotSourceCopiesEventObjEntitiesAndReadsNativeEventStateWithoutTrustSampling()
+    {
+        var clock = new FakeClock { ElapsedMs = 500 };
+        var activePuddleNative = new NativeGameObject { EventState = 0 };
+        var despawnedPuddleNative = new NativeGameObject { EventState = 7 };
+
+        const uint voidzoneOid = 0x1E9E3Cu;
+        var activePuddle = EventObj(0xE000_0000u, voidzoneOid, new Vector3(10f, 0f, -5f), (nint)(&activePuddleNative));
+        var despawnedPuddle = EventObj(0xE000_0000u, voidzoneOid, new Vector3(-8f, 0f, 4f), (nint)(&despawnedPuddleNative));
+        var offlinePuddle = EventObj(0xE000_0000u, voidzoneOid, Vector3.Zero, address: 0);
+        var invalidAddrPuddle = EventObj(0xE000_0000u, voidzoneOid, Vector3.One, address: 0x1234);
+        var npc = BattleNpc(20, 9999, StatusFlags.Hostile, address: 0);
+
+        // 默认不启用 SetTrustActiveSampling(true)，模拟常规战斗全帧采样路径。
+        var source = CreateSnapshotSource(clock, [activePuddle, despawnedPuddle, offlinePuddle, invalidAddrPuddle, npc], localPlayer: Player(1), attackableId: 20);
+        var entities = new EntitySnapshot[8];
+
+        Assert.True(source.TryCopyEntities(entities, out var count));
+        Assert.Equal(5, count);
+
+        Assert.Equal(EntityObjectKind.EventObj, entities[0].ObjectKind);
+        Assert.Equal(voidzoneOid, entities[0].DataId);
+        Assert.Equal((byte)0, entities[0].EventState);
+
+        Assert.Equal(EntityObjectKind.EventObj, entities[1].ObjectKind);
+        Assert.Equal(voidzoneOid, entities[1].DataId);
+        Assert.Equal((byte)7, entities[1].EventState);
+
+        // 离线空地址与无效指针安全降级为 null，不抛出异常。
+        Assert.Equal(EntityObjectKind.EventObj, entities[2].ObjectKind);
+        Assert.Null(entities[2].EventState);
+        Assert.Equal(EntityObjectKind.EventObj, entities[3].ObjectKind);
+        Assert.Null(entities[3].EventState);
+
+        // 非 EventObj 实体在未启用 Trust 采样时保持不额外读取原生 EventState。
+        Assert.Equal(EntityObjectKind.BattleNpc, entities[4].ObjectKind);
+        Assert.Null(entities[4].EventState);
+
+        // 原生 EventState 由 0 变为 7 后，下一帧实时反映退场状态。
+        activePuddleNative.EventState = 7;
+        Assert.True(source.TryCopyEntities(entities, out count));
+        Assert.Equal(5, count);
+        Assert.Equal((byte)7, entities[0].EventState);
     }
 
     [Theory]
@@ -649,12 +777,25 @@ public sealed unsafe class CombatEventCaptureTests
             target: target, potions: null!, clock: clock, data: data, eventCapture: capture);
     }
 
-    private static IPlayerCharacter Player(uint id) =>
+    private static IPlayerCharacter Player(uint id, nint address = 0) =>
         DispatchProxyStub.Create<IPlayerCharacter>((method, _) => method.Name switch
         {
+            "get_Address" => address,
             "get_EntityId" => id,
             "get_GameObjectId" => (ulong)id,
             "get_ObjectKind" => ObjectKind.Pc,
+            _ => DispatchProxyStub.Default(method.ReturnType),
+        });
+
+    private static IGameObject EventObj(uint id, uint dataId, Vector3 position, nint address) =>
+        DispatchProxyStub.Create<IGameObject>((method, _) => method.Name switch
+        {
+            "get_Address" => address,
+            "get_EntityId" => id,
+            "get_GameObjectId" => (ulong)id,
+            "get_BaseId" => dataId,
+            "get_Position" => position,
+            "get_ObjectKind" => ObjectKind.EventObj,
             _ => DispatchProxyStub.Default(method.ReturnType),
         });
 

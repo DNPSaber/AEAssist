@@ -15,17 +15,21 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2", "p2_32362_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 双体太阳射线 #1（双T死刑交生命回生法）", "P2 Solar Ray (Magical Tankbuster / Lethal) - Protraction (max HP & healing boost)")
             .UseCommand("mit.ally.protraction")
+            .RetryUntilWindowEnd()
             .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2", "p2_31528_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 盾连击S（死刑单保交生命回生法）", "P2 Beyond Defense (Physical Tankbuster / Low) - Protraction (max HP & healing boost)")
             .UseCommand("mit.ally.protraction")
+            .RetryUntilWindowEnd()
             .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2", "p2_31538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 欧米茄陨石流星（致命多段分摊交野战治疗阵）", "P2 Optimized Meteor (Magical Multi-Hit / Lethal) - Sacred Soil (party 10% mitigation & regen) [3 hits]")
-            .UseCommand("mit.party.sacred_soil");
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p2", "p2_31524_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 宇宙记忆（双体转场致命AOE交异想的幻光）", "P2 Cosmo Memory (Magical Raidwide / Lethal) - Fey Illumination (party magic mitigation & heal boost) [intermission]")
             .UseCommand("mit.party.fey_illumination")
+            .RetryUntilWindowEnd()
             .Confirm("fey-illumination", timeoutMs: 4000, phaseBound: true);
     }
 }

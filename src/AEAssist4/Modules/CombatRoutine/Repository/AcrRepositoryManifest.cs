@@ -126,6 +126,29 @@ public sealed record AcrRepositoryManifest
         contractVersion >= CombatRoutineContractVersion.MinSupported
         && contractVersion <= CombatRoutineContractVersion.Current;
 
+    /// <summary>比较远端版本是否新于本地版本（优先 SemVer 数值比较，否则按忽略大小写的字符串差异判定）。</summary>
+    public static bool IsNewerVersion(string? remote, string? local)
+    {
+        if (string.IsNullOrWhiteSpace(remote))
+            return false;
+
+        if (string.IsNullOrWhiteSpace(local))
+            return true;
+
+        var remoteTrimmed = remote.Trim();
+        var localTrimmed = local.Trim();
+        if (string.Equals(remoteTrimmed, localTrimmed, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (Version.TryParse(remoteTrimmed.TrimStart('v', 'V'), out var remoteVersion)
+            && Version.TryParse(localTrimmed.TrimStart('v', 'V'), out var localVersion))
+        {
+            return remoteVersion > localVersion;
+        }
+
+        return true;
+    }
+
     /// <summary>校验包目录名：1..64 位 ASCII 标识符，禁止路径分隔与保留段。</summary>
     public static bool IsValidFolderName(string? folderName)
     {

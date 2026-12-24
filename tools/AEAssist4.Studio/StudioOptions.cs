@@ -11,10 +11,13 @@ public sealed class StudioOptions
     /// <summary>监听端口（0 表示自动分配本地回环临时端口）。</summary>
     public int Port { get; init; } = DefaultCliPort;
 
-    /// <summary>纯数据 <c>data/duties</c> 根目录（留空时自动探测仓库 <c>data/duties</c> 或运行目录 <c>Duties</c>）。</summary>
+    /// <summary>纯数据 <c>data/duties</c> 只读基线根目录（留空时自动探测仓库 <c>data/duties</c> 或运行目录 <c>Duties</c>）。</summary>
     public string? ScriptsDirectory { get; init; }
 
-    /// <summary>用户脚本/配置覆写根目录（默认 <c>Config/Mechanics/Overrides</c>）。</summary>
+    /// <summary>可选的用户可写 Duties 目录（生产环境为 <c>pluginConfigs/AEAssist4/Duties/</c>）；设置后保存的流程只写入此目录。</summary>
+    public string? UserDutiesDirectory { get; init; }
+
+    /// <summary>用户脚本/配置覆写根目录（默认：设置了 <see cref="UserDutiesDirectory"/> 时落其下 <c>overrides/</c>，否则 <c>Config/Mechanics/Overrides</c>）。</summary>
     public string? OverridesDirectory { get; init; }
 
     /// <summary>Roslyn 可选脚本编译磁盘缓存目录（留空时自动落在临时目录）。</summary>
@@ -31,6 +34,9 @@ public sealed class StudioOptions
 
     /// <summary>默认 ACR 目录（仅在服务端启动配置中指定，绝不接受请求体任意路径）。</summary>
     public string? DefaultAcrDirectory { get; init; }
+
+    /// <summary>可选的用户可写外部 ACR 目录（与 <see cref="DefaultAcrDirectory"/> 叠加加载，用户同名包优先）。</summary>
+    public string? UserAcrDirectory { get; init; }
 
     /// <summary>默认界面语言（<c>zh-CN</c> / <c>en</c> / <c>auto</c>）。</summary>
     public string Lang { get; init; } = "auto";

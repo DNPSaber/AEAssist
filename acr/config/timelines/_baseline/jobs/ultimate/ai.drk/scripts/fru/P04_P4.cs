@@ -18,6 +18,7 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P4 真夜舞蹈（第1段死刑开奉献）", "P4 Somber Dance (Physical Tankbuster / Lethal) - Oblation (10% mitigation)")
             .UseCommand("mit.self.oblation")
+            .RetryUntilWindowEnd()
             .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 真夜舞蹈（魔力充足时叠加黑盾）", "P4 Somber Dance (Physical Tankbuster / Lethal) - The Blackest Night (poll until MP ready)")
@@ -25,18 +26,22 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_40285_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 真夜舞蹈（第2段物理死刑开铁壁）", "P4 Somber Dance (Physical Tankbuster / Lethal) - Rampart (20% personal mitigation)")
             .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_40250_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 无尽顿悟（第1次全屏分摊致命AOE交雪仇）", "P4 Morn Afah (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_40298_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 时间结晶（大AoE交暗黑布道）", "P4 Crystallize Time (Magical Raidwide / Lethal) - Dark Missionary (party magic mitigation)")
             .UseCommand("mit.party.dark_missionary")
+            .RetryUntilWindowEnd()
             .Confirm("dark-missionary", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_40241_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 圣龙气息（时间结晶期死刑开暗影墙）", "P4 Longing of the Lost (Magical Tankbuster / Lethal) - Shadowed Vigil (major personal mitigation) [2 hits]")
-            .UseCommand("mit.self.shadow_wall");
+            .UseCommand("mit.self.shadow_wall")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p4_40241_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 圣龙气息（魔力充足时叠加黑盾）", "P4 Longing of the Lost (Magical Tankbuster / Lethal) - The Blackest Night (poll until MP ready) [2 hits]")
             .Poll(TryBlackestNight);
@@ -46,6 +51,7 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_40250_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 无尽顿悟（第2次全屏分摊交雪仇并覆盖P5起手光尘之剑）", "P4 Morn Afah (Magical Raidwide / Lethal) - Reprisal (party mitigation) [opener]")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
     }
 

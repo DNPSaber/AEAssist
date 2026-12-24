@@ -18,12 +18,15 @@ public sealed class P06_P4Script : ITimelineJobScript
             .UseCommand("util.anti_kb");
         plan.OnMechanic("p4_9917_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
             .Note("P4 热离子光束（双体阶段全屏AOE交治疗之华尔兹抬血）", "P4 Thermionic Beam (Magical Raidwide / High) - Curing Waltz (party heal)")
-            .UseCommand("mit.party.curing_waltz");
+            .UseCommand("mit.party.curing_waltz")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p4_9914_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 百万核爆（双体致命分摊AOE交防守之桑巴）", "P4 Megaflare (Magical Raidwide / Lethal) - Shield Samba (party mitigation)")
-            .UseCommand("mit.party.shield_samba");
+            .UseCommand("mit.party.shield_samba")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p4_9961_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
             .Note("P4 万亿核爆（双体软狂暴致命AOE交治疗之华尔兹抬血）", "P4 Teraflare (Magical Raidwide / Lethal) - Curing Waltz (party heal)")
-            .UseCommand("mit.party.curing_waltz");
+            .UseCommand("mit.party.curing_waltz")
+            .RetryUntilWindowEnd();
     }
 }

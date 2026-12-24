@@ -107,6 +107,8 @@ public sealed partial class TimelineInterpreter(
     private readonly TimelineBlackboard _blackboard = new();
 
     private readonly EncounterPhaseTracker _phaseTracker = new();
+    // 已由职业时间轴脚本以 mit.* 命令监听接管的机制事件（phaseId → eventId 集合），供宿主自动减伤避让。
+    private Dictionary<string, HashSet<string>>? _mitigationCoveredEvents;
     private bool _preAdvancedPhaseValid;
     private long _preAdvancedPhaseAtMs;
     private ulong _preAdvancedPhaseSessionId;
@@ -196,6 +198,9 @@ public sealed partial class TimelineInterpreter(
     /// </summary>
     public int UndecidableConfirmations { get; private set; }
 
+    /// <summary>当前挂起的确认槽位数（诊断与测试用）。</summary>
+    internal int PendingConfirmations => CountActiveConfirms();
+
     /// <summary>原子发布一份时间轴（校验所有者、容量、结构与阶段绑定合法性；失败时完整保留上一份发布）。</summary>
     public TimelineRejectionReason Publish(TimelinePublication publication, PackageSessionKey currentSessionKey)
     {
@@ -253,6 +258,7 @@ public sealed partial class TimelineInterpreter(
             _hasPublication = true;
             _hasPhaseGraph = hasPhaseGraph;
             _watches = [];
+            _mitigationCoveredEvents = null;
             _prebuiltActions = [];
             _prebuiltNodeIds = [];
             _phaseWatchBuckets = new Dictionary<string, int[]>(StringComparer.Ordinal);
@@ -363,6 +369,7 @@ public sealed partial class TimelineInterpreter(
         _hasPublication = true;
         _hasPhaseGraph = hasPhaseGraph;
         _watches = compiledWatches;
+        _mitigationCoveredEvents = BuildMitigationCoveredEvents(compiledWatches);
         _prebuiltActions = prebuiltActions;
         _prebuiltNodeIds = prebuiltNodeIds;
         _phaseWatchBuckets = phaseWatchBuckets;
@@ -410,6 +417,7 @@ public sealed partial class TimelineInterpreter(
         _hasPublication = false;
         _hasPhaseGraph = false;
         _watches = [];
+        _mitigationCoveredEvents = null;
         _prebuiltActions = [];
         _prebuiltNodeIds = [];
         _phaseWatchBuckets = new Dictionary<string, int[]>(StringComparer.Ordinal);
@@ -757,23 +765,40 @@ public sealed partial class TimelineInterpreter(
     internal int GetDispatchedWatchIndex(int index)
         => (uint)index < (uint)_dispatchedWatchIndices.Length ? _dispatchedWatchIndices[index] : -1;
 
-    /// <summary>向解释器回报本帧已派发命名命令的受理结果，供 <c>RetryUntilWindowEnd</c> 决定是否完成或继续在窗口内重试。</summary>
+    /// <summary>
+    /// 向解释器回报本帧已派发命名命令的受理结果：
+    /// 窗口型监听（<see cref="TimelineWatchKind.Mechanic"/> / <see cref="TimelineWatchKind.PhaseTime"/>）首次派发被拒时
+    /// 继续留在窗口内逐帧重试（与 <c>RetryUntilWindowEnd</c> 同一路径，脚本不写该方法也生效），
+    /// 并按监听下标撤掉被拒那次刚挂上的 <c>Confirm</c> 槽位与对应取消日志，同帧同名命令互不误删。
+    /// </summary>
     public void ReportDispatchedCommandResult(int watchIndex, bool accepted)
     {
         if ((uint)watchIndex >= (uint)_watches.Length)
             return;
 
         var watch = _watches[watchIndex];
-        if (!watch.RetryUntilWindowEnd || watch.ActionKind != TimelineWatchActionKind.Command)
+        if (watch.ActionKind != TimelineWatchActionKind.Command)
             return;
 
         if (!accepted)
+        {
+            if (watch.Kind is TimelineWatchKind.Mechanic or TimelineWatchKind.PhaseTime)
+            {
+                if (!watch.RetryUntilWindowEnd && watch.ConfirmActionKey is not null)
+                    CancelArmedConfirmation(watchIndex);
+                _watchCompletedThisVisit[watchIndex] = false;
+            }
+            return;
+        }
+
+        if (!watch.RetryUntilWindowEnd)
             return;
 
         _watchCompletedThisVisit[watchIndex] = true;
         if (watch.ConfirmActionKey is { } confirmKey)
         {
             ArmPendingConfirmation(
+                watchIndex,
                 watch.CommandName,
                 new ActionCatalogKey(confirmKey),
                 _watchRetryArmedNowMs[watchIndex],
@@ -782,6 +807,50 @@ public sealed partial class TimelineInterpreter(
                 watch.ConfirmPhaseBound,
                 _watchRetryArmedTransitionCount[watchIndex]);
         }
+    }
+
+    /// <summary>
+    /// 该机制事件是否已由当前职业时间轴脚本的 <c>mit.*</c> 命名命令监听接管（且监听未限定队内位置）。
+    /// 接管按机制事件粒度判定：脚本为该事件配置任一 <c>mit.*</c> 命令后整个事件都归脚本排布（团伤与死刑通道同理），
+    /// 宿主自动减伤据此避让、不再补其它技能；未接管的机制仍走自动减伤兜底。
+    /// </summary>
+    public bool IsMitigationCoveredEvent(string? phaseId, string eventId)
+        => phaseId is { Length: > 0 }
+           && eventId.Length > 0
+           && _mitigationCoveredEvents is { } coveredByPhase
+           && coveredByPhase.TryGetValue(phaseId, out var coveredEvents)
+           && coveredEvents.Contains(eventId);
+
+    private static Dictionary<string, HashSet<string>>? BuildMitigationCoveredEvents(TimelineCompiledWatch[] watches)
+    {
+        Dictionary<string, HashSet<string>>? coveredByPhase = null;
+        for (var i = 0; i < watches.Length; i++)
+        {
+            var watch = watches[i];
+            if (watch.Kind != TimelineWatchKind.Mechanic
+                || watch.ActionKind != TimelineWatchActionKind.Command
+                || watch.AllowedPositions != PartyPositionMask.All
+                || watch.CommandName is not { } commandName
+                || !commandName.StartsWith("mit.", StringComparison.Ordinal)
+                || watch.ResolvedEventId is not { Length: > 0 } eventId)
+            {
+                continue;
+            }
+
+            var phaseId = watch.ResolvedPhaseId is { Length: > 0 } resolvedPhase ? resolvedPhase : watch.PhaseId;
+            if (string.IsNullOrEmpty(phaseId) || phaseId == "*")
+                continue;
+
+            coveredByPhase ??= new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            if (!coveredByPhase.TryGetValue(phaseId, out var coveredEvents))
+            {
+                coveredEvents = new HashSet<string>(StringComparer.Ordinal);
+                coveredByPhase.Add(phaseId, coveredEvents);
+            }
+            coveredEvents.Add(eventId);
+        }
+
+        return coveredByPhase;
     }
 
     private static bool IsCombatRelevant(in CombatFrame frame) =>
@@ -940,6 +1009,7 @@ public sealed partial class TimelineInterpreter(
     private struct PendingConfirmSlot
     {
         public bool Active;
+        public int WatchIndex;
         public string? CommandName;
         public ActionCatalogKey ActionKey;
         public long StartedAtMs;

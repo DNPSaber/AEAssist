@@ -29,6 +29,8 @@ internal sealed partial class RotationPanel
         UiLayout.TreeNode(App.Loc("combat.dev_acr_info"), () => // ACR 信息
         {
             UiText.Label(App.Loc("combat.acr_root", snapshot.AcrRootDirectory)); // ACR 目录：{0}
+            if (!string.IsNullOrWhiteSpace(snapshot.BundledAcrRootDirectory))
+                UiText.Disabled(App.Loc("combat.acr_bundled_root", snapshot.BundledAcrRootDirectory)); // 内置 ACR 目录：{0}
             UiText.Label(App.Loc("combat.acr_loaded", snapshot.LoadedFolderCount, snapshot.LoadedRotationCount)); // 已加载文件夹：{0}，入口：{1}
             UiText.Label(App.Loc("combat.current_rotation", snapshot.CurrentRotation?.DisplayName ?? App.Loc("combat.none"))); // 当前 ACR：{0}
             if (snapshot.CurrentRotation != null)
@@ -42,7 +44,12 @@ internal sealed partial class RotationPanel
                 UiLayout.Spacer();
                 UiText.Label(App.Loc("combat.acr_entries")); // 已加载 ACR：
                 foreach (var rotation in snapshot.LoadedRotations)
-                    UiText.Bullet($"{rotation.FolderName}: {rotation.DisplayName} [{rotation.Kind}] Lv.{rotation.MinLevel}-{rotation.MaxLevel}");
+                {
+                    var sourceTag = rotation.IsBundled
+                        ? App.Loc("combat.acr_source_bundled")  // 内置
+                        : App.Loc("combat.acr_source_external"); // 外部
+                    UiText.Bullet($"[{sourceTag}] {rotation.FolderName}: {rotation.DisplayName} [{rotation.Kind}] Lv.{rotation.MinLevel}-{rotation.MaxLevel}");
+                }
             }
 
             var records = snapshot.Records;

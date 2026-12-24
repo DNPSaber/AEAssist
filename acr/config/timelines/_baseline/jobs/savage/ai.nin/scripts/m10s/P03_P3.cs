@@ -20,6 +20,7 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_46538_1", TimelineAnchor.Impact, leadMs: 12000, windowMs: 2000)
             .Note("火浪回切 (全场AOE · 魔法/高伤) — 提前残影自保", "P3 Cutback Blaze (Magical Raidwide / High) - Shade Shift (personal shield)")
             .UseCommand("mit.self.shade_shift")
+            .RetryUntilWindowEnd()
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
 
     }

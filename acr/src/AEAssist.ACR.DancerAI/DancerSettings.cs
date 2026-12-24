@@ -15,6 +15,7 @@ internal static class DancerSettings
     public const string SaberDanceThreshold = "saber-dance-threshold";
     public const string AutoThreshold = "auto";
     public const string AutoPreDance = "auto-pre-dance";
+    public const string AutoDowntimeDance = "auto-downtime-dance";
 
     public const string MutAutoPreDanceOn = "mut.auto_pre_dance.on";
     public const string MutAutoPreDanceOff = "mut.auto_pre_dance.off";
@@ -81,6 +82,12 @@ internal static class DancerSettings
                 defaultValue: true,
                 sectionKey: "ai.dnc.section.combat", // 战斗与舞伴
                 descriptionKey: "ai.dnc.auto_improvisation_hint")
+            .AddToggleSetting(
+                AutoDowntimeDance,
+                "ai.dnc.auto_downtime_dance", // 停手期自动标准舞步
+                defaultValue: true,
+                sectionKey: "ai.dnc.section.combat", // 战斗与舞伴
+                descriptionKey: "ai.dnc.auto_downtime_dance_hint")
             .AddToggleSetting(
                 StrongAlign,
                 "ai.dnc.strong_align", // 强对齐

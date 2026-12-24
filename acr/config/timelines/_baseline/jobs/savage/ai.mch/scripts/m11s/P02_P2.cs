@@ -13,6 +13,7 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_46086_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 天顶的主宰 — 致命物理全团，提前 3s 策动减伤", "P2 Crown of Arcadia (Physical Raidwide / Lethal) - Tactician (party mitigation)")
             .UseCommand("mit.party.tactician")
+            .RetryUntilWindowEnd()
             .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
 
     }

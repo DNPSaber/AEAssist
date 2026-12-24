@@ -35,30 +35,7 @@ public static partial class ServiceRegistrar
         AddGeneratedDalamudServices(services);
         services.AddSingleton(CoreVersionInfo.Create());
 
-        // 先于业务服务与模块注册 RuntimePathLayout，避免构造后手工修补路径。
-        services.TryAddSingleton(sp =>
-        {
-            var pluginInterface = sp.GetRequiredService<IDalamudPluginInterface>();
-            return RuntimePathLayout.Resolve(
-                pluginInterface.AssemblyLocation?.Directory?.FullName,
-                pluginInterface.GetPluginConfigDirectory());
-        });
-
-        // [Service] 标记的框架服务与 MemApi 适配器 → 源生成注册。
-        AddGeneratedServices(services);
-
-        // IClock（模拟器可替换为虚拟时钟）与 IComputeClock（计算预算，始终走真实时钟）必须指向同一 Clock 实例。
-        services.AddSingleton<IClock>(static sp => sp.GetRequiredService<Clock>());
-        services.AddSingleton<IComputeClock>(static sp => sp.GetRequiredService<Clock>());
-
-        services.TryAddSingleton<ICombatRoutineService>(sp => sp.GetRequiredService<CombatRoutineService>());
-        services.TryAddSingleton<IFaceAwayControl>(sp => sp.GetRequiredService<CombatRoutineService>());
-        services.TryAddSingleton<AEAssist4.Movement.ICombatPositioningRangeFeedbackSource>(static sp => sp.GetRequiredService<CombatRoutineService>());
-
-        // IFrameworkUpdate 的多接口注册由 ServiceRegistrationGenerator 自动补齐，避免手工漏注册导致每帧回调静默缺失。
-
-        // Configuration 需从宿主加载已持久化配置（Dalamud 反序列化要求无参构造，故无法用 [Service]）；
-        // 损坏 JSON 或嵌套对象为 null 时安全回退并规范化，避免阻塞启动。
+        // Configuration 需先于 RuntimePathLayout 注册，以便将 DataRootOverride 注入统一路径布局。
         services.AddSingleton(sp =>
         {
             var pluginInterface = sp.GetRequiredService<IDalamudPluginInterface>();
@@ -88,6 +65,30 @@ public static partial class ServiceRegistrar
 
             return configuration;
         });
+
+        // 先于业务服务与模块注册 RuntimePathLayout，避免构造后手工修补路径。
+        services.TryAddSingleton(sp =>
+        {
+            var pluginInterface = sp.GetRequiredService<IDalamudPluginInterface>();
+            var configuration = sp.GetService<Configuration>();
+            return RuntimePathLayout.Resolve(
+                pluginInterface.AssemblyLocation?.Directory?.FullName,
+                pluginInterface.GetPluginConfigDirectory(),
+                configuration?.DataRootOverride);
+        });
+
+        // [Service] 标记的框架服务与 MemApi 适配器 → 源生成注册。
+        AddGeneratedServices(services);
+
+        // IClock（模拟器可替换为虚拟时钟）与 IComputeClock（计算预算，始终走真实时钟）必须指向同一 Clock 实例。
+        services.AddSingleton<IClock>(static sp => sp.GetRequiredService<Clock>());
+        services.AddSingleton<IComputeClock>(static sp => sp.GetRequiredService<Clock>());
+
+        services.TryAddSingleton<ICombatRoutineService>(sp => sp.GetRequiredService<CombatRoutineService>());
+        services.TryAddSingleton<IFaceAwayControl>(sp => sp.GetRequiredService<CombatRoutineService>());
+        services.TryAddSingleton<AEAssist4.Movement.ICombatPositioningRangeFeedbackSource>(static sp => sp.GetRequiredService<CombatRoutineService>());
+
+        // IFrameworkUpdate 的多接口注册由 ServiceRegistrationGenerator 自动补齐，避免手工漏注册导致每帧回调静默缺失。
 
         // [Module] 标记的各模块 IModuleStartup / IModule → 源生成调用，注册模块自身服务/IModule
         AddGeneratedModules(services);

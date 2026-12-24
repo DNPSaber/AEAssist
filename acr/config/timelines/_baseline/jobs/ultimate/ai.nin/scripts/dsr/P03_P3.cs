@@ -22,6 +22,7 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_26820_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 幻象冲（二连物理死刑俯冲交牵制）", "P3 Mirage Dive (Physical Tankbuster / High) - Feint (party physical mitigation) [2 hits]")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 

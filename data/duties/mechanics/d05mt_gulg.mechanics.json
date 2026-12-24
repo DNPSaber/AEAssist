@@ -21,7 +21,7 @@
           "param1": 12,
           "param2": 0.785,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 5,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
@@ -45,7 +45,7 @@
           "param1": 40,
           "param2": 4,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 5,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
@@ -83,7 +83,7 @@
           "param1": 10,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 5,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
@@ -107,7 +107,7 @@
           "param1": 25,
           "param2": 0.524,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 5,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
@@ -131,7 +131,7 @@
           "param1": 25,
           "param2": 0.524,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 7,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
@@ -218,7 +218,7 @@
           "param1": 12,
           "param2": 0.785,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 5,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
@@ -242,7 +242,7 @@
           "param1": 60,
           "param2": 0.524,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 5,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
@@ -254,12 +254,38 @@
       ],
       "arena": {
         "shape": 3,
-        "centerX": -185.55,
-        "centerZ": -118.25,
-        "halfWidthOrRadius": 21.45,
+        "centerX": -191.53,
+        "centerZ": -117.95,
+        "halfWidthOrRadius": 27.43,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
+        "edgeInsetYalms": 0.5,
+        "vertices": [
+          {
+            "x": -207,
+            "z": -110.6
+          },
+          {
+            "x": -204.15,
+            "z": -117.3
+          },
+          {
+            "x": -199.1,
+            "z": -124.8
+          },
+          {
+            "x": -176,
+            "z": -138.1
+          },
+          {
+            "x": -164.1,
+            "z": -118.5
+          },
+          {
+            "x": -198.8,
+            "z": -98.4
+          }
+        ]
       }
     },
     {
@@ -327,31 +353,7 @@
           "action": "Tower",
           "shape": "Circle",
           "originSource": "CastLocation",
-          "param1": 3,
-          "param2": 0,
-          "param3": 0,
-          "durationSec": 4,
-          "isRadial": true,
-          "immuneCanNegate": true,
-          "dangerWeight": 1,
-          "severity": 3,
-          "priority": 80,
-          "targetPartyMask": 255,
-          "stageIndex": 0
-        },
-        {
-          "ruleId": "d053forgiven_whimsy_towers_15632",
-          "trigger": {
-            "kind": "CastStarted",
-            "id": 15632,
-            "subId": 0,
-            "afterSec": 0,
-            "selfOnly": false
-          },
-          "action": "Tower",
-          "shape": "Circle",
-          "originSource": "CastLocation",
-          "param1": 3,
+          "param1": 5,
           "param2": 0,
           "param3": 0,
           "durationSec": 4,

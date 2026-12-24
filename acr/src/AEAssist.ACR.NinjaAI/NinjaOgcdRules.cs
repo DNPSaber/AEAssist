@@ -175,7 +175,7 @@ internal static class NinjaOgcdRules
             && comboId == GustSlash.CanonicalId
             && MeleePositionalQuery.CanWeaveTrueNorth(ctx.Frame, in TrueNorth, in target, downtimeInMs: ctx.DowntimeInMs)
             && MeleePositionalQuery.NeedsTrueNorth(
-                ctx.Frame.Player,
+                ctx.Frame,
                 in target,
                 ctx.Policy.EvaluateDesiredPositional(ctx.Frame, ctx.Context, ctx.Timeline, ctx.Motion)))
         {

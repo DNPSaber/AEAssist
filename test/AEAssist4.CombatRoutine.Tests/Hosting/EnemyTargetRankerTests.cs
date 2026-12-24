@@ -20,7 +20,7 @@ public sealed class EnemyTargetRankerTests
         var mechanic = Enemy(17, 9) with { Category = CombatEntityCategory.Friendly, IsHostile = false, BattleNpcNameId = 100 };
         var frame = Frame([Enemy(11, 1), Enemy(12, 5), Enemy(13, 7), Enemy(14, 6), Enemy(15, 40), Enemy(16, 8), mechanic],
             11, 12, 13, 14, 15, 17);
-        frame = frame with { Encounter = frame.Encounter with { DutyState = DutyState.InProgress } };
+        frame = frame with { Encounter = frame.Encounter with { ContentId = 1, DutyState = DutyState.InProgress } };
         var provider = new AoeProvider(13);
         var ranker = new EnemyTargetRanker([new Rule(70, 12, 10), new Rule(70, 13, 10), new Rule(70, 14, null), new Rule(70, 16, 20)],
             (id, _) => id == mechanic.ObjectId);
@@ -256,6 +256,43 @@ public sealed class EnemyTargetRankerTests
     }
 
     [Fact]
+    public void FieldTreasureHuntAreaDoesNotSelectUnlistedAmbientEnemiesViaUnflaggedProbeOrFallback()
+    {
+        var ambientPassive = Enemy(21, 5) with { BattleNpcNameId = 13128, InCombat = false, IsTreasureHuntEnemy = false };
+        var ambientEngagedByOthers = Enemy(22, 6) with { InCombat = true, CurrentTargetObjectId = 999, IsTreasureHuntEnemy = false };
+        var treasureEnemy = Enemy(23, 8) with { InCombat = false, IsTreasureHuntEnemy = true };
+        var baseFrame = Frame([ambientPassive, ambientEngagedByOthers]) with
+        {
+            Header = new CombatFrameHeader(1_000, 1192, 1),
+            Encounter = default(EncounterSnapshot) with
+            {
+                ContentId = 0,
+                DutyState = DutyState.InProgress,
+                IsDutyStarted = true,
+                InCombat = true
+            },
+            EnemyList = new(Availability.Available, default)
+        };
+        var ranker = new EnemyTargetRanker([], (id, _) => id == 21);
+        var settings = new TargetSelectorSettings();
+
+        // 进战且仇恨列表为空（挖宝收尾窗口）：不经无敌对标志探针或他人交战怪误选野外普通怪。
+        Assert.Null(ranker.Pick(baseFrame, settings, false));
+
+        // 进战且仇恨列表不可用：不回退选中野外普通怪。
+        Assert.Null(ranker.Pick(baseFrame with { EnemyList = new(Availability.Unavailable, default) }, settings, false));
+
+        // 脱战且仇恨列表为空：仍不选野外普通怪，但带宝箱标记的挖宝怪可正常入选。
+        var outOfCombat = baseFrame with { Encounter = baseFrame.Encounter with { InCombat = false } };
+        Assert.Null(ranker.Pick(outOfCombat, settings, false));
+        Assert.Equal(23UL, ranker.Pick(outOfCombat with { Entities = new EntitySnapshot[] { ambientPassive, ambientEngagedByOthers, treasureEnemy } }, settings, false)?.ObjectId);
+
+        // 同一帧切换为带 ContentId 的正式副本后，无敌对标志可攻击 NPC 通道照常生效。
+        var formalDuty = baseFrame with { Encounter = baseFrame.Encounter with { ContentId = 1 } };
+        Assert.Equal(21UL, ranker.Pick(formalDuty, settings, false)?.ObjectId);
+    }
+
+    [Fact]
     public void UsesEnmityMembershipAndDistinguishesEmptyFromUnavailable()
     {
         var frame = Frame(
@@ -267,7 +304,7 @@ public sealed class EnemyTargetRankerTests
                 Enemy(17, 1, 100, 100), Enemy(18, 60, 100, 100), Enemy(19, 1, 100, 100) with { PositionYalms = null }],
             11, 14, 15, 16, 17, 18, 19)
             with { BlockedTargets = new BlockedTarget[] { new(17, 1_100) } };
-        frame = frame with { Encounter = frame.Encounter with { DutyState = DutyState.InProgress } };
+        frame = frame with { Encounter = frame.Encounter with { ContentId = 1, DutyState = DutyState.InProgress } };
         var ranker = new EnemyTargetRanker([]);
         Assert.Equal(11UL, ranker.Pick(frame, new(), false)?.ObjectId);
         Assert.Equal(12UL, ranker.Pick(frame with { EnemyList = new(Availability.Unavailable, default) }, new(), false)?.ObjectId);

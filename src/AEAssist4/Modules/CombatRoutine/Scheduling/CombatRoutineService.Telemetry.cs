@@ -302,7 +302,7 @@ public sealed partial class CombatRoutineService
         }
     }
 
-    private static bool TryClassifyEncounterEvent(
+    internal static bool TryClassifyEncounterEvent(
         in CombatFrame frame,
         in CombatEvent evt,
         out CombatLogLevel level,
@@ -361,7 +361,8 @@ public sealed partial class CombatRoutineService
 
     private static bool IsFriendlyActor(in CombatFrame frame, ulong objectId)
     {
-        if (objectId == 0)
+        // 0 与 0xE0000000 表示环境/无施法者状态（如场地毒池 DoT），不得视作友方施法者过滤。
+        if (objectId is 0 or 0xE0000000)
             return false;
         if (objectId == frame.Player.ObjectId)
             return true;

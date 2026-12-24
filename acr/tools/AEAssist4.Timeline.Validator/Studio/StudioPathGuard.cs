@@ -18,12 +18,41 @@ internal sealed class StudioPathGuard
     private readonly string _timelinesDir;
     private readonly object _rootsLock = new();
     private readonly HashSet<string> _allowedRoots = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _readOnlyRoots = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>使用基准 <paramref name="timelinesDir"/> 初始化路径白名单守卫。</summary>
-    public StudioPathGuard(string timelinesDir)
+    public StudioPathGuard(string timelinesDir, string? readOnlyBundledDir = null)
     {
         _timelinesDir = timelinesDir;
         _allowedRoots.Add(EnsureTrailingSeparator(timelinesDir));
+        if (!string.IsNullOrWhiteSpace(readOnlyBundledDir))
+        {
+            var bundledWithSep = EnsureTrailingSeparator(readOnlyBundledDir);
+            if (!string.Equals(bundledWithSep, EnsureTrailingSeparator(timelinesDir), StringComparison.OrdinalIgnoreCase))
+            {
+                _allowedRoots.Add(bundledWithSep);
+                _readOnlyRoots.Add(bundledWithSep);
+            }
+        }
+    }
+
+    /// <summary>判断目标路径是否位于只读内置基线目录内（允许加载，禁止原位覆写）。</summary>
+    public bool IsInReadOnlyRoot(string fullFilePath)
+    {
+        if (string.IsNullOrWhiteSpace(fullFilePath))
+            return false;
+
+        var normalized = Path.GetFullPath(fullFilePath);
+        lock (_rootsLock)
+        {
+            foreach (var root in _readOnlyRoots)
+            {
+                if (normalized.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>将指定文件所在目录纳入允许覆盖保存的白名单根目录。</summary>

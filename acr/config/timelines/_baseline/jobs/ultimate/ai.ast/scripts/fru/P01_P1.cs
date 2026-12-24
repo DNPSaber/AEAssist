@@ -18,29 +18,35 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_40149_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 破坏者·罪雷（开场连续分摊AOE交命运之轮）", "P1 Sinsmite (Magical Multi-Hit / High) - Collective Unconscious (party mitigation & regen) [opener, 8 hits]")
             .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1 连锁爆印铭刻（第一轮爆印死刑交擢升）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation) [tank swap]")
             .UseCommand("mit.ally.exaltation")
+            .RetryUntilWindowEnd()
             .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_40169_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 爆印（雾龙分摊前死刑引爆交天星交错第二层）", "P1 Burn Mark (Magical Tankbuster / Lethal) - Celestial Intersection (single-target shield) [2 hits]")
-            .UseCommand("mit.ally.celestial_intersection");
+            .UseCommand("mit.ally.celestial_intersection")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 光焰圆光（雾龙落地全屏致命AOE交命运之轮）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen) [post-retarget]")
-            .UseCommand("mit.party.collective_unconscious");
+            .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p1_40156_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
             .Note("P1 罪烈焰（抓人踩塔分摊阶段交中间学派）", "P1 Sinblaze (Magical Multi-Hit / High) - Neutral Sect (party shield & healing boost) [2 hits]")
             .UseCommand("mit.party.neutral_sect")
+            .RetryUntilWindowEnd()
             .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_40142_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 罪雷（踩塔后点名死刑交天星交错）", "P1 Sinsmite (Magical Tankbuster / High) - Celestial Intersection (single-target shield) [2 hits]")
             .UseCommand("mit.ally.celestial_intersection")
+            .RetryUntilWindowEnd()
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_40170_2", TimelineAnchor.Impact, leadMs: 4000, windowMs: 3000)
@@ -50,6 +56,7 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_40168_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1 连锁爆印铭刻（第二轮死刑交擢升）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation) [tank swap]")
             .UseCommand("mit.ally.exaltation")
+            .RetryUntilWindowEnd()
             .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
     }
 

@@ -21,6 +21,7 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("无控急行 (Raidwide/Physical/Lethal) - 雪仇全团物理减伤", "P1 Unlimited Express (Physical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
     }
 }

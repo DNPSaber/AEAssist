@@ -15,6 +15,7 @@ public sealed class P4_P6_UltimaEarlyScript : ITimelineJobScript
         plan.OnMechanic("p4", "p4_11147_1", TimelineAnchor.Impact, leadMs: 11_000, windowMs: 2000)
             .Note("P4 究极（转场不可选中前先开行吟覆盖究极判定）", "P4 Ultima (Magical Raidwide / Lethal) - Troubadour (party mitigation) [intermission]")
             .UseCommand("mit.party.troubadour")
+            .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
 
         plan.AllowBurstWindow("p5", 74_000, 94_000);
@@ -22,6 +23,7 @@ public sealed class P4_P6_UltimaEarlyScript : ITimelineJobScript
         plan.OnMechanic("p5", "p5_11092_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 一运尾段寒风之啸（致命AOE交行吟）", "P5 Mistral Shriek (Magical Raidwide / Lethal) - Troubadour (party mitigation) [finale]")
             .UseCommand("mit.party.troubadour")
+            .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
 
         plan.AllowBurstWindow("p6", 38_000, 44_000);
@@ -29,6 +31,7 @@ public sealed class P4_P6_UltimaEarlyScript : ITimelineJobScript
         plan.OnMechanic("p6", "p6_11137_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 二运以太炸弹（高伤AOE交大地神增疗）", "P6 Aetheroplasm (Magical Raidwide / High) - Nature's Minne (party healing boost)")
             .UseCommand("mit.party.natures_minne")
+            .RetryUntilWindowEnd()
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
     }
 }

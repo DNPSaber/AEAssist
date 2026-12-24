@@ -783,6 +783,23 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
         return timelineDowntime;
     }
 
+    /// <summary>当前停手窗口剩余毫秒：时间轴声明优先，其次回退世界提示的回场倒计时；未知返回 null。</summary>
+    internal long? DowntimeRemainingMs(ICombatFrame frame, long nowMs)
+    {
+        if (_timeline.HasFacts)
+        {
+            return _timeline.DowntimeEndMs(nowMs, nowMs) is { } end && end > nowMs ? end - nowMs : null;
+        }
+
+        if (frame.WorldHints is { IsAvailable: true, NextDowntimeEndInMs: >= 0 and < int.MaxValue and var hintEnd } hints
+            && hints.NextDowntimeInMs is null or 0)
+        {
+            return hintEnd;
+        }
+
+        return null;
+    }
+
     internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs)
     {
         if (!_timeline.HasBurstWindows || _timeline.IsBurstAllowed(nowMs))

@@ -21,7 +21,7 @@
           "param1": 7,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 6.5,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
@@ -33,7 +33,7 @@
         {
           "ruleId": "dd60the_black_rider_voidzone_7088",
           "trigger": {
-            "kind": "CastStarted",
+            "kind": "EventCast",
             "id": 7088,
             "subId": 0,
             "afterSec": 0,
@@ -52,7 +52,8 @@
           "severity": 3,
           "priority": 80,
           "targetPartyMask": 255,
-          "stageIndex": 0
+          "stageIndex": 0,
+          "voidzoneObjectDataId": 2000270
         },
         {
           "ruleId": "dd60the_black_rider_knockback_7089",
@@ -66,11 +67,11 @@
           "action": "Knockback",
           "shape": "Circle",
           "originSource": "SourceActor",
-          "param1": 15,
+          "param1": 25,
           "param2": 0,
           "param3": 0,
           "durationSec": 4,
-          "isRadial": true,
+          "isRadial": false,
           "immuneCanNegate": true,
           "dangerWeight": 1,
           "severity": 3,

@@ -19,6 +19,7 @@ public sealed class P7_P9_UltimaFinaleScript : ITimelineJobScript
         plan.OnMechanic("p7", "p7_11147_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 三运究极（落地致命AOE交行吟）", "P7 Ultima (Magical Raidwide / Lethal) - Troubadour (party mitigation) [post-retarget]")
             .UseCommand("mit.party.troubadour")
+            .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7", "p7_11144_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)

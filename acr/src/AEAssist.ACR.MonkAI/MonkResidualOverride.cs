@@ -610,7 +610,7 @@ internal static class MonkResidualOverride
         if (ctx.PbStacks <= 0 || bcCount >= MonkJobFacts.BeastChakraCount)
             return 0;
 
-        var wantDistinct = ctx.IsLunarNadiOpen && !ctx.IsSolarNadiOpen && !ctx.PreferDoubleLunarOpener;
+        var wantDistinct = ctx.WantDistinctBeastChakra;
         if (!wantDistinct)
         {
             if (g.BeastChakra1 == MonkBeastChakra.None)

@@ -1,3 +1,4 @@
+using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Jobs.Dragoon;
 using AEAssist4.Jobs.Monk;
@@ -37,6 +38,18 @@ public static class JobActionPositional
     public const long DefaultTrueNorthDebounceMs = 1_500;
     /// <summary>距离停手低于该阈值（毫秒）时不开启自动真北，避免浪费充能。</summary>
     public const long DefaultTrueNorthMinDowntimeMs = 1_500;
+    /// <summary>玩家常规奔跑移速（雅尔姆/秒），用于无状态身位外推。</summary>
+    public const float DefaultMovementSpeedYalmsPerSecond = 6.0f;
+    /// <summary>距离目标圆心低于该阈值（雅尔姆）时跳过跑位外推，避免穿心翻转误触发。</summary>
+    public const float MinExtrapolationCenterDistanceYalms = 1.0f;
+    /// <summary>使用速度向量外推时的最小水平速度阈值（雅尔姆/秒）。</summary>
+    public const float MinVelocityExtrapolationSpeedYalmsPerSecond = 0.5f;
+    /// <summary>紧急真北救场窗下限（毫秒）：允许最多微卡约 0.2s GCD 以保住 ≥50 威力身位。</summary>
+    public const long EmergencyTrueNorthMinGcdRemainingMs = 550;
+
+    /// <summary>判断是否允许在 GCD 末段紧急救场窗（≤0.2s 微卡）补发真北：仅对单次漏身位惩罚 ≥50 威力的近战生效（排除龙骑 40 威力）。</summary>
+    public static bool AllowsEmergencyTrueNorthClip(JobId? jobId) =>
+        jobId is JobId.Monk or JobId.Ninja or JobId.Samurai or JobId.Reaper or JobId.Viper;
 
     /// <summary>
     /// 计算玩家相对目标面向所在的 FF14 身位扇区：
@@ -45,10 +58,12 @@ public static class JobActionPositional
     /// 侧面 <c>(45°, 135°)</c> → <see cref="Flank"/>；
     /// 坐标或面向不可用、与圆心重合或含非有限值时返回 <see cref="None"/>。
     /// </summary>
-    public static byte EvaluatePlayerSector(in PlayerSnapshot player, in EntitySnapshot target)
+    public static byte EvaluatePlayerSector(in PlayerSnapshot player, in EntitySnapshot target) =>
+        player.PositionYalms is { } playerPos ? EvaluateSectorAt(playerPos, in target) : None;
+
+    private static byte EvaluateSectorAt(Vector3 playerPos, in EntitySnapshot target)
     {
-        if (player.PositionYalms is not { } playerPos
-            || target.PositionYalms is not { } targetPos
+        if (target.PositionYalms is not { } targetPos
             || target.FacingRadians is not { } targetFacing
             || !Geometry.TryBearing(targetPos, playerPos, out var bearingFromTarget)
             || !Geometry.TryShortestTurn(targetFacing, bearingFromTarget, out var delta))
@@ -68,16 +83,77 @@ public static class JobActionPositional
     /// 判断玩家当前几何站位是否未满足下一发战技所需身位；
     /// 对全向目标、无身位技能或几何不可用场景保守返回 <c>false</c>。
     /// </summary>
-    public static bool NeedsTrueNorth(in PlayerSnapshot player, in EntitySnapshot target, byte requiredPositional)
+    public static bool NeedsTrueNorth(in PlayerSnapshot player, in EntitySnapshot target, byte requiredPositional) =>
+        NeedsTrueNorth(in player, in target, requiredPositional, default, 0L);
+
+    /// <summary>
+    /// 判断当前帧是否需要开启真北：除当前已站错身位外，补充迫近危险区预判与优先基于真实位移速度向量、缺失时回退面向的无状态跑位外推；
+    /// 对全向目标、无身位技能或几何不可用场景保守返回 <c>false</c>。
+    /// </summary>
+    public static bool NeedsTrueNorth(
+        in PlayerSnapshot player,
+        in EntitySnapshot target,
+        byte requiredPositional,
+        in WorldHints worldHints,
+        long gcdRemainingMs)
     {
         if (requiredPositional is not (Rear or Flank)
-            || target.IsOmnidirectional == true)
+            || target.IsOmnidirectional == true
+            || player.PositionYalms is not { } playerPos)
         {
             return false;
         }
 
-        var currentSector = EvaluatePlayerSector(in player, in target);
-        return currentSector != None && currentSector != requiredPositional;
+        var currentSector = EvaluateSectorAt(playerPos, in target);
+        if (currentSector == None)
+            return false;
+
+        if (currentSector != requiredPositional)
+            return true;
+
+        var clampedGcdMs = Math.Max(0L, gcdRemainingMs);
+        if (worldHints.IsAvailable
+            && worldHints.IsPositionSafe == false
+            && worldHints.MaxCastTimeMs is { } maxCastMs
+            && maxCastMs <= clampedGcdMs)
+        {
+            return true;
+        }
+
+        if (player.IsMoving == true
+            && clampedGcdMs > 0
+            && target.PositionYalms is { } targetPos)
+        {
+            var dx = playerPos.X - targetPos.X;
+            var dz = playerPos.Z - targetPos.Z;
+            if (dx * dx + dz * dz >= MinExtrapolationCenterDistanceYalms * MinExtrapolationCenterDistanceYalms)
+            {
+                var dtSec = clampedGcdMs / 1000f;
+                Vector3? predictedPos = null;
+                if (player.VelocityYalmsPerSecond is { } vel && float.IsFinite(vel.X) && float.IsFinite(vel.Z))
+                {
+                    if (vel.X * vel.X + vel.Z * vel.Z >= MinVelocityExtrapolationSpeedYalmsPerSecond * MinVelocityExtrapolationSpeedYalmsPerSecond)
+                        predictedPos = new Vector3(playerPos.X + vel.X * dtSec, playerPos.Y, playerPos.Z + vel.Z * dtSec);
+                }
+                else if (player.FacingRadians is { } playerFacing && float.IsFinite(playerFacing))
+                {
+                    var travelYalms = DefaultMovementSpeedYalmsPerSecond * dtSec;
+                    predictedPos = new Vector3(
+                        playerPos.X + MathF.Sin(playerFacing) * travelYalms,
+                        playerPos.Y,
+                        playerPos.Z + MathF.Cos(playerFacing) * travelYalms);
+                }
+
+                if (predictedPos is { } nextPos)
+                {
+                    var predictedSector = EvaluateSectorAt(nextPos, in target);
+                    if (predictedSector != None && predictedSector != requiredPositional)
+                        return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

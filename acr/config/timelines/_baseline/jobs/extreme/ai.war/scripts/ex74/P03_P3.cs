@@ -16,34 +16,42 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("无控急行 (Raidwide/Lethal) - 雪仇团队减伤", "P3 Unlimited Express (Physical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_45715_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("雷电爆发 (TankBuster/Lethal) - 铁壁大减", "P3 Lightning Burst (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [2 hits]")
             .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_45715_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("雷电爆发 (TankBuster/Lethal) - 原初的血气兜底", "P3 Lightning Burst (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [2 hits]")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_45693_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("以太射线 (TankBuster/Low) - 原初的血气减伤", "P3 Aetherial Ray (Magical Tankbuster / Low) - Bloodwhetting (personal mitigation & heal)")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_45645_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("无尽狂奔 (Raidwide/Lethal) - 摆脱团队护盾", "P3 Runaway Train (Physical Raidwide / Lethal) - Shake It Off (party shield)")
             .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
             .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_45699_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("冲击波 (Raidwide/High) - 雪仇团队减伤", "P3 Shockwave (Magical Raidwide / High) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_45715_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("雷电爆发 (TankBuster/Lethal) - 铁壁大减", "P3 Lightning Burst (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [2 hits]")
             .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_45715_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("雷电爆发 (TankBuster/Lethal) - 原初的血气覆盾", "P3 Lightning Burst (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [2 hits]")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
     }
 }

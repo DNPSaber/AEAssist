@@ -26,6 +26,9 @@ internal sealed class HostCommandService : IDisposable
     internal const int MinPackLogCount = 3;
     internal const int DefaultPackLogCount = 10;
     internal const int MaxPackLogCount = 100;
+    internal const int MinGeneralLogCount = 0;
+    internal const int DefaultGeneralLogCount = 10;
+    internal const int MaxGeneralLogCount = 100;
     private static readonly TargetSelectorPriority[] Priorities = Enum.GetValues<TargetSelectorPriority>();
 
     private readonly ICommandManager _commandManager;
@@ -196,9 +199,11 @@ internal sealed class HostCommandService : IDisposable
     private void HandleLogCommand(ReadOnlySpan<string> args)
     {
         int count;
+        int generalLogCount;
         if (args.Length == 0)
         {
             count = DefaultPackLogCount;
+            generalLogCount = DefaultGeneralLogCount;
         }
         else if (args.Length == 1
             && int.TryParse(args[0], NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
@@ -206,6 +211,18 @@ internal sealed class HostCommandService : IDisposable
             && parsed <= MaxPackLogCount)
         {
             count = parsed;
+            generalLogCount = parsed;
+        }
+        else if (args.Length == 2
+            && int.TryParse(args[0], NumberStyles.None, CultureInfo.InvariantCulture, out var parsedCombat)
+            && parsedCombat >= MinPackLogCount
+            && parsedCombat <= MaxPackLogCount
+            && int.TryParse(args[1], NumberStyles.None, CultureInfo.InvariantCulture, out var parsedGeneral)
+            && parsedGeneral >= MinGeneralLogCount
+            && parsedGeneral <= MaxGeneralLogCount)
+        {
+            count = parsedCombat;
+            generalLogCount = parsedGeneral;
         }
         else
         {
@@ -217,12 +234,13 @@ internal sealed class HostCommandService : IDisposable
             ResolveLogDirectory(),
             ResolveRuntimeRoot(),
             ResolveCoreDirectory(),
-            count);
+            count,
+            generalLogCount);
         if (result.Ok)
         {
             HostChatFormatter.Print(
                 _chatGui,
-                _localization.Translate("command.log_pack_started", count)); // 已开始打包战斗日志提示
+                _localization.Translate("command.log_pack_started", count, generalLogCount)); // 已开始打包最近 {0} 场战斗日志与 {1} 份常规日志，完成后将自动定位压缩包。
         }
         else
         {

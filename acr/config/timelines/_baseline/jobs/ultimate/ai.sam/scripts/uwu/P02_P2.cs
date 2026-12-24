@@ -15,6 +15,7 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_11102_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P2 地狱之火炎1（入场落地全团AOE交天眼通）", "P2 Hellfire (Magical Raidwide / High) - Tengentsu (personal mitigation) [post-retarget]")
             .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd()
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p2_11095_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
@@ -25,6 +26,7 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_11102_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P2 地狱之火炎2（十字冲后致命AOE交天眼通）", "P2 Hellfire (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd()
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
     }
 }

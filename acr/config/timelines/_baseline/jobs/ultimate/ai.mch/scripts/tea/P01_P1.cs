@@ -14,6 +14,7 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1", "p1_18870_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 万变水波 #1（致命多段分摊机制交策动）", "P1 Protean Wave (Magical Multi-Hit / Lethal) - Tactician (party mitigation) [3 hits]")
             .UseCommand("mit.party.tactician")
+            .RetryUntilWindowEnd()
             .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
 
     }

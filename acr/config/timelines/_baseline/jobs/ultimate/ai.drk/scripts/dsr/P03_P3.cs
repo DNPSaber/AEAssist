@@ -16,10 +16,12 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_26810_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 苦闷怒嚎（开场AOE交雪仇）", "P3 Resentment (Magical Raidwide / High) - Reprisal (party mitigation) [opener]")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_26817_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 核爆灾祸（撞球高伤魔法伤害交暗黑布道）", "P3 Flare Nova (Magical Multi-Hit / High) - Dark Missionary (party magic mitigation) [3 hits]")
             .UseCommand("mit.party.dark_missionary")
+            .RetryUntilWindowEnd()
             .Confirm("dark-missionary", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_26820_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P3 幻象冲（第1次连线冲锋魔力充足时开启黑盾）", "P3 Mirage Dive (Physical Tankbuster / High) - The Blackest Night (poll until MP ready) [3 hits]")
@@ -27,6 +29,7 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_26820_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P3 幻象冲（第2次连线冲锋开奉献）", "P3 Mirage Dive (Physical Tankbuster / High) - Oblation (10% mitigation) [2 hits]")
             .UseCommand("mit.self.oblation")
+            .RetryUntilWindowEnd()
             .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
     }
 

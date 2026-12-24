@@ -118,26 +118,42 @@ public static class CoreLogger
 
     public static void Debug(string message)
     {
-        _logger?.Debug("{Message:l}", message);
-        _dalamudLog?.Debug(message);
+        if (_logger is null && _dalamudLog is null)
+            return;
+
+        var sanitized = LogSanitizer.Sanitize(message);
+        _logger?.Debug("{Message:l}", sanitized);
+        _dalamudLog?.Debug(sanitized);
     }
 
     public static void Info(string message)
     {
-        _logger?.Information("{Message:l}", message);
-        _dalamudLog?.Information(message);
+        if (_logger is null && _dalamudLog is null)
+            return;
+
+        var sanitized = LogSanitizer.Sanitize(message);
+        _logger?.Information("{Message:l}", sanitized);
+        _dalamudLog?.Information(sanitized);
     }
 
     public static void Warning(string message)
     {
-        _logger?.Warning("{Message:l}", message);
-        _dalamudLog?.Warning(message);
+        if (_logger is null && _dalamudLog is null)
+            return;
+
+        var sanitized = LogSanitizer.Sanitize(message);
+        _logger?.Warning("{Message:l}", sanitized);
+        _dalamudLog?.Warning(sanitized);
     }
 
     public static void Error(string message)
     {
-        _logger?.Error("{Message:l}", message);
-        _dalamudLog?.Error(message);
+        if (_logger is null && _dalamudLog is null)
+            return;
+
+        var sanitized = LogSanitizer.Sanitize(message);
+        _logger?.Error("{Message:l}", sanitized);
+        _dalamudLog?.Error(sanitized);
     }
 
     public static void Shutdown()
@@ -147,5 +163,6 @@ public static class CoreLogger
         _levelSwitch = null;
         _dalamudLog = null;
         (logger as IDisposable)?.Dispose();
+        LogSanitizer.ClearRuntimeNames();
     }
 }

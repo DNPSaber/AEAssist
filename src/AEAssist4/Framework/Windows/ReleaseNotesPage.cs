@@ -65,15 +65,15 @@ internal sealed class ReleaseNotesPage
             Label = $"v{release.Version}",
             ContentsAction = () =>
             {
-                if (release.Items.Length == 0)
+                var chinese = _localization.CurrentLanguage.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+                var sections = chinese ? zhSections : enSections;
+                if (sections.Length == 0)
                 {
                     UiText.Wrapped(App.Loc("main.release_notes_maintenance")); // 此版本没有单独列出的功能变更。
                     return;
                 }
 
                 var scale = ImGuiHelpers.GlobalScale;
-                var chinese = _localization.CurrentLanguage.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
-                var sections = chinese ? zhSections : enSections;
 
                 for (var s = 0; s < sections.Length; s++)
                 {

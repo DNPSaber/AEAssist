@@ -188,11 +188,11 @@
       "kind": "Transition",
       "label": "area_transition",
       "position": {
-        "x": -116.515,
+        "x": -117,
         "y": 506.422,
-        "z": -20.179
+        "z": -25
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 1.5,
       "expectedDestination": {
         "x": 851.912,
         "y": 46,
@@ -211,7 +211,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d061antivirus_x",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 16755,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -325,11 +325,11 @@
       "kind": "Transition",
       "label": "area_transition",
       "position": {
-        "x": 744.2,
+        "x": 740,
         "y": 64.8,
-        "z": 609.4
+        "z": 604
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 1.5,
       "expectedDestination": {
         "x": -532.727,
         "y": -466,
@@ -360,7 +360,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d062amalgam",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 16746,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -496,7 +496,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d063eliminator",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 16846,
       "arenaBounds": {
         "shape": "Rect",
         "center": {

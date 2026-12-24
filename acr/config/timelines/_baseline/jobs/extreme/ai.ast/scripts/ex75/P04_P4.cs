@@ -13,6 +13,7 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_49985_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("聚能波动 (TankBuster/Medium) · 耀星威光单保", "P4 Passage of Naught (Magical Tankbuster / Medium) - Exaltation (single-target mitigation)")
             .UseCommand("mit.ally.exaltation")
+            .RetryUntilWindowEnd()
             .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
     }
 }

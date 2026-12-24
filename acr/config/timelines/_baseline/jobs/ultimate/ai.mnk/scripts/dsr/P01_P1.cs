@@ -20,11 +20,13 @@ public sealed class P01_P1Script : ITimelineJobScript
 
         plan.OnMechanic("p1_25565_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 穿天（雷枪不可选中期间致命连击交真言增疗）", "P1 Skyward Leap (Magical Multi-Hit / Lethal) - Mantra (party healing boost) [3 hits]")
-            .UseCommand("mit.party.mantra");
+            .UseCommand("mit.party.mantra")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p1_25543_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 天踵 #1（雷枪后致命物理死刑交牵制）", "P1 Heavenly Heel (Physical Tankbuster / Lethal) - Feint (party physical mitigation) [tank swap]")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_25308_1", TimelineAnchor.Start, leadMs: 0, windowMs: 6500)
@@ -34,6 +36,7 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_25534_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 万物终结（终结前致命全屏AOE交真言增疗）", "P1 Ultimate End (Magical Raidwide / Lethal) - Mantra (party healing boost)")
             .UseCommand("mit.party.mantra")
+            .RetryUntilWindowEnd()
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
     }
 

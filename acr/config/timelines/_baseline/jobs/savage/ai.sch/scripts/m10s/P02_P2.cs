@@ -19,10 +19,12 @@ public sealed class P02_P2Script : ITimelineJobScript
             .Run(TryExcogitationIfAetherflow);
         plan.OnMechanic("p2_46521_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("斗志昂扬 (全场AOE/魔法) - 炽天附体 (20s全队HoT+瞬发盾)", "P2 Divers' Dare (Magical Raidwide / Medium) - Seraphism (party instant shields & HoT)")
-            .UseCommand("mit.party.seraphism");
+            .UseCommand("mit.party.seraphism")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p2_47050_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("极限炫技 (全场AOE/致命魔法) - 预铺野战治疗阵", "P2 Xtreme Spectacular (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
-            .UseCommand("mit.party.sacred_soil");
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
     }
 
     private static void TryExcogitationIfAetherflow(in CombatFrame frame, ITimelineJobContext ctx)

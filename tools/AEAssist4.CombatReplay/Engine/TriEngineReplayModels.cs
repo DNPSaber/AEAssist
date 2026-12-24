@@ -36,8 +36,11 @@ public sealed class TriEngineReplayOptions
     /// <summary>是否启用 Timeline 职业对策引擎（需要提供副本/职业轴文件）。</summary>
     public bool EnableTimeline { get; init; } = true;
 
-    /// <summary>ACR 包 DLL 目录（如 <c>Output/Release/ACR</c>）。</summary>
+    /// <summary>ACR 包 DLL 目录（如 <c>Output/Release/ACR</c> 或用户可写外部 ACR 目录）。</summary>
     public string? AcrDirectory { get; init; }
+
+    /// <summary>可选内置只读 ACR 根目录（当 <see cref="AcrDirectory"/> 为用户目录时作为底座，用户同名包优先覆盖）。</summary>
+    public string? BundledAcrDirectory { get; init; }
 
     /// <summary>可选指定 ACR RotationId（如 <c>AEAssist.ACR.PictomancerAI</c>）。</summary>
     public string? RotationId { get; init; }

@@ -51,14 +51,20 @@ internal static class StudioGameDictionaryLoader
     private static readonly Lazy<StudioGameDictionary?> EmbeddedDict = new(LoadEmbeddedDictionary);
     private static readonly Lazy<IReadOnlyDictionary<string, IReadOnlyDictionary<string, uint>>> BuiltinActionKeys = new(ScanBuiltinJobActionKeys);
 
-    /// <summary>按工作区优先级加载 <c>game-dict.json</c>，失败时返回内嵌副本。</summary>
-    public static StudioGameDictionary? Load(string? timelinesDir = null)
+    /// <summary>按工作区优先级加载 <c>game-dict.json</c>（用户目录 → 内置基线目录 → 程序集目录 → 内嵌副本）。</summary>
+    public static StudioGameDictionary? Load(string? timelinesDir = null, string? bundledTimelinesDir = null)
     {
         var candidates = new List<string>();
         if (!string.IsNullOrWhiteSpace(timelinesDir))
         {
             candidates.Add(Path.Combine(timelinesDir, TimelineRepositoryLayout.BaselineRepositoryId, "i18n", "game-dict.json"));
             candidates.Add(Path.Combine(timelinesDir, "i18n", "game-dict.json"));
+        }
+
+        if (!string.IsNullOrWhiteSpace(bundledTimelinesDir))
+        {
+            candidates.Add(Path.Combine(bundledTimelinesDir, TimelineRepositoryLayout.BaselineRepositoryId, "i18n", "game-dict.json"));
+            candidates.Add(Path.Combine(bundledTimelinesDir, "i18n", "game-dict.json"));
         }
 
         candidates.Add(Path.Combine(AppContext.BaseDirectory, "i18n", "game-dict.json"));

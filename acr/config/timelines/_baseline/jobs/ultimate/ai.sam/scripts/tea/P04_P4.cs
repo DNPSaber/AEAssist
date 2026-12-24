@@ -15,20 +15,24 @@ public sealed class P04_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4_18539_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 阿尔法之剑（二麻收尾上天高伤多段交天眼通）", "P4 Alpha Sword (Physical Multi-Hit / High) - Tengentsu (personal mitigation) [finale, 3 hits]")
-            .UseCommand("mit.self.tengentsu");
+            .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p4_19074_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 圣炎（致命魔法分摊交天眼通）", "P4 Divine Spear (Magical Tankbuster / Lethal) - Tengentsu (personal mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd()
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4_19025_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 净化射线（断绝高伤分摊交天眼通）", "P4 Incinerating Heat (Magical Raidwide / High) - Tengentsu (personal mitigation)")
-            .UseCommand("mit.self.tengentsu");
+            .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p4_19075_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 百万神圣2（落地连续致命AOE交天眼通）", "P4 Mega Holy (Magical Raidwide / Lethal) - Tengentsu (personal mitigation) [post-retarget]")
             .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd()
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
     }
 

@@ -13,16 +13,19 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_18882_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 龙卷风（P2开场全屏AOE交命运之轮）", "P2 Whirlwind (Magical Raidwide / High) - Collective Unconscious (party mitigation & regen) [opener]")
             .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p2_18487_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
             .Note("P2 光子炮（双体分摊连击交中间学派）", "P2 Photon (Magical Multi-Hit / Lethal) - Neutral Sect (party shield & healing boost) [8 hits]")
             .UseCommand("mit.party.neutral_sect")
+            .RetryUntilWindowEnd()
             .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p2_18497_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 冲击雷（第一次死刑交天星交错）", "P2 Crashing Thunder (Magical Tankbuster / High) - Celestial Intersection (single-target shield)")
             .UseCommand("mit.ally.celestial_intersection")
+            .RetryUntilWindowEnd()
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p2_18514_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
@@ -32,6 +35,7 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_18497_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 冲击雷（第二次死刑交天星交错第二层）", "P2 Crashing Thunder (Magical Tankbuster / High) - Celestial Intersection (single-target shield)")
             .UseCommand("mit.ally.celestial_intersection")
+            .RetryUntilWindowEnd()
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p2_18496_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
@@ -45,11 +49,13 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_18497_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 冲击雷（第三次死刑交天星交错）", "P2 Crashing Thunder (Magical Tankbuster / High) - Celestial Intersection (single-target shield)")
             .UseCommand("mit.ally.celestial_intersection")
+            .RetryUntilWindowEnd()
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p2_18487_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 光子炮（单目标高伤死刑交天星交错）", "P2 Photon (Magical Tankbuster / High) - Celestial Intersection (single-target shield) [2 hits]")
             .UseCommand("mit.ally.celestial_intersection")
+            .RetryUntilWindowEnd()
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p2_18503_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)

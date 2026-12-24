@@ -14,25 +14,31 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_46518_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("炽焰冲击 (TankBuster/Physical/Lethal) - 献奉", "P1 Hot Impact (Physical Tankbuster / Lethal) - Oblation (10% mitigation)")
             .UseCommand("mit.self.oblation")
+            .RetryUntilWindowEnd()
             .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_46518_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("炽焰冲击 (TankBuster/Physical/Lethal) - 至黑之夜", "P1 Hot Impact (Physical Tankbuster / Lethal) - The Blackest Night (personal shield)")
-            .UseCommand("mit.self.blackest_night");
+            .UseCommand("mit.self.blackest_night")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p1_46523_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("浪顶炽火 (TankBuster/Magical/High) - 弃明投暗", "P1 Flame Floater (Magical Tankbuster / High) - Dark Mind (personal magic mitigation)")
             .UseCommand("mit.self.dark_mind")
+            .RetryUntilWindowEnd()
             .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_46525_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("浪顶炽火 (TankBuster/Magical/High) - 暗影墙", "P1 Flame Floater (Magical Tankbuster / High) - Shadowed Vigil (major personal mitigation)")
             .UseCommand("mit.self.shadow_wall")
+            .RetryUntilWindowEnd()
             .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_46529_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("空中旋火 (MultiHit/Magical/Medium) - 暗黑布道", "P1 Alley-oop Inferno (Magical Multi-Hit / Medium) - Dark Missionary (party magic mitigation) [8 hits]")
             .UseCommand("mit.party.dark_missionary")
+            .RetryUntilWindowEnd()
             .Confirm("dark-missionary", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_46538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("火浪回切 (Raidwide/Magical/High) - 雪仇", "P1 Cutback Blaze (Magical Raidwide / High) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
     }
 }

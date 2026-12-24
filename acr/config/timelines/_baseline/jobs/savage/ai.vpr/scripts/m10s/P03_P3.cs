@@ -19,6 +19,7 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_44486_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("深海冲击 (TankBuster/Lethal) - 双体致死物理死刑，牵制减伤", "P3 Deep Impact (Physical Tankbuster / Lethal) - Feint (party physical mitigation)")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

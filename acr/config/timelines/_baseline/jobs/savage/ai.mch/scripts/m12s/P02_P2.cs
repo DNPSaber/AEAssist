@@ -20,16 +20,19 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_46295_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 补天之手 — 致命魔法全团，提前 3s 策动减伤", "P2 The Fixer (Magical Raidwide / Lethal) - Tactician (party mitigation)")
             .UseCommand("mit.party.tactician")
+            .RetryUntilWindowEnd()
             .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p2_44489_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 喋血 #1 — 致命魔法全团，提前 3s 策动减伤", "P2 Slaughtershed (Magical Raidwide / Lethal) - Tactician (party mitigation)")
             .UseCommand("mit.party.tactician")
+            .RetryUntilWindowEnd()
             .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p2_44489_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 喋血 #2 — 终段致命魔法全团，提前 3s 武装解除降伤", "P2 Slaughtershed (Magical Raidwide / Lethal) - Dismantle (party mitigation)")
             .UseCommand("mit.party.dismantle")
+            .RetryUntilWindowEnd()
             .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p2_47559_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)

@@ -18,18 +18,22 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_44486_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("深海冲击 (致死物理死刑) · 铁壁", "P2 Deep Impact (Physical Tankbuster / Lethal) - Rampart (20% personal mitigation)")
             .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_44486_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("深海冲击 (致死物理死刑) · 原初的血气", "P2 Deep Impact (Physical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal)")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_46521_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("斗志昂扬 (全屏魔法AOE) · 雪仇团减", "P2 Divers' Dare (Magical Raidwide / Medium) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_47050_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("极限炫技 (上天致死全屏AOE) · 摆脱自身施放团队护盾", "P2 Xtreme Spectacular (Magical Raidwide / Lethal) - Shake It Off (party shield)")
             .UseCommand("mit.party.shake_it_off")
+            .RetryUntilWindowEnd()
             .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
     }
 }

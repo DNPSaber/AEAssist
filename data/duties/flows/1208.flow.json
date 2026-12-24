@@ -99,7 +99,7 @@
       "kind": "Transition",
       "position": {
         "x": 30,
-        "y": 308,
+        "y": 302,
         "z": 168.806
       },
       "toleranceYalms": 2,
@@ -416,7 +416,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d052deceiver",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 16752,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -466,10 +466,10 @@
       "kind": "Transition",
       "position": {
         "x": -172,
-        "y": -88.716,
+        "y": -90,
         "z": -231
       },
-      "toleranceYalms": 2,
+      "toleranceYalms": 0.9,
       "dataId": 0,
       "interactableKind": "Generic",
       "requiresYesNo": false,
@@ -479,7 +479,14 @@
         "z": 237
       },
       "transitionMinDisplacementYalms": 12,
-      "transitionTimeoutSec": 20
+      "transitionTimeoutSec": 20,
+      "waypoints": [
+        {
+          "x": -172,
+          "y": -91.5,
+          "z": -224
+        }
+      ]
     },
     {
       "id": "wp_21",
@@ -611,7 +618,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d053ambrose",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 16765,
       "arenaBounds": {
         "shape": "Rect",
         "center": {

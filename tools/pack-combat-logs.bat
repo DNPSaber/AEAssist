@@ -35,6 +35,7 @@ for ($i = 0; $i -lt $argc; $i++) {
 
 $logDirArg = $null
 $count = 10
+$logCountArg = $null
 $outArg = $null
 $select = $false
 $noPause = $false
@@ -68,6 +69,15 @@ for ($i = 0; $i -lt $argList.Count; $i++) {
             }
             $count = $parsed
         }
+        "--log-count" {
+            if ($i + 1 -ge $argList.Count) { Fail "Missing value for --log-count." }
+            $i++
+            $parsedLogCount = 0
+            if (-not [int]::TryParse($argList[$i], [ref]$parsedLogCount) -or $parsedLogCount -lt 0) {
+                Fail "Invalid --log-count value '$($argList[$i])'. Expected a non-negative integer."
+            }
+            $logCountArg = $parsedLogCount
+        }
         "--out" {
             if ($i + 1 -ge $argList.Count) { Fail "Missing value for --out." }
             $i++
@@ -80,15 +90,15 @@ for ($i = 0; $i -lt $argList.Count; $i++) {
             $noPause = $true
         }
         "--help" {
-            Write-Host "Usage: pack-combat-logs.bat [--log-dir <dir>] [--count <N>] [--out <zipPath>] [--select] [--no-pause]"
+            Write-Host "Usage: pack-combat-logs.bat [--log-dir <dir>] [--count <N>] [--log-count <M>] [--out <zipPath>] [--select] [--no-pause]"
             exit 0
         }
         "-h" {
-            Write-Host "Usage: pack-combat-logs.bat [--log-dir <dir>] [--count <N>] [--out <zipPath>] [--select] [--no-pause]"
+            Write-Host "Usage: pack-combat-logs.bat [--log-dir <dir>] [--count <N>] [--log-count <M>] [--out <zipPath>] [--select] [--no-pause]"
             exit 0
         }
         "/?" {
-            Write-Host "Usage: pack-combat-logs.bat [--log-dir <dir>] [--count <N>] [--out <zipPath>] [--select] [--no-pause]"
+            Write-Host "Usage: pack-combat-logs.bat [--log-dir <dir>] [--count <N>] [--log-count <M>] [--out <zipPath>] [--select] [--no-pause]"
             exit 0
         }
         default {
@@ -97,12 +107,42 @@ for ($i = 0; $i -lt $argList.Count; $i++) {
     }
 }
 
+$generalLogCount = if ($null -ne $logCountArg) { $logCountArg } else { $count }
+
+function Test-IsGeneralLogFile([System.IO.FileInfo]$fileInfo) {
+    if ($null -eq $fileInfo) { return $false }
+    if (-not $fileInfo.Name.StartsWith("Log-", [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
+    if ($fileInfo.Name.IndexOf(".tmp-", [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { return $false }
+    $ext = $fileInfo.Extension.ToLowerInvariant()
+    if ($ext -eq ".zip" -or $ext -eq ".7z") { return $false }
+    return $true
+}
+
 try {
     $logDir = $null
     if (-not [string]::IsNullOrWhiteSpace($logDirArg)) {
         $logDir = [System.IO.Path]::GetFullPath($logDirArg)
     } else {
         $rawCandidates = [System.Collections.Generic.List[string]]::new()
+        if (-not [string]::IsNullOrWhiteSpace($env:APPDATA)) {
+            foreach ($launcherName in @("XIVLauncherCN", "XIVLauncher")) {
+                $cfgFile = Join-Path $env:APPDATA "$launcherName\pluginConfigs\AEAssist4.json"
+                if ([System.IO.File]::Exists($cfgFile)) {
+                    try {
+                        $cfgObj = Get-Content -LiteralPath $cfgFile -Raw -Encoding UTF8 | ConvertFrom-Json
+                        $overrideProp = $cfgObj.PSObject.Properties["DataRootOverride"]
+                        if ($null -ne $overrideProp -and -not [string]::IsNullOrWhiteSpace([string]$overrideProp.Value)) {
+                            $overrideRoot = ([string]$overrideProp.Value).Trim()
+                            if ([System.IO.Path]::IsPathRooted($overrideRoot)) {
+                                $rawCandidates.Add([System.IO.Path]::GetFullPath((Join-Path $overrideRoot "Log")))
+                            }
+                        }
+                    } catch {
+                    }
+                }
+                $rawCandidates.Add([System.IO.Path]::GetFullPath((Join-Path $env:APPDATA "$launcherName\pluginConfigs\AEAssist4\Log")))
+            }
+        }
         foreach ($rel in @("..\Log", "Log", "..\..\Log\AEAssist4")) {
             $rawCandidates.Add([System.IO.Path]::GetFullPath((Join-Path $scriptDir $rel)))
         }
@@ -120,12 +160,24 @@ try {
 
         foreach ($cand in $candidates) {
             $combatsCand = Join-Path $cand "combats"
+            $hasCombat = $false
             if ([System.IO.Directory]::Exists($combatsCand)) {
                 $anyJsonl = [System.IO.Directory]::EnumerateFiles($combatsCand, "*.jsonl", [System.IO.SearchOption]::TopDirectoryOnly) | Select-Object -First 1
-                if ($null -ne $anyJsonl) {
-                    $logDir = $cand
-                    break
+                $hasCombat = ($null -ne $anyJsonl)
+            }
+            $hasGeneral = $false
+            if (-not $hasCombat -and [System.IO.Directory]::Exists($cand)) {
+                $topFiles = [System.IO.DirectoryInfo]::new($cand).GetFiles("Log-*", [System.IO.SearchOption]::TopDirectoryOnly)
+                foreach ($tf in $topFiles) {
+                    if (Test-IsGeneralLogFile $tf) {
+                        $hasGeneral = $true
+                        break
+                    }
                 }
+            }
+            if ($hasCombat -or $hasGeneral) {
+                $logDir = $cand
+                break
             }
         }
 
@@ -144,23 +196,35 @@ try {
     }
 
     $combatsDir = Join-Path $logDir "combats"
-    if (-not [System.IO.Directory]::Exists($combatsDir)) {
-        Fail "Combat log directory not found: $combatsDir"
+    $selectedFiles = @()
+    if ([System.IO.Directory]::Exists($combatsDir)) {
+        $allFiles = [System.IO.DirectoryInfo]::new($combatsDir).GetFiles("*.jsonl", [System.IO.SearchOption]::TopDirectoryOnly)
+        if ($allFiles.Length -gt 0) {
+            $selectedFiles = @(
+                $allFiles |
+                Sort-Object -Property @{ Expression = { $_.LastWriteTimeUtc }; Descending = $true }, @{ Expression = { $_.Name }; Descending = $true } |
+                Select-Object -First $count
+            )
+        }
     }
 
-    $allFiles = [System.IO.DirectoryInfo]::new($combatsDir).GetFiles("*.jsonl", [System.IO.SearchOption]::TopDirectoryOnly)
-    if ($allFiles.Length -eq 0) {
-        Fail "No combat log (*.jsonl) files found in: $combatsDir"
+    $selectedGeneralFiles = @()
+    if ($generalLogCount -gt 0 -and [System.IO.Directory]::Exists($logDir)) {
+        $allGeneralFiles = @(
+            [System.IO.DirectoryInfo]::new($logDir).GetFiles("Log-*", [System.IO.SearchOption]::TopDirectoryOnly) |
+            Where-Object { Test-IsGeneralLogFile $_ }
+        )
+        if ($allGeneralFiles.Count -gt 0) {
+            $selectedGeneralFiles = @(
+                $allGeneralFiles |
+                Sort-Object -Property @{ Expression = { $_.LastWriteTimeUtc }; Descending = $true }, @{ Expression = { $_.Name }; Descending = $true } |
+                Select-Object -First $generalLogCount
+            )
+        }
     }
 
-    $selectedFiles = @(
-        $allFiles |
-        Sort-Object -Property @{ Expression = { $_.LastWriteTimeUtc }; Descending = $true }, @{ Expression = { $_.Name }; Descending = $true } |
-        Select-Object -First $count
-    )
-
-    if ($selectedFiles.Count -eq 0) {
-        Fail "No combat log (*.jsonl) files selected from: $combatsDir"
+    if ($selectedFiles.Count -eq 0 -and $selectedGeneralFiles.Count -eq 0) {
+        Fail "No combat logs (*.jsonl) or general logs (Log-*) found in: $logDir"
     }
 
     $zipPath = if (-not [string]::IsNullOrWhiteSpace($outArg)) {
@@ -183,6 +247,7 @@ try {
 
     $tmpZipPath = "$zipPath.tmp-$PID"
     $manifestFiles = [System.Collections.Generic.List[object]]::new()
+    $manifestGeneralFiles = [System.Collections.Generic.List[object]]::new()
     $buffer = New-Object byte[] 65536
 
     try {
@@ -229,11 +294,45 @@ try {
                     }
                 }
 
+                foreach ($file in $selectedGeneralFiles) {
+                    $srcStream = [System.IO.FileStream]::new(
+                        $file.FullName,
+                        [System.IO.FileMode]::Open,
+                        [System.IO.FileAccess]::Read,
+                        [System.IO.FileShare]::ReadWrite)
+                    try {
+                        $entry = $archive.CreateEntry("logs/$($file.Name)", $compressionLevel)
+                        if ($file.LastWriteTimeUtc.Year -ge 1980 -and $file.LastWriteTimeUtc.Year -le 2107) {
+                            $entry.LastWriteTime = [DateTimeOffset]$file.LastWriteTimeUtc
+                        }
+                        $entryStream = $entry.Open()
+                        try {
+                            $bytesCopied = [long]0
+                            while (($read = $srcStream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+                                $entryStream.Write($buffer, 0, $read)
+                                $bytesCopied += $read
+                            }
+                        } finally {
+                            $entryStream.Dispose()
+                        }
+
+                        $manifestGeneralFiles.Add([ordered]@{
+                            name = $file.Name
+                            size = $bytesCopied
+                            lastWriteTimeUtc = $file.LastWriteTimeUtc.ToString("o")
+                        })
+                    } finally {
+                        $srcStream.Dispose()
+                    }
+                }
+
                 $manifest = [ordered]@{
                     packedAtUtc = [DateTime]::UtcNow.ToString("o")
                     count = $manifestFiles.Count
+                    generalLogCount = $manifestGeneralFiles.Count
                     compressionLevel = $compressionLevel.ToString()
                     files = $manifestFiles.ToArray()
+                    generalLogs = $manifestGeneralFiles.ToArray()
                 }
                 $manifestJson = ($manifest | ConvertTo-Json -Depth 4) + "`n"
                 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -262,7 +361,7 @@ try {
         }
     }
 
-    Write-Host ("OK   Packed {0} combat log(s) ({1}) -> {2}" -f $manifestFiles.Count, $compressionLevel, $zipPath)
+    Write-Host ("OK   Packed {0} combat log(s) and {1} general log(s) ({2}) -> {3}" -f $manifestFiles.Count, $manifestGeneralFiles.Count, $compressionLevel, $zipPath)
 
     if ($select -or (-not $noPause -and [string]::IsNullOrWhiteSpace($outArg))) {
         Start-Process -FilePath "explorer.exe" -ArgumentList ('/select,"' + $zipPath + '"') | Out-Null

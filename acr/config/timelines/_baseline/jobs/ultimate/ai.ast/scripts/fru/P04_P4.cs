@@ -34,15 +34,18 @@ public sealed class P04_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4_40241_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 时间结晶·圣龙气息（上天阶段死刑交天星交错）", "P4 Longing of the Lost (Magical Tankbuster / Lethal) - Celestial Intersection (single-target shield) [2 hits]")
-            .UseCommand("mit.ally.celestial_intersection");
+            .UseCommand("mit.ally.celestial_intersection")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p4_40289_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P4 时间结晶·碎灵一击（上天阶段分摊死刑交擢升）", "P4 Spirit Taker (Physical Tankbuster / Medium) - Exaltation (single-target mitigation)")
-            .UseCommand("mit.ally.exaltation");
+            .UseCommand("mit.ally.exaltation")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p4_40332_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 时间结晶·神圣之翼（落地前致命AOE交命运之轮）", "P4 Hallowed Wings (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen) [post-retarget]")
-            .UseCommand("mit.party.collective_unconscious");
+            .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p4_40250_2", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
             .Note("P4 无尽顿悟（收尾全屏致命AOE交中间学派）", "P4 Morn Afah (Magical Raidwide / Lethal) - Neutral Sect (party shield & heal boost) [finale]")

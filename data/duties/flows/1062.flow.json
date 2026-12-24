@@ -109,7 +109,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d261wandil",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 3335,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -129,7 +129,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 3.623,
-        "y": -2.171,
+        "y": -9.975,
         "z": -126.72
       },
       "toleranceYalms": 2.5,
@@ -152,21 +152,23 @@
       "id": "boss_2_d262yeti",
       "kind": "BossArena",
       "position": {
-        "x": -83.147,
+        "x": -85.716,
         "y": 10.5,
-        "z": -112.069
+        "z": -112.155
       },
       "toleranceYalms": 3,
       "bossKey": "d262yeti",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 14711,
       "arenaBounds": {
-        "shape": "Circle",
+        "shape": "Rect",
         "center": {
-          "x": -83.147,
+          "x": -98.22,
           "y": 10.5,
-          "z": -112.069
+          "z": -115.595
         },
-        "radius": 12
+        "halfWidth": 19.78,
+        "halfDepth": 19.56,
+        "rotationRad": 0
       },
       "waitForParty": true,
       "partyGatherDistanceYalms": 18
@@ -199,21 +201,23 @@
       "id": "boss_3_d263fenrir",
       "kind": "BossArena",
       "position": {
-        "x": -29.985,
-        "y": 40,
-        "z": 65.54
+        "x": -16.427,
+        "y": 40.068,
+        "z": 65.71
       },
       "toleranceYalms": 3,
       "bossKey": "d263fenrir",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 14713,
       "arenaBounds": {
-        "shape": "Circle",
+        "shape": "Rect",
         "center": {
-          "x": -29.985,
-          "y": 40,
-          "z": 65.54
+          "x": 1.12,
+          "y": 40.068,
+          "z": 65.095
         },
-        "radius": 12
+        "halfWidth": 25.5,
+        "halfDepth": 25.6,
+        "rotationRad": 0
       },
       "waitForParty": true,
       "partyGatherDistanceYalms": 18

@@ -16,6 +16,7 @@ public sealed class P02_P2Script : ITimelineJobScript
             .UseCommand("util.anti_kb");
         plan.OnMechanic("p2_47050_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("极限炫技：致命全屏（不可选中期间），开启守护之涂鸦群盾", "P2 Xtreme Spectacular (Magical Raidwide / Lethal) - Tempera Grassa (party shield)")
-            .UseCommand("mit.party.tempera_grassa");
+            .UseCommand("mit.party.tempera_grassa")
+            .RetryUntilWindowEnd();
     }
 }

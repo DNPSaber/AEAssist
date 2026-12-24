@@ -37,9 +37,12 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
     private float _ewmaMeanMs;
     private float _ewmaVarMs;
 
-    private Thread? _workerThread;
-    private int _running;
-    private int _disposed;
+    // StopRequested 时仍由原线程持有求解器，只有它能确认退出并交还所有权。
+    private const int Stopped = 0;
+    private const int Running = 1;
+    private const int StopRequested = 2;
+    private const int Disposed = 3;
+    private int _workerState;
     private long _epoch = 1;
     private long _submissionGeneration;
     private long _lastPreemptionEdgeHash;
@@ -72,9 +75,9 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
     }
 
     /// <summary>后台工作线程是否处于运行态。</summary>
-    public bool IsRunning => Volatile.Read(ref _running) != 0 && Volatile.Read(ref _disposed) == 0;
+    public bool IsRunning => Volatile.Read(ref _workerState) == Running;
     /// <summary>是否已永久释放。</summary>
-    public bool IsDisposed => Volatile.Read(ref _disposed) != 0;
+    public bool IsDisposed => Volatile.Read(ref _workerState) == Disposed;
     /// <inheritdoc />
     public ulong CurrentEpoch => (ulong)Volatile.Read(ref _epoch);
     /// <inheritdoc />
@@ -94,25 +97,39 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
     /// <summary>是否存在在途 P0 关键求解。</summary>
     public bool IsP0InFlight => Volatile.Read(ref _p0InFlight) != 0;
 
-    /// <summary>惰性启动后台求解线程（幂等；已释放则忽略）。</summary>
+    /// <summary>惰性启动后台求解线程（幂等；已释放则忽略；快速重启复用原工作线程避免并发争用 SPSC 通道）。</summary>
     public void Start()
     {
-        if (Volatile.Read(ref _disposed) != 0)
-            return;
-        if (Interlocked.CompareExchange(ref _running, 1, 0) != 0)
-            return;
+        int state;
+        do
+        {
+            state = Volatile.Read(ref _workerState);
+            if (state is Running or Disposed)
+                return;
+        }
+        while (Interlocked.CompareExchange(ref _workerState, Running, state) != state);
 
-        _workerThread = new Thread(WorkerLoop) { IsBackground = true, Name = WorkerThreadName };
-        _workerThread.Start();
+        if (state == Stopped)
+        {
+            try
+            {
+                new Thread(WorkerLoop) { IsBackground = true, Name = WorkerThreadName }.Start();
+            }
+            catch
+            {
+                Interlocked.CompareExchange(ref _workerState, Stopped, Running);
+                throw;
+            }
+        }
     }
 
     /// <summary>确保后台求解线程已启动（<see cref="Start"/> 的语义别名）。</summary>
     public void EnsureStarted() => Start();
 
-    /// <summary>非阻塞请求停止后台线程并取消在途求解（允许之后再次调用 <see cref="Start"/>）。</summary>
+    /// <summary>非阻塞请求停止后台线程并取消在途求解（允许之后立即再次调用 <see cref="Start"/>）。</summary>
     public void Stop()
     {
-        if (Interlocked.Exchange(ref _running, 0) == 0)
+        if (Interlocked.CompareExchange(ref _workerState, StopRequested, Running) != Running)
             return;
 
         _cancellation.AdvanceGeneration();
@@ -132,7 +149,7 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
     /// <inheritdoc />
     public long CommitSubmit(ComputeTriggerPriority priority, long sampledAtMs, float nowSec)
     {
-        if (Volatile.Read(ref _disposed) != 0)
+        if (IsDisposed)
             return LatestGeneration;
 
         var slot = _inputChannel.AcquireWriteSlot();
@@ -226,13 +243,16 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
     /// <summary>非阻塞释放并通知后台线程退出（绝不在主线程 Join）。</summary>
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        var state = Interlocked.Exchange(ref _workerState, Disposed);
+        if (state == Disposed)
             return;
-        Interlocked.Exchange(ref _running, 0);
         Volatile.Write(ref _lastP0CancelGen, 0L);
         Volatile.Write(ref _p0InFlight, 0);
         _cancellation.MarkDisposed();
-        SignalWorkerSafe();
+        if (state == Stopped)
+            _wakeSignal.Dispose();
+        else
+            SignalWorkerSafe();
     }
 
     private void SignalWorkerSafe()
@@ -243,39 +263,40 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
 
     private void WorkerLoop()
     {
-        try
+        while (true)
         {
-            while (Volatile.Read(ref _running) != 0 && Volatile.Read(ref _disposed) == 0)
+            try
             {
-                if (!_inputChannel.TryConsumeLatest(out var input))
+                while (IsRunning)
                 {
-                    if (Volatile.Read(ref _running) == 0 || Volatile.Read(ref _disposed) != 0)
-                        break;
-                    _wakeSignal.WaitOne(_options.WorkerWakePollMs);
-                    continue;
+                    if (!_inputChannel.TryConsumeLatest(out var input))
+                    {
+                        _wakeSignal.WaitOne(_options.WorkerWakePollMs);
+                        continue;
+                    }
+                    ExecuteSingleSolve(input);
                 }
-                ExecuteSingleSolve(input);
             }
-        }
-        catch (Exception ex)
-        {
-            _logger.Log(MechanicLogLevel.Warning, $"[AsyncTacticalComputeHost] Worker loop aborted: {ex.GetType().Name}: {ex.Message}");
-        }
-        finally
-        {
-            Interlocked.Exchange(ref _running, 0);
-            if (Volatile.Read(ref _disposed) != 0)
+            catch (Exception ex)
             {
-                try { _wakeSignal.Dispose(); }
-                catch (Exception ex) { _logger.Log(MechanicLogLevel.Warning, $"[AsyncTacticalComputeHost] Wake signal dispose failed: {ex.Message}"); }
+                Interlocked.CompareExchange(ref _workerState, StopRequested, Running);
+                _logger.Log(MechanicLogLevel.Warning, $"[AsyncTacticalComputeHost] Worker loop aborted: {ex.GetType().Name}: {ex.Message}");
             }
+
+            // 若 Start 已撤回停止请求，在原线程继续消费，避免双线程并发求解。
+            var state = Interlocked.CompareExchange(ref _workerState, Stopped, StopRequested);
+            if (state == Running)
+                continue;
+            if (state == Disposed)
+                _wakeSignal.Dispose();
+            return;
         }
     }
 
     private void ExecuteSingleSolve(TacticalInputSlot input)
     {
         var token = _cancellation.CreateToken(input.CancelGeneration);
-        if (input.Epoch != CurrentEpoch || token.IsCancellationRequested)
+        if (input.Epoch != CurrentEpoch || token.IsCancellationRequested || !IsRunning)
         {
             Interlocked.Increment(ref _preemptedSolveCount);
             return;
@@ -308,7 +329,7 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
         }
 
         var elapsedUs = Math.Max(0L, _computeClock.ElapsedMicroseconds - startUs);
-        if (token.IsCancellationRequested || input.Epoch != CurrentEpoch || Volatile.Read(ref _disposed) != 0)
+        if (token.IsCancellationRequested || input.Epoch != CurrentEpoch || !IsRunning || IsDisposed)
         {
             output.WasPreempted = true;
             output.IsValid = false;

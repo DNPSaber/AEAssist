@@ -21,37 +21,45 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1", "p1_25541_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 阿斯卡隆之威 #1（顺劈死刑交铁壁）", "P1 Ascalon's Might (Physical Tankbuster / High) - Rampart (20% personal mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1", "p1_25565_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 穿天（雷枪期分摊魔法伤害交光之心）", "P1 Skyward Leap (Magical Multi-Hit / Lethal) - Heart of Light (party magic mitigation) [3 hits]")
-            .UseCommand("mit.party.heart_of_light");
+            .UseCommand("mit.party.heart_of_light")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p1", "p1_25299_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 圣光剑舞（雷枪期死刑交星云）", "P1 Holy Bladedance (Physical Tankbuster / High) - Great Nebula (major personal mitigation) [tank swap, 5 hits]")
-            .UseCommand("mit.self.nebula");
+            .UseCommand("mit.self.nebula")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p1", "p1_25542_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 古代爆震 #1（落地致命AOE交雪仇）", "P1 Ancient Quaga (Magical Raidwide / Lethal) - Reprisal (party mitigation) [post-retarget]")
-            .UseCommand("mit.party.reprisal");
+            .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p1", "p1_25543_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 天踵（致命物理死刑交伪装）", "P1 Heavenly Heel (Physical Tankbuster / Lethal) - Camouflage (personal mitigation & parry) [tank swap]")
             .UseCommand("mit.self.camouflage")
+            .RetryUntilWindowEnd()
             .Confirm("camouflage", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1", "p1_25543_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 天踵（致命物理死刑叠石之心）", "P1 Heavenly Heel (Physical Tankbuster / Lethal) - Heart of Corundum (personal mitigation) [tank swap]")
             .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1", "p1_25554_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 邪龙目光（圣杖期间死刑交铁壁）", "P1 the Dragon's Glory (Magical Tankbuster / Low) - Rampart (20% personal mitigation)")
-            .UseCommand("mit.self.rampart");
+            .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p1", "p1_25553_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 龙眼之邪（圣杖期间死刑叠石之心）", "P1 the Dragon's Gaze (Magical Tankbuster / Low) - Heart of Corundum (personal mitigation)")
-            .UseCommand("mit.self.heart_of_corundum");
+            .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p1", "p1_25308_1", TimelineAnchor.Start, leadMs: 0, windowMs: 6500)
             .Note("P1 圣杖·坚定信仰（远离骑士时防击退）", "P1 Faith Unmoving (prevent knockback away from the knight)")
@@ -60,11 +68,13 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1", "p1_25534_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 万物终结（致命全屏AOE交雪仇）", "P1 Ultimate End (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1", "p1_26377_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 灭绝之诗（转场前致命魔法AOE交光之心）", "P1 Final Chorus (Magical Raidwide / Lethal) - Heart of Light (party magic mitigation) [pre-intermission]")
             .UseCommand("mit.party.heart_of_light")
+            .RetryUntilWindowEnd()
             .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
     }
 

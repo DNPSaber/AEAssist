@@ -166,17 +166,17 @@
       "kind": "BossArena",
       "position": {
         "x": -16.518,
-        "y": 4.935,
+        "y": 0,
         "z": 231.549
       },
       "toleranceYalms": 3,
       "bossKey": "d011forgiven_dissonance",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 10122,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
           "x": -15,
-          "y": 4.935,
+          "y": 0,
           "z": 240
         },
         "radius": 19.5
@@ -189,7 +189,7 @@
       "kind": "Interactable",
       "position": {
         "x": -14.686,
-        "y": 6.504,
+        "y": 0,
         "z": 227.375
       },
       "toleranceYalms": 2.5,
@@ -206,7 +206,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -14.716,
-        "y": 4.935,
+        "y": 0,
         "z": 195.504
       },
       "toleranceYalms": 2.5,
@@ -218,7 +218,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": -9.813,
-        "y": 4.937,
+        "y": -1,
         "z": 129.159
       },
       "toleranceYalms": 2.5,
@@ -348,7 +348,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d012tesleenthe_forgiven",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 10123,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -403,7 +403,7 @@
       "waypoints": [
         {
           "x": 76.764,
-          "y": -0,
+          "y": 0,
           "z": -132.889
         },
         {
@@ -489,7 +489,7 @@
       "kind": "PullAnchor",
       "position": {
         "x": 75.826,
-        "y": -0,
+        "y": 0,
         "z": -254.672
       },
       "toleranceYalms": 2.5,
@@ -506,6 +506,18 @@
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 14,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "lgb_wp_25",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 77.989,
+        "y": 0.72,
+        "z": -309.083
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
       "pullPolicy": "NpcTankLead"
     },
     {
@@ -526,23 +538,11 @@
       "interactTimeoutSec": 15
     },
     {
-      "id": "lgb_wp_25",
-      "kind": "PullAnchor",
-      "position": {
-        "x": 77.989,
-        "y": 6.698,
-        "z": -309.083
-      },
-      "toleranceYalms": 2.5,
-      "clearRadiusYalms": 16,
-      "pullPolicy": "NpcTankLead"
-    },
-    {
       "id": "lgb_wp_26",
       "kind": "PullAnchor",
       "position": {
         "x": 95.556,
-        "y": 17.663,
+        "y": 11.49,
         "z": -372.67
       },
       "toleranceYalms": 2.5,
@@ -583,7 +583,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d013philia",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 10124,
       "arenaBounds": {
         "shape": "Circle",
         "center": {

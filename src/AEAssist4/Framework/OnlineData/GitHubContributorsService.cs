@@ -5,11 +5,13 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using AEAssist4.Config;
 using AEAssist4.Framework.Async;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.Services;
 using Dalamud.Plugin;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AEAssist4.Framework.OnlineData;
 
@@ -52,8 +54,17 @@ internal sealed class GitHubContributorsService : IDisposable
     public GitHubContributorsSnapshot Snapshot => Volatile.Read(ref _snapshot);
 
     public GitHubContributorsService(IDalamudPluginInterface pluginInterface)
+        : this(pluginInterface, configuration: null, pathLayout: null)
+    {
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public GitHubContributorsService(
+        IDalamudPluginInterface pluginInterface,
+        Configuration? configuration,
+        RuntimePathLayout? pathLayout)
         : this(
-            Path.Combine(pluginInterface.GetPluginConfigDirectory(), "OnlineData"),
+            OnlineDataCenter.ResolveOnlineDataDirectory(pluginInterface, configuration, pathLayout),
             new HttpClient
             {
                 Timeout = TimeSpan.FromSeconds(10),

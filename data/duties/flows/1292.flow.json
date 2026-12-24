@@ -82,11 +82,6 @@
           "x": 58.473,
           "y": -596.374,
           "z": 154.84
-        },
-        {
-          "x": 123.963,
-          "y": -584.999,
-          "z": 135.397
         }
       ],
       "clearRadiusYalms": 18,
@@ -102,7 +97,14 @@
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 14,
-      "pullPolicy": "NpcTankLead"
+      "pullPolicy": "NpcTankLead",
+      "waypoints": [
+        {
+          "x": 123.963,
+          "y": -584.999,
+          "z": 135.397
+        }
+      ]
     },
     {
       "id": "pull_4",
@@ -113,13 +115,6 @@
         "z": 125.9
       },
       "toleranceYalms": 2.5,
-      "waypoints": [
-        {
-          "x": 270.056,
-          "y": -585.001,
-          "z": 70.042
-        }
-      ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
     },
@@ -133,7 +128,14 @@
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 14,
-      "pullPolicy": "NpcTankLead"
+      "pullPolicy": "NpcTankLead",
+      "waypoints": [
+        {
+          "x": 270.056,
+          "y": -585.001,
+          "z": 70.042
+        }
+      ]
     },
     {
       "id": "boss_1_d111chirurgeon_general",
@@ -145,7 +147,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d111chirurgeon_general",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 18575,
       "arenaBounds": {
         "shape": "Rect",
         "center": {
@@ -161,28 +163,22 @@
       "partyGatherDistanceYalms": 18
     },
     {
-      "id": "wp_6_mid",
-      "kind": "PullAnchor",
+      "id": "trans_6",
+      "kind": "Transition",
+      "label": "area_transition",
       "position": {
-        "x": 257.569,
-        "y": -541.25,
-        "z": -49.376
+        "x": 265.078,
+        "y": -582,
+        "z": -45.586
       },
-      "toleranceYalms": 2.5,
-      "clearRadiusYalms": 14,
-      "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "wp_7",
-      "kind": "PullAnchor",
-      "position": {
-        "x": 224.327,
-        "y": -518.769,
-        "z": -98.426
+      "toleranceYalms": 1.5,
+      "expectedDestination": {
+        "x": 255.4,
+        "y": -497.9,
+        "z": -49.604
       },
-      "toleranceYalms": 2.5,
-      "clearRadiusYalms": 14,
-      "pullPolicy": "NpcTankLead"
+      "transitionMinDisplacementYalms": 12,
+      "transitionTimeoutSec": 20
     },
     {
       "id": "pull_8",
@@ -222,18 +218,6 @@
         "z": -184.697
       },
       "toleranceYalms": 2.5,
-      "waypoints": [
-        {
-          "x": 103,
-          "y": -489.157,
-          "z": -189.5
-        },
-        {
-          "x": 68.797,
-          "y": -488.999,
-          "z": -196.704
-        }
-      ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
     },
@@ -247,6 +231,16 @@
       },
       "toleranceYalms": 2.5,
       "waypoints": [
+        {
+          "x": 103,
+          "y": -489.157,
+          "z": -189.5
+        },
+        {
+          "x": 68.797,
+          "y": -488.999,
+          "z": -196.704
+        },
         {
           "x": 60.154,
           "y": -488.999,
@@ -266,7 +260,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d112four_headsmen",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 18577,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -288,13 +282,6 @@
         "z": -207.057
       },
       "toleranceYalms": 2.5,
-      "waypoints": [
-        {
-          "x": -56.71,
-          "y": -485.001,
-          "z": -154.764
-        }
-      ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
     },
@@ -307,14 +294,21 @@
         "y": -482.9,
         "z": -149.2
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 1.5,
       "expectedDestination": {
         "x": -156.9,
         "y": -397.6,
         "z": 113.4
       },
       "transitionMinDisplacementYalms": 12,
-      "transitionTimeoutSec": 20
+      "transitionTimeoutSec": 20,
+      "waypoints": [
+        {
+          "x": -56.71,
+          "y": -485.001,
+          "z": -154.764
+        }
+      ]
     },
     {
       "id": "wait_15",
@@ -350,6 +344,20 @@
         "z": 191.031
       },
       "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_18",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 2,
+        "y": -388.95,
+        "z": 126
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 14,
+      "pullPolicy": "NpcTankLead",
       "waypoints": [
         {
           "x": -45.971,
@@ -366,32 +374,18 @@
           "y": -395.361,
           "z": 192.854
         }
-      ],
-      "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "wp_18",
-      "kind": "PullAnchor",
-      "position": {
-        "x": 2,
-        "y": -388.95,
-        "z": 126
-      },
-      "toleranceYalms": 2.5,
-      "clearRadiusYalms": 14,
-      "pullPolicy": "NpcTankLead"
+      ]
     },
     {
       "id": "trans_19",
       "kind": "Transition",
       "label": "area_transition",
       "position": {
-        "x": 2,
+        "x": 0,
         "y": -388.95,
-        "z": 126
+        "z": 122.53
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 2,
       "expectedDestination": {
         "x": 0.347,
         "y": 320,
@@ -410,7 +404,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d113immortal_remains",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 18622,
       "arenaBounds": {
         "shape": "Rect",
         "center": {

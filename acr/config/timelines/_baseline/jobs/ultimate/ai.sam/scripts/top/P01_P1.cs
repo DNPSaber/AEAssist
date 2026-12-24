@@ -16,11 +16,13 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_31498_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 冲击波2（塔/连线致命点名交天眼通）", "P1 Blaster (Magical Tankbuster / Lethal) - Tengentsu (personal mitigation) [2 hits]")
             .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd()
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_31503_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 大功率波动炮P（高伤全团分摊交天眼通）", "P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Tengentsu (personal mitigation) [2 hits]")
             .UseCommand("mit.self.tengentsu")
+            .RetryUntilWindowEnd()
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
     }
 }

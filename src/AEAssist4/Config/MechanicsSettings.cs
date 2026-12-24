@@ -19,6 +19,18 @@ public sealed class RadarUiSettings
     /// <summary>Whether to render minimal 3D ground projection hints.</summary>
     public bool ShowWorld3DOverlay { get; set; } = true;
 
+    /// <summary>是否在 3D 场景引导中以虚线预告后续阶段移动路径。</summary>
+    public bool ShowFuturePathSegments { get; set; } = true;
+
+    /// <summary>是否在 3D 场景引导中绘制击退/吸引人字纹与落点提示。</summary>
+    public bool ShowKnockbackChevrons { get; set; } = true;
+
+    /// <summary>是否在 2D 战术雷达上绘制首领与精英目标的判定范围圈。</summary>
+    public bool ShowBossHitboxRings { get; set; } = true;
+
+    /// <summary>是否在 3D 场景与 2D 雷达上显示弹跳垫、传送门、交互与特殊技能等非平面引导。</summary>
+    public bool ShowTraversalGuides { get; set; } = true;
+
     /// <summary>Whether to show rolling corridor walkable walls on the radar.</summary>
     public bool ShowCorridorWalls { get; set; } = true;
 
@@ -153,6 +165,12 @@ public sealed class MechanicsSettings
     /// When false while visual guides are active, the module runs in pure visual-assist mode.
     /// </summary>
     public bool ControlMovement { get; set; }
+
+    /// <summary>战斗中是否允许机制执行器自动交互附近副本机关或气泡（默认关闭，开启后自动保留原战斗目标）。</summary>
+    public bool AutoInteractInCombat { get; set; }
+
+    /// <summary>是否允许机制执行器在需要时自动触发副本特殊技能（默认关闭，具备防延迟双切锁）。</summary>
+    public bool AutoUseMechanicDutyActions { get; set; }
 
     /// <summary>Whether the background tactical solver thread is enabled when active (default true).</summary>
     public bool AsyncSolverEnabled { get; set; } = true;

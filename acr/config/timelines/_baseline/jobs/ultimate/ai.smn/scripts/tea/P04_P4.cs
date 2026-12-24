@@ -1,4 +1,4 @@
-﻿using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.CombatRoutine.Contracts;
 
 namespace TimelineScripts.Tea.Summoner;
 
@@ -15,7 +15,8 @@ public sealed class P04_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4_19072_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P4 神罚射线（落地致命点名及圣炎前开守护之光）", "P4 Chastening Heat (Magical Tankbuster / Lethal) - Radiant Aegis (personal shield) [post-retarget]")
-            .UseCommand("mit.self.radiant_aegis");
+            .UseCommand("mit.self.radiant_aegis")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p4_19075_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 百万神圣（二连致命全屏AOE就绪且可选中时交昏乱）", "P4 Mega Holy (Magical Raidwide / Lethal) - Addle if targetable & ready")

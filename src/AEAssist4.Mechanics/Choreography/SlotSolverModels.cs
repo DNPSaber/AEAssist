@@ -52,8 +52,13 @@ public enum SlotRebindReason : byte
 /// <summary>8 人槽位求解器的单名成员实时输入态。</summary>
 public readonly struct SlotMemberState
 {
+    /// <summary>构造默认成员状态（真实小队槽位索引默认为 -1，未显式提供时回退数组下标）。</summary>
+    public SlotMemberState() { }
+
     /// <summary>成员实体 ID。</summary>
     public ulong EntityId { get; init; }
+    /// <summary>成员在小队中的真实槽位索引（0..7；小于 0 时回退输入数组下标以兼容旧调用方）。</summary>
+    public int PartySlotIndex { get; init; } = -1;
     /// <summary>队内职能站位。</summary>
     public PartyPosition PartyPosition { get; init; }
     /// <summary>职能大类。</summary>

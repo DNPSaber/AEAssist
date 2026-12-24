@@ -12,6 +12,7 @@ public sealed class P05_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4_31612_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 蓝屏（不可选中转场致命魔法AOE交暗黑布道）", "P4 Blue Screen (Magical Raidwide / Lethal) - Dark Missionary (party magic mitigation) [intermission]")
-            .UseCommand("mit.party.dark_missionary");
+            .UseCommand("mit.party.dark_missionary")
+            .RetryUntilWindowEnd();
     }
 }

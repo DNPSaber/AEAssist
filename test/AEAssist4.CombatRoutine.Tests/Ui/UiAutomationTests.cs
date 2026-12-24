@@ -394,34 +394,46 @@ public sealed class UiAutomationTests
         hostCommands.Register();
         try
         {
-            // /ae log & /ae LOG -> default count 10
+            // /ae log & /ae LOG -> default count 10, generalLogCount 10
             Assert.True(commands.ProcessCommand("/ae log"));
             Assert.Single(capturedProcesses);
             Assert.Equal("cmd.exe", capturedProcesses[^1].FileName);
             Assert.Contains(scriptPath, capturedProcesses[^1].Arguments, StringComparison.Ordinal);
             Assert.Contains($"--log-dir \"{logDir}\"", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
             Assert.Contains("--count 10", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
+            Assert.DoesNotContain("--log-count", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
             Assert.Contains("--select", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
             Assert.Contains("--no-pause", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
-            Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.log_pack_started", 10)}", chatGui.Messages[^1]);
+            Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.log_pack_started", 10, 10)}", chatGui.Messages[^1]);
 
             Assert.True(commands.ProcessCommand("/ae   LOG  "));
             Assert.Equal(2, capturedProcesses.Count);
             Assert.Contains("--count 10", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
+            Assert.DoesNotContain("--log-count", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
 
             // Explicit counts within [3, 100]
             foreach (var count in new[] { 3, 25, 100 })
             {
                 Assert.True(commands.ProcessCommand($"/ae log {count}"));
                 Assert.Contains($"--count {count}", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
-                Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.log_pack_started", count)}", chatGui.Messages[^1]);
+                Assert.DoesNotContain("--log-count", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
+                Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.log_pack_started", count, count)}", chatGui.Messages[^1]);
             }
+
+            // Explicit 2-arg form: /ae log <combatCount 3..100> <generalLogCount 0..100>
+            Assert.True(commands.ProcessCommand("/ae log 15 5"));
+            Assert.Contains("--count 15 --log-count 5", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
+            Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.log_pack_started", 15, 5)}", chatGui.Messages[^1]);
+
+            Assert.True(commands.ProcessCommand("/ae log 10 0"));
+            Assert.Contains("--count 10 --log-count 0", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
+            Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.log_pack_started", 10, 0)}", chatGui.Messages[^1]);
 
             // Chinese localization feedback
             config.UiLanguage = "zh-CN";
             loc.Reload();
             Assert.True(commands.ProcessCommand("/ae log 15"));
-            Assert.Equal($"{HostChatFormatter.PrefixGlyphs} 已开始打包最近 15 场战斗日志，完成后将自动定位压缩包。", chatGui.Messages[^1]);
+            Assert.Equal($"{HostChatFormatter.PrefixGlyphs} 已开始打包最近 15 场战斗日志与 15 份常规日志，完成后将自动定位压缩包。", chatGui.Messages[^1]);
 
             // Out-of-range, non-numeric, or extra tokens must not launch packer and must print usage
             var launchCountBeforeInvalid = capturedProcesses.Count;
@@ -434,7 +446,10 @@ public sealed class UiAutomationTests
                 "/ae log 101",
                 "/ae log 999999999999",
                 "/ae log abc",
+                "/ae log 10 -1",
+                "/ae log 10 101",
                 "/ae log 10 extra",
+                "/ae log 10 5 1",
             ];
             foreach (var invalid in invalidCommands)
             {

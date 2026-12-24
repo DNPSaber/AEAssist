@@ -9,6 +9,8 @@
   "ai.dnc.auto_partner_hint": "未绑定舞伴时自动按近战 > 远敏 > 法系 > 防护优先级指定闭式舞姿舞伴。",
   "ai.dnc.auto_improvisation": "自动即兴表演（120s）",
   "ai.dnc.auto_improvisation_hint": "非爆发双插窗或停手期间自动开启并收尾即兴表演。",
+  "ai.dnc.auto_downtime_dance": "停手期自动标准舞步",
+  "ai.dnc.auto_downtime_dance_hint": "战斗中暂时没有可攻击目标时自动起跳并完成标准舞步；有停手预告时按回场时机起舞。",
   "ai.dnc.strong_align": "强对齐",
   "ai.dnc.strong_align_hint": "技巧舞步即将就绪时短暂延后普通填充以对齐（最多等 0.6 GCD / 1.5 秒）。",
   "ai.dnc.saber_threshold": "剑舞阈值",

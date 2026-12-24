@@ -20,11 +20,13 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_40191_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P2 四剑斩（希瓦开场致命连斩交残影）", "P2 Quadruple Slap (Physical Tankbuster / Lethal) - Shade Shift (personal shield) [opener, tank swap]")
             .UseCommand("mit.self.shade_shift")
+            .RetryUntilWindowEnd()
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p2_40218_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P2 光流侵蚀（光之暴走前连段交残影）", "P2 Luminous Hammer (Magical Tankbuster / Medium) - Shade Shift (personal shield) [8 hits]")
-            .UseCommand("mit.self.shade_shift");
+            .UseCommand("mit.self.shade_shift")
+            .RetryUntilWindowEnd();
     }
 
     private static bool TryUseFeint(in CombatFrame frame, ITimelineJobContext ctx)

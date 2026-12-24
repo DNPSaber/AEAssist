@@ -53,6 +53,22 @@ public sealed class ArenaBoundsDto
     [JsonPropertyName("vertices")]
     public List<Vec2Dto>? Vertices { get; set; }
 
+    /// <summary>差集挖空洞中心 X（仅 <see cref="ArenaShape.CustomDiff"/> 可选）。</summary>
+    [JsonPropertyName("cutoutCenterX")]
+    public float? CutoutCenterX { get; set; }
+
+    /// <summary>差集挖空洞中心 Z（仅 <see cref="ArenaShape.CustomDiff"/> 可选）。</summary>
+    [JsonPropertyName("cutoutCenterZ")]
+    public float? CutoutCenterZ { get; set; }
+
+    /// <summary>差集挖空洞半径或半宽（仅 <see cref="ArenaShape.CustomDiff"/> 可选）。</summary>
+    [JsonPropertyName("cutoutRadiusOrHalfWidth")]
+    public float? CutoutRadiusOrHalfWidth { get; set; }
+
+    /// <summary>差集挖空洞半长（0 或 null 表示圆形洞，&gt; 0 表示矩形洞）。</summary>
+    [JsonPropertyName("cutoutHalfLength")]
+    public float? CutoutHalfLength { get; set; }
+
     /// <summary>转换为运行时值类型 <see cref="ArenaBoundsSpec"/>。</summary>
     public ArenaBoundsSpec ToSpec()
     {
@@ -63,6 +79,19 @@ public sealed class ArenaBoundsDto
             for (var i = 0; i < pts.Length; i++)
                 pts[i] = Vertices[i].ToVector2();
             return ArenaBoundsSpec.ConvexPolygon(pts, EdgeInsetYalms);
+        }
+
+        if (Shape == ArenaShape.CustomDiff && CutoutRadiusOrHalfWidth is > 0f)
+        {
+            var cutoutCenter = new Vector2(CutoutCenterX ?? CenterX, CutoutCenterZ ?? CenterZ);
+            return ArenaBoundsSpec.CustomDiff(
+                center,
+                HalfWidthOrRadius,
+                HalfLength,
+                cutoutCenter,
+                CutoutRadiusOrHalfWidth.Value,
+                CutoutHalfLength ?? 0f,
+                EdgeInsetYalms);
         }
 
         return Shape switch
@@ -125,6 +154,11 @@ public sealed class DutyMetadataEntry
     [JsonPropertyName("name")]
     public string Name { get; set; } = string.Empty;
 
+    /// <summary>多语言官方副本名称映射（可选，键为小写语言代码如 <c>zh</c>、<c>en</c>、<c>ja</c>、<c>de</c>、<c>fr</c>）。</summary>
+    [JsonPropertyName("localizedNames")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? LocalizedNames { get; set; }
+
     /// <summary>副本类型。</summary>
     [JsonPropertyName("contentType")]
     public DutyContentType ContentType { get; set; } = DutyContentType.Unknown;
@@ -140,4 +174,49 @@ public sealed class DutyMetadataEntry
     /// <summary>默认场地边界。</summary>
     [JsonPropertyName("defaultArena")]
     public ArenaBoundsDto? DefaultArena { get; set; }
+
+    /// <summary>
+    /// 按语言代码解析官方本地化副本名（支持大小写无关与区域后缀回退，如 <c>zh-CN</c> 回退到 <c>zh</c>）。
+    /// </summary>
+    public bool TryGetLocalizedName(string? languageCode, out string localizedName)
+    {
+        localizedName = string.Empty;
+        if (LocalizedNames is null || LocalizedNames.Count == 0 || string.IsNullOrWhiteSpace(languageCode))
+            return false;
+
+        var trimmed = languageCode.Trim();
+        if (TryLookupIgnoreCase(LocalizedNames, trimmed, out localizedName))
+            return true;
+
+        var sepIndex = trimmed.IndexOfAny(['-', '_']);
+        if (sepIndex > 0)
+        {
+            var baseLang = trimmed[..sepIndex];
+            if (TryLookupIgnoreCase(LocalizedNames, baseLang, out localizedName))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryLookupIgnoreCase(Dictionary<string, string> map, string key, out string value)
+    {
+        if (map.TryGetValue(key, out var exact) && !string.IsNullOrWhiteSpace(exact))
+        {
+            value = exact;
+            return true;
+        }
+
+        foreach (var kv in map)
+        {
+            if (string.Equals(kv.Key, key, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(kv.Value))
+            {
+                value = kv.Value;
+                return true;
+            }
+        }
+
+        value = string.Empty;
+        return false;
+    }
 }

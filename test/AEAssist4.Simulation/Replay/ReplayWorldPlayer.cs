@@ -440,7 +440,7 @@ public sealed class ReplayWorldPlayer
             switch (replayEvent.Kind)
             {
                 case ReplayTimelineEventKind.CastStarted:
-                    if (!actorMapped || !actorPresent || replayEvent.ActionId == 0)
+                    if (actor is null || !actorPresent || replayEvent.ActionId == 0)
                         break;
                     if (_dropFirstCastPending && replayEvent.ActionId == _dropFirstCast)
                     {
@@ -459,7 +459,7 @@ public sealed class ReplayWorldPlayer
                     break;
 
                 case ReplayTimelineEventKind.ActionEffect:
-                    if (!actorMapped || !actorPresent || replayEvent.ActionId == 0)
+                    if (actor is null || !actorPresent || replayEvent.ActionId == 0)
                         break;
                     if (_castFinishByEffectIndex.ContainsKey(eventIndex) && actor.IsCasting && actor.CastActionId == replayEvent.ActionId)
                     {

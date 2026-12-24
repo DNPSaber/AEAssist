@@ -14,10 +14,12 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_46086_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("天顶的主宰 (Raidwide/Physical/Lethal) - 雪仇", "P2 Crown of Arcadia (Physical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_46116_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("霸王飓风 (MultiHit/Magical/High) - 暗黑布道", "P2 Eye of the Hurricane (Magical Multi-Hit / High) - Dark Missionary (party magic mitigation) [4 hits]")
             .UseCommand("mit.party.dark_missionary")
+            .RetryUntilWindowEnd()
             .Confirm("dark-missionary", timeoutMs: 4000, phaseBound: true);
     }
 }

@@ -1,3 +1,4 @@
+using System;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.Di;
 
@@ -22,12 +23,16 @@ public sealed class HotkeyCapture
     /// <summary>是否正在录制。派生自 <see cref="RecordingFor"/>：两者不可能是两个答案。</summary>
     public bool IsRecording => RecordingFor is not null;
 
+    /// <summary>开始录制任意热键时触发，供其它录制器互斥取消。</summary>
+    public event Action? RecordingStarted;
+
     /// <summary>开始录制某个热键；已有边沿一并清掉。</summary>
     public void Begin(string key)
     {
         RecordingFor = key;
         // 上一个录制会话留下的边沿不许漏进来：它发生在用户点按钮之前。
         _captured = null;
+        RecordingStarted?.Invoke();
     }
 
     /// <summary>结束录制（取消或已写入都一样）。</summary>

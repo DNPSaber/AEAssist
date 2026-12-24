@@ -12,6 +12,7 @@ public sealed class P05_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4", "p4_11147_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 究极（转场致命AOE交野战治疗阵）", "P4 Ultima (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen) [intermission]")
-            .UseCommand("mit.party.sacred_soil");
+            .UseCommand("mit.party.sacred_soil")
+            .RetryUntilWindowEnd();
     }
 }

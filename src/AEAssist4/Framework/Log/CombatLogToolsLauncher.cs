@@ -66,7 +66,8 @@ public sealed class CombatLogToolsLauncher
         string logDir,
         string? runtimeRoot,
         string? coreDir,
-        int count = 10)
+        int count = 10,
+        int? generalLogCount = null)
     {
         if (string.IsNullOrWhiteSpace(logDir))
             return (false, "Log directory is empty.");
@@ -76,10 +77,13 @@ public sealed class CombatLogToolsLauncher
             return (false, "pack-combat-logs.bat not found.");
 
         var effectiveCount = count > 0 ? count : 10;
+        var logCountArg = generalLogCount is { } explicitLogCount && explicitLogCount >= 0 && explicitLogCount != effectiveCount
+            ? $" --log-count {explicitLogCount}"
+            : string.Empty;
         try
         {
             Directory.CreateDirectory(logDir);
-            var arguments = $"/c \"\"{scriptPath}\" --log-dir \"{logDir}\" --count {effectiveCount} --select --no-pause\"";
+            var arguments = $"/c \"\"{scriptPath}\" --log-dir \"{logDir}\" --count {effectiveCount}{logCountArg} --select --no-pause\"";
             using var process = _startProcess(new ProcessStartInfo
             {
                 FileName = "cmd.exe",

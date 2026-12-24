@@ -12,6 +12,8 @@
   "ai.rdm.reserve_displace_hint": "移转与交剑共用充能。起手和常规循环都不会自动消耗最后一层。",
   "ai.rdm.hold_displacement_moving": "移动时禁用突进与后跳",
   "ai.rdm.hold_displacement_moving_hint": "移动时暂停自动短兵相接与移转，防跑位误位移；原地交剑不受影响。",
+  "ai.rdm.hold_combo_out_of_range": "魔三连打不到时等待",
+  "ai.rdm.hold_combo_out_of_range_hint": "魔回刺/魔交击斩/魔连攻或魔划圆斩连击中，目标超出下一招的攻击范围时，暂停其他战技和魔法，进入范围后继续连击。能力技不受影响。",
   "ai.rdm.section.healing": "治疗",
   "ai.rdm.heal": "自动赤治疗",
   "ai.rdm.short.heal": "赤治疗",

@@ -17,10 +17,12 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_32363_1", TimelineAnchor.Impact, leadMs: 4500, windowMs: 2000)
             .Note("P2 太阳射线（双体起手双T死刑提前开暗影墙）", "P2 Solar Ray (Magical Tankbuster / Lethal) - Shadowed Vigil (major personal mitigation) [opener]")
             .UseCommand("mit.self.shadow_wall")
+            .RetryUntilWindowEnd()
             .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_32362_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P2 太阳射线（魔法死刑开弃明投暗）", "P2 Solar Ray (Magical Tankbuster / Lethal) - Dark Mind (personal magic mitigation)")
             .UseCommand("mit.self.dark_mind")
+            .RetryUntilWindowEnd()
             .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_32362_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
             .Note("P2 太阳射线（魔力充足时叠加黑盾）", "P2 Solar Ray (Magical Tankbuster / Lethal) - The Blackest Night (poll until MP ready)")
@@ -31,10 +33,12 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_31538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 欧米茄陨石流星（致命连发交雪仇）", "P2 Optimized Meteor (Magical Multi-Hit / Lethal) - Reprisal (party mitigation) [3 hits]")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_31524_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 宇宙记忆（转场前致命AOE交暗黑布道）", "P2 Cosmo Memory (Magical Raidwide / Lethal) - Dark Missionary (party magic mitigation) [pre-intermission]")
             .UseCommand("mit.party.dark_missionary")
+            .RetryUntilWindowEnd()
             .Confirm("dark-missionary", timeoutMs: 4000, phaseBound: true);
     }
 

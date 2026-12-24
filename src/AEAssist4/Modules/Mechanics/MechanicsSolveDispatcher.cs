@@ -43,21 +43,35 @@ public readonly record struct SolveDispatchStats(
 /// </summary>
 public sealed class MechanicsSolveDispatcher : IDisposable
 {
+    private const float SafeCommitmentHysteresisWindowSec = 1.5f;
+    private const float EmergencyCommitmentHysteresisWindowSec = 1.0f;
+
     private readonly Configuration _configuration;
     private readonly IComputeClock _computeClock;
     private readonly Vector2[] _lastWaypoints = new Vector2[SolverWorkspace.MaxWaypoints];
     private readonly Vector2[] _lastCorridorCenters = new Vector2[CommittedTrajectoryPlan.MaxCorridorCenters];
+    private readonly TrajectorySegment[] _lastSegments = new TrajectorySegment[CommittedTrajectoryPlan.MaxSegments];
 
-    private SolverWorkspace? _workspace;
-    private HybridAvoidanceSolver? _solver;
     private SyncRealtimeGuard? _guard;
+    private TacticalPipelineKernel? _syncKernel;
+    private TacticalInputSlot? _syncInputSlot;
+    private CommittedTrajectoryPlan? _syncPlan;
     private TacticalPipelineKernel? _kernel;
+    private ResettableSolveKernelProxy? _asyncKernelProxy;
     private AsyncTacticalComputeHost? _asyncHost;
     private ulong _lastEdgeHash;
+    private bool _prevPlayerInDanger;
+    private bool _hasCommittedTarget;
+    private Vector2 _committedTargetXZ;
+    private float _committedTargetTimestampSec;
+    private bool _hasCommittedEmergencyTarget;
+    private Vector2 _committedEmergencyTargetXZ;
+    private float _committedEmergencyTimestampSec;
     private bool _wasInGuardFallback;
     private int _guardFallbackCount;
     private int _lastWaypointCount;
     private int _lastCorridorCenterCount;
+    private int _lastSegmentCount;
     private long _lastSolveDurationUs;
     private bool _disposed;
 
@@ -72,7 +86,7 @@ public sealed class MechanicsSolveDispatcher : IDisposable
     public bool IsAsyncThreadRunning => _asyncHost?.IsRunning == true;
 
     /// <summary>Whether the solver workspace has been lazily allocated.</summary>
-    public bool IsWorkspaceAllocated => _workspace is not null;
+    public bool IsWorkspaceAllocated => _syncKernel is not null;
 
     /// <summary>Execution mode of the most recent solve.</summary>
     public MechanicsSolveMode LastSolveMode { get; private set; } = MechanicsSolveMode.Idle;
@@ -89,15 +103,42 @@ public sealed class MechanicsSolveDispatcher : IDisposable
     /// <summary>Total realtime guard fallback events recorded since startup or reset.</summary>
     public int GuardFallbackCount => _guardFallbackCount;
 
+    /// <summary>最近一次提交给异步求解器的触发优先级（诊断与回归测试使用）。</summary>
+    internal ComputeTriggerPriority LastSubmittedPriority { get; private set; } = ComputeTriggerPriority.P2Periodic;
+
+    /// <summary>当前调度器持有的唯一权威安全目标承诺是否激活。</summary>
+    internal bool HasCommittedTarget => _hasCommittedTarget;
+
+    /// <summary>当前调度器持有的唯一权威安全目标坐标 XZ。</summary>
+    internal Vector2 CommittedTargetXZ => _committedTargetXZ;
+
+    /// <summary>当前调度器持有的唯一权威应急逃生目标承诺是否激活。</summary>
+    internal bool HasCommittedEmergencyTarget => _hasCommittedEmergencyTarget;
+
+    /// <summary>当前调度器持有的唯一权威应急逃生目标坐标 XZ。</summary>
+    internal Vector2 CommittedEmergencyTargetXZ => _committedEmergencyTargetXZ;
+
     /// <summary>Refined waypoints produced on the last solve (zero allocation).</summary>
     public ReadOnlySpan<Vector2> LastWaypoints => _lastWaypoints.AsSpan(0, _lastWaypointCount);
 
     /// <summary>L1 SIPP corridor cell centers captured on the last solve (zero allocation).</summary>
     public ReadOnlySpan<Vector2> LastCorridorCenters => _lastCorridorCenters.AsSpan(0, _lastCorridorCenterCount);
 
+    /// <summary>最近一次求解产出的完整时间参数化轨迹段（含 Stage 0 与后续虚线前瞻，零堆分配）。</summary>
+    public ReadOnlySpan<TrajectorySegment> LastSegments => _lastSegments.AsSpan(0, _lastSegmentCount);
+
+    /// <summary>最近一次求解产出的轨迹段数量。</summary>
+    public int LastSegmentCount => _lastSegmentCount;
+
+    /// <summary>最近一次求解的 Stage 0 是否包含活跃非平面过渡动作。</summary>
+    public bool LastHasActiveTransitionAction { get; private set; }
+
+    /// <summary>最近一次求解的 Stage 0 首个非平面过渡动作段。</summary>
+    public TrajectorySegment LastActiveTransitionSegment { get; private set; }
+
     /// <summary>Returns a lightweight read-only diagnostic snapshot.</summary>
     public SolveDispatchStats GetStats() => new(
-        IsWorkspaceAllocated: _workspace is not null,
+        IsWorkspaceAllocated: _syncKernel is not null,
         IsAsyncThreadRunning: _asyncHost?.IsRunning == true,
         SolveMode: LastSolveMode,
         Epoch: _asyncHost?.CurrentEpoch ?? 0UL,
@@ -118,14 +159,16 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         if (_disposed)
             return;
 
-        _workspace ??= new SolverWorkspace();
-        _solver ??= new HybridAvoidanceSolver();
         _guard ??= new SyncRealtimeGuard();
+        _syncKernel ??= new TacticalPipelineKernel(_computeClock);
+        _syncInputSlot ??= new TacticalInputSlot();
+        _syncPlan ??= new CommittedTrajectoryPlan();
 
         if (_configuration.Mechanics.AsyncSolverEnabled)
         {
             _kernel ??= new TacticalPipelineKernel(_computeClock);
-            _asyncHost ??= new AsyncTacticalComputeHost(_kernel, _computeClock);
+            _asyncKernelProxy ??= new ResettableSolveKernelProxy(_kernel);
+            _asyncHost ??= new AsyncTacticalComputeHost(_asyncKernelProxy, _computeClock);
             _asyncHost.Start();
         }
         else if (_asyncHost is { IsRunning: true })
@@ -179,42 +222,98 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         byte activeBranchMask = 0,
         byte resolvedBranchId = 0,
         TimelineTurretHoldMode holdPolicyMode = TimelineTurretHoldMode.Default,
-        ReadOnlySpan<ForbiddenFacingArc> forbiddenArcs = default)
+        ReadOnlySpan<ForbiddenFacingArc> forbiddenArcs = default,
+        float goalDeadlineSec = float.PositiveInfinity,
+        ReadOnlySpan<HazardPrimitive> futureHazards = default,
+        ReadOnlySpan<Vector2> nextStageSlotAnchors = default,
+        ReadOnlySpan<float> nextStageSlotDeadlines = default,
+        StillnessWindowSpec stillnessWindow = default,
+        ReadOnlySpan<PlatformIslandSpec> platformIslands = default,
+        ReadOnlySpan<AffordanceSpec> affordances = default)
     {
         EnsureStarted();
+        ExpireStaleCommitments(nowSec);
         var config = _configuration.Mechanics.Coop.ToSolverConfig();
         if (turretModeEnabled)
             config = config with { TurretModeEnabled = true, SlidecastWindowSec = 0.45f, MaxRatchetSteps = 4, HoldPolicyMode = holdPolicyMode };
 
+        // Fast safe-idle path when there are no hazards, no future lookahead inputs, no active goal,
+        // no forbidden arcs, no stillness window, no unresolved stochastic branch, and no multi-island/affordance/state requirement.
+        // 走廊（无界场地）下不以 1.5y 粗格中心的 CorridorPatch 探针破坏安全空转判定，避免贴墙/拐角时不断触发异步求解并抢占寻路。
+        var playerWithinArena = domain.Arena.IsUnbounded || domain.Arena.ContainsPlayer(player.Position);
+        var isSafeIdle = hazards.IsEmpty
+            && futureHazards.IsEmpty
+            && nextStageSlotAnchors.IsEmpty
+            && goal.Kind == GoalKind.None
+            && !goal.HasIslandOrStateRequirement
+            && affordances.IsEmpty
+            && platformIslands.Length <= 1
+            && activeBranchMask == 0
+            && forbiddenArcs.IsEmpty
+            && !stillnessWindow.IsActive
+            && playerWithinArena;
+
         if (!_configuration.Mechanics.AsyncSolverEnabled || _asyncHost is null)
         {
             LastGuardDecision = default;
-            return SolveSync(in domain, hazards, in goal, in player, nowSec, in config, MechanicsSolveMode.SyncDirect, branchRegions, activeBranchMask, resolvedBranchId);
+            if (isSafeIdle)
+            {
+                ClearCommitmentAndResetHysteresis();
+                _prevPlayerInDanger = false;
+                _lastEdgeHash = 0UL;
+                _wasInGuardFallback = false;
+                _lastWaypointCount = 0;
+                _lastCorridorCenterCount = 0;
+                _lastSegmentCount = 0;
+                LastHasActiveTransitionAction = false;
+                LastActiveTransitionSegment = default;
+                var syncStay = BuildIdleSafeResult(in player);
+                LastSolveMode = MechanicsSolveMode.SyncDirect;
+                LastGuardReason = RealtimeGuardReason.IdleSafe;
+                LastResult = syncStay;
+                _lastSolveDurationUs = 0L;
+                return syncStay;
+            }
+
+            return SolveSync(
+                in domain,
+                in arena,
+                hazards,
+                in goal,
+                in player,
+                nowSec,
+                sampledAtMs,
+                selfVelocityXZ,
+                selfFacingRad,
+                allies,
+                in config,
+                MechanicsSolveMode.SyncDirect,
+                branchRegions,
+                activeBranchMask,
+                resolvedBranchId,
+                forbiddenArcs,
+                goalDeadlineSec,
+                futureHazards,
+                nextStageSlotAnchors,
+                nextStageSlotDeadlines,
+                in stillnessWindow,
+                platformIslands,
+                affordances);
         }
 
-        // Fast safe-idle path when there are no hazards, no active goal, no forbidden arcs, and no unresolved stochastic branch.
-        // 走廊（无界场地）下不以 1.5y 粗格中心的 CorridorPatch 探针破坏安全空转判定，避免贴墙/拐角时不断触发异步求解并抢占寻路。
-        var playerWithinArena = domain.Arena.IsUnbounded || domain.Arena.ContainsPlayer(player.Position);
-        if (hazards.IsEmpty && goal.Kind == GoalKind.None && activeBranchMask == 0 && forbiddenArcs.IsEmpty && playerWithinArena)
+        if (isSafeIdle)
         {
             _guard?.Reset();
+            ClearCommitmentAndResetHysteresis();
             _lastEdgeHash = 0UL;
+            _prevPlayerInDanger = false;
             _wasInGuardFallback = false;
             _lastWaypointCount = 0;
             _lastCorridorCenterCount = 0;
-            var stay = new SolverResult
-            {
-                NeedsMove = false,
-                PlanNeedsMove = false,
-                MovePermittedNow = false,
-                Regime = CasterMovementRegime.TurretHold,
-                SlackToDeadlineSec = float.PositiveInfinity,
-                TargetPoint = player.Position,
-                NextWaypoint = player.Position,
-                TimeUntilMandatoryMoveSec = float.PositiveInfinity,
-                Tier = SolveTier.L0Stay,
-                TargetMinHazardSdf = float.PositiveInfinity
-            };
+            _lastSegmentCount = 0;
+            LastHasActiveTransitionAction = false;
+            LastActiveTransitionSegment = default;
+            var stay = BuildIdleSafeResult(in player);
             LastSolveMode = MechanicsSolveMode.AsyncCommitted;
             LastGuardReason = RealtimeGuardReason.IdleSafe;
             LastGuardDecision = default;
@@ -223,16 +322,458 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             return stay;
         }
 
-        // 1. Submit snapshot into lock-free triple buffer (zero allocation).
         var budget = new LatencyBudgetModel(_configuration.Mechanics.NetworkLatencyCapMs, hasRttSample: true);
-        var slot = _asyncHost.BeginSubmit();
+        var effectiveMoveSpeed = player.MoveSpeedYalmsPerSec > 0.1f
+            ? player.MoveSpeedYalmsPerSec
+            : config.DefaultPlayerSpeedYalmsPerSec;
+
+        // 1. Consume latest completed trajectory plan (if any) and run realtime guard first so
+        //    bootstrap / fallback SolveSync can update the shared commitment before async submit.
+        var hasFresh = _asyncHost.TryConsumeLatestPlan(out var freshPlan);
+        var guardInput = new RealtimeGuardInput
+        {
+            CurrentEpoch = _asyncHost.CurrentEpoch,
+            SampledAtMs = sampledAtMs,
+            NowSec = nowSec,
+            SelfPositionXZ = player.Position,
+            SelfFacingRad = selfFacingRad,
+            MoveSpeedYalmsPerSec = effectiveMoveSpeed,
+            IsCasting = player.IsCasting,
+            RemainingCastSec = player.RemainingCastSec,
+            SlidecastWindowActive = player.SlidecastWindowActive,
+            StillnessWindow = stillnessWindow,
+            LatencyBudget = budget,
+            WalkableDomain = domain,
+            Goal = goal,
+            TurretModeEnabled = turretModeEnabled,
+            SolverConfig = config,
+            TraversalState = player.TraversalState,
+            SkipReflexSolve = true
+        };
+        var guardDecision = _guard!.Evaluate(
+            in guardInput,
+            hazards,
+            forbiddenArcs,
+            hasFresh ? freshPlan : null);
+        LastGuardReason = guardDecision.Reason;
+        LastGuardDecision = guardDecision;
+
+        // M-05: 静止/热病/冻结/加速度炸弹护栏急停，显式消费并直接返回急停结果，绝不跌入 SolveSync。
+        if (guardDecision.Reason == RealtimeGuardReason.StillnessEmergencyStop)
+        {
+            _wasInGuardFallback = false;
+            _lastWaypointCount = 0;
+            _lastCorridorCenterCount = 0;
+            _lastSegmentCount = 0;
+            SubmitAsyncSnapshot(
+                in domain,
+                in arena,
+                hazards,
+                in goal,
+                in player,
+                in config,
+                in budget,
+                nowSec,
+                sampledAtMs,
+                selfVelocityXZ,
+                selfFacingRad,
+                allies,
+                playerInDangerHint,
+                forceP0Edge: false,
+                branchRegions,
+                activeBranchMask,
+                resolvedBranchId,
+                forbiddenArcs,
+                goalDeadlineSec,
+                futureHazards,
+                nextStageSlotAnchors,
+                nextStageSlotDeadlines,
+                in stillnessWindow,
+                platformIslands,
+                affordances);
+            var stillnessStop = BuildStillnessStopResult(in player, in guardDecision);
+            LastSolveMode = MechanicsSolveMode.AsyncCommitted;
+            LastResult = stillnessStop;
+            _lastSolveDurationUs = 0L;
+            return stillnessStop;
+        }
+
+        // M-01: 轨迹自然执行结束且当前安全，直接返回安全停步结果，绝不误跌入 AsyncBootstrapFallback。
+        if (guardDecision.Reason == RealtimeGuardReason.CompletedSafe)
+        {
+            _wasInGuardFallback = false;
+            _lastWaypointCount = 0;
+            _lastCorridorCenterCount = 0;
+            _lastSegmentCount = 0;
+            SubmitAsyncSnapshot(
+                in domain,
+                in arena,
+                hazards,
+                in goal,
+                in player,
+                in config,
+                in budget,
+                nowSec,
+                sampledAtMs,
+                selfVelocityXZ,
+                selfFacingRad,
+                allies,
+                playerInDangerHint,
+                forceP0Edge: false,
+                branchRegions,
+                activeBranchMask,
+                resolvedBranchId,
+                forbiddenArcs,
+                goalDeadlineSec,
+                futureHazards,
+                nextStageSlotAnchors,
+                nextStageSlotDeadlines,
+                in stillnessWindow,
+                platformIslands,
+                affordances);
+            var completedSafe = BuildCompletedSafeResult(in player, in guardDecision);
+            LastSolveMode = MechanicsSolveMode.AsyncCommitted;
+            LastResult = completedSafe;
+            _lastSolveDurationUs = 0L;
+            return completedSafe;
+        }
+
+        if (guardDecision.GuardFallbackActive)
+        {
+            var fallbackEdge = !_wasInGuardFallback;
+            if (fallbackEdge)
+            {
+                _wasInGuardFallback = true;
+                _guardFallbackCount++;
+                CombatLog.TrustGuardFallback(
+                    guardDecision.Reason.ToString(),
+                    _asyncHost.LastSolveDurationMicroseconds / 1000.0,
+                    budget.EffectiveRttMs,
+                    _guardFallbackCount,
+                    fallbackLevel: "sync_bootstrap",
+                    src: nameof(MechanicsSolveDispatcher));
+            }
+
+            var fallbackRes = SolveSync(
+                in domain,
+                in arena,
+                hazards,
+                in goal,
+                in player,
+                nowSec,
+                sampledAtMs,
+                selfVelocityXZ,
+                selfFacingRad,
+                allies,
+                in config,
+                MechanicsSolveMode.AsyncBootstrapFallback,
+                branchRegions,
+                activeBranchMask,
+                resolvedBranchId,
+                forbiddenArcs,
+                goalDeadlineSec,
+                futureHazards,
+                nextStageSlotAnchors,
+                nextStageSlotDeadlines,
+                in stillnessWindow,
+                platformIslands,
+                affordances);
+
+            SubmitAsyncSnapshot(
+                in domain,
+                in arena,
+                hazards,
+                in goal,
+                in player,
+                in config,
+                in budget,
+                nowSec,
+                sampledAtMs,
+                selfVelocityXZ,
+                selfFacingRad,
+                allies,
+                playerInDangerHint,
+                forceP0Edge: fallbackEdge,
+                branchRegions,
+                activeBranchMask,
+                resolvedBranchId,
+                forbiddenArcs,
+                goalDeadlineSec,
+                futureHazards,
+                nextStageSlotAnchors,
+                nextStageSlotDeadlines,
+                in stillnessWindow,
+                platformIslands,
+                affordances);
+
+            return fallbackRes;
+        }
+
+        _wasInGuardFallback = false;
+
+        if (guardDecision.Reason == RealtimeGuardReason.TrackingCommittedPlan
+            && _guard!.TryGetActivePlan(out var activePlan)
+            && activePlan.Epoch == _asyncHost.CurrentEpoch
+            && activePlan.IsValid)
+        {
+            var asyncResult = BuildResultFromPlan(activePlan, in guardDecision, in player, nowSec);
+            RecordCommitmentFromResult(in asyncResult, nowSec);
+            CopyPlanDiagnostics(activePlan);
+            LastSolveMode = MechanicsSolveMode.AsyncCommitted;
+            LastResult = asyncResult;
+            _lastSolveDurationUs = activePlan.SolveDurationMicroseconds;
+
+            SubmitAsyncSnapshot(
+                in domain,
+                in arena,
+                hazards,
+                in goal,
+                in player,
+                in config,
+                in budget,
+                nowSec,
+                sampledAtMs,
+                selfVelocityXZ,
+                selfFacingRad,
+                allies,
+                playerInDangerHint,
+                forceP0Edge: false,
+                branchRegions,
+                activeBranchMask,
+                resolvedBranchId,
+                forbiddenArcs,
+                goalDeadlineSec,
+                futureHazards,
+                nextStageSlotAnchors,
+                nextStageSlotDeadlines,
+                in stillnessWindow,
+                platformIslands,
+                affordances);
+
+            return asyncResult;
+        }
+
+        // Bootstrap frame before the first async plan finishes committing:
+        // solve synchronously first so the authoritative commitment is populated for the async worker on frame 0.
+        var bootstrapRes = SolveSync(
+            in domain,
+            in arena,
+            hazards,
+            in goal,
+            in player,
+            nowSec,
+            sampledAtMs,
+            selfVelocityXZ,
+            selfFacingRad,
+            allies,
+            in config,
+            MechanicsSolveMode.AsyncBootstrapFallback,
+            branchRegions,
+            activeBranchMask,
+            resolvedBranchId,
+            forbiddenArcs,
+            goalDeadlineSec,
+            futureHazards,
+            nextStageSlotAnchors,
+            nextStageSlotDeadlines,
+            in stillnessWindow,
+            platformIslands,
+            affordances);
+
+        SubmitAsyncSnapshot(
+            in domain,
+            in arena,
+            hazards,
+            in goal,
+            in player,
+            in config,
+            in budget,
+            nowSec,
+            sampledAtMs,
+            selfVelocityXZ,
+            selfFacingRad,
+            allies,
+            playerInDangerHint,
+            forceP0Edge: false,
+            branchRegions,
+            activeBranchMask,
+            resolvedBranchId,
+            forbiddenArcs,
+            goalDeadlineSec,
+            futureHazards,
+            nextStageSlotAnchors,
+            nextStageSlotDeadlines,
+            in stillnessWindow,
+            platformIslands,
+            affordances);
+
+        return bootstrapRes;
+    }
+
+    /// <summary>Clears the guard circuit-breaker and invalidates any in-flight async epoch (called on wipe/zone change/strategy switch).</summary>
+    public void ResetTransientAndInvalidateEpoch()
+    {
+        _guard?.Reset();
+        _asyncHost?.InvalidateEpoch();
+        ClearCommitmentAndResetHysteresis();
+        _lastEdgeHash = 0UL;
+        _prevPlayerInDanger = false;
+        _wasInGuardFallback = false;
+        _lastWaypointCount = 0;
+        _lastCorridorCenterCount = 0;
+        _lastSegmentCount = 0;
+        LastHasActiveTransitionAction = false;
+        LastActiveTransitionSegment = default;
+        LastGuardReason = RealtimeGuardReason.IdleSafe;
+        LastGuardDecision = default;
+    }
+
+    /// <summary>Stops background compute thread and drops allocated solver workspace when disabled.</summary>
+    public void StopAndRelease()
+    {
+        _guard?.Reset();
+        ClearCommitmentAndResetHysteresis();
+        if (_asyncHost is not null)
+        {
+            _asyncHost.Stop();
+            _asyncHost.Dispose();
+            _asyncHost = null;
+        }
+
+        _asyncKernelProxy = null;
+        _kernel = null;
+        _syncKernel = null;
+        _syncInputSlot = null;
+        _syncPlan = null;
+        _guard = null;
+        _lastEdgeHash = 0UL;
+        _prevPlayerInDanger = false;
+        _wasInGuardFallback = false;
+        _guardFallbackCount = 0;
+        _lastWaypointCount = 0;
+        _lastCorridorCenterCount = 0;
+        _lastSegmentCount = 0;
+        LastHasActiveTransitionAction = false;
+        LastActiveTransitionSegment = default;
+        _lastSolveDurationUs = 0L;
+        LastSubmittedPriority = ComputeTriggerPriority.P2Periodic;
+        LastSolveMode = MechanicsSolveMode.Idle;
+        LastGuardReason = RealtimeGuardReason.IdleSafe;
+        LastGuardDecision = default;
+        LastResult = default;
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        StopAndRelease();
+    }
+
+    private void SubmitAsyncSnapshot(
+        in WalkableDomain domain,
+        in ArenaBounds arena,
+        ReadOnlySpan<HazardPrimitive> hazards,
+        in GoalSpec goal,
+        in SolverPlayerState player,
+        in SolverConfig config,
+        in LatencyBudgetModel budget,
+        float nowSec,
+        long sampledAtMs,
+        Vector2 selfVelocityXZ,
+        float selfFacingRad,
+        ReadOnlySpan<TacticalAllyPose> allies,
+        bool playerInDangerHint,
+        bool forceP0Edge,
+        ReadOnlySpan<BranchSafeRegion> branchRegions,
+        byte activeBranchMask,
+        byte resolvedBranchId,
+        ReadOnlySpan<ForbiddenFacingArc> forbiddenArcs,
+        float goalDeadlineSec,
+        ReadOnlySpan<HazardPrimitive> futureHazards,
+        ReadOnlySpan<Vector2> nextStageSlotAnchors,
+        ReadOnlySpan<float> nextStageSlotDeadlines,
+        in StillnessWindowSpec stillnessWindow,
+        ReadOnlySpan<PlatformIslandSpec> platformIslands,
+        ReadOnlySpan<AffordanceSpec> affordances)
+    {
+        var slot = _asyncHost!.BeginSubmit();
+        PopulateInputSlot(
+            slot,
+            in domain,
+            in arena,
+            hazards,
+            in goal,
+            in player,
+            in config,
+            in budget,
+            selfVelocityXZ,
+            selfFacingRad,
+            allies,
+            branchRegions,
+            activeBranchMask,
+            resolvedBranchId,
+            forbiddenArcs,
+            goalDeadlineSec,
+            futureHazards,
+            nextStageSlotAnchors,
+            nextStageSlotDeadlines,
+            in stillnessWindow,
+            platformIslands,
+            affordances);
+
+        // M-04: 使用顺序无关边沿哈希，且仅在安全->危险上升沿/拓扑边沿/熔断边沿触发 P0Critical，
+        // 持续逃离期走 P1Cooperative 避免每帧抢占取消在途异步求解。
+        var edgeHash = slot.ComputePreemptionEdgeHash();
+        var enteredDangerEdge = playerInDangerHint && !_prevPlayerInDanger;
+        _prevPlayerInDanger = playerInDangerHint;
+        var priority = (edgeHash != _lastEdgeHash || enteredDangerEdge || forceP0Edge)
+            ? ComputeTriggerPriority.P0Critical
+            : (playerInDangerHint ? ComputeTriggerPriority.P1Cooperative : ComputeTriggerPriority.P2Periodic);
+        _lastEdgeHash = edgeHash;
+        LastSubmittedPriority = priority;
+        _asyncHost.CommitSubmit(priority, sampledAtMs, nowSec);
+    }
+
+    private void PopulateInputSlot(
+        TacticalInputSlot slot,
+        in WalkableDomain domain,
+        in ArenaBounds arena,
+        ReadOnlySpan<HazardPrimitive> hazards,
+        in GoalSpec goal,
+        in SolverPlayerState player,
+        in SolverConfig config,
+        in LatencyBudgetModel budget,
+        Vector2 selfVelocityXZ,
+        float selfFacingRad,
+        ReadOnlySpan<TacticalAllyPose> allies,
+        ReadOnlySpan<BranchSafeRegion> branchRegions,
+        byte activeBranchMask,
+        byte resolvedBranchId,
+        ReadOnlySpan<ForbiddenFacingArc> forbiddenArcs,
+        float goalDeadlineSec,
+        ReadOnlySpan<HazardPrimitive> futureHazards,
+        ReadOnlySpan<Vector2> nextStageSlotAnchors,
+        ReadOnlySpan<float> nextStageSlotDeadlines,
+        in StillnessWindowSpec stillnessWindow,
+        ReadOnlySpan<PlatformIslandSpec> platformIslands,
+        ReadOnlySpan<AffordanceSpec> affordances)
+    {
         var hasCorridorPatch = domain.CorridorPatch is { HasAnchor: true };
         slot.ArenaSummary = new TacticalArenaSummary { Arena = arena, HasCorridorPatch = hasCorridorPatch };
         if (hasCorridorPatch)
             slot.CorridorPatch.CopyFrom(domain.CorridorPatch!);
+        else
+            slot.CorridorPatch.Reset();
+
         slot.Goal = goal;
+        slot.GoalDeadlineSec = goalDeadlineSec;
         slot.SolverConfig = config;
         slot.LatencyBudget = budget;
+        slot.StillnessWindow = stillnessWindow;
         slot.SelfPositionXZ = player.Position;
         slot.SelfVelocityXZ = selfVelocityXZ;
         slot.SelfFacingRad = selfFacingRad;
@@ -245,11 +786,46 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         slot.EffectiveGcdSec = player.EffectiveGcdSec > 0.1f ? player.EffectiveGcdSec : 2.5f;
         slot.HasActiveLeyLines = player.HasActiveLeyLines;
         slot.ActiveLeyLinesCenterXZ = player.ActiveLeyLinesCenterXZ;
+        slot.CurrentCastTotalSec = player.CurrentCastTotalSec;
+        slot.NextCastDurationSec = player.NextCastDurationSec;
+        slot.StopFlushMarginSec = player.StopFlushMarginSec;
+        slot.TraversalState = player.TraversalState;
+
+        var ic = Math.Min(platformIslands.Length, TacticalInputSlot.MaxPlatformIslands);
+        for (var i = 0; i < ic; i++)
+            slot.PlatformIslands[i] = platformIslands[i];
+        slot.PlatformIslandCount = ic;
+
+        var afc = Math.Min(affordances.Length, TacticalInputSlot.MaxAffordances);
+        for (var i = 0; i < afc; i++)
+            slot.Affordances[i] = affordances[i];
+        slot.AffordanceCount = afc;
+
+        // M-03: 向同步/异步双核统一透传唯一权威意图承诺源。
+        slot.HasCommittedTarget = _hasCommittedTarget;
+        slot.CommittedTargetXZ = _committedTargetXZ;
+        slot.CommittedTargetTimestampSec = _committedTargetTimestampSec;
+        slot.HasCommittedEmergencyTarget = _hasCommittedEmergencyTarget;
+        slot.CommittedEmergencyTargetXZ = _committedEmergencyTargetXZ;
+        slot.CommittedEmergencyTimestampSec = _committedEmergencyTimestampSec;
 
         var hc = Math.Min(hazards.Length, TacticalInputSlot.MaxHazards);
         for (var i = 0; i < hc; i++)
             slot.Hazards[i] = hazards[i];
         slot.HazardCount = hc;
+
+        var fhc = Math.Min(futureHazards.Length, TacticalInputSlot.MaxFutureHazards);
+        for (var i = 0; i < fhc; i++)
+            slot.FutureHazards[i] = futureHazards[i];
+        slot.FutureHazardCount = fhc;
+
+        var nsc = Math.Min(Math.Min(nextStageSlotAnchors.Length, nextStageSlotDeadlines.Length), TacticalInputSlot.MaxNextStageSlots);
+        for (var i = 0; i < nsc; i++)
+        {
+            slot.NextStageSlotAnchors[i] = nextStageSlotAnchors[i];
+            slot.NextStageSlotDeadlines[i] = nextStageSlotDeadlines[i];
+        }
+        slot.NextStageSlotCount = nsc;
 
         var ac = Math.Min(allies.Length, TacticalInputSlot.MaxAllies);
         for (var i = 0; i < ac; i++)
@@ -266,153 +842,281 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         for (var i = 0; i < fc; i++)
             slot.ForbiddenArcs[i] = forbiddenArcs[i];
         slot.ForbiddenArcCount = fc;
-
-        var edgeHash = slot.ComputePreemptionEdgeHash();
-        var priority = (edgeHash != _lastEdgeHash || playerInDangerHint)
-            ? ComputeTriggerPriority.P0Critical
-            : ComputeTriggerPriority.P2Periodic;
-        _lastEdgeHash = edgeHash;
-        _asyncHost.CommitSubmit(priority, sampledAtMs, nowSec);
-
-        // 2. Consume latest completed trajectory plan (if any) and run realtime guard.
-        var hasFresh = _asyncHost.TryConsumeLatestPlan(out var freshPlan);
-        var guardInput = new RealtimeGuardInput
-        {
-            CurrentEpoch = _asyncHost.CurrentEpoch,
-            SampledAtMs = sampledAtMs,
-            NowSec = nowSec,
-            SelfPositionXZ = player.Position,
-            SelfFacingRad = selfFacingRad,
-            MoveSpeedYalmsPerSec = slot.MoveSpeedYalmsPerSec,
-            IsCasting = player.IsCasting,
-            RemainingCastSec = player.RemainingCastSec,
-            SlidecastWindowActive = player.SlidecastWindowActive,
-            LatencyBudget = budget,
-            WalkableDomain = domain,
-            Goal = goal,
-            TurretModeEnabled = turretModeEnabled,
-            SolverConfig = config,
-            SkipReflexSolve = true
-        };
-        var guardDecision = _guard!.Evaluate(
-            in guardInput,
-            hazards,
-            forbiddenArcs,
-            hasFresh ? freshPlan : null);
-        LastGuardReason = guardDecision.Reason;
-        LastGuardDecision = guardDecision;
-
-        if (guardDecision.GuardFallbackActive)
-        {
-            if (!_wasInGuardFallback)
-            {
-                _wasInGuardFallback = true;
-                _guardFallbackCount++;
-                CombatLog.TrustGuardFallback(
-                    guardDecision.Reason.ToString(),
-                    _asyncHost.LastSolveDurationMicroseconds / 1000.0,
-                    budget.EffectiveRttMs,
-                    _guardFallbackCount,
-                    fallbackLevel: "sync_bootstrap",
-                    src: nameof(MechanicsSolveDispatcher));
-            }
-
-            return SolveSync(in domain, hazards, in goal, in player, nowSec, in config, MechanicsSolveMode.AsyncBootstrapFallback, branchRegions, activeBranchMask, resolvedBranchId);
-        }
-
-        _wasInGuardFallback = false;
-
-        if (guardDecision.Reason == RealtimeGuardReason.TrackingCommittedPlan
-            && _guard!.TryGetActivePlan(out var activePlan)
-            && activePlan.Epoch == _asyncHost.CurrentEpoch
-            && activePlan.IsValid)
-        {
-            var asyncResult = BuildResultFromPlan(activePlan, in guardDecision, in player, nowSec);
-            CopyPlanDiagnostics(activePlan);
-            LastSolveMode = MechanicsSolveMode.AsyncCommitted;
-            LastResult = asyncResult;
-            _lastSolveDurationUs = activePlan.SolveDurationMicroseconds;
-            return asyncResult;
-        }
-
-        // Bootstrap frame before the first async plan finishes committing.
-        return SolveSync(in domain, hazards, in goal, in player, nowSec, in config, MechanicsSolveMode.AsyncBootstrapFallback, branchRegions, activeBranchMask, resolvedBranchId);
-    }
-
-    /// <summary>Clears the guard circuit-breaker and invalidates any in-flight async epoch (called on wipe/zone change/strategy switch).</summary>
-    public void ResetTransientAndInvalidateEpoch()
-    {
-        _guard?.Reset();
-        _asyncHost?.InvalidateEpoch();
-        _lastEdgeHash = 0UL;
-        _wasInGuardFallback = false;
-        _lastWaypointCount = 0;
-        _lastCorridorCenterCount = 0;
-        LastGuardReason = RealtimeGuardReason.IdleSafe;
-        LastGuardDecision = default;
-    }
-
-    /// <summary>Stops background compute thread and drops allocated solver workspace when disabled.</summary>
-    public void StopAndRelease()
-    {
-        _guard?.Reset();
-        if (_asyncHost is not null)
-        {
-            _asyncHost.Stop();
-            _asyncHost.Dispose();
-            _asyncHost = null;
-        }
-
-        _kernel = null;
-        _workspace = null;
-        _solver = null;
-        _guard = null;
-        _lastEdgeHash = 0UL;
-        _wasInGuardFallback = false;
-        _guardFallbackCount = 0;
-        _lastWaypointCount = 0;
-        _lastCorridorCenterCount = 0;
-        _lastSolveDurationUs = 0L;
-        LastSolveMode = MechanicsSolveMode.Idle;
-        LastGuardReason = RealtimeGuardReason.IdleSafe;
-        LastResult = default;
-    }
-
-    /// <inheritdoc />
-    public void Dispose()
-    {
-        if (_disposed)
-            return;
-
-        _disposed = true;
-        StopAndRelease();
     }
 
     private SolverResult SolveSync(
         in WalkableDomain domain,
+        in ArenaBounds arena,
         ReadOnlySpan<HazardPrimitive> hazards,
         in GoalSpec goal,
         in SolverPlayerState player,
         float nowSec,
+        long sampledAtMs,
+        Vector2 selfVelocityXZ,
+        float selfFacingRad,
+        ReadOnlySpan<TacticalAllyPose> allies,
         in SolverConfig config,
         MechanicsSolveMode mode,
         ReadOnlySpan<BranchSafeRegion> branchRegions,
         byte activeBranchMask,
-        byte resolvedBranchId)
+        byte resolvedBranchId,
+        ReadOnlySpan<ForbiddenFacingArc> forbiddenArcs,
+        float goalDeadlineSec,
+        ReadOnlySpan<HazardPrimitive> futureHazards,
+        ReadOnlySpan<Vector2> nextStageSlotAnchors,
+        ReadOnlySpan<float> nextStageSlotDeadlines,
+        in StillnessWindowSpec stillnessWindow,
+        ReadOnlySpan<PlatformIslandSpec> platformIslands,
+        ReadOnlySpan<AffordanceSpec> affordances)
     {
-        var res = _solver!.Solve(_workspace!, in domain, hazards, in goal, in player, nowSec, in config, _computeClock,
-            branchRegions, activeBranchMask, resolvedBranchId);
-        var wps = _workspace!.RefinedWaypoints;
-        var wc = Math.Min(wps.Length, _lastWaypoints.Length);
-        for (var i = 0; i < wc; i++)
-            _lastWaypoints[i] = wps[i];
-        _lastWaypointCount = wc;
-        _lastCorridorCenterCount = _workspace.CopyCorridorCenters(_lastCorridorCenters);
-        _lastSolveDurationUs = res.ElapsedMicroseconds;
+        var budget = new LatencyBudgetModel(_configuration.Mechanics.NetworkLatencyCapMs, hasRttSample: true);
+        var slot = _syncInputSlot!;
+        slot.Clear();
+        PopulateInputSlot(
+            slot,
+            in domain,
+            in arena,
+            hazards,
+            in goal,
+            in player,
+            in config,
+            in budget,
+            selfVelocityXZ,
+            selfFacingRad,
+            allies,
+            branchRegions,
+            activeBranchMask,
+            resolvedBranchId,
+            forbiddenArcs,
+            goalDeadlineSec,
+            futureHazards,
+            nextStageSlotAnchors,
+            nextStageSlotDeadlines,
+            in stillnessWindow,
+            platformIslands,
+            affordances);
+        slot.NowSec = nowSec;
+        slot.InputSampledAtMs = sampledAtMs;
+        slot.SolveOriginTimeSec = nowSec;
+        slot.ExtrapolatedSelfXZ = player.Position;
+        slot.HasExplicitSolveOrigin = true;
+
+        var plan = _syncPlan!;
+        plan.Clear();
+        var startUs = _computeClock.ElapsedMicroseconds;
+        var cancel = SolveCancellationToken.None;
+        _syncKernel!.Solve(slot, plan, ref cancel);
+        var elapsedUs = Math.Max(0L, _computeClock.ElapsedMicroseconds - startUs);
+        plan.SolveDurationMicroseconds = elapsedUs;
+
+        CopyPlanDiagnostics(plan);
+        var res = BuildResultFromSyncPlan(plan, _lastWaypointCount);
+        RecordCommitmentFromResult(in res, nowSec);
+        _lastSolveDurationUs = elapsedUs;
         LastSolveMode = mode;
         LastResult = res;
         return res;
     }
+
+    private void ExpireStaleCommitments(float nowSec)
+    {
+        var expiredAny = false;
+        if (_hasCommittedTarget
+            && (nowSec < _committedTargetTimestampSec - 0.1f
+                || (nowSec - _committedTargetTimestampSec) > SafeCommitmentHysteresisWindowSec))
+        {
+            _hasCommittedTarget = false;
+            _committedTargetXZ = Vector2.Zero;
+            _committedTargetTimestampSec = 0f;
+            expiredAny = true;
+        }
+
+        if (_hasCommittedEmergencyTarget
+            && (nowSec < _committedEmergencyTimestampSec - 0.1f
+                || (nowSec - _committedEmergencyTimestampSec) > EmergencyCommitmentHysteresisWindowSec))
+        {
+            _hasCommittedEmergencyTarget = false;
+            _committedEmergencyTargetXZ = Vector2.Zero;
+            _committedEmergencyTimestampSec = 0f;
+            expiredAny = true;
+        }
+
+        if (expiredAny && !_hasCommittedTarget && !_hasCommittedEmergencyTarget)
+        {
+            _syncKernel?.ResetHysteresis();
+            RequestAsyncKernelHysteresisReset();
+        }
+    }
+
+    private void RecordCommitmentFromResult(in SolverResult res, float nowSec)
+    {
+        if (res.Tier == SolveTier.Unavoidable && res.PlanNeedsMove)
+        {
+            _hasCommittedEmergencyTarget = true;
+            _committedEmergencyTargetXZ = res.TargetPoint;
+            _committedEmergencyTimestampSec = nowSec;
+        }
+        else if (res.PlanNeedsMove && res.Tier is SolveTier.L0Analytic or SolveTier.L1CoarseSipp or SolveTier.L2AnalyticRefined)
+        {
+            var clearedEmergency = _hasCommittedEmergencyTarget;
+            _hasCommittedTarget = true;
+            _committedTargetXZ = res.TargetPoint;
+            _committedTargetTimestampSec = nowSec;
+            _hasCommittedEmergencyTarget = false;
+            _committedEmergencyTargetXZ = Vector2.Zero;
+            _committedEmergencyTimestampSec = 0f;
+            if (clearedEmergency)
+            {
+                _syncKernel?.ResetHysteresis();
+                RequestAsyncKernelHysteresisReset();
+            }
+        }
+    }
+
+    private void ClearCommitmentAndResetHysteresis()
+    {
+        _hasCommittedTarget = false;
+        _committedTargetXZ = Vector2.Zero;
+        _committedTargetTimestampSec = 0f;
+        _hasCommittedEmergencyTarget = false;
+        _committedEmergencyTargetXZ = Vector2.Zero;
+        _committedEmergencyTimestampSec = 0f;
+        _syncKernel?.ResetHysteresis();
+        RequestAsyncKernelHysteresisReset();
+    }
+
+    private void RequestAsyncKernelHysteresisReset()
+    {
+        if (_asyncKernelProxy is null)
+            return;
+
+        if (IsAsyncThreadRunning)
+            _asyncKernelProxy.RequestHysteresisReset();
+        else
+            _asyncKernelProxy.ResetHysteresisDirect();
+    }
+
+    private static SolverResult BuildIdleSafeResult(in SolverPlayerState player) => new()
+    {
+        NeedsMove = false,
+        PlanNeedsMove = false,
+        MovePermittedNow = false,
+        Regime = CasterMovementRegime.TurretHold,
+        SlackToDeadlineSec = float.PositiveInfinity,
+        EarliestThreatSec = float.PositiveInfinity,
+        UrgencyTier = GuideUrgencyTier.None,
+        Urgency01 = 0f,
+        TargetPoint = player.Position,
+        NextWaypoint = player.Position,
+        TimeUntilMandatoryMoveSec = float.PositiveInfinity,
+        Tier = SolveTier.L0Stay,
+        TargetMinHazardSdf = float.PositiveInfinity
+    };
+
+    private static SolverResult BuildCompletedSafeResult(in SolverPlayerState player, in RealtimeGuardDecision guard) => new()
+    {
+        NeedsMove = false,
+        PlanNeedsMove = false,
+        MovePermittedNow = false,
+        Regime = CasterMovementRegime.TurretHold,
+        SlackToDeadlineSec = float.PositiveInfinity,
+        EarliestThreatSec = float.PositiveInfinity,
+        UrgencyTier = GuideUrgencyTier.None,
+        Urgency01 = 0f,
+        TargetPoint = player.Position,
+        NextWaypoint = player.Position,
+        TimeUntilMandatoryMoveSec = float.PositiveInfinity,
+        WantAntiKnockback = guard.WantAntiKnockback,
+        Tier = SolveTier.L0Stay,
+        TargetMinHazardSdf = float.PositiveInfinity
+    };
+
+    private static SolverResult BuildStillnessStopResult(in SolverPlayerState player, in RealtimeGuardDecision guard) => new()
+    {
+        NeedsMove = false,
+        PlanNeedsMove = false,
+        MovePermittedNow = false,
+        Regime = CasterMovementRegime.TurretHold,
+        SlackToDeadlineSec = float.PositiveInfinity,
+        EarliestThreatSec = float.PositiveInfinity,
+        UrgencyTier = GuideUrgencyTier.None,
+        Urgency01 = 0f,
+        TargetPoint = player.Position,
+        NextWaypoint = player.Position,
+        TimeUntilMandatoryMoveSec = float.PositiveInfinity,
+        MustInterruptCast = guard.ForceCancelCast,
+        WantAntiKnockback = guard.WantAntiKnockback,
+        WantSprint = false,
+        Tier = SolveTier.L0Stay,
+        TargetMinHazardSdf = float.PositiveInfinity
+    };
+
+    /// <summary>线程安全的异步求解核代理：按纪元切换或主线程复位请求在工作线程侧清空内部迟滞，避免跨线程数据竞争。</summary>
+    private sealed class ResettableSolveKernelProxy(TacticalPipelineKernel inner) : ITacticalSolveKernel
+    {
+        private int _pendingReset;
+        private ulong _lastEpoch;
+
+        public void RequestHysteresisReset() => Volatile.Write(ref _pendingReset, 1);
+
+        public void ResetHysteresisDirect()
+        {
+            Volatile.Write(ref _pendingReset, 0);
+            inner.ResetHysteresis();
+        }
+
+        public void Solve(TacticalInputSlot input, CommittedTrajectoryPlan output, ref SolveCancellationToken cancel)
+        {
+            var epochChanged = input.Epoch != _lastEpoch;
+            if (Interlocked.Exchange(ref _pendingReset, 0) != 0 || epochChanged)
+            {
+                inner.ResetHysteresis();
+                _lastEpoch = input.Epoch;
+            }
+
+            inner.Solve(input, output, ref cancel);
+        }
+    }
+
+    private static SolverResult BuildResultFromSyncPlan(CommittedTrajectoryPlan plan, int stage0WaypointCount) => new()
+    {
+        NeedsMove = plan.NeedsMove,
+        PlanNeedsMove = plan.PlanNeedsMove,
+        MovePermittedNow = plan.MovePermittedNow,
+        Regime = plan.Regime,
+        SlidecastStepsPlanned = plan.SlidecastStepsPlanned,
+        SlackToDeadlineSec = plan.SlackToDeadlineSec,
+        EarliestThreatSec = plan.EarliestThreatSec,
+        PathLengthYalms = plan.PathLengthYalms,
+        EstimatedTravelSec = plan.EstimatedTravelSec,
+        UrgencyTier = plan.UrgencyTier,
+        Urgency01 = plan.Urgency01,
+        RequiredMoveDistanceYalms = plan.RequiredMoveDistanceYalms,
+        PreferredSlidecastDir = plan.PreferredSlidecastDir,
+        StayedInLeyLines = plan.StayedInLeyLines,
+        HasStochasticPrior = plan.HasStochasticPrior,
+        StochasticMoveProb = plan.StochasticMoveProb,
+        StochasticMoveDistanceP95Yalms = plan.StochasticMoveDistanceP95Yalms,
+        StochasticMoveDemandCvarGcds = plan.StochasticMoveDemandCvarGcds,
+        StochasticLeyLinesDwellProb = plan.StochasticLeyLinesDwellProb,
+        ExpectedInstantDemandMeanGcds = plan.ExpectedInstantDemandMeanGcds,
+        TargetPoint = plan.TargetPointXZ,
+        NextWaypoint = plan.NextWaypointXZ,
+        WaypointCount = plan.NeedsMove ? stage0WaypointCount : 0,
+        HasSippWait = plan.HasSippWait,
+        WaitPoint = plan.WaitPointXZ,
+        WaitDurationSec = plan.WaitDurationSec,
+        TimeUntilMandatoryMoveSec = plan.TimeUntilMandatoryMoveSec,
+        MustInterruptCast = plan.MustInterruptCast,
+        WantAntiKnockback = plan.WantAntiKnockback,
+        WantSprint = plan.WantSprint,
+        Tier = plan.Tier,
+        TargetMinHazardSdf = plan.TargetMinHazardSdf,
+        EvaluatedCandidates = plan.EvaluatedCandidates,
+        ExpandedSippNodes = plan.ExpandedSippNodes,
+        NarrowGapRetries = plan.NarrowGapRetries,
+        ElapsedMicroseconds = plan.SolveDurationMicroseconds
+    };
 
     internal static SolverResult BuildResultFromPlan(
         CommittedTrajectoryPlan plan,
@@ -420,10 +1124,11 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         in SolverPlayerState player,
         float nowSec)
     {
-        var target = plan.SegmentCount > 0 ? plan.Segments[plan.SegmentCount - 1].EndXZ : plan.TargetPointXZ;
-        var nextWp = guard.NeedsMove
-            ? guard.TargetPointXZ
-            : (plan.SegmentCount > 0 ? plan.Segments[0].EndXZ : plan.NextWaypointXZ);
+        var stage0Count = plan.GetStage0SegmentCount();
+        var planNeedsMove = guard.NeedsMove || plan.PlanNeedsMove;
+        var target = stage0Count > 0 && planNeedsMove
+            ? plan.Segments[stage0Count - 1].EndXZ
+            : plan.TargetPointXZ;
         var elapsedSec = MathF.Max(0f, nowSec - plan.SolvedAtSec);
         var timeUntilMandatory = guard.ForceCancelCast
             ? 0f
@@ -436,19 +1141,44 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         var regime = guard.ForceCancelCast ? CasterMovementRegime.EmergencyBreak : plan.Regime;
         var emergencyAllowed = guard.ForceCancelCast || regime == CasterMovementRegime.EmergencyBreak;
         var castBlocksMove = player.IsCasting && !player.SlidecastWindowActive && !emergencyAllowed;
-        var movePermittedNow = (guard.ForceCancelCast || guard.NeedsMove || plan.MovePermittedNow) && !castBlocksMove;
-        var needsMove = (guard.NeedsMove || plan.NeedsMove) && !castBlocksMove;
-        if (!needsMove)
+        // M-01: TrackingCommittedPlan 下以 guard.NeedsMove 为当帧唯一移动权威，禁止 || plan.NeedsMove 覆写，
+        // 并在停止/等待帧将 NextWaypoint 保持在玩家当前位置，绝不回退 plan.Segments[0].EndXZ。
+        var needsMove = guard.NeedsMove && !castBlocksMove;
+        var movePermittedNow = (guard.NeedsMove || guard.ForceCancelCast) && !castBlocksMove;
+        var nextWp = needsMove ? guard.TargetPointXZ : player.Position;
+        if (!planNeedsMove)
             target = player.Position;
+
+        var urgencyTier = plan.UrgencyTier;
+        var urgency01 = plan.Urgency01;
+        if (!planNeedsMove)
+        {
+            urgencyTier = GuideUrgencyTier.None;
+            urgency01 = 0f;
+        }
+        else if (!needsMove)
+        {
+            urgencyTier = GuideUrgencyTier.PreviewHold;
+        }
+        else if (guard.ForceCancelCast && urgencyTier < GuideUrgencyTier.Critical)
+        {
+            urgencyTier = GuideUrgencyTier.Critical;
+            urgency01 = MathF.Max(urgency01, 0.9f);
+        }
 
         return new SolverResult
         {
             NeedsMove = needsMove,
-            PlanNeedsMove = guard.NeedsMove || plan.PlanNeedsMove,
+            PlanNeedsMove = planNeedsMove,
             MovePermittedNow = movePermittedNow,
             Regime = regime,
             SlidecastStepsPlanned = plan.SlidecastStepsPlanned,
             SlackToDeadlineSec = slackSec,
+            EarliestThreatSec = plan.EarliestThreatSec,
+            PathLengthYalms = plan.PathLengthYalms,
+            EstimatedTravelSec = plan.EstimatedTravelSec,
+            UrgencyTier = urgencyTier,
+            Urgency01 = urgency01,
             RequiredMoveDistanceYalms = plan.RequiredMoveDistanceYalms,
             PreferredSlidecastDir = plan.PreferredSlidecastDir,
             StayedInLeyLines = plan.StayedInLeyLines,
@@ -460,7 +1190,7 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             ExpectedInstantDemandMeanGcds = plan.ExpectedInstantDemandMeanGcds,
             TargetPoint = target,
             NextWaypoint = needsMove ? nextWp : player.Position,
-            WaypointCount = needsMove ? plan.SegmentCount : 0,
+            WaypointCount = needsMove ? stage0Count : 0,
             HasSippWait = plan.HasSippWait,
             WaitPoint = plan.WaitPointXZ,
             WaitDurationSec = plan.WaitDurationSec,
@@ -479,9 +1209,28 @@ public sealed class MechanicsSolveDispatcher : IDisposable
 
     private void CopyPlanDiagnostics(CommittedTrajectoryPlan plan)
     {
-        var wc = Math.Min(plan.SegmentCount, _lastWaypoints.Length);
-        for (var i = 0; i < wc; i++)
-            _lastWaypoints[i] = plan.Segments[i].EndXZ;
+        var sc = Math.Min(plan.SegmentCount, _lastSegments.Length);
+        if (sc > 0)
+            Array.Copy(plan.Segments, _lastSegments, sc);
+        _lastSegmentCount = sc;
+        LastHasActiveTransitionAction = plan.HasActiveTransitionAction;
+        LastActiveTransitionSegment = plan.HasActiveTransitionAction ? plan.ActiveTransitionSegment : default;
+
+        // 保持 LastWaypoints 仅包含 Stage 0 航点，避免后续虚线前瞻污染旧调用方。
+        var stage0Count = plan.GetStage0SegmentCount();
+        var wc = 0;
+        if (plan.PlanNeedsMove)
+        {
+            for (var i = 0; i < stage0Count && wc < _lastWaypoints.Length; i++)
+            {
+                ref readonly var seg = ref plan.Segments[i];
+                if (seg.MoveMode == TrajectoryMoveMode.Stop)
+                    continue;
+                if (seg.MoveMode == TrajectoryMoveMode.Wait && wc > 0 && Vector2.DistanceSquared(_lastWaypoints[wc - 1], seg.EndXZ) <= 1e-6f)
+                    continue;
+                _lastWaypoints[wc++] = seg.EndXZ;
+            }
+        }
         _lastWaypointCount = wc;
 
         var cc = Math.Min(plan.CorridorCenterCount, _lastCorridorCenters.Length);

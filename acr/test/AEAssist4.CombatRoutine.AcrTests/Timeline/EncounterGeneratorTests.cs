@@ -78,6 +78,7 @@ public sealed class EncounterGeneratorTests
     {
         var path = Path.Combine(RepositoryRoots.Find(), "config", "timelines", "tools", "specs", "ultimate", "dsr.replay.json");
         var oracle = EncounterAuthoringJson.Deserialize<ReplayOracle>(File.ReadAllText(path));
+        Assert.NotNull(oracle.InitialDataIds);
         Assert.Equal([12604u], oracle.InitialDataIds);
         Assert.Equal("p1", oracle.Boundaries[0].Phase);
         Assert.Equal(12604u, oracle.DataIds[12604]);

@@ -60,6 +60,7 @@ internal readonly ref struct DancerGcdContext
 
     public bool AutoPartner => SettingQuery.ReadBoolOrDefault(CallbackContext, DancerSettings.AutoPartner, true);
     public bool AutoPreDance => SettingQuery.ReadBoolOrDefault(CallbackContext, DancerSettings.AutoPreDance, false);
+    public bool AutoDowntimeDance => SettingQuery.ReadBoolOrDefault(CallbackContext, DancerSettings.AutoDowntimeDance, true);
     public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
 
     public long GcdRemainingMs => Math.Max(0, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
@@ -71,6 +72,7 @@ internal readonly ref struct DancerGcdContext
     public long NowMs => Tracker.TimelineNowMs(Frame);
     public long FightRemainingMs => Policy.Timeline.FightRemainingMs(NowMs);
     public long NextDowntimeInMs => Policy.EffectiveNextDowntimeInMs(Frame, NowMs);
+    public long? DowntimeRemainingMs => Policy.DowntimeRemainingMs(Frame, NowMs);
     public bool FightEnding => FightRemainingMs <= (long)Math.Round(DancerTuning.Active.FightEndDumpMs);
     public bool DowntimeImminent => NextDowntimeInMs > 0 && NextDowntimeInMs <= (long)Math.Round(DancerTuning.Active.DowntimeDumpMs);
     public bool DowntimeDanceHold => NextDowntimeInMs > 0 && NextDowntimeInMs <= (long)Math.Round(DancerTuning.Active.DowntimeDanceHoldMs);

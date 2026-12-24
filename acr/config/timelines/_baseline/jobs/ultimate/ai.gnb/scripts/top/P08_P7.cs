@@ -20,66 +20,79 @@ public sealed class P08_P7Script : ITimelineJobScript
         plan.OnMechanic("p7", "p7_31649_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 宇宙记忆（开场致命AOE交雪仇）", "P7 Cosmo Memory (Magical Raidwide / Lethal) - Reprisal (party mitigation) [opener]")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7", "p7_31655_1", TimelineAnchor.Impact, leadMs: 4500, windowMs: 2000)
             .Note("P7 宇宙龙炎 #1（致命魔法死刑交星云）", "P7 Cosmo Dive (Magical Tankbuster / Lethal) - Great Nebula (major personal mitigation) [2 hits]")
             .UseCommand("mit.self.nebula")
+            .RetryUntilWindowEnd()
             .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7", "p7_31655_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
             .Note("P7 宇宙龙炎 #1（致命魔法死刑叠极光抬血）", "P7 Cosmo Dive (Magical Tankbuster / Lethal) - Aurora (regen) [2 hits]")
             .UseCommand("mit.self.aurora")
+            .RetryUntilWindowEnd()
             .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7", "p7_31656_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P7 宇宙龙炎 #1（全团魔法分摊交光之心）", "P7 Cosmo Dive (Magical Raidwide / Lethal) - Heart of Light (party magic mitigation)")
             .UseCommand("mit.party.heart_of_light")
+            .RetryUntilWindowEnd()
             .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7", "p7_31655_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
             .Note("P7 宇宙龙炎 #1（致命魔法死刑叠石之心）", "P7 Cosmo Dive (Magical Tankbuster / Lethal) - Heart of Corundum (personal mitigation) [2 hits]")
             .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7", "p7_31658_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 波动炮 #1（致命全屏AOE交雪仇）", "P7 Wave Cannon (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7", "p7_31656_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 宇宙龙炎 #2（全团分摊交雪仇）", "P7 Cosmo Dive (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7", "p7_31670_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 魔数 #1（塔后致命魔法AOE交光之心）", "P7 Magic Number (Magical Raidwide / Lethal) - Heart of Light (party magic mitigation)")
             .UseCommand("mit.party.heart_of_light")
+            .RetryUntilWindowEnd()
             .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7", "p7_31670_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 魔数 #2（连击致命AOE交雪仇）", "P7 Magic Number (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7", "p7_31648_1", TimelineAnchor.Impact, leadMs: 4500, windowMs: 2000)
             .Note("P7 代码：＊能＊（狂暴前致命魔法死刑交星云）", "P7 Run: ****mi* (Magical Tankbuster / Lethal) - Great Nebula (major personal mitigation)")
             .UseCommand("mit.self.nebula")
+            .RetryUntilWindowEnd()
             .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7", "p7_31648_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
             .Note("P7 代码：＊能＊（狂暴前致命魔法死刑叠铁壁）", "P7 Run: ****mi* (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation)")
             .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7", "p7_31648_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P7 代码：＊能＊（狂暴前致命魔法死刑叠极光抬血）", "P7 Run: ****mi* (Magical Tankbuster / Lethal) - Aurora (regen)")
             .UseCommand("mit.self.aurora")
+            .RetryUntilWindowEnd()
             .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7", "p7_31648_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
             .Note("P7 代码：＊能＊（狂暴前致命魔法死刑叠石之心）", "P7 Run: ****mi* (Magical Tankbuster / Lethal) - Heart of Corundum (personal mitigation)")
             .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
     }
 }

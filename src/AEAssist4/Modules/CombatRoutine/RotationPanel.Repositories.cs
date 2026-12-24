@@ -34,6 +34,8 @@ internal sealed partial class RotationPanel
         var acrRoot = _rotationManager.AcrRootDirectory;
 
         UiText.Label(App.Loc("combat.acr_root", acrRoot)); // ACR 目录：{0}
+        if (!string.IsNullOrWhiteSpace(_rotationManager.BundledAcrRootDirectory))
+            UiText.Disabled(App.Loc("combat.acr_bundled_root", _rotationManager.BundledAcrRootDirectory)); // 内置 ACR 目录：{0}
 
         if (ScaledButton.Draw(App.Loc("combat.repo_refresh_all"))) // 全部刷新
             _repositoryService.ProbeAllSources();
@@ -237,7 +239,8 @@ internal sealed partial class RotationPanel
             ImGui.TableNextColumn();
             var compatible = AcrRepositoryManifest.IsContractCompatible(pkg.ContractVersion);
             var op = snapshot.OperationsByFolder.TryGetValue(pkg.FolderName, out var opStatus) ? opStatus : null;
-            DrawPackageStatusCell(compatible, installed, pkg.Version, op);
+            var hasBundled = _rotationManager.HasBundledPackage(pkg.FolderName);
+            DrawPackageStatusCell(compatible, installed, pkg.Version, op, hasBundled);
 
             ImGui.TableNextColumn();
             DrawPackageActionCell(sourceUrl, pkg, compatible, installed, op);
@@ -267,7 +270,8 @@ internal sealed partial class RotationPanel
         bool compatible,
         AcrInstalledPackageInfo? installed,
         string? remoteVersion,
-        AcrPackageOperationStatus? op)
+        AcrPackageOperationStatus? op,
+        bool hasBundled)
     {
         if (op is { State: AcrPackageOperationState.Downloading })
         {
@@ -304,18 +308,24 @@ internal sealed partial class RotationPanel
         if (installed is null)
         {
             UiText.Disabled(App.Loc("combat.repo_not_installed")); // 未安装
+            if (hasBundled)
+                UiTooltip.ForLast(App.Loc("combat.repo_bundled_exists_hint")); // 同名内置 ACR 已存在，下载后将覆盖内置版本
             return;
         }
 
         if (!string.IsNullOrWhiteSpace(remoteVersion)
             && !string.IsNullOrWhiteSpace(installed.Version)
-            && !string.Equals(remoteVersion, installed.Version, StringComparison.OrdinalIgnoreCase))
+            && AcrRepositoryManifest.IsNewerVersion(remoteVersion, installed.Version))
         {
             StatusBadge.Warning(App.Loc("combat.repo_update_available")); // 可更新
+            if (hasBundled)
+                UiTooltip.ForLast(App.Loc("combat.repo_overrides_bundled_hint")); // 当前已覆盖同名内置 ACR，卸载后将恢复内置版本
             return;
         }
 
         StatusBadge.Success(App.Loc("combat.repo_installed")); // 已安装
+        if (hasBundled)
+            UiTooltip.ForLast(App.Loc("combat.repo_overrides_bundled_hint")); // 当前已覆盖同名内置 ACR，卸载后将恢复内置版本
     }
 
     private void DrawPackageActionCell(

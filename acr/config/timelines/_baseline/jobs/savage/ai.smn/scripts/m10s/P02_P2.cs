@@ -17,6 +17,7 @@ public sealed class P02_P2Script : ITimelineJobScript
             .Confirm("surecast", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_47050_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("极限炫技 (全场AOE·魔法/致命，不可选中期自保) - 守护之光", "P2 Xtreme Spectacular (Magical Raidwide / Lethal) - Radiant Aegis (personal shield)")
-            .UseCommand("mit.self.radiant_aegis");
+            .UseCommand("mit.self.radiant_aegis")
+            .RetryUntilWindowEnd();
     }
 }

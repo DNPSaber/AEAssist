@@ -97,6 +97,7 @@ public static class UiAutomationProbe
         var hovered = ImGui.IsItemHovered();
         var active = ImGui.IsItemActive();
         var visible = ImGui.IsItemVisible();
+        var effectiveEnabled = enabled && ImGui.GetCurrentContext().DisabledStackSize == 0;
 
         AppendNode(
             role,
@@ -108,7 +109,7 @@ public static class UiAutomationProbe
             hovered,
             active,
             visible,
-            enabled,
+            effectiveEnabled,
             isChecked,
             valueText);
     }

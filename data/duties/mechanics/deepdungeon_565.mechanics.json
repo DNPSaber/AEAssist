@@ -138,7 +138,7 @@
           },
           "action": "Hazard",
           "shape": "Circle",
-          "originSource": "SourceActor",
+          "originSource": "CastLocation",
           "param1": 6,
           "param2": 0,
           "param3": 0,

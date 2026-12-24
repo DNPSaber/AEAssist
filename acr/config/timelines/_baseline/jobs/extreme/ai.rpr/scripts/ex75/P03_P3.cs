@@ -16,18 +16,22 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_49972_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("至高无上 (全屏魔法高伤AOE · 神秘纹护盾回复)", "P3 Almagest (Magical Raidwide / High) - Arcane Crest (personal shield)")
             .UseCommand("mit.self.arcane_crest")
+            .RetryUntilWindowEnd()
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_49984_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("回归重波动 (全屏魔法致死AOE · 神秘纹护盾回复)", "P3 Great Return to Nothing (Magical Raidwide / Lethal) - Arcane Crest (personal shield)")
             .UseCommand("mit.self.arcane_crest")
+            .RetryUntilWindowEnd()
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_50042_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("核心熔毁 (连续魔法多段高伤 · 神秘纹护盾回复)", "P3 Meltdown (Magical Multi-Hit / High) - Arcane Crest (personal shield) [8 hits]")
             .UseCommand("mit.self.arcane_crest")
+            .RetryUntilWindowEnd()
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_49972_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("至高无上 (全屏魔法高伤AOE · 神秘纹护盾回复)", "P3 Almagest (Magical Raidwide / High) - Arcane Crest (personal shield)")
             .UseCommand("mit.self.arcane_crest")
+            .RetryUntilWindowEnd()
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
     }
 }

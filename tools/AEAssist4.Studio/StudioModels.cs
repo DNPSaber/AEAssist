@@ -111,6 +111,12 @@ public sealed record StudioDutySummaryDto
     /// <summary>副本显示名称。</summary>
     public string DisplayName { get; init; } = string.Empty;
 
+    /// <summary>多语言副本名称映射（如 zh/en/ja/de/fr）。</summary>
+    public IReadOnlyDictionary<string, string>? LocalizedNames { get; init; }
+
+    /// <summary>副本最低等级（从流程或元数据提取，未知时为 0）。</summary>
+    public int MinLevel { get; init; }
+
     /// <summary>副本类型。</summary>
     public string ContentType { get; init; } = string.Empty;
 
@@ -147,6 +153,9 @@ public sealed record TrustFlowSummaryDto
 
     /// <summary>副本显示名。</summary>
     public string DisplayName { get; init; } = string.Empty;
+
+    /// <summary>多语言副本名称映射（如 zh/en/ja/de/fr）。</summary>
+    public IReadOnlyDictionary<string, string>? LocalizedNames { get; init; }
 
     /// <summary>最低等级。</summary>
     public int MinLevel { get; init; }
@@ -425,6 +434,9 @@ public sealed record FlowProjectionResponse
 
     /// <summary>副本显示名称。</summary>
     public string DisplayName { get; init; } = string.Empty;
+
+    /// <summary>多语言副本名称映射（如 zh/en/ja/de/fr）。</summary>
+    public IReadOnlyDictionary<string, string>? LocalizedNames { get; init; }
 
     /// <summary>小队人数。</summary>
     public int PartySize { get; init; } = 4;

@@ -19,6 +19,7 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_45680_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("无控急行 (全屏AOE/致命物理) - 守护之光自保", "P1 Unlimited Express (Physical Raidwide / Lethal) - Radiant Aegis (personal shield)")
             .UseCommand("mit.self.radiant_aegis")
+            .RetryUntilWindowEnd()
             .Confirm("radiant-aegis", timeoutMs: 4000, phaseBound: true);
     }
 }

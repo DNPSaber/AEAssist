@@ -148,10 +148,12 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
     {
         var targetKey = aimedAt?.ObjectId ?? frame.CurrentTarget.ObjectId ?? 0UL;
         var saveBurst = !frame.DungeonSaveBurstDisabled;
+        var holdComboOutOfRange = SettingQuery.ReadBoolOrDefault(context, RedMageSettings.HoldComboOutOfRange, false);
         var extraFlags = (aimedAt.HasValue ? 1UL : 0UL)
             | (saveBurst ? 2UL : 0UL)
-            | ((ulong)(uint)((circleHits ?? -1) + 1) << 2)
-            | ((ulong)(uint)((coneHits ?? -1) + 1) << 18);
+            | (((ulong)(uint)((circleHits ?? -1) + 1) & 0xFFFFUL) << 2)
+            | (((ulong)(uint)((coneHits ?? -1) + 1) & 0xFFFFUL) << 18)
+            | (holdComboOutOfRange ? 1UL << 34 : 0UL);
         var state = new ForecastEvalState(this, context, aimedAt, circleHits, coneHits);
         return _gcdForecastMemo.GetOrEvaluate(
             frame,
@@ -524,6 +526,62 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
             && !(ctx.HoldDungeonBurst && swordplay == 0)
             && (!ctx.Dualcast || urgentSwordplay || fightEnding)
             && (!holdForEmbolden || moveBreakHold || (!doubleWindow && ctx.InBurst) || swordplay > 0 || fightEnding || downtimeImminent);
+    }
+
+    /// <summary>
+    /// 按当前连击步与魔元化远程段推导魔法剑/魔划圆斩连击的下一招、所需射程与魔元消耗；
+    /// 下一步不存在或等级不足时返回 false。
+    /// </summary>
+    internal static bool TryPendingMeleeComboStep(
+        in RedMageContext ctx,
+        out ActionCatalogEntry next,
+        out float range,
+        out byte manaCost)
+    {
+        var manaficationRange = ctx.ManaficationRange;
+        var bladeRange = manaficationRange ? SpellRange : MeleeRange;
+        var second = manaficationRange ? RangedZwerchhau : EnchantedZwerchhau;
+        var third = manaficationRange ? RangedRedoublement : EnchantedRedoublement;
+        var combo = ctx.Combo;
+
+        if (combo == EnchantedMoulinetDeux.CanonicalId)
+        {
+            next = EnchantedMoulinetTrois;
+            range = MoulinetRange;
+            manaCost = MoulinetTroisManaCost;
+            return true;
+        }
+
+        if (combo == EnchantedMoulinet.CanonicalId)
+        {
+            next = EnchantedMoulinetDeux;
+            range = MoulinetRange;
+            manaCost = MoulinetDeuxManaCost;
+            return true;
+        }
+
+        if ((combo == EnchantedZwerchhau.CanonicalId || combo == Zwerchhau.CanonicalId)
+            && ctx.Level >= RedoublementLevel)
+        {
+            next = third;
+            range = bladeRange;
+            manaCost = RedoublementManaCost;
+            return true;
+        }
+
+        if ((combo == EnchantedRiposte.CanonicalId || combo == Riposte.CanonicalId)
+            && ctx.Level >= ZwerchhauLevel)
+        {
+            next = second;
+            range = bladeRange;
+            manaCost = ZwerchhauManaCost;
+            return true;
+        }
+
+        next = default;
+        range = 0;
+        manaCost = 0;
+        return false;
     }
 
     internal static int CircleHits(ICombatFrame frame, in EntitySnapshot target, int? circleHits) =>

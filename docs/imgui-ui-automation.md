@@ -31,7 +31,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-test/run-ui-tests.p
 
 | 参数 | 默认值 | 说明 |
 |---|---|---|
-| `--suite=<all\|host\|combat\|bard>` | `all` | 选择运行的自动化套件 |
+| `--suite=<all\|host\|combat\|bard\|tank>` | `all` | 选择运行的自动化套件 |
 | `--lang=<zh-CN\|en>` | `zh-CN` | 测试界面本地化语言 |
 | `--out=<dir>` | `artifacts/ui-tests/latest` | 报告、截图与临时配置输出目录 |
 | `--viewport=<WxH>` | `1440x900` | 离屏 FBO 分辨率（`800x600..3840x2160`） |

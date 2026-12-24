@@ -64,10 +64,12 @@ public sealed class P04_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 真夜舞蹈（高伤点名死刑开魔罩自保）", "P4 Somber Dance (Physical Tankbuster / Lethal) - Manaward (personal shield)")
-            .UseCommand("mit.self.manaward");
+            .UseCommand("mit.self.manaward")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p4_40250_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 首次无尽顿悟（群体致命魔法AOE交昏乱）", "P4 Morn Afah (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle");
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
     }
 
     private static void InitPhase4(in CombatFrame frame, ITimelineJobContext ctx)

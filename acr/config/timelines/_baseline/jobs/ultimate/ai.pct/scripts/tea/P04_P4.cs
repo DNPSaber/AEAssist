@@ -13,7 +13,8 @@ public sealed class P04_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4_18539_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 时空潜行 阿尔法之剑（不可选中高伤连击，交坦培拉扩散团盾）", "P4 Alpha Sword (Physical Multi-Hit / High) - Tempera Grassa (party shield) [3 hits]")
-            .UseCommand("mit.party.tempera_grassa");
+            .UseCommand("mit.party.tempera_grassa")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p4_19075_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 百万神圣#1（全团致命魔法AOE，目标可选中且就绪时交昏乱）", "P4 Mega Holy (Magical Raidwide / Lethal) - Addle if targetable & ready")

@@ -224,9 +224,9 @@ internal static class AstrologianHealing
             if (HasStatus(frame, self, SuntouchedStatus) && Ready(frame, SunSign) && !hasSunSignOrPending && !hasCuMitOrPending)
                 return IntentBuild.Ogcd(SunSign.Key, target: ActionTarget.Self);
             if ((lowestHeal is { Hp: <= GroupGcdHp } || (imminentParty && partySeverity >= TimelineEventSeverity.High))
-                && Ready(frame, CollectiveUnconscious)
                 && !hasCuMitOrPending
-                && !hasSunSignOrPending)
+                && !hasSunSignOrPending
+                && CanStartCollectiveUnconscious(frame))
             {
                 return IntentBuild.Ogcd(CollectiveUnconscious.Key, target: ActionTarget.Self);
             }
@@ -256,8 +256,7 @@ internal static class AstrologianHealing
 
     public static MitigationAction? Mitigation(ICombatFrame frame, ICallbackContext context, MitigationRequest request)
     {
-        if (ChannelGuard.IsChannelingOrStarting(frame, ChannelGuard.AstrologianCollectiveUnconsciousStatus, CollectiveUnconscious.Key)
-            || !TryLevel(frame, out var level))
+        if (IsCollectiveUnconsciousPending(frame) || !TryLevel(frame, out var level))
             return null;
 
         var impact = request.ImpactAtMs - frame.Header.SampledAtMs;
@@ -279,7 +278,7 @@ internal static class AstrologianHealing
         // 宿主 Mitigation 管线只接受 oGCD 技能；GCD 预铺（大宇宙/阳星相位）在 GCD lane 按时间轴前瞻处理。
         if (impact < 15_000 && HasStatus(frame, self, SuntouchedStatus) && Ready(frame, SunSign))
             return new(SunSign.Key, ActionTarget.Self);
-        if (impact < 10_000 && Ready(frame, CollectiveUnconscious))
+        if (impact < CollectiveUnconsciousMitDurationMs && CanStartCollectiveUnconscious(frame))
             return new(CollectiveUnconscious.Key, ActionTarget.Self);
         if (!isHeavy && impact < 10_000 && Ready(frame, CelestialOpposition)
             && !HasStatus(frame, self, CelestialOppositionStatus, impact)

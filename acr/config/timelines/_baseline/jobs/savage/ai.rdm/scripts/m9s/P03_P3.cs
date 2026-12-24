@@ -13,16 +13,19 @@ public sealed class P03_P3Script : ITimelineJobScript
 
         plan.OnMechanic("p3_45935_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("致命的闭幕曲 (魔法AOE/致命) · 昏乱", "P3 Finale Fatale (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle");
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p3_45970_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("以太流失 (魔法多段/高伤) · 抗死", "P3 Aetherletting (Magical Multi-Hit / High) - Magick Barrier (party magic mitigation & heal boost) [6 hits]")
             .UseCommand("mit.party.magick_barrier")
+            .RetryUntilWindowEnd()
             .Confirm("magick-barrier", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p3_45938_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("贪欲无厌 (魔法AOE/高伤) · 昏乱", "P3 Insatiable Thirst (Magical Raidwide / High) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd()
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
     }
 }

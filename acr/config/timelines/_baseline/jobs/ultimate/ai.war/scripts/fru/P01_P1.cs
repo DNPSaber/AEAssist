@@ -14,33 +14,41 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_40149_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 罪雷（开场引导雷AOE交雪仇）", "P1 Sinsmite (Magical Multi-Hit / High) - Reprisal (party mitigation) [opener, 8 hits]")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 连锁爆印铭刻（首轮爆印死刑开铁壁）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap]")
             .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 连锁爆印铭刻（首轮爆印死刑补原初的血气）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap]")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_40169_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 爆印（爆印引爆接雾龙阶段开复仇）", "P1 Burn Mark (Magical Tankbuster / Lethal) - Damnation (major personal mitigation) [2 hits]")
-            .UseCommand("mit.self.vengeance");
+            .UseCommand("mit.self.vengeance")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 光焰圆光（雾龙后致命AOE交雪仇）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_40142_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1 罪雷（高伤引导死刑开战栗抬血线）", "P1 Sinsmite (Magical Tankbuster / High) - Thrill of Battle (max HP & healing boost) [2 hits]")
             .UseCommand("mit.self.thrill")
+            .RetryUntilWindowEnd()
             .Confirm("thrill-of-battle", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_40168_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 连锁爆印铭刻（二轮爆印死刑开铁壁）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap]")
             .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_40168_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 连锁爆印铭刻（二轮爆印死刑补原初的血气）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap]")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
     }
 }

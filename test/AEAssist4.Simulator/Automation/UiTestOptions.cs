@@ -2,7 +2,7 @@ namespace AEAssist4.Simulator.Automation;
 
 // ImGui UI 自动化测试与截图流水线的命令行参数模型与解析器。
 public sealed record UiTestOptions(
-    // 执行套件范围：all / host / combat / bard。
+    // 执行套件范围：all / host / combat / bard / tank。
     string Suite,
     // 界面语言（如 zh-CN / en）。
     string Language,

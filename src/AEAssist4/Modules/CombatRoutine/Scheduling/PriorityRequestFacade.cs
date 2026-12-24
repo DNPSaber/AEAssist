@@ -15,6 +15,7 @@ internal sealed class PriorityRequestFacade
     private readonly HashSet<string> _namedCommands = new(StringComparer.Ordinal);
     private ActionIntent? _pendingUtility;
     private SprintScheduleRequest? _pendingSprint;
+    private MechanicActionScheduleRequest? _pendingMechanicAction;
 
     // 给 CombatScheduler 的帧内操作（Select / Expire / 提交后反馈 / 结算反馈）。
     // 这些是队列自己的 API，门面只是把它挂在自己名下，好让队列的所有权只有一处。
@@ -37,6 +38,13 @@ internal sealed class PriorityRequestFacade
     {
         get => _pendingSprint;
         set => _pendingSprint = value;
+    }
+
+    // 机制副本特殊技能非阻塞预约项：支持瞬发 oGCD、GCD、读条与地面目标技能；提交、过期或换 scope 后清空。
+    public MechanicActionScheduleRequest? PendingMechanicAction
+    {
+        get => _pendingMechanicAction;
+        set => _pendingMechanicAction = value;
     }
 
     public bool HasCommand(string name) => _namedCommands.Contains(name);
@@ -64,6 +72,7 @@ internal sealed class PriorityRequestFacade
         _namedCommands.Clear();
         _pendingUtility = null;
         _pendingSprint = null;
+        _pendingMechanicAction = null;
         _priority.Clear(state, code, nowMs);
     }
 

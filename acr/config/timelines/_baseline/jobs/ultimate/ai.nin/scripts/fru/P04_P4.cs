@@ -23,7 +23,8 @@ public sealed class P04_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4_40332_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P4 神圣之翼（时间结晶尾段致命AOE交残影）", "P4 Hallowed Wings (Magical Raidwide / Lethal) - Shade Shift (personal shield) [finale]")
-            .UseCommand("mit.self.shade_shift");
+            .UseCommand("mit.self.shade_shift")
+            .RetryUntilWindowEnd();
     }
 
     private static bool TryUseFeint(in CombatFrame frame, ITimelineJobContext ctx)

@@ -23,19 +23,49 @@ public sealed class MockMemApiMovement : IMemApiMovement
 
     private readonly SimulatedCombatWorld _world;
     private readonly IKeyState? _keyState;
+    private readonly List<Action<long>> _advanceCallbacks = [];
+    private MockCondition? _condition;
     private float _baseMovementSpeedYalmsPerSec = DefaultBaseMovementSpeedYalmsPerSec;
     private float? _movementSpeedOverrideYalmsPerSec;
     private bool _overrideActive;
     private Vector3? _desiredDirection;
     private Vector3? _desiredDestination;
     private float _arrivalToleranceYalms = 0.3f;
+    private int _stopLagRemainingFrames;
+    private bool _flightActive;
+    private bool _flightOwnsJumpingFlag;
+    private Vector3 _flightStartPos;
+    private Vector3 _flightEndPos;
+    private long _flightDurationMs;
+    private long _flightElapsedMs;
+    private float _flightArcHeight;
 
-    public MockMemApiMovement(SimulatedCombatWorld world, IKeyState? keyState = null)
+    public MockMemApiMovement(SimulatedCombatWorld world, IKeyState? keyState = null, MockCondition? condition = null)
     {
         _world = world;
         _keyState = keyState;
+        _condition = condition;
         _world.SetMovementIntegrator(Step, ResetMovementState);
     }
+
+    /// <summary>模拟真机 <c>RMIWalk</c> 停步惯性帧数（默认 0，100% 兼容既有即时停步测试；&gt;0 时调用 Stop 或到达后需再经历指定帧数才将 IsMoving 归零）。</summary>
+    public int StopLagFrames { get; set; }
+
+    /// <summary>挂接模拟条件服务，供跳板抛物线飞行自动同步 <see cref="MockCondition.IsJumping61"/>。</summary>
+    public void AttachCondition(MockCondition? condition) => _condition = condition;
+
+    /// <summary>注册在模拟世界每次推进时间步时触发的附加回调（如刷新延迟生效的副本动作）。</summary>
+    public void RegisterAdvanceCallback(Action<long> callback)
+    {
+        ArgumentNullException.ThrowIfNull(callback);
+        _advanceCallbacks.Add(callback);
+    }
+
+    /// <summary>当前是否处于跳板抛物线腾空飞行态。</summary>
+    public bool IsJumpPadFlightActive => _flightActive;
+
+    /// <summary>跳板飞行期间检测到合成移动覆盖仍处于激活态的步进次数（用于验证防抢方向逻辑）。</summary>
+    public int MidFlightOverrideAttemptCount { get; private set; }
 
     /// <summary>模拟水平移动速度（雅尔姆/秒）：默认 6.0f，联动玩家冲刺状态（50）动态返回 7.8f / 6.0f。</summary>
     public float MovementSpeedYalmsPerSec
@@ -78,6 +108,7 @@ public sealed class MockMemApiMovement : IMemApiMovement
         _desiredDestination = null;
         _desiredDirection = Vector3.Normalize(flat);
         _overrideActive = true;
+        _stopLagRemainingFrames = 0;
     }
 
     public void MoveTowards(Vector3 worldDestination, float arrivalToleranceYalms = 0.3f)
@@ -101,6 +132,7 @@ public sealed class MockMemApiMovement : IMemApiMovement
         _desiredDirection = Vector3.Normalize(delta);
         _arrivalToleranceYalms = tol;
         _overrideActive = true;
+        _stopLagRemainingFrames = 0;
     }
 
     public void SetFacing(float radians)
@@ -118,7 +150,18 @@ public sealed class MockMemApiMovement : IMemApiMovement
         _desiredDirection = null;
         _desiredDestination = null;
         if (wasActive && !_world.IsSourceLost && _world.Player.IsMoving)
-            _world.SetPlayer(_world.Player with { IsMoving = false });
+        {
+            var lagFrames = Math.Max(0, StopLagFrames);
+            if (lagFrames <= 0)
+            {
+                _stopLagRemainingFrames = 0;
+                _world.SetPlayer(_world.Player with { IsMoving = false });
+            }
+            else
+            {
+                _stopLagRemainingFrames = lagFrames;
+            }
+        }
     }
 
     public bool TryJump()
@@ -164,11 +207,82 @@ public sealed class MockMemApiMovement : IMemApiMovement
             || _keyState[VirtualKey.RIGHT];
     }
 
+    /// <summary>
+    /// 启动一次确定性的跳板抛物线飞行，在 <paramref name="durationSec"/> 秒内将玩家从当前位置抛物线移至
+    /// <paramref name="dest3D"/>，期间同步设置关联 <see cref="MockCondition.IsJumping"/> 并在落地后自动清除。
+    /// </summary>
+    public void SimulateJumpPadFlight(Vector3 dest3D, float durationSec, float arcHeightYalms = 6f)
+    {
+        if (_world.IsSourceLost || _world.Player.IsDead)
+            return;
+        if (!float.IsFinite(dest3D.X) || !float.IsFinite(dest3D.Y) || !float.IsFinite(dest3D.Z))
+            return;
+
+        if (!float.IsFinite(durationSec) || durationSec <= 0f)
+        {
+            CompleteJumpPadFlightImmediate(dest3D);
+            return;
+        }
+
+        _flightStartPos = _world.Player.PositionYalms;
+        _flightEndPos = dest3D;
+        _flightDurationMs = Math.Max(1L, (long)MathF.Round(durationSec * 1000f));
+        _flightElapsedMs = 0L;
+        _flightArcHeight = float.IsFinite(arcHeightYalms) && arcHeightYalms > 0f ? arcHeightYalms : 0f;
+        _flightActive = true;
+
+        if (_condition is not null)
+        {
+            _condition.IsJumping61 = true;
+            _flightOwnsJumpingFlag = true;
+        }
+
+        _world.SetPlayer(_world.Player with { IsMoving = true });
+    }
+
+    private void CompleteJumpPadFlightImmediate(Vector3 dest3D)
+    {
+        _flightActive = false;
+        _flightElapsedMs = 0L;
+        _flightDurationMs = 0L;
+        if (_flightOwnsJumpingFlag && _condition is not null)
+            _condition.IsJumping61 = false;
+        _flightOwnsJumpingFlag = false;
+        _world.SetPlayer(_world.Player with { PositionYalms = dest3D, IsMoving = false });
+    }
+
     /// <summary>按时间步长 <paramref name="deltaMs"/> 积分玩家位置并同步 <c>IsMoving</c> 与面向。</summary>
     public void Step(long deltaMs)
     {
-        if (deltaMs <= 0 || !_overrideActive || _world.IsSourceLost || _world.Player.IsDead)
+        if (deltaMs <= 0)
             return;
+
+        for (var index = 0; index < _advanceCallbacks.Count; index++)
+            _advanceCallbacks[index](deltaMs);
+
+        if (_world.IsSourceLost || _world.Player.IsDead)
+        {
+            _stopLagRemainingFrames = 0;
+            return;
+        }
+
+        if (_flightActive)
+        {
+            _stopLagRemainingFrames = 0;
+            StepJumpPadFlight(deltaMs);
+            return;
+        }
+
+        if (!_overrideActive)
+        {
+            if (_stopLagRemainingFrames > 0)
+            {
+                _stopLagRemainingFrames--;
+                if (_stopLagRemainingFrames == 0 && _world.Player.IsMoving)
+                    _world.SetPlayer(_world.Player with { IsMoving = false });
+            }
+            return;
+        }
 
         if (IsManualMovementActive())
             return;
@@ -191,7 +305,18 @@ public sealed class MockMemApiMovement : IMemApiMovement
                 _desiredDirection = null;
                 _desiredDestination = null;
                 if (player.IsMoving)
-                    _world.SetPlayer(player with { IsMoving = false });
+                {
+                    var lagFrames = Math.Max(0, StopLagFrames);
+                    if (lagFrames <= 0)
+                    {
+                        _stopLagRemainingFrames = 0;
+                        _world.SetPlayer(player with { IsMoving = false });
+                    }
+                    else
+                    {
+                        _stopLagRemainingFrames = lagFrames;
+                    }
+                }
                 return;
             }
 
@@ -200,28 +325,41 @@ public sealed class MockMemApiMovement : IMemApiMovement
             var nextPos = new Vector3(pos.X + dir.X * step, dest.Y, pos.Z + dir.Z * step);
             var remaining = Vector2.Distance(new Vector2(nextPos.X, nextPos.Z), new Vector2(dest.X, dest.Z));
             var arrived = remaining <= _arrivalToleranceYalms;
+            var keepMovingAfterArrive = false;
             if (arrived)
             {
                 _overrideActive = false;
                 _desiredDirection = null;
                 _desiredDestination = null;
+                var lagFrames = Math.Max(0, StopLagFrames);
+                if (lagFrames > 0)
+                {
+                    _stopLagRemainingFrames = lagFrames;
+                    keepMovingAfterArrive = true;
+                }
+                else
+                {
+                    _stopLagRemainingFrames = 0;
+                }
             }
             else
             {
                 _desiredDirection = dir;
+                _stopLagRemainingFrames = 0;
             }
 
             _world.SetPlayer(player with
             {
                 PositionYalms = nextPos,
                 FacingRadians = NormalizeAngle(MathF.Atan2(dir.X, dir.Z)),
-                IsMoving = !arrived
+                IsMoving = !arrived || keepMovingAfterArrive
             });
             return;
         }
 
         if (_desiredDirection is { } moveDir)
         {
+            _stopLagRemainingFrames = 0;
             var nextPos = new Vector3(pos.X + moveDir.X * maxStep, pos.Y, pos.Z + moveDir.Z * maxStep);
             _world.SetPlayer(player with
             {
@@ -232,11 +370,58 @@ public sealed class MockMemApiMovement : IMemApiMovement
         }
     }
 
+    private void StepJumpPadFlight(long deltaMs)
+    {
+        if (_overrideActive)
+            MidFlightOverrideAttemptCount++;
+
+        _flightElapsedMs = Math.Min(_flightDurationMs, _flightElapsedMs + deltaMs);
+        var t = (float)_flightElapsedMs / _flightDurationMs;
+        var landed = _flightElapsedMs >= _flightDurationMs;
+
+        Vector3 nextPos;
+        if (landed)
+        {
+            nextPos = _flightEndPos;
+            _flightActive = false;
+            if (_flightOwnsJumpingFlag && _condition is not null)
+                _condition.IsJumping61 = false;
+            _flightOwnsJumpingFlag = false;
+        }
+        else
+        {
+            var linear = Vector3.Lerp(_flightStartPos, _flightEndPos, t);
+            var parabolicY = 4f * _flightArcHeight * t * (1f - t);
+            nextPos = new Vector3(linear.X, linear.Y + parabolicY, linear.Z);
+        }
+
+        var player = _world.Player;
+        var horizontal = new Vector2(_flightEndPos.X - _flightStartPos.X, _flightEndPos.Z - _flightStartPos.Z);
+        var facing = horizontal.LengthSquared() > 1e-6f
+            ? NormalizeAngle(MathF.Atan2(horizontal.X, horizontal.Y))
+            : player.FacingRadians;
+
+        _world.SetPlayer(player with
+        {
+            PositionYalms = nextPos,
+            FacingRadians = facing,
+            IsMoving = !landed
+        });
+    }
+
     private void ResetMovementState()
     {
         _overrideActive = false;
         _desiredDirection = null;
         _desiredDestination = null;
+        _stopLagRemainingFrames = 0;
+        _flightActive = false;
+        _flightElapsedMs = 0L;
+        _flightDurationMs = 0L;
+        if (_flightOwnsJumpingFlag && _condition is not null)
+            _condition.IsJumping61 = false;
+        _flightOwnsJumpingFlag = false;
+        MidFlightOverrideAttemptCount = 0;
         JumpCount = 0;
         LastJumpAtMs = null;
     }

@@ -616,6 +616,164 @@ public sealed class TimelineV4Wave2RuntimeTests
     }
 
     [Fact]
+    public void WindowedCommandRejectedOnceRetriesWithoutOptInAndCompletesOnAcceptance()
+    {
+        const string source = """
+            using AEAssist4.CombatRoutine.Contracts;
+            namespace Wave2RetryScripts;
+            public sealed class DefaultRetryScript : ITimelineJobScript
+            {
+                public void Configure(ITimelineJobPlan plan)
+                {
+                    plan.Phases("p1");
+                    plan.AtPhaseTime("p1", 1000, windowMs: 1000).UseCommand("cmd.reprisal").Confirm("reprisal", timeoutMs: 2000);
+                }
+            }
+            """;
+
+        var schedule = new TimelineSchedule(
+            60_000, [], [], [], [], [],
+            new TimelinePhaseGraph("p1", [new TimelinePhase("p1", "P1", null, [], [], [], [])]));
+        using var compiled = CompileJobScript(source, schedule, out var plan);
+        var interpreter = new TimelineInterpreter();
+        var sessionKey = PackageSessionKey.Create("default-retry-test");
+        Assert.Equal(
+            TimelineRejectionReason.None,
+            interpreter.Publish(new TimelinePublication(sessionKey, schedule, null, plan, compiled), sessionKey));
+
+        interpreter.Tick(MakeFrame(1000, inCombat: true));
+
+        // elapsed=1000: 首次派发被拒（脚本未写 RetryUntilWindowEnd）——下一帧仍在窗口内重试。
+        interpreter.Tick(MakeFrame(2000, inCombat: true));
+        Assert.Single(interpreter.DrainDispatched().ToArray());
+        var watchIndex = interpreter.GetDispatchedWatchIndex(0);
+        interpreter.ReportDispatchedCommandResult(watchIndex, accepted: false);
+
+        // elapsed=1200: 重试被受理后该监听才收口。
+        interpreter.Tick(MakeFrame(2200, inCombat: true));
+        Assert.Single(interpreter.DrainDispatched().ToArray());
+        interpreter.ReportDispatchedCommandResult(watchIndex, accepted: true);
+
+        // elapsed=1400: 已受理一次，窗口内不再重复派发。
+        interpreter.Tick(MakeFrame(2400, inCombat: true));
+        Assert.Empty(DrainCommandNames(interpreter));
+    }
+
+    [Fact]
+    public void WindowedConfirmCancelTargetsRejectedWatchWithoutTouchingAcceptedSameNameSlot()
+    {
+        const string source = """
+            using AEAssist4.CombatRoutine.Contracts;
+            namespace Wave2WindowedConfirmScripts;
+            public sealed class WindowedConfirmScript : ITimelineJobScript
+            {
+                public void Configure(ITimelineJobPlan plan)
+                {
+                    plan.Phases("p1");
+                    plan.AtPhaseTime("p1", 1000, windowMs: 1000).UseCommand("cmd.reprisal").Confirm("reprisal", timeoutMs: 5000);
+                    plan.AtPhaseTime("p1", 1000, windowMs: 1).UseCommand("cmd.reprisal").Confirm("reprisal", timeoutMs: 200);
+                }
+            }
+            """;
+
+        var schedule = new TimelineSchedule(
+            60_000, [], [], [], [], [],
+            new TimelinePhaseGraph("p1", [new TimelinePhase("p1", "P1", null, [], [], [], [])]));
+        using var compiled = CompileJobScript(source, schedule, out var plan);
+        var interpreter = new TimelineInterpreter();
+        var sessionKey = PackageSessionKey.Create("windowed-confirm-test");
+        Assert.Equal(
+            TimelineRejectionReason.None,
+            interpreter.Publish(new TimelinePublication(sessionKey, schedule, null, plan, compiled), sessionKey));
+
+        interpreter.Tick(MakeFrame(1000, inCombat: true));
+
+        // elapsed=1000：两条同名窗口监听同帧派发，派发时各自挂上确认槽位。
+        interpreter.Tick(MakeFrame(2000, inCombat: true));
+        Assert.Equal(2, interpreter.DrainDispatched().Length);
+        var acceptedWatch = interpreter.GetDispatchedWatchIndex(0);
+        var rejectedWatch = interpreter.GetDispatchedWatchIndex(1);
+        Assert.Equal(2, interpreter.PendingConfirmations);
+
+        // 第一条受理、第二条被拒：被拒只撤自己那个槽位，不会误删同帧同名已受理的确认。
+        interpreter.ReportDispatchedCommandResult(acceptedWatch, accepted: true);
+        interpreter.ReportDispatchedCommandResult(rejectedWatch, accepted: false);
+        Assert.Equal(1, interpreter.PendingConfirmations);
+
+        // 被拒那条（短确认 200ms）若槽位还在，此刻已经超时；已受理那条（5000ms）仍挂起。
+        interpreter.Tick(MakeFrame(2300, inCombat: true));
+        Assert.Empty(DrainCommandNames(interpreter));
+        Assert.Equal(0, interpreter.UnconfirmedCommands);
+        Assert.Equal(0, interpreter.ScopeTimeouts);
+        Assert.Equal(1, interpreter.PendingConfirmations);
+
+        // 同一动作的执行确认仍能结算到已受理的那条监听上。
+        var confirmed = MakeFrame(2400, inCombat: true) with
+        {
+            ExecutionHistory = new ExecutionHistory(ReprisalConfirmed(2300, 2350), 0)
+        };
+        interpreter.Tick(confirmed);
+        Assert.Equal(1, interpreter.Confirmations);
+        Assert.Equal(0, interpreter.PendingConfirmations);
+    }
+
+    private static ExecutionHistoryEntry[] ReprisalConfirmed(long submittedAtMs, long confirmedAtMs)
+    {
+        var key = new ActionCatalogKey("reprisal");
+        var attempt = new AttemptId(1, 1);
+        return
+        [
+            new(1, attempt, null, key, 123, 1, null, null, submittedAtMs,
+                ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted),
+            new(2, attempt, null, key, 123, 1, null, null, confirmedAtMs,
+                ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.ActionEffect),
+        ];
+    }
+
+    [Fact]
+    public void MitigationCommandMechanicWatchMarksEventCoveredForAutoMitigationAvoidance()
+    {
+        const string source = """
+            using AEAssist4.CombatRoutine.Contracts;
+            namespace Wave2CoverageScripts;
+            public sealed class CoverageScript : ITimelineJobScript
+            {
+                public void Configure(ITimelineJobPlan plan)
+                {
+                    plan.Phases("p1");
+                    plan.OnMechanic("p1", "p1_ev1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+                        .UseCommand("mit.party.reprisal");
+                    plan.OnMechanic("p1", "p1_ev2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+                        .UseCommand("burst.on");
+                    plan.OnMechanic("p1", "p1_ev3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+                        .ForPositions(PartyPosition.MT)
+                        .UseCommand("mit.party.reprisal");
+                }
+            }
+            """;
+
+        static TimelineEncounterEvent MakeEvent(string id, uint actionId) => new(
+            id, 5000, actionId, id, 0, 0, TimelineEncounterEventKind.Raidwide,
+            TimelineDamageType.Magical, TimelineEventSeverity.High, "p1");
+        var phase = new TimelinePhase("p1", "P1", null, [],
+            [MakeEvent("p1_ev1", 9001), MakeEvent("p1_ev2", 9002), MakeEvent("p1_ev3", 9003)], [], []);
+        var schedule = new TimelineSchedule(60_000, [], [], [], [], [], new TimelinePhaseGraph("p1", [phase]));
+        using var compiled = CompileJobScript(source, schedule, out var plan);
+        var interpreter = new TimelineInterpreter();
+        var sessionKey = PackageSessionKey.Create("coverage-test");
+        Assert.Equal(
+            TimelineRejectionReason.None,
+            interpreter.Publish(new TimelinePublication(sessionKey, schedule, null, plan, compiled), sessionKey));
+
+        // mit.* 命令监听接管该机制 → 自动减伤避让；非 mit 命令、限定位次监听、其它阶段都不算接管。
+        Assert.True(interpreter.IsMitigationCoveredEvent("p1", "p1_ev1"));
+        Assert.False(interpreter.IsMitigationCoveredEvent("p1", "p1_ev2"));
+        Assert.False(interpreter.IsMitigationCoveredEvent("p1", "p1_ev3"));
+        Assert.False(interpreter.IsMitigationCoveredEvent("p2", "p1_ev1"));
+        Assert.False(interpreter.IsMitigationCoveredEvent(null, "p1_ev1"));
+    }
+
+    [Fact]
     public void PhaseExit_CancelsPendingTimelineRequestsAndDebugJumpIsGated()
     {
         var catalog = new ActionCatalog([

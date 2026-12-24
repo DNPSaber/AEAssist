@@ -3,6 +3,7 @@ using AEAssist4.Framework.MemApi;
 using AEAssist4.Movement;
 using AEAssist4.Simulation;
 using AEAssist4.Simulator.Mocks;
+using Dalamud.Plugin.Services;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests.Hosting;
@@ -165,6 +166,51 @@ public sealed class MovementSmoothAndRecoveryTests
         var sharp = MemApiMovement.SmoothHorizontalDirection(baseDir, hasSmoothed: true, sharpTarget, out var snappedSharp);
         Assert.True(snappedSharp);
         Assert.Equal(sharpTarget, sharp);
+    }
+
+    [Theory]
+    [InlineData(0, 0, false)]
+    [InlineData(10, 0, false)]
+    [InlineData(0, -15, false)]
+    [InlineData(18, 0, false)]
+    [InlineData(-18, 0, false)]
+    [InlineData(12, 12, false)]
+    [InlineData(19, 0, true)]
+    [InlineData(-19, 0, true)]
+    [InlineData(0, 20, true)]
+    [InlineData(0, -25, true)]
+    [InlineData(13, 13, true)]
+    [InlineData(-13, -13, true)]
+    [InlineData(100, 0, true)]
+    [InlineData(-100, 100, true)]
+    public void GamepadStickDeadzoneRejectsDriftAndDetectsDeflection(int axisX, int axisY, bool expectedActive)
+    {
+        Assert.Equal(expectedActive, MemApiMovement.IsGamepadStickActive(axisX, axisY));
+    }
+
+    [Fact]
+    public void GamepadStickNormalizedHelperHandlesCustomDeadzoneAndNonFiniteValues()
+    {
+        Assert.False(MemApiMovement.IsNormalizedStickActive(float.NaN, 0.5f));
+        Assert.False(MemApiMovement.IsNormalizedStickActive(0.5f, float.PositiveInfinity));
+        Assert.False(MemApiMovement.IsNormalizedStickActive(float.NegativeInfinity, 0f));
+
+        // 自定义死区与边界夹紧。
+        Assert.False(MemApiMovement.IsGamepadStickActive(0, 0, deadzone: 0f));
+        Assert.True(MemApiMovement.IsGamepadStickActive(1, 0, deadzone: 0f));
+        Assert.False(MemApiMovement.IsGamepadStickActive(20, 0, deadzone: 0.25f));
+        Assert.True(MemApiMovement.IsGamepadStickActive(26, 0, deadzone: 0.25f));
+        Assert.True(MemApiMovement.IsNormalizedStickActive(0.25f, 0f, deadzone: float.NaN));
+    }
+
+    [Fact]
+    public void MemApiMovementIsManualMovementActiveDegradesSafelyOffline()
+    {
+        var interop = DispatchProxyStub.Create<IGameInteropProvider>((_, _) => throw new NotSupportedException());
+        var objectTable = DispatchProxyStub.Create<IObjectTable>((_, _) => DispatchProxyStub.Default(typeof(object)));
+        using var movement = new MemApiMovement(interop, objectTable);
+
+        Assert.False(movement.IsManualMovementActive());
     }
 
     /// <summary>模拟同层孤立网格岛（Z &gt;= connectedMinZ 彼此连通，Z &lt; connectedMinZ 在网格上但不与走廊连通）。</summary>

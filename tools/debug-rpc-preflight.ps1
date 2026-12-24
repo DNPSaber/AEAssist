@@ -25,9 +25,25 @@ function Find-Discovery {
     if ($explicit) {
         $candidates += $(if (Test-Path (Join-Path $explicit 'Log')) { Join-Path $explicit 'Log' } else { $explicit })
     }
+    foreach ($launcherName in @('XIVLauncherCN', 'XIVLauncher')) {
+        $cfgFile = Join-Path $env:APPDATA "$launcherName\pluginConfigs\AEAssist4.json"
+        if (Test-Path -LiteralPath $cfgFile) {
+            try {
+                $cfgObj = Get-Content -LiteralPath $cfgFile -Raw -Encoding UTF8 | ConvertFrom-Json
+                $overrideProp = $cfgObj.PSObject.Properties['DataRootOverride']
+                if ($null -ne $overrideProp -and -not [string]::IsNullOrWhiteSpace([string]$overrideProp.Value)) {
+                    $overrideRoot = ([string]$overrideProp.Value).Trim()
+                    if ([System.IO.Path]::IsPathRooted($overrideRoot)) {
+                        $candidates += (Join-Path $overrideRoot 'Log')
+                    }
+                }
+            } catch {
+            }
+        }
+        $candidates += (Join-Path $env:APPDATA "$launcherName\pluginConfigs\AEAssist4\Log")
+    }
     $candidates += (Join-Path $env:APPDATA 'XIVLauncherCN\installedPlugins\AEAssist4\Log')
     $candidates += (Join-Path $env:APPDATA 'XIVLauncherCN\plugin\AEAssist4\Log')
-    $candidates += (Join-Path $env:APPDATA 'XIVLauncherCN\pluginConfigs\AEAssist4\Log')
     $candidates += (Join-Path $PSScriptRoot '..\Output\Debug\Log\Simulator')
     $candidates += (Join-Path $PSScriptRoot '..\Output\Release\Log\Simulator')
     foreach ($dir in $candidates) {

@@ -14,6 +14,7 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_45707_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("脱轨捶打 (全屏物理高伤AOE) · 牵制", "P4 Derailment Siege (Physical Raidwide / High) - Feint (party physical mitigation)")
             .UseCommand("mit.party.feint")
+            .RetryUntilWindowEnd()
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

@@ -141,14 +141,15 @@
           "param1": 6,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 1,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
           "severity": 3,
           "priority": 80,
           "targetPartyMask": 255,
-          "stageIndex": 0
+          "stageIndex": 0,
+          "voidzoneObjectDataId": 2000680
         },
         {
           "ruleId": "t02ads_cleave_1415",
@@ -347,14 +348,15 @@
           "param1": 6,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 1,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
           "severity": 3,
           "priority": 80,
           "targetPartyMask": 255,
-          "stageIndex": 0
+          "stageIndex": 0,
+          "voidzoneObjectDataId": 2000680
         }
       ],
       "arena": {
@@ -433,14 +435,15 @@
           "param1": 6,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 1,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
           "severity": 3,
           "priority": 80,
           "targetPartyMask": 255,
-          "stageIndex": 0
+          "stageIndex": 0,
+          "voidzoneObjectDataId": 2000680
         },
         {
           "ruleId": "t02attack_node_cleave_1412",
@@ -711,14 +714,15 @@
           "param1": 6,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 1,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
           "severity": 3,
           "priority": 80,
           "targetPartyMask": 255,
-          "stageIndex": 0
+          "stageIndex": 0,
+          "voidzoneObjectDataId": 2000680
         }
       ],
       "arena": {
@@ -893,14 +897,15 @@
           "param1": 6,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 1,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
           "severity": 3,
           "priority": 80,
           "targetPartyMask": 255,
-          "stageIndex": 0
+          "stageIndex": 0,
+          "voidzoneObjectDataId": 2000680
         }
       ],
       "arena": {
@@ -1075,14 +1080,15 @@
           "param1": 6,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 1,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
           "severity": 3,
           "priority": 80,
           "targetPartyMask": 255,
-          "stageIndex": 0
+          "stageIndex": 0,
+          "voidzoneObjectDataId": 2000680
         }
       ],
       "arena": {
@@ -1257,14 +1263,15 @@
           "param1": 6,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 1,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
           "severity": 3,
           "priority": 80,
           "targetPartyMask": 255,
-          "stageIndex": 0
+          "stageIndex": 0,
+          "voidzoneObjectDataId": 2000680
         }
       ],
       "arena": {

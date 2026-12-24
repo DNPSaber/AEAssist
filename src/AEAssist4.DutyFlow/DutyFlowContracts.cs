@@ -203,6 +203,25 @@ public enum DutyFlowFailureReason : byte
     InvalidNodeIndex = 11
 }
 
+/// <summary>宏观寻路当前阻塞或受限的语义来源。</summary>
+public enum MacroNavigationBlockKind : byte
+{
+    /// <summary>无阻塞，宏观寻路正常驱动中。</summary>
+    None = 0,
+
+    /// <summary>被外部更高优先级控制权合法抢占（手动输入、机制避险、战斗走位、读条保护等）。</summary>
+    ExternalPreemption = 1,
+
+    /// <summary>Navex 正在异步规划路径（属于宏观寻路自身工作，不得暂停或重置看门狗）。</summary>
+    NavexPlanning = 2,
+
+    /// <summary>Navex 路径规划失败或超时。</summary>
+    NavexFailed = 3,
+
+    /// <summary>Navex 到达吸附或回拉后的最近可达点，但尚未进入节点容差（短停）。</summary>
+    NavexPartialArrived = 4
+}
+
 /// <summary>单帧副本流程被动推进输入上下文（零墙钟依赖）。</summary>
 public readonly struct DutyFlowContext
 {
@@ -269,8 +288,20 @@ public readonly struct DutyFlowContext
     /// <summary>本地玩家当前选中的目标 64 位 GameObjectId（0 表示无目标）。</summary>
     public ulong CurrentTargetGameObjectId { get; init; }
 
-    /// <summary>当前宏观移动是否被外部更高优先级控制权（手动移动、机制避险、战斗走位、读条保持或寻路规划中）暂停。</summary>
+    /// <summary>当前宏观移动是否被外部更高优先级控制权暂停（向后兼容旧宿主；优先使用 <see cref="MacroBlockKind"/>）。</summary>
     public bool IsMovementBlockedExternally { get; init; }
+
+    /// <summary>宏观寻路阻塞或受限的语义分类（默认 <see cref="MacroNavigationBlockKind.None"/>）。</summary>
+    public MacroNavigationBlockKind MacroBlockKind { get; init; }
+
+    /// <summary>宏观寻路是否已到达吸附或回拉后的最近可达点但尚未进入节点容差。</summary>
+    public bool IsMacroNavArrivedShort { get; init; }
+
+    /// <summary>宏观寻路针对当前目标连续失败的次数。</summary>
+    public int MacroNavConsecutiveFailures { get; init; }
+
+    /// <summary>上一帧宏观寻路是否实际驱动了角色移动。</summary>
+    public bool WasMacroMovingLastFrame { get; init; }
 }
 
 /// <summary>战斗保持或首领场地阶段的战斗站位锚点快照（纯值类型）。</summary>

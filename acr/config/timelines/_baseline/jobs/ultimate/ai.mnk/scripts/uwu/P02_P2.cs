@@ -19,11 +19,13 @@ public sealed class P02_P2Script : ITimelineJobScript
 
         plan.OnMechanic("p2_11096_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P2 火狱之炎（中段连续分摊开金刚极意自保）", "P2 Infernal Surge (Magical Multi-Hit / Medium) - Riddle of Earth (personal mitigation) [6 hits]")
-            .UseCommand("mit.self.riddle_of_earth");
+            .UseCommand("mit.self.riddle_of_earth")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p2_11102_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P2 地狱之火炎 #2（楔子后致命AOE交真言增疗）", "P2 Hellfire (Magical Raidwide / Lethal) - Mantra (party healing boost)")
             .UseCommand("mit.party.mantra")
+            .RetryUntilWindowEnd()
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
     }
 }

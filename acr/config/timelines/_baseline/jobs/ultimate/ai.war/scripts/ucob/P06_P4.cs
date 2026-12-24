@@ -16,22 +16,27 @@ public sealed class P06_P4Script : ITimelineJobScript
             .UseCommand("util.anti_kb");
         plan.OnMechanic("p4_9896_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 垂直下落（双体落地死刑开原初的直觉）", "P4 Plummet (Physical Tankbuster / Medium) - Bloodwhetting (personal mitigation & heal) [post-retarget]")
-            .UseCommand("mit.self.bloodwhetting");
+            .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p4_9914_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 百万核爆（双体致命全团AOE交雪仇）", "P4 Megaflare (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_9897_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 死刑（双体联动致命死刑开铁壁）", "P4 Death Sentence (Physical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap]")
             .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_9897_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 死刑（双体联动致命死刑补原初的直觉）", "P4 Death Sentence (Physical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap]")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_9918_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 凶鸟冲（二轮换T开原初的直觉）", "P4 Raven Dive (Physical Tankbuster / Low) - Bloodwhetting (personal mitigation & heal) [tank swap]")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
 
     }

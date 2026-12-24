@@ -16,6 +16,7 @@ public sealed class P05_P5Script : ITimelineJobScript
         plan.OnMechanic("p5_40315_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P5 光与暗的孤翼（第一轮双T死刑交擢升）", "P5 Wings Dark and Light (Physical Tankbuster / Lethal) - Exaltation (single-target mitigation) [tank swap]")
             .UseCommand("mit.ally.exaltation")
+            .RetryUntilWindowEnd()
             .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p5_39880_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
@@ -29,6 +30,7 @@ public sealed class P05_P5Script : ITimelineJobScript
         plan.OnMechanic("p5_40326_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 潘多拉魔盒（全屏致命AOE交命运之轮）", "P5 Pandora's Box (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
             .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p5_40306_2", TimelineAnchor.Impact, leadMs: 4000, windowMs: 3000)
@@ -38,6 +40,7 @@ public sealed class P05_P5Script : ITimelineJobScript
         plan.OnMechanic("p5_40312_2", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
             .Note("P5 第二轮死亡轮回（连续分摊致命AOE交中间学派）", "P5 Akh Morn (Magical Raidwide / Lethal) - Neutral Sect (party shield & healing boost)")
             .UseCommand("mit.party.neutral_sect")
+            .RetryUntilWindowEnd()
             .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p5_40315_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)

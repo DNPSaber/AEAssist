@@ -44,6 +44,8 @@ public sealed class DutyFlowCatalog
     private readonly DutyFlowValidationOptions _validationOptions;
 
     private string? _directoryPath;
+    private string? _bundledDirectoryPath;
+    private string? _userDirectoryPath;
 
     /// <summary>构造副本流程目录。</summary>
     public DutyFlowCatalog(DutyFlowValidationOptions? validationOptions = null)
@@ -51,8 +53,14 @@ public sealed class DutyFlowCatalog
         _validationOptions = validationOptions ?? DutyFlowValidationOptions.Default;
     }
 
-    /// <summary>当前已绑定的流程 JSON 目录路径。</summary>
+    /// <summary>当前已绑定的流程 JSON 主目录路径（双目录模式下为用户目录）。</summary>
     public string? DirectoryPath => _directoryPath;
+
+    /// <summary>当前已绑定的只读内置流程 JSON 目录路径（单目录模式下为 null）。</summary>
+    public string? BundledDirectoryPath => _bundledDirectoryPath;
+
+    /// <summary>当前已绑定的可写用户流程 JSON 目录路径。</summary>
+    public string? UserDirectoryPath => _userDirectoryPath;
 
     /// <summary>已成功通过校验并装载的全部副本流程文档。</summary>
     public IReadOnlyList<DutyFlowDocument> Documents => _documents;
@@ -90,7 +98,27 @@ public sealed class DutyFlowCatalog
         if (string.IsNullOrWhiteSpace(directoryPath))
             throw new ArgumentException("Directory path must not be empty.", nameof(directoryPath));
 
-        _directoryPath = directoryPath;
+        return LoadFromDirectories(bundledDirectoryPath: null, userDirectoryPath: directoryPath);
+    }
+
+    /// <summary>
+    /// 从只读内置目录与可写用户目录合并加载 <c>*.flow.json</c>：先载内置基线，再以用户目录同
+    /// <c>TerritoryId</c> / <c>DutyKey</c> 的合法文档覆盖或追加，确保列表零重复。
+    /// </summary>
+    public int LoadFromDirectories(string? bundledDirectoryPath, string? userDirectoryPath)
+    {
+        var normalizedBundled = NormalizeOptionalDirectory(bundledDirectoryPath);
+        var normalizedUser = NormalizeOptionalDirectory(userDirectoryPath);
+        if (normalizedBundled is not null
+            && normalizedUser is not null
+            && string.Equals(normalizedBundled, normalizedUser, StringComparison.OrdinalIgnoreCase))
+        {
+            normalizedBundled = null;
+        }
+
+        _bundledDirectoryPath = normalizedBundled;
+        _userDirectoryPath = normalizedUser;
+        _directoryPath = normalizedUser ?? normalizedBundled;
         return Reload();
     }
 
@@ -99,15 +127,12 @@ public sealed class DutyFlowCatalog
     {
         Clear();
 
-        if (string.IsNullOrWhiteSpace(_directoryPath) || !Directory.Exists(_directoryPath))
-            return 0;
+        var sources = EnumerateSourceFiles();
+        var bundledPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        var files = Directory.GetFiles(_directoryPath, FileSearchPattern, SearchOption.AllDirectories);
-        Array.Sort(files, StringComparer.OrdinalIgnoreCase);
-
-        for (var i = 0; i < files.Length; i++)
+        for (var i = 0; i < sources.Count; i++)
         {
-            var path = files[i];
+            var (path, isUser) = sources[i];
             byte[] bytes;
             try
             {
@@ -129,7 +154,26 @@ public sealed class DutyFlowCatalog
                 continue;
             }
 
-            RegisterDocument(path, doc!, meta);
+            if (TryRegisterInto(
+                path,
+                doc!,
+                meta,
+                isUser,
+                bundledPaths,
+                _byTerritory,
+                _byDutyKey,
+                _byConditionId,
+                _metaByTerritory,
+                _metaByDutyKey,
+                _metaByConditionId,
+                _lastDocByPath,
+                _lastMetaByPath,
+                _fileHashes,
+                _documents,
+                _lastErrors) && !isUser)
+            {
+                bundledPaths.Add(path);
+            }
         }
 
         return _documents.Count;
@@ -141,7 +185,9 @@ public sealed class DutyFlowCatalog
     /// </summary>
     public bool TryReloadAtomic(out DutyFlowReloadResult result, bool keepLastValidOnError = true)
     {
-        if (string.IsNullOrWhiteSpace(_directoryPath) || !Directory.Exists(_directoryPath))
+        var hasAnyExistingDir = (!string.IsNullOrWhiteSpace(_bundledDirectoryPath) && Directory.Exists(_bundledDirectoryPath))
+            || (!string.IsNullOrWhiteSpace(_userDirectoryPath) && Directory.Exists(_userDirectoryPath));
+        if (!hasAnyExistingDir)
         {
             var hadContent = _documents.Count > 0 || _fileHashes.Count > 0;
             if (!keepLastValidOnError)
@@ -150,8 +196,8 @@ public sealed class DutyFlowCatalog
             return false;
         }
 
-        var files = Directory.GetFiles(_directoryPath, FileSearchPattern, SearchOption.AllDirectories);
-        Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+        var sources = EnumerateSourceFiles();
+        var bundledPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         var nextByTerritory = new Dictionary<uint, DutyFlowDocument>();
         var nextByDutyKey = new Dictionary<string, DutyFlowDocument>(StringComparer.OrdinalIgnoreCase);
@@ -164,11 +210,11 @@ public sealed class DutyFlowCatalog
         var nextHashes = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         var nextDocs = new List<DutyFlowDocument>();
         var nextErrors = new List<DutyFlowLoadError>();
-        var keptFallbackList = new List<(string Path, DutyFlowDocument Doc, DutyFlowDocumentMeta Meta, byte[]? Hash)>();
+        var keptFallbackList = new List<(string Path, bool IsUser, DutyFlowDocument Doc, DutyFlowDocumentMeta Meta, byte[]? Hash)>();
 
-        for (var i = 0; i < files.Length; i++)
+        for (var i = 0; i < sources.Count; i++)
         {
-            var path = files[i];
+            var (path, isUser) = sources[i];
             byte[] bytes;
             try
             {
@@ -180,7 +226,7 @@ public sealed class DutyFlowCatalog
                 if (keepLastValidOnError && _lastDocByPath.TryGetValue(path, out var oldDoc) && _lastMetaByPath.TryGetValue(path, out var oldMeta))
                 {
                     _fileHashes.TryGetValue(path, out var prevHash);
-                    keptFallbackList.Add((path, oldDoc, oldMeta, prevHash));
+                    keptFallbackList.Add((path, isUser, oldDoc, oldMeta, prevHash));
                 }
                 continue;
             }
@@ -193,7 +239,7 @@ public sealed class DutyFlowCatalog
                 nextErrors.Add(err!);
                 if (keepLastValidOnError && _lastDocByPath.TryGetValue(path, out var oldDoc) && _lastMetaByPath.TryGetValue(path, out var oldMeta))
                 {
-                    keptFallbackList.Add((path, oldDoc, oldMeta, oldHash));
+                    keptFallbackList.Add((path, isUser, oldDoc, oldMeta, oldHash));
                 }
                 else
                 {
@@ -207,6 +253,8 @@ public sealed class DutyFlowCatalog
                 path,
                 doc!,
                 meta,
+                isUser,
+                bundledPaths,
                 nextByTerritory,
                 nextByDutyKey,
                 nextByConditionId,
@@ -215,14 +263,17 @@ public sealed class DutyFlowCatalog
                 nextMetaByConditionId,
                 nextDocByPath,
                 nextMetaByPath,
+                nextHashes,
                 nextDocs,
                 nextErrors))
             {
                 nextHashes[path] = hash;
+                if (!isUser)
+                    bundledPaths.Add(path);
             }
             else if (keepLastValidOnError && _lastDocByPath.TryGetValue(path, out var oldDoc) && _lastMetaByPath.TryGetValue(path, out var oldMeta))
             {
-                keptFallbackList.Add((path, oldDoc, oldMeta, oldHash));
+                keptFallbackList.Add((path, isUser, oldDoc, oldMeta, oldHash));
             }
         }
 
@@ -233,6 +284,8 @@ public sealed class DutyFlowCatalog
                 kept.Path,
                 kept.Doc,
                 kept.Meta,
+                kept.IsUser,
+                bundledPaths,
                 nextByTerritory,
                 nextByDutyKey,
                 nextByConditionId,
@@ -241,11 +294,14 @@ public sealed class DutyFlowCatalog
                 nextMetaByConditionId,
                 nextDocByPath,
                 nextMetaByPath,
+                nextHashes,
                 nextDocs,
                 nextErrors))
             {
                 if (kept.Hash is not null)
                     nextHashes[kept.Path] = kept.Hash;
+                if (!kept.IsUser)
+                    bundledPaths.Add(kept.Path);
             }
         }
 
@@ -294,7 +350,9 @@ public sealed class DutyFlowCatalog
     /// </summary>
     public bool ReloadIfChanged()
     {
-        if (string.IsNullOrWhiteSpace(_directoryPath) || !Directory.Exists(_directoryPath))
+        var hasAnyExistingDir = (!string.IsNullOrWhiteSpace(_bundledDirectoryPath) && Directory.Exists(_bundledDirectoryPath))
+            || (!string.IsNullOrWhiteSpace(_userDirectoryPath) && Directory.Exists(_userDirectoryPath));
+        if (!hasAnyExistingDir)
         {
             if (_documents.Count == 0 && _fileHashes.Count == 0)
                 return false;
@@ -383,26 +441,37 @@ public sealed class DutyFlowCatalog
         _lastErrors.Clear();
     }
 
-    private void RegisterDocument(string path, DutyFlowDocument doc, DutyFlowDocumentMeta meta) =>
-        TryRegisterInto(
-            path,
-            doc,
-            meta,
-            _byTerritory,
-            _byDutyKey,
-            _byConditionId,
-            _metaByTerritory,
-            _metaByDutyKey,
-            _metaByConditionId,
-            _lastDocByPath,
-            _lastMetaByPath,
-            _documents,
-            _lastErrors);
+    private List<(string Path, bool IsUser)> EnumerateSourceFiles()
+    {
+        var list = new List<(string Path, bool IsUser)>();
+        if (!string.IsNullOrWhiteSpace(_bundledDirectoryPath) && Directory.Exists(_bundledDirectoryPath))
+        {
+            var bundledFiles = Directory.GetFiles(_bundledDirectoryPath, FileSearchPattern, SearchOption.AllDirectories);
+            Array.Sort(bundledFiles, StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < bundledFiles.Length; i++)
+                list.Add((bundledFiles[i], false));
+        }
+
+        if (!string.IsNullOrWhiteSpace(_userDirectoryPath) && Directory.Exists(_userDirectoryPath))
+        {
+            var userFiles = Directory.GetFiles(_userDirectoryPath, FileSearchPattern, SearchOption.AllDirectories);
+            Array.Sort(userFiles, StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < userFiles.Length; i++)
+                list.Add((userFiles[i], true));
+        }
+
+        return list;
+    }
+
+    private static string? NormalizeOptionalDirectory(string? path)
+        => string.IsNullOrWhiteSpace(path) ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim()));
 
     private static bool TryRegisterInto(
         string path,
         DutyFlowDocument doc,
         DutyFlowDocumentMeta meta,
+        bool isUser,
+        HashSet<string> bundledPaths,
         Dictionary<uint, DutyFlowDocument> byTerritory,
         Dictionary<string, DutyFlowDocument> byDutyKey,
         Dictionary<uint, DutyFlowDocument> byConditionId,
@@ -411,25 +480,72 @@ public sealed class DutyFlowCatalog
         Dictionary<uint, DutyFlowDocumentMeta> metaByConditionId,
         Dictionary<string, DutyFlowDocument> docByPath,
         Dictionary<string, DutyFlowDocumentMeta> metaByPath,
+        Dictionary<string, byte[]> fileHashes,
         List<DutyFlowDocument> documents,
         List<DutyFlowLoadError> errors)
     {
-        if (byTerritory.ContainsKey(doc.TerritoryId))
+        if (metaByTerritory.TryGetValue(doc.TerritoryId, out var existingTerrMeta))
         {
-            errors.Add(new DutyFlowLoadError(
-                path,
-                $"Duplicate TerritoryId {doc.TerritoryId} already loaded.",
-                []));
-            return false;
+            if (isUser && bundledPaths.Contains(existingTerrMeta.FilePath))
+            {
+                RemoveRegisteredByPath(
+                    existingTerrMeta.FilePath,
+                    bundledPaths,
+                    byTerritory,
+                    byDutyKey,
+                    byConditionId,
+                    metaByTerritory,
+                    metaByDutyKey,
+                    metaByConditionId,
+                    docByPath,
+                    metaByPath,
+                    fileHashes,
+                    documents);
+            }
+            else
+            {
+                errors.Add(new DutyFlowLoadError(
+                    path,
+                    $"Duplicate TerritoryId {doc.TerritoryId} already loaded.",
+                    []));
+                return false;
+            }
         }
 
-        if (byDutyKey.ContainsKey(doc.DutyKey))
+        if (metaByDutyKey.TryGetValue(doc.DutyKey, out var existingKeyMeta))
         {
-            errors.Add(new DutyFlowLoadError(
-                path,
-                $"Duplicate DutyKey '{doc.DutyKey}' already loaded.",
-                []));
-            return false;
+            if (isUser && bundledPaths.Contains(existingKeyMeta.FilePath))
+            {
+                RemoveRegisteredByPath(
+                    existingKeyMeta.FilePath,
+                    bundledPaths,
+                    byTerritory,
+                    byDutyKey,
+                    byConditionId,
+                    metaByTerritory,
+                    metaByDutyKey,
+                    metaByConditionId,
+                    docByPath,
+                    metaByPath,
+                    fileHashes,
+                    documents);
+            }
+            else
+            {
+                errors.Add(new DutyFlowLoadError(
+                    path,
+                    $"Duplicate DutyKey '{doc.DutyKey}' already loaded.",
+                    []));
+                return false;
+            }
+        }
+
+        if (isUser && doc.ContentFinderConditionId != 0u
+            && metaByConditionId.TryGetValue(doc.ContentFinderConditionId, out var existingCondMeta)
+            && bundledPaths.Contains(existingCondMeta.FilePath))
+        {
+            byConditionId.Remove(doc.ContentFinderConditionId);
+            metaByConditionId.Remove(doc.ContentFinderConditionId);
         }
 
         byTerritory[doc.TerritoryId] = doc;
@@ -446,6 +562,51 @@ public sealed class DutyFlowCatalog
         metaByPath[path] = meta;
         documents.Add(doc);
         return true;
+    }
+
+    private static void RemoveRegisteredByPath(
+        string path,
+        HashSet<string> bundledPaths,
+        Dictionary<uint, DutyFlowDocument> byTerritory,
+        Dictionary<string, DutyFlowDocument> byDutyKey,
+        Dictionary<uint, DutyFlowDocument> byConditionId,
+        Dictionary<uint, DutyFlowDocumentMeta> metaByTerritory,
+        Dictionary<string, DutyFlowDocumentMeta> metaByDutyKey,
+        Dictionary<uint, DutyFlowDocumentMeta> metaByConditionId,
+        Dictionary<string, DutyFlowDocument> docByPath,
+        Dictionary<string, DutyFlowDocumentMeta> metaByPath,
+        Dictionary<string, byte[]> fileHashes,
+        List<DutyFlowDocument> documents)
+    {
+        if (!docByPath.Remove(path, out var removed))
+            return;
+
+        metaByPath.Remove(path);
+        fileHashes.Remove(path);
+        bundledPaths.Remove(path);
+        documents.Remove(removed);
+
+        if (metaByTerritory.TryGetValue(removed.TerritoryId, out var tMeta)
+            && string.Equals(tMeta.FilePath, path, StringComparison.OrdinalIgnoreCase))
+        {
+            byTerritory.Remove(removed.TerritoryId);
+            metaByTerritory.Remove(removed.TerritoryId);
+        }
+
+        if (metaByDutyKey.TryGetValue(removed.DutyKey, out var kMeta)
+            && string.Equals(kMeta.FilePath, path, StringComparison.OrdinalIgnoreCase))
+        {
+            byDutyKey.Remove(removed.DutyKey);
+            metaByDutyKey.Remove(removed.DutyKey);
+        }
+
+        if (removed.ContentFinderConditionId != 0u
+            && metaByConditionId.TryGetValue(removed.ContentFinderConditionId, out var cMeta)
+            && string.Equals(cMeta.FilePath, path, StringComparison.OrdinalIgnoreCase))
+        {
+            byConditionId.Remove(removed.ContentFinderConditionId);
+            metaByConditionId.Remove(removed.ContentFinderConditionId);
+        }
     }
 
     private static void ReplaceDictionary<TKey, TValue>(Dictionary<TKey, TValue> target, Dictionary<TKey, TValue> source)

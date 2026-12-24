@@ -7,6 +7,8 @@ using AEAssist4.Config;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
+using AEAssist4.Framework.MemApi;
+using AEAssist4.Framework.Services;
 using Dalamud.Plugin;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -29,6 +31,10 @@ public sealed class TimelineRepositoryService : IDisposable
 
     private readonly Configuration _configuration;
     private readonly IDalamudPluginInterface _pluginInterface;
+    private readonly TimelineSessionCoordinator? _timelineCoordinator;
+    private readonly FrameworkDispatcher? _dispatcher;
+    private readonly IMemApiAura? _aura;
+    private readonly Action? _onRepositoriesChanged;
     private readonly HttpClient _http;
     private readonly CancellationTokenSource _shutdown = new();
     private readonly object _gate = new();
@@ -43,8 +49,20 @@ public sealed class TimelineRepositoryService : IDisposable
     public TimelineRepositoryService(
         Configuration configuration,
         IDalamudPluginInterface pluginInterface,
-        RuntimePathLayout pathLayout)
-        : this(configuration, pluginInterface, pathLayout.TimelinesDirectory, pathLayout.BundledTimelinesDirectory, null)
+        RuntimePathLayout pathLayout,
+        TimelineSessionCoordinator? timelineCoordinator = null,
+        FrameworkDispatcher? dispatcher = null,
+        IMemApiAura? aura = null)
+        : this(
+            configuration,
+            pluginInterface,
+            pathLayout.TimelinesDirectory,
+            pathLayout.BundledTimelinesDirectory,
+            handler: null,
+            timelineCoordinator: timelineCoordinator,
+            dispatcher: dispatcher,
+            aura: aura,
+            onRepositoriesChanged: null)
     {
     }
 
@@ -63,9 +81,36 @@ public sealed class TimelineRepositoryService : IDisposable
         string timelinesRoot,
         string? bundledTimelinesRoot,
         HttpMessageHandler? handler)
+        : this(
+            configuration,
+            pluginInterface,
+            timelinesRoot,
+            bundledTimelinesRoot,
+            handler,
+            timelineCoordinator: null,
+            dispatcher: null,
+            aura: null,
+            onRepositoriesChanged: null)
+    {
+    }
+
+    internal TimelineRepositoryService(
+        Configuration configuration,
+        IDalamudPluginInterface pluginInterface,
+        string timelinesRoot,
+        string? bundledTimelinesRoot,
+        HttpMessageHandler? handler,
+        TimelineSessionCoordinator? timelineCoordinator,
+        FrameworkDispatcher? dispatcher,
+        IMemApiAura? aura,
+        Action? onRepositoriesChanged)
     {
         _configuration = configuration;
         _pluginInterface = pluginInterface;
+        _timelineCoordinator = timelineCoordinator;
+        _dispatcher = dispatcher;
+        _aura = aura;
+        _onRepositoriesChanged = onRepositoriesChanged;
         _configuration.CombatRoutine.TimelineRepositorySources ??= [];
         TimelinesRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(timelinesRoot));
         if (!string.IsNullOrWhiteSpace(bundledTimelinesRoot))
@@ -205,7 +250,27 @@ public sealed class TimelineRepositoryService : IDisposable
         }
 
         RefreshLocalVersions();
+        NotifyRepositoriesChanged();
         return true;
+    }
+
+    private void NotifyRepositoriesChanged()
+    {
+        if (_onRepositoriesChanged is not null)
+        {
+            _onRepositoriesChanged();
+            return;
+        }
+
+        if (_timelineCoordinator is null || _dispatcher is null)
+            return;
+
+        _dispatcher.Post(() =>
+        {
+            // 仅在脱战状态自动重载候选列表，避免打断正在进行的战斗时间轴。
+            if (_aura?.IsInCombat() != true)
+                _timelineCoordinator.Reload();
+        });
     }
 
     /// <summary>本地仓库目录（未安装时仍返回预期路径，供界面展示）。</summary>
@@ -362,6 +427,7 @@ public sealed class TimelineRepositoryService : IDisposable
                     hasUpdate: false,
                     error: null);
                 RefreshLocalVersions();
+                NotifyRepositoriesChanged();
                 return true;
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested && IsTransientOrFormatError(ex))

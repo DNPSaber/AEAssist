@@ -9,10 +9,12 @@ namespace AEAssist4.Mechanics;
 /// </summary>
 internal sealed class BossArenaGate
 {
-    // 允许玩家略微越出边界，被击退到边缘外时仍能走回场内。
-    private const float OutsideToleranceYalms = 1f;
+    // 进场容忍 1.0y、出场滞回容忍 2.5y：避免在门口或被击退至边界外缘附近反复翻转触发场地切换与 P0 抢占。
+    internal const float EnterOutsideToleranceYalms = 1.0f;
+    internal const float ExitOutsideToleranceYalms = 2.5f;
 
     private bool _bossEngaged;
+    private bool _wasAllowedForBoundedArena;
 
     /// <summary>本场战斗是否已与首领交战。</summary>
     public bool IsBossEngaged => _bossEngaged;
@@ -23,22 +25,34 @@ internal sealed class BossArenaGate
     /// <summary>上一帧玩家距场地边界的有符号距离（正值在场内）。</summary>
     public float LastSignedDistanceInside { get; private set; }
 
-    /// <summary>用当前帧更新首领交战状态；首领转阶段暂时消失时，保持到脱战为止。</summary>
+    /// <summary>用当前帧更新首领交战状态；首领转阶段或暂不可选时保持到脱战为止。</summary>
     public void Observe(in CombatFrame frame)
     {
         if (frame.Player.InCombat != true)
         {
             _bossEngaged = false;
+            _wasAllowedForBoundedArena = false;
+            LastAllows = false;
             return;
         }
 
         if (_bossEngaged)
             return;
 
+        if (frame.Encounter.InBossBattle == true)
+        {
+            _bossEngaged = true;
+            return;
+        }
+
         var entities = frame.Entities.Span;
         for (var i = 0; i < entities.Length; i++)
         {
-            if (entities[i] is { IsBoss: true, IsHostile: true, InCombat: true, IsDead: not true })
+            ref readonly var entity = ref entities[i];
+            if (entity is { IsBoss: true, InCombat: true, IsDead: not true }
+                && (entity.IsHostile == true
+                    || entity.Category == CombatEntityCategory.Hostile
+                    || (entity.IsTargetable == false && entity.Category != CombatEntityCategory.PartyMember)))
             {
                 _bossEngaged = true;
                 return;
@@ -46,20 +60,32 @@ internal sealed class BossArenaGate
         }
     }
 
-    /// <summary>给定场地对当前玩家位置是否生效。</summary>
+    /// <summary>给定场地对当前玩家位置是否生效（带进/出滞回）。</summary>
     public bool Allows(in ArenaBounds arena, Vector2 playerXZ)
     {
         var signed = arena.SignedDistanceInside(playerXZ, applyPlayerInset: false);
         LastSignedDistanceInside = signed;
-        var allowed = _bossEngaged && signed >= -OutsideToleranceYalms;
+        if (arena.IsUnbounded)
+        {
+            _wasAllowedForBoundedArena = false;
+            LastAllows = _bossEngaged;
+            return _bossEngaged;
+        }
+
+        var outsideTolerance = _wasAllowedForBoundedArena
+            ? ExitOutsideToleranceYalms
+            : EnterOutsideToleranceYalms;
+        var allowed = _bossEngaged && signed >= -outsideTolerance;
+        _wasAllowedForBoundedArena = allowed;
         LastAllows = allowed;
         return allowed;
     }
 
-    /// <summary>切换区域或停用时清除交战状态。</summary>
+    /// <summary>切换区域或停用时清除交战与滞回状态。</summary>
     public void Reset()
     {
         _bossEngaged = false;
+        _wasAllowedForBoundedArena = false;
         LastAllows = false;
         LastSignedDistanceInside = 0f;
     }

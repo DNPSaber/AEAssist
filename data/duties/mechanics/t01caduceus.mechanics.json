@@ -93,14 +93,15 @@
           "param1": 6,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 1,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
           "severity": 3,
           "priority": 80,
           "targetPartyMask": 255,
-          "stageIndex": 0
+          "stageIndex": 0,
+          "voidzoneObjectDataId": 2000680
         }
       ],
       "arena": {
@@ -167,7 +168,7 @@
         {
           "ruleId": "t01caduceus_voidzone_1210",
           "trigger": {
-            "kind": "CastStarted",
+            "kind": "EventCast",
             "id": 1210,
             "subId": 0,
             "afterSec": 0,
@@ -186,7 +187,8 @@
           "severity": 3,
           "priority": 80,
           "targetPartyMask": 255,
-          "stageIndex": 0
+          "stageIndex": 0,
+          "voidzoneObjectDataId": 2001696
         },
         {
           "ruleId": "t01caduceus_voidzone_1214",
@@ -203,14 +205,15 @@
           "param1": 4,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 0.5,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
           "severity": 3,
           "priority": 80,
           "targetPartyMask": 255,
-          "stageIndex": 0
+          "stageIndex": 0,
+          "voidzoneObjectDataId": 2001137
         }
       ],
       "arena": {

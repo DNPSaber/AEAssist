@@ -16,6 +16,7 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_45680_1", TimelineAnchor.Impact, leadMs: 5500, windowMs: 2000)
             .Note("无控急行致命全屏：提前放置礼仪之铃", "P1 Unlimited Express (Physical Raidwide / Lethal) - Liturgy of the Bell (party reactive heal)")
             .UseCommand("mit.party.liturgy")
+            .RetryUntilWindowEnd()
             .Confirm("liturgy-of-the-bell", timeoutMs: 4000, phaseBound: true);
     }
 }

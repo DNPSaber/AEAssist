@@ -56,11 +56,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1  
 
 | 工程 | 职责 |
 |---|---|
-| `src/AEAssist4` | 宿主插件主工程，实现 `IDalamudPlugin`（`Plugin.cs`），承载核心业务、UI 与配置；组合根 `Framework/Di/ServiceRegistrar`。 |
+| `src/AEAssist4` | 插件入口 `Plugin.cs`、业务、UI 与配置，组合根 `Framework/Di/ServiceRegistrar`。 |
 | `src/AEAssist4.ImGuiEx` | 浮岛控件、布局、主题、动效与 UI 自动化探针，不引用 Core；详见其 `AGENTS.md`。 |
 | `src/AEAssist4.Analyzers` | 14 条诊断（`AEAS0001`–`AEAS0004`、`AEAS0006`–`AEAS0015`，已移除 `AEAS0005`）+ 3 个 `IIncrementalGenerator`（DI 与每帧注册，`AEAS0007` 并入 `ModuleStartupGenerator`）。 |
 | `src/AEAssist4.CombatRoutine.Contracts` | 独立 ABI：包入口/版本握手、作者 UI、命令、宿主能力、帧快照、时间轴及 API schema。 |
-| `src/AEAssist4.CombatReplay.Core` | 共享回放输入核心（纯库）：FFLogs 缓存/`combat-log-v1` 模型与 `ReplayInputLoader`，统一产出 `ReplayFightTimeline`，供 `tools/AEAssist4.CombatReplay`、模拟世界回放与时间轴校验共用。 |
+| `src/AEAssist4.CombatReplay.Core` | `ReplayInputLoader` 将 FFLogs 缓存和 `combat-log-v1` 转为 `ReplayFightTimeline`，供回放、模拟和时间轴校验共用。 |
 | `src/AEAssist4.Jobs` | 内置职业事实纯库：`IJobDefinition`、`JobCatalog`、23 职业目录与 `Simulation/`/`Client/`。 |
 | `src/AEAssist4.Scripting` | 统一 Roslyn 动态编译、SemanticModel 安全扫描、负缓存与可回收 ALC（含时间轴 `scripts[]` 编译与计划提取）。 |
 | `src/AEAssist4.Mechanics` | 通用机制避险、声明式 JSON 引擎、分阶段槽位求解与惰性后台求解宿主纯库（零 Dalamud/Roslyn/Core）。 |
@@ -73,7 +73,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1  
 
 ## ACR 半边（`acr/`，见 `acr/AGENTS.md`）
 
-`acr/src/` 含 23 入口包（`AEAssist.ACR.<Job>AI`，产物 `<目录名>.dll`）与 `AEAssist4.ACR.Common`；职业事实归宿主 `src/AEAssist4.Jobs/`。`acr/test/` 含 `AcrTests`/`Benchmarks`；`acr/tools/` 含 `Timeline.Validator`；数据/文档/规格在 `acr/config/`、`acr/docs/`、`acr/openspec/`。
+`acr/src/` 含 23 个 `AEAssist.ACR.<Job>AI` 包（`<目录名>.dll`）和 `AEAssist4.ACR.Common`。`acr/test/` 放测试和基准，`acr/tools/` 放 `Timeline.Validator`。数据、文档和规格见 `acr/{config,docs,openspec}/`。
 
 ## 构建
 
@@ -98,7 +98,7 @@ dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --headless-smoke
 
 ## 提交与更新日志
 
-仅按用户要求提交，遵守 [CONTRIBUTING.md](CONTRIBUTING.md)（`type(scope): 中文描述`，`Release-Note:` 分条）。提交前跑 `node tools/check-commits.mjs --file <消息文件>`，不绕过 Hook/改写历史；发布前用 `node tools/generate-release-notes.mjs version.json --check` 预览。
+仅按用户要求提交，遵守 [CONTRIBUTING.md](CONTRIBUTING.md)（`type(scope): 中文描述`，公开提交必附 `Release-Note-en:`，多条用 `Release-Note:` 与 `Release-Note-en:` 成对填写）。提交前跑 `node tools/check-commits.mjs --file <消息文件>`，不绕过 Hook/改写历史；发布前用 `node tools/generate-release-notes.mjs version.json --check` 预览（缺失英文会失败）。
 
 ## 全仓约定
 

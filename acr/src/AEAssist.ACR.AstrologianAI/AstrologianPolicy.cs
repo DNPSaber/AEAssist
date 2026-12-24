@@ -9,6 +9,8 @@ namespace AEAssist.ACR.AstrologianAI;
 internal sealed class AstrologianPolicy
 {
     private const long TrashDungeonSettledMs = 1_000;
+    private const long CollectiveUnconsciousStartGraceMs = 1_200;
+    private static readonly ActionCatalogKey[] CollectiveUnconsciousKeys = [CollectiveUnconscious.Key];
     private readonly ICombatTimeline? _timelineSource;
     private readonly AcrTimelineView _timeline = new();
     private readonly HealerPartySnapshot _party = new(HealRange);
@@ -61,7 +63,7 @@ internal sealed class AstrologianPolicy
             || frame.Encounter.DutyState == DutyState.Complete
             || frame.ExecutionWindow.PrePullOpenMs is > 0 and <= 2_500
             || frame.Encounter.CountdownRemainingMs is > 0 and <= 2_500
-            || ChannelGuard.HoldIfChannelingOrStarting(frame, ChannelGuard.AstrologianCollectiveUnconsciousStatus, CollectiveUnconscious.Key) is not null)
+            || IsCollectiveUnconsciousPending(frame))
         {
             return ResolverResult.NoDecision;
         }
@@ -86,8 +88,8 @@ internal sealed class AstrologianPolicy
             return ResolverResult.NoDecision;
 
         ObserveFrame(frame);
-        if (ChannelGuard.HoldIfChannelingOrStarting(frame, ChannelGuard.AstrologianCollectiveUnconsciousStatus, CollectiveUnconscious.Key) is { } channelHold)
-            return channelHold;
+        if (IsCollectiveUnconsciousPending(frame))
+            return ResolverResult.StopLane;
 
         var cooldown = FrameQuery.Action(frame, Divination.Key)?.CooldownRemainingMs ?? 0;
         return AstrologianStar.Preplace(frame, _timeline, 0, Math.Max(AstrologianDamage.OpenerDivinationMs, cooldown - countdown), countdown)
@@ -246,6 +248,23 @@ internal sealed class AstrologianPolicy
         saveDungeonBurst
         && TargetQuery.TryAttackTarget(frame, out var target, out _, HealRange)
         && DungeonTrashQuery.Measure(frame, in target).IsDyingPack();
+
+    // 命运之轮只等首次生效。战果确认和自身状态可能先后到达，任一到达即可恢复循环。
+    internal static bool IsCollectiveUnconsciousPending(ICombatFrame frame) =>
+        FrameQuery.TryFindLatestActiveAction(in frame, CollectiveUnconsciousKeys, CollectiveUnconsciousStartGraceMs, out var latest)
+        && latest.State == ExecutionHistoryState.Submitted
+        && latest.ActorObjectId == frame.Player.ObjectId
+        && !HasCollectiveUnconsciousEffect(frame);
+
+    // 冷却读数滞后时，只防止重复开轮，不挡其他技能。
+    internal static bool CanStartCollectiveUnconscious(ICombatFrame frame) =>
+        Ready(frame, CollectiveUnconscious) && !HasCollectiveUnconsciousEffect(frame);
+
+    // 其他占星提供的减伤或持续治疗不能确认自己的提交。
+    private static bool HasCollectiveUnconsciousEffect(ICombatFrame frame) =>
+        FrameQuery.HasOwnedPlayerStatus(in frame, CollectiveUnconsciousStatus)
+        || FrameQuery.HasOwnedPlayerStatus(in frame, CollectiveUnconsciousMitStatus)
+        || FrameQuery.HasOwnedPlayerStatus(in frame, WheelOfFortuneStatus);
 
     internal static bool IsLightspeedPending(ICombatFrame frame) =>
         !HasStatus(frame, frame.Player.ObjectId, LightspeedStatus)

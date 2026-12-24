@@ -17,9 +17,11 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_46521_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
             .Note("斗志昂扬 · 魔法全屏中伤 → 治疗之华尔兹", "P2 Divers' Dare (Magical Raidwide / Medium) - Curing Waltz (party heal)")
             .UseCommand("mit.party.curing_waltz")
+            .RetryUntilWindowEnd()
             .Confirm("curing-waltz", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_47050_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("极限炫技 · 魔法全屏致命 → 守卫之桑巴", "P2 Xtreme Spectacular (Magical Raidwide / Lethal) - Shield Samba (party mitigation)")
-            .UseCommand("mit.party.shield_samba");
+            .UseCommand("mit.party.shield_samba")
+            .RetryUntilWindowEnd();
     }
 }

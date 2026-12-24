@@ -20,6 +20,25 @@ public enum SolveTier : byte
     Unavoidable = 5
 }
 
+/// <summary>3D 场景引导路径紧迫度分级。</summary>
+public enum GuideUrgencyTier : byte
+{
+    /// <summary>当前安全，无需移动。</summary>
+    None = 0,
+    /// <summary>读条职业站桩或滑步等待期，仅静默预告路径。</summary>
+    PreviewHold = 1,
+    /// <summary>时间宽裕（宽裕秒数大于 1.5s）。</summary>
+    Comfortable = 2,
+    /// <summary>余量收紧（0.35s &lt; 宽裕秒数 &lt;= 1.5s）。</summary>
+    Tightening = 3,
+    /// <summary>临界紧急（0 &lt;= 宽裕秒数 &lt;= 0.35s）。</summary>
+    Critical = 4,
+    /// <summary>常规移速不足但疾跑可救回。</summary>
+    SprintRequired = 5,
+    /// <summary>步行与疾跑均无法规避。</summary>
+    Unavoidable = 6
+}
+
 /// <summary>混合求解器静态配置参数。</summary>
 public readonly struct SolverConfig
 {
@@ -122,6 +141,8 @@ public readonly struct SolverPlayerState
     public float? NextCastDurationSec { get; init; }
     /// <summary>下一发硬读条前的刹停冲刷余量（秒，0 表示采用默认 0.06s）。</summary>
     public float StopFlushMarginSec { get; init; }
+    /// <summary>非平面遍历状态、所在岛屿、高度及特殊技能快照。</summary>
+    public TraversalStateSnapshot TraversalState { get; init; }
 
     /// <summary>快速构造静止玩家状态。</summary>
     public static SolverPlayerState Standing(Vector2 position, float moveSpeedYalmsPerSec = 6.0f) =>
@@ -143,6 +164,16 @@ public readonly struct SolverResult
     public byte SlidecastStepsPlanned { get; init; }
     /// <summary>距快照死线的宽裕秒数（扣除路程与快照缓冲；无威胁为正无穷）。</summary>
     public float SlackToDeadlineSec { get; init; }
+    /// <summary>最早威胁或强制目标的绝对死线时刻（秒；无威胁为正无穷）。</summary>
+    public float EarliestThreatSec { get; init; }
+    /// <summary>规划折线总路径长度（yalms）。</summary>
+    public float PathLengthYalms { get; init; }
+    /// <summary>预计按当前移速完成折线路径的耗时（秒）。</summary>
+    public float EstimatedTravelSec { get; init; }
+    /// <summary>3D 场景引导路径紧迫度分级。</summary>
+    public GuideUrgencyTier UrgencyTier { get; init; }
+    /// <summary>归一化紧迫度 [0..1]（0 = 充裕/安全，1 = 临界/需疾跑/不可规避）。</summary>
+    public float Urgency01 { get; init; }
     /// <summary>完成目标所需的水平移动距离（yalms）。</summary>
     public float RequiredMoveDistanceYalms { get; init; }
     /// <summary>目标点是否保持在己方黑魔纹圆盘内。</summary>

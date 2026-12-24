@@ -26,7 +26,7 @@
 - **4 人本残血留爆发（`DungeonTrashQuery` + `dungeon-save-burst`）**：开启 `dungeon-save-burst`（默认开启）时，4 人本非 Boss 残血收尾小怪保留 `蛇灵气`、`祖灵降临` 与 `飞蛇之尾`，双充能 `强碎灵蛇` / `强碎灵蝰` 常驻留 1 层给 Boss（Boss、训练假人与高难副本自动放行）。
 - **团辅与时间轴对齐（`PartyBurstWindow` + `AcrTimelineView`）**：
   - 通过 `PartyBurstWindow.Read` 结合 `RaidBuffQuery` 与 `AcrTimelineView` 识别队友团辅、目标易伤、副本爆发窗与停手窗口；无时间轴时在 `5s–25s` 的 120s 团辅周期内倾泻 `蛇灵气`（支持 `6s` 开窗前导即插、避免起手首 GCD 空等）、双 `祖灵降临`、`强碎灵蛇` 与 `飞蛇之尾`。
-  - 灵巧爆发药经 `BurstPotionGuard` 校验 800ms 织入窗、2s 防重交与 >15s 余量；对已知总时长 `>= 490s` 的长高难时间轴跳过 0m 起手药以对齐 2m 双祖灵与 8m 爆发窗（短轴与无时间轴木桩保留 0m+6m 双药）。
+  - 灵巧爆发药经 `BurstPotionGuard` 校验 800ms 织入窗、2s 防重交与 >15s 余量；对已知战斗剩余时长（按爆发窗起点冻结）`>= 505s` 的长高难时间轴跳过 0m 起手药以对齐 2m 双祖灵与 8m 爆发窗（短轴与无时间轴木桩保留 0m+6m 双药）。
   - 存在团辅队友或时间轴爆发窗时，窗口外于 `蛇灵气` 冷却 `> 60s` 时按 50 灵力或持有 `祖灵降临预备` 及时填充释放，`> 50s` 时于灵力 `>= 70` 或持有预备时释放，并在灵力 `>= 90` / `飞蛇之魂` 满层防溢出，从而在两分钟团辅中打出完整双祖灵爆发并对齐第 5 次 `蛇灵气`。
   - 停手前与终战前（`<= 10s`）按 `AcrTimelineView` 优先泄掉 `祖灵降临`、`飞蛇之尾` 与 `强碎灵蛇`。
 
@@ -43,7 +43,7 @@
 
 - **本轮核心策略优化（2026-12）**：
   - **消除 `Own120BurstActive` 抢跑与双祖灵提前进窗（`ViperPolicy` / `ViperTracker` / `ViperContext` / `ViperGcdRules`）**：`BurstClock` 在存在团辅队友时不以自身 `Own120BurstActive` 短路开窗，配置 `OwnBurstLeadDelayMs = 4.3s`（长停手错位 `> 124s` 或终战 `<= 25s` 自动切 `0ms` 恢复），彻底消除 `蛇灵气` 后提前 5–7s 泄 `飞蛇之尾` / 双 `祖灵降临` 的问题；新增 `1.9s` 双祖灵提前入窗前导使第二发 `祖灵大蛇牙`（1150p）稳落 20s 团辅内，同时将 `ReawakenBurstBuffMinMs` 由 `9.5s` 升至 `11.5s` 并在距团辅 `<= 12s` 时预续 `猛袭`/`疾速` 至 `>= 24s` 防止祖灵连中途断 buff。
-  - **蛇灵气首拍插槽、停手/终战微操与三祖灵蓄力（`ViperOgcdRules` / `ViperGcdRules` / `ViperMicroRollout`）**：允许在 `祖灵降临` 首拍空窗（`AnguineTribute == MaxTribute && SerpentCombo == None`）直接织入 `蛇灵气`，消除 11.2s 冷却漂移；合并 `Frame.WorldHints.NextDowntimeInMs` 到停手余量，停手前仍放行临期 `ReadyToReawakenMs <= 12s`；终战不足 1 GCD 时让位 `飞蛇之尾`（1020p > 750p `祖灵降临`）；爆发药窗口允许蓄满 `100` 灵力支持三祖灵，长轴跳起手药门槛微调至 `505s`；`ShouldUseViceBeforeReawaken` 增补团辅临窗前瞻守卫，目标判定统一走 `TargetQuery.IsBossOrHighEndTarget`。
+  - **蛇灵气首拍插槽、停手/终战微操与三祖灵蓄力（`ViperOgcdRules` / `ViperGcdRules` / `ViperMicroRollout`）**：允许在 `祖灵降临` 首拍空窗（`AnguineTribute == MaxTribute && SerpentCombo == None`）直接织入 `蛇灵气`，消除 11.2s 冷却漂移；合并 `Frame.WorldHints.NextDowntimeInMs` 到停手余量，停手前仍放行临期 `ReadyToReawakenMs <= 12s`；终战不足 1 GCD 时让位 `飞蛇之尾`（1020p > 750p `祖灵降临`）；爆发药窗口允许蓄满 `100` 灵力支持三祖灵，长轴跳起手药门槛为 `505s` 并按爆发窗起点剩余时长冻结判定；`ShouldUseViceBeforeReawaken` 增补团辅临窗前瞻守卫，目标判定统一走 `TargetQuery.IsBossOrHighEndTarget`。
 - **`eval-acr` 默认 6 场景（Seeds=`1,2,3`）**：Mean rPPS **`484.29`**（vs 基线 `481.38`，**`+2.91` / `+0.60%`**，6 场景零退化）| Mean Contribution `212431.2`（`+1135.5` / `+0.54%`）| Support Share `25.70%`（`+0.89pp`）| Failed `0`
 - **`eval-acr --suite stress`（4 场景，Seeds=`1,2,3`）**：Mean rPPS **`474.20`**（vs 基线 `471.80`，**`+2.40` / `+0.51%`**）| Mean Contribution `142734.2`（`+945.1` / `+0.67%`）| Support Share `25.38%`（`+1.12pp`）| Failed `0`（`stress-long-move 469.90`、`stress-buff-drift 495.97` `+8.01`、`stress-add-execute 481.94`、`stress-melee-disengage 448.99`）
 - **`audit-acr --grid`（`free-390`, `horizon=150s`, `beam=96`, `potion=true`）**：`acr_rpps=504.60`（vs 基线 `504.34`；Oracle `520.76`，`gap=3.10%`，Top-5 反向分歧全部降至 `0.00/s`）| **Grid `20/20 PASS`**（`minRpps=205.80`、`minUptime=100.0%`、`failedActions=0`；`ranged6y +6.03`、`lv90 +2.09`、`nopotion +1.67`）| 热路径零分配 `0.00 B/frame`（`ViperMiniState` 60 B ≤ 64 B）。

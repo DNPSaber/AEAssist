@@ -15,16 +15,19 @@ public sealed class P04_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4_25368_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P4 救世冲击波（多段AOE交全大赦）", "P4 Shockwave (Magical Multi-Hit / High) - Plenary Indulgence (party AoE heal boost) [10 hits]")
-            .UseCommand("mit.party.plenary");
+            .UseCommand("mit.party.plenary")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p4_25369_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2500)
             .Note("P4 光翼闪1（高伤死刑交水流幕）", "P4 Brightwing (Magical Tankbuster / High) - Aquaveil (single-target mitigation) [2 hits]")
             .Poll(TryUseAquaveilP4);
         plan.OnMechanic("p4_25369_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P4 光翼闪3（高伤死刑交神祝祷）", "P4 Brightwing (Magical Tankbuster / High) - Divine Benison (single-target shield) [2 hits]")
-            .UseCommand("mit.ally.benison");
+            .UseCommand("mit.ally.benison")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p5_25316_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 纯洁心灵（致命AOE交节制）", "P4 Pure of Heart (Magical Raidwide / Lethal) - Temperance (party mitigation & healing boost)")
-            .UseCommand("mit.party.temperance");
+            .UseCommand("mit.party.temperance")
+            .RetryUntilWindowEnd();
     }
 
     private static bool TryUseAquaveilP4(in CombatFrame frame, ITimelineJobContext ctx)

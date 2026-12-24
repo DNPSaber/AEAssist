@@ -6,7 +6,7 @@
 
 - `Plugin` — `IDalamudPlugin` 入口：构造注入 20 个 Dalamud 服务（不标 `[PluginService]`），委托 `CoreEntry.Initialize` 启动并在 `Dispose` 释放。
 - `App` — 全局静态门面：`Resolve<T>()` / `GetServices<T>()` / `Loc()`，缓存 `IServiceProvider`、`BaseDirectory`、`CoreDirectory`、`ResourcesDirectory`、`LogDirectory`，持有唯一的 `IFramework.Update` 订阅点。
-- `CoreEntry` — 装配模块、Debug RPC、`HostCommandService`、`UiFontHandles`（同步配置 `UiGlass`/`UiMouse`）、`HostWindowSwitchboard`、窗口与浮层，挂接 `App.Shutdown`；由 `RuntimePathLayout` 解析运行目录、静态资源、`ACR/`、`TimelineSkills/`、`Timelines/`、`Duties/` 与 `Log/`（开发布局统一落 `Output/<Cfg>/`；生产布局只读随包内容在安装目录，持久化 `Log/`、外部 `ACR/` 与第三方 `Timelines/` 落 `pluginConfigs/AEAssist4/`）。加载后不自动打开 `MainWindow`。
+- `CoreEntry` — 装配模块、Debug RPC、`HostCommandService`、`UiFontHandles`（同步配置 `UiGlass`/`UiMouse`）、`HostWindowSwitchboard`、窗口与浮层，挂接 `App.Shutdown`；由 `RuntimePathLayout` 解析运行目录、静态资源、`ACR/`、`TimelineSkills/`、`Timelines/`、`Duties/`、`Tools/` 与 `Log/`（开发布局统一落 `Output/<Cfg>/`；生产布局只读随包内容在安装目录，持久化 `Log/`、外部 `ACR/`、第三方 `Timelines/`、用户 `Duties/` 与 `Tools/` 默认落 `pluginConfigs/AEAssist4/`，支持 `Configuration.DataRootOverride` 覆盖）。加载后不自动打开 `MainWindow`。
 - `IDalamudHost` — 宿主服务袋（含 `IGameInteropProvider`、`IDutyState` 等）。
 - `DalamudServiceHost` — `IDalamudHost` 实现；`UiBuilder` 由 `IDalamudPluginInterface` 派生，构造参数比 `IDalamudHost` 属性少 1 个，数量与顺序与 `Plugin` 构造及 `CoreEntry.Initialize` 逐位一致。
 - `AssemblyInfo.cs` — 仅声明 `InternalsVisibleTo`（`AEAssist4.CombatRoutine.Tests`、`AEAssist4.CombatRoutine.Benchmarks`、`AEAssist4.Simulator`），无顶层类型。

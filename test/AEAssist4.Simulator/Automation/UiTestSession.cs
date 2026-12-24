@@ -55,6 +55,10 @@ internal sealed class UiTestSession : IDisposable
     public Configuration Configuration { get; }
     internal MainWindow MainWindow { get; }
     internal AboutPage AboutPage { get; }
+    internal ReleaseNotes[] EmbeddedReleases { get; }
+    internal string ReleaseNotesLatestVersion { get; }
+    internal string ReleaseNotesMiddleVersion { get; }
+    internal string ReleaseNotesOldestVersion { get; }
     internal List<string> OpenedUrls { get; } = [];
     public SimulatedCombatWorld World => _world;
     public MockKeyState KeyState => _host!.MockKeyState;
@@ -110,6 +114,10 @@ internal sealed class UiTestSession : IDisposable
 
             var services = new ServiceCollection();
             services.AddSingleton<IDalamudHost>(_host);
+            EmbeddedReleases = ReleaseNotes.Load(new Version(int.MaxValue, int.MaxValue, int.MaxValue));
+            ReleaseNotesLatestVersion = EmbeddedReleases.Length > 0 ? EmbeddedReleases[0].Version.ToString() : "1.0.3";
+            ReleaseNotesMiddleVersion = EmbeddedReleases.Length > 1 ? EmbeddedReleases[1].Version.ToString() : "1.0.2";
+            ReleaseNotesOldestVersion = EmbeddedReleases.Length > 2 ? EmbeddedReleases[2].Version.ToString() : "1.0.1";
             _coreEntry = CoreEntry.Initialize(services, s =>
             {
                 s.AddSingleton(_world);
@@ -117,9 +125,9 @@ internal sealed class UiTestSession : IDisposable
                 ReplaceSingleton<IWindowHost>(s, _windowHost);
                 if (options.Suite is "host" or "all")
                 {
-                    // 模拟从旧版本跨两版升级，仅写隔离的模拟器配置目录。
-                    ReplaceSingleton(s, new CoreVersionInfo("v1.0.3", "1.0.3", false));
-                    _host.PluginInterface.SavePluginConfig(new Configuration { LastSeenReleaseVersion = "1.0.1" });
+                    // 模拟从最近 3 版中最早一版跨两版升级到最新版，仅写隔离的模拟器配置目录。
+                    ReplaceSingleton(s, new CoreVersionInfo($"v{ReleaseNotesLatestVersion}", ReleaseNotesLatestVersion, false));
+                    _host.PluginInterface.SavePluginConfig(new Configuration { LastSeenReleaseVersion = ReleaseNotesOldestVersion });
                 }
                 ReplaceSingleton<IMemApiIcon>(s, _iconProvider);
             });

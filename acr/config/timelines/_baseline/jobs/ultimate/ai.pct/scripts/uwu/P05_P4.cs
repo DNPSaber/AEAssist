@@ -12,6 +12,7 @@ public sealed class P05_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4_11147_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 究极转场（不可选中致命AOE，交坦培拉扩散团盾）", "P4 Ultima (Magical Raidwide / Lethal) - Tempera Grassa (party shield) [intermission]")
-            .UseCommand("mit.party.tempera_grassa");
+            .UseCommand("mit.party.tempera_grassa")
+            .RetryUntilWindowEnd();
     }
 }

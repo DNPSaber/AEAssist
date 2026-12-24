@@ -64,6 +64,130 @@
   ],
   "nodes": [
     {
+      "id": "wp_entrance_0",
+      "kind": "PullAnchor",
+      "label": "Entrance",
+      "position": {
+        "x": -236.932,
+        "y": 23.564,
+        "z": -188.841
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "key_floor1",
+      "kind": "Interactable",
+      "label": "Tiny Key 1",
+      "position": {
+        "x": -209.308,
+        "y": 23.619,
+        "z": -210.254
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000159,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "door_floor1",
+      "kind": "Interactable",
+      "label": "Sealed Door 1",
+      "position": {
+        "x": -205.499,
+        "y": 23.819,
+        "z": -208.537
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000160,
+      "interactableKind": "Door",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "lift_floor1",
+      "kind": "Interactable",
+      "label": "Lift Lever 1",
+      "position": {
+        "x": -183.97,
+        "y": 24.006,
+        "z": -205.712
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000163,
+      "interactableKind": "Lift",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15,
+      "expectedDestination": {
+        "x": -183.97,
+        "y": -6.009,
+        "z": -205.993
+      },
+      "transitionMinDisplacementYalms": 28.5,
+      "transitionTimeoutSec": 30
+    },
+    {
+      "id": "lgb_wp_floor2_exit",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -171.581,
+        "y": -7.864,
+        "z": -207.592
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "lgb_wp_floor2_mid1",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -81.437,
+        "y": -5.448,
+        "z": -171.344
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -148.187,
+          "y": -6.628,
+          "z": -191.091
+        }
+      ],
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "lgb_wp_floor2_mid2",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 22.369,
+        "y": -8.206,
+        "z": -148.373
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -67.216,
+          "y": -5.648,
+          "z": -166.528
+        }
+      ],
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
       "id": "generic_1",
       "kind": "Interactable",
       "position": {
@@ -145,7 +269,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d_w1d1_1038_b1",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 14460,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -177,28 +301,59 @@
       "label": "Tiny Key"
     },
     {
-      "id": "lgb_wp_8",
+      "id": "door_floor2",
+      "kind": "Interactable",
+      "label": "Sealed Door 2",
+      "position": {
+        "x": 43.377,
+        "y": -9.11,
+        "z": -58.134
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2000173,
+      "interactableKind": "Door",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15
+    },
+    {
+      "id": "lgb_wp_lift2_approach",
       "kind": "PullAnchor",
       "position": {
-        "x": 67.596,
-        "y": -11.494,
-        "z": -86.921
+        "x": 59.78,
+        "y": -9.126,
+        "z": -4.204
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 16,
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "lgb_wp_9",
-      "kind": "PullAnchor",
+      "id": "lift_floor2",
+      "kind": "Interactable",
+      "label": "Lift Lever 2",
       "position": {
-        "x": 67.003,
-        "y": -26.093,
-        "z": -14.241
+        "x": 55.965,
+        "y": -8.264,
+        "z": 6.018
       },
       "toleranceYalms": 2.5,
-      "clearRadiusYalms": 16,
-      "pullPolicy": "NpcTankLead"
+      "dataId": 2000175,
+      "interactableKind": "Lift",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15,
+      "expectedDestination": {
+        "x": 55.985,
+        "y": -38.264,
+        "z": 6.004
+      },
+      "transitionMinDisplacementYalms": 28.5,
+      "transitionTimeoutSec": 30
     },
     {
       "id": "lgb_wp_10",
@@ -228,9 +383,9 @@
       "id": "generic_12",
       "kind": "Interactable",
       "position": {
-        "x": 91.103,
-        "y": -42.208,
-        "z": 40.604
+        "x": 93.185,
+        "y": -41.64,
+        "z": 67.396
       },
       "toleranceYalms": 2.5,
       "dataId": 2001531,
@@ -324,7 +479,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d_w1d1_1038_b2",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 14448,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -425,7 +580,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d_w1d1_1038_b3",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 14537,
       "arenaBounds": {
         "shape": "Circle",
         "center": {

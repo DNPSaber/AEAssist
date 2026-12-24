@@ -17,9 +17,11 @@ public sealed class P06_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4_9914_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 双体阶段百万核爆（群体致命魔法AOE交昏乱）", "P4 Megaflare (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle");
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p4_9897_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 双塔尼亚死刑（致命死刑开魔罩自保）", "P4 Death Sentence (Physical Tankbuster / Lethal) - Manaward (personal shield) [tank swap]")
-            .UseCommand("mit.self.manaward");
+            .UseCommand("mit.self.manaward")
+            .RetryUntilWindowEnd();
     }
 }

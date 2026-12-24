@@ -41,7 +41,7 @@
           },
           "action": "Hazard",
           "shape": "Circle",
-          "originSource": "SourceActor",
+          "originSource": "CastLocation",
           "param1": 5,
           "param2": 0,
           "param3": 0,
@@ -69,7 +69,7 @@
           "param1": 20,
           "param2": 0,
           "param3": 0,
-          "durationSec": 4,
+          "durationSec": 10,
           "isRadial": true,
           "immuneCanNegate": true,
           "dangerWeight": 2,
@@ -105,12 +105,46 @@
       ],
       "arena": {
         "shape": 3,
-        "centerX": 80.5,
-        "centerZ": -70.5,
-        "halfWidthOrRadius": 14.5,
+        "centerX": 79.63,
+        "centerZ": -68.44,
+        "halfWidthOrRadius": 28.97,
         "halfLength": 0,
         "rotationRad": 0,
-        "edgeInsetYalms": 0.5
+        "edgeInsetYalms": 0.5,
+        "vertices": [
+          {
+            "x": 66,
+            "z": -94
+          },
+          {
+            "x": 77,
+            "z": -93.5
+          },
+          {
+            "x": 95,
+            "z": -79
+          },
+          {
+            "x": 95,
+            "z": -72
+          },
+          {
+            "x": 93.5,
+            "z": -67
+          },
+          {
+            "x": 74.5,
+            "z": -48
+          },
+          {
+            "x": 70,
+            "z": -47
+          },
+          {
+            "x": 66,
+            "z": -47
+          }
+        ]
       }
     },
     {
@@ -199,7 +233,7 @@
           },
           "action": "Hazard",
           "shape": "Circle",
-          "originSource": "SourceActor",
+          "originSource": "CastLocation",
           "param1": 6,
           "param2": 0,
           "param3": 0,
@@ -333,7 +367,7 @@
           },
           "action": "Hazard",
           "shape": "Circle",
-          "originSource": "SourceActor",
+          "originSource": "CastLocation",
           "param1": 8,
           "param2": 0,
           "param3": 0,
@@ -410,11 +444,45 @@
   "globalRules": [],
   "defaultArena": {
     "shape": 3,
-    "centerX": 80.5,
-    "centerZ": -70.5,
-    "halfWidthOrRadius": 14.5,
+    "centerX": 79.63,
+    "centerZ": -68.44,
+    "halfWidthOrRadius": 28.97,
     "halfLength": 0,
     "rotationRad": 0,
-    "edgeInsetYalms": 0.5
+    "edgeInsetYalms": 0.5,
+    "vertices": [
+      {
+        "x": 66,
+        "z": -94
+      },
+      {
+        "x": 77,
+        "z": -93.5
+      },
+      {
+        "x": 95,
+        "z": -79
+      },
+      {
+        "x": 95,
+        "z": -72
+      },
+      {
+        "x": 93.5,
+        "z": -67
+      },
+      {
+        "x": 74.5,
+        "z": -48
+      },
+      {
+        "x": 70,
+        "z": -47
+      },
+      {
+        "x": 66,
+        "z": -47
+      }
+    ]
   }
 }

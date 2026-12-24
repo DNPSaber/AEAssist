@@ -217,12 +217,6 @@
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
-      "id": "uncovered-p5_18550_1",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide '正义风暴' (p5@9283ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
-    {
       "id": "uncovered-p5_18551_1",
       "kind": "uncovered-high-severity",
       "detail": "No available mitigation for High MultiHit '正义震荡波' (p5@14417ms).",

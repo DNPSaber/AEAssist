@@ -14,10 +14,12 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_45713_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("雷光雨 (TankBuster/Medium) - 原初的血气减伤", "P4 Hail of Thunder (Magical Tankbuster / Medium) - Bloodwhetting (personal mitigation & heal)")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_45715_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("雷电爆发 (TankBuster/Lethal, 慢速分支) - 原初的血气减伤", "P4 Lightning Burst (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [2 hits]")
             .UseCommand("mit.self.bloodwhetting")
+            .RetryUntilWindowEnd()
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
     }
 }

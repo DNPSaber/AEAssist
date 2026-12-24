@@ -13,7 +13,8 @@ public sealed class P06_P5EndScript : ITimelineJobScript
 
         plan.OnMechanic("p5-end_18554_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 退场·神圣审判（转场致命AOE交命运之轮）", "P5 Divine Judgment (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen) [intermission]")
-            .UseCommand("mit.party.collective_unconscious");
+            .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd();
 
     }
 }

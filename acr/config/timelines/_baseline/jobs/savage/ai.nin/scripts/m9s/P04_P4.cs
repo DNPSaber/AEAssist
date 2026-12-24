@@ -16,12 +16,14 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_45956_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("魅亡之音 (全场AOE · 魔法/高伤) — 残影自保", "P4 Killer Voice (Magical Raidwide / High) - Shade Shift (personal shield)")
             .UseCommand("mit.self.shade_shift")
+            .RetryUntilWindowEnd()
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
 
 
         plan.OnMechanic("p4_45985_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("血锁牢狱 (全场AOE · 魔法/高伤) — 残影自保", "P4 Bloody Bondage (Magical Raidwide / High) - Shade Shift (personal shield) [2 hits]")
             .UseCommand("mit.self.shade_shift")
+            .RetryUntilWindowEnd()
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
     }
 }

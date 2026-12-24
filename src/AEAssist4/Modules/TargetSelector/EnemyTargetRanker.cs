@@ -50,6 +50,7 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
         var inCombat = (frame.Encounter.InCombat ?? frame.Player.InCombat) == true;
         var enemyList = frame.EnemyList;
         var ordinaryField = context.Scene == SmartTargetScene.Field;
+        var fieldTreasureHuntArea = SmartTargetContext.IsFieldTreasureHuntArea(frame);
         var inActiveFixedDuty = context.Scene == SmartTargetScene.Fixed
             && frame.Encounter is { IsDutyStarted: not false, DutyState: not DutyState.Complete };
         var inDutyCombat = inActiveFixedDuty && inCombat;
@@ -124,7 +125,7 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
                 && IsMechanicTarget(rules, frame, entity);
             var alive = entity.IsDead == false && entity.CurrentHp != 0 && entity.IsTargetable == true;
             var onEnemyList = _listed.Contains(id);
-            var attackableNpc = other && inDutyCombat && (!hostile || !onEnemyList) && !mechanicTarget && alive
+            var attackableNpc = other && inDutyCombat && !fieldTreasureHuntArea && (!hostile || !onEnemyList) && !mechanicTarget && alive
                 && entity is { Category: CombatEntityCategory.Friendly or CombatEntityCategory.Hostile, BattleNpcNameId: not null, CurrentHp: > 1 }
                 && canAttackUnflaggedBattleNpc?.Invoke(id, entity.DataId) == true;
             var unlistedAttackableNpc = attackableNpc && !onEnemyList;
@@ -169,10 +170,11 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
                 canUseAoe = false;
 
             // 仇恨列表限制自动锁定的主目标。已经通过副本规则的敌人仍可被溅射命中。
+            // 野外挖宝触发无 ContentId 的副本绑定时，非宝箱怪同样受仇恨列表约束，避免收尾、间隙或列表不可用时误切野怪。
             if (!canSelect
                 || ordinaryField && !onEnemyList && !SmartTargetContext.CanSelectUnlistedFieldTarget(frame, entity)
                 || !treasureEnemy && !mechanicTarget && !unlistedAttackableNpc && !partyCombatTarget && context.Scene == SmartTargetScene.Fixed
-                    && (restrictToList ? !onEnemyList : inCombat && entity.InCombat != true))
+                    && (fieldTreasureHuntArea || restrictToList ? !onEnemyList : inCombat && entity.InCombat != true))
                 continue;
 
             if (FrameQuery.HitboxDistanceYalms(frame.Player, entity) is not { } distance

@@ -166,7 +166,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d021aenc_thon",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 1010,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -328,7 +328,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d022griaule",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 2446,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -545,7 +545,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d033aenc_thon",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 3860,
       "arenaBounds": {
         "shape": "Circle",
         "center": {

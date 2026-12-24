@@ -1,4 +1,6 @@
+using AEAssist4.Actions;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs;
 
 namespace AEAssist4.CombatRoutine;
 
@@ -11,10 +13,21 @@ internal static class ExecutionWindowGates
             && (allowPrePull || window.PrePullOpenMs is not > 0)
             && (window.CanSubmitOgcd || state.GcdRemainingMs == 0 && window.SubmittedReservations == 0);
 
+    public static bool AllowsEmergencyTrueNorth(in ExecutionWindow window, in ExecutionHostState state)
+        => window.OgcdQueueOpen && !window.ClosedForCycle && !window.ServerAckPending
+            && window.PrePullOpenMs is not > 0
+            && window.SubmittedReservations == 0
+            && state.GcdDurationMs > 0
+            && state.GcdRemainingMs >= JobActionPositional.EmergencyTrueNorthMinGcdRemainingMs
+            && state.GcdRemainingMs > (window.GcdQueueOpenMs ?? 0);
+
     public static bool AllowsFrameworkAction(ActionIntent intent, in ExecutionWindow window, in ExecutionHostState state)
         => intent.Lane == ActionLane.Gcd
             ? window.PrePullOpenMs is not > 0 && Allows(intent, window)
-            : AllowsFrameworkOgcd(window, state, intent.PrePull);
+            : AllowsFrameworkOgcd(window, state, intent.PrePull)
+                || (intent.AllowIdleOgcd
+                    && FrameworkActionDecision.IsTrueNorth(intent.ActionKey)
+                    && AllowsEmergencyTrueNorth(window, state));
 
     // 判定顺序是关闸 → lane 队列 → 插槽容量 → 插槽时机。
     //   关闸：plan 要求本 GCD 周期不再出任何动作，谁都别放。

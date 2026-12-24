@@ -17,11 +17,13 @@ public sealed class P01_P1Script : ITimelineJobScript
 
         plan.OnMechanic("p1", "p1_25565_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 穿天（雷枪运动会致命多段机制交策动）", "P1 Skyward Leap (Magical Multi-Hit / Lethal) - Tactician (party mitigation) [3 hits]")
-            .UseCommand("mit.party.tactician");
+            .UseCommand("mit.party.tactician")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p1", "p1_25543_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 天踵（雷枪后高伤死刑交武装解除）", "P1 Heavenly Heel (Physical Tankbuster / Lethal) - Dismantle (party mitigation) [tank swap]")
             .UseCommand("mit.party.dismantle")
+            .RetryUntilWindowEnd()
             .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1", "p1_25308_1", TimelineAnchor.Start, leadMs: 0, windowMs: 6500)
@@ -31,6 +33,7 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1", "p1_25534_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 万物终结（托尔丹落地致命全屏AOE交策动）", "P1 Ultimate End (Magical Raidwide / Lethal) - Tactician (party mitigation) [post-retarget]")
             .UseCommand("mit.party.tactician")
+            .RetryUntilWindowEnd()
             .Confirm("tactician", timeoutMs: 4000, phaseBound: true);
     }
 

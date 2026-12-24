@@ -26,18 +26,21 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_46312_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("重猛击 (全场AOE · 魔法/高伤) — 残影自保", "P3 Heavy Slam (Magical Raidwide / High) - Shade Shift (personal shield) [2 hits]")
             .UseCommand("mit.self.shade_shift")
+            .RetryUntilWindowEnd()
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
 
 
         plan.OnMechanic("p3_46345_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("境中奇梦 (全场AOE · 魔法/致命) — 残影自保", "P3 Idyllic Dream (Magical Raidwide / Lethal) - Shade Shift (personal shield)")
             .UseCommand("mit.self.shade_shift")
+            .RetryUntilWindowEnd()
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
 
 
         plan.OnMechanic("p3_46345_2", TimelineAnchor.Impact, leadMs: 17500, windowMs: 2000)
             .Note("境中奇梦 (全场AOE · 魔法/致命) — 提前残影自保", "P3 Idyllic Dream (Magical Raidwide / Lethal) - Shade Shift (personal shield)")
             .UseCommand("mit.self.shade_shift")
+            .RetryUntilWindowEnd()
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
 
     }

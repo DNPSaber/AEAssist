@@ -63,10 +63,12 @@ public sealed class P01_P1Script : ITimelineJobScript
 
         plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 连锁爆印铭刻（分摊前开魔罩自保）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - Manaward (personal shield) [tank swap]")
-            .UseCommand("mit.self.manaward");
+            .UseCommand("mit.self.manaward")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 首次光焰圆光（群体致命魔法AOE交昏乱）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle");
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
     }
 
     private static void InitPhase1(in CombatFrame frame, ITimelineJobContext ctx)

@@ -15,11 +15,13 @@ public sealed class P04_P4Script : ITimelineJobScript
 
         plan.OnMechanic("p4_18535_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P4 罪恶感（断绝死刑开金刚极意自保）", "P4 Repentance (Magical Tankbuster / Medium) - Riddle of Earth (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.riddle_of_earth");
+            .UseCommand("mit.self.riddle_of_earth")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p4_19075_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 百万神圣 #1（断绝落地致命AOE交真言增疗）", "P4 Mega Holy (Magical Raidwide / Lethal) - Mantra (party healing boost) [post-retarget]")
             .UseCommand("mit.party.mantra")
+            .RetryUntilWindowEnd()
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
     }
 

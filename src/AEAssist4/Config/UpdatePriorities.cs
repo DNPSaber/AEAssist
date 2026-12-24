@@ -21,4 +21,6 @@ public static class UpdatePriorities
     public const int DutyFlowFrameUpdate = 10;
     // 统一运动仲裁：排在避险求解（随 CombatRoutine）与副本流程之后，用当帧意图驱动移动。
     public const int MovementArbitration = 11;
+    // 日志脱敏名单同步：低频（约 1 秒）同步本地角色名与真实小队成员名至 LogSanitizer。
+    public const int LogSanitizerSync = 12;
 }

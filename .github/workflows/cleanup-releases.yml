@@ -1,0 +1,123 @@
+# 发布新的 GitHub Release 后，仅保留最新的 3 个已发布 Release。
+#
+# - 触发：release.published 自动触发；也支持 workflow_dispatch 手动触发并指定 keep_count / dry_run。
+# - 草稿（draft）跳过不计入也不删除。
+# - 始终保护当前 latest 正式版 Release，确保 Dalamud 自定义插件仓库地址
+#   releases/latest/download/pluginmaster.json 不会因后续发布 prerelease 而失效。
+# - 仅删除 GitHub Release 对象，保留对应的 Git Tag（供提交历史与发布脚本引用）。
+
+name: Cleanup old releases
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      keep_count:
+        description: Number of latest published releases to keep
+        type: string
+        default: '3'
+      dry_run:
+        description: Preview releases that would be deleted without deleting them
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cleanup-old-releases
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Delete old GitHub Releases
+        uses: actions/github-script@v7
+        env:
+          KEEP_COUNT: ${{ inputs.keep_count || '3' }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        with:
+          script: |
+            const rawKeep = String(process.env.KEEP_COUNT ?? '3').trim();
+            if (!/^[1-9]\d*$/.test(rawKeep)) {
+              core.setFailed(`Invalid KEEP_COUNT "${rawKeep}": expected a positive integer.`);
+              return;
+            }
+
+            const keepCount = Number.parseInt(rawKeep, 10);
+            const dryRun = String(process.env.DRY_RUN || 'false').toLowerCase() === 'true';
+            const { owner, repo } = context.repo;
+
+            const allReleases = await github.paginate(github.rest.repos.listReleases, {
+              owner,
+              repo,
+              per_page: 100,
+            });
+
+            const published = allReleases
+              .filter(r => !r.draft)
+              .sort((a, b) => {
+                const pubDiff = (Date.parse(b.published_at || b.created_at) || 0)
+                  - (Date.parse(a.published_at || a.created_at) || 0);
+                if (pubDiff !== 0) return pubDiff;
+                const createdDiff = (Date.parse(b.created_at) || 0)
+                  - (Date.parse(a.created_at) || 0);
+                if (createdDiff !== 0) return createdDiff;
+                return b.id - a.id;
+              });
+
+            let latestReleaseId = null;
+            try {
+              const { data: latest } = await github.rest.repos.getLatestRelease({ owner, repo });
+              latestReleaseId = latest.id;
+            } catch (err) {
+              if (err && err.status === 404) {
+                core.info('No latest stable release found (404); skipping latest protection.');
+              } else {
+                throw err;
+              }
+            }
+
+            const keptIds = new Set();
+            if (latestReleaseId !== null && published.some(r => r.id === latestReleaseId)) {
+              keptIds.add(latestReleaseId);
+            }
+            for (const release of published) {
+              if (keptIds.size >= keepCount) break;
+              keptIds.add(release.id);
+            }
+
+            const toKeep = published.filter(r => keptIds.has(r.id));
+            const toDelete = published.filter(r => !keptIds.has(r.id));
+
+            core.info(`Total releases: ${allReleases.length}, published: ${published.length}, drafts skipped: ${allReleases.length - published.length}`);
+            core.info(`Keeping ${toKeep.length} release(s): ${toKeep.map(r => r.tag_name).join(', ') || '(none)'}`);
+
+            if (toDelete.length === 0) {
+              core.info('No old releases to delete. Git tags are preserved.');
+              return;
+            }
+
+            let deletedCount = 0;
+            for (const release of toDelete) {
+              if (dryRun) {
+                core.info(`[dry-run] Would delete release ${release.tag_name} (id=${release.id}, published_at=${release.published_at || release.created_at})`);
+                continue;
+              }
+              await github.rest.repos.deleteRelease({
+                owner,
+                repo,
+                release_id: release.id,
+              });
+              deletedCount += 1;
+              core.info(`Deleted release ${release.tag_name} (id=${release.id})`);
+            }
+
+            if (dryRun) {
+              core.info(`[dry-run] Preview complete: ${toDelete.length} release(s) would be deleted. Git tags are preserved.`);
+            } else {
+              core.info(`Cleanup complete: deleted ${deletedCount} release(s). Git tags are preserved.`);
+            }

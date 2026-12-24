@@ -60,12 +60,14 @@ public sealed class EncounterHost : IDisposable
 
     private bool _catalogInitialized;
     private string? _dutiesDirectory;
+    private string? _bundledDutiesDirectory;
     private uint _activeTerritoryId;
     private long _lastRuntimeSessionId;
     private string? _activeDutyKey;
     private DeclarativeEncounterEngine? _activeDeclarative;
     private EncounterScriptLoadResult? _activeScriptResult;
     private DutyStrategyCatalog _activeStrategies = DutyStrategyCatalog.Empty;
+    private DutyStrategyRuntime _activeStrategyRuntime = DutyStrategyRuntime.Default;
     private long _prewarmGeneration;
     private uint _prewarmingTerritoryId;
     private Task? _prewarmTask;
@@ -73,6 +75,7 @@ public sealed class EncounterHost : IDisposable
     private string _activeStrategyId = string.Empty;
     private string _lastScriptError = string.Empty;
     private int _lastScriptState;
+    private float _lastEncounterTimeOffsetSec;
     private PendingCompileLog? _pendingCompileLog;
     private bool _disposed;
 
@@ -109,6 +112,9 @@ public sealed class EncounterHost : IDisposable
 
     /// <summary>Available strategy catalog for the currently active duty.</summary>
     public DutyStrategyCatalog ActiveStrategies => _activeStrategies;
+
+    /// <summary>当前生效攻略的预烘焙只读运行态（热路径零分配，供槽位分配器直接消费）。</summary>
+    public DutyStrategyRuntime ActiveStrategyRuntime => _activeStrategyRuntime;
 
     /// <summary>Private per-run encounter state (never shared globally).</summary>
     public EncounterRunState RunState => _runState;
@@ -152,13 +158,17 @@ public sealed class EncounterHost : IDisposable
         if (_catalogInitialized || _disposed)
             return;
 
-        _dutiesDirectory = ResolveDutiesDirectory(_pathLayout, _configuration.Mechanics.CustomDutiesDirectory);
+        (_bundledDutiesDirectory, _dutiesDirectory) = ResolveDutiesDirectories(_pathLayout, _configuration.Mechanics.CustomDutiesDirectory);
         _catalogInitialized = true;
-        if (string.IsNullOrWhiteSpace(_dutiesDirectory) || !Directory.Exists(_dutiesDirectory))
+        var hasBundled = !string.IsNullOrWhiteSpace(_bundledDutiesDirectory) && Directory.Exists(_bundledDutiesDirectory);
+        var hasUser = !string.IsNullOrWhiteSpace(_dutiesDirectory) && Directory.Exists(_dutiesDirectory);
+        if (!hasBundled && !hasUser)
             return;
 
         var startUs = _computeClock?.ElapsedMicroseconds ?? 0L;
-        var report = _catalog.LoadFromDirectory(_dutiesDirectory);
+        var report = !string.IsNullOrWhiteSpace(_bundledDutiesDirectory)
+            ? _catalog.LoadFromDirectories(_bundledDutiesDirectory, _dutiesDirectory)
+            : _catalog.LoadFromDirectory(_dutiesDirectory!);
         var elapsedMs = Math.Max(0L, (_computeClock?.ElapsedMicroseconds ?? startUs) - startUs) / 1000.0;
         CombatLog.TrustLoad(
             "declarative_catalog",
@@ -169,19 +179,21 @@ public sealed class EncounterHost : IDisposable
             error: report.IsSuccess ? null : $"{report.Errors.Count} errors",
             src: nameof(EncounterHost));
         if (!report.IsSuccess)
-            CoreLogger.Warning($"Duties catalog loaded with {report.Errors.Count} issue(s) from {_dutiesDirectory}.");
+            CoreLogger.Warning($"Duties catalog loaded with {report.Errors.Count} issue(s) from {_dutiesDirectory ?? _bundledDutiesDirectory}.");
     }
 
     /// <summary>Reloads the duty catalog explicitly (e.g. from UI button).</summary>
     public DutyCatalogLoadReport ReloadCatalog()
     {
-        _dutiesDirectory = ResolveDutiesDirectory(_pathLayout, _configuration.Mechanics.CustomDutiesDirectory);
+        (_bundledDutiesDirectory, _dutiesDirectory) = ResolveDutiesDirectories(_pathLayout, _configuration.Mechanics.CustomDutiesDirectory);
         _catalogInitialized = true;
-        if (string.IsNullOrWhiteSpace(_dutiesDirectory))
+        if (string.IsNullOrWhiteSpace(_dutiesDirectory) && string.IsNullOrWhiteSpace(_bundledDutiesDirectory))
             return new DutyCatalogLoadReport();
 
         var startUs = _computeClock?.ElapsedMicroseconds ?? 0L;
-        var report = _catalog.LoadFromDirectory(_dutiesDirectory);
+        var report = !string.IsNullOrWhiteSpace(_bundledDutiesDirectory)
+            ? _catalog.LoadFromDirectories(_bundledDutiesDirectory, _dutiesDirectory)
+            : _catalog.LoadFromDirectory(_dutiesDirectory!);
         var elapsedMs = Math.Max(0L, (_computeClock?.ElapsedMicroseconds ?? startUs) - startUs) / 1000.0;
         CombatLog.TrustLoad(
             "declarative_catalog",
@@ -198,6 +210,8 @@ public sealed class EncounterHost : IDisposable
         _activeDutyKey = null;
         _activeStrategyId = string.Empty;
         _activeStrategies = DutyStrategyCatalog.Empty;
+        _activeStrategyRuntime = DutyStrategyRuntime.Default;
+        _lastEncounterTimeOffsetSec = 0f;
         return report;
     }
 
@@ -235,7 +249,9 @@ public sealed class EncounterHost : IDisposable
             return false;
 
         var world = _worldTracker.ProcessFrame(in frame, activeModule: null);
-        sink.SetEncounterTimeOffset(nowSec - world.NowSec);
+        var timeOffsetSec = nowSec - world.NowSec;
+        _lastEncounterTimeOffsetSec = float.IsFinite(timeOffsetSec) ? timeOffsetSec : 0f;
+        sink.SetEncounterTimeOffset(_lastEncounterTimeOffsetSec);
         if (_activeScriptResult?.Script is { } script)
         {
             sink.SetActiveSource(HazardSourceKind.Script);
@@ -291,6 +307,40 @@ public sealed class EncounterHost : IDisposable
         return IsCustomScriptActive || _activeDeclarative is not null;
     }
 
+    /// <summary>
+    /// 收集当前活跃声明式引擎串行队列（<c>SequenceGroup</c>）中尚未发射的后续延迟危险原语（已平移至协调器时基，零堆分配）。
+    /// 未激活声明式引擎时返回 0。
+    /// </summary>
+    public int CollectDeferredSequenceHazards(
+        double nowSec,
+        double lookaheadSec,
+        Span<HazardPrimitive> destination)
+    {
+        if (_activeDeclarative is null || destination.IsEmpty || lookaheadSec <= 0d)
+            return 0;
+
+        var offset = _lastEncounterTimeOffsetSec;
+        var worldNowSec = nowSec - offset;
+        var count = _activeDeclarative.CollectDeferredSequenceHazards(worldNowSec, lookaheadSec, destination);
+        if (offset != 0f)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                ref var h = ref destination[i];
+                h = h with
+                {
+                    StartSec = float.IsFinite(h.StartSec) ? h.StartSec + offset : h.StartSec,
+                    EndSec = float.IsFinite(h.EndSec) ? h.EndSec + offset : h.EndSec,
+                    MotionRefSec = h.IsMovingOrRotating && float.IsFinite(h.MotionRefSec)
+                        ? h.MotionRefSec + offset
+                        : h.MotionRefSec
+                };
+            }
+        }
+
+        return count;
+    }
+
     /// <summary>Resets per-run state atomically on wipe or combat end (without unloading duty assets).</summary>
     public void ResetRun() => ResetRun(preserveStage: false);
 
@@ -308,6 +358,7 @@ public sealed class EncounterHost : IDisposable
     {
         var selection = _configuration.Mechanics.GetEffectiveSelection(_activeDutyKey);
         _activeStrategyId = selection.StrategyId;
+        _activeStrategyRuntime = _activeStrategies.CreateRuntime(selection);
         _activeDeclarative?.SetActiveStrategy(selection.StrategyId);
         _activeScriptResult?.Script?.ApplyStrategy(selection);
     }
@@ -327,6 +378,8 @@ public sealed class EncounterHost : IDisposable
         _activeStrategyId = string.Empty;
         _activeDeclarative = null;
         _activeStrategies = DutyStrategyCatalog.Empty;
+        _activeStrategyRuntime = DutyStrategyRuntime.Default;
+        _lastEncounterTimeOffsetSec = 0f;
         DisposeActiveScript();
         _worldTracker.Reset();
         _runState.ResetRun();
@@ -349,6 +402,8 @@ public sealed class EncounterHost : IDisposable
         _activeDutyKey = null;
         _activeDeclarative = null;
         _activeStrategies = DutyStrategyCatalog.Empty;
+        _activeStrategyRuntime = DutyStrategyRuntime.Default;
+        _lastEncounterTimeOffsetSec = 0f;
         DisposeActiveScript();
         _worldTracker.Reset();
         _runState.ResetRun();
@@ -361,14 +416,16 @@ public sealed class EncounterHost : IDisposable
 
         var selection = _configuration.Mechanics.GetEffectiveSelection(bundle.DutyKey);
         _activeStrategyId = selection.StrategyId;
+        _activeStrategyRuntime = _activeStrategies.CreateRuntime(selection);
         if (bundle.Mechanics is not null)
         {
             _activeDeclarative = new DeclarativeEncounterEngine(bundle.Mechanics);
             _activeDeclarative.SetActiveStrategy(selection.StrategyId);
         }
 
-        if (!string.IsNullOrWhiteSpace(_dutiesDirectory) && HasCustomScript(bundle.DutyKey))
-            ScheduleScriptPrewarm(territoryId, bundle.DutyKey, _dutiesDirectory);
+        if ((!string.IsNullOrWhiteSpace(_dutiesDirectory) || !string.IsNullOrWhiteSpace(_bundledDutiesDirectory))
+            && HasCustomScript(bundle.DutyKey))
+            ScheduleScriptPrewarm(territoryId, bundle.DutyKey, _dutiesDirectory ?? _bundledDutiesDirectory!, _bundledDutiesDirectory);
         else
         {
             Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.None);
@@ -391,18 +448,21 @@ public sealed class EncounterHost : IDisposable
         return false;
     }
 
-    private void ScheduleScriptPrewarm(uint territoryId, string dutyKey, string dutiesDir)
+    private void ScheduleScriptPrewarm(uint territoryId, string dutyKey, string dutiesDir, string? bundledDutiesDir = null)
     {
         if (_prewarmingTerritoryId == territoryId)
             return;
 
         var scriptPaths = ResolveScriptFiles(dutiesDir, dutyKey);
+        if (scriptPaths.Length == 0 && !string.IsNullOrWhiteSpace(bundledDutiesDir))
+            scriptPaths = ResolveScriptFiles(bundledDutiesDir, dutyKey);
         if (scriptPaths.Length == 0)
             return;
 
         var generation = Interlocked.Increment(ref _prewarmGeneration);
         Volatile.Write(ref _prewarmingTerritoryId, territoryId);
         Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Prewarming);
+        // Roslyn 脚本编译缓存始终落入可写用户目录，绝不污染只读安装目录。
         var cacheDir = Path.Combine(dutiesDir, "scripts", ".cache");
 
         var prewarmTask = Task.Run(() =>
@@ -546,17 +606,39 @@ public sealed class EncounterHost : IDisposable
     }
 
     /// <summary>
-    /// Resolves the runtime Duties/ directory by delegating to <see cref="RuntimePathLayout.ResolveDutiesDirectory"/>
-    /// (single source of truth), honoring an optional user override first.
+    /// Resolves the runtime writable user Duties/ directory and optional read-only bundled Duties/ directory,
+    /// honoring an optional user override first.
     /// </summary>
-    internal static string? ResolveDutiesDirectory(RuntimePathLayout? layout, string? customOverride)
+    internal static (string? BundledDir, string? UserDir) ResolveDutiesDirectories(RuntimePathLayout? layout, string? customOverride)
     {
         if (!string.IsNullOrWhiteSpace(customOverride))
-            return customOverride.Trim();
+            return (null, customOverride.Trim());
 
-        if (layout is null || string.IsNullOrWhiteSpace(layout.RuntimeRoot))
-            return null;
+        if (layout is null)
+            return (null, null);
 
-        return RuntimePathLayout.ResolveDutiesDirectory(layout.RuntimeRoot);
+        var userDir = !string.IsNullOrWhiteSpace(layout.DutiesDirectory)
+            ? layout.DutiesDirectory
+            : !string.IsNullOrWhiteSpace(layout.RuntimeRoot)
+                ? RuntimePathLayout.ResolveDutiesDirectory(layout.RuntimeRoot)
+                : null;
+        var bundledDir = layout.BundledDutiesDirectory;
+        if (!string.IsNullOrWhiteSpace(bundledDir)
+            && !string.IsNullOrWhiteSpace(userDir)
+            && string.Equals(
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(bundledDir)),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(userDir)),
+                StringComparison.OrdinalIgnoreCase))
+        {
+            bundledDir = null;
+        }
+
+        return (bundledDir, userDir);
     }
+
+    /// <summary>
+    /// Resolves the runtime writable Duties/ directory, honoring an optional user override first.
+    /// </summary>
+    internal static string? ResolveDutiesDirectory(RuntimePathLayout? layout, string? customOverride)
+        => ResolveDutiesDirectories(layout, customOverride).UserDir;
 }

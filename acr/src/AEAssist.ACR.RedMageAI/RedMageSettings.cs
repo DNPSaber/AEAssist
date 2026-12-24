@@ -13,6 +13,7 @@ internal static class RedMageSettings
     public const string ReserveCorps = "reserve-corps";
     public const string ReserveDisplace = "reserve-displacement";
     public const string HoldDisplacementWhileMoving = "hold-displacement-moving";
+    public const string HoldComboOutOfRange = "hold-combo-out-of-range";
     public const string Heal = "heal";
     public const string HealThreshold = "heal-threshold";
     public const double DefaultHealThreshold = 40d;
@@ -55,6 +56,13 @@ internal static class RedMageSettings
                 defaultValue: true,
                 sectionKey: "ai.rdm.section.actions",
                 descriptionKey: "ai.rdm.hold_displacement_moving_hint")
+            // 连击超距等待：附魔连击下一步够不到时暂停其他 GCD，等待进入射程继续连击。
+            .AddToggleSetting(
+                HoldComboOutOfRange,
+                "ai.rdm.hold_combo_out_of_range", // 魔三连打不到时等待
+                defaultValue: false,
+                sectionKey: "ai.rdm.section.actions", // 自动释放
+                descriptionKey: "ai.rdm.hold_combo_out_of_range_hint")
             // 治疗：战斗中自身或可达队友血量低于阈值时自动赤治疗（默认关闭，按需开启）。
             .AddToggle(Heal, "ai.rdm.heal", "ai.rdm.short.heal", defaultValue: false,
                 sectionKey: "ai.rdm.section.healing", descriptionKey: "ai.rdm.heal_hint", includeInOverlay: true)

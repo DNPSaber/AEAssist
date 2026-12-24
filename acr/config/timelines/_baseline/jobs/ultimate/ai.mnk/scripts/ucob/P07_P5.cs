@@ -19,15 +19,18 @@ public sealed class P07_P5Script : ITimelineJobScript
         plan.OnMechanic("p5_9964_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 无尽顿悟 #1（黄金巴哈开场致命AOE交真言增疗）", "P5 Morn Afah (Magical Raidwide / Lethal) - Mantra (party healing boost) [opener]")
             .UseCommand("mit.party.mantra")
+            .RetryUntilWindowEnd()
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p5_9962_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P5 死亡轮回 #2（连击死刑开金刚极意自保）", "P5 Akh Morn (Magical Tankbuster / Lethal) - Riddle of Earth (personal mitigation) [tank swap]")
-            .UseCommand("mit.self.riddle_of_earth");
+            .UseCommand("mit.self.riddle_of_earth")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p5_9964_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 无尽顿悟 #4（后段致命AOE交真言增疗）", "P5 Morn Afah (Magical Raidwide / Lethal) - Mantra (party healing boost)")
             .UseCommand("mit.party.mantra")
+            .RetryUntilWindowEnd()
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
     }
 }

@@ -133,7 +133,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d061caustic_grebuloff",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 13508,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -292,7 +292,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d062peacekeeper",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 13510,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
@@ -356,19 +356,14 @@
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
-    },
-    {
-      "id": "pull_18",
-      "kind": "PullAnchor",
-      "position": {
-        "x": -307.245,
-        "y": -605,
-        "z": 55.613
-      },
-      "toleranceYalms": 2.5,
-      "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
+      "pullPolicy": "NpcTankLead",
+      "waypoints": [
+        {
+          "x": -290.25,
+          "y": -605,
+          "z": 167.5
+        }
+      ]
     },
     {
       "id": "chest_19",
@@ -386,6 +381,18 @@
       "maxInteractDistanceYalms": 3.5,
       "searchRadiusYalms": 15,
       "interactTimeoutSec": 15
+    },
+    {
+      "id": "pull_18",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -307.245,
+        "y": -605,
+        "z": 55.613
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
     },
     {
       "id": "pull_20",
@@ -450,7 +457,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d063rala",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 13511,
       "arenaBounds": {
         "shape": "Circle",
         "center": {

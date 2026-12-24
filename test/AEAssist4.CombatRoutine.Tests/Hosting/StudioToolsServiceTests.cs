@@ -1,0 +1,157 @@
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using AEAssist4.Framework;
+using AEAssist4.Framework.Services;
+using Xunit;
+
+namespace AEAssist4.CombatRoutine.Tests;
+
+// 独立编辑器工具包下载管理与 dotnet 运行时解析器单元测试。
+public sealed class StudioToolsServiceTests
+{
+    [Fact]
+    public async Task InstallsVerifiesAndDetectsUpdatesFromToolsArchive()
+    {
+        using var root = new TemporaryDirectory();
+        var installDir = Path.Combine(root.Path, "installedPlugins", "AEAssist4", "1.4.0.0");
+        var dataDir = Path.Combine(root.Path, "pluginConfigs", "AEAssist4");
+        var layout = RuntimePathLayout.Resolve(installDir, dataDir);
+
+        var zipBytes = CreateToolsArchive("1.4.0");
+        using var handler = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(zipBytes)
+        });
+
+        using var service = new StudioToolsService(layout, "1.4.0", "https://example.invalid/tools.zip", "https://example.invalid/latest.zip", handler);
+        Assert.Equal(StudioToolsState.NotInstalled, service.Snapshot.State);
+        Assert.Null(service.ResolveDutyFlowStudioDllPath());
+
+        Assert.True(service.StartInstallOrUpdate());
+        await service.WaitForCurrentInstallAsync();
+
+        Assert.Equal(StudioToolsState.Installed, service.Snapshot.State);
+        Assert.Equal("1.4.0", service.Snapshot.InstalledVersion);
+        Assert.NotNull(service.ResolveTimelineStudioDllPath());
+        Assert.NotNull(service.ResolveDutyFlowStudioDllPath());
+
+        // runtime-paths.json 指针应落盘在 {DataRoot}/Tools/ 供离线编辑器发现内置只读目录。
+        var pointerPath = Path.Combine(dataDir, "Tools", StudioToolsService.RuntimePathsFileName);
+        Assert.True(File.Exists(pointerPath));
+        var pointer = JsonSerializer.Deserialize<StudioRuntimePathsPointer>(File.ReadAllText(pointerPath));
+        Assert.NotNull(pointer);
+        Assert.Equal(installDir, pointer!.InstallDir);
+        Assert.Equal(Path.Combine(installDir, "Timelines"), pointer.BundledTimelinesDir);
+        Assert.Equal(Path.Combine(installDir, "ACR"), pointer.BundledAcrDir);
+        Assert.Equal(Path.Combine(dataDir, "Timelines"), pointer.TimelinesDir);
+        Assert.Equal(Path.Combine(dataDir, "ACR"), pointer.AcrDir);
+
+        // 插件版本升级后应检测到可更新状态。
+        using var upgraded = new StudioToolsService(layout, "1.5.0", "https://example.invalid/tools.zip", "https://example.invalid/latest.zip", handler);
+        Assert.Equal(StudioToolsState.UpdateAvailable, upgraded.Snapshot.State);
+        Assert.Equal("1.4.0", upgraded.Snapshot.InstalledVersion);
+        Assert.Equal("1.5.0", upgraded.Snapshot.TargetVersion);
+    }
+
+    [Fact]
+    public void SafeExtractRejectsPathTraversalEntries()
+    {
+        using var root = new TemporaryDirectory();
+        var zipPath = Path.Combine(root.Path, "evil.zip");
+        using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            var entry = archive.CreateEntry("../escape.txt");
+            using var stream = entry.Open();
+            var data = Encoding.UTF8.GetBytes("bad");
+            stream.Write(data, 0, data.Length);
+        }
+
+        var extractDir = Path.Combine(root.Path, "out");
+        Assert.Throws<InvalidDataException>(() => StudioToolsService.ExtractArchiveSafely(zipPath, extractDir));
+        Assert.False(File.Exists(Path.Combine(root.Path, "escape.txt")));
+    }
+
+    [Fact]
+    public void DotnetHostResolverPrefersDotnetRootThenApphostAndRejectsMissingRuntime()
+    {
+        var dll = OperatingSystem.IsWindows() ? @"C:\Tools\Studio\AEAssist4.Studio.dll" : "/tools/Studio/AEAssist4.Studio.dll";
+        var apphost = OperatingSystem.IsWindows() ? @"C:\Tools\Studio\AEAssist4.Studio.exe" : "/tools/Studio/AEAssist4.Studio";
+        var coreClr = OperatingSystem.IsWindows()
+            ? @"C:\XL\runtime\shared\Microsoft.NETCore.App\10.0.0\System.Private.CoreLib.dll"
+            : "/xl/runtime/shared/Microsoft.NETCore.App/10.0.0/System.Private.CoreLib.dll";
+        var dotnetExe = OperatingSystem.IsWindows()
+            ? @"C:\XL\runtime\dotnet.exe"
+            : "/xl/runtime/dotnet";
+
+        // 1. 命中宿主 CoreCLR 同目录 dotnet.exe。
+        var fromHost = DotnetHostResolver.ResolveLaunchCommand(
+            dll,
+            fileExists: p => string.Equals(p, dll, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(p, dotnetExe, StringComparison.OrdinalIgnoreCase),
+            environmentDotnetRoot: null,
+            programFilesDir: null,
+            pathEnv: null,
+            coreClrAssemblyLocation: coreClr);
+        Assert.True(fromHost.Found);
+        Assert.Equal(dotnetExe, fromHost.FileName);
+        Assert.Equal(Path.GetFullPath(dll), fromHost.EntryArgument);
+
+        // 2. 无 dotnet.exe 时回退同目录原生 apphost。
+        var fromApphost = DotnetHostResolver.ResolveLaunchCommand(
+            dll,
+            fileExists: p => string.Equals(p, dll, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(p, apphost, StringComparison.OrdinalIgnoreCase),
+            environmentDotnetRoot: null,
+            programFilesDir: null,
+            pathEnv: null,
+            coreClrAssemblyLocation: null);
+        Assert.True(fromApphost.Found);
+        Assert.Equal(apphost, fromApphost.FileName);
+        Assert.Null(fromApphost.EntryArgument);
+
+        // 3. 均不存在时返回明确未找到错误。
+        var missing = DotnetHostResolver.ResolveLaunchCommand(
+            dll,
+            fileExists: p => string.Equals(p, dll, StringComparison.OrdinalIgnoreCase),
+            environmentDotnetRoot: null,
+            programFilesDir: null,
+            pathEnv: null,
+            coreClrAssemblyLocation: null);
+        Assert.False(missing.Found);
+        Assert.False(string.IsNullOrWhiteSpace(missing.ErrorMessage));
+    }
+
+    private static byte[] CreateToolsArchive(string version)
+    {
+        using var ms = new MemoryStream();
+        using (var archive = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            WriteTextEntry(archive, "tools-manifest.json", JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                version,
+                timelineStudioEntry = "TimelineSkills/cli/AEAssist4.Timeline.Validator.dll",
+                dutyFlowStudioEntry = "Studio/AEAssist4.Studio.dll",
+            }));
+            WriteTextEntry(archive, "TimelineSkills/cli/AEAssist4.Timeline.Validator.dll", "fake");
+            WriteTextEntry(archive, "Studio/AEAssist4.Studio.dll", "fake");
+        }
+        return ms.ToArray();
+    }
+
+    private static void WriteTextEntry(ZipArchive archive, string name, string content)
+    {
+        var entry = archive.CreateEntry(name);
+        using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
+        writer.Write(content);
+    }
+
+    private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(responder(request));
+    }
+}

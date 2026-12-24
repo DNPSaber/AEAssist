@@ -229,8 +229,11 @@ public sealed class EncounterTimelineLoader
                 : string.CompareOrdinal(left.Id, right.Id);
         });
 
-        // 旧式扁平布局（Timelines/encounters|jobs 直接挂在根下）只在没有显式官方仓库时读取，避免同一份轴出现两次。
+        // 旧式扁平布局（Timelines/encounters|jobs 直接挂在根下）：
+        // 若内置基线已提供 _baseline，但用户可写根目录自身不含 _baseline 且直接放了扁平目录，仍挂载为 "local" 仓库避免静默忽略。
         var hasExplicitBaseline = scopes.Exists(static scope => TimelineRepositoryLayout.IsBaselineRepositoryId(scope.Id));
+        var userHasExplicitBaseline = TimelineRepositoryLayout.EnumerateRepositories(timelinesRoot)
+            .Any(static r => r.IsValid && TimelineRepositoryLayout.IsBaselineRepositoryId(r.Id));
         if (!hasExplicitBaseline)
         {
             if (HasLegacyFlatLayout(timelinesRoot))
@@ -260,6 +263,19 @@ public sealed class EncounterTimelineLoader
                     Official: true,
                     RootDirectory: timelinesRoot));
             }
+        }
+        else if (!string.IsNullOrWhiteSpace(bundledTimelinesRoot)
+            && !userHasExplicitBaseline
+            && HasLegacyFlatLayout(timelinesRoot))
+        {
+            var flatId = scopesById.ContainsKey("local") ? "local-flat" : "local";
+            var flatDisplayName = scopesById.ContainsKey("local") ? "Local (Flat)" : "Local";
+            scopes.Add(new TimelineRepositoryScope(
+                flatId,
+                flatDisplayName,
+                timelinesRoot,
+                Official: false,
+                RootDirectory: timelinesRoot));
         }
 
         return scopes;

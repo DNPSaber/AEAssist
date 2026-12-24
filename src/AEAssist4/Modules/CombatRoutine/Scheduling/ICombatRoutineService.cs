@@ -40,6 +40,10 @@ public interface ICombatRoutineService
     void SetPreferredPartyPosition(JobId job, PartyPosition? position) { }
     /// <summary>当前生效的禁咏唱/临时停手状态 id；无停手状态时为 null（供用户面轻量查询，避免构造全量 Snapshot）。</summary>
     uint? NoCastingStatusId => null;
+    /// <summary>当前是否处于外部系统（如副本流程交互/返回/等待阶段）请求的动作抑制期。</summary>
+    bool IsExternalCombatSuppressed => false;
+    /// <summary>由外部系统（如副本流程端口）显式挂起或恢复战斗循环动作输出，不覆盖用户启停开关。</summary>
+    void SetExternalCombatSuppressed(bool suppressed) { }
     /// <summary>最近一帧是否处于 PVP 区域（供浮层轻量查询，避免构造全量 Snapshot）。</summary>
     bool IsPvpArea => false;
     /// <summary>供主窗口概览页每帧读取的零堆分配状态摘要。</summary>
@@ -55,6 +59,15 @@ public interface ICombatRoutineService
     SprintScheduleRequest? PendingScheduledSprint => null;
     /// <summary>在战斗循环暂停或无活动 ACR 时安全直通执行疾跑（显式加闸拦截停手/热病/冻结/占用/死亡/读条/动画锁/冷却）。</summary>
     bool TryExecutePausedSprintDirect(in SprintScheduleRequest request, bool actionsSuppressed, bool imminentSpecialBlocksAction) => false;
+    /// <summary>提交机制副本特殊技能的非阻塞预约请求（支持瞬发 oGCD、GCD、读条与地面目标技能）。</summary>
+    ContractExecutionResult RequestMechanicActionScheduled(in MechanicActionScheduleRequest request)
+        => ContractExecutionResult.Error(Contracts.ErrorCode.CapabilityDenied);
+    /// <summary>撤销当前挂起的机制副本特殊技能预约（<paramref name="source"/> 为 null 时无条件撤销）。</summary>
+    bool CancelScheduledMechanicAction(string? source = null) => false;
+    /// <summary>读取当前挂起的机制副本特殊技能预约；无挂起时返回 null。</summary>
+    MechanicActionScheduleRequest? PendingScheduledMechanicAction => null;
+    /// <summary>在战斗循环暂停或无活动 ACR 时安全直通执行机制副本特殊技能（复核停手/热病/冻结/占用/切图/读条/动画锁/冷却）。</summary>
+    bool TryExecutePausedMechanicActionDirect(in MechanicActionScheduleRequest request, bool actionsSuppressed, bool imminentSpecialBlocksAction) => false;
     /// <summary>调用命名命令。<paramref name="invokerKey"/> 是触发它的把手名（热键 key 等），只用于诊断来源。</summary>
     bool InvokeNamedCommand(string name, string? invokerKey = null);
     /// <summary>调用命名命令并传入可选时间轴参数。</summary>

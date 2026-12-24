@@ -13,6 +13,7 @@
 - **面板开关、位移控制与辅助治疗（`RedMageSettings`）**：
   - 浮层开关：`countdown-pull`（默认开启）、`custom-opener`（默认开启，100 级自定义倒计时起手）、`auto-corps`（默认开启，自动「短兵相接」）、`auto-engagement`（默认开启，自动「交剑」）、`auto-displacement`（默认关闭，自动「移转」）、`reserve-corps`（默认关闭，「短兵相接」保留 1 层充能）、`reserve-displacement`（默认关闭，「移转」与共充能的「交剑」保留 1 层充能）、`potion`（默认关闭，双数分钟鼓励/魔元化/近战连爆发窗口经 `BurstPotionGuard.CanUse` 饮用智力爆发药）及辅助治疗开关 `heal`（默认关闭，开启后在战斗中非魔元连击且满足站桩或瞬发条件时，对自身或可达队友中血量最低且低于滑块 `heal-threshold`（默认 `40%`，范围 `1–100%`）者施放「赤治疗」）；道中留爆发已收归宿主「战斗循环 → 副本道中保留爆发」（`ICombatFrame.DungeonSaveBurstDisabled`，默认开启）。
   - 私有防误位移开关 `hold-displacement-moving`（默认开启，不入浮层）：开启且处于移动状态时，常规循环与起手锁住带强制位移的「短兵相接」与「移转」，而原地能力技「交剑」仍照常释放。
+  - 私有等待开关 `hold-combo-out-of-range`（默认关闭，不入浮层）：开启后，附魔「魔回刺」/「魔交击斩」/「魔连攻」/「魔划圆斩」连击的下一步仅因超出近战（或魔划圆斩 8 米）距离够不到、且魔元或「魔法剑术」足以继续、动作本身可用时，暂停读条、显贵冲击、魔续斩等其他 GCD 并空转等待，目标进入射程后立即继续连击；脱离连击或连击过期即恢复原逻辑，能力技照常可用。
   - 双模式预设：`preset.high_end`（开启 `countdown-pull`、`custom-opener` 与 `hold-displacement-moving`，关闭 `dungeon-save-burst` 与 `heal`）与 `preset.dungeon`（关闭 `countdown-pull`、`custom-opener` 与 `potion`，开启 `dungeon-save-burst` 与 `hold-displacement-moving`，关闭 `heal`），并在 4 人本残血收尾保留「鼓励」「魔元化」「荆棘环绕」「光芒四射」「促进」「即刻咏唱」与近战连击。
 - 内置 `RedMageJobDefinition` 提供 `whiteMana`、`blackMana` 与 `manaStacks` 三个量谱字段与探针追踪，供时间轴条件与独立调试面板 `RedMageDebugPanel`（`rdm.debug`）读取。
 

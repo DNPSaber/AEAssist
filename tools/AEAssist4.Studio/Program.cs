@@ -18,10 +18,12 @@ public static class Program
     {
         var port = StudioOptions.DefaultCliPort;
         string? dutiesDir = null;
+        string? userDutiesDir = null;
         string? overridesDir = null;
         string? logsDir = null;
         string? cacheDir = null;
         string? acrDir = null;
+        string? userAcrDir = null;
         string? openDuty = null;
         var lang = "auto";
         var openBrowser = true;
@@ -42,6 +44,9 @@ public static class Program
                 case "--scripts-dir" when i + 1 < args.Length:
                     dutiesDir = args[++i];
                     break;
+                case "--user-duties-dir" when i + 1 < args.Length:
+                    userDutiesDir = args[++i];
+                    break;
                 case "--overrides-dir" when i + 1 < args.Length:
                     overridesDir = args[++i];
                     break;
@@ -53,6 +58,9 @@ public static class Program
                     break;
                 case "--acr-dir" when i + 1 < args.Length:
                     acrDir = args[++i];
+                    break;
+                case "--user-acr-dir" when i + 1 < args.Length:
+                    userAcrDir = args[++i];
                     break;
                 case "--lang" when i + 1 < args.Length:
                     lang = args[++i];
@@ -70,18 +78,46 @@ public static class Program
             }
         }
 
+        // 离线双击启动（位于 .../Tools/Studio/）时，尝试从同级 runtime-paths.json 补齐未显式传入的内置与用户目录。
+        var pointer = TryLoadRuntimePathsPointer();
+        if (pointer is not null)
+        {
+            if (string.IsNullOrWhiteSpace(dutiesDir) && !string.IsNullOrWhiteSpace(pointer.BundledDutiesDir) && Directory.Exists(pointer.BundledDutiesDir))
+                dutiesDir = pointer.BundledDutiesDir;
+            if (string.IsNullOrWhiteSpace(userDutiesDir) && !string.IsNullOrWhiteSpace(pointer.DutiesDir))
+                userDutiesDir = pointer.DutiesDir;
+            if (string.IsNullOrWhiteSpace(acrDir) && !string.IsNullOrWhiteSpace(pointer.BundledAcrDir) && Directory.Exists(pointer.BundledAcrDir))
+                acrDir = pointer.BundledAcrDir;
+            if (string.IsNullOrWhiteSpace(userAcrDir) && !string.IsNullOrWhiteSpace(pointer.AcrDir) && Directory.Exists(pointer.AcrDir))
+                userAcrDir = pointer.AcrDir;
+            if (string.IsNullOrWhiteSpace(logsDir) && !string.IsNullOrWhiteSpace(pointer.LogDir))
+                logsDir = pointer.LogDir;
+        }
+
         var allowedAcrDirs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (!string.IsNullOrWhiteSpace(acrDir) && Directory.Exists(acrDir))
-            allowedAcrDirs["default"] = Path.GetFullPath(acrDir);
+        {
+            var fullBundledAcr = Path.GetFullPath(acrDir);
+            allowedAcrDirs["bundled"] = fullBundledAcr;
+            allowedAcrDirs["default"] = fullBundledAcr;
+        }
+        if (!string.IsNullOrWhiteSpace(userAcrDir) && Directory.Exists(userAcrDir))
+        {
+            var fullUserAcr = Path.GetFullPath(userAcrDir);
+            allowedAcrDirs["user"] = fullUserAcr;
+            allowedAcrDirs.TryAdd("default", fullUserAcr);
+        }
 
         var options = new StudioOptions
         {
             Port = port,
             ScriptsDirectory = dutiesDir,
+            UserDutiesDirectory = userDutiesDir,
             OverridesDirectory = overridesDir,
             CombatLogsDirectory = logsDir,
             CacheDirectory = cacheDir,
             DefaultAcrDirectory = acrDir,
+            UserAcrDirectory = userAcrDir,
             AllowedAcrDirectories = allowedAcrDirs.Count > 0 ? allowedAcrDirs : null,
             Lang = lang,
             OpenDuty = openDuty,
@@ -98,6 +134,8 @@ public static class Program
 
         Console.WriteLine($"[Studio] Listening on {server.BaseUri}");
         Console.WriteLine($"[Studio] Duties   : {server.Workspace.ScriptsDirectory}");
+        if (!string.IsNullOrWhiteSpace(server.Workspace.UserDutiesDirectory))
+            Console.WriteLine($"[Studio] UserData : {server.Workspace.UserDutiesDirectory}");
         Console.WriteLine($"[Studio] Overrides: {server.Workspace.OverridesDirectory}");
         Console.WriteLine($"[Studio] Indexed  : {server.Workspace.DutyCatalog.Count} duties, {server.Workspace.FlowCatalog.Documents.Count} flows loaded.");
         Console.WriteLine("[Studio] Press Ctrl+C to stop.");
@@ -124,11 +162,13 @@ public static class Program
         Console.WriteLine("AEAssist4 Studio (Loopback Pure-JSON Duty / Flow / 2D Replay Tool)");
         Console.WriteLine("Usage: dotnet AEAssist4.Studio.dll [options]");
         Console.WriteLine("  --port <0..65535>       Loopback port (default: 39480, 0 = auto)");
-        Console.WriteLine("  --duties-dir <path>     Directory containing data/duties/manifest.json");
-        Console.WriteLine("  --overrides-dir <path>  Directory for Config/Mechanics/Overrides/<DutyKey>/*");
+        Console.WriteLine("  --duties-dir <path>      Directory containing baseline data/duties/manifest.json");
+        Console.WriteLine("  --user-duties-dir <path> Writable user Duties directory (saved flows go here)");
+        Console.WriteLine("  --overrides-dir <path>   Directory for user script/waymark overrides");
         Console.WriteLine("  --logs-dir <path>       Allowed directory for local combat-log-v1 .jsonl files");
         Console.WriteLine("  --cache-dir <path>      Roslyn compile cache directory for optional .cs overrides");
-        Console.WriteLine("  --acr-dir <path>        Server-whitelisted ACR directory for Tri-Engine replay");
+        Console.WriteLine("  --acr-dir <path>        Server-whitelisted bundled ACR directory for Tri-Engine replay");
+        Console.WriteLine("  --user-acr-dir <path>   Server-whitelisted user/external ACR directory (overrides bundled)");
         Console.WriteLine("  --lang <zh-CN|en|auto>  Initial UI language");
         Console.WriteLine("  --open-duty <key|tid>   Open directly on the Flow tab for a dutyKey or TerritoryId");
         Console.WriteLine("  --no-browser            Do not auto-open browser");
@@ -141,5 +181,56 @@ public static class Program
 
         var root = baseUri.ToString().TrimEnd('/');
         return $"{root}/#tab=flow&duty={Uri.EscapeDataString(openDuty.Trim())}";
+    }
+
+    internal static RuntimePathsPointer? TryLoadRuntimePathsPointer(string? baseDir = null)
+    {
+        var start = string.IsNullOrWhiteSpace(baseDir) ? AppContext.BaseDirectory : baseDir;
+        if (string.IsNullOrWhiteSpace(start))
+            return null;
+
+        try
+        {
+            var cursor = Path.TrimEndingDirectorySeparator(Path.GetFullPath(start));
+            for (var depth = 0; depth < 3 && !string.IsNullOrEmpty(cursor); depth++)
+            {
+                var candidate = Path.Combine(cursor, "runtime-paths.json");
+                if (File.Exists(candidate))
+                {
+                    return System.Text.Json.JsonSerializer.Deserialize<RuntimePathsPointer>(
+                        File.ReadAllText(candidate),
+                        PointerJsonOptions);
+                }
+
+                var next = Path.GetDirectoryName(cursor);
+                if (string.IsNullOrEmpty(next) || string.Equals(next, cursor, StringComparison.OrdinalIgnoreCase))
+                    break;
+                cursor = next;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+        }
+
+        return null;
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions PointerJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+    };
+
+    internal sealed record RuntimePathsPointer
+    {
+        public int SchemaVersion { get; init; } = 1;
+        public string? InstallDir { get; init; }
+        public string? DataRootDir { get; init; }
+        public string? BundledTimelinesDir { get; init; }
+        public string? BundledAcrDir { get; init; }
+        public string? BundledDutiesDir { get; init; }
+        public string? TimelinesDir { get; init; }
+        public string? AcrDir { get; init; }
+        public string? DutiesDir { get; init; }
+        public string? LogDir { get; init; }
     }
 }

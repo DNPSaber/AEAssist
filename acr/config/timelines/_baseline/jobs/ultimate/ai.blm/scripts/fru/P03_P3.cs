@@ -68,10 +68,12 @@ public sealed class P03_P3Script : ITimelineJobScript
 
         plan.OnMechanic("p3_40276_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 时间压缩·绝黑暗爆炎（点名分散前开魔罩自保）", "P3 Dark Fire III (Magical Tankbuster / Lethal) - Manaward (personal shield) [2 hits]")
-            .UseCommand("mit.self.manaward");
+            .UseCommand("mit.self.manaward")
+            .RetryUntilWindowEnd();
         plan.OnMechanic("p3_40282_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 二运后脉冲星震波（群体致命魔法AOE交昏乱）", "P3 Shockwave Pulsar (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
-            .UseCommand("mit.party.addle");
+            .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd();
     }
 
     private static void InitPhase3(in CombatFrame frame, ITimelineJobContext ctx)

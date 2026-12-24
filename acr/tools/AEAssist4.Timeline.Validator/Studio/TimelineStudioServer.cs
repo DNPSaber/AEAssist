@@ -78,7 +78,7 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
         }
 
         _discovery = new StudioWorkspaceDiscovery(_options);
-        _pathGuard = new StudioPathGuard(_discovery.TimelinesDir);
+        _pathGuard = new StudioPathGuard(_discovery.TimelinesDir, _discovery.BundledTimelinesDir);
 
         if (!string.IsNullOrWhiteSpace(_options.EncounterPath))
         {
@@ -598,7 +598,7 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
                 ScriptOverrides = scriptOverrides,
                 Level = level,
                 CapabilitiesPath = _discovery.CapabilitiesDir,
-                AcrDirectory = _discovery.AcrDir,
+                AcrDirectory = _discovery.ResolveAcrDirForJobJson(body.JobJson),
                 ProfileNameOrPath = matchedProfile,
                 FastSimulation = fastSimulation,
             }), _cts.Token).ConfigureAwait(false);
@@ -820,6 +820,26 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
                 }
 
                 targetEncPath = safeEnc;
+                if (_pathGuard.IsInReadOnlyRoot(targetEncPath))
+                {
+                    await WriteJsonAsync(response, HttpStatusCode.Forbidden, new ApiErrorResponse(false, "Cannot overwrite read-only bundled timeline in place. Deploy to a user timeline repository instead.", "STUDIO-READONLY-BUNDLED", SingleArg("path", targetEncPath)))
+                        .ConfigureAwait(false);
+                    return;
+                }
+
+                if (body.AllowManagedRepoInPlace != true && _discovery.TryGetManagedRepositoryId(targetEncPath) is { } encRepoId)
+                {
+                    await WriteJsonAsync(
+                        response,
+                        HttpStatusCode.Forbidden,
+                        new ApiErrorResponse(
+                            false,
+                            $"Timeline belongs to managed repository '{encRepoId}'. Updating that repository later will overwrite in-place edits (backups kept in .backups/). Deploy to 'local' instead, or confirm to overwrite.",
+                            "STUDIO-MANAGED-REPO-INPLACE",
+                            new Dictionary<string, string>(StringComparer.Ordinal) { ["repoId"] = encRepoId, ["path"] = targetEncPath }))
+                        .ConfigureAwait(false);
+                    return;
+                }
             }
 
             if (body.JobJson is not null)
@@ -833,6 +853,26 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
                 }
 
                 targetJobPath = safeJob;
+                if (_pathGuard.IsInReadOnlyRoot(targetJobPath))
+                {
+                    await WriteJsonAsync(response, HttpStatusCode.Forbidden, new ApiErrorResponse(false, "Cannot overwrite read-only bundled timeline in place. Deploy to a user timeline repository instead.", "STUDIO-READONLY-BUNDLED", SingleArg("path", targetJobPath)))
+                        .ConfigureAwait(false);
+                    return;
+                }
+
+                if (body.AllowManagedRepoInPlace != true && _discovery.TryGetManagedRepositoryId(targetJobPath) is { } jobRepoId)
+                {
+                    await WriteJsonAsync(
+                        response,
+                        HttpStatusCode.Forbidden,
+                        new ApiErrorResponse(
+                            false,
+                            $"Timeline belongs to managed repository '{jobRepoId}'. Updating that repository later will overwrite in-place edits (backups kept in .backups/). Deploy to 'local' instead, or confirm to overwrite.",
+                            "STUDIO-MANAGED-REPO-INPLACE",
+                            new Dictionary<string, string>(StringComparer.Ordinal) { ["repoId"] = jobRepoId, ["path"] = targetJobPath }))
+                        .ConfigureAwait(false);
+                    return;
+                }
             }
 
             if (normalizedScripts.Count > 0)
@@ -863,6 +903,27 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
                     if (!safeScript.StartsWith(scriptsDirWithSep, StringComparison.OrdinalIgnoreCase))
                     {
                         await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, $"Script '{rel}' must reside inside the job 'scripts/' directory.", "STUDIO-SCRIPT-OUTSIDE-DIR", SingleArg("path", rel)))
+                            .ConfigureAwait(false);
+                        return;
+                    }
+
+                    if (_pathGuard.IsInReadOnlyRoot(safeScript))
+                    {
+                        await WriteJsonAsync(response, HttpStatusCode.Forbidden, new ApiErrorResponse(false, "Cannot overwrite read-only bundled timeline script in place. Deploy to a user timeline repository instead.", "STUDIO-READONLY-BUNDLED", SingleArg("path", safeScript)))
+                            .ConfigureAwait(false);
+                        return;
+                    }
+
+                    if (body.AllowManagedRepoInPlace != true && _discovery.TryGetManagedRepositoryId(safeScript) is { } scriptRepoId)
+                    {
+                        await WriteJsonAsync(
+                            response,
+                            HttpStatusCode.Forbidden,
+                            new ApiErrorResponse(
+                                false,
+                                $"Timeline script belongs to managed repository '{scriptRepoId}'. Updating that repository later will overwrite in-place edits (backups kept in .backups/). Deploy to 'local' instead, or confirm to overwrite.",
+                                "STUDIO-MANAGED-REPO-INPLACE",
+                                new Dictionary<string, string>(StringComparer.Ordinal) { ["repoId"] = scriptRepoId, ["path"] = safeScript }))
                             .ConfigureAwait(false);
                         return;
                     }
@@ -930,7 +991,7 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
                     ScriptOverrides = scriptOverrides,
                     Level = saveValidationLevels,
                     CapabilitiesPath = _discovery.CapabilitiesDir,
-                    AcrDirectory = _discovery.AcrDir,
+                    AcrDirectory = _discovery.ResolveAcrDirForJobJson(effectiveJobJson),
                     ProfileNameOrPath = _discovery.TryMatchProfilePathForJobJson(effectiveJobJson),
                 }), _cts.Token).ConfigureAwait(false);
 

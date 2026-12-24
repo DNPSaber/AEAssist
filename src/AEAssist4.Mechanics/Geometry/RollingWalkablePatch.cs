@@ -26,11 +26,14 @@ public sealed class RollingWalkablePatch : IWalkableDomain
     public const float CellSizeYalms = 1.5f;
     /// <summary>总边长（yalms）。</summary>
     public const float PatchExtentYalms = GridSide * CellSizeYalms;
-    /// <summary>路径折线默认预填胶囊半径。</summary>
-    public const float DefaultNavexCapsuleRadiusYalms = 2.0f;
+    /// <summary>路径折线默认预填胶囊半径（收紧至 0.75y 避免盲涂窄走廊墙体）。</summary>
+    public const float DefaultNavexCapsuleRadiusYalms = 0.75f;
+    /// <summary>触发跨楼层/阶梯位图失效的垂直高度变化阈值（yalms）。</summary>
+    public const float FloorElevationResetThresholdYalms = 2.0f;
     /// <summary>受阻方向软障碍默认持续秒数。</summary>
     public const float DefaultSoftObstacleDurationSec = 3.0f;
 
+    private const float OptimisticUnknownRadiusYalms = 8.0f;
     private const int FootprintCapacity = 32;
     private const int SoftObstacleCapacity = 8;
     private const int HullBufferCapacity = 64;
@@ -39,10 +42,13 @@ public sealed class RollingWalkablePatch : IWalkableDomain
     private readonly Vector2[] _footprints = new Vector2[FootprintCapacity];
     private readonly SoftBlockedDirection[] _softObstacles = new SoftBlockedDirection[SoftObstacleCapacity];
     private readonly Vector2[] _hullWork = new Vector2[HullBufferCapacity];
-    private readonly Vector2[] _hullVertices = new Vector2[HullBufferCapacity];
+    // 构建上链时下链仍在缓冲中，收尾前还会写入重复的起点。
+    private readonly Vector2[] _hullVertices = new Vector2[HullBufferCapacity * 2];
 
     private int _anchorCellX;
     private int _anchorCellZ;
+    private float _anchorElevationY;
+    private bool _hasAnchorElevation;
     private bool _hasAnchor;
     private ulong _sessionEpoch;
     private int _footprintCount;
@@ -55,6 +61,10 @@ public sealed class RollingWalkablePatch : IWalkableDomain
     public bool HasNavexSupport { get; set; } = true;
     /// <summary>当前生效的会话纪元。</summary>
     public ulong SessionEpoch => _sessionEpoch;
+    /// <summary>当前锚点记录的垂直高度 Y（未记录时为 0）。</summary>
+    public float AnchorElevationY => _anchorElevationY;
+    /// <summary>是否已记录锚点垂直高度。</summary>
+    public bool HasAnchorElevation => _hasAnchorElevation;
     /// <summary>位图左下角世界坐标。</summary>
     public Vector2 OriginMin => new(_anchorCellX * CellSizeYalms, _anchorCellZ * CellSizeYalms);
     /// <summary>位图中心世界坐标。</summary>
@@ -69,8 +79,10 @@ public sealed class RollingWalkablePatch : IWalkableDomain
     /// <summary>清空全部位图、足迹、凸包与软障碍状态。</summary>
     public void Reset()
     {
-        Array.Fill(_cells, WalkableCellState.Unknown);
+        Array.Clear(_cells);
         _hasAnchor = false;
+        _anchorElevationY = 0f;
+        _hasAnchorElevation = false;
         _footprintCount = 0;
         _footprintHead = 0;
         _hullCount = 0;
@@ -91,6 +103,8 @@ public sealed class RollingWalkablePatch : IWalkableDomain
         Array.Copy(source._hullVertices, _hullVertices, HullBufferCapacity);
         _anchorCellX = source._anchorCellX;
         _anchorCellZ = source._anchorCellZ;
+        _anchorElevationY = source._anchorElevationY;
+        _hasAnchorElevation = source._hasAnchorElevation;
         _hasAnchor = source._hasAnchor;
         _sessionEpoch = source._sessionEpoch;
         _footprintCount = source._footprintCount;
@@ -102,13 +116,35 @@ public sealed class RollingWalkablePatch : IWalkableDomain
     }
 
     /// <summary>更新滚动锚点；纪元变化时整块清零。</summary>
-    public bool UpdateAnchor(Vector2 playerPos, ulong sessionEpoch)
+    public bool UpdateAnchor(Vector2 playerPos, ulong sessionEpoch) =>
+        UpdateAnchorCore(playerPos, sessionEpoch, hasElevationY: false, elevationY: 0f);
+
+    /// <summary>使用 3D 玩家坐标更新滚动锚点；纪元变化或垂直高度突变（|ΔY| &gt; 2.0y）时失效旧楼层格。</summary>
+    public bool UpdateAnchor(Vector3 playerPos3D, ulong sessionEpoch) =>
+        UpdateAnchorCore(new Vector2(playerPos3D.X, playerPos3D.Z), sessionEpoch, hasElevationY: float.IsFinite(playerPos3D.Y), elevationY: playerPos3D.Y);
+
+    /// <summary>使用 XZ 坐标与显式高度更新滚动锚点；纪元变化或垂直高度突变（|ΔY| &gt; 2.0y）时失效旧楼层格。</summary>
+    public bool UpdateAnchor(Vector2 playerPos, ulong sessionEpoch, float elevationY) =>
+        UpdateAnchorCore(playerPos, sessionEpoch, hasElevationY: float.IsFinite(elevationY), elevationY: elevationY);
+
+    private bool UpdateAnchorCore(Vector2 playerPos, ulong sessionEpoch, bool hasElevationY, float elevationY)
     {
         var epochInvalidated = _hasAnchor && sessionEpoch != _sessionEpoch;
-        if (epochInvalidated)
+        var elevationInvalidated = _hasAnchor
+            && hasElevationY
+            && _hasAnchorElevation
+            && MathF.Abs(elevationY - _anchorElevationY) > FloorElevationResetThresholdYalms;
+        var invalidated = epochInvalidated || elevationInvalidated;
+        if (invalidated)
             Reset();
 
         _sessionEpoch = sessionEpoch;
+        if (hasElevationY)
+        {
+            _anchorElevationY = elevationY;
+            _hasAnchorElevation = true;
+        }
+
         var desiredX = (int)MathF.Floor(playerPos.X / CellSizeYalms) - (GridSide / 2);
         var desiredZ = (int)MathF.Floor(playerPos.Y / CellSizeYalms) - (GridSide / 2);
         if (!_hasAnchor)
@@ -116,16 +152,16 @@ public sealed class RollingWalkablePatch : IWalkableDomain
             _anchorCellX = desiredX;
             _anchorCellZ = desiredZ;
             _hasAnchor = true;
-            return epochInvalidated;
+            return invalidated;
         }
 
         var shiftX = desiredX - _anchorCellX;
         var shiftZ = desiredZ - _anchorCellZ;
         if (shiftX == 0 && shiftZ == 0)
-            return epochInvalidated;
+            return invalidated;
 
         Span<WalkableCellState> scratch = stackalloc WalkableCellState[CellCount];
-        scratch.Fill(WalkableCellState.Unknown);
+        scratch.Clear();
         for (var gz = 0; gz < GridSide; gz++)
         {
             var srcZ = gz + shiftZ;
@@ -141,7 +177,7 @@ public sealed class RollingWalkablePatch : IWalkableDomain
         scratch.CopyTo(_cells);
         _anchorCellX = desiredX;
         _anchorCellZ = desiredZ;
-        return epochInvalidated;
+        return invalidated;
     }
 
     /// <summary>从路径折线按胶囊半径预填可行走格。</summary>
@@ -164,9 +200,8 @@ public sealed class RollingWalkablePatch : IWalkableDomain
         if (!_hasAnchor || maxProbes <= 0 || outCellCenters.Length == 0)
             return 0;
 
-        var limit = Math.Min(maxProbes, outCellCenters.Length);
+        var limit = Math.Min(CellCount, Math.Min(maxProbes, outCellCenters.Length));
         Span<float> bestDistSq = stackalloc float[limit];
-        bestDistSq.Fill(float.PositiveInfinity);
         var count = 0;
         for (var gz = 0; gz < GridSide; gz++)
         {
@@ -325,12 +360,69 @@ public sealed class RollingWalkablePatch : IWalkableDomain
     /// <inheritdoc />
     public bool ContainsWalkable(Vector2 point, float nowSec, float extraMargin = 0f)
     {
-        var state = GetCellState(point);
+        if (!_hasAnchor)
+            return HasNavexSupport || IsInsideFallbackDomain(point, extraMargin);
+
+        if (!TryWorldToCell(point, out var gx, out var gz))
+            return !HasNavexSupport && IsInsideFallbackDomain(point, extraMargin);
+
+        var state = _cells[(gz * GridSide) + gx];
         if (state == WalkableCellState.Blocked)
             return false;
-        if (state == WalkableCellState.Walkable || HasNavexSupport)
+
+        if (extraMargin > 0f)
+        {
+            if (HasNavexSupport)
+                return IsMarginConfirmedWalkable(point, extraMargin);
+            return state == WalkableCellState.Walkable
+                ? !HasBlockedWithinMargin(point, extraMargin)
+                : IsInsideFallbackDomain(point, extraMargin);
+        }
+
+        if (state == WalkableCellState.Walkable)
             return true;
+
+        if (HasNavexSupport)
+            return Vector2.DistanceSquared(point, PatchCenter) <= OptimisticUnknownRadiusYalms * OptimisticUnknownRadiusYalms;
+
         return IsInsideFallbackDomain(point, extraMargin);
+    }
+
+    private bool IsMarginConfirmedWalkable(Vector2 point, float extraMargin)
+    {
+        var gx0 = (int)MathF.Floor((point.X - extraMargin) / CellSizeYalms) - _anchorCellX;
+        var gx1 = (int)MathF.Floor((point.X + extraMargin) / CellSizeYalms) - _anchorCellX;
+        var gz0 = (int)MathF.Floor((point.Y - extraMargin) / CellSizeYalms) - _anchorCellZ;
+        var gz1 = (int)MathF.Floor((point.Y + extraMargin) / CellSizeYalms) - _anchorCellZ;
+        if (gx0 < 0 || gx1 >= GridSide || gz0 < 0 || gz1 >= GridSide)
+            return false;
+
+        for (var gz = gz0; gz <= gz1; gz++)
+        {
+            for (var gx = gx0; gx <= gx1; gx++)
+            {
+                if (_cells[(gz * GridSide) + gx] != WalkableCellState.Walkable)
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    private bool HasBlockedWithinMargin(Vector2 point, float extraMargin)
+    {
+        var gx0 = Math.Clamp((int)MathF.Floor((point.X - extraMargin) / CellSizeYalms) - _anchorCellX, 0, GridSide - 1);
+        var gx1 = Math.Clamp((int)MathF.Floor((point.X + extraMargin) / CellSizeYalms) - _anchorCellX, 0, GridSide - 1);
+        var gz0 = Math.Clamp((int)MathF.Floor((point.Y - extraMargin) / CellSizeYalms) - _anchorCellZ, 0, GridSide - 1);
+        var gz1 = Math.Clamp((int)MathF.Floor((point.Y + extraMargin) / CellSizeYalms) - _anchorCellZ, 0, GridSide - 1);
+        for (var gz = gz0; gz <= gz1; gz++)
+        {
+            for (var gx = gx0; gx <= gx1; gx++)
+            {
+                if (_cells[(gz * GridSide) + gx] == WalkableCellState.Blocked)
+                    return true;
+            }
+        }
+        return false;
     }
 
     /// <inheritdoc />
@@ -399,14 +491,33 @@ public sealed class RollingWalkablePatch : IWalkableDomain
 
     private int StampCapsule(Vector2 a, Vector2 b, float radius)
     {
+        var marked = 0;
+        if (TryWorldToCell(a, out var ax, out var az))
+        {
+            var aIdx = (az * GridSide) + ax;
+            if (_cells[aIdx] == WalkableCellState.Unknown)
+            {
+                _cells[aIdx] = WalkableCellState.Walkable;
+                marked++;
+            }
+        }
+        if (TryWorldToCell(b, out var bx, out var bz))
+        {
+            var bIdx = (bz * GridSide) + bx;
+            if (_cells[bIdx] == WalkableCellState.Unknown)
+            {
+                _cells[bIdx] = WalkableCellState.Walkable;
+                marked++;
+            }
+        }
+
         var gx0 = Math.Clamp((int)MathF.Floor((MathF.Min(a.X, b.X) - radius) / CellSizeYalms) - _anchorCellX, 0, GridSide - 1);
         var gx1 = Math.Clamp((int)MathF.Floor((MathF.Max(a.X, b.X) + radius) / CellSizeYalms) - _anchorCellX, 0, GridSide - 1);
         var gz0 = Math.Clamp((int)MathF.Floor((MathF.Min(a.Y, b.Y) - radius) / CellSizeYalms) - _anchorCellZ, 0, GridSide - 1);
         var gz1 = Math.Clamp((int)MathF.Floor((MathF.Max(a.Y, b.Y) + radius) / CellSizeYalms) - _anchorCellZ, 0, GridSide - 1);
         var ab = b - a;
         var abLenSq = ab.LengthSquared();
-        var radiusSq = radius * radius;
-        var marked = 0;
+        var radiusSq = (radius * radius) + 1e-4f;
         for (var gz = gz0; gz <= gz1; gz++)
         {
             for (var gx = gx0; gx <= gx1; gx++)

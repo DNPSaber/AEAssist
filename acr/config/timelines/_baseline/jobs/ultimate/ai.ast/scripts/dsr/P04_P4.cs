@@ -18,11 +18,13 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_25369_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 苍穹骑士团·光翼闪（第三发死刑交天星交错）", "P4 Brightwing (Magical Tankbuster / High) - Celestial Intersection (single-target shield) [2 hits]")
             .UseCommand("mit.ally.celestial_intersection")
+            .RetryUntilWindowEnd()
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p5_25316_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 纯洁心灵（全屏致命AOE交命运之轮）", "P4 Pure of Heart (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
             .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
     }
 

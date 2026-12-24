@@ -20,49 +20,62 @@ const parse = message => {
 }
 
 test('public titles are labelled and categorized; internal changes and bodies stay private', () => {
-  for (const [subject, category, zh] of [
-    ['feat(ui): 支持调整图标\n\ninternal details', 'feature', '界面：支持调整图标。'],
-    ['fix(whm): 避免重复治疗。', 'job', '白魔法师：避免重复治疗。'],
-    ['fix(target): 修复选敌延迟', 'fix', '自动选敌：修复选敌延迟。'],
-    ['perf(core): 降低内存占用', 'improvement', '核心框架：降低内存占用。'],
-    ['improve(settings): 简化布局', 'improvement', '插件设置：简化布局。'],
-    ['balance(acr): 调整爆发时机', 'job', '职业循环：调整爆发时机。'],
-    ['feat(bst): 支持驯兽师', 'job', '驯兽师：支持驯兽师。'],
+  for (const [subject, category, zh, en] of [
+    ['feat(ui): 支持调整图标\n\ninternal details\nRelease-Note-en: Support resizing icons.', 'feature', '界面：支持调整图标。', 'UI: Support resizing icons.'],
+    ['fix(whm): 避免重复治疗。\n\nRelease-Note-en: Avoid duplicate healing.', 'job', '白魔法师：避免重复治疗。', 'WHM: Avoid duplicate healing.'],
+    ['fix(whm): 避免重复治疗。\n\nRelease-Note-en: White Mage: Avoid duplicate healing.', 'job', '白魔法师：避免重复治疗。', 'White Mage: Avoid duplicate healing.'],
+    ['fix(target): 修复选敌延迟\n\nRelease-Note-en: Fix targeting delay.', 'fix', '自动选敌：修复选敌延迟。', 'TARGET: Fix targeting delay.'],
+    ['perf(core): 降低内存占用\n\nRelease-Note-en: Reduce memory usage.', 'improvement', '核心框架：降低内存占用。', 'CORE: Reduce memory usage.'],
+    ['improve(settings): 简化布局\n\nRelease-Note-en: Simplify settings layout.', 'improvement', '插件设置：简化布局。', 'SETTINGS: Simplify settings layout.'],
+    ['balance(acr): 调整爆发时机\n\nRelease-Note-en: Adjust burst timing.', 'job', '职业循环：调整爆发时机。', 'ACR: Adjust burst timing.'],
+    ['feat(bst): 支持驯兽师\n\nRelease-Note-en: Add Beastmaster support.', 'job', '驯兽师：支持驯兽师。', 'BST: Add Beastmaster support.'],
   ]) {
     const notes = parse(subject)
     assert.equal(notes.length, 1)
     assert.equal(notes[0].category, category)
     assert.equal(notes[0].zh, zh)
-    assert.equal(notes[0].en, zh)
+    assert.equal(notes[0].en, en)
   }
   for (const type of ['chore', 'docs', 'test', 'ci', 'build', 'style', 'refactor'])
     assert.deepEqual(parse(`${type}(ui): 调整内部结构`), [])
   assert.deepEqual(parse('docs(macos): 增加 macOS 开发指引并修正跨平台构建路径'), [])
-  assert.deepEqual(parse('feat(updater): 支持断点续传'), [
-    { category: 'feature', zh: '支持断点续传。', en: '支持断点续传。' },
+  assert.deepEqual(parse('feat(updater): 支持断点续传\n\nRelease-Note-en: Support resumable downloads.'), [
+    { category: 'feature', zh: '支持断点续传。', en: 'Support resumable downloads.' },
   ])
   assert.deepEqual(parse('fix(build): 修复打包路径'), [])
   assert.deepEqual(parse('fix(ui): 调整内部结构\n\nRelease-Note: skip'), [])
   assert.deepEqual(parse('Revert "fix(target): PvP 中敌方玩家被误判为友方，敌对目标请求被拒"'), [])
-  assert.deepEqual(parse('Revert "fix(target): PvP 中敌方玩家被误判为友方，敌对目标请求被拒"\n\nRelease-Note: 暂时回退选敌调整'), [
-    { category: 'fix', zh: '自动选敌：暂时回退选敌调整', en: '自动选敌：暂时回退选敌调整' },
+  assert.deepEqual(parse('Revert "fix(target): PvP 中敌方玩家被误判为友方，敌对目标请求被拒"\n\nRelease-Note: 暂时回退选敌调整\nRelease-Note-en: Temporarily revert targeting change.'), [
+    { category: 'fix', zh: '自动选敌：暂时回退选敌调整', en: 'TARGET: Temporarily revert targeting change.' },
   ])
 })
 
 test('multi-line bilingual notes override the title and preserve pairing', () => {
   const notes = parse('refactor(ui): 重构尺寸计算\r\n\r\nRelease-Note: 可以调整大小\r\nRelease-Note: 可以重置大小\r\nRelease-Note-en: Resize\r\nRelease-Note-en: Reset')
   assert.deepEqual(notes.map(n => [n.zh, n.en]), [['界面：可以调整大小', 'UI: Resize'], ['界面：可以重置大小', 'UI: Reset']])
-  assert.equal(parse('fix(brd): 修复技能判断\n\nRelease-Note: 吟游诗人：修复歌曲中断')[0].zh, '吟游诗人：修复歌曲中断')
+  assert.equal(parse('fix(brd): 修复技能判断\n\nRelease-Note: 吟游诗人：修复歌曲中断\nRelease-Note-en: Fix song interruption.')[0].zh, '吟游诗人：修复歌曲中断')
 })
 
 test('reject malformed titles and ambiguous release trailers; historical aliases remain readable', () => {
-  for (const message of ['Merge branch', 'fix: 缺少范围', 'feat(bard): 支持新歌曲', 'fix(mch,ui): 范围错误',
-    'balance(ui): 更改界面布局', 'other(ui): 类型错误', 'fix(ui): 修复一些问题', 'fix(ui): invalid', 'fix(ui):缺少空格',
-    'feat(ui): 支持调整图标\n\nRelease-Note:', 'feat(ui): 支持调整图标\n\nRelease-Note: skip\nRelease-Note: 同时说明',
-    'feat(ui): 支持调整图标\n\nRelease-Note-en: Hello', 'fix(ui): 修复显示\n\nRelease-Notes: 错字',
-    'fix(ui): 修复显示\n\nRelease-Note: 第一条\nRelease-Note: 第二条\nRelease-Note-en: Only one'])
+  for (const message of ['Merge branch', 'fix: 缺少范围', 'feat(bard): 支持新歌曲\n\nRelease-Note-en: Support new song.', 'fix(mch,ui): 范围错误',
+    'balance(ui): 更改界面布局', 'other(ui): 类型错误', 'fix(ui): 修复一些问题\n\nRelease-Note-en: Fix window layout.', 'fix(ui): invalid\n\nRelease-Note-en: Fix window layout.', 'fix(ui):缺少空格',
+    'feat(ui): 支持调整图标\n\nRelease-Note:', 'feat(ui): 支持调整图标\n\nRelease-Note: skip\nRelease-Note: 同时说明\nRelease-Note-en: Also describe.',
+    'feat(ui): 支持调整图标', 'refactor(ui): 内部重构\n\nRelease-Note-en: Hello', 'fix(ui): 修复显示\n\nRelease-Notes: 错字',
+    'fix(ui): 修复显示\n\nRelease-Note: 第一条\nRelease-Note: 第二条\nRelease-Note-en: Only one',
+    'fix(ui): 修复显示\n\nRelease-Note: 中文说明',
+    'fix(ui): 修复显示\n\nRelease-Note-en: Fix display 中文',
+    'fix(ui): 修复显示\n\nRelease-Note-en: fix some bugs',
+    'fix(ui): 修复显示\n\nRelease-Note-en: First line.\nRelease-Note-en: Second line.'])
     assert.ok(parseCommit(message).errors.length, message)
-  assert.equal(parseCommit('fix(bard): 旧版歌曲修正').notes[0].zh, '吟游诗人：旧版歌曲修正。')
+  const legacyParsed = parseCommit('fix(bard): 旧版歌曲修正')
+  assert.equal(legacyParsed.notes[0].zh, '吟游诗人：旧版歌曲修正。')
+  assert.equal(legacyParsed.notes[0].en, '')
+
+  const bomBodyParsed = parseCommit('fix(combat): 修复法系醒梦判定\n\n\uFEFFRelease-Note: 修正法系职能判定。\nRelease-Note-en: Fix caster role detection.')
+  assert.ok(bomBodyParsed.errors.some(err => err.includes('BOM')))
+  assert.deepEqual(bomBodyParsed.notes, [
+    { category: 'fix', zh: '战斗系统：修正法系职能判定。', en: 'COMBAT: Fix caster role detection.' },
+  ])
 })
 
 function repository(t) {
@@ -90,7 +103,7 @@ test('the actual Git hook checks editor templates, normal commits, auto-bumps an
   commit('chore(release): 递增下一次发布版本号')
   const base = git('rev-parse', 'HEAD')
   git('switch', '-qc', 'topic')
-  commit('feat(ui): 新增窗口入口\n\n# Release-Note: skip')
+  commit('feat(ui): 新增窗口入口\n\n# Release-Note: skip\nRelease-Note-en: Add a window entry point.')
   git('switch', '-q', 'main')
   git('merge', '--no-ff', '-qm', 'Merge branch', 'topic')
   assert.equal(collectNotes(repo, base, 'HEAD', true).length, 1)
@@ -118,10 +131,10 @@ test('merges, release boundaries, sorting, deduplication and strict checks only 
   git('switch', '-q', 'main')
   git('merge', '--no-ff', '-qm', 'Merge branch', 'topic')
   bump('1.0.10')
-  commit('fix(ui): 只在新版本出现')
-  commit('feat(ui): 新增日志页')
-  commit('balance(brd): 调整歌曲顺序')
-  commit('improve(settings): 简化设置')
+  commit('fix(ui): 只在新版本出现\n\nRelease-Note-en: Show only in the new version.')
+  commit('feat(ui): 新增日志页\n\nRelease-Note-en: Add release notes page.')
+  commit('balance(brd): 调整歌曲顺序\n\nRelease-Note-en: Adjust song order.')
+  commit('improve(settings): 简化设置\n\nRelease-Note-en: Simplify settings layout.')
   const result = generate(repo, path, seed, true)
   assert.deepEqual(result['1.0.8'], [])
   assert.deepEqual(result['1.0.9'].map(x => x.zh), ['界面：新增图标。'])
@@ -234,6 +247,21 @@ test('formatMarkdown groups categories for Discord and --markdown exports cleanl
   t.after(() => rmSync(tempDir, { recursive: true, force: true }))
   const outFile = join(tempDir, 'nested', 'ReleaseNotes-1.3.0.md')
   const script = join(toolsDir, 'generate-release-notes.mjs')
+  // Untranslated commit fails --check.
+  assert.throws(() => execFileSync(process.execPath, [script, versionPath, '--check', '--version', '1.3.0', '--markdown', outFile], {
+    cwd: repo, encoding: 'utf8', stdio: 'pipe',
+  }), /缺少纯英文翻译/)
+
+  // Adding enOverrides makes --check succeed and produces pure English markdown.
+  writeFileSync(join(toolsDir, 'release-notes.seed.json'), JSON.stringify({
+    schemaVersion: 1,
+    through,
+    releases: { '1.2.0': [] },
+    enOverrides: { '自动选敌：修复选敌延迟。': 'TARGET: Fix targeting delay.' },
+  }))
+  git('add', 'tools/release-notes.seed.json')
+  commit('chore(release): 补充英文更新日志')
+
   const checkOut = execFileSync(process.execPath, [script, versionPath, '--check', '--version', '1.3.0', '--markdown', outFile], {
     cwd: repo, encoding: 'utf8', stdio: 'pipe',
   })
@@ -246,6 +274,67 @@ test('formatMarkdown groups categories for Discord and --markdown exports cleanl
     cwd: repo, encoding: 'utf8', stdio: 'pipe',
   })
   assert.equal(stdoutMd, fileContent)
+
+  const enStdout = execFileSync(process.execPath, [script, versionPath, '--version', '1.3.0', '--lang', 'en', '--markdown', '-'], {
+    cwd: repo, encoding: 'utf8', stdio: 'pipe',
+  })
+  assert.match(enStdout, /^## AEAssist4 v1\.3\.0 Release Notes\n/)
+  assert.match(enStdout, /- \*\*TARGET\*\*: Fix targeting delay\./)
+  assert.ok(!/\p{Script=Han}/u.test(enStdout))
+})
+
+test('generate applies enOverrides and rejects invalid or Chinese enOverrides', t => {
+  const { repo, git, commit } = repository(t)
+  const path = join(repo, 'version.json')
+  writeFileSync(path, JSON.stringify({ schemaVersion: 2, version: '1.0.0' }))
+  git('add', 'version.json')
+  commit('chore(release): 设置版本基线')
+  const through = git('rev-parse', 'HEAD')
+  commit('fix(target): 修复选敌延迟')
+  const seed = {
+    through,
+    releases: { '1.0.0': [] },
+    enOverrides: { '自动选敌：修复选敌延迟。': 'TARGET: Fix targeting delay.' },
+  }
+  const res = generate(repo, path, seed, true)
+  assert.equal(res['1.1.0'][0].en, 'TARGET: Fix targeting delay.')
+  assert.throws(() => generate(repo, path, {
+    ...seed,
+    enOverrides: { '自动选敌：修复选敌延迟。': '包含中文' },
+  }, true), /Invalid release notes enOverrides/)
+  assert.throws(() => generate(repo, path, {
+    ...seed,
+    releases: { '1.0.0': [{ category: 'fix', zh: '测试', en: '包含中文' }] },
+  }, true), /Invalid release notes seed/)
+})
+
+test('formatMarkdown supports pure English output without Chinese fallback and safe URL handling', () => {
+  const md = formatMarkdown('1.4.0', [
+    { category: 'feature', zh: '界面：新增开关。', en: 'UI: Added toggle.' },
+    { category: 'fix', zh: '自动选敌：修复延迟。', en: '自动选敌：修复延迟。' },
+    { category: 'fix', zh: '核心框架：未翻译。', en: '' },
+    { category: 'improvement', zh: '详情见 https://example.com/a', en: 'See https://example.com/a for details.' },
+  ], 'en')
+  assert.equal(md, [
+    '## AEAssist4 v1.4.0 Release Notes',
+    '',
+    '### ✨ New Features',
+    '- **UI**: Added toggle.',
+    '',
+    '### ⚡ Improvements',
+    '- See https://example.com/a for details.',
+    '',
+  ].join('\n'))
+  assert.ok(!/\p{Script=Han}/u.test(md))
+  assert.equal(
+    formatMarkdown('1.4.1', [{ category: 'fix', zh: '界面：仅有中文。', en: '' }], 'en'),
+    '## AEAssist4 v1.4.1 Release Notes\n\nRoutine maintenance and internal improvements.\n',
+  )
+  assert.equal(
+    formatMarkdown('1.4.1', [], 'en'),
+    '## AEAssist4 v1.4.1 Release Notes\n\nRoutine maintenance and internal improvements.\n',
+  )
+  assert.throws(() => formatMarkdown('1.4.1', [], 'jp'), /Unsupported release notes language/)
 })
 
 test('keepRecentReleases retains only the 3 newest numeric versions', () => {

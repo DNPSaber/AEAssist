@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Tests;
+using AEAssist4.Timeline.Validator;
 using AEAssist4.Timeline.Validator.Generation.Encounter;
 using AEAssist4.Timeline.Validator.Generation.Job;
 using AEAssist4.Timeline.Validator.Studio;
@@ -773,5 +774,245 @@ public sealed class TimelineStudioServerTests
             return;
         try { Directory.Delete(path, recursive: true); }
         catch { }
+    }
+
+    [Fact]
+    public async Task StudioDiscoversBundledReadOnlyAndRejectsInPlaceSaveOnBundledFile()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tempDir = CreateTempDir();
+        try
+        {
+            var userTimelines = Path.Combine(tempDir, "UserTimelines");
+            var bundledTimelines = Path.Combine(tempDir, "BundledTimelines");
+            var encDir = Path.Combine(bundledTimelines, "_baseline", "encounters", "1327");
+            Directory.CreateDirectory(userTimelines);
+            Directory.CreateDirectory(encDir);
+
+            var fixtureEncPath = ResolveScheduleFixture("lindwurm.json");
+            var bundledEncPath = Path.Combine(encDir, "lindwurm.encounter.json");
+            var encJson = File.ReadAllText(fixtureEncPath);
+            File.WriteAllText(bundledEncPath, encJson);
+
+            await using var server = new TimelineStudioServer(new TimelineStudioOptions
+            {
+                TimelinesDir = userTimelines,
+                BundledTimelinesDir = bundledTimelines,
+                EncounterPath = bundledEncPath,
+                OpenBrowser = false,
+            });
+            server.Start();
+
+            using var http = new HttpClient { BaseAddress = server.BaseUri };
+            http.DefaultRequestHeaders.Add("X-Studio-Token", server.AuthToken);
+            var stateJson = await http.GetStringAsync("/api/state", ct);
+            using var stateDoc = JsonDocument.Parse(stateJson);
+            var discovered = stateDoc.RootElement.GetProperty("discoveredEncounters");
+            Assert.Equal(1, discovered.GetArrayLength());
+            Assert.True(discovered[0].GetProperty("readOnly").GetBoolean());
+
+            using var saveReq = new HttpRequestMessage(HttpMethod.Post, "/api/save")
+            {
+                Content = JsonContent.Create(new
+                {
+                    mode = "inplace",
+                    encounterPath = bundledEncPath,
+                    encounterJson = encJson,
+                    backup = false,
+                }),
+            };
+            using var saveResp = await http.SendAsync(saveReq, ct);
+            Assert.Equal(HttpStatusCode.Forbidden, saveResp.StatusCode);
+            var errBody = await saveResp.Content.ReadAsStringAsync(ct);
+            Assert.Contains("STUDIO-READONLY-BUNDLED", errBody, StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void DetectDefaultTimelinesDirAvoidsInstalledPluginsAndSupportsToolsLayout()
+    {
+        var tempDir = CreateTempDir();
+        try
+        {
+            // 1. 独立工具包布局 Tools/TimelineSkills/cli -> DataRoot/Timelines。
+            var toolsCliDir = Path.Combine(tempDir, "MyData", "Tools", "TimelineSkills", "cli");
+            Directory.CreateDirectory(toolsCliDir);
+            Assert.Equal(
+                Path.Combine(tempDir, "MyData", "Timelines"),
+                TimelineCliConfig.DetectDefaultTimelinesDir(tempDir, toolsCliDir));
+
+            // 2. 安装目录布局 installedPlugins/AEAssist4/1.4.0.0/TimelineSkills/cli -> pluginConfigs/AEAssist4/Timelines。
+            var installedRoot = Path.Combine(tempDir, "XIVLauncherCN", "installedPlugins", "AEAssist4", "1.4.0.0");
+            var installedCli = Path.Combine(installedRoot, "TimelineSkills", "cli");
+            Directory.CreateDirectory(Path.Combine(installedRoot, "Timelines"));
+            Directory.CreateDirectory(installedCli);
+            Assert.Equal(
+                Path.Combine(tempDir, "XIVLauncherCN", "pluginConfigs", "AEAssist4", "Timelines"),
+                TimelineCliConfig.DetectDefaultTimelinesDir(tempDir, installedCli));
+
+            // 3. Tools/runtime-paths.json 指针解析内置只读 Timelines 与 ACR 目录。
+            var bundledTimelines = Path.Combine(installedRoot, "Timelines");
+            var bundledAcr = Path.Combine(installedRoot, "ACR");
+            Directory.CreateDirectory(bundledAcr);
+            var pointerPath = Path.Combine(tempDir, "MyData", "Tools", "runtime-paths.json");
+            File.WriteAllText(pointerPath, JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                installDir = installedRoot,
+                dataRootDir = Path.Combine(tempDir, "MyData"),
+                bundledTimelinesDir = bundledTimelines,
+                bundledAcrDir = bundledAcr,
+            }));
+            Assert.Equal(bundledTimelines, TimelineCliConfig.DetectDefaultBundledTimelinesDir(toolsCliDir));
+            Assert.Equal(bundledAcr, TimelineCliConfig.DetectDefaultBundledAcrDir(toolsCliDir));
+        }
+        finally
+        {
+            DeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public async Task StudioGuardsManagedThirdPartyRepoAgainstSilentInPlaceOverwrite()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tempDir = CreateTempDir();
+        try
+        {
+            var userTimelines = Path.Combine(tempDir, "Timelines");
+            var repoDir = Path.Combine(userTimelines, "community-pack");
+            var encDir = Path.Combine(repoDir, "encounters", "1327");
+            Directory.CreateDirectory(encDir);
+
+            File.WriteAllText(Path.Combine(repoDir, TimelineRepositoryLayout.ManifestFileName), JsonSerializer.Serialize(new
+            {
+                schema = "aeassist4-timeline-repo-v1",
+                id = "community-pack",
+                displayName = "Community Pack",
+                official = false,
+                version = "1.0.0",
+            }));
+
+            var fixtureEncPath = ResolveScheduleFixture("lindwurm.json");
+            var managedEncPath = Path.Combine(encDir, "lindwurm.encounter.json");
+            var encJson = File.ReadAllText(fixtureEncPath);
+            File.WriteAllText(managedEncPath, encJson);
+
+            await using var server = new TimelineStudioServer(new TimelineStudioOptions
+            {
+                TimelinesDir = userTimelines,
+                EncounterPath = managedEncPath,
+                OpenBrowser = false,
+            });
+            server.Start();
+
+            using var http = new HttpClient { BaseAddress = server.BaseUri };
+            http.DefaultRequestHeaders.Add("X-Studio-Token", server.AuthToken);
+
+            // State exposes managedRepoId for remote-managed repositories.
+            var stateJson = await http.GetStringAsync("/api/state", ct);
+            using var stateDoc = JsonDocument.Parse(stateJson);
+            var discovered = stateDoc.RootElement.GetProperty("discoveredEncounters");
+            Assert.Equal("community-pack", discovered[0].GetProperty("managedRepoId").GetString());
+
+            // In-place save without explicit confirmation returns 403 STUDIO-MANAGED-REPO-INPLACE.
+            using var blockedResp = await http.PostAsJsonAsync("/api/save", new
+            {
+                mode = "inplace",
+                encounterPath = managedEncPath,
+                encounterJson = encJson,
+                backup = false,
+            }, ct);
+            Assert.Equal(HttpStatusCode.Forbidden, blockedResp.StatusCode);
+            var errBody = await blockedResp.Content.ReadAsStringAsync(ct);
+            Assert.Contains("STUDIO-MANAGED-REPO-INPLACE", errBody, StringComparison.Ordinal);
+
+            // Explicit confirmation allows in-place save.
+            using var allowedResp = await http.PostAsJsonAsync("/api/save", new
+            {
+                mode = "inplace",
+                encounterPath = managedEncPath,
+                encounterJson = encJson,
+                backup = false,
+                allowManagedRepoInPlace = true,
+            }, ct);
+            Assert.Equal(HttpStatusCode.OK, allowedResp.StatusCode);
+        }
+        finally
+        {
+            DeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public async Task DiscoveryStillScansUserAcrDirWhenStaticCapabilitiesAlreadyLoaded()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tempDir = CreateTempDir();
+        try
+        {
+            var timelinesDir = Path.Combine(tempDir, "Timelines");
+            var capsDir = Path.Combine(tempDir, "caps");
+            var userAcrDir = Path.Combine(tempDir, "UserACR");
+            Directory.CreateDirectory(timelinesDir);
+            Directory.CreateDirectory(capsDir);
+            Directory.CreateDirectory(userAcrDir);
+
+            // Seed one static capability manifest.
+            File.WriteAllText(Path.Combine(capsDir, "static-job.json"), JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                acrId = "AEAssist.ACR.StaticJob",
+                commands = Array.Empty<object>(),
+                actions = Array.Empty<object>(),
+                mutations = Array.Empty<object>(),
+                hotkeys = Array.Empty<object>(),
+                facts = Array.Empty<object>(),
+            }));
+
+            // Copy a real compiled ACR package (if built) into UserACR and confirm it merges alongside the static manifest.
+            var builtAcrDir = TimelineCliConfig.DetectDefaultAcrDir(AppContext.BaseDirectory);
+            string? samplePkg = null;
+            if (!string.IsNullOrWhiteSpace(builtAcrDir) && Directory.Exists(builtAcrDir))
+            {
+                var firstDir = Directory.EnumerateDirectories(builtAcrDir)
+                    .FirstOrDefault(d => File.Exists(Path.Combine(d, Path.GetFileName(d) + ".dll")));
+                if (firstDir is not null)
+                {
+                    samplePkg = Path.GetFileName(firstDir);
+                    var destDir = Path.Combine(userAcrDir, samplePkg);
+                    Directory.CreateDirectory(destDir);
+                    foreach (var file in Directory.EnumerateFiles(firstDir))
+                        File.Copy(file, Path.Combine(destDir, Path.GetFileName(file)), overwrite: true);
+                }
+            }
+
+            await using var server = new TimelineStudioServer(new TimelineStudioOptions
+            {
+                TimelinesDir = timelinesDir,
+                CapabilitiesDir = capsDir,
+                AcrDir = userAcrDir,
+                OpenBrowser = false,
+            });
+            server.Start();
+
+            using var http = new HttpClient { BaseAddress = server.BaseUri };
+            http.DefaultRequestHeaders.Add("X-Studio-Token", server.AuthToken);
+            var stateJson = await http.GetStringAsync("/api/state?skipParse=1", ct);
+            using var stateDoc = JsonDocument.Parse(stateJson);
+            var caps = stateDoc.RootElement.GetProperty("capabilities");
+            var acrIds = caps.EnumerateArray().Select(e => e.GetProperty("acrId").GetString()).ToArray();
+            Assert.Contains("AEAssist.ACR.StaticJob", acrIds);
+            if (samplePkg is not null)
+                Assert.True(acrIds.Length >= 2, $"Expected user ACR '{samplePkg}' capability to merge alongside static manifest.");
+        }
+        finally
+        {
+            DeleteTempDir(tempDir);
+        }
     }
 }

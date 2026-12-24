@@ -79,7 +79,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
         _workspace = new StudioWorkspace(_options);
         _pathGuard = new StudioPathGuard(
             _workspace.OverridesDirectory,
-            [_workspace.CombatLogsDirectory, _workspace.ScriptsDirectory]);
+            [_workspace.CombatLogsDirectory, _workspace.ScriptsDirectory, _workspace.UserDutiesDirectory ?? string.Empty]);
         _projector = new StudioProjector(_workspace);
         (_listener, BaseUri) = StartLoopbackListener(_options.Port);
     }
@@ -476,7 +476,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
                 return;
             }
 
-            if (!StudioPathGuard.TryResolveFlowFilePath(_workspace.ScriptsDirectory, doc.TerritoryId, out var fullPath, out var pathError, out var pathErrCode))
+            if (!StudioPathGuard.TryResolveFlowFilePath(_workspace.WritableDutiesDirectory, doc.TerritoryId, out var fullPath, out var pathError, out var pathErrCode))
             {
                 await WriteJsonAsync(
                     ctx.Response,
@@ -1127,7 +1127,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
         }
 
         // Security fix: reject arbitrary frontend acrDirectory; only allow server-configured whitelist.
-        if (!TryResolveAllowedAcrDirectory(req.AcrDirectory, out var resolvedAcrDir, out var acrErr))
+        if (!TryResolveAllowedAcrDirectories(req.AcrDirectory, out var resolvedUserAcrDir, out var resolvedBundledAcrDir, out var acrErr))
         {
             await WriteJsonAsync(
                 ctx.Response,
@@ -1183,8 +1183,9 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
                     ModuleKey = overrideLease?.DutyKey ?? moduleKey,
                     DutiesDirectory = _workspace.ScriptsDirectory,
                     CustomScriptPath = overrideLease?.ScriptPath,
-                    AcrDirectory = resolvedAcrDir,
-                    EnableAcr = !string.IsNullOrWhiteSpace(resolvedAcrDir) && Directory.Exists(resolvedAcrDir),
+                    AcrDirectory = resolvedUserAcrDir,
+                    BundledAcrDirectory = resolvedBundledAcrDir,
+                    EnableAcr = !string.IsNullOrWhiteSpace(resolvedUserAcrDir) || !string.IsNullOrWhiteSpace(resolvedBundledAcrDir),
                     DisableWaymarks = req.DisableWaymarks,
                     MaxSimDurationMs = req.MaxSimDurationMs,
                     CaptureFrameTrace = true,
@@ -1206,14 +1207,41 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
         }
     }
 
-    private bool TryResolveAllowedAcrDirectory(string? requestedKeyOrPath, out string? resolvedDir, out string? error)
+    private bool TryResolveAllowedAcrDirectories(
+        string? requestedKeyOrPath,
+        out string? userOrPrimaryDir,
+        out string? bundledDir,
+        out string? error)
     {
         error = null;
-        if (string.IsNullOrWhiteSpace(requestedKeyOrPath))
+        userOrPrimaryDir = null;
+        bundledDir = null;
+
+        if (string.IsNullOrWhiteSpace(requestedKeyOrPath)
+            || string.Equals(requestedKeyOrPath.Trim(), "default", StringComparison.OrdinalIgnoreCase))
         {
-            resolvedDir = !string.IsNullOrWhiteSpace(_options.DefaultAcrDirectory) && Directory.Exists(_options.DefaultAcrDirectory)
-                ? Path.GetFullPath(_options.DefaultAcrDirectory)
-                : null;
+            var hasBundled = !string.IsNullOrWhiteSpace(_options.DefaultAcrDirectory) && Directory.Exists(_options.DefaultAcrDirectory);
+            var hasUser = !string.IsNullOrWhiteSpace(_options.UserAcrDirectory) && Directory.Exists(_options.UserAcrDirectory);
+            if (hasUser && hasBundled)
+            {
+                var fullUser = Path.GetFullPath(_options.UserAcrDirectory!);
+                var fullBundled = Path.GetFullPath(_options.DefaultAcrDirectory!);
+                userOrPrimaryDir = fullUser;
+                bundledDir = string.Equals(
+                    Path.TrimEndingDirectorySeparator(fullUser),
+                    Path.TrimEndingDirectorySeparator(fullBundled),
+                    StringComparison.OrdinalIgnoreCase)
+                    ? null
+                    : fullBundled;
+            }
+            else if (hasUser)
+            {
+                userOrPrimaryDir = Path.GetFullPath(_options.UserAcrDirectory!);
+            }
+            else if (hasBundled)
+            {
+                userOrPrimaryDir = Path.GetFullPath(_options.DefaultAcrDirectory!);
+            }
             return true;
         }
 
@@ -1223,11 +1251,10 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
             && !string.IsNullOrWhiteSpace(whitelisted)
             && Directory.Exists(whitelisted))
         {
-            resolvedDir = Path.GetFullPath(whitelisted);
+            userOrPrimaryDir = Path.GetFullPath(whitelisted);
             return true;
         }
 
-        resolvedDir = null;
         error = "Arbitrary acrDirectory paths are forbidden; use a server-configured whitelist key.";
         return false;
     }

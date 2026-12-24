@@ -13,18 +13,40 @@ const modules = {
   settings: '插件设置', home: '首页', actions: '共通技能', jobs: '职业数据', online: '在线数据',
   mechanics: '机制求解', dutyflow: '副本流程', scripting: '脚本引擎',
 }
+const enAreaNames = {
+  pld: 'Paladin', war: 'Warrior', drk: 'Dark Knight', gnb: 'Gunbreaker', whm: 'White Mage', sch: 'Scholar',
+  ast: 'Astrologian', sge: 'Sage', mnk: 'Monk', drg: 'Dragoon', nin: 'Ninja', sam: 'Samurai',
+  rpr: 'Reaper', vpr: 'Viper', brd: 'Bard', mch: 'Machinist', dnc: 'Dancer',
+  blm: 'Black Mage', smn: 'Summoner', rdm: 'Red Mage', pct: 'Pictomancer', blu: 'Blue Mage', bst: 'Beastmaster',
+  ui: 'UI', core: 'Core', combat: 'Combat', acr: 'ACR', target: 'Target',
+  mitigation: 'Mitigation', timeline: 'Timeline', automation: 'Automation', loader: 'Loader',
+  settings: 'Settings', home: 'Home', actions: 'Actions', jobs: 'Jobs', online: 'Online Data',
+  mechanics: 'Mechanics', dutyflow: 'Duty Flow', scripting: 'Scripting',
+}
 const internal = ['release', 'build', 'test', 'ui-test', 'ci', 'dev', 'debug', 'tools', 'bench', 'gate',
   'workflow', 'trainer', 'repo', 'docs', 'simulator', 'contracts', 'analyzers']
 const legacy = { 'target-selector': 'target', targeting: 'target', bard: 'brd', viper: 'vpr', warrior: 'war' }
 const groups = { feat: 'feature', improve: 'improvement', perf: 'improvement', balance: 'job', fix: 'fix' }
 const types = [...Object.keys(groups), 'refactor', 'docs', 'test', 'build', 'ci', 'chore', 'style']
-const containsChinese = text => /\p{Script=Han}/u.test(text)
+export const containsChinese = text => /\p{Script=Han}/u.test(text)
 const vague = /^(?:修复|优化|调整|修改|新增|更新)(?:了)?(?:一些|若干|部分|相关)?(?:问题|功能|参数|代码|内容|细节|错误|bug)?[。.!！]?$/i
+const vagueEn = /^(?:fix|fixed|update|updated|improve|improved|optimiz(?:e|ed)|adjust|adjusted|change|changed|add|added)(?:\s+(?:some|a\s+few|several|various|related|minor))?(?:\s+(?:bugs?|issues?|things?|stuff|code|changes?|details?|features?|logic|behavior))?[.!]?$/i
+
+const hasEnPrefix = (english, scope) => {
+  const lower = english.toLowerCase()
+  if (lower.startsWith(`${scope}:`)) return true
+  const displayName = enAreaNames[scope]
+  return Boolean(displayName && lower.startsWith(`${displayName.toLowerCase()}:`))
+}
 
 // 单次解析提供校验结果和可展示内容。宽松解析只服务历史/本地预览，提交/PR 门禁要求 errors 为空。
 export function parseCommit(message) {
   const errors = []
-  if (message.startsWith('\uFEFF')) errors.push('提交信息不得包含 UTF-8 BOM')
+  let bomReported = false
+  if (message.startsWith('\uFEFF')) {
+    errors.push('提交信息不得包含 UTF-8 BOM')
+    bomReported = true
+  }
   const [subject, ...body] = message.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n').trim().split('\n')
   const revert = /^Revert "(.+)"$/.exec(subject)
   const titleSubject = revert ? revert[1] : subject
@@ -41,7 +63,12 @@ export function parseCommit(message) {
     }
   }
   const zh = [], en = []
-  for (const line of body) {
+  for (const rawLine of body) {
+    if (rawLine.startsWith('\uFEFF') && !bomReported) {
+      errors.push('提交信息不得包含 UTF-8 BOM')
+      bomReported = true
+    }
+    const line = rawLine.replace(/^\uFEFF/, '')
     if (!/^\s*release[- ]notes?\b/i.test(line)) continue
     const field = /^Release-Note(-en)?: (\S.*)$/.exec(line.trimEnd())
     if (!field) errors.push('说明须单独成行，格式为 Release-Note: 中文说明 或 Release-Note-en: English text')
@@ -51,8 +78,6 @@ export function parseCommit(message) {
     if (zh.length !== 1 || en.length) errors.push('Release-Note: skip 不能与其他说明并用')
     return { errors, notes: [] }
   }
-  if (en.length && zh.length !== en.length) errors.push('英文说明须与中文说明逐条对应，或全部省略英文')
-  if (zh.some(text => !containsChinese(text) || vague.test(text))) errors.push('Release-Note 须为具体的中文用户说明')
 
   const [, rawType, rawScope, text] = title ?? /^([a-z]+|改善|修复|新增)(?:\(([^)]+)\))?!?[:：]\s*(.+)$/i.exec(titleSubject) ?? []
   const type = ({ 改善: 'improve', 修复: 'fix', 新增: 'feat' })[rawType] ?? rawType?.toLowerCase()
@@ -60,19 +85,33 @@ export function parseCommit(message) {
   const scope = Object.hasOwn(legacy, key) ? legacy[key] : key
   const job = Object.hasOwn(jobs, scope)
   const category = job || type === 'balance' ? 'job' : Object.hasOwn(groups, type) ? groups[type] : 'improvement'
-  if (!zh.length && !en.length) {
-    if (revert || !Object.hasOwn(groups, type) || internal.includes(scope)) return { errors, notes: [] }
-    zh.push(text.replace(/[。.]$/, '') + '。')
+  const isDefaultPublic = !revert && Object.hasOwn(groups, type) && !internal.includes(scope)
+
+  if (zh.length > 0) {
+    if (zh.some(t => !containsChinese(t) || vague.test(t))) errors.push('Release-Note 须为具体的中文用户说明')
+    if (en.length !== zh.length) errors.push('每条 Release-Note 均须提供对应的英文说明 Release-Note-en')
+  } else if (isDefaultPublic) {
+    if (text) zh.push(text.replace(/[。.]$/, '') + '。')
+    if (en.length === 0) errors.push('面向用户的公开提交须附带英文说明 Release-Note-en: ...（不对外展示请写 Release-Note: skip）')
+    else if (en.length > 1) errors.push('仅省略 Release-Note 时只能写 1 条 Release-Note-en；多条变更请用 Release-Note 与 Release-Note-en 逐条配对')
+  } else {
+    if (en.length > 0) errors.push('内部或回退提交提供英文说明时，须同时提供对应数量的中文 Release-Note')
+    return { errors, notes: [] }
   }
+
+  if (en.some(t => containsChinese(t))) errors.push('Release-Note-en 不得包含中文')
+  if (en.some(t => !/[A-Za-z]/.test(t) || vagueEn.test(t))) errors.push('Release-Note-en 须为具体的英文用户说明')
+
   const area = job ? jobs[scope] : Object.hasOwn(modules, scope) ? modules[scope] : null
-  const notes = (zh.length ? zh : en).map((value, i) => {
+  const notes = zh.map((value, i) => {
     const chinese = area && !value.startsWith(area + '：') ? `${area}：${value}` : value
-    const english = en[i]
-    return {
-      category,
-      zh: chinese,
-      en: !english ? chinese : area && !english.startsWith(`${scope.toUpperCase()}:`) ? `${scope.toUpperCase()}: ${english}` : english,
-    }
+    const validEnglish = en[i] && !containsChinese(en[i]) ? en[i] : ''
+    const english = !validEnglish
+      ? ''
+      : area && !hasEnPrefix(validEnglish, scope)
+        ? `${scope.toUpperCase()}: ${validEnglish}`
+        : validEnglish
+    return { category, zh: chinese, en: english }
   })
   return { errors, notes }
 }

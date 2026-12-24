@@ -16,46 +16,57 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_45963_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("掉落 (死刑物理/中伤) · 刚玉之心", "P4 Plummet (Physical Tankbuster / Medium) - Heart of Corundum (personal mitigation) [2 hits]")
             .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_45963_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("掉落 (死刑物理/中伤) · 刚玉之心", "P4 Plummet (Physical Tankbuster / Medium) - Heart of Corundum (personal mitigation) [2 hits]")
             .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_45963_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("掉落 (死刑物理/中伤) · 伪装减伤", "P4 Plummet (Physical Tankbuster / Medium) - Camouflage (personal mitigation & parry) [2 hits]")
             .UseCommand("mit.self.camouflage")
+            .RetryUntilWindowEnd()
             .Confirm("camouflage", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_45936_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 2000)
             .Note("致命的闭幕曲 (全屏魔法/致死) · 雪仇团减", "P4 Finale Fatale (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_45982_1", TimelineAnchor.Impact, leadMs: 4500, windowMs: 2000)
             .Note("音速流散 (全屏魔法/高伤) · 光之心魔法团减", "P4 Ultrasonic Spread (Magical Raidwide / High) - Heart of Light (party magic mitigation) [2 hits]")
             .UseCommand("mit.party.heart_of_light")
+            .RetryUntilWindowEnd()
             .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_47235_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("音速流散 (死刑魔法/致死) · 大星云减伤", "P4 Ultrasonic Spread (Magical Tankbuster / Lethal) - Great Nebula (major personal mitigation)")
             .UseCommand("mit.self.nebula")
+            .RetryUntilWindowEnd()
             .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_47235_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
             .Note("音速流散 (死刑魔法/致死) · 刚玉之心", "P4 Ultrasonic Spread (Magical Tankbuster / Lethal) - Heart of Corundum (personal mitigation)")
             .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_47235_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("音速流散 (死刑魔法/致死) · 铁壁减伤", "P4 Ultrasonic Spread (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation)")
             .UseCommand("mit.self.rampart")
+            .RetryUntilWindowEnd()
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_47235_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("音速流散 (死刑魔法/致死) · 刚玉之心", "P4 Ultrasonic Spread (Magical Tankbuster / Lethal) - Heart of Corundum (personal mitigation)")
             .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_45985_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("血锁牢狱 (全屏魔法/高伤) · 雪仇团减", "P4 Bloody Bondage (Magical Raidwide / High) - Reprisal (party mitigation) [2 hits]")
             .UseCommand("mit.party.reprisal")
+            .RetryUntilWindowEnd()
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_45987_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("爆炸 (死刑魔法/高伤) · 刚玉之心", "P4 Explosion (Magical Tankbuster / High) - Heart of Corundum (personal mitigation)")
             .UseCommand("mit.self.heart_of_corundum")
+            .RetryUntilWindowEnd()
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
     }
 }

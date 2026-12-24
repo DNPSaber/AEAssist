@@ -390,7 +390,7 @@
       },
       "toleranceYalms": 3,
       "bossKey": "d_f1r1_1039_b3",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 259,
       "arenaBounds": {
         "shape": "Circle",
         "center": {

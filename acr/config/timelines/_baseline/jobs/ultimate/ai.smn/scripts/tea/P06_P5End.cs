@@ -1,4 +1,4 @@
-﻿using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.CombatRoutine.Contracts;
 
 namespace TimelineScripts.Tea.Summoner;
 
@@ -13,6 +13,7 @@ public sealed class P06_P5EndScript : ITimelineJobScript
 
         plan.OnMechanic("p5-end_18554_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P5 神圣审判（合体转场致命AOE交守护之光）", "P5 Divine Judgment (Magical Raidwide / Lethal) - Radiant Aegis (personal shield) [intermission]")
-            .UseCommand("mit.self.radiant_aegis");
+            .UseCommand("mit.self.radiant_aegis")
+            .RetryUntilWindowEnd();
     }
 }

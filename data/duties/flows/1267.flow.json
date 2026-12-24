@@ -64,24 +64,24 @@
   ],
   "nodes": [
     {
-      "id": "wp_1_entrance",
+      "id": "wp_1_eventrange",
       "kind": "PullAnchor",
       "position": {
-        "x": -173,
-        "y": 12,
-        "z": 4.5
+        "x": -190.785,
+        "y": 3.717,
+        "z": 0.679
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wp_2_eventrange",
+      "id": "wp_2_entrance_terrace",
       "kind": "PullAnchor",
       "position": {
-        "x": -190.785,
-        "y": 3.717,
-        "z": 0.679
+        "x": -173,
+        "y": 12,
+        "z": 4.5
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
@@ -108,8 +108,39 @@
         "z": -61.925
       },
       "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -105.108,
+          "y": -9,
+          "z": -61.565
+        }
+      ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "boss_1_d_w1d3_1267_b1",
+      "kind": "BossArena",
+      "label": "Teratotaur",
+      "position": {
+        "x": -70.3,
+        "y": -12,
+        "z": -61.4
+      },
+      "toleranceYalms": 3,
+      "bossKey": "d_w1d3_1267_b1",
+      "primaryBossDataId": 18298,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": -70.3,
+          "y": -12,
+          "z": -61.4
+        },
+        "radius": 20
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 18
     },
     {
       "id": "wp_5_eventrange",
@@ -136,19 +167,134 @@
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wp_7_maprange",
+      "id": "wp_7_stairs_down_1",
       "kind": "PullAnchor",
       "position": {
-        "x": 76.791,
-        "y": -16.601,
-        "z": -12.621
+        "x": 89.281,
+        "y": -15.03,
+        "z": -53.666
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wp_8_eventrange",
+      "id": "wp_8_stairs_down_2",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 89.651,
+        "y": -31.591,
+        "z": -77.109
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_9_underground_entry",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 66.817,
+        "y": -47.776,
+        "z": -25.098
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 57.102,
+          "y": -42,
+          "z": -66.323
+        }
+      ],
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "boss_2_d_w1d3_1267_b2",
+      "kind": "BossArena",
+      "label": "Temple Guardian",
+      "position": {
+        "x": 55,
+        "y": -47.8,
+        "z": -8.8
+      },
+      "toleranceYalms": 3,
+      "bossKey": "d_w1d3_1267_b2",
+      "primaryBossDataId": 18300,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": 55,
+          "y": -47.8,
+          "z": -8.8
+        },
+        "radius": 20
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 18
+    },
+    {
+      "id": "wp_10_underground_exit",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 48.113,
+        "y": -45.23,
+        "z": 19.5
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_11_stairs_up_1",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 74.885,
+        "y": -43,
+        "z": 59.477
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_12_stairs_up_2",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 82.15,
+        "y": -29.092,
+        "z": 77.517
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_13_stairs_up_3",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 89.311,
+        "y": -15.03,
+        "z": 53.636
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_14_upper_hall",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 86.808,
+        "y": -4.013,
+        "z": -2.792
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_15_eventrange",
       "kind": "PullAnchor",
       "position": {
         "x": 124.5,
@@ -160,32 +306,40 @@
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wp_9_maprange",
+      "id": "wp_16_maprange",
       "kind": "PullAnchor",
       "position": {
-        "x": 191.802,
-        "y": -1.87,
-        "z": 0
+        "x": 199.775,
+        "y": -4,
+        "z": 0.069
       },
       "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 191.802,
+          "y": -1.87,
+          "z": 0
+        }
+      ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "boss_1_d_w1d3_1267_b1",
+      "id": "boss_3_d_w1d3_1267_b3",
       "kind": "BossArena",
+      "label": "Adjudicator",
       "position": {
-        "x": 255,
+        "x": 236,
         "y": -4,
         "z": 0
       },
       "toleranceYalms": 3,
-      "bossKey": "d_w1d3_1267_b1",
-      "primaryBossDataId": 0,
+      "bossKey": "d_w1d3_1267_b3",
+      "primaryBossDataId": 18302,
       "arenaBounds": {
         "shape": "Circle",
         "center": {
-          "x": 255,
+          "x": 236,
           "y": -4,
           "z": 0
         },

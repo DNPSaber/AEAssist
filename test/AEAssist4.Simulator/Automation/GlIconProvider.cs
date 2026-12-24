@@ -17,6 +17,8 @@ internal sealed class GlIconProvider : IMemApiIcon, IDisposable
     private readonly Dictionary<uint, GlTextureWrap> _actionTextures = [];
     private readonly Dictionary<int, GlTextureWrap> _iconTextures = [];
     private readonly HashSet<string> _missingPaths = new(StringComparer.OrdinalIgnoreCase);
+    // 可选真实图标覆盖目录（文件名 = 动作/图标 id.png），仅用于截图预览；未设置时保持程序化图标。
+    private readonly string? _iconOverrideDirectory = Environment.GetEnvironmentVariable("AEASSIST_SIM_ICON_DIR");
     private bool _disposed;
 
     public bool GetActionTexture(uint spellId, out IDalamudTextureWrap? textureWrap)
@@ -29,7 +31,8 @@ internal sealed class GlIconProvider : IMemApiIcon, IDisposable
 
         if (!_actionTextures.TryGetValue(spellId, out var wrap))
         {
-            wrap = CreateProceduralIcon(spellId * 2654435761u ^ 0x9E3779B9u, accentSeed: spellId);
+            wrap = TryLoadOverrideIcon($"{spellId}.png")
+                ?? CreateProceduralIcon(spellId * 2654435761u ^ 0x9E3779B9u, accentSeed: spellId);
             _actionTextures[spellId] = wrap;
         }
 
@@ -47,7 +50,8 @@ internal sealed class GlIconProvider : IMemApiIcon, IDisposable
 
         if (!_iconTextures.TryGetValue(iconId, out var wrap))
         {
-            wrap = CreateProceduralIcon((uint)iconId * 1597334677u ^ 0x517CC1B7u, accentSeed: (uint)iconId);
+            wrap = TryLoadOverrideIcon($"{iconId}.png")
+                ?? CreateProceduralIcon((uint)iconId * 1597334677u ^ 0x517CC1B7u, accentSeed: (uint)iconId);
             _iconTextures[iconId] = wrap;
         }
 
@@ -115,6 +119,16 @@ internal sealed class GlIconProvider : IMemApiIcon, IDisposable
     public uint GetJobIconIdByJob(byte jobId) => (uint)jobId + 62000;
 
     public int GetPotionIconId(uint itemId) => 0;
+
+    private GlTextureWrap? TryLoadOverrideIcon(string fileName)
+    {
+        if (string.IsNullOrWhiteSpace(_iconOverrideDirectory))
+            return null;
+        var path = Path.Combine(_iconOverrideDirectory, fileName);
+        if (!File.Exists(path) || !TryLoadPng(path, false, out var textureWrap) || textureWrap is null)
+            return null;
+        return textureWrap as GlTextureWrap;
+    }
 
     private static unsafe GlTextureWrap CreateProceduralIcon(uint hash, uint accentSeed)
     {

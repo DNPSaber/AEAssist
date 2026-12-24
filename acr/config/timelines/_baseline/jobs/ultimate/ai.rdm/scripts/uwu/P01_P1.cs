@@ -15,10 +15,12 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_11074_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 寒风之歌（起手AOE交昏乱）", "P1 Mistral Song (Magical Raidwide / Lethal) - Addle (party magic mitigation) [opener]")
             .UseCommand("mit.party.addle")
+            .RetryUntilWindowEnd()
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_11093_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 大气爆发（觉醒大AOE交抗魔振奋）", "P1 Aerial Blast (Magical Raidwide / Lethal) - Magick Barrier (party magic mitigation & heal boost)")
-            .UseCommand("mit.party.magick_barrier");
+            .UseCommand("mit.party.magick_barrier")
+            .RetryUntilWindowEnd();
     }
 }

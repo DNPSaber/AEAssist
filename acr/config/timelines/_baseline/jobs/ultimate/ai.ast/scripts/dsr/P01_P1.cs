@@ -22,32 +22,39 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_25541_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 阿斯卡隆之威（开场顺劈死刑交天星交错）", "P1 Ascalon's Might (Physical Tankbuster / High) - Celestial Intersection (single-target shield) [opener, tank swap, 3 hits]")
             .UseCommand("mit.ally.celestial_intersection")
+            .RetryUntilWindowEnd()
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_25565_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
             .Note("P1 雷枪·穿天（分摊致命连击交中间学派）", "P1 Skyward Leap (Magical Multi-Hit / Lethal) - Neutral Sect (party shield & healing boost) [3 hits]")
-            .UseCommand("mit.party.neutral_sect");
+            .UseCommand("mit.party.neutral_sect")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p1_25551_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 雷枪·邪龙魔炎（全屏AOE交命运之轮）", "P1 the Dragon's Rage (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
-            .UseCommand("mit.party.collective_unconscious");
+            .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p1_25299_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 雷枪·圣光剑舞（连击死刑交天星交错）", "P1 Holy Bladedance (Physical Tankbuster / High) - Celestial Intersection (single-target shield) [tank swap, 5 hits]")
-            .UseCommand("mit.ally.celestial_intersection");
+            .UseCommand("mit.ally.celestial_intersection")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p1_25542_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 2000)
             .Note("P1 古代爆震（雷枪落地致命AOE交大宇宙）", "P1 Ancient Quaga (Magical Raidwide / Lethal) - Macrocosmos (party damage-revert heal) [post-retarget]")
-            .UseCommand("mit.party.macrocosmos");
+            .UseCommand("mit.party.macrocosmos")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p1_25543_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1 天踵（换T致命死刑交擢升）", "P1 Heavenly Heel (Physical Tankbuster / Lethal) - Exaltation (single-target mitigation) [tank swap]")
             .UseCommand("mit.ally.exaltation")
+            .RetryUntilWindowEnd()
             .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_25553_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 圣杖·龙眼之邪（陨石阶段死刑交天星交错）", "P1 the Dragon's Gaze (Magical Tankbuster / Low) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection");
+            .UseCommand("mit.ally.celestial_intersection")
+            .RetryUntilWindowEnd();
 
         plan.OnMechanic("p1_25308_1", TimelineAnchor.Start, leadMs: 0, windowMs: 6500)
             .Note("P1 圣杖·坚定信仰（远离骑士时防击退）", "P1 Faith Unmoving (prevent knockback away from the knight)")
@@ -56,11 +63,13 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_25534_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 万物终结（托尔丹转场致命AOE交命运之轮）", "P1 Ultimate End (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen) [intermission]")
             .UseCommand("mit.party.collective_unconscious")
+            .RetryUntilWindowEnd()
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_26377_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
             .Note("P1 灭绝之诗（尼德霍格登场致命AOE交中间学派）", "P1 Final Chorus (Magical Raidwide / Lethal) - Neutral Sect (party shield & healing boost)")
             .UseCommand("mit.party.neutral_sect")
+            .RetryUntilWindowEnd()
             .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
     }
 

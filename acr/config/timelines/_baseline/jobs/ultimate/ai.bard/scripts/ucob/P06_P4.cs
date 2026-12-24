@@ -18,11 +18,13 @@ public sealed class P06_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_9914_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 百万核爆（双体复活转火期致命AOE交行吟）", "P4 Megaflare (Magical Raidwide / Lethal) - Troubadour (party mitigation)")
             .UseCommand("mit.party.troubadour")
+            .RetryUntilWindowEnd()
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4_9961_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 万亿核爆（进黄金巴哈前致命AOE交大地神增疗）", "P4 Teraflare (Magical Raidwide / Lethal) - Nature's Minne (party healing boost)")
             .UseCommand("mit.party.natures_minne")
+            .RetryUntilWindowEnd()
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
     }
 }

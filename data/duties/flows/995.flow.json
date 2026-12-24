@@ -73,14 +73,15 @@
       },
       "toleranceYalms": 3,
       "bossKey": "t_k5fa_995",
-      "primaryBossDataId": 0,
+      "primaryBossDataId": 13546,
       "arenaBounds": {
-        "shape": "Unbounded",
+        "shape": "Circle",
         "center": {
-          "x": 100.04,
+          "x": 100,
           "y": 0,
-          "z": 111.021
-        }
+          "z": 100
+        },
+        "radius": 20
       },
       "waitForParty": true,
       "partyGatherDistanceYalms": 18

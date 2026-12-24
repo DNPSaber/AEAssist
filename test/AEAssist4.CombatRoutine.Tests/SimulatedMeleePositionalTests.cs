@@ -762,6 +762,78 @@ public sealed class SimulatedMeleePositionalTests
         Assert.Equal(JobActionPositional.Flank, SimulatedCombatWorld.EvaluateSector(world.Player.PositionYalms, Vector3.Zero, 0f));
     }
 
+    [Fact]
+    public void NeedsTrueNorthHandlesImminentDangerAndStatelessMovementExtrapolation()
+    {
+        var target = new EntitySnapshot(
+            BossId,
+            DataId: 1001,
+            CombatEntityCategory.Hostile,
+            Vector3.Zero,
+            HitboxRadiusYalms: 1.0f,
+            FacingRadians: 0f,
+            IsMoving: false,
+            IsCasting: false,
+            CastActionId: null,
+            CastRemainingMs: null,
+            IsTargetable: true,
+            IsHostile: true,
+            IsDead: false,
+            InCombat: true,
+            CurrentHp: 1_000_000,
+            MaxHp: 1_000_000,
+            CurrentMp: 10_000,
+            MaxMp: 10_000,
+            CurrentTargetObjectId: null);
+
+        static PlayerSnapshot MakePlayer(Vector3 pos, bool isMoving = false, float facing = 0f) =>
+            new(1, JobId.Samurai, 100, pos, facing, 100_000, 100_000, 10_000, 10_000, IsMoving: isMoving, IsDead: false, InCombat: true);
+
+        var slowUnsafe = new WorldHints { IsAvailable = true, IsPositionSafe = false, MaxCastTimeMs = 3_000 };
+        var imminentUnsafe = new WorldHints { IsAvailable = true, IsPositionSafe = false, MaxCastTimeMs = 700 };
+        var unknownHorizonUnsafe = new WorldHints { IsAvailable = true, IsPositionSafe = false, MaxCastTimeMs = null };
+        var zeroCastUnsafe = new WorldHints { IsAvailable = true, IsPositionSafe = false, MaxCastTimeMs = 0 };
+        var safeHints = new WorldHints { IsAvailable = true, IsPositionSafe = true };
+
+        // 正确身位 + 慢预告 AOE（未移动）→ 不误开。
+        Assert.False(JobActionPositional.NeedsTrueNorth(MakePlayer(new Vector3(0f, 0f, -2.5f)), in target, JobActionPositional.Rear, in slowUnsafe, 850));
+        // 正确身位 + 无倒计时/超 10s 预告危险区（MaxCastTimeMs = null）→ 不误开。
+        Assert.False(JobActionPositional.NeedsTrueNorth(MakePlayer(new Vector3(0f, 0f, -2.5f)), in target, JobActionPositional.Rear, in unknownHorizonUnsafe, 850));
+        // 正确身位 + 迫近 AOE（判定 ≤ 剩余 GCD，含 MaxCastTimeMs = 0）→ 提前开。
+        Assert.True(JobActionPositional.NeedsTrueNorth(MakePlayer(new Vector3(0f, 0f, -2.5f)), in target, JobActionPositional.Rear, in imminentUnsafe, 850));
+        Assert.True(JobActionPositional.NeedsTrueNorth(MakePlayer(new Vector3(0f, 0f, -2.5f)), in target, JobActionPositional.Rear, in zeroCastUnsafe, 850));
+        // 正确身位 + 慢预告危险区内且留在背面扇区移动 → 不误开。
+        Assert.False(JobActionPositional.NeedsTrueNorth(MakePlayer(new Vector3(0f, 0f, -2.5f), isMoving: true, facing: MathF.PI), in target, JobActionPositional.Rear, in slowUnsafe, 850));
+
+        // 正确背面靠侧边界 + BMR 安全但正在向东跑出扇区 → 外推命中侧面，提前开。
+        Assert.True(JobActionPositional.NeedsTrueNorth(MakePlayer(new Vector3(1.5f, 0f, -2.5f), isMoving: true, facing: MathF.PI * 0.5f), in target, JobActionPositional.Rear, in safeHints, 850));
+        // 正确背面正中 + 向南跑（仍留在背面扇区）→ 不误开。
+        Assert.False(JobActionPositional.NeedsTrueNorth(MakePlayer(new Vector3(0f, 0f, -2.5f), isMoving: true, facing: MathF.PI), in target, JobActionPositional.Rear, in safeHints, 850));
+        // 距离目标圆心过近（< 1.0y）→ 跳过外推，避免穿心翻转误开。
+        Assert.False(JobActionPositional.NeedsTrueNorth(MakePlayer(new Vector3(0f, 0f, -0.5f), isMoving: true, facing: MathF.PI * 0.5f), in target, JobActionPositional.Rear, in safeHints, 850));
+
+        // 改进 A：真实速度向量优先于自动面向（面向 Boss 0f，但水平侧移向东）→ 命中侧面，提前开。
+        var strafingPlayer = MakePlayer(new Vector3(1.5f, 0f, -2.5f), isMoving: true, facing: 0f) with
+        {
+            VelocityYalmsPerSecond = new Vector3(6f, 0f, 0f)
+        };
+        Assert.True(JobActionPositional.NeedsTrueNorth(in strafingPlayer, in target, JobActionPositional.Rear, in safeHints, 850));
+
+        // 改进 A：速度向量低于 0.5 y/s（原地抖动）时不回退到 FacingRadians → 不误开。
+        var jitterPlayer = MakePlayer(new Vector3(1.5f, 0f, -2.5f), isMoving: true, facing: MathF.PI * 0.5f) with
+        {
+            VelocityYalmsPerSecond = new Vector3(0.1f, 0f, 0f)
+        };
+        Assert.False(JobActionPositional.NeedsTrueNorth(in jitterPlayer, in target, JobActionPositional.Rear, in safeHints, 850));
+
+        // 改进 A：真实速度向南留在背面（即便面向侧方 +PI/2）→ 不误开。
+        var stayingRearPlayer = MakePlayer(new Vector3(0f, 0f, -2.5f), isMoving: true, facing: MathF.PI * 0.5f) with
+        {
+            VelocityYalmsPerSecond = new Vector3(0f, 0f, -6f)
+        };
+        Assert.False(JobActionPositional.NeedsTrueNorth(in stayingRearPlayer, in target, JobActionPositional.Rear, in safeHints, 850));
+    }
+
     private static SimulatedCombatWorld CreateReaperWorld(Vector3 playerPosition, float bossFacing, bool omnidirectional = false) =>
         CreateMeleeWorld(JobId.Reaper, playerPosition, bossFacing, omnidirectional);
 
