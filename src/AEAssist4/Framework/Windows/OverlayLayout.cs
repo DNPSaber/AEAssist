@@ -107,12 +107,12 @@ public sealed record OverlayLayout(
 // 渲染器与设置页只读这里的常量——同一个区间写第二遍就必然写歪一次。
 internal static class OverlayLayoutLimits
 {
-    // 载荷格式版本（v7）；读取更早的存档时在 reconcile 阶段自动升级。
+    // 载荷格式版本（v8）；读取更早的存档时在 reconcile 阶段自动升级。
     // v5 = 浮岛改版换外观默认值；v6 = 解锁变成"调整位置"模式（解锁期间面板里的开关和热键不响应点击），窗格默认锁定；
-    // v7 = 默认浮层项间距由 4 调到 10。
+    // v7 = 默认浮层项间距由 4 调到 10；v8 = 职业特定开关默认隐藏（DefaultHiddenKeys），保留 5 项宿主通用开关默认可见。
     // 规矩：只要改了下面任何一个"默认值"，就必须把版本号加一，并在 OverlayLayoutReconcile 里把"还停在旧默认值上"的存档迁过来，
     // 同时在 OverlayLayoutReconcileTests 里加一条用旧存档做输入的用例。只改默认值不迁存档，老用户看到的仍是旧样子。
-    internal const int SchemaVersion = 7;
+    internal const int SchemaVersion = 8;
 
     // 外观默认值是在这一版换的：更早的存档才需要迁外观。
     internal const int IslandRestyleVersion = 5;
@@ -122,6 +122,9 @@ internal static class OverlayLayoutLimits
 
     // 从这一版起默认浮层项间距改为 10：v5～v6 存档里还停在旧默认 4 的项要迁过来。
     internal const int ItemSpacingDefaultVersion = 7;
+
+    // 从这一版起默认应用 OverlayPane.DefaultHiddenKeys，将职业特定开关默认收进隐藏列表（用户后续点亮眼睛后不再重新隐藏）。
+    internal const int DefaultHiddenItemsVersion = 8;
 
     // v5（浮岛改版）之前的默认值：存档里还等于这些值的参数视为"用户没调过"，升级时迁到新默认值。
     internal const float LegacyIconSize = 40f;

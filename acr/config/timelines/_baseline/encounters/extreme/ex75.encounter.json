@@ -49,7 +49,7 @@
           "zh-CN": "虚无巨影",
           "en": "Looming Shadow"
         },
-        "role": "focus",
+        "role": "aoe",
         "spawnMs": 175704,
         "despawnMs": 235507,
         "targetable": [
@@ -68,13 +68,13 @@
           "zh-CN": "虚无之攻影",
           "en": "Aggressive Shadow"
         },
-        "role": "focus",
-        "spawnMs": 186564,
-        "despawnMs": 208040,
+        "role": "aoe",
+        "spawnMs": 185364,
+        "despawnMs": 239769,
         "targetable": [
           [
-            186564,
-            208040
+            185364,
+            239769
           ]
         ]
       },
@@ -88,12 +88,12 @@
           "en": "Protective Shadow"
         },
         "role": "aoe",
-        "spawnMs": 207889,
-        "despawnMs": 218401,
+        "spawnMs": 185364,
+        "despawnMs": 235507,
         "targetable": [
           [
-            207889,
-            218401
+            185364,
+            235507
           ]
         ]
       },
@@ -107,12 +107,31 @@
           "en": "Soothing Shadow"
         },
         "role": "aoe",
-        "spawnMs": 207889,
-        "despawnMs": 221972,
+        "spawnMs": 185364,
+        "despawnMs": 235507,
         "targetable": [
           [
-            207889,
-            221972
+            185364,
+            235507
+          ]
+        ]
+      },
+      {
+        "id": "beacon_in_the_dark",
+        "dataId": 19915,
+        "bnpcNameId": 14754,
+        "name": "Beacon in the Dark",
+        "nameI18n": {
+          "zh-CN": "光之征兆",
+          "en": "Beacon in the Dark"
+        },
+        "role": "focus",
+        "spawnMs": 238880,
+        "despawnMs": 251789,
+        "targetable": [
+          [
+            238880,
+            251789
           ]
         ]
       }

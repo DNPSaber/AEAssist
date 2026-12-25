@@ -80,7 +80,7 @@ internal static class DragoonOgcdRules
     private static bool HasUrgentProc(in DragoonOgcdContext ctx) =>
         ctx.StarcrossLeft is > 0 and <= UrgentProcMs
         || ctx.NastrondLeft is > 0 and <= UrgentProcMs
-        || (ctx.DashSafe && ctx.Level >= StardiverLevel && ctx.LifeLeft is > 0 and <= UrgentProcMs
+        || (ctx.AutoDamageDashEnabled && ctx.DashSafe && ctx.Level >= StardiverLevel && ctx.LifeLeft is > 0 and <= UrgentProcMs
             && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance))
         || ctx.DragonsFlightLeft is > 0 and <= UrgentProcMs
         || ctx.DiveReadyLeft is > 0 and <= UrgentProcMs;
@@ -96,7 +96,7 @@ internal static class DragoonOgcdRules
             return HostileOgcd(Starcross, in ctx.Target);
         if (ctx.NastrondLeft is > 0 and <= UrgentProcMs && ReadyOnTarget(ctx.Frame, Nastrond, in ctx.Target, ctx.Distance, DragonLineLength, ctx.Native))
             return HostileOgcd(Nastrond, in ctx.Target);
-        if (ctx.DashSafe && ctx.Level >= StardiverLevel && ctx.LifeLeft is > 0 and <= UrgentProcMs
+        if (ctx.AutoDamageDashEnabled && ctx.DashSafe && ctx.Level >= StardiverLevel && ctx.LifeLeft > 0 && ctx.LifeLeft <= UrgentProcMs
             && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance)
             && ReadyOnTarget(ctx.Frame, Stardiver, in ctx.Target, ctx.Distance, DiveRange, ctx.Native))
             return HostileOgcd(Stardiver, in ctx.Target);
@@ -265,7 +265,7 @@ internal static class DragoonOgcdRules
         var stardiverUrgent = ctx.LifeLeft <= 6_000
             || ctx.FightRemainingMs <= UrgentProcMs
             || (ctx.DowntimeInMs is > 0 and <= UrgentProcMs);
-        if (ctx.DashSafe && ctx.Level >= StardiverLevel && ctx.LifeLeft > 0
+        if (ctx.AutoDamageDashEnabled && ctx.DashSafe && ctx.Level >= StardiverLevel && ctx.LifeLeft > 0
             && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance)
             && (stardiverUrgent || (!ctx.WaitForCoreBuffs && !ctx.HoldJumpMoving && IsStardiverCleanWeave(in ctx)))
             && ReadyOnTarget(ctx.Frame, Stardiver, in ctx.Target, ctx.Distance, DiveRange, ctx.Native))
@@ -279,7 +279,7 @@ internal static class DragoonOgcdRules
     {
         var raidSoon = ctx.BurstClock.ExpectedInMs is > 0 and <= 15_000;
         // 龙炎冲是长冷却突进爆发：四人本非 Boss 小怪阶段一律不使用，留待首领战。
-        if (ctx.DashSafe && ctx.Level >= DragonfireDiveLevel && !ctx.Frame.BurstDisabled && !ctx.Pack.IsDungeonTrash
+        if (ctx.AutoDamageDashEnabled && ctx.DashSafe && ctx.Level >= DragonfireDiveLevel && !ctx.Frame.BurstDisabled && !ctx.Pack.IsDungeonTrash
             && !ctx.HoldLongTrashBurst
             && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance)
             && !ctx.OpenerWaitingPowerSurge && !ctx.LitanyBurstHold && !ctx.DowntimeBurstHold

@@ -394,6 +394,22 @@ internal static class ScenarioAlternatingWavesBenchmark
             }
 
             var slidecastOpen = isCasting && castRemainMs <= slidecastWindowMs;
+            var zones = SpatialValueZoneSet.Empty;
+            if (nowSec < 2.8f)
+            {
+                var z = SpatialValueZone.CreateCircle(
+                    1u,
+                    leyLinesCenter,
+                    radiusYalms: 2.85f,
+                    leaveCliffPenalty: 30f,
+                    ZonePriorityLayer.SelfAnchor,
+                    ZoneFlags.IsPrimarySelfAnchor | ZoneFlags.SampleBoundaryRing | ZoneFlags.IntersectActiveHazards | ZoneFlags.SuppressExtraClearance | ZoneFlags.RelaxNonExactGoal,
+                    edgeSoftWeightScale: 0.15f,
+                    safeHorizonSec: 10f,
+                    boundarySampleCount: 12);
+                zones.TryAdd(in z);
+            }
+
             var player = new SolverPlayerState
             {
                 Position = pos,
@@ -404,8 +420,7 @@ internal static class ScenarioAlternatingWavesBenchmark
                 EffectiveGcdSec = 2.5f,
                 CurrentCastTotalSec = isCasting ? castTotalMs * 0.001f : 0f,
                 NextCastDurationSec = castTotalMs * 0.001f,
-                HasActiveLeyLines = nowSec < 2.8f,
-                ActiveLeyLinesCenterXZ = leyLinesCenter,
+                ValueZones = zones,
             };
 
             // 按距最近威胁的剩余可滑步周期数估算总滑步预算（单步 0.45s * 6y/s = 2.7y，双步棘轮 5.4y）。
@@ -424,10 +439,7 @@ internal static class ScenarioAlternatingWavesBenchmark
                     isCasting: isCasting,
                     remainingCastSec: player.RemainingCastSec,
                     slidecastReachYalms: slidecastReach,
-                    hasBeneficialAnchor: nowSec < 2.8f,
-                    beneficialAnchorCenterXZ: leyLinesCenter,
-                    beneficialAnchorRadiusYalms: 2.85f,
-                    beneficialAnchorWeight: 30f)
+                    valueZones: zones)
                 : CombatValueField.None;
 
             var res = solver.Solve(

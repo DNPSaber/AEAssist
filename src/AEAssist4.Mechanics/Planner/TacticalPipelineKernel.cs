@@ -100,8 +100,10 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
 
         if (bypassMacro && input.PlatformIslandCount == 0)
         {
-            domain = input.ArenaSummary.HasCorridorPatch && input.CorridorPatch.HasAnchor
-                ? new WalkableDomain(input.ArenaSummary.Arena, input.CorridorPatch)
+            var corridor = input.ArenaSummary.HasCorridorPatch && input.CorridorPatch.HasAnchor ? input.CorridorPatch : null;
+            var floorGrid = input.ArenaSummary.HasFloorGrid && input.FloorGrid.HasData ? input.FloorGrid : null;
+            domain = corridor is not null || floorGrid is not null
+                ? new WalkableDomain(input.ArenaSummary.Arena, corridor, floorGrid)
                 : WalkableDomain.FromArena(input.ArenaSummary.Arena);
         }
         else
@@ -232,12 +234,12 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
         output.Urgency01 = res.Urgency01;
         output.RequiredMoveDistanceYalms = res.RequiredMoveDistanceYalms;
         output.PreferredSlidecastDir = res.PreferredSlidecastDir;
-        output.StayedInLeyLines = res.StayedInLeyLines;
+        output.StayedInStationAnchor = res.StayedInStationAnchor;
         output.HasStochasticPrior = res.HasStochasticPrior;
         output.StochasticMoveProb = res.StochasticMoveProb;
         output.StochasticMoveDistanceP95Yalms = res.StochasticMoveDistanceP95Yalms;
         output.StochasticMoveDemandCvarGcds = res.StochasticMoveDemandCvarGcds;
-        output.StochasticLeyLinesDwellProb = res.StochasticLeyLinesDwellProb;
+        output.StochasticStationDwellProb = res.StochasticStationDwellProb;
         output.ExpectedInstantDemandMeanGcds = res.ExpectedInstantDemandMeanGcds;
         output.TargetPointXZ = res.TargetPoint;
         output.NextWaypointXZ = res.NextWaypoint;

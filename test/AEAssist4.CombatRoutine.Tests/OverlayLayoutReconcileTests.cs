@@ -781,6 +781,72 @@ public sealed class OverlayLayoutReconcileTests
         Assert.Equal(OverlayLayoutLimits.DefaultItemSpacing + HotkeyIconSkin.BadgeOverhangX, infinite.PaddingX, 3);
     }
 
+    [Fact]
+    public void NullStoredLayoutAppliesDefaultHiddenKeys()
+    {
+        var declared = new[]
+        {
+            new OverlayPane("p1", "p1.title", OverlayPaneKind.Controls, ["job-a", "host.burst", "job-b"])
+            {
+                DefaultHiddenKeys = ["job-a", "job-b"],
+            },
+        };
+
+        var pane = Assert.Single(OverlayLayoutReconcile.Apply(null, declared, Owner).Panes);
+
+        Assert.Equal(["job-a", "host.burst", "job-b"], pane.Order);
+        Assert.Equal(["job-a", "job-b"], pane.Hidden);
+    }
+
+    // v7 升级至 v8 时：声明在 DefaultHiddenKeys 中的项自动收进隐藏列表，用户原有的 Order/Hidden/位置与外观原样保留。
+    [Fact]
+    public void V7LayoutMigratesDefaultHiddenKeysIntoHidden()
+    {
+        var v7 = new OverlayLayout(
+            SchemaVersion: 7,
+            Owner,
+            Revision: 9,
+            [Pane("p1", order: ["job-a", "host.burst", "host.potion"], hidden: ["host.potion"], x: 180, y: 90, alpha: 0.5, locked: true)],
+            [0.3, 0.4, 0.5],
+            Clickthrough: false);
+        var declared = new[]
+        {
+            new OverlayPane("p1", "p1.title", OverlayPaneKind.Controls, ["job-a", "host.burst", "host.potion"])
+            {
+                DefaultHiddenKeys = ["job-a"],
+            },
+        };
+
+        var migrated = OverlayLayoutReconcile.Apply(v7, declared, Owner);
+        var pane = Assert.Single(migrated.Panes);
+
+        Assert.Equal(OverlayLayoutLimits.SchemaVersion, migrated.SchemaVersion);
+        Assert.Equal(180f, pane.X);
+        Assert.Equal(90f, pane.Y);
+        Assert.Equal(0.5, pane.Alpha, 3);
+        Assert.Equal(["job-a", "host.burst", "host.potion"], pane.Order);
+        Assert.Equal(["host.potion", "job-a"], pane.Hidden);
+    }
+
+    // v8 存档中用户手动点亮过的项（仍在 Order 且不在 Hidden）不会被重新隐藏；新增的默认隐藏项仍自动隐藏。
+    [Fact]
+    public void V8UnhiddenDefaultHiddenItemStaysVisibleWhileNewOneStartsHidden()
+    {
+        var v8 = Layout(Pane("p1", order: ["job-a", "host.burst"], hidden: []));
+        var declared = new[]
+        {
+            new OverlayPane("p1", "p1.title", OverlayPaneKind.Controls, ["job-a", "host.burst", "job-new"])
+            {
+                DefaultHiddenKeys = ["job-a", "job-new"],
+            },
+        };
+
+        var pane = Assert.Single(OverlayLayoutReconcile.Apply(v8, declared, Owner).Panes);
+
+        Assert.Equal(["job-a", "host.burst", "job-new"], pane.Order);
+        Assert.Equal(["job-new"], pane.Hidden);
+    }
+
     private static readonly SettingsOwner Owner = new(new RotationIdentity(new PackageId("package"), new RotationId("rotation")));
 
     private static OverlayPane Pane(string key, string[] items, int perRow = 4)

@@ -514,7 +514,9 @@ public sealed class ViperCombatRunTests
             Assert.Equal("hotkeys", hotkeysPane.Key);
             Assert.Equal(["mit.party.feint", "util.true_north", "util.anti_kb"], hotkeysPane.ItemKeys);
 
-            Assert.Empty(loaded.Ui.Definition.Controls);
+            var autoSnap = Assert.Single(loaded.Ui.Definition.Controls);
+            Assert.Equal("auto-ranged-filler", autoSnap.Key);
+            Assert.True(autoSnap.DefaultValue.Bool);
             Assert.Empty(loaded.Ui.Definition.Settings);
             Assert.Empty(loaded.Ui.Definition.Presets);
 
@@ -651,6 +653,29 @@ public sealed class ViperCombatRunTests
             new ReachabilityFrame(noCoilBase, (_, _) => false),
             new NamedCommandContext(0, default));
         Assert.Equal(NamedCommandOutcome.Rejected, feintCmd.Outcome);
+    }
+
+    [Fact]
+    public void AutoRangedFillerToggleSuppressesWrithingSnapWhilePreservingUncoiledFury()
+    {
+        var frozen = FreezeViperRotation();
+        var gcd = frozen.ResolverHandlers["Gcd:viper-gcd"];
+        var fillerOffCtx = new ResolverContext(1, default,
+            new Dictionary<string, SettingValue> { [MobilitySettingKeys.AutoRangedFiller] = SettingValue.FromBool(false) });
+
+        var noCoil = BuildViperFrame(
+            frozen.ActionCatalog,
+            new ViperGauge(0, 0, 0, ViperDreadCombo.None, ViperSerpentCombo.None),
+            distance: 8f,
+            actionOverride: DisableViperProcs);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(noCoil, fillerOffCtx).Outcome);
+
+        var withCoil = BuildViperFrame(
+            frozen.ActionCatalog,
+            new ViperGauge(1, 0, 0, ViperDreadCombo.None, ViperSerpentCombo.None),
+            distance: 8f,
+            actionOverride: DisableViperProcs);
+        Assert.Equal("uncoiled-fury", gcd(withCoil, fillerOffCtx).Intent.ActionKey.Value);
     }
 
     [Fact]

@@ -61,8 +61,8 @@ public readonly struct GoalSpec
     public float DeadbandYalms { get; init; }
     /// <summary>是否要求精确站位占格（为 false 时允许大范围宽松锚点）。</summary>
     public bool RequiresExactOccupancy { get; init; }
-    /// <summary>目标求值时玩家是否处于活跃黑魔纹圆盘内。</summary>
-    public bool IsInActiveLeyLines { get; init; }
+    /// <summary>目标求值时玩家是否处于活跃驻留锚点圆盘内。</summary>
+    public bool IsInActiveStationAnchor { get; init; }
     /// <summary>目标绝对截止时刻（秒；0 或非有限值表示无截止死线）。</summary>
     public float DeadlineSec { get; init; }
 
@@ -171,14 +171,14 @@ public readonly struct GoalSpec
     };
 
     /// <summary>判断候选位置是否已满足当前目标要求。</summary>
-    public bool IsSatisfiedAt(Vector2 pos) => IsSatisfiedAt(pos, IsInActiveLeyLines);
+    public bool IsSatisfiedAt(Vector2 pos) => IsSatisfiedAt(pos, IsInActiveStationAnchor);
 
-    /// <summary>判断候选位置是否已满足当前目标要求（支持黑魔纹宽松锚点）。</summary>
-    public bool IsSatisfiedAt(Vector2 pos, bool inActiveLeyLines) => Kind switch
+    /// <summary>判断候选位置是否已满足当前目标要求（支持驻留锚点宽松容差）。</summary>
+    public bool IsSatisfiedAt(Vector2 pos, bool inActiveStationAnchor) => Kind switch
     {
         GoalKind.None => true,
         GoalKind.PointAnchor when !RequiresExactOccupancy =>
-            Vector2.Distance(pos, TargetPosition) <= ((inActiveLeyLines || IsInActiveLeyLines) ? 6.0f : 4.0f),
+            Vector2.Distance(pos, TargetPosition) <= ((inActiveStationAnchor || IsInActiveStationAnchor) ? 6.0f : 4.0f),
         GoalKind.PointAnchor or GoalKind.SoakDisk => Vector2.Distance(pos, TargetPosition) <= MathF.Max(DeadbandYalms, MaxRangeYalms) + 0.02f,
         GoalKind.NpcOracleGoal => UptimeWeight <= 0f || Vector2.Distance(pos, TargetPosition) <= DeadbandYalms,
         GoalKind.MeleeTargetRing or GoalKind.RangedCircle => Vector2.Distance(pos, TargetPosition) is var d && d <= MaxRangeYalms + 0.02f && d >= MathF.Max(0f, MinRangeYalms - 0.02f),
@@ -209,7 +209,7 @@ public readonly struct GoalSpec
         var d = Vector2.Distance(candidate, TargetPosition);
         return Kind switch
         {
-            GoalKind.PointAnchor when !RequiresExactOccupancy => MathF.Max(0f, d - MathF.Max(DeadbandYalms, IsInActiveLeyLines ? 6.0f : 4.0f)),
+            GoalKind.PointAnchor when !RequiresExactOccupancy => MathF.Max(0f, d - MathF.Max(DeadbandYalms, IsInActiveStationAnchor ? 6.0f : 4.0f)),
             GoalKind.PointAnchor or GoalKind.NpcOracleGoal => MathF.Max(0f, d - DeadbandYalms),
             GoalKind.SoakDisk => d > MaxRangeYalms ? 10f + ((d - MaxRangeYalms) * 3f) : 0f,
             GoalKind.MeleeTargetRing or GoalKind.PositionalSector => MathF.Max(0f, d - MaxRangeYalms) + (MathF.Max(0f, MinRangeYalms - d) * 0.5f),
@@ -309,7 +309,7 @@ public readonly struct GoalSpec
             {
                 var unit = diffTarget / distTarget;
                 var anchorDeadband = Kind == GoalKind.PointAnchor && !RequiresExactOccupancy
-                    ? MathF.Max(DeadbandYalms, IsInActiveLeyLines ? 6.0f : 4.0f)
+                    ? MathF.Max(DeadbandYalms, IsInActiveStationAnchor ? 6.0f : 4.0f)
                     : DeadbandYalms;
                 if (Kind is GoalKind.PointAnchor or GoalKind.NpcOracleGoal && distTarget > anchorDeadband)
                     grad += unit * UptimeWeight;

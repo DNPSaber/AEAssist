@@ -112,7 +112,7 @@ public sealed partial class Ba1artEncounterScript
                 var state = ((uint)param1 << 16) | param2;
                 if (state == 0x00010002u && actor.DataId == OidElectricwall)
                 {
-                    Module.SetCurrentBounds(ElectricWallArena);
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ElectricWallArena);
                     _donutActive = false;
                 }
             }

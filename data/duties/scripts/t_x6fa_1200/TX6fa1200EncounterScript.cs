@@ -191,13 +191,13 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
                     {
                         _warningActive = false;
                         _shrunk = true;
-                        Module.SetCurrentBounds(ArenaBoundsSpec.Rect(ArenaCenterXZ, 10f, 10f, 45f * DegToRad));
+                        Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(ArenaCenterXZ, 10f, 10f, 45f * DegToRad));
                     }
                 }
                 else if (mapEffect.Index == 0x1B && mapEffect.State == 0x00080004u)
                 {
                     _shrunk = false;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(ArenaCenterXZ, 20f, 20f, 45f * DegToRad));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(ArenaCenterXZ, 20f, 20f, 45f * DegToRad));
                 }
             }
 

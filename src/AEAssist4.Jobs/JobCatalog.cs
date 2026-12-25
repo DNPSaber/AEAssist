@@ -57,6 +57,23 @@ public static class JobCatalog
         return false;
     }
 
+    /// <summary>零堆分配读取指定职业自定义量谱槽位整数值（供位移前提与通用策略表数据驱动查询）。</summary>
+    public static bool TryReadCustomGaugeField(JobId job, in JobGaugePayload payload, byte slot, out int value)
+    {
+        switch (job)
+        {
+            case JobId.Dragoon when payload.Kind == JobGaugeKind.Dragoon && payload.Dragoon is { } drg && slot < Dragoon.DragoonGaugeModel.Fields.Count:
+                value = Dragoon.DragoonGaugeModel.Read(drg, slot);
+                return true;
+            case JobId.Samurai when payload.Kind == JobGaugeKind.Samurai && payload.Samurai is { } sam && slot < Samurai.SamuraiGaugeModel.Fields.Count:
+                value = Samurai.SamuraiGaugeModel.Read(sam, slot);
+                return true;
+            default:
+                value = 0;
+                return false;
+        }
+    }
+
     private static IJobDefinition?[] Index(Func<IJobDefinition, int> key)
     {
         var entries = new IJobDefinition?[All.Max(key) + 1];

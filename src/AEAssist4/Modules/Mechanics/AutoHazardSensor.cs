@@ -17,6 +17,7 @@ namespace AEAssist4.Mechanics;
 public sealed class AutoHazardSensor
 {
     private const float AutoAoeMaxRadiusYalms = 44f;
+    private const float UnmarkedRaidwideMinRadiusYalms = 35f;
     private const float CastSettlementWindowSec = 0.35f;
     private const float DefaultConeHalfAngleRad = MathF.PI / 4f;
     private const float DefaultHeadmarkerRadiusYalms = 5.0f;
@@ -371,6 +372,15 @@ public sealed class AutoHazardSensor
     {
         if (geom.EffectRange <= 0.5f || geom.EffectRange > AutoAoeMaxRadiusYalms)
             return false;
+
+        if (!isOnlineAoe
+            && geom.CastType == 2
+            && geom.OmenId == 0
+            && !geom.TargetArea
+            && geom.EffectRange >= UnmarkedRaidwideMinRadiusYalms)
+        {
+            return false;
+        }
 
         if (isOnlineAoe)
             return true;

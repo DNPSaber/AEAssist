@@ -30,7 +30,8 @@ public sealed class MovementAndDutyMemApiTests
             typeof(IMemApiNpcRepair),
             typeof(IMemApiEventDialog),
             typeof(IMemApiReturn),
-            typeof(IMemApiNavigation)
+            typeof(IMemApiNavigation),
+            typeof(IMemApiCollision)
         };
 
         foreach (var serviceType in expectedServices)
@@ -53,6 +54,8 @@ public sealed class MovementAndDutyMemApiTests
         Assert.IsType<MockMemApiWorldInteraction>(provider.GetRequiredService<IMemApiWorldInteraction>());
         Assert.IsType<MockMemApiDutyControl>(provider.GetRequiredService<IMemApiDutyControl>());
         Assert.IsType<MockMemApiNavigation>(provider.GetRequiredService<IMemApiNavigation>());
+        var collision = Assert.IsType<MockMemApiCollision>(provider.GetRequiredService<IMemApiCollision>());
+        Assert.False(collision.IsAvailable);
 
         var data = Assert.IsType<MockMemApiData>(provider.GetRequiredService<IMemApiData>());
         data.SetActionGeometry(12345, new ActionGeometryInfo(CastType: 2, EffectRange: 8, XAxisModifier: 0, Range: 25, TargetArea: true, OmenId: 1));

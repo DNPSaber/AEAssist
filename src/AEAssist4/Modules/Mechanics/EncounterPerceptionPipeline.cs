@@ -52,6 +52,8 @@ public readonly struct PerceptionFrameSnapshot
     public WalkableDomain Domain { get; init; }
     /// <summary>确定性小队职能站位快照。</summary>
     public PartyRosterSnapshot PartyRoster { get; init; }
+    /// <summary>本地玩家当前 8 人职能位（缺失时按有效职能确定性映射）。</summary>
+    public PartyPosition LocalPartyPosition { get; init; }
     /// <summary>当前帧合并后的基础危险原语数量（尚未注入击退逆像）。</summary>
     public int BaseHazardCount { get; init; }
     /// <summary>当前帧采样的队友瞬时位姿数量。</summary>
@@ -62,13 +64,30 @@ public readonly struct PerceptionFrameSnapshot
     public float AntiKnockbackRemainingSec { get; init; }
     /// <summary>玩家当前是否持有冲刺状态。</summary>
     public bool HasSprintStatus { get; init; }
-    /// <summary>玩家当前是否持有黑魔纹状态。</summary>
-    public bool HasLeyLinesStatus { get; init; }
-    /// <summary>是否在场上定位到玩家己方黑魔纹圆心。</summary>
-    public bool HasLeyLinesCenter { get; init; }
-    /// <summary>己方黑魔纹圆心坐标 XZ。</summary>
-    public Vector2 LeyLinesCenterXZ { get; init; }
+    /// <summary>通用空间价值区集合（由职业驻留锚点与友方增益阵数据驱动生成）。</summary>
+    public SpatialValueZoneSet ValueZones { get; init; }
+    /// <summary>是否存在活跃的自身核心驻留锚点。</summary>
+    public bool HasActiveStationAnchor { get; init; }
+    /// <summary>自身核心驻留锚点圆心坐标 XZ。</summary>
+    public Vector2 ActiveStationCenterXZ { get; init; }
+    /// <summary>自身核心驻留锚点有效求解半径（yalms）。</summary>
+    public float ActiveStationRadiusYalms { get; init; }
+    /// <summary>自身核心驻留锚点安全前瞻窗（秒）。</summary>
+    public float ActiveStationSafeHorizonSec { get; init; }
 }
+
+/// <summary>动态物理地面采样与脚本交叉验证只读诊断快照。</summary>
+public readonly record struct DynamicFloorDebugInfo(
+    bool Available,
+    bool HasData,
+    int WalkableCells,
+    int BlockedCells,
+    int ReachableCells,
+    int DisconnectedCells,
+    uint TopologyVersion,
+    int LastFrameRays,
+    int MismatchCount,
+    string LastMismatchKind);
 
 /// <summary>
 /// 选敌前置机制感知管线（严格零循环依赖、单线程零堆分配）：
@@ -86,8 +105,6 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
     private const uint DirectorUpdateWipeRecommenceAlt = 0x4000000Fu;
     private const uint DirectorUpdateWipeRecommence = 0x40000010u;
     private const uint StatusSprint = 50u;
-    private const uint StatusLeyLines = 737u;
-    private const uint EntityDataIdLeyLines = 0x179u;
 
     private readonly Configuration _configuration;
     private readonly EncounterHost _encounterHost;
@@ -98,6 +115,8 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
     private readonly ICondition? _condition;
     private readonly IMemApiAura? _auras;
     private readonly MovementArbiter? _movementArbiter;
+    private readonly DynamicFloorSampler? _dynamicFloorSampler;
+    private readonly ArenaPhysicsValidator? _arenaPhysicsValidator;
 
     private readonly EncounterMechanicSink _sink = new();
     private readonly BossArenaGate _arenaGate = new();
@@ -140,7 +159,9 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
         RollingPatchSampler? patchSampler = null,
         ICondition? condition = null,
         IMemApiAura? auras = null,
-        MovementArbiter? movementArbiter = null)
+        MovementArbiter? movementArbiter = null,
+        DynamicFloorSampler? dynamicFloorSampler = null,
+        ArenaPhysicsValidator? arenaPhysicsValidator = null)
     {
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _encounterHost = encounterHost ?? throw new ArgumentNullException(nameof(encounterHost));
@@ -151,6 +172,8 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
         _condition = condition;
         _auras = auras;
         _movementArbiter = movementArbiter;
+        _dynamicFloorSampler = dynamicFloorSampler;
+        _arenaPhysicsValidator = arenaPhysicsValidator;
     }
 
     /// <inheritdoc />
@@ -197,6 +220,32 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
 
     /// <summary>最近一次已执行的机制感知帧输出快照。</summary>
     public PerceptionFrameSnapshot LastSnapshot => _lastSnapshot;
+
+    /// <summary>关联的动态地面物理采样器（未注入时为 null）。</summary>
+    internal DynamicFloorSampler? DynamicFloorSampler => _dynamicFloorSampler;
+
+    /// <summary>关联的脚本与物理地面交叉验证器（未注入时为 null）。</summary>
+    internal ArenaPhysicsValidator? ArenaPhysicsValidator => _arenaPhysicsValidator;
+
+    /// <summary>获取动态地面采样与脚本交叉验证的只读诊断快照。</summary>
+    public DynamicFloorDebugInfo GetDynamicFloorDebugInfo()
+    {
+        if (_dynamicFloorSampler is null)
+            return default;
+
+        var grid = _dynamicFloorSampler.Grid;
+        return new DynamicFloorDebugInfo(
+            Available: _dynamicFloorSampler.IsCollisionAvailable,
+            HasData: grid.HasData,
+            WalkableCells: grid.WalkableCellCount,
+            BlockedCells: grid.BlockedCellCount,
+            ReachableCells: grid.ReachableCellCount,
+            DisconnectedCells: grid.DisconnectedWalkableCellCount,
+            TopologyVersion: grid.TopologyVersion,
+            LastFrameRays: _dynamicFloorSampler.LastFrameStats.RaysIssued,
+            MismatchCount: _arenaPhysicsValidator?.MismatchCount ?? 0,
+            LastMismatchKind: _arenaPhysicsValidator?.LastMismatchKind ?? string.Empty);
+    }
 
     /// <summary>本帧是否已通过 <see cref="OnPreTargetFrame"/> 提前完成机制感知且尚未被后续消费。</summary>
     internal bool HasUnconsumedPreTargetPerception => !_preTargetConsumed;
@@ -332,6 +381,8 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
         LastHasNearbyHostiles = false;
         _arenaGate.Reset();
         _allyKinematics.Reset();
+        _dynamicFloorSampler?.Reset();
+        _arenaPhysicsValidator?.Reset();
         _sink.BeginFrame(0f);
         _hazardSensor.ResetTransientEvents();
         _encounterHost.ReleaseAll();
@@ -395,6 +446,8 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
             _hazardSensor.ResetTransientEvents(preserveSequenceCursors: !isFullReset);
             _arenaGate.Reset();
             _allyKinematics.Reset();
+            _dynamicFloorSampler?.Reset();
+            _arenaPhysicsValidator?.Reset();
             if (hadPriorTerritory && (territoryChanged || sessionChanged))
                 (_corridorPatch ?? _patchSampler?.Patch)?.Reset();
             _baseHazardCount = 0;
@@ -459,7 +512,8 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
         _sink.BeginFrame(nowSec);
         var hasEncounterEngine = _encounterHost.EvaluateFrame(in frame, nowSec, unchecked((long)frame.Header.RuntimeSessionId), _sink);
         var curStageId = inCombat && _arenaGate.IsBossEngaged ? _encounterHost.ActiveStageId : string.Empty;
-        if (!string.Equals(curStageId, _lastStageId, StringComparison.Ordinal))
+        var stageChanged = !string.Equals(curStageId, _lastStageId, StringComparison.Ordinal);
+        if (stageChanged)
         {
             if (!string.IsNullOrEmpty(curStageId))
                 CombatLog.TrustPhase(_lastStageId.Length == 0 ? null : _lastStageId, curStageId, trigger: "stage_change", src: nameof(MechanicsCoordinator));
@@ -528,20 +582,24 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
         _lastPlayerXZ = playerXZ;
         _hasLastPlayerPos = true;
 
-        // 5. 场地边界门控与走廊滚动补丁按需预热。
-        var arena = _sink.HasArenaBounds ? _sink.ArenaBounds : ArenaBounds.CreateUnbounded();
+        // 5. 场地边界门控、动态物理地面采样与走廊滚动补丁按需预热。
+        var rawArena = _sink.HasArenaBounds ? _sink.ArenaBounds : ArenaBounds.CreateUnbounded();
+        var arena = rawArena;
         if (!_arenaGate.Allows(in arena, playerXZ))
             arena = ArenaBounds.CreateUnbounded();
         _lastArenaBounds = arena;
 
-        // 过滤覆盖整张有限场地的不可规避全屏 AutoCast 圆形 AOE（如全屏 AOEs/死刑级全屏伤害），保留脚本声明危险。
-        if (!arena.IsUnbounded && baseCount > 0)
+        // 过滤覆盖整张有限场地或无界场地中半径过大的不可规避全屏 AutoCast 圆形 AoE，保留脚本声明危险。
+        if (baseCount > 0)
         {
             var writeIdx = 0;
             for (var i = 0; i < baseCount; i++)
             {
-                if (IsUnavoidableFullArenaAutoCircle(in _baseHazards[i], in _baseHazardMeta[i], in arena))
+                if ((!arena.IsUnbounded && IsUnavoidableFullArenaAutoCircle(in _baseHazards[i], in _baseHazardMeta[i], in arena))
+                    || (arena.IsUnbounded && IsUnsafeUnboundedAutoRaidwideCircle(in _baseHazards[i], in _baseHazardMeta[i], in arena, hasPlayerPos: true, playerXZ)))
+                {
                     continue;
+                }
                 if (writeIdx != i)
                 {
                     _baseHazards[writeIdx] = _baseHazards[i];
@@ -568,21 +626,46 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
         var activeCorridorPatch = arena.IsUnbounded && corridorPatch is { HasAnchor: true }
             ? corridorPatch
             : null;
-        var domain = new WalkableDomain(arena, activeCorridorPatch);
+        _dynamicFloorSampler?.UpdateFrame(
+            in frame,
+            in arena,
+            playerPos3D,
+            nowSec,
+            _encounterHost.ActiveDutyKey,
+            curStageId,
+            didResetRun,
+            stageChanged);
+        var activeFloorGrid = _dynamicFloorSampler is { Grid.HasData: true }
+            ? _dynamicFloorSampler.Grid
+            : null;
+        var domain = new WalkableDomain(arena, activeCorridorPatch, activeFloorGrid);
         _lastDomain = domain;
 
-        // 6. 读取玩家免疫/冲刺/黑魔纹状态与队友运动学快照。
+        if (activeFloorGrid is not null)
+        {
+            _arenaPhysicsValidator?.Observe(
+                in rawArena,
+                activeFloorGrid,
+                playerXZ,
+                nowSec,
+                inCombat,
+                _arenaGate.IsBossEngaged,
+                _encounterHost.ActiveDutyKey,
+                curStageId);
+        }
+
+        // 6. 读取玩家免疫/冲刺状态、通用空间驻留锚点/增益阵与队友运动学快照。
         ReadPlayerMobilityStatuses(
             in frame,
             out var hasAntiKb,
             out var antiKbRemSec,
-            out var hasSprint,
-            out var hasLeyLinesStatus);
-        var leyLinesCenterXZ = Vector2.Zero;
-        var hasLeyLinesCenter = hasLeyLinesStatus
-            && TryFindPlayerLeyLinesCenter(entities, frame.Player.ObjectId, out leyLinesCenterXZ);
+            out var hasSprint);
+        var valueZones = CollectStationValueZones(in frame, entities, playerPos3D);
+        var hasStationAnchor = valueZones.TryGetPrimarySelfAnchor(out var primaryStation);
 
         var partyRoster = PartyPositionResolver.ResolveDeterministic(in frame);
+        var effectiveRole = frame.Player.Role ?? PartyPositionResolver.InferRole(frame.Player.JobId, frame.Player.Role);
+        var localPartyPos = ResolveLocalPartyPosition(partyRoster.SelfPosition, effectiveRole);
         UpdateAllyKinematics(in frame, entities, nowSec);
         _allyPoseCount = FillAllyPoses(in frame, in partyRoster, _allyPoses);
         var localPlayerSlot = ResolveLocalPlayerPartySlot(in frame);
@@ -611,16 +694,22 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
             Arena = arena,
             Domain = domain,
             PartyRoster = partyRoster,
+            LocalPartyPosition = localPartyPos,
             BaseHazardCount = baseCount,
             AllyPoseCount = _allyPoseCount,
             HasAntiKnockbackImmunity = hasAntiKb,
             AntiKnockbackRemainingSec = antiKbRemSec,
             HasSprintStatus = hasSprint,
-            HasLeyLinesStatus = hasLeyLinesStatus,
-            HasLeyLinesCenter = hasLeyLinesCenter,
-            LeyLinesCenterXZ = leyLinesCenterXZ
+            ValueZones = valueZones,
+            HasActiveStationAnchor = hasStationAnchor,
+            ActiveStationCenterXZ = hasStationAnchor ? primaryStation.CenterXZ : Vector2.Zero,
+            ActiveStationRadiusYalms = hasStationAnchor ? primaryStation.Param1 : 0f,
+            ActiveStationSafeHorizonSec = hasStationAnchor ? primaryStation.SafeHorizonSec : 0f
         };
     }
+
+    internal const float UnboundedAutoRaidwideMinRadiusYalms = 35f;
+    internal const float UnboundedAutoRaidwideEdgeEscapeReachYalms = 15f;
 
     /// <summary>判定是否为覆盖整张有限场地的不可规避自动传感圆形全屏 AoE（绝不过滤脚本声明危险）。</summary>
     internal static bool IsUnavoidableFullArenaAutoCircle(
@@ -631,6 +720,39 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
         && hazard.Kind == HazardKind.Circle
         && !arena.IsUnbounded
         && arena.IsCompletelyCoveredByCircle(hazard.Origin, hazard.Param1);
+
+    /// <summary>
+    /// 判定是否为无界场地中实际不可躲避的自动传感大圆全屏 AoE（绝不过滤脚本声明危险）。
+    /// 若玩家靠近圆边缘且在可躲避距离内，保留该危险避免误吞边缘可躲大圆。
+    /// </summary>
+    internal static bool IsUnsafeUnboundedAutoRaidwideCircle(
+        in HazardPrimitive hazard,
+        in HazardMetadata meta,
+        in ArenaBounds arena) =>
+        IsUnsafeUnboundedAutoRaidwideCircle(in hazard, in meta, in arena, hasPlayerPos: false, Vector2.Zero);
+
+    /// <summary>判定无界场地自动传感大圆是否无法通过常规移动躲出边缘。</summary>
+    internal static bool IsUnsafeUnboundedAutoRaidwideCircle(
+        in HazardPrimitive hazard,
+        in HazardMetadata meta,
+        in ArenaBounds arena,
+        bool hasPlayerPos,
+        Vector2 playerXZ)
+    {
+        if (meta.Source != HazardSourceKind.AutoCast
+            || hazard.Kind != HazardKind.Circle
+            || !arena.IsUnbounded
+            || hazard.Param1 < UnboundedAutoRaidwideMinRadiusYalms)
+        {
+            return false;
+        }
+
+        if (!hasPlayerPos)
+            return true;
+
+        var distToEdge = hazard.Param1 - Vector2.Distance(playerXZ, hazard.Origin);
+        return distToEdge > UnboundedAutoRaidwideEdgeEscapeReachYalms;
+    }
 
     /// <summary>解析本地玩家在 8 人小队中的确定性槽位下标（0..7）。</summary>
     internal static int ResolveLocalPlayerPartySlot(in CombatFrame frame)
@@ -654,18 +776,16 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
         return count < 8 ? count : 0;
     }
 
-    /// <summary>读取玩家当前的防击退免疫、冲刺与黑魔纹状态（零堆分配）。</summary>
+    /// <summary>读取玩家当前的防击退免疫与冲刺状态（零堆分配）。</summary>
     internal static void ReadPlayerMobilityStatuses(
         in CombatFrame frame,
         out bool hasAntiKb,
         out float antiKbRemainingSec,
-        out bool hasSprint,
-        out bool hasLeyLines)
+        out bool hasSprint)
     {
         hasAntiKb = false;
         antiKbRemainingSec = 0f;
         hasSprint = false;
-        hasLeyLines = false;
         var playerId = frame.Player.ObjectId;
         var statuses = frame.Statuses.Span;
         for (var i = 0; i < statuses.Length; i++)
@@ -686,30 +806,100 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
             {
                 hasSprint = true;
             }
-            else if (st.StatusId == StatusLeyLines)
-            {
-                hasLeyLines = true;
-            }
         }
     }
 
-    /// <summary>查找本地玩家放置在场上的黑魔纹圆心坐标 XZ。</summary>
-    internal static bool TryFindPlayerLeyLinesCenter(
+    /// <summary>
+    /// 依据 <see cref="AEAssist4.Jobs.JobStationCatalog.Anchors"/> 通用感知自身驻留锚点与友方增益阵，
+    /// 构造零堆分配多槽 <see cref="SpatialValueZoneSet"/>（零职业枚举与零 ID 字面量）。
+    /// </summary>
+    internal static SpatialValueZoneSet CollectStationValueZones(
+        in CombatFrame frame,
         ReadOnlySpan<EntitySnapshot> entities,
-        ulong playerId,
-        out Vector2 centerXZ)
+        Vector3 playerPos3D)
     {
-        for (var i = 0; i < entities.Length; i++)
+        var zones = SpatialValueZoneSet.Empty;
+        var playerId = frame.Player.ObjectId;
+        var playerXZ = new Vector2(playerPos3D.X, playerPos3D.Z);
+        var anchors = AEAssist4.Jobs.JobStationCatalog.Anchors;
+        var statuses = frame.Statuses.Span;
+
+        for (var a = 0; a < anchors.Length; a++)
         {
-            ref readonly var e = ref entities[i];
-            if (e.DataId == EntityDataIdLeyLines && e.OwnerObjectId == playerId && e.PositionYalms is { } pos)
+            ref readonly var spec = ref anchors[a];
+            if (spec.RequiredStatusId != 0u && !PlayerHasStatus(statuses, playerId, spec.RequiredStatusId))
+                continue;
+
+            var found = false;
+            var bestDistSq = spec.OwnerFilter == AEAssist4.Jobs.StationAnchorOwnerFilter.SelfOnly
+                ? float.PositiveInfinity
+                : 12f * 12f;
+            var bestCenter = Vector2.Zero;
+
+            for (var i = 0; i < entities.Length; i++)
             {
-                centerXZ = new Vector2(pos.X, pos.Z);
-                return true;
+                ref readonly var e = ref entities[i];
+                if (e.DataId != spec.EntityDataId || e.PositionYalms is not { } pos)
+                    continue;
+                if (spec.OwnerFilter == AEAssist4.Jobs.StationAnchorOwnerFilter.SelfOnly && e.OwnerObjectId != playerId)
+                    continue;
+
+                var xz = new Vector2(pos.X, pos.Z);
+                var dSq = Vector2.DistanceSquared(playerXZ, xz);
+                if (spec.OwnerFilter == AEAssist4.Jobs.StationAnchorOwnerFilter.SelfOnly)
+                {
+                    bestCenter = xz;
+                    found = true;
+                    break;
+                }
+                if (dSq < bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    bestCenter = xz;
+                    found = true;
+                }
             }
+
+            if (!found)
+                continue;
+
+            var flags = ZoneFlags.None;
+            if (spec.IsSelfAnchor)
+                flags |= ZoneFlags.IsPrimarySelfAnchor | ZoneFlags.IntersectActiveHazards | ZoneFlags.RelaxNonExactGoal;
+            if (spec.BoundarySampleCount > 0)
+                flags |= ZoneFlags.SampleBoundaryRing;
+            if (spec.SuppressExtraClearance)
+                flags |= ZoneFlags.SuppressExtraClearance;
+            if (spec.TrackDisplacementTimer)
+                flags |= ZoneFlags.TrackDisplacementTimer;
+            if (spec.OwnerFilter == AEAssist4.Jobs.StationAnchorOwnerFilter.SelfOnly)
+                flags |= ZoneFlags.RequireOwnerMatch;
+
+            var layer = spec.IsSelfAnchor ? ZonePriorityLayer.SelfAnchor : ZonePriorityLayer.PartyBuff;
+            var zone = SpatialValueZone.CreateCircle(
+                spec.ZoneTagId,
+                bestCenter,
+                spec.EffectiveRadiusYalms,
+                spec.LeaveCliffPenalty,
+                layer,
+                flags,
+                slopeWeight: 2.0f,
+                edgeSoftWeightScale: spec.EdgeSoftWeightScale,
+                safeHorizonSec: spec.SafeHorizonSec,
+                boundarySampleCount: spec.BoundarySampleCount);
+            zones.TryAdd(in zone);
         }
 
-        centerXZ = Vector2.Zero;
+        return zones;
+    }
+
+    private static bool PlayerHasStatus(ReadOnlySpan<StatusSnapshot> statuses, ulong playerId, uint statusId)
+    {
+        for (var i = 0; i < statuses.Length; i++)
+        {
+            if (statuses[i].TargetObjectId == playerId && statuses[i].StatusId == statusId)
+                return true;
+        }
         return false;
     }
 
@@ -747,6 +937,22 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
         }
 
         _allyKinematics.Update(_allySnapshots.AsSpan(0, count), bossOrigin, nowSec);
+    }
+
+    private static PartyPosition ResolveLocalPartyPosition(PartyPosition rosterPosition, JobRole effectiveRole)
+    {
+        if (rosterPosition != PartyPosition.None)
+            return rosterPosition;
+
+        return effectiveRole switch
+        {
+            JobRole.Tank => PartyPosition.MT,
+            JobRole.Healer => PartyPosition.H1,
+            JobRole.MeleeDps => PartyPosition.D1,
+            JobRole.RangedDps => PartyPosition.D3,
+            JobRole.MagicDps => PartyPosition.D4,
+            _ => PartyPosition.None
+        };
     }
 
     private int FillAllyPoses(in CombatFrame frame, in PartyRosterSnapshot partyRoster, Span<TacticalAllyPose> dest)

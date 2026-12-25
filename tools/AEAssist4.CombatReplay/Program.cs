@@ -547,6 +547,8 @@ public static class Program
             LuminaSqpackPath = args.GetValueOrDefault("lumina-sqpack"),
             MobilityPolicy = ParseMobilityPolicy(args.GetValueOrDefault("mobility-policy")),
             EnableDutyFlowApproach = args.ContainsKey("dutyflow-approach"),
+            AutoApproachTargetInCombat = !args.ContainsKey("no-combat-approach"),
+            EnableTimelineChoreography = !args.ContainsKey("no-choreography"),
             StrategyPresetId = strategy,
             DisableWaymarks = disableWaymarks,
             HighFidelity = args.ContainsKey("high-fidelity"),
@@ -576,6 +578,7 @@ public static class Program
             $"sub={report.Substitution.SubstituteJobId}->{report.Substitution.Target.PartyPosition}({report.Substitution.Fidelity},casts={report.Substitution.Target.CastCount}) " +
             $"waymarks={report.WaymarkSource} acr={report.AcrLoaded}({report.LoadedRotationId ?? "none"}) " +
             $"hits={report.Scorecard.UnplannedHits} fatal={report.Scorecard.FatalViolations} " +
+            $"gtHits={report.Scorecard.IndependentGroundTruthHits} unmodeledGtHits={report.Scorecard.UnmodeledGroundTruthHits} " +
             $"actions={report.Scorecard.TotalActionsUsed} gcds={report.Scorecard.TotalGcdCount} " +
             $"uptime={report.Scorecard.ActiveGcdUptime:P1} epps={report.Scorecard.EffectivePotencyPerSec:F1} " +
             $"mit={report.Scorecard.MitigationCoverageRate:P0} interrupts={report.Scorecard.CastInterrupts} " +
@@ -625,6 +628,8 @@ public static class Program
                 LuminaSqpackPath = args.GetValueOrDefault("lumina-sqpack"),
                 MobilityPolicy = ParseMobilityPolicy(args.GetValueOrDefault("mobility-policy")),
                 EnableDutyFlowApproach = args.ContainsKey("dutyflow-approach"),
+            AutoApproachTargetInCombat = !args.ContainsKey("no-combat-approach"),
+            EnableTimelineChoreography = !args.ContainsKey("no-choreography"),
                 StrategyPresetId = s,
                 DisableWaymarks = disableWaymarks,
                 HighFidelity = args.ContainsKey("high-fidelity"),
@@ -785,6 +790,8 @@ public static class Program
                 LuminaSqpackPath = args.GetValueOrDefault("lumina-sqpack"),
                 MobilityPolicy = ParseMobilityPolicy(args.GetValueOrDefault("mobility-policy")),
                 EnableDutyFlowApproach = args.ContainsKey("dutyflow-approach"),
+            AutoApproachTargetInCombat = !args.ContainsKey("no-combat-approach"),
+            EnableTimelineChoreography = !args.ContainsKey("no-choreography"),
                 StrategyPresetId = strategy,
                 DisableWaymarks = args.ContainsKey("no-waymarks"),
                 HighFidelity = args.ContainsKey("high-fidelity"),
@@ -1091,13 +1098,13 @@ public static class Program
               fetch                 --report <url|code:fightId> | --encounter <id> [--realm cn|global] [--out-dir <dir>] [--force]
               fetch-cohort          --encounter <id> [--encounter-key <slug>] [--realm cn|global] [--count >=20] [--train-ratio 0.70] [--max-per-report 2] [--require-zero-death-role <role>] [--out-dir <dir>] [--manifest <path>] [--credentials <path>] [--resume] [--force]
               mine-turret-analysis  --cohort <cohort.json> --split train --encounter <slug> --encounter-timeline <path> --out <turret-analysis.json> [--job <JobId>] [--bucket-ms 1000] [--no-waymarks]
-              tri-replay            --fflogs <path> | --combat-log <path> [--encounter <key>] [--job <JobId>] [--strategy <id>] [--lumina-sqpack <path>] [--mobility-policy conservative|aggressive|disabled] [--dutyflow-approach] [--no-waymarks] [--high-fidelity] [--acr-dir <dir>] [--out-report <path>] [--out-four-axis <path>] [--print-four-axis]
-              matrix                (--fflogs <path> | --cohort <cohort.json>) [--mode standard|train-holdout|cv] [--folds 5] [--encounter <key>] [--strategies game8,cn-pug,naur] [--lumina-sqpack <path>] [--mobility-policy conservative|aggressive|disabled] [--dutyflow-approach] [--expand-perspectives] [--with-perturbations] [--high-fidelity] [--workers <N>] [--worker-single] [--out <path>]
+              tri-replay            --fflogs <path> | --combat-log <path> [--encounter <key>] [--job <JobId>] [--strategy <id>] [--lumina-sqpack <path>] [--mobility-policy conservative|aggressive|disabled] [--dutyflow-approach] [--no-combat-approach] [--no-choreography] [--no-waymarks] [--high-fidelity] [--acr-dir <dir>] [--out-report <path>] [--out-four-axis <path>] [--print-four-axis]
+              matrix                (--fflogs <path> | --cohort <cohort.json>) [--mode standard|train-holdout|cv] [--folds 5] [--encounter <key>] [--strategies game8,cn-pug,naur] [--lumina-sqpack <path>] [--mobility-policy conservative|aggressive|disabled] [--dutyflow-approach] [--no-combat-approach] [--no-choreography] [--expand-perspectives] [--with-perturbations] [--high-fidelity] [--workers <N>] [--worker-single] [--out <path>]
               waymarks              --encounter <key> [--strategy <id>]
               replay                --fflogs <path> [--augment <path>] [--module <key>] [--pos D1] [--strategy game8] [--lumina-sqpack <path>] [--out-report <path>] [--out-log <path>] [--out-trace <path>] [--out-four-axis <path>] [--print-four-axis]
               replay-log            --combat-log <path> [--module <key>] [--pos D1] [--strategy game8] [--out-report <path>] [--out-trace <path>] [--out-four-axis <path>] [--print-four-axis]
               compare               --fflogs <path> [--strat-a game8] [--strat-b moogle] [--pos D1] [--lumina-sqpack <path>] [--out <path>]
-              four-axis-bench       [--scenario <S1..S5|id>] [--out <path>] [--json] [--quiet]
+              four-axis-bench       [--scenario <S1..S6|id>] [--out <path>] [--json] [--quiet]
             """);
     }
 }

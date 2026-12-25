@@ -239,7 +239,7 @@ public sealed class D06amaurotEncounterScript : MultiBossEncounterScript
                 _brokenCount = 0;
                 _apoActive = false;
                 _apoCasts = 0;
-                Module.SetCurrentBounds(ArenaBoundsSpec.Rect(new Vector2(0f, -45f), 10f, 30f));
+                Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(new Vector2(0f, -45f), 10f, 30f));
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink)
@@ -332,9 +332,9 @@ public sealed class D06amaurotEncounterScript : MultiBossEncounterScript
             {
                 // Shrinks northward bridge sections after 1st and 3rd alcoves break.
                 if (_brokenCount >= 3)
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(new Vector2(0f, -25f), 10f, 10f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(new Vector2(0f, -25f), 10f, 10f));
                 else if (_brokenCount >= 1)
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(new Vector2(0f, -35f), 10f, 20f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(new Vector2(0f, -35f), 10f, 20f));
             }
         }
 

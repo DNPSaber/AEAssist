@@ -86,7 +86,7 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                 {
                     _shrunk = true;
                     _warningActive = false;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Circle(ArenaCenterXZ, 20f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(ArenaCenterXZ, 20f));
                 }
             }
 
@@ -727,7 +727,7 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                 {
                     _shrunk = true;
                     _warningActive = false;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(ArenaCenterXZ, 20f, 20f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(ArenaCenterXZ, 20f, 20f));
                 }
             }
 

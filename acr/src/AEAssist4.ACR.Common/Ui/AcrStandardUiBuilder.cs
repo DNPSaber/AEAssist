@@ -17,7 +17,9 @@ public sealed class AcrStandardUiBuilder
     private readonly List<RotationChangelogEntry> _changelog = [];
     private readonly List<OverlayPane> _explicitPanes = [];
     private readonly List<string> _overlayToggleKeys = [];
+    private readonly List<string> _overlayDefaultHiddenToggleKeys = [];
     private readonly List<string> _overlayHotkeyKeys = [];
+    private readonly List<string> _overlayDefaultHiddenHotkeyKeys = [];
 
     private string _controlsPaneKey = "controls";
     private string _controlsPaneTitleKey = string.Empty;
@@ -27,7 +29,7 @@ public sealed class AcrStandardUiBuilder
     private string _hotkeysPaneTitleKey = string.Empty;
     private int _hotkeysPanePerRow = 4;
 
-    /// <summary>添加一个公开开关控件，并可选加入默认 <c>controls</c> 浮层窗格。</summary>
+    /// <summary>添加一个公开开关控件，并可选加入默认 <c>controls</c> 浮层窗格（默认在浮层隐藏，可由玩家在面板管理中点亮）。</summary>
     public AcrStandardUiBuilder AddToggle(
         string key,
         string labelKey,
@@ -36,7 +38,8 @@ public sealed class AcrStandardUiBuilder
         string? sectionKey = null,
         string? descriptionKey = null,
         bool includeInOverlay = true,
-        IReadOnlyList<UiDependency>? dependencies = null)
+        IReadOnlyList<UiDependency>? dependencies = null,
+        bool defaultHidden = true)
     {
         var control = new UiControl(
             key,
@@ -51,17 +54,25 @@ public sealed class AcrStandardUiBuilder
         };
         _controls.Add(control);
         if (includeInOverlay)
+        {
             _overlayToggleKeys.Add(key);
+            if (defaultHidden)
+                _overlayDefaultHiddenToggleKeys.Add(key);
+        }
         return this;
     }
 
     /// <summary>添加一个公开控件到控制面板集合。</summary>
-    public AcrStandardUiBuilder AddControl(UiControl control, bool includeInOverlay = false)
+    public AcrStandardUiBuilder AddControl(UiControl control, bool includeInOverlay = false, bool defaultHidden = true)
     {
         ArgumentNullException.ThrowIfNull(control);
         _controls.Add(control);
         if (includeInOverlay && control.Kind is UiControlKind.Toggle or UiControlKind.Button)
+        {
             _overlayToggleKeys.Add(control.Key);
+            if (defaultHidden)
+                _overlayDefaultHiddenToggleKeys.Add(control.Key);
+        }
         return this;
     }
 
@@ -262,7 +273,8 @@ public sealed class AcrStandardUiBuilder
         string? iconFile = null,
         bool combatOnly = true,
         IReadOnlyList<UiDependency>? conditions = null,
-        bool includeInOverlay = true)
+        bool includeInOverlay = true,
+        bool defaultHidden = false)
     {
         _hotkeys.Add(new RotationHotkey(
             key,
@@ -282,7 +294,11 @@ public sealed class AcrStandardUiBuilder
             IconFile = iconFile,
         });
         if (includeInOverlay)
+        {
             _overlayHotkeyKeys.Add(key);
+            if (defaultHidden)
+                _overlayDefaultHiddenHotkeyKeys.Add(key);
+        }
         return this;
     }
 
@@ -387,10 +403,18 @@ public sealed class AcrStandardUiBuilder
         {
             var built = new List<OverlayPane>(2)
             {
-                new(_controlsPaneKey, _controlsPaneTitleKey, OverlayPaneKind.Controls, _overlayToggleKeys.ToArray(), _controlsPanePerRow),
+                new(_controlsPaneKey, _controlsPaneTitleKey, OverlayPaneKind.Controls, _overlayToggleKeys.ToArray(), _controlsPanePerRow)
+                {
+                    DefaultHiddenKeys = _overlayDefaultHiddenToggleKeys.ToArray(),
+                },
             };
             if (_overlayHotkeyKeys.Count > 0)
-                built.Add(new(_hotkeysPaneKey, _hotkeysPaneTitleKey, OverlayPaneKind.Hotkeys, _overlayHotkeyKeys.ToArray(), _hotkeysPanePerRow));
+            {
+                built.Add(new(_hotkeysPaneKey, _hotkeysPaneTitleKey, OverlayPaneKind.Hotkeys, _overlayHotkeyKeys.ToArray(), _hotkeysPanePerRow)
+                {
+                    DefaultHiddenKeys = _overlayDefaultHiddenHotkeyKeys.ToArray(),
+                });
+            }
             panes = built.ToArray();
         }
 

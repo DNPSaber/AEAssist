@@ -34,6 +34,7 @@ internal static class OverlayLayoutReconcile
     {
         var source = UpgradeIfNeeded(stored);
         var legacyLook = stored is not null && stored.SchemaVersion < OverlayLayoutLimits.IslandRestyleVersion;
+        var migrateDefaultHidden = stored is not null && stored.SchemaVersion < OverlayLayoutLimits.DefaultHiddenItemsVersion;
 
         var storedPanes = new Dictionary<string, OverlayPaneLayout>(StringComparer.Ordinal);
         if (source is not null)
@@ -45,7 +46,7 @@ internal static class OverlayLayoutReconcile
         foreach (var declaration in declared)
         {
             panes.Add(storedPanes.TryGetValue(declaration.Key, out var existing)
-                ? ReconcilePane(existing, declaration, legacyLook)
+                ? ReconcilePane(existing, declaration, legacyLook, migrateDefaultHidden)
                 : NewPane(declaration, panes, defaults));
         }
 
@@ -219,8 +220,12 @@ internal static class OverlayLayoutReconcile
         return changed ? rows : panes;
     }
 
-    // 已有窗格：只动"键集合"与"越界数值"，其余字段原样带过来。
-    private static OverlayPaneLayout ReconcilePane(OverlayPaneLayout stored, OverlayPane declaration, bool legacyLook)
+    // 已有窗格：只动"键集合"、"越界数值"与首次/跨版本迁移的默认隐藏项，其余字段原样带过来。
+    private static OverlayPaneLayout ReconcilePane(
+        OverlayPaneLayout stored,
+        OverlayPane declaration,
+        bool legacyLook,
+        bool migrateDefaultHidden)
     {
         // 浮岛改版前热键窗格按声明的每行个数排（通常 4 个、两排）；还停在声明值上的旧存档改成一条"坞"。
         var storedPerRow = legacyLook && declaration.Kind == OverlayPaneKind.Hotkeys && stored.PerRow == declaration.DefaultPerRow
@@ -228,6 +233,7 @@ internal static class OverlayLayoutReconcile
             : stored.PerRow;
         var declaredKeys = declaration.ItemKeys;
         var declared = new HashSet<string>(declaredKeys, StringComparer.Ordinal);
+        var previouslyKnown = new HashSet<string>(stored.Order ?? [], StringComparer.Ordinal);
 
         var order = new List<string>(declaredKeys.Count);
         var placed = new HashSet<string>(StringComparer.Ordinal);
@@ -244,6 +250,20 @@ internal static class OverlayLayoutReconcile
         foreach (var key in stored.Hidden ?? [])
             if (declared.Contains(key) && hiddenSeen.Add(key))
                 hidden.Add(key);
+
+        if (declaration.DefaultHiddenKeys.Count > 0)
+        {
+            var defaultHidden = new HashSet<string>(declaration.DefaultHiddenKeys, StringComparer.Ordinal);
+            foreach (var key in declaredKeys)
+            {
+                if (defaultHidden.Contains(key)
+                    && (migrateDefaultHidden || !previouslyKnown.Contains(key))
+                    && hiddenSeen.Add(key))
+                {
+                    hidden.Add(key);
+                }
+            }
+        }
 
         var x = float.IsFinite(stored.X) ? stored.X : OverlayLayoutLimits.DefaultOriginX;
         var y = float.IsFinite(stored.Y) ? stored.Y : OverlayLayoutLimits.DefaultOriginY;
@@ -273,6 +293,7 @@ internal static class OverlayLayoutReconcile
             ? OverlayGrid.BelowPane(placed[^1])
             : new Vector2(OverlayLayoutLimits.DefaultOriginX, OverlayLayoutLimits.DefaultOriginY);
 
+        var initialHidden = ResolveInitialHidden(declaration);
         return new OverlayPaneLayout(
             declaration.Key,
             Visible: true,
@@ -283,7 +304,21 @@ internal static class OverlayLayoutReconcile
             // 默认锁定：平时点开关、点热键不会误拖；要调位置在"快捷"里点"解锁位置"。
             Locked: true,
             declaration.ItemKeys,
-            Array.Empty<string>());
+            initialHidden);
+    }
+
+    private static IReadOnlyList<string> ResolveInitialHidden(OverlayPane declaration)
+    {
+        if (declaration.DefaultHiddenKeys.Count == 0 || declaration.ItemKeys.Count == 0)
+            return Array.Empty<string>();
+
+        var declared = new HashSet<string>(declaration.ItemKeys, StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var hidden = new List<string>(declaration.DefaultHiddenKeys.Count);
+        foreach (var key in declaration.DefaultHiddenKeys)
+            if (declared.Contains(key) && seen.Add(key))
+                hidden.Add(key);
+        return hidden.Count == 0 ? Array.Empty<string>() : hidden;
     }
 
     private static StandalonePanelLayout ReconcilePanel(StandalonePanelLayout stored)

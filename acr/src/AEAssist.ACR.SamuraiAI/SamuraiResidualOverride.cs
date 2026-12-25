@@ -481,6 +481,7 @@ internal static class SamuraiResidualOverride
                 return false;
             case 7:
                 if (ctx.Level >= EnpiLevel
+                    && (HasStatus(ctx.Frame, EnhancedEnpiStatus) || ctx.AllowUnenhancedEnpi)
                     && ReadyOnTarget(ctx.Frame, Enpi, ctx.Target, ctx.Distance is <= EnpiRange, ctx.Forecast))
                 {
                     result = IntentBuild.Gcd(Enpi.Key, ctx.Hostile);
@@ -708,6 +709,7 @@ internal static class SamuraiResidualOverride
                 return false;
             case 111:
                 if (ctx.EffectiveKenki >= GyotenCost + SamuraiOgcdRules.ComputeKenkiReserve(in ctx)
+                    && ctx.AutoDamageDashEnabled
                     && !ctx.Frame.IsProactiveAttack
                     && ctx.Frame.WorldHints.IsDashSafe != false
                     && ctx.Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement

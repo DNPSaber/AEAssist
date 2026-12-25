@@ -23,6 +23,12 @@ internal sealed class MechanicsModuleStartup : IModuleStartup
         services.TryAddSingleton<PartyPositionResolver>();
         services.TryAddSingleton<AutoHazardSensor>();
         services.TryAddSingleton<MechanicsUnplannedHitTracker>();
+        services.TryAddSingleton<DynamicFloorGrid>();
+        services.TryAddSingleton(static sp => new DynamicFloorSampler(
+            sp.GetService<IMemApiCollision>(),
+            sp.GetRequiredService<DynamicFloorGrid>(),
+            sp.GetService<IComputeClock>()));
+        services.TryAddSingleton<ArenaPhysicsValidator>();
         services.TryAddSingleton<IComputeClock>(static sp =>
             new FrameworkComputeClockBridge(sp.GetRequiredService<AEAssist4.Framework.Services.IComputeClock>()));
         services.TryAddSingleton(static sp => new EncounterHost(

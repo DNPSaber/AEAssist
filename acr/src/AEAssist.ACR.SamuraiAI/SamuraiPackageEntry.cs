@@ -61,6 +61,7 @@ public sealed class SamuraiPackageEntry : IRoutinePackage, ICombatRoutinePackage
             .OnUpdate((frame, context) =>
             {
                 policy.Observe(frame);
+                policy.PublishMobilityLease(frame, context);
                 debugMonitor.Observe(frame, SamuraiDebugPanel.Sample);
                 context.TrySetFact(
                     "melee.desired_positional",

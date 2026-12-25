@@ -69,7 +69,7 @@ public sealed class D02towerOfBabilEncounterScript : MultiBossEncounterScript
             public override void Reset()
             {
                 _donutActive = false;
-                Module.SetCurrentBounds(StartingBounds);
+                Module.ClearArenaModifier(10);
             }
 
             public override void OnMapEffect(in MapEffectEvent mapEffect)
@@ -77,7 +77,7 @@ public sealed class D02towerOfBabilEncounterScript : MultiBossEncounterScript
                 if (mapEffect.Index == 0x00 && mapEffect.State == 0x00020001u)
                 {
                     _donutActive = false;
-                    Module.SetCurrentBounds(SmallerBounds);
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, SmallerBounds);
                 }
             }
 
@@ -379,16 +379,16 @@ public sealed class D02towerOfBabilEncounterScript : MultiBossEncounterScript
 
         private sealed class ArenaChangeComponent(EncounterModule module) : EncounterComponent(module)
         {
-            public override void Reset() => Module.SetCurrentBounds(ArenaBoundsSpec.Rect(UpperArenaCenter, 19.5f, 19.5f));
+            public override void Reset() => Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(UpperArenaCenter, 19.5f, 19.5f));
 
             public override void OnMapEffect(in MapEffectEvent mapEffect)
             {
                 if (mapEffect.Index != 0x03)
                     return;
                 if (mapEffect.State == 0x00020001u)
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(LowerArenaCenter, 19.5f, 19.5f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(LowerArenaCenter, 19.5f, 19.5f));
                 else if (mapEffect.State == 0x00080004u)
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(UpperArenaCenter, 19.5f, 19.5f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(UpperArenaCenter, 19.5f, 19.5f));
             }
         }
 

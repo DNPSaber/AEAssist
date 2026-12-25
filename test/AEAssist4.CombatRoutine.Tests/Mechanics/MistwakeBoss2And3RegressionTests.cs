@@ -99,8 +99,7 @@ public sealed class MistwakeBoss2And3RegressionTests
         {
             Position = new Vector2(281f, -282.5f),
             MoveSpeedYalmsPerSec = 6.0f,
-            EffectiveGcdSec = 2.5f,
-            HasActiveLeyLines = false
+            EffectiveGcdSec = 2.5f
         };
 
         var solver = new HybridAvoidanceSolver();
@@ -137,13 +136,18 @@ public sealed class MistwakeBoss2And3RegressionTests
         // Exact Boss 2 t=8107 repro: Ley Lines centered at (281, -282.75), radius 2.85 -> northernmost point is (281, -285.60)
         // where cone SDF = 0.60 * sin(30 deg) = 0.30y (only 0.05y above hard margin 0.25y, fatal under 0.30y deadband).
         var llCenter = new Vector2(281f, -282.75f);
+        var llZones = SpatialValueZoneSet.Empty;
+        var llZone = SpatialValueZone.CreateCircle(
+            1u, llCenter, 2.85f, 50.0f, ZonePriorityLayer.SelfAnchor,
+            ZoneFlags.IsPrimarySelfAnchor | ZoneFlags.SampleBoundaryRing | ZoneFlags.IntersectActiveHazards | ZoneFlags.SuppressExtraClearance | ZoneFlags.RelaxNonExactGoal,
+            edgeSoftWeightScale: 0.15f, safeHorizonSec: 10f, boundarySampleCount: 12);
+        llZones.TryAdd(in llZone);
         var player = new SolverPlayerState
         {
             Position = llCenter,
             MoveSpeedYalmsPerSec = 6.0f,
             EffectiveGcdSec = 2.5f,
-            HasActiveLeyLines = true,
-            ActiveLeyLinesCenterXZ = llCenter
+            ValueZones = llZones
         };
 
         var solver = new HybridAvoidanceSolver();
@@ -152,7 +156,7 @@ public sealed class MistwakeBoss2And3RegressionTests
 
         Assert.True(res.PlanNeedsMove);
         Assert.NotEqual(SolveTier.Unavoidable, res.Tier);
-        Assert.False(res.StayedInLeyLines, "Solver must abandon razor-thin Ley Lines edge on 300-deg cone.");
+        Assert.False(res.StayedInStationAnchor, "Solver must abandon razor-thin Ley Lines edge on 300-deg cone.");
 
         var targetSdf = hazards[0].SignedDistance(res.TargetPoint);
         Assert.True(

@@ -608,4 +608,114 @@ public sealed class MobilityEdgePlannerTests
         Assert.True(!res.NeedsMove || Vector2.Distance(res.NextWaypoint, Vector2.Zero) >= 6.0f,
             $"Walk fallback must NOT step into the telegraphed circle when Blink path crosses it; NeedsMove={res.NeedsMove}, NextWaypoint={res.NextWaypoint}.");
     }
+
+    [Fact]
+    public void AnchorReturn_7419_DoesNotJumpIntoDeferredHazardBeyondL0MinDwell()
+    {
+        var domain = WalkableDomain.FromArena(ArenaBounds.CreateCircle(Vector2.Zero, 30f));
+        var cfg = SolverConfig.CasterTurret;
+        var leyLinesCenter = Vector2.Zero;
+        // 玩家已在黑魔纹外安全区；4.5s 后结算的圆圈覆盖黑魔纹（超出旧 1.5s L0MinDwellSec，但在 6.0s L0HorizonSafeSec 内）。
+        var deferredOnLl = HazardPrimitive.CreateCircle(leyLinesCenter, radiusYalms: 5.0f, startSec: 4.5f, endSec: 5.5f, id: 741901u);
+        var zones = SpatialValueZoneSet.Empty;
+        var anchorZone = SpatialValueZone.CreateCircle(
+            1u, leyLinesCenter, 2.85f, 50.0f,
+            ZonePriorityLayer.SelfAnchor,
+            ZoneFlags.IsPrimarySelfAnchor | ZoneFlags.SampleBoundaryRing | ZoneFlags.IntersectActiveHazards,
+            boundarySampleCount: 12);
+        zones.TryAdd(in anchorZone);
+        var player = new SolverPlayerState
+        {
+            Position = new Vector2(8f, 0f),
+            MoveSpeedYalmsPerSec = 6.0f,
+            ValueZones = zones,
+            EffectiveGcdSec = 2.5f
+        };
+        var combat = new CombatValueField
+        {
+            IsActive = true,
+            HasCombatTarget = true,
+            TargetPositionXZ = new Vector2(0f, -10f),
+            TargetHitboxRadiusYalms = 2.0f,
+            RangedMaxRangeYalms = 25.0f,
+            ValueZones = zones
+        };
+
+        var options = MobilityOptionBuffer.Empty;
+        options.TryAdd(new MobilityEdgeOption
+        {
+            ActionId = 7419u,
+            FixedTargetPosXZ = leyLinesCenter,
+            TargetMode = MobilityEdgeTargetMode.AnchorReturn,
+            KinematicsKind = MobilityEdgeKinematics.SlideDash,
+            MaxRangeYalms = 25.0f,
+            AnimationLockSec = 0.6f,
+            UsageCostPenaltyYalms = 1.5f,
+            IsSurvivalOnly = false,
+            UsageFlags = MobilityEdgeUsageFlags.AnchorReturn | MobilityEdgeUsageFlags.Evade
+        });
+
+        var solver = new HybridAvoidanceSolver();
+        var ws = new SolverWorkspace();
+        var res = solver.Solve(ws, in domain, [deferredOnLl], HardConstraintBuffer.Empty, in combat, in player, nowSec: 0f, in cfg, ReadOnlySpan<HazardPrimitive>.Empty, in options);
+
+        Assert.False(res.PlannedMobility.HasAction && res.PlannedMobility.ActionId == 7419u,
+            "BetweenTheLines (7419) must NOT jump back into a Ley Lines covered by a 4.5s deferred hazard.");
+    }
+
+    [Fact]
+    public void AnchorReturn_7419_RejectedWhenViolatingMandatoryHardConstraint()
+    {
+        var domain = WalkableDomain.FromArena(ArenaBounds.CreateCircle(Vector2.Zero, 30f));
+        var cfg = SolverConfig.CasterTurret;
+        var leyLinesCenter = Vector2.Zero;
+        // 玩家已在黑魔纹外必踩塔 (10, 0) 内站稳；任何 7419 回跳都将破坏 Critical 硬约束。
+        var towerGoal = GoalSpec.CreateSoakDisk(new Vector2(10f, 0f), effectiveRadiusYalms: 3.0f);
+        var hard = HardConstraintBuffer.Empty;
+        hard.TryAddGoal(in towerGoal, HardConstraintPriority.Critical, id: 1u);
+
+        var zones = SpatialValueZoneSet.Empty;
+        var anchorZone = SpatialValueZone.CreateCircle(
+            1u, leyLinesCenter, 2.85f, 50.0f,
+            ZonePriorityLayer.SelfAnchor,
+            ZoneFlags.IsPrimarySelfAnchor | ZoneFlags.SampleBoundaryRing | ZoneFlags.IntersectActiveHazards,
+            boundarySampleCount: 12);
+        zones.TryAdd(in anchorZone);
+        var player = new SolverPlayerState
+        {
+            Position = new Vector2(10f, 0f),
+            MoveSpeedYalmsPerSec = 6.0f,
+            ValueZones = zones,
+            EffectiveGcdSec = 2.5f
+        };
+        var combat = new CombatValueField
+        {
+            IsActive = true,
+            HasCombatTarget = true,
+            TargetPositionXZ = new Vector2(0f, -10f),
+            TargetHitboxRadiusYalms = 2.0f,
+            RangedMaxRangeYalms = 25.0f,
+            ValueZones = zones
+        };
+        var options = MobilityOptionBuffer.Empty;
+        options.TryAdd(new MobilityEdgeOption
+        {
+            ActionId = 7419u,
+            FixedTargetPosXZ = leyLinesCenter,
+            TargetMode = MobilityEdgeTargetMode.AnchorReturn,
+            KinematicsKind = MobilityEdgeKinematics.SlideDash,
+            MaxRangeYalms = 25.0f,
+            AnimationLockSec = 0.6f,
+            UsageCostPenaltyYalms = 1.5f,
+            IsSurvivalOnly = false,
+            UsageFlags = MobilityEdgeUsageFlags.AnchorReturn | MobilityEdgeUsageFlags.Evade
+        });
+
+        var solver = new HybridAvoidanceSolver();
+        var ws = new SolverWorkspace();
+        var res = solver.Solve(ws, in domain, ReadOnlySpan<HazardPrimitive>.Empty, in hard, in combat, in player, nowSec: 0f, in cfg, ReadOnlySpan<HazardPrimitive>.Empty, in options);
+
+        Assert.False(res.PlannedMobility.HasAction && res.PlannedMobility.ActionId == 7419u,
+            "BetweenTheLines (7419) must NOT yank the player out of a mandatory tower.");
+    }
 }

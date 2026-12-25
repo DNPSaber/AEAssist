@@ -1407,6 +1407,8 @@ public static class TimelineScriptShapeAnalyzer
                     or nameof(ITimelineJobContext.SetTurretPrePosition)
                     or nameof(ITimelineJobContext.ClearTurretPrePosition)
                     or nameof(ITimelineJobContext.SetTurretHoldPolicy)
+                    or nameof(ITimelineJobContext.GrantMobilityLease)
+                    or nameof(ITimelineJobContext.RevokeMobilityLease)
                     or nameof(ITimelineJobContext.SetPreferredAmAllies)
                     or nameof(ITimelineJobContext.SetTargetSwitchPolicy))
                 {

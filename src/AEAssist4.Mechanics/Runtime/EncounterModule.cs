@@ -23,6 +23,19 @@ public abstract class EncounterModule
     private DutyStrategyRuntime _activeStrategy = DutyStrategyRuntime.Default;
     private bool _strategiesInitialized;
 
+    private const int MaxModuleArenaModifiers = 16;
+    private struct ModuleArenaModifierEntry
+    {
+        public bool Active;
+        public ushort ModifierId;
+        public short Priority;
+        public ArenaModifierOp Op;
+        public ArenaBoundsSpec Bounds;
+        public float RequiredPlayerYBelow;
+    }
+    private readonly ModuleArenaModifierEntry[] _arenaModifiers = new ModuleArenaModifierEntry[MaxModuleArenaModifiers];
+    private float _lastFoldPlayerY;
+
     /// <summary>构造副本机制模块。</summary>
     protected EncounterModule(ArenaBoundsSpec defaultBounds)
     {
@@ -108,6 +121,79 @@ public abstract class EncounterModule
     /// <summary>更新当前活跃场地边界。</summary>
     public void SetCurrentBounds(ArenaBoundsSpec bounds) => CurrentBounds = bounds;
 
+    /// <summary>幂等设置或覆写声明式场地修改器，并立即按优先级折叠更新 <see cref="CurrentBounds"/>。</summary>
+    public virtual void SetArenaModifier(
+        ushort modifierId,
+        short priority,
+        ArenaModifierOp op,
+        in ArenaBoundsSpec bounds,
+        float requiredPlayerYBelow = float.NaN)
+    {
+        var slot = -1;
+        for (var i = 0; i < _arenaModifiers.Length; i++)
+        {
+            if (_arenaModifiers[i].Active && _arenaModifiers[i].ModifierId == modifierId)
+            {
+                slot = i;
+                break;
+            }
+            if (slot < 0 && !_arenaModifiers[i].Active)
+                slot = i;
+        }
+        if (slot < 0)
+            return;
+
+        _arenaModifiers[slot] = new ModuleArenaModifierEntry
+        {
+            Active = true,
+            ModifierId = modifierId,
+            Priority = priority,
+            Op = op,
+            Bounds = bounds,
+            RequiredPlayerYBelow = requiredPlayerYBelow
+        };
+        RefoldModuleArenaModifiers();
+    }
+
+    /// <summary>清除指定 <paramref name="modifierId"/> 对应的场地修改器并重新折叠 <see cref="CurrentBounds"/>。</summary>
+    public virtual void ClearArenaModifier(ushort modifierId)
+    {
+        var removed = false;
+        for (var i = 0; i < _arenaModifiers.Length; i++)
+        {
+            if (_arenaModifiers[i].Active && _arenaModifiers[i].ModifierId == modifierId)
+            {
+                _arenaModifiers[i] = default;
+                removed = true;
+            }
+        }
+        if (removed)
+            RefoldModuleArenaModifiers();
+    }
+
+    private void RefoldModuleArenaModifiers()
+    {
+        var effective = DefaultBounds;
+        var bestPri = int.MinValue;
+        for (var i = 0; i < _arenaModifiers.Length; i++)
+        {
+            ref readonly var m = ref _arenaModifiers[i];
+            if (!m.Active || m.Op is not (ArenaModifierOp.ReplaceOuter or ArenaModifierOp.ReplaceWithIsland))
+                continue;
+            if (!float.IsNaN(m.RequiredPlayerYBelow) && _lastFoldPlayerY >= m.RequiredPlayerYBelow)
+                continue;
+            if (m.Priority >= bestPri)
+            {
+                bestPri = m.Priority;
+                effective = m.Bounds;
+            }
+        }
+        CurrentBounds = effective;
+    }
+
+    /// <summary>供 <see cref="EcsEncounterModule"/> 在事件派发期间即时接收规范化 ECS 事件的零开销虚钩子。</summary>
+    protected virtual void OnEcsDispatch(in MechEvent ev) { }
+
     /// <summary>
     /// 激活并注册一个组件实例（按 <see cref="EncounterComponent.KeepOnPhaseChange"/> 自动归入常驻池或阶段池）。
     /// 当池满时自动扩容并触发告警；超过 <see cref="HardPoolCapacityLimit"/> 时显式记录错误并抛出异常（绝不静默丢弃）。
@@ -178,6 +264,8 @@ public abstract class EncounterModule
     {
         ClearPool(_stageComponents, ref _stageCount);
         ClearPool(_persistentComponents, ref _persistentCount);
+        Array.Clear(_arenaModifiers, 0, _arenaModifiers.Length);
+        _lastFoldPlayerY = 0f;
         RunState.ResetRun();
         StateMachine.Reset();
         CurrentBounds = DefaultBounds;
@@ -188,6 +276,7 @@ public abstract class EncounterModule
     /// <summary>每帧推进状态机与全部激活组件（零堆分配）。</summary>
     public virtual void Update(in EncounterWorldView world)
     {
+        _lastFoldPlayerY = world.Player.PositionYalms.Y;
         StateMachine.Update(this, in world);
         for (var i = 0; i < _persistentCount; i++)
             _persistentComponents[i].Update(in world);
@@ -308,6 +397,7 @@ public abstract class EncounterModule
     /// <summary>派发实体生成事件。</summary>
     public void DispatchActorCreated(in EncounterActor actor, float nowSec)
     {
+        OnEcsDispatch(new MechEvent { Kind = MechEventKind.ActorCreated, TimeSec = nowSec, SourceEntityId = actor.EntityId, Id = actor.DataId, PosXZ = actor.PosXZ, HasPos = true, FacingRad = actor.FacingRad });
         for (var i = 0; i < _persistentCount; i++) _persistentComponents[i].OnActorCreated(in actor, nowSec);
         for (var i = 0; i < _stageCount; i++) _stageComponents[i].OnActorCreated(in actor, nowSec);
     }
@@ -315,6 +405,7 @@ public abstract class EncounterModule
     /// <summary>派发实体销毁事件。</summary>
     public void DispatchActorDestroyed(in EncounterActor actor, float nowSec)
     {
+        OnEcsDispatch(new MechEvent { Kind = MechEventKind.ActorDestroyed, TimeSec = nowSec, SourceEntityId = actor.EntityId, Id = actor.DataId });
         for (var i = 0; i < _persistentCount; i++) _persistentComponents[i].OnActorDestroyed(in actor, nowSec);
         for (var i = 0; i < _stageCount; i++) _stageComponents[i].OnActorDestroyed(in actor, nowSec);
     }
@@ -322,6 +413,7 @@ public abstract class EncounterModule
     /// <summary>派发实体死亡事件。</summary>
     public void DispatchActorDeath(in EncounterActor actor, float nowSec)
     {
+        OnEcsDispatch(new MechEvent { Kind = MechEventKind.ActorDeath, TimeSec = nowSec, SourceEntityId = actor.EntityId, Id = actor.DataId });
         for (var i = 0; i < _persistentCount; i++) _persistentComponents[i].OnActorDeath(in actor, nowSec);
         for (var i = 0; i < _stageCount; i++) _stageComponents[i].OnActorDeath(in actor, nowSec);
     }
@@ -350,6 +442,7 @@ public abstract class EncounterModule
     /// <summary>派发状态获得事件。</summary>
     public void DispatchStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
     {
+        OnEcsDispatch(new MechEvent { Kind = MechEventKind.StatusGain, TimeSec = nowSec, SourceEntityId = status.SourceEntityId, TargetEntityId = actor.EntityId, Id = status.StatusId, EndSec = status.RemainingSec > 0f ? nowSec + MathF.Max(0.5f, status.RemainingSec) : float.PositiveInfinity });
         for (var i = 0; i < _persistentCount; i++) _persistentComponents[i].OnStatusGain(in actor, in status, nowSec);
         for (var i = 0; i < _stageCount; i++) _stageComponents[i].OnStatusGain(in actor, in status, nowSec);
     }
@@ -357,6 +450,7 @@ public abstract class EncounterModule
     /// <summary>派发状态失去事件。</summary>
     public void DispatchStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
     {
+        OnEcsDispatch(new MechEvent { Kind = MechEventKind.StatusLose, TimeSec = nowSec, SourceEntityId = status.SourceEntityId, TargetEntityId = actor.EntityId, Id = status.StatusId });
         for (var i = 0; i < _persistentCount; i++) _persistentComponents[i].OnStatusLose(in actor, in status, nowSec);
         for (var i = 0; i < _stageCount; i++) _stageComponents[i].OnStatusLose(in actor, in status, nowSec);
     }
@@ -364,6 +458,7 @@ public abstract class EncounterModule
     /// <summary>派发连线建立事件。</summary>
     public void DispatchTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
     {
+        OnEcsDispatch(new MechEvent { Kind = MechEventKind.Tethered, TimeSec = nowSec, SourceEntityId = source.EntityId, TargetEntityId = tether.TargetEntityId, Id = tether.TetherId });
         for (var i = 0; i < _persistentCount; i++) _persistentComponents[i].OnTethered(in source, in tether, nowSec);
         for (var i = 0; i < _stageCount; i++) _stageComponents[i].OnTethered(in source, in tether, nowSec);
     }
@@ -371,6 +466,7 @@ public abstract class EncounterModule
     /// <summary>派发连线断开事件。</summary>
     public void DispatchUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
     {
+        OnEcsDispatch(new MechEvent { Kind = MechEventKind.Untethered, TimeSec = nowSec, SourceEntityId = source.EntityId, TargetEntityId = tether.TargetEntityId, Id = tether.TetherId });
         for (var i = 0; i < _persistentCount; i++) _persistentComponents[i].OnUntethered(in source, in tether, nowSec);
         for (var i = 0; i < _stageCount; i++) _stageComponents[i].OnUntethered(in source, in tether, nowSec);
     }
@@ -378,6 +474,7 @@ public abstract class EncounterModule
     /// <summary>派发咏唱开始事件。</summary>
     public void DispatchCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
+        OnEcsDispatch(new MechEvent { Kind = MechEventKind.CastStarted, TimeSec = nowSec, SourceEntityId = caster.EntityId, TargetEntityId = cast.TargetEntityId, Id = cast.ActionId, PosXZ = cast.LocationXZ, HasPos = cast.HasLocation, SourcePosXZ = caster.PosXZ, HasSourcePos = true, FacingRad = cast.RotationRad, EndSec = cast.EndSec });
         for (var i = 0; i < _persistentCount; i++) _persistentComponents[i].OnCastStarted(in caster, in cast, nowSec);
         for (var i = 0; i < _stageCount; i++) _stageComponents[i].OnCastStarted(in caster, in cast, nowSec);
     }
@@ -385,6 +482,7 @@ public abstract class EncounterModule
     /// <summary>派发咏唱结束事件。</summary>
     public void DispatchCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
+        OnEcsDispatch(new MechEvent { Kind = MechEventKind.CastFinished, TimeSec = nowSec, SourceEntityId = caster.EntityId, TargetEntityId = cast.TargetEntityId, Id = cast.ActionId, PosXZ = cast.LocationXZ, HasPos = cast.HasLocation, FacingRad = cast.RotationRad });
         for (var i = 0; i < _persistentCount; i++) _persistentComponents[i].OnCastFinished(in caster, in cast, nowSec);
         for (var i = 0; i < _stageCount; i++) _stageComponents[i].OnCastFinished(in caster, in cast, nowSec);
     }
@@ -392,6 +490,7 @@ public abstract class EncounterModule
     /// <summary>派发战果结算事件。</summary>
     public void DispatchEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
+        OnEcsDispatch(new MechEvent { Kind = MechEventKind.EventCast, TimeSec = nowSec, SourceEntityId = caster.EntityId, TargetEntityId = cast.TargetEntityId, Id = cast.ActionId, PosXZ = cast.LocationXZ, HasPos = cast.HasLocation, FacingRad = cast.RotationRad });
         for (var i = 0; i < _persistentCount; i++) _persistentComponents[i].OnEventCast(in caster, in cast, nowSec);
         for (var i = 0; i < _stageCount; i++) _stageComponents[i].OnEventCast(in caster, in cast, nowSec);
     }
@@ -399,6 +498,7 @@ public abstract class EncounterModule
     /// <summary>派发头顶标点事件。</summary>
     public void DispatchEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
     {
+        OnEcsDispatch(new MechEvent { Kind = MechEventKind.EventIcon, TimeSec = nowSec, SourceEntityId = actor.EntityId, TargetEntityId = targetEntityId, Id = iconId, PosXZ = actor.PosXZ, HasPos = true });
         for (var i = 0; i < _persistentCount; i++) _persistentComponents[i].OnEventIcon(in actor, iconId, targetEntityId, nowSec);
         for (var i = 0; i < _stageCount; i++) _stageComponents[i].OnEventIcon(in actor, iconId, targetEntityId, nowSec);
     }
@@ -455,6 +555,7 @@ public abstract class EncounterModule
     /// <summary>派发场地机关变化事件。</summary>
     public void DispatchMapEffect(in MapEffectEvent mapEffect)
     {
+        OnEcsDispatch(new MechEvent { Kind = MechEventKind.MapEffect, TimeSec = mapEffect.ObservedAtSec, Id = mapEffect.Index, AuxParam = mapEffect.State });
         for (var i = 0; i < _persistentCount; i++) _persistentComponents[i].OnMapEffect(in mapEffect);
         for (var i = 0; i < _stageCount; i++) _stageComponents[i].OnMapEffect(in mapEffect);
     }
@@ -469,6 +570,7 @@ public abstract class EncounterModule
     /// <summary>派发副本导演更新事件。</summary>
     public void DispatchDirectorUpdate(in DirectorUpdateEvent directorUpdate)
     {
+        OnEcsDispatch(new MechEvent { Kind = MechEventKind.DirectorUpdate, TimeSec = directorUpdate.ObservedAtSec, Id = directorUpdate.UpdateId, AuxParam = directorUpdate.Param1, AuxParam2 = directorUpdate.Param2 });
         for (var i = 0; i < _persistentCount; i++) _persistentComponents[i].OnDirectorUpdate(in directorUpdate);
         for (var i = 0; i < _stageCount; i++) _stageComponents[i].OnDirectorUpdate(in directorUpdate);
     }

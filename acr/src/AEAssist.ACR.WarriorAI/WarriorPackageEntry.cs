@@ -77,9 +77,9 @@ public sealed class WarriorPackageEntry : IRoutinePackage, ICombatRoutinePackage
             })
             .OnUpdate((frame, lifecycle) =>
             {
-                _ = lifecycle;
                 _timeline.Refresh(_timelineSource);
                 policy.Observe(frame, _timeline);
+                policy.PublishMobilityLease(frame, lifecycle, _timeline);
                 monitor.Observe(frame, WarriorDebugPanel.Sampler);
                 motion.Observe(frame, TargetQuery.TryAttackTarget(frame, out _, out _));
                 motionObserved = true;

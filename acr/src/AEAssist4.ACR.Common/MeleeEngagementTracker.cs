@@ -1,0 +1,217 @@
+using AEAssist4.CombatRoutine.Contracts;
+
+namespace AEAssist4.ACR.Common;
+
+/// <summary>近战目标接敌与脱离追踪器的只读快照：提供连续离圈时长、实测相对接近速度与低威力远程填充门控（零堆分配）。</summary>
+public readonly record struct MeleeEngagementSnapshot(
+    ulong TrackedTargetId,
+    long OutOfMeleeSinceMs,
+    float ClosingSpeedYps,
+    bool HadMeleeContact)
+{
+    /// <summary>默认高速贴近预计进圈耗时阈值（差距 ≥ 2.5y 时收紧至 0.80s）。</summary>
+    public const float FarApproachEtaSec = 0.80f;
+
+    /// <summary>默认近圈贴近预计进圈耗时阈值（差距 &lt; 2.5y 时为 0.85s）。</summary>
+    public const float NearApproachEtaSec = 0.85f;
+
+    /// <summary>最小有效相对接近速度（雅尔姆/秒）。</summary>
+    public const float MinClosingSpeedYps = 1.5f;
+
+    /// <summary>微退防抖适用的最大近战圈外差距（雅尔姆，即 3.0y + 2.5y = 5.5y）。</summary>
+    public const float MicroDisengageMaxGapYalms = 2.5f;
+
+    /// <summary>判断为 Boss 即将停手/上天的倒计时阈值（毫秒）。</summary>
+    public const long ImminentDowntimeFlushMs = 2_000;
+
+    /// <summary>目标读条剩余低于该阈值时允许顺延憋刀（毫秒）。</summary>
+    public const long CastTailExtendTriggerMs = 800;
+
+    /// <summary>读条顺延缓冲（毫秒）。</summary>
+    public const long CastTailBufferMs = 250;
+
+    /// <summary>返回当前战斗中连续脱离目标近战圈的毫秒数。</summary>
+    public long OutOfMeleeDurationMs(ICombatFrame frame) =>
+        frame.Encounter.InCombat == true && OutOfMeleeSinceMs != long.MaxValue
+            ? Math.Max(0, frame.Header.SampledAtMs - OutOfMeleeSinceMs)
+            : 0;
+
+    /// <summary>
+    /// 判断当前帧是否允许释放低威力远程填充战技（贯穿尖、飞刀、无强化燕飞、无强化读条勾刃、飞蛇之牙）。
+    /// 仅在正快速接近目标或曾贴身后的近圈微退窗内短暂抑制，不阻塞远距离罚站、停手抢拍或无前史离线帧。
+    /// </summary>
+    public bool ShouldAllowLowPotencyRangedFiller(
+        ICombatFrame frame,
+        in EntitySnapshot target,
+        float? distanceYalms,
+        long downtimeInMs,
+        bool autoRangedFillerEnabled,
+        float meleeRangeYalms = 3.0f,
+        long baseHoldMs = 450,
+        long extendedHoldMs = 950)
+    {
+        if (!autoRangedFillerEnabled)
+            return false;
+
+        if (distanceYalms is not { } dist || !float.IsFinite(dist))
+            return true;
+
+        if (downtimeInMs is > 0 and <= ImminentDowntimeFlushMs
+            || FrameQuery.HpPercent(target) is <= 1)
+        {
+            return true;
+        }
+
+        var gapYalms = dist - meleeRangeYalms;
+        if (gapYalms <= 0f)
+            return true;
+
+        if (TrackedTargetId != target.ObjectId)
+            return true;
+
+        // 正在朝目标高速接近且很快进圈时，避免在贴脸前丢出低威力飞镖锁死 2.5s GCD。
+        if (ClosingSpeedYps >= MinClosingSpeedYps)
+        {
+            var etaLimit = gapYalms >= MicroDisengageMaxGapYalms ? FarApproachEtaSec : NearApproachEtaSec;
+            if (gapYalms / ClosingSpeedYps <= etaLimit)
+                return false;
+        }
+
+        // 仅在曾贴身接触该目标且只离开不到 2.5y 时启用短暂防抖；远距离或无贴身前史直接放行。
+        if (!HadMeleeContact || gapYalms >= MicroDisengageMaxGapYalms)
+            return true;
+
+        if (frame.WorldHints.IsPositionSafe == false
+            && frame.Player.IsMoving == true
+            && ClosingSpeedYps <= -2.0f
+            && gapYalms > 1.5f)
+        {
+            return true;
+        }
+
+        var effectiveHoldMs = Math.Max(0, baseHoldMs);
+        if (target.IsCasting == true && target.CastRemainingMs is > 0 and <= CastTailExtendTriggerMs and var castRemMs)
+        {
+            var castHoldMs = Math.Min(Math.Max(effectiveHoldMs, extendedHoldMs), castRemMs + CastTailBufferMs);
+            if (castHoldMs > effectiveHoldMs)
+                effectiveHoldMs = castHoldMs;
+        }
+
+        return OutOfMeleeDurationMs(frame) >= effectiveHoldMs;
+    }
+}
+
+/// <summary>跨帧零分配追踪近战玩家与当前攻击目标的相对接近速度与离圈持续时长。</summary>
+public struct MeleeEngagementTracker
+{
+    private const long MinSampleDeltaMs = 20;
+    private const long MaxSampleDeltaMs = 500;
+    private const float MaxClosingSpeedYps = 30f;
+
+    private bool _hasObservedSession;
+    private uint _territoryId;
+    private ulong _runtimeSessionId;
+    private long _lastObservedMs;
+
+    private ulong _trackedTargetId;
+    private float _prevDistanceYalms;
+    private long _prevDistanceAtMs;
+    private float _closingSpeedYps;
+    private long _outOfMeleeSinceMs;
+    private bool _hadMeleeContact;
+
+    /// <summary>获取当前帧追踪器只读快照。</summary>
+    public readonly MeleeEngagementSnapshot Snapshot =>
+        new(_trackedTargetId, _outOfMeleeSinceMs == 0 ? long.MaxValue : _outOfMeleeSinceMs, _closingSpeedYps, _hadMeleeContact);
+
+    /// <summary>重置所有跨帧追踪状态。</summary>
+    public void Reset()
+    {
+        _hasObservedSession = false;
+        _territoryId = 0;
+        _runtimeSessionId = 0;
+        _lastObservedMs = long.MinValue;
+        ClearTarget();
+    }
+
+    /// <summary>观测当前帧的战斗目标与碰撞箱距离，更新相对接近速度与近战脱离时间锚点。</summary>
+    public void Observe(ICombatFrame frame, EntitySnapshot? target, float meleeRangeYalms = 3.0f)
+    {
+        var nowMs = frame.Header.SampledAtMs;
+        if (_hasObservedSession
+            && (frame.Header.TerritoryId != _territoryId
+                || frame.Header.RuntimeSessionId != _runtimeSessionId
+                || nowMs < _lastObservedMs))
+        {
+            Reset();
+        }
+
+        _hasObservedSession = true;
+        _territoryId = frame.Header.TerritoryId;
+        _runtimeSessionId = frame.Header.RuntimeSessionId;
+
+        var targetId = target?.ObjectId ?? 0UL;
+        if (nowMs == _lastObservedMs && targetId == _trackedTargetId && _prevDistanceAtMs != 0)
+            return;
+
+        _lastObservedMs = nowMs;
+
+        if (frame.Encounter.InCombat != true
+            || frame.Player.IsDead == true
+            || target is not { } enemy
+            || FrameQuery.HitboxDistanceYalms(frame.Player, enemy) is not { } dist
+            || !float.IsFinite(dist))
+        {
+            ClearTarget();
+            return;
+        }
+
+        if (enemy.ObjectId != _trackedTargetId)
+        {
+            _trackedTargetId = enemy.ObjectId;
+            _prevDistanceYalms = dist;
+            _prevDistanceAtMs = nowMs;
+            _closingSpeedYps = 0f;
+            _hadMeleeContact = dist <= meleeRangeYalms;
+            _outOfMeleeSinceMs = long.MaxValue;
+            return;
+        }
+
+        var dtMs = nowMs - _prevDistanceAtMs;
+        if (dtMs is >= MinSampleDeltaMs and <= MaxSampleDeltaMs)
+        {
+            var instantClosing = Math.Clamp((_prevDistanceYalms - dist) / (dtMs / 1000f), -MaxClosingSpeedYps, MaxClosingSpeedYps);
+            _closingSpeedYps = 0.6f * instantClosing + 0.4f * _closingSpeedYps;
+            if (frame.Player.IsMoving == false && MathF.Abs(_closingSpeedYps) < 0.15f)
+                _closingSpeedYps = 0f;
+            _prevDistanceYalms = dist;
+            _prevDistanceAtMs = nowMs;
+        }
+        else if (dtMs > MaxSampleDeltaMs)
+        {
+            _closingSpeedYps = 0f;
+            _prevDistanceYalms = dist;
+            _prevDistanceAtMs = nowMs;
+        }
+
+        if (dist <= meleeRangeYalms)
+        {
+            _hadMeleeContact = true;
+            _outOfMeleeSinceMs = long.MaxValue;
+        }
+        else if (_hadMeleeContact && _outOfMeleeSinceMs == long.MaxValue)
+        {
+            _outOfMeleeSinceMs = nowMs;
+        }
+    }
+
+    private void ClearTarget()
+    {
+        _trackedTargetId = 0;
+        _prevDistanceYalms = 0f;
+        _prevDistanceAtMs = 0;
+        _closingSpeedYps = 0f;
+        _outOfMeleeSinceMs = long.MaxValue;
+        _hadMeleeContact = false;
+    }
+}

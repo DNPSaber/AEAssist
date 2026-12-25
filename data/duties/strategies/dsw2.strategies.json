@@ -28,6 +28,31 @@
           "tag": "dsw2_sanctity_sprint",
           "isMandatory": true
         }
+      ],
+      "choreography": [
+        {
+          "id": "dsw2_p1_strength_of_the_ward_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 30694,
+          "preMoveLeadMs": 6000,
+          "hardCommitLeadMs": 1500,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.0,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [25555],
+          "assignments": [
+            {
+              "roles": ["Group1"],
+              "anchor": { "frame": "ArenaCenter", "radiusYalms": 6.0, "clockwiseDeg": 270, "toleranceYalms": 1.6 }
+            },
+            {
+              "roles": ["Group2"],
+              "anchor": { "frame": "ArenaCenter", "radiusYalms": 6.0, "clockwiseDeg": 90, "toleranceYalms": 1.6 }
+            }
+          ]
+        }
       ]
     },
     {
@@ -56,6 +81,31 @@
           "tag": "dsw2_sanctity_sprint",
           "isMandatory": true
         }
+      ],
+      "choreography": [
+        {
+          "id": "dsw2_p1_strength_of_the_ward_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 30694,
+          "preMoveLeadMs": 6000,
+          "hardCommitLeadMs": 1500,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.0,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [25555],
+          "assignments": [
+            {
+              "roles": ["Group1"],
+              "anchor": { "frame": "ArenaCenter", "radiusYalms": 6.0, "clockwiseDeg": 0, "toleranceYalms": 1.6 }
+            },
+            {
+              "roles": ["Group2"],
+              "anchor": { "frame": "ArenaCenter", "radiusYalms": 6.0, "clockwiseDeg": 180, "toleranceYalms": 1.6 }
+            }
+          ]
+        }
       ]
     },
     {
@@ -83,6 +133,31 @@
           "offsetMs": 70000,
           "tag": "dsw2_sanctity_sprint",
           "isMandatory": true
+        }
+      ],
+      "choreography": [
+        {
+          "id": "dsw2_p1_strength_of_the_ward_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 30694,
+          "preMoveLeadMs": 6000,
+          "hardCommitLeadMs": 1500,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.0,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [25555],
+          "assignments": [
+            {
+              "roles": ["Group1"],
+              "anchor": { "frame": "ArenaCenter", "radiusYalms": 6.0, "clockwiseDeg": 270, "toleranceYalms": 1.6 }
+            },
+            {
+              "roles": ["Group2"],
+              "anchor": { "frame": "ArenaCenter", "radiusYalms": 6.0, "clockwiseDeg": 90, "toleranceYalms": 1.6 }
+            }
+          ]
         }
       ]
     }

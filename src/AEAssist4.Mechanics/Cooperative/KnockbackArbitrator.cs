@@ -467,9 +467,9 @@ public static class KnockbackArbitrator
         {
             lost += (postRecoveryYalms / speed) / gcdSec;
         }
-        else if (isKnockedBack && input.CombatValue.IsActive && input.CombatValue.HasBeneficialAnchor && !input.CombatValue.IsWithinBeneficialAnchor(postImpactPos))
+        else if (isKnockedBack && input.CombatValue.DidLeavePrimarySelfAnchor(input.PlayerPositionXZ, postImpactPos))
         {
-            // 被击退出黑魔纹等增益锚点带来额外输出损失估算。
+            // 被击退出自身驻留锚点带来额外输出损失估算。
             lost += 0.35f;
         }
 

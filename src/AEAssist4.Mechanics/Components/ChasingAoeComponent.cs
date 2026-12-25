@@ -158,7 +158,7 @@ public sealed class ChasingAoeComponent : EncounterComponent
                 var currentStartSec = MathF.Max(world.NowSec, c.NextHitSec - preSnapshot);
                 var currentSpec = HazardSpec.Circle(
                     c.LastPosXZ, RadiusYalms, currentStartSec, c.NextHitSec,
-                    HazardCertainty.AllyOwnedDynamic, c.TargetId, id, dangerWeight: 2f, isTrailingWave: true);
+                    HazardCertainty.AllyOwnedDynamic, c.TargetId, id, dangerWeight: 2f, isTrailingWave: true, actionId: FirstActionId);
                 sink.SubmitHazard(in currentSpec);
             }
 
@@ -167,6 +167,7 @@ public sealed class ChasingAoeComponent : EncounterComponent
                 continue;
 
             var useVelocityLead = c.TargetId != selfId && c.VelocityXZ.LengthSquared() > 1e-4f;
+            var futureActionId = RepeatActionId != 0u ? RepeatActionId : FirstActionId;
             for (var step = 1; step <= futureSteps; step++)
             {
                 var hitSec = c.NextHitSec + (IntervalSec * step);
@@ -180,7 +181,7 @@ public sealed class ChasingAoeComponent : EncounterComponent
                 var futureId = unchecked(id ^ ((uint)step * 2654435761u));
                 var futureSpec = HazardSpec.Circle(
                     predictedPos, RadiusYalms, startSec, hitSec,
-                    HazardCertainty.AllyOwnedDynamic, c.TargetId, futureId, dangerWeight: 2f, isTrailingWave: true);
+                    HazardCertainty.AllyOwnedDynamic, c.TargetId, futureId, dangerWeight: 2f, isTrailingWave: true, actionId: futureActionId);
                 sink.SubmitFutureHazard(in futureSpec);
             }
         }

@@ -1,0 +1,1800 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "ex74",
+  "strategies": [
+    {
+      "dutyKey": "ex74",
+      "strategyId": "default",
+      "displayName": "Default",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        3,
+        1,
+        2,
+        5,
+        6,
+        7,
+        8,
+        4
+      ],
+      "options": {
+        "p1.express": "std_kb",
+        "p3.electray": "std_rows",
+        "p5.plummet": "std_safe"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "p1",
+          "offsetMs": 14968,
+          "tag": "ex74_p1_express_kb_sprint_default",
+          "isMandatory": true
+        },
+        {
+          "phaseId": "p3",
+          "offsetMs": 9138,
+          "tag": "ex74_p3_windpipe_sprint_default",
+          "isMandatory": true
+        },
+        {
+          "phaseId": "p5",
+          "offsetMs": 30563,
+          "tag": "ex74_p5_plummet_sprint_default",
+          "isMandatory": false
+        }
+      ],
+      "choreography": [
+        {
+          "id": "ex74_p1_dead_mans_express_kb",
+          "phaseId": "p1",
+          "resolveOffsetMs": 14968,
+          "preMoveLeadMs": 6000,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45670,
+            45680
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -4.5,
+                "z": -2,
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 4.5,
+                "z": -2,
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex74_p1_windpipe_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 33999,
+          "preMoveLeadMs": 6500,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45677,
+            45696
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -4.5,
+                "z": -2,
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 4.5,
+                "z": -2,
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex74_p3_electray_spread",
+          "phaseId": "p3",
+          "resolveOffsetMs": 7293,
+          "preMoveLeadMs": 5500,
+          "hardCommitLeadMs": 1600,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.8,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45681,
+            45682,
+            45683,
+            45686
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex74_p3_aetherial_ray_bait",
+          "phaseId": "p3",
+          "resolveOffsetMs": 81981,
+          "preMoveLeadMs": 7500,
+          "hardCommitLeadMs": 2000,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.2,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45693,
+            45697,
+            45698
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex74_p4_derailment_siege",
+          "phaseId": "p4",
+          "resolveOffsetMs": 7084,
+          "preMoveLeadMs": 5500,
+          "hardCommitLeadMs": 1600,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45706,
+            45707
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -4.5,
+                "z": -2,
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 4.5,
+                "z": -2,
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex74_p4_hyperconductive_plasma",
+          "phaseId": "p4",
+          "resolveOffsetMs": 63127,
+          "preMoveLeadMs": 7000,
+          "hardCommitLeadMs": 2000,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.2,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45713,
+            45714
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex74_p5_plummet_safe_prestage",
+          "phaseId": "p5",
+          "resolveOffsetMs": 30563,
+          "preMoveLeadMs": 7000,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45668,
+            45669
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -4.5,
+                "z": -2,
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 4.5,
+                "z": -2,
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex74_p5_third_rail_clock",
+          "phaseId": "p5",
+          "resolveOffsetMs": 144934,
+          "preMoveLeadMs": 6500,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45665,
+            45666
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dutyKey": "ex74",
+      "strategyId": "game8",
+      "displayName": "Game8",
+      "preferClockwise": false,
+      "rolePriorityOrder": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "options": {
+        "p1.express": "jp_north_kb",
+        "p3.electray": "jp_sides",
+        "p5.plummet": "jp_waymark"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "p1",
+          "offsetMs": 14968,
+          "tag": "ex74_p1_express_kb_sprint_game8",
+          "isMandatory": true
+        },
+        {
+          "phaseId": "p3",
+          "offsetMs": 9138,
+          "tag": "ex74_p3_windpipe_sprint_game8",
+          "isMandatory": true
+        },
+        {
+          "phaseId": "p5",
+          "offsetMs": 30563,
+          "tag": "ex74_p5_plummet_sprint_game8",
+          "isMandatory": false
+        }
+      ],
+      "choreography": [
+        {
+          "id": "ex74_p1_dead_mans_express_kb",
+          "phaseId": "p1",
+          "resolveOffsetMs": 14968,
+          "preMoveLeadMs": 6000,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45670,
+            45680
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -4,
+                "z": -6,
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 4,
+                "z": -6,
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex74_p1_windpipe_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 33999,
+          "preMoveLeadMs": 6500,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45677,
+            45696
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -4,
+                "z": -6,
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 4,
+                "z": -6,
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex74_p3_electray_spread",
+          "phaseId": "p3",
+          "resolveOffsetMs": 7293,
+          "preMoveLeadMs": 5500,
+          "hardCommitLeadMs": 1600,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.8,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45681,
+            45682,
+            45683,
+            45686
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex74_p3_aetherial_ray_bait",
+          "phaseId": "p3",
+          "resolveOffsetMs": 81981,
+          "preMoveLeadMs": 7500,
+          "hardCommitLeadMs": 2000,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.2,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45693,
+            45697,
+            45698
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex74_p4_derailment_siege",
+          "phaseId": "p4",
+          "resolveOffsetMs": 7084,
+          "preMoveLeadMs": 5500,
+          "hardCommitLeadMs": 1600,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45706,
+            45707
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -4,
+                "z": -6,
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 4,
+                "z": -6,
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex74_p4_hyperconductive_plasma",
+          "phaseId": "p4",
+          "resolveOffsetMs": 63127,
+          "preMoveLeadMs": 7000,
+          "hardCommitLeadMs": 2000,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.2,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45713,
+            45714
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex74_p5_plummet_safe_prestage",
+          "phaseId": "p5",
+          "resolveOffsetMs": 30563,
+          "preMoveLeadMs": 7000,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45668,
+            45669
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -4,
+                "z": -6,
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 4,
+                "z": -6,
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex74_p5_third_rail_clock",
+          "phaseId": "p5",
+          "resolveOffsetMs": 144934,
+          "preMoveLeadMs": 6500,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45665,
+            45666
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dutyKey": "ex74",
+      "strategyId": "cn_moogle",
+      "displayName": "CN Moogle",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        3,
+        1,
+        5,
+        7,
+        4,
+        2,
+        6,
+        8
+      ],
+      "options": {
+        "p1.express": "cn_moogle_kb",
+        "p3.electray": "cn_lp_rows",
+        "p5.plummet": "cn_moogle_safe"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "p1",
+          "offsetMs": 14968,
+          "tag": "ex74_p1_express_kb_sprint_cn_moogle",
+          "isMandatory": true
+        },
+        {
+          "phaseId": "p3",
+          "offsetMs": 9138,
+          "tag": "ex74_p3_windpipe_sprint_cn_moogle",
+          "isMandatory": true
+        },
+        {
+          "phaseId": "p5",
+          "offsetMs": 30563,
+          "tag": "ex74_p5_plummet_sprint_cn_moogle",
+          "isMandatory": false
+        }
+      ],
+      "choreography": [
+        {
+          "id": "ex74_p1_dead_mans_express_kb",
+          "phaseId": "p1",
+          "resolveOffsetMs": 14968,
+          "preMoveLeadMs": 6000,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45670,
+            45680
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -4.5,
+                "z": 2,
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 4.5,
+                "z": 2,
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex74_p1_windpipe_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 33999,
+          "preMoveLeadMs": 6500,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45677,
+            45696
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -4.5,
+                "z": 2,
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 4.5,
+                "z": 2,
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex74_p3_electray_spread",
+          "phaseId": "p3",
+          "resolveOffsetMs": 7293,
+          "preMoveLeadMs": 5500,
+          "hardCommitLeadMs": 1600,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.8,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45681,
+            45682,
+            45683,
+            45686
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex74_p3_aetherial_ray_bait",
+          "phaseId": "p3",
+          "resolveOffsetMs": 81981,
+          "preMoveLeadMs": 7500,
+          "hardCommitLeadMs": 2000,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.2,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45693,
+            45697,
+            45698
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex74_p4_derailment_siege",
+          "phaseId": "p4",
+          "resolveOffsetMs": 7084,
+          "preMoveLeadMs": 5500,
+          "hardCommitLeadMs": 1600,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45706,
+            45707
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -4.5,
+                "z": 2,
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 4.5,
+                "z": 2,
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex74_p4_hyperconductive_plasma",
+          "phaseId": "p4",
+          "resolveOffsetMs": 63127,
+          "preMoveLeadMs": 7000,
+          "hardCommitLeadMs": 2000,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.2,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45713,
+            45714
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex74_p5_plummet_safe_prestage",
+          "phaseId": "p5",
+          "resolveOffsetMs": 30563,
+          "preMoveLeadMs": 7000,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45668,
+            45669
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -4.5,
+                "z": 2,
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 4.5,
+                "z": 2,
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex74_p5_third_rail_clock",
+          "phaseId": "p5",
+          "resolveOffsetMs": 144934,
+          "preMoveLeadMs": 6500,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45665,
+            45666
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.3
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.3
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

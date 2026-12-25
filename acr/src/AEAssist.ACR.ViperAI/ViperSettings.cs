@@ -7,9 +7,14 @@ namespace AEAssist.ACR.ViperAI;
 /// <summary>蝰蛇剑士面板声明：通过 <see cref="AcrStandardUiBuilder"/> 装配浮窗开关、热键与更新日志。</summary>
 internal static class ViperSettings
 {
+    public const string AutoRangedFiller = MobilitySettingKeys.AutoRangedFiller;
+
     public const string HotkeyFeint = ViperCommands.CommandMitPartyFeint;
     public const string HotkeyTrueNorth = ViperCommands.CommandUtilTrueNorth;
     public const string HotkeyArmsLength = ViperCommands.CommandUtilAntiKb;
+
+    private const string MutAutoRangedFillerOn = "mut.auto_ranged_filler.on";
+    private const string MutAutoRangedFillerOff = "mut.auto_ranged_filler.off";
 
     public const string OverlayPaneControls = "controls";
     public const string OverlayPaneHotkeys = "hotkeys";
@@ -20,6 +25,15 @@ internal static class ViperSettings
     private static RotationUi BuildUi() =>
         new AcrStandardUiBuilder()
             .ConfigureStandardOverlayPanes("ai.vpr")
+            .AddToggle(
+                AutoRangedFiller,
+                "ai.vpr.auto_ranged_filler", // 自动飞蛇之牙
+                "ai.vpr.short.auto_ranged_filler", // 飞蛇之牙
+                defaultValue: true,
+                sectionKey: "ai.vpr.section.combat", // 战斗控制
+                descriptionKey: "ai.vpr.auto_ranged_filler_hint",
+                includeInOverlay: true,
+                defaultHidden: true)
             .AddOverlayHotkey(
                 HotkeyFeint,
                 "ai.vpr.hotkey.feint", // 牵制
@@ -35,6 +49,12 @@ internal static class ViperSettings
                 "ai.vpr.hotkey.arms_length", // 亲疏自行
                 new HotkeyChord(VirtualKeys.VK_3, Control: true, Alt: true),
                 ViperActions.ArmsLength.CanonicalId)
+            .AddBoolMutations(
+                MutAutoRangedFillerOn,
+                MutAutoRangedFillerOff,
+                AutoRangedFiller,
+                "Enable automatic Writhing Snap fallback when disengaged",
+                "Disable automatic Writhing Snap fallback")
             .AddChangelog(
                 "4.2.0",
                 "2026-12-15",

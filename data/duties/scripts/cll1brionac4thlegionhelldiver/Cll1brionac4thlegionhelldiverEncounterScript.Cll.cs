@@ -160,7 +160,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
 
         public override void Update(in EncounterWorldView world)
         {
-            SetCurrentBounds(IsTopLayer(world.Player.PositionYalms.Y) ? TopBounds : BottomBounds);
+            SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, IsTopLayer(world.Player.PositionYalms.Y) ? TopBounds : BottomBounds);
             if (!_sawBoss)
             {
                 for (var i = 0; i < world.Actors.Length; i++)
@@ -1177,7 +1177,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             {
                 _shrunkActive = true;
                 _warning = false;
-                Module.SetCurrentBounds(_shrunk);
+                Module.SetArenaModifier(11, 21, ArenaModifierOp.ReplaceOuter, _shrunk);
             }
         }
 
@@ -1472,7 +1472,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             var isTop = IsTopLayer(world.Player.PositionYalms.Y);
             if (_arenaChanges is not null)
             {
-                SetCurrentBounds(isTop
+                SetArenaModifier(12, 22, ArenaModifierOp.ReplaceOuter, isTop
                     ? (_arenaChanges.LyonShrunk ? TopShrunk : TopInitial)
                     : (_arenaChanges.DawonShrunk ? BottomShrunk : BottomInitial));
             }

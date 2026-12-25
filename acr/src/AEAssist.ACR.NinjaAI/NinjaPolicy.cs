@@ -100,6 +100,28 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
             TryCancelHideAfterRefresh(frame, context, level);
     }
 
+    internal void PublishMobilityLease(ICombatFrame frame, ICallbackContext context, AcrTimelineView? timeline)
+    {
+        if (frame.Encounter.InCombat != true)
+        {
+            context.ClearMobilityLease();
+            return;
+        }
+
+        var hasTarget = TargetQuery.TryAttackTarget(frame, out var targetEntity, out _);
+        EntitySnapshot? target = hasTarget ? targetEntity : null;
+        var snapshot = _tracker.CaptureSnapshot();
+        var burst = ReadBurstWindow(frame, target, timeline, TimelineNowMs(frame), in snapshot);
+        // 仅针对月影雷兽牙（25777u）发布租约，避免阻塞 Tier-0 缩地。
+        AcrMobilityLeasePublisher.PublishDamagingGapCloserPolicy(
+            frame,
+            context,
+            in burst,
+            actionId: 25777u,
+            minChargesToReserveOutsideBurst: 0,
+            allowEarlyWhenCappedOrOutOfMelee: false);
+    }
+
     /// <summary>求值脱战隐遁刷新忍术充能决策。</summary>
     public ResolverResult Pull(ICombatFrame frame, IResolverContext? context = null) =>
         Pull(frame, context, out _);

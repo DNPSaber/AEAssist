@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using AEAssist4.Mechanics;
 
 namespace AEAssist4.DutyDataGen.Bmr;
 
@@ -159,7 +160,7 @@ internal static class BmrScriptEmitter
                     continue;
                 }
 
-                count += EmitSingle(sb, em, indent);
+                count += EmitSpecializedComponent(sb, em, indent, comp.BaseTypeName);
             }
         }
 
@@ -177,7 +178,7 @@ internal static class BmrScriptEmitter
         return count;
     }
 
-    private static int EmitSingle(StringBuilder sb, BmrEmission em, string indent)
+    internal static int EmitSpecializedComponent(StringBuilder sb, BmrEmission em, string indent, string? baseTypeName = null)
     {
         var emitted = 0;
         switch (em.Kind)
@@ -356,7 +357,14 @@ internal static class BmrScriptEmitter
             case "StayMove":
             {
                 var sid = em.StatusIds.Length > 0 ? em.StatusIds[0] : 0u;
-                sb.AppendLine($"{indent}ActivatePersistentComponent(new StayMoveComponent(this, pyreticStatusId: {sid}u));");
+                var polarity = BmrEcsScriptEmitter.InferStayMovePolarity(em.SourceComponent, baseTypeName, em.StringParam);
+                var argName = polarity switch
+                {
+                    StatusFactPolarity.Freezing => "freezingStatusId",
+                    StatusFactPolarity.NoMovement => "noMovementStatusId",
+                    _ => "pyreticStatusId"
+                };
+                sb.AppendLine($"{indent}ActivatePersistentComponent(new StayMoveComponent(this, {argName}: {sid}u));");
                 emitted++;
                 break;
             }

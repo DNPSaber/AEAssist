@@ -57,8 +57,13 @@ public readonly record struct AtomicJsonStoreState(
     Justification = "The gate pairs the envelope with the file inside the write loop; callers only enqueue.")]
 public sealed class AtomicJsonStore<T> : IAsyncDisposable
 {
+    private static readonly object PathLocksGate = new();
+    private static readonly Dictionary<string, PathLockEntry> PathLocks = new(
+        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
     private readonly string _main;
     private readonly string _backup;
+    private readonly string _lockKey;
     private readonly int _currentFormatVersion;
     private readonly T _defaults;
     private readonly IReadOnlyDictionary<int, Func<T, T>> _migrations;
@@ -76,6 +81,7 @@ public sealed class AtomicJsonStore<T> : IAsyncDisposable
         if (currentFormatVersion < 1) throw new ArgumentOutOfRangeException(nameof(currentFormatVersion));
         _main = path;
         _backup = path + ".bak";
+        _lockKey = NormalizeLockKey(path);
         _currentFormatVersion = currentFormatVersion;
         _defaults = defaults;
         _migrations = migrations ?? new Dictionary<int, Func<T, T>>();
@@ -226,21 +232,96 @@ public sealed class AtomicJsonStore<T> : IAsyncDisposable
         cancellationToken.ThrowIfCancellationRequested();
         var directory = Path.GetDirectoryName(_main);
         if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-        var temporary = _main + ".tmp";
-        var envelope = new Envelope(_currentFormatVersion, candidate.Revision, candidate.Payload);
-        // 异步释放也要 ConfigureAwait(false)：DisposeAsync 的续体同样会被捕获，
-        // 而这条链正是被框架线程同步等待的那条（CA2007 会把漏写的挡成编译错误）。
-        var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous | FileOptions.WriteThrough);
-        await using (stream.ConfigureAwait(false))
+        var temporary = $"{_main}.{Guid.NewGuid():N}.tmp";
+        var moved = false;
+        try
         {
-            await JsonSerializer.SerializeAsync(stream, envelope, _json, cancellationToken).ConfigureAwait(false);
-            await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
-            // FlushAsync 只排空托管缓冲区，原子替换之前仍需把数据刷到磁盘。
-            stream.Flush(flushToDisk: true);
+            var envelope = new Envelope(_currentFormatVersion, candidate.Revision, candidate.Payload);
+            // 异步释放也要 ConfigureAwait(false)：DisposeAsync 的续体同样会被捕获，
+            // 而这条链正是被框架线程同步等待的那条（CA2007 会把漏写的挡成编译错误）。
+            var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous | FileOptions.WriteThrough);
+            await using (stream.ConfigureAwait(false))
+            {
+                await JsonSerializer.SerializeAsync(stream, envelope, _json, cancellationToken).ConfigureAwait(false);
+                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                // FlushAsync 只排空托管缓冲区，原子替换之前仍需把数据刷到磁盘。
+                stream.Flush(flushToDisk: true);
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            // 同一规范化主文件在进程内可能被多个存储实例（如重载前后的旧/新会话）同时落盘；
+            // 仅对同步替换临界区加引用计数路径锁，避免并发 File.Replace/Move 竞态且无常驻内存泄漏。
+            var pathLock = AcquirePathLock(_lockKey);
+            try
+            {
+                lock (pathLock)
+                {
+                    if (File.Exists(_main))
+                        File.Replace(temporary, _main, _backup, true);
+                    else
+                        File.Move(temporary, _main);
+                    moved = true;
+                }
+            }
+            finally
+            {
+                ReleasePathLock(_lockKey, pathLock);
+            }
         }
-        cancellationToken.ThrowIfCancellationRequested();
-        if (File.Exists(_main)) File.Replace(temporary, _main, _backup, true);
-        else File.Move(temporary, _main);
+        finally
+        {
+            if (!moved)
+            {
+                try
+                {
+                    if (File.Exists(temporary))
+                        File.Delete(temporary);
+                }
+                catch
+                {
+                    // 清理临时文件失败不得掩盖原始写入异常。
+                }
+            }
+        }
+    }
+
+    private static string NormalizeLockKey(string path)
+    {
+        try
+        {
+            return Path.GetFullPath(path);
+        }
+        catch
+        {
+            return path;
+        }
+    }
+
+    private static PathLockEntry AcquirePathLock(string key)
+    {
+        lock (PathLocksGate)
+        {
+            if (!PathLocks.TryGetValue(key, out var entry))
+            {
+                entry = new PathLockEntry();
+                PathLocks[key] = entry;
+            }
+            entry.RefCount++;
+            return entry;
+        }
+    }
+
+    private static void ReleasePathLock(string key, PathLockEntry entry)
+    {
+        lock (PathLocksGate)
+        {
+            if (--entry.RefCount == 0 && PathLocks.TryGetValue(key, out var current) && ReferenceEquals(current, entry))
+                PathLocks.Remove(key);
+        }
+    }
+
+    private sealed class PathLockEntry
+    {
+        public int RefCount;
     }
 
     private async ValueTask<AtomicJsonLoadResult<T>?> TryLoadAsync(string path, AtomicJsonRecoveryKind recovery, CancellationToken cancellationToken)

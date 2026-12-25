@@ -570,6 +570,47 @@ public sealed class DragoonCombatRunTests
     }
 
     [Fact]
+    public void AutoRangedFillerAndAutoDamageDashTogglesSuppressFallbackAndDives()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var defaultCtx = new ResolverContext(1, default);
+        var fillerOffCtx = new ResolverContext(1, default,
+            new Dictionary<string, SettingValue> { [MobilitySettingKeys.AutoRangedFiller] = SettingValue.FromBool(false) });
+        var dashOffCtx = new ResolverContext(1, default,
+            new Dictionary<string, SettingValue> { [MobilitySettingKeys.AutoDamageDash] = SettingValue.FromBool(false) });
+
+        // 脱离近战且关闭 auto-ranged-filler 时抑制战斗中贯穿尖。
+        var farEntity = new EntitySnapshot(
+            7, 7, CombatEntityCategory.Hostile, new Vector3(0f, 0f, 8f), 0.5f, 0f,
+            false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, null);
+        var rangedFrame = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, false, 0),
+            inCombat: true,
+            statuses: [new(1, PowerSurgeStatus, 1, 20_000, 1)],
+            entities: [farEntity]);
+        frozen.Update?.Invoke(rangedFrame, lifecycleCtx);
+        Assert.Equal("piercing-talon", frozen.ResolverHandlers["Gcd:dragoon-gcd"](rangedFrame, defaultCtx).Intent.ActionKey.Value);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Gcd:dragoon-gcd"](rangedFrame, fillerOffCtx).Outcome);
+
+        // 关闭 auto-damage-dash 时同时抑制龙炎冲与坠星冲（包括龙血临期抢救路径）。
+        var meleeEntity = farEntity with { PositionYalms = new Vector3(0f, 0f, 2f) };
+        var diveFrame = BuildResolverFrame(
+            frozen.ActionCatalog,
+            new DragoonGauge(0, 0, true, 5_000),
+            inCombat: true,
+            statuses: [new(1, PowerSurgeStatus, 1, 20_000, 1), new(1, BattleLitanyStatus, 1, 15_000, 1)],
+            canSubmitGcd: false,
+            canSubmitOgcd: true,
+            entities: [meleeEntity],
+            actionOverride: state => state.CanonicalId is DragonfireDiveId or StardiverId
+                ? state with { IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 }
+                : state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 60_000 });
+        frozen.Update?.Invoke(diveFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.Execute, frozen.ResolverHandlers["Ogcd:dragoon-ogcd"](diveFrame, defaultCtx).Outcome);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Ogcd:dragoon-ogcd"](diveFrame, dashOffCtx).Outcome);
+    }
+
+    [Fact]
     public void PrecombatTeammatePullUsesRaidenThrustAndDraconianFuryWithDraconianFire()
     {
         var frozen = LoadFrozenRotation();
@@ -1035,7 +1076,7 @@ public sealed class DragoonCombatRunTests
             return (controlsPane.ItemKeys.ToArray(), hotkeysPane.ItemKeys.ToArray());
         });
 
-        Assert.Empty(result.Item1);
+        Assert.Equal(new[] { "auto-ranged-filler", "auto-damage-dash" }, result.Item1);
         Assert.Equal(new[] { "mit.party.feint", "util.true_north", "util.anti_kb" }, result.Item2);
     }
 

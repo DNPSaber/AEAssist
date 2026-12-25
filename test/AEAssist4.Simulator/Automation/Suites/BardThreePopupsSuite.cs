@@ -24,6 +24,41 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
     {
         EnsureBardSelected(session);
 
+        session.RecordStep("First-time non-combat controls onboarding popup customizes overlay once", () =>
+        {
+            var ui = CurrentBardSession(session);
+            var savedEncounter = session.World.Encounter;
+            session.Configuration.OverlayControlsOnboardingCompleted = false;
+            session.World.SetEncounter(savedEncounter with { InCombat = false });
+            SetPaneVisible(ui, "controls", true);
+            session.StepFrame(3);
+            Require(session.RequireWindow(OverlayControlsOnboardingPopup.WindowId).Visible,
+                "Onboarding popup should appear out of combat when not yet completed");
+            session.CaptureWindow(OverlayControlsOnboardingPopup.WindowId, "09_controls_onboarding.png");
+
+            session.World.SetEncounter(savedEncounter with { InCombat = true });
+            session.StepFrame(2);
+            Require(session.TryFindWindow(OverlayControlsOnboardingPopup.WindowId) is not { Visible: true },
+                "Onboarding popup must hide during combat");
+            Require(!session.Configuration.OverlayControlsOnboardingCompleted,
+                "Combat suppression must not mark onboarding as completed");
+
+            session.World.SetEncounter(savedEncounter with { InCombat = false });
+            session.StepFrame(2);
+            Require(session.RequireWindow(OverlayControlsOnboardingPopup.WindowId).Visible,
+                "Onboarding popup should reappear once out of combat");
+
+            session.Locate(OverlayControlsOnboardingPopup.WindowId, UiWidgetRole.Button, idContains: "##onboarding-done").Click();
+            session.StepFrame(3);
+            Require(session.Configuration.OverlayControlsOnboardingCompleted,
+                "Clicking keep-current should mark onboarding completed");
+            Require(session.ReadSavedConfiguration()?.OverlayControlsOnboardingCompleted == true,
+                "Completed onboarding flag must flush to persisted plugin configuration");
+            Require(session.TryFindWindow(OverlayControlsOnboardingPopup.WindowId) is not { Visible: true },
+                "Onboarding popup should close after confirmation");
+            session.World.SetEncounter(savedEncounter);
+        });
+
         session.RecordStep("Quick launcher strip toggles Popup 1, Popup 2, Popup 3, and Debug Panel", () =>
         {
             var ui = CurrentBardSession(session);
@@ -114,6 +149,15 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
                 (Key: "dot", Label: App.Loc("ai.bard.short.dot")),
                 (Key: "hold_apex", Label: App.Loc("ai.bard.short.hold_apex")),
             };
+            // 默认零界面冗余：职业专属开关初始隐藏于浮层，仅保留宿主通用开关可见。
+            foreach (var (_, label) in pills)
+                session.Locate(Popup2Win, UiWidgetRole.PillToggle, label: label).ExpectCount(0);
+            session.Locate(Popup2Win, UiWidgetRole.PillToggle, label: App.Loc("combat.auto_mitigation_short")).ExpectVisible();
+            session.Locate(Popup2Win, UiWidgetRole.PillToggle, label: App.Loc("combat.auto_potion_short")).ExpectVisible();
+
+            // 模拟玩家在面板管理中点亮眼睛挂出两个诗人开关，再验证显示与双向翻转。
+            ui.ApplyOverlayLayout(OverlayLayoutEdit.Update(ui.OverlayLayout, "controls", p => p with { Hidden = [] }));
+            session.StepFrame(2);
             foreach (var (_, label) in pills)
                 session.Locate(Popup2Win, UiWidgetRole.PillToggle, label: label).ExpectVisible();
 

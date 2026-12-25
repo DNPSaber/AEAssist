@@ -327,7 +327,9 @@ internal static class SamuraiGcdRules
     // 8. 离开近战范围或原生不可达时使用燕飞过渡。
     private static ResolverResult EnpiFallback(in SamuraiContext ctx)
     {
-        if (!ctx.MeleeReach && ReadyOnTarget(ctx.Frame, Enpi, ctx.Target, ctx.Distance is <= EnpiRange, ctx.Forecast))
+        if (!ctx.MeleeReach
+            && (HasStatus(ctx.Frame, EnhancedEnpiStatus) || ctx.AllowUnenhancedEnpi)
+            && ReadyOnTarget(ctx.Frame, Enpi, ctx.Target, ctx.Distance is <= EnpiRange, ctx.Forecast))
             return IntentBuild.Gcd(Enpi.Key, ctx.Hostile);
 
         return ResolverResult.NoDecision;

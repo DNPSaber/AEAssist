@@ -60,7 +60,7 @@ public sealed class D13lunarSubterraneEncounterScript : MultiBossEncounterScript
             public override void Reset()
             {
                 _warningActive = false;
-                Module.SetCurrentBounds(StartingBounds);
+                Module.ClearArenaModifier(10);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -77,7 +77,7 @@ public sealed class D13lunarSubterraneEncounterScript : MultiBossEncounterScript
                 if (mapEffect.Index == 0x00 && mapEffect.State == 0x00020001u)
                 {
                     _warningActive = false;
-                    Module.SetCurrentBounds(ShiftedBounds);
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ShiftedBounds);
                 }
             }
 
@@ -444,7 +444,7 @@ public sealed class D13lunarSubterraneEncounterScript : MultiBossEncounterScript
             public override void Reset()
             {
                 _donutActive = false;
-                Module.SetCurrentBounds(StartingBounds);
+                Module.ClearArenaModifier(10);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -461,7 +461,7 @@ public sealed class D13lunarSubterraneEncounterScript : MultiBossEncounterScript
                 if (mapEffect.Index == 0x0A && mapEffect.State == 0x00020001u)
                 {
                     _donutActive = false;
-                    Module.SetCurrentBounds(DefaultBounds);
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, DefaultBounds);
                 }
             }
 

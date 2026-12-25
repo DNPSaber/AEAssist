@@ -23,6 +23,7 @@ namespace AEAssist4.CombatRoutine.Ui;
 internal sealed class AcrHubWindow
 {
     internal const int DefaultNavIndex = 1;
+    internal const int PanelsNavIndex = 2;
     private const string HotkeyRecordingBadge = "…";
     private const string PaneItemDragPayloadType = "AE4_HUB_PANE_ITEM";
 
@@ -79,6 +80,8 @@ internal sealed class AcrHubWindow
         string? CustomTabKey = null);
 
     internal int SelectedNavIndex => _selectedNavIndex;
+
+    public void SelectPanelsPage() => _selectedNavIndex = PanelsNavIndex;
 
     // 根据当前 rotation 声明与布局构建左导航列表（纯函数，可在无头测试中断言）。
     internal static IReadOnlyList<HubSectionEntry> BuildNavigationEntries(

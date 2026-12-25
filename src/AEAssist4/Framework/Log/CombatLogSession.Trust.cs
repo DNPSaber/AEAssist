@@ -385,4 +385,118 @@ public sealed partial class CombatLogSession
             mechanicHint,
             fields.ToArray());
     }
+
+    /// <summary>记录动态地形网格变化与连通性差分事件（<c>trust.terrain.diff</c>）。</summary>
+    public void WriteTrustTerrainDiff(
+        string? dutyKey,
+        string? stageId,
+        ReadOnlySpan<TerrainMapEffectEntry> mapEffects,
+        int disappearedCells,
+        bool hasDisappearedAabb,
+        float disMinX,
+        float disMinZ,
+        float disMaxX,
+        float disMaxZ,
+        int restoredCells,
+        bool hasRestoredAabb,
+        float resMinX,
+        float resMinZ,
+        float resMaxX,
+        float resMaxZ,
+        int reachableCells,
+        int disconnectedCells,
+        string? src = null)
+    {
+        if (!_isFightActive || Volatile.Read(ref _writer) is null)
+            return;
+
+        CombatLogField mapEffectsField;
+        if (mapEffects.IsEmpty)
+        {
+            mapEffectsField = CombatLogField.Null("mapEffects");
+        }
+        else
+        {
+            var items = new CombatLogField[mapEffects.Length];
+            for (var i = 0; i < mapEffects.Length; i++)
+            {
+                ref readonly var me = ref mapEffects[i];
+                items[i] = CombatLogField.ItemObj(
+                    CombatLogField.Int("index", me.Index),
+                    CombatLogField.UInt("state", me.State),
+                    CombatLogField.Int("s1", me.S1),
+                    CombatLogField.Int("s2", me.S2));
+            }
+            mapEffectsField = CombatLogField.Arr("mapEffects", items);
+        }
+
+        var disappearedAabbField = hasDisappearedAabb
+            ? CombatLogField.Obj(
+                "disappearedAabb",
+                CombatLogField.Float("minX", Math.Round(disMinX, 3)),
+                CombatLogField.Float("minZ", Math.Round(disMinZ, 3)),
+                CombatLogField.Float("maxX", Math.Round(disMaxX, 3)),
+                CombatLogField.Float("maxZ", Math.Round(disMaxZ, 3)))
+            : CombatLogField.Null("disappearedAabb");
+
+        var restoredAabbField = hasRestoredAabb
+            ? CombatLogField.Obj(
+                "restoredAabb",
+                CombatLogField.Float("minX", Math.Round(resMinX, 3)),
+                CombatLogField.Float("minZ", Math.Round(resMinZ, 3)),
+                CombatLogField.Float("maxX", Math.Round(resMaxX, 3)),
+                CombatLogField.Float("maxZ", Math.Round(resMaxZ, 3)))
+            : CombatLogField.Null("restoredAabb");
+
+        Write(
+            CombatLogLevel.Info,
+            CombatLogCategory.Trust,
+            "trust.terrain.diff",
+            src ?? "DynamicFloorSampler",
+            null,
+            string.IsNullOrEmpty(dutyKey) ? CombatLogField.Null("dutyKey") : CombatLogField.Str("dutyKey", dutyKey),
+            string.IsNullOrEmpty(stageId) ? CombatLogField.Null("stageId") : CombatLogField.Str("stageId", stageId),
+            mapEffectsField,
+            CombatLogField.Int("disappearedCells", disappearedCells),
+            disappearedAabbField,
+            CombatLogField.Int("restoredCells", restoredCells),
+            restoredAabbField,
+            CombatLogField.Int("reachableCells", reachableCells),
+            CombatLogField.Int("disconnectedCells", disconnectedCells));
+    }
+
+    /// <summary>记录脚本声明场地边界与实时物理地面/玩家落点不一致告警（<c>trust.arena_mismatch</c>）。</summary>
+    public void WriteTrustArenaMismatch(
+        string kind,
+        string? dutyKey,
+        string? stageId,
+        float durationSec,
+        float playerX,
+        float playerZ,
+        float signedDistanceInside,
+        int insideBlockedCells,
+        string arenaKind,
+        string? src = null)
+    {
+        if (!_isFightActive || Volatile.Read(ref _writer) is null)
+            return;
+
+        Write(
+            CombatLogLevel.Warning,
+            CombatLogCategory.Trust,
+            "trust.arena_mismatch",
+            src ?? "ArenaPhysicsValidator",
+            kind,
+            CombatLogField.Str("kind", kind),
+            string.IsNullOrEmpty(dutyKey) ? CombatLogField.Null("dutyKey") : CombatLogField.Str("dutyKey", dutyKey),
+            string.IsNullOrEmpty(stageId) ? CombatLogField.Null("stageId") : CombatLogField.Str("stageId", stageId),
+            CombatLogField.Float("durationSec", float.IsFinite(durationSec) ? Math.Round(durationSec, 3) : 0.0),
+            CombatLogField.Float("playerX", float.IsFinite(playerX) ? Math.Round(playerX, 3) : 0.0),
+            CombatLogField.Float("playerZ", float.IsFinite(playerZ) ? Math.Round(playerZ, 3) : 0.0),
+            float.IsFinite(signedDistanceInside)
+                ? CombatLogField.Float("signedDistanceInside", Math.Round(signedDistanceInside, 3))
+                : CombatLogField.Null("signedDistanceInside"),
+            CombatLogField.Int("insideBlockedCells", insideBlockedCells),
+            CombatLogField.Str("arenaKind", arenaKind));
+    }
 }

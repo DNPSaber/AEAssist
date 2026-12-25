@@ -160,7 +160,7 @@ public sealed class Pilgrimstraverse1290EncounterScript : EncounterModule, IEnco
         {
             _activePillarMask = 0u;
             _circleActive = false;
-            Module.SetCurrentBounds(BaseBounds);
+            Module.ClearArenaModifier(10);
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -197,7 +197,7 @@ public sealed class Pilgrimstraverse1290EncounterScript : EncounterModule, IEnco
             else if (mapEffect.Index == 0x00 && mapEffect.State == 0x00080004u)
             {
                 _activePillarMask = 0u;
-                Module.SetCurrentBounds(BaseBounds);
+                Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, BaseBounds);
             }
         }
 
@@ -223,7 +223,7 @@ public sealed class Pilgrimstraverse1290EncounterScript : EncounterModule, IEnco
                 if ((_activePillarMask & (1u << i)) != 0u)
                     _cutouts[count++] = ArenaCutout.Circle(PillarCenters[i], PillarRadius);
             }
-            Module.SetCurrentBounds(BaseBounds.WithCutouts(_cutouts.AsSpan(0, count)));
+            Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, BaseBounds.WithCutouts(_cutouts.AsSpan(0, count)));
         }
     }
 

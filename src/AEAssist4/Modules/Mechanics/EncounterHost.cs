@@ -74,7 +74,9 @@ public sealed class EncounterHost : IDisposable
     private EncounterScriptLoadResult? _activeScriptResult;
     private EncounterModule? _lastActiveModule;
     private DutyStrategyCatalog _activeStrategies = DutyStrategyCatalog.Empty;
+    private DutyWaymarksDocument? _activeWaymarks;
     private DutyStrategyRuntime _activeStrategyRuntime = DutyStrategyRuntime.Default;
+    private ArenaBoundsSpec? _activeDefaultArenaSpec;
     private long _prewarmGeneration;
     private uint _prewarmingTerritoryId;
     private Task? _prewarmTask;
@@ -143,6 +145,7 @@ public sealed class EncounterHost : IDisposable
     public EncounterDebugInfo GetDebugInfo()
     {
         var hasScript = _activeScriptResult?.Script is not null;
+        var ecsScript = _activeScriptResult?.Script as IEcsEncounterScript;
         var state = (EncounterScriptState)Volatile.Read(ref _lastScriptState);
         if (Volatile.Read(ref _prewarmingTerritoryId) != 0u && !hasScript)
             state = EncounterScriptState.Prewarming;
@@ -156,8 +159,8 @@ public sealed class EncounterHost : IDisposable
             CatalogLoaded: _catalogInitialized,
             LoadedDutyCount: _catalog.Count,
             ActiveStageId: GetActiveEncounterModule()?.CurrentPhaseId ?? string.Empty,
-            DeclarativeRuleCount: 0,
-            ActiveEffectCount: 0,
+            DeclarativeRuleCount: ecsScript?.Blueprint.TriggerRules.Count ?? 0,
+            ActiveEffectCount: ecsScript?.MechWorld.Hazards.Count ?? 0,
             ActiveStrategyId: _activeStrategyId,
             HasScript: hasScript,
             ScriptState: state,
@@ -224,6 +227,7 @@ public sealed class EncounterHost : IDisposable
         _activeDutyKey = null;
         _activeStrategyId = string.Empty;
         _activeStrategies = DutyStrategyCatalog.Empty;
+        _activeWaymarks = null;
         _activeStrategyRuntime = DutyStrategyRuntime.Default;
         _lastEncounterTimeOffsetSec = 0f;
         return report;
@@ -231,7 +235,7 @@ public sealed class EncounterHost : IDisposable
 
     /// <summary>
     /// Updates the active duty binding, resets atomically on zone change / RuntimeSessionId change,
-    /// and executes the active declarative engine or custom script into <paramref name="sink"/>.
+    /// and executes the active C# encounter script into <paramref name="sink"/>.
     /// </summary>
     public bool EvaluateFrame(
         in CombatFrame frame,
@@ -260,7 +264,11 @@ public sealed class EncounterHost : IDisposable
         }
 
         if (_activeScriptResult?.Script is not { } script)
+        {
+            if (_activeDefaultArenaSpec is { } defaultArena && defaultArena.Shape != ArenaShape.Unbounded)
+                sink.SetArenaBounds(in defaultArena);
             return false;
+        }
 
         EncounterModule? activeModule = null;
         if (script is MultiBossEncounterScript multi)
@@ -329,14 +337,6 @@ public sealed class EncounterHost : IDisposable
         return IsCustomScriptActive;
     }
 
-    /// <summary>
-    /// 兼容保留的延迟队列危险查询（声明式 JSON 引擎已移除，固定返回 0）。
-    /// </summary>
-    public int CollectDeferredSequenceHazards(
-        double nowSec,
-        double lookaheadSec,
-        Span<HazardPrimitive> destination) => 0;
-
     /// <summary>Resets per-run state atomically on wipe or combat end (without unloading duty assets).</summary>
     public void ResetRun() => ResetRun(preserveStage: false);
 
@@ -355,7 +355,7 @@ public sealed class EncounterHost : IDisposable
     {
         var selection = _configuration.Mechanics.GetEffectiveSelection(_activeDutyKey);
         _activeStrategyId = selection.StrategyId;
-        _activeStrategyRuntime = _activeStrategies.CreateRuntime(selection);
+        _activeStrategyRuntime = _activeStrategies.CreateRuntime(selection, _activeWaymarks);
         _activeScriptResult?.Script?.ApplyStrategy(selection);
     }
 
@@ -368,19 +368,21 @@ public sealed class EncounterHost : IDisposable
             _prewarmGeneration++;
             Volatile.Write(ref _prewarmingTerritoryId, 0u);
             Volatile.Write(ref _prewarmTask, null);
+            Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.None);
+            Volatile.Write(ref _lastScriptError, string.Empty);
             prev = Interlocked.Exchange(ref _activeScriptResult, null);
         }
 
         _prewarmedSessionUnbound = false;
-        Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.None);
-        Volatile.Write(ref _lastScriptError, string.Empty);
         Interlocked.Exchange(ref _pendingCompileLog, null);
         _activeTerritoryId = 0u;
         _activeDutyKey = null;
         _activeStrategyId = string.Empty;
         _lastActiveModule = null;
         _activeStrategies = DutyStrategyCatalog.Empty;
+        _activeWaymarks = null;
         _activeStrategyRuntime = DutyStrategyRuntime.Default;
+        _activeDefaultArenaSpec = null;
         _lastEncounterTimeOffsetSec = 0f;
         prev?.Dispose();
         _worldTracker.Reset();
@@ -416,7 +418,9 @@ public sealed class EncounterHost : IDisposable
         _activeDutyKey = null;
         _lastActiveModule = null;
         _activeStrategies = DutyStrategyCatalog.Empty;
+        _activeWaymarks = null;
         _activeStrategyRuntime = DutyStrategyRuntime.Default;
+        _activeDefaultArenaSpec = null;
         _lastEncounterTimeOffsetSec = 0f;
         DisposeActiveScript();
         _worldTracker.Reset();
@@ -428,10 +432,17 @@ public sealed class EncounterHost : IDisposable
         bundle.EnsureAssetsLoaded();
         _activeDutyKey = bundle.DutyKey;
         _activeStrategies = bundle.Strategies;
+        _activeWaymarks = bundle.Waymarks;
+        var defaultArenaDto = bundle.Metadata.DefaultArena;
+        if (defaultArenaDto is not null)
+        {
+            var spec = defaultArenaDto.ToSpec();
+            _activeDefaultArenaSpec = spec.Shape == ArenaShape.Unbounded ? null : spec;
+        }
 
         var selection = _configuration.Mechanics.GetEffectiveSelection(bundle.DutyKey);
         _activeStrategyId = selection.StrategyId;
-        _activeStrategyRuntime = _activeStrategies.CreateRuntime(selection);
+        _activeStrategyRuntime = _activeStrategies.CreateRuntime(selection, _activeWaymarks);
 
         var entry = FindManifestEntry(bundle.DutyKey);
         if ((!string.IsNullOrWhiteSpace(_dutiesDirectory) || !string.IsNullOrWhiteSpace(_bundledDutiesDirectory))
@@ -622,6 +633,8 @@ public sealed class EncounterHost : IDisposable
             _prewarmGeneration++;
             Volatile.Write(ref _prewarmingTerritoryId, 0u);
             Volatile.Write(ref _prewarmTask, null);
+            Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.None);
+            Volatile.Write(ref _lastScriptError, string.Empty);
             prev = Interlocked.Exchange(ref _activeScriptResult, null);
         }
 

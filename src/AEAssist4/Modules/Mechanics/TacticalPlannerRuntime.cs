@@ -45,6 +45,7 @@ public sealed class TacticalPlannerRuntime : IDisposable
 
     private readonly HazardPrimitive[] _futureHazards = new HazardPrimitive[TacticalInputSlot.MaxFutureHazards];
     private readonly KinematicsSpec[] _sortedKnockbacks = new KinematicsSpec[EncounterMechanicSink.MaxKnockbacks];
+    private readonly BranchSafeRegion[] _choreographyBranchScratch = new BranchSafeRegion[8];
     private readonly RadarRenderSnapshot[] _radarBuffers = [new(), new()];
 
     private int _futureHazardCount;
@@ -168,6 +169,21 @@ public sealed class TacticalPlannerRuntime : IDisposable
             nowSec,
             settings.Coop.SafetyMarginYalms);
 
+        var useChoreographyBranches = sink.ActiveBranchMask == 0 && objective.HasChoreographyBranchRegions;
+        var activeBranchMask = useChoreographyBranches ? objective.ChoreographyBranchMask : sink.ActiveBranchMask;
+        ReadOnlySpan<BranchSafeRegion> branchRegions;
+        if (useChoreographyBranches)
+        {
+            for (var i = 0; i < 8; i++)
+                _choreographyBranchScratch[i] = objective.ChoreographyBranchRegions[i];
+            branchRegions = _choreographyBranchScratch;
+        }
+        else
+        {
+            branchRegions = sink.BranchRegions;
+        }
+        var hasResolvedBranch = !useChoreographyBranches && sink.HasResolvedBranch;
+
         var result = _solveDispatcher.SolveFrame(
             in domain,
             in arena,
@@ -181,10 +197,10 @@ public sealed class TacticalPlannerRuntime : IDisposable
             perceptionPipeline.AllyPoses,
             playerInDangerHint,
             turretModeEnabled: objective.IsTurretMode,
-            branchRegions: sink.BranchRegions,
-            activeBranchMask: sink.ActiveBranchMask,
-            resolvedBranchId: sink.ResolvedBranchId,
-            hasResolvedBranch: sink.HasResolvedBranch,
+            branchRegions: branchRegions,
+            activeBranchMask: activeBranchMask,
+            resolvedBranchId: useChoreographyBranches ? (byte)0 : sink.ResolvedBranchId,
+            hasResolvedBranch: hasResolvedBranch,
             holdPolicyMode: objective.HoldPolicyMode,
             forbiddenArcs: clippedForbiddenArcs,
             goalDeadlineSec: objective.GoalDeadlineSec,
@@ -215,7 +231,7 @@ public sealed class TacticalPlannerRuntime : IDisposable
                 if (blockedVec.LengthSquared() > 1e-4f)
                     _patchSampler.RecordBlockedDirection(playerXZ, blockedVec, nowSec);
 
-                domain = new WalkableDomain(arena, _patchSampler.Patch);
+                domain = new WalkableDomain(arena, _patchSampler.Patch, perception.Domain.FloorGrid);
                 perceptionPipeline.UpdateLastDomain(in domain);
                 _solveDispatcher.ResetTransientAndInvalidateEpoch();
                 result = _solveDispatcher.SolveFrame(
@@ -231,10 +247,10 @@ public sealed class TacticalPlannerRuntime : IDisposable
                     perceptionPipeline.AllyPoses,
                     playerInDangerHint,
                     turretModeEnabled: objective.IsTurretMode,
-                    branchRegions: sink.BranchRegions,
-                    activeBranchMask: sink.ActiveBranchMask,
-                    resolvedBranchId: sink.ResolvedBranchId,
-                    hasResolvedBranch: sink.HasResolvedBranch,
+                    branchRegions: branchRegions,
+                    activeBranchMask: activeBranchMask,
+                    resolvedBranchId: useChoreographyBranches ? (byte)0 : sink.ResolvedBranchId,
+                    hasResolvedBranch: hasResolvedBranch,
                     holdPolicyMode: objective.HoldPolicyMode,
                     forbiddenArcs: clippedForbiddenArcs,
                     goalDeadlineSec: objective.GoalDeadlineSec,
@@ -295,8 +311,7 @@ public sealed class TacticalPlannerRuntime : IDisposable
                 configuredExtra,
                 objective.IsTurretMode,
                 objective.IsCasting,
-                perception.HasLeyLinesCenter,
-                perception.LeyLinesCenterXZ,
+                perception.HasActiveStationAnchor,
                 objective.TargetInAttackRing);
         }
 
@@ -372,8 +387,10 @@ public sealed class TacticalPlannerRuntime : IDisposable
                 in frame,
                 sink,
                 objectiveBuilder.SlotDebugEntries,
+                objective.Choreography,
                 perception.PlayerPos3D,
                 in arena,
+                perception.Domain.FloorGrid,
                 rawHazards,
                 activeHazards,
                 mergedMeta,
@@ -503,8 +520,10 @@ public sealed class TacticalPlannerRuntime : IDisposable
         in CombatFrame frame,
         EncounterMechanicSink sink,
         ReadOnlySpan<SlotDebugEntry> slotDebugEntries,
+        in PhaseChoreographyEvaluation choreography,
         Vector3 playerPos3D,
         in ArenaBounds arena,
+        DynamicFloorGrid? floorGrid,
         ReadOnlySpan<HazardPrimitive> rawHazards,
         ReadOnlySpan<HazardPrimitive> resolvedHazards,
         ReadOnlySpan<HazardMetadata> hazardMeta,
@@ -551,6 +570,9 @@ public sealed class TacticalPlannerRuntime : IDisposable
         snap.WaitDurationSec = result.WaitDurationSec;
         snap.IsControlMovementActive = controlMove;
         snap.HasEncounterEngine = hasEncounterEngine;
+        snap.ChoreographyStage = choreography.Stage;
+        snap.ChoreographyAnchorXZ = choreography.ResolvedAnchorXZ;
+        snap.ChoreographyToleranceYalms = choreography.ToleranceYalms;
         snap.ActiveDutyKey = _encounterHost.ActiveDutyKey ?? string.Empty;
 
         var writtenHazards = 0;
@@ -656,6 +678,11 @@ public sealed class TacticalPlannerRuntime : IDisposable
         }
 
         snap.EntityCount = ec;
+        if (floorGrid is { HasData: true })
+        {
+            snap.DynamicBlockedCellCount = floorGrid.CopyBlockedCellCenters(snap.DynamicBlockedCells);
+            snap.DynamicFloorCellSizeYalms = DynamicFloorGrid.CellSizeYalms;
+        }
         _readRadarIndex = writeIdx;
         _hasRadarSnapshot = true;
     }

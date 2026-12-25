@@ -269,26 +269,26 @@ public sealed class SimpleAoeComponent : EncounterComponent
             ref readonly var c = ref _casts[i];
             var spec = Shape switch
             {
-                HazardShape.Circle => HazardSpec.Circle(c.OriginXZ, Param1, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: c.HazardId, dangerWeight: DangerWeight),
-                HazardShape.Donut => HazardSpec.Donut(c.OriginXZ, Param2, Param1, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: c.HazardId, dangerWeight: DangerWeight),
-                HazardShape.Cone => HazardSpec.Cone(c.OriginXZ, c.FacingRad, Param1, Param2, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: c.HazardId, dangerWeight: DangerWeight),
+                HazardShape.Circle => HazardSpec.Circle(c.OriginXZ, Param1, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: c.HazardId, dangerWeight: DangerWeight, actionId: ActionId),
+                HazardShape.Donut => HazardSpec.Donut(c.OriginXZ, Param2, Param1, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: c.HazardId, dangerWeight: DangerWeight, actionId: ActionId),
+                HazardShape.Cone => HazardSpec.Cone(c.OriginXZ, c.FacingRad, Param1, Param2, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: c.HazardId, dangerWeight: DangerWeight, actionId: ActionId),
                 HazardShape.DonutSector => new HazardSpec
                 {
-                    Id = c.HazardId, Shape = HazardShape.DonutSector, Certainty = HazardCertainty.DeterministicStatic,
+                    Id = c.HazardId, ActionId = ActionId, Shape = HazardShape.DonutSector, Certainty = HazardCertainty.DeterministicStatic,
                     OriginXZ = c.OriginXZ, FacingRad = c.FacingRad, Param1 = Param1, Param2 = Param2, Param3 = Param3,
                     OwnerEntityId = c.CasterId, TargetPartyMask = PartyBitMask.All8,
                     StartSec = c.StartSec, EndSec = c.EndSec, DangerWeight = DangerWeight
                 },
-                HazardShape.Rect => HazardSpec.Rect(c.OriginXZ, c.FacingRad, c.LengthOverride, Param2, c.StartSec, c.EndSec, Param3, ownerEntityId: c.CasterId, id: c.HazardId, dangerWeight: DangerWeight),
-                HazardShape.Cross => HazardSpec.Cross(c.OriginXZ, c.FacingRad, Param1, Param2, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: c.HazardId, dangerWeight: DangerWeight),
+                HazardShape.Rect => HazardSpec.Rect(c.OriginXZ, c.FacingRad, c.LengthOverride, Param2, c.StartSec, c.EndSec, Param3, ownerEntityId: c.CasterId, id: c.HazardId, dangerWeight: DangerWeight, actionId: ActionId),
+                HazardShape.Cross => HazardSpec.Cross(c.OriginXZ, c.FacingRad, Param1, Param2, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: c.HazardId, dangerWeight: DangerWeight, actionId: ActionId),
                 HazardShape.Capsule => new HazardSpec
                 {
-                    Id = c.HazardId, Shape = HazardShape.Capsule, Certainty = HazardCertainty.DeterministicStatic,
+                    Id = c.HazardId, ActionId = ActionId, Shape = HazardShape.Capsule, Certainty = HazardCertainty.DeterministicStatic,
                     OriginXZ = c.OriginXZ, SecondaryXZ = c.SecondaryXZ, Param1 = Param1,
                     OwnerEntityId = c.CasterId, TargetPartyMask = PartyBitMask.All8,
                     StartSec = c.StartSec, EndSec = c.EndSec, DangerWeight = DangerWeight
                 },
-                _ => HazardSpec.Circle(c.OriginXZ, Param1, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: c.HazardId, dangerWeight: DangerWeight)
+                _ => HazardSpec.Circle(c.OriginXZ, Param1, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: c.HazardId, dangerWeight: DangerWeight, actionId: ActionId)
             };
             sink.SubmitHazard(in spec);
 

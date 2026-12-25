@@ -13,7 +13,7 @@ internal static class BmrAuditCommand
 {
     private static readonly HashSet<string> PreservedUltimateKeys = new(StringComparer.OrdinalIgnoreCase)
     {
-        "ucob", "uwu", "tea", "dsw2", "top", "fru"
+        "ucob", "uwu", "tea", "dsw2", "top", "fru", "dmad"
     };
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -24,17 +24,18 @@ internal static class BmrAuditCommand
 
     internal static void PrintUsage()
     {
-        Console.WriteLine("  audit-bmr --bmr-dir <path-to-BossmodReborn> --data <data/duties> [--duty <k1,k2>] [--report <md>] [--json <json>] [--fail-on p0|p1|none]");
+        Console.WriteLine("  audit-bmr --bmr-dir <path-to-BossmodReborn> --data <data/duties> [--duty <k1,k2>] [--skip-ultimates] [--report <md>] [--json <json>] [--fail-on p0|p1|none]");
     }
 
     internal static int Run(string[] args)
     {
-        var opts = Program.ParseStrictOptions(args, ["bmr-dir", "data", "duty", "report", "json", "fail-on"], []);
+        var opts = Program.ParseStrictOptions(args, ["bmr-dir", "data", "duty", "report", "json", "fail-on"], ["skip-ultimates"]);
         var bmrDir = opts.GetValueOrDefault("bmr-dir");
         var dataDir = opts.GetValueOrDefault("data");
         var reportPath = opts.GetValueOrDefault("report");
         var jsonPath = opts.GetValueOrDefault("json");
         var failOn = (opts.GetValueOrDefault("fail-on") ?? "none").ToLowerInvariant();
+        var skipUltimates = opts.ContainsKey("skip-ultimates");
 
         if (string.IsNullOrWhiteSpace(bmrDir) || string.IsNullOrWhiteSpace(dataDir))
         {
@@ -83,7 +84,7 @@ internal static class BmrAuditCommand
             if (!lookup.TryGetValue(duty.ContentFinderConditionId, out var bmrBosses) || bmrBosses.Count == 0)
                 continue;
 
-            if (PreservedUltimateKeys.Contains(duty.DutyKey))
+            if (skipUltimates && PreservedUltimateKeys.Contains(duty.DutyKey))
             {
                 report.PreservedUltimates.Add(new PreservedUltimateEntry(
                     duty.DutyKey, duty.TerritoryId, duty.ContentFinderConditionId, bmrBosses.Count));

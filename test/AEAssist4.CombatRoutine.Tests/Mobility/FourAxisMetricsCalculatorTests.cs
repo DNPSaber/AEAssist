@@ -1,5 +1,7 @@
 using System.Numerics;
 using AEAssist4.CombatReplay;
+using AEAssist4.CombatReplay.Adjudication;
+using AEAssist4.CombatReplay.Benchmarks;
 using AEAssist4.CombatReplay.Engine;
 using AEAssist4.CombatReplay.Evaluation;
 using AEAssist4.CombatRoutine.Contracts;
@@ -680,5 +682,77 @@ public sealed class FourAxisMetricsCalculatorTests
         Assert.Equal(20f, begins[1].Z!.Value, 3);
         Assert.Equal(30f, begins[2].X!.Value, 3);
         Assert.Equal(30f, begins[2].Z!.Value, 3);
+    }
+
+    [Fact]
+    public void MechanicAdjudicator_RecordsIndependentGroundTruthAndUnmodeledHitsWithoutChangingUnplannedHits()
+    {
+        var adjudicator = new MechanicAdjudicator();
+        adjudicator.RecordIndependentGroundTruthHit(
+            atMs: 5_000L,
+            actionId: 9001u,
+            actionName: "ModeledCone",
+            modeledInHazards: true,
+            serverPlayerXZ: new Vector2(1f, 2f),
+            ghostXZ: Vector2.Zero,
+            signedDistanceYalms: -0.75f,
+            shapeLabel: "Cone");
+        adjudicator.RecordIndependentGroundTruthHit(
+            atMs: 7_000L,
+            actionId: 9002u,
+            actionName: "UnmodeledCircle",
+            modeledInHazards: false,
+            serverPlayerXZ: new Vector2(3f, 4f),
+            ghostXZ: Vector2.Zero,
+            signedDistanceYalms: -1.25f,
+            shapeLabel: "Circle");
+
+        var substitution = new AEAssist4.CombatReplay.Data.SubstitutionDecision
+        {
+            Fidelity = AEAssist4.CombatReplay.Data.SubstitutionFidelity.ExactJob,
+            SubstituteJobId = JobId.Samurai,
+            Ghost = new AEAssist4.CombatReplay.Data.HumanGhostReference { JobId = JobId.Samurai },
+        };
+
+        var (scorecard, _) = adjudicator.Finalize(
+            substitution,
+            activeDurationSec: 10.0,
+            bossTargetableSec: 10.0,
+            totalActionsUsed: 4,
+            totalGcdCount: 4,
+            totalBasePotency: 1000,
+            totalWeightedPotency: 1000,
+            castInterrupts: 0,
+            positionalHitRate: 1.0,
+            outOfRangeFailures: 0,
+            outOfRangeLossMs: 0L,
+            displacementActionsApplied: 0,
+            totalMoveDistanceYalms: 0.0,
+            sprintActivations: 0,
+            actionsInRaidBuffRatio: 0.0);
+
+        Assert.Equal(0, scorecard.UnplannedHits);
+        Assert.Equal(0, scorecard.FatalViolations);
+        Assert.True(scorecard.PassedSurvivalGate);
+        Assert.Equal(2, scorecard.IndependentGroundTruthHits);
+        Assert.Equal(1, scorecard.UnmodeledGroundTruthHits);
+    }
+
+    [Fact]
+    public void FourAxisBenchmarkSuite_Scenario6PassesBothApproachAndChoreographyTracks()
+    {
+        var report = FourAxisBenchmarkRunner.RunAll(new FourAxisBenchmarkRunOptions { ScenarioFilter = "S6" });
+        Assert.Equal(2, report.TotalScenarios);
+        Assert.True(report.Passed, FourAxisBenchmarkFormatter.FormatScoreboard(report));
+    }
+
+    [Fact]
+    public void TriEngineReplayRunner_AutoDiscoversBaselineEncounterTimeline()
+    {
+        // 绝未来 (FRU) 区域 ID 为 1238，应在 acr/config/timelines/_baseline/encounters 下被自动探测。
+        var path = TriEngineReplayRunner.ResolveAutoEncounterTimelinePath(1238u);
+        Assert.NotNull(path);
+        Assert.EndsWith(".encounter.json", path, StringComparison.OrdinalIgnoreCase);
+        Assert.True(File.Exists(path));
     }
 }

@@ -135,6 +135,19 @@ public sealed class WarriorCombatRunTests
     }
 
     [Fact]
+    public void ReserveDashPreventsCapGuardRuleFromSpendingSingleChargeAtLevel87()
+    {
+        var world = World(87);
+        var player = world.Player.ObjectId;
+        world.SetStatuses([new(player, WarriorJobFacts.TempestStatus, player, 40_000, 1), new(player, 141, 23, 15_000, 1)]);
+        world.PutOnRecast(WarriorActions.Onslaught.CanonicalId, 30_000);
+
+        var attempts = Run(world, 5_000, ("reserve-dash", true));
+
+        Assert.DoesNotContain(attempts, a => a.ActualId == WarriorActions.Onslaught.CanonicalId);
+    }
+
+    [Fact]
     public void SoloHighEndDummyUsesInfuriateAndOnslaughtProactivelyDuringTwoMinuteWindow()
     {
         InRotation(World(), (_, loaded) =>

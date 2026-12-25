@@ -9,15 +9,14 @@ using ResolvedActionTarget = AEAssist4.Framework.MemApi.ResolvedActionTarget;
 namespace AEAssist4.CombatRoutine.Tests;
 
 /// <summary>
-/// 验证三个副本机制目标规则（<see cref="MesoTerminalTargetRule"/>、<see cref="MandragoraCrewTargetRule"/>、
-/// <see cref="TitanHardTargetRule"/>）与 <see cref="TargetOutlineController"/> 的业务决策行为。
+/// 验证三个副本机制目标规则（<c>meso_terminal</c>、<c>mandragora_crew</c>、<c>titan_hard</c>）与 <see cref="TargetOutlineController"/> 的业务决策行为。
 /// </summary>
 public sealed class DutyTargetRuleAndOutlineTests
 {
     [Fact]
     public void MesoTerminalRuleMatchesAssignedHeadsmanPrioritizesCellHellmakerAndBlocksHellmakerForFugitive()
     {
-        var rule = new MesoTerminalTargetRule();
+        var rule = BuiltInDutyTargetRuleCatalog.CreateMesoTerminal();
         Assert.Equal([1292u], rule.TerritoryIds);
 
         var headsmanAlpha = Hostile(10, 18576, new Vector3(0, 0, 0));
@@ -64,7 +63,7 @@ public sealed class DutyTargetRuleAndOutlineTests
     [Fact]
     public void MandragoraCrewRuleOrdersOnionToQueenSkipsDeadAndTieBreaksByObjectId()
     {
-        var rule = new MandragoraCrewTargetRule();
+        var rule = BuiltInDutyTargetRuleCatalog.CreateMandragoraCrew();
         Assert.Contains(558u, rule.TerritoryIds);
 
         var deadOnion = Hostile(10, 100, Vector3.Zero, nameId: 5090, currentHp: 0, isDead: true);
@@ -85,7 +84,7 @@ public sealed class DutyTargetRuleAndOutlineTests
     [Fact]
     public void TitanHardRulePrioritizesGraniteGaolEvenWhenUnflaggedAsHostile()
     {
-        var rule = new TitanHardTargetRule();
+        var rule = BuiltInDutyTargetRuleCatalog.CreateTitanHard();
         Assert.Equal([293u], rule.TerritoryIds);
 
         var gaol = new EntitySnapshot(

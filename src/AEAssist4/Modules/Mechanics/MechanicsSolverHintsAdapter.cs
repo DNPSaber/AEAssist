@@ -112,23 +112,29 @@ public readonly struct MechanicsSolverHintsContext
     /// <summary>Whether the recommended teleport target landing is safe.</summary>
     public bool IsTeleportLandingSafe { get; init; }
 
-    /// <summary>Whether an active player Ley Lines circle center is known.</summary>
-    public bool HasActiveLeyLinesCenter { get; init; }
+    /// <summary>Whether an active player station anchor center is known.</summary>
+    public bool HasActiveStationAnchor { get; init; }
 
-    /// <summary>Active player Ley Lines circle center (X, Z).</summary>
-    public Vector2 ActiveLeyLinesCenterXZ { get; init; }
+    /// <summary>Active player station anchor center (X, Z).</summary>
+    public Vector2 ActiveStationCenterXZ { get; init; }
 
-    /// <summary>Effective Ley Lines solve radius (default 2.85y).</summary>
-    public float ActiveLeyLinesRadiusYalms { get; init; }
+    /// <summary>Effective station anchor solve radius (yalms).</summary>
+    public float ActiveStationRadiusYalms { get; init; }
 
-    /// <summary>Whether the Ley Lines center is currently safe.</summary>
-    public bool IsLeyLinesCenterSafe { get; init; }
+    /// <summary>Whether the station anchor center is currently safe.</summary>
+    public bool IsStationAnchorCenterSafe { get; init; }
 
-    /// <summary>Whether returning to the Ley Lines center via BetweenTheLines is safe.</summary>
-    public bool IsBetweenTheLinesPathSafe { get; init; }
+    /// <summary>Whether returning to the station anchor center is safe.</summary>
+    public bool IsStationReturnPathSafe { get; init; }
 
-    /// <summary>Continuous milliseconds spent displaced outside the Ley Lines disk.</summary>
-    public int LeyLinesDisplacedDurationMs { get; init; }
+    /// <summary>Continuous milliseconds spent displaced outside the station anchor disk.</summary>
+    public int StationDisplacedDurationMs { get; init; }
+
+    /// <summary>当前脚下站位未来安全停留时长（毫秒；0 表示未计算，-1 表示当前已不安全）。</summary>
+    public int ExpectedSafeDwellAtCurrentMs { get; init; }
+
+    /// <summary>目标点（活跃黑魔纹圆心或求解目标点）未来安全停留时长（毫秒；0 表示未计算，-1 表示当前已不安全）。</summary>
+    public int ExpectedSafeDwellAtTargetMs { get; init; }
 
     /// <summary>Whether an external stochastic guidance prior (e.g. timeline channel) is supplied.</summary>
     public bool HasStochasticPrior { get; init; }
@@ -142,8 +148,8 @@ public readonly struct MechanicsSolverHintsContext
     /// <summary>External prior CVaR-20% instant GCD demand.</summary>
     public float StochasticMoveDemandCvarGcds { get; init; }
 
-    /// <summary>External prior 20s Ley Lines dwell probability.</summary>
-    public float StochasticLeyLinesDwellProb { get; init; }
+    /// <summary>External prior 20s station anchor dwell probability.</summary>
+    public float StochasticStationDwellProb { get; init; }
 
     /// <summary>External prior mean instant GCD demand.</summary>
     public float ExpectedInstantDemandMeanGcds { get; init; }
@@ -262,15 +268,15 @@ public static class MechanicsSolverHintsAdapter
             ? (int)Math.Min(int.MaxValue, MathF.Ceiling((result.RequiredMoveDistanceYalms / speed) * 1000f))
             : 0;
         var mobilityFlags = CasterMobilityFlags.IsAvailable;
-        if (context.HasActiveLeyLinesCenter)
+        if (context.HasActiveStationAnchor)
         {
-            mobilityFlags |= CasterMobilityFlags.HasActiveLeyLinesCenter;
-            if (result.StayedInLeyLines)
-                mobilityFlags |= CasterMobilityFlags.CanStayInLeyLines;
-            if (context.IsLeyLinesCenterSafe)
-                mobilityFlags |= CasterMobilityFlags.IsLeyLinesCenterSafe;
-            if (context.IsBetweenTheLinesPathSafe)
-                mobilityFlags |= CasterMobilityFlags.IsBetweenTheLinesPathSafe;
+            mobilityFlags |= CasterMobilityFlags.HasActiveStationAnchor;
+            if (result.StayedInStationAnchor)
+                mobilityFlags |= CasterMobilityFlags.CanStayInStationAnchor;
+            if (context.IsStationAnchorCenterSafe)
+                mobilityFlags |= CasterMobilityFlags.IsStationAnchorCenterSafe;
+            if (context.IsStationReturnPathSafe)
+                mobilityFlags |= CasterMobilityFlags.IsStationReturnPathSafe;
         }
         if (context.RecommendedTeleportAllyObjectId != 0UL && context.IsTeleportLandingSafe)
             mobilityFlags |= CasterMobilityFlags.IsTeleportLandingSafe;
@@ -290,7 +296,7 @@ public static class MechanicsSolverHintsAdapter
                 stochMoveProb = MathF.Max(result.StochasticMoveProb, context.StochasticMoveProb);
                 stochDistP95 = MathF.Max(result.StochasticMoveDistanceP95Yalms, context.StochasticMoveDistanceP95Yalms);
                 stochCvarGcds = MathF.Max(result.StochasticMoveDemandCvarGcds, context.StochasticMoveDemandCvarGcds);
-                stochDwellProb = MathF.Min(result.StochasticLeyLinesDwellProb, context.StochasticLeyLinesDwellProb);
+                stochDwellProb = MathF.Min(result.StochasticStationDwellProb, context.StochasticStationDwellProb);
                 stochMeanGcds = MathF.Max(result.ExpectedInstantDemandMeanGcds, context.ExpectedInstantDemandMeanGcds);
             }
             else if (result.HasStochasticPrior)
@@ -298,7 +304,7 @@ public static class MechanicsSolverHintsAdapter
                 stochMoveProb = result.StochasticMoveProb;
                 stochDistP95 = result.StochasticMoveDistanceP95Yalms;
                 stochCvarGcds = result.StochasticMoveDemandCvarGcds;
-                stochDwellProb = result.StochasticLeyLinesDwellProb;
+                stochDwellProb = result.StochasticStationDwellProb;
                 stochMeanGcds = result.ExpectedInstantDemandMeanGcds;
             }
             else
@@ -306,7 +312,7 @@ public static class MechanicsSolverHintsAdapter
                 stochMoveProb = context.StochasticMoveProb;
                 stochDistP95 = context.StochasticMoveDistanceP95Yalms;
                 stochCvarGcds = context.StochasticMoveDemandCvarGcds;
-                stochDwellProb = context.StochasticLeyLinesDwellProb;
+                stochDwellProb = context.StochasticStationDwellProb;
                 stochMeanGcds = context.ExpectedInstantDemandMeanGcds;
             }
         }
@@ -317,10 +323,10 @@ public static class MechanicsSolverHintsAdapter
         var casterMobility = new CasterMobilityHints
         {
             RecommendedTeleportAllyObjectId = context.RecommendedTeleportAllyObjectId,
-            ActiveLeyLinesCenterX = context.HasActiveLeyLinesCenter ? context.ActiveLeyLinesCenterXZ.X : 0f,
-            ActiveLeyLinesCenterZ = context.HasActiveLeyLinesCenter ? context.ActiveLeyLinesCenterXZ.Y : 0f,
-            ActiveLeyLinesRadiusYalms = context.HasActiveLeyLinesCenter
-                ? (context.ActiveLeyLinesRadiusYalms > 0f ? context.ActiveLeyLinesRadiusYalms : 2.85f)
+            ActiveStationCenterX = context.HasActiveStationAnchor ? context.ActiveStationCenterXZ.X : 0f,
+            ActiveStationCenterZ = context.HasActiveStationAnchor ? context.ActiveStationCenterXZ.Y : 0f,
+            ActiveStationRadiusYalms = context.HasActiveStationAnchor
+                ? (context.ActiveStationRadiusYalms > 0f ? context.ActiveStationRadiusYalms : 2.85f)
                 : 0f,
             PreferredSlidecastDirX = result.PreferredSlidecastDir.X,
             PreferredSlidecastDirZ = result.PreferredSlidecastDir.Y,
@@ -328,13 +334,15 @@ public static class MechanicsSolverHintsAdapter
             TeleportGainYalms = context.TeleportGainYalms,
             StochasticMoveProb = stochMoveProb,
             StochasticMoveDemandCvarGcds = stochCvarGcds,
-            StochasticLeyLinesDwellProb = stochDwellProb,
+            StochasticStationDwellProb = stochDwellProb,
             ExpectedInstantDemandMeanGcds = stochMeanGcds,
             StochasticMoveDistanceP95Yalms = stochDistP95,
             TimeUntilMandatoryMoveMs = mandatoryMoveMs,
             RequiredMoveDurationMs = moveDurationMs,
+            ExpectedSafeDwellAtCurrentMs = context.ExpectedSafeDwellAtCurrentMs,
+            ExpectedSafeDwellAtTargetMs = context.ExpectedSafeDwellAtTargetMs,
             UpcomingMoveDeadlineMs = mandatoryMoveMs,
-            LeyLinesDisplacedDurationMs = context.HasActiveLeyLinesCenter ? Math.Max(0, context.LeyLinesDisplacedDurationMs) : 0,
+            StationDisplacedDurationMs = context.HasActiveStationAnchor ? Math.Max(0, context.StationDisplacedDurationMs) : 0,
             Regime = result.Regime,
             Flags = mobilityFlags,
             SlidecastStepsPlanned = result.SlidecastStepsPlanned

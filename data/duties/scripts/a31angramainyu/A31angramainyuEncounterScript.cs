@@ -27,21 +27,40 @@ public sealed class A31angramainyuEncounterScript : MultiBossEncounterScript
         RegisterBoss(new A35AtomosModule(), [0xDA4u]);
     }
 
-    private sealed class A32FiveheadedDragonModule : EncounterModule
+    private sealed class A32FiveheadedDragonModule : EcsEncounterModule
     {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
         public A32FiveheadedDragonModule()
             : base(ArenaBoundsSpec.Circle(new Vector2(200f, 180f), 30f))
         {
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            // Source: RealmReborn/Alliance/A32FiveheadedDragon/A32FiveheadedDragon.cs
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(200f, 180f), 30f));
+            b.StayMoveStatus(639u, StatusFactPolarity.Pyretic);
+            b.SimpleAoe(3286u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(3288u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(3284u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(3285u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(3295u, HazardShape.Cone, 30f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 3282u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 3294u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 3289u, severity: 3, hintCode: "raidwide");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
-            // Source: RealmReborn/Alliance/A32FiveheadedDragon/A32FiveheadedDragon.cs
-            // StayMoveComponent tracks SID.Pyretic (639) gain/lose directly for HeatWavePyretic.
-            ActivatePersistentComponent(new StayMoveComponent(this, pyreticStatusId: 639u));
             ActivatePersistentComponent(new VoidzoneComponent(this, 12f, entityDataId: 2004779u, dropActionId: 3286u, despawnEventState: 7));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0xDFFu, 0xE17u], priority: 10));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0xDFDu], priority: 10));
@@ -49,16 +68,6 @@ public sealed class A31angramainyuEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 20f, 0f, actionId: 3283u, iconId: 46u, tetherId: 0u, isTankBuster: false));
             ActivatePersistentComponent(new CleaveComponent(this, 3355u, HazardShape.Cone, 14f, 1.047f, activeOnlyDuringCast: false));
             ActivatePersistentComponent(new StackWithIconComponent(this, 318u, 3287u, 6f, durationSec: 6f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 3286u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 3288u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 3284u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 3285u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 3295u, HazardShape.Cone, 30f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 3282u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 3294u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 3289u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-            ]));
         }
     }
 
@@ -575,7 +584,7 @@ public sealed class A31angramainyuEncounterScript : MultiBossEncounterScript
                 {
                     _initialized = true;
                     _lastInBelly = inBelly;
-                    Module.SetCurrentBounds(inBelly ? BellyBounds : OutsideBounds);
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, inBelly ? BellyBounds : OutsideBounds);
                 }
             }
 
@@ -1863,7 +1872,7 @@ public sealed class A31angramainyuEncounterScript : MultiBossEncounterScript
 
                 var player = world.Player;
                 var onRing = OnRing(player);
-                Module.SetCurrentBounds(ArenaBoundsSpec.Circle(mine.PosXZ, onRing ? RingOuterRadius : PlatformRadius));
+                Module.SetArenaModifier(11, 21, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(mine.PosXZ, onRing ? RingOuterRadius : PlatformRadius));
             }
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)

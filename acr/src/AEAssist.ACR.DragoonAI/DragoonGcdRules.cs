@@ -178,7 +178,9 @@ internal static class DragoonGcdRules
 
     // 6. 贯穿尖远程过渡兜底。
     private static ResolverResult PiercingTalonFallback(in DragoonGcdContext ctx) =>
-        ctx.Level >= PiercingTalonLevel && ReadyOnTarget(ctx.Frame, PiercingTalon, in ctx.Target, ctx.Distance, RangedReach, ctx.Native, ctx.Forecast)
+        ctx.Level >= PiercingTalonLevel
+        && ctx.AllowLowPotencyRangedFiller
+        && ReadyOnTarget(ctx.Frame, PiercingTalon, in ctx.Target, ctx.Distance, RangedReach, ctx.Native, ctx.Forecast)
             ? HostileGcd(PiercingTalon, in ctx.Target)
             : ResolverResult.NoDecision;
 }

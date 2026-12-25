@@ -20,6 +20,9 @@ public class Configuration : IPluginConfiguration
     // 更新日志的已读版本上限，独立于配置结构版本。回退或调试构建不降低它。
     public string? LastSeenReleaseVersion { get; set; }
 
+    // 首次浮层开关精简与自定义引导是否已完成（全局仅一次，独立于插件版本与配置结构版本，升级永不重置）。
+    public bool OverlayControlsOnboardingCompleted { get; set; }
+
     // 界面语言覆盖：空串 = 跟随游戏客户端语言（Dalamud `PluginInterface.UiLanguage`）；
     // 非空为显式选择（`zh-CN` / `en`）。只影响插件自己的文案，与游戏语言无关。
     public string UiLanguage { get; set; } = string.Empty;

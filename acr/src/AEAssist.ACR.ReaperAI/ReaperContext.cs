@@ -93,6 +93,23 @@ internal readonly ref struct ReaperGcdContext(
     public bool HasPerfectioOcculta => ReaperPolicy.HasStatus(Frame, PerfectioOccultaStatus);
     public bool HasSoulsow => ReaperPolicy.HasStatus(Frame, SoulsowStatus);
     public bool HasEnhancedHarpe => ReaperPolicy.HasStatus(Frame, EnhancedHarpeStatus);
+
+    public bool AllowHardcastHarpe
+    {
+        get
+        {
+            if (FrameQuery.CannotHardcast(Frame)
+                || Frame.WorldHints.MaxCastTimeMs is < 1_300
+                || Policy.Motion.MovedRecently(Frame, 150))
+            {
+                return false;
+            }
+
+            var enabled = SettingQuery.ReadBoolOrDefault(CallbackContext, ReaperSettings.AutoRangedFiller, true);
+            return Policy.TrackerSnapshot.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
+                Frame, in Target, Distance, DowntimeInMs, enabled, MeleeRange);
+        }
+    }
     public bool HasImmortalSacrifice => ReaperPolicy.HasStatus(Frame, ImmortalSacrificeStatus);
     public long BloodsownRemaining => ReaperPolicy.Remaining(Frame, BloodsownCircleStatus);
 

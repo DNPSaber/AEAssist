@@ -1,0 +1,204 @@
+using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Movement;
+
+namespace AEAssist4.Mechanics;
+
+/// <summary>
+/// 步行与锁向仲裁系统（纯静态无状态、零堆分配）：
+/// 汇总急停、冻结防冻、位移预转向、凝视/强制移动/回返锁向优先级与 StopFlush 承诺，构造 <see cref="MicroMovementRequest"/>。
+/// </summary>
+internal static class WalkAndFacingArbiterSystem
+{
+    private const float EmergencyArrivalToleranceYalms = 0.08f;
+
+    /// <summary>计算单帧微移动与朝向锁定请求。</summary>
+    public static MicroMovementRequest BuildMicroRequest(
+        in PerceptionFrameSnapshot perception,
+        in CombatObjectiveFrameOutput objective,
+        in TacticalSolveFrameOutput solveOut,
+        in WalkableDomain domain,
+        ReadOnlySpan<HazardPrimitive> activeHazards,
+        ReadOnlySpan<ForbiddenFacingArc> forbiddenArcs,
+        in LatencyBudgetModel latencyBudget,
+        in GuardGateOutput gate,
+        in MechanicsActuationOutput actuationOut,
+        bool controlMove,
+        bool takeoverActive,
+        bool hasActiveHazardOrBranch,
+        bool hasActiveBranchMask,
+        bool mobilityRequestedPreFacing,
+        bool holdPositionForPreFacing,
+        float? effectiveLockedFacingRad,
+        float safetyMarginYalms)
+    {
+        if (!controlMove)
+            return MicroMovementRequest.None;
+
+        var nowSec = perception.NowSec;
+        var playerPos3D = perception.PlayerPos3D;
+        var playerXZ = perception.PlayerXZ;
+        var result = solveOut.Result;
+        var goal = objective.SolverGoal;
+
+        var emergencyVeto = result.Regime == CasterMovementRegime.EmergencyBreak
+            || result.MustInterruptCast
+            || result.SlackToDeadlineSec < 0f;
+        var reqNeedStop = !emergencyVeto
+            && objective.HasCommitment
+            && objective.Commitment.NeedStopBeforeNextCast
+            && objective.Commitment.PlannedNextCastMs > 0;
+        var reqMarginMs = reqNeedStop ? objective.Commitment.StopFlushMarginMs : 60;
+        var reqPlannedCastMs = reqNeedStop ? objective.Commitment.PlannedNextCastMs : 0;
+
+        var isHardDanger = solveOut.PlayerInDangerHint
+            || (!domain.Arena.IsUnbounded && !domain.Arena.ContainsPlayer(playerXZ))
+            || result.Tier == SolveTier.Unavoidable;
+        var willMoveThisFrame = !gate.StillnessEnforced && (objective.IsTurretMode ? result.MovePermittedNow : result.NeedsMove);
+
+        var preferFacingOverMove = mobilityRequestedPreFacing;
+        if (!preferFacingOverMove && effectiveLockedFacingRad is { } lockedFace && float.IsFinite(lockedFace))
+        {
+            if (objective.TemporalAnchorLocked || objective.ForcedMarchLocked)
+            {
+                preferFacingOverMove = true;
+            }
+            else if (objective.GazeFacingLocked)
+            {
+                if (!willMoveThisFrame || !isHardDanger)
+                {
+                    preferFacingOverMove = true;
+                }
+                else
+                {
+                    var moveDelta = result.NextWaypoint - playerXZ;
+                    if (moveDelta.LengthSquared() <= 1e-4f
+                        || WorldHintsAndEdgeLogSystem.IsDirectionInsideActiveForbiddenArc(
+                            MathF.Atan2(moveDelta.X, moveDelta.Y),
+                            forbiddenArcs,
+                            nowSec,
+                            in latencyBudget))
+                    {
+                        preferFacingOverMove = true;
+                    }
+                }
+            }
+        }
+
+        var isNonHazardApproachOrDrift = (objective.IsCombatRangeApproach || objective.IsSoftChoreographyDrift)
+            && !hasActiveHazardOrBranch
+            && !objective.GoalIsMandatory
+            && !effectiveLockedFacingRad.HasValue;
+
+        if (gate.StillnessEnforced)
+        {
+            return new MicroMovementRequest(
+                IsActive: false,
+                HasActiveHazard: true,
+                TargetPoint3D: playerPos3D,
+                LockedFacingRad: effectiveLockedFacingRad,
+                AllowMoveWhileCasting: false,
+                IsTurretMode: objective.IsTurretMode,
+                AllowEmergencyBreak: false,
+                HoldPosition: true,
+                PreferFacingOverMove: preferFacingOverMove);
+        }
+
+        if (gate.EffectiveSpecialMode == WorldSpecialMode.Freezing
+            && !result.NeedsMove
+            && StopAndGuardGateSystem.TryPickContinuousMoveTarget(
+                in domain,
+                activeHazards,
+                playerXZ,
+                nowSec,
+                safetyMarginYalms,
+                out var freezeMoveTarget))
+        {
+            return new MicroMovementRequest(
+                IsActive: true,
+                HasActiveHazard: true,
+                TargetPoint3D: new Vector3(freezeMoveTarget.X, playerPos3D.Y, freezeMoveTarget.Y),
+                LockedFacingRad: effectiveLockedFacingRad,
+                AllowMoveWhileCasting: true,
+                IsTurretMode: objective.IsTurretMode,
+                AllowEmergencyBreak: false,
+                HoldPosition: false,
+                PreferFacingOverMove: preferFacingOverMove);
+        }
+
+        if (takeoverActive && actuationOut.RequestStopMove)
+        {
+            return new MicroMovementRequest(
+                IsActive: false,
+                HasActiveHazard: true,
+                TargetPoint3D: playerPos3D,
+                LockedFacingRad: effectiveLockedFacingRad,
+                AllowMoveWhileCasting: false,
+                IsTurretMode: objective.IsTurretMode,
+                AllowEmergencyBreak: false,
+                HoldPosition: true,
+                PreferFacingOverMove: preferFacingOverMove);
+        }
+
+        // 到点预转向期冻结步行以确保朝向收敛；提前预转向引导期不强锁 HoldPosition（修 P1 #8）。
+        if (mobilityRequestedPreFacing && holdPositionForPreFacing && effectiveLockedFacingRad.HasValue)
+        {
+            return new MicroMovementRequest(
+                IsActive: false,
+                HasActiveHazard: true,
+                TargetPoint3D: playerPos3D,
+                LockedFacingRad: effectiveLockedFacingRad,
+                AllowMoveWhileCasting: false,
+                IsTurretMode: objective.IsTurretMode,
+                AllowEmergencyBreak: result.PlannedMobility.IsSurvivalMandatory,
+                HoldPosition: true,
+                PreferFacingOverMove: true);
+        }
+
+        if (takeoverActive)
+        {
+            var emergencyTol = isHardDanger && willMoveThisFrame
+                ? EmergencyArrivalToleranceYalms
+                : (float?)null;
+            return MicroMovementRequest.FromSolverResult(
+                in result,
+                playerPos3D.Y,
+                hasActiveHazard: !isNonHazardApproachOrDrift,
+                lockedFacingRad: effectiveLockedFacingRad,
+                isTurretMode: objective.IsTurretMode,
+                needStopBeforeNextCast: reqNeedStop,
+                stopFlushMarginMs: reqMarginMs,
+                plannedNextCastMs: reqPlannedCastMs,
+                holdPosition: !willMoveThisFrame && (hasActiveHazardOrBranch || objective.GoalIsMandatory || effectiveLockedFacingRad.HasValue),
+                arrivalToleranceYalms: emergencyTol,
+                preferFacingOverMove: preferFacingOverMove);
+        }
+
+        if (!isNonHazardApproachOrDrift
+            && (result.PlanNeedsMove
+                || (objective.GoalIsMandatory && !goal.IsSatisfiedAt(playerXZ, objective.PlayerState.HasActiveStationAnchor))
+                || hasActiveBranchMask
+                || CombatObjectiveBuilder.IsPointInsideAnyHazard(
+                    activeHazards,
+                    playerXZ,
+                    nowSec,
+                    safetyMarginYalms + solveOut.EffectiveExtraClearanceYalms + 1.5f)))
+        {
+            return new MicroMovementRequest(
+                IsActive: false,
+                HasActiveHazard: true,
+                TargetPoint3D: playerPos3D,
+                LockedFacingRad: effectiveLockedFacingRad,
+                AllowMoveWhileCasting: false,
+                IsTurretMode: objective.IsTurretMode,
+                AllowEmergencyBreak: false,
+                NeedStopBeforeNextCast: reqNeedStop,
+                StopFlushMarginMs: reqMarginMs,
+                PlannedNextCastMs: reqPlannedCastMs,
+                HoldPosition: true,
+                PreferFacingOverMove: preferFacingOverMove);
+        }
+
+        return MicroMovementRequest.None;
+    }
+}

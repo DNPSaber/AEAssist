@@ -307,7 +307,7 @@ internal sealed class SettingsDrawer
         UiTooltip.ForLast(closeLabel);
 
         _tabLabels[TabRotation] = App.Loc("combat.drawer_tab_rotation");   // 循环
-        _tabLabels[TabHotkeys] = App.Loc("combat.drawer_tab_hotkeys");     // 热键
+        _tabLabels[TabHotkeys] = App.Loc("combat.drawer_tab_hotkeys");     // 面板
         _tabLabels[TabStyle] = App.Loc("combat.drawer_tab_style");         // 外观
         _tabLabels[TabChangelog] = App.Loc("combat.drawer_tab_changelog"); // 日志
         if (SegmentedTabs.Draw("##drawer-tabs", _tabLabels, ref _tab))

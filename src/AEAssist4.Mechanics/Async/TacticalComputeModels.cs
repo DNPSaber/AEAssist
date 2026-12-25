@@ -262,6 +262,8 @@ public readonly struct TacticalArenaSummary
     public ArenaBounds Arena { get; init; }
     /// <summary>是否有走廊滚动补丁。</summary>
     public bool HasCorridorPatch { get; init; }
+    /// <summary>是否有动态地面物理拓扑网格。</summary>
+    public bool HasFloorGrid { get; init; }
 }
 
 /// <summary>轨迹采样结果。</summary>
@@ -415,10 +417,8 @@ public sealed class TacticalInputSlot
     public float AntiKnockbackImmunityRemainingSec;
     /// <summary>当前有效 GCD 时长（秒）。</summary>
     public float EffectiveGcdSec = 2.5f;
-    /// <summary>是否存在活跃己方黑魔纹。</summary>
-    public bool HasActiveLeyLines;
-    /// <summary>活跃己方黑魔纹圆心坐标（X, Z）。</summary>
-    public Vector2 ActiveLeyLinesCenterXZ;
+    /// <summary>多槽并存空间价值区集合（统一表达自身驻留锚点、友方增益阵与软预站位引力）。</summary>
+    public SpatialValueZoneSet ValueZones;
     /// <summary>当前读条总时长（秒，0 表示未知或瞬发）。</summary>
     public float CurrentCastTotalSec;
     /// <summary>下一步计划动作的读条时长（秒，null 表示未知，0 表示瞬发）。</summary>
@@ -443,6 +443,12 @@ public sealed class TacticalInputSlot
     public TacticalArenaSummary ArenaSummary;
     /// <summary>可选走廊滚动可行走位图快照（预分配复用，避免跨线程争用）。</summary>
     public readonly RollingWalkablePatch CorridorPatch = new();
+    /// <summary>可选动态地面物理拓扑网格快照（与三缓冲槽位 1:1 独占绑定，零跨槽撕裂）。</summary>
+    public readonly DynamicFloorGrid FloorGrid = new();
+    /// <summary>本槽已缓存的动态地面拓扑版本号（哨兵值 ulong.MaxValue 表示失效/待拷贝）。</summary>
+    public ulong CachedFloorTopologyVersion = ulong.MaxValue;
+    /// <summary>本槽已缓存的动态地面完整 64 位拓扑指纹。</summary>
+    public ulong CachedFloorTopologyHash;
     /// <summary>静止/热病时间窗。</summary>
     public StillnessWindowSpec StillnessWindow;
     /// <summary>队友位姿缓冲。</summary>
@@ -509,10 +515,12 @@ public sealed class TacticalInputSlot
         const ulong prime = 1099511628211UL;
         var h = basis;
 
-        // 1. 完整场地几何摘要（含中心、尺寸、旋转、凸多边形顶点、所有洞几何与走廊补丁标志）。
+        // 1. 完整场地几何摘要（含中心、尺寸、旋转、凸多边形顶点、所有洞几何、走廊补丁标志与动态地面拓扑指纹）。
         var arena = ArenaSummary.Arena;
         h = (h ^ (ulong)arena.Kind) * prime;
         h = (h ^ (ArenaSummary.HasCorridorPatch ? 1UL : 0UL)) * prime;
+        h = (h ^ (ArenaSummary.HasFloorGrid ? 1UL : 0UL)) * prime;
+        h = (h ^ (ArenaSummary.HasFloorGrid ? FloorGrid.TopologyHash : 0UL)) * prime;
         if (!arena.IsUnbounded)
         {
             h = (h ^ PackQuantized2(arena.Center.X, arena.Center.Y, 2f)) * prime;
@@ -718,11 +726,14 @@ public sealed class TacticalInputSlot
         SelfPositionXZ = Vector2.Zero; SelfVelocityXZ = Vector2.Zero; SelfFacingRad = 0f; MoveSpeedYalmsPerSec = 6.0f;
         IsCasting = false; RemainingCastSec = 0f; SlidecastWindowActive = false;
         HasObservedAntiKnockbackImmunity = false; AntiKnockbackImmunityRemainingSec = 0f;
-        EffectiveGcdSec = 2.5f; HasActiveLeyLines = false; ActiveLeyLinesCenterXZ = Vector2.Zero;
+        EffectiveGcdSec = 2.5f; ValueZones = SpatialValueZoneSet.Empty;
         CurrentCastTotalSec = 0f; NextCastDurationSec = null; StopFlushMarginSec = 0f;
         Goal = GoalSpec.None(); HardConstraints = HardConstraintBuffer.Empty; CombatValue = CombatValueField.None; MobilityOptions = MobilityOptionBuffer.Empty; GoalDeadlineSec = float.PositiveInfinity; LatencyBudget = LatencyBudgetModel.Default; SolverConfig = SolverConfig.Default;
         ArenaSummary = new TacticalArenaSummary { Arena = ArenaBounds.CreateUnbounded() };
         CorridorPatch.Reset();
+        FloorGrid.Reset();
+        CachedFloorTopologyVersion = ulong.MaxValue;
+        CachedFloorTopologyHash = 0UL;
         StillnessWindow = default;
         AllyCount = 0; HazardCount = 0; FutureHazardCount = 0; NextStageSlotCount = 0; ForbiddenArcCount = 0;
         BranchRegions = default; ActiveBranchMask = 0; HasResolvedBranch = false; ResolvedBranchId = 0;
@@ -740,8 +751,7 @@ public sealed class TacticalInputSlot
         HasObservedAntiKnockbackImmunity = HasObservedAntiKnockbackImmunity,
         AntiKnockbackImmunityRemainingSec = AntiKnockbackImmunityRemainingSec,
         EffectiveGcdSec = EffectiveGcdSec > 0.1f ? EffectiveGcdSec : 2.5f,
-        HasActiveLeyLines = HasActiveLeyLines,
-        ActiveLeyLinesCenterXZ = ActiveLeyLinesCenterXZ,
+        ValueZones = ValueZones,
         CurrentCastTotalSec = CurrentCastTotalSec,
         NextCastDurationSec = NextCastDurationSec,
         StopFlushMarginSec = StopFlushMarginSec,
@@ -817,8 +827,8 @@ public sealed class CommittedTrajectoryPlan
     public float RequiredMoveDistanceYalms;
     /// <summary>推荐滑步方向。</summary>
     public Vector2 PreferredSlidecastDir;
-    /// <summary>目标点是否保持在黑魔纹圆盘内。</summary>
-    public bool StayedInLeyLines;
+    /// <summary>目标点是否保持在活跃驻留锚点圆盘内。</summary>
+    public bool StayedInStationAnchor;
     /// <summary>是否存在有效随机分支先验。</summary>
     public bool HasStochasticPrior;
     /// <summary>未来随机窗强制走位概率。</summary>
@@ -827,8 +837,8 @@ public sealed class CommittedTrajectoryPlan
     public float StochasticMoveDistanceP95Yalms;
     /// <summary>未来随机窗 CVaR-20% 瞬发 GCD 当量需求。</summary>
     public float StochasticMoveDemandCvarGcds;
-    /// <summary>黑魔纹 20s 驻留概率。</summary>
-    public float StochasticLeyLinesDwellProb;
+    /// <summary>驻留锚点 20s 驻留概率。</summary>
+    public float StochasticStationDwellProb;
     /// <summary>未来随机窗均值瞬发 GCD 当量需求。</summary>
     public float ExpectedInstantDemandMeanGcds;
     /// <summary>特殊模式标记位。</summary>
@@ -920,12 +930,12 @@ public sealed class CommittedTrajectoryPlan
         Urgency01 = 0f;
         RequiredMoveDistanceYalms = 0f;
         PreferredSlidecastDir = Vector2.Zero;
-        StayedInLeyLines = false;
+        StayedInStationAnchor = false;
         HasStochasticPrior = false;
         StochasticMoveProb = 0f;
         StochasticMoveDistanceP95Yalms = 0f;
         StochasticMoveDemandCvarGcds = 0f;
-        StochasticLeyLinesDwellProb = 0f;
+        StochasticStationDwellProb = 0f;
         ExpectedInstantDemandMeanGcds = 0f;
         SpecialModeFlags = TacticalSpecialModeFlags.None;
         StillnessWindow = default; Tier = SolveTier.None; WantAntiKnockback = false; WantSprint = false;
@@ -964,12 +974,12 @@ public sealed class CommittedTrajectoryPlan
         Urgency01 = source.Urgency01;
         RequiredMoveDistanceYalms = source.RequiredMoveDistanceYalms;
         PreferredSlidecastDir = source.PreferredSlidecastDir;
-        StayedInLeyLines = source.StayedInLeyLines;
+        StayedInStationAnchor = source.StayedInStationAnchor;
         HasStochasticPrior = source.HasStochasticPrior;
         StochasticMoveProb = source.StochasticMoveProb;
         StochasticMoveDistanceP95Yalms = source.StochasticMoveDistanceP95Yalms;
         StochasticMoveDemandCvarGcds = source.StochasticMoveDemandCvarGcds;
-        StochasticLeyLinesDwellProb = source.StochasticLeyLinesDwellProb;
+        StochasticStationDwellProb = source.StochasticStationDwellProb;
         ExpectedInstantDemandMeanGcds = source.ExpectedInstantDemandMeanGcds;
         SpecialModeFlags = source.SpecialModeFlags; StillnessWindow = source.StillnessWindow;
         Tier = source.Tier; WantAntiKnockback = source.WantAntiKnockback; WantSprint = source.WantSprint;

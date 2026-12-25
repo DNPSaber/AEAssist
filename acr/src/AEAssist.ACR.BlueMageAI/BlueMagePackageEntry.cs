@@ -45,9 +45,10 @@ public sealed class BlueMagePackageEntry : IRoutinePackage, ICombatRoutinePackag
                 policy.Reset();
                 debugMonitor.Reset();
             })
-            .OnUpdate((frame, _) =>
+            .OnUpdate((frame, context) =>
             {
                 policy.Observe(frame);
+                policy.PublishMobilityLease(frame, context);
                 debugMonitor.Observe(frame, BlueMageDebugPanel.SampleMetrics);
             })
             .Resolver(ResolverLane.Pull, "blue-mage-pull", (frame, context) =>

@@ -7,6 +7,7 @@ public sealed class MotionStateTracker
 {
     private long _stationarySinceMs = long.MaxValue;
     private long _movingSinceMs = long.MaxValue;
+    private long _lastMovedAtMs = long.MinValue;
     private long _targetLostSinceMs = long.MaxValue;
     private long _lastObservedMs = long.MinValue;
     private ulong _lastSessionId;
@@ -17,6 +18,7 @@ public sealed class MotionStateTracker
     {
         _stationarySinceMs = long.MaxValue;
         _movingSinceMs = long.MaxValue;
+        _lastMovedAtMs = long.MinValue;
         _targetLostSinceMs = long.MaxValue;
         _lastObservedMs = long.MinValue;
         _lastSessionId = 0;
@@ -42,6 +44,7 @@ public sealed class MotionStateTracker
         {
             _stationarySinceMs = long.MaxValue;
             _movingSinceMs = long.MaxValue;
+            _lastMovedAtMs = long.MinValue;
             _targetLostSinceMs = long.MaxValue;
             return;
         }
@@ -49,6 +52,7 @@ public sealed class MotionStateTracker
         if (frame.Player.IsMoving == true)
         {
             _stationarySinceMs = long.MaxValue;
+            _lastMovedAtMs = nowMs;
             if (_movingSinceMs == long.MaxValue)
                 _movingSinceMs = nowMs;
         }
@@ -89,6 +93,11 @@ public sealed class MotionStateTracker
     /// <summary>判断玩家当前是否已停稳且连续静止达到指定阈值（兼容未采样 <c>IsMoving</c> 的离线测试帧）。</summary>
     public bool IsSettled(ICombatFrame frame, long minStationaryMs) =>
         frame.Player.IsMoving != true && StationaryDurationMs(frame) >= minStationaryMs;
+
+    /// <summary>判断玩家当前是否移动中或在最近指定毫秒窗口内刚发生过移动（从未移动过时返回 false）。</summary>
+    public bool MovedRecently(ICombatFrame frame, long windowMs) =>
+        frame.Player.IsMoving == true
+        || (_lastMovedAtMs != long.MinValue && frame.Header.SampledAtMs - _lastMovedAtMs < windowMs);
 
     /// <summary>返回当前已连续移动的毫秒数。</summary>
     public long MovingDurationMs(ICombatFrame frame) =>

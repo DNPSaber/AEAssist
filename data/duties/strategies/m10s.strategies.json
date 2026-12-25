@@ -1,0 +1,1920 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "m10s",
+  "strategies": [
+    {
+      "dutyKey": "m10s",
+      "strategyId": "default",
+      "displayName": "Default",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        3,
+        1,
+        2,
+        5,
+        6,
+        7,
+        8,
+        4
+      ],
+      "options": {
+        "p1.alley_oop": "std_cw",
+        "p2.sick_swell": "std_kb",
+        "p3.snaking": "std_lp"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "p2",
+          "offsetMs": 14258,
+          "tag": "m10s_p2_sick_swell_sprint_default",
+          "isMandatory": true
+        },
+        {
+          "phaseId": "p3",
+          "offsetMs": 51399,
+          "tag": "m10s_p3_snaking_sprint_default",
+          "isMandatory": true
+        },
+        {
+          "phaseId": "p4",
+          "offsetMs": 122676,
+          "tag": "m10s_p4_xtreme_snaking_sprint_default",
+          "isMandatory": false
+        }
+      ],
+      "choreography": [
+        {
+          "id": "m10s_p1_hot_impact_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 10058,
+          "preMoveLeadMs": 5500,
+          "hardCommitLeadMs": 1600,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.8,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            46518
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT",
+                "D1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 8,
+                "clockwiseDeg": 0,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "ST",
+                "D2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 8,
+                "clockwiseDeg": 90,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "H2",
+                "D4"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 8,
+                "clockwiseDeg": 180,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "H1",
+                "D3"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 8,
+                "clockwiseDeg": 270,
+                "toleranceYalms": 1.4
+              }
+            }
+          ]
+        },
+        {
+          "id": "m10s_p1_alley_oop_clock",
+          "phaseId": "p1",
+          "resolveOffsetMs": 48833,
+          "preMoveLeadMs": 7500,
+          "hardCommitLeadMs": 2000,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.2,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            46528,
+            46529
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 0,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 45,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 90,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 135,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 180,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 225,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 270,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 315,
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "m10s_p1_pyrotation_pairs",
+          "phaseId": "p1",
+          "resolveOffsetMs": 69883,
+          "preMoveLeadMs": 6000,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            46530,
+            46531
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -6,
+                "z": 0,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 6,
+                "z": 0,
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "m10s_p2_sick_swell_kb",
+          "phaseId": "p2",
+          "resolveOffsetMs": 14258,
+          "preMoveLeadMs": 7000,
+          "hardCommitLeadMs": 2000,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.2,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            46540,
+            46542
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -5.5,
+                "z": -2.5,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 5.5,
+                "z": -2.5,
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "m10s_p2_xtreme_spectacular",
+          "phaseId": "p2",
+          "resolveOffsetMs": 67587,
+          "preMoveLeadMs": 8000,
+          "hardCommitLeadMs": 2200,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            46500,
+            46556
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "m10s_p3_snaking_split",
+          "phaseId": "p3",
+          "resolveOffsetMs": 51399,
+          "preMoveLeadMs": 8000,
+          "hardCommitLeadMs": 2000,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.2,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45953,
+            45954
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -7.5,
+                "z": 0,
+                "toleranceYalms": 1.6
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 7.5,
+                "z": 0,
+                "toleranceYalms": 1.6
+              }
+            }
+          ]
+        },
+        {
+          "id": "m10s_p4_awesome_slab_clock",
+          "phaseId": "p4",
+          "resolveOffsetMs": 107090,
+          "preMoveLeadMs": 6500,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            46544,
+            46540
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 0,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 45,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 90,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 135,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 180,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 225,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 270,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 315,
+                "toleranceYalms": 1.4
+              }
+            }
+          ]
+        },
+        {
+          "id": "m10s_p4_xtreme_snaking_split",
+          "phaseId": "p4",
+          "resolveOffsetMs": 122676,
+          "preMoveLeadMs": 8500,
+          "hardCommitLeadMs": 2200,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.2,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            46510,
+            46511,
+            46512,
+            46513
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dutyKey": "m10s",
+      "strategyId": "game8",
+      "displayName": "Game8",
+      "preferClockwise": false,
+      "rolePriorityOrder": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "options": {
+        "p1.alley_oop": "jp_clock",
+        "p2.sick_swell": "jp_north_kb",
+        "p3.snaking": "jp_pair_swap"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "p2",
+          "offsetMs": 14258,
+          "tag": "m10s_p2_sick_swell_sprint_game8",
+          "isMandatory": true
+        },
+        {
+          "phaseId": "p3",
+          "offsetMs": 51399,
+          "tag": "m10s_p3_snaking_sprint_game8",
+          "isMandatory": true
+        },
+        {
+          "phaseId": "p4",
+          "offsetMs": 122676,
+          "tag": "m10s_p4_xtreme_snaking_sprint_game8",
+          "isMandatory": false
+        }
+      ],
+      "choreography": [
+        {
+          "id": "m10s_p1_hot_impact_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 10058,
+          "preMoveLeadMs": 5500,
+          "hardCommitLeadMs": 1600,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.8,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            46518
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT",
+                "D3"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 8,
+                "clockwiseDeg": 0,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "ST",
+                "D4"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 8,
+                "clockwiseDeg": 90,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "H2",
+                "D2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 8,
+                "clockwiseDeg": 180,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "H1",
+                "D1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 8,
+                "clockwiseDeg": 270,
+                "toleranceYalms": 1.4
+              }
+            }
+          ]
+        },
+        {
+          "id": "m10s_p1_alley_oop_clock",
+          "phaseId": "p1",
+          "resolveOffsetMs": 48833,
+          "preMoveLeadMs": 7500,
+          "hardCommitLeadMs": 2000,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.2,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            46528,
+            46529
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 0,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 45,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 90,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 135,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 180,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 225,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 270,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 315,
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "m10s_p1_pyrotation_pairs",
+          "phaseId": "p1",
+          "resolveOffsetMs": 69883,
+          "preMoveLeadMs": 6000,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            46530,
+            46531
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 6,
+                "z": 0,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -6,
+                "z": 0,
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "m10s_p2_sick_swell_kb",
+          "phaseId": "p2",
+          "resolveOffsetMs": 14258,
+          "preMoveLeadMs": 7000,
+          "hardCommitLeadMs": 2000,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.2,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            46540,
+            46542
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 5.5,
+                "z": 2.5,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -5.5,
+                "z": -2.5,
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "m10s_p2_xtreme_spectacular",
+          "phaseId": "p2",
+          "resolveOffsetMs": 67587,
+          "preMoveLeadMs": 8000,
+          "hardCommitLeadMs": 2200,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            46500,
+            46556
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "m10s_p3_snaking_split",
+          "phaseId": "p3",
+          "resolveOffsetMs": 51399,
+          "preMoveLeadMs": 8000,
+          "hardCommitLeadMs": 2000,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.2,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45953,
+            45954
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 7.5,
+                "z": 0,
+                "toleranceYalms": 1.6
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -7.5,
+                "z": 0,
+                "toleranceYalms": 1.6
+              }
+            }
+          ]
+        },
+        {
+          "id": "m10s_p4_awesome_slab_clock",
+          "phaseId": "p4",
+          "resolveOffsetMs": 107090,
+          "preMoveLeadMs": 6500,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            46544,
+            46540
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 0,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 45,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 90,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 135,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 180,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 225,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 270,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 315,
+                "toleranceYalms": 1.4
+              }
+            }
+          ]
+        },
+        {
+          "id": "m10s_p4_xtreme_snaking_split",
+          "phaseId": "p4",
+          "resolveOffsetMs": 122676,
+          "preMoveLeadMs": 8500,
+          "hardCommitLeadMs": 2200,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.2,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            46510,
+            46511,
+            46512,
+            46513
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dutyKey": "m10s",
+      "strategyId": "cn_moogle",
+      "displayName": "CN Moogle",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        3,
+        1,
+        5,
+        7,
+        4,
+        2,
+        6,
+        8
+      ],
+      "options": {
+        "p1.alley_oop": "cn_moogle_hemi",
+        "p2.sick_swell": "cn_center_kb",
+        "p3.snaking": "cn_lp_side"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "p2",
+          "offsetMs": 14258,
+          "tag": "m10s_p2_sick_swell_sprint_cn_moogle",
+          "isMandatory": true
+        },
+        {
+          "phaseId": "p3",
+          "offsetMs": 51399,
+          "tag": "m10s_p3_snaking_sprint_cn_moogle",
+          "isMandatory": true
+        },
+        {
+          "phaseId": "p4",
+          "offsetMs": 122676,
+          "tag": "m10s_p4_xtreme_snaking_sprint_cn_moogle",
+          "isMandatory": false
+        }
+      ],
+      "choreography": [
+        {
+          "id": "m10s_p1_hot_impact_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 10058,
+          "preMoveLeadMs": 5500,
+          "hardCommitLeadMs": 1600,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.8,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            46518
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT",
+                "D1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 8,
+                "clockwiseDeg": 270,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "H1",
+                "D3"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 8,
+                "clockwiseDeg": 0,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "ST",
+                "D2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 8,
+                "clockwiseDeg": 90,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "H2",
+                "D4"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 8,
+                "clockwiseDeg": 180,
+                "toleranceYalms": 1.4
+              }
+            }
+          ]
+        },
+        {
+          "id": "m10s_p1_alley_oop_clock",
+          "phaseId": "p1",
+          "resolveOffsetMs": 48833,
+          "preMoveLeadMs": 7500,
+          "hardCommitLeadMs": 2000,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.2,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            46528,
+            46529
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 315,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 45,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 90,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 135,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 180,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 225,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 270,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 12.5,
+                "clockwiseDeg": 0,
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "m10s_p1_pyrotation_pairs",
+          "phaseId": "p1",
+          "resolveOffsetMs": 69883,
+          "preMoveLeadMs": 6000,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            46530,
+            46531
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -6,
+                "z": -2,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 6,
+                "z": 2,
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "m10s_p2_sick_swell_kb",
+          "phaseId": "p2",
+          "resolveOffsetMs": 14258,
+          "preMoveLeadMs": 7000,
+          "hardCommitLeadMs": 2000,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.2,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            46540,
+            46542
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -5.5,
+                "z": -2.5,
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 5.5,
+                "z": 2.5,
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "m10s_p2_xtreme_spectacular",
+          "phaseId": "p2",
+          "resolveOffsetMs": 67587,
+          "preMoveLeadMs": 8000,
+          "hardCommitLeadMs": 2200,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            46500,
+            46556
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "m10s_p3_snaking_split",
+          "phaseId": "p3",
+          "resolveOffsetMs": 51399,
+          "preMoveLeadMs": 8000,
+          "hardCommitLeadMs": 2000,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.2,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            45953,
+            45954
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -7.5,
+                "z": -2,
+                "toleranceYalms": 1.6
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 7.5,
+                "z": 2,
+                "toleranceYalms": 1.6
+              }
+            }
+          ]
+        },
+        {
+          "id": "m10s_p4_awesome_slab_clock",
+          "phaseId": "p4",
+          "resolveOffsetMs": 107090,
+          "preMoveLeadMs": 6500,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            46544,
+            46540
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 315,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 45,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 90,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 135,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 180,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 225,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 270,
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "radiusYalms": 11,
+                "clockwiseDeg": 0,
+                "toleranceYalms": 1.4
+              }
+            }
+          ]
+        },
+        {
+          "id": "m10s_p4_xtreme_snaking_split",
+          "phaseId": "p4",
+          "resolveOffsetMs": 122676,
+          "preMoveLeadMs": 8500,
+          "hardCommitLeadMs": 2200,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.2,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            46510,
+            46511,
+            46512,
+            46513
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

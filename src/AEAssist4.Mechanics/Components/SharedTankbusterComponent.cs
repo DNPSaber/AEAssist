@@ -129,7 +129,7 @@ public sealed class SharedTankbusterComponent : EncounterComponent
         {
             sink.SubmitHazard(HazardSpec.Circle(
                 target.PosXZ, RadiusYalms, _startSec, _endSec,
-                HazardCertainty.AllyOwnedDynamic, _targetId, ActionId != 0u ? ActionId : IconId, dangerWeight: 4f));
+                HazardCertainty.AllyOwnedDynamic, _targetId, ActionId != 0u ? ActionId : IconId, dangerWeight: 4f, actionId: ActionId));
         }
     }
 }

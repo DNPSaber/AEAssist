@@ -154,7 +154,11 @@ public static class SimulatorEnvironment
         new(typeof(IMemApiNavigation), AdapterVerdict.SubstitutedForSimulator,
             "依赖 Navex 插件 IPC 通道（Navex.*）",
             "MockMemApiNavigation：支持可配置可行走边界、圆形障碍物、自定义路径与 SessionEpoch 递增",
-            Substitute: world => new MockMemApiNavigation(world))
+            Substitute: world => new MockMemApiNavigation(world)),
+        new(typeof(IMemApiCollision), AdapterVerdict.SubstitutedForSimulator,
+            "依赖原生 BGCollisionModule 场景指针与 RaycastMaterialFilter",
+            "MockMemApiCollision：默认不可用（零行为变更），启用后支持合成地面、挖洞、竖直空气墙与自定义地面求值器",
+            Substitute: _ => new MockMemApiCollision())
     ];
 
     // ── 窄口子的模拟侧绑定 ────────────────────────────────────────

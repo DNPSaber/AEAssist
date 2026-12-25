@@ -16,6 +16,10 @@ public interface IRotationUiService
     void FlushHostOverlaySettings() => FlushCapsuleSettings();
     /// <summary>将宿主全局外观与共享浮窗设置即时投影到当前活跃会话。</summary>
     void SyncCurrentOverlay() { }
+    /// <summary>当前是否仍需展示首次浮层开关自定义引导（全局仅一次，确认后写入宿主配置）。</summary>
+    bool IsOverlayControlsOnboardingPending => false;
+    /// <summary>将首次浮层开关自定义引导标记为已完成，并在下一次 FlushCapsuleSettings 或 Dispose 时持久化落盘。</summary>
+    void CompleteOverlayControlsOnboarding() { }
     /// <summary>最近一次热键被宿主门拦截的瞬时诊断快照，供浮层展示非侵入反馈。</summary>
     HotkeyGateDiagnosisSnapshot LastGateDiagnosis => default;
 }

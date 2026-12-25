@@ -545,12 +545,12 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                 {
                     _circleMode = true;
                     _warningActive = false;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Circle(ArenaCenterXZ, 12f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(ArenaCenterXZ, 12f));
                 }
                 else if (mapEffect.State == 0x00080004u)
                 {
                     _circleMode = false;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(ArenaCenterXZ, 15.5f, 15.5f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(ArenaCenterXZ, 15.5f, 15.5f));
                 }
             }
 
@@ -947,7 +947,7 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                 {
                     _shrunk = true;
                     _warningActive = false;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(ArenaCenterXZ, 20f, 20f));
+                    Module.SetArenaModifier(11, 21, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(ArenaCenterXZ, 20f, 20f));
                 }
             }
 

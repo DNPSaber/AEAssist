@@ -113,6 +113,8 @@ public sealed class EncounterWorldTracker
             playerActor = playerActor with { PartyPosition = roster.SelfPosition };
 
         var partyCount = BuildPartySlice(in frame, in playerActor, in roster, selfId, out var playerSlot);
+        if (playerSlot >= 0)
+            playerActor = playerActor with { PartySlot = playerSlot };
         _lastPartyCount = partyCount;
 
         var statuses = frame.Statuses.Span;

@@ -59,12 +59,12 @@ public sealed class D09alzadaalsLegacyEncounterScript : MultiBossEncounterScript
 
             public BillowingBoltsArenaChangeComponent(EncounterModule module) : base(module) { }
 
-            public override void Reset() => Module.SetCurrentBounds(StartingArena);
+            public override void Reset() => Module.ClearArenaModifier(10);
 
             public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
                 if (cast.ActionId == AidBillowingBolts && Module.CurrentBounds.HalfLength > 24f)
-                    Module.SetCurrentBounds(ShrunkArena);
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ShrunkArena);
             }
         }
 

@@ -206,7 +206,7 @@ public sealed class DD2d21065EncounterScript : MultiBossEncounterScript
             {
                 _warningActive = false;
                 _shrunk = false;
-                Module.SetCurrentBounds(ArenaBoundsSpec.Circle(center, 26.5f));
+                Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(center, 26.5f));
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(FumesActionId);
@@ -226,7 +226,7 @@ public sealed class DD2d21065EncounterScript : MultiBossEncounterScript
                 {
                     _shrunk = true;
                     _warningActive = false;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Circle(center, 19.9f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(center, 19.9f));
                 }
             }
 

@@ -4,7 +4,7 @@ using AEAssist4.DutyFlow;
 
 namespace AEAssist4.DutyFlow.Scripts;
 
-/// <summary>溶洞（1036）老一前读取血污便条、激活对应珊瑚并开启隐藏开关的流程脚本。</summary>
+/// <summary>Sastasha (1036) flow script: reads the bloody memo before boss 1, activates the matching coral, and triggers the hidden switch.</summary>
 public sealed class SastashaCoralScript : IDutyFlowScript
 {
     private const uint BloodyMemoBlue = 2000212u;

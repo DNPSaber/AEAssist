@@ -92,7 +92,7 @@ public sealed class D14praetoriumEncounterScript : MultiBossEncounterScript
                 if (mapEffect.Index == 0x00 && mapEffect.State == 0x00020001u)
                 {
                     _started = true;
-                    Module.SetCurrentBounds(ClosedBounds);
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ClosedBounds);
                 }
             }
 

@@ -72,7 +72,8 @@ internal static class ScholarSettings
                 defaultValue: true,
                 sectionKey: "ai.sch.section.healing", // 治疗与妖精
                 descriptionKey: "ai.sch.heal_hint",
-                includeInOverlay: true)
+                includeInOverlay: true,
+                defaultHidden: false)
             .AddToggle(
                 QuickEnergyDrain,
                 "ai.sch.quick_energy_drain", // 快速能量吸收

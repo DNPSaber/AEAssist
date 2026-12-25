@@ -62,7 +62,8 @@ internal sealed class ViperPolicy(ICombatTimeline? timelineSource = null)
     public void Observe(ICombatFrame frame)
     {
         _timeline.Refresh(timelineSource);
-        _tracker.Observe(frame);
+        var hasTarget = TargetQuery.TryAttackTarget(frame, out var attackTarget, out _, RangedReach);
+        _tracker.Observe(frame, hasTarget ? attackTarget : null);
     }
 
     internal ViperTrackerSnapshot TrackerSnapshot => _tracker.Snapshot;

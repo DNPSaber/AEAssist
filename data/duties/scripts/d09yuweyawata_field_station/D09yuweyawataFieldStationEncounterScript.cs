@@ -444,27 +444,27 @@ public sealed class D09yuweyawataFieldStationEncounterScript : MultiBossEncounte
                 switch (mapEffect.State)
                 {
                     case 0x00020001u:
-                        Module.SetCurrentBounds(ArenaBoundsSpec.Circle(_center, 15f));
+                        Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(_center, 15f));
                         _warningActive = false;
                         _bridgeMode = 0;
                         break;
                     case 0x00200010u:
-                        Module.SetCurrentBounds(ArenaBoundsSpec.Circle(_center, 5f));
+                        Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(_center, 5f));
                         _warningActive = false;
                         _bridgeMode = 0;
                         break;
                     case 0x00800040u:
-                        Module.SetCurrentBounds(ArenaBoundsSpec.Circle(_center, 19.5f));
+                        Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(_center, 19.5f));
                         _warningActive = false;
                         _bridgeMode = 1;
                         break;
                     case 0x02000100u:
-                        Module.SetCurrentBounds(ArenaBoundsSpec.Circle(_center, 19.5f));
+                        Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(_center, 19.5f));
                         _warningActive = false;
                         _bridgeMode = 2;
                         break;
                     case 0x00080004u:
-                        Module.SetCurrentBounds(_defaultBounds);
+                        Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, _defaultBounds);
                         _warningActive = false;
                         _bridgeMode = 0;
                         break;
@@ -785,12 +785,12 @@ public sealed class D09yuweyawataFieldStationEncounterScript : MultiBossEncounte
             {
                 if (mapEffect.Index == 0x19 && mapEffect.State == 0x00020001u)
                 {
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Circle(_center, 15f));
+                    Module.SetArenaModifier(11, 21, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(_center, 15f));
                     _warningActive = false;
                 }
                 else if (mapEffect.Index == 0x11 && mapEffect.State == 0x00800040u)
                 {
-                    Module.SetCurrentBounds(ArenaBoundsSpec.CustomDiff(_center, 15f, 0f, _center, 11f, 0f));
+                    Module.SetArenaModifier(11, 21, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.CustomDiff(_center, 15f, 0f, _center, 11f, 0f));
                     _warningActive = false;
                 }
             }

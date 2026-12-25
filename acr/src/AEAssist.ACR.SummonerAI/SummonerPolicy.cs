@@ -76,6 +76,20 @@ internal sealed class SummonerPolicy(ICombatTimeline? timelineSource = null)
         _tracker.Observe(frame, _timeline);
     }
 
+    internal void PublishMobilityLease(ICombatFrame frame, ICallbackContext context)
+    {
+        if (frame.Encounter.InCombat != true)
+        {
+            context.ClearMobilityLease();
+            return;
+        }
+
+        var nowMs = TimelineNowMs(frame);
+        var fightRemainingMs = _timeline.FightRemainingMs(nowMs);
+        var reserveNow = frame.BurstDisabled || IsTimelineBurstHeld(nowMs, fightRemainingMs);
+        AcrMobilityLeasePublisher.PublishBurstPoolOnlyRevoke(frame, context, reserveNow, actionId: 25835u);
+    }
+
     private static readonly Func<ICombatFrame, EntitySnapshot, ActionCatalogKey, bool> CanAimGcdAdvice =
         static (frame, candidate, key) => SummonerTargeting.CanAim(frame, in candidate, key, key == CrimsonStrike.Key ? MeleeRange : AttackRange);
 

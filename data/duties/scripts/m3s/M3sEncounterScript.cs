@@ -1,0 +1,2140 @@
+using System;
+using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Mechanics;
+
+namespace AEAssist4.DutyScripts.M3s;
+
+/// <summary>
+/// Encounter script for AAC Light-heavyweight M3 (Savage) - Brute Bomber (CFC 990, Territory 1230).
+/// </summary>
+public sealed class M3sEncounterScript : EcsEncounterModule
+{
+    public const string Key = "m3s";
+    public const uint MapTerritoryId = 1230u;
+    public static readonly Vector2 ArenaCenterXZ = new(100f, 100f);
+    public const float ArenaHalfExtent = 15f;
+
+    private const ushort TagFuseFieldOn = 10;
+    private const ushort TagFuseFieldOff = 11;
+    internal const ushort ModIdFuseField = 10;
+    internal const short ModPrioFuseField = 20;
+
+    public static readonly ArenaBoundsSpec DefaultArenaBounds =
+        ArenaBoundsSpec.Rect(ArenaCenterXZ, ArenaHalfExtent, ArenaHalfExtent);
+
+    public static readonly ArenaBoundsSpec FuseFieldArenaBounds =
+        ArenaBoundsSpec.CustomDiff(ArenaCenterXZ, ArenaHalfExtent, ArenaHalfExtent, ArenaCenterXZ, 5f, 0f);
+
+    public override string DutyKey => Key;
+    public override uint TerritoryId => MapTerritoryId;
+
+    public M3sEncounterScript() : base(DefaultArenaBounds)
+    {
+        RegisterComponents();
+    }
+
+    public override void ApplyStrategy(DutyStrategySelection? selection) => ApplyStrategySelection(selection);
+
+    protected override void BuildBlueprint(DutyEcsBuilder b)
+    {
+        b.BaseArena(DefaultArenaBounds);
+
+        b.SimpleAoe(
+            M3sAid.BarbarousBarrageMurderousMist,
+            HazardShape.Cone,
+            40f,
+            135f * (MathF.PI / 180f),
+            0f,
+            origin: AoeOriginSource.CastLocation,
+            isCharge: false,
+            defaultDurationSec: 6f);
+
+        b.MapEffect(0x13, 0x00200010u, TagFuseFieldOn);
+        b.MapEffect(0x13, 0x00080004u, TagFuseFieldOff);
+
+        b.On(MechEventKind.MapEffect, TagFuseFieldOn)
+            .SetArenaModifier(ModIdFuseField, ModPrioFuseField, ArenaModifierOp.ReplaceOuter, FuseFieldArenaBounds);
+        b.On(MechEventKind.MapEffect, TagFuseFieldOff)
+            .ClearArenaModifier(ModIdFuseField);
+    }
+
+    internal void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds, float requiredPlayerYBelow = float.NaN)
+    {
+        SetArenaModifier(modifierId, priority, op, in bounds, requiredPlayerYBelow);
+        TriggerRuleSystem.UpsertArenaModifier(MechWorld, modifierId, priority, op, in bounds, requiredPlayerYBelow);
+        MechWorld.FlushDestroyQueue();
+        ArenaCompositionSystem.Run(MechWorld, Blueprint);
+        CurrentBounds = MechWorld.EffectiveArenaBounds;
+    }
+
+    internal void ClearArenaModifierSynced(ushort modifierId)
+    {
+        ClearArenaModifier(modifierId);
+        var idx = MechWorld.ArenaModifiers.FindByModifierId(modifierId);
+        if (idx >= 0)
+        {
+            MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+            MechWorld.FlushDestroyQueue();
+        }
+        ArenaCompositionSystem.Run(MechWorld, Blueprint);
+        CurrentBounds = MechWorld.EffectiveArenaBounds;
+    }
+
+    protected override void OnInitializeComponents()
+    {
+        base.OnInitializeComponents();
+        RegisterComponents();
+    }
+
+    private void RegisterComponents()
+    {
+        ActivatePersistentComponent(new BrutalImpactAndHintsComponent(this));
+        ActivatePersistentComponent(new KnuckleSandwichComponent(this));
+        ActivatePersistentComponent(new LariatComponent(this));
+        ActivatePersistentComponent(new DiveboomComponent(this));
+        ActivatePersistentComponent(new BarbarousBarrageComponent(this));
+        ActivatePersistentComponent(new BarbarousBarrageLariatComboComponent(this));
+        ActivatePersistentComponent(new TagTeamAndFusesOfFuryComponent(this));
+        ActivatePersistentComponent(new FinalFusedownComponent(this));
+        ActivatePersistentComponent(new FusefieldComponent(this));
+        ActivatePersistentComponent(new BombarianSpecialComponent(this));
+        ActivatePersistentComponent(new FuseOrFoeComponent(this));
+    }
+}
+
+internal static class M3sOid
+{
+    public const uint LitFuse = 0x42C7u;
+    public const uint SinisterSpark = 0x42CAu;
+}
+
+internal static class M3sAid
+{
+    public const uint BrutalImpact = 37925u;
+    public const uint BrutalImpactAoe = 37926u;
+    public const uint KnuckleSandwich = 37923u;
+    public const uint KnuckleSandwichAoe = 37924u;
+    public const uint DopingDraught1 = 37895u;
+    public const uint DopingDraught2 = 37927u;
+    public const uint DopingDraught3 = 39320u;
+
+    public const uint OctupleLariatOut = 37848u;
+    public const uint OctupleLariatOutAoe = 37864u;
+    public const uint OctupleLariatIn = 37849u;
+    public const uint OctupleLariatInAoe = 37865u;
+    public const uint QuadrupleLariatOut = 37850u;
+    public const uint QuadrupleLariatOutAoe = 37866u;
+    public const uint QuadrupleLariatIn = 37851u;
+    public const uint QuadrupleLariatInAoe = 37867u;
+    public const uint BlazingLariatSpread = 37852u;
+    public const uint BlazingLariatPair = 37853u;
+
+    public const uint OctoboomDiveProximity = 37854u;
+    public const uint OctoboomDiveProximityAoe = 37868u;
+    public const uint OctoboomDiveKnockback = 37855u;
+    public const uint OctoboomDiveKnockbackAoe = 37869u;
+    public const uint QuadroboomDiveProximity = 37856u;
+    public const uint QuadroboomDiveProximityAoe = 37877u;
+    public const uint QuadroboomDiveKnockback = 37857u;
+    public const uint QuadroboomDiveKnockbackAoe = 37878u;
+    public const uint DiveboomSpread = 37858u;
+    public const uint DiveboomPair = 37859u;
+
+    public const uint BarbarousBarrage = 37883u;
+    public const uint BarbarousBarrageExplosion4 = 38542u;
+    public const uint BarbarousBarrageExplosion2 = 37884u;
+    public const uint BarbarousBarrageExplosion8 = 38543u;
+    public const uint BarbarousBarrageUnmitigatedExplosion = 37885u;
+    public const uint BarbarousBarrageMurderousMist = 37886u;
+
+    public const uint BarbarousBarrageLariatComboFirstRR = 39656u;
+    public const uint BarbarousBarrageLariatComboFirstRL = 39657u;
+    public const uint BarbarousBarrageLariatComboFirstLL = 39658u;
+    public const uint BarbarousBarrageLariatComboFirstLR = 39659u;
+    public const uint BarbarousBarrageLariatComboSecondRR = 39660u;
+    public const uint BarbarousBarrageLariatComboSecondRL = 39661u;
+    public const uint BarbarousBarrageLariatComboSecondLL = 39662u;
+    public const uint BarbarousBarrageLariatComboSecondLR = 39663u;
+    public const uint BarbarousBarrageLariatComboFirstRAoe = 39664u;
+    public const uint BarbarousBarrageLariatComboFirstLAoe = 39665u;
+    public const uint BarbarousBarrageLariatComboSecondRAoe = 39666u;
+    public const uint BarbarousBarrageLariatComboSecondLAoe = 39667u;
+
+    public const uint TagTeam = 37863u;
+    public const uint ChainDeathmatch = 37861u;
+    public const uint ChainDeathmatchVisual = 37862u;
+    public const uint TagTeamLariatComboFirstRAoe = 39732u;
+    public const uint TagTeamLariatComboFirstLAoe = 39733u;
+    public const uint TagTeamLariatComboSecondRAoe = 39734u;
+    public const uint TagTeamLariatComboSecondLAoe = 39735u;
+    public const uint PunishingChain = 39886u;
+
+    public const uint FusesOfFury = 37887u;
+    public const uint FusesOfFuryMurderousMist = 39895u;
+    public const uint FusesOfFuryLariatComboFirstRAoe = 39917u;
+    public const uint FusesOfFuryLariatComboFirstLAoe = 39918u;
+    public const uint FusesOfFuryLariatComboSecondRAoe = 39919u;
+    public const uint FusesOfFuryLariatComboSecondLAoe = 39920u;
+
+    public const uint FinalFusedown = 37894u;
+    public const uint FinalFusedownSelfDestructShort = 37889u;
+    public const uint FinalFusedownSelfDestructLong = 37890u;
+    public const uint FinalFusedownExplosionShort = 37892u;
+    public const uint FinalFusedownExplosionLong = 37893u;
+
+    public const uint Fusefield = 37870u;
+    public const uint BombarianFlame = 37871u;
+    public const uint FusefieldVisualStart = 37872u;
+    public const uint FusefieldVisualEnd = 37873u;
+    public const uint Fuseflare = 37874u;
+    public const uint ManaExplosion = 37875u;
+    public const uint ManaExplosionKill = 39527u;
+
+    public const uint OctoboomBombarianSpecial = 38738u;
+    public const uint QuadroboomBombarianSpecial = 37898u;
+    public const uint BombarianSpecialRaidwide1 = 37899u;
+    public const uint BombarianSpecialRaidwide2 = 37900u;
+    public const uint BombarianSpecialRaidwide3 = 37901u;
+    public const uint BombarianSpecialRaidwide4 = 37902u;
+    public const uint BombarianSpecialRaidwide5 = 37903u;
+    public const uint BombarianSpecialOut = 37904u;
+    public const uint BombarianSpecialIn = 37905u;
+    public const uint BombarianSpecialRaidwide6 = 37906u;
+    public const uint BombarianSpecialAoe = 37907u;
+    public const uint BombarianSpecialKnockback = 37908u;
+    public const uint BombariboomSpread = 38739u;
+    public const uint BombariboomPair = 38740u;
+
+    public const uint FuseOrFoe = 37891u;
+    public const uint InfernalSpinFirstCW = 37916u;
+    public const uint InfernalSpinFirstCCW = 37917u;
+    public const uint InfernalSpinFirstAoe = 39855u;
+    public const uint InfernalSpinRest = 37918u;
+    public const uint InfernalSpinRestAoe = 39856u;
+    public const uint ExplosiveRain11 = 37910u;
+    public const uint ExplosiveRain12 = 37911u;
+    public const uint ExplosiveRain13 = 37912u;
+    public const uint ExplosiveRain21 = 37913u;
+    public const uint ExplosiveRain22 = 37914u;
+    public const uint ExplosiveRain23 = 37915u;
+
+    public const uint SpecialBombarianSpecial = 37931u;
+    public const uint SpecialBombarianSpecialRaidwide1 = 37932u;
+    public const uint SpecialBombarianSpecialRaidwide2 = 37933u;
+    public const uint SpecialBombarianSpecialRaidwide3 = 37934u;
+    public const uint SpecialBombarianSpecialRaidwide4 = 37935u;
+    public const uint SpecialBombarianSpecialRaidwide5 = 37936u;
+    public const uint SpecialBombarianSpecialOut = 37937u;
+    public const uint SpecialBombarianSpecialIn = 37938u;
+    public const uint SpecialBombarianSpecialRaidwide6 = 37939u;
+    public const uint SpecialBombarianSpecialEnrage = 37940u;
+    public const uint SpecialBombarianSpecialEnrageAoe = 37941u;
+}
+
+internal static class M3sSid
+{
+    public const uint FinalFusedownFutureExplosionShort = 4024u;
+    public const uint FinalFusedownFutureExplosionLong = 4025u;
+    public const uint FinalFusedownImminentExplosionShort = 4026u;
+    public const uint FinalFusedownImminentExplosionLong = 4027u;
+    public const uint FinalFusedownFutureSelfDestructShort = 4015u;
+    public const uint FinalFusedownFutureSelfDestructLong = 4016u;
+    public const uint FinalFusedownImminentSelfDestructShort = 4017u;
+    public const uint FinalFusedownImminentSelfDestructLong = 4018u;
+    public const uint Bombarium = 4020u;
+}
+
+internal static class M3sIconId
+{
+    public const uint KnuckleSandwich = 467u;
+}
+
+internal static class M3sTetherId
+{
+    public const uint Fusefield = 273u;
+    public const uint ChainDeathmatch = 274u;
+    public const uint FusesOfFury = 275u;
+}
+
+internal static class M3sHelpers
+{
+    public static bool IsSupport(JobRole role) => role is JobRole.Tank or JobRole.Healer;
+}
+
+/// <summary>
+/// Raidwide, doping mitigation, and enrage combat hints for M3S.
+/// </summary>
+internal sealed class BrutalImpactAndHintsComponent : EncounterComponent
+{
+    private CombatHintKind _kind;
+    private uint _actionId;
+    private ulong _sourceId;
+    private float _triggerAtSec;
+    private byte _severity;
+    private string _hintCode = "";
+    private bool _active;
+
+    public BrutalImpactAndHintsComponent(EncounterModule module) : base(module) { }
+
+    public override void Reset()
+    {
+        _active = false;
+        _actionId = 0u;
+        _sourceId = 0UL;
+        _triggerAtSec = 0f;
+    }
+
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        sink.RegisterOwnedActionId(M3sAid.SpecialBombarianSpecialEnrageAoe);
+    }
+
+    public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        switch (cast.ActionId)
+        {
+            case M3sAid.BrutalImpact:
+                SetHint(CombatHintKind.Raidwide, cast.ActionId, caster.EntityId, cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f, 4, "brutal_impact");
+                break;
+            case M3sAid.DopingDraught1:
+            case M3sAid.DopingDraught2:
+            case M3sAid.DopingDraught3:
+                SetHint(CombatHintKind.Mitigation, cast.ActionId, caster.EntityId, cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f, 3, "doping_draught");
+                break;
+            case M3sAid.BombarianSpecialRaidwide1:
+            case M3sAid.BombarianSpecialRaidwide2:
+            case M3sAid.BombarianSpecialRaidwide3:
+            case M3sAid.BombarianSpecialRaidwide4:
+            case M3sAid.BombarianSpecialRaidwide5:
+            case M3sAid.BombarianSpecialRaidwide6:
+            case M3sAid.SpecialBombarianSpecialRaidwide1:
+            case M3sAid.SpecialBombarianSpecialRaidwide2:
+            case M3sAid.SpecialBombarianSpecialRaidwide3:
+            case M3sAid.SpecialBombarianSpecialRaidwide4:
+            case M3sAid.SpecialBombarianSpecialRaidwide5:
+            case M3sAid.SpecialBombarianSpecialRaidwide6:
+                SetHint(CombatHintKind.Raidwide, cast.ActionId, caster.EntityId, cast.EndSec > nowSec ? cast.EndSec : nowSec + 2f, 4, "bombarian_raidwide");
+                break;
+            case M3sAid.SpecialBombarianSpecialEnrage:
+            case M3sAid.SpecialBombarianSpecialEnrageAoe:
+                SetHint(CombatHintKind.Raidwide, cast.ActionId, caster.EntityId, cast.EndSec > nowSec ? cast.EndSec : nowSec + 26.5f, 5, "enrage");
+                break;
+        }
+    }
+
+    public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (cast.ActionId is M3sAid.BrutalImpactAoe or M3sAid.BombarianSpecialRaidwide6 or M3sAid.SpecialBombarianSpecialRaidwide6)
+        {
+            _triggerAtSec = nowSec + 1.1f;
+            _active = cast.ActionId == M3sAid.BrutalImpactAoe;
+        }
+    }
+
+    public override void Update(in EncounterWorldView world)
+    {
+        if (_active && world.NowSec > _triggerAtSec + 1.5f)
+            _active = false;
+    }
+
+    public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+    {
+        if (!_active)
+            return;
+
+        sink.SubmitCombatHint(new CombatHintSpec
+        {
+            Kind = _kind,
+            SourceEntityId = _sourceId,
+            ActionOrStatusId = _actionId,
+            TriggerAtSec = _triggerAtSec,
+            Severity = _severity,
+            HintCode = _hintCode,
+            TargetPartyMask = PartyBitMask.All8
+        });
+    }
+
+    private void SetHint(CombatHintKind kind, uint actionId, ulong sourceId, float triggerAt, byte severity, string code)
+    {
+        _kind = kind;
+        _actionId = actionId;
+        _sourceId = sourceId;
+        _triggerAtSec = triggerAt;
+        _severity = severity;
+        _hintCode = code;
+        _active = true;
+    }
+}
+
+/// <summary>
+/// Shared multi-hit tankbuster Knuckle Sandwich (radius 6).
+/// </summary>
+internal sealed class KnuckleSandwichComponent : EncounterComponent
+{
+    private const float RadiusYalms = 6f;
+
+    private bool _active;
+    private ulong _sourceId;
+    private ulong _targetId;
+    private float _startSec;
+    private float _endSec;
+    private float _lastHitSec;
+    private int _numCasts;
+
+    public KnuckleSandwichComponent(EncounterModule module) : base(module) { }
+
+    public override void Reset()
+    {
+        _active = false;
+        _sourceId = 0UL;
+        _targetId = 0UL;
+        _numCasts = 0;
+        _lastHitSec = 0f;
+    }
+
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        sink.RegisterOwnedActionId(M3sAid.KnuckleSandwich);
+        sink.RegisterOwnedActionId(M3sAid.KnuckleSandwichAoe);
+        sink.RegisterOwnedHeadmarkerId(M3sIconId.KnuckleSandwich);
+    }
+
+    public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (cast.ActionId != M3sAid.KnuckleSandwich)
+            return;
+        _active = true;
+        _sourceId = caster.EntityId;
+        _targetId = cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.CastTargetId;
+        _startSec = nowSec;
+        _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f;
+        _lastHitSec = _endSec;
+        _numCasts = 0;
+    }
+
+    public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
+    {
+        if (iconId != M3sIconId.KnuckleSandwich || targetEntityId == 0UL)
+            return;
+        _active = true;
+        _sourceId = actor.EntityId;
+        _targetId = targetEntityId;
+        _startSec = nowSec;
+        _endSec = nowSec + 5f;
+        _lastHitSec = _endSec;
+        _numCasts = 0;
+    }
+
+    public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (cast.ActionId is not (M3sAid.KnuckleSandwich or M3sAid.KnuckleSandwichAoe))
+            return;
+        _numCasts++;
+        _lastHitSec = nowSec;
+        _endSec = nowSec + 1.2f;
+        if (_numCasts >= 8)
+            _active = false;
+    }
+
+    public override void Update(in EncounterWorldView world)
+    {
+        if (_active && world.NowSec > _lastHitSec + 2.2f)
+            _active = false;
+    }
+
+    public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+    {
+        if (!_active || _targetId == 0UL || !world.TryFindActor(_targetId, out var target) || target.IsDead)
+            return;
+
+        sink.SubmitCombatHint(new CombatHintSpec
+        {
+            Kind = CombatHintKind.TankBuster,
+            SourceEntityId = _sourceId,
+            TargetEntityId = _targetId,
+            ActionOrStatusId = M3sAid.KnuckleSandwich,
+            TriggerAtSec = _endSec,
+            Severity = 5,
+            HintCode = "shared_tankbuster",
+            TargetPartyMask = PartyBitMask.All8
+        });
+
+        if (world.Player.Role == JobRole.Tank)
+        {
+            if (world.Player.EntityId != _targetId)
+            {
+                sink.SubmitGoal(new GoalHintSpec
+                {
+                    Kind = GoalHintKind.StackOnAlly,
+                    TargetXZ = target.PosXZ,
+                    RadiusYalms = 4.5f,
+                    TargetEntityId = _targetId,
+                    TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                    Weight = 6f,
+                    StartSec = _startSec,
+                    EndSec = _endSec,
+                    IsMandatory = true
+                });
+            }
+        }
+        else
+        {
+            sink.SubmitHazard(HazardSpec.Circle(
+                target.PosXZ,
+                RadiusYalms,
+                _startSec,
+                _endSec,
+                HazardCertainty.AllyOwnedDynamic,
+                _targetId,
+                M3sAid.KnuckleSandwich,
+                dangerWeight: 4f));
+        }
+    }
+}
+
+/// <summary>
+/// Octuple/Quadruple Lariat (in/out) combined with Blazing Lariat cone spread/pairs.
+/// </summary>
+internal sealed class LariatComponent : EncounterComponent
+{
+    private const float CircleDonutRadius = 10f;
+    private const float DonutOuterRadius = 60f;
+    private const float ConeRange = 40f;
+    private const float SpreadHalfAngleRad = 22.5f * (MathF.PI / 180f);
+    private const float PairHalfAngleRad = 10f * (MathF.PI / 180f);
+
+    private bool _active;
+    private bool _isDonut;
+    private bool _isPairs;
+    private ulong _sourceId;
+    private Vector2 _originXZ;
+    private float _startSec;
+    private float _endSec;
+    private uint _aoeId;
+
+    public LariatComponent(EncounterModule module) : base(module) { }
+
+    public override void Reset()
+    {
+        _active = false;
+        _sourceId = 0UL;
+        _aoeId = 0u;
+    }
+
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        sink.RegisterOwnedActionId(M3sAid.OctupleLariatOut);
+        sink.RegisterOwnedActionId(M3sAid.OctupleLariatOutAoe);
+        sink.RegisterOwnedActionId(M3sAid.OctupleLariatIn);
+        sink.RegisterOwnedActionId(M3sAid.OctupleLariatInAoe);
+        sink.RegisterOwnedActionId(M3sAid.QuadrupleLariatOut);
+        sink.RegisterOwnedActionId(M3sAid.QuadrupleLariatOutAoe);
+        sink.RegisterOwnedActionId(M3sAid.QuadrupleLariatIn);
+        sink.RegisterOwnedActionId(M3sAid.QuadrupleLariatInAoe);
+        sink.RegisterOwnedActionId(M3sAid.BlazingLariatSpread);
+        sink.RegisterOwnedActionId(M3sAid.BlazingLariatPair);
+    }
+
+    public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        switch (cast.ActionId)
+        {
+            case M3sAid.OctupleLariatOut:
+                Begin(caster, cast, nowSec, false, false, M3sAid.OctupleLariatOutAoe);
+                break;
+            case M3sAid.OctupleLariatIn:
+                Begin(caster, cast, nowSec, true, false, M3sAid.OctupleLariatInAoe);
+                break;
+            case M3sAid.QuadrupleLariatOut:
+                Begin(caster, cast, nowSec, false, true, M3sAid.QuadrupleLariatOutAoe);
+                break;
+            case M3sAid.QuadrupleLariatIn:
+                Begin(caster, cast, nowSec, true, true, M3sAid.QuadrupleLariatInAoe);
+                break;
+            case M3sAid.OctupleLariatOutAoe:
+            case M3sAid.QuadrupleLariatOutAoe:
+                _isDonut = false;
+                _aoeId = cast.ActionId;
+                _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                _endSec = cast.EndSec > nowSec ? cast.EndSec : _endSec;
+                break;
+            case M3sAid.OctupleLariatInAoe:
+            case M3sAid.QuadrupleLariatInAoe:
+                _isDonut = true;
+                _aoeId = cast.ActionId;
+                _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                _endSec = cast.EndSec > nowSec ? cast.EndSec : _endSec;
+                break;
+        }
+    }
+
+    public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (cast.ActionId is M3sAid.BlazingLariatSpread or M3sAid.BlazingLariatPair)
+            _active = false;
+    }
+
+    public override void Update(in EncounterWorldView world)
+    {
+        if (_active && world.NowSec > _endSec + 1.2f)
+            _active = false;
+    }
+
+    public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+    {
+        if (!_active)
+            return;
+
+        var origin = _originXZ;
+        if (_sourceId != 0UL && world.TryFindActor(_sourceId, out var src) && !src.IsDead)
+            origin = src.PosXZ;
+
+        var primary = _isDonut
+            ? HazardSpec.Donut(origin, CircleDonutRadius, DonutOuterRadius, _startSec, _endSec, id: _aoeId, dangerWeight: 3f)
+            : HazardSpec.Circle(origin, CircleDonutRadius, _startSec, _endSec, id: _aoeId, dangerWeight: 3f);
+        sink.SubmitHazard(in primary);
+
+        var halfAngle = _isPairs ? PairHalfAngleRad : SpreadHalfAngleRad;
+        var playerIsSupport = M3sHelpers.IsSupport(world.Player.Role);
+        var party = world.Party;
+        for (var i = 0; i < party.Length; i++)
+        {
+            ref readonly var member = ref party[i];
+            if (member.IsDead || member.EntityId == world.Player.EntityId)
+                continue;
+
+            var dir = MechanicsMath.FacingBetween(origin, member.PosXZ);
+            if (_isPairs)
+            {
+                if (M3sHelpers.IsSupport(member.Role) == playerIsSupport)
+                {
+                    sink.SubmitHazard(HazardSpec.Cone(
+                        origin, dir, ConeRange, halfAngle, _startSec, _endSec + 0.8f,
+                        HazardCertainty.AllyOwnedDynamic, member.EntityId, M3sAid.BlazingLariatPair, dangerWeight: 2f));
+                }
+            }
+            else
+            {
+                sink.SubmitHazard(HazardSpec.Cone(
+                    origin, dir, ConeRange, halfAngle, _startSec, _endSec + 0.8f,
+                    HazardCertainty.AllyOwnedDynamic, member.EntityId, M3sAid.BlazingLariatSpread, dangerWeight: 2f));
+            }
+        }
+    }
+
+    private void Begin(in EncounterActor caster, in ActorCastInfo cast, float nowSec, bool isDonut, bool isPairs, uint aoeId)
+    {
+        _active = true;
+        _isDonut = isDonut;
+        _isPairs = isPairs;
+        _sourceId = caster.EntityId;
+        _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+        _startSec = nowSec;
+        _endSec = cast.EndSec > nowSec ? cast.EndSec + 0.8f : nowSec + 7f;
+        _aoeId = aoeId;
+    }
+}
+
+/// <summary>
+/// Octoboom/Quadroboom Diveboom: proximity or knockback dive plus spread or support-paired stacks.
+/// </summary>
+internal sealed class DiveboomComponent : EncounterComponent
+{
+    private const float ProximityRadius = 20f;
+    private const float KnockbackDistance = 25f;
+    private const float SpreadStackRadius = 5f;
+
+    private bool _active;
+    private bool _isKnockback;
+    private bool _isPairs;
+    private Vector2 _originXZ;
+    private float _startSec;
+    private float _diveEndSec;
+    private float _resolveEndSec;
+    private uint _diveAid;
+    private bool _diveFinished;
+
+    public DiveboomComponent(EncounterModule module) : base(module) { }
+
+    public override void Reset()
+    {
+        _active = false;
+        _diveFinished = false;
+        _diveAid = 0u;
+    }
+
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        sink.RegisterOwnedActionId(M3sAid.OctoboomDiveProximity);
+        sink.RegisterOwnedActionId(M3sAid.OctoboomDiveProximityAoe);
+        sink.RegisterOwnedActionId(M3sAid.OctoboomDiveKnockback);
+        sink.RegisterOwnedActionId(M3sAid.OctoboomDiveKnockbackAoe);
+        sink.RegisterOwnedActionId(M3sAid.QuadroboomDiveProximity);
+        sink.RegisterOwnedActionId(M3sAid.QuadroboomDiveProximityAoe);
+        sink.RegisterOwnedActionId(M3sAid.QuadroboomDiveKnockback);
+        sink.RegisterOwnedActionId(M3sAid.QuadroboomDiveKnockbackAoe);
+        sink.RegisterOwnedActionId(M3sAid.DiveboomSpread);
+        sink.RegisterOwnedActionId(M3sAid.DiveboomPair);
+    }
+
+    public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        switch (cast.ActionId)
+        {
+            case M3sAid.OctoboomDiveProximity:
+            case M3sAid.OctoboomDiveProximityAoe:
+                Begin(caster, cast, nowSec, false, false, M3sAid.OctoboomDiveProximityAoe);
+                break;
+            case M3sAid.OctoboomDiveKnockback:
+            case M3sAid.OctoboomDiveKnockbackAoe:
+                Begin(caster, cast, nowSec, true, false, M3sAid.OctoboomDiveKnockbackAoe);
+                break;
+            case M3sAid.QuadroboomDiveProximity:
+            case M3sAid.QuadroboomDiveProximityAoe:
+                Begin(caster, cast, nowSec, false, true, M3sAid.QuadroboomDiveProximityAoe);
+                break;
+            case M3sAid.QuadroboomDiveKnockback:
+            case M3sAid.QuadroboomDiveKnockbackAoe:
+                Begin(caster, cast, nowSec, true, true, M3sAid.QuadroboomDiveKnockbackAoe);
+                break;
+        }
+    }
+
+    public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        switch (cast.ActionId)
+        {
+            case M3sAid.OctoboomDiveProximityAoe:
+            case M3sAid.OctoboomDiveKnockbackAoe:
+            case M3sAid.QuadroboomDiveProximityAoe:
+            case M3sAid.QuadroboomDiveKnockbackAoe:
+                _diveFinished = true;
+                _resolveEndSec = nowSec + 3.3f;
+                break;
+            case M3sAid.DiveboomSpread:
+            case M3sAid.DiveboomPair:
+                _active = false;
+                break;
+        }
+    }
+
+    public override void Update(in EncounterWorldView world)
+    {
+        if (_active && world.NowSec > _resolveEndSec + 1.0f)
+            _active = false;
+    }
+
+    public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+    {
+        if (!_active)
+            return;
+
+        if (!_diveFinished)
+        {
+            if (_isKnockback)
+            {
+                sink.SubmitKinematicsOverride(new KinematicsSpec
+                {
+                    Kind = KinematicsKind.Knockback,
+                    OriginXZ = _originXZ,
+                    DistanceYalms = KnockbackDistance,
+                    StartSec = _startSec,
+                    EndSec = _diveEndSec,
+                    IsRadial = true,
+                    ImmuneCanNegate = true,
+                    TargetPartyMask = PartyBitMask.All8
+                });
+            }
+            else
+            {
+                sink.SubmitHazard(HazardSpec.Circle(
+                    _originXZ, ProximityRadius, _startSec, _diveEndSec, id: _diveAid, dangerWeight: 3f));
+            }
+        }
+
+        var party = world.Party;
+        var playerIsSupport = M3sHelpers.IsSupport(world.Player.Role);
+        if (_isPairs)
+        {
+            for (var i = 0; i < party.Length; i++)
+            {
+                ref readonly var member = ref party[i];
+                if (member.IsDead || !M3sHelpers.IsSupport(member.Role))
+                    continue;
+                if (member.EntityId == world.Player.EntityId)
+                    continue;
+
+                if (!playerIsSupport)
+                {
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.StackOnAlly,
+                        TargetXZ = member.PosXZ,
+                        RadiusYalms = SpreadStackRadius * 0.8f,
+                        TargetEntityId = member.EntityId,
+                        TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                        Weight = 2f,
+                        StartSec = _startSec,
+                        EndSec = _resolveEndSec
+                    });
+                }
+                else
+                {
+                    sink.SubmitHazard(HazardSpec.Circle(
+                        member.PosXZ, SpreadStackRadius, _startSec, _resolveEndSec,
+                        HazardCertainty.AllyOwnedDynamic, member.EntityId, M3sAid.DiveboomPair, dangerWeight: 2f));
+                }
+            }
+        }
+        else
+        {
+            for (var i = 0; i < party.Length; i++)
+            {
+                ref readonly var member = ref party[i];
+                if (member.IsDead || member.EntityId == world.Player.EntityId)
+                    continue;
+                sink.SubmitHazard(HazardSpec.Circle(
+                    member.PosXZ, SpreadStackRadius, _startSec, _resolveEndSec,
+                    HazardCertainty.AllyOwnedDynamic, member.EntityId, M3sAid.DiveboomSpread, dangerWeight: 2f));
+            }
+        }
+    }
+
+    private void Begin(in EncounterActor caster, in ActorCastInfo cast, float nowSec, bool isKb, bool isPairs, uint aoeId)
+    {
+        _active = true;
+        _isKnockback = isKb;
+        _isPairs = isPairs;
+        _diveFinished = false;
+        _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+        _startSec = nowSec;
+        _diveEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 8f;
+        _resolveEndSec = _diveEndSec + 3.3f;
+        _diveAid = aoeId;
+    }
+}
+
+/// <summary>
+/// Barbarous Barrage knockback towers (cardinals 4-man KB23 -> corners 2-man KB19 -> center 8-man KB15).
+/// </summary>
+internal sealed class BarbarousBarrageComponent : EncounterComponent
+{
+    private const float TowerRadius = 4f;
+    private const int StateNone = 0;
+    private const int StateNS = 1;
+    private const int StateEW = 2;
+    private const int StateCorners = 3;
+    private const int StateCenter = 4;
+    private const int StateDone = 5;
+
+    private int _state;
+    private float _startSec;
+    private float _endSec;
+    private readonly Vector2[] _positions = new Vector2[4];
+    private int _posCount;
+    private float _kbDist;
+
+    public BarbarousBarrageComponent(EncounterModule module) : base(module) { }
+
+    public override void Reset()
+    {
+        _state = StateNone;
+        _posCount = 0;
+        _kbDist = 0f;
+    }
+
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        sink.RegisterOwnedActionId(M3sAid.BarbarousBarrage);
+        sink.RegisterOwnedActionId(M3sAid.BarbarousBarrageExplosion4);
+        sink.RegisterOwnedActionId(M3sAid.BarbarousBarrageExplosion2);
+        sink.RegisterOwnedActionId(M3sAid.BarbarousBarrageExplosion8);
+        sink.RegisterOwnedActionId(M3sAid.BarbarousBarrageUnmitigatedExplosion);
+    }
+
+    public override void OnMapEffect(in MapEffectEvent mapEffect)
+    {
+        if (_state == StateNone && (mapEffect.Index == 0x0E || mapEffect.Index == 0x0F))
+        {
+            SetState(mapEffect.Index == 0x0E ? StateNS : StateEW, mapEffect.ObservedAtSec, 10.1f);
+        }
+    }
+
+    public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        switch (cast.ActionId)
+        {
+            case M3sAid.BarbarousBarrageExplosion4:
+                SetState(StateCorners, nowSec, 3f);
+                break;
+            case M3sAid.BarbarousBarrageExplosion2:
+                SetState(StateCenter, nowSec, 3f);
+                break;
+            case M3sAid.BarbarousBarrageExplosion8:
+            case M3sAid.BarbarousBarrageUnmitigatedExplosion:
+                _state = StateDone;
+                _posCount = 0;
+                break;
+        }
+    }
+
+    public override void Update(in EncounterWorldView world)
+    {
+        if (_state is > StateNone and < StateDone && world.NowSec > _endSec + 4f)
+        {
+            _state = StateDone;
+            _posCount = 0;
+        }
+    }
+
+    public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+    {
+        if (_state is StateNone or StateDone || _posCount == 0)
+            return;
+
+        var slots = default(SlotCandidateBuffer8);
+        for (var i = 0; i < _posCount; i++)
+        {
+            slots[i] = new SlotCandidateSpec
+            {
+                SlotIndex = (byte)i,
+                AnchorXZ = _positions[i],
+                CoreRadiusYalms = TowerRadius,
+                IsVitalSlot = true
+            };
+
+            sink.SubmitKinematicsOverride(new KinematicsSpec
+            {
+                Kind = KinematicsKind.Knockback,
+                OriginXZ = _positions[i],
+                DistanceYalms = _kbDist,
+                StartSec = _startSec,
+                EndSec = _endSec,
+                IsRadial = true,
+                ImmuneCanNegate = true,
+                TargetPartyMask = PartyBitMask.All8
+            });
+        }
+
+        sink.SubmitSlotAssignment(new SlotAssignmentSpec
+        {
+            RuleId = M3sAid.BarbarousBarrage,
+            StageIndex = (byte)_state,
+            Mode = SlotAssignmentMode.PriorityQueue,
+            SlotCount = (byte)_posCount,
+            Slots = slots,
+            ResolveAtSec = _endSec,
+            AllowedPartyMask = PartyBitMask.All8
+        });
+    }
+
+    private void SetState(int state, float nowSec, float delaySec)
+    {
+        if (_state == state)
+            return;
+        _state = state;
+        _startSec = nowSec;
+        _endSec = nowSec + delaySec;
+        var c = M3sEncounterScript.ArenaCenterXZ;
+        switch (state)
+        {
+            case StateNS:
+                _positions[0] = new Vector2(c.X, c.Y - 11f);
+                _positions[1] = new Vector2(c.X, c.Y + 11f);
+                _posCount = 2;
+                _kbDist = 23f;
+                break;
+            case StateEW:
+                _positions[0] = new Vector2(c.X - 11f, c.Y);
+                _positions[1] = new Vector2(c.X + 11f, c.Y);
+                _posCount = 2;
+                _kbDist = 23f;
+                break;
+            case StateCorners:
+                _positions[0] = new Vector2(c.X - 11f, c.Y - 11f);
+                _positions[1] = new Vector2(c.X - 11f, c.Y + 11f);
+                _positions[2] = new Vector2(c.X + 11f, c.Y - 11f);
+                _positions[3] = new Vector2(c.X + 11f, c.Y + 11f);
+                _posCount = 4;
+                _kbDist = 19f;
+                break;
+            case StateCenter:
+                _positions[0] = c;
+                _posCount = 1;
+                _kbDist = 15f;
+                break;
+            default:
+                _posCount = 0;
+                _kbDist = 0f;
+                break;
+        }
+    }
+}
+
+/// <summary>
+/// Barbarous Barrage Lariat Combo two-hit charge rectangles (70x17 half-width).
+/// </summary>
+internal sealed class BarbarousBarrageLariatComboComponent : EncounterComponent
+{
+    private const float RectLength = 70f;
+    private const float RectHalfWidth = 17f;
+    private const float HalfPi = MathF.PI * 0.5f;
+
+    private struct PendingRect
+    {
+        public Vector2 OriginXZ;
+        public float FacingRad;
+        public float StartSec;
+        public float EndSec;
+        public uint Id;
+    }
+
+    private readonly PendingRect[] _rects = new PendingRect[4];
+    private int _count;
+
+    public BarbarousBarrageLariatComboComponent(EncounterModule module) : base(module) { }
+
+    public override void Reset()
+    {
+        _count = 0;
+    }
+
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        sink.RegisterOwnedActionId(M3sAid.BarbarousBarrageLariatComboFirstRR);
+        sink.RegisterOwnedActionId(M3sAid.BarbarousBarrageLariatComboFirstRL);
+        sink.RegisterOwnedActionId(M3sAid.BarbarousBarrageLariatComboFirstLL);
+        sink.RegisterOwnedActionId(M3sAid.BarbarousBarrageLariatComboFirstLR);
+        sink.RegisterOwnedActionId(M3sAid.BarbarousBarrageLariatComboSecondRR);
+        sink.RegisterOwnedActionId(M3sAid.BarbarousBarrageLariatComboSecondRL);
+        sink.RegisterOwnedActionId(M3sAid.BarbarousBarrageLariatComboSecondLL);
+        sink.RegisterOwnedActionId(M3sAid.BarbarousBarrageLariatComboSecondLR);
+        sink.RegisterOwnedActionId(M3sAid.BarbarousBarrageLariatComboFirstRAoe);
+        sink.RegisterOwnedActionId(M3sAid.BarbarousBarrageLariatComboFirstLAoe);
+        sink.RegisterOwnedActionId(M3sAid.BarbarousBarrageLariatComboSecondRAoe);
+        sink.RegisterOwnedActionId(M3sAid.BarbarousBarrageLariatComboSecondLAoe);
+    }
+
+    public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        float off1 = 0f;
+        float off2 = 0f;
+        var matched = true;
+        switch (cast.ActionId)
+        {
+            case M3sAid.BarbarousBarrageLariatComboFirstRR:
+                off1 = -HalfPi; off2 = -HalfPi; break;
+            case M3sAid.BarbarousBarrageLariatComboFirstRL:
+                off1 = -HalfPi; off2 = HalfPi; break;
+            case M3sAid.BarbarousBarrageLariatComboFirstLR:
+                off1 = HalfPi; off2 = -HalfPi; break;
+            case M3sAid.BarbarousBarrageLariatComboFirstLL:
+                off1 = HalfPi; off2 = HalfPi; break;
+            default:
+                matched = false; break;
+        }
+        if (!matched)
+            return;
+
+        var from = caster.PosXZ;
+        var to = cast.HasLocation ? cast.LocationXZ : from;
+        var offset = (to - from) * 0.6667f;
+        var dir1 = MechanicsMath.FacingFromDirection(offset);
+        var dir2 = dir1 + MathF.PI;
+        var end1 = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 4.9f) + 1.2f;
+        var end2 = end1 + 4.4f;
+
+        _count = 0;
+        Push(from - offset + MechanicsMath.DirectionFromFacing(dir1 + off1) * 12f, dir1, nowSec, end1, M3sAid.BarbarousBarrageLariatComboFirstRAoe);
+        Push(to + offset + MechanicsMath.DirectionFromFacing(dir2 + off2) * 12f, dir2, end1, end2, M3sAid.BarbarousBarrageLariatComboSecondRAoe);
+    }
+
+    public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (cast.ActionId is M3sAid.BarbarousBarrageLariatComboFirstRAoe
+            or M3sAid.BarbarousBarrageLariatComboFirstLAoe
+            or M3sAid.BarbarousBarrageLariatComboSecondRAoe
+            or M3sAid.BarbarousBarrageLariatComboSecondLAoe)
+        {
+            PopFirst();
+        }
+    }
+
+    public override void Update(in EncounterWorldView world)
+    {
+        if (_count > 0 && world.NowSec > _rects[0].EndSec + 1.5f)
+            PopFirst();
+    }
+
+    public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+    {
+        if (_count <= 0)
+            return;
+
+        ref readonly var cur = ref _rects[0];
+        sink.SubmitHazard(HazardSpec.Rect(
+            cur.OriginXZ, cur.FacingRad, RectLength, RectHalfWidth, cur.StartSec, cur.EndSec, id: cur.Id, dangerWeight: 3f));
+
+        if (_count > 1)
+        {
+            ref readonly var next = ref _rects[1];
+            sink.SubmitFutureHazard(HazardSpec.Rect(
+                next.OriginXZ, next.FacingRad, RectLength, RectHalfWidth, next.StartSec, next.EndSec, id: next.Id, dangerWeight: 3f));
+        }
+    }
+
+    private void Push(Vector2 origin, float facing, float startSec, float endSec, uint id)
+    {
+        if (_count >= _rects.Length)
+            return;
+        _rects[_count++] = new PendingRect
+        {
+            OriginXZ = origin,
+            FacingRad = facing,
+            StartSec = startSec,
+            EndSec = endSec,
+            Id = id
+        };
+    }
+
+    private void PopFirst()
+    {
+        if (_count <= 0)
+            return;
+        for (var i = 1; i < _count; i++)
+            _rects[i - 1] = _rects[i];
+        _count--;
+    }
+}
+
+/// <summary>
+/// Tag Team and Fuses of Fury clone chain cleaves plus Fuses of Fury Murderous Mist cone.
+/// </summary>
+internal sealed class TagTeamAndFusesOfFuryComponent : EncounterComponent
+{
+    private const float RectLength = 70f;
+    private const float RectHalfWidth = 17f;
+    private const float MistRange = 40f;
+    private const float MistHalfAngleRad = 135f * (MathF.PI / 180f);
+
+    private struct CleaveRect
+    {
+        public Vector2 OriginXZ;
+        public float FacingRad;
+        public float StartSec;
+        public float EndSec;
+        public uint Id;
+        public bool IsFirst;
+    }
+
+    private readonly CleaveRect[] _aoes = new CleaveRect[4];
+    private int _aoeCount;
+    private readonly ulong[] _tetherTargetIds = new ulong[8];
+    private readonly ulong[] _tetherSourceIds = new ulong[8];
+    private int _tetherCount;
+    private bool _hasMist;
+    private Vector2 _mistOrigin;
+    private float _mistFacing;
+    private float _mistStartSec;
+    private float _mistEndSec;
+
+    public TagTeamAndFusesOfFuryComponent(EncounterModule module) : base(module) { }
+
+    public override void Reset()
+    {
+        _aoeCount = 0;
+        ClearTethers();
+        _hasMist = false;
+    }
+
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        sink.RegisterOwnedActionId(M3sAid.TagTeam);
+        sink.RegisterOwnedActionId(M3sAid.ChainDeathmatch);
+        sink.RegisterOwnedActionId(M3sAid.ChainDeathmatchVisual);
+        sink.RegisterOwnedActionId(M3sAid.TagTeamLariatComboFirstRAoe);
+        sink.RegisterOwnedActionId(M3sAid.TagTeamLariatComboFirstLAoe);
+        sink.RegisterOwnedActionId(M3sAid.TagTeamLariatComboSecondRAoe);
+        sink.RegisterOwnedActionId(M3sAid.TagTeamLariatComboSecondLAoe);
+        sink.RegisterOwnedActionId(M3sAid.PunishingChain);
+        sink.RegisterOwnedActionId(M3sAid.FusesOfFury);
+        sink.RegisterOwnedActionId(M3sAid.FusesOfFuryMurderousMist);
+        sink.RegisterOwnedActionId(M3sAid.FusesOfFuryLariatComboFirstRAoe);
+        sink.RegisterOwnedActionId(M3sAid.FusesOfFuryLariatComboFirstLAoe);
+        sink.RegisterOwnedActionId(M3sAid.FusesOfFuryLariatComboSecondRAoe);
+        sink.RegisterOwnedActionId(M3sAid.FusesOfFuryLariatComboSecondLAoe);
+    }
+
+    public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
+    {
+        if (tether.TetherId == M3sTetherId.ChainDeathmatch && tether.TargetEntityId != 0UL)
+        {
+            // Store target entity id paired with source later in Emit via party scan,
+            // using a dedicated slot lookup is safer: keep parallel arrays? We can match by
+            // keeping _tetherSourceBySlot updated using Module world or fixed map.
+            StoreTether(source.EntityId, tether.TargetEntityId);
+        }
+        else if (tether.TetherId == M3sTetherId.FusesOfFury)
+        {
+            StoreTether(tether.TargetEntityId, source.EntityId);
+        }
+    }
+
+    private void StoreTether(ulong sourceId, ulong targetId)
+    {
+        for (var i = 0; i < _tetherCount; i++)
+        {
+            if (_tetherTargetIds[i] == targetId)
+            {
+                _tetherSourceIds[i] = sourceId;
+                return;
+            }
+        }
+        if (_tetherCount < 8)
+        {
+            _tetherTargetIds[_tetherCount] = targetId;
+            _tetherSourceIds[_tetherCount] = sourceId;
+            _tetherCount++;
+        }
+    }
+
+    private void ClearTethers()
+    {
+        Array.Clear(_tetherTargetIds, 0, _tetherTargetIds.Length);
+        Array.Clear(_tetherSourceIds, 0, _tetherSourceIds.Length);
+        _tetherCount = 0;
+    }
+
+    public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        switch (cast.ActionId)
+        {
+            case M3sAid.TagTeamLariatComboFirstRAoe:
+            case M3sAid.TagTeamLariatComboFirstLAoe:
+            case M3sAid.FusesOfFuryLariatComboFirstRAoe:
+            case M3sAid.FusesOfFuryLariatComboFirstLAoe:
+                if (_aoeCount < _aoes.Length)
+                {
+                    _aoes[_aoeCount++] = new CleaveRect
+                    {
+                        OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
+                        FacingRad = cast.RotationRad,
+                        StartSec = nowSec,
+                        EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 6.1f,
+                        Id = cast.ActionId,
+                        IsFirst = true
+                    };
+                }
+                break;
+            case M3sAid.FusesOfFuryMurderousMist:
+                _hasMist = true;
+                _mistOrigin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                _mistFacing = cast.RotationRad;
+                _mistStartSec = nowSec;
+                _mistEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 8f;
+                break;
+        }
+    }
+
+    public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (cast.ActionId == M3sAid.FusesOfFuryMurderousMist)
+        {
+            _hasMist = false;
+            return;
+        }
+
+        var isFirst = cast.ActionId is M3sAid.TagTeamLariatComboFirstRAoe
+            or M3sAid.TagTeamLariatComboFirstLAoe
+            or M3sAid.FusesOfFuryLariatComboFirstRAoe
+            or M3sAid.FusesOfFuryLariatComboFirstLAoe;
+        var isSecond = cast.ActionId is M3sAid.TagTeamLariatComboSecondRAoe
+            or M3sAid.TagTeamLariatComboSecondLAoe
+            or M3sAid.FusesOfFuryLariatComboSecondRAoe
+            or M3sAid.FusesOfFuryLariatComboSecondLAoe;
+        if (!isFirst && !isSecond)
+            return;
+
+        ClearTethers();
+        var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+        var idx = -1;
+        for (var i = 0; i < _aoeCount; i++)
+        {
+            if (Vector2.DistanceSquared(_aoes[i].OriginXZ, pos) <= 4f)
+            {
+                idx = i;
+                break;
+            }
+        }
+        if (idx < 0)
+            return;
+
+        if (isFirst)
+        {
+            var c = M3sEncounterScript.ArenaCenterXZ;
+            ref var aoe = ref _aoes[idx];
+            aoe.OriginXZ = c - (aoe.OriginXZ - c);
+            aoe.FacingRad += MathF.PI;
+            aoe.StartSec = nowSec;
+            aoe.EndSec = nowSec + 4.3f;
+            aoe.IsFirst = false;
+        }
+        else
+        {
+            for (var i = idx + 1; i < _aoeCount; i++)
+                _aoes[i - 1] = _aoes[i];
+            _aoeCount--;
+        }
+    }
+
+    public override void Update(in EncounterWorldView world)
+    {
+        for (var i = _aoeCount - 1; i >= 0; i--)
+        {
+            if (world.NowSec > _aoes[i].EndSec + 1.5f)
+            {
+                for (var j = i + 1; j < _aoeCount; j++)
+                    _aoes[j - 1] = _aoes[j];
+                _aoeCount--;
+            }
+        }
+        if (_hasMist && world.NowSec > _mistEndSec + 1.0f)
+            _hasMist = false;
+        if (_aoeCount == 0 && _tetherCount > 0 && !_hasMist)
+            ClearTethers();
+    }
+
+    public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+    {
+        if (_hasMist)
+        {
+            sink.SubmitHazard(HazardSpec.Cone(
+                _mistOrigin, _mistFacing, MistRange, MistHalfAngleRad, _mistStartSec, _mistEndSec,
+                id: M3sAid.FusesOfFuryMurderousMist, dangerWeight: 3f));
+        }
+
+        if (_aoeCount <= 0)
+            return;
+
+        ulong mySourceId = 0UL;
+        for (var i = 0; i < _tetherCount; i++)
+        {
+            if (_tetherTargetIds[i] == world.Player.EntityId)
+            {
+                mySourceId = _tetherSourceIds[i];
+                break;
+            }
+        }
+
+        EncounterActor mySource = default;
+        var hasMySource = mySourceId != 0UL && world.TryFindActor(mySourceId, out mySource);
+        var mySourcePos = hasMySource ? mySource.PosXZ : Vector2.Zero;
+
+        for (var i = 0; i < _aoeCount; i++)
+        {
+            ref readonly var aoe = ref _aoes[i];
+            var isMySafeRect = hasMySource && aoe.IsFirst && Vector2.DistanceSquared(mySourcePos, aoe.OriginXZ) <= 625f;
+            if (isMySafeRect)
+            {
+                // Hint to stand inside the matching clone's lane during Chain Deathmatch.
+                var fwd = MechanicsMath.DirectionFromFacing(aoe.FacingRad);
+                var laneCenter = aoe.OriginXZ + fwd * 35f;
+                sink.SubmitGoal(new GoalHintSpec
+                {
+                    Kind = GoalHintKind.PointAnchor,
+                    TargetXZ = laneCenter,
+                    RadiusYalms = 8f,
+                    TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                    Weight = 4f,
+                    StartSec = aoe.StartSec,
+                    EndSec = aoe.EndSec
+                });
+            }
+            else
+            {
+                sink.SubmitHazard(HazardSpec.Rect(
+                    aoe.OriginXZ, aoe.FacingRad, RectLength, RectHalfWidth, aoe.StartSec, aoe.EndSec,
+                    id: aoe.Id, dangerWeight: 3f));
+            }
+        }
+    }
+}
+
+/// <summary>
+/// Final Fusedown bombs (radius 8) and two-wave player spreads (radius 6).
+/// </summary>
+internal sealed class FinalFusedownComponent : EncounterComponent
+{
+    private const float BombRadius = 8f;
+    private const float SpreadRadius = 6f;
+
+    private struct TimedCircle
+    {
+        public Vector2 PosXZ;
+        public ulong TargetId;
+        public float StartSec;
+        public float EndSec;
+        public uint Id;
+    }
+
+    private readonly TimedCircle[] _bombs = new TimedCircle[12];
+    private int _bombCount;
+    private readonly TimedCircle[] _spreadsWave1 = new TimedCircle[8];
+    private int _wave1Count;
+    private readonly TimedCircle[] _spreadsWave2 = new TimedCircle[8];
+    private int _wave2Count;
+    private int _spreadWaveIndex;
+
+    public FinalFusedownComponent(EncounterModule module) : base(module) { }
+
+    public override void Reset()
+    {
+        _bombCount = 0;
+        _wave1Count = 0;
+        _wave2Count = 0;
+        _spreadWaveIndex = 0;
+    }
+
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        sink.RegisterOwnedActionId(M3sAid.FinalFusedown);
+        sink.RegisterOwnedActionId(M3sAid.FinalFusedownSelfDestructShort);
+        sink.RegisterOwnedActionId(M3sAid.FinalFusedownSelfDestructLong);
+        sink.RegisterOwnedActionId(M3sAid.FinalFusedownExplosionShort);
+        sink.RegisterOwnedActionId(M3sAid.FinalFusedownExplosionLong);
+    }
+
+    public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
+    {
+        switch (status.StatusId)
+        {
+            case M3sSid.FinalFusedownFutureSelfDestructShort:
+            case M3sSid.FinalFusedownImminentSelfDestructShort:
+                if (status.StatusId == M3sSid.FinalFusedownFutureSelfDestructShort)
+                    AddBomb(actor.PosXZ, nowSec, nowSec + 12.2f, M3sAid.FinalFusedownSelfDestructShort);
+                break;
+            case M3sSid.FinalFusedownFutureSelfDestructLong:
+            case M3sSid.FinalFusedownImminentSelfDestructLong:
+                if (status.StatusId == M3sSid.FinalFusedownFutureSelfDestructLong)
+                    AddBomb(actor.PosXZ, nowSec, nowSec + 17.2f, M3sAid.FinalFusedownSelfDestructLong);
+                break;
+            case M3sSid.FinalFusedownFutureExplosionShort:
+            case M3sSid.FinalFusedownImminentExplosionShort:
+                if (status.StatusId == M3sSid.FinalFusedownFutureExplosionShort && _wave1Count < _spreadsWave1.Length)
+                {
+                    _spreadsWave1[_wave1Count++] = new TimedCircle
+                    {
+                        TargetId = actor.EntityId,
+                        StartSec = nowSec,
+                        EndSec = nowSec + 12.2f,
+                        Id = M3sAid.FinalFusedownExplosionShort
+                    };
+                    if (_spreadWaveIndex == 0)
+                        _spreadWaveIndex = 1;
+                }
+                break;
+            case M3sSid.FinalFusedownFutureExplosionLong:
+            case M3sSid.FinalFusedownImminentExplosionLong:
+                if (status.StatusId == M3sSid.FinalFusedownFutureExplosionLong && _wave2Count < _spreadsWave2.Length)
+                {
+                    _spreadsWave2[_wave2Count++] = new TimedCircle
+                    {
+                        TargetId = actor.EntityId,
+                        StartSec = nowSec,
+                        EndSec = nowSec + 17.2f,
+                        Id = M3sAid.FinalFusedownExplosionLong
+                    };
+                }
+                break;
+        }
+    }
+
+    public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        switch (cast.ActionId)
+        {
+            case M3sAid.FinalFusedownSelfDestructShort:
+            case M3sAid.FinalFusedownSelfDestructLong:
+                if (_bombCount > 0)
+                {
+                    for (var i = 1; i < _bombCount; i++)
+                        _bombs[i - 1] = _bombs[i];
+                    _bombCount--;
+                }
+                break;
+            case M3sAid.FinalFusedownExplosionShort:
+                _spreadWaveIndex = 2;
+                break;
+            case M3sAid.FinalFusedownExplosionLong:
+                _wave1Count = 0;
+                _wave2Count = 0;
+                _spreadWaveIndex = 0;
+                break;
+        }
+    }
+
+    public override void Update(in EncounterWorldView world)
+    {
+        while (_bombCount > 0 && world.NowSec > _bombs[0].EndSec + 1.0f)
+        {
+            for (var i = 1; i < _bombCount; i++)
+                _bombs[i - 1] = _bombs[i];
+            _bombCount--;
+        }
+        if (_spreadWaveIndex == 1 && _wave1Count > 0 && world.NowSec > _spreadsWave1[0].EndSec + 1.0f)
+            _spreadWaveIndex = 2;
+        if (_spreadWaveIndex == 2 && _wave2Count > 0 && world.NowSec > _spreadsWave2[0].EndSec + 1.0f)
+        {
+            _wave1Count = 0;
+            _wave2Count = 0;
+            _spreadWaveIndex = 0;
+        }
+    }
+
+    public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+    {
+        var activeBombs = _bombCount < 4 ? _bombCount : 4;
+        for (var i = 0; i < activeBombs; i++)
+        {
+            ref readonly var b = ref _bombs[i];
+            sink.SubmitHazard(HazardSpec.Circle(b.PosXZ, BombRadius, b.StartSec, b.EndSec, id: b.Id, dangerWeight: 3f));
+        }
+        for (var i = 4; i < _bombCount && i < 8; i++)
+        {
+            ref readonly var b = ref _bombs[i];
+            sink.SubmitFutureHazard(HazardSpec.Circle(b.PosXZ, BombRadius, b.StartSec, b.EndSec, id: b.Id, dangerWeight: 3f));
+        }
+
+        if (_spreadWaveIndex == 1)
+        {
+            EmitSpreads(in world, sink, _spreadsWave1, _wave1Count);
+        }
+        else if (_spreadWaveIndex == 2)
+        {
+            EmitSpreads(in world, sink, _spreadsWave2, _wave2Count);
+        }
+    }
+
+    private static void EmitSpreads(in EncounterWorldView world, IMechanicSink sink, TimedCircle[] arr, int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            ref readonly var s = ref arr[i];
+            if (s.TargetId == world.Player.EntityId)
+                continue;
+            if (!world.TryFindActor(s.TargetId, out var target) || target.IsDead)
+                continue;
+            sink.SubmitHazard(HazardSpec.Circle(
+                target.PosXZ, SpreadRadius, s.StartSec, s.EndSec,
+                HazardCertainty.AllyOwnedDynamic, s.TargetId, s.Id, dangerWeight: 2f));
+        }
+    }
+
+    private void AddBomb(Vector2 pos, float startSec, float endSec, uint id)
+    {
+        if (_bombCount >= _bombs.Length)
+            return;
+        var insertAt = _bombCount;
+        while (insertAt > 0 && _bombs[insertAt - 1].EndSec > endSec)
+        {
+            _bombs[insertAt] = _bombs[insertAt - 1];
+            insertAt--;
+        }
+        _bombs[insertAt] = new TimedCircle
+        {
+            PosXZ = pos,
+            StartSec = startSec,
+            EndSec = endSec,
+            Id = id
+        };
+        _bombCount++;
+    }
+}
+
+/// <summary>
+/// Fusefield dynamic center voidzone and Bombarium spark order intercepts.
+/// </summary>
+internal sealed class FusefieldComponent : EncounterComponent
+{
+    private struct SparkEntry
+    {
+        public ulong SparkId;
+        public ulong TargetId;
+        public int Order;
+    }
+
+    private readonly SparkEntry[] _sparks = new SparkEntry[8];
+    private int _sparkCount;
+    private readonly int[] _orderBySlot = new int[8];
+    private readonly ulong[] _orderTargetIds = new ulong[8];
+    private bool _previewActive;
+    private float _previewStartSec;
+    private float _previewEndSec;
+    private bool _voidzoneActive;
+
+    public FusefieldComponent(EncounterModule module) : base(module) { }
+
+    public override void Reset()
+    {
+        _sparkCount = 0;
+        Array.Clear(_orderBySlot, 0, _orderBySlot.Length);
+        Array.Clear(_orderTargetIds, 0, _orderTargetIds.Length);
+        _previewActive = false;
+        _voidzoneActive = false;
+        if (Module is M3sEncounterScript script)
+            script.ClearArenaModifierSynced(M3sEncounterScript.ModIdFuseField);
+    }
+
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        sink.RegisterOwnedActionId(M3sAid.Fusefield);
+        sink.RegisterOwnedActionId(M3sAid.BombarianFlame);
+        sink.RegisterOwnedActionId(M3sAid.FusefieldVisualStart);
+        sink.RegisterOwnedActionId(M3sAid.FusefieldVisualEnd);
+        sink.RegisterOwnedActionId(M3sAid.Fuseflare);
+        sink.RegisterOwnedActionId(M3sAid.ManaExplosion);
+        sink.RegisterOwnedActionId(M3sAid.ManaExplosionKill);
+    }
+
+    public override void OnMapEffect(in MapEffectEvent mapEffect)
+    {
+        if (mapEffect.Index != 0x13)
+            return;
+        switch (mapEffect.State)
+        {
+            case 0x00020001u:
+                _previewActive = true;
+                _previewStartSec = mapEffect.ObservedAtSec;
+                _previewEndSec = mapEffect.ObservedAtSec + 9.1f;
+                break;
+            case 0x00200010u:
+                _previewActive = false;
+                _voidzoneActive = true;
+                if (Module is M3sEncounterScript setScript)
+                    setScript.SetArenaModifierSynced(M3sEncounterScript.ModIdFuseField, M3sEncounterScript.ModPrioFuseField, ArenaModifierOp.ReplaceOuter, in M3sEncounterScript.FuseFieldArenaBounds);
+                break;
+            case 0x00080004u:
+                _previewActive = false;
+                _voidzoneActive = false;
+                _sparkCount = 0;
+                if (Module is M3sEncounterScript clearScript)
+                    clearScript.ClearArenaModifierSynced(M3sEncounterScript.ModIdFuseField);
+                break;
+        }
+    }
+
+    public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
+    {
+        if (status.StatusId != M3sSid.Bombarium)
+            return;
+        var order = status.RemainingSec < 30f ? 1 : 2;
+        for (var i = 0; i < 8; i++)
+        {
+            if (_orderTargetIds[i] == actor.EntityId || _orderTargetIds[i] == 0UL)
+            {
+                _orderTargetIds[i] = actor.EntityId;
+                _orderBySlot[i] = order;
+                break;
+            }
+        }
+    }
+
+    public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
+    {
+        if (status.StatusId != M3sSid.Bombarium)
+            return;
+        for (var i = 0; i < 8; i++)
+        {
+            if (_orderTargetIds[i] == actor.EntityId)
+            {
+                _orderTargetIds[i] = 0UL;
+                _orderBySlot[i] = 0;
+                break;
+            }
+        }
+    }
+
+    public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
+    {
+        if (source.DataId != M3sOid.SinisterSpark || tether.TetherId != M3sTetherId.Fusefield)
+            return;
+        if (_sparkCount >= _sparks.Length)
+            return;
+        _sparks[_sparkCount++] = new SparkEntry
+        {
+            SparkId = source.EntityId,
+            TargetId = tether.TargetEntityId,
+            Order = 0
+        };
+    }
+
+    public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (cast.ActionId is not (M3sAid.ManaExplosion or M3sAid.ManaExplosionKill))
+            return;
+        for (var i = _sparkCount - 1; i >= 0; i--)
+        {
+            if (_sparks[i].SparkId == caster.EntityId)
+            {
+                for (var j = i + 1; j < _sparkCount; j++)
+                    _sparks[j - 1] = _sparks[j];
+                _sparkCount--;
+            }
+        }
+    }
+
+    public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+    {
+        if (_previewActive)
+        {
+            sink.SubmitHazard(HazardSpec.Circle(
+                M3sEncounterScript.ArenaCenterXZ, 5f, _previewStartSec, _previewEndSec, id: M3sAid.Fusefield, dangerWeight: 4f));
+        }
+
+        if (!_voidzoneActive || _sparkCount == 0)
+            return;
+
+        var myOrder = 0;
+        for (var i = 0; i < 8; i++)
+        {
+            if (_orderTargetIds[i] == world.Player.EntityId)
+            {
+                myOrder = _orderBySlot[i];
+                break;
+            }
+        }
+
+        for (var i = 0; i < _sparkCount; i++)
+        {
+            ref var s = ref _sparks[i];
+            if (!world.TryFindActor(s.SparkId, out var spark) || !world.TryFindActor(s.TargetId, out var target))
+                continue;
+            if (s.Order == 0)
+                s.Order = Vector2.DistanceSquared(spark.PosXZ, target.PosXZ) < 55f ? 1 : 2;
+
+            if (s.Order == myOrder && myOrder > 0)
+            {
+                sink.SubmitGoal(new GoalHintSpec
+                {
+                    Kind = GoalHintKind.SoakDisk,
+                    TargetXZ = spark.PosXZ,
+                    RadiusYalms = 1.5f,
+                    TargetEntityId = s.SparkId,
+                    TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                    Weight = 3f,
+                    StartSec = world.NowSec,
+                    EndSec = world.NowSec + 3f
+                });
+            }
+            else
+            {
+                sink.SubmitHazard(HazardSpec.Circle(
+                    spark.PosXZ, 2.5f, world.NowSec, world.NowSec + 2f,
+                    HazardCertainty.DeterministicStatic, s.SparkId, M3sAid.ManaExplosionKill, dangerWeight: 3f));
+            }
+        }
+    }
+}
+
+/// <summary>
+/// Bombarian Special (and Special Bombarian Special enrage): out circle, in donut, center KB + spreads/pairs.
+/// </summary>
+internal sealed class BombarianSpecialComponent : EncounterComponent
+{
+    private const int MechNone = 0;
+    private const int MechSpread = 1;
+    private const int MechPairs = 2;
+
+    private int _mechanic;
+    private bool _outActive;
+    private Vector2 _outOrigin;
+    private float _outStart;
+    private float _outEnd;
+    private uint _outId;
+
+    private bool _inActive;
+    private Vector2 _inOrigin;
+    private float _inStart;
+    private float _inEnd;
+    private uint _inId;
+
+    private bool _kbActive;
+    private Vector2 _kbOrigin;
+    private float _kbStart;
+    private float _kbEnd;
+
+    private bool _spreadPairActive;
+    private float _spreadPairStart;
+    private float _spreadPairEnd;
+
+    public BombarianSpecialComponent(EncounterModule module) : base(module) { }
+
+    public override void Reset()
+    {
+        _mechanic = MechNone;
+        _outActive = false;
+        _inActive = false;
+        _kbActive = false;
+        _spreadPairActive = false;
+    }
+
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        sink.RegisterOwnedActionId(M3sAid.OctoboomBombarianSpecial);
+        sink.RegisterOwnedActionId(M3sAid.QuadroboomBombarianSpecial);
+        sink.RegisterOwnedActionId(M3sAid.SpecialBombarianSpecial);
+        sink.RegisterOwnedActionId(M3sAid.BombarianSpecialOut);
+        sink.RegisterOwnedActionId(M3sAid.SpecialBombarianSpecialOut);
+        sink.RegisterOwnedActionId(M3sAid.BombarianSpecialIn);
+        sink.RegisterOwnedActionId(M3sAid.SpecialBombarianSpecialIn);
+        sink.RegisterOwnedActionId(M3sAid.BombarianSpecialAoe);
+        sink.RegisterOwnedActionId(M3sAid.BombarianSpecialKnockback);
+        sink.RegisterOwnedActionId(M3sAid.BombariboomSpread);
+        sink.RegisterOwnedActionId(M3sAid.BombariboomPair);
+    }
+
+    public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        switch (cast.ActionId)
+        {
+            case M3sAid.OctoboomBombarianSpecial:
+                _mechanic = MechSpread;
+                break;
+            case M3sAid.QuadroboomBombarianSpecial:
+                _mechanic = MechPairs;
+                break;
+            case M3sAid.BombarianSpecialOut:
+            case M3sAid.SpecialBombarianSpecialOut:
+                _outActive = true;
+                _outOrigin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                _outStart = nowSec;
+                _outEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + 15.8f;
+                _outId = cast.ActionId;
+                break;
+            case M3sAid.BombarianSpecialIn:
+            case M3sAid.SpecialBombarianSpecialIn:
+                _inActive = true;
+                _inOrigin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                _inStart = nowSec;
+                _inEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + 18.3f;
+                _inId = cast.ActionId;
+                break;
+            case M3sAid.BombarianSpecialAoe:
+            case M3sAid.BombarianSpecialKnockback:
+                _kbActive = true;
+                _kbOrigin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                _kbStart = nowSec;
+                _kbEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + 26.5f;
+                break;
+        }
+    }
+
+    public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        switch (cast.ActionId)
+        {
+            case M3sAid.BombarianSpecialOut:
+            case M3sAid.SpecialBombarianSpecialOut:
+                _outActive = false;
+                break;
+            case M3sAid.BombarianSpecialIn:
+            case M3sAid.SpecialBombarianSpecialIn:
+                _inActive = false;
+                break;
+            case M3sAid.BombarianSpecialKnockback:
+                _kbActive = false;
+                if (_mechanic != MechNone)
+                {
+                    _spreadPairActive = true;
+                    _spreadPairStart = nowSec;
+                    _spreadPairEnd = nowSec + 3.6f;
+                }
+                break;
+            case M3sAid.BombariboomSpread:
+            case M3sAid.BombariboomPair:
+                _spreadPairActive = false;
+                _mechanic = MechNone;
+                break;
+        }
+    }
+
+    public override void Update(in EncounterWorldView world)
+    {
+        if (_outActive && world.NowSec > _outEnd + 0.5f) _outActive = false;
+        if (_inActive && world.NowSec > _inEnd + 0.5f) _inActive = false;
+        if (_kbActive && world.NowSec > _kbEnd + 0.5f) _kbActive = false;
+        if (_spreadPairActive && world.NowSec > _spreadPairEnd + 1.0f)
+        {
+            _spreadPairActive = false;
+            _mechanic = MechNone;
+        }
+    }
+
+    public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+    {
+        if (_outActive)
+            sink.SubmitHazard(HazardSpec.Circle(_outOrigin, 10f, _outStart, _outEnd, id: _outId, dangerWeight: 3f));
+
+        if (_inActive)
+            sink.SubmitHazard(HazardSpec.Donut(_inOrigin, 6f, 40f, _inStart, _inEnd, id: _inId, dangerWeight: 3f));
+
+        if (_kbActive)
+        {
+            sink.SubmitHazard(HazardSpec.Circle(_kbOrigin, 8f, _kbStart, _kbEnd, id: M3sAid.BombarianSpecialAoe, dangerWeight: 3f));
+            sink.SubmitKinematicsOverride(new KinematicsSpec
+            {
+                Kind = KinematicsKind.Knockback,
+                OriginXZ = _kbOrigin,
+                DistanceYalms = 10f,
+                StartSec = _kbStart,
+                EndSec = _kbEnd,
+                IsRadial = true,
+                ImmuneCanNegate = true,
+                TargetPartyMask = PartyBitMask.All8
+            });
+        }
+
+        if (!_spreadPairActive)
+            return;
+
+        var party = world.Party;
+        var playerIsSupport = M3sHelpers.IsSupport(world.Player.Role);
+        var aid = _mechanic == MechPairs ? M3sAid.BombariboomPair : M3sAid.BombariboomSpread;
+        for (var i = 0; i < party.Length; i++)
+        {
+            ref readonly var member = ref party[i];
+            if (member.IsDead || member.EntityId == world.Player.EntityId)
+                continue;
+            if (_mechanic == MechPairs && M3sHelpers.IsSupport(member.Role))
+            {
+                if (!playerIsSupport)
+                {
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.StackOnAlly,
+                        TargetXZ = member.PosXZ,
+                        RadiusYalms = 4f,
+                        TargetEntityId = member.EntityId,
+                        TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                        Weight = 2f,
+                        StartSec = _spreadPairStart,
+                        EndSec = _spreadPairEnd
+                    });
+                }
+                else
+                {
+                    sink.SubmitHazard(HazardSpec.Circle(
+                        member.PosXZ, 5f, _spreadPairStart, _spreadPairEnd,
+                        HazardCertainty.AllyOwnedDynamic, member.EntityId, aid, dangerWeight: 2f));
+                }
+            }
+            else if (_mechanic == MechSpread)
+            {
+                sink.SubmitHazard(HazardSpec.Circle(
+                    member.PosXZ, 5f, _spreadPairStart, _spreadPairEnd,
+                    HazardCertainty.AllyOwnedDynamic, member.EntityId, aid, dangerWeight: 2f));
+            }
+        }
+    }
+}
+
+/// <summary>
+/// Fuse or Foe: Infernal Spin rotating cones plus twin Explosive Rain concentric rings.
+/// </summary>
+internal sealed class FuseOrFoeComponent : EncounterComponent
+{
+    private const float SpinRange = 40f;
+    private const float SpinHalfAngleRad = 30f * (MathF.PI / 180f);
+    private const float SpinStepRad = 45f * (MathF.PI / 180f);
+    private const float SpinIntervalSec = 1.1f;
+
+    private struct RainSeq
+    {
+        public bool Active;
+        public Vector2 CenterXZ;
+        public int Stage; // 0 = circle 8, 1 = donut 8..16, 2 = donut 16..24
+        public float StartSec;
+        public float NextHitSec;
+        public uint Id;
+    }
+
+    private bool _spinActive;
+    private Vector2 _spinOrigin;
+    private float _spinFacing;
+    private float _spinStep;
+    private float _spinNextSec;
+    private int _spinLeft;
+
+    private RainSeq _rain1;
+    private RainSeq _rain2;
+
+    public FuseOrFoeComponent(EncounterModule module) : base(module) { }
+
+    public override void Reset()
+    {
+        _spinActive = false;
+        _spinLeft = 0;
+        _rain1 = default;
+        _rain2 = default;
+    }
+
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        sink.RegisterOwnedActionId(M3sAid.FuseOrFoe);
+        sink.RegisterOwnedActionId(M3sAid.InfernalSpinFirstCW);
+        sink.RegisterOwnedActionId(M3sAid.InfernalSpinFirstCCW);
+        sink.RegisterOwnedActionId(M3sAid.InfernalSpinFirstAoe);
+        sink.RegisterOwnedActionId(M3sAid.InfernalSpinRest);
+        sink.RegisterOwnedActionId(M3sAid.InfernalSpinRestAoe);
+        sink.RegisterOwnedActionId(M3sAid.ExplosiveRain11);
+        sink.RegisterOwnedActionId(M3sAid.ExplosiveRain12);
+        sink.RegisterOwnedActionId(M3sAid.ExplosiveRain13);
+        sink.RegisterOwnedActionId(M3sAid.ExplosiveRain21);
+        sink.RegisterOwnedActionId(M3sAid.ExplosiveRain22);
+        sink.RegisterOwnedActionId(M3sAid.ExplosiveRain23);
+    }
+
+    public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        switch (cast.ActionId)
+        {
+            case M3sAid.InfernalSpinFirstCW:
+            case M3sAid.InfernalSpinFirstCCW:
+                _spinActive = true;
+                _spinOrigin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                _spinFacing = cast.RotationRad;
+                _spinStep = cast.ActionId == M3sAid.InfernalSpinFirstCW ? -SpinStepRad : SpinStepRad;
+                _spinNextSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 5.5f) + 0.5f;
+                _spinLeft = 8;
+                break;
+            case M3sAid.ExplosiveRain11:
+                StartRain(ref _rain1, cast.HasLocation ? cast.LocationXZ : caster.PosXZ, nowSec, cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f, cast.ActionId);
+                break;
+            case M3sAid.ExplosiveRain21:
+                StartRain(ref _rain2, cast.HasLocation ? cast.LocationXZ : caster.PosXZ, nowSec, cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f, cast.ActionId);
+                break;
+        }
+    }
+
+    public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        switch (cast.ActionId)
+        {
+            case M3sAid.InfernalSpinFirstAoe:
+            case M3sAid.InfernalSpinRestAoe:
+                if (_spinActive)
+                {
+                    _spinLeft--;
+                    if (_spinLeft <= 0)
+                    {
+                        _spinActive = false;
+                    }
+                    else
+                    {
+                        _spinFacing += _spinStep;
+                        _spinNextSec = nowSec + SpinIntervalSec;
+                    }
+                }
+                break;
+            case M3sAid.ExplosiveRain11:
+                AdvanceRain(ref _rain1, 0, nowSec, M3sAid.ExplosiveRain12);
+                break;
+            case M3sAid.ExplosiveRain12:
+                AdvanceRain(ref _rain1, 1, nowSec, M3sAid.ExplosiveRain13);
+                break;
+            case M3sAid.ExplosiveRain13:
+                _rain1.Active = false;
+                break;
+            case M3sAid.ExplosiveRain21:
+                AdvanceRain(ref _rain2, 0, nowSec, M3sAid.ExplosiveRain22);
+                break;
+            case M3sAid.ExplosiveRain22:
+                AdvanceRain(ref _rain2, 1, nowSec, M3sAid.ExplosiveRain23);
+                break;
+            case M3sAid.ExplosiveRain23:
+                _rain2.Active = false;
+                break;
+        }
+    }
+
+    public override void Update(in EncounterWorldView world)
+    {
+        if (_spinActive && world.NowSec > _spinNextSec + 2.0f)
+            _spinActive = false;
+        if (_rain1.Active && world.NowSec > _rain1.NextHitSec + 2.0f)
+            _rain1.Active = false;
+        if (_rain2.Active && world.NowSec > _rain2.NextHitSec + 2.0f)
+            _rain2.Active = false;
+    }
+
+    public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+    {
+        if (_spinActive)
+        {
+            var curStart = MathF.Max(world.NowSec, _spinNextSec - 0.5f);
+            sink.SubmitHazard(HazardSpec.Cone(
+                _spinOrigin, _spinFacing, SpinRange, SpinHalfAngleRad, curStart, _spinNextSec,
+                id: M3sAid.InfernalSpinFirstAoe, dangerWeight: 3f));
+
+            var futureSteps = _spinLeft - 1;
+            if (futureSteps > 2) futureSteps = 2;
+            for (var s = 1; s <= futureSteps; s++)
+            {
+                var hitAt = _spinNextSec + s * SpinIntervalSec;
+                sink.SubmitFutureHazard(HazardSpec.Cone(
+                    _spinOrigin, _spinFacing + s * _spinStep, SpinRange, SpinHalfAngleRad,
+                    hitAt - 0.5f, hitAt, id: M3sAid.InfernalSpinRestAoe, dangerWeight: 3f));
+            }
+        }
+
+        EmitRain(in _rain1, world.NowSec, sink);
+        EmitRain(in _rain2, world.NowSec, sink);
+    }
+
+    private static void StartRain(ref RainSeq seq, Vector2 center, float nowSec, float hitAt, uint id)
+    {
+        seq.Active = true;
+        seq.CenterXZ = center;
+        seq.Stage = 0;
+        seq.StartSec = nowSec;
+        seq.NextHitSec = hitAt;
+        seq.Id = id;
+    }
+
+    private static void AdvanceRain(ref RainSeq seq, int expectedStage, float nowSec, uint nextId)
+    {
+        if (!seq.Active || seq.Stage != expectedStage)
+            return;
+        seq.Stage++;
+        seq.StartSec = nowSec;
+        seq.NextHitSec = nowSec + 4f;
+        seq.Id = nextId;
+    }
+
+    private static void EmitRain(in RainSeq seq, float nowSec, IMechanicSink sink)
+    {
+        if (!seq.Active)
+            return;
+
+        var start = MathF.Max(nowSec, seq.NextHitSec - 4f);
+        sink.SubmitHazard(BuildRainHazard(seq.CenterXZ, seq.Stage, start, seq.NextHitSec, seq.Id));
+
+        for (var s = 1; s <= 2; s++)
+        {
+            var nextStage = seq.Stage + s;
+            if (nextStage > 2)
+                break;
+            var hitAt = seq.NextHitSec + s * 4f;
+            sink.SubmitFutureHazard(BuildRainHazard(seq.CenterXZ, nextStage, hitAt - 4f, hitAt, seq.Id + (uint)s));
+        }
+    }
+
+    private static HazardSpec BuildRainHazard(Vector2 center, int stage, float startSec, float endSec, uint id) =>
+        stage switch
+        {
+            0 => HazardSpec.Circle(center, 8f, startSec, endSec, id: id, dangerWeight: 2f),
+            1 => HazardSpec.Donut(center, 8f, 16f, startSec, endSec, id: id, dangerWeight: 2f),
+            _ => HazardSpec.Donut(center, 16f, 24f, startSec, endSec, id: id, dangerWeight: 2f)
+        };
+}

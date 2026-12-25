@@ -304,7 +304,7 @@ public sealed class D15ghimlytDarkEncounterScript : MultiBossEncounterScript
             {
                 if (state == 0x001 && _sawNitrospin)
                 {
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Circle(ArenaCenter, 20f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(ArenaCenter, 20f));
                     _active = false;
                 }
             }

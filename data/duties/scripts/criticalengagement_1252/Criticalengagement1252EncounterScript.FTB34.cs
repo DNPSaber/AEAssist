@@ -404,7 +404,7 @@ public sealed partial class Criticalengagement1252EncounterScript
             {
                 _shrunk = true;
                 _donutActive = false;
-                Module.SetCurrentBounds(Ftb34BuildFtb3DefaultBounds());
+                Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, Ftb34BuildFtb3DefaultBounds());
             }
         }
 
@@ -418,7 +418,7 @@ public sealed partial class Criticalengagement1252EncounterScript
                 {
                     _shrunk = true;
                     _donutActive = false;
-                    Module.SetCurrentBounds(Ftb34BuildFtb3DefaultBounds());
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, Ftb34BuildFtb3DefaultBounds());
                     return;
                 }
             }

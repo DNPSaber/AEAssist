@@ -266,13 +266,145 @@ public sealed class DR2d21066EncounterScript : MultiBossEncounterScript
             // Source: Heavensward/Dungeon/D04TheVault/D043SerCharibert.cs
             ActivatePersistentComponent(new VoidzoneComponent(this, 2f, entityDataId: 0u, dropActionId: 0u));
             ActivatePersistentComponent(new VoidzoneComponent(this, 2f, entityDataId: 0u, dropActionId: 0u));
-            ActivatePersistentComponent(new TetherComponent(this, 9u, TetherMechanicKind.Chains, distanceYalms: 20f));
+            ActivatePersistentComponent(new HolyChainComponent(this));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 4146u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 4152u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 4153u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 4149u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
+        }
+
+        /// <summary>Matches BMR Components.Chains(tetherID: 9, aid: 4148) with zero heap allocations.</summary>
+        private sealed class HolyChainComponent(EncounterModule module) : EncounterComponent(module)
+        {
+            private const uint HolyChainTetherId = 9u;
+            private const uint HolyChainPlayerTetherActionId = 4148u;
+            private const float BreakDistanceYalms = 20f;
+            private const float DurationSec = 8f;
+            private const int MaxChains = 8;
+
+            private struct ChainEntry
+            {
+                public ulong SourceId;
+                public ulong TargetId;
+                public float StartSec;
+            }
+
+            private readonly ChainEntry[] _chains = new ChainEntry[MaxChains];
+            private int _count;
+            private int _numCasts;
+
+            public override void Reset()
+            {
+                Array.Clear(_chains, 0, _count);
+                _count = 0;
+                _numCasts = 0;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink) =>
+                sink.RegisterOwnedActionId(HolyChainPlayerTetherActionId);
+
+            public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
+            {
+                if (tether.TetherId != HolyChainTetherId)
+                    return;
+                for (var i = 0; i < _count; i++)
+                {
+                    if (_chains[i].SourceId == source.EntityId && _chains[i].TargetId == tether.TargetEntityId)
+                    {
+                        _chains[i].StartSec = nowSec;
+                        return;
+                    }
+                }
+                if (_count < MaxChains)
+                    _chains[_count++] = new ChainEntry { SourceId = source.EntityId, TargetId = tether.TargetEntityId, StartSec = nowSec };
+            }
+
+            public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
+            {
+                if (tether.TetherId != 0u && tether.TetherId != HolyChainTetherId)
+                    return;
+                for (var i = _count - 1; i >= 0; i--)
+                {
+                    if (_chains[i].SourceId != source.EntityId)
+                        continue;
+                    if (tether.TargetEntityId != 0UL && _chains[i].TargetId != tether.TargetEntityId)
+                        continue;
+                    RemoveAt(i);
+                }
+            }
+
+            public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == HolyChainPlayerTetherActionId)
+                    _numCasts++;
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                for (var i = _count - 1; i >= 0; i--)
+                {
+                    if (world.NowSec > _chains[i].StartSec + DurationSec)
+                        RemoveAt(i);
+                }
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                var selfId = world.Player.EntityId;
+                for (var i = 0; i < _count; i++)
+                {
+                    ref readonly var c = ref _chains[i];
+                    if (!world.TryFindActor(c.SourceId, out var src) || !world.TryFindActor(c.TargetId, out var dst))
+                        continue;
+
+                    sink.SubmitRadarMarker(new RadarMarkerSpec
+                    {
+                        Id = (uint)(8600 + i),
+                        Kind = RadarMarkerKind.LineLink,
+                        PosXZ = src.PosXZ,
+                        SecondaryXZ = dst.PosXZ,
+                        Label = _numCasts > 0 ? "CHAIN*" : "CHAIN"
+                    });
+
+                    if (selfId != c.SourceId && selfId != c.TargetId)
+                        continue;
+
+                    var partner = selfId == c.SourceId ? dst : src;
+                    sink.SubmitCoupledBand(new CoupledBandSpec
+                    {
+                        RuleId = 8600u ^ HolyChainTetherId,
+                        Kind = CoupledBandKind.PairDistanceBand,
+                        PartnerEntityId = partner.EntityId,
+                        AnchorXZ = partner.PosXZ,
+                        MinDistanceYalms = BreakDistanceYalms,
+                        StartSec = c.StartSec,
+                        EndSec = c.StartSec + DurationSec,
+                        Weight = 8f
+                    });
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.StayOutside,
+                        TargetXZ = partner.PosXZ,
+                        RadiusYalms = BreakDistanceYalms,
+                        TargetEntityId = partner.EntityId,
+                        TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                        Weight = 8f,
+                        StartSec = c.StartSec,
+                        EndSec = c.StartSec + DurationSec,
+                        IsMandatory = true
+                    });
+                }
+            }
+
+            private void RemoveAt(int index)
+            {
+                var remaining = _count - index - 1;
+                if (remaining > 0)
+                    Array.Copy(_chains, index + 1, _chains, index, remaining);
+                _chains[--_count] = default;
+            }
         }
     }
 }

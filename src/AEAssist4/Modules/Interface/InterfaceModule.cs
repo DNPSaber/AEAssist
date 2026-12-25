@@ -794,6 +794,8 @@ internal sealed class InterfaceModule : IModule
 
         style.RangeRingAtPlayerHeight = DrawSwitch(PositionalKey + "range_ring_self_height", style.RangeRingAtPlayerHeight,
             PositionalKey + "range_ring_self_height_hint"); // 以自身高度绘制范围圈
+        style.HideRangeRingsForRanged = DrawSwitch(PositionalKey + "range_ring_hide_ranged", style.HideRangeRingsForRanged,
+            PositionalKey + "range_ring_hide_ranged_hint"); // 远程职业不显示范围圈
     }
 
     private void DrawPositionalPointSection()

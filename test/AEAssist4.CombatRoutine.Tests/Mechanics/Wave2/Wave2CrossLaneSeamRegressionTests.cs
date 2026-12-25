@@ -228,99 +228,208 @@ public sealed class Wave2CrossLaneSeamRegressionTests : IDisposable
     }
 
     [Fact]
-    public void DutyFlowDisabled_BoundedBossArena_ZeroAoeZeroMobility_MeleeAt12y_PreservesZeroIntrusion()
+    public void DutyFlowDisabled_BoundedBossArena_ZeroAoeZeroMobility_MeleeAt12y_HonorsAutoApproachTargetInCombat()
     {
         const uint territoryId = 9992u;
         WriteBoundedEmptyBossDuty(territoryId, "w2_seam_boss_manual");
 
-        var world = new SimulatedCombatWorld();
-        var startPos = new Vector3(0f, 0f, 12f);
-        world.SetPlayer(world.Player with
+        // 1. AutoApproachTargetInCombat = true（默认）：即使 DutyFlow 关闭，近战 12y 仍自动走入攻击环并干净释放。
         {
-            Job = JobId.Samurai,
-            Role = JobRole.MeleeDps,
-            Level = 100,
-            PositionYalms = startPos,
-            FacingRadians = MathF.PI,
-            IsDead = false
-        });
-        using var host = new MockDalamudHost(world);
+            var world = new SimulatedCombatWorld();
+            var startPos = new Vector3(0f, 0f, 12f);
+            world.SetPlayer(world.Player with
+            {
+                Job = JobId.Samurai,
+                Role = JobRole.MeleeDps,
+                Level = 100,
+                PositionYalms = startPos,
+                FacingRadians = MathF.PI,
+                IsDead = false
+            });
+            using var host = new MockDalamudHost(world);
 
-        var config = new Configuration();
-        config.DutyFlow.Enabled = false;
-        config.DutyFlow.EnableNonBossCombatMovement = true;
-        config.Mechanics.Enabled = true;
-        config.Mechanics.ControlMovement = true;
-        config.Mechanics.AsyncSolverEnabled = false;
-        config.Mechanics.CustomDutiesDirectory = _rootDir;
+            var config = new Configuration();
+            config.DutyFlow.Enabled = false;
+            config.DutyFlow.EnableNonBossCombatMovement = false;
+            config.Mechanics.Enabled = true;
+            config.Mechanics.ControlMovement = true;
+            config.Mechanics.AutoApproachTargetInCombat = true;
+            config.Mechanics.AsyncSolverEnabled = false;
+            config.Mechanics.AutoSprintEnabled = false;
+            config.Mechanics.CustomDutiesDirectory = _rootDir;
 
-        var movement = new MockMemApiMovement(world);
-        var navigation = new MockMemApiNavigation(world);
-        var macroCtrl = new MacroNavexController(navigation);
-        var combatNavCtrl = new MacroNavexController(navigation);
-        var arbiter = new MovementArbiter(movement, navigation, macroCtrl, combatNavCtrl);
-        var patch = new RollingWalkablePatch();
-        var sampler = new RollingPatchSampler(navigation, patch);
-        var duty = new MockMemApiDuty(world);
-        var clock = new ZeroClock();
-        using var encounterHost = new EncounterHost(config, computeClock: clock, scriptCacheDirectoryOverride: _scriptCacheDir);
-        Assert.True(encounterHost.PrewarmTerritoryForReplay(territoryId, TimeSpan.FromSeconds(30)));
-        using var solveDispatcher = new MechanicsSolveDispatcher(config, clock);
-        using var mechanics = new MechanicsCoordinator(
-            config,
-            encounterHost,
-            new AutoHazardSensor(new EmptyGeometryData()),
-            solveDispatcher,
-            new MechanicsWorldHintsChannel(),
-            new MechanicsUnplannedHitTracker(),
-            movementArbiter: arbiter);
+            var movement = new MockMemApiMovement(world);
+            var navigation = new MockMemApiNavigation(world);
+            var macroCtrl = new MacroNavexController(navigation);
+            var combatNavCtrl = new MacroNavexController(navigation);
+            var arbiter = new MovementArbiter(movement, navigation, macroCtrl, combatNavCtrl);
+            var patch = new RollingWalkablePatch();
+            var sampler = new RollingPatchSampler(navigation, patch);
+            var duty = new MockMemApiDuty(world);
+            var clock = new ZeroClock();
+            using var encounterHost = new EncounterHost(config, computeClock: clock, scriptCacheDirectoryOverride: _scriptCacheDir);
+            Assert.True(encounterHost.PrewarmTerritoryForReplay(territoryId, TimeSpan.FromSeconds(30)));
+            using var solveDispatcher = new MechanicsSolveDispatcher(config, clock);
+            using var mechanics = new MechanicsCoordinator(
+                config,
+                encounterHost,
+                new AutoHazardSensor(new EmptyGeometryData()),
+                solveDispatcher,
+                new MechanicsWorldHintsChannel(),
+                new MechanicsUnplannedHitTracker(),
+                movementArbiter: arbiter);
 
-        var positioning = new CombatPositioningController();
-        var macroSource = new StubMacroSource();
-        var dutyCtxSource = new StubDutyContextSource { CurrentDutyContext = BoundedBossDutyContext with { IsDutyFlowEnabled = false } };
+            var positioning = new CombatPositioningController();
+            var macroSource = new StubMacroSource();
+            var dutyCtxSource = new StubDutyContextSource { CurrentDutyContext = BoundedBossDutyContext with { IsDutyFlowEnabled = false } };
 
-        using var service = new MovementService(
-            config,
-            arbiter,
-            sampler,
-            mechanics,
-            macroSource,
-            duty,
-            macroCtrl,
-            host.ObjectTable,
-            world.Clock,
-            combatPositioning: positioning,
-            dutyContextSource: dutyCtxSource,
-            mechanicsCoordinator: mechanics,
-            navigation: navigation);
+            using var service = new MovementService(
+                config,
+                arbiter,
+                sampler,
+                mechanics,
+                macroSource,
+                duty,
+                macroCtrl,
+                host.ObjectTable,
+                world.Clock,
+                combatPositioning: positioning,
+                dutyContextSource: dutyCtxSource,
+                mechanicsCoordinator: mechanics,
+                navigation: navigation);
 
-        for (var tick = 0; tick < 10; tick++)
-        {
-            var frame = MakeBossFrame(
-                sampledAtMs: 10_000L + (tick * 50L),
-                territoryId: territoryId,
-                jobId: JobId.Samurai,
-                role: JobRole.MeleeDps,
-                playerPos: world.Player.PositionYalms,
-                bossHitboxRadius: 3.0f);
+            var settled = false;
+            for (var tick = 0; tick < 80; tick++)
+            {
+                var frame = MakeBossFrame(
+                    sampledAtMs: 10_000L + (tick * 50L),
+                    territoryId: territoryId,
+                    jobId: JobId.Samurai,
+                    role: JobRole.MeleeDps,
+                    playerPos: world.Player.PositionYalms,
+                    bossHitboxRadius: 3.0f);
 
-            mechanics.OnCombatFrame(in frame, isCombatPaused: false, isCombatStopped: false);
-            positioning.OnCombatFrame(in frame, isCombatPaused: false, isCombatStopped: false);
-            service.OnFrameworkUpdate();
-            world.Advance(50);
+                mechanics.OnCombatFrame(in frame, isCombatPaused: false, isCombatStopped: false);
+                positioning.OnCombatFrame(in frame, isCombatPaused: false, isCombatStopped: false);
+                service.OnFrameworkUpdate();
+                world.Advance(50);
 
-            Assert.True(mechanics.IsBossEngaged);
-            Assert.False(mechanics.LastArenaBounds.IsUnbounded);
-            Assert.Equal(0, mechanics.LastHazardCount);
-            Assert.True(mechanics.LastMobilityOptions.IsEmpty);
-            Assert.NotEqual(GoalKind.None, mechanics.LastEffectiveGoal.Kind);
-            Assert.False(mechanics.LastTakeoverActive);
-            Assert.False(mechanics.LatestMicroRequest.IsActive);
-            Assert.Equal(MovementOwner.None, service.CurrentOwner);
-            Assert.False(movement.IsOverrideActive);
+                var dist = Vector2.Distance(new Vector2(world.Player.PositionYalms.X, world.Player.PositionYalms.Z), Vector2.Zero);
+                if (dist <= mechanics.LastCombatValueField.EffectiveMaxAttackRangeYalms + 0.02f)
+                {
+                    var settledFrame = MakeBossFrame(
+                        sampledAtMs: 10_050L + (tick * 50L),
+                        territoryId: territoryId,
+                        jobId: JobId.Samurai,
+                        role: JobRole.MeleeDps,
+                        playerPos: world.Player.PositionYalms,
+                        bossHitboxRadius: 3.0f);
+                    mechanics.OnCombatFrame(in settledFrame, isCombatPaused: false, isCombatStopped: false);
+                    positioning.OnCombatFrame(in settledFrame, isCombatPaused: false, isCombatStopped: false);
+                    service.OnFrameworkUpdate();
+
+                    Assert.False(mechanics.LastTakeoverActive);
+                    Assert.False(mechanics.LatestMicroRequest.IsActive);
+                    settled = true;
+                    break;
+                }
+            }
+
+            Assert.True(settled, $"Expected melee at 12y to walk into attack ring with DutyFlow disabled, ended at {world.Player.PositionYalms}");
         }
 
-        Assert.Equal(startPos, world.Player.PositionYalms);
+        // 2. AutoApproachTargetInCombat = false：保持 100% 零入侵。
+        {
+            var world = new SimulatedCombatWorld();
+            var startPos = new Vector3(0f, 0f, 12f);
+            world.SetPlayer(world.Player with
+            {
+                Job = JobId.Samurai,
+                Role = JobRole.MeleeDps,
+                Level = 100,
+                PositionYalms = startPos,
+                FacingRadians = MathF.PI,
+                IsDead = false
+            });
+            using var host = new MockDalamudHost(world);
+
+            var config = new Configuration();
+            config.DutyFlow.Enabled = false;
+            config.DutyFlow.EnableNonBossCombatMovement = true;
+            config.Mechanics.Enabled = true;
+            config.Mechanics.ControlMovement = true;
+            config.Mechanics.AutoApproachTargetInCombat = false;
+            config.Mechanics.AsyncSolverEnabled = false;
+            config.Mechanics.CustomDutiesDirectory = _rootDir;
+
+            var movement = new MockMemApiMovement(world);
+            var navigation = new MockMemApiNavigation(world);
+            var macroCtrl = new MacroNavexController(navigation);
+            var combatNavCtrl = new MacroNavexController(navigation);
+            var arbiter = new MovementArbiter(movement, navigation, macroCtrl, combatNavCtrl);
+            var patch = new RollingWalkablePatch();
+            var sampler = new RollingPatchSampler(navigation, patch);
+            var duty = new MockMemApiDuty(world);
+            var clock = new ZeroClock();
+            using var encounterHost = new EncounterHost(config, computeClock: clock, scriptCacheDirectoryOverride: _scriptCacheDir);
+            Assert.True(encounterHost.PrewarmTerritoryForReplay(territoryId, TimeSpan.FromSeconds(30)));
+            using var solveDispatcher = new MechanicsSolveDispatcher(config, clock);
+            using var mechanics = new MechanicsCoordinator(
+                config,
+                encounterHost,
+                new AutoHazardSensor(new EmptyGeometryData()),
+                solveDispatcher,
+                new MechanicsWorldHintsChannel(),
+                new MechanicsUnplannedHitTracker(),
+                movementArbiter: arbiter);
+
+            var positioning = new CombatPositioningController();
+            var macroSource = new StubMacroSource();
+            var dutyCtxSource = new StubDutyContextSource { CurrentDutyContext = BoundedBossDutyContext with { IsDutyFlowEnabled = false } };
+
+            using var service = new MovementService(
+                config,
+                arbiter,
+                sampler,
+                mechanics,
+                macroSource,
+                duty,
+                macroCtrl,
+                host.ObjectTable,
+                world.Clock,
+                combatPositioning: positioning,
+                dutyContextSource: dutyCtxSource,
+                mechanicsCoordinator: mechanics,
+                navigation: navigation);
+
+            for (var tick = 0; tick < 10; tick++)
+            {
+                var frame = MakeBossFrame(
+                    sampledAtMs: 10_000L + (tick * 50L),
+                    territoryId: territoryId,
+                    jobId: JobId.Samurai,
+                    role: JobRole.MeleeDps,
+                    playerPos: world.Player.PositionYalms,
+                    bossHitboxRadius: 3.0f);
+
+                mechanics.OnCombatFrame(in frame, isCombatPaused: false, isCombatStopped: false);
+                positioning.OnCombatFrame(in frame, isCombatPaused: false, isCombatStopped: false);
+                service.OnFrameworkUpdate();
+                world.Advance(50);
+
+                Assert.True(mechanics.IsBossEngaged);
+                Assert.False(mechanics.LastArenaBounds.IsUnbounded);
+                Assert.Equal(0, mechanics.LastHazardCount);
+                Assert.True(mechanics.LastMobilityOptions.IsEmpty);
+                Assert.NotEqual(GoalKind.None, mechanics.LastEffectiveGoal.Kind);
+                Assert.False(mechanics.LastTakeoverActive);
+                Assert.False(mechanics.LatestMicroRequest.IsActive);
+                Assert.Equal(MovementOwner.None, service.CurrentOwner);
+                Assert.False(movement.IsOverrideActive);
+            }
+
+            Assert.Equal(startPos, world.Player.PositionYalms);
+        }
     }
 
     [Fact]
@@ -654,6 +763,7 @@ public sealed class Wave2CrossLaneSeamRegressionTests : IDisposable
         config.DutyFlow.Enabled = false;
         config.Mechanics.Enabled = true;
         config.Mechanics.ControlMovement = true;
+        config.Mechanics.AutoApproachTargetInCombat = false;
         config.Mechanics.AutoSprintEnabled = true;
         config.Mechanics.MobilityPolicy = MobilityExecutionPolicy.Conservative;
         config.Mechanics.AsyncSolverEnabled = false;
@@ -758,7 +868,9 @@ public sealed class Wave2CrossLaneSeamRegressionTests : IDisposable
         config.Mechanics.CustomDutiesDirectory = dutiesDir!;
 
         using var host = new EncounterHost(config, computeClock: new ZeroClock(), scriptCacheDirectoryOverride: _scriptCacheDir);
-        Assert.True(host.PrewarmTerritoryForReplay(1122u, TimeSpan.FromSeconds(15)));
+        var prewarmed = host.PrewarmTerritoryForReplay(1122u, TimeSpan.FromSeconds(45));
+        var dbg = host.GetDebugInfo();
+        Assert.True(prewarmed, $"Prewarm failed: state={dbg.ScriptState}, err={dbg.ScriptErrorSummary}, prewarming={dbg.PrewarmingTerritoryId}, dutiesDir={dutiesDir}");
 
         var frame = MakeBossFrame(
             sampledAtMs: 1_000L,

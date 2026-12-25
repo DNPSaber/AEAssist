@@ -24,8 +24,11 @@ public sealed class D12MistwakeEncounterScript : MultiBossEncounterScript
     }
 
     /// <summary>Boss 1: Treno Catoblepas (square arena with 13 destructible rocks and LoS protection).</summary>
-    private sealed class D121TrenoCatoblepasModule : EncounterModule
+    private sealed class D121TrenoCatoblepasModule : EcsEncounterModule
     {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
         private static readonly Vector2 ArenaCenterXZ = new(84f, 370f);
         private static readonly ArenaBoundsSpec BaseOuterBounds = ArenaBoundsSpec.Rect(ArenaCenterXZ, 19.5f, 19.5f);
         private static readonly uint[] RockDataIds = [0x4851u, 0x4843u, 0x4842u];
@@ -53,7 +56,22 @@ public sealed class D12MistwakeEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(BaseOuterBounds);
+            // ThunderIIAOE (43332): range 5 ground circles
+            b.SimpleAoe(43332u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5f);
+            // Petribreath (43335): range 30 120-degree cone (half-angle 60 deg)
+            b.SimpleAoe(43335u, HazardShape.Cone, 30f, 60f * (MathF.PI / 180f), 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5f);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 43327u, severity: 3, hintCode: "d121_earthquake");
+            b.CombatHint(CombatHintKind.TankBuster, actionId: 43329u, severity: 4, hintCode: "d121_thunder_iii");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
@@ -70,15 +88,6 @@ public sealed class D12MistwakeEncounterScript : MultiBossEncounterScript
                 safeInsideHitbox: false,
                 blockersImpassable: true,
                 defaultDurationSec: 7f));
-
-            // ThunderIIAOE (43332): range 5 ground circles
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this,
-                actionId: 43332u,
-                shape: HazardShape.Circle,
-                param1: 5f,
-                originSource: AoeOriginSource.CastLocation,
-                defaultDurationSec: 5f));
 
             // ThunderIISpread (43333): range 5 spread, suppress duplicate headmarker 641, protect uncovered rocks
             ActivatePersistentComponent(new SpreadFromCastComponent(
@@ -112,27 +121,15 @@ public sealed class D12MistwakeEncounterScript : MultiBossEncounterScript
                 durationSec: 6.2f,
                 protectObstacleDataIds: RockDataIds,
                 castActionId: 44825u));
-
-            // Petribreath (43335): range 30 120-degree cone (half-angle 60 deg)
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this,
-                actionId: 43335u,
-                shape: HazardShape.Cone,
-                param1: 30f,
-                param2: 60f * (MathF.PI / 180f),
-                originSource: AoeOriginSource.CastLocation,
-                defaultDurationSec: 5f));
-
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 43327u, Severity = 3, HintCode = "d121_earthquake" },
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 43329u, Severity = 4, HintCode = "d121_thunder_iii" },
-            ]));
         }
     }
 
     /// <summary>Boss 2: Amdusias (circle arena with N/S doorway cutouts, multi-hit stack, FIFO charge queue, poison cloud burst).</summary>
-    private sealed class D122AmdusiasModule : EncounterModule
+    private sealed class D122AmdusiasModule : EcsEncounterModule
     {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
         private static readonly Vector2 ArenaCenterXZ = new(281f, -285f);
         private static readonly ArenaCutout[] DoorwayCutouts =
         [
@@ -149,16 +146,25 @@ public sealed class D12MistwakeEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(BuildBounds());
+            // ThunderclapConcerto1/2 (45337 / 45342): range 40 300-degree cone (half-angle 150 deg), Helper cast location
+            b.SimpleAoe(45337u, HazardShape.Cone, 40f, 150f * (MathF.PI / 180f), 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5.5f);
+            b.SimpleAoe(45342u, HazardShape.Cone, 40f, 150f * (MathF.PI / 180f), 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5.5f);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 45351u, severity: 3, hintCode: "d122_thunder_iv");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 45345u, severity: 3, hintCode: "d122_bio_ii");
+            b.CombatHint(CombatHintKind.TankBuster, actionId: 45356u, severity: 4, hintCode: "d122_shockbolt");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
-            // ThunderclapConcerto1/2 (45337 / 45342): range 40 300-degree cone (half-angle 150 deg), Helper cast location
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, 45337u, HazardShape.Cone, 40f, 150f * (MathF.PI / 180f), originSource: AoeOriginSource.CastLocation, defaultDurationSec: 5.5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, 45342u, HazardShape.Cone, 40f, 150f * (MathF.PI / 180f), originSource: AoeOriginSource.CastLocation, defaultDurationSec: 5.5f));
-
             // Thunder (45343): range 5 spread, suppress headmarker 376
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 45343u, 5f, suppressHeadmarkerId: 376u, defaultDurationSec: 5f));
 
@@ -188,12 +194,6 @@ public sealed class D12MistwakeEncounterScript : MultiBossEncounterScript
                 this,
                 actionIds: [45336u, 45341u, 45344u, 45346u, 45350u, 45352u, 45355u],
                 headmarkerIds: [218u]));
-
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 45351u, Severity = 3, HintCode = "d122_thunder_iv" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 45345u, Severity = 3, HintCode = "d122_bio_ii" },
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 45356u, Severity = 4, HintCode = "d122_shockbolt" },
-            ]));
         }
 
         private sealed class PoisonCloudBurstComponent : EncounterComponent
@@ -295,8 +295,13 @@ public sealed class D12MistwakeEncounterScript : MultiBossEncounterScript
     }
 
     /// <summary>Boss 3: Thundergust Griffin (shrinking circle, split left/right KB, Rush-gated ElectrogeneticForce, ShockStorm early preview).</summary>
-    private sealed class D123ThundergustGriffinModule : EncounterModule
+    private sealed class D123ThundergustGriffinModule : EcsEncounterModule
     {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        private const ushort ModIdShrinkArena = 10;
+        private const short ModPrioShrinkArena = 20;
         private static readonly Vector2 ArenaCenterXZ = new(281f, -620f);
         private static readonly ArenaCutout[] SouthCutout = [ArenaCutout.Rect(new Vector2(281f, -590f), 8f, 1.25f)];
 
@@ -309,24 +314,55 @@ public sealed class D12MistwakeEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        internal void SetShrunkArena(in ArenaBoundsSpec bounds)
+        {
+            SetArenaModifier(ModIdShrinkArena, ModPrioShrinkArena, ArenaModifierOp.ReplaceOuter, in bounds);
+            TriggerRuleSystem.UpsertArenaModifier(MechWorld, ModIdShrinkArena, ModPrioShrinkArena, ArenaModifierOp.ReplaceOuter, in bounds, float.NaN);
+            MechWorld.FlushDestroyQueue();
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        internal void ClearShrunkArena()
+        {
+            ClearArenaModifier(ModIdShrinkArena);
+            var idx = MechWorld.ArenaModifiers.FindByModifierId(ModIdShrinkArena);
+            if (idx >= 0)
+            {
+                MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+                MechWorld.FlushDestroyQueue();
+            }
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(BuildInitialBounds());
+            b.SimpleAoe(45293u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5f);
+            b.SimpleAoe(45296u, HazardShape.Rect, 92f, 3f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5.5f);
+            b.SimpleAoe(45297u, HazardShape.Rect, 92f, 3f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5.5f);
+            b.SimpleAoe(45298u, HazardShape.Rect, 92f, 3f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5.5f);
+            b.SimpleAoe(45302u, HazardShape.Rect, 40f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 6f);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 45291u, severity: 3, hintCode: "d123_thunderspark");
+            b.CombatHint(CombatHintKind.TankBuster, actionId: 45305u, severity: 4, hintCode: "d123_golden_talons");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
             // ArenaChange: Thunderspark (45291) donut warning (20..30) -> MapEffect 0x17=0x00020001 shrink to R20
             ActivatePersistentComponent(new ThundergustArenaChangeComponent(this));
 
-            // LightningBoltAOE (45293) & LightningBoltSpread (46856, suppress headmarker 558)
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45293u, HazardShape.Circle, 5f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 5f));
+            // LightningBoltSpread (46856, suppress headmarker 558)
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 46856u, 5f, suppressHeadmarkerId: 558u, defaultDurationSec: 5f));
 
-            // Thunderbolt1/2/3 (45296/45297/45298): 92x6 rect from Helper cast location
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45296u, HazardShape.Rect, 92f, 3f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 5.5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45297u, HazardShape.Rect, 92f, 3f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 5.5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45298u, HazardShape.Rect, 92f, 3f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 5.5f));
-
-            // Rush (45302): 40x10 rect; ElectrogeneticForce (45304): 40x18 rect gated while Rush is active (both from Helper cast location)
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45302u, HazardShape.Rect, 40f, 5f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 6f));
+            // ElectrogeneticForce (45304): 40x18 rect gated while Rush is active (from Helper cast location)
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 45304u, HazardShape.Rect, 40f, 9f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 9.6f, gateWhileCastingActionIds: [45302u]));
 
@@ -341,27 +377,27 @@ public sealed class D12MistwakeEncounterScript : MultiBossEncounterScript
                 this,
                 actionIds: [45292u, 45295u, 46943u, 46944u, 46945u, 45300u, 45301u],
                 headmarkerIds: [218u]));
-
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 45291u, Severity = 3, HintCode = "d123_thunderspark" },
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 45305u, Severity = 4, HintCode = "d123_golden_talons" },
-            ]));
         }
 
         private sealed class ThundergustArenaChangeComponent : EncounterComponent
         {
             private const uint AidThunderspark = 45291u;
+            private readonly D123ThundergustGriffinModule _script;
             private bool _shrunk;
             private bool _warningActive;
             private float _warnStartSec;
             private float _warnEndSec;
 
-            public ThundergustArenaChangeComponent(EncounterModule module) : base(module) { }
+            public ThundergustArenaChangeComponent(D123ThundergustGriffinModule module) : base(module)
+            {
+                _script = module;
+            }
 
             public override void Reset()
             {
                 _shrunk = false;
                 _warningActive = false;
+                _script.ClearShrunkArena();
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -379,7 +415,8 @@ public sealed class D12MistwakeEncounterScript : MultiBossEncounterScript
                 {
                     _shrunk = true;
                     _warningActive = false;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Circle(ArenaCenterXZ, 20f));
+                    var bounds = ArenaBoundsSpec.Circle(ArenaCenterXZ, 20f);
+                    _script.SetShrunkArena(in bounds);
                 }
             }
 
@@ -391,8 +428,6 @@ public sealed class D12MistwakeEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (_shrunk)
-                    sink.SetArenaBounds(ArenaBoundsSpec.Circle(ArenaCenterXZ, 20f));
                 if (_warningActive)
                 {
                     sink.SubmitHazard(HazardSpec.Donut(

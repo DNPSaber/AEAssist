@@ -23,7 +23,7 @@ public sealed class WindurstAlexanderTargetRuleTests
         var world = World(recording);
         var entities = world.Entities.ToArray().ToDictionary(entity => entity.Snapshot.ObjectId);
         var statuses = new Dictionary<(ulong, uint), StatusSnapshot>();
-        var ranker = new EnemyTargetRanker([new WindurstAlexanderTargetRule()]);
+        var ranker = new EnemyTargetRanker([BuiltInDutyTargetRuleCatalog.CreateWindurstAlexander()]);
         var settings = new TargetSelectorSettings { Priority = TargetSelectorPriority.HighestCurrentHp };
         var checkedFrames = 0;
         foreach (var group in recording.Events.GroupBy(entry => entry.ElapsedMs))
@@ -81,14 +81,14 @@ public sealed class WindurstAlexanderTargetRuleTests
         ApplyRecordedShields(world, recording);
         var settings = new TargetSelectorSettings { Priority = priority };
         Assert.Null(Pick(world, new EnemyTargetRanker([]), settings));
-        Assert.Equal(1_073_751_821UL, Pick(world, new EnemyTargetRanker([new WindurstAlexanderTargetRule()]), settings)?.ObjectId);
+        Assert.Equal(1_073_751_821UL, Pick(world, new EnemyTargetRanker([BuiltInDutyTargetRuleCatalog.CreateWindurstAlexander()]), settings)?.ObjectId);
     }
 
     [Fact]
     public void AnyShieldedCornerIsExcludedAndAllShieldedMeansNoCandidate()
     {
         var recording = LoadRecording();
-        var ranker = new EnemyTargetRanker([new WindurstAlexanderTargetRule()]);
+        var ranker = new EnemyTargetRanker([BuiltInDutyTargetRuleCatalog.CreateWindurstAlexander()]);
         for (var mask = 1; mask < 16; mask++)
         {
             var world = World(recording);
@@ -116,7 +116,7 @@ public sealed class WindurstAlexanderTargetRuleTests
     [InlineData(1368u, 1118u, 19805u, 5377u, 0)]
     public void OnlyTheObservedDutyNpcAndDefenseStatusAreSpecial(uint territory, uint content, uint dataId, uint statusId, int? expected)
     {
-        var rule = new WindurstAlexanderTargetRule();
+        var rule = BuiltInDutyTargetRuleCatalog.CreateWindurstAlexander();
         var entity = EnemyTargetRankerTests.Enemy(10, 5) with { DataId = dataId, ShieldPercent = 100 };
         var frame = default(CombatFrame) with
         {
@@ -160,7 +160,7 @@ public sealed class WindurstAlexanderTargetRuleTests
         var world = World(recording);
         var entities = world.Entities.ToArray();
         world.SetEntities(entities.Select(entity => entity with { Snapshot = entity.Snapshot with { IsTargetable = false } }).ToArray());
-        var ranker = new EnemyTargetRanker([new WindurstAlexanderTargetRule()]);
+        var ranker = new EnemyTargetRanker([BuiltInDutyTargetRuleCatalog.CreateWindurstAlexander()]);
         var settings = new TargetSelectorSettings();
         Assert.Null(Pick(world, ranker, settings));
 
@@ -195,7 +195,7 @@ public sealed class WindurstAlexanderTargetRuleTests
         ]);
         normalWorld.SetEnemyList([10, 11]);
         var settings = new Configuration { TargetSelector = new TargetSelectorSettings { Enabled = true } };
-        var normalSelector = new TargetSelectorService(settings, AcceptingTargets, [new WindurstAlexanderTargetRule()]);
+        var normalSelector = new TargetSelectorService(settings, AcceptingTargets, [BuiltInDutyTargetRuleCatalog.CreateWindurstAlexander()]);
         var switchedNormal = false;
         Assert.True(new CombatFramePublisher(normalWorld, new TargetMemory()).TryPublish(frame =>
             switchedNormal = normalSelector.TrySelectTarget(frame, out _)));
@@ -205,16 +205,16 @@ public sealed class WindurstAlexanderTargetRuleTests
 
         // 命中副本规则地图但全为无关小怪（规则全返回 0，无独占/机制/排除）。
         var neutralWorld = new SimulatedCombatWorld();
-        neutralWorld.SetHeader(WindurstAlexanderTargetRule.TerritoryType, 1);
+        neutralWorld.SetHeader(1368u, 1);
         neutralWorld.SetPlayer(SimulatedPlayer.Default);
         neutralWorld.SetCurrentTarget(null);
-        neutralWorld.SetEncounter(default(EncounterSnapshot) with { InCombat = true, IsPvp = false, ContentId = WindurstAlexanderTargetRule.ContentId });
+        neutralWorld.SetEncounter(default(EncounterSnapshot) with { InCombat = true, IsPvp = false, ContentId = 1117u });
         neutralWorld.SetEntities([
             new SimEntity(EnemyTargetRankerTests.Enemy(20, 5, 100, 100) with { DataId = 9999 }, "neutral-a"),
             new SimEntity(EnemyTargetRankerTests.Enemy(21, 8, 100, 100) with { DataId = 9998 }, "neutral-b"),
         ]);
         neutralWorld.SetEnemyList([20, 21]);
-        var neutralSelector = new TargetSelectorService(settings, AcceptingTargets, [new WindurstAlexanderTargetRule()]);
+        var neutralSelector = new TargetSelectorService(settings, AcceptingTargets, [BuiltInDutyTargetRuleCatalog.CreateWindurstAlexander()]);
         var switchedNeutral = false;
         Assert.True(new CombatFramePublisher(neutralWorld, new TargetMemory()).TryPublish(frame =>
             switchedNeutral = neutralSelector.TrySelectTarget(frame, out _)));
@@ -232,7 +232,7 @@ public sealed class WindurstAlexanderTargetRuleTests
         world.SetCurrentTarget(recording.Actors[2].ObjectId);
         ApplyRecordedShields(world, recording);
         var settings = new Configuration { TargetSelector = new TargetSelectorSettings { Enabled = true } };
-        var alexRule = new WindurstAlexanderTargetRule();
+        var alexRule = BuiltInDutyTargetRuleCatalog.CreateWindurstAlexander();
         var selector = new TargetSelectorService(settings, AcceptingTargets, [alexRule]);
         var switched = false;
         ulong picked = 0;
@@ -255,7 +255,7 @@ public sealed class WindurstAlexanderTargetRuleTests
         ]);
         traverseWorld.SetEnemyList([100, 101]);
         traverseWorld.SetStatuses([new StatusSnapshot(traverseWorld.Player.ObjectId, 4560, null, 30_000, null)]);
-        var traverseRule = new PilgrimsTraverseTargetRule();
+        var traverseRule = BuiltInDutyTargetRuleCatalog.CreatePilgrimsTraverse();
         var traverseSelector = new TargetSelectorService(settings, AcceptingTargets, [traverseRule]);
         var traverseSwitched = false;
         ulong traversePicked = 0;

@@ -17,6 +17,7 @@ public sealed class PackageRotationProxy : IRotationCallbackHost
     private readonly RotationFactStore _facts;
     private readonly FrameView _targetingFrame;
     private FrameRangeCheckCache _sharedRangeChecks;
+    private IMobilityLeaseSink? _mobilityLeaseSink;
     private readonly ResolverContext _resolverContext = new();
     private readonly ResolverContext _mitigationContext = new();
     private readonly ResolverContext _aoeTargetingContext = new();
@@ -46,7 +47,8 @@ public sealed class PackageRotationProxy : IRotationCallbackHost
         PackageCallbackMap callbacks,
         RotationFactStore facts,
         IMemApiAction? actions = null,
-        Action<ulong, long>? onLineOfSightBlocked = null)
+        Action<ulong, long>? onLineOfSightBlocked = null,
+        IMobilityLeaseSink? mobilityLeaseSink = null)
     {
         _registry = registry;
         _sessionKey = sessionKey;
@@ -54,6 +56,7 @@ public sealed class PackageRotationProxy : IRotationCallbackHost
         _callbacks = callbacks;
         _resolverRegistrations = metadata.ResolverRegistrations;
         _facts = facts;
+        _mobilityLeaseSink = mobilityLeaseSink;
         _sharedRangeChecks = new();
         _targetingFrame = new(actions, onLineOfSightBlocked, _sharedRangeChecks);
 
@@ -110,6 +113,9 @@ public sealed class PackageRotationProxy : IRotationCallbackHost
         _targetingFrame.SetActions(actions, onLineOfSightBlocked, _sharedRangeChecks);
     }
 
+    internal void AttachMobilityLeaseSink(IMobilityLeaseSink? mobilityLeaseSink)
+        => _mobilityLeaseSink = mobilityLeaseSink;
+
     public bool HasDeclaredSetting(string key)
         => !string.IsNullOrEmpty(key) && SettingsValues is { } settings && settings.ContainsKey(key);
 
@@ -150,8 +156,17 @@ public sealed class PackageRotationProxy : IRotationCallbackHost
         var invocation = _resolverInvocations.TryGetValue(resolverKey, out var cached)
             ? cached
             : Invocation(InvocationKind.Resolver, resolverKey);
-        var rented = _resolverContext.TryRentBase(epoch, invocation, SettingsValues, _facts);
-        var context = rented ? _resolverContext : new ResolverContext(epoch, invocation, SettingsValues, _facts);
+        var rented = _resolverContext.TryRentBase(epoch, invocation, SettingsValues, _facts, _mobilityLeaseSink);
+        ResolverContext context;
+        if (rented)
+        {
+            context = _resolverContext;
+        }
+        else
+        {
+            context = new ResolverContext(epoch, invocation, SettingsValues, _facts);
+            context.SetMobilityLeaseSink(_mobilityLeaseSink);
+        }
         try
         {
             var state = (Frame: frame, Context: context);
@@ -182,8 +197,17 @@ public sealed class PackageRotationProxy : IRotationCallbackHost
     {
         if (Faulted || !CanExecuteJob(frame.Player.JobId) || callbackId is not { } id)
             return null;
-        var rented = _mitigationContext.TryRentBase(epoch, invocation, SettingsValues, _facts);
-        var context = rented ? _mitigationContext : new ResolverContext(epoch, invocation, SettingsValues, _facts);
+        var rented = _mitigationContext.TryRentBase(epoch, invocation, SettingsValues, _facts, _mobilityLeaseSink);
+        ResolverContext context;
+        if (rented)
+        {
+            context = _mitigationContext;
+        }
+        else
+        {
+            context = new ResolverContext(epoch, invocation, SettingsValues, _facts);
+            context.SetMobilityLeaseSink(_mobilityLeaseSink);
+        }
         try
         {
             var state = (Frame: frame, Context: context, Request: request);
@@ -233,8 +257,17 @@ public sealed class PackageRotationProxy : IRotationCallbackHost
         var invocation = _commandInvocations.TryGetValue(commandName, out var cached)
             ? cached
             : Invocation(InvocationKind.NamedCommand, commandName);
-        var rented = _commandContext.TryRentCommand(epoch, invocation, SettingsValues, _facts, arguments);
-        var context = rented ? _commandContext : new NamedCommandContext(epoch, invocation, SettingsValues, _facts, arguments);
+        var rented = _commandContext.TryRentCommand(epoch, invocation, SettingsValues, _facts, arguments, _mobilityLeaseSink);
+        NamedCommandContext context;
+        if (rented)
+        {
+            context = _commandContext;
+        }
+        else
+        {
+            context = new NamedCommandContext(epoch, invocation, SettingsValues, _facts, arguments);
+            context.SetMobilityLeaseSink(_mobilityLeaseSink);
+        }
         try
         {
             var state = (Frame: frame, Context: context);
@@ -260,10 +293,17 @@ public sealed class PackageRotationProxy : IRotationCallbackHost
         var identity = _planStepInvocations.TryGetValue((invocation.PlanKey, invocation.StepKey), out var cached)
             ? cached
             : Invocation(InvocationKind.PlanStep, $"{invocation.PlanKey}:{invocation.StepKey}");
-        var rented = _planContext.TryRentPlan(epoch, identity, invocation.ActivationId, invocation.StepKey, invocation.PreviousOutcome, invocation.RetryCount, SettingsValues, _facts);
-        var context = rented
-            ? _planContext
-            : new PlanContext(epoch, identity, invocation.ActivationId, invocation.StepKey, invocation.PreviousOutcome, invocation.RetryCount, SettingsValues, _facts);
+        var rented = _planContext.TryRentPlan(epoch, identity, invocation.ActivationId, invocation.StepKey, invocation.PreviousOutcome, invocation.RetryCount, SettingsValues, _facts, _mobilityLeaseSink);
+        PlanContext context;
+        if (rented)
+        {
+            context = _planContext;
+        }
+        else
+        {
+            context = new PlanContext(epoch, identity, invocation.ActivationId, invocation.StepKey, invocation.PreviousOutcome, invocation.RetryCount, SettingsValues, _facts);
+            context.SetMobilityLeaseSink(_mobilityLeaseSink);
+        }
         try
         {
             var state = (Frame: frame, Context: context);
@@ -289,8 +329,17 @@ public sealed class PackageRotationProxy : IRotationCallbackHost
     public void OnUpdate(ICombatFrame frame, long epoch)
     {
         if (Faulted || !CanExecuteJob(frame.Player.JobId) || _callbacks.Update is not { } updateId) return;
-        var rented = _updateContext.TryRentBase(epoch, _updateInvocation, SettingsValues, _facts);
-        var context = rented ? _updateContext : new LifecycleContext(epoch, _updateInvocation, SettingsValues, _facts);
+        var rented = _updateContext.TryRentBase(epoch, _updateInvocation, SettingsValues, _facts, _mobilityLeaseSink);
+        LifecycleContext context;
+        if (rented)
+        {
+            context = _updateContext;
+        }
+        else
+        {
+            context = new LifecycleContext(epoch, _updateInvocation, SettingsValues, _facts);
+            context.SetMobilityLeaseSink(_mobilityLeaseSink);
+        }
         try
         {
             var state = (Frame: frame, Context: context);
@@ -381,6 +430,7 @@ public sealed class PackageRotationProxy : IRotationCallbackHost
     {
         if (result.Reason != PackageResultReason.SettingFault || Interlocked.Exchange(ref _faulted, true))
             return;
+        _mobilityLeaseSink?.ClearMobilityLease();
     // 异常原文直接从 InvocationResult.Fault 读取，不依赖诊断缓冲。
         _faultDetail = result.Fault is { } fault ? fault.Message : "SettingFault";
         CoreLogger.Error($"ACR {Metadata.Identity} failed to read a setting; the rotation is disabled until reload. {_faultDetail}");

@@ -83,7 +83,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             if (actor.DataId != DeathwallDataId)
                 return;
 
-            Module.SetCurrentBounds(ArenaBoundsSpec.Circle(CE11ShadowOfDeathHandModule.ArenaCenter, 25f));
+            Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(CE11ShadowOfDeathHandModule.ArenaCenter, 25f));
             _donutActive = false;
         }
 
@@ -2199,7 +2199,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             if (actor.DataId != DeathwallDataId)
                 return;
 
-            Module.SetCurrentBounds(ArenaBoundsSpec.Circle(CE32RiseOfTheRobotsModule.ArenaCenter, 25f));
+            Module.SetArenaModifier(11, 21, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(CE32RiseOfTheRobotsModule.ArenaCenter, 25f));
             _donutActive = false;
         }
 
@@ -2964,7 +2964,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             if (actor.DataId != DeathwallDataId)
                 return;
 
-            Module.SetCurrentBounds(ArenaBoundsSpec.Circle(CE34TrampledUnderHoofModule.ArenaCenter, 20f));
+            Module.SetArenaModifier(12, 22, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(CE34TrampledUnderHoofModule.ArenaCenter, 20f));
             _donutActive = false;
         }
 

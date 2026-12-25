@@ -22,7 +22,8 @@ internal readonly record struct NinjaTrackerSnapshot(
     MudraGoal MudraGoal,
     long? LastPrePullCountdownMs,
     long CombatStartSampledAtMs,
-    SelfBurstCadenceSnapshot BurstCadence)
+    SelfBurstCadenceSnapshot BurstCadence,
+    MeleeEngagementSnapshot MeleeEngagement)
 {
     /// <summary>计算当前时间轴参考时刻（毫秒）；无战斗经过时长时回退本地进战采样差。</summary>
     public long TimelineNowMs(ICombatFrame frame)
@@ -52,6 +53,7 @@ internal sealed class NinjaTracker
     private bool _inCombat;
     private long _combatStartSampledAtMs = long.MinValue;
     private SelfBurstCadenceTracker _burstCadence;
+    private MeleeEngagementTracker _meleeEngagement;
     private MudraGoal _mudraGoal;
     private long? _lastPrePullCountdownMs;
 
@@ -65,6 +67,7 @@ internal sealed class NinjaTracker
         _inCombat = false;
         _combatStartSampledAtMs = long.MinValue;
         _burstCadence.Reset();
+        _meleeEngagement.Reset();
         _mudraGoal = MudraGoal.None;
         _lastPrePullCountdownMs = null;
     }
@@ -98,10 +101,12 @@ internal sealed class NinjaTracker
             var resolvedTarget = target ?? (frame.CurrentTarget.ObjectId is { } tid && FrameQuery.TryFindEntity(frame, tid, out var ct)
                 ? ct
                 : (EntitySnapshot?)null);
+            _meleeEngagement.Observe(frame, resolvedTarget, MeleeRange);
             _burstCadence.ObserveOwnBurst(frame, NinjaPolicy.HasOwn120Burst(frame, resolvedTarget));
             return;
         }
 
+        _meleeEngagement.Observe(frame, null, MeleeRange);
         _burstCadence.ObserveOwnBurst(frame, false);
 
         if (frame.Encounter.CountdownRemainingMs is > 0 and var activeCountdown)
@@ -136,7 +141,7 @@ internal sealed class NinjaTracker
 
     /// <summary>采集当前帧只读追踪器快照（纯函数，不修改内部状态）。</summary>
     public NinjaTrackerSnapshot CaptureSnapshot() =>
-        new(_mudraGoal, _lastPrePullCountdownMs, _combatStartSampledAtMs, _burstCadence.Snapshot);
+        new(_mudraGoal, _lastPrePullCountdownMs, _combatStartSampledAtMs, _burstCadence.Snapshot, _meleeEngagement.Snapshot);
 
     /// <summary>在 GCD 规则求值外部根据最终决策提交或清理结印意图。</summary>
     public void CommitGcdDecision(ICombatFrame frame, in ResolverResult result, MudraGoal startedGoal)

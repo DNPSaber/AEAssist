@@ -365,7 +365,7 @@ public sealed class D15xelphatolEncounterScript : MultiBossEncounterScript
                 if (!_shrunk && actor.DataId == OidArenaVoidzone && param1 == 0x0001u && param2 == 0x0002u)
                 {
                     _shrunk = true;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Circle(TrueArenaCenter, ActiveArenaRadius));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(TrueArenaCenter, ActiveArenaRadius));
                 }
             }
 

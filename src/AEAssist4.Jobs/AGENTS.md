@@ -6,9 +6,10 @@
 
 直属 `.cs` 顶层类型：
 - `IJobDefinition`（`IJobDefinition.cs`）— 单个职业的身份（`Id`/`Job`/`GaugeKind`）、事实指纹 `FactsHash`、`IJobWorld` 与 `IJobClient` 入口。
-- `JobCatalog`（`JobCatalog.cs`）— 只读全职业索引：`All`（23 职业）、`For`、`Has`、`ForGauge`、`TryGetAnimationLockMs`；`For`/`ForGauge` 共享同一单例，未知键返回 `null`。
+- `JobCatalog`（`JobCatalog.cs`）— 只读全职业索引：`All`（23 职业）、`For`、`Has`、`ForGauge`、`TryGetAnimationLockMs`、`TryReadCustomGaugeField`（零分配量谱槽位读取）；`For`/`ForGauge` 共享同一单例，未知键返回 `null`。
+- `JobStationCatalog`（`JobStationCatalog.cs`）— 全职业空间驻留锚点与位移前提状态事实表（`JobZoneTags`、`StationAnchorSpec`；对外仅暴露 `ReadOnlySpan<StationAnchorSpec>`）。
 - `JobActionPositional`（`JobActionPositional.cs`）— 六近战职业技能 ID 到身位要求常量（`None`/`Rear`/`Flank`/`Front`）的静态映射 `Of(uint)`、未命中威力惩罚表 `MissedPotencyPenalty(uint)` 及真北常量（`TrueNorthActionId`/`TrueNorthStatusId`）。
-- `JobRangeFacts`（`JobRangeFacts.cs`）— 按职能划分的基础射程：坦克/近战 3 米、其余战斗职能 25 米，未知或非战斗职业返回 0。
+- `JobRangeFacts`（`JobRangeFacts.cs`）— 按职能划分的基础射程：坦克/近战 3 米、其余战斗职能 25 米，未知或非战斗职业返回 0；并提供 `IsRanged(JobRole)` 判断远程物理、法系与治疗职能。
 - `JobRoleFacts`（`JobRoleFacts.cs`）— 按职业推出 `JobRole` 的事实表 `RoleOf(JobId?)`：游戏 `ClassJob.Role` 把远程物理与法系都记为 3，分不出两者，帧快照据此以职业身份定量职能（含基础职业与驯兽师），非战斗/未知职业返回 `None`。
 - `SharedCombatFacts`（`SharedCombatFacts.cs`）— 跨职业通用战斗常量（如 `SprintActionId`/`SprintStatusId`）。
 - `PartyPositionDefaults`（`PartyPositionDefaults.cs`）— 八人职能站位默认分配表。

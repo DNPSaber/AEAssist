@@ -226,13 +226,50 @@ public sealed class EnemyAoeRecorder : IDisposable
             DisposeStoreAndShutdown();
     }
 
+    internal async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        if (_attempted)
+            _effects.Stop();
+        try { _shutdown.Cancel(); }
+        catch (ObjectDisposedException) { }
+
+        if (_restore is { } restore)
+        {
+            try
+            {
+                await restore.ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                CoreLogger.Warning($"Enemy AoE recorder restore failed during dispose: {exception.Message}");
+            }
+        }
+
+        try
+        {
+            await _store.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            CoreLogger.Warning($"Enemy AoE recorder store dispose failed: {exception.Message}");
+        }
+        finally
+        {
+            try { _shutdown.Dispose(); }
+            catch (ObjectDisposedException) { }
+        }
+    }
+
     private void DisposeStoreAndShutdown()
     {
         try
         {
             var disposeTask = _store.DisposeAsync().AsTask();
-            if (!disposeTask.Wait(TimeSpan.FromMilliseconds(500)))
-                CoreLogger.Warning("Enemy AoE recorder store dispose did not finish within 500 ms; abandoning it");
+            if (!disposeTask.Wait(TimeSpan.FromMilliseconds(3_000)))
+                CoreLogger.Warning("Enemy AoE recorder store dispose did not finish within 3000 ms; abandoning it");
         }
         catch (Exception exception)
         {

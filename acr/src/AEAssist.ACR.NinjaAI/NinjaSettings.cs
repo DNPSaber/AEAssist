@@ -8,6 +8,8 @@ namespace AEAssist.ACR.NinjaAI;
 internal static class NinjaSettings
 {
     public const string AutoHide = "auto-hide";
+    public const string AutoRangedFiller = MobilitySettingKeys.AutoRangedFiller;
+    public const string AutoDamageDash = MobilitySettingKeys.AutoDamageDash;
 
     public const string HotkeyFeint = "mit.party.feint";
     public const string HotkeyShadeShift = "mit.self.shade_shift";
@@ -15,6 +17,10 @@ internal static class NinjaSettings
     public const string HotkeyArmsLength = "util.anti_kb";
 
     public const string MutAutoHideOn = "mut.auto_hide.on";
+    private const string MutAutoRangedFillerOn = "mut.auto_ranged_filler.on";
+    private const string MutAutoRangedFillerOff = "mut.auto_ranged_filler.off";
+    private const string MutAutoDamageDashOn = "mut.auto_damage_dash.on";
+    private const string MutAutoDamageDashOff = "mut.auto_damage_dash.off";
 
     public const string PresetHighEnd = "preset.high_end";
     public const string PresetDungeon = "preset.dungeon";
@@ -28,6 +34,24 @@ internal static class NinjaSettings
     private static RotationUi BuildUi() =>
         new AcrStandardUiBuilder()
             .ConfigureStandardOverlayPanes("ai.nin")
+            .AddToggle(
+                AutoRangedFiller,
+                "ai.nin.auto_ranged_filler", // 自动飞刀
+                "ai.nin.short.auto_ranged_filler", // 飞刀
+                defaultValue: true,
+                sectionKey: "ai.nin.section.combat", // 战斗控制
+                descriptionKey: "ai.nin.auto_ranged_filler_hint",
+                includeInOverlay: true,
+                defaultHidden: true)
+            .AddToggle(
+                AutoDamageDash,
+                "ai.nin.auto_damage_dash", // 自动月影雷兽爪突进
+                "ai.nin.short.auto_damage_dash", // 雷兽爪
+                defaultValue: true,
+                sectionKey: "ai.nin.section.combat", // 战斗控制
+                descriptionKey: "ai.nin.auto_damage_dash_hint",
+                includeInOverlay: true,
+                defaultHidden: true)
             .AddToggleSetting(
                 AutoHide,
                 "ai.nin.auto_hide", // 自动隐遁
@@ -55,6 +79,18 @@ internal static class NinjaSettings
                 new HotkeyChord(VirtualKeys.VK_4, Control: true, Alt: true),
                 NinjaActions.ArmsLength.CanonicalId)
             .AddMutation(MutAutoHideOn, AutoHide, SettingValue.FromBool(true), "Enable out-of-combat Hide mudra refresh")
+            .AddBoolMutations(
+                MutAutoRangedFillerOn,
+                MutAutoRangedFillerOff,
+                AutoRangedFiller,
+                "Enable automatic Throwing Dagger fallback when disengaged",
+                "Disable automatic Throwing Dagger fallback")
+            .AddBoolMutations(
+                MutAutoDamageDashOn,
+                MutAutoDamageDashOff,
+                AutoDamageDash,
+                "Enable automatic Forked Raiju gap-closer",
+                "Disable automatic Forked Raiju gap-closer")
             .AddPreset(
                 PresetHighEnd,
                 MutAutoHideOn)

@@ -44,9 +44,10 @@ public sealed class SummonerPackageEntry : IRoutinePackage, ICombatRoutinePackag
                 policy.Reset();
                 debugMonitor.Reset();
             })
-            .OnUpdate((frame, _) =>
+            .OnUpdate((frame, context) =>
             {
                 policy.Observe(frame);
+                policy.PublishMobilityLease(frame, context);
                 debugMonitor.Observe(frame, SummonerDebugPanel.SampleMetrics);
             })
             .Resolver(ResolverLane.Pull, "summoner-pull", (frame, context) =>

@@ -128,7 +128,7 @@ public sealed class SpreadFromIconComponent : EncounterComponent
             var id = IconId ^ unchecked((uint)s.TargetId) ^ unchecked((uint)(s.TargetId >> 32));
             sink.SubmitHazard(HazardSpec.Circle(
                 target.PosXZ, RadiusYalms, s.StartSec, s.EndSec,
-                HazardCertainty.AllyOwnedDynamic, s.TargetId, id, dangerWeight: 2f));
+                HazardCertainty.AllyOwnedDynamic, s.TargetId, id, dangerWeight: 2f, actionId: ClearActionId));
         }
 
         if (selfTargeted && _protectObstacleDataIds.Length > 0)

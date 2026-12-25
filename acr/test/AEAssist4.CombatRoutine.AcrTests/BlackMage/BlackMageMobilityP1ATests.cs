@@ -377,9 +377,9 @@ public sealed class BlackMageMobilityP1ATests
             CasterMobility = new CasterMobilityHints
             {
                 Flags = CasterMobilityFlags.IsAvailable
-                    | CasterMobilityFlags.HasActiveLeyLinesCenter
-                    | CasterMobilityFlags.IsLeyLinesCenterSafe
-                    | CasterMobilityFlags.IsBetweenTheLinesPathSafe,
+                    | CasterMobilityFlags.HasActiveStationAnchor
+                    | CasterMobilityFlags.IsStationAnchorCenterSafe
+                    | CasterMobilityFlags.IsStationReturnPathSafe,
                 Regime = CasterMovementRegime.TurretHold,
             },
         };
@@ -418,9 +418,9 @@ public sealed class BlackMageMobilityP1ATests
             IsPositionSafe = true,
             CasterMobility = new CasterMobilityHints
             {
-                Flags = CasterMobilityFlags.IsAvailable | CasterMobilityFlags.HasActiveLeyLinesCenter,
+                Flags = CasterMobilityFlags.IsAvailable | CasterMobilityFlags.HasActiveStationAnchor,
                 Regime = CasterMovementRegime.TurretHold,
-                LeyLinesDisplacedDurationMs = 2_500,
+                StationDisplacedDurationMs = 2_500,
             },
         };
 
@@ -451,6 +451,110 @@ public sealed class BlackMageMobilityP1ATests
         Assert.Equal(ResolverOutcome.Execute, retraceUrgentRes.Outcome);
         Assert.Equal(BlackMageActions.Retrace.Key, retraceUrgentRes.Intent.ActionKey);
         Assert.True(retraceUrgentRes.Intent.AllowIdleOgcd);
+    }
+
+    [Fact]
+    public void BetweenTheLinesAndRetrace_RespectMovingRegimeAndDwellForecast()
+    {
+        var blm = LoadBlackMageReflective();
+        var gauge = new BlackMageGauge(
+            PolyglotStacks: 1,
+            UmbralIceStacks: 0,
+            AstralFireStacks: 3,
+            UmbralHearts: 2,
+            AstralSoulStacks: 2,
+            EnochianRemainingMs: 15_000,
+            IsParadoxActive: false,
+            InUmbralIce: false,
+            InAstralFire: true,
+            IsEnochianActive: true);
+
+        ActionStateSnapshot BlockHigherOgcds(ActionStateSnapshot state) =>
+            state.ActionKey == BlackMageActions.Amplifier.Key
+            || state.ActionKey == BlackMageActions.Triplecast.Key
+            || state.ActionKey == BlackMageActions.Swiftcast.Key
+            || state.ActionKey == BlackMageActions.LeyLines.Key
+                ? state with { IsUsable = false, IsOffCooldown = false, CooldownDurationMs = 120_000, CooldownRemainingMs = 60_000 }
+                : state;
+
+        var safeBtlHints = new WorldHints
+        {
+            IsAvailable = true,
+            IsPositionSafe = true,
+            CasterMobility = new CasterMobilityHints
+            {
+                Flags = CasterMobilityFlags.IsAvailable
+                    | CasterMobilityFlags.HasActiveStationAnchor
+                    | CasterMobilityFlags.IsStationAnchorCenterSafe
+                    | CasterMobilityFlags.IsStationReturnPathSafe,
+                Regime = CasterMovementRegime.TurretHold,
+                ExpectedSafeDwellAtCurrentMs = 10_000,
+                ExpectedSafeDwellAtTargetMs = 10_000,
+            },
+        };
+
+        // 1. 手动移动中（moving == true）绝不自动魔纹步。
+        var movingFrame = BuildFrame(
+            gauge, mp: 8_000, moving: true,
+            statuses: [new StatusSnapshot(1, BlackMageJobFacts.LeyLinesStatus, 1, 15_000, 0)],
+            worldHints: safeBtlHints, canSubmitOgcd: true, actionOverride: BlockHigherOgcds);
+        var movingRes = blm.InvokeOgcd(blm.CreatePolicy(), movingFrame);
+        Assert.NotEqual(BlackMageActions.BetweenTheLines.Key, movingRes.Intent.ActionKey);
+
+        // 2. 非 TurretHold（SlidecastRatchet / PlannedInstant）绝不自动魔纹步。
+        var ratchetFrame = BuildFrame(
+            gauge, mp: 8_000, moving: false,
+            statuses: [new StatusSnapshot(1, BlackMageJobFacts.LeyLinesStatus, 1, 15_000, 0)],
+            worldHints: safeBtlHints with { CasterMobility = safeBtlHints.CasterMobility with { Regime = CasterMovementRegime.SlidecastRatchet } },
+            canSubmitOgcd: true, actionOverride: BlockHigherOgcds);
+        var ratchetRes = blm.InvokeOgcd(blm.CreatePolicy(), ratchetFrame);
+        Assert.NotEqual(BlackMageActions.BetweenTheLines.Key, ratchetRes.Intent.ActionKey);
+
+        // 3. 旧魔纹停留时长不足 4s（ExpectedSafeDwellAtTargetMs = 2500），当前站位稳定（10000）：拒绝 BTL 并改用 Retrace 搬纹。
+        var shortOldLlHints = new WorldHints
+        {
+            IsAvailable = true,
+            IsPositionSafe = true,
+            CasterMobility = new CasterMobilityHints
+            {
+                Flags = CasterMobilityFlags.IsAvailable
+                    | CasterMobilityFlags.HasActiveStationAnchor
+                    | CasterMobilityFlags.IsStationAnchorCenterSafe
+                    | CasterMobilityFlags.IsStationReturnPathSafe,
+                Regime = CasterMovementRegime.TurretHold,
+                StationDisplacedDurationMs = 2_500,
+                ExpectedSafeDwellAtCurrentMs = 10_000,
+                ExpectedSafeDwellAtTargetMs = 2_500,
+            },
+        };
+        var shortOldLlFrame = BuildFrame(
+            gauge, mp: 8_000, moving: false,
+            statuses: [new StatusSnapshot(1, BlackMageJobFacts.LeyLinesStatus, 1, 15_000, 0)],
+            worldHints: shortOldLlHints, canSubmitOgcd: true, actionOverride: BlockHigherOgcds);
+        var shortOldLlRes = blm.InvokeOgcd(blm.CreatePolicy(), shortOldLlFrame);
+        Assert.Equal(ResolverOutcome.Execute, shortOldLlRes.Outcome);
+        Assert.Equal(BlackMageActions.Retrace.Key, shortOldLlRes.Intent.ActionKey);
+
+        // 4. 当前站位未来安全停留不足 6s（ExpectedSafeDwellAtCurrentMs = 3000）：暂缓搬纹，绝不浪费 Retrace。
+        var unsafeCurrentHints = new WorldHints
+        {
+            IsAvailable = true,
+            IsPositionSafe = true,
+            CasterMobility = new CasterMobilityHints
+            {
+                Flags = CasterMobilityFlags.IsAvailable | CasterMobilityFlags.HasActiveStationAnchor,
+                Regime = CasterMovementRegime.TurretHold,
+                StationDisplacedDurationMs = 3_000,
+                ExpectedSafeDwellAtCurrentMs = 3_000,
+                ExpectedSafeDwellAtTargetMs = -1,
+            },
+        };
+        var unsafeCurrentFrame = BuildFrame(
+            gauge, mp: 8_000, moving: false,
+            statuses: [new StatusSnapshot(1, BlackMageJobFacts.LeyLinesStatus, 1, 15_000, 0)],
+            worldHints: unsafeCurrentHints, canSubmitOgcd: true, actionOverride: BlockHigherOgcds);
+        var unsafeCurrentRes = blm.InvokeOgcd(blm.CreatePolicy(), unsafeCurrentFrame);
+        Assert.NotEqual(BlackMageActions.Retrace.Key, unsafeCurrentRes.Intent.ActionKey);
     }
 
     [Fact]
@@ -567,14 +671,14 @@ public sealed class BlackMageMobilityP1ATests
                     CasterMobility = new CasterMobilityHints
                     {
                         Flags = CasterMobilityFlags.IsAvailable
-                            | CasterMobilityFlags.HasActiveLeyLinesCenter
-                            | CasterMobilityFlags.CanStayInLeyLines
+                            | CasterMobilityFlags.HasActiveStationAnchor
+                            | CasterMobilityFlags.CanStayInStationAnchor
                             | CasterMobilityFlags.HasStochasticPrior,
                         Regime = CasterMovementRegime.TurretHold,
                         StochasticMoveProb = 0.5f,
                         StochasticMoveDemandCvarGcds = 2.0f,
                         ExpectedInstantDemandMeanGcds = 1.0f,
-                        StochasticLeyLinesDwellProb = 0.8f,
+                        StochasticStationDwellProb = 0.8f,
                     },
                 });
             var gcdFn = blm.BindGcd(policy);

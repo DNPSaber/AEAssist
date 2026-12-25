@@ -99,6 +99,30 @@ internal sealed class DarkKnightPolicy
         _burstCadence.ObserveOwnBurst(frame, ownBurstActive);
     }
 
+    internal void PublishMobilityLease(ICombatFrame frame, ICallbackContext context, AcrTimelineView? timeline)
+    {
+        if (frame.Encounter.InCombat != true)
+        {
+            context.ClearMobilityLease();
+            return;
+        }
+
+        var hasTarget = TargetQuery.TryAttackTarget(frame, out var targetEntity, out _);
+        EntitySnapshot? target = hasTarget ? targetEntity : null;
+        var inOwnBurst = HasStatus(frame, Delirium3836Status)
+            || HasStatus(frame, Delirium1972Status)
+            || HasStatus(frame, BloodWeaponStatus)
+            || IsLivingShadowActive(frame);
+        var burst = ReadBurstWindow(frame, target, timeline, TimelineNowMs(frame), inOwnBurst);
+        AcrMobilityLeasePublisher.PublishDamagingGapCloserPolicy(
+            frame,
+            context,
+            in burst,
+            actionId: 36926u,
+            minChargesToReserveOutsideBurst: 1,
+            allowEarlyWhenCappedOrOutOfMelee: true);
+    }
+
     internal static bool IsLivingShadowActive(ICombatFrame frame) =>
         (frame.JobGauge?.DarkKnight?.ShadowRemainingMs ?? 0) > 0
         || FrameQuery.RecentlyUsedAction(frame, LivingShadow.Key, 20_000);

@@ -1357,6 +1357,7 @@
     'zh-CN': {
       'L1-ENCOUNTER-ID-MISMATCH': '职业轴绑定的副本 ID（{jobEncounterId}）与当前副本轴（{encounterId}）不匹配',
       'L1-ENCOUNTER-HASH-MISMATCH': '副本指纹 encounterHash 不匹配（期望 {expected}，实际 {actual}）',
+      'L1-FOCUS-PARTIAL-ADD-OVERLAP': '多小怪阶段中 focus 目标「{focusTargetId}」与 aoe 目标「{aoeTargetId}」重叠，但同阶段 focus 目标「{partialFocusTargetId}」未完整覆盖该小怪窗口',
       'L1-INVALID-SCRIPT-PATH': '脚本路径「{path}」无效：{reason}',
       'L1-SCRIPT-NOT-FOUND': '未找到脚本文件：{path}',
       'L2-UNREACHABLE-PHASE': '阶段「{phaseId}」从初始阶段不可达',
@@ -1379,6 +1380,7 @@
     'en': {
       'L1-ENCOUNTER-ID-MISMATCH': 'Job encounterId ({jobEncounterId}) does not match encounter ({encounterId})',
       'L1-ENCOUNTER-HASH-MISMATCH': 'encounterHash mismatch (expected {expected}, actual {actual})',
+      'L1-FOCUS-PARTIAL-ADD-OVERLAP': 'Focus target "{focusTargetId}" overlaps aoe target "{aoeTargetId}" while peer focus target "{partialFocusTargetId}" does not cover the full add window',
       'L1-INVALID-SCRIPT-PATH': 'Invalid script path "{path}": {reason}',
       'L1-SCRIPT-NOT-FOUND': 'Script file not found: {path}',
       'L2-UNREACHABLE-PHASE': 'Phase "{phaseId}" is unreachable from the initial phase',
@@ -1401,6 +1403,7 @@
     'ja': {
       'L1-ENCOUNTER-ID-MISMATCH': 'ジョブ軸の encounterId ({jobEncounterId}) がコンテンツ軸 ({encounterId}) と一致しません',
       'L1-ENCOUNTER-HASH-MISMATCH': 'encounterHash が一致しません（期待 {expected}、実際 {actual}）',
+      'L1-FOCUS-PARTIAL-ADD-OVERLAP': 'focus 対象 "{focusTargetId}" が aoe 対象 "{aoeTargetId}" と重複していますが、同フェーズの focus 対象 "{partialFocusTargetId}" が対象区間全体を覆っていません',
       'L1-INVALID-SCRIPT-PATH': 'スクリプトパス "{path}" が不正です: {reason}',
       'L1-SCRIPT-NOT-FOUND': 'スクリプトが見つかりません: {path}',
       'L2-UNREACHABLE-PHASE': 'フェーズ "{phaseId}" は初期フェーズから到達不可です',

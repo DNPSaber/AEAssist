@@ -63,8 +63,10 @@ public readonly struct MobilityLease : IEquatable<MobilityLease>
     /// <summary>是否限定仅在 MandatoryHard 救命危局下生效。</summary>
     public bool AllowEmergencyOnly => (Flags & MobilityLeaseFlags.AllowEmergencyOnly) != 0;
 
-    /// <summary>租约截止时刻（当 <see cref="ValidWindowMs"/> &gt; 0 时有效，否则等于 <see cref="IssuedAtMs"/>）。</summary>
-    public long ExpiresAtMs => ValidWindowMs > 0 ? IssuedAtMs + ValidWindowMs : IssuedAtMs;
+    /// <summary>租约截止时刻（当 <see cref="ValidWindowMs"/> &gt; 0 时饱和相加防溢出，否则等于 <see cref="IssuedAtMs"/>）。</summary>
+    public long ExpiresAtMs => ValidWindowMs > 0
+        ? (IssuedAtMs <= long.MaxValue - ValidWindowMs ? IssuedAtMs + ValidWindowMs : long.MaxValue)
+        : IssuedAtMs;
 
     /// <summary>判断该租约是否匹配指定技能 ActionId（ActionId == 0 表示通配）。</summary>
     public bool MatchesAction(uint actionId) => ActionId == 0u || ActionId == actionId;
@@ -75,11 +77,14 @@ public readonly struct MobilityLease : IEquatable<MobilityLease>
     /// <summary>判断在时刻 <paramref name="nowMs"/> 租约是否已过期或尚未生效。</summary>
     public bool IsExpiredAt(long nowMs)
     {
+        if (nowMs <= 0)
+            return true;
+
         if (ValidWindowMs <= 0)
             return IssuedAtMs > 0 && nowMs != IssuedAtMs;
 
         if (IssuedAtMs <= 0)
-            return false;
+            return true;
 
         if (nowMs < IssuedAtMs)
             return true;

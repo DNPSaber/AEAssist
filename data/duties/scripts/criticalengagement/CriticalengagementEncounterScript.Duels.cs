@@ -521,25 +521,40 @@ public sealed partial class CriticalengagementEncounterScript
         }
     }
 
-    private sealed class Duel5MeneniusModule : EncounterModule
+    private sealed class Duel5MeneniusModule : EcsEncounterModule
     {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
         public Duel5MeneniusModule()
             : base(ArenaBoundsSpec.Rect(new Vector2(-810f, 520f), 20f, 20f))
         {
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            // Source: Shadowbringers/Foray/Duel/Duel5Menenius/Duel5Menenius.cs
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(-810f, 520f), 20f, 20f));
+            b.StayMoveStatus(1072u, StatusFactPolarity.Pyretic);
+            b.SimpleAoe(23880u, HazardShape.Cross, 40f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.TankBuster, actionId: 23901u, severity: 4, hintCode: "callous_crossfire_reflect");
+            b.CombatHint(CombatHintKind.TankBuster, actionId: 23900u, severity: 5, hintCode: "spiral_scourge_invuln");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 23875u, severity: 3, hintCode: "giga_tempest");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 23904u, severity: 5, hintCode: "enrage");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
-            // Source: Shadowbringers/Foray/Duel/Duel5Menenius/Duel5Menenius.cs
             // All mechanics are cast/status/event driven and stay active for the whole duel.
             // SIDs verified against Duel5MeneniusEnums: Forward=1293, AboutFace=1294, LeftFace=1295, RightFace=1296.
             ActivatePersistentComponent(new ForcedMarchComponent(this, forwardStatusId: 1293u, backwardStatusId: 1294u, leftStatusId: 1295u, rightStatusId: 1296u, marchDistanceYalms: 18f));
-            // SID.AccelerationBomb = 1072 -> Requirement.Stay (Pyretic: stop moving and acting).
-            ActivatePersistentComponent(new StayMoveComponent(this, pyreticStatusId: 1072u));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 23880u, HazardShape.Cross, 40f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false)); // Ruination
             ActivatePersistentComponent(new ExaflareComponent(this, 23881u, 23882u, radiusYalms: 4f, stepDistanceYalms: 4f, intervalSec: 1.1f, totalExplosions: 6)); // RuinationExaflare
             ActivatePersistentComponent(new Duel5RedHiddenMinesComponent(this));
             ActivatePersistentComponent(new Duel5BlueHiddenMinesComponent(this));
@@ -548,12 +563,6 @@ public sealed partial class CriticalengagementEncounterScript
             ActivatePersistentComponent(new Duel5GigaTempestComponent(this, 23876u, 23878u, lengthYalms: 35f, halfWidthYalms: 6.5f)); // LargeGigaTempest
             ActivatePersistentComponent(new Duel5GunberdShotComponent(this));
             ActivatePersistentComponent(new Duel5SenseWeaknessComponent(this));
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 23901u, StatusId = 0u, Severity = 4, HintCode = "callous_crossfire_reflect" },
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 23900u, StatusId = 0u, Severity = 5, HintCode = "spiral_scourge_invuln" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 23875u, StatusId = 0u, Severity = 3, HintCode = "giga_tempest" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 23904u, StatusId = 0u, Severity = 5, HintCode = "enrage" },
-            ]));
         }
     }
 

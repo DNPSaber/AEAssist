@@ -34,7 +34,7 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
     // Source: Endwalker/Criterion/C01ASS/C010Trash/C010Trash1.cs
     // -------------------------------------------------------------------------
 
-    private sealed class C010STrash1Module : EncounterModule
+    private sealed class C010STrash1Module : EcsEncounterModule
     {
         // Belladonna (0x3ADE)
         private const uint AidSAtropineSpore = 31096u;
@@ -78,47 +78,43 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                 cutouts);
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(BuildArenaBounds());
+            b.SimpleAoe(AidSAtropineSpore, HazardShape.Donut, 40f, 10f, origin: AoeOriginSource.SourceActor);
+            b.SimpleAoe(AidSArborealStorm, HazardShape.Circle, 12f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 5f);
+            b.SimpleAoe(AidSAcornBomb, HazardShape.Circle, 6f, origin: AoeOriginSource.CastLocation, defaultDurationSec: 3f);
+            b.SimpleAoe(AidSGelidGale, HazardShape.Circle, 6f, origin: AoeOriginSource.CastLocation, defaultDurationSec: 3f);
+            b.SimpleAoe(AidSUproot, HazardShape.Circle, 6f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 3f);
+            b.SimpleAoe(AidSRightSweep, HazardShape.Cone, 30f, 105f * DegToRad, origin: AoeOriginSource.SourceActor);
+            b.SimpleAoe(AidSLeftSweep, HazardShape.Cone, 30f, 105f * DegToRad, origin: AoeOriginSource.SourceActor);
+            b.SimpleAoe(AidSCreepingIvy, HazardShape.Cone, 10f, 45f * DegToRad, origin: AoeOriginSource.SourceActor, defaultDurationSec: 3f);
+            b.SimpleAoe(AidSHoneyedLeft, HazardShape.Cone, 30f, 90f * DegToRad, origin: AoeOriginSource.SourceActor);
+            b.SimpleAoe(AidSHoneyedRight, HazardShape.Cone, 30f, 90f * DegToRad, origin: AoeOriginSource.SourceActor);
+            b.SimpleAoe(AidSHoneyedFront, HazardShape.Cone, 30f, 60f * DegToRad, origin: AoeOriginSource.SourceActor);
+            b.SimpleAoe(AidSBloodyCaress, HazardShape.Cone, 12f, 60f * DegToRad, origin: AoeOriginSource.SourceActor, defaultDurationSec: 3f);
+            b.CombatHint(CombatHintKind.TankBuster, actionId: AidSDeracinator, severity: 4, hintCode: "deracinator");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
             // Belladonna
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSAtropineSpore, HazardShape.Donut, 40f, 10f, defaultDurationSec: 4f));
             ActivatePersistentComponent(new Gaze(this, AidSFrondAffront));
 
             // Dryad / Odqan
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSArborealStorm, HazardShape.Circle, 12f, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSAcornBomb, HazardShape.Circle, 6f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 3f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSGelidGale, HazardShape.Circle, 6f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 3f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSUproot, HazardShape.Circle, 6f, defaultDurationSec: 3f));
 
             // Kaluk
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSRightSweep, HazardShape.Cone, 30f, 105f * DegToRad, defaultDurationSec: 4f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSLeftSweep, HazardShape.Cone, 30f, 105f * DegToRad, defaultDurationSec: 4f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSCreepingIvy, HazardShape.Cone, 10f, 45f * DegToRad, defaultDurationSec: 3f));
 
             // Udumbara / Sapria
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSHoneyedLeft, HazardShape.Cone, 30f, 90f * DegToRad, defaultDurationSec: 4f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSHoneyedRight, HazardShape.Cone, 30f, 90f * DegToRad, defaultDurationSec: 4f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSHoneyedFront, HazardShape.Cone, 30f, 60f * DegToRad, defaultDurationSec: 4f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSBloodyCaress, HazardShape.Cone, 12f, 60f * DegToRad, defaultDurationSec: 3f));
-
-            ActivatePersistentComponent(new CombatHintsComponent(this,
-            [
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = AidSDeracinator, Severity = 4, HintCode = "deracinator" }
-            ]));
         }
     }
 
@@ -127,7 +123,7 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
     // Source: Endwalker/Criterion/C01ASS/C011Silkie/*.cs
     // -------------------------------------------------------------------------
 
-    private sealed class C011SSilkieModule : EncounterModule
+    private sealed class C011SSilkieModule : EcsEncounterModule
     {
         private static readonly Vector2 ArenaCenter = new(-335f, -155f);
 
@@ -164,6 +160,8 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
         private const uint SidBracingSudsPuff = 3305u;
         private const uint SidChillingSudsPuff = 3306u;
         private const uint SidFizzlingSudsPuff = 3307u;
+        private const ushort ModIdArenaShrink = 10;
+        private const short ModPrioArenaShrink = 20;
 
         public C011SSilkieModule()
             : base(ArenaBoundsSpec.Rect(ArenaCenter, 29.5f, 29.5f))
@@ -171,7 +169,51 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Rect(ArenaCenter, 29.5f, 29.5f));
+            b.SimpleAoe(AidSFizzlingDusterAoe, HazardShape.Cone, 60f, 22.5f * DegToRad, origin: AoeOriginSource.SourceActor, defaultDurationSec: 5f);
+            b.SimpleAoe(AidSFizzlingDusterPuff, HazardShape.Cone, 60f, 22.5f * DegToRad, origin: AoeOriginSource.SourceActor, defaultDurationSec: 5f);
+            b.SimpleAoe(AidSSqueakyCleanAoe3E, HazardShape.Cone, 60f, 112.5f * DegToRad, origin: AoeOriginSource.SourceActor, defaultDurationSec: 9.2f);
+            b.SimpleAoe(AidSSqueakyCleanAoe3W, HazardShape.Cone, 60f, 112.5f * DegToRad, origin: AoeOriginSource.SourceActor, defaultDurationSec: 9.2f);
+            b.SimpleAoe(AidSChillingDusterPuff, HazardShape.Cross, 60f, 5f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 5f);
+            b.SimpleAoe(AidSBracingDusterPuff, HazardShape.Donut, 60f, 5f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 5f);
+            b.SimpleAoe(AidSPuffAndTumbleAoe, HazardShape.Circle, 4f, origin: AoeOriginSource.CastLocation, defaultDurationSec: 1.6f);
+            b.CombatHint(CombatHintKind.TankBuster, actionId: AidSCarpetBeater, severity: 4, hintCode: "carpet_beater");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: AidSTotalWash, severity: 4, hintCode: "total_wash");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: AidEnrage, severity: 5, hintCode: "enrage");
+        }
+
+        internal void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds, float requiredPlayerYBelow = float.NaN)
+        {
+            SetArenaModifier(modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            TriggerRuleSystem.UpsertArenaModifier(MechWorld, modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            MechWorld.FlushDestroyQueue();
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        internal void ClearArenaModifierSynced(ushort modifierId)
+        {
+            ClearArenaModifier(modifierId);
+            var idx = MechWorld.ArenaModifiers.FindByModifierId(modifierId);
+            if (idx >= 0)
+            {
+                MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+                MechWorld.FlushDestroyQueue();
+            }
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
@@ -180,29 +222,7 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SilkieSlipperySoapComponent(this));
             ActivatePersistentComponent(new SilkieEasternEwersComponent(this));
 
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSFizzlingDusterAoe, HazardShape.Cone, 60f, 22.5f * DegToRad, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSFizzlingDusterPuff, HazardShape.Cone, 60f, 22.5f * DegToRad, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSSqueakyCleanAoe3E, HazardShape.Cone, 60f, 112.5f * DegToRad, defaultDurationSec: 9.2f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSSqueakyCleanAoe3W, HazardShape.Cone, 60f, 112.5f * DegToRad, defaultDurationSec: 9.2f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSChillingDusterPuff, HazardShape.Cross, 60f, 5f, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSBracingDusterPuff, HazardShape.Donut, 60f, 5f, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSPuffAndTumbleAoe, HazardShape.Circle, 4f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 1.6f));
-
             ActivatePersistentComponent(new KnockbackComponent(this, AidSDustBluster, 16f, isRadial: true));
-
-            ActivatePersistentComponent(new CombatHintsComponent(this,
-            [
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = AidSCarpetBeater, Severity = 4, HintCode = "carpet_beater" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = AidSTotalWash, Severity = 4, HintCode = "total_wash" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = AidEnrage, Severity = 5, HintCode = "enrage" }
-            ]));
         }
 
         private static byte ColorForBossStatus(uint sid) => sid switch
@@ -234,6 +254,8 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                 _warningActive = false;
                 _warnStartSec = 0f;
                 _warnEndSec = 0f;
+                if (Module is C011SSilkieModule ecs)
+                    ecs.ClearArenaModifierSynced(ModIdArenaShrink);
             }
 
             public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -250,7 +272,11 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
             {
                 if (mapEffect.Index == 0x01 && mapEffect.State == 0x00020001u)
                 {
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(ArenaCenter, 20f, 20f));
+                    if (Module is C011SSilkieModule ecs)
+                    {
+                        var shrunk = ArenaBoundsSpec.Rect(ArenaCenter, 20f, 20f);
+                        ecs.SetArenaModifierSynced(ModIdArenaShrink, ModPrioArenaShrink, ArenaModifierOp.ReplaceOuter, in shrunk);
+                    }
                     _warningActive = false;
                 }
             }
@@ -760,7 +786,7 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
     // Source: Endwalker/Criterion/C01ASS/C010Trash/C010Trash2.cs
     // -------------------------------------------------------------------------
 
-    private sealed class C010STrash2Module : EncounterModule
+    private sealed class C010STrash2Module : EcsEncounterModule
     {
         // Armor (0x3AE1)
         private const uint AidSDominionSlash = 31106u;
@@ -806,22 +832,28 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                 cutouts);
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(BuildArenaBounds());
+            b.SimpleAoe(AidSDominionSlash, HazardShape.Cone, 12f, 45f * DegToRad, origin: AoeOriginSource.SourceActor, defaultDurationSec: 3.5f);
+            b.SimpleAoe(AidSBlightedGloom, HazardShape.Circle, 10f, origin: AoeOriginSource.SourceActor);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: AidSInfernalWeight, severity: 4, hintCode: "infernal_weight_slow");
+            b.CombatHint(CombatHintKind.HealCheck, actionId: AidSHellsNebula, severity: 5, hintCode: "hells_nebula_hp1");
+            b.CombatHint(CombatHintKind.Mitigation, actionId: AidSKingsWill, severity: 3, hintCode: "kings_will_dmg_up");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: AidSInfernalPain, severity: 4, hintCode: "infernal_pain");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSDominionSlash, HazardShape.Cone, 12f, 45f * DegToRad, defaultDurationSec: 3.5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSBlightedGloom, HazardShape.Circle, 10f, defaultDurationSec: 4f));
-
-            ActivatePersistentComponent(new CombatHintsComponent(this,
-            [
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = AidSInfernalWeight, Severity = 4, HintCode = "infernal_weight_slow" },
-                new CombatHintRule { Kind = CombatHintKind.HealCheck, ActionId = AidSHellsNebula, Severity = 5, HintCode = "hells_nebula_hp1" },
-                new CombatHintRule { Kind = CombatHintKind.Mitigation, ActionId = AidSKingsWill, Severity = 3, HintCode = "kings_will_dmg_up" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = AidSInfernalPain, Severity = 4, HintCode = "infernal_pain" }
-            ]));
         }
     }
 
@@ -830,7 +862,7 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
     // Source: Endwalker/Criterion/C01ASS/C012Gladiator/*.cs
     // -------------------------------------------------------------------------
 
-    private sealed class C012SGladiatorModule : EncounterModule
+    private sealed class C012SGladiatorModule : EcsEncounterModule
     {
         private static readonly Vector2 ArenaCenter = new(-35f, -271f);
 
@@ -874,45 +906,40 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Rect(ArenaCenter, 19.5f, 19.5f));
+            b.SimpleAoe(AidSRushOfMightFront, HazardShape.Cone, 60f, 90f * DegToRad, origin: AoeOriginSource.SourceActor, defaultDurationSec: 10.5f);
+            b.SimpleAoe(AidSRushOfMightBack, HazardShape.Cone, 60f, 90f * DegToRad, origin: AoeOriginSource.SourceActor, defaultDurationSec: 12.5f);
+            b.SimpleAoe(AidSRingOfMight1Out, HazardShape.Circle, 8f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 10f);
+            b.SimpleAoe(AidSRingOfMight2Out, HazardShape.Circle, 13f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 10f);
+            b.SimpleAoe(AidSRingOfMight3Out, HazardShape.Circle, 18f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 10f);
+            b.SimpleAoe(AidSRingOfMight1In, HazardShape.Donut, 30f, 8f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 12f);
+            b.SimpleAoe(AidSRingOfMight2In, HazardShape.Donut, 30f, 13f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 12f);
+            b.SimpleAoe(AidSRingOfMight3In, HazardShape.Donut, 30f, 18f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 12f);
+            b.SimpleAoe(AidSRackAndRuin, HazardShape.Rect, 40f, 2.5f, origin: AoeOriginSource.SourceActor);
+            b.SimpleAoe(AidSSunderedRemains, HazardShape.Circle, 10f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 6f);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: AidSFlashOfSteel, severity: 4, hintCode: "flash_of_steel");
+            b.CombatHint(CombatHintKind.TankBuster, actionId: AidSMightySmite, severity: 4, hintCode: "mighty_smite");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: AidEnrage, severity: 5, hintCode: "enrage");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSRushOfMightFront, HazardShape.Cone, 60f, 90f * DegToRad, defaultDurationSec: 10.5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSRushOfMightBack, HazardShape.Cone, 60f, 90f * DegToRad, defaultDurationSec: 12.5f));
-
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSRingOfMight1Out, HazardShape.Circle, 8f, defaultDurationSec: 10f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSRingOfMight2Out, HazardShape.Circle, 13f, defaultDurationSec: 10f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSRingOfMight3Out, HazardShape.Circle, 18f, defaultDurationSec: 10f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSRingOfMight1In, HazardShape.Donut, 30f, 8f, defaultDurationSec: 12f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSRingOfMight2In, HazardShape.Donut, 30f, 13f, defaultDurationSec: 12f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSRingOfMight3In, HazardShape.Donut, 30f, 18f, defaultDurationSec: 12f));
-
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSRackAndRuin, HazardShape.Rect, 40f, 2.5f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 4f));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSSunderedRemains, HazardShape.Circle, 10f, defaultDurationSec: 6f));
-
             ActivatePersistentComponent(new SpreadFromCastComponent(this, AidSNothingBesideRemainsAoe, 8f));
             ActivatePersistentComponent(new GladiatorSculptorsPassionComponent(this));
             ActivatePersistentComponent(new GladiatorCurseOfTheFallenComponent(this));
             ActivatePersistentComponent(new GladiatorGoldenSilverFlameComponent(this));
             ActivatePersistentComponent(new GladiatorScreamOfTheFallenComponent(this));
-
-            ActivatePersistentComponent(new CombatHintsComponent(this,
-            [
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = AidSFlashOfSteel, Severity = 4, HintCode = "flash_of_steel" },
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = AidSMightySmite, Severity = 4, HintCode = "mighty_smite" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = AidEnrage, Severity = 5, HintCode = "enrage" }
-            ]));
         }
 
         private sealed class GladiatorSculptorsPassionComponent(EncounterModule module) : EncounterComponent(module)
@@ -1522,7 +1549,7 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
     // Source: Endwalker/Criterion/C01ASS/C013Shadowcaster/*.cs & V14ZelessGah.cs
     // -------------------------------------------------------------------------
 
-    private sealed class C013SShadowcasterModule : EncounterModule
+    private sealed class C013SShadowcasterModule : EcsEncounterModule
     {
         private static readonly Vector2 ArenaCenter = new(289f, -105f);
 
@@ -1563,6 +1590,8 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
         private const uint SidFourthFlame = 3275u;
         private const uint SidCounter = 2397u;
         private const uint SidPlayerPortal = 2970u;
+        private const ushort ModIdArenaShrink = 10;
+        private const short ModPrioArenaShrink = 20;
 
         public C013SShadowcasterModule()
             : base(ArenaBoundsSpec.Rect(ArenaCenter, 24.5f, 29.5f))
@@ -1570,7 +1599,44 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Rect(ArenaCenter, 24.5f, 29.5f));
+            b.SimpleAoe(AidSPureFireAoe, HazardShape.Circle, 6f, origin: AoeOriginSource.CastLocation, defaultDurationSec: 3f);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: AidSShowOfStrength, severity: 4, hintCode: "show_of_strength");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: AidEnrage, severity: 5, hintCode: "enrage");
+        }
+
+        internal void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds, float requiredPlayerYBelow = float.NaN)
+        {
+            SetArenaModifier(modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            TriggerRuleSystem.UpsertArenaModifier(MechWorld, modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            MechWorld.FlushDestroyQueue();
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        internal void ClearArenaModifierSynced(ushort modifierId)
+        {
+            ClearArenaModifier(modifierId);
+            var idx = MechWorld.ArenaModifiers.FindByModifierId(modifierId);
+            if (idx >= 0)
+            {
+                MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+                MechWorld.FlushDestroyQueue();
+            }
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
@@ -1584,14 +1650,6 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
 
             ActivatePersistentComponent(new CleaveComponent(
                 this, AidSFiresteelFracture, HazardShape.Cone, 40f, 30f * DegToRad, activeOnlyDuringCast: true));
-            ActivatePersistentComponent(new SimpleAoeComponent(
-                this, AidSPureFireAoe, HazardShape.Circle, 6f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 3f));
-
-            ActivatePersistentComponent(new CombatHintsComponent(this,
-            [
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = AidSShowOfStrength, Severity = 4, HintCode = "show_of_strength" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = AidEnrage, Severity = 5, HintCode = "enrage" }
-            ]));
         }
 
         private static bool TryGetPortalDestination(in EncounterActor actor, uint state, out Vector2 destXZ)
@@ -1631,6 +1689,8 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                 _warningActive = false;
                 _warnStartSec = 0f;
                 _warnEndSec = 0f;
+                if (Module is C013SShadowcasterModule ecs)
+                    ecs.ClearArenaModifierSynced(ModIdArenaShrink);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1647,7 +1707,11 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
             {
                 if (mapEffect.Index == 0x02 && mapEffect.State == 0x00080004u)
                 {
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(ArenaCenter, 15f, 20f));
+                    if (Module is C013SShadowcasterModule ecs)
+                    {
+                        var shrunk = ArenaBoundsSpec.Rect(ArenaCenter, 15f, 20f);
+                        ecs.SetArenaModifierSynced(ModIdArenaShrink, ModPrioArenaShrink, ArenaModifierOp.ReplaceOuter, in shrunk);
+                    }
                     _warningActive = false;
                 }
             }

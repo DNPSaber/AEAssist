@@ -54,6 +54,16 @@ internal readonly ref struct DragoonGcdContext(
     public long NowMs => Policy.TimelineNowMs(Frame);
     public long FightRemainingMs => Timeline.FightRemainingMs(NowMs);
     public long DowntimeInMs => DragoonPolicy.EffectiveDowntimeInMs(Frame, Timeline, NowMs);
+
+    public bool AllowLowPotencyRangedFiller
+    {
+        get
+        {
+            var enabled = SettingQuery.ReadBoolOrDefault(Context, DragoonSettings.AutoRangedFiller, true);
+            return Policy.TrackerSnapshot.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
+                Frame, in Target, Distance, DowntimeInMs, enabled, MeleeRange);
+        }
+    }
 }
 
 /// <summary>龙骑士单帧 oGCD 求值上下文（轻量帧核与按需只读属性，栈上零堆分配）。</summary>
@@ -206,6 +216,9 @@ internal readonly ref struct DragoonOgcdContext(
 
     /// <summary>仅严格单插模式下，本 GCD 已用坠星冲时阻断常规规则补插。</summary>
     public bool StardiverWeaveBlocked => StrictStardiverSingleWeave && StardiverSingleWeaveBusy;
+
+    public bool AutoDamageDashEnabled =>
+        SettingQuery.ReadBoolOrDefault(Context, DragoonSettings.AutoDamageDash, true);
 
     public bool DashSafe =>
         Frame.WorldHints.IsDashSafe != false

@@ -76,6 +76,28 @@ internal sealed class GunbreakerPolicy
         _burstCadence.ObserveOwnBurst(frame, ownBurstActive);
     }
 
+    internal void PublishMobilityLease(ICombatFrame frame, ICallbackContext context, AcrTimelineView? timeline)
+    {
+        if (frame.Encounter.InCombat != true)
+        {
+            context.ClearMobilityLease();
+            return;
+        }
+
+        var hasTarget = TargetQuery.TryAttackTarget(frame, out var targetEntity, out _);
+        EntitySnapshot? target = hasTarget ? targetEntity : null;
+        var inOwnBurst = HasStatus(frame, NoMercyStatus)
+            || FrameQuery.RecentlyUsedAction(frame, NoMercy.Key, 15_000);
+        var burst = ReadBurstWindow(frame, target, timeline, TimelineNowMs(frame), inOwnBurst);
+        AcrMobilityLeasePublisher.PublishDamagingGapCloserPolicy(
+            frame,
+            context,
+            in burst,
+            actionId: 36934u,
+            minChargesToReserveOutsideBurst: 1,
+            allowEarlyWhenCappedOrOutOfMelee: true);
+    }
+
     internal static bool IsBloodfestActive(ICombatFrame frame) =>
         HasStatus(frame, BloodfestCapStatus)
         || HasStatus(frame, ReadyToReignStatus)

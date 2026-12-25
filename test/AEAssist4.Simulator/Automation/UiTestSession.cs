@@ -62,6 +62,7 @@ internal sealed class UiTestSession : IDisposable
     internal List<string> OpenedUrls { get; } = [];
     public SimulatedCombatWorld World => _world;
     public MockKeyState KeyState => _host!.MockKeyState;
+    internal Configuration? ReadSavedConfiguration() => _host!.PluginInterface.GetPluginConfig() as Configuration;
 
     private UiTestSuiteReport? _activeSuite;
     private bool _disposed;
@@ -127,7 +128,18 @@ internal sealed class UiTestSession : IDisposable
                 {
                     // 模拟从最近 3 版中最早一版跨两版升级到最新版，仅写隔离的模拟器配置目录。
                     ReplaceSingleton(s, new CoreVersionInfo($"v{ReleaseNotesLatestVersion}", ReleaseNotesLatestVersion, false));
-                    _host.PluginInterface.SavePluginConfig(new Configuration { LastSeenReleaseVersion = ReleaseNotesOldestVersion });
+                    _host.PluginInterface.SavePluginConfig(new Configuration
+                    {
+                        LastSeenReleaseVersion = ReleaseNotesOldestVersion,
+                        OverlayControlsOnboardingCompleted = true,
+                    });
+                }
+                else
+                {
+                    _host.PluginInterface.SavePluginConfig(new Configuration
+                    {
+                        OverlayControlsOnboardingCompleted = true,
+                    });
                 }
                 ReplaceSingleton<IMemApiIcon>(s, _iconProvider);
             });

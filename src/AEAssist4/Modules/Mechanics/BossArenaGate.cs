@@ -12,9 +12,15 @@ internal sealed class BossArenaGate
     // 进场容忍 1.0y、出场滞回容忍 2.5y：避免在门口或被击退至边界外缘附近反复翻转触发场地切换与 P0 抢占。
     internal const float EnterOutsideToleranceYalms = 1.0f;
     internal const float ExitOutsideToleranceYalms = 2.5f;
+    // 同场地缩圈/裂谷连续性：场地中心位移 <= 25y 且玩家仍处于原场地可容忍范围内（>= -20y）时，
+    // 不把已生效的有界场地静默降级为 Unbounded，避免大十字缩圆或裂谷切开瞬间把玩家带出场外。
+    internal const float SameArenaCenterToleranceYalms = 25.0f;
+    internal const float SameArenaShrinkOutsideToleranceYalms = 20.0f;
 
     private bool _bossEngaged;
     private bool _wasAllowedForBoundedArena;
+    private bool _hasLastAllowedArena;
+    private ArenaBounds _lastAllowedArena;
 
     /// <summary>本场战斗是否已与首领交战。</summary>
     public bool IsBossEngaged => _bossEngaged;
@@ -32,6 +38,8 @@ internal sealed class BossArenaGate
         {
             _bossEngaged = false;
             _wasAllowedForBoundedArena = false;
+            _hasLastAllowedArena = false;
+            _lastAllowedArena = default;
             LastAllows = false;
             return;
         }
@@ -68,6 +76,8 @@ internal sealed class BossArenaGate
         if (arena.IsUnbounded)
         {
             _wasAllowedForBoundedArena = false;
+            _hasLastAllowedArena = false;
+            _lastAllowedArena = default;
             LastAllows = _bossEngaged;
             return _bossEngaged;
         }
@@ -75,8 +85,29 @@ internal sealed class BossArenaGate
         var outsideTolerance = _wasAllowedForBoundedArena
             ? ExitOutsideToleranceYalms
             : EnterOutsideToleranceYalms;
-        var allowed = _bossEngaged && signed >= -outsideTolerance;
+        var withinNormalTolerance = _bossEngaged && signed >= -outsideTolerance;
+        var allowed = withinNormalTolerance;
+        if (!allowed
+            && _bossEngaged
+            && _wasAllowedForBoundedArena
+            && _hasLastAllowedArena
+            && signed >= -SameArenaShrinkOutsideToleranceYalms
+            && Vector2.Distance(arena.Center, _lastAllowedArena.Center) <= SameArenaCenterToleranceYalms
+            && _lastAllowedArena.SignedDistanceInside(playerXZ, applyPlayerInset: false) >= -ExitOutsideToleranceYalms)
+        {
+            allowed = true;
+        }
         _wasAllowedForBoundedArena = allowed;
+        if (withinNormalTolerance)
+        {
+            _lastAllowedArena = arena;
+            _hasLastAllowedArena = true;
+        }
+        else if (!allowed)
+        {
+            _hasLastAllowedArena = false;
+            _lastAllowedArena = default;
+        }
         LastAllows = allowed;
         return allowed;
     }
@@ -86,6 +117,8 @@ internal sealed class BossArenaGate
     {
         _bossEngaged = false;
         _wasAllowedForBoundedArena = false;
+        _hasLastAllowedArena = false;
+        _lastAllowedArena = default;
         LastAllows = false;
         LastSignedDistanceInside = 0f;
     }

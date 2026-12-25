@@ -246,7 +246,10 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         // no melee re-engage mobility opportunity, no forbidden arcs, no stillness window, no unresolved stochastic branch,
         // and no multi-island/affordance/state requirement.
         // 走廊（无界场地）下不以 1.5y 粗格中心的 CorridorPatch 探针破坏安全空转判定，避免贴墙/拐角时不断触发异步求解并抢占寻路。
+        // 动态物理地面仅在玩家明确站在已证实 Blocked 格时退出安全空转（不因 Unknown 格打断）。
         var playerWithinArena = domain.Arena.IsUnbounded || domain.Arena.ContainsPlayer(player.Position);
+        var playerOnBlockedFloor = domain.FloorGrid is { HasData: true }
+            && domain.FloorGrid.GetCellState(player.Position) == DynamicFloorCellState.Blocked;
         var needsReEngageMobility = combatValue.IsActive
             && combatValue.IsMelee
             && combatValue.HasCombatTarget
@@ -259,12 +262,14 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             && !goal.HasIslandOrStateRequirement
             && hardConstraints.IsEmpty
             && !needsReEngageMobility
+            && !(combatValue.IsActive && combatValue.ValueZones.TryGetSoftDriftZone(out var sd) && !sd.Contains(player.Position))
             && affordances.IsEmpty
             && platformIslands.Length <= 1
             && activeBranchMask == 0
             && forbiddenArcs.IsEmpty
             && !stillnessWindow.IsActive
-            && playerWithinArena;
+            && playerWithinArena
+            && !playerOnBlockedFloor;
 
         if (!_configuration.Mechanics.AsyncSolverEnabled || _asyncHost is null)
         {
@@ -830,11 +835,38 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         in MobilityOptionBuffer mobilityOptions)
     {
         var hasCorridorPatch = domain.CorridorPatch is { HasAnchor: true };
-        slot.ArenaSummary = new TacticalArenaSummary { Arena = arena, HasCorridorPatch = hasCorridorPatch };
+        var hasFloorGrid = domain.FloorGrid is { HasData: true };
+        slot.ArenaSummary = new TacticalArenaSummary
+        {
+            Arena = arena,
+            HasCorridorPatch = hasCorridorPatch,
+            HasFloorGrid = hasFloorGrid
+        };
         if (hasCorridorPatch)
             slot.CorridorPatch.CopyFrom(domain.CorridorPatch!);
         else
             slot.CorridorPatch.Reset();
+        if (hasFloorGrid)
+        {
+            var srcFloor = domain.FloorGrid!;
+            var srcVer = (ulong)srcFloor.TopologyVersion;
+            var srcHash = srcFloor.TopologyHash;
+            var epochChanged = slot.Epoch != (_asyncHost?.CurrentEpoch ?? slot.Epoch);
+            if (epochChanged
+                || slot.CachedFloorTopologyVersion != srcVer
+                || slot.CachedFloorTopologyHash != srcHash)
+            {
+                slot.FloorGrid.CopyFrom(srcFloor);
+                slot.CachedFloorTopologyVersion = srcVer;
+                slot.CachedFloorTopologyHash = srcHash;
+            }
+        }
+        else
+        {
+            slot.FloorGrid.Reset();
+            slot.CachedFloorTopologyVersion = ulong.MaxValue;
+            slot.CachedFloorTopologyHash = 0UL;
+        }
 
         slot.Goal = goal;
         slot.HardConstraints = hardConstraints;
@@ -854,8 +886,7 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         slot.HasObservedAntiKnockbackImmunity = player.HasObservedAntiKnockbackImmunity;
         slot.AntiKnockbackImmunityRemainingSec = player.AntiKnockbackImmunityRemainingSec;
         slot.EffectiveGcdSec = player.EffectiveGcdSec > 0.1f ? player.EffectiveGcdSec : 2.5f;
-        slot.HasActiveLeyLines = player.HasActiveLeyLines;
-        slot.ActiveLeyLinesCenterXZ = player.ActiveLeyLinesCenterXZ;
+        slot.ValueZones = player.ValueZones;
         slot.CurrentCastTotalSec = player.CurrentCastTotalSec;
         slot.NextCastDurationSec = player.NextCastDurationSec;
         slot.StopFlushMarginSec = player.StopFlushMarginSec;
@@ -1172,12 +1203,12 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         Urgency01 = plan.Urgency01,
         RequiredMoveDistanceYalms = plan.RequiredMoveDistanceYalms,
         PreferredSlidecastDir = plan.PreferredSlidecastDir,
-        StayedInLeyLines = plan.StayedInLeyLines,
+        StayedInStationAnchor = plan.StayedInStationAnchor,
         HasStochasticPrior = plan.HasStochasticPrior,
         StochasticMoveProb = plan.StochasticMoveProb,
         StochasticMoveDistanceP95Yalms = plan.StochasticMoveDistanceP95Yalms,
         StochasticMoveDemandCvarGcds = plan.StochasticMoveDemandCvarGcds,
-        StochasticLeyLinesDwellProb = plan.StochasticLeyLinesDwellProb,
+        StochasticStationDwellProb = plan.StochasticStationDwellProb,
         ExpectedInstantDemandMeanGcds = plan.ExpectedInstantDemandMeanGcds,
         TargetPoint = plan.TargetPointXZ,
         NextWaypoint = plan.NextWaypointXZ,
@@ -1266,12 +1297,12 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             Urgency01 = urgency01,
             RequiredMoveDistanceYalms = plan.RequiredMoveDistanceYalms,
             PreferredSlidecastDir = plan.PreferredSlidecastDir,
-            StayedInLeyLines = plan.StayedInLeyLines,
+            StayedInStationAnchor = plan.StayedInStationAnchor,
             HasStochasticPrior = plan.HasStochasticPrior,
             StochasticMoveProb = plan.StochasticMoveProb,
             StochasticMoveDistanceP95Yalms = plan.StochasticMoveDistanceP95Yalms,
             StochasticMoveDemandCvarGcds = plan.StochasticMoveDemandCvarGcds,
-            StochasticLeyLinesDwellProb = plan.StochasticLeyLinesDwellProb,
+            StochasticStationDwellProb = plan.StochasticStationDwellProb,
             ExpectedInstantDemandMeanGcds = plan.ExpectedInstantDemandMeanGcds,
             TargetPoint = target,
             NextWaypoint = needsMove ? nextWp : player.Position,

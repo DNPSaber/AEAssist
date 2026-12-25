@@ -195,6 +195,19 @@ internal readonly ref struct ViperContext
 
     public bool AllowStandardGcd => !InReawakenWindow && !YieldForFollowup;
 
+    public bool AllowWrithingSnap
+    {
+        get
+        {
+            if (!HasTarget)
+                return false;
+            var enabled = SettingQuery.ReadBoolOrDefault(CallbackContext, ViperSettings.AutoRangedFiller, true);
+            var target = Target;
+            return Policy.TrackerSnapshot.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
+                Frame, in target, Distance, DowntimeInMs, enabled, MeleeRange);
+        }
+    }
+
     public bool InCoilCombo => Gauge.DreadCombo is ViperDreadCombo.Dreadwinder
         or ViperDreadCombo.HuntersCoil or ViperDreadCombo.SwiftskinsCoil;
 

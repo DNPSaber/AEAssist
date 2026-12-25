@@ -9,7 +9,7 @@ public sealed record FourAxisBenchmarkRunOptions
     /// <summary>默认运行选项（执行全部 5 个内置核心基准场景）。</summary>
     public static FourAxisBenchmarkRunOptions Default => new();
 
-    /// <summary>可选场景过滤键（支持 <c>S1</c>..<c>S5</c> 或完整场景 ID，区分大小写无关）。</summary>
+    /// <summary>可选场景过滤键（支持 <c>S1</c>..<c>S6</c> 或完整场景 ID，区分大小写无关）。</summary>
     public string? ScenarioFilter { get; init; }
 }
 

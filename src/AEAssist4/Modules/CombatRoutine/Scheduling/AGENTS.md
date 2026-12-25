@@ -14,10 +14,10 @@
 - `ManualActionQueue` / `HotbarPressSequence` — 热栏插队（容量 4）；入 GCD 队列后每 `140ms` 续播热栏动画（`SimulateHotbarPress`，默认开启）。
 - `DamageMarkerTracker` / `IncomingDamageMitigation` — 合并读条/BossMod/时间轴减伤（兼读顶层 `Events` 与 `PhaseGraph.Phases[*].Events`，含别名与 `Medium` 团伤预减伤），已被职业时间轴脚本 `mit.*` 命令监听接管的机制事件不再由自动减伤重复响应（按机制事件粒度、分团伤/死刑通道，动作/别名 + 命中时刻匹配；过滤在候选入池前逐条判定），`CombatRoutineService` 同步以阶段 `Knockback` 回填 `KnockbackAtMs`。DSR 圣杖阶段由 `DsrSanctityKnockback` 识别机制时段，框架按实际读条和玩家站位复核防击退预测。
 - `AttemptLedger` / `GcdCycleTracker` / `ActionConfirmationRules` — attempt 生命周期、GCD 周期（`WrapThresholdMs = 250`，`GcdQueueMissGraceMs = 200`）与三段式确认豁免/变体兼容。
-- `BossModRebornIpc`（`BossModFrameHints`、`BossModStatusSnapshot`）/ `MovementActionCatalog` — 副本非 PvP 帧经 `ICallGateSubscriber` 读 `BossMod.Movement.IsMoving`、`Hints`（位掩码/伤害兜底/禁区/安全冲刺按需校验）/`Timeline`/`HasActiveModule`。
+- `BossModRebornIpc`（`BossModFrameHints`、`BossModStatusSnapshot`）/ `BossModRebornReflectionFallback` / `MovementActionCatalog` — 副本非 PvP 帧经 `ICallGateSubscriber` 读 `BossMod.Movement.IsMoving`、`Hints`（位掩码/伤害兜底/禁区/安全冲刺按需校验）/`Timeline`/`HasActiveModule`；兼容原版/第三方未修改 BMR（匹配 `BossModReborn`/`BossMod` 插件名、热病本地强断读条、定制 IPC 缺失时表达式编译只读反射兜底凝视倒计时与死刑点名掩码、`BossMod.Config.SetTemporary` 临时让权及预设身位桥接回退 `AI.GetPreset` 并自动关跟随）。
 - `IncomingDamageForecastTracker` / `DefensiveMitigationTable` — 从 `ActionEffect` 伤害读数按动作记录无减伤基线，再按当前减伤与 `PlayerSnapshot.ShieldPercent` 折算存活预测，随 `MitigationRequest.Forecast` 交给循环；状态减伤百分比表随版本维护。
 - `CombatRoutineIpcProvider` / `MeleePositionalAdvisor` — `AEAssist4.*` IPC；`MeleePositionalAdvisor` 过滤 `IsOmnidirectional` 并前瞻身位。
-- `MeleePositionalHint` / `MeleePositionalGuides` — 共用当帧投影绘制身位提示、判定点与范围圈（坦克/近战 3m、其他战斗职能 25m；无待执行身位技能时仍按开关显示）。
+- `MeleePositionalHint` / `MeleePositionalGuides` — 共用当帧投影绘制身位提示、判定点与范围圈（坦克/近战 3m、其他战斗职能 25m；远程物理/法系/治疗默认隐藏范围圈且可开关，不影响判定点；无待执行身位技能时仍按开关显示）。
 - 契约与诊断：`ICombatRoutineService`、`CombatRoutineOverviewState`、`ICombatRoutineHost`、`CombatRoutineSnapshot`、`SchedulerDiagnostics`、`BoundedHistory`、`FrameView`、`DebugVerdicts.cs`（`DebugVerdictRegisters`）。
 
 ## 每帧顺序与优先级

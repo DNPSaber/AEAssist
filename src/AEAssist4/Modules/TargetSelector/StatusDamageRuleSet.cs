@@ -57,22 +57,73 @@ internal sealed class StatusDamageRuleSet
             sameName.Add(status);
         }
 
-        uint[] ResolveStatusIds(string name, uint sourceIcon)
+        uint[] ResolveStatusIds(string name, in StatusTextInfo source)
         {
             if (!byName.TryGetValue(name, out var sameName) || sameName.Count == 0)
                 return [];
             if (sameName.Count == 1)
                 return [sameName[0].StatusId];
-            var paired = new List<uint>(sameName.Count);
+            var paired = new List<StatusTextInfo>(sameName.Count);
             foreach (var candidate in sameName)
-                if (Math.Abs((long)candidate.Icon - sourceIcon) <= IconPairDistance)
-                    paired.Add(candidate.StatusId);
-            if (paired.Count > 0)
-                return paired.ToArray();
+                if (Math.Abs((long)candidate.Icon - source.Icon) <= IconPairDistance)
+                    paired.Add(candidate);
+            if (paired.Count == 1)
+                return [paired[0].StatusId];
+            if (paired.Count > 1)
+            {
+                // 平行连续同名状态块（例如 5357..5364 与 5365..5372）按偏移量一一配对。
+                if (TryGetContiguousRun(paired, out var targetRunStart)
+                    && source.Name.Length > 0
+                    && byName.TryGetValue(source.Name, out var sourceSameName)
+                    && sourceSameName.Count >= paired.Count)
+                {
+                    var sourceGroup = new List<StatusTextInfo>(sourceSameName.Count);
+                    foreach (var candidate in sourceSameName)
+                        if (Math.Abs((long)candidate.Icon - source.Icon) <= IconPairDistance)
+                            sourceGroup.Add(candidate);
+                    if (sourceGroup.Count == paired.Count
+                        && TryGetContiguousRun(sourceGroup, out var sourceRunStart))
+                    {
+                        var offset = source.StatusId - sourceRunStart;
+                        if (offset < (uint)paired.Count)
+                            return [targetRunStart + offset];
+                    }
+                }
+
+                var pairedIds = new uint[paired.Count];
+                for (var i = 0; i < pairedIds.Length; i++)
+                    pairedIds[i] = paired[i].StatusId;
+                return pairedIds;
+            }
             var all = new uint[sameName.Count];
             for (var i = 0; i < all.Length; i++)
                 all[i] = sameName[i].StatusId;
             return all;
+        }
+
+        static bool TryGetContiguousRun(List<StatusTextInfo> items, out uint runStart)
+        {
+            runStart = 0;
+            if (items.Count <= 1)
+                return false;
+            var min = items[0].StatusId;
+            var max = min;
+            for (var i = 1; i < items.Count; i++)
+            {
+                var id = items[i].StatusId;
+                if (id < min)
+                    min = id;
+                if (id > max)
+                    max = id;
+            }
+            if ((ulong)max - min + 1UL != (ulong)items.Count)
+                return false;
+            for (var i = 0; i < items.Count; i++)
+                for (var j = i + 1; j < items.Count; j++)
+                    if (items[i].StatusId == items[j].StatusId)
+                        return false;
+            runStart = min;
+            return true;
         }
 
         foreach (var status in statuses)
@@ -84,13 +135,13 @@ internal sealed class StatusDamageRuleSet
             var match = RequiredCn.Match(description);
             if (!match.Success)
                 match = RequiredEn.Match(description);
-            if (match.Success && ResolveStatusIds(match.Groups["name"].Value, status.Icon) is { Length: > 0 } required)
+            if (match.Success && ResolveStatusIds(match.Groups["name"].Value, in status) is { Length: > 0 } required)
                 rules._requiredPlayerStatuses[status.StatusId] = required;
 
             match = BlockedByPlayerCn.Match(description);
             if (!match.Success)
                 match = BlockedByPlayerEn.Match(description);
-            if (match.Success && ResolveStatusIds(match.Groups["name"].Value, status.Icon) is { Length: > 0 } blockers)
+            if (match.Success && ResolveStatusIds(match.Groups["name"].Value, in status) is { Length: > 0 } blockers)
                 rules._blockingPlayerStatuses[status.StatusId] = blockers;
 
             match = AllowedTargetCn.Match(description);
@@ -108,7 +159,7 @@ internal sealed class StatusDamageRuleSet
             {
                 var name = match.Groups["name"].Value;
                 rules._blockedTargetNames[status.StatusId] = name;
-                if (ResolveStatusIds(name, status.Icon) is { Length: > 0 } blockedStatuses)
+                if (ResolveStatusIds(name, in status) is { Length: > 0 } blockedStatuses)
                     rules._blockedTargetStatuses[status.StatusId] = blockedStatuses;
             }
         }
@@ -119,7 +170,14 @@ internal sealed class StatusDamageRuleSet
     private static bool MayDescribeDamageGate(string description) => GateHint.IsMatch(description);
 
     /// <summary>把当前帧中玩家无法造成伤害的目标 ObjectId 加入 blockedTargets。</summary>
-    public void CollectBlockedTargets(in CombatFrame frame, HashSet<ulong> blockedTargets)
+    public void CollectBlockedTargets(in CombatFrame frame, HashSet<ulong> blockedTargets) =>
+        CollectTargetGatesCore(frame, blockedTargets, preferredTargets: null);
+
+    /// <summary>收集当前帧中玩家无法造成伤害的目标，以及玩家满足其状态要求的优先目标。</summary>
+    public void CollectTargetGates(in CombatFrame frame, HashSet<ulong> blockedTargets, HashSet<ulong> preferredTargets) =>
+        CollectTargetGatesCore(frame, blockedTargets, preferredTargets);
+
+    private void CollectTargetGatesCore(in CombatFrame frame, HashSet<ulong> blockedTargets, HashSet<ulong>? preferredTargets)
     {
         if (RuleCount == 0)
             return;
@@ -152,14 +210,27 @@ internal sealed class StatusDamageRuleSet
                 continue;
 
             var blocked = false;
+            var matchedRequirement = false;
             if (_requiredPlayerStatuses.TryGetValue(status.StatusId, out var required))
-                blocked = !PlayerHasAnyStatus(frame, required);
+            {
+                if (PlayerHasAnyStatus(frame, required))
+                    matchedRequirement = true;
+                else
+                    blocked = true;
+            }
             if (!blocked && _blockingPlayerStatuses.TryGetValue(status.StatusId, out var blockers))
                 blocked = PlayerHasAnyStatus(frame, blockers);
             if (!blocked && _frameBlockedStatusIds.Count > 0 && _frameBlockedStatusIds.Contains(status.StatusId))
                 blocked = true;
             if (blocked)
+            {
                 blockedTargets.Add(targetId);
+                preferredTargets?.Remove(targetId);
+            }
+            else if (matchedRequirement && preferredTargets is not null && !blockedTargets.Contains(targetId))
+            {
+                preferredTargets.Add(targetId);
+            }
         }
 
         if (_frameAllowedName is null && _frameBlockedNames.Count == 0)
@@ -171,9 +242,15 @@ internal sealed class StatusDamageRuleSet
                 continue;
             var name = ResolveBnpcName(nameId);
             if (_frameAllowedName is not null && !string.Equals(name, _frameAllowedName, StringComparison.Ordinal))
+            {
                 blockedTargets.Add(entity.ObjectId);
+                preferredTargets?.Remove(entity.ObjectId);
+            }
             else if (name is not null && _frameBlockedNames.Count > 0 && _frameBlockedNames.Contains(name))
+            {
                 blockedTargets.Add(entity.ObjectId);
+                preferredTargets?.Remove(entity.ObjectId);
+            }
         }
     }
 

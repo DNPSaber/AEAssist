@@ -29,6 +29,8 @@ public static class Program
             return BmrTranspilerCommand.Run(args);
         if (command == "audit-bmr")
             return BmrAuditCommand.Run(args);
+        if (command == "diff-facts")
+            return Ae4FactDiffCommand.Run(args);
 
         try
         {
@@ -255,6 +257,7 @@ public static class Program
         Console.WriteLine("  export-metadata --maplist <maplist.json> --out <duties.json> (legacy bootstrapper; superseded by DutyDataGen.Lumina sync-metadata)");
         BmrTranspilerCommand.PrintUsage();
         BmrAuditCommand.PrintUsage();
+        Ae4FactDiffCommand.PrintUsage();
         RecordingCommand.PrintUsage();
     }
 }

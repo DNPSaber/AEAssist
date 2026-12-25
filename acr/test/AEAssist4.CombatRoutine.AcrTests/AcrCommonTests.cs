@@ -423,7 +423,15 @@ public sealed class AcrCommonTests
 
         Assert.Equal(2, ui.Panes.Count);
         Assert.Equal(["dot"], ui.Panes[0].ItemKeys);
+        Assert.Equal(["dot"], ui.Panes[0].DefaultHiddenKeys);
         Assert.Equal(["hk.dot"], ui.Panes[1].ItemKeys);
+        Assert.Empty(ui.Panes[1].DefaultHiddenKeys);
+
+        // 显式指定 defaultHidden: false 时不写入 DefaultHiddenKeys。
+        var visibleToggleUi = new AcrStandardUiBuilder()
+            .AddToggle("dot", "ai.dot", "ai.dot.short", defaultValue: true, defaultHidden: false)
+            .Build();
+        Assert.Empty(visibleToggleUi.Panes[0].DefaultHiddenKeys);
 
         // 显式声明窗格时必须原样保留，不自动覆盖。
         var customPane = new OverlayPane("custom.pane", "custom.title", OverlayPaneKind.Controls, ["dot"], DefaultPerRow: 2);
@@ -434,6 +442,80 @@ public sealed class AcrCommonTests
         var preserved = Assert.Single(explicitUi.Panes);
         Assert.Equal("custom.pane", preserved.Key);
         Assert.Equal(2, preserved.DefaultPerRow);
+    }
+
+    [Fact]
+    public void MeleeEngagementTrackerHandlesMicroDisengageApproachCastTailDowntimeAndToggle()
+    {
+        var tracker = new MeleeEngagementTracker();
+        static CombatFrame MakeFrame(long nowMs, float playerZ, bool moving = true, bool bossCasting = false, long castRemMs = 0, long? downtimeMs = null)
+        {
+            var player = new PlayerSnapshot(1, JobId.Dragoon, 100, new System.Numerics.Vector3(0, 0, playerZ), 0, 100, 100, 10000, 10000, moving)
+            {
+                HitboxRadiusYalms = 0.5f,
+            };
+            var boss = new EntitySnapshot(2, 100, CombatEntityCategory.Hostile, System.Numerics.Vector3.Zero, 1.0f, 0, false, bossCasting, bossCasting ? 99u : 0u, bossCasting ? castRemMs : 0, true, true, false, true, 1000, 1000, 0, 0, 1);
+            var hints = downtimeMs is { } dt ? new WorldHints { IsAvailable = true, NextDowntimeInMs = dt } : default;
+            return new CombatFrame(
+                new CombatFrameHeader(nowMs, 1, 1),
+                player,
+                new CurrentTargetSnapshot(2),
+                default,
+                new[] { boss },
+                default,
+                null,
+                default,
+                new EncounterSnapshot(true, nowMs, null, 1, 1, DutyState.InProgress, 0, false, false, false, 100),
+                default,
+                default,
+                default,
+                default,
+                default,
+                default)
+            {
+                WorldHints = hints,
+            };
+        }
+
+        // ① 6y 站桩无贴身前史：第 1 帧立即放行（保障 ranged6y 离线审计 100% Uptime）。
+        var farStart = MakeFrame(1000, 7.0f, moving: false);
+        tracker.Observe(farStart, farStart.Entities.Span[0], 3.0f);
+        Assert.True(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(farStart, farStart.Entities.Span[0], 6.0f, long.MaxValue, true));
+
+        // ② 贴身后微退到 4.0y：450ms 内憋刀，满 450ms 后放行。
+        tracker.Reset();
+        var melee = MakeFrame(1000, 3.0f, moving: false);
+        tracker.Observe(melee, melee.Entities.Span[0], 3.0f);
+        var stepOut = MakeFrame(1100, 5.0f, moving: false); // dist = 4.0y (gap = 1.0y)
+        tracker.Observe(stepOut, stepOut.Entities.Span[0], 3.0f);
+        Assert.False(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(stepOut, stepOut.Entities.Span[0], 4.0f, long.MaxValue, true));
+        var holdWait = MakeFrame(1400, 5.0f, moving: false);
+        tracker.Observe(holdWait, holdWait.Entities.Span[0], 3.0f);
+        Assert.False(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(holdWait, holdWait.Entities.Span[0], 4.0f, long.MaxValue, true));
+        var timedOut = MakeFrame(1550, 5.0f, moving: false);
+        tracker.Observe(timedOut, timedOut.Entities.Span[0], 3.0f);
+        Assert.True(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(timedOut, timedOut.Entities.Span[0], 4.0f, long.MaxValue, true));
+
+        // ③ 目标读条尾段 <= 800ms：顺延憋刀窗口到 castRemMs + 250ms。
+        var castTail = MakeFrame(1600, 5.0f, moving: false, bossCasting: true, castRemMs: 600);
+        tracker.Observe(castTail, castTail.Entities.Span[0], 3.0f);
+        Assert.False(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(castTail, castTail.Entities.Span[0], 4.0f, long.MaxValue, true));
+
+        // ④ 即将上天/停手 <= 2000ms：无条件立即放行。
+        Assert.True(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(castTail, castTail.Entities.Span[0], 4.0f, 1_500, true));
+
+        // ⑤ 玩家关闭开关：全程拦截。
+        Assert.False(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(timedOut, timedOut.Entities.Span[0], 6.0f, 1_000, false));
+
+        // ⑥ 从 7.0y 以 > 5y/s 高速冲向近战圈（ETA <= 0.80s）：憋住飞镖。
+        tracker.Reset();
+        var run0 = MakeFrame(2000, 8.0f, moving: true); // dist = 7.0y
+        var run1 = MakeFrame(2100, 7.2f, moving: true); // dist = 6.2y (delta = 0.8y / 0.1s = 8 y/s)
+        var run2 = MakeFrame(2200, 6.4f, moving: true); // dist = 5.4y, gap = 2.4y, eta ~= 0.3s
+        tracker.Observe(run0, run0.Entities.Span[0], 3.0f);
+        tracker.Observe(run1, run1.Entities.Span[0], 3.0f);
+        tracker.Observe(run2, run2.Entities.Span[0], 3.0f);
+        Assert.False(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(run2, run2.Entities.Span[0], 5.4f, long.MaxValue, true));
     }
 
     [Fact]

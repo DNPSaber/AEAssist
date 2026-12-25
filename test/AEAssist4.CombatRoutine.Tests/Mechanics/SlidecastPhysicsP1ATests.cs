@@ -158,13 +158,18 @@ public sealed class SlidecastPhysicsP1ATests
 
         // 3. Active Ley Lines near outer edge: outer-rim penalty (<= 7.5) never overrides LeyLinesCliffPenalty (50.0).
         var llCenter = new Vector2(17.5f, 0f);
+        var llZones = SpatialValueZoneSet.Empty;
+        var llZone = SpatialValueZone.CreateCircle(
+            1u, llCenter, 2.85f, 50.0f, ZonePriorityLayer.SelfAnchor,
+            ZoneFlags.IsPrimarySelfAnchor | ZoneFlags.SampleBoundaryRing | ZoneFlags.IntersectActiveHazards | ZoneFlags.SuppressExtraClearance | ZoneFlags.RelaxNonExactGoal,
+            edgeSoftWeightScale: 0.15f, safeHorizonSec: 10f, boundarySampleCount: 12);
+        llZones.TryAdd(in llZone);
         var llPlayer = new SolverPlayerState
         {
             Position = llCenter,
             MoveSpeedYalmsPerSec = 6.0f,
             EffectiveGcdSec = 2.5f,
-            HasActiveLeyLines = true,
-            ActiveLeyLinesCenterXZ = llCenter
+            ValueZones = llZones
         };
         ReadOnlySpan<HazardPrimitive> llHazard =
         [
@@ -173,7 +178,7 @@ public sealed class SlidecastPhysicsP1ATests
         var llResult = solver.Solve(workspace, in Circle20Arena, llHazard, GoalSpec.None(), in llPlayer, nowSec: 0f, in config);
 
         Assert.True(llResult.PlanNeedsMove);
-        Assert.True(llResult.StayedInLeyLines);
+        Assert.True(llResult.StayedInStationAnchor);
         Assert.True(Vector2.Distance(llResult.TargetPoint, llCenter) <= 2.87f);
     }
 

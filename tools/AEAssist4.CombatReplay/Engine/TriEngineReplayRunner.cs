@@ -303,6 +303,8 @@ public sealed class TriEngineReplayRunner
             config.Probe.Enabled = false;
             config.Mechanics.Enabled = options.EnableTrust;
             config.Mechanics.ControlMovement = options.EnableTrust;
+            config.Mechanics.AutoApproachTargetInCombat = options.AutoApproachTargetInCombat;
+            config.Mechanics.EnableTimelineChoreography = options.EnableTimelineChoreography;
             config.Mechanics.AsyncSolverEnabled = options.AsyncSolverEnabled;
             config.Mechanics.Radar.Enabled = options.EnableTrust; // 供回放帧读取合并后危险快照。
             config.Mechanics.Coop.ForceHumanPartyMode = true;
@@ -363,18 +365,30 @@ public sealed class TriEngineReplayRunner
             if (options.EnableTrust && timeline.TerritoryId != 0)
                 _ = encounterHost.PrewarmTerritoryForReplay(timeline.TerritoryId, TimeSpan.FromSeconds(15));
 
-            // 按 EncounterTimelineLoader 真实目录规范落盘并显式激活；只有真实加载成功才上报 TimelineLoaded = true。
+            // 按 EncounterTimelineLoader 真实目录规范落盘并显式激活；支持仅副本时间轴（encounter-only）自动发现与加载。
+            var combatTimelineService = App.Resolve<CombatTimelineService>();
             var timelineLoaded = false;
             var timelineScriptLoaded = false;
             var timelineScriptTripped = false;
             var timelineStaged = false;
-            if (options.EnableTimeline && !string.IsNullOrWhiteSpace(options.JobTimelineJson))
+            var isEncounterOnly = string.IsNullOrWhiteSpace(options.JobTimelineJson);
+            var effectiveEncounterTimeline = options.EncounterTimelineJson;
+            if (string.IsNullOrWhiteSpace(effectiveEncounterTimeline)
+                && (options.EnableTimeline || options.EnableTrust)
+                && timeline.TerritoryId != 0u)
+            {
+                effectiveEncounterTimeline = ResolveAutoEncounterTimelinePath(timeline.TerritoryId);
+            }
+
+            var shouldStageTimeline = (options.EnableTimeline && (!isEncounterOnly || !string.IsNullOrWhiteSpace(effectiveEncounterTimeline)))
+                || (options.EnableTrust && isEncounterOnly && !string.IsNullOrWhiteSpace(effectiveEncounterTimeline));
+            if (shouldStageTimeline)
             {
                 timelineStaged = TryStageAndActivateTimeline(
                     tempConfigDir,
                     timeline.TerritoryId,
                     loadedRotationId ?? "replay",
-                    options.EncounterTimelineJson,
+                    effectiveEncounterTimeline,
                     options.JobTimelineJson,
                     App.Resolve<EncounterTimelineLoader>(),
                     combatService);
@@ -387,13 +401,19 @@ public sealed class TriEngineReplayRunner
             var activePriorityAdds = new HashSet<ulong>();
             var currentTickPriorityAdds = new HashSet<ulong>();
             var endedPriorityAddsBuf = new List<ulong>(8);
-            var previousHazards = new List<(HazardPrimitive Primitive, uint ActionId)>(32);
+            var previousHazards = new List<(HazardPrimitive Primitive, uint ActionId, uint RuleId)>(32);
             var activeStatuses = new Dictionary<(ulong Target, uint StatusId), (ulong Source, uint StatusId, long ExpireAtMs, byte Stacks, ushort ExtraParam)>();
             var activeRaidBuffKeys = new HashSet<(ulong Target, uint StatusId)>();
             var activeSelfMitExpireMs = new Dictionary<uint, long>();
             var lastMitUseLogCursor = 0;
             var worldStatusCopyBuf = new StatusSnapshot[SimulatedCombatWorld.StatusCapacity];
             var activeCasts = new Dictionary<ulong, List<ActiveCastEntry>>();
+            var activeModelStates = new Dictionary<ulong, byte>();
+            var completedCastSnapshots = new Dictionary<(ulong SourceObjId, uint ActionId), CompletedCastSnapshot>();
+            var lastKnownActorPosXZ = new Dictionary<ulong, Vector2>(64);
+            var lastKnownActorFacing = new Dictionary<ulong, float>(64);
+            var arenaCenterXZ = new Vector2(tape.Calibration.TargetCenterX, tape.Calibration.TargetCenterZ);
+            var estimatedArenaRadius = EstimateArenaRadiusYalms(worldTracks, allyTracks, arenaCenterXZ);
             uint nextCastSeq = 0u;
             var downlinkQueue = new List<(long DeliverAtMs, ulong Sequence, CombatEvent Event)>(32);
             var bossTrack = worldTracks.FirstOrDefault(static t => t.Kind == ReplayEntityKind.Boss);
@@ -468,7 +488,7 @@ public sealed class TriEngineReplayRunner
                 if (elapsedMs > 0L)
                     world.Advance(stepMs);
 
-                PruneExpired(activeCasts, activeStatuses, elapsedMs, world);
+                PruneExpired(activeCasts, activeStatuses, elapsedMs, world, completedCastSnapshots, lastKnownActorPosXZ, lastKnownActorFacing);
                 if (sprintCooldownRemSec > 0f)
                     sprintCooldownRemSec = MathF.Max(0f, sprintCooldownRemSec - stepSec);
                 if (sprintBuffRemSec > 0f)
@@ -547,6 +567,15 @@ public sealed class TriEngineReplayRunner
                                         }
                                         if (removeIdx >= 0)
                                         {
+                                            var removed = castList[removeIdx];
+                                            completedCastSnapshots[(srcObjId, te.ActionId)] = CaptureCompletedCastSnapshot(
+                                                srcObjId,
+                                                in removed,
+                                                te,
+                                                actorById,
+                                                lastKnownActorPosXZ,
+                                                lastKnownActorFacing,
+                                                elapsedMs);
                                             castList.RemoveAt(removeIdx);
                                             if (castList.Count == 0)
                                                 activeCasts.Remove(srcObjId);
@@ -584,6 +613,11 @@ public sealed class TriEngineReplayRunner
 
                         case ReplayTimelineEventKind.NpcYell:
                             downlinkQueue.Add((deliverAtMs, seq, new CombatEvent(CombatEventKind.NpcYell, srcObjId, te.ActionId, simNowMs, ++ordinal, seq, tgtObjId, AuxiliaryValue: te.AuxValue)));
+                            break;
+
+                        case ReplayTimelineEventKind.PlayActionTimeline:
+                            activeModelStates[srcObjId] = (byte)(te.AuxValue & 0xFFu);
+                            downlinkQueue.Add((deliverAtMs, seq, new CombatEvent(CombatEventKind.PlayActionTimeline, srcObjId, te.ActionId, simNowMs, ++ordinal, seq, tgtObjId, AuxiliaryValue: te.AuxValue)));
                             break;
 
                         case ReplayTimelineEventKind.WeatherChanged:
@@ -700,6 +734,8 @@ public sealed class TriEngineReplayRunner
                         dead = true;
 
                     allyLiveXZ[ally.ObjectId] = axz;
+                    lastKnownActorPosXZ[ally.ObjectId] = axz;
+                    lastKnownActorFacing[ally.ObjectId] = afacing;
                     simEntities.Add(new SimEntity(
                         new EntitySnapshot(
                             ObjectId: ally.ObjectId,
@@ -826,6 +862,8 @@ public sealed class TriEngineReplayRunner
                         continue;
 
                     SparseTrajectoryReconstructor.SamplePoseClamped(wt, elapsedMs, out var wxz, out var wfacing, out var wMoving, out var wTargetable, out _);
+                    lastKnownActorPosXZ[wt.ObjectId] = wxz;
+                    lastKnownActorFacing[wt.ObjectId] = wfacing;
                     var dead = wt.DeathAtMs.HasValue && elapsedMs >= wt.DeathAtMs.Value;
                     var aliveAndTargetable = wTargetable && !dead;
                     if (wt.Kind == ReplayEntityKind.Boss)
@@ -955,6 +993,7 @@ public sealed class TriEngineReplayRunner
                             {
                                 IsBoss = wt.Kind == ReplayEntityKind.Boss,
                                 ObjectKind = wt.Kind == ReplayEntityKind.EventObj ? EntityObjectKind.EventObj : EntityObjectKind.BattleNpc,
+                                ModelState = activeModelStates.TryGetValue(wt.ObjectId, out var wtModelState) ? wtModelState : null,
                                 CastLocation = item.IsCasting && item.CastLocationXZ is { } cl
                                     ? new Vector3(cl.X, 0f, cl.Y)
                                     : null,
@@ -1125,16 +1164,41 @@ public sealed class TriEngineReplayRunner
                         }
                         else if (previousHazards.Count > 0)
                         {
-                            EvaluateHazardHit(adjudicator, fourAxis, previousHazards, actionData, quantizer, simNowMs, elapsedMs, nowSec, encounterHost.ActiveDutyKey, ae, serverNowXZ, ghostXZ);
+                            EvaluateHazardHit(adjudicator, fourAxis, previousHazards, actionData, quantizer, simNowMs, elapsedMs, nowSec, estimatedArenaRadius, encounterHost.ActiveDutyKey, ae, serverNowXZ, ghostXZ);
                         }
                     }
                     else if (previousHazards.Count > 0)
                     {
-                        EvaluateHazardHit(adjudicator, fourAxis, previousHazards, actionData, quantizer, simNowMs, elapsedMs, nowSec, encounterHost.ActiveDutyKey, ae, serverNowXZ, ghostXZ);
+                        EvaluateHazardHit(adjudicator, fourAxis, previousHazards, actionData, quantizer, simNowMs, elapsedMs, nowSec, estimatedArenaRadius, encounterHost.ActiveDutyKey, ae, serverNowXZ, ghostXZ);
                     }
 
                     if (!mitChecked && ae.IsUnavoidable)
                         adjudicator.RecordMitigationCheck(elapsedMs, ae.ActionId, ae.Label, playerHasMitigation, serverNowXZ, ghostXZ);
+
+                    // 独立 Lumina 读条几何基准探针（完全独立于 EncounterHost 与 previousHazards）。
+                    var isExplicitlyUnavoidable = timeline.HitRules.TryGetValue(ae.ActionId, out var gtRule)
+                        && gtRule.Kind == ReplayHitRuleKind.Unavoidable;
+                    if (!isExplicitlyUnavoidable && !ae.IsUnavoidable)
+                    {
+                        var aeSrcObjId = ResolveObjectId(ae.SourceActorId, actorById, selfObjectId);
+                        completedCastSnapshots.TryGetValue((aeSrcObjId, ae.ActionId), out var castSnap);
+                        var hasCastSnap = castSnap.ActionId == ae.ActionId && castSnap.EndAtMs > 0L;
+                        EvaluateIndependentGroundTruthHit(
+                            adjudicator,
+                            previousHazards,
+                            actionData,
+                            actorById,
+                            lastKnownActorPosXZ,
+                            lastKnownActorFacing,
+                            selfObjectId,
+                            estimatedArenaRadius,
+                            elapsedMs,
+                            nowSec,
+                            ae,
+                            hasCastSnap ? castSnap : null,
+                            serverNowXZ,
+                            ghostXZ);
+                    }
                 }
 
                 // (c) 单一宿主帧驱动：Timeline + ACR + DI MechanicsCoordinator 同帧运行！
@@ -1145,20 +1209,20 @@ public sealed class TriEngineReplayRunner
                     if (elapsedMs <= stepMs)
                     {
                         if (!timelineLoaded
-                            && !string.IsNullOrWhiteSpace(combatService.ActiveTimelineName)
-                            && tlStatus.LoadOutcome == EncounterTimelineLoadOutcome.Loaded)
+                            && (tlStatus.LoadOutcome == EncounterTimelineLoadOutcome.Loaded
+                                || combatTimelineService.Current is not null))
                         {
                             timelineLoaded = true;
                         }
 
-                        if (timelineLoaded && !timelineScriptLoaded
+                        if (!isEncounterOnly && timelineLoaded && !timelineScriptLoaded
                             && tlStatus.ScriptState is TimelineScriptRuntimeState.Active or TimelineScriptRuntimeState.Tripped)
                         {
                             timelineScriptLoaded = true;
                         }
                     }
 
-                    if (elapsedMs == stepMs && (!timelineLoaded || !timelineScriptLoaded))
+                    if (elapsedMs == stepMs && (!timelineLoaded || (!isEncounterOnly && !timelineScriptLoaded)))
                     {
                         Console.Error.WriteLine(
                             $"[CombatReplay] Timeline status at {elapsedMs}ms: active='{combatService.ActiveTimelineName}' "
@@ -1413,7 +1477,7 @@ public sealed class TriEngineReplayRunner
                     if (coordinator.TryGetSnapshot(out var radarSnap))
                     {
                         for (var h = 0; h < radarSnap.HazardCount; h++)
-                            previousHazards.Add((radarSnap.Hazards[h].Primitive, radarSnap.Hazards[h].ActionId));
+                            previousHazards.Add((radarSnap.Hazards[h].Primitive, radarSnap.Hazards[h].ActionId, radarSnap.Hazards[h].RuleId));
                     }
                 }
 
@@ -1689,24 +1753,45 @@ public sealed class TriEngineReplayRunner
     private static void EvaluateHazardHit(
         MechanicAdjudicator adjudicator,
         FourAxisMetricsTracker fourAxis,
-        List<(HazardPrimitive Primitive, uint ActionId)> hazards,
+        List<(HazardPrimitive Primitive, uint ActionId, uint RuleId)> hazards,
         IMemApiData actionData,
         ClientPositionPacketQuantizer quantizer,
         long simNowMs,
         long elapsedMs,
         float nowSec,
+        float estimatedArenaRadius,
         string? phaseId,
         ReplayTimelineEvent ae,
         Vector2 serverPosXZ,
         Vector2 ghostXZ)
     {
         // 单体平砍/普攻（CastType=1 且 EffectRange<=0.5）绝不当作场地 AoE 机制受击判定。
-        if (ae.ActionId != 0u
-            && actionData.TryGetActionGeometry(ae.ActionId, out var aeGeom)
-            && aeGeom.CastType == 1
-            && aeGeom.EffectRange <= 0.5f)
-        {
+        ActionGeometryInfo aeGeom = default;
+        var hasAeGeom = ae.ActionId != 0u && actionData.TryGetActionGeometry(ae.ActionId, out aeGeom);
+        if (hasAeGeom && aeGeom.CastType == 1 && aeGeom.EffectRange <= 0.5f)
             return;
+
+        // 判断是否为全屏/非空间 AoE，避免未绑定 ActionId 的临时危险原语误匹配到全屏伤害或普攻。
+        var fullArenaThreshold = MathF.Max(30f, estimatedArenaRadius * 1.45f);
+        var isNonSpatialOrRaidwide = hasAeGeom
+            && (aeGeom.CastType is not (2 or 3 or 4 or 5 or 8 or 10 or 11 or 12 or 13)
+                || aeGeom.EffectRange <= 0.5f
+                || (aeGeom.CastType is 2 or 5 && aeGeom.EffectRange >= fullArenaThreshold));
+
+        var hasExplicitActionMatch = false;
+        if (ae.ActionId != 0u)
+        {
+            for (var h = 0; h < hazards.Count; h++)
+            {
+                var item = hazards[h];
+                if (IsKnockbackPreImageHazard(item.Primitive, item.RuleId))
+                    continue;
+                if (item.ActionId == ae.ActionId)
+                {
+                    hasExplicitActionMatch = true;
+                    break;
+                }
+            }
         }
 
         // 仅评估与当前结算时间窗重叠且 ActionId 匹配（或未绑定 ActionId 且临近结算）的有效危险原语，并按当前时刻采样移动/旋转几何。
@@ -1719,9 +1804,11 @@ public sealed class TriEngineReplayRunner
             {
                 var item = hazards[h];
                 var hz = item.Primitive;
+                if (IsKnockbackPreImageHazard(hz, item.RuleId))
+                    continue;
                 var match = item.ActionId != 0u
                     ? ae.ActionId == item.ActionId && nowSec >= hz.StartSec - 0.15f && nowSec <= hz.EndSec + 0.40f && (hz.EndSec - nowSec) <= 0.55f
-                    : nowSec >= hz.StartSec - 0.15f && nowSec <= hz.EndSec + 0.20f && (hz.EndSec - nowSec) <= 0.55f;
+                    : !hasExplicitActionMatch && !isNonSpatialOrRaidwide && nowSec >= hz.StartSec - 0.15f && nowSec <= hz.EndSec + 0.20f && (hz.EndSec - nowSec) <= 0.55f;
                 if (!match)
                     continue;
                 var evalHz = hz.IsMovingOrRotating ? hz.AtTime(nowSec) : hz;
@@ -1740,6 +1827,8 @@ public sealed class TriEngineReplayRunner
         {
             var item = hazards[h];
             var hz = item.Primitive;
+            if (IsKnockbackPreImageHazard(hz, item.RuleId))
+                continue;
             bool match;
             if (item.ActionId != 0u)
             {
@@ -1750,7 +1839,9 @@ public sealed class TriEngineReplayRunner
             }
             else
             {
-                match = nowSec >= hz.StartSec - 0.15f
+                match = !hasExplicitActionMatch
+                    && !isNonSpatialOrRaidwide
+                    && nowSec >= hz.StartSec - 0.15f
                     && nowSec <= hz.EndSec + 0.20f
                     && (hz.EndSec - nowSec) <= 0.55f;
             }
@@ -1801,12 +1892,101 @@ public sealed class TriEngineReplayRunner
             fourAxis.RecordUnplannedHit(isFatal: isFatalHit);
     }
 
+    /// <summary>
+    /// 自动探测匹配指定 <paramref name="territoryId"/> 的官方基线副本时间轴文件（<c>.encounter.json</c>）。
+    /// </summary>
+    public static string? ResolveAutoEncounterTimelinePath(uint territoryId)
+    {
+        if (territoryId == 0u)
+            return null;
+
+        string[] startDirs = [Directory.GetCurrentDirectory(), AppContext.BaseDirectory];
+        var visitedRoots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var start in startDirs)
+        {
+            var cursor = new DirectoryInfo(start);
+            for (var depth = 0; depth < 8 && cursor is not null; depth++, cursor = cursor.Parent)
+            {
+                var acrBaseline = Path.Combine(cursor.FullName, "acr", "config", "timelines", "_baseline", "encounters");
+                if (visitedRoots.Add(acrBaseline) && TryFindEncounterFileByTerritory(acrBaseline, territoryId, out var matched))
+                    return matched;
+
+                var outputDir = Path.Combine(cursor.FullName, "Output");
+                if (Directory.Exists(outputDir))
+                {
+                    try
+                    {
+                        foreach (var cfgDir in Directory.EnumerateDirectories(outputDir))
+                        {
+                            var stagedBaseline = Path.Combine(cfgDir, "Timelines", "_baseline", "encounters");
+                            if (visitedRoots.Add(stagedBaseline) && TryFindEncounterFileByTerritory(stagedBaseline, territoryId, out var stagedMatched))
+                                return stagedMatched;
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static bool TryFindEncounterFileByTerritory(string encountersRoot, uint territoryId, out string? matchedPath)
+    {
+        matchedPath = null;
+        if (!Directory.Exists(encountersRoot))
+            return false;
+
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(encountersRoot, "*.encounter.json", SearchOption.AllDirectories))
+            {
+                if (TryReadEncounterTerritoryId(file, out var docTerritoryId) && docTerritoryId == territoryId)
+                {
+                    matchedPath = file;
+                    return true;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        return false;
+    }
+
+    private static bool TryReadEncounterTerritoryId(string filePath, out uint territoryId)
+    {
+        territoryId = 0u;
+        try
+        {
+            using var stream = File.OpenRead(filePath);
+            using var doc = JsonDocument.Parse(stream);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("territoryId", out var prop)
+                && prop.ValueKind == JsonValueKind.Number
+                && prop.TryGetUInt32(out var parsed))
+            {
+                territoryId = parsed;
+                return true;
+            }
+        }
+        catch
+        {
+        }
+
+        return false;
+    }
+
     private static bool TryStageAndActivateTimeline(
         string configDir,
         uint territoryId,
         string acrId,
         string? encounterJsonOrPath,
-        string jobJsonOrPath,
+        string? jobJsonOrPath,
         EncounterTimelineLoader timelineLoader,
         CombatRoutineService combatService)
     {
@@ -1816,31 +1996,56 @@ public sealed class TriEngineReplayRunner
             var timelinesRoot = Path.Combine(configDir, "Timelines");
             var territorySeg = territoryId != 0u ? territoryId.ToString() : "default";
             var encDir = Path.Combine(timelinesRoot, "encounters", territorySeg);
-            var jobDir = Path.Combine(timelinesRoot, "jobs", territorySeg, safeAcrId);
             Directory.CreateDirectory(encDir);
-            Directory.CreateDirectory(jobDir);
 
+            string? stagedEncounterFileName = null;
             if (!string.IsNullOrWhiteSpace(encounterJsonOrPath))
             {
                 var encIsFile = File.Exists(encounterJsonOrPath);
                 var encText = encIsFile ? File.ReadAllText(encounterJsonOrPath) : encounterJsonOrPath;
                 if (!TryCopyReferencedScripts(encIsFile ? encounterJsonOrPath : null, encText, encDir))
                     return false;
-                File.WriteAllText(Path.Combine(encDir, "replay.encounter.json"), encText);
+
+                if (encIsFile)
+                {
+                    var rawName = Path.GetFileName(encounterJsonOrPath);
+                    var stem = rawName.EndsWith(".encounter.json", StringComparison.OrdinalIgnoreCase)
+                        ? rawName[..^".encounter.json".Length]
+                        : Path.GetFileNameWithoutExtension(rawName);
+                    stagedEncounterFileName = $"{SanitizePathSegment(stem)}.encounter.json";
+                }
+                else
+                {
+                    stagedEncounterFileName = "replay.encounter.json";
+                }
+
+                File.WriteAllText(Path.Combine(encDir, stagedEncounterFileName), encText);
             }
 
-            var jobIsFile = File.Exists(jobJsonOrPath);
-            var jobText = jobIsFile ? File.ReadAllText(jobJsonOrPath) : jobJsonOrPath;
-            if (!TryCopyReferencedScripts(jobIsFile ? jobJsonOrPath : null, jobText, jobDir))
-                return false;
-            File.WriteAllText(Path.Combine(jobDir, "replay.job.json"), jobText);
+            var hasJobTimeline = !string.IsNullOrWhiteSpace(jobJsonOrPath);
+            if (hasJobTimeline)
+            {
+                var jobDir = Path.Combine(timelinesRoot, "jobs", territorySeg, safeAcrId);
+                Directory.CreateDirectory(jobDir);
+                var jobIsFile = File.Exists(jobJsonOrPath!);
+                var jobText = jobIsFile ? File.ReadAllText(jobJsonOrPath!) : jobJsonOrPath!;
+                if (!TryCopyReferencedScripts(jobIsFile ? jobJsonOrPath : null, jobText, jobDir))
+                    return false;
+                File.WriteAllText(Path.Combine(jobDir, "replay.job.json"), jobText);
+            }
 
             var candidates = timelineLoader.FindCandidatesInTimelinesRoots(
                 timelinesRoot,
                 bundledTimelinesRoot: null,
                 territoryId,
                 safeAcrId);
+            var stagedStem = stagedEncounterFileName is not null && stagedEncounterFileName.EndsWith(".encounter.json", StringComparison.OrdinalIgnoreCase)
+                ? stagedEncounterFileName[..^".encounter.json".Length]
+                : null;
             var candidate = candidates.FirstOrDefault(static c => c.Name.Contains("replay", StringComparison.OrdinalIgnoreCase))?.Name
+                ?? (stagedStem is not null
+                    ? candidates.FirstOrDefault(c => c.Name.Contains(stagedStem, StringComparison.OrdinalIgnoreCase))?.Name
+                    : null)
                 ?? candidates.FirstOrDefault()?.Name;
 
             combatService.SetTimelinesDirectory(timelinesRoot);
@@ -2061,7 +2266,10 @@ public sealed class TriEngineReplayRunner
         Dictionary<ulong, List<ActiveCastEntry>> casts,
         Dictionary<(ulong Target, uint StatusId), (ulong Source, uint StatusId, long ExpireAtMs, byte Stacks, ushort ExtraParam)> statuses,
         long elapsedMs,
-        SimulatedCombatWorld world)
+        SimulatedCombatWorld world,
+        Dictionary<(ulong SourceObjId, uint ActionId), CompletedCastSnapshot> completedCasts,
+        Dictionary<ulong, Vector2> lastKnownActorPosXZ,
+        Dictionary<ulong, float> lastKnownActorFacing)
     {
         List<ulong>? expiredCasts = null;
         foreach (var kv in casts)
@@ -2070,7 +2278,19 @@ public sealed class TriEngineReplayRunner
             for (var i = list.Count - 1; i >= 0; i--)
             {
                 if (list[i].EndAtMs <= elapsedMs)
+                {
+                    var expired = list[i];
+                    var srcPos = lastKnownActorPosXZ.TryGetValue(kv.Key, out var lp) ? lp : (expired.LocationXZ ?? Vector2.Zero);
+                    var srcFacing = expired.RotationRad ?? (lastKnownActorFacing.TryGetValue(kv.Key, out var lf) ? lf : 0f);
+                    completedCasts[(kv.Key, expired.ActionId)] = new CompletedCastSnapshot(
+                        expired.ActionId,
+                        srcPos,
+                        expired.LocationXZ,
+                        srcFacing,
+                        expired.TargetObjectId,
+                        expired.EndAtMs);
                     list.RemoveAt(i);
+                }
             }
             if (list.Count == 0)
                 (expiredCasts ??= []).Add(kv.Key);
@@ -2148,11 +2368,17 @@ public sealed class TriEngineReplayRunner
                 Alt: false);
     }
 
-    private static bool IsInsideActiveHazard(List<(HazardPrimitive Primitive, uint ActionId)> hazards, float nowSec, Vector2 posXZ)
+    private static bool IsKnockbackPreImageHazard(in HazardPrimitive primitive, uint ruleId) =>
+        primitive.Kind == HazardKind.KnockbackPreImage || (ruleId & 0xFFFF_0000u) == 0x4B42_0000u;
+
+    private static bool IsInsideActiveHazard(List<(HazardPrimitive Primitive, uint ActionId, uint RuleId)> hazards, float nowSec, Vector2 posXZ)
     {
         for (var h = 0; h < hazards.Count; h++)
         {
-            var hz = hazards[h].Primitive;
+            var item = hazards[h];
+            var hz = item.Primitive;
+            if (IsKnockbackPreImageHazard(hz, item.RuleId))
+                continue;
             if (nowSec >= hz.StartSec - 0.15f && nowSec <= hz.EndSec + 0.15f)
             {
                 var evalHz = hz.IsMovingOrRotating ? hz.AtTime(nowSec) : hz;
@@ -2189,6 +2415,191 @@ public sealed class TriEngineReplayRunner
         return false;
     }
 
+    private static CompletedCastSnapshot CaptureCompletedCastSnapshot(
+        ulong srcObjId,
+        in ActiveCastEntry entry,
+        ReplayTimelineEvent ae,
+        Dictionary<long, ReplayActorTrack> actorById,
+        Dictionary<ulong, Vector2> lastKnownActorPosXZ,
+        Dictionary<ulong, float> lastKnownActorFacing,
+        long elapsedMs)
+    {
+        var srcPos = lastKnownActorPosXZ.TryGetValue(srcObjId, out var lp)
+            ? lp
+            : ResolveEventPosition(ae, actorById, elapsedMs);
+        var facing = entry.RotationRad
+            ?? ae.FacingRad
+            ?? (lastKnownActorFacing.TryGetValue(srcObjId, out var lf) ? lf : ResolveEventFacing(ae, actorById, elapsedMs));
+        return new CompletedCastSnapshot(
+            entry.ActionId,
+            srcPos,
+            entry.LocationXZ,
+            facing,
+            entry.TargetObjectId,
+            entry.EndAtMs);
+    }
+
+    private static float EstimateArenaRadiusYalms(
+        IReadOnlyList<ReplayActorTrack> worldTracks,
+        IReadOnlyList<ReplayActorTrack> allyTracks,
+        Vector2 arenaCenterXZ)
+    {
+        var maxDist = 0f;
+        for (var i = 0; i < allyTracks.Count; i++)
+        {
+            var tr = allyTracks[i];
+            var samples = tr.Waypoints;
+            for (var s = 0; s < samples.Count; s++)
+            {
+                var d = Vector2.Distance(new Vector2(samples[s].X, samples[s].Z), arenaCenterXZ);
+                if (float.IsFinite(d) && d > maxDist)
+                    maxDist = d;
+            }
+        }
+
+        if (maxDist <= 1f)
+        {
+            for (var i = 0; i < worldTracks.Count; i++)
+            {
+                var samples = worldTracks[i].Waypoints;
+                for (var s = 0; s < samples.Count; s++)
+                {
+                    var d = Vector2.Distance(new Vector2(samples[s].X, samples[s].Z), arenaCenterXZ);
+                    if (float.IsFinite(d) && d > maxDist)
+                        maxDist = d;
+                }
+            }
+        }
+
+        return Math.Clamp(maxDist, 15f, 35f);
+    }
+
+    private static void EvaluateIndependentGroundTruthHit(
+        MechanicAdjudicator adjudicator,
+        List<(HazardPrimitive Primitive, uint ActionId, uint RuleId)> previousHazards,
+        IMemApiData actionData,
+        Dictionary<long, ReplayActorTrack> actorById,
+        Dictionary<ulong, Vector2> lastKnownActorPosXZ,
+        Dictionary<ulong, float> lastKnownActorFacing,
+        ulong selfObjectId,
+        float estimatedArenaRadius,
+        long elapsedMs,
+        float nowSec,
+        ReplayTimelineEvent ae,
+        CompletedCastSnapshot? castSnap,
+        Vector2 serverPosXZ,
+        Vector2 ghostXZ)
+    {
+        if (ae.ActionId == 0u || !actionData.TryGetActionGeometry(ae.ActionId, out var geo))
+            return;
+
+        // 仅校验空间 AoE CastType，跳过单体（1）与未定义/全场型。
+        if (geo.CastType is not (2 or 3 or 4 or 5 or 8 or 10 or 11 or 12 or 13))
+            return;
+
+        var range = (float)geo.EffectRange;
+        if (range <= 0.5f)
+            return;
+
+        // 跳过覆盖整个场地的不可规避全屏圆 AoE（例如 Raidwide）。
+        var fullArenaRadiusThreshold = MathF.Max(30f, estimatedArenaRadius * 1.45f);
+        if (geo.CastType is 2 or 5 && range >= fullArenaRadiusThreshold)
+            return;
+
+        var hasCastLoc = castSnap?.CastLocationXZ is not null && (geo.TargetArea || castSnap.Value.CastLocationXZ!.Value.LengthSquared() > 1e-4f);
+        var targetObjId = castSnap?.TargetObjId
+            ?? (ae.TargetActorId.HasValue ? ResolveObjectId(ae.TargetActorId.Value, actorById, selfObjectId) : (ulong?)null);
+        var isTargetCenteredCircle = geo.CastType == 2 && geo.Range > 0 && !geo.TargetArea && !hasCastLoc;
+
+        Vector2 origin;
+        if (hasCastLoc)
+            origin = castSnap!.Value.CastLocationXZ!.Value;
+        else if (isTargetCenteredCircle && targetObjId.HasValue && targetObjId.Value != 0UL && lastKnownActorPosXZ.TryGetValue(targetObjId.Value, out var targetPos))
+            origin = targetPos;
+        else if (castSnap.HasValue)
+            origin = castSnap.Value.SourcePosXZ;
+        else
+            origin = ResolveEventPosition(ae, actorById, elapsedMs);
+
+        var facing = castSnap?.FacingRad
+            ?? ae.FacingRad
+            ?? ResolveEventFacing(ae, actorById, elapsedMs);
+        var halfWidth = MathF.Max(1.0f, geo.XAxisModifier * 0.5f);
+
+        HazardPrimitive prim;
+        string shapeLabel;
+        if (geo.CastType == 8
+            && targetObjId.HasValue
+            && targetObjId.Value != 0UL
+            && lastKnownActorPosXZ.TryGetValue(targetObjId.Value, out var chargeEnd)
+            && Vector2.DistanceSquared(origin, chargeEnd) > 1e-4f)
+        {
+            prim = HazardPrimitive.CreateCapsule(origin, chargeEnd, halfWidth, nowSec, nowSec + 0.1f, id: ae.ActionId);
+            shapeLabel = "ChargeCapsule";
+        }
+        else
+        {
+            switch (geo.CastType)
+            {
+                case 3:
+                case 13:
+                    prim = HazardPrimitive.CreateCone(origin, facing, range, MathF.PI / 6f, nowSec, nowSec + 0.1f, id: ae.ActionId);
+                    shapeLabel = "Cone";
+                    break;
+                case 4:
+                case 8:
+                    prim = HazardPrimitive.CreateRect(origin, facing, range, halfWidth, 0f, nowSec, nowSec + 0.1f, id: ae.ActionId);
+                    shapeLabel = "Rect";
+                    break;
+                case 12:
+                    prim = HazardPrimitive.CreateRect(origin, facing, range, halfWidth, range, nowSec, nowSec + 0.1f, id: ae.ActionId);
+                    shapeLabel = "CenteredRect";
+                    break;
+                case 10:
+                    prim = HazardPrimitive.CreateDonut(origin, MathF.Min(range * 0.45f, MathF.Max(2f, geo.XAxisModifier)), range, nowSec, nowSec + 0.1f, id: ae.ActionId);
+                    shapeLabel = "Donut";
+                    break;
+                case 11:
+                    prim = HazardPrimitive.CreateCross(origin, facing, range, halfWidth, nowSec, nowSec + 0.1f, id: ae.ActionId);
+                    shapeLabel = "Cross";
+                    break;
+                default:
+                    prim = HazardPrimitive.CreateCircle(origin, range, nowSec, nowSec + 0.1f, id: ae.ActionId);
+                    shapeLabel = "Circle";
+                    break;
+            }
+        }
+
+        var sdf = prim.SignedDistance(serverPosXZ);
+        if (sdf >= 0f)
+            return;
+
+        var modeledInHazards = false;
+        for (var h = 0; h < previousHazards.Count; h++)
+        {
+            var item = previousHazards[h];
+            if (IsKnockbackPreImageHazard(item.Primitive, item.RuleId))
+                continue;
+            if (item.ActionId == ae.ActionId
+                && nowSec >= item.Primitive.StartSec - 0.50f
+                && nowSec <= item.Primitive.EndSec + 0.50f)
+            {
+                modeledInHazards = true;
+                break;
+            }
+        }
+
+        adjudicator.RecordIndependentGroundTruthHit(
+            elapsedMs,
+            ae.ActionId,
+            ae.Label,
+            modeledInHazards,
+            serverPosXZ,
+            ghostXZ,
+            sdf,
+            shapeLabel);
+    }
+
     private readonly record struct ActiveCastEntry(
         uint ActionId,
         long StartAtMs,
@@ -2198,6 +2609,14 @@ public sealed class TriEngineReplayRunner
         float? RotationRad,
         ulong? TargetObjectId,
         uint CastSeq);
+
+    private readonly record struct CompletedCastSnapshot(
+        uint ActionId,
+        Vector2 SourcePosXZ,
+        Vector2? CastLocationXZ,
+        float FacingRad,
+        ulong? TargetObjId,
+        long EndAtMs);
 
     private struct LeyLinesFieldState
     {

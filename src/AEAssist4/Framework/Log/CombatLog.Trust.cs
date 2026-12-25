@@ -204,4 +204,79 @@ public static partial class CombatLog
             src,
             extraFields);
     }
+
+    /// <summary>记录动态地形网格变化与连通性差分事件（<c>trust.terrain.diff</c>）。</summary>
+    public static void TrustTerrainDiff(
+        string? dutyKey,
+        string? stageId,
+        ReadOnlySpan<TerrainMapEffectEntry> mapEffects,
+        int disappearedCells,
+        bool hasDisappearedAabb,
+        float disMinX,
+        float disMinZ,
+        float disMaxX,
+        float disMaxZ,
+        int restoredCells,
+        bool hasRestoredAabb,
+        float resMinX,
+        float resMinZ,
+        float resMaxX,
+        float resMaxZ,
+        int reachableCells,
+        int disconnectedCells,
+        string? src = null)
+    {
+        if (_current is not { IsFightActive: true } session)
+            return;
+        session.WriteTrustTerrainDiff(
+            dutyKey,
+            stageId,
+            mapEffects,
+            disappearedCells,
+            hasDisappearedAabb,
+            disMinX,
+            disMinZ,
+            disMaxX,
+            disMaxZ,
+            restoredCells,
+            hasRestoredAabb,
+            resMinX,
+            resMinZ,
+            resMaxX,
+            resMaxZ,
+            reachableCells,
+            disconnectedCells,
+            src);
+    }
+
+    /// <summary>记录脚本声明场地边界与实时物理地面/玩家落点不一致告警（<c>trust.arena_mismatch</c>）。</summary>
+    public static void TrustArenaMismatch(
+        string kind,
+        string? dutyKey,
+        string? stageId,
+        float durationSec,
+        float playerX,
+        float playerZ,
+        float signedDistanceInside,
+        int insideBlockedCells,
+        string arenaKind,
+        string? src = null)
+    {
+        if (_current is not { IsFightActive: true } session)
+            return;
+        session.WriteTrustArenaMismatch(
+            kind,
+            dutyKey,
+            stageId,
+            durationSec,
+            playerX,
+            playerZ,
+            signedDistanceInside,
+            insideBlockedCells,
+            arenaKind,
+            src);
+    }
 }
+
+/// <summary>触发动态地形变化的单条地图机关事件摘要（值类型，零装箱）。</summary>
+public readonly record struct TerrainMapEffectEntry(uint Index, uint State, ushort S1, ushort S2);

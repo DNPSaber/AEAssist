@@ -9,11 +9,17 @@ internal static class DragoonSettings
 {
     public const string HoldJumpWhileMoving = "hold-jump-moving";
     public const string StardiverStrictSingleWeave = "stardiver-strict-single-weave";
+    public const string AutoRangedFiller = MobilitySettingKeys.AutoRangedFiller;
+    public const string AutoDamageDash = MobilitySettingKeys.AutoDamageDash;
 
     public const string PresetHighEnd = "preset.high_end";
     public const string PresetDungeon = "preset.dungeon";
 
     private const string MutHoldJumpMovingOn = "mut.hold_jump_moving.on";
+    private const string MutAutoRangedFillerOn = "mut.auto_ranged_filler.on";
+    private const string MutAutoRangedFillerOff = "mut.auto_ranged_filler.off";
+    private const string MutAutoDamageDashOn = "mut.auto_damage_dash.on";
+    private const string MutAutoDamageDashOff = "mut.auto_damage_dash.off";
 
     public const string OverlayPaneControls = "controls";
     public const string OverlayPaneHotkeys = "hotkeys";
@@ -24,6 +30,24 @@ internal static class DragoonSettings
     private static RotationUi BuildUi() =>
         new AcrStandardUiBuilder()
             .ConfigureStandardOverlayPanes("ai.drg")
+            .AddToggle(
+                AutoRangedFiller,
+                "ai.drg.auto_ranged_filler", // 自动贯穿尖
+                "ai.drg.short.auto_ranged_filler", // 贯穿尖
+                defaultValue: true,
+                sectionKey: "ai.drg.section.combat", // 战斗与爆发
+                descriptionKey: "ai.drg.auto_ranged_filler_hint",
+                includeInOverlay: true,
+                defaultHidden: true)
+            .AddToggle(
+                AutoDamageDash,
+                "ai.drg.auto_damage_dash", // 自动突进跳跃
+                "ai.drg.short.auto_damage_dash", // 突进
+                defaultValue: true,
+                sectionKey: "ai.drg.section.combat", // 战斗与爆发
+                descriptionKey: "ai.drg.auto_damage_dash_hint",
+                includeInOverlay: true,
+                defaultHidden: true)
             .AddToggleSetting(
                 HoldJumpWhileMoving,
                 "ai.drg.hold_jump_moving", // 移动时暂缓跳跃位移
@@ -52,6 +76,18 @@ internal static class DragoonSettings
                 new HotkeyChord(VirtualKeys.VK_3, Control: true, Alt: true),
                 ArmsLength.CanonicalId)
             .AddMutation(MutHoldJumpMovingOn, HoldJumpWhileMoving, SettingValue.FromBool(true), "Hold gap-closing and high-lock jumps while moving")
+            .AddBoolMutations(
+                MutAutoRangedFillerOn,
+                MutAutoRangedFillerOff,
+                AutoRangedFiller,
+                "Enable automatic Piercing Talon fallback when disengaged",
+                "Disable automatic Piercing Talon fallback")
+            .AddBoolMutations(
+                MutAutoDamageDashOn,
+                MutAutoDamageDashOff,
+                AutoDamageDash,
+                "Enable automatic Dragonfire Dive and Stardiver gap-closers",
+                "Disable automatic damaging gap-closing jumps")
             .AddPreset(
                 PresetHighEnd,
                 MutHoldJumpMovingOn)

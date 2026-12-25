@@ -21,4 +21,8 @@ internal sealed class StatusDamageGate
     /// <summary>把当前帧中玩家无法造成伤害的目标 ObjectId 加入 blockedTargets；无可用状态文本时不干预。</summary>
     public void CollectBlockedTargets(in CombatFrame frame, HashSet<ulong> blockedTargets) =>
         _rules?.CollectBlockedTargets(frame, blockedTargets);
+
+    /// <summary>收集当前帧中玩家无法造成伤害的目标，以及玩家满足其状态要求的优先目标；无可用状态文本时不干预。</summary>
+    public void CollectTargetGates(in CombatFrame frame, HashSet<ulong> blockedTargets, HashSet<ulong> preferredTargets) =>
+        _rules?.CollectTargetGates(frame, blockedTargets, preferredTargets);
 }

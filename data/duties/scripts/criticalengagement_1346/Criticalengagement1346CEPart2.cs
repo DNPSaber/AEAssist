@@ -151,7 +151,7 @@ public sealed partial class Criticalengagement1346EncounterScript
 
         protected override void OnInitializeComponents()
         {
-            SetCurrentBounds(DefaultBounds);
+            SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, DefaultBounds);
             RegisterComponents();
         }
 
@@ -1277,7 +1277,7 @@ public sealed partial class Criticalengagement1346EncounterScript
 
         protected override void OnInitializeComponents()
         {
-            SetCurrentBounds(DefaultBounds);
+            SetArenaModifier(11, 21, ArenaModifierOp.ReplaceOuter, DefaultBounds);
             RegisterComponents();
         }
 

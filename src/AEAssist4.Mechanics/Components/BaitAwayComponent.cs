@@ -180,14 +180,14 @@ public sealed class BaitAwayComponent : EncounterComponent
             {
                 sink.SubmitHazard(HazardSpec.Circle(
                     target.PosXZ, Param1, b.StartSec, b.EndSec,
-                    HazardCertainty.AllyOwnedDynamic, b.TargetId, id, dangerWeight: 2f));
+                    HazardCertainty.AllyOwnedDynamic, b.TargetId, id, dangerWeight: 2f, actionId: ActionId));
             }
             else if (world.TryFindActor(b.SourceId, out var src))
             {
                 var facing = MechanicsMath.FacingBetween(src.PosXZ, target.PosXZ);
                 var spec = Shape == HazardShape.Rect
-                    ? HazardSpec.Rect(src.PosXZ, facing, Param1, Param2, b.StartSec, b.EndSec, certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: b.SourceId, id: id)
-                    : HazardSpec.Cone(src.PosXZ, facing, Param1, Param2, b.StartSec, b.EndSec, certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: b.SourceId, id: id);
+                    ? HazardSpec.Rect(src.PosXZ, facing, Param1, Param2, b.StartSec, b.EndSec, certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: b.SourceId, id: id, actionId: ActionId)
+                    : HazardSpec.Cone(src.PosXZ, facing, Param1, Param2, b.StartSec, b.EndSec, certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: b.SourceId, id: id, actionId: ActionId);
                 sink.SubmitHazard(in spec);
             }
         }

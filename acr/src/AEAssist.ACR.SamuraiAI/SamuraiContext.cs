@@ -264,6 +264,24 @@ internal readonly ref struct SamuraiContext
         && !Frame.IsProactiveAttack
         && !FrameQuery.IsCurrentTargetInCombat(Frame);
 
+    public bool AutoDamageDashEnabled =>
+        SettingQuery.ReadBoolOrDefault(CallbackContext, SamuraiSettings.AutoDamageDash, true);
+
+    public bool AllowUnenhancedEnpi
+    {
+        get
+        {
+            if (!HasTarget)
+                return false;
+            var enabled = SettingQuery.ReadBoolOrDefault(CallbackContext, SamuraiSettings.AutoRangedFiller, true);
+            var isHighEnd = Frame.Encounter.IsHighEndDuty == true || Frame.Encounter.DutyMode == CombatDutyMode.HighEnd;
+            var baseHoldMs = isHighEnd ? 750L : 450L;
+            var target = _target;
+            return Policy.TrackerSnapshot.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
+                Frame, in target, Distance, DowntimeInMs, enabled, MeleeRange, baseHoldMs: baseHoldMs);
+        }
+    }
+
     public bool IsPrePullBlocked =>
         EvalMode == GcdEvalMode.Execute
         && (Frame.ExecutionWindow.PrePullOpenMs is > 0 || (BypassedOutOfCombatForPull && !AllowCountdownZeroPull));

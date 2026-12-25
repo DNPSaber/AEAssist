@@ -12,14 +12,7 @@ public sealed class TargetSelectorUiTests
     [Fact]
     public void BuiltInDutyTargetRulesExposeCompleteUniqueMetadata()
     {
-        IDutyTargetRule[] rules =
-        [
-            new WindurstAlexanderTargetRule(),
-            new MesoTerminalTargetRule(),
-            new PilgrimsTraverseTargetRule(),
-            new MandragoraCrewTargetRule(),
-            new TitanHardTargetRule(),
-        ];
+        IDutyTargetRule[] rules = BuiltInDutyTargetRuleCatalog.CreateAll();
 
         var seenIds = new HashSet<string>(StringComparer.Ordinal);
 
@@ -53,14 +46,18 @@ public sealed class TargetSelectorUiTests
     [Fact]
     public void IsRuleActiveForTerritoryRejectsZeroAndMatchesConfiguredTerritories()
     {
-        var mandragora = new MandragoraCrewTargetRule();
+        var mandragora = BuiltInDutyTargetRuleCatalog.CreateMandragoraCrew();
         Assert.False(TargetSelectorModule.IsRuleActiveForTerritory(mandragora, 0));
         Assert.True(TargetSelectorModule.IsRuleActiveForTerritory(mandragora, 558));
         Assert.False(TargetSelectorModule.IsRuleActiveForTerritory(mandragora, 1292));
 
-        var meso = new MesoTerminalTargetRule();
+        var meso = BuiltInDutyTargetRuleCatalog.CreateMesoTerminal();
         Assert.True(TargetSelectorModule.IsRuleActiveForTerritory(meso, 1292));
         Assert.False(TargetSelectorModule.IsRuleActiveForTerritory(meso, 293));
+
+        var enuo = BuiltInDutyTargetRuleCatalog.CreateEnuoExtreme();
+        Assert.True(TargetSelectorModule.IsRuleActiveForTerritory(enuo, 1362));
+        Assert.False(TargetSelectorModule.IsRuleActiveForTerritory(enuo, 1361));
     }
 
     [Fact]

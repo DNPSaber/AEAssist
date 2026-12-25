@@ -354,7 +354,7 @@ public sealed class D06deadEndsEncounterScript : MultiBossEncounterScript
             public override void Reset()
             {
                 _donutActive = false;
-                Module.SetCurrentBounds(StartingBounds);
+                Module.ClearArenaModifier(10);
             }
 
             public override void OnMapEffect(in MapEffectEvent mapEffect)
@@ -362,7 +362,7 @@ public sealed class D06deadEndsEncounterScript : MultiBossEncounterScript
                 if (mapEffect.Index == 0x17 && mapEffect.State == 0x00020001u)
                 {
                     _donutActive = false;
-                    Module.SetCurrentBounds(SmallerBounds);
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, SmallerBounds);
                 }
             }
 

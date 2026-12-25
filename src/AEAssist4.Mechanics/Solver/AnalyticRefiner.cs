@@ -24,7 +24,7 @@ internal static class AnalyticRefiner
         var inactiveValue = CombatValueField.None;
         return RefineCorridor(
             ws, in domain, startPos, in goal, in emptyHard, in inactiveValue,
-            useLayeredObjective: false, inActiveLeyLines: goal.IsInActiveLeyLines,
+            useLayeredObjective: false, inActiveStationAnchor: goal.IsInActiveStationAnchor,
             speed, nowSec, in cfg, out failedNarrowGap, out failFromCell, out failToCell, earliestThreatSec);
     }
 
@@ -36,7 +36,7 @@ internal static class AnalyticRefiner
         in HardConstraintBuffer hardConstraints,
         in CombatValueField combatValue,
         bool useLayeredObjective,
-        bool inActiveLeyLines,
+        bool inActiveStationAnchor,
         float speed,
         float nowSec,
         in SolverConfig cfg,
@@ -68,7 +68,7 @@ internal static class AnalyticRefiner
             var pt = domain.ClampWalkable(CoarseSippPlanner.GetCellCenter(ws, ws.CorridorCells[i]), nowSec + relT);
             // 中间走廊格保留 SIPP 格心做拉直，避免梯度精修把拐点拉入障碍边沿；仅终点格做解析精修。
             var candidate = isLast
-                ? RefinePoint(ws, in domain, pt, startPos, in goal, in hardConstraints, in combatValue, useLayeredObjective, inActiveLeyLines, nowSec + relT, cfg, earliestThreatSec)
+                ? RefinePoint(ws, in domain, pt, startPos, in goal, in hardConstraints, in combatValue, useLayeredObjective, inActiveStationAnchor, nowSec + relT, cfg, earliestThreatSec)
                 : pt;
 
             // 若 SIPP 在上一格插入了等待窗口，不得跨等待点做直线拉直，须先落位等待点再从 departT 出发校验。
@@ -195,7 +195,7 @@ internal static class AnalyticRefiner
             var lastCell = ws.CorridorCells[len - 1];
             var lastCenter = CoarseSippPlanner.GetCellCenter(ws, lastCell);
             var lastRelT = ws.CorridorArrivalTimes[len - 1];
-            ws.Waypoints[wpCount] = RefinePoint(ws, in domain, lastCenter, startPos, in goal, in hardConstraints, in combatValue, useLayeredObjective, inActiveLeyLines, nowSec + lastRelT, cfg, earliestThreatSec);
+            ws.Waypoints[wpCount] = RefinePoint(ws, in domain, lastCenter, startPos, in goal, in hardConstraints, in combatValue, useLayeredObjective, inActiveStationAnchor, nowSec + lastRelT, cfg, earliestThreatSec);
             ws.WaypointArriveTimes[wpCount] = lastRelT;
             ws.WaypointDepartTimes[wpCount] = lastRelT;
             ws.WaypointModes[wpCount] = TrajectoryMoveMode.Run;
@@ -221,7 +221,7 @@ internal static class AnalyticRefiner
         var inactiveValue = CombatValueField.None;
         return RefinePoint(
             ws, in domain, seed, selfPos, in goal, in emptyHard, in inactiveValue,
-            useLayeredObjective: false, inActiveLeyLines: goal.IsInActiveLeyLines,
+            useLayeredObjective: false, inActiveStationAnchor: goal.IsInActiveStationAnchor,
             evalTimeSec, in cfg, earliestThreatSec);
     }
 
@@ -234,7 +234,7 @@ internal static class AnalyticRefiner
         in HardConstraintBuffer hardConstraints,
         in CombatValueField combatValue,
         bool useLayeredObjective,
-        bool inActiveLeyLines,
+        bool inActiveStationAnchor,
         float evalTimeSec,
         in SolverConfig cfg,
         float earliestThreatSec = float.PositiveInfinity)
@@ -252,7 +252,7 @@ internal static class AnalyticRefiner
             Vector2 grad;
             if (useLayeredObjective || combatValue.IsActive)
             {
-                grad = hardConstraints.ComputeGradient(p, selfPos, inActiveLeyLines, evalTimeSec)
+                grad = hardConstraints.ComputeGradient(p, selfPos, inActiveStationAnchor, evalTimeSec)
                     + (combatValue.IsActive ? combatValue.ComputeGradient(p, selfPos) : goal.ComputeGradient(p, selfPos));
             }
             else
@@ -324,6 +324,8 @@ internal static class AnalyticRefiner
             return false;
         var steps = Math.Clamp((int)MathF.Ceiling(dist / 0.35f), 2, 128);
         var startWalkable = domain.ContainsWalkable(a, startTimeSec);
+        if (domain.FloorGrid is { HasData: true } floorGrid && !floorGrid.IsSegmentClearOfWalls(a, b))
+            return false;
         var hazardCount = Math.Min(ws.ActiveHazardCount, 64);
 
         // 记录起点已身处其中的活跃危险（如已踩进毒池或读条末段）：允许沿 SDF 单调改善逃离，仍严禁踏入任何其他活跃危险。

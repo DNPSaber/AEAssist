@@ -32,6 +32,11 @@ public interface ICallbackContext
     bool TrySetFact(string name, SettingValue value) => false;
     /// <summary>读当前的命名值：本 rotation 声明的事实，或时间轴变量。没有时返回 false。</summary>
     bool TryGetValue(string name, out SettingValue value) { value = default; return false; }
+
+    /// <summary>向宿主位移租约通道发布或刷新当前 ACR 的位移租约（未挂载时为空操作）。</summary>
+    void PublishMobilityLease(in MobilityLease lease) { }
+    /// <summary>清除当前 ACR 发布的位移租约（未挂载时为空操作）。</summary>
+    void ClearMobilityLease() { }
 }
 
 /// <summary>仅在 resolver 当前调用内有效的上下文。</summary>
@@ -102,9 +107,10 @@ public sealed class PlanContext : CallbackContext, IPlanContext
         PlanPreviousOutcome previousOutcome,
         int retryCount,
         IReadOnlyDictionary<string, SettingValue>? values,
-        INamedValueSink? named)
+        INamedValueSink? named,
+        IMobilityLeaseSink? mobilityLeaseSink = null)
     {
-        if (!TryRentBase(epoch, invocation, values, named))
+        if (!TryRentBase(epoch, invocation, values, named, mobilityLeaseSink))
             return false;
         ActivationId = activationId;
         StepKey = stepKey;
@@ -158,9 +164,10 @@ public sealed class NamedCommandContext : CallbackContext, INamedCommandContext
         InvocationIdentity invocation,
         IReadOnlyDictionary<string, SettingValue>? values,
         INamedValueSink? named,
-        IReadOnlyDictionary<string, TimelineValue>? arguments)
+        IReadOnlyDictionary<string, TimelineValue>? arguments,
+        IMobilityLeaseSink? mobilityLeaseSink = null)
     {
-        if (!TryRentBase(epoch, invocation, values, named))
+        if (!TryRentBase(epoch, invocation, values, named, mobilityLeaseSink))
             return false;
         Arguments = arguments ?? EmptyArguments;
         return true;
@@ -193,14 +200,15 @@ public abstract class CallbackContext : ICallbackContext
 {
     private IReadOnlyDictionary<string, SettingValue>? _values;
     private INamedValueSink? _named;
+    private IMobilityLeaseSink? _mobilityLeaseSink;
     private bool _inUse;
 
     internal CallbackContext() { }
-    internal CallbackContext(long epoch, InvocationIdentity invocation, IReadOnlyDictionary<string, SettingValue>? values, INamedValueSink? named = null) { ExecutionEpoch = epoch; Invocation = invocation; _values = values; _named = named; }
+    internal CallbackContext(long epoch, InvocationIdentity invocation, IReadOnlyDictionary<string, SettingValue>? values, INamedValueSink? named = null, IMobilityLeaseSink? mobilityLeaseSink = null) { ExecutionEpoch = epoch; Invocation = invocation; _values = values; _named = named; _mobilityLeaseSink = mobilityLeaseSink; }
     public long ExecutionEpoch { get; private set; }
     public InvocationIdentity Invocation { get; private set; }
 
-    internal bool TryRentBase(long epoch, InvocationIdentity invocation, IReadOnlyDictionary<string, SettingValue>? values, INamedValueSink? named)
+    internal bool TryRentBase(long epoch, InvocationIdentity invocation, IReadOnlyDictionary<string, SettingValue>? values, INamedValueSink? named, IMobilityLeaseSink? mobilityLeaseSink = null)
     {
         if (_inUse)
             return false;
@@ -209,6 +217,7 @@ public abstract class CallbackContext : ICallbackContext
         Invocation = invocation;
         _values = values;
         _named = named;
+        _mobilityLeaseSink = mobilityLeaseSink;
         return true;
     }
 
@@ -218,8 +227,17 @@ public abstract class CallbackContext : ICallbackContext
         Invocation = default;
         _values = null;
         _named = null;
+        _mobilityLeaseSink = null;
         _inUse = false;
     }
+
+    /// <summary>向宿主位移租约通道发布或刷新当前 ACR 的位移租约（未挂载时为空操作）。</summary>
+    public void PublishMobilityLease(in MobilityLease lease) => _mobilityLeaseSink?.PublishMobilityLease(in lease);
+
+    /// <summary>清除当前 ACR 发布的位移租约（未挂载时为空操作）。</summary>
+    public void ClearMobilityLease() => _mobilityLeaseSink?.ClearMobilityLease();
+
+    internal void SetMobilityLeaseSink(IMobilityLeaseSink? mobilityLeaseSink) => _mobilityLeaseSink = mobilityLeaseSink;
 
     public bool TryGetSetting(string key, out SettingValue value)
     {

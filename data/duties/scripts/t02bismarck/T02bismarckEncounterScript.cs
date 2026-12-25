@@ -140,7 +140,7 @@ public sealed class T02bismarckEncounterScript : EncounterModule, IEncounterScri
             {
                 _initialized = true;
                 _lastShellUp = shellUp;
-                Module.SetCurrentBounds(shellUp ? ShellBounds : DeckBounds);
+                Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, shellUp ? ShellBounds : DeckBounds);
             }
         }
 

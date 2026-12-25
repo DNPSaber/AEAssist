@@ -83,6 +83,18 @@ public sealed class ScriptSafetyPolicy
         blockDynamic: true,
         blockExternMethods: true);
 
+    /// <summary>适用于 ECS 逃生舱规则转换器（<c>IDutyRuleTransformer</c>）的严格无状态安全策略。</summary>
+    public static ScriptSafetyPolicy CreateTrustEcsPolicy() => new(
+        policyVersion: DefaultPolicyVersion + "+trust-ecs",
+        allowedNamespacePrefixes: DefaultAllowedNamespaces,
+        forbiddenNamespacePrefixes: DefaultForbiddenNamespaces,
+        forbiddenFullTypeNames: DefaultForbiddenTypes,
+        forbiddenMemberNames: TrustForbiddenMembers,
+        blockUnsafe: true,
+        blockDynamic: true,
+        blockExternMethods: true,
+        enforceStatelessRuleTransformers: true);
+
     /// <summary>适用于 DutyFlow 隔离流程脚本的严格安全策略（在 <see cref="CreateTrustPolicy"/> 基础上放行 <c>AEAssist4.DutyFlow</c> 契约命名空间）。</summary>
     public static ScriptSafetyPolicy CreateDutyFlowPolicy() => new(
         policyVersion: DefaultPolicyVersion + "+dutyflow",
@@ -103,7 +115,8 @@ public sealed class ScriptSafetyPolicy
         IEnumerable<string>? forbiddenMemberNames = null,
         bool blockUnsafe = true,
         bool blockDynamic = true,
-        bool blockExternMethods = true)
+        bool blockExternMethods = true,
+        bool enforceStatelessRuleTransformers = false)
     {
         PolicyVersion = string.IsNullOrWhiteSpace(policyVersion) ? DefaultPolicyVersion : policyVersion;
         AllowedNamespacePrefixes = NormalizePrefixes(allowedNamespacePrefixes);
@@ -113,6 +126,7 @@ public sealed class ScriptSafetyPolicy
         BlockUnsafe = blockUnsafe;
         BlockDynamic = blockDynamic;
         BlockExternMethods = blockExternMethods;
+        EnforceStatelessRuleTransformers = enforceStatelessRuleTransformers;
     }
 
     /// <summary>策略版本号（参与编译缓存哈希计算）。</summary>
@@ -138,6 +152,9 @@ public sealed class ScriptSafetyPolicy
 
     /// <summary>是否禁止 <c>extern</c> 方法及 P/Invoke 特性。</summary>
     public bool BlockExternMethods { get; }
+
+    /// <summary>是否强制 ECS <c>IDutyRuleTransformer</c> 实现类为 <c>public sealed class</c> 且无实例/可变静态字段。</summary>
+    public bool EnforceStatelessRuleTransformers { get; }
 
     /// <summary>检查外部命名空间是否被当前策略允许。</summary>
     public bool IsNamespaceAllowed(string fullNamespace, out string reason)

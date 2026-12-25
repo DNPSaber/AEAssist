@@ -35,6 +35,8 @@ public sealed class OverlayPaneContractTests
         var controls = panes.Single(x => x.Kind == OverlayPaneKind.Controls);
         // 只收 Toggle：Button 与值类控件在浮层里表达不出"按一下有确定后果"。
         Assert.Equal(["use_songs", FrameworkCombatToggle.AutoMitigation.Key, FrameworkCombatToggle.Burst.Key, FrameworkCombatToggle.Aoe.Key, FrameworkCombatToggle.AutoInterrupt.Key, FrameworkCombatToggle.AutoPotion.Key], controls.ItemKeys);
+        // 合成窗格仅默认隐藏作者开关，保留 5 项宿主通用框架开关默认可见。
+        Assert.Equal(["use_songs"], controls.DefaultHiddenKeys);
         // 合成窗格也得有稳定的 key（布局存档按它存）。
         Assert.False(string.IsNullOrWhiteSpace(controls.Key));
         // 空串 TitleKey = "这一格不显示标题文字"：合成窗格没有作者的词条可查，宿主不替它编一个。
@@ -60,7 +62,10 @@ public sealed class OverlayPaneContractTests
                 TitleKey: "bard.overlay.controls.title",
                 Kind: OverlayPaneKind.Controls,
                 ItemKeys: ["one", "two"],
-                DefaultPerRow: 3)]);
+                DefaultPerRow: 3)
+            {
+                DefaultHiddenKeys = ["two"],
+            }]);
 
         var service = new RotationUiService();
         var session = service.CreateSession(Identity, PackageSessionKey.Create("overlay-panes"), directory.Path, definition, new HashSet<string>());
@@ -71,6 +76,7 @@ public sealed class OverlayPaneContractTests
             Assert.Equal("bard.overlay.controls.title", pane.TitleKey);
             Assert.Equal(OverlayPaneKind.Controls, pane.Kind);
             Assert.Equal(["one", "two"], pane.ItemKeys);
+            Assert.Equal(["two"], pane.DefaultHiddenKeys);
             Assert.Equal(3, pane.DefaultPerRow);
             // 窗格不再有按钮/字号默认值：尺寸由内容决定（`AlwaysAutoResize`）。
             // `IconFile` 是热键上的具名 init：漏抄 `Freeze` 的症状是"自定义图标永远不出现"。
@@ -140,6 +146,27 @@ public sealed class OverlayPaneContractTests
         var service = new RotationUiService();
         var error = Assert.Throws<ArgumentException>(() => service.CreateSession(Identity, PackageSessionKey.Create("overlay-repeat"), directory.Path, definition, new HashSet<string>()));
         Assert.Contains("one", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DefaultHiddenKeysMustBelongToItemKeysAndNotRepeat()
+    {
+        using var directory = new TemporaryDirectory();
+        var service = new RotationUiService();
+
+        var unknown = Ui([new OverlayPane("bard.overlay.controls", "bard.overlay.controls.title", OverlayPaneKind.Controls, ["one"])
+        {
+            DefaultHiddenKeys = ["missing"],
+        }]);
+        var unknownError = Assert.Throws<ArgumentException>(() => service.CreateSession(Identity, PackageSessionKey.Create("overlay-hidden-unknown"), directory.Path, unknown, new HashSet<string>()));
+        Assert.Contains("missing", unknownError.Message, StringComparison.Ordinal);
+
+        var duplicate = Ui([new OverlayPane("bard.overlay.controls", "bard.overlay.controls.title", OverlayPaneKind.Controls, ["one"])
+        {
+            DefaultHiddenKeys = ["one", "one"],
+        }]);
+        var duplicateError = Assert.Throws<ArgumentException>(() => service.CreateSession(Identity, PackageSessionKey.Create("overlay-hidden-dup"), directory.Path, duplicate, new HashSet<string>()));
+        Assert.Contains("one", duplicateError.Message, StringComparison.Ordinal);
     }
 
     // 窗格的 Kind 声明的是"键从哪个列表取"，所以两个方向都不许串：

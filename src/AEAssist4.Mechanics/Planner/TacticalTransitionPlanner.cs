@@ -85,8 +85,10 @@ public static class TacticalTransitionPlanner
 
         if (islandCount == 0)
         {
-            domain = input.ArenaSummary.HasCorridorPatch && input.CorridorPatch.HasAnchor
-                ? new WalkableDomain(input.ArenaSummary.Arena, input.CorridorPatch)
+            var corridor = input.ArenaSummary.HasCorridorPatch && input.CorridorPatch.HasAnchor ? input.CorridorPatch : null;
+            var floorGrid = input.ArenaSummary.HasFloorGrid && input.FloorGrid.HasData ? input.FloorGrid : null;
+            domain = corridor is not null || floorGrid is not null
+                ? new WalkableDomain(input.ArenaSummary.Arena, corridor, floorGrid)
                 : WalkableDomain.FromArena(input.ArenaSummary.Arena);
             return input.TraversalState.CurrentIslandId;
         }

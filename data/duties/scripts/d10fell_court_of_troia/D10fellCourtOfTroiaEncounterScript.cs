@@ -409,7 +409,7 @@ public sealed class D10fellCourtOfTroiaEncounterScript : MultiBossEncounterScrip
                 _outOfBounds = false;
                 _donutActive = false;
                 _vacuumActive = false;
-                Module.SetCurrentBounds(BuildArenaBounds(StartingRadius, AllWallsMask));
+                Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, BuildArenaBounds(StartingRadius, AllWallsMask));
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink)
@@ -450,7 +450,7 @@ public sealed class D10fellCourtOfTroiaEncounterScript : MultiBossEncounterScrip
                         var bit = 1u << wallIdx;
                         _pendingWallMask &= ~bit;
                         _safeWallMask &= ~bit;
-                        Module.SetCurrentBounds(BuildArenaBounds(_outOfBounds ? StartingRadius : DefaultRadius, _safeWallMask));
+                        Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, BuildArenaBounds(_outOfBounds ? StartingRadius : DefaultRadius, _safeWallMask));
                     }
                 }
                 else if (mapEffect.State == 0x00020001u)
@@ -459,7 +459,7 @@ public sealed class D10fellCourtOfTroiaEncounterScript : MultiBossEncounterScrip
                     {
                         _donutActive = false;
                         _defaultArena = true;
-                        Module.SetCurrentBounds(BuildArenaBounds(DefaultRadius, _safeWallMask));
+                        Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, BuildArenaBounds(DefaultRadius, _safeWallMask));
                     }
                     else
                     {
@@ -486,13 +486,13 @@ public sealed class D10fellCourtOfTroiaEncounterScript : MultiBossEncounterScrip
                     _donutStartSec = world.NowSec;
                     _donutEndSec = world.NowSec + 5f;
                     _outOfBounds = true;
-                    Module.SetCurrentBounds(BuildArenaBounds(StartingRadius, _safeWallMask));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, BuildArenaBounds(StartingRadius, _safeWallMask));
                 }
                 else if (_outOfBounds && distSq < 399f)
                 {
                     _donutActive = false;
                     _outOfBounds = false;
-                    Module.SetCurrentBounds(BuildArenaBounds(DefaultRadius, _safeWallMask));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, BuildArenaBounds(DefaultRadius, _safeWallMask));
                 }
             }
 

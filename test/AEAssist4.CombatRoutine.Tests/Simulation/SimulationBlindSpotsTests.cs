@@ -12,7 +12,7 @@ namespace AEAssist4.CombatRoutine.Tests.Simulation;
 /// <summary>
 /// SIM-028 回归测试：覆盖 <c>AoeFromSelf</c> 主目标状态施加（SIM-001）、
 /// 超过 32,768 次延迟战果结算的槽位回收（SIM-002）、内建冲刺快照一致性（SIM-004）、
-/// NPC <c>CastTotalMs</c> 读条总时长（SIM-005），以及 <see cref="SimulatorEnvironment.Ledger"/> 27 项一致性（SIM-007）。
+/// NPC <c>CastTotalMs</c> 读条总时长（SIM-005），以及 <see cref="SimulatorEnvironment.Ledger"/> 28 项一致性（SIM-007）。
 /// </summary>
 public sealed class SimulationBlindSpotsTests
 {
@@ -127,13 +127,16 @@ public sealed class SimulationBlindSpotsTests
     [Fact]
     public void SimulatorEnvironmentLedgerCoversAllTwentySevenAdaptersIncludingManualActions()
     {
-        Assert.Equal(27, SimulatorEnvironment.Ledger.Length);
+        Assert.Equal(28, SimulatorEnvironment.Ledger.Length);
         Assert.Equal(
             SimulatorEnvironment.Ledger.Length,
             SimulatorEnvironment.Ledger.Select(e => e.Service).Distinct().Count());
         var manualEntry = Assert.Single(SimulatorEnvironment.Ledger, e => e.Service == typeof(IMemApiManualActions));
         Assert.Equal(AdapterVerdict.SubstitutedForSimulator, manualEntry.Verdict);
         Assert.NotNull(manualEntry.Substitute);
+        var collisionEntry = Assert.Single(SimulatorEnvironment.Ledger, e => e.Service == typeof(IMemApiCollision));
+        Assert.Equal(AdapterVerdict.SubstitutedForSimulator, collisionEntry.Verdict);
+        Assert.NotNull(collisionEntry.Substitute);
     }
 
     [Fact]

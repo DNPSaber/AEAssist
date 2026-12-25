@@ -404,6 +404,7 @@ internal static class SamuraiOgcdRules
         var targetCalm = ctx.Target is not { IsCasting: true };
 
         if (!holdGyotenMoving
+            && ctx.AutoDamageDashEnabled
             && !ctx.Frame.IsProactiveAttack
             && ctx.Frame.WorldHints.IsDashSafe != false
             && ctx.Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement

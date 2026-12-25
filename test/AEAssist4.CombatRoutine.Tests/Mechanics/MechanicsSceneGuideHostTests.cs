@@ -144,7 +144,6 @@ public sealed class MechanicsSceneGuideHostTests
             in frameHolmgang,
             out var hasAntiKb,
             out var remSec,
-            out _,
             out _);
         Assert.True(hasAntiKb);
         Assert.InRange(remSec, 7.99f, 8.01f);
@@ -161,7 +160,6 @@ public sealed class MechanicsSceneGuideHostTests
             in frameInfinite,
             out var hasInf,
             out var infRem,
-            out _,
             out _);
         Assert.True(hasInf);
         Assert.True(float.IsPositiveInfinity(infRem));

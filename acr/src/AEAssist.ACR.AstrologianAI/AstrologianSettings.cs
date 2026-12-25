@@ -40,7 +40,8 @@ internal static class AstrologianSettings
                 defaultValue: true,
                 sectionKey: "ai.ast.section.healing", // 治疗
                 descriptionKey: "ai.ast.heal_hint",
-                includeInOverlay: true)
+                includeInOverlay: true,
+                defaultHidden: false)
             .AddToggleSetting(
                 DivinationStar,
                 "ai.ast.divination_star", // 占卜地星

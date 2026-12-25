@@ -711,7 +711,7 @@ public sealed partial class Criticalengagement1346EncounterScript
 
         protected override void OnInitializeComponents()
         {
-            SetCurrentBounds(DefaultBounds);
+            SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, DefaultBounds);
             RegisterComponents();
         }
 
@@ -752,9 +752,9 @@ public sealed partial class Criticalengagement1346EncounterScript
                 if (mapEffect.Index != 0x00)
                     return;
                 if (mapEffect.State == 0x00020001u)
-                    Module.SetCurrentBounds(BuildFullArena());
+                    Module.SetArenaModifier(11, 21, ArenaModifierOp.ReplaceOuter, BuildFullArena());
                 else if (mapEffect.State == 0x00080004u)
-                    Module.SetCurrentBounds(BuildInitialArena());
+                    Module.SetArenaModifier(11, 21, ArenaModifierOp.ReplaceOuter, BuildInitialArena());
             }
         }
 

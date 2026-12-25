@@ -53,6 +53,10 @@ public sealed class DutyStrategyProfile
     /// <summary>预设疾跑硬需求窗口。</summary>
     [JsonPropertyName("sprintWindows")]
     public List<StrategySprintWindowEntry> SprintWindows { get; set; } = [];
+
+    /// <summary>声明式阶段编排预站位提示列表。</summary>
+    [JsonPropertyName("choreography")]
+    public List<StrategyChoreographyCueDto> Choreography { get; set; } = [];
 }
 
 /// <summary>攻略关联疾跑需求窗口条目。</summary>
@@ -127,8 +131,12 @@ public sealed class DutyStrategyCatalog
         return false;
     }
 
-    /// <summary>将选择与目录烘焙为 O(1) 零分配运行态。</summary>
-    public DutyStrategyRuntime CreateRuntime(DutyStrategySelection? selection = null)
+    /// <summary>将选择与目录烘焙为 O(1) 零分配运行态（无标点预设）。</summary>
+    public DutyStrategyRuntime CreateRuntime(DutyStrategySelection? selection = null) =>
+        CreateRuntime(selection, waymarks: null);
+
+    /// <summary>将选择、目录与标点预设烘焙为 O(1) 零分配运行态（预解编排标点与哈希）。</summary>
+    public DutyStrategyRuntime CreateRuntime(DutyStrategySelection? selection, DutyWaymarksDocument? waymarks)
     {
         if (!HasStrategies)
             return DutyStrategyRuntime.Default;
@@ -155,12 +163,16 @@ public sealed class DutyStrategyCatalog
             ? active.RolePriorityOrder.ToArray()
             : DutyStrategyRuntime.CreateDefaultRoleOrder();
 
+        var waymarkPreset = ChoreographyParsing.ResolveWaymarkPreset(waymarks, active?.StrategyId);
+        var bakedCues = ChoreographyParsing.BakeCues(active?.Choreography, waymarkPreset);
+
         return new DutyStrategyRuntime(
             active?.StrategyId ?? "default",
             active?.DisplayName ?? "Default",
             roleOrder,
             active?.PreferClockwise ?? true,
-            opts);
+            opts,
+            bakedCues);
     }
 }
 
@@ -180,15 +192,17 @@ public sealed class DutyStrategyRuntime
     private readonly PartyPosition[] _roleOrder;
     private readonly int[] _rankByPos;
     private readonly Dictionary<string, string> _options;
+    private readonly BakedChoreographyCue[] _choreographyCues;
 
     internal DutyStrategyRuntime(string strategyId, string displayName, PartyPosition[] roleOrder,
-        bool preferClockwise, Dictionary<string, string> options)
+        bool preferClockwise, Dictionary<string, string> options, BakedChoreographyCue[]? choreographyCues = null)
     {
         StrategyId = strategyId;
         DisplayName = displayName;
         _roleOrder = roleOrder;
         PreferClockwise = preferClockwise;
         _options = options;
+        _choreographyCues = choreographyCues ?? [];
         _rankByPos = new int[9];
         Array.Fill(_rankByPos, 4);
         for (var i = 0; i < roleOrder.Length && i < 8; i++)
@@ -208,6 +222,10 @@ public sealed class DutyStrategyRuntime
     public ReadOnlySpan<PartyPosition> RolePriorityOrder => _roleOrder;
     /// <summary>生效选项只读字典。</summary>
     public IReadOnlyDictionary<string, string> EffectiveOptions => _options;
+    /// <summary>是否包含预烘焙阶段编排提示。</summary>
+    public bool HasChoreographyCues => _choreographyCues.Length > 0;
+    /// <summary>预烘焙阶段编排提示只读切片（热路径零堆分配）。</summary>
+    public ReadOnlySpan<BakedChoreographyCue> ChoreographyCues => _choreographyCues;
 
     /// <summary>O(1) 获取选项值。</summary>
     public string GetOption(string key, string fallback = "") =>

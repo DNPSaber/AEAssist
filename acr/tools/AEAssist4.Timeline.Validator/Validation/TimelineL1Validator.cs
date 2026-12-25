@@ -250,6 +250,9 @@ public static class TimelineL1Validator
             }
         }
 
+        if (schedule is not null && encRoot is not null)
+            ValidateTargetFocusOverlap(schedule, encounterOrigin ?? "<encounter>", findings);
+
         var context = new ParsedValidationContext(schedule, encRoot, jobRoot, encounterId, acrId)
         {
             ScriptPaths = scriptPaths,
@@ -260,6 +263,102 @@ public static class TimelineL1Validator
         };
 
         return (findings, context);
+    }
+
+    // 检测多小怪阶段中存在部分覆盖的 focus 目标与另一长周期 focus 目标共同重叠 aoe 目标，避免波次切换后长周期 focus 独占选敌权重。
+    private static void ValidateTargetFocusOverlap(
+        TimelineSchedule schedule,
+        string origin,
+        List<ValidationFinding> findings)
+    {
+        if (schedule.Targets.Count < 3)
+            return;
+
+        var focusTargets = new List<(TimelineTarget Target, IReadOnlyList<TimelineInterval> Intervals)>();
+        var aoeTargets = new List<(TimelineTarget Target, IReadOnlyList<TimelineInterval> Intervals)>();
+
+        foreach (var target in schedule.Targets)
+        {
+            var intervals = GetEffectiveTargetIntervals(target, schedule.LengthMs);
+            if (intervals.Count == 0)
+                continue;
+
+            if (target.Role == TimelineTargetRole.Focus)
+                focusTargets.Add((target, intervals));
+            else if (target.Role == TimelineTargetRole.Aoe)
+                aoeTargets.Add((target, intervals));
+        }
+
+        if (focusTargets.Count < 2 || aoeTargets.Count == 0)
+            return;
+
+        var reported = new HashSet<(string AoeId, string LongFocusId, string PartialFocusId)>();
+
+        foreach (var (aoeTarget, aoeIntervals) in aoeTargets)
+        {
+            foreach (var aIv in aoeIntervals)
+            {
+                var overlappingFocus = new List<(TimelineTarget Target, TimelineInterval Interval)>();
+                foreach (var (focusTarget, focusIntervals) in focusTargets)
+                {
+                    foreach (var fIv in focusIntervals)
+                    {
+                        if (fIv.StartMs < aIv.EndMs && fIv.EndMs > aIv.StartMs)
+                            overlappingFocus.Add((focusTarget, fIv));
+                    }
+                }
+
+                if (overlappingFocus.Count < 2)
+                    continue;
+
+                for (var p = 0; p < overlappingFocus.Count; p++)
+                {
+                    var partial = overlappingFocus[p];
+                    var coversFull = partial.Interval.StartMs <= aIv.StartMs && partial.Interval.EndMs >= aIv.EndMs;
+                    if (coversFull)
+                        continue;
+
+                    for (var l = 0; l < overlappingFocus.Count; l++)
+                    {
+                        if (l == p)
+                            continue;
+                        var longer = overlappingFocus[l];
+                        if (string.Equals(longer.Target.Id, partial.Target.Id, StringComparison.Ordinal))
+                            continue;
+
+                        var extendsBefore = longer.Interval.StartMs < partial.Interval.StartMs && longer.Interval.StartMs < aIv.EndMs;
+                        var extendsAfter = longer.Interval.EndMs > partial.Interval.EndMs && longer.Interval.EndMs > aIv.StartMs;
+                        if (!extendsBefore && !extendsAfter)
+                            continue;
+
+                        if (!reported.Add((aoeTarget.Id, longer.Target.Id, partial.Target.Id)))
+                            continue;
+
+                        findings.Add(new ValidationFinding(
+                            ValidationLevel.L1,
+                            ValidationSeverity.Warning,
+                            "L1-FOCUS-PARTIAL-ADD-OVERLAP",
+                            $"Focus target '{longer.Target.Id}' overlaps aoe target '{aoeTarget.Id}' ({aIv.StartMs}..{aIv.EndMs}ms) while peer focus target '{partial.Target.Id}' ({partial.Interval.StartMs}..{partial.Interval.EndMs}ms) does not cover the full add window.",
+                            origin,
+                            new Dictionary<string, string>(StringComparer.Ordinal)
+                            {
+                                ["aoeTargetId"] = aoeTarget.Id,
+                                ["focusTargetId"] = longer.Target.Id,
+                                ["partialFocusTargetId"] = partial.Target.Id,
+                            }));
+                    }
+                }
+            }
+        }
+    }
+
+    private static IReadOnlyList<TimelineInterval> GetEffectiveTargetIntervals(TimelineTarget target, long lengthMs)
+    {
+        if (target.Targetable.Count > 0)
+            return target.Targetable.Where(static iv => iv.EndMs > iv.StartMs).ToArray();
+
+        var end = Math.Min(target.DespawnMs ?? lengthMs, lengthMs);
+        return end > target.SpawnMs ? [new TimelineInterval(target.SpawnMs, end)] : [];
     }
 
     private static void ResolveScriptSources(

@@ -186,6 +186,22 @@ internal sealed class MechanicsModule : IModule
         }
         UiTooltip.ForLast(_localization.Translate("mechanics.auto_sprint_hint")); // 检测到常规移速来不及离开危险区时自动触发冲刺。
 
+        var autoApproach = settings.AutoApproachTargetInCombat;
+        if (ConfigCheckbox.Draw(_localization.Translate("mechanics.auto_approach_target"), ref autoApproach)) // 超出射程自动贴近
+        {
+            settings.AutoApproachTargetInCombat = autoApproach;
+            _changed = true;
+        }
+        UiTooltip.ForLast(_localization.Translate("mechanics.auto_approach_target_hint")); // 战斗中无危险且超出攻击距离时自动走入目标攻击圈（读条、静止与背对期间跳过）。
+
+        var enableChoreography = settings.EnableTimelineChoreography;
+        if (ConfigCheckbox.Draw(_localization.Translate("mechanics.enable_timeline_choreography"), ref enableChoreography)) // 按时间轴攻略提前站位
+        {
+            settings.EnableTimelineChoreography = enableChoreography;
+            _changed = true;
+        }
+        UiTooltip.ForLast(_localization.Translate("mechanics.enable_timeline_choreography_hint")); // 高难副本中结合阶段时间轴与所选攻略，利用瞬发与滑步窗口提前移向机制点位。
+
         var autoInteract = settings.AutoInteractInCombat;
         if (ConfigCheckbox.Draw(_localization.Translate("mechanics.auto_interact_in_combat"), ref autoInteract)) // 战斗中自动交互机制物件
         {

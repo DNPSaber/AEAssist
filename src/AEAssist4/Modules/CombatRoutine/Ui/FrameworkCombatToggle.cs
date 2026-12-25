@@ -9,7 +9,8 @@ internal sealed record FrameworkCombatToggle(
     string ShortLabelKey,
     string DescriptionKey,
     Func<ICombatRoutineService, bool> Read,
-    Action<ICombatRoutineService, bool> Write)
+    Action<ICombatRoutineService, bool> Write,
+    bool DefaultHidden = false)
 {
     private const string KeyPrefix = "host.combat.";
 

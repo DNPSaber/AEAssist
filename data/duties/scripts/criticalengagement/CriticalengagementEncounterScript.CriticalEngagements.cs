@@ -471,7 +471,7 @@ public sealed partial class CriticalengagementEncounterScript
             {
                 _shrunk = false;
                 _showDonut = false;
-                Module.SetCurrentBounds(ArenaBoundsSpec.Circle(ArenaCenterXZ, 29.5f));
+                Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(ArenaCenterXZ, 29.5f));
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -489,7 +489,7 @@ public sealed partial class CriticalengagementEncounterScript
                 {
                     _shrunk = true;
                     _showDonut = false;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Circle(ArenaCenterXZ, 25f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(ArenaCenterXZ, 25f));
                 }
             }
 
@@ -503,7 +503,7 @@ public sealed partial class CriticalengagementEncounterScript
                         {
                             _shrunk = true;
                             _showDonut = false;
-                            Module.SetCurrentBounds(ArenaBoundsSpec.Circle(ArenaCenterXZ, 25f));
+                            Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(ArenaCenterXZ, 25f));
                             break;
                         }
                     }
@@ -2021,7 +2021,7 @@ public sealed partial class CriticalengagementEncounterScript
             {
                 _aoeCount = 0;
                 _cutoutCount = 0;
-                Module.SetCurrentBounds(ArenaBoundsSpec.Circle(ArenaCenterXZ, 29.5f));
+                Module.SetArenaModifier(11, 21, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(ArenaCenterXZ, 29.5f));
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink)
@@ -2105,9 +2105,9 @@ public sealed partial class CriticalengagementEncounterScript
             private void UpdateBounds()
             {
                 if (_cutoutCount == 0)
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Circle(ArenaCenterXZ, 29.5f));
+                    Module.SetArenaModifier(11, 21, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(ArenaCenterXZ, 29.5f));
                 else
-                    Module.SetCurrentBounds(ArenaBoundsSpec.CustomMultiDiff(ArenaCenterXZ, 29.5f, 0f, _cutouts.AsSpan(0, _cutoutCount)));
+                    Module.SetArenaModifier(11, 21, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.CustomMultiDiff(ArenaCenterXZ, 29.5f, 0f, _cutouts.AsSpan(0, _cutoutCount)));
             }
         }
 

@@ -334,14 +334,80 @@ public sealed class D09drownedCityOfSkallaEncounterScript : MultiBossEncounterSc
             ]));
         }
 
-        /// <summary>Tracks Transfiguration status and guides the player to the southernmost living Subservient add.</summary>
+        /// <summary>Tracks Transfiguration status, guides the player to the southernmost living Subservient add, and observes Shatterstone helper casts (AID 9824).</summary>
         private sealed class ShatterstoneComponent(EncounterModule module) : EncounterComponent(module)
         {
             private const uint SubservientDataId = 0x1FADu;
             private const uint TransfigurationStatusId = 1448u;
+            private const uint ShatterstoneDutyActionId = 9823u;
+            // BMR AID.Shatterstone = 9824 (Helper->self, 2.0s cast, range 5 circle): player duty action resolution hitting Subservient adds, not an enemy hazard.
+            private const uint ShatterstoneResolveActionId = 9824u;
+            private const float ShatterstoneRadiusYalms = 5f;
+            private const int MaxDetonations = 8;
+
+            private struct DetonationEntry
+            {
+                public ulong SourceId;
+                public Vector2 OriginXZ;
+                public float EndSec;
+            }
+
+            private readonly DetonationEntry[] _detonations = new DetonationEntry[MaxDetonations];
+            private int _detonationCount;
             private ulong _transfiguredMask;
 
-            public override void Reset() => _transfiguredMask = 0UL;
+            public override void Reset()
+            {
+                Array.Clear(_detonations, 0, _detonationCount);
+                _detonationCount = 0;
+                _transfiguredMask = 0UL;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(ShatterstoneDutyActionId);
+                sink.RegisterOwnedActionId(ShatterstoneResolveActionId);
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != ShatterstoneResolveActionId)
+                    return;
+
+                var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 2.0f;
+                for (var i = 0; i < _detonationCount; i++)
+                {
+                    if (_detonations[i].SourceId == caster.EntityId)
+                    {
+                        _detonations[i].OriginXZ = origin;
+                        _detonations[i].EndSec = endSec;
+                        return;
+                    }
+                }
+
+                if (_detonationCount < MaxDetonations)
+                {
+                    _detonations[_detonationCount++] = new DetonationEntry
+                    {
+                        SourceId = caster.EntityId,
+                        OriginXZ = origin,
+                        EndSec = endSec
+                    };
+                }
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == ShatterstoneResolveActionId)
+                    RemoveDetonation(caster.EntityId);
+            }
+
+            public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == ShatterstoneResolveActionId)
+                    RemoveDetonation(caster.EntityId);
+            }
 
             public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
             {
@@ -355,8 +421,31 @@ public sealed class D09drownedCityOfSkallaEncounterScript : MultiBossEncounterSc
                     _transfiguredMask &= ~(1UL << actor.PartySlot);
             }
 
+            public override void Update(in EncounterWorldView world)
+            {
+                for (var i = _detonationCount - 1; i >= 0; i--)
+                {
+                    if (world.NowSec >= _detonations[i].EndSec)
+                        RemoveDetonationAt(i);
+                }
+            }
+
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
+                for (var i = 0; i < _detonationCount; i++)
+                {
+                    ref readonly var d = ref _detonations[i];
+                    sink.SubmitRadarMarker(new RadarMarkerSpec
+                    {
+                        Id = 0x0924u + (uint)i,
+                        Kind = RadarMarkerKind.CircleRing,
+                        PosXZ = d.OriginXZ,
+                        RadiusYalms = ShatterstoneRadiusYalms,
+                        Label = "SHATTER",
+                        ExpiresAtSec = d.EndSec
+                    });
+                }
+
                 var found = false;
                 EncounterActor closestSub = default;
                 var actors = world.Actors;
@@ -402,7 +491,7 @@ public sealed class D09drownedCityOfSkallaEncounterScript : MultiBossEncounterSc
                         TriggerKind = AffordanceTriggerKind.DutyAction,
                         ForceExecute = true,
                         DutyActionSlot = 0,
-                        DutyActionId = 9823u,
+                        DutyActionId = ShatterstoneDutyActionId,
                         TriggerXZ = optimalPos,
                         TriggerRadiusYalms = 3.5f,
                         LandingXZ = closestSub.PosXZ,
@@ -410,6 +499,23 @@ public sealed class D09drownedCityOfSkallaEncounterScript : MultiBossEncounterSc
                         ValidUntilSec = world.NowSec + 2.0f
                     });
                 }
+            }
+
+            private void RemoveDetonation(ulong sourceId)
+            {
+                for (var i = _detonationCount - 1; i >= 0; i--)
+                {
+                    if (_detonations[i].SourceId == sourceId)
+                        RemoveDetonationAt(i);
+                }
+            }
+
+            private void RemoveDetonationAt(int index)
+            {
+                var remaining = _detonationCount - index - 1;
+                if (remaining > 0)
+                    Array.Copy(_detonations, index + 1, _detonations, index, remaining);
+                _detonations[--_detonationCount] = default;
             }
         }
     }

@@ -25,26 +25,41 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
     }
 
     /// <summary>Trash miniboss group: Origenics Aerostat.</summary>
-    private sealed class D050OrigenicsAerostatModule : EncounterModule
+    private sealed class D050OrigenicsAerostatModule : EcsEncounterModule
     {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
         public D050OrigenicsAerostatModule()
             : base(ArenaBoundsSpec.Rect(new Vector2(-116f, -80f), 90f, 20f))
         {
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(-116f, -80f), 90f, 20f));
+            b.SimpleAoe(38328u, HazardShape.Donut, 12f, 3f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 4f);
+            b.SimpleAoe(35428u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 3f);
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 38328u, HazardShape.Donut, 12f, 3f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 4f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 35428u, HazardShape.Circle, 5f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 3f));
         }
     }
 
     /// <summary>Boss 1: Herpekaris (WrithingRiot FIFO cones, PodBurst safe-side rect, PoisonHeart spread/voidzone, CollectiveAgony line stack).</summary>
-    private sealed class D051HerpekarisModule : EncounterModule
+    private sealed class D051HerpekarisModule : EcsEncounterModule
     {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
         private static readonly Vector2 ArenaCenterXZ = new(-88f, -180f);
 
         public D051HerpekarisModule()
@@ -53,7 +68,18 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Rect(ArenaCenterXZ, 17.5f, 17.5f));
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 36519u, severity: 3, hintCode: "d051_strident_shriek");
+            b.CombatHint(CombatHintKind.TankBuster, actionId: 36518u, severity: 4, hintCode: "d051_convulsive_crush");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
@@ -70,11 +96,6 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
 
             // WrithingRiot (36465/36466/36467 telegraph queue -> FIFO pop on 36469/36470/36471)
             ActivatePersistentComponent(new WrithingRiotComponent(this));
-
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36519u, Severity = 3, HintCode = "d051_strident_shriek" },
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 36518u, Severity = 4, HintCode = "d051_convulsive_crush" },
-            ]));
         }
 
         private sealed class PodBurstComponent : EncounterComponent
@@ -331,8 +352,13 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
     }
 
     /// <summary>Boss 2: Deceiver (shrinking square with wall cutouts, Surge split left/right KB, real-only clones/turrets).</summary>
-    private sealed class D052DeceiverModule : EncounterModule
+    private sealed class D052DeceiverModule : EcsEncounterModule
     {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        private const ushort ModIdShrinkArena = 10;
+        private const short ModPrioShrinkArena = 20;
         private static readonly Vector2 ArenaCenterXZ = new(-172f, -142f);
 
         public D052DeceiverModule()
@@ -341,36 +367,67 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        internal void SetShrunkArena(in ArenaBoundsSpec bounds)
+        {
+            SetArenaModifier(ModIdShrinkArena, ModPrioShrinkArena, ArenaModifierOp.ReplaceOuter, in bounds);
+            TriggerRuleSystem.UpsertArenaModifier(MechWorld, ModIdShrinkArena, ModPrioShrinkArena, ArenaModifierOp.ReplaceOuter, in bounds, float.NaN);
+            MechWorld.FlushDestroyQueue();
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        internal void ClearShrunkArena()
+        {
+            ClearArenaModifier(ModIdShrinkArena);
+            var idx = MechWorld.ArenaModifiers.FindByModifierId(ModIdShrinkArena);
+            if (idx >= 0)
+            {
+                MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+                MechWorld.FlushDestroyQueue();
+            }
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Rect(ArenaCenterXZ, 25f, 25f));
+            b.SimpleAoe(36370u, HazardShape.Cone, 30f, 45f * (MathF.PI / 180f), 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 8f);
+            b.SimpleAoe(36372u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5f);
+            b.SimpleAoe(36365u, HazardShape.Rect, 4f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 4.7f);
+            b.SimpleAoe(36366u, HazardShape.Rect, 40f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5f);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 36371u, severity: 3, hintCode: "d052_electrowave");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new DeceiverArenaComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36370u, HazardShape.Cone, 30f, 45f * (MathF.PI / 180f), originSource: AoeOriginSource.CastLocation, defaultDurationSec: 8f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36372u, HazardShape.Rect, 40f, 2f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36365u, HazardShape.Rect, 4f, 5f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 4.7f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36366u, HazardShape.Rect, 40f, 5f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 5f));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 38320u, 5f, suppressHeadmarkerId: 345u, defaultDurationSec: 8f));
             ActivatePersistentComponent(new KnockbackComponent(this, 36367u, 30f, isRadial: false, isSplitLeftRight: true));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x4172u, 0x4171u], priority: 10));
-
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36371u, Severity = 3, HintCode = "d052_electrowave" },
-            ]));
         }
 
         private sealed class DeceiverArenaComponent : EncounterComponent
         {
             private const uint AidElectrowave = 36371u;
+            private readonly D052DeceiverModule _script;
             private bool _shrunk;
-            private ArenaBoundsSpec _currentBounds = ArenaBoundsSpec.Rect(ArenaCenterXZ, 25f, 25f);
 
-            public DeceiverArenaComponent(EncounterModule module) : base(module) { }
+            public DeceiverArenaComponent(D052DeceiverModule module) : base(module)
+            {
+                _script = module;
+            }
 
             public override void Reset()
             {
                 _shrunk = false;
-                _currentBounds = ArenaBoundsSpec.Rect(ArenaCenterXZ, 25f, 25f);
+                _script.ClearShrunkArena();
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -378,8 +435,8 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
                 if (cast.ActionId == AidElectrowave && !_shrunk)
                 {
                     _shrunk = true;
-                    _currentBounds = ArenaBoundsSpec.Rect(ArenaCenterXZ, 20f, 20f);
-                    Module.SetCurrentBounds(_currentBounds);
+                    var bounds = ArenaBoundsSpec.Rect(ArenaCenterXZ, 20f, 20f);
+                    _script.SetShrunkArena(in bounds);
                 }
             }
 
@@ -388,19 +445,21 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
                 if (mapEffect.State == 0x00080004u || (mapEffect.State == 0x00020001u && mapEffect.Index == 0x12))
                 {
                     _shrunk = true;
-                    _currentBounds = ArenaBoundsSpec.Rect(ArenaCenterXZ, 20f, 20f);
-                    Module.SetCurrentBounds(_currentBounds);
+                    var bounds = ArenaBoundsSpec.Rect(ArenaCenterXZ, 20f, 20f);
+                    _script.SetShrunkArena(in bounds);
                 }
             }
-
-            public override void Emit(in EncounterWorldView world, IMechanicSink sink) =>
-                sink.SetArenaBounds(_currentBounds);
         }
     }
 
     /// <summary>Boss 3: Ambrose (shrinking rect arena, Rush FIFO charge queue, ExtrasensoryExpulsion KB, OverwhelmingCharge).</summary>
-    private sealed class D053AmbroseModule : EncounterModule
+    private sealed class D053AmbroseModule : EcsEncounterModule
     {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        private const ushort ModIdShrinkArena = 10;
+        private const short ModPrioShrinkArena = 20;
         private static readonly Vector2 ArenaCenterXZ = new(190f, 0f);
 
         public D053AmbroseModule()
@@ -409,51 +468,76 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        internal void SetShrunkArena(in ArenaBoundsSpec bounds)
+        {
+            SetArenaModifier(ModIdShrinkArena, ModPrioShrinkArena, ArenaModifierOp.ReplaceOuter, in bounds);
+            TriggerRuleSystem.UpsertArenaModifier(MechWorld, ModIdShrinkArena, ModPrioShrinkArena, ArenaModifierOp.ReplaceOuter, in bounds, float.NaN);
+            MechWorld.FlushDestroyQueue();
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        internal void ClearShrunkArena()
+        {
+            ClearArenaModifier(ModIdShrinkArena);
+            var idx = MechWorld.ArenaModifiers.FindByModifierId(ModIdShrinkArena);
+            if (idx >= 0)
+            {
+                MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+                MechWorld.FlushDestroyQueue();
+            }
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Rect(ArenaCenterXZ, 32.5f, 24f));
+            b.SimpleAoe(36428u, HazardShape.Rect, 70f, 6.5f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 10f);
+            b.SimpleAoe(36429u, HazardShape.Circle, 22f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 6f);
+            b.SimpleAoe(39233u, HazardShape.Cone, 26f, 90f * (MathF.PI / 180f), 0f, AoeOriginSource.SourceActor, isCharge: false, defaultDurationSec: 5f);
+            b.SimpleAoe(39072u, HazardShape.Cone, 26f, 90f * (MathF.PI / 180f), 0f, AoeOriginSource.SourceActor, isCharge: false, defaultDurationSec: 9.8f);
+            b.SimpleAoe(36431u, HazardShape.Rect, 33f, 5f, 0f, AoeOriginSource.SourceActor, isCharge: false, defaultDurationSec: 1.0f);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 36436u, severity: 3, hintCode: "d053_psychic_wave");
+            b.CombatHint(CombatHintKind.TankBuster, actionId: 36437u, severity: 4, hintCode: "d053_voltaic_slash");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new AmbroseArenaComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36428u, HazardShape.Rect, 70f, 6.5f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 10f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36429u, HazardShape.Circle, 22f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 6f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 39233u, HazardShape.Cone, 26f, 90f * (MathF.PI / 180f), originSource: AoeOriginSource.SourceActor, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 39072u, HazardShape.Cone, 26f, 90f * (MathF.PI / 180f), originSource: AoeOriginSource.SourceActor, defaultDurationSec: 9.8f));
             ActivatePersistentComponent(new KnockbackComponent(this, 36433u, 20f, isRadial: false));
             ActivatePersistentComponent(new KnockbackComponent(this, 36434u, 20f, isRadial: false));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 36438u, 5f, suppressHeadmarkerId: 376u, defaultDurationSec: 5f));
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 38953u, HazardShape.Rect, 33f, 5f, originSource: AoeOriginSource.SourceActor,
                 isChargeRect: true, defaultDurationSec: 2.5f, delayAfterCastSec: 6.8f, clearOnEventCastActionId: 38954u));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36431u, HazardShape.Rect, 33f, 5f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 1.0f));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x417Fu, 0x417Eu], priority: 10));
-
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36436u, Severity = 3, HintCode = "d053_psychic_wave" },
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 36437u, Severity = 4, HintCode = "d053_voltaic_slash" },
-            ]));
         }
 
         private sealed class AmbroseArenaComponent : EncounterComponent
         {
-            private bool _shrunk;
+            private readonly D053AmbroseModule _script;
 
-            public AmbroseArenaComponent(EncounterModule module) : base(module) { }
+            public AmbroseArenaComponent(D053AmbroseModule module) : base(module)
+            {
+                _script = module;
+            }
 
-            public override void Reset() => _shrunk = false;
+            public override void Reset() => _script.ClearShrunkArena();
 
             public override void OnMapEffect(in MapEffectEvent mapEffect)
             {
                 if (mapEffect.Index == 0x28 && mapEffect.State == 0x00020001u)
                 {
-                    _shrunk = true;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(ArenaCenterXZ, 15f, 19.5f));
+                    var bounds = ArenaBoundsSpec.Rect(ArenaCenterXZ, 15f, 19.5f);
+                    _script.SetShrunkArena(in bounds);
                 }
-            }
-
-            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
-            {
-                if (_shrunk)
-                    sink.SetArenaBounds(ArenaBoundsSpec.Rect(ArenaCenterXZ, 15f, 19.5f));
             }
         }
     }

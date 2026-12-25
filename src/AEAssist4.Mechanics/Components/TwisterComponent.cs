@@ -94,7 +94,7 @@ public sealed class TwisterComponent : EncounterComponent
         for (var i = 0; i < _count; i++)
         {
             ref readonly var e = ref _entries[i];
-            sink.SubmitHazard(HazardSpec.Circle(e.PosXZ, RadiusYalms, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: 5f));
+            sink.SubmitHazard(HazardSpec.Circle(e.PosXZ, RadiusYalms, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: 5f, actionId: CastActionId));
         }
     }
 

@@ -130,10 +130,10 @@ public readonly struct SolverPlayerState
     public float AntiKnockbackImmunityRemainingSec { get; init; }
     /// <summary>当前有效 GCD 时长（秒，默认 2.5s）。</summary>
     public float EffectiveGcdSec { get; init; }
-    /// <summary>是否存在活跃己方黑魔纹。</summary>
-    public bool HasActiveLeyLines { get; init; }
-    /// <summary>活跃己方黑魔纹圆心坐标（X, Z）。</summary>
-    public Vector2 ActiveLeyLinesCenterXZ { get; init; }
+    /// <summary>多槽并存空间价值区集合（统一表达自身驻留锚点、友方增益阵与软预站位引力）。</summary>
+    public SpatialValueZoneSet ValueZones { get; init; }
+    /// <summary>是否存在活跃自身驻留锚点。</summary>
+    public bool HasActiveStationAnchor => ValueZones.TryGetPrimarySelfAnchor(out _);
 
     /// <summary>当前读条总时长（秒，0 表示未知或瞬发）。</summary>
     public float CurrentCastTotalSec { get; init; }
@@ -176,8 +176,8 @@ public readonly struct SolverResult
     public float Urgency01 { get; init; }
     /// <summary>完成目标所需的水平移动距离（yalms）。</summary>
     public float RequiredMoveDistanceYalms { get; init; }
-    /// <summary>目标点是否保持在己方黑魔纹圆盘内。</summary>
-    public bool StayedInLeyLines { get; init; }
+    /// <summary>目标点是否保持在活跃自身驻留锚点圆盘内。</summary>
+    public bool StayedInStationAnchor { get; init; }
     /// <summary>是否存在有效随机分支先验。</summary>
     public bool HasStochasticPrior { get; init; }
     /// <summary>未来随机窗强制走位概率。</summary>
@@ -186,8 +186,8 @@ public readonly struct SolverResult
     public float StochasticMoveDistanceP95Yalms { get; init; }
     /// <summary>未来随机窗 CVaR-20% 瞬发 GCD 当量需求。</summary>
     public float StochasticMoveDemandCvarGcds { get; init; }
-    /// <summary>此刻落下黑魔纹 20s 驻留概率估算。</summary>
-    public float StochasticLeyLinesDwellProb { get; init; }
+    /// <summary>此刻落下驻留锚点 20s 驻留概率估算。</summary>
+    public float StochasticStationDwellProb { get; init; }
     /// <summary>未来随机窗均值瞬发 GCD 当量需求。</summary>
     public float ExpectedInstantDemandMeanGcds { get; init; }
     /// <summary>最终目标安全点。</summary>

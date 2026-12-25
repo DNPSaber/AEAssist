@@ -246,6 +246,22 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
             DrawRadarBoundsDeck(drawList, in transform, snapshot.Arena, arenaFillCol, arenaOutlineCol);
         }
 
+        if (radarSettings?.ShowCorridorWalls != false && snapshot.DynamicBlockedCellCount > 0)
+        {
+            var halfCell = (snapshot.DynamicFloorCellSizeYalms > 0.05f ? snapshot.DynamicFloorCellSizeYalms : DynamicFloorGrid.CellSizeYalms) * 0.5f;
+            var blockedFillCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.45f, 0.14f, 0.16f, 0.42f));
+            var blockedCount = Math.Clamp(snapshot.DynamicBlockedCellCount, 0, RadarRenderSnapshot.MaxDynamicBlockedCells);
+            for (var i = 0; i < blockedCount; i++)
+            {
+                var c = snapshot.DynamicBlockedCells[i];
+                var p0 = transform.WorldToScreen(new Vector2(c.X - halfCell, c.Y - halfCell));
+                var p1 = transform.WorldToScreen(new Vector2(c.X + halfCell, c.Y - halfCell));
+                var p2 = transform.WorldToScreen(new Vector2(c.X + halfCell, c.Y + halfCell));
+                var p3 = transform.WorldToScreen(new Vector2(c.X - halfCell, c.Y + halfCell));
+                drawList.AddQuadFilled(p0, p1, p2, p3, blockedFillCol);
+            }
+        }
+
         // 极淡战术十字准线与 5y / 10y 同心距离参考环（随 CameraUp 模式同步旋转）。
         var gridCol = ImGui.ColorConvertFloat4ToU32(UiColors.IslandText with { W = 0.08f });
         var worldCenter = transform.WorldCenter;
@@ -441,6 +457,17 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
                 if (sa.IsSelf)
                     drawList.AddLine(transform.WorldToScreen(snapshot.SelfPosition), ap, col, 1.2f);
             }
+        }
+
+        if (snapshot.ChoreographyStage is ChoreographyStage.SoftDrift or ChoreographyStage.HardCommit)
+        {
+            var isCommit = snapshot.ChoreographyStage == ChoreographyStage.HardCommit;
+            var choreoCol = ImGui.ColorConvertFloat4ToU32(isCommit ? UiColors.Warning : UiColors.Info);
+            var ap = transform.WorldToScreen(snapshot.ChoreographyAnchorXZ);
+            var radiusPx = MathF.Max(5.5f * transform.DpiScale, snapshot.ChoreographyToleranceYalms * transform.PixelsPerYalm);
+            drawList.AddCircle(ap, radiusPx, choreoCol, 16, isCommit ? 1.9f : 1.3f);
+            drawList.AddLine(transform.WorldToScreen(snapshot.SelfPosition), ap, (choreoCol & 0x00FFFFFFu) | 0x90000000u, 1.1f);
+            drawList.AddText(ap + new Vector2(6f * transform.DpiScale, -6f * transform.DpiScale), choreoCol, isCommit ? "COMMIT" : "PRE");
         }
 
         // Layer 3: entities & self.

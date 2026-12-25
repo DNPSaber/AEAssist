@@ -75,7 +75,7 @@ internal static class BaseClassUi
             .AddOverlayHotkey(CmdUtilSwiftcast, "ai.bc.hk.swiftcast", new HotkeyChord(VirtualKeys.VK_1, Control: true, Alt: true), swiftcastId)
             .AddOverlayHotkey(CmdUtilLucid, "ai.bc.hk.lucid", new HotkeyChord(VirtualKeys.VK_2, Control: true, Alt: true), lucidId);
 
-        return Finalize(builder, rotationId, controls: [autoHealKey], hotkeys: [CmdUtilSwiftcast, CmdUtilLucid]);
+        return Finalize(builder, rotationId, controls: [autoHealKey], hotkeys: [CmdUtilSwiftcast, CmdUtilLucid], defaultHiddenControls: []);
     }
 
     /// <summary>构建近战基础职业（格斗家/枪术师/双剑士）界面：牵制/内丹/浴血（可选残影）热键。</summary>
@@ -136,10 +136,14 @@ internal static class BaseClassUi
         AcrStandardUiBuilder builder,
         string rotationId,
         string[] controls,
-        string[] hotkeys)
+        string[] hotkeys,
+        string[]? defaultHiddenControls = null)
     {
         if (controls.Length > 0)
-            builder.AddOverlayPane(new OverlayPane($"{rotationId}-controls", "ai.bc.overlay.controls_title", OverlayPaneKind.Controls, controls, 1));
+            builder.AddOverlayPane(new OverlayPane($"{rotationId}-controls", "ai.bc.overlay.controls_title", OverlayPaneKind.Controls, controls, 1)
+            {
+                DefaultHiddenKeys = defaultHiddenControls ?? controls,
+            });
         if (hotkeys.Length > 0)
             builder.AddOverlayPane(new OverlayPane($"{rotationId}-hotkeys", "ai.bc.overlay.hotkeys_title", OverlayPaneKind.Hotkeys, hotkeys, Math.Min(4, hotkeys.Length)));
 

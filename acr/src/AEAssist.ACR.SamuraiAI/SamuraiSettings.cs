@@ -8,6 +8,8 @@ namespace AEAssist.ACR.SamuraiAI;
 internal static class SamuraiSettings
 {
     public const string HoldGyotenWhileMoving = "hold-gyoten-moving";
+    public const string AutoRangedFiller = MobilitySettingKeys.AutoRangedFiller;
+    public const string AutoDamageDash = MobilitySettingKeys.AutoDamageDash;
     public const string TrashHiganbanaHpMultiple = "trash-higanbana-hp-multiple";
 
     public const int DefaultTrashHiganbanaHpMultiple = 5;
@@ -20,6 +22,10 @@ internal static class SamuraiSettings
     public const string HotkeyArmsLength = SamuraiCommands.CommandAntiKb;
 
     public const string MutHoldGyotenMovingOn = "mut.hold_gyoten_moving.on";
+    private const string MutAutoRangedFillerOn = "mut.auto_ranged_filler.on";
+    private const string MutAutoRangedFillerOff = "mut.auto_ranged_filler.off";
+    private const string MutAutoDamageDashOn = "mut.auto_damage_dash.on";
+    private const string MutAutoDamageDashOff = "mut.auto_damage_dash.off";
 
     public const string PresetHighEnd = "preset.high_end";
     public const string PresetDungeon = "preset.dungeon";
@@ -42,6 +48,24 @@ internal static class SamuraiSettings
                 step: 1,
                 sectionKey: "ai.sam.section.dungeon", // 副本与日随
                 descriptionKey: "ai.sam.trash_higanbana_hp_multiple_hint")
+            .AddToggle(
+                AutoRangedFiller,
+                "ai.sam.auto_ranged_filler", // 自动普通燕飞
+                "ai.sam.short.auto_ranged_filler", // 普通燕飞
+                defaultValue: true,
+                sectionKey: "ai.sam.section.combat", // 战斗控制
+                descriptionKey: "ai.sam.auto_ranged_filler_hint",
+                includeInOverlay: true,
+                defaultHidden: true)
+            .AddToggle(
+                AutoDamageDash,
+                "ai.sam.auto_damage_dash", // 自动必杀剑·晓天
+                "ai.sam.short.auto_damage_dash", // 晓天
+                defaultValue: true,
+                sectionKey: "ai.sam.section.combat", // 战斗控制
+                descriptionKey: "ai.sam.auto_damage_dash_hint",
+                includeInOverlay: true,
+                defaultHidden: true)
             .AddToggleSetting(
                 HoldGyotenWhileMoving,
                 "ai.sam.hold_gyoten_moving", // 移动时暂缓必杀剑·晓天突进
@@ -69,6 +93,18 @@ internal static class SamuraiSettings
                 new HotkeyChord(VirtualKeys.VK_4, Control: true, Alt: true),
                 ArmsLength.CanonicalId)
             .AddMutation(MutHoldGyotenMovingOn, HoldGyotenWhileMoving, SettingValue.FromBool(true), "Hold Gyoten while moving")
+            .AddBoolMutations(
+                MutAutoRangedFillerOn,
+                MutAutoRangedFillerOff,
+                AutoRangedFiller,
+                "Enable automatic unenhanced Enpi fallback when disengaged",
+                "Disable automatic unenhanced Enpi fallback")
+            .AddBoolMutations(
+                MutAutoDamageDashOn,
+                MutAutoDamageDashOff,
+                AutoDamageDash,
+                "Enable automatic Hissatsu: Gyoten gap-closer",
+                "Disable automatic Hissatsu: Gyoten gap-closer")
             .AddPreset(
                 PresetHighEnd,
                 MutHoldGyotenMovingOn)

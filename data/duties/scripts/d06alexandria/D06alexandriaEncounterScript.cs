@@ -90,7 +90,7 @@ public sealed class D06alexandriaEncounterScript : MultiBossEncounterScript
             {
                 if (mapEffect.Index == 0x28 && mapEffect.State == 0x00020001u)
                 {
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(_center, 15f, 15f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(_center, 15f, 15f));
                     _warningActive = false;
                 }
             }
@@ -541,7 +541,7 @@ public sealed class D06alexandriaEncounterScript : MultiBossEncounterScript
             {
                 if (mapEffect.Index == 0x03 && mapEffect.State == 0x00020001u)
                 {
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(_center, 20f, 15f));
+                    Module.SetArenaModifier(11, 21, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(_center, 20f, 15f));
                     _warningActive = false;
                 }
             }
@@ -947,7 +947,7 @@ public sealed class D06alexandriaEncounterScript : MultiBossEncounterScript
             {
                 if (mapEffect.Index == 0x27 && mapEffect.State == 0x00020001u)
                 {
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(_center, 20f, 20f));
+                    Module.SetArenaModifier(12, 22, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(_center, 20f, 20f));
                     _warningActive = false;
                 }
             }

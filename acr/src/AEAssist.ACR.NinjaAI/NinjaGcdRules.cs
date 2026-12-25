@@ -408,7 +408,7 @@ internal static class NinjaGcdRules
     // 9. 远离近战且无忍术/雷兽/镰鼬可用时以飞刀保持 GCD 运转。
     private static ResolverResult GcdThrowingDagger(in NinjaGcdContext ctx)
     {
-        if (ctx.IsNinjutsuLocked)
+        if (ctx.IsNinjutsuLocked || !ctx.AllowLowPotencyRangedFiller)
             return ResolverResult.NoDecision;
 
         return NinjaPolicy.ReadyOnTarget(ctx.Frame, ThrowingDagger, ctx.Target, ctx.Distance is <= RangedReach, ctx.Forecast)
@@ -670,7 +670,8 @@ internal static class NinjaGcdRules
             return true;
         }
 
-        if (!ctx.Frame.IsProactiveAttack
+        if (ctx.AutoDamageDashEnabled
+            && !ctx.Frame.IsProactiveAttack
             && ctx.Frame.WorldHints.IsDashSafe != false
             && ctx.Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement
             && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance)

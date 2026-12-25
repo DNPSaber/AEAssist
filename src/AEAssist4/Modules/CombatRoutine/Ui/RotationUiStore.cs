@@ -252,7 +252,10 @@ public sealed partial class RotationUiService
                     target.TitleKey,
                     target.Kind,
                     Array.AsReadOnly(target.ItemKeys.Concat(customKeys).ToArray()),
-                    target.DefaultPerRow);
+                    target.DefaultPerRow)
+                {
+                    DefaultHiddenKeys = target.DefaultHiddenKeys,
+                };
             }
             else
             {

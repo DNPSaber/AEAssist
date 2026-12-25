@@ -79,10 +79,14 @@ public readonly struct SlotMemberState
     public bool IsSelf { get; init; }
     /// <summary>是否正在读条。</summary>
     public bool IsCasting { get; init; }
-    /// <summary>是否存在活跃己方黑魔纹。</summary>
-    public bool HasActiveLeyLines { get; init; }
-    /// <summary>活跃己方黑魔纹圆心坐标（X, Z）。</summary>
-    public Vector2 ActiveLeyLinesCenterXZ { get; init; }
+    /// <summary>是否存在活跃己方驻留锚点。</summary>
+    public bool HasActiveStationAnchor { get; init; }
+    /// <summary>活跃己方驻留锚点圆心坐标（X, Z）。</summary>
+    public Vector2 ActiveStationCenterXZ { get; init; }
+    /// <summary>活跃己方驻留锚点有效半径（yalms；&lt;= 0 时由调用方或默认值决定）。</summary>
+    public float ActiveStationRadiusYalms { get; init; }
+    /// <summary>离开活跃驻留锚点的惩罚代价。</summary>
+    public float StationLeavePenalty { get; init; }
     /// <summary>有效移速（默认 6.0y/s）。</summary>
     public float EffectiveMoveSpeed => MoveSpeedYalmsPerSec > 0.1f ? MoveSpeedYalmsPerSec : 6.0f;
 }

@@ -464,6 +464,15 @@ public sealed record OverlayPane(
 {
     /// <summary>本格要装的项键（null 归一化为空列表）。</summary>
     public IReadOnlyList<string> ItemKeys { get; } = ItemKeys ?? [];
+
+    private readonly IReadOnlyList<string> _defaultHiddenKeys = [];
+
+    /// <summary>本格首次创建或新增项时默认隐藏的项键（用户仍可在面板管理中点亮显示；null 归一化为空列表）。</summary>
+    public IReadOnlyList<string> DefaultHiddenKeys
+    {
+        get => _defaultHiddenKeys;
+        init => _defaultHiddenKeys = value ?? [];
+    }
 }
 
 /// <summary>循环更新日志的单条版本记录。</summary>

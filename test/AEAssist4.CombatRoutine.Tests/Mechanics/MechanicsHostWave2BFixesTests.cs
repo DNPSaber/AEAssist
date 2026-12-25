@@ -753,7 +753,7 @@ public sealed class MechanicsHostWave2BFixesTests
             };
             var roster = PartyPositionResolver.ResolveDeterministic(in slotFrame);
             Span<SlotMemberState> members = new SlotMemberState[8];
-            var memberCount = coordinator.FillSlotMembers(in slotFrame, in roster, Vector2.Zero, false, false, Vector2.Zero, members);
+            var memberCount = coordinator.FillSlotMembers(in slotFrame, in roster, Vector2.Zero, false, false, Vector2.Zero, 0f, members);
 
             Assert.Equal(6, memberCount);
             Assert.True(members[0].IsSelf);
@@ -782,8 +782,9 @@ public sealed class MechanicsHostWave2BFixesTests
                 Vector2.Zero,
                 nowSec: 1.1f,
                 selfIsCasting: false,
-                selfHasActiveLeyLines: false,
-                selfLeyLinesCenterXZ: Vector2.Zero,
+                selfHasActiveStationAnchor: false,
+                selfStationCenterXZ: Vector2.Zero,
+                selfStationRadiusYalms: 0f,
                 out var slotGoal,
                 out var mandatory,
                 out var deadlineSec,

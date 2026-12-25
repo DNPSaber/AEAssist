@@ -3,8 +3,8 @@ using System.Diagnostics;
 namespace AEAssist4.CombatReplay.Benchmarks;
 
 /// <summary>
-/// 离线五场景四轴自动化基准套件执行器：
-/// 无需外部 FFLogs 缓存即可按确定性剧本依次执行 5 大核心基准场景（覆盖近战/法系/坦克/远敏 4 大职能），
+/// 离线六场景四轴自动化基准套件执行器：
+/// 无需外部 FFLogs 缓存即可按确定性剧本依次执行 6 大核心基准场景（覆盖近战/法系/坦克/远敏 4 大职能），
 /// 汇总所有四轴门禁、双版本防退化对比与专项不变量裁决。
 /// </summary>
 public static class FourAxisBenchmarkRunner
@@ -17,7 +17,7 @@ public static class FourAxisBenchmarkRunner
         var hasFilter = !string.IsNullOrWhiteSpace(filter);
 
         var sw = Stopwatch.StartNew();
-        var results = new List<FourAxisBenchmarkScenarioResult>(6);
+        var results = new List<FourAxisBenchmarkScenarioResult>(8);
 
         if (!hasFilter || MatchesFilter(filter!, "S1", "S1A_AlternatingWaves_Melee", "S1B_AlternatingWaves_Caster"))
         {
@@ -39,6 +39,15 @@ public static class FourAxisBenchmarkRunner
 
         if (!hasFilter || MatchesFilter(filter!, "S5", "S5_ParryGazeStayStill_Melee"))
             results.Add(ScenarioParryGazeStayStillBenchmark.Run());
+
+        if (!hasFilter || MatchesFilter(filter!, "S6", "S6A_BossRepositionApproach_Melee", "S6B_TimelineChoreographySoftDrift_CasterMelee"))
+        {
+            foreach (var r in ScenarioChoreographyAndApproachBenchmark.Run())
+            {
+                if (!hasFilter || MatchesSingle(filter!, r))
+                    results.Add(r);
+            }
+        }
 
         sw.Stop();
 

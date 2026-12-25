@@ -233,7 +233,7 @@ public sealed class D10anamnesisAnyderEncounterScript : MultiBossEncounterScript
             public override void Reset()
             {
                 Mode = ArenaMode.Default;
-                Module.SetCurrentBounds(DefaultArenaBounds);
+                Module.ClearArenaModifier(10);
             }
 
             public override void OnMapEffect(in MapEffectEvent mapEffect)
@@ -243,18 +243,18 @@ public sealed class D10anamnesisAnyderEncounterScript : MultiBossEncounterScript
                     if (mapEffect.Index == 0x17)
                     {
                         Mode = ArenaMode.Narrow;
-                        Module.SetCurrentBounds(NarrowArenaBounds);
+                        Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, NarrowArenaBounds);
                     }
                     else if (mapEffect.Index == 0x18)
                     {
                         Mode = ArenaMode.Split;
-                        Module.SetCurrentBounds(SplitArenaBounds);
+                        Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, SplitArenaBounds);
                     }
                 }
                 else if (mapEffect.State == 0x00080004u && mapEffect.Index is 0x17 or 0x18)
                 {
                     Mode = ArenaMode.Default;
-                    Module.SetCurrentBounds(DefaultArenaBounds);
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, DefaultArenaBounds);
                 }
             }
         }

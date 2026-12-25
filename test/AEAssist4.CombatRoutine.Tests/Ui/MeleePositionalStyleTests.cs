@@ -27,6 +27,7 @@ public sealed class MeleePositionalStyleTests
         Assert.Equal(2f, settings.MeleePositionalStyle.GibbonRangeExtraDistance);
         Assert.True(settings.MeleePositionalStyle.PlayerPointAutoColor);
         Assert.True(settings.MeleePositionalStyle.RangeRingAtPlayerHeight);
+        Assert.True(settings.MeleePositionalStyle.HideRangeRingsForRanged);
         Assert.Equal(UiColors.PositionalAttackRange, settings.MeleePositionalStyle.AttackRange.Tint());
         Assert.Equal(UiColors.Info, settings.MeleePositionalStyle.GibbonRange.Tint());
     }
@@ -48,6 +49,7 @@ public sealed class MeleePositionalStyleTests
                 AdjustOpacity = 0.8f,
                 LineThickness = 3f,
                 RangeRingAtPlayerHeight = false,
+                HideRangeRingsForRanged = false,
                 AlignedColor = [0.25, 0.5, 0.75],
                 AdjustColor = [0.75, 0.5, 0.25],
             },
@@ -62,6 +64,7 @@ public sealed class MeleePositionalStyleTests
         Assert.Equal(0.8f, loaded.MeleePositionalStyle.Opacity(false));
         Assert.Equal(3f, loaded.MeleePositionalStyle.LineThickness);
         Assert.False(loaded.MeleePositionalStyle.RangeRingAtPlayerHeight);
+        Assert.False(loaded.MeleePositionalStyle.HideRangeRingsForRanged);
         Assert.Equal(new Vector4(0.25f, 0.5f, 0.75f, 1f), loaded.MeleePositionalStyle.Tint(true));
         Assert.Equal(new Vector4(0.75f, 0.5f, 0.25f, 1f), loaded.MeleePositionalStyle.Tint(false));
     }

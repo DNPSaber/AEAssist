@@ -532,6 +532,7 @@ internal static class NinjaResidualOverride
                 return false;
             case 7:
                 if (ctx.Level >= ThrowingDaggerLevel
+                    && ctx.AllowLowPotencyRangedFiller
                     && NinjaPolicy.ReadyOnTarget(ctx.Frame, ThrowingDagger, ctx.Target, ctx.Distance is <= RangedReach, ctx.Forecast))
                 {
                     result = IntentBuild.Gcd(ThrowingDagger.Key, ctx.Hostile);
@@ -550,6 +551,7 @@ internal static class NinjaResidualOverride
             case 9:
                 if (ctx.Level >= RaijuLevel
                     && ctx.RaijuStacks > 0
+                    && ctx.AutoDamageDashEnabled
                     && !ctx.Frame.IsProactiveAttack
                     && ctx.Frame.WorldHints.IsDashSafe != false
                     && ctx.Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement

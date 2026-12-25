@@ -129,7 +129,7 @@ internal static class ViperGcdRules
 
         return ctx.HasTarget
             ? PickRangedFallback(ctx.Frame, ctx.Level, in ctx.Target, ctx.WithinRanged, in ctx.Gauge, ctx.Native,
-                allowUncoiled: !ctx.PackDying, ctx.Forecast)
+                allowUncoiled: !ctx.PackDying, allowWrithingSnap: ctx.AllowWrithingSnap, ctx.Forecast)
             : ResolverResult.NoDecision;
     }
 
@@ -146,7 +146,7 @@ internal static class ViperGcdRules
     // 3. 脱离近战或原生不可达时（非群体站桩且未处群体盘蝰中）降级为保留连段的远程战技。
     private static ResolverResult RangedFallback(in ViperContext ctx) =>
         PickRangedFallback(ctx.Frame, ctx.Level, in ctx.Target, ctx.WithinRanged, in ctx.Gauge, ctx.Native,
-            allowUncoiled: !ctx.PackDying, ctx.Forecast);
+            allowUncoiled: !ctx.PackDying, allowWrithingSnap: ctx.AllowWrithingSnap, ctx.Forecast);
 
     // 4. 祖灵降临入窗：确保猛袭与疾速均已覆盖祖灵窗口，在预备临期、灵力将溢、团辅窗或奇数分钟稳态打出，
     //    并在强碎灵蛇即将在祖灵期间溢层时先放行双刃连段。
@@ -320,7 +320,7 @@ internal static class ViperGcdRules
     // 9. 远程飞蛇之牙兜底。
     private static ResolverResult WrithingSnapFallback(in ViperContext ctx)
     {
-        if (!ctx.HasTarget)
+        if (!ctx.HasTarget || !ctx.AllowWrithingSnap)
             return ResolverResult.NoDecision;
 
         return ReadyOnTarget(ctx.Frame, WrithingSnap, in ctx.Target, ctx.WithinRanged, ctx.Native, ctx.Forecast)
@@ -521,6 +521,7 @@ internal static class ViperGcdRules
         in ViperGauge gauge,
         ulong? native,
         bool allowUncoiled,
+        bool allowWrithingSnap,
         bool forecast = false)
     {
         var hostile = ActionTarget.ForObjectId(target.ObjectId);
@@ -532,7 +533,8 @@ internal static class ViperGcdRules
             return IntentBuild.Gcd(UncoiledFury.Key, hostile);
         }
 
-        return ReadyOnTarget(frame, WrithingSnap, in target, withinRanged, native, forecast)
+        return allowWrithingSnap
+            && ReadyOnTarget(frame, WrithingSnap, in target, withinRanged, native, forecast)
             ? IntentBuild.Gcd(WrithingSnap.Key, hostile)
             : ResolverResult.NoDecision;
     }

@@ -167,7 +167,7 @@ internal static class CoarseSippPlanner
         var inactiveValue = CombatValueField.None;
         return Search(
             ws, in domain, startPos, in goal, in emptyHard, in inactiveValue,
-            useLayeredObjective: false, inActiveLeyLines: goal.IsInActiveLeyLines,
+            useLayeredObjective: false, inActiveStationAnchor: goal.IsInActiveStationAnchor,
             speed, nowSec, in cfg, out goalNodeIndex, out expandedNodes,
             earliestThreatSec, hasPrevTarget, prevTarget);
     }
@@ -180,7 +180,7 @@ internal static class CoarseSippPlanner
         in HardConstraintBuffer hardConstraints,
         in CombatValueField combatValue,
         bool useLayeredObjective,
-        bool inActiveLeyLines,
+        bool inActiveStationAnchor,
         float speed,
         float nowSec,
         in SolverConfig cfg,
@@ -259,8 +259,8 @@ internal static class CoarseSippPlanner
                     ? MultiWaveLookahead.ComputeTwoStepCostToGo(ws, in domain, curCenter, arrivalAbsSec, stage0RefEndSec, in combatValue, in cfg)
                     : 0f;
                 var goalSatisfied = useLayeredObjective
-                    ? hardConstraints.IsAllSatisfiedAt(curCenter, inActiveLeyLines, arrivalAbsSec)
-                    : (goal.Kind == GoalKind.None || goal.IsSatisfiedAt(curCenter, inActiveLeyLines));
+                    ? hardConstraints.IsAllSatisfiedAt(curCenter, inActiveStationAnchor, arrivalAbsSec)
+                    : (goal.Kind == GoalKind.None || goal.IsSatisfiedAt(curCenter, inActiveStationAnchor));
                 var fullySatisfied = !arrivedAfterEarliestThreat
                     && goalSatisfied
                     && (!combatValue.IsActive || combatValue.IsWithinAttackRange(curCenter));
@@ -268,7 +268,7 @@ internal static class CoarseSippPlanner
                 float score;
                 if (useLayeredObjective || combatValue.IsActive)
                 {
-                    var hardPen = hardConstraints.EvaluatePenalty(curCenter, inActiveLeyLines, arrivalAbsSec);
+                    var hardPen = hardConstraints.EvaluatePenalty(curCenter, inActiveStationAnchor, arrivalAbsSec);
                     var cvCost = combatValue.IsActive
                         ? combatValue.EvaluateCost(curCenter, startPos, minSdf, ctg, pathLengthOverrideYalms: cur.GCost)
                         : cur.GCost + (MultiWaveLookahead.DefaultStage1CostToGoWeight * ctg);

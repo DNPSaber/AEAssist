@@ -1,5 +1,6 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs;
 
 namespace AEAssist4.CombatRoutine;
 
@@ -27,7 +28,7 @@ internal readonly record struct MovementActionSpec(
 /// <summary>全职业 PvE 位移技能目录与落点计算辅助（零堆分配）。</summary>
 internal static class MovementActionCatalog
 {
-    private const uint LeyLinesDataId = 0x179;
+    private const uint LeyLinesDataId = JobStationCatalog.LeyLinesAnchorDataId;
     private const uint HellsGateDataId = 0x4C3;
 
     private static readonly MovementActionSpec[] PaladinSpecs =

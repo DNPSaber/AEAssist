@@ -30,6 +30,7 @@ public sealed class EnemyAoeRecordingTests
             settings.RecordEnemyAoes = false;
             recorder.UpdateSetting();
             Assert.False(effects.CaptureActive);
+            await recorder.DisposeAsync();
         }
 
         using var restored = new EnemyAoeRecorder(effects, settings, static () => null, path);

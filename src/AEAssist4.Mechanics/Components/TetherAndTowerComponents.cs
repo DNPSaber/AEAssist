@@ -154,7 +154,7 @@ public sealed class Towers : EncounterComponent
                     ? 7000u ^ unchecked((uint)tower.SourceEntityId)
                     : (uint)(7000 + i);
                 sink.SubmitHazard(HazardSpec.Circle(tower.PosXZ, tower.RadiusYalms, world.NowSec, tower.ResolveAtSec,
-                    id: hazardId, dangerWeight: 5f));
+                    id: hazardId, dangerWeight: 5f, actionId: ActionId));
             }
             else
             {

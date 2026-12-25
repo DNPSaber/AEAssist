@@ -1,5 +1,8 @@
+using System.Text.Json;
+using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Framework.Windows;
+using AEAssist4.Simulator.Mocks;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests;
@@ -88,5 +91,63 @@ public sealed class ConfigurationMigrationTests
 
         Assert.True(configuration.Migrate());
         Assert.Equal(12f, configuration.OverlayStyle.ItemSpacing);
+    }
+
+    [Fact]
+    public void OverlayControlsOnboardingDefaultsPendingAndSurvivesVersionMigrations()
+    {
+        var fresh = new Configuration();
+        Assert.False(fresh.OverlayControlsOnboardingCompleted);
+
+        var legacy = JsonSerializer.Deserialize<Configuration>("""{"Version":2,"LastSeenReleaseVersion":"1.5.0"}""");
+        Assert.NotNull(legacy);
+        Assert.False(legacy.OverlayControlsOnboardingCompleted);
+        Assert.True(new RotationUiService(legacy).IsOverlayControlsOnboardingPending);
+
+        var completed = new Configuration
+        {
+            Version = 0,
+            LastSeenReleaseVersion = "1.4.0",
+            OverlayControlsOnboardingCompleted = true,
+        };
+        Assert.True(completed.Migrate());
+        completed.Normalize();
+        completed.LastSeenReleaseVersion = "2.0.0";
+        Assert.True(completed.OverlayControlsOnboardingCompleted);
+        Assert.False(new RotationUiService(completed).IsOverlayControlsOnboardingPending);
+    }
+
+    [Fact]
+    public void CompleteOverlayControlsOnboardingFlushesAndPersistsAcrossReloads()
+    {
+        using var directory = new TemporaryDirectory();
+        var plugin = new MockPluginInterface(null!, directory.Path);
+        var config = new Configuration();
+        using var service = new RotationUiService(config, plugin);
+
+        Assert.True(service.IsOverlayControlsOnboardingPending);
+        service.CompleteOverlayControlsOnboarding();
+        Assert.False(service.IsOverlayControlsOnboardingPending);
+        Assert.Null(plugin.GetPluginConfig());
+
+        service.FlushCapsuleSettings();
+        var reloaded = Assert.IsType<Configuration>(new MockPluginInterface(null!, directory.Path).GetPluginConfig());
+        Assert.True(reloaded.OverlayControlsOnboardingCompleted);
+        Assert.False(new RotationUiService(reloaded).IsOverlayControlsOnboardingPending);
+    }
+
+    [Fact]
+    public void OverlayControlsOnboardingShouldShowCoversEnvironmentAndZeroHiddenPane()
+    {
+        var paneWithZeroHidden = new OverlayPaneLayout("controls", true, 0f, 0f, 3, 1.0, true, ["heal"], []);
+        var emptyPane = new OverlayPaneLayout("controls", true, 0f, 0f, 3, 1.0, true, [], []);
+
+        Assert.True(OverlayControlsOnboardingPopup.ShouldShow(true, false, false, false, paneWithZeroHidden));
+        Assert.False(OverlayControlsOnboardingPopup.ShouldShow(false, false, false, false, paneWithZeroHidden));
+        Assert.False(OverlayControlsOnboardingPopup.ShouldShow(true, true, false, false, paneWithZeroHidden));
+        Assert.False(OverlayControlsOnboardingPopup.ShouldShow(true, false, true, false, paneWithZeroHidden));
+        Assert.False(OverlayControlsOnboardingPopup.ShouldShow(true, false, false, true, paneWithZeroHidden));
+        Assert.False(OverlayControlsOnboardingPopup.ShouldShow(true, false, false, false, null));
+        Assert.False(OverlayControlsOnboardingPopup.ShouldShow(true, false, false, false, emptyPane));
     }
 }

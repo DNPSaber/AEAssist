@@ -229,7 +229,10 @@ public sealed class EncounterStateMachine
                 module.NotifyPhaseChanged(oldPhase, newPhase);
         }
         if (nextState.HasBoundsOverride)
-            module.SetCurrentBounds(nextState.BoundsOverride);
+        {
+            var boundsOverride = nextState.BoundsOverride;
+            module.SetArenaModifier(0x7000, priority: 5, ArenaModifierOp.ReplaceOuter, in boundsOverride);
+        }
 
         var enters = nextState.OnEnterActions;
         for (var i = 0; i < enters.Length; i++)

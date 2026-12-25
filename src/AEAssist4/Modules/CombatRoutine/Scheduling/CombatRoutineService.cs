@@ -58,6 +58,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
     private readonly ICombatFrameConsumer[] _frameConsumers;
     private readonly MeleePositionalSnapshotChannel? _positionalChannel;
     private readonly ICasterMoveCommitmentChannel? _moveCommitment;
+    private readonly IMobilityLeaseChannel? _mobilityLeaseChannel;
     private readonly AEAssist4.Movement.IMicroMovementSource? _microMovement;
     private readonly AEAssist4.Movement.MovementArbiter? _movementArbiter;
     private readonly MechanicsActuationCoordinator? _mechanicsActuation;
@@ -180,9 +181,11 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         AEAssist4.Movement.MovementArbiter? movementArbiter = null,
         MechanicsActuationCoordinator? mechanicsActuation = null,
         IEnumerable<IPreTargetFrameConsumer>? preTargetFrameConsumers = null,
-        MeleePositionalSnapshotChannel? positionalChannel = null)
+        MeleePositionalSnapshotChannel? positionalChannel = null,
+        IMobilityLeaseChannel? mobilityLeaseChannel = null)
     {
         _moveCommitment = moveCommitment;
+        _mobilityLeaseChannel = mobilityLeaseChannel;
         _microMovement = microMovement;
         _movementArbiter = movementArbiter;
         _mechanicsActuation = mechanicsActuation;
@@ -686,6 +689,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             _externalNoCastingUntilMs = long.MinValue;
             _externalCombatSuppressed = false;
             _movementCastHoldUntilMs = long.MinValue;
+            _mobilityLeaseChannel?.ClearAcrLease();
             ClearDesiredPositional();
             ClearActivityState();
             FaceAwayController.Stop();
@@ -745,6 +749,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                 _externalNoCastingUntilMs = long.MinValue;
                 _externalCombatSuppressed = false;
                 _movementCastHoldUntilMs = long.MinValue;
+                _mobilityLeaseChannel?.ClearAcrLease();
                 ClearDesiredPositional();
                 ClearActivityState();
                 FaceAwayController.Stop();
@@ -964,6 +969,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             _processFrameCount++;
             // 调度器显式禁用或停止且不在战斗/倒计时内，且没有任何依赖全量实体/状态/动作的旁路启用时，
             // 跳过非玩家实体、状态与动作状态采样；进入战斗或倒计时瞬时由来源侧实时解禁。
+            var fullSampling = AnyFrameConsumerRequiresFullSampling();
             var idleStopped = (!IsEnabled || IsStopped)
                 && !_auras.IsInCombat()
                 && _execution.LastFrame.Encounter.CountdownRemainingMs is null
@@ -971,8 +977,9 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                 && !(_configuration.CombatRoutine.ShowMeleePositionalIndicator && _configuration.CombatRoutine.MeleePositionalStyle.HasRangeRing)
                 && !_probe.IsEnabled
                 && !_configuration.DebugRpc.Enabled
-                && !AnyFrameConsumerRequiresFullSampling();
+                && !fullSampling;
             _nativeSource?.SetIdleSampling(idleStopped);
+            _nativeSource?.SetTrustActiveSampling(fullSampling);
             _frameConsumersNotified = false;
             if (!_frames.TryPublish((timeline, dispatcher), _runFrameHandler))
             {
@@ -1009,6 +1016,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         finally
         {
             _nativeSource?.SetIdleSampling(false);
+            _nativeSource?.SetTrustActiveSampling(false);
             _updating = false;
         }
     }
@@ -1077,6 +1085,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             _burstSuppressedUntilMs = long.MinValue;
             _movementCastHoldUntilMs = long.MinValue;
             _moveCommitment?.Clear();
+            _mobilityLeaseChannel?.ClearAcrLease();
             _execution.SetStopFlushState(false);
             if (scopeChanged || leftCombat)
                 _externalCombatSuppressed = false;
@@ -1564,14 +1573,19 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             : MeleePositionalAdvisor.None;
         PublishMeleePositionalSnapshot(in frame, desiredPositional, positionalActive ? _execution.LastGcdActionId : 0u);
         _ipcProvider?.PublishDesiredPositional(desiredPositional);
+        var loopActive = executionEnabled && !effectivePaused && !IsStopped && _rotation is not null;
         var allowBmrPositionalBridge = _configuration.CombatRoutine.BossModIntegrationEnabled
             && _configuration.CombatRoutine.BossModPresetPositionalBridge
             && !(_configuration.Mechanics.Enabled && _configuration.Mechanics.ControlMovement)
             && !_configuration.DutyFlow.Enabled;
         _bossModReborn.SyncPresetPositional(
             desiredPositional,
-            executionEnabled && !effectivePaused && !IsStopped && _rotation is not null,
+            loopActive,
             allowBmrPositionalBridge,
+            frame.Header.SampledAtMs);
+        _bossModReborn.SyncOriginalBmrCompatibility(
+            loopActive,
+            _configuration.CombatRoutine.BossModIntegrationEnabled,
             frame.Header.SampledAtMs);
         // 动作建议仍随循环暂停或停止而清空，辅助范围和判定点只依赖当前场景与各自的显示开关。
         if (_configuration.CombatRoutine.ShowMeleePositionalIndicator && !isDead && !betweenAreas && !occupied && !playerUntargetable)
@@ -2334,6 +2348,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         _movementCastHoldUntilMs = long.MinValue;
         _rotation = null;
         _lastTimelineInterpreter = null;
+        _mobilityLeaseChannel?.ClearAcrLease();
         _execution.UnloadPublication();
         PositionalHint = null;
         PositionalGuides = null;
@@ -2371,6 +2386,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         // rotation 切换是 publication 边界：先去掉旧包状态，才能允许其 session 关闭和 ALC 回收。
         _execution.UnloadPublication();
         _moveCommitment?.Clear();
+        _mobilityLeaseChannel?.ClearAcrLease();
         _execution.SetStopFlushState(false);
         ResetCastTracking();
         _targetOutlineController?.Clear();
@@ -2381,7 +2397,10 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         _execution.MarkEntered(false);
         _rotation = rotation;
         if (rotation?.Rotation is PackageRotationProxy proxy)
+        {
             proxy.AttachActions(_actions, _observeLineOfSightBlocked, _execution.RangeChecks);
+            proxy.AttachMobilityLeaseSink(_mobilityLeaseChannel as IMobilityLeaseSink);
+        }
         // 换 rotation 就是换会话：服务侧的门控一起清掉，否则"每个 key 只报一次"这类会跨会话串。
         ResetGates();
         // 没有这条日志就分不清"没选中 ACR"与"选中了但一个动作都不出"——后者是调度器直接返回。

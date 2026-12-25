@@ -512,13 +512,32 @@ public static partial class MultiLogPhaseAnalyzer
         if (nonEmptyFights.Count == 0)
             return [];
 
-        // 若绝大多数场次均仅观测到 1 段活跃区间（如单阶段 Boss 或中场小怪），直接取跨场中位起止，避免快慢杀漂移超过 4s 拆散聚类。
+        // 若绝大多数场次均仅观测到 1 段活跃区间（如单阶段 Boss 或中场小怪），通常取跨场中位起止，避免快慢杀漂移超过 4s 拆散聚类；
+        // 但若不同场次的区间几乎不重叠（如随机顺序分波次刷新的小怪），中位数会截断另一波次，改取联合包络。
         var singleIntervalFights = nonEmptyFights.Where(static x => x.Intervals.Count == 1).ToList();
         var minSingleSupport = Math.Max(1, (int)Math.Ceiling(perFight.Count * 0.70));
         if (singleIntervalFights.Count >= minSingleSupport && singleIntervalFights.Count == nonEmptyFights.Count)
         {
-            var startMs = Math.Clamp((long)Math.Round(Median(singleIntervalFights.Select(static x => (double)x.Intervals[0].StartMs))), 0L, Math.Max(0L, lengthMs - 1));
-            var endMs = Math.Clamp((long)Math.Round(Median(singleIntervalFights.Select(static x => (double)x.Intervals[0].EndMs))), startMs + 1, lengthMs);
+            var minStart = singleIntervalFights.Min(static x => x.Intervals[0].StartMs);
+            var maxStart = singleIntervalFights.Max(static x => x.Intervals[0].StartMs);
+            var minEnd = singleIntervalFights.Min(static x => x.Intervals[0].EndMs);
+            var maxEnd = singleIntervalFights.Max(static x => x.Intervals[0].EndMs);
+
+            long rawStart;
+            long rawEnd;
+            if (singleIntervalFights.Count >= 2 && maxStart >= minEnd - 2_000L)
+            {
+                rawStart = minStart;
+                rawEnd = maxEnd;
+            }
+            else
+            {
+                rawStart = (long)Math.Round(Median(singleIntervalFights.Select(static x => (double)x.Intervals[0].StartMs)));
+                rawEnd = (long)Math.Round(Median(singleIntervalFights.Select(static x => (double)x.Intervals[0].EndMs)));
+            }
+
+            var startMs = Math.Clamp(rawStart, 0L, Math.Max(0L, lengthMs - 1));
+            var endMs = Math.Clamp(rawEnd, startMs + 1, lengthMs);
             return endMs > startMs ? [new TimelineInterval(startMs, endMs)] : [];
         }
 
@@ -577,9 +596,9 @@ public static partial class MultiLogPhaseAnalyzer
 
         if (consensus.Count == 0)
         {
-            // 多段区间因快慢杀漂移未聚出 70% 簇时，退化为总生命周期包络中位数，避免回落为 [0, lengthMs]。
-            var startMs = Math.Clamp((long)Math.Round(Median(nonEmptyFights.Select(static x => (double)x.Intervals[0].StartMs))), 0L, Math.Max(0L, lengthMs - 1));
-            var endMs = Math.Clamp((long)Math.Round(Median(nonEmptyFights.Select(static x => (double)x.Intervals[^1].EndMs))), startMs + 1, lengthMs);
+            // 多段区间因快慢杀漂移或分波随机刷新未聚出 70% 簇时，退化为跨波次联合包络，避免截断波次或回落为 [0, lengthMs]。
+            var startMs = Math.Clamp(allWithFight.Min(static x => x.Interval.StartMs), 0L, Math.Max(0L, lengthMs - 1));
+            var endMs = Math.Clamp(allWithFight.Max(static x => x.Interval.EndMs), startMs + 1, lengthMs);
             if (endMs > startMs)
                 consensus.Add(new TimelineInterval(startMs, endMs));
         }
@@ -621,12 +640,18 @@ public static partial class MultiLogPhaseAnalyzer
 
             var active = new HashSet<int>();
             long overflowTime = -1;
-            foreach (var (timeMs, delta, index) in events)
+            for (var e = 0; e < events.Count;)
             {
-                if (delta > 0)
-                    active.Add(index);
-                else
-                    active.Remove(index);
+                var timeMs = events[e].TimeMs;
+                // 同时间戳先处理全部结束再处理全部开始，避免在同时刷新的小怪波次中途截断 active 集合漏掉兄弟小怪。
+                while (e < events.Count && events[e].TimeMs == timeMs)
+                {
+                    var (_, delta, index) = events[e++];
+                    if (delta > 0)
+                        active.Add(index);
+                    else
+                        active.Remove(index);
+                }
 
                 if (active.Count > 2)
                 {
@@ -637,6 +662,38 @@ public static partial class MultiLogPhaseAnalyzer
 
             if (overflowTime < 0)
                 return;
+
+            // 多小怪并发波次对称降级，避免随机留存一只兄弟小怪或非主 Boss 大体型怪作为 focus 压过其余小怪：
+            // 1. 存在 >=2 只非 spec 优先、非 Boss 并发小怪且没有 spec 优先或主 Boss（开场 <=5s 出现或持续到战斗结束）时，将当前非优先目标整波降为 aoe；
+            // 2. 存在主 Boss/spec 优先目标且并发 >=2 只非优先非 Boss 小怪时，将这批兄弟小怪整波降为 aoe；
+            // 3. 其余场景（如三门神双 Boss + 1 小怪）保持单目标降权规则，保留前 2 个 focus。
+            var nonPriorityAdds = active
+                .Where(i => !candidates[i].IsPriorityInSpec && !candidates[i].IsBossSubType)
+                .ToList();
+            var hasPrimaryOrPriorityBoss = active.Any(i =>
+                candidates[i].IsPriorityInSpec
+                || (candidates[i].IsBossSubType && (candidates[i].SpawnMs <= 5_000L || candidates[i].DespawnMs is null)));
+
+            if (nonPriorityAdds.Count >= 2)
+            {
+                var targetsToDemote = hasPrimaryOrPriorityBoss
+                    ? nonPriorityAdds
+                    : active.Where(i => !candidates[i].IsPriorityInSpec).ToList();
+                if (targetsToDemote.Count > 0)
+                {
+                    foreach (var idx in targetsToDemote.OrderBy(i => candidates[i].DataId))
+                    {
+                        var demotedWave = candidates[idx];
+                        candidates[idx] = demotedWave with { Role = TimelineTargetRole.Aoe };
+                        unresolved.Add(new EncounterUnresolvedEntry(
+                            $"focus-concurrency-demoted-{demotedWave.DataId}",
+                            "target-role-demoted",
+                            $"Target '{demotedWave.Name ?? demotedWave.DataId.ToString(CultureInfo.InvariantCulture)}' (dataId={demotedWave.DataId}) overlapped >2 concurrent focus targets in multi-add wave at {overflowTime}ms.",
+                            "Demoted multi-add wave targets symmetrically from focus to aoe to satisfy ValidateFocusConcurrency <= 2 without shadowing sibling adds."));
+                    }
+                    continue;
+                }
+            }
 
             // 按 (是否在 spec windowGameIds, 是否 Boss, 事件数, 总可选中时长) 降序保留前 2 个，最低者降级为 aoe。
             var toDemote = active

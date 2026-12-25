@@ -28,9 +28,10 @@ internal readonly record struct MeleePositionalGuides(
 
         Vector3? target = null;
         var attackRadius = 0f;
-        var attackRange = JobRangeFacts.AttackRange(frame.Player.Role ?? JobRole.None);
-        // 未知或非战斗职业没有参考射程，不绘制范围圈。
-        if (style.HasRangeRing && attackRange > 0f)
+        var role = frame.Player.Role ?? JobRole.None;
+        var attackRange = JobRangeFacts.AttackRange(role);
+        // 未知或非战斗职业没有参考射程，或远程职业已勾选隐藏时，不绘制范围圈。
+        if (style.HasRangeRing && attackRange > 0f && !(style.HideRangeRingsForRanged && JobRangeFacts.IsRanged(role)))
         {
             var targetRadius = 0f;
             if (hint is { } current)

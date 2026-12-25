@@ -273,9 +273,9 @@ public sealed class BlackMageTurretAndTimelineP2Tests
         var btlMobility = new CasterMobilityHints
         {
             Flags = CasterMobilityFlags.IsAvailable
-                | CasterMobilityFlags.HasActiveLeyLinesCenter
-                | CasterMobilityFlags.IsLeyLinesCenterSafe
-                | CasterMobilityFlags.IsBetweenTheLinesPathSafe,
+                | CasterMobilityFlags.HasActiveStationAnchor
+                | CasterMobilityFlags.IsStationAnchorCenterSafe
+                | CasterMobilityFlags.IsStationReturnPathSafe,
             Regime = CasterMovementRegime.TurretHold,
         };
         var frame = BuildFrame(
@@ -316,9 +316,9 @@ public sealed class BlackMageTurretAndTimelineP2Tests
                 IsPositionSafe = true,
                 CasterMobility = new CasterMobilityHints
                 {
-                    Flags = CasterMobilityFlags.IsAvailable | CasterMobilityFlags.HasActiveLeyLinesCenter,
+                    Flags = CasterMobilityFlags.IsAvailable | CasterMobilityFlags.HasActiveStationAnchor,
                     Regime = CasterMovementRegime.TurretHold,
-                    LeyLinesDisplacedDurationMs = 2_500,
+                    StationDisplacedDurationMs = 2_500,
                 },
             },
             gcdDurationMs: null,
@@ -402,8 +402,8 @@ public sealed class BlackMageTurretAndTimelineP2Tests
                 CasterMobility = new CasterMobilityHints
                 {
                     Flags = CasterMobilityFlags.IsAvailable
-                        | CasterMobilityFlags.HasActiveLeyLinesCenter
-                        | CasterMobilityFlags.IsLeyLinesCenterSafe,
+                        | CasterMobilityFlags.HasActiveStationAnchor
+                        | CasterMobilityFlags.IsStationAnchorCenterSafe,
                     Regime = CasterMovementRegime.TurretHold,
                 },
             });
@@ -421,9 +421,9 @@ public sealed class BlackMageTurretAndTimelineP2Tests
                 IsPositionSafe = true,
                 CasterMobility = new CasterMobilityHints
                 {
-                    Flags = CasterMobilityFlags.IsAvailable | CasterMobilityFlags.HasActiveLeyLinesCenter,
+                    Flags = CasterMobilityFlags.IsAvailable | CasterMobilityFlags.HasActiveStationAnchor,
                     Regime = CasterMovementRegime.TurretHold,
-                    LeyLinesDisplacedDurationMs = 3_000,
+                    StationDisplacedDurationMs = 3_000,
                 },
             });
         var lowRemRetraceRes = blm.InvokeOgcd(blm.CreatePolicy(), lowRemRetraceFrame);
@@ -592,14 +592,14 @@ public sealed class BlackMageTurretAndTimelineP2Tests
                     CasterMobility = new CasterMobilityHints
                     {
                         Flags = CasterMobilityFlags.IsAvailable
-                            | CasterMobilityFlags.HasActiveLeyLinesCenter
-                            | CasterMobilityFlags.CanStayInLeyLines
+                            | CasterMobilityFlags.HasActiveStationAnchor
+                            | CasterMobilityFlags.CanStayInStationAnchor
                             | CasterMobilityFlags.HasStochasticPrior,
                         Regime = CasterMovementRegime.TurretHold,
                         StochasticMoveProb = 0.5f,
                         StochasticMoveDemandCvarGcds = 2.0f,
                         ExpectedInstantDemandMeanGcds = 1.0f,
-                        StochasticLeyLinesDwellProb = 0.8f,
+                        StochasticStationDwellProb = 0.8f,
                     },
                 });
 

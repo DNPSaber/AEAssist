@@ -71,7 +71,24 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
     public void Observe(ICombatFrame frame)
     {
         _timeline.Refresh(timelineSource);
-        _tracker.Observe(frame);
+        var hasTarget = TargetQuery.TryAttackTarget(frame, out var attackTarget, out _, RangedReach);
+        _tracker.Observe(frame, hasTarget ? attackTarget : null);
+    }
+
+    internal void PublishMobilityLease(ICombatFrame frame, ICallbackContext context)
+    {
+        if (frame.Encounter.InCombat != true)
+        {
+            context.ClearMobilityLease();
+            return;
+        }
+
+        var nowMs = TimelineNowMs(frame);
+        var fightRemainingMs = _timeline.FightRemainingMs(nowMs);
+        var reserveNow = frame.BurstDisabled || IsTimelineBurstHeld(nowMs, fightRemainingMs, 35_000);
+        // 龙炎冲（96u）与坠星冲（16480u）均为纯爆发冷却；红龙血激活时优先保护坠星冲，不误封 Tier-0 后跳/翼跃。
+        var targetActionId = frame.JobGauge?.Dragoon?.IsLifeOfTheDragonActive == true ? 16480u : 96u;
+        AcrMobilityLeasePublisher.PublishBurstPoolOnlyRevoke(frame, context, reserveNow, targetActionId);
     }
 
     internal DragoonTrackerSnapshot TrackerSnapshot => _tracker.Snapshot;
@@ -200,7 +217,7 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
 
         if (!pullWindowFallback && frame.Encounter.InCombat != true && !frame.IsProactiveAttack)
         {
-            var preCombat = PickPreCombatJoinGcd(frame, level, lineHits, forecast: mode != GcdEvalMode.Execute);
+            var preCombat = PickPreCombatJoinGcd(frame, context, level, lineHits, forecast: mode != GcdEvalMode.Execute);
             matchedRuleId = preCombat.Outcome == ResolverOutcome.Execute ? "drg.gcd.pre-combat-join" : null;
             return preCombat;
         }
@@ -246,7 +263,7 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
         return DragoonOgcdRules.Evaluate(in ctx, out matchedRuleId);
     }
 
-    private ResolverResult PickPreCombatJoinGcd(ICombatFrame frame, byte level, int? lineHits, bool forecast)
+    private ResolverResult PickPreCombatJoinGcd(ICombatFrame frame, ICallbackContext? context, byte level, int? lineHits, bool forecast)
     {
         if (TargetQuery.TryAttackTarget(frame, out var preTarget, out var preNative, RangedReach)
             && preTarget.InCombat == true)
@@ -271,7 +288,11 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
                 return HostileGcd(RaidenThrust, in preTarget);
             if (ReadyOnTarget(frame, TrueThrust, in preTarget, preDist, MeleeRange, preNative, forecast))
                 return HostileGcd(TrueThrust, in preTarget);
+            var autoRangedFiller = SettingQuery.ReadBoolOrDefault(context, DragoonSettings.AutoRangedFiller, true);
+            var preDowntime = EffectiveDowntimeInMs(frame, _timeline, TimelineNowMs(frame));
             if (level >= PiercingTalonLevel
+                && _tracker.Snapshot.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
+                    frame, in preTarget, preDist, preDowntime, autoRangedFiller, MeleeRange)
                 && ReadyOnTarget(frame, PiercingTalon, in preTarget, preDist, RangedReach, preNative, forecast))
                 return HostileGcd(PiercingTalon, in preTarget);
         }

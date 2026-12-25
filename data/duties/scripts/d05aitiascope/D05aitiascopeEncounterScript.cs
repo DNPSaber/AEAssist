@@ -193,7 +193,7 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
             {
                 _narrowed = false;
                 _safespotsActive = false;
-                Module.SetCurrentBounds(DefaultBounds);
+                Module.ClearArenaModifier(10);
             }
 
             public override void OnMapEffect(in MapEffectEvent mapEffect)
@@ -201,14 +201,14 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
                 if (mapEffect.State == 0x00020001u && mapEffect.Index == 0x00)
                 {
                     _narrowed = true;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(ArenaCenter, 6.5f, 19.5f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(ArenaCenter, 6.5f, 19.5f));
                 }
                 else if (mapEffect.State == 0x00200010u && mapEffect.Index is 0x01 or 0x02)
                 {
                     _safePairIndex = mapEffect.Index == 0x01 ? 0 : 1;
                     _safespotsActive = true;
                     _safespotEndSec = mapEffect.ObservedAtSec + 7.3f;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(ArenaCenter, 19.5f, 19.5f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(ArenaCenter, 19.5f, 19.5f));
                 }
                 else if (mapEffect.State == 0x00080004u)
                 {
@@ -216,7 +216,7 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
                     {
                         _narrowed = false;
                         _safespotsActive = false;
-                        Module.SetCurrentBounds(DefaultBounds);
+                        Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, DefaultBounds);
                     }
                     else if (mapEffect.Index is 0x01 or 0x02)
                     {
@@ -434,7 +434,7 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
 
         private sealed class CurtainCallArenaChangeComponent(EncounterModule module) : EncounterComponent(module)
         {
-            public override void Reset() => Module.SetCurrentBounds(DefaultArena);
+            public override void Reset() => Module.ClearArenaModifier(11);
 
             public override void OnMapEffect(in MapEffectEvent mapEffect)
             {
@@ -442,9 +442,9 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
                     return;
 
                 if (mapEffect.State == 0x00020001u)
-                    Module.SetCurrentBounds(CurtainCallArena);
+                    Module.SetArenaModifier(11, 21, ArenaModifierOp.ReplaceOuter, CurtainCallArena);
                 else if (mapEffect.State == 0x00080004u)
-                    Module.SetCurrentBounds(DefaultArena);
+                    Module.SetArenaModifier(11, 21, ArenaModifierOp.ReplaceOuter, DefaultArena);
             }
         }
     }

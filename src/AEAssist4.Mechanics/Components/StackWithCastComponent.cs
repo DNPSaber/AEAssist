@@ -126,7 +126,7 @@ public sealed class StackWithCastComponent : EncounterComponent
         {
             sink.SubmitHazard(HazardSpec.Donut(
                 target.PosXZ, DonutInnerRadiusYalms, MathF.Max(DonutInnerRadiusYalms + 1f, RadiusYalms),
-                _startSec, _endSec, HazardCertainty.AllyOwnedDynamic, _targetId, ActionId, dangerWeight: 2f));
+                _startSec, _endSec, HazardCertainty.AllyOwnedDynamic, _targetId, ActionId, dangerWeight: 2f, actionId: ActionId));
         }
 
         sink.SubmitGoal(new GoalHintSpec

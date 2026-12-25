@@ -120,7 +120,7 @@ internal static class ScenarioMobilityEdgeBenchmark
         var reaperEnv = new JobMobilityEnvironmentState(
             HasValidEnemyTarget: true,
             HasSafeAllyTarget: true,
-            HasLeyLinesAnchor: false,
+            HasSelfStationAnchor: false,
             HasHellsGateAnchor: false,
             IsNoMovementActive: false);
         var noLease = default(MobilityLease);
@@ -270,7 +270,7 @@ internal static class ScenarioMobilityEdgeBenchmark
         var env = new JobMobilityEnvironmentState(
             HasValidEnemyTarget: true,
             HasSafeAllyTarget: true,
-            HasLeyLinesAnchor: false,
+            HasSelfStationAnchor: false,
             HasHellsGateAnchor: false,
             IsNoMovementActive: false);
 

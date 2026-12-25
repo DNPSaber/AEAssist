@@ -1,6 +1,7 @@
 using System.Text.Json;
 using AEAssist4.DutyDataGen;
 using AEAssist4.DutyDataGen.Lumina;
+using AEAssist4.Scripting;
 using Xunit;
 using LuminaProgram = AEAssist4.DutyDataGen.Lumina.Program;
 
@@ -192,5 +193,61 @@ public sealed class DutyDataGenTests : IDisposable
         Assert.InRange(rect.HalfWidth!.Value, hw - 0.05f, hw + 0.05f);
         Assert.InRange(rect.HalfDepth!.Value, hd - 0.05f, hd + 0.05f);
         Assert.InRange(rect.RotationRad!.Value, theta - 0.01f, theta + 0.01f);
+    }
+
+    [Fact]
+    public void DutyDataValidatorRejectsLegacyFactsDirectoryAndFiles()
+    {
+        var dataDir = Path.Combine(_tempDir, "duties-with-facts");
+        Directory.CreateDirectory(Path.Combine(dataDir, "metadata"));
+        Directory.CreateDirectory(Path.Combine(dataDir, "facts"));
+        File.WriteAllText(
+            Path.Combine(dataDir, "metadata", "duties.json"),
+            """{"schemaVersion":1,"duties":[]}""");
+        File.WriteAllText(
+            Path.Combine(dataDir, "manifest.json"),
+            """{"schemaVersion":1,"dutiesFile":"metadata/duties.json","entries":[]}""");
+        File.WriteAllText(
+            Path.Combine(dataDir, "facts", "demo.facts.json"),
+            """{}""");
+        File.WriteAllText(
+            Path.Combine(dataDir, "stray.facts.json"),
+            """{}""");
+
+        var report = DutyDataValidator.ValidateDirectory(dataDir, Path.Combine(_tempDir, "cache"), bypassScriptCache: true);
+        Assert.False(report.IsSuccess);
+        Assert.Contains(report.Errors, e => e.Contains("facts/", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(report.Errors, e => e.Contains("facts/demo.facts.json", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(report.Errors, e => e.Contains("stray.facts.json", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void ArenaScriptInvariantCheckerWarnsOnSetArenaModifierWithoutReset()
+    {
+        const string source = """
+            using AEAssist4.Mechanics;
+            public sealed class BadDynComp : EncounterComponent
+            {
+                private bool _active;
+                public BadDynComp(EncounterModule m) : base(m) { }
+                public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
+                public void Flip()
+                {
+                    _active = true;
+                    Module.SetArenaModifier(1, 10, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(default, 10f));
+                }
+            }
+            """;
+
+        var errors = new List<string>();
+        var warnings = new List<string>();
+        ArenaScriptInvariantChecker.CheckSyntaxTrees(
+            "synth_mod",
+            [new ScriptSource("BadDynComp.cs", "BadDynComp.cs", source)],
+            errors.Add,
+            warnings.Add);
+
+        Assert.Empty(errors);
+        Assert.Contains(warnings, w => w.Contains("BadDynComp", StringComparison.Ordinal) && w.Contains("SetArenaModifier", StringComparison.Ordinal));
     }
 }

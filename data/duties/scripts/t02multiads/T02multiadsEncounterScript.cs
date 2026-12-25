@@ -25,12 +25,12 @@ public sealed class T02multiadsEncounterScript : MultiBossEncounterScript
     public T02multiadsEncounterScript()
     {
         RegisterBoss(new T02ADSModule(), [0x7D9u]);
-        RegisterBoss(new T02QuarantineNodeModule(), [0x7DAu]);
-        RegisterBoss(new T02AttackNodeModule(), [0x7DBu]);
-        RegisterBoss(new T02SanitaryNodeModule(), [0x7DCu]);
-        RegisterBoss(new T02MonitoringNodeModule(), [0x7DDu]);
-        RegisterBoss(new T02DefenseNodeModule(), [0x7DEu]);
-        RegisterBoss(new T02DisposalNodeModule(), [0x7DFu]);
+        RegisterBoss(new T02QuarantineNodeModule(), [0x7DAu, 0x7D9u]);
+        RegisterBoss(new T02AttackNodeModule(), [0x7DBu, 0x7D9u]);
+        RegisterBoss(new T02SanitaryNodeModule(), [0x7DCu, 0x7D9u]);
+        RegisterBoss(new T02MonitoringNodeModule(), [0x7DDu, 0x7D9u]);
+        RegisterBoss(new T02DefenseNodeModule(), [0x7DEu, 0x7D9u]);
+        RegisterBoss(new T02DisposalNodeModule(), [0x7DFu, 0x7D9u]);
     }
 
     private sealed class T02ADSModule : EncounterModule

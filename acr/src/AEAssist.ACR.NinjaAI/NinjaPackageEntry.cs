@@ -78,6 +78,7 @@ public sealed class NinjaPackageEntry : IRoutinePackage, ICombatRoutinePackageHo
             {
                 _timeline.Refresh(_timelineSource);
                 policy.Observe(frame, _timeline, context);
+                policy.PublishMobilityLease(frame, context, _timeline);
                 debugMonitor.Observe(frame, NinjaDebugPanel.Sample);
                 motion.Observe(frame, TargetQuery.TryAttackTarget(frame, out _, out _));
                 motionObserved = true;

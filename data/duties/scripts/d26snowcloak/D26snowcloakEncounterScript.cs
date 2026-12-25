@@ -62,7 +62,7 @@ public sealed class D26snowcloakEncounterScript : MultiBossEncounterScript
             {
                 _warningActive = false;
                 _shrunk = false;
-                Module.SetCurrentBounds(ArenaBoundsSpec.Circle(center, 17.8f));
+                Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(center, 17.8f));
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(TundraActionId);
@@ -82,7 +82,7 @@ public sealed class D26snowcloakEncounterScript : MultiBossEncounterScript
                 {
                     _shrunk = true;
                     _warningActive = false;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Circle(center, 12f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(center, 12f));
                 }
             }
 
@@ -184,7 +184,7 @@ public sealed class D26snowcloakEncounterScript : MultiBossEncounterScript
             public override void Reset()
             {
                 _opened = false;
-                Module.SetCurrentBounds(ArenaBoundsSpec.Circle(new Vector2(-13f, -145f), 40f));
+                Module.SetArenaModifier(11, 21, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(new Vector2(-13f, -145f), 40f));
             }
 
             public override void OnActorEAnim(in EncounterActor actor, ushort param1, ushort param2, float nowSec)
@@ -193,7 +193,7 @@ public sealed class D26snowcloakEncounterScript : MultiBossEncounterScript
                 if (state == 0x00040008u && actor.DataId == WallController1DataId)
                 {
                     _opened = true;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Circle(new Vector2(-48f, -125f), 34f));
+                    Module.SetArenaModifier(11, 21, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(new Vector2(-48f, -125f), 34f));
                 }
             }
 

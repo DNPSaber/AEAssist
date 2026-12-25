@@ -152,6 +152,31 @@
       }
     },
     {
+      "dutyKey": "dmad",
+      "territoryId": 1363,
+      "contentFinderConditionId": 1094,
+      "name": "Dancing Mad (Ultimate)",
+      "localizedNames": {
+        "zh": "妖星乱舞绝境战",
+        "en": "Dancing Mad (Ultimate)",
+        "ja": "çµ¶å¦\u0096æ\u0098\u009Fä¹±è\u0088\u009E",
+        "de": "Tanzender Wahn (fatal)",
+        "fr": "Danse dÃ©mente (fatal)"
+      },
+      "contentType": "Ultimate",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
       "dutyKey": "a31angramainyu",
       "territoryId": 151,
       "contentFinderConditionId": 111,
@@ -2915,6 +2940,31 @@
       "isHighEnd": false
     },
     {
+      "dutyKey": "ex70a",
+      "territoryId": 1196,
+      "contentFinderConditionId": 833,
+      "name": "Worqor Lar Dor (Extreme)",
+      "localizedNames": {
+        "zh": "艳翼蛇鸟歼殛战",
+        "en": "Worqor Lar Dor (Extreme)",
+        "ja": "æ¥µã\u0083´ã\u0082¡ã\u0083ªã\u0082¬ã\u0083«ã\u0083\u009Eã\u0083³ã\u0083\u0080è¨\u008Eæ»\u0085æ\u0088¦",
+        "de": "Gok Tajaal - Valigarmanda",
+        "fr": "Worqor Lar Dor (extrÃªme)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 15,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
       "dutyKey": "d04vanguard",
       "territoryId": 1198,
       "contentFinderConditionId": 831,
@@ -2981,6 +3031,31 @@
       "isHighEnd": false
     },
     {
+      "dutyKey": "ex70b",
+      "territoryId": 1201,
+      "contentFinderConditionId": 996,
+      "name": "Everkeep (Extreme)",
+      "localizedNames": {
+        "zh": "佐拉加歼殛战",
+        "en": "Everkeep (Extreme)",
+        "ja": "æ¥µã\u0082¾ã\u0083©ã\u0083¼ã\u0082¸ã\u0083£è¨\u008Eæ»\u0085æ\u0088¦",
+        "de": "Gok Tajaal - Zoraal Ja",
+        "fr": "Le Pinacle de l'Ã\u0089ternitÃ© (extrÃªme)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 20,
+        "rotationRad": 0.7853982,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
       "dutyKey": "d05origenics",
       "territoryId": 1208,
       "contentFinderConditionId": 825,
@@ -3006,6 +3081,131 @@
       }
     },
     {
+      "dutyKey": "m1s",
+      "territoryId": 1226,
+      "contentFinderConditionId": 986,
+      "name": "AAC Light-heavyweight M1 (Savage)",
+      "localizedNames": {
+        "zh": "阿卡狄亚零式登天斗技场 轻量级1",
+        "en": "AAC Light-heavyweight M1 (Savage)",
+        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0083©ã\u0082¤ã\u0083\u0088ã\u0083\u0098ã\u0083\u0093ã\u0083¼ç´\u009A1",
+        "de": "Arkadion - HalbÂ­schwerÂ­geÂ­wicht R1 (episch)",
+        "fr": "Poids mi-lourds CCA - match 1 (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 20,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "m2s",
+      "territoryId": 1228,
+      "contentFinderConditionId": 988,
+      "name": "AAC Light-heavyweight M2 (Savage)",
+      "localizedNames": {
+        "zh": "阿卡狄亚零式登天斗技场 轻量级2",
+        "en": "AAC Light-heavyweight M2 (Savage)",
+        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0083©ã\u0082¤ã\u0083\u0088ã\u0083\u0098ã\u0083\u0093ã\u0083¼ç´\u009A2",
+        "de": "Arkadion - HalbÂ­schwerÂ­geÂ­wicht R2 (episch)",
+        "fr": "Poids mi-lourds CCA - match 2 (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "m3s",
+      "territoryId": 1230,
+      "contentFinderConditionId": 990,
+      "name": "AAC Light-heavyweight M3 (Savage)",
+      "localizedNames": {
+        "zh": "阿卡狄亚零式登天斗技场 轻量级3",
+        "en": "AAC Light-heavyweight M3 (Savage)",
+        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0083©ã\u0082¤ã\u0083\u0088ã\u0083\u0098ã\u0083\u0093ã\u0083¼ç´\u009A3",
+        "de": "Arkadion - HalbÂ­schwerÂ­geÂ­wicht R3 (episch)",
+        "fr": "Poids mi-lourds CCA - match 3 (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 15,
+        "halfLength": 15,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "m4s",
+      "territoryId": 1232,
+      "contentFinderConditionId": 992,
+      "name": "AAC Light-heavyweight M4 (Savage)",
+      "localizedNames": {
+        "zh": "阿卡狄亚零式登天斗技场 轻量级4",
+        "en": "AAC Light-heavyweight M4 (Savage)",
+        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0083©ã\u0082¤ã\u0083\u0088ã\u0083\u0098ã\u0083\u0093ã\u0083¼ç´\u009A4",
+        "de": "Arkadion - HalbÂ­schwerÂ­geÂ­wicht R4 (episch)",
+        "fr": "Poids mi-lourds CCA - match 4 (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 20,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "ch01",
+      "territoryId": 1241,
+      "contentFinderConditionId": 1010,
+      "name": "The Cloud of Darkness (Chaotic)",
+      "localizedNames": {
+        "zh": "暗黑之云诛灭战",
+        "en": "the Cloud of Darkness (Chaotic)",
+        "ja": "æ»\u0085æ\u009A\u0097é\u0097\u0087ã\u0081®é\u009B²æ¿\u0080é\u0097\u0098æ\u0088¦",
+        "de": "Die Wolke der Dunkelheit (chaotisch)",
+        "fr": "La Tour de TÃ©nÃ¨bres (chaotique)"
+      },
+      "contentType": "Raid",
+      "partySize": 24,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 40,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
       "dutyKey": "d09yuweyawata_field_station",
       "territoryId": 1242,
       "contentFinderConditionId": 1008,
@@ -3026,6 +3226,31 @@
         "centerZ": 508.6,
         "halfWidthOrRadius": 21.215,
         "halfLength": 40.49,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "ex71",
+      "territoryId": 1243,
+      "contentFinderConditionId": 1017,
+      "name": "The Minstrel's Ballad: Sphene's Burden",
+      "localizedNames": {
+        "zh": "永恒女王忆想歼灭战",
+        "en": "the Minstrel's Ballad: Sphene's Burden",
+        "ja": "æ¥µã\u0082¨ã\u0082¿ã\u0083¼ã\u0083\u008Aã\u0083«ã\u0082¯ã\u0082¤ã\u0083¼ã\u0083³è¨\u008Eæ»\u0085æ\u0088¦",
+        "de": "Gok Tajaal - Ewige KÃ¶nigin",
+        "fr": "Interphos (extrÃªme)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 20,
         "rotationRad": 0,
         "edgeInsetYalms": 0.5
       }
@@ -3072,6 +3297,106 @@
       }
     },
     {
+      "dutyKey": "m5s",
+      "territoryId": 1257,
+      "contentFinderConditionId": 1020,
+      "name": "AAC Cruiserweight M1 (Savage)",
+      "localizedNames": {
+        "zh": "阿卡狄亚零式登天斗技场 中量级1",
+        "en": "AAC Cruiserweight M1 (Savage)",
+        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0082¯ã\u0083«ã\u0083¼ã\u0082¶ã\u0083¼ç´\u009A1",
+        "de": "Arkadion - Schwergewicht R1 (episch)",
+        "fr": "Poids lourds-lÃ©gers CCA - match 1 (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 20,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "m6s",
+      "territoryId": 1259,
+      "contentFinderConditionId": 1022,
+      "name": "AAC Cruiserweight M2 (Savage)",
+      "localizedNames": {
+        "zh": "阿卡狄亚零式登天斗技场 中量级2",
+        "en": "AAC Cruiserweight M2 (Savage)",
+        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0082¯ã\u0083«ã\u0083¼ã\u0082¶ã\u0083¼ç´\u009A2",
+        "de": "Arkadion - Schwergewicht R2 (episch)",
+        "fr": "Poids lourds-lÃ©gers CCA - match 2 (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 20,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "m7s",
+      "territoryId": 1261,
+      "contentFinderConditionId": 1024,
+      "name": "AAC Cruiserweight M3 (Savage)",
+      "localizedNames": {
+        "zh": "阿卡狄亚零式登天斗技场 中量级3",
+        "en": "AAC Cruiserweight M3 (Savage)",
+        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0082¯ã\u0083«ã\u0083¼ã\u0082¶ã\u0083¼ç´\u009A3",
+        "de": "Arkadion - Schwergewicht R3 (episch)",
+        "fr": "Poids lourds-lÃ©gers CCA - match 3 (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 20,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "m8s",
+      "territoryId": 1263,
+      "contentFinderConditionId": 1026,
+      "name": "AAC Cruiserweight M4 (Savage)",
+      "localizedNames": {
+        "zh": "阿卡狄亚零式登天斗技场 中量级4",
+        "en": "AAC Cruiserweight M4 (Savage)",
+        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0082¯ã\u0083«ã\u0083¼ã\u0082¶ã\u0083¼ç´\u009A4",
+        "de": "Arkadion - Schwergewicht R4 (episch)",
+        "fr": "Poids lourds-lÃ©gers CCA - match 4 (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 12,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
       "dutyKey": "d10underkeep",
       "territoryId": 1266,
       "contentFinderConditionId": 1027,
@@ -3111,6 +3436,31 @@
       "contentType": "Dungeon",
       "partySize": 4,
       "isHighEnd": false
+    },
+    {
+      "dutyKey": "ex72",
+      "territoryId": 1271,
+      "contentFinderConditionId": 1031,
+      "name": "Recollection (Extreme)",
+      "localizedNames": {
+        "zh": "泽莲尼娅歼殛战",
+        "en": "Recollection (Extreme)",
+        "ja": "æ¥µã\u0082¼ã\u0083¬ã\u0083\u008Bã\u0082¢è¨\u008Eæ»\u0085æ\u0088¦",
+        "de": "Gok Tajaal - Zelenia",
+        "fr": "Le Sanctuaire du Serment (extrÃªme)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 16,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
     },
     {
       "dutyKey": "vaultoneiron",
@@ -3429,6 +3779,31 @@
       "isHighEnd": false
     },
     {
+      "dutyKey": "ex73",
+      "territoryId": 1296,
+      "contentFinderConditionId": 1062,
+      "name": "The Minstrel's Ballad: Necron's Embrace",
+      "localizedNames": {
+        "zh": "永远之暗悲惶歼灭战",
+        "en": "the Minstrel's Ballad: Necron's Embrace",
+        "ja": "æ¥µæ°¸é\u0081\u00A0ã\u0081®é\u0097\u0087è¨\u008Eæ»\u0085æ\u0088¦",
+        "de": "Gok Tajaal - Das Ewige Dunkel",
+        "fr": "La NÃ©cropole intemporelle (extrÃªme)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 18,
+        "halfLength": 15,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
       "dutyKey": "quest",
       "territoryId": 1298,
       "contentFinderConditionId": 1045,
@@ -3479,6 +3854,81 @@
       }
     },
     {
+      "dutyKey": "ex_mh",
+      "territoryId": 1306,
+      "contentFinderConditionId": 1044,
+      "name": "The Windward Wilds (Extreme)",
+      "localizedNames": {
+        "zh": "护锁刃龙上位狩猎战",
+        "en": "the Windward Wilds (Extreme)",
+        "ja": "æ¥µè­·ç«\u009Cã\u0082¢ã\u0083«ã\u0082·ã\u0083¥ã\u0083\u0099ã\u0083«ã\u0083\u0089ç\u008B©ç\u008C\u009Fæ\u0088¦",
+        "de": "Jagd auf WÃ¤chter-Arkveld (schwer)",
+        "fr": "Chasse Ã\u00A0 l'Arkveld Gardien (extrÃªme)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "ex74",
+      "territoryId": 1308,
+      "contentFinderConditionId": 1077,
+      "name": "Hell on Rails (Extreme)",
+      "localizedNames": {
+        "zh": "格莱杨拉波尔歼殛战",
+        "en": "Hell on Rails (Extreme)",
+        "ja": "æ¥µã\u0082°ã\u0083©ã\u0082·ã\u0083£ã\u0083©ã\u0083\u009Cã\u0083©ã\u0082¹è¨\u008Eæ»\u0085æ\u0088¦",
+        "de": "Gok Tajaal - Doomtrain",
+        "fr": "Le Convoi malÃ©fique (extrÃªme)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 10.5,
+        "halfLength": 15,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "q1",
+      "territoryId": 1311,
+      "contentFinderConditionId": 1063,
+      "name": "The Final Verse (Quantum)",
+      "localizedNames": {
+        "zh": "卓异的悲寂深想战",
+        "en": "the Final Verse (Quantum)",
+        "ja": "è©©æ\u0083³ã\u0082¨ã\u0083\u009Fã\u0083\u008Dã\u0083³ã\u0083\u0088ã\u0082°ã\u0083ªã\u0083¼ã\u0083\u0095è¨\u008Eæ»\u0085æ\u0088¦",
+        "de": "Eminente Trauer (variabel)",
+        "fr": "Le Verset final (quantique)"
+      },
+      "contentType": "Trial",
+      "partySize": 4,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -600,
+        "centerZ": -300,
+        "halfWidthOrRadius": 20,
+        "halfLength": 15,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
       "dutyKey": "d12mistwake",
       "territoryId": 1314,
       "contentFinderConditionId": 1064,
@@ -3524,6 +3974,131 @@
         "centerZ": -635.8,
         "halfWidthOrRadius": 30.345,
         "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "c01amt",
+      "territoryId": 1317,
+      "contentFinderConditionId": 1079,
+      "name": "Another Merchant's Tale",
+      "localizedNames": {
+        "zh": "异闻商客奇谭",
+        "en": "Another Merchant's Tale",
+        "ja": "ã\u0082¢ã\u0083\u008Aã\u0082¶ã\u0083¼ã\u0083\u0080ã\u0083³ã\u0082¸ã\u0083§ã\u0083³ ç\u0095°è\u0081\u009Eå\u0095\u0086å®¢ç\u0089©èª\u009E",
+        "de": "Des HÃ¤ndlers kuriose LiebesmÃ¼h",
+        "fr": "Contes du Camelot annexes - Donjon alternatif"
+      },
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 375,
+        "centerZ": 530,
+        "halfWidthOrRadius": 20,
+        "halfLength": 20,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "m9s",
+      "territoryId": 1321,
+      "contentFinderConditionId": 1069,
+      "name": "AAC Heavyweight M1 (Savage)",
+      "localizedNames": {
+        "zh": "阿卡狄亚零式登天斗技场 重量级1",
+        "en": "AAC Heavyweight M1 (Savage)",
+        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0083\u0098ã\u0083\u0093ã\u0083¼ç´\u009A1",
+        "de": "Arkadion - Superschwergewicht R1 (episch)",
+        "fr": "Poids lourds CCA - match 1 (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 20,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "m10s",
+      "territoryId": 1323,
+      "contentFinderConditionId": 1071,
+      "name": "AAC Heavyweight M2 (Savage)",
+      "localizedNames": {
+        "zh": "阿卡狄亚零式登天斗技场 重量级2",
+        "en": "AAC Heavyweight M2 (Savage)",
+        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0083\u0098ã\u0083\u0093ã\u0083¼ç´\u009A2",
+        "de": "Arkadion - Superschwergewicht R2 (episch)",
+        "fr": "Poids lourds CCA - match 2 (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 20,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "m11s",
+      "territoryId": 1325,
+      "contentFinderConditionId": 1073,
+      "name": "AAC Heavyweight M3 (Savage)",
+      "localizedNames": {
+        "zh": "阿卡狄亚零式登天斗技场 重量级3",
+        "en": "AAC Heavyweight M3 (Savage)",
+        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0083\u0098ã\u0083\u0093ã\u0083¼ç´\u009A3",
+        "de": "Arkadion - Superschwergewicht R3 (episch)",
+        "fr": "Poids lourds CCA - match 3 (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 20,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "m12s",
+      "territoryId": 1327,
+      "contentFinderConditionId": 1075,
+      "name": "AAC Heavyweight M4 (Savage)",
+      "localizedNames": {
+        "zh": "阿卡狄亚零式登天斗技场 重量级4",
+        "en": "AAC Heavyweight M4 (Savage)",
+        "ja": "è\u0087³å¤©ã\u0081®åº§ã\u0082¢ã\u0083«ã\u0082«ã\u0083\u0087ã\u0082£ã\u0082¢é\u009B¶å¼\u008Fï¼\u009Aã\u0083\u0098ã\u0083\u0093ã\u0083¼ç´\u009A4",
+        "de": "Arkadion - Superschwergewicht R4 (episch)",
+        "fr": "Poids lourds CCA - match 4 (sadique)"
+      },
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 15,
         "rotationRad": 0,
         "edgeInsetYalms": 0.5
       }
@@ -3629,6 +4204,31 @@
       }
     },
     {
+      "dutyKey": "ex75",
+      "territoryId": 1362,
+      "contentFinderConditionId": 1116,
+      "name": "The Unmaking (Extreme)",
+      "localizedNames": {
+        "zh": "恩欧歼殛战",
+        "en": "the Unmaking (Extreme)",
+        "ja": "æ¥µã\u0082¨ã\u0083\u008Cã\u0082ªã\u0083¼è¨\u008Eæ»\u0085æ\u0088¦",
+        "de": "Gok Tajaal - Enuo",
+        "fr": "L'AnticrÃ©ation (extrÃªme)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
       "dutyKey": "d_r2d1_1366",
       "territoryId": 1366,
       "contentFinderConditionId": 36,
@@ -3665,6 +4265,31 @@
         "centerZ": 69.221,
         "halfWidthOrRadius": 18.016,
         "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "un5",
+      "territoryId": 1372,
+      "contentFinderConditionId": 1118,
+      "name": "Shinryu's Domain (Unreal)",
+      "localizedNames": {
+        "zh": "神龙幻巧战",
+        "en": "Shinryu's Domain (Unreal)",
+        "ja": "å¹»ç¥\u009Eé¾\u008Dè¨\u008Eæ»\u0085æ\u0088¦",
+        "de": "TraumprÃ¼fung - Heldenlied von Shinryu",
+        "fr": "Le domaine de Shinryu (irrÃ©el)"
+      },
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 0,
+        "centerZ": 0,
+        "halfWidthOrRadius": 30,
+        "halfLength": 30,
         "rotationRad": 0,
         "edgeInsetYalms": 0.5
       }

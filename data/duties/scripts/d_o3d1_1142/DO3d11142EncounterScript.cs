@@ -226,7 +226,7 @@ public sealed class DO3d11142EncounterScript : MultiBossEncounterScript
                 _shrunk = false;
                 _warningActive = false;
                 _castCount = 0;
-                Module.SetCurrentBounds(ArenaBoundsSpec.Circle(center, 21.554f));
+                Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(center, 21.554f));
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(VirginTearsActionId);
@@ -236,13 +236,13 @@ public sealed class DO3d11142EncounterScript : MultiBossEncounterScript
                 if (state == 0x001u)
                 {
                     _shrunk = false;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Circle(center, 21.554f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(center, 21.554f));
                 }
                 else if (state == 0x002u)
                 {
                     _shrunk = true;
                     _warningActive = false;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Circle(center, 15.957f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(center, 15.957f));
                 }
             }
 

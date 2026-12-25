@@ -677,7 +677,7 @@ internal static class ReaperGcdRules
             return IntentBuild.Gcd(HarvestMoon.Key, ctx.Hostile);
         }
 
-        if ((!ctx.Moving && allowHardcastHarpe || hasEnhancedHarpe)
+        if (((!ctx.Moving && allowHardcastHarpe && ctx.AllowHardcastHarpe) || hasEnhancedHarpe)
             && ReaperPolicy.ReadyOnTarget(ctx.Frame, Harpe, ctx.Target, ctx.WithinRanged, ctx.Native, ctx.Forecast))
         {
             return ReaperPolicy.GcdIntent(Harpe, ctx.Hostile);

@@ -50,6 +50,9 @@ public readonly struct HazardSpec
     /// <summary>稳定原语 ID（跨帧迟滞关联）。</summary>
     public uint Id { get; init; }
 
+    /// <summary>关联的技能 ActionId（0 表示未绑定，供回放归因与诊断使用）。</summary>
+    public uint ActionId { get; init; }
+
     /// <summary>几何形状类别。</summary>
     public HazardShape Shape { get; init; }
 
@@ -128,10 +131,12 @@ public readonly struct HazardSpec
         float dangerWeight = 1f,
         bool isTrailingWave = false,
         float actionEffectConfirmedAtSec = 0f,
-        PartyBitMask? targetPartyMask = null) =>
+        PartyBitMask? targetPartyMask = null,
+        uint actionId = 0u) =>
         new()
         {
             Id = id,
+            ActionId = actionId,
             Shape = HazardShape.Circle,
             Certainty = certainty,
             OriginXZ = originXZ,
@@ -156,10 +161,12 @@ public readonly struct HazardSpec
         ulong ownerEntityId = 0UL,
         uint id = 0u,
         float dangerWeight = 1f,
-        PartyBitMask? targetPartyMask = null) =>
+        PartyBitMask? targetPartyMask = null,
+        uint actionId = 0u) =>
         new()
         {
             Id = id,
+            ActionId = actionId,
             Shape = HazardShape.Donut,
             Certainty = certainty,
             OriginXZ = originXZ,
@@ -187,10 +194,12 @@ public readonly struct HazardSpec
         bool isRotating = false,
         float angularVelocityRadPerSec = 0f,
         float motionRefSec = 0f,
-        PartyBitMask? targetPartyMask = null) =>
+        PartyBitMask? targetPartyMask = null,
+        uint actionId = 0u) =>
         new()
         {
             Id = id,
+            ActionId = actionId,
             Shape = HazardShape.Cone,
             Certainty = certainty,
             OriginXZ = originXZ,
@@ -223,10 +232,12 @@ public readonly struct HazardSpec
         bool isRotating = false,
         float angularVelocityRadPerSec = 0f,
         float motionRefSec = 0f,
-        PartyBitMask? targetPartyMask = null) =>
+        PartyBitMask? targetPartyMask = null,
+        uint actionId = 0u) =>
         new()
         {
             Id = id,
+            ActionId = actionId,
             Shape = HazardShape.Rect,
             Certainty = certainty,
             OriginXZ = originXZ,
@@ -256,10 +267,12 @@ public readonly struct HazardSpec
         ulong ownerEntityId = 0UL,
         uint id = 0u,
         float dangerWeight = 1f,
-        PartyBitMask? targetPartyMask = null) =>
+        PartyBitMask? targetPartyMask = null,
+        uint actionId = 0u) =>
         new()
         {
             Id = id,
+            ActionId = actionId,
             Shape = HazardShape.Cross,
             Certainty = certainty,
             OriginXZ = originXZ,
@@ -282,7 +295,8 @@ public readonly struct HazardSpec
         ulong ownerEntityId = 0UL,
         uint id = 0u,
         float dangerWeight = 1f,
-        PartyBitMask? targetPartyMask = null)
+        PartyBitMask? targetPartyMask = null,
+        uint actionId = 0u)
     {
         var buffer = default(Vector2Buffer8);
         var count = Math.Min(vertices.Length, 8);
@@ -298,6 +312,7 @@ public readonly struct HazardSpec
         return new HazardSpec
         {
             Id = id,
+            ActionId = actionId,
             Shape = HazardShape.Polygon,
             Certainty = certainty,
             OriginXZ = centroid,

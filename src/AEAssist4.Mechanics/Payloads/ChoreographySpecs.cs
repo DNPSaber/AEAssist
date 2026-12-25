@@ -268,6 +268,9 @@ public readonly struct TrailingWaveSpec
     /// <summary>波次稳定 ID。</summary>
     public uint WaveId { get; init; }
 
+    /// <summary>关联的技能 ActionId（0 表示未绑定，供回放归因与诊断使用）。</summary>
+    public uint ActionId { get; init; }
+
     /// <summary>当前波头原点（X, Z）。</summary>
     public Vector2 OriginXZ { get; init; }
 

@@ -147,9 +147,9 @@ public sealed class TurretP0V2SafetyTests
         coordinator.OnCombatFrame(in frame, isCombatPaused: false, isCombatStopped: false);
 
         var mobility = hintsChannel.LatestOutput.WorldHints.CasterMobility;
-        Assert.True(mobility.HasActiveLeyLinesCenter);
-        Assert.True(mobility.IsLeyLinesCenterSafe);
-        Assert.False(mobility.IsBetweenTheLinesPathSafe);
+        Assert.True(mobility.HasActiveStationAnchor);
+        Assert.True(mobility.IsStationAnchorCenterSafe);
+        Assert.True(mobility.IsStationReturnPathSafe);
     }
 
     [Fact]
@@ -244,9 +244,9 @@ public sealed class TurretP0V2SafetyTests
         coordinator.OnCombatFrame(in frame, isCombatPaused: false, isCombatStopped: false);
 
         var ringMobility = hintsChannel.LatestOutput.WorldHints.CasterMobility;
-        Assert.True(ringMobility.HasActiveLeyLinesCenter);
-        Assert.False(ringMobility.IsLeyLinesCenterSafe);
-        Assert.False(ringMobility.IsBetweenTheLinesPathSafe);
+        Assert.True(ringMobility.HasActiveStationAnchor);
+        Assert.False(ringMobility.IsStationAnchorCenterSafe);
+        Assert.False(ringMobility.IsStationReturnPathSafe);
 
         // 魔纹圆心在安全内圈时圆心安全，但穿越 5.7s 读条月环的弦路径仍必须拒绝穿线。
         EntitySnapshot leyLinesInHole = leyLinesInRing with { PositionYalms = new Vector3(93.19f, 0f, 93.61f) };
@@ -254,9 +254,9 @@ public sealed class TurretP0V2SafetyTests
         coordinator.OnCombatFrame(in holeFrame, isCombatPaused: false, isCombatStopped: false);
 
         var holeMobility = hintsChannel.LatestOutput.WorldHints.CasterMobility;
-        Assert.True(holeMobility.HasActiveLeyLinesCenter);
-        Assert.True(holeMobility.IsLeyLinesCenterSafe);
-        Assert.False(holeMobility.IsBetweenTheLinesPathSafe);
+        Assert.True(holeMobility.HasActiveStationAnchor);
+        Assert.True(holeMobility.IsStationAnchorCenterSafe);
+        Assert.True(holeMobility.IsStationReturnPathSafe);
     }
 
     [Fact]
@@ -272,7 +272,7 @@ public sealed class TurretP0V2SafetyTests
             Regime = CasterMovementRegime.TurretHold,
             TargetPoint = new Vector2(115f, 100f)
         };
-        Assert.False(MechanicsCoordinator.IsSolverLeavingLeyLines(in hold, center, radius));
+        Assert.False(MechanicsCoordinator.IsSolverLeavingStationAnchor(in hold, center, radius));
 
         var microAdjustInside = new SolverResult
         {
@@ -281,7 +281,7 @@ public sealed class TurretP0V2SafetyTests
             Regime = CasterMovementRegime.SlidecastRatchet,
             TargetPoint = new Vector2(102f, 100f)
         };
-        Assert.False(MechanicsCoordinator.IsSolverLeavingLeyLines(in microAdjustInside, center, radius));
+        Assert.False(MechanicsCoordinator.IsSolverLeavingStationAnchor(in microAdjustInside, center, radius));
 
         var plannedExitOutside = new SolverResult
         {
@@ -290,7 +290,7 @@ public sealed class TurretP0V2SafetyTests
             Regime = CasterMovementRegime.SlidecastRatchet,
             TargetPoint = new Vector2(106f, 100f)
         };
-        Assert.True(MechanicsCoordinator.IsSolverLeavingLeyLines(in plannedExitOutside, center, radius));
+        Assert.True(MechanicsCoordinator.IsSolverLeavingStationAnchor(in plannedExitOutside, center, radius));
 
         var emergencyExitOutside = new SolverResult
         {
@@ -299,7 +299,7 @@ public sealed class TurretP0V2SafetyTests
             Regime = CasterMovementRegime.EmergencyBreak,
             TargetPoint = new Vector2(112f, 100f)
         };
-        Assert.True(MechanicsCoordinator.IsSolverLeavingLeyLines(in emergencyExitOutside, center, radius));
+        Assert.True(MechanicsCoordinator.IsSolverLeavingStationAnchor(in emergencyExitOutside, center, radius));
     }
 
     [Fact]
@@ -536,6 +536,104 @@ public sealed class TurretP0V2SafetyTests
             Assert.True(res.MovePermittedNow);
             Assert.True(res.NeedsMove);
         }
+    }
+
+    [Fact]
+    public void MechanicsCoordinator_RejectsLeyLinesForLongSevenSecondCastAndPopulatesExpectedDwell()
+    {
+        var config = new Configuration();
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = true;
+        config.Mechanics.AsyncSolverEnabled = false;
+
+        var clock = new ZeroClock();
+        var host = new EncounterHost(config, computeClock: clock);
+        var hintsChannel = new MechanicsWorldHintsChannel();
+        var sensor = new AutoHazardSensor(data: new DonutAoeDataStub());
+        using var coordinator = new MechanicsCoordinator(
+            config,
+            host,
+            sensor,
+            new MechanicsSolveDispatcher(config, clock),
+            hintsChannel,
+            new MechanicsUnplannedHitTracker());
+
+        // 模拟 7.5s 长读条月环（StartSec = now + 7.15s > 6.0s L0 视界，但在 10.0s 魔纹前瞻窗内）。
+        EntitySnapshot bossCast = new(
+            ObjectId: 100UL,
+            DataId: 500u,
+            Category: CombatEntityCategory.Hostile,
+            PositionYalms: new Vector3(100f, 0f, 100f),
+            HitboxRadiusYalms: 2.0f,
+            FacingRadians: 0f,
+            IsMoving: null,
+            IsCasting: true,
+            CastActionId: TestDonutAoeActionId,
+            CastRemainingMs: 7_500L,
+            IsTargetable: true,
+            IsHostile: true,
+            IsDead: false,
+            InCombat: true,
+            CurrentHp: 100_000u,
+            MaxHp: 100_000u,
+            CurrentMp: 0u,
+            MaxMp: 0u,
+            CurrentTargetObjectId: 1UL);
+
+        // 魔纹位于月环危险带内 (112, 100)（距 Boss 12y，在 [5,20] 内）；玩家站在安全内圈 (101, 100)。
+        EntitySnapshot leyLinesInRing = new(
+            ObjectId: 200UL,
+            DataId: EntityDataIdLeyLines,
+            Category: CombatEntityCategory.Friendly,
+            PositionYalms: new Vector3(112f, 0f, 100f),
+            HitboxRadiusYalms: 0.5f,
+            FacingRadians: 0f,
+            IsMoving: null,
+            IsCasting: false,
+            CastActionId: null,
+            CastRemainingMs: null,
+            IsTargetable: false,
+            IsHostile: false,
+            IsDead: false,
+            InCombat: false,
+            CurrentHp: 0u,
+            MaxHp: 0u,
+            CurrentMp: 0u,
+            MaxMp: 0u,
+            CurrentTargetObjectId: null)
+        {
+            OwnerObjectId = 1UL
+        };
+
+        var frame = new CombatFrame
+        {
+            Header = new CombatFrameHeader { SampledAtMs = 1_000L },
+            Encounter = new EncounterSnapshot { TerritoryId = 9999u },
+            Player = new PlayerSnapshot(
+                ObjectId: 1UL,
+                JobId: JobId.BlackMage,
+                Level: 100,
+                PositionYalms: new Vector3(101f, 0f, 100f),
+                FacingRadians: 0f,
+                CurrentHp: 50_000u,
+                MaxHp: 50_000u,
+                CurrentMp: 10_000u,
+                MaxMp: 10_000u,
+                InCombat: true)
+            {
+                Role = JobRole.MagicDps
+            },
+            Entities = new[] { bossCast, leyLinesInRing },
+            Statuses = new[] { new StatusSnapshot(TargetObjectId: 1UL, StatusId: 737u, SourceObjectId: 1UL, RemainingMs: 15_000L, Stacks: null) }
+        };
+
+        coordinator.OnCombatFrame(in frame, isCombatPaused: false, isCombatStopped: false);
+        var mobility = hintsChannel.LatestOutput.WorldHints.CasterMobility;
+        Assert.True(mobility.HasActiveStationAnchor);
+        Assert.False(mobility.IsStationAnchorCenterSafe);
+        Assert.False(mobility.IsStationReturnPathSafe);
+        Assert.InRange(mobility.ExpectedSafeDwellAtTargetMs, 1, 8_000);
+        Assert.Equal(10_000, mobility.ExpectedSafeDwellAtCurrentMs);
     }
 
     private sealed class ZeroClock : IComputeClock

@@ -1,6 +1,7 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.MemApi;
+using AEAssist4.Jobs;
 
 namespace AEAssist4.CombatRoutine;
 
@@ -29,8 +30,9 @@ internal readonly record struct MeleePositionalHint(
     internal static MeleePositionalHint? Capture(in CombatFrame frame, byte desired,
         in ExecutionWindow window, IMemApiWorldProjection? camera)
     {
-        // desired 来自本帧的 MeleePositionalAdvisor，已经排除了真北、非近战、脱战和 PvP。
+        // desired 来自本帧的 MeleePositionalAdvisor，已限定近战 DPS；此处再兜底拦截远程职业。
         if (desired is not (MeleePositionalAdvisor.Rear or MeleePositionalAdvisor.Flank)
+            || JobRangeFacts.IsRanged(frame.Player.Role ?? JobRole.None)
             || camera is null
             || !TryTarget(in frame, out var target)
             || target.IsOmnidirectional == true

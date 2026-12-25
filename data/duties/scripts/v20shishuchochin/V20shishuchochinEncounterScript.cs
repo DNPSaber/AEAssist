@@ -77,7 +77,7 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
     // V20 Shishu Chochin (0x3EFC)
     // -------------------------------------------------------------------------
 
-    private sealed class V20ShishuChochinModule : EncounterModule
+    private sealed class V20ShishuChochinModule : EcsEncounterModule
     {
         // Tight bounding rect enclosing the multi-segment corridor polygon
         // (X in [680.45, 738.46], Z in [-30.04, 59.02]); ArenaBoundsSpec.ConvexPolygon caps at 8 vertices.
@@ -121,13 +121,25 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
             return _seenBossAlive;
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Rect(CorridorCenter, CorridorHalfWidth, CorridorHalfLength));
+            b.SimpleAoe(33618u, HazardShape.Cone, 6f, 45f * DegToRad, origin: AoeOriginSource.CastLocation);
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
             // Source: Endwalker/Variant/V2MountRokkon/V20ShishuChochin/V20ShishuChochin.cs
             ActivatePersistentComponent(new LanternsComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33618u, HazardShape.Cone, 6f, 45f * DegToRad, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
         }
 
         private sealed class LanternsComponent : EncounterComponent
@@ -262,7 +274,7 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
     // V21 Yozakura (0x3EDB)
     // -------------------------------------------------------------------------
 
-    private sealed class V21YozakuraModule : EncounterModule
+    private sealed class V21YozakuraModule : EcsEncounterModule
     {
         private const uint OidYozakura = 0x3EDBu;
         private const uint OidLivingGaol = 0x3EE2u;
@@ -285,7 +297,52 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(47f, 93f), 22.5f, 22.5f));
+            b.SimpleAoe(33641u, HazardShape.Donut, 60f, 5f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(33640u, HazardShape.Circle, 9f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(33686u, HazardShape.Rect, 40f, 5f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(33696u, HazardShape.Circle, 6f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(33678u, HazardShape.Rect, 60f, 3f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(33664u, HazardShape.Rect, 10f, 3f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(33676u, HazardShape.Circle, 6f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(33682u, HazardShape.Circle, 3f, origin: AoeOriginSource.CastLocation);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 33706u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 33646u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.TankBuster, actionId: AidGloryNeverlasting, severity: 4, hintCode: "tankbuster");
+        }
+
+        internal void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds, float requiredPlayerYBelow = float.NaN)
+        {
+            SetArenaModifier(modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            TriggerRuleSystem.UpsertArenaModifier(MechWorld, modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            MechWorld.FlushDestroyQueue();
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        internal void ClearArenaModifierSynced(ushort modifierId)
+        {
+            ClearArenaModifier(modifierId);
+            var idx = MechWorld.ArenaModifiers.FindByModifierId(modifierId);
+            if (idx >= 0)
+            {
+                MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+                MechWorld.FlushDestroyQueue();
+            }
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
@@ -300,29 +357,20 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new ChasingAoeComponent(this, 33701u, 33702u, 4f, intervalSec: 1f, numHits: 4, iconId: IconRootArrangement));
             ActivatePersistentComponent(new RootArrangementHintComponent(this));
 
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33641u, HazardShape.Donut, 60f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33640u, HazardShape.Circle, 9f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33686u, HazardShape.Rect, 40f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new Gaze(this, 33693u, invertLookAt: false));
             ActivatePersistentComponent(new Gaze(this, 33694u, invertLookAt: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33696u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33678u, HazardShape.Rect, 60f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33664u, HazardShape.Rect, 10f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33676u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new KnockbackComponent(this, AidDriftingPetals, 15f, isRadial: true, ignoreImmunity: true, isDrawIn: false));
             ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: OidMudVoidzone, dropActionId: AidMudrain));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33682u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new VoidzoneComponent(this, 3f, entityDataId: OidAutumnalTempest, dropActionId: 0u));
             ActivatePersistentComponent(new VoidzoneComponent(this, 4f, entityDataId: OidAccursedSeedling, dropActionId: 0u));
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 33706u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 33646u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = AidGloryNeverlasting, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
-            ]));
         }
 
         private sealed class YozakuraArenaChangeComponent : EncounterComponent
         {
+            private const ushort ModIdRoomSelect = 10;
+            private const short ModPrioRoomSelect = 10;
+            private const ushort ModIdArenaShrink = 20;
+            private const short ModPrioArenaShrink = 20;
             private bool _initialized;
             private Vector2 _center = new(47f, 93f);
             private float _halfSize = 22.5f;
@@ -338,6 +386,11 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                 _halfSize = 22.5f;
                 _dangerActive = false;
                 _dangerEndSec = 0f;
+                if (Module is V21YozakuraModule ecs)
+                {
+                    ecs.ClearArenaModifierSynced(ModIdArenaShrink);
+                    ecs.ClearArenaModifierSynced(ModIdRoomSelect);
+                }
             }
 
             public override void OnActorCreated(in EncounterActor actor, float nowSec)
@@ -373,7 +426,18 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                     _halfSize = 22.5f;
                 }
                 _initialized = true;
-                Module.SetCurrentBounds(ArenaBoundsSpec.Rect(_center, _halfSize, _halfSize));
+                if (Module is V21YozakuraModule ecs)
+                {
+                    if (x < -700f || x > 700f)
+                    {
+                        var bounds = ArenaBoundsSpec.Rect(_center, _halfSize, _halfSize);
+                        ecs.SetArenaModifierSynced(ModIdRoomSelect, ModPrioRoomSelect, ArenaModifierOp.ReplaceOuter, in bounds);
+                    }
+                    else
+                    {
+                        ecs.ClearArenaModifierSynced(ModIdRoomSelect);
+                    }
+                }
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -391,7 +455,11 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                 {
                     _halfSize = 20f;
                     _dangerActive = false;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(_center, 20f, 20f));
+                    if (Module is V21YozakuraModule ecs)
+                    {
+                        var bounds = ArenaBoundsSpec.Rect(_center, 20f, 20f);
+                        ecs.SetArenaModifierSynced(ModIdArenaShrink, ModPrioArenaShrink, ArenaModifierOp.ReplaceOuter, in bounds);
+                    }
                 }
             }
 
@@ -910,69 +978,141 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
     // V22 Moko (0x3F81 OtherPaths & 0x3FB3 Path2)
     // -------------------------------------------------------------------------
 
-    private sealed class V22MokoOtherPathsModule : EncounterModule
+    private interface IMokoBoundsTarget
     {
-        public V22MokoOtherPathsModule()
-            : base(ArenaBoundsSpec.Rect(new Vector2(-700f, 540f), 24.5f, 24.5f))
-        {
-            RegisterV22MokoComponents(this);
-        }
-
-        protected override void OnInitializeComponents() => RegisterV22MokoComponents(this);
+        void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds, float requiredPlayerYBelow = float.NaN);
+        void ClearArenaModifierSynced(ushort modifierId);
     }
 
-    private sealed class V22MokoPath2Module : EncounterModule
+    private sealed class V22MokoOtherPathsModule : EcsEncounterModule, IMokoBoundsTarget
     {
-        public V22MokoPath2Module()
-            : base(ArenaBoundsSpec.Rect(new Vector2(-700f, 540f), 24.5f, 24.5f))
+        private static readonly ArenaBoundsSpec DefaultMokoBounds = ArenaBoundsSpec.Rect(new Vector2(-700f, 540f), 24.5f, 24.5f);
+
+        public V22MokoOtherPathsModule()
+            : base(DefaultMokoBounds)
         {
             RegisterV22MokoComponents(this);
         }
 
-        protected override void OnInitializeComponents() => RegisterV22MokoComponents(this);
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        protected override void BuildBlueprint(DutyEcsBuilder b) => BuildV22MokoBlueprint(b, DefaultMokoBounds);
+
+        public void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds, float requiredPlayerYBelow = float.NaN)
+        {
+            SetArenaModifier(modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            TriggerRuleSystem.UpsertArenaModifier(MechWorld, modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            MechWorld.FlushDestroyQueue();
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        public void ClearArenaModifierSynced(ushort modifierId)
+        {
+            ClearArenaModifier(modifierId);
+            var idx = MechWorld.ArenaModifiers.FindByModifierId(modifierId);
+            if (idx >= 0)
+            {
+                MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+                MechWorld.FlushDestroyQueue();
+            }
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterV22MokoComponents(this);
+        }
+    }
+
+    private sealed class V22MokoPath2Module : EcsEncounterModule, IMokoBoundsTarget
+    {
+        private static readonly ArenaBoundsSpec DefaultMokoBounds = ArenaBoundsSpec.Rect(new Vector2(-700f, 540f), 24.5f, 24.5f);
+
+        public V22MokoPath2Module()
+            : base(DefaultMokoBounds)
+        {
+            RegisterV22MokoComponents(this);
+        }
+
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        protected override void BuildBlueprint(DutyEcsBuilder b) => BuildV22MokoBlueprint(b, DefaultMokoBounds);
+
+        public void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds, float requiredPlayerYBelow = float.NaN)
+        {
+            SetArenaModifier(modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            TriggerRuleSystem.UpsertArenaModifier(MechWorld, modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            MechWorld.FlushDestroyQueue();
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        public void ClearArenaModifierSynced(ushort modifierId)
+        {
+            ClearArenaModifier(modifierId);
+            var idx = MechWorld.ArenaModifiers.FindByModifierId(modifierId);
+            if (idx >= 0)
+            {
+                MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+                MechWorld.FlushDestroyQueue();
+            }
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterV22MokoComponents(this);
+        }
+    }
+
+    private static void BuildV22MokoBlueprint(DutyEcsBuilder b, ArenaBoundsSpec bounds)
+    {
+        b.BaseArena(bounds);
+        // Route 1
+        b.SimpleAoe(34217u, HazardShape.Circle, 3f, origin: AoeOriginSource.CastLocation);
+        b.SimpleAoe(34218u, HazardShape.Rect, 40f, 2.5f, origin: AoeOriginSource.SourceActor);
+        // Route 2
+        b.SimpleAoe(34200u, HazardShape.Circle, 6f, origin: AoeOriginSource.SourceActor);
+        b.SimpleAoe(34220u, HazardShape.Cone, 22f, 90f * DegToRad, origin: AoeOriginSource.SourceActor);
+        b.SimpleAoe(34203u, HazardShape.Rect, 60f, 15f, origin: AoeOriginSource.SourceActor);
+        // Route 3
+        b.SimpleAoe(34212u, HazardShape.Circle, 5f, origin: AoeOriginSource.CastLocation);
+        b.SimpleAoe(34210u, HazardShape.Rect, 40f, 2.5f, origin: AoeOriginSource.SourceActor);
+        // Route 4
+        b.SimpleAoe(34214u, HazardShape.Circle, 6f, origin: AoeOriginSource.CastLocation);
+        // Standard mechanics
+        b.SimpleAoe(34196u, HazardShape.Circle, 10f, origin: AoeOriginSource.CastLocation);
+        b.SimpleAoe(34204u, HazardShape.Donut, 40f, 6f, origin: AoeOriginSource.SourceActor);
+        b.SimpleAoe(34202u, HazardShape.Rect, 60f, 5f, origin: AoeOriginSource.SourceActor);
+        b.SimpleAoe(34206u, HazardShape.Rect, 60f, 5f, origin: AoeOriginSource.SourceActor);
+        b.SimpleAoe(34207u, HazardShape.Rect, 60f, 5f, origin: AoeOriginSource.SourceActor, dangerWeight: 1.5f);
+        b.CombatHint(CombatHintKind.Raidwide, actionId: 34221u, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: 34219u, severity: 3, hintCode: "raidwide");
     }
 
     private static void RegisterV22MokoComponents(EncounterModule module)
     {
         // Source: Endwalker/Variant/V2MountRokkon/V22Moko/V22Moko.cs
         module.ActivatePersistentComponent(new MokoArenaChangeComponent(module));
-
-        // Route 1
-        module.ActivatePersistentComponent(new SimpleAoeComponent(module, 34217u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-        module.ActivatePersistentComponent(new SimpleAoeComponent(module, 34218u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-
-        // Route 2
-        module.ActivatePersistentComponent(new SimpleAoeComponent(module, 34200u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-        module.ActivatePersistentComponent(new SimpleAoeComponent(module, 34220u, HazardShape.Cone, 22f, 90f * DegToRad, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-        module.ActivatePersistentComponent(new SimpleAoeComponent(module, 34203u, HazardShape.Rect, 60f, 15f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-
-        // Route 3
-        module.ActivatePersistentComponent(new SimpleAoeComponent(module, 34212u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-        module.ActivatePersistentComponent(new SimpleAoeComponent(module, 34210u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
         module.ActivatePersistentComponent(new KnockbackComponent(module, 34210u, 33f, isRadial: false, ignoreImmunity: false, isDrawIn: false));
-
-        // Route 4
-        module.ActivatePersistentComponent(new SimpleAoeComponent(module, 34214u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
         module.ActivatePersistentComponent(new MokoSpiritflamesComponent(module));
-
-        // Standard mechanics
         module.ActivatePersistentComponent(new MokoSpearmanOrdersComponent(module, 0x3F82u, 34199u, 3f, 2f, 0.474f, 3.474f, 12, 4));
         module.ActivatePersistentComponent(new MokoSpearmanOrdersComponent(module, 0x3F83u, 34514u, 2f, 2f, 0.316f, 2.316f, 18, 2));
         module.ActivatePersistentComponent(new MokoGiriComponent(module));
-        module.ActivatePersistentComponent(new SimpleAoeComponent(module, 34196u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-        module.ActivatePersistentComponent(new SimpleAoeComponent(module, 34204u, HazardShape.Donut, 40f, 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-        module.ActivatePersistentComponent(new SimpleAoeComponent(module, 34202u, HazardShape.Rect, 60f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-        module.ActivatePersistentComponent(new SimpleAoeComponent(module, 34206u, HazardShape.Rect, 60f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-        module.ActivatePersistentComponent(new SimpleAoeComponent(module, 34207u, HazardShape.Rect, 60f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, dangerWeight: 1.5f));
         module.ActivatePersistentComponent(new MokoUpwellRestComponent(module));
-        module.ActivatePersistentComponent(new CombatHintsComponent(module, [
-            new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 34221u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-            new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 34219u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-        ]));
     }
 
     private sealed class MokoArenaChangeComponent : EncounterComponent
     {
+        private const ushort ModIdArenaShrink = 10;
+        private const short ModPrioArenaShrink = 20;
         private static readonly Vector2 Center = new(-700f, 540f);
         private float _halfSize = 24.5f;
         private bool _dangerActive;
@@ -985,6 +1125,8 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
             _halfSize = 24.5f;
             _dangerActive = false;
             _dangerEndSec = 0f;
+            if (Module is IMokoBoundsTarget target)
+                target.ClearArenaModifierSynced(ModIdArenaShrink);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1002,7 +1144,11 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
             {
                 _halfSize = 20f;
                 _dangerActive = false;
-                Module.SetCurrentBounds(ArenaBoundsSpec.Rect(Center, 20f, 20f));
+                if (Module is IMokoBoundsTarget target)
+                {
+                    var bounds = ArenaBoundsSpec.Rect(Center, 20f, 20f);
+                    target.SetArenaModifierSynced(ModIdArenaShrink, ModPrioArenaShrink, ArenaModifierOp.ReplaceOuter, in bounds);
+                }
             }
         }
 
@@ -1452,7 +1598,7 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
     // V23 Gorai (0x3F5C)
     // -------------------------------------------------------------------------
 
-    private sealed class V23GoraiModule : EncounterModule
+    private sealed class V23GoraiModule : EcsEncounterModule
     {
         private static readonly Vector2 GoraiCenter = new(741f, -190f);
         private const uint OidWhiteBaboon = 0x3F5Du;
@@ -1463,7 +1609,48 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Rect(GoraiCenter, 22.5f, 22.5f));
+            b.SimpleAoe(34021u, HazardShape.Circle, 5f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(34023u, HazardShape.Cone, 60f, 22.5f * DegToRad, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(34024u, HazardShape.Cone, 60f, 22.5f * DegToRad, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(34039u, HazardShape.Circle, 3f, origin: AoeOriginSource.CastLocation);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 34045u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 34041u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 34030u, severity: 3, hintCode: "raidwide");
+        }
+
+        internal void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds, float requiredPlayerYBelow = float.NaN)
+        {
+            SetArenaModifier(modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            TriggerRuleSystem.UpsertArenaModifier(MechWorld, modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            MechWorld.FlushDestroyQueue();
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        internal void ClearArenaModifierSynced(ushort modifierId)
+        {
+            ClearArenaModifier(modifierId);
+            var idx = MechWorld.ArenaModifiers.FindByModifierId(modifierId);
+            if (idx >= 0)
+            {
+                MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+                MechWorld.FlushDestroyQueue();
+            }
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
@@ -1478,16 +1665,7 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new GoraiThundercallComponent(this));
 
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 34047u, iconId: 344u, tetherId: 0u, isTankBuster: true));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 34021u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 34023u, HazardShape.Cone, 60f, 22.5f * DegToRad, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 34024u, HazardShape.Cone, 60f, 22.5f * DegToRad, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 34039u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new DelayedCastHintComponent(this, 34048u, 34049u, 0.5f, CombatHintKind.Raidwide, 3, "raidwide"));
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 34045u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 34041u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 34030u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-            ]));
         }
 
         /// <summary>Matches BMR RaidwideCastDelay by holding hint until the delayed hit EventCast.</summary>
@@ -1559,6 +1737,10 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
 
         private sealed class GoraiArenaChangeComponent : EncounterComponent
         {
+            private const ushort ModIdArenaShrink = 10;
+            private const short ModPrioArenaShrink = 20;
+            private const ushort ModIdOctagonCutouts = 20;
+            private const short ModPrioOctagonCutouts = 30;
             private static readonly Vector2[] OctagonCenters =
             [
                 new(731f, -200f),
@@ -1581,6 +1763,11 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                 _halfSize = 22.5f;
                 _dangerActive = false;
                 _dangerEndSec = 0f;
+                if (Module is V23GoraiModule ecs)
+                {
+                    ecs.ClearArenaModifierSynced(ModIdOctagonCutouts);
+                    ecs.ClearArenaModifierSynced(ModIdArenaShrink);
+                }
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1618,10 +1805,26 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                         cutouts[count++] = ArenaCutout.Circle(OctagonCenters[i], OctagonOuterRadius);
                 }
 
-                var bounds = count == 0
-                    ? ArenaBoundsSpec.Rect(GoraiCenter, _halfSize, _halfSize)
-                    : ArenaBoundsSpec.CustomMultiDiff(GoraiCenter, 20f, 20f, cutouts[..count]);
-                Module.SetCurrentBounds(bounds);
+                if (Module is not V23GoraiModule ecs)
+                    return;
+                if (_halfSize <= 20f)
+                {
+                    var shrunk = ArenaBoundsSpec.Rect(GoraiCenter, 20f, 20f);
+                    ecs.SetArenaModifierSynced(ModIdArenaShrink, ModPrioArenaShrink, ArenaModifierOp.ReplaceOuter, in shrunk);
+                }
+                else
+                {
+                    ecs.ClearArenaModifierSynced(ModIdArenaShrink);
+                }
+                if (count == 0)
+                {
+                    ecs.ClearArenaModifierSynced(ModIdOctagonCutouts);
+                }
+                else
+                {
+                    var withCutouts = ArenaBoundsSpec.CustomMultiDiff(GoraiCenter, 20f, 20f, cutouts[..count]);
+                    ecs.SetArenaModifierSynced(ModIdOctagonCutouts, ModPrioOctagonCutouts, ArenaModifierOp.ReplaceOuter, in withCutouts);
+                }
             }
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
@@ -1986,7 +2189,7 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
     // V24 Shishio (0x3F40)
     // -------------------------------------------------------------------------
 
-    private sealed class V24ShishioModule : EncounterModule
+    private sealed class V24ShishioModule : EcsEncounterModule
     {
         private static readonly Vector2 ShishioCenter = new(-40f, -300f);
 
@@ -1996,7 +2199,60 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Rect(ShishioCenter, 20f, 20f));
+            b.SimpleAoe(33763u, HazardShape.Rect, 100f, 1f, origin: AoeOriginSource.SourceActor);
+            b.SimpleAoe(33764u, HazardShape.Rect, 100f, 3f, origin: AoeOriginSource.SourceActor);
+            b.SimpleAoe(33765u, HazardShape.Rect, 100f, 6f, origin: AoeOriginSource.SourceActor);
+            b.SimpleAoe(33757u, HazardShape.Rect, 60f, 7f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(34725u, HazardShape.Rect, 60f, 7f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(34732u, HazardShape.Rect, 60f, 7f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(33766u, HazardShape.Rect, 20f, 6f, origin: AoeOriginSource.SourceActor, isCharge: true);
+            b.SimpleAoe(33773u, HazardShape.Circle, 6f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(33771u, HazardShape.Circle, 6f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(33762u, HazardShape.Circle, 6f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(34809u, HazardShape.Circle, 6f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(34811u, HazardShape.Circle, 6f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(34604u, HazardShape.Circle, 6f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(33776u, HazardShape.Cone, 40f, 90f * DegToRad, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(33777u, HazardShape.Cone, 40f, 90f * DegToRad, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(33775u, HazardShape.Circle, 5f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(33774u, HazardShape.Rect, 20f, 4f, origin: AoeOriginSource.SourceActor, isCharge: true);
+            b.SimpleAoe(33780u, HazardShape.Donut, 30f, 8f, origin: AoeOriginSource.CastLocation);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 33781u, severity: 3, hintCode: "raidwide");
+        }
+
+        internal void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds, float requiredPlayerYBelow = float.NaN)
+        {
+            SetArenaModifier(modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            TriggerRuleSystem.UpsertArenaModifier(MechWorld, modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            MechWorld.FlushDestroyQueue();
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        internal void ClearArenaModifierSynced(ushort modifierId)
+        {
+            ClearArenaModifier(modifierId);
+            var idx = MechWorld.ArenaModifiers.FindByModifierId(modifierId);
+            if (idx >= 0)
+            {
+                MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+                MechWorld.FlushDestroyQueue();
+            }
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
@@ -2007,33 +2263,13 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new ShishioReisho2Component(this));
             ActivatePersistentComponent(new ShishioFocusedTremorYokiUzuComponent(this));
 
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33763u, HazardShape.Rect, 100f, 1f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33764u, HazardShape.Rect, 100f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33765u, HazardShape.Rect, 100f, 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 60f, 7f, actionId: 33782u, iconId: 471u, tetherId: 0u, isTankBuster: true));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33757u, HazardShape.Rect, 60f, 7f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 34725u, HazardShape.Rect, 60f, 7f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 34732u, HazardShape.Rect, 60f, 7f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33766u, HazardShape.Rect, 20f, 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: true));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33773u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33771u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33762u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 34809u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 34811u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 34604u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33776u, HazardShape.Cone, 40f, 90f * DegToRad, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33777u, HazardShape.Cone, 40f, 90f * DegToRad, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33775u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33774u, HazardShape.Rect, 20f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: true));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33780u, HazardShape.Donut, 30f, 8f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 33781u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-            ]));
         }
 
         private sealed class ShishioArenaChangeComponent : EncounterComponent
         {
+            private const ushort ModIdCircleArena = 10;
+            private const short ModPrioCircleArena = 20;
             private bool _isCircle;
             private bool _dangerActive;
             private float _dangerEndSec;
@@ -2045,6 +2281,8 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                 _isCircle = false;
                 _dangerActive = false;
                 _dangerEndSec = 0f;
+                if (Module is V24ShishioModule ecs)
+                    ecs.ClearArenaModifierSynced(ModIdCircleArena);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -2065,12 +2303,17 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                 {
                     _isCircle = true;
                     _dangerActive = false;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Circle(ShishioCenter, 20f));
+                    if (Module is V24ShishioModule ecs)
+                    {
+                        var circle = ArenaBoundsSpec.Circle(ShishioCenter, 20f);
+                        ecs.SetArenaModifierSynced(ModIdCircleArena, ModPrioCircleArena, ArenaModifierOp.ReplaceOuter, in circle);
+                    }
                 }
                 else if (mapEffect.State == 0x00080004u)
                 {
                     _isCircle = false;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(ShishioCenter, 20f, 20f));
+                    if (Module is V24ShishioModule ecs)
+                        ecs.ClearArenaModifierSynced(ModIdCircleArena);
                 }
             }
 
@@ -2491,7 +2734,7 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
     // V25 Enenra (0x3EAD)
     // -------------------------------------------------------------------------
 
-    private sealed class V25EnenraModule : EncounterModule
+    private sealed class V25EnenraModule : EcsEncounterModule
     {
         private static readonly Vector2 EnenraCenter = new(900f, -900f);
 
@@ -2501,7 +2744,45 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Circle(EnenraCenter, 20.5f));
+            b.SimpleAoe(32851u, HazardShape.Circle, 16f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(32848u, HazardShape.Circle, 8f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(32855u, HazardShape.Circle, 6f, origin: AoeOriginSource.CastLocation);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 32834u, severity: 3, hintCode: "raidwide");
+        }
+
+        internal void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds, float requiredPlayerYBelow = float.NaN)
+        {
+            SetArenaModifier(modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            TriggerRuleSystem.UpsertArenaModifier(MechWorld, modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            MechWorld.FlushDestroyQueue();
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        internal void ClearArenaModifierSynced(ushort modifierId)
+        {
+            ClearArenaModifier(modifierId);
+            var idx = MechWorld.ArenaModifiers.FindByModifierId(modifierId);
+            if (idx >= 0)
+            {
+                MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+                MechWorld.FlushDestroyQueue();
+            }
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
@@ -2512,18 +2793,14 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new IntoTheFireComponent(this));
 
             ActivatePersistentComponent(new KnockbackComponent(this, 32850u, 16f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 32851u, HazardShape.Circle, 16f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 32848u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 32854u, iconId: 0u, tetherId: 0u, isTankBuster: true));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 32855u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 60f, 5f, actionId: 0u, iconId: 0u, tetherId: 17u, isTankBuster: false));
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 32834u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-            ]));
         }
 
         private sealed class EnenraArenaChangeComponent : EncounterComponent
         {
+            private const ushort ModIdArenaShrink = 10;
+            private const short ModPrioArenaShrink = 20;
             private float _radius = 20.5f;
             private bool _dangerActive;
             private float _dangerEndSec;
@@ -2535,6 +2812,8 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                 _radius = 20.5f;
                 _dangerActive = false;
                 _dangerEndSec = 0f;
+                if (Module is V25EnenraModule ecs)
+                    ecs.ClearArenaModifierSynced(ModIdArenaShrink);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -2552,7 +2831,11 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                 {
                     _radius = 20f;
                     _dangerActive = false;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Circle(EnenraCenter, 20f));
+                    if (Module is V25EnenraModule ecs)
+                    {
+                        var circle = ArenaBoundsSpec.Circle(EnenraCenter, 20f);
+                        ecs.SetArenaModifierSynced(ModIdArenaShrink, ModPrioArenaShrink, ArenaModifierOp.ReplaceOuter, in circle);
+                    }
                 }
             }
 

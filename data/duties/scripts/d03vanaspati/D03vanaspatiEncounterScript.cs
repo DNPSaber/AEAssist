@@ -109,7 +109,7 @@ public sealed class D03vanaspatiEncounterScript : MultiBossEncounterScript
             public override void Reset()
             {
                 _donutActive = false;
-                Module.SetCurrentBounds(StartingArena);
+                Module.ClearArenaModifier(10);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -126,7 +126,7 @@ public sealed class D03vanaspatiEncounterScript : MultiBossEncounterScript
             {
                 if (mapEffect.Index == 0x06 && mapEffect.State == 0x00020001u)
                 {
-                    Module.SetCurrentBounds(DefaultArena);
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, DefaultArena);
                     _donutActive = false;
                 }
             }
@@ -407,7 +407,7 @@ public sealed class D03vanaspatiEncounterScript : MultiBossEncounterScript
             public override void Reset()
             {
                 _borderActive = false;
-                Module.SetCurrentBounds(StartingArena);
+                Module.ClearArenaModifier(10);
             }
 
             public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -424,7 +424,7 @@ public sealed class D03vanaspatiEncounterScript : MultiBossEncounterScript
             {
                 if (mapEffect.Index == 0x07 && mapEffect.State == 0x00020001u)
                 {
-                    Module.SetCurrentBounds(DefaultArena);
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, DefaultArena);
                     _borderActive = false;
                 }
             }

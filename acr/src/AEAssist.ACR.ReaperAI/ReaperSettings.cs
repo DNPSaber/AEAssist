@@ -8,6 +8,7 @@ namespace AEAssist.ACR.ReaperAI;
 internal static class ReaperSettings
 {
     public const string AutoEnshroud = "auto-enshroud";
+    public const string AutoRangedFiller = MobilitySettingKeys.AutoRangedFiller;
 
     public const string BurstMode = "burst-mode";
     public const string BurstModeAuto = "auto";
@@ -44,6 +45,8 @@ internal static class ReaperSettings
 
     public const string MutAutoEnshroudOn = "mut.auto_enshroud.on";
     public const string MutAutoEnshroudOff = "mut.auto_enshroud.off";
+    private const string MutAutoRangedFillerOn = "mut.auto_ranged_filler.on";
+    private const string MutAutoRangedFillerOff = "mut.auto_ranged_filler.off";
     public const string MutBurstAuto = "mut.burst_mode.auto";
     public const string MutBurstDouble = "mut.burst_mode.double";
     public const string MutBurstTriple = "mut.burst_mode.triple";
@@ -71,6 +74,15 @@ internal static class ReaperSettings
                 sectionKey: "ai.rpr.section.combat", // 战斗控制
                 descriptionKey: "ai.rpr.auto_enshroud_hint",
                 includeInOverlay: true)
+            .AddToggle(
+                AutoRangedFiller,
+                "ai.rpr.auto_ranged_filler", // 自动读条勾刃
+                "ai.rpr.short.auto_ranged_filler", // 勾刃
+                defaultValue: true,
+                sectionKey: "ai.rpr.section.combat", // 战斗控制
+                descriptionKey: "ai.rpr.auto_ranged_filler_hint",
+                includeInOverlay: true,
+                defaultHidden: true)
             .AddSelectSetting(
                 BurstMode,
                 "ai.rpr.burst_mode", // 120s 附体策略
@@ -168,6 +180,12 @@ internal static class ReaperSettings
                 AutoEnshroud,
                 "Enable automatic Enshroud entry",
                 "Hold Enshroud for phase pushes or manual control")
+            .AddBoolMutations(
+                MutAutoRangedFillerOn,
+                MutAutoRangedFillerOff,
+                AutoRangedFiller,
+                "Enable automatic hardcast Harpe fallback when disengaged",
+                "Disable automatic hardcast Harpe fallback")
             .AddMutation(MutBurstAuto, BurstMode, SettingValue.FromOptionKey(BurstModeAuto), "Auto double Enshroud (0-6) and triple Enshroud on 2-8 potion windows")
             .AddMutation(MutBurstDouble, BurstMode, SettingValue.FromOptionKey(BurstModeDouble), "Always hold 50 Shroud for double Enshroud")
             .AddMutation(MutBurstTriple, BurstMode, SettingValue.FromOptionKey(BurstModeTriple), "Pool 100 Shroud for triple Enshroud in next burst")

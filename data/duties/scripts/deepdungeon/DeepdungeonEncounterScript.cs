@@ -7,13 +7,13 @@ namespace AEAssist4.DutyScripts.Deepdungeon;
 /// <summary>
 /// Generated from BossModReborn CFC 174 for duty 'deepdungeon' (Territory 561).
 /// </summary>
-public sealed class DeepdungeonEncounterScript : EncounterModule, IEncounterScript
+public sealed class DeepdungeonEncounterScript : EcsEncounterModule
 {
     public const string Key = "deepdungeon";
     public const uint MapTerritoryId = 561u;
 
-    public string DutyKey => Key;
-    public uint TerritoryId => MapTerritoryId;
+    public override string DutyKey => Key;
+    public override uint TerritoryId => MapTerritoryId;
 
     private static readonly ArenaCutout[] DoorCutouts =
     [
@@ -26,18 +26,25 @@ public sealed class DeepdungeonEncounterScript : EncounterModule, IEncounterScri
         RegisterComponents();
     }
 
-    public void ApplyStrategy(DutyStrategySelection? selection) => ApplyStrategySelection(selection);
-    public new void ResetRun() => base.ResetRun();
-    protected override void OnInitializeComponents() => RegisterComponents();
+    public override void ApplyStrategy(DutyStrategySelection? selection) => ApplyStrategySelection(selection);
+
+    protected override void BuildBlueprint(DutyEcsBuilder b)
+    {
+        b.BaseArena(ArenaBoundsSpec.CustomMultiDiff(new Vector2(-300f, -220f), 24.65f, 0f, DoorCutouts));
+        b.SimpleAoe(6417u, HazardShape.Cone, 18f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(6419u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(6418u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.CombatHint(CombatHintKind.Raidwide, actionId: 6420u, severity: 3, hintCode: "raidwide");
+    }
+
+    protected override void OnInitializeComponents()
+    {
+        base.OnInitializeComponents();
+        RegisterComponents();
+    }
 
     private void RegisterComponents()
     {
         // Source: Heavensward/DeepDungeon/DD10PalaceDeathgaze.cs
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 6417u, HazardShape.Cone, 18f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 6419u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 6418u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-        ActivatePersistentComponent(new CombatHintsComponent(this, [
-            new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 6420u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-        ]));
     }
 }

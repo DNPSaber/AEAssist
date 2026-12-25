@@ -79,9 +79,9 @@ public sealed class DarkKnightPackageEntry : IRoutinePackage, ICombatRoutinePack
             })
             .OnUpdate((frame, lifecycle) =>
             {
-                _ = lifecycle;
                 _timeline.Refresh(_timelineSource);
                 policy.Observe(frame, _timeline);
+                policy.PublishMobilityLease(frame, lifecycle, _timeline);
                 monitor.Observe(frame, DarkKnightDebugPanel.Sampler);
                 motion.Observe(frame, TargetQuery.TryAttackTarget(frame, out _, out _));
                 motionObserved = true;

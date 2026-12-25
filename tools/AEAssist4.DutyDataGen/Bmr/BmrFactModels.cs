@@ -92,6 +92,15 @@ internal sealed record FactVoidzone(
     uint[] ObjectDataIds,
     string SourceComponent);
 
+/// <summary>规范化战斗协同提示事实（Raidwide/TankBuster/Cleanse/Interrupt/Dispel/TankSwap/HealCheck）。</summary>
+internal sealed record FactCombatHint(
+    string Kind,
+    uint ActionId,
+    uint StatusId,
+    byte Severity,
+    string HintCode,
+    string SourceComponent);
+
 /// <summary>直接构造 HazardSpec 或调用 HazardPrimitive.CreateDonutSector 的参数检查事实。</summary>
 internal sealed record FactDirectHazardSwap(
     string Location,
@@ -146,6 +155,7 @@ internal sealed class Ae4StageFact
     public List<FactTower> TowerFacts { get; } = [];
     public List<FactKinematicsStatus> KinematicsStatusFacts { get; } = [];
     public List<FactVoidzone> VoidzoneFacts { get; } = [];
+    public List<FactCombatHint> CombatHintFacts { get; } = [];
     public List<FactDirectHazardSwap> DirectDonutSectors { get; } = [];
 }
 

@@ -114,6 +114,20 @@ public interface ITimelineJobContext
     /// <summary>向炮台引导通道提交站桩/微调移动软策略引导（默认 TTL 15000ms、绑定当前阶段边界）。</summary>
     void SetTurretHoldPolicy(TimelineTurretHoldMode mode, long ttlMs = 15_000, bool phaseBound = true) { }
 
+    /// <summary>向宿主位移租约通道签发阶段受控的位移授权租约（默认 5000ms、绑定当前阶段边界）。</summary>
+    void GrantMobilityLease(
+        uint actionId = 0u,
+        int validWindowMs = 5_000,
+        byte maxChargesToConsume = 1,
+        byte minChargesToReserve = 0,
+        MobilityUsageFlags allowedUsage = MobilityUsageFlags.All,
+        bool allowEarlyDamaging = false,
+        bool allowLastCharge = false,
+        bool phaseBound = true) { }
+
+    /// <summary>向宿主位移租约通道撤销非紧急位移调度权（默认 5000ms、绑定当前阶段边界；MandatoryHard 救命越权不受影响）。</summary>
+    void RevokeMobilityLease(uint actionId = 0u, int validWindowMs = 5_000, bool phaseBound = true) { }
+
     /// <summary>向炮台引导通道提交以太步推荐队友偏好掩码引导（默认 TTL 15000ms、绑定当前阶段边界）。</summary>
     void SetPreferredAmAllies(PartyPositionMask preferredMask, bool preferClosestInMask = true, long ttlMs = 15_000, bool phaseBound = true) { }
 

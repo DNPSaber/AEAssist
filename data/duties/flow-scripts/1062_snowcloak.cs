@@ -1,8 +1,9 @@
 namespace AEAssist4.DutyFlow.Scripts;
 
 /// <summary>
-/// 披雪大冰壁（1062）隔离流程脚本：处理双波次掉落钥匙与静音门、冰炸弹/鳄鱼多波次大厅，
-/// 以及背教者之指与忘却门（团灭回跑时门已打开则自动跳过）。
+/// Snowcloak (1062) isolated flow script: handles the dual-pack dropped key and Door to Silence,
+/// the Ice Bomb/Hybrid Gator gauntlet room, and the Finger of the Apostate and Door to Oblivion
+/// (automatically skips doors that are already open on a wipe runback).
 /// </summary>
 public sealed class SnowcloakFlowScript : IDutyFlowScript
 {

@@ -224,7 +224,7 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
                 _hole1EntityId = 0UL;
                 _hole2EntityId = 0UL;
                 _boundsDirty = false;
-                Module.SetCurrentBounds(ArenaBoundsSpec.Unbounded());
+                Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Unbounded());
             }
 
             public override void OnActorCreated(in EncounterActor actor, float nowSec)
@@ -279,7 +279,7 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
 
                 if (_boundsDirty && _arenaIndex != 0)
                 {
-                    Module.SetCurrentBounds(GetActiveBounds());
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, GetActiveBounds());
                     _boundsDirty = false;
                 }
             }

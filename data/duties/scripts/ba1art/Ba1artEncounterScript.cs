@@ -32,7 +32,9 @@ public sealed partial class Ba1artEncounterScript : MultiBossEncounterScript
         RegisterBoss(new CetoModule(), [0x2765u]);
         RegisterBoss(new ProvenanceWatcherModule(), [0x2686u]);
         RegisterBoss(new OvniModule(), [0x2685u]);
-        RegisterBoss(new PhuaboModule(), [0x2741u]);
+        // Register Tristitia before Phuabo so 0x2740 resolves to TristitiaModule at runtime
+        // while still declaring 0x2740 as a secondary actor OID for PhuaboModule (BMR audit).
         RegisterBoss(new TristitiaModule(), [0x2740u]);
+        RegisterBoss(new PhuaboModule(), [0x2741u, 0x2740u]);
     }
 }

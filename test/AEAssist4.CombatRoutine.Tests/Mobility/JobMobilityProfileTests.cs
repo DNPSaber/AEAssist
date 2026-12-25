@@ -325,11 +325,11 @@ public sealed class JobMobilityProfileTests
         var blmBoth = JobMobilityProfile.QueryAvailable(
             JobId.BlackMage, 100, 1_000L, MobilityUsageFlags.Evade, MobilityExecutionPolicy.Conservative,
             MobilityUrgency.MechanicAvoidance, in empty, blmRuntime, withLeyLinesStatus,
-            new JobMobilityEnvironmentState(HasSafeAllyTarget: true, HasLeyLinesAnchor: true), dest);
+            new JobMobilityEnvironmentState(HasSafeAllyTarget: true, HasSelfStationAnchor: true), dest);
         Assert.Equal(2, blmBoth);
 
         // 显式运行时重载同样保证 0 B 堆分配。
-        var blmEnv = new JobMobilityEnvironmentState(HasSafeAllyTarget: true, HasLeyLinesAnchor: true);
+        var blmEnv = new JobMobilityEnvironmentState(HasSafeAllyTarget: true, HasSelfStationAnchor: true);
         var minAlloc = long.MaxValue;
         for (var i = 0; i < 8; i++)
         {
@@ -345,7 +345,7 @@ public sealed class JobMobilityProfileTests
         Assert.Equal(0L, minAlloc);
 
         // 龙骑坠星冲 (16480) 依赖红龙血；忍者雷兽爪 (25777) 依赖雷兽预备；召唤深红旋风 (25835) 依赖火神宠爱。
-        var aggressiveLease = MobilityLease.GrantDamagingEarly(0u, MobilityUsageFlags.ReEngage, 5_000, issuedAtMs: 0L);
+        var aggressiveLease = MobilityLease.GrantDamagingEarly(0u, MobilityUsageFlags.ReEngage, 5_000, issuedAtMs: 1_000L);
         ReadOnlySpan<JobMobilityActionRuntime> drgRt = [new(16480u, CurrentCharges: 1)];
         Assert.Equal(0, JobMobilityProfile.QueryAvailable(
             JobId.Dragoon, 100, 1_000L, MobilityUsageFlags.ReEngage, MobilityExecutionPolicy.Conservative,

@@ -298,7 +298,7 @@ public sealed class D02dohnMhegEncounterScript : MultiBossEncounterScript
             public override void Reset()
             {
                 _chasmActive = false;
-                Module.SetCurrentBounds(DefaultArena);
+                Module.ClearArenaModifier(10);
             }
 
             public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -310,7 +310,7 @@ public sealed class D02dohnMhegEncounterScript : MultiBossEncounterScript
                 else if (cast.ActionId == 15723u)
                 {
                     _chasmActive = false;
-                    Module.SetCurrentBounds(DefaultArena);
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, DefaultArena);
                 }
             }
 

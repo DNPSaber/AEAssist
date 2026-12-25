@@ -142,7 +142,7 @@ public sealed class EncounterScriptCompiler
             CacheVersionSalt = "encounter-script-v1",
             AssemblyNamePrefix = "EncScript_",
             LoadContextPrefix = "EncScript",
-            SafetyPolicy = ScriptSafetyPolicy.CreateTrustPolicy(),
+            SafetyPolicy = ScriptSafetyPolicy.CreateTrustEcsPolicy(),
             AllowUnsafe = false,
             ImplicitGlobalUsingsSource = "global using System;\nglobal using System.Numerics;\n",
             ExtraSharedAssemblies = SharedAssemblies,

@@ -330,17 +330,18 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             session.StepFrame(12);
             session.CaptureWindow(MainWin, "03_target_selector_duty_rules.png");
 
-            // 若底部卡片超出首屏，滚动右窗格确认泰坦歼灭战规则也已渲染。
+            // 若底部卡片超出首屏，滚动右窗格确认泰坦歼灭战与恩欧歼殛战规则也已渲染。
             var mainWin = session.RequireWindow(MainWin);
             session.Input.MoveMouse(mainWin.Pos + new System.Numerics.Vector2(mainWin.Size.X * 0.6f, mainWin.Size.Y * 0.5f));
             session.StepFrame(2);
-            for (var i = 0; i < 6; i++)
+            for (var i = 0; i < 8; i++)
             {
                 session.Input.MouseWheel(-3f);
                 session.StepFrame(4);
             }
             session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("target_selector.duty_rules.titan_hard.name")).ExpectVisible();
-            for (var i = 0; i < 6; i++)
+            session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("target_selector.duty_rules.enuo_extreme.name")).ExpectVisible();
+            for (var i = 0; i < 8; i++)
             {
                 session.Input.MouseWheel(3f);
                 session.StepFrame(4);
@@ -771,6 +772,11 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             selfHeight.Click();
             selfHeight.ExpectChecked(false);
             Require(!SavedStyle().RangeRingAtPlayerHeight, "Drawing range rings at player height should persist false");
+            var hideRanged = PositionalField(UiWidgetRole.Checkbox, "range_ring_hide_ranged"); // 远程职业不显示范围圈
+            hideRanged.ExpectChecked(true);
+            hideRanged.Click();
+            hideRanged.ExpectChecked(false);
+            Require(!SavedStyle().HideRangeRingsForRanged, "Hiding range rings for ranged jobs should persist false");
             ScrollRightPaneDown(8);
             EditPen("player_point", s => s.PlayerPoint); // 玩家判定点
             PositionalField(UiWidgetRole.Checkbox, "player_point").Click();
@@ -781,8 +787,8 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             autoColor.Click();
             autoColor.ExpectChecked(false);
             Require(SavedStyle() is { PlayerPoint.Enabled: true, PlayerPointCombatOnly: true,
-                    PlayerPointAutoColor: false, RangeRingAtPlayerHeight: false },
-                "Player marker, combat-only, auto-color and player-height settings should persist");
+                    PlayerPointAutoColor: false, RangeRingAtPlayerHeight: false, HideRangeRingsForRanged: false },
+                "Player marker, combat-only, auto-color, player-height and hide-ranged settings should persist");
             session.Input.MoveMouse(new System.Numerics.Vector2(1400f, 880f));
             session.StepFrame(8);
             session.CaptureWindow(MainWin, "06d_interface_positional_style.png");
@@ -799,7 +805,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             Require(cr.ShowMeleePositionalIndicator && restored is
                 { Mode: MeleePositionalMode.Sector, SizeScale: 1f, AlignedOpacity: 0.24f, AdjustOpacity: 0.24f,
                     LineThickness: 2f, GibbonRangeExtraDistance: 2f, PlayerPointAutoColor: true,
-                    RangeRingAtPlayerHeight: true }
+                    RangeRingAtPlayerHeight: true, HideRangeRingsForRanged: true }
                 && !restored.PlayerPoint.Enabled && !restored.PlayerPointCombatOnly && !restored.HasRangeRing
                 && !restored.HasGibbonRange,
                 "Reset should restore default appearance and keep the indicator enabled");

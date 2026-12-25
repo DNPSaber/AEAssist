@@ -21,7 +21,7 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
         RegisterBoss(new D053ForgivenWhimsyModule(), [0x27CCu]);
         RegisterBoss(new D055ForgivenObscenityModule(), [0x27CEu]);
         RegisterBoss(new D052ForgivenApathyModule(), [0x28F0u]);
-        RegisterBoss(new D050ForgivenPrejudiceModule(), [0x28F2u, 0x28EEu, 0x28EFu, 0x28F1u]);
+        RegisterBoss(new D050ForgivenPrejudiceModule(), [0x28F2u, 0x28EEu, 0x28EFu, 0x28F1u, 0x28F0u]);
         RegisterBoss(new D054ForgivenRevelryModule(), [0x28F3u]);
     }
 
@@ -268,7 +268,7 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
             {
                 _donutActive = false;
                 _shifted = false;
-                Module.SetCurrentBounds(DefaultArena);
+                Module.ClearArenaModifier(10);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -286,13 +286,13 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
                 if (state == 0x00040008u)
                 {
                     _shifted = false;
-                    Module.SetCurrentBounds(DefaultArena);
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, DefaultArena);
                 }
                 else if (state == 0x00010002u)
                 {
                     _donutActive = false;
                     _shifted = true;
-                    Module.SetCurrentBounds(ShiftedArena);
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ShiftedArena);
                 }
             }
 

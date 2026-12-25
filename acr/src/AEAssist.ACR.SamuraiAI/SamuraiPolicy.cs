@@ -80,7 +80,34 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
     public void Observe(ICombatFrame frame)
     {
         _timeline.Refresh(timelineSource);
-        _tracker.Observe(frame);
+        var hasTarget = TargetQuery.TryAttackTarget(frame, out var attackTarget, out _, EnpiRange);
+        _tracker.Observe(frame, hasTarget ? attackTarget : null);
+    }
+
+    internal void PublishMobilityLease(ICombatFrame frame, ICallbackContext context)
+    {
+        if (frame.Encounter.InCombat != true)
+        {
+            context.ClearMobilityLease();
+            return;
+        }
+
+        var kenki = frame.JobGauge?.Samurai?.Kenki ?? 0;
+        var level = frame.Player.Level;
+        var zanshinReserve = level >= ZanshinLevel && HasStatus(frame, ZanshinReadyStatus) ? ZanshinCost : 0;
+        var seneiSoon = !frame.BurstDisabled && level >= GurenLevel
+            && (level >= SeneiLevel || !frame.AoeDisabled)
+            && FrameQuery.Action(frame, level >= SeneiLevel ? Senei.Key : Guren.Key) is
+                { IsUnlocked: true, CooldownRemainingMs: >= 0 and <= 5_000 };
+        var requiredKenki = GyotenCost + zanshinReserve + (seneiSoon ? SeneiGurenCost : 0);
+        // 剑气不足或爆发受限时撤销晓天（7492u）/夜天（7493u）非紧急自动位移。
+        var reserveNow = frame.BurstDisabled || kenki < requiredKenki;
+        AcrMobilityLeasePublisher.PublishBurstPoolOnlyRevoke(
+            frame,
+            context,
+            reserveNow,
+            actionId: 0u,
+            allowedUsage: MobilityUsageFlags.ReEngage | MobilityUsageFlags.Evade | MobilityUsageFlags.Backstep);
     }
 
     internal SamuraiTrackerSnapshot TrackerSnapshot => _tracker.Snapshot;

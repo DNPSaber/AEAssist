@@ -9,7 +9,7 @@
 | 子目录 | 职责 |
 |---|---|
 | `Analyzers/` | Roslyn 诊断规则（`AEAS0001`–`AEAS0004`、`AEAS0006`–`AEAS0012`、`AEAS0014`）与 3 个增量源生成器测试（`AnalyzerTestHarness`、`HostRulesAnalyzerTests`、`HostBoundaryInvariantsAnalyzerTests`、`ConcurrencyAndSharedStateAnalyzerTests`、`IncrementalGeneratorsTests`） |
-| `Assets/` | 嵌入式测试夹具：`windurst-alexander-adds.json`（供 `WindurstAlexanderTargetRuleTests` 回放） |
+| `Assets/` | 嵌入式测试夹具：`windurst-alexander-adds.json`（供 `BuiltInDutyTargetRuleCatalog` 温达斯规则回放测试 `WindurstAlexanderTargetRuleTests`） |
 | `Authoring/` | 帧查询、索引差分、AoE 几何与选靶回调、生命周期回调、热键输入、resolver 命名派生 |
 | `Contracts/` | 契约 ABI 冻结、版本握手、v5 构建器校验、时间轴文档 schema v4 校验、23 个内置职业的双向查询与 22 个量谱分区的映射、目标选择 |
 | `Framework/` | 战斗日志写入与打包回归测试（`CombatLogTests`、`CombatLogPackerTests`） |

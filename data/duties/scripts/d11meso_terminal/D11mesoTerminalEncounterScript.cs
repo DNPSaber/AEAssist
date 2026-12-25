@@ -22,8 +22,13 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
         RegisterBoss(new D113ImmortalRemainsModule(), [0x48BEu]);
     }
 
-    private sealed class D111ChirurgeonGeneralModule : EncounterModule
+    private sealed class D111ChirurgeonGeneralModule : EcsEncounterModule
     {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        private const ushort ModIdShrinkArena = 10;
+        private const short ModPrioShrinkArena = 20;
         private static readonly Vector2 ArenaCenter = new(270f, 12f);
 
         public D111ChirurgeonGeneralModule()
@@ -32,7 +37,43 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        internal void SetShrunkArena(in ArenaBoundsSpec bounds)
+        {
+            SetArenaModifier(ModIdShrinkArena, ModPrioShrinkArena, ArenaModifierOp.ReplaceOuter, in bounds);
+            TriggerRuleSystem.UpsertArenaModifier(MechWorld, ModIdShrinkArena, ModPrioShrinkArena, ArenaModifierOp.ReplaceOuter, in bounds, float.NaN);
+            MechWorld.FlushDestroyQueue();
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        internal void ClearShrunkArena()
+        {
+            ClearArenaModifier(ModIdShrinkArena);
+            var idx = MechWorld.ArenaModifiers.FindByModifierId(ModIdShrinkArena);
+            if (idx >= 0)
+            {
+                MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+                MechWorld.FlushDestroyQueue();
+            }
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Rect(ArenaCenter, 21.5f, 21.5f));
+            b.SimpleAoe(43802u, HazardShape.Rect, 40f, 32.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Cleanse, statusId: 2104u, severity: 4, hintCode: "cleanse");
+            b.CombatHint(CombatHintKind.TankBuster, actionId: 43799u, severity: 4, hintCode: "tankbuster");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 43798u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 43807u, severity: 3, hintCode: "raidwide");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
@@ -41,24 +82,21 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new D111ArenaChangeComponent(this));
             ActivatePersistentComponent(sterileSpheres);
             ActivatePersistentComponent(new KnockbackComponent(this, 43807u, 24f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 43802u, HazardShape.Rect, 40f, 32.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.Cleanse, ActionId = 0u, StatusId = 2104u, Severity = 4, HintCode = "cleanse" },
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 43799u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 43798u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 43807u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-            ]));
         }
 
         private sealed class D111ArenaChangeComponent : EncounterComponent
         {
             private const uint AidMedicineField = 43798u;
+            private readonly D111ChirurgeonGeneralModule _script;
             private bool _warningActive;
             private bool _shrunk;
             private float _warnStartSec;
             private float _warnEndSec;
 
-            public D111ArenaChangeComponent(EncounterModule module) : base(module) { }
+            public D111ArenaChangeComponent(D111ChirurgeonGeneralModule module) : base(module)
+            {
+                _script = module;
+            }
 
             public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
 
@@ -68,6 +106,7 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                 _shrunk = false;
                 _warnStartSec = 0f;
                 _warnEndSec = 0f;
+                _script.ClearShrunkArena();
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -86,7 +125,8 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                 {
                     _shrunk = true;
                     _warningActive = false;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(ArenaCenter, 20f, 20f));
+                    var bounds = ArenaBoundsSpec.Rect(ArenaCenter, 20f, 20f);
+                    _script.SetShrunkArena(in bounds);
                 }
             }
 
@@ -253,8 +293,13 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
         }
     }
 
-    private sealed class D112FourHeadsmenModule : EncounterModule
+    private sealed class D112FourHeadsmenModule : EcsEncounterModule
     {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        private const ushort ModIdCellBounds = 10;
+        private const short ModPrioCellBounds = 20;
         private const float DegToRad = MathF.PI / 180f;
 
         private static readonly ArenaBoundsSpec DefaultArenaBounds = ArenaBoundsSpec.CustomMultiDiff(
@@ -272,7 +317,30 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        internal void SetCellArenaBounds(in ArenaBoundsSpec bounds)
+        {
+            SetArenaModifier(ModIdCellBounds, ModPrioCellBounds, ArenaModifierOp.ReplaceOuter, in bounds);
+            TriggerRuleSystem.UpsertArenaModifier(MechWorld, ModIdCellBounds, ModPrioCellBounds, ArenaModifierOp.ReplaceOuter, in bounds, float.NaN);
+            MechWorld.FlushDestroyQueue();
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(DefaultArenaBounds);
+            b.CombatHint(CombatHintKind.TankBuster, actionId: 43589u, severity: 4, hintCode: "tankbuster");
+            b.CombatHint(CombatHintKind.Interrupt, actionId: 44856u, severity: 4, hintCode: "interrupt");
+            b.CombatHint(CombatHintKind.Cleanse, statusId: 4594u, severity: 4, hintCode: "cleanse");
+            b.CombatHint(CombatHintKind.TankBuster, actionId: 43588u, severity: 4, hintCode: "tankbuster");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 43579u, severity: 3, hintCode: "raidwide");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
@@ -281,13 +349,6 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new DismembermentComboComponent(this));
             ActivatePersistentComponent(new RelentlessTormentComponent(this));
             ActivatePersistentComponent(new PealOfJudgmentComponent(this));
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 43589u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
-                new CombatHintRule { Kind = CombatHintKind.Interrupt, ActionId = 44856u, StatusId = 0u, Severity = 4, HintCode = "interrupt" },
-                new CombatHintRule { Kind = CombatHintKind.Cleanse, ActionId = 0u, StatusId = 4594u, Severity = 4, HintCode = "cleanse" },
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 43588u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 43579u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-            ]));
         }
 
         private sealed class CellAndPrisonsComponent : EncounterComponent
@@ -490,13 +551,12 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
             public override void Update(in EncounterWorldView world)
             {
                 var bounds = ResolveBounds(in world);
-                Module.SetCurrentBounds(bounds);
+                ((D112FourHeadsmenModule)Module).SetCellArenaBounds(in bounds);
             }
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
                 var hasAssigned = TryGetLocalAssignment(world.Player.EntityId, out var bossEntityId, out var bossDataId);
-                sink.SetArenaBounds(ResolveBounds(in world));
 
                 if (!hasAssigned)
                 {
@@ -945,15 +1005,32 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
         }
     }
 
-    private sealed class D113ImmortalRemainsModule : EncounterModule
+    private sealed class D113ImmortalRemainsModule : EcsEncounterModule
     {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
         public D113ImmortalRemainsModule()
             : base(ArenaBoundsSpec.Rect(new Vector2(0f, 0f), 20f, 20f))
         {
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(0f, 0f), 20f, 20f));
+            b.SimpleAoe(43818u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(43810u, HazardShape.Rect, 45f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.TankBuster, actionId: 43824u, severity: 4, hintCode: "tankbuster");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 43825u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 43819u, severity: 3, hintCode: "raidwide");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
@@ -961,15 +1038,8 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new BombardmentComponent(this));
             ActivatePersistentComponent(new TurmoilComponent(this));
             ActivatePersistentComponent(new KeraunographyComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 43818u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new KnockbackComponent(this, 43818u, 11f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
             ActivatePersistentComponent(new LineStackComponent(this, 525u, 43822u, lengthYalms: 60f, halfWidthYalms: 3f, durationSec: 5.2f, castActionId: 0u));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 43810u, HazardShape.Rect, 45f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 43824u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 43825u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 43819u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-            ]));
         }
 
         private sealed class BombardmentComponent : EncounterComponent

@@ -47,6 +47,7 @@ public sealed class DragoonPackageEntry : IRoutinePackage, ICombatRoutinePackage
             .OnUpdate((frame, context) =>
             {
                 policy.Observe(frame);
+                policy.PublishMobilityLease(frame, context);
                 debugMonitor.Observe(frame, DragoonDebugPanel.Sample);
                 context.TrySetFact("melee.desired_positional", SettingValue.FromInt64(policy.EvaluateDesiredPositional(frame, context)));
             })

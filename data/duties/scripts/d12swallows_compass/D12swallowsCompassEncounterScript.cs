@@ -748,7 +748,7 @@ public sealed class D12swallowsCompassEncounterScript : MultiBossEncounterScript
                     _initialized = true;
                     _firstHallway = first;
                     _northHalf = north;
-                    Module.SetCurrentBounds(GetHalfBounds(first, north));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, GetHalfBounds(first, north));
                 }
             }
 

@@ -164,6 +164,16 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
 
     public void Dispose() => FlushHostOverlaySettings();
 
+    public bool IsOverlayControlsOnboardingPending => !_configuration.OverlayControlsOnboardingCompleted;
+
+    public void CompleteOverlayControlsOnboarding()
+    {
+        if (_configuration.OverlayControlsOnboardingCompleted)
+            return;
+        _configuration.OverlayControlsOnboardingCompleted = true;
+        _hostOverlayDirty = true;
+    }
+
     internal bool ApplyCapsulePreview(OverlayLayout mutated)
         => _current is Session active && active.ApplyOverlayLayoutPreview(mutated);
 

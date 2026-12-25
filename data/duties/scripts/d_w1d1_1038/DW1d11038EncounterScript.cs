@@ -22,31 +22,45 @@ public sealed class DW1d11038EncounterScript : MultiBossEncounterScript
         RegisterBoss(new D032IchorousIreModule(), [0x3870u]);
     }
 
-    private sealed class D033GygesModule : EncounterModule
+    private sealed class D033GygesModule : EcsEncounterModule
     {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
         public D033GygesModule()
             : base(ArenaBoundsSpec.Circle(new Vector2(-100f, 6f), 19.5f))
         {
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-100f, 6f), 19.5f));
+            b.SimpleAoe(28763u, HazardShape.Cone, 40f, 0.524f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(28761u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(28760u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(28762u, HazardShape.Donut, 40f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.TankBuster, actionId: 28764u, severity: 4, hintCode: "tankbuster");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
             // Source: RealmReborn/Dungeon/D03Copperbell/D033Gyges.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28763u, HazardShape.Cone, 40f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28761u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28760u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28762u, HazardShape.Donut, 40f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 28764u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
-            ]));
         }
     }
 
-    private sealed class D031KottosModule : EncounterModule
+    private sealed class D031KottosModule : EcsEncounterModule
     {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
         private static readonly ArenaBoundsSpec DefaultArena = ArenaBoundsSpec.CustomMultiDiff(
             new Vector2(43f, -89.8f),
             14.75f,
@@ -63,22 +77,33 @@ public sealed class DW1d11038EncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(DefaultArena);
+            b.SimpleAoe(28546u, HazardShape.Cone, 30f, 0.524f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(28544u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.TankBuster, actionId: 28547u, severity: 4, hintCode: "tankbuster");
+            b.CombatHint(CombatHintKind.TankBuster, actionId: 28545u, severity: 4, hintCode: "tankbuster");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
             // Source: RealmReborn/Dungeon/D03Copperbell/D031Kottos.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28546u, HazardShape.Cone, 30f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28544u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 28547u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 28545u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
-            ]));
         }
     }
 
-    private sealed class D032IchorousIreModule : EncounterModule
+    private sealed class D032IchorousIreModule : EcsEncounterModule
     {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
         private static readonly ArenaBoundsSpec DefaultArena = ArenaBoundsSpec.CustomMultiDiff(
             new Vector2(27f, 114f),
             19.5f,
@@ -94,16 +119,24 @@ public sealed class DW1d11038EncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(DefaultArena);
+            b.SimpleAoe(28465u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(28462u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.TankBuster, actionId: 28461u, severity: 4, hintCode: "tankbuster");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
             // Source: RealmReborn/Dungeon/D03Copperbell/D032IchorousIre.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28465u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28462u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 28461u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
-            ]));
         }
     }
 }

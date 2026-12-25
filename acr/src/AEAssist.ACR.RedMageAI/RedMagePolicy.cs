@@ -306,6 +306,32 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
     internal long GetRaidBuffRemainingMs(ICombatFrame frame, ulong targetObjectId) =>
         FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, targetObjectId, excludePlayerSource: true);
 
+    internal void PublishMobilityLease(ICombatFrame frame, ICallbackContext context)
+    {
+        if (frame.Encounter.InCombat != true)
+        {
+            context.ClearMobilityLease();
+            return;
+        }
+
+        var hasTarget = TargetQuery.TryAttackTarget(frame, out var targetEntity, out _);
+        EntitySnapshot? target = hasTarget ? targetEntity : null;
+        var trackerSnap = _tracker.Snapshot;
+        var timelineNowMs = TimelineNowMs(frame, in trackerSnap);
+        var inOwnBurst = Remaining(frame, EmboldenSelfStatus) > 0;
+        var cadence = trackerSnap.BurstCadence;
+        var burst = ReadBurstWindow(frame, target, timelineNowMs, in cadence, inOwnBurst, EmboldenCooldown(frame));
+        // 通配赤魔法师全部带威力位移（短兵相接 7506u / 移转 7515u），允许返场/避险/后撤。
+        AcrMobilityLeasePublisher.PublishDamagingGapCloserPolicy(
+            frame,
+            context,
+            in burst,
+            actionId: 0u,
+            minChargesToReserveOutsideBurst: 1,
+            allowEarlyWhenCappedOrOutOfMelee: true,
+            allowedUsage: MobilityUsageFlags.ReEngage | MobilityUsageFlags.Evade | MobilityUsageFlags.Backstep);
+    }
+
     internal BurstWindowSnapshot ReadBurstWindow(
         ICombatFrame frame,
         EntitySnapshot? target,

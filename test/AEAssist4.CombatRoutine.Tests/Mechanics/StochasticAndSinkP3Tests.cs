@@ -240,7 +240,7 @@ public sealed class StochasticAndSinkP3Tests
                 StochasticMoveProb = 0.25f,
                 StochasticMoveDistanceP95Yalms = 2.0f,
                 StochasticMoveDemandCvarGcds = 0.5f,
-                StochasticLeyLinesDwellProb = 0.90f,
+                StochasticStationDwellProb = 0.90f,
                 ExpectedInstantDemandMeanGcds = 0.2f
             });
 
@@ -249,7 +249,7 @@ public sealed class StochasticAndSinkP3Tests
         Assert.Equal(MathF.Max(result.StochasticMoveProb, 0.25f), mob.StochasticMoveProb, 1e-4f);
         Assert.Equal(MathF.Max(result.StochasticMoveDistanceP95Yalms, 2.0f), mob.StochasticMoveDistanceP95Yalms, 1e-4f);
         Assert.Equal(MathF.Max(result.StochasticMoveDemandCvarGcds, 0.5f), mob.StochasticMoveDemandCvarGcds, 1e-4f);
-        Assert.Equal(MathF.Min(result.StochasticLeyLinesDwellProb, 0.90f), mob.StochasticLeyLinesDwellProb, 1e-4f);
+        Assert.Equal(MathF.Min(result.StochasticStationDwellProb, 0.90f), mob.StochasticStationDwellProb, 1e-4f);
         Assert.Equal(MathF.Max(result.ExpectedInstantDemandMeanGcds, 0.2f), mob.ExpectedInstantDemandMeanGcds, 1e-4f);
     }
 
@@ -427,6 +427,12 @@ public sealed class StochasticAndSinkP3Tests
         var solver = new HybridAvoidanceSolver();
         var workspace = new SolverWorkspace();
         var config = SolverConfig.CasterTurret;
+        var stZones = SpatialValueZoneSet.Empty;
+        var stZone = SpatialValueZone.CreateCircle(
+            1u, new Vector2(-4f, 0f), 2.85f, 50.0f, ZonePriorityLayer.SelfAnchor,
+            ZoneFlags.IsPrimarySelfAnchor | ZoneFlags.SampleBoundaryRing | ZoneFlags.IntersectActiveHazards | ZoneFlags.SuppressExtraClearance,
+            edgeSoftWeightScale: 0.15f, safeHorizonSec: 10f, boundarySampleCount: 12);
+        stZones.TryAdd(in stZone);
         var player = new SolverPlayerState
         {
             Position = new Vector2(-4f, 0f),
@@ -435,8 +441,7 @@ public sealed class StochasticAndSinkP3Tests
             RemainingCastSec = 1.0f,
             SlidecastWindowActive = false,
             EffectiveGcdSec = 2.5f,
-            HasActiveLeyLines = true,
-            ActiveLeyLinesCenterXZ = new Vector2(-4f, 0f)
+            ValueZones = stZones
         };
 
         BranchSafeRegionBuffer8 branchBuf = default;

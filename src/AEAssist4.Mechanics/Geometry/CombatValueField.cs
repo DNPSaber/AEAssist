@@ -11,7 +11,7 @@ public enum CombatRangeProfile : byte
     Melee = 1,
     /// <summary>远程物理职业（保持攻击射程内并最小化无效移动）。</summary>
     Ranged = 2,
-    /// <summary>法系/治疗读条职业（保射程、保读条滑步窗与黑魔纹/庇护所锚点）。</summary>
+    /// <summary>法系/治疗读条职业（保射程、保读条滑步窗与空间驻留锚点）。</summary>
     Caster = 3
 }
 
@@ -24,7 +24,7 @@ public readonly struct CombatValueBreakdown
     public float AttackRangeCost { get; init; }
     /// <summary>身位扇区损失项（已耦合真北可用权重）。</summary>
     public float PositionalCost { get; init; }
-    /// <summary>读条打断或增益锚点（黑魔纹/庇护所）离开损失项。</summary>
+    /// <summary>读条打断或空间驻留锚点/增益阵离开损失项。</summary>
     public float CastAndAnchorCost { get; init; }
     /// <summary>面向/定向格挡规避惩罚项。</summary>
     public float DirectionalParryCost { get; init; }
@@ -32,19 +32,22 @@ public readonly struct CombatValueBreakdown
     public float Stage1CostToGoCost { get; init; }
     /// <summary>服从零 DPS 损失原则的有界软边缘余量惩罚项。</summary>
     public float SoftMarginCost { get; init; }
+    /// <summary>声明式阶段编排软预站位引力代价项（严格有界且低于断攻击环/断读条/驻留锚点惩罚）。</summary>
+    public float SoftPrePositionCost { get; init; }
     /// <summary>额外附加惩罚项。</summary>
     public float ExtraCost { get; init; }
 
     /// <summary>综合输出损失总代价（越低越优）。</summary>
     public float TotalCost =>
         MovementCost + AttackRangeCost + PositionalCost + CastAndAnchorCost
-        + DirectionalParryCost + Stage1CostToGoCost + SoftMarginCost + ExtraCost;
+        + DirectionalParryCost + Stage1CostToGoCost + SoftMarginCost + SoftPrePositionCost + ExtraCost;
 }
 
 /// <summary>
 /// 连续全职业战斗输出价值场（纯值类型、零堆分配）：
 /// 统一量化候选点的最小移动代价、近战（hitbox + 3y）/远程攻击环、耦合真北权重的身位扇区、
-/// 读条与黑魔纹/庇护所锚点保持、面向/定向格挡规避、Stage +1 Cost-to-Go 以及严格服从零 DPS 损失原则的软边缘余量。
+/// 读条与多槽并存 <see cref="SpatialValueZoneSet"/>（驻留锚点、友方增益阵、软预站位引力）、
+/// 面向/定向格挡规避、Stage +1 Cost-to-Go 以及严格服从零 DPS 损失原则的软边缘余量。
 /// </summary>
 public readonly struct CombatValueField
 {
@@ -52,8 +55,6 @@ public readonly struct CombatValueField
     public const float DefaultMeleeReachYalms = 3.0f;
     /// <summary>标准远程最大射程（雅尔姆）。</summary>
     public const float DefaultRangedMaxRangeYalms = 25.0f;
-    /// <summary>黑魔纹有效保纹半径（雅尔姆）。</summary>
-    public const float DefaultLeyLinesRadiusYalms = 2.85f;
     /// <summary>默认近战出环瞬时断档惩罚（远大于软余量上限，严守零 DPS 损失原则）。</summary>
     public const float DefaultMeleeOutOfRangeCliff = 14.0f;
     /// <summary>默认远程出环瞬时断档惩罚。</summary>
@@ -62,6 +63,8 @@ public readonly struct CombatValueField
     public const float DefaultCastInterruptPenalty = 22.0f;
     /// <summary>默认软边缘余量上限（严格小于断近战/断读条惩罚，绝不为额外安全余量牺牲 DPS）。</summary>
     public const float DefaultMaxSoftMarginPenalty = 1.5f;
+    /// <summary>默认软预站位最大代价上限（严格低于远程超距 10、近战超距 14 与断读条 22）。</summary>
+    public const float DefaultMaxSoftPrePositionCost = 9.0f;
 
     /// <summary>未启用的空价值场（保持零初始化向后兼容）。</summary>
     public static CombatValueField None => default;
@@ -111,14 +114,8 @@ public readonly struct CombatValueField
     /// <summary>被迫打断当前读条的惩罚权重。</summary>
     public float CastInterruptPenalty { get; init; }
 
-    /// <summary>是否存在需要尽量留驻的增益地面锚点（如黑魔纹、庇护所、野战治疗阵）。</summary>
-    public bool HasBeneficialAnchor { get; init; }
-    /// <summary>增益地面锚点中心坐标 XZ。</summary>
-    public Vector2 BeneficialAnchorCenterXZ { get; init; }
-    /// <summary>增益地面锚点有效半径（雅尔姆）。</summary>
-    public float BeneficialAnchorRadiusYalms { get; init; }
-    /// <summary>离开增益地面锚点的惩罚权重。</summary>
-    public float BeneficialAnchorWeight { get; init; }
+    /// <summary>多槽并存空间价值区集合（驻留锚点、友方增益阵、软预站位引力）。</summary>
+    public SpatialValueZoneSet ValueZones { get; init; }
 
     /// <summary>是否存在需要规避的目标定向格挡/反击扇区。</summary>
     public bool HasDirectionalParry { get; init; }
@@ -166,7 +163,8 @@ public readonly struct CombatValueField
         float trueNorthAvailableWeight = 0f,
         float meleeReachYalms = DefaultMeleeReachYalms,
         bool targetIsOmnidirectional = false,
-        float softMarginYalms = 0.75f) => new()
+        float softMarginYalms = 0.75f,
+        SpatialValueZoneSet valueZones = default) => new()
     {
         IsActive = true,
         RangeProfile = CombatRangeProfile.Melee,
@@ -183,6 +181,7 @@ public readonly struct CombatValueField
         TargetIsOmnidirectional = targetIsOmnidirectional,
         BasePositionalWeight = 2.5f,
         TrueNorthAvailableWeight = Math.Clamp(trueNorthAvailableWeight, 0f, 1f),
+        ValueZones = valueZones,
         Stage1CostToGoWeight = 0.85f,
         SoftMarginYalms = MathF.Max(0f, softMarginYalms),
         SoftMarginWeight = 1.2f,
@@ -194,7 +193,8 @@ public readonly struct CombatValueField
         Vector2 targetPosXZ,
         float targetHitboxRadiusYalms = 0f,
         float maxRangeYalms = DefaultRangedMaxRangeYalms,
-        float softMarginYalms = 0.75f) => new()
+        float softMarginYalms = 0.75f,
+        SpatialValueZoneSet valueZones = default) => new()
     {
         IsActive = true,
         RangeProfile = CombatRangeProfile.Ranged,
@@ -205,23 +205,21 @@ public readonly struct CombatValueField
         MoveDistanceWeight = 1.0f,
         OutOfRangeSlopeWeight = 3.0f,
         OutOfRangeCliffPenalty = DefaultRangedOutOfRangeCliff,
+        ValueZones = valueZones,
         Stage1CostToGoWeight = 0.85f,
         SoftMarginYalms = MathF.Max(0f, softMarginYalms),
         SoftMarginWeight = 1.2f,
         MaxSoftMarginPenalty = DefaultMaxSoftMarginPenalty
     };
 
-    /// <summary>构造法系/治疗读条职业战斗输出价值场（含滑步距离预算与可选黑魔纹/庇护所锚点）。</summary>
+    /// <summary>构造法系/治疗读条职业战斗输出价值场（含滑步距离预算与多槽空间价值区集合）。</summary>
     public static CombatValueField CreateCaster(
         Vector2 targetPosXZ,
         float targetHitboxRadiusYalms,
         bool isCasting,
         float remainingCastSec,
         float slidecastReachYalms,
-        bool hasBeneficialAnchor = false,
-        Vector2 beneficialAnchorCenterXZ = default,
-        float beneficialAnchorRadiusYalms = DefaultLeyLinesRadiusYalms,
-        float beneficialAnchorWeight = 50.0f,
+        SpatialValueZoneSet valueZones = default,
         float maxRangeYalms = DefaultRangedMaxRangeYalms,
         float softMarginYalms = 0.75f) => new()
     {
@@ -238,10 +236,7 @@ public readonly struct CombatValueField
         RemainingCastSec = MathF.Max(0f, remainingCastSec),
         SlidecastReachYalms = MathF.Max(0f, slidecastReachYalms),
         CastInterruptPenalty = DefaultCastInterruptPenalty,
-        HasBeneficialAnchor = hasBeneficialAnchor,
-        BeneficialAnchorCenterXZ = beneficialAnchorCenterXZ,
-        BeneficialAnchorRadiusYalms = MathF.Max(0.25f, beneficialAnchorRadiusYalms),
-        BeneficialAnchorWeight = MathF.Max(0f, beneficialAnchorWeight),
+        ValueZones = valueZones,
         Stage1CostToGoWeight = 0.85f,
         SoftMarginYalms = MathF.Max(0f, softMarginYalms),
         SoftMarginWeight = 1.0f,
@@ -262,17 +257,37 @@ public readonly struct CombatValueField
         DirectionalParryPenalty = MathF.Max(0f, penalty)
     };
 
-    /// <summary>附加增益地面锚点配置（如黑魔纹/庇护所/野战治疗阵）。</summary>
-    public CombatValueField WithBeneficialAnchor(
+    /// <summary>向多槽空间价值区集合追加一条通用空间价值区。</summary>
+    public CombatValueField WithValueZone(in SpatialValueZone zone)
+    {
+        var copy = ValueZones;
+        copy.TryAdd(in zone);
+        return this with { ValueZones = copy };
+    }
+
+    /// <summary>附加阶段编排软预站位引力场（以低优先级软区并入 <see cref="ValueZones"/>，代价严格有界）。</summary>
+    public CombatValueField WithSoftDriftZone(
+        uint zoneTagId,
         Vector2 centerXZ,
         float radiusYalms,
-        float weight = 8.0f) => this with
+        float slopeWeight,
+        float maxCost = DefaultMaxSoftPrePositionCost)
     {
-        HasBeneficialAnchor = radiusYalms > 0.1f,
-        BeneficialAnchorCenterXZ = centerXZ,
-        BeneficialAnchorRadiusYalms = MathF.Max(0.1f, radiusYalms),
-        BeneficialAnchorWeight = MathF.Max(0f, weight)
-    };
+        if (slopeWeight <= 1e-4f || radiusYalms < 0f)
+            return this;
+
+        var clampedCap = Math.Clamp(maxCost, 0.5f, DefaultRangedOutOfRangeCliff - 0.5f);
+        var zone = SpatialValueZone.CreateCircle(
+            zoneTagId,
+            centerXZ,
+            MathF.Max(0.25f, radiusYalms),
+            leaveCliffPenalty: 0f,
+            ZonePriorityLayer.SoftDrift,
+            ZoneFlags.AllowPrePosSoftDrift,
+            slopeWeight: slopeWeight,
+            maxPenaltyCap: clampedCap);
+        return WithValueZone(in zone);
+    }
 
     /// <summary>计算耦合真北可用状态后的有效身位权重（无真北时增强，有真北充能时显著降低）。</summary>
     public float ComputeEffectivePositionalWeight()
@@ -284,7 +299,6 @@ public readonly struct CombatValueField
         }
 
         var tn = Math.Clamp(TrueNorthAvailableWeight, 0f, 1f);
-        // tn = 0（无真北）-> 1.35 * base；tn = 0.5 -> 0.75 * base；tn = 1（真北可用/生效）-> 0.15 * base
         return BasePositionalWeight * (1.35f - (1.20f * tn));
     }
 
@@ -296,13 +310,9 @@ public readonly struct CombatValueField
         return Vector2.Distance(candidate, TargetPositionXZ) <= EffectiveMaxAttackRangeYalms + 0.02f;
     }
 
-    /// <summary>判断候选点是否处于增益地面锚点内。</summary>
-    public bool IsWithinBeneficialAnchor(Vector2 candidate)
-    {
-        if (!IsActive || !HasBeneficialAnchor)
-            return true;
-        return Vector2.Distance(candidate, BeneficialAnchorCenterXZ) <= BeneficialAnchorRadiusYalms + 0.02f;
-    }
+    /// <summary>判断候选点相对于起点是否离开了任意活跃自身驻留锚点。</summary>
+    public bool DidLeavePrimarySelfAnchor(Vector2 startPos, Vector2 candidate, float nowSec = 0f) =>
+        IsActive && ValueZones.DidLeaveAnyPrimarySelfAnchor(startPos, candidate, nowSec);
 
     /// <summary>判断候选点是否处于期望身位扇区内（无身位要求或全向目标返回 true）。</summary>
     public bool IsWithinPositionalSector(Vector2 candidate) =>
@@ -327,8 +337,9 @@ public readonly struct CombatValueField
         float minHazardSdf,
         float stage1CostToGo = 0f,
         float extraPenalty = 0f,
-        float pathLengthOverrideYalms = -1f) =>
-        EvaluateBreakdown(candidate, selfPos, minHazardSdf, stage1CostToGo, extraPenalty, pathLengthOverrideYalms).TotalCost;
+        float pathLengthOverrideYalms = -1f,
+        float nowSec = 0f) =>
+        EvaluateBreakdown(candidate, selfPos, minHazardSdf, stage1CostToGo, extraPenalty, pathLengthOverrideYalms, nowSec).TotalCost;
 
     /// <summary>评估候选点的全部分项输出代价明细（零堆分配）。</summary>
     public CombatValueBreakdown EvaluateBreakdown(
@@ -337,14 +348,43 @@ public readonly struct CombatValueField
         float minHazardSdf,
         float stage1CostToGo = 0f,
         float extraPenalty = 0f,
-        float pathLengthOverrideYalms = -1f)
+        float pathLengthOverrideYalms = -1f,
+        float nowSec = 0f)
     {
         if (!IsActive)
             return new CombatValueBreakdown { ExtraCost = extraPenalty };
 
         var moveDist = pathLengthOverrideYalms >= 0f ? pathLengthOverrideYalms : Vector2.Distance(candidate, selfPos);
         var moveWeight = MoveDistanceWeight > 0f ? MoveDistanceWeight : 1.0f;
-        var moveCost = moveWeight * moveDist;
+
+        // 0. 软预站位引力区（单调归一化有界代价 + 朝向锚点的有效推进位移折减移动惩罚）
+        var softPrePosCost = 0f;
+        var effectiveMoveDist = moveDist;
+        if (ValueZones.TryGetSoftDriftZone(out var softZone) && softZone.IsActiveAt(nowSec) && softZone.SlopeWeight > 1e-4f)
+        {
+            var cap = softZone.MaxPenaltyCap > 0f
+                ? MathF.Min(softZone.MaxPenaltyCap, DefaultMaxSoftPrePositionCost)
+                : DefaultMaxSoftPrePositionCost;
+            var weightGain = softZone.SlopeWeight / (softZone.SlopeWeight + 0.5f);
+            var effCap = cap * weightGain;
+            var selfDist = Vector2.Distance(selfPos, softZone.CenterXZ);
+            var candDist = Vector2.Distance(candidate, softZone.CenterXZ);
+            var selfExcess = MathF.Max(0f, selfDist - softZone.Param1);
+            var candExcess = MathF.Max(0f, candDist - softZone.Param1);
+            if (candExcess > 0.02f)
+            {
+                var ratio = selfExcess > 0.02f ? Math.Clamp(candExcess / selfExcess, 0f, 1f) : 1f;
+                softPrePosCost = effCap * ratio;
+            }
+            if (selfExcess > 0.02f)
+            {
+                var towardGain = MathF.Max(0f, selfDist - candDist);
+                var productiveDist = MathF.Min(moveDist, towardGain);
+                effectiveMoveDist = moveDist - (0.90f * productiveDist);
+            }
+        }
+
+        var moveCost = moveWeight * effectiveMoveDist;
 
         // 1. 攻击环（近战 hitbox + 3y / 远程最大射程）
         var rangeCost = 0f;
@@ -377,7 +417,7 @@ public readonly struct CombatValueField
                 posCost = effPosWeight * (1.2f + angleErr);
         }
 
-        // 3. 读条滑步保持 + 增益地面锚点（黑魔纹/庇护所）
+        // 3. 读条滑步保持 + 多槽空间价值区（自身驻留锚点与友方增益阵并存累加）
         var castAnchorCost = 0f;
         if (IsCasting && moveDist > 0.05f)
         {
@@ -387,22 +427,7 @@ public readonly struct CombatValueField
             else
                 castAnchorCost += moveDist * 0.35f;
         }
-
-        var insideAnchor = false;
-        if (HasBeneficialAnchor && BeneficialAnchorRadiusYalms > 0.1f)
-        {
-            var anchorDist = Vector2.Distance(candidate, BeneficialAnchorCenterXZ);
-            if (anchorDist <= BeneficialAnchorRadiusYalms + 0.02f)
-            {
-                insideAnchor = true;
-            }
-            else
-            {
-                var anchorExcess = anchorDist - BeneficialAnchorRadiusYalms;
-                var anchorW = BeneficialAnchorWeight > 0f ? BeneficialAnchorWeight : 8.0f;
-                castAnchorCost += anchorW + (anchorExcess * 2.0f);
-            }
-        }
+        castAnchorCost += ValueZones.ComputeAnchorPenalty(candidate, nowSec);
 
         // 4. 面向/定向格挡规避
         var parryCost = 0f;
@@ -431,15 +456,13 @@ public readonly struct CombatValueField
         var ctgWeight = Stage1CostToGoWeight > 0f ? Stage1CostToGoWeight : 0.85f;
         var ctgCost = stage1CostToGo > 0f && float.IsFinite(stage1CostToGo) ? ctgWeight * stage1CostToGo : 0f;
 
-        // 6. 软边缘余量（严格服从零 DPS 损失原则：上限有界，永不将近战推离攻击环或打断读条/破黑魔纹）
+        // 6. 软边缘余量（按所在价值区的最小缩放因子衰减，严格服从零 DPS 损失原则）
         var softCost = 0f;
         if (SoftMarginWeight > 0f && SoftMarginYalms > 0f && minHazardSdf < SoftMarginYalms)
         {
             var deficit = SoftMarginYalms - MathF.Max(0f, minHazardSdf);
             var maxSoft = MaxSoftMarginPenalty > 0f ? MaxSoftMarginPenalty : DefaultMaxSoftMarginPenalty;
-            var rawSoft = SoftMarginWeight * deficit * deficit;
-            if (insideAnchor)
-                rawSoft *= 0.15f;
+            var rawSoft = SoftMarginWeight * deficit * deficit * ValueZones.ComputeMinEdgeSoftWeightScale(candidate, nowSec);
             softCost = MathF.Min(maxSoft, rawSoft);
         }
 
@@ -452,6 +475,7 @@ public readonly struct CombatValueField
             DirectionalParryCost = parryCost,
             Stage1CostToGoCost = ctgCost,
             SoftMarginCost = softCost,
+            SoftPrePositionCost = softPrePosCost,
             ExtraCost = extraPenalty
         };
     }
@@ -482,7 +506,7 @@ public readonly struct CombatValueField
         };
     }
 
-    /// <summary>向候选缓冲发射输出价值场的关键候选点（近战攻击环、身位中心、定向格挡安全侧与锚点内近点）。</summary>
+    /// <summary>向候选缓冲发射输出价值场的关键候选点（近战攻击环、身位中心、定向格挡安全侧与空间价值区锚点）。</summary>
     public int EmitValueCandidates(Vector2 selfPos, Span<Vector2> dest)
     {
         if (!IsActive || dest.IsEmpty)
@@ -498,7 +522,6 @@ public readonly struct CombatValueField
             var dirToSelf = len > 1e-5f ? delta / len : -HazardPrimitive.DirectionFromFacing(TargetFacingRad);
             var clampedR = Math.Clamp(len, MinPreferredRangeYalms, tightR);
 
-            // 1. 距自身最近的攻击环内点
             AddUnique(dest, ref count, TargetPositionXZ + (dirToSelf * clampedR));
 
             if (IsMelee)
@@ -517,7 +540,6 @@ public readonly struct CombatValueField
                     AddUnique(dest, ref count, TargetPositionXZ - (right * ringR));
                 }
 
-                // 8 方位近战攻击环采样，确保任何半场/扇形切割下都能命中安全近战边缘点。
                 for (var k = 0; k < 8 && count < dest.Length; k++)
                 {
                     var ang = TargetFacingRad + (k * (MathF.PI * 0.25f));
@@ -537,20 +559,64 @@ public readonly struct CombatValueField
             AddUnique(dest, ref count, DirectionalParrySourceXZ + (MechanicsMath.DirectionFromFacing(DirectionalParryCenterAngleRad + MathF.PI) * refR));
         }
 
-        if (HasBeneficialAnchor && BeneficialAnchorRadiusYalms > 0.1f)
+        for (var i = 0; i < ValueZones.Count; i++)
         {
-            var toSelf = selfPos - BeneficialAnchorCenterXZ;
-            var d = toSelf.Length();
-            if (d > BeneficialAnchorRadiusYalms && d > 1e-5f)
-                AddUnique(dest, ref count, BeneficialAnchorCenterXZ + ((toSelf / d) * MathF.Max(0.1f, BeneficialAnchorRadiusYalms - 0.08f)));
-            AddUnique(dest, ref count, BeneficialAnchorCenterXZ);
+            var z = ValueZones[i];
+            if (!z.IsValid)
+                continue;
+            if ((z.Flags & ZoneFlags.AllowPrePosSoftDrift) != 0)
+            {
+                AddUnique(dest, ref count, z.CenterXZ);
+                var toSoft = z.CenterXZ - selfPos;
+                var distToSoft = toSoft.Length();
+                if (IsCasting && SlidecastReachYalms > 0.1f && distToSoft > 1e-4f)
+                {
+                    var step = MathF.Min(distToSoft, SlidecastReachYalms - 0.05f);
+                    if (step > 0.05f)
+                        AddUnique(dest, ref count, selfPos + ((toSoft / distToSoft) * step));
+                }
+
+                if (HasCombatTarget)
+                {
+                    var fromTarget = z.CenterXZ - TargetPositionXZ;
+                    var distTargetToSoft = fromTarget.Length();
+                    var tuckedR = MathF.Max(0.5f, EffectiveMaxAttackRangeYalms - 0.15f);
+                    var dirFromTarget = distTargetToSoft > 1e-4f
+                        ? fromTarget / distTargetToSoft
+                        : -HazardPrimitive.DirectionFromFacing(TargetFacingRad);
+                    AddUnique(dest, ref count, TargetPositionXZ + (dirFromTarget * MathF.Min(distTargetToSoft, tuckedR)));
+
+                    if (IsMelee && DesiredPositional != PositionalSide.Any && !TargetIsOmnidirectional)
+                    {
+                        const float q = MathF.PI * 0.25f;
+                        const float tq = MathF.PI * 0.75f;
+                        var softAngle = MechanicsMath.FacingFromDirection(dirFromTarget);
+                        var rel = MechanicsMath.AngleDelta(TargetFacingRad, softAngle);
+                        var clampedRel = DesiredPositional switch
+                        {
+                            PositionalSide.Rear => rel >= 0f ? MathF.Max(tq, rel) : MathF.Min(-tq, rel),
+                            PositionalSide.Flank => rel >= 0f ? Math.Clamp(rel, q, tq) : -Math.Clamp(-rel, q, tq),
+                            _ => rel
+                        };
+                        AddUnique(dest, ref count, TargetPositionXZ + (MechanicsMath.DirectionFromFacing(TargetFacingRad + clampedRel) * tuckedR));
+                    }
+                }
+            }
+            else if (z.Layer is ZonePriorityLayer.SelfAnchor or ZonePriorityLayer.PartyBuff)
+            {
+                var toSelf = selfPos - z.CenterXZ;
+                var d = toSelf.Length();
+                if (d > z.Param1 && d > 1e-5f)
+                    AddUnique(dest, ref count, z.CenterXZ + ((toSelf / d) * MathF.Max(0.1f, z.Param1 - 0.08f)));
+                AddUnique(dest, ref count, z.CenterXZ);
+            }
         }
 
         return count;
     }
 
-    /// <summary>计算输出价值场对位置 <paramref name="p"/> 的解析次梯度（引导 L2 精修靠拢近战环与身位）。</summary>
-    public Vector2 ComputeGradient(Vector2 p, Vector2 selfPos)
+    /// <summary>计算输出价值场对位置 <paramref name="p"/> 的解析次梯度（引导 L2 精修靠拢近战环、身位与空间价值区）。</summary>
+    public Vector2 ComputeGradient(Vector2 p, Vector2 selfPos, float nowSec = 0f)
     {
         if (!IsActive)
             return Vector2.Zero;
@@ -586,13 +652,7 @@ public readonly struct CombatValueField
             }
         }
 
-        if (HasBeneficialAnchor && BeneficialAnchorRadiusYalms > 0.1f)
-        {
-            var diffAnchor = p - BeneficialAnchorCenterXZ;
-            var distAnchor = diffAnchor.Length();
-            if (distAnchor > BeneficialAnchorRadiusYalms && distAnchor > 1e-4f)
-                grad += (diffAnchor / distAnchor) * MathF.Min(10.0f, MathF.Max(2.0f, BeneficialAnchorWeight * 0.25f));
-        }
+        grad += ValueZones.ComputeTotalPullGradient(p, nowSec);
 
         if (HasDirectionalParry && IsInsideDirectionalParry(p))
         {

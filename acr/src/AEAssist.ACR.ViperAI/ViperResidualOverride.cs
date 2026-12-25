@@ -495,6 +495,7 @@ internal static class ViperResidualOverride
                 return false;
             case 14:
                 if (ctx.Level >= WrithingSnapLevel
+                    && ctx.AllowWrithingSnap
                     && ReadyOnTarget(ctx.Frame, WrithingSnap, in ctx.Target, ctx.WithinRanged, ctx.Native, ctx.Forecast))
                 {
                     result = IntentBuild.Gcd(WrithingSnap.Key, ctx.Hostile);

@@ -51,7 +51,8 @@ internal sealed class TargetSelectorModule : IModule
         IDalamudPluginInterface pluginInterface,
         IEnumerable<IDutyTargetRule> dutyRules,
         IMemApiDuty? duty = null,
-        ILocalization? localization = null)
+        ILocalization? localization = null,
+        BuiltInDutyTargetRuleCatalog? builtInCatalog = null)
     {
         _configuration = configuration;
         _pluginInterface = pluginInterface;
@@ -66,7 +67,7 @@ internal sealed class TargetSelectorModule : IModule
         _guardrailsCard = new Card { Id = "target-selector-guardrails", ContentsAction = DrawGuardrailsCard };
         _drawPriorityOptions = DrawPriorityOptions;
 
-        var ordered = OrderDutyRules(dutyRules);
+        var ordered = OrderDutyRules(TargetSelectorService.MergeDutyRules(dutyRules, builtInCatalog?.Rules));
         _dutyRules = new DutyRuleCardEntry[ordered.Count];
         for (var i = 0; i < ordered.Count; i++)
         {

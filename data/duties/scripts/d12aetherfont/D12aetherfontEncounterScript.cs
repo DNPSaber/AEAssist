@@ -296,7 +296,7 @@ public sealed class D12aetherfontEncounterScript : MultiBossEncounterScript
             {
                 _warningActive = false;
                 _shrunk = false;
-                Module.SetCurrentBounds(DefaultArena);
+                Module.ClearArenaModifier(10);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -317,12 +317,12 @@ public sealed class D12aetherfontEncounterScript : MultiBossEncounterScript
                 {
                     _shrunk = true;
                     _warningActive = false;
-                    Module.SetCurrentBounds(SmallerArena);
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, SmallerArena);
                 }
                 else if (mapEffect.State == 0x00080004u)
                 {
                     _shrunk = false;
-                    Module.SetCurrentBounds(DefaultArena);
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, DefaultArena);
                 }
             }
 

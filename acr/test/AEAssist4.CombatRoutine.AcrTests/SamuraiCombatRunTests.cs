@@ -1037,6 +1037,50 @@ public sealed class SamuraiCombatRunTests
     }
 
     [Fact]
+    public void AutoRangedFillerAndAutoDamageDashTogglesPreserveEnhancedEnpiAndSuppressGyoten()
+    {
+        var frozen = FreezeSamuraiRotation();
+        var gcd = frozen.ResolverHandlers["Gcd:samurai-gcd"];
+        var ogcd = frozen.ResolverHandlers["Ogcd:samurai-ogcd"];
+        var fillerOffCtx = new ResolverContext(1, default,
+            new Dictionary<string, SettingValue> { [MobilitySettingKeys.AutoRangedFiller] = SettingValue.FromBool(false) });
+        var dashOffCtx = new ResolverContext(1, default,
+            new Dictionary<string, SettingValue> { [MobilitySettingKeys.AutoDamageDash] = SettingValue.FromBool(false) });
+
+        var unenhanced = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            distance: 8f,
+            moving: false);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(unenhanced, fillerOffCtx).Outcome);
+
+        var enhanced = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            distance: 8f,
+            moving: false,
+            statuses: [new StatusSnapshot(1, 1236 /* EnhancedEnpiStatus */, 1, 10_000, 1)]);
+        Assert.Equal("enpi", gcd(enhanced, fillerOffCtx).Intent.ActionKey.Value);
+
+        var gyotenFrame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(15, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            distance: 8f,
+            moving: false,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1)
+            ],
+            actionOverride: state =>
+                state.CanonicalId is IkishotenId or MeikyoShisuiId or SeneiId or GurenId
+                    or ZanshinId or ShohaId or HagakureId or ShintenId or KyutenId
+                    ? state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 60_000 }
+                    : state);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(gyotenFrame, dashOffCtx).Outcome);
+    }
+
+    [Fact]
     public void MovingHoldsGyotenWhileStationaryDisabledToggleAndBurstTailReleaseAndRespectsReachability()
     {
         var frozen = FreezeSamuraiRotation();

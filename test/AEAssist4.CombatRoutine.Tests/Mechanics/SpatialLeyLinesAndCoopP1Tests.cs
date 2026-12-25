@@ -23,13 +23,16 @@ public sealed class SpatialLeyLinesAndCoopP1Tests
         var workspace = new SolverWorkspace();
         var config = SolverConfig.CasterTurret;
         var llCenter = Vector2.Zero;
-
-        // Hazard covers the player at center and extends toward -X, leaving the +X edge
-        // inside Disk(c_LL, 2.85f) safely outside the hazard.
         ReadOnlySpan<HazardPrimitive> hazards =
         [
             HazardPrimitive.CreateCircle(new Vector2(-3.0f, 0f), 3.6f, startSec: 2.5f, endSec: 4.0f)
         ];
+        var llZones = SpatialValueZoneSet.Empty;
+        var llZone = SpatialValueZone.CreateCircle(
+            1u, llCenter, 2.85f, 50.0f, ZonePriorityLayer.SelfAnchor,
+            ZoneFlags.IsPrimarySelfAnchor | ZoneFlags.SampleBoundaryRing | ZoneFlags.IntersectActiveHazards | ZoneFlags.SuppressExtraClearance | ZoneFlags.RelaxNonExactGoal,
+            edgeSoftWeightScale: 0.15f, safeHorizonSec: 10f, boundarySampleCount: 12);
+        llZones.TryAdd(in llZone);
         var player = new SolverPlayerState
         {
             Position = Vector2.Zero,
@@ -38,14 +41,13 @@ public sealed class SpatialLeyLinesAndCoopP1Tests
             RemainingCastSec = 1.0f,
             SlidecastWindowActive = false,
             EffectiveGcdSec = 2.5f,
-            HasActiveLeyLines = true,
-            ActiveLeyLinesCenterXZ = llCenter
+            ValueZones = llZones
         };
 
         var result = solver.Solve(workspace, in OpenArena, hazards, GoalSpec.None(), in player, nowSec: 0f, in config);
 
         Assert.True(result.PlanNeedsMove);
-        Assert.True(result.StayedInLeyLines);
+        Assert.True(result.StayedInStationAnchor);
         Assert.True(
             Vector2.Distance(result.TargetPoint, llCenter) <= 2.87f,
             $"Expected target inside Ley Lines disk (<= 2.87y), got {result.TargetPoint} (dist={Vector2.Distance(result.TargetPoint, llCenter):F3}).");
@@ -60,18 +62,18 @@ public sealed class SpatialLeyLinesAndCoopP1Tests
 
         Assert.False(goal.RequiresExactOccupancy);
 
-        Assert.True(goal.IsSatisfiedAt(new Vector2(3.9f, 0f), inActiveLeyLines: false));
-        Assert.True(goal.IsSatisfiedAt(new Vector2(4.0f, 0f), inActiveLeyLines: false));
-        Assert.False(goal.IsSatisfiedAt(new Vector2(4.1f, 0f), inActiveLeyLines: false));
+        Assert.True(goal.IsSatisfiedAt(new Vector2(3.9f, 0f), inActiveStationAnchor: false));
+        Assert.True(goal.IsSatisfiedAt(new Vector2(4.0f, 0f), inActiveStationAnchor: false));
+        Assert.False(goal.IsSatisfiedAt(new Vector2(4.1f, 0f), inActiveStationAnchor: false));
 
-        Assert.True(goal.IsSatisfiedAt(new Vector2(5.5f, 0f), inActiveLeyLines: true));
-        Assert.True(goal.IsSatisfiedAt(new Vector2(6.0f, 0f), inActiveLeyLines: true));
-        Assert.False(goal.IsSatisfiedAt(new Vector2(6.1f, 0f), inActiveLeyLines: true));
+        Assert.True(goal.IsSatisfiedAt(new Vector2(5.5f, 0f), inActiveStationAnchor: true));
+        Assert.True(goal.IsSatisfiedAt(new Vector2(6.0f, 0f), inActiveStationAnchor: true));
+        Assert.False(goal.IsSatisfiedAt(new Vector2(6.1f, 0f), inActiveStationAnchor: true));
 
         // Exact occupancy anchor remains strict.
         var strictGoal = GoalSpec.CreatePointAnchor(anchor, deadbandYalms: 0.35f, requiresExactOccupancy: true);
         Assert.True(strictGoal.RequiresExactOccupancy);
-        Assert.False(strictGoal.IsSatisfiedAt(new Vector2(1.0f, 0f), inActiveLeyLines: true));
+        Assert.False(strictGoal.IsSatisfiedAt(new Vector2(1.0f, 0f), inActiveStationAnchor: true));
     }
 
     [Fact]
@@ -119,8 +121,9 @@ public sealed class SpatialLeyLinesAndCoopP1Tests
                 IsAlive = true,
                 IsSelf = true,
                 IsCasting = true,
-                HasActiveLeyLines = true,
-                ActiveLeyLinesCenterXZ = Vector2.Zero
+                HasActiveStationAnchor = true,
+                ActiveStationCenterXZ = Vector2.Zero,
+                ActiveStationRadiusYalms = 2.85f
             },
             new()
             {
@@ -183,7 +186,7 @@ public sealed class SpatialLeyLinesAndCoopP1Tests
         };
         SlotMemberState[] fillInit =
         [
-            initial[0] with { PositionXZ = new Vector2(0f, 0f), HasActiveLeyLines = false },
+            initial[0] with { PositionXZ = new Vector2(0f, 0f), HasActiveStationAnchor = false },
             initial[1] with { PositionXZ = new Vector2(10f, 0f), PartyPosition = PartyPosition.D3 }
         ];
         var fillStart = solver.Solve(in fillRule, strategy, fillInit, nowSec: 0f);
@@ -343,7 +346,7 @@ public sealed class SpatialLeyLinesAndCoopP1Tests
         {
             Regime = CasterMovementRegime.PlannedInstant,
             Tier = SolveTier.L0Analytic,
-            StayedInLeyLines = false,
+            StayedInStationAnchor = false,
             TimeUntilMandatoryMoveSec = 2.0f,
             RequiredMoveDistanceYalms = 8.0f
         };
@@ -354,16 +357,16 @@ public sealed class SpatialLeyLinesAndCoopP1Tests
                 SampledAtMs = 2_000L,
                 HasActiveModule = true,
                 IsTurretMode = true,
-                HasActiveLeyLinesCenter = true,
-                ActiveLeyLinesCenterXZ = new Vector2(1f, 2f),
-                IsLeyLinesCenterSafe = true,
-                IsBetweenTheLinesPathSafe = true,
-                LeyLinesDisplacedDurationMs = 3_450,
+                HasActiveStationAnchor = true,
+                ActiveStationCenterXZ = new Vector2(1f, 2f),
+                IsStationAnchorCenterSafe = true,
+                IsStationReturnPathSafe = true,
+                StationDisplacedDurationMs = 3_450,
                 RecommendedTeleportAllyObjectId = 20UL,
                 IsTeleportLandingSafe = false
             });
-        Assert.True(adapted.WorldHints.CasterMobility.IsBetweenTheLinesPathSafe);
-        Assert.Equal(3_450, adapted.WorldHints.CasterMobility.LeyLinesDisplacedDurationMs);
+        Assert.True(adapted.WorldHints.CasterMobility.IsStationReturnPathSafe);
+        Assert.Equal(3_450, adapted.WorldHints.CasterMobility.StationDisplacedDurationMs);
         Assert.False(adapted.WorldHints.CasterMobility.IsTeleportLandingSafe);
     }
 
@@ -373,6 +376,12 @@ public sealed class SpatialLeyLinesAndCoopP1Tests
         var solver = new HybridAvoidanceSolver();
         var workspace = new SolverWorkspace();
         var config = SolverConfig.CasterTurret;
+        var perfZones = SpatialValueZoneSet.Empty;
+        var perfZone = SpatialValueZone.CreateCircle(
+            1u, Vector2.Zero, 2.85f, 50.0f, ZonePriorityLayer.SelfAnchor,
+            ZoneFlags.IsPrimarySelfAnchor | ZoneFlags.SampleBoundaryRing | ZoneFlags.IntersectActiveHazards | ZoneFlags.SuppressExtraClearance,
+            edgeSoftWeightScale: 0.15f, safeHorizonSec: 10f, boundarySampleCount: 12);
+        perfZones.TryAdd(in perfZone);
         var player = new SolverPlayerState
         {
             Position = Vector2.Zero,
@@ -381,8 +390,7 @@ public sealed class SpatialLeyLinesAndCoopP1Tests
             RemainingCastSec = 1.2f,
             SlidecastWindowActive = false,
             EffectiveGcdSec = 2.5f,
-            HasActiveLeyLines = true,
-            ActiveLeyLinesCenterXZ = Vector2.Zero
+            ValueZones = perfZones
         };
         // Mix of circle, rect, and donut hazards to exercise the full 80-candidate stack buffer and boundary intersections.
         HazardPrimitive[] hazards =

@@ -15,7 +15,7 @@ public enum CasterMovementRegime : byte
     EmergencyBreak = 3,
 }
 
-/// <summary>读条职业机动与空间提示布尔位掩码。</summary>
+/// <summary>读条职业机动与空间驻留锚点提示布尔位掩码。</summary>
 [Flags]
 public enum CasterMobilityFlags : byte
 {
@@ -23,15 +23,15 @@ public enum CasterMobilityFlags : byte
     None = 0,
     /// <summary>本帧已由活跃机制求解器或闭环回放器填充。</summary>
     IsAvailable = 1 << 0,
-    /// <summary>ActiveLeyLinesCenterX/Z 与 Radius 有效（存在己方黑魔纹 0x179）。</summary>
-    HasActiveLeyLinesCenter = 1 << 1,
-    /// <summary>2.85y 收缩魔纹圆盘内存在至少一个安全点，可留在纹内。</summary>
-    CanStayInLeyLines = 1 << 2,
-    /// <summary>魔纹圆心本身在当前/快照后安全（可供 BetweenTheLines 7419 回跳）。</summary>
-    IsLeyLinesCenterSafe = 1 << 3,
-    /// <summary>从当前位置回到魔纹圆心的 BetweenTheLines 路径安全。</summary>
-    IsBetweenTheLinesPathSafe = 1 << 4,
-    /// <summary>RecommendedTeleportAllyObjectId 落点及飞行路径安全（可供 AM 155）。</summary>
+    /// <summary>ActiveStationCenterX/Z 与 Radius 有效（存在己方活跃驻留锚点）。</summary>
+    HasActiveStationAnchor = 1 << 1,
+    /// <summary>驻留锚点圆盘内存在至少一个安全点，可留在锚点内。</summary>
+    CanStayInStationAnchor = 1 << 2,
+    /// <summary>驻留锚点圆心本身在当前/快照后安全（可供回锚瞬移技能返回）。</summary>
+    IsStationAnchorCenterSafe = 1 << 3,
+    /// <summary>从当前位置回到驻留锚点的返回路径安全。</summary>
+    IsStationReturnPathSafe = 1 << 4,
+    /// <summary>RecommendedTeleportAllyObjectId 落点及飞行路径安全。</summary>
     IsTeleportLandingSafe = 1 << 5,
     /// <summary>随机引导字段有效（由活跃 ITimelineTurretGuidanceChannel / ITimelineJobScript 引导或实时 S1-S5 分支集合填充）。</summary>
     HasStochasticPrior = 1 << 6,
@@ -40,22 +40,22 @@ public enum CasterMobilityFlags : byte
 }
 
 /// <summary>
-/// 读条职业零分配机动与空间提示（88 字节，自然对齐，zero padding，default 安全降级）。
+/// 读条职业零分配机动与空间驻留锚点提示（88 字节，自然对齐，zero padding，default 安全降级）。
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct CasterMobilityHints
 {
     // Offset 0..7 (8 B)
-    /// <summary>推荐以太步目标队友 ObjectId；0 表示无推荐。</summary>
+    /// <summary>推荐队友瞬移目标 ObjectId；0 表示无推荐。</summary>
     public ulong RecommendedTeleportAllyObjectId { get; init; }
 
     // Offset 8..19 (12 B)
-    /// <summary>己方黑魔纹圆心世界坐标 X。</summary>
-    public float ActiveLeyLinesCenterX { get; init; }
-    /// <summary>己方黑魔纹圆心世界坐标 Z。</summary>
-    public float ActiveLeyLinesCenterZ { get; init; }
-    /// <summary>黑魔纹有效求解半径（默认 2.85f，视觉/判定硬边界 3.0f）。</summary>
-    public float ActiveLeyLinesRadiusYalms { get; init; }
+    /// <summary>己方活跃驻留锚点圆心世界坐标 X。</summary>
+    public float ActiveStationCenterX { get; init; }
+    /// <summary>己方活跃驻留锚点圆心世界坐标 Z。</summary>
+    public float ActiveStationCenterZ { get; init; }
+    /// <summary>驻留锚点有效求解半径（yalms）。</summary>
+    public float ActiveStationRadiusYalms { get; init; }
 
     // Offset 20..27 (8 B)
     /// <summary>推荐滑步/预站位方向单位向量 X。</summary>
@@ -66,14 +66,14 @@ public readonly record struct CasterMobilityHints
     // Offset 28..55 (28 B)
     /// <summary>完成必需走位的最小位移距离（yalms）。</summary>
     public float RequiredMoveDistanceYalms { get; init; }
-    /// <summary>推荐以太步相对徒步净节省距离（yalms）。</summary>
+    /// <summary>推荐队友瞬移相对徒步净节省距离（yalms）。</summary>
     public float TeleportGainYalms { get; init; }
     /// <summary>未来随机窗内发生强制走位的概率 p_move ∈ [0, 1]（来自实时分支集合或脚本引导）。</summary>
     public float StochasticMoveProb { get; init; }
     /// <summary>未来随机窗 CVaR-20% 尾部所需瞬发 GCD 当量 q_cvar20（由脚本引导或实时分支计算）。</summary>
     public float StochasticMoveDemandCvarGcds { get; init; }
-    /// <summary>此刻落下黑魔纹能完整停留 20s（含纹内微调）的概率 P_LL_20s ∈ [0, 1]。</summary>
-    public float StochasticLeyLinesDwellProb { get; init; }
+    /// <summary>此刻落下驻留锚点能完整停留 20s（含锚点内微调）的概率 ∈ [0, 1]。</summary>
+    public float StochasticStationDwellProb { get; init; }
     /// <summary>未来随机窗均值瞬发需求 q_mean（GCD 当量）。</summary>
     public float ExpectedInstantDemandMeanGcds { get; init; }
     /// <summary>未来随机窗 P95 强制位移距离 d_95（yalms）。</summary>
@@ -86,14 +86,14 @@ public readonly record struct CasterMobilityHints
     public int RequiredMoveDurationMs { get; init; }
     /// <summary>当前脚下站位期望安全停留毫秒。</summary>
     public int ExpectedSafeDwellAtCurrentMs { get; init; }
-    /// <summary>目标点（或纹内最优边缘点）期望安全停留毫秒。</summary>
+    /// <summary>目标点（或锚点内最优边缘点）期望安全停留毫秒。</summary>
     public int ExpectedSafeDwellAtTargetMs { get; init; }
     /// <summary>随机引导对应前瞻窗长度（毫秒）。</summary>
     public int StochasticWindowHorizonMs { get; init; }
-    /// <summary>下一确定强制离纹机制截止毫秒（-1 表示无或未知）。</summary>
+    /// <summary>下一确定强制离锚机制截止毫秒（-1 表示无或未知）。</summary>
     public int UpcomingMoveDeadlineMs { get; init; }
-    /// <summary>已连续被迫离开黑魔纹圆盘的毫秒数（供 Retrace 确认防抖）。</summary>
-    public int LeyLinesDisplacedDurationMs { get; init; }
+    /// <summary>已连续被迫离开驻留锚点圆盘的毫秒数（供重置/回锚确认防抖）。</summary>
+    public int StationDisplacedDurationMs { get; init; }
 
     // Offset 84..87 (4 B)
     /// <summary>当前帧 4 态机动档位。</summary>
@@ -107,15 +107,15 @@ public readonly record struct CasterMobilityHints
 
     /// <summary>本帧提示是否可用。</summary>
     public bool IsAvailable => (Flags & CasterMobilityFlags.IsAvailable) != 0;
-    /// <summary>是否存在有效黑魔纹圆心坐标。</summary>
-    public bool HasActiveLeyLinesCenter => (Flags & CasterMobilityFlags.HasActiveLeyLinesCenter) != 0;
-    /// <summary>是否可留在黑魔纹圆盘内。</summary>
-    public bool CanStayInLeyLines => (Flags & CasterMobilityFlags.CanStayInLeyLines) != 0;
-    /// <summary>魔纹圆心当前/快照后是否安全。</summary>
-    public bool IsLeyLinesCenterSafe => (Flags & CasterMobilityFlags.IsLeyLinesCenterSafe) != 0;
-    /// <summary>回到魔纹圆心的 BetweenTheLines 路径是否安全。</summary>
-    public bool IsBetweenTheLinesPathSafe => (Flags & CasterMobilityFlags.IsBetweenTheLinesPathSafe) != 0;
-    /// <summary>推荐以太步落点及路径是否安全。</summary>
+    /// <summary>是否存在有效驻留锚点圆心坐标。</summary>
+    public bool HasActiveStationAnchor => (Flags & CasterMobilityFlags.HasActiveStationAnchor) != 0;
+    /// <summary>是否可留在驻留锚点圆盘内。</summary>
+    public bool CanStayInStationAnchor => (Flags & CasterMobilityFlags.CanStayInStationAnchor) != 0;
+    /// <summary>驻留锚点圆心当前/快照后是否安全。</summary>
+    public bool IsStationAnchorCenterSafe => (Flags & CasterMobilityFlags.IsStationAnchorCenterSafe) != 0;
+    /// <summary>回到驻留锚点的返回路径是否安全。</summary>
+    public bool IsStationReturnPathSafe => (Flags & CasterMobilityFlags.IsStationReturnPathSafe) != 0;
+    /// <summary>推荐队友瞬移落点及路径是否安全。</summary>
     public bool IsTeleportLandingSafe => (Flags & CasterMobilityFlags.IsTeleportLandingSafe) != 0;
     /// <summary>随机引导字段是否有效。</summary>
     public bool HasStochasticPrior => (Flags & CasterMobilityFlags.HasStochasticPrior) != 0;

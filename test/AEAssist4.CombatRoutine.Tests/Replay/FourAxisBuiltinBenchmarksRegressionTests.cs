@@ -134,8 +134,8 @@ public sealed class FourAxisBuiltinBenchmarksRegressionTests
     {
         var suite = FourAxisBenchmarkRunner.RunAll();
         Assert.True(suite.Passed, FormatFailureDetail(suite));
-        Assert.Equal(6, suite.TotalScenarios);
-        Assert.Equal(6, suite.PassedScenarios);
+        Assert.Equal(8, suite.TotalScenarios);
+        Assert.Equal(8, suite.PassedScenarios);
         Assert.Equal(0, suite.FailedScenarios);
 
         var roles = suite.Scenarios.Select(static s => s.Role).ToHashSet(StringComparer.Ordinal);
@@ -157,7 +157,7 @@ public sealed class FourAxisBuiltinBenchmarksRegressionTests
             var json = await File.ReadAllTextAsync(tempFile, TestContext.Current.CancellationToken);
             var parsed = FourAxisBenchmarkFormatter.FromJson(json);
             Assert.True(parsed.Passed);
-            Assert.Equal(6, parsed.TotalScenarios);
+            Assert.Equal(8, parsed.TotalScenarios);
             Assert.Equal(0, parsed.FailedScenarios);
 
             var badExitCode = await AEAssist4.CombatReplay.Program.Main(["four-axis-bench", "--scenario", "DOES_NOT_EXIST", "--quiet"]);

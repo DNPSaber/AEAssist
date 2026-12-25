@@ -878,6 +878,9 @@ export function buildTrustAnalysis(events) {
   const guardFallbacks = []
   const unplannedHits = []
   const unplannedByActionMap = new Map()
+  const terrainDiffs = []
+  const arenaMismatches = []
+  const arenaMismatchKinds = {}
   let eventCount = 0
 
   for (const ev of events) {
@@ -1132,6 +1135,42 @@ export function buildTrustAnalysis(events) {
         unplannedByActionMap.set(actionId, bucket)
         break
       }
+      case 'trust.terrain.diff': {
+        terrainDiffs.push({
+          seq: ev.seq ?? null,
+          t: ev.t ?? 0,
+          phase: ev.phase ?? null,
+          dutyKey: d.dutyKey ?? null,
+          stageId: d.stageId ?? null,
+          mapEffects: Array.isArray(d.mapEffects) ? d.mapEffects : (d.mapEffects ?? null),
+          disappearedCells: typeof d.disappearedCells === 'number' ? d.disappearedCells : 0,
+          disappearedAabb: d.disappearedAabb ?? null,
+          restoredCells: typeof d.restoredCells === 'number' ? d.restoredCells : 0,
+          restoredAabb: d.restoredAabb ?? null,
+          reachableCells: typeof d.reachableCells === 'number' ? d.reachableCells : null,
+          disconnectedCells: typeof d.disconnectedCells === 'number' ? d.disconnectedCells : 0,
+        })
+        break
+      }
+      case 'trust.arena_mismatch': {
+        const kind = d.kind ?? 'unknown'
+        arenaMismatchKinds[kind] = (arenaMismatchKinds[kind] ?? 0) + 1
+        arenaMismatches.push({
+          seq: ev.seq ?? null,
+          t: ev.t ?? 0,
+          phase: ev.phase ?? null,
+          dutyKey: d.dutyKey ?? null,
+          stageId: d.stageId ?? null,
+          kind,
+          durationSec: typeof d.durationSec === 'number' && Number.isFinite(d.durationSec) ? d.durationSec : 0,
+          playerX: typeof d.playerX === 'number' ? d.playerX : null,
+          playerZ: typeof d.playerZ === 'number' ? d.playerZ : null,
+          signedDistanceInside: typeof d.signedDistanceInside === 'number' ? d.signedDistanceInside : null,
+          insideBlockedCells: typeof d.insideBlockedCells === 'number' ? d.insideBlockedCells : null,
+          arenaKind: d.arenaKind ?? null,
+        })
+        break
+      }
     }
   }
 
@@ -1252,6 +1291,19 @@ export function buildTrustAnalysis(events) {
       distinctActions: byAction.length,
       items: unplannedHits,
       byAction,
+    },
+    terrainDiffs: {
+      count: terrainDiffs.length,
+      totalDisappearedCells: terrainDiffs.reduce((acc, x) => acc + x.disappearedCells, 0),
+      totalRestoredCells: terrainDiffs.reduce((acc, x) => acc + x.restoredCells, 0),
+      maxDisconnectedCells: terrainDiffs.reduce((acc, x) => Math.max(acc, x.disconnectedCells), 0),
+      items: terrainDiffs,
+    },
+    arenaMismatches: {
+      count: arenaMismatches.length,
+      kinds: arenaMismatchKinds,
+      maxDurationSec: Number(arenaMismatches.reduce((acc, x) => Math.max(acc, x.durationSec), 0).toFixed(3)),
+      items: arenaMismatches,
     },
   }
 }
@@ -2238,12 +2290,28 @@ export function diagnoseFight(fight, focus = 'all', options = {}) {
       samples: trustAnalysis.unplannedHits.items.slice(0, 5),
     })
   }
+  if (trustAnalysis.arenaMismatches.count > 0) {
+    const kindList = Object.keys(trustAnalysis.arenaMismatches.kinds).join(', ') || '-'
+    const severe = trustAnalysis.arenaMismatches.items.some(x => x.durationSec >= 1.0)
+    addFinding({
+      id: 'trust_arena_mismatch',
+      severity: severe ? 'error' : 'warning',
+      scopes: ['trust'],
+      title: `Trust arena bounds mismatch (${trustAnalysis.arenaMismatches.count}x, max ${trustAnalysis.arenaMismatches.maxDurationSec}s, kinds=${kindList})`,
+      count: trustAnalysis.arenaMismatches.count,
+      suggestion: 'Check encounter script SetCurrentBounds/DefaultBounds/ArenaCutout definitions against live terrain diffs and player position; verify Reset() restores DefaultBounds and phase transitions do not retain stale bounds.',
+      samples: trustAnalysis.arenaMismatches.items.slice(0, 5),
+    })
+  }
   if (focus === 'trust' && trustAnalysis.eventCount > 0) {
+    const terrainExtra = (trustAnalysis.terrainDiffs.count > 0 || trustAnalysis.arenaMismatches.count > 0)
+      ? ` terrainDiffs=${trustAnalysis.terrainDiffs.count} arenaMismatches=${trustAnalysis.arenaMismatches.count}`
+      : ''
     addFinding({
       id: 'trust_summary',
       severity: 'info',
       scopes: ['trust'],
-      title: `Trust activity: load=${trustAnalysis.loads.count}(${trustAnalysis.loads.totalElapsedMs}ms) compile=${trustAnalysis.compiles.count}(${trustAnalysis.compiles.totalElapsedMs}ms) flow=${trustAnalysis.flowNodes.count}(last=${trustAnalysis.flowNodes.lastNodeId ?? '-'}) bbWrites=${trustAnalysis.blackboard.writeCount} slots=${trustAnalysis.slots.assignCount}/rebind=${trustAnalysis.slots.rebindCount} moves=${trustAnalysis.moves.planCount} sprint=${trustAnalysis.moves.sprintPlanCount} guardFallback=${trustAnalysis.guardFallbacks.count} unplannedHits=${trustAnalysis.unplannedHits.total}`,
+      title: `Trust activity: load=${trustAnalysis.loads.count}(${trustAnalysis.loads.totalElapsedMs}ms) compile=${trustAnalysis.compiles.count}(${trustAnalysis.compiles.totalElapsedMs}ms) flow=${trustAnalysis.flowNodes.count}(last=${trustAnalysis.flowNodes.lastNodeId ?? '-'}) bbWrites=${trustAnalysis.blackboard.writeCount} slots=${trustAnalysis.slots.assignCount}/rebind=${trustAnalysis.slots.rebindCount} moves=${trustAnalysis.moves.planCount} sprint=${trustAnalysis.moves.sprintPlanCount} guardFallback=${trustAnalysis.guardFallbacks.count} unplannedHits=${trustAnalysis.unplannedHits.total}${terrainExtra}`,
       count: trustAnalysis.eventCount,
       samples: trustAnalysis.blackboard.samples.slice(0, 5),
     })
@@ -2483,7 +2551,7 @@ function renderTrustSummary() {
   }
   card.style.display = '';
   const pill = (k, v, warn) => '<span class="pill"' + (warn ? ' style="border-color:var(--err);color:var(--err)"' : '') + '>' + esc(k) + ': <b>' + esc(v) + '</b></span>';
-  document.getElementById('trustPills').innerHTML = [
+  const pills = [
     pill('Events', t.eventCount, false),
     pill('Loads', t.loads.count + ' (' + t.loads.totalElapsedMs + 'ms)', t.loads.failedCount > 0),
     pill('Compiles', t.compiles.count + ' (' + t.compiles.totalElapsedMs + 'ms)', t.compiles.failedCount > 0),
@@ -2493,16 +2561,38 @@ function renderTrustSummary() {
     pill('Moves/Sprint', t.moves.planCount + ' / ' + t.moves.sprintPlanCount, false),
     pill('Guard Fallback', t.guardFallbacks.count, t.guardFallbacks.count > 0),
     pill('Unplanned Hits', t.unplannedHits.total, t.unplannedHits.total > 0),
-  ].join('');
-  const wrap = document.getElementById('trustHitsWrap');
-  if (!t.unplannedHits.byAction.length) {
-    wrap.innerHTML = '<div style="color:var(--muted);font-size:12px;">No unplanned hits recorded.</div>';
-    return;
+  ];
+  if (t.terrainDiffs && t.terrainDiffs.count > 0) {
+    pills.push(pill('Terrain Diffs', t.terrainDiffs.count + ' (-' + t.terrainDiffs.totalDisappearedCells + '/+' + t.terrainDiffs.totalRestoredCells + ')', t.terrainDiffs.maxDisconnectedCells > 0));
   }
-  wrap.innerHTML = '<table><thead><tr><th>ActionId</th><th>ActionName</th><th>Count</th><th>MaxDmg</th><th>Coverage</th><th>Phases</th><th>Patch Suggestion</th></tr></thead><tbody>' +
-    t.unplannedHits.byAction.map(h =>
-      '<tr><td>' + esc(h.actionId) + '</td><td>' + esc(h.actionName) + '</td><td class="lvl-err">' + esc(h.count) + '</td><td>' + esc(h.maxDamage) + '</td><td>' + esc((h.coverages || []).join(', ') || '-') + '</td><td>' + esc((h.phases || []).join(', ') || '-') + '</td><td>' + esc(h.suggestion) + '</td></tr>'
-    ).join('') + '</tbody></table>';
+  if (t.arenaMismatches && t.arenaMismatches.count > 0) {
+    pills.push(pill('Arena Mismatches', t.arenaMismatches.count + ' (max ' + t.arenaMismatches.maxDurationSec + 's)', true));
+  }
+  document.getElementById('trustPills').innerHTML = pills.join('');
+  const parts = [];
+  if (!t.unplannedHits.byAction.length) {
+    parts.push('<div style="color:var(--muted);font-size:12px;">No unplanned hits recorded.</div>');
+  } else {
+    parts.push('<table><thead><tr><th>ActionId</th><th>ActionName</th><th>Count</th><th>MaxDmg</th><th>Coverage</th><th>Phases</th><th>Patch Suggestion</th></tr></thead><tbody>' +
+      t.unplannedHits.byAction.map(h =>
+        '<tr><td>' + esc(h.actionId) + '</td><td>' + esc(h.actionName) + '</td><td class="lvl-err">' + esc(h.count) + '</td><td>' + esc(h.maxDamage) + '</td><td>' + esc((h.coverages || []).join(', ') || '-') + '</td><td>' + esc((h.phases || []).join(', ') || '-') + '</td><td>' + esc(h.suggestion) + '</td></tr>'
+      ).join('') + '</tbody></table>');
+  }
+  if (t.terrainDiffs && t.terrainDiffs.count > 0) {
+    parts.push('<h3 style="margin:10px 0 4px 0;font-size:13px;color:var(--muted);">Dynamic Terrain Diffs (' + esc(t.terrainDiffs.count) + ')</h3>' +
+      '<table><thead><tr><th>Time</th><th>Stage</th><th>MapEffects</th><th>Disappeared</th><th>Restored</th><th>Reachable</th><th>Disconnected</th></tr></thead><tbody>' +
+      t.terrainDiffs.items.map(td =>
+        '<tr><td>' + esc(fmtTime(td.t)) + '</td><td>' + esc(td.stageId || '-') + '</td><td>' + esc(td.mapEffects ? JSON.stringify(td.mapEffects) : '-') + '</td><td>' + esc(td.disappearedCells) + '</td><td>' + esc(td.restoredCells) + '</td><td>' + esc(td.reachableCells ?? '-') + '</td><td' + (td.disconnectedCells > 0 ? ' class="lvl-wrn"' : '') + '>' + esc(td.disconnectedCells) + '</td></tr>'
+      ).join('') + '</tbody></table>');
+  }
+  if (t.arenaMismatches && t.arenaMismatches.count > 0) {
+    parts.push('<h3 style="margin:10px 0 4px 0;font-size:13px;color:var(--err);">Arena Bounds Mismatches (' + esc(t.arenaMismatches.count) + ')</h3>' +
+      '<table><thead><tr><th>Time</th><th>Stage</th><th>Kind</th><th>Duration(s)</th><th>PlayerXZ</th><th>SignedDist</th><th>BlockedCells</th><th>ArenaKind</th></tr></thead><tbody>' +
+      t.arenaMismatches.items.map(am =>
+        '<tr><td>' + esc(fmtTime(am.t)) + '</td><td>' + esc(am.stageId || '-') + '</td><td class="lvl-err">' + esc(am.kind) + '</td><td>' + esc(am.durationSec) + '</td><td>' + esc((am.playerX ?? '-') + ', ' + (am.playerZ ?? '-')) + '</td><td>' + esc(am.signedDistanceInside ?? '-') + '</td><td>' + esc(am.insideBlockedCells ?? '-') + '</td><td>' + esc(am.arenaKind || '-') + '</td></tr>'
+      ).join('') + '</tbody></table>');
+  }
+  document.getElementById('trustHitsWrap').innerHTML = parts.join('');
 }
 
 function renderPhases() {
@@ -2763,7 +2853,10 @@ export function runCli(argv) {
     console.log(`Target: switch=${s.target.switchCount} reject=${s.target.rejectCount} resolveFail=${s.target.resolveFail} enemyListUnavail=${s.target.enemyListUnavailable}  |  Frame: skip=${s.frame.skip} eventLoss=${s.frame.eventLoss} gaugeDrop=${s.frame.gaugeDrop} gaugeAnomaly=${s.frame.gaugeAnomaly}`)
     if (s.trust?.eventCount > 0) {
       const tr = s.trust
-      console.log(`Trust: events=${tr.eventCount} load=${tr.loads.count}(${tr.loads.totalElapsedMs}ms) compile=${tr.compiles.count}(${tr.compiles.totalElapsedMs}ms) flow=${tr.flowNodes.count}(last=${tr.flowNodes.lastNodeId ?? '-'}) bbWrites=${tr.blackboard.writeCount} slot=${tr.slots.assignCount}/rebind=${tr.slots.rebindCount} move=${tr.moves.planCount} sprint=${tr.moves.sprintPlanCount} guardFallback=${tr.guardFallbacks.count} unplannedHits=${tr.unplannedHits.total}`)
+      const terrainPart = (tr.terrainDiffs?.count > 0 || tr.arenaMismatches?.count > 0)
+        ? ` terrainDiff=${tr.terrainDiffs.count} arenaMismatch=${tr.arenaMismatches.count}`
+        : ''
+      console.log(`Trust: events=${tr.eventCount} load=${tr.loads.count}(${tr.loads.totalElapsedMs}ms) compile=${tr.compiles.count}(${tr.compiles.totalElapsedMs}ms) flow=${tr.flowNodes.count}(last=${tr.flowNodes.lastNodeId ?? '-'}) bbWrites=${tr.blackboard.writeCount} slot=${tr.slots.assignCount}/rebind=${tr.slots.rebindCount} move=${tr.moves.planCount} sprint=${tr.moves.sprintPlanCount} guardFallback=${tr.guardFallbacks.count} unplannedHits=${tr.unplannedHits.total}${terrainPart}`)
     }
 
     if (s.phases.length > 0) {
@@ -2920,7 +3013,10 @@ export function runCli(argv) {
     console.log(`=== Diagnose: ${report.fightId} | focus=${report.focus} | status=${report.status} (err=${report.counts.error}, wrn=${report.counts.warning}, inf=${report.counts.info}) ===`)
     if (report.trust && (focus === 'trust' || report.trust.eventCount > 0)) {
       const tr = report.trust
-      console.log(`Trust: events=${tr.eventCount}  load=${tr.loads.count}(${tr.loads.totalElapsedMs}ms, fail=${tr.loads.failedCount})  compile=${tr.compiles.count}(${tr.compiles.totalElapsedMs}ms, fail=${tr.compiles.failedCount})  flow=${tr.flowNodes.count}(last=${tr.flowNodes.lastNodeId ?? '-'})  bbWrites=${tr.blackboard.writeCount}  slots=${tr.slots.assignCount}(rebind=${tr.slots.rebindCount})  moves=${tr.moves.planCount}  sprint=${tr.moves.sprintPlanCount}  guardFallback=${tr.guardFallbacks.count}  unplannedHits=${tr.unplannedHits.total}`)
+      const terrainPart = (tr.terrainDiffs?.count > 0 || tr.arenaMismatches?.count > 0)
+        ? `  terrainDiff=${tr.terrainDiffs.count}  arenaMismatch=${tr.arenaMismatches.count}`
+        : ''
+      console.log(`Trust: events=${tr.eventCount}  load=${tr.loads.count}(${tr.loads.totalElapsedMs}ms, fail=${tr.loads.failedCount})  compile=${tr.compiles.count}(${tr.compiles.totalElapsedMs}ms, fail=${tr.compiles.failedCount})  flow=${tr.flowNodes.count}(last=${tr.flowNodes.lastNodeId ?? '-'})  bbWrites=${tr.blackboard.writeCount}  slots=${tr.slots.assignCount}(rebind=${tr.slots.rebindCount})  moves=${tr.moves.planCount}  sprint=${tr.moves.sprintPlanCount}  guardFallback=${tr.guardFallbacks.count}  unplannedHits=${tr.unplannedHits.total}${terrainPart}`)
       if (tr.latestContext) {
         const ctx = tr.latestContext
         const arenaKind = ctx.arena?.kind ?? '-'
@@ -2938,6 +3034,37 @@ export function runCli(argv) {
             (h.coverages || []).join(', ') || '-',
             h.phases.join(', ') || '-',
             h.suggestion,
+          ]),
+        ))
+      }
+      if (tr.terrainDiffs?.count > 0) {
+        console.log('\n--- Trust Dynamic Terrain Diffs ---')
+        console.log(renderTable(
+          ['Time', 'Stage', 'MapEffects', 'Disappeared', 'Restored', 'Reachable', 'Disconnected'],
+          tr.terrainDiffs.items.map(td => [
+            formatTimeMs(td.t),
+            td.stageId ?? '-',
+            td.mapEffects ? JSON.stringify(td.mapEffects) : '-',
+            td.disappearedCells,
+            td.restoredCells,
+            td.reachableCells ?? '-',
+            td.disconnectedCells,
+          ]),
+        ))
+      }
+      if (tr.arenaMismatches?.count > 0) {
+        console.log('\n--- Trust Arena Bounds Mismatches ---')
+        console.log(renderTable(
+          ['Time', 'Stage', 'Kind', 'DurationSec', 'PlayerXZ', 'SignedDist', 'BlockedCells', 'ArenaKind'],
+          tr.arenaMismatches.items.map(am => [
+            formatTimeMs(am.t),
+            am.stageId ?? '-',
+            am.kind,
+            am.durationSec,
+            `${am.playerX ?? '-'}, ${am.playerZ ?? '-'}`,
+            am.signedDistanceInside ?? '-',
+            am.insideBlockedCells ?? '-',
+            am.arenaKind ?? '-',
           ]),
         ))
       }

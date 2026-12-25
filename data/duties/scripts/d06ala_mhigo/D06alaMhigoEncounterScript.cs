@@ -395,7 +395,7 @@ public sealed class D06alaMhigoEncounterScript : MultiBossEncounterScript
                 if (!_shrunk && actor.DataId == OidArenaVoidzone && param1 == 0x0004u && param2 == 0x0008u)
                 {
                     _shrunk = true;
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Circle(ArenaCenter, 20f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(ArenaCenter, 20f));
                 }
             }
 

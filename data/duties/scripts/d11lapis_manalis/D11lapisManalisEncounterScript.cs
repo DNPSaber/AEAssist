@@ -627,7 +627,7 @@ public sealed class D11lapisManalisEncounterScript : MultiBossEncounterScript
             {
                 _warningActive = false;
                 _shrunk = false;
-                Module.SetCurrentBounds(DefaultArena);
+                Module.ClearArenaModifier(10);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -645,7 +645,7 @@ public sealed class D11lapisManalisEncounterScript : MultiBossEncounterScript
                 {
                     _shrunk = true;
                     _warningActive = false;
-                    Module.SetCurrentBounds(SmallerArena);
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, SmallerArena);
                 }
             }
 

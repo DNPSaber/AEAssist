@@ -58,8 +58,9 @@ internal static class BmrFactAuditor
         IReadOnlyList<Ae4StageFact> stages,
         HashSet<Ae4StageFact> usedStages)
     {
-        // Single-boss fast path when both sides have 1 element.
-        if (stages.Count == 1 && stages[0].IsSingleBoss && !usedStages.Contains(stages[0]))
+        // Single-boss fast path (also allows multiple BMR phase modules sharing one single-arena CFC,
+        // e.g. dsw2 DSW1+DSW2, to audit against the unified AE4 stage without spurious P0_MISSING_BOSS_MODULE).
+        if (stages.Count == 1 && stages[0].IsSingleBoss)
             return stages[0];
 
         // 1. PrimaryActorOid match.

@@ -828,6 +828,18 @@ public sealed partial class CombatRoutineService
                 return ContractErrorCode.ActionUnavailable;
             if (target.Kind == ResolvedActionTargetKind.ObjectId && target.ObjectId == 0)
                 return ContractErrorCode.InvalidTarget;
+            var lastFrame = _execution.LastFrame;
+            if (lastFrame.WorldHints.ImminentSpecialMode is WorldSpecialMode.Pyretic or WorldSpecialMode.Freezing
+                || _execution.LastHostState.ActionsSuppressed
+                || _execution.LastHostState.SuppressActions)
+            {
+                return ContractErrorCode.ActionUnavailable;
+            }
+            if (MovementActionCatalog.TryGet(actual, out _)
+                && !IsMovementActionSafeByWorldHints(in lastFrame, actual, target, liveTarget: null))
+            {
+                return ContractErrorCode.ActionUnavailable;
+            }
             var ready = _actions.CurrentCharges(actual) > 0u
                 || (_actions.IsActionOffCooldown(actual) && _actions.GetCooldownMs(actual) <= 0f)
                 || (intent.Kind == Contracts.ActionKind.Gcd
@@ -1071,6 +1083,13 @@ public sealed partial class CombatRoutineService
         EntitySnapshot? liveTarget)
     {
         var skipIds = _configuration.CombatRoutine.BossModSkipDashSafetyActionIds;
+        if (frame.Encounter.IsPvp != true
+            && frame.WorldHints.ImminentSpecialMode is WorldSpecialMode.Pyretic or WorldSpecialMode.Freezing
+            && MovementActionCatalog.TryGet(actual, out _))
+        {
+            return false;
+        }
+
         if (_worldHintsProvider is CompositeWorldHintsProvider { IsMechanicsSolverActive: true } trustProvider)
         {
             if (frame.Encounter.IsPvp == true
@@ -1109,7 +1128,8 @@ public sealed partial class CombatRoutineService
                         return frame.Player.PositionYalms is not { } objPlayerPos
                             || trustProvider.IsDashSafe(in frame, objPlayerPos, objPos);
                     }
-                    return true;
+                    // 机制求解器活跃时无法确认黑魔纹/锚点实体位置必须 fail-closed，避免盲跳入危险。
+                    return false;
 
                 case MovementActionKind.GroundTeleport:
                     return target.Kind != ResolvedActionTargetKind.Location

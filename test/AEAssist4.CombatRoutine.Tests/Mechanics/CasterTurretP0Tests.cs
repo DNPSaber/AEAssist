@@ -23,10 +23,10 @@ public sealed class CasterTurretP0Tests
 
         var defaultHints = default(CasterMobilityHints);
         Assert.False(defaultHints.IsAvailable);
-        Assert.False(defaultHints.HasActiveLeyLinesCenter);
-        Assert.False(defaultHints.CanStayInLeyLines);
-        Assert.False(defaultHints.IsLeyLinesCenterSafe);
-        Assert.False(defaultHints.IsBetweenTheLinesPathSafe);
+        Assert.False(defaultHints.HasActiveStationAnchor);
+        Assert.False(defaultHints.CanStayInStationAnchor);
+        Assert.False(defaultHints.IsStationAnchorCenterSafe);
+        Assert.False(defaultHints.IsStationReturnPathSafe);
         Assert.False(defaultHints.IsTeleportLandingSafe);
         Assert.False(defaultHints.HasStochasticPrior);
         Assert.False(defaultHints.IsMoveToAddOnly);

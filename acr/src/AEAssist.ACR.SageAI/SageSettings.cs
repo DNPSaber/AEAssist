@@ -38,7 +38,8 @@ internal static class SageSettings
                 defaultValue: true,
                 sectionKey: "ai.sge.section.healing", // 治疗与心关
                 descriptionKey: "ai.sge.heal_hint",
-                includeInOverlay: true)
+                includeInOverlay: true,
+                defaultHidden: false)
             .AddToggleSetting(
                 AutoKardia,
                 "ai.sge.auto_kardia", // 自动心关

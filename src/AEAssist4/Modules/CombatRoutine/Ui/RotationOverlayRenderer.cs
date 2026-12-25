@@ -44,6 +44,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
     private readonly IMemApiIcon _icons;
     private readonly IMemApiAction _action;
     private readonly IMemApiData? _data;
+    private readonly IMemApiAura? _aura;
     private readonly IMemApiTargetOutline? _targetOutline;
     private readonly RotationManager? _rotationManager;
     private readonly RuntimePathLayout? _pathLayout;
@@ -93,7 +94,8 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         Configuration? configuration = null,
         IMemApiData? data = null,
         ILocalization? localization = null,
-        HudEditModeService? hudEditMode = null)
+        HudEditModeService? hudEditMode = null,
+        IMemApiAura? aura = null)
     {
         _ui = ui;
         _dispatcher = dispatcher;
@@ -102,6 +104,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         _icons = icons;
         _action = action;
         _data = data;
+        _aura = aura;
         _targetOutline = targetOutline;
         _rotationManager = rotationManager;
         _pathLayout = pathLayout;
@@ -205,6 +208,8 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
             ImGui.IsMouseDown(ImGuiMouseButton.Left)
                 ? ApplyThrottledLayout(session, mutated)
                 : ApplyImmediateLayout(session, mutated));
+
+        DrawControlsOnboardingIfNeeded(session, currentRotation, layout, hideInPvp);
 
         // 已弹出的 ACR 独立工具面板
         if (currentRotation is not null && !suppressOverlays)
@@ -637,6 +642,16 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
             ApplyImmediateLayout(session, OverlayLayoutEdit.Update(session.OverlayLayout, pane.Key, p => p with { Locked = !p.Locked }));
         }
 
+        var hiddenCount = CountHiddenRenderableItems(pane, current);
+        var customizeLabel = hiddenCount > 0
+            ? App.Loc("combat.overlay_ctx_customize_hidden", hiddenCount) // 自定义显示项…（已收起 {0} 项）
+            : App.Loc("combat.overlay_ctx_customize");                    // 自定义显示项…
+        if (UiSelect.Selectable(customizeLabel, false))
+        {
+            _hubWindow.SelectPanelsPage();
+            ApplyImmediateLayout(session, OverlayLayoutEdit.SetHubOpen(session.OverlayLayout, true));
+        }
+
         var hubOpen = session.OverlayLayout.HubOpen;
         if (UiSelect.Selectable(hubOpen ? App.Loc("home.action_close_hub") : App.Loc("combat.overlay_ctx_open_hub"), false)) // 关闭 / 打开 ACR 总览
         {
@@ -647,6 +662,67 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         {
             ApplyImmediateLayout(session, OverlayLayoutEdit.Update(session.OverlayLayout, pane.Key, p => p with { Visible = false }));
         }
+    }
+
+    private void DrawControlsOnboardingIfNeeded(
+        IRotationUiSession session,
+        LoadedRotation? currentRotation,
+        OverlayLayout layout,
+        bool hideInPvp)
+    {
+        if (!_ui.IsOverlayControlsOnboardingPending)
+            return;
+
+        OverlayPaneLayout? controlsLayout = null;
+        for (var i = 0; i < _panes.Count; i++)
+        {
+            if (_panes[i].Kind == OverlayPaneKind.Controls && _panes[i].Layout is { } candidate)
+            {
+                controlsLayout = candidate;
+                break;
+            }
+        }
+
+        if (!OverlayControlsOnboardingPopup.ShouldShow(
+                _ui.IsOverlayControlsOnboardingPending,
+                _aura?.IsInCombat() == true,
+                hideInPvp,
+                _hudEditMode?.IsActive == true,
+                controlsLayout))
+        {
+            return;
+        }
+
+        var rotationName = currentRotation?.DisplayName ?? session.Owner.Rotation.RotationId.Value;
+        OverlayControlsOnboardingPopup.Draw(
+            session,
+            controlsLayout!,
+            rotationName,
+            OverlayItemHelper.ToVector4(layout.AccentColor),
+            _data,
+            mutated => ApplyImmediateLayout(session, mutated),
+            onComplete: _ui.CompleteOverlayControlsOnboarding,
+            onOpenPanels: () =>
+            {
+                _ui.CompleteOverlayControlsOnboarding();
+                _hubWindow.SelectPanelsPage();
+                ApplyImmediateLayout(session, OverlayLayoutEdit.SetHubOpen(session.OverlayLayout, true));
+            });
+    }
+
+    private static int CountHiddenRenderableItems(PaneState pane, OverlayPaneLayout current)
+    {
+        if (current.Hidden.Count == 0)
+            return 0;
+        var hidden = pane.HiddenSetFor(current.Hidden);
+        var count = 0;
+        for (var i = 0; i < current.Order.Count; i++)
+        {
+            var key = current.Order[i];
+            if (hidden.Contains(key) && pane.Items.TryGetValue(key, out var item) && item.Renderable)
+                count++;
+        }
+        return count;
     }
 
     private void DrawPoppedOutStandalonePanels(IRotationUiSession session, LoadedRotation rotation, OverlayLayout layout)

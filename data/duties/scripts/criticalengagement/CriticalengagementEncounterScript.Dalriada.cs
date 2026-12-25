@@ -403,7 +403,7 @@ public sealed partial class CriticalengagementEncounterScript
             {
                 if (mapEffect.Index == 0x31 && mapEffect.State == 0x00020001u)
                 {
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(ArenaCenter, 23f, 23f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(ArenaCenter, 23f, 23f));
                     _active = false;
                 }
             }
@@ -2628,12 +2628,12 @@ public sealed partial class CriticalengagementEncounterScript
                     return;
                 if (mapEffect.State == 0x00020001u)
                 {
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Circle(ArenaCenter, 17f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(ArenaCenter, 17f));
                     _active = false;
                 }
                 else if (mapEffect.State == 0x00080004u)
                 {
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Circle(ArenaCenter, 29.5f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(ArenaCenter, 29.5f));
                 }
             }
 

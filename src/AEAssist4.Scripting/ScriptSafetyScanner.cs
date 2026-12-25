@@ -26,6 +26,11 @@ public static class ScriptSafetyScanner
     /// <summary>诊断码：禁止 <c>extern</c> 方法/别名与 P/Invoke 特性。</summary>
     public const string CodeExtern = "SSEC005";
 
+    /// <summary>诊断码：<c>IDutyRuleTransformer</c> 实现违反无状态 <c>public sealed class</c> 契约。</summary>
+    public const string CodeStatefulTransformer = "SSEC006";
+
+    private const string RuleTransformerInterfaceFullName = "AEAssist4.Mechanics.IDutyRuleTransformer";
+
     /// <summary>对给定编译单元的全部语法树执行语义安全扫描。</summary>
     public static IReadOnlyList<ScriptDiagnostic> Scan(
         CSharpCompilation compilation,
@@ -212,13 +217,127 @@ public static class ScriptSafetyScanner
         public override void VisitClassDeclaration(ClassDeclarationSyntax node)
         {
             CheckUnsafeAndExternModifiers(node.Modifiers);
+            if (policy.EnforceStatelessRuleTransformers
+                && semanticModel.GetDeclaredSymbol(node, cancellationToken) is INamedTypeSymbol classSymbol)
+            {
+                ValidateRuleTransformerStatelessness(classSymbol, node.Identifier.GetLocation());
+            }
             base.VisitClassDeclaration(node);
         }
 
         public override void VisitStructDeclaration(StructDeclarationSyntax node)
         {
             CheckUnsafeAndExternModifiers(node.Modifiers);
+            if (policy.EnforceStatelessRuleTransformers
+                && semanticModel.GetDeclaredSymbol(node, cancellationToken) is INamedTypeSymbol structSymbol
+                && ImplementsRuleTransformer(structSymbol))
+            {
+                Report(
+                    CodeStatefulTransformer,
+                    $"IDutyRuleTransformer implementation '{structSymbol.Name}' must be a 'public sealed class'.",
+                    node.Identifier.GetLocation());
+            }
             base.VisitStructDeclaration(node);
+        }
+
+        private void ValidateRuleTransformerStatelessness(INamedTypeSymbol typeSymbol, Location typeLocation)
+        {
+            if (!ImplementsRuleTransformer(typeSymbol))
+                return;
+
+            if (typeSymbol.DeclaredAccessibility != Accessibility.Public || !typeSymbol.IsSealed || typeSymbol.IsAbstract)
+            {
+                Report(
+                    CodeStatefulTransformer,
+                    $"IDutyRuleTransformer '{typeSymbol.Name}' must be declared as 'public sealed class'.",
+                    typeLocation);
+            }
+
+            foreach (var member in typeSymbol.GetMembers())
+            {
+                if (member is not IFieldSymbol field || field.IsConst)
+                    continue;
+
+                var loc = field.Locations.Length > 0 ? field.Locations[0] : typeLocation;
+                var displayName = field.IsImplicitlyDeclared && field.AssociatedSymbol is not null
+                    ? field.AssociatedSymbol.Name
+                    : field.Name;
+
+                if (!field.IsStatic)
+                {
+                    Report(
+                        CodeStatefulTransformer,
+                        $"IDutyRuleTransformer '{typeSymbol.Name}' must not declare instance field '{displayName}' (including readonly arrays/collections).",
+                        loc);
+                    continue;
+                }
+
+                if (!field.IsReadOnly)
+                {
+                    Report(
+                        CodeStatefulTransformer,
+                        $"IDutyRuleTransformer '{typeSymbol.Name}' must not declare mutable static field '{displayName}'.",
+                        loc);
+                    continue;
+                }
+
+                if (!IsImmutableStaticFieldType(field.Type))
+                {
+                    Report(
+                        CodeStatefulTransformer,
+                        $"IDutyRuleTransformer '{typeSymbol.Name}' static readonly field '{displayName}' must use an immutable primitive/string/readonly value type.",
+                        loc);
+                }
+            }
+        }
+
+        private static bool ImplementsRuleTransformer(INamedTypeSymbol typeSymbol)
+        {
+            foreach (var iface in typeSymbol.AllInterfaces)
+            {
+                if (string.Equals(GetFullTypeName(iface.OriginalDefinition), RuleTransformerInterfaceFullName, StringComparison.Ordinal))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool IsImmutableStaticFieldType(ITypeSymbol typeSymbol, int depth = 0)
+        {
+            if (depth > 4)
+                return false;
+
+            if (typeSymbol.SpecialType is SpecialType.System_Boolean
+                or SpecialType.System_Byte
+                or SpecialType.System_SByte
+                or SpecialType.System_Int16
+                or SpecialType.System_UInt16
+                or SpecialType.System_Int32
+                or SpecialType.System_UInt32
+                or SpecialType.System_Int64
+                or SpecialType.System_UInt64
+                or SpecialType.System_Single
+                or SpecialType.System_Double
+                or SpecialType.System_Decimal
+                or SpecialType.System_Char
+                or SpecialType.System_String)
+            {
+                return true;
+            }
+
+            if (typeSymbol.TypeKind == TypeKind.Enum)
+                return true;
+
+            if (typeSymbol is INamedTypeSymbol { IsValueType: true, IsReadOnly: true } named)
+            {
+                foreach (var member in named.GetMembers())
+                {
+                    if (member is IFieldSymbol { IsStatic: false } f && !IsImmutableStaticFieldType(f.Type, depth + 1))
+                        return false;
+                }
+                return true;
+            }
+
+            return false;
         }
 
         public override void VisitRecordDeclaration(RecordDeclarationSyntax node)

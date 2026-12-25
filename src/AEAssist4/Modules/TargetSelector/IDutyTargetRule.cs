@@ -18,4 +18,7 @@ internal interface IDutyTargetRule
 
     /// <summary>返回 null 排除、0 无偏好、正数优先、负数降序。只读当前帧，不能持有帧缓冲。</summary>
     int? GetPriority(in CombatFrame frame, in EntitySnapshot candidate);
+
+    /// <summary>是否仅对该特定候选实体放行通用 StatusDamageGate（替代整图禁用）。</summary>
+    bool BypassStatusDamageGate(in CombatFrame frame, in EntitySnapshot candidate) => false;
 }

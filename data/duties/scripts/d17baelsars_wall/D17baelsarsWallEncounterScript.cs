@@ -149,27 +149,37 @@ public sealed class D17baelsarsWallEncounterScript : MultiBossEncounterScript
         }
     }
 
-    private sealed class D172ArmoredWeaponModule : EncounterModule
+    private sealed class D172ArmoredWeaponModule : EcsEncounterModule
     {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
         public D172ArmoredWeaponModule()
             : base(ArenaBoundsSpec.Rect(new Vector2(116f, 0f), 19.5f, 19.5f))
         {
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            // Source: Heavensward/Dungeon/D17BaelsarsWall/D172ArmoredWeapon.cs
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(116f, 0f), 19.5f, 19.5f));
+            b.SimpleAoe(7360u, HazardShape.Rect, 40.94f, 1f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31469u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(7355u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(31352u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.StayMoveStatus(1132u, StatusFactPolarity.Pyretic);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 7356u, severity: 3, hintCode: "raidwide");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
-            // Source: Heavensward/Dungeon/D17BaelsarsWall/D172ArmoredWeapon.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 7360u, HazardShape.Rect, 40.94f, 1f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31469u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 7355u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31352u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new StayMoveComponent(this, pyreticStatusId: 1132u));
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 7356u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-            ]));
         }
     }
 

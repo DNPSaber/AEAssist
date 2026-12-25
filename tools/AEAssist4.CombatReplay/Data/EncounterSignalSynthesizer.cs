@@ -17,6 +17,18 @@ public static class EncounterSignalSynthesizer
     private const uint Dsw2SidPrey = 0x0B7Eu;
     private const uint Dsw2IconPrey = 0x004Au;
 
+    // 对齐 data/duties/scripts/top/TopEncounterScript.cs
+    private const uint TopAidRunMiOmegaVersion = 32789u;
+    private const uint TopAidBeyondStrength = 31525u;
+    private const uint TopAidEfficientBladework = 31526u;
+    private const uint TopAidSuperliminalSteel = 31530u;
+    private const uint TopAidSuperliminalSteelL = 31531u;
+    private const uint TopAidSuperliminalSteelR = 31532u;
+    private const uint TopAidOptimizedBlizzard = 31533u;
+    private const uint TopOidOmegaMP5 = 0x3D69u;
+    private const uint TopOidOmegaFP5 = 0x3D6Au;
+    private const uint TopPateShow = 0x1E43u;
+
     /// <summary>对输入时间线执行副本专属信号反推补齐并返回增强后的时间线与忠实度报告。</summary>
     public static (ReplayFightTimeline Timeline, FidelityReport Fidelity) Synthesize(
         ReplayFightTimeline timeline,
@@ -87,6 +99,9 @@ public static class EncounterSignalSynthesizer
                 break;
 
             case "top":
+                SynthesizeTop(timeline, addedActors, addedEvents, ref nextSeq, Count);
+                if (addedEvents.Count > 0)
+                    active.Add("top-p5-omega-clone-timeline-synth");
                 // TopEncounterScript 通过真实状态 SidInLine1..4 (0xBBC..0xBBF) 驱动，无需伪造头标。
                 active.Add("top-inline-status-tracking");
                 unsatisfied.Add("top-blaster-tether");
@@ -276,6 +291,130 @@ public static class EncounterSignalSynthesizer
                     Label = "synth:dsw2-prey-headmarker",
                 });
                 count("dsw2-prey-headmarker", 1);
+            }
+        }
+    }
+
+    private static void SynthesizeTop(
+        ReplayFightTimeline timeline,
+        List<ReplayActorTrack> addedActors,
+        List<ReplayTimelineEvent> addedEvents,
+        ref int nextSeq,
+        Action<string, int> count)
+    {
+        // 仅在 P5 Run: Dynamis (Omega) 开始后，由真实 Omega-M/F 技能反推分身 PateShow (0x1E43) 与 ModelState。
+        var p5OmegaStartMs = -1L;
+        foreach (var ev in timeline.Events)
+        {
+            if (ev.ActionId == TopAidRunMiOmegaVersion
+                && ev.Kind is ReplayTimelineEventKind.CastStarted or ReplayTimelineEventKind.ActionEffect)
+            {
+                p5OmegaStartMs = ev.AtMs;
+                break;
+            }
+        }
+
+        if (p5OmegaStartMs < 0L)
+            return;
+
+        var actorById = timeline.Actors.ToDictionary(static a => a.ActorId);
+        var seenWaves = new List<(uint DataId, byte ModelState, long AtMs)>(8);
+        var synthIdx = 0;
+
+        for (var pass = 0; pass < 2; pass++)
+        {
+            var wantedKind = pass == 0 ? ReplayTimelineEventKind.ActionEffect : ReplayTimelineEventKind.CastStarted;
+            foreach (var ev in timeline.Events)
+            {
+                if (ev.AtMs <= p5OmegaStartMs || ev.Kind != wantedKind)
+                    continue;
+
+                (uint dataId, byte modelState) mapped = ev.ActionId switch
+                {
+                    TopAidBeyondStrength => (TopOidOmegaMP5, (byte)4),
+                    TopAidEfficientBladework => (TopOidOmegaMP5, (byte)0),
+                    TopAidSuperliminalSteel or TopAidSuperliminalSteelL or TopAidSuperliminalSteelR => (TopOidOmegaFP5, (byte)4),
+                    TopAidOptimizedBlizzard => (TopOidOmegaFP5, (byte)0),
+                    _ => (0u, (byte)0),
+                };
+                if (mapped.dataId == 0u)
+                    continue;
+
+                var duplicate = false;
+                for (var s = 0; s < seenWaves.Count; s++)
+                {
+                    if (seenWaves[s].DataId == mapped.dataId
+                        && seenWaves[s].ModelState == mapped.modelState
+                        && Math.Abs(seenWaves[s].AtMs - ev.AtMs) <= 1_500L)
+                    {
+                        duplicate = true;
+                        break;
+                    }
+                }
+                if (duplicate)
+                    continue;
+
+                seenWaves.Add((mapped.dataId, mapped.modelState, ev.AtMs));
+
+                var resolveAtMs = ev.Kind == ReplayTimelineEventKind.CastStarted && ev.CastDurationMs is { } dur && dur > 0L
+                    ? ev.AtMs + dur
+                    : ev.AtMs;
+                var showAtMs = Math.Max(p5OmegaStartMs + 500L, resolveAtMs - 13_200L);
+                var x = ev.X ?? 100f;
+                var z = ev.Z ?? 100f;
+                var facing = ev.FacingRad ?? 0f;
+                var hasSrcTrack = actorById.TryGetValue(ev.SourceActorId, out var srcTrack);
+                if ((!ev.X.HasValue || !ev.Z.HasValue) && hasSrcTrack && srcTrack!.Waypoints.Count > 0)
+                {
+                    var wp = srcTrack.Waypoints.OrderBy(w => Math.Abs(w.AtMs - resolveAtMs)).First();
+                    if (!ev.X.HasValue) x = wp.X;
+                    if (!ev.Z.HasValue) z = wp.Z;
+                    if (!ev.FacingRad.HasValue) facing = wp.FacingRad;
+                }
+
+                long eventSourceId;
+                uint eventSourceDataId;
+                if (hasSrcTrack && srcTrack!.DataId is TopOidOmegaMP5 or TopOidOmegaFP5)
+                {
+                    eventSourceId = srcTrack.ActorId;
+                    eventSourceDataId = srcTrack.DataId;
+                }
+                else
+                {
+                    eventSourceId = 900_500L + synthIdx;
+                    eventSourceDataId = mapped.dataId;
+                    addedActors.Add(new ReplayActorTrack
+                    {
+                        ActorId = eventSourceId,
+                        ObjectId = (ulong)(0x4005_0000L + synthIdx),
+                        DataId = mapped.dataId,
+                        Name = mapped.dataId == TopOidOmegaMP5 ? $"SynthOmegaM_P5_{synthIdx + 1}" : $"SynthOmegaF_P5_{synthIdx + 1}",
+                        Kind = ReplayEntityKind.Helper,
+                        HitboxRadiusYalms = 1.0f,
+                        MaxHp = 0u,
+                        InitialTargetable = false,
+                        SpawnAtMs = showAtMs,
+                        DespawnAtMs = resolveAtMs + 300L,
+                        Waypoints = [new ReplayActorWaypoint(showAtMs, x, z, facing, false)],
+                    });
+                    synthIdx++;
+                }
+
+                addedEvents.Add(new ReplayTimelineEvent
+                {
+                    Sequence = nextSeq++,
+                    AtMs = showAtMs,
+                    Kind = ReplayTimelineEventKind.PlayActionTimeline,
+                    SourceActorId = eventSourceId,
+                    SourceDataId = eventSourceDataId,
+                    ActionId = TopPateShow,
+                    AuxValue = mapped.modelState,
+                    X = x,
+                    Z = z,
+                    FacingRad = facing,
+                    Label = $"synth:top-p5-omega-{(mapped.dataId == TopOidOmegaMP5 ? "m" : "f")}-ms{mapped.modelState}",
+                });
+                count("top-p5-omega-clone-timeline", 1);
             }
         }
     }

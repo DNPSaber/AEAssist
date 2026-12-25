@@ -112,6 +112,23 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
         _inCombat = inCombat;
     }
 
+    internal void PublishMobilityLease(ICombatFrame frame, ICallbackContext context)
+    {
+        if (frame.Encounter.InCombat != true)
+        {
+            context.ClearMobilityLease();
+            return;
+        }
+
+        var nowMs = TimelineNowMs(frame);
+        var fightRemainingMs = FightRemainingMs(nowMs);
+        var holdForTarget = TargetQuery.TryAttackTarget(frame, out var target, out _)
+            && ShouldHoldBurst(frame, in target, context, fightRemainingMs);
+        var reserveNow = frame.BurstDisabled || holdForTarget || IsTimelineBurstHeld(nowMs, fightRemainingMs);
+        // 仅针对正义飞踢（18325u）发布租约，避免影响 Tier-1 绒绒织。
+        AcrMobilityLeasePublisher.PublishBurstPoolOnlyRevoke(frame, context, reserveNow, actionId: 18325u);
+    }
+
     public ResolverResult Pull(ICombatFrame frame, ICallbackContext? context = null) =>
         PickPull(frame, context);
 

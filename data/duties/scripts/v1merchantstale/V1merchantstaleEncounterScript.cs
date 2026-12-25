@@ -28,7 +28,7 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
         RegisterBoss(new V08YawningMawModule(), [0x4AB2u]);
     }
 
-    // ─────────────────────────── Shared Helpers ───────────────────────────
+    // --- Shared Helpers ---
 
     private static float RayCircleExitDistance(Vector2 rayOrigin, Vector2 dirUnit, Vector2 circleCenter, float radius)
     {
@@ -59,12 +59,14 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
         return false;
     }
 
-    // ─────────────────────────── Boss 1: V10Rukhkh ───────────────────────────
+    // --- Boss 1: V10Rukhkh ---
 
-    private sealed class V10RukhkhModule : EncounterModule
+    private sealed class V10RukhkhModule : EcsEncounterModule
     {
         private static readonly Vector2 ArenaCenter1 = new(-635f, -415f);
         private static readonly Vector2 ArenaCenter2 = new(5f, -530f);
+        private const ushort ModIdAltArena = 10;
+        private const short ModPrioAltArena = 20;
 
         public V10RukhkhModule()
             : base(ArenaBoundsSpec.Circle(ArenaCenter1, 17.5f))
@@ -72,7 +74,49 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Circle(ArenaCenter1, 17.5f));
+            b.SimpleAoe(45765u, HazardShape.Circle, 11f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(45763u, HazardShape.Cone, 40f, 0.7853982f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(46957u, HazardShape.Cone, 20f, 0.2617994f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(46958u, HazardShape.Cone, 20f, 0.2617994f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(45752u, HazardShape.Cone, 20f, 0.3926991f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(46836u, HazardShape.Cone, 20f, 0.3926991f, origin: AoeOriginSource.CastLocation);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 45764u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 45748u, severity: 3, hintCode: "raidwide");
+        }
+
+        internal void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds, float requiredPlayerYBelow = float.NaN)
+        {
+            SetArenaModifier(modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            TriggerRuleSystem.UpsertArenaModifier(MechWorld, modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            MechWorld.FlushDestroyQueue();
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        internal void ClearArenaModifierSynced(ushort modifierId)
+        {
+            ClearArenaModifier(modifierId);
+            var idx = MechWorld.ArenaModifiers.FindByModifierId(modifierId);
+            if (idx >= 0)
+            {
+                MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+                MechWorld.FlushDestroyQueue();
+            }
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
@@ -84,35 +128,39 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new DryTyphoonHintComponent(this));
             ActivatePersistentComponent(new SonicHowlComponent(this));
             ActivatePersistentComponent(new SandBurstComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45765u, HazardShape.Circle, 11f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45763u, HazardShape.Cone, 40f, 0.7853982f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 46957u, HazardShape.Cone, 20f, 0.2617994f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 46958u, HazardShape.Cone, 20f, 0.2617994f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45752u, HazardShape.Cone, 20f, 0.3926991f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 46836u, HazardShape.Cone, 20f, 0.3926991f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 45764u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 45748u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-            ]));
         }
 
         private sealed class RukhkhBoundsComponent : EncounterComponent
         {
-            private readonly ArenaBoundsSpec _bounds1;
             private readonly ArenaBoundsSpec _bounds2;
+            private bool _usingAlt;
 
             public RukhkhBoundsComponent(EncounterModule module, Vector2 center1, Vector2 center2, float radius)
                 : base(module)
             {
-                _bounds1 = ArenaBoundsSpec.Circle(center1, radius);
+                _ = center1;
                 _bounds2 = ArenaBoundsSpec.Circle(center2, radius);
+            }
+
+            public override void Reset()
+            {
+                _usingAlt = false;
+                if (Module is V10RukhkhModule ecs)
+                    ecs.ClearArenaModifierSynced(ModIdAltArena);
             }
 
             public override void Update(in EncounterWorldView world)
             {
-                if (!world.HasPrimaryBoss)
+                if (!world.HasPrimaryBoss || Module is not V10RukhkhModule ecs)
                     return;
-                Module.SetCurrentBounds(world.PrimaryBoss.PositionYalms.X < -500f ? _bounds1 : _bounds2);
+                var useAlt = world.PrimaryBoss.PositionYalms.X >= -500f;
+                if (useAlt == _usingAlt)
+                    return;
+                _usingAlt = useAlt;
+                if (useAlt)
+                    ecs.SetArenaModifierSynced(ModIdAltArena, ModPrioAltArena, ArenaModifierOp.ReplaceOuter, in _bounds2);
+                else
+                    ecs.ClearArenaModifierSynced(ModIdAltArena);
             }
         }
 
@@ -514,12 +562,14 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
         }
     }
 
-    // ─────────────────────────── Boss 2: V11Genie ───────────────────────────
+    // --- Boss 2: V11Genie ---
 
-    private sealed class V11GenieModule : EncounterModule
+    private sealed class V11GenieModule : EcsEncounterModule
     {
         private static readonly Vector2 ArenaCenter1 = new(-750f, -415f);
         private static readonly Vector2 ArenaCenter2 = new(160f, 787f);
+        private const ushort ModIdAltArena = 10;
+        private const short ModPrioAltArena = 20;
 
         public V11GenieModule()
             : base(ArenaBoundsSpec.Rect(ArenaCenter1, 17.5f, 17.5f))
@@ -527,7 +577,55 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Rect(ArenaCenter1, 17.5f, 17.5f));
+            b.SimpleAoe(44252u, HazardShape.Circle, 8f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(44344u, HazardShape.Rect, 36f, 2f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(44771u, HazardShape.Circle, 15f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(44821u, HazardShape.Circle, 15f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(44254u, HazardShape.Cone, 30f, 0.3926991f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(44255u, HazardShape.Cone, 30f, 0.3926991f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(45586u, HazardShape.Rect, 60f, 4f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(43349u, HazardShape.Rect, 36f, 3f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(43354u, HazardShape.Cone, 30f, 0.7853982f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(43353u, HazardShape.Cone, 30f, 1.5707964f, origin: AoeOriginSource.CastLocation);
+            b.CombatHint(CombatHintKind.TankBuster, actionId: 43344u, severity: 4, hintCode: "tankbuster");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 43343u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 43346u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 43345u, severity: 3, hintCode: "raidwide");
+        }
+
+        internal void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds, float requiredPlayerYBelow = float.NaN)
+        {
+            SetArenaModifier(modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            TriggerRuleSystem.UpsertArenaModifier(MechWorld, modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            MechWorld.FlushDestroyQueue();
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        internal void ClearArenaModifierSynced(ushort modifierId)
+        {
+            ClearArenaModifier(modifierId);
+            var idx = MechWorld.ArenaModifiers.FindByModifierId(modifierId);
+            if (idx >= 0)
+            {
+                MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+                MechWorld.FlushDestroyQueue();
+            }
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
@@ -535,41 +633,39 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new GenieBoundsComponent(this, ArenaCenter1, ArenaCenter2, 17.5f));
             ActivatePersistentComponent(new ExaflareComponent(this, 44261u, 44265u, radiusYalms: 6f, stepDistanceYalms: 8f, intervalSec: 2.3f, totalExplosions: 5));
             ActivatePersistentComponent(new VoyageComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 44252u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 44344u, HazardShape.Rect, 36f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 44771u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 44821u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 44254u, HazardShape.Cone, 30f, 0.3926991f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 44255u, HazardShape.Cone, 30f, 0.3926991f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45586u, HazardShape.Rect, 60f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 43349u, HazardShape.Rect, 36f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 43354u, HazardShape.Cone, 30f, 0.7853982f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 43353u, HazardShape.Cone, 30f, 1.5707964f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 43344u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 43343u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 43346u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 43345u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-            ]));
         }
 
         private sealed class GenieBoundsComponent : EncounterComponent
         {
-            private readonly ArenaBoundsSpec _bounds1;
             private readonly ArenaBoundsSpec _bounds2;
+            private bool _usingAlt;
 
             public GenieBoundsComponent(EncounterModule module, Vector2 center1, Vector2 center2, float halfSize)
                 : base(module)
             {
-                _bounds1 = ArenaBoundsSpec.Rect(center1, halfSize, halfSize);
+                _ = center1;
                 _bounds2 = ArenaBoundsSpec.Rect(center2, halfSize, halfSize);
+            }
+
+            public override void Reset()
+            {
+                _usingAlt = false;
+                if (Module is V11GenieModule ecs)
+                    ecs.ClearArenaModifierSynced(ModIdAltArena);
             }
 
             public override void Update(in EncounterWorldView world)
             {
-                if (!world.HasPrimaryBoss)
+                if (!world.HasPrimaryBoss || Module is not V11GenieModule ecs)
                     return;
-                Module.SetCurrentBounds(world.PrimaryBoss.PositionYalms.X < -700f ? _bounds1 : _bounds2);
+                var useAlt = world.PrimaryBoss.PositionYalms.X >= -700f;
+                if (useAlt == _usingAlt)
+                    return;
+                _usingAlt = useAlt;
+                if (useAlt)
+                    ecs.SetArenaModifierSynced(ModIdAltArena, ModPrioAltArena, ArenaModifierOp.ReplaceOuter, in _bounds2);
+                else
+                    ecs.ClearArenaModifierSynced(ModIdAltArena);
             }
         }
 
@@ -717,9 +813,9 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
         }
     }
 
-    // ─────────────────────────── Boss 3: V12PariOfPlenty ───────────────────────────
+    // --- Boss 3: V12PariOfPlenty ---
 
-    private sealed class V12PariOfPlentyModule : EncounterModule
+    private sealed class V12PariOfPlentyModule : EcsEncounterModule
     {
         public V12PariOfPlentyModule()
             : base(ArenaBoundsSpec.Rect(new Vector2(-760f, -805f), 20f, 20f))
@@ -727,7 +823,31 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(-760f, -805f), 20f, 20f));
+            b.SimpleAoe(45486u, HazardShape.Circle, 8f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(45512u, HazardShape.Circle, 12f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(45510u, HazardShape.Circle, 12f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(45498u, HazardShape.Cross, 40f, 5f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(46809u, HazardShape.Cross, 40f, 5f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(45919u, HazardShape.Rect, 40f, 2f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(45460u, HazardShape.Rect, 40f, 2f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(45918u, HazardShape.Rect, 40f, 2f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(45459u, HazardShape.Rect, 40f, 2f, origin: AoeOriginSource.CastLocation);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 45489u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 45480u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 45515u, severity: 3, hintCode: "raidwide");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
@@ -737,20 +857,6 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new GaleForceComponent(this));
             ActivatePersistentComponent(new WheelOfFireflightComponent(this));
             ActivatePersistentComponent(new CarpetRideComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45486u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45512u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45510u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45498u, HazardShape.Cross, 40f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 46809u, HazardShape.Cross, 40f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45919u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45460u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45918u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45459u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 45489u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 45480u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 45515u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-            ]));
         }
 
         private sealed class CarpetRideComponent : EncounterComponent
@@ -1277,9 +1383,9 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
         }
     }
 
-    // ─────────────────────────── Boss 4: V13DaryaTheSeamaid ───────────────────────────
+    // --- Boss 4: V13DaryaTheSeamaid ---
 
-    private sealed class V13DaryaTheSeamaidModule : EncounterModule
+    private sealed class V13DaryaTheSeamaidModule : EcsEncounterModule
     {
         public V13DaryaTheSeamaidModule()
             : base(ArenaBoundsSpec.Rect(new Vector2(375f, 530f), 20f, 20f))
@@ -1287,7 +1393,22 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(375f, 530f), 20f, 20f));
+            b.SimpleAoe(45800u, HazardShape.Circle, 5f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(47052u, HazardShape.Cone, 60f, 1.5707964f, origin: AoeOriginSource.CastLocation);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 45803u, severity: 3, hintCode: "raidwide");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
@@ -1302,11 +1423,6 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SunkenTreasureComponent(this));
             ActivatePersistentComponent(new NearFarTideComponent(this));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 70f, 3f, actionId: 45802u, iconId: 471u, tetherId: 0u, isTankBuster: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45800u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 47052u, HazardShape.Cone, 60f, 1.5707964f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 45803u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-            ]));
         }
 
         private sealed class SirenSphereVoidzoneComponent : EncounterComponent
@@ -1896,9 +2012,9 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
         }
     }
 
-    // ─────────────────────────── Boss 5: V14LoneSwordmaster ───────────────────────────
+    // --- Boss 5: V14LoneSwordmaster ---
 
-    private sealed class V14LoneSwordmasterModule : EncounterModule
+    private sealed class V14LoneSwordmasterModule : EcsEncounterModule
     {
         public V14LoneSwordmasterModule()
             : base(ArenaBoundsSpec.Rect(new Vector2(170f, -815f), 20f, 20f))
@@ -1906,7 +2022,32 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(170f, -815f), 20f, 20f));
+            b.SimpleAoe(46641u, HazardShape.Circle, 25f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(46640u, HazardShape.Circle, 10f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(46639u, HazardShape.Circle, 5f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(46633u, HazardShape.Circle, 3f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(46643u, HazardShape.Rect, 80f, 40f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(46622u, HazardShape.Circle, 10f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(46620u, HazardShape.Cross, 40f, 4f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(46619u, HazardShape.Circle, 8f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(46614u, HazardShape.Cone, 40f, 0.7853982f, origin: AoeOriginSource.CastLocation);
+            b.CombatHint(CombatHintKind.TankBuster, actionId: 46645u, severity: 4, hintCode: "tankbuster");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 46644u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 46638u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 46632u, severity: 3, hintCode: "raidwide");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
@@ -1921,21 +2062,6 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new UnyieldingWillComponent(this, debuffs));
             ActivatePersistentComponent(new HeavensConfluenceIconComponent(this));
             ActivatePersistentComponent(new HeavensConfluenceComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 46641u, HazardShape.Circle, 25f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 46640u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 46639u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 46633u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 46643u, HazardShape.Rect, 80f, 40f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 46622u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 46620u, HazardShape.Cross, 40f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 46619u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 46614u, HazardShape.Cone, 40f, 0.7853982f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 46645u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 46644u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 46638u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 46632u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-            ]));
         }
 
         private sealed class DebuffTrackerComponent : EncounterComponent
@@ -2879,9 +3005,9 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
         }
     }
 
-    // ─────────────────────────── Boss 6: V15DeadlyDandan ───────────────────────────
+    // --- Boss 6: V15DeadlyDandan ---
 
-    private sealed class V15DeadlyDandanModule : EncounterModule
+    private sealed class V15DeadlyDandanModule : EcsEncounterModule
     {
         public V15DeadlyDandanModule()
             : base(ArenaBoundsSpec.Circle(new Vector2(805f, 670f), 20f))
@@ -2889,7 +3015,24 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(805f, 670f), 20f));
+            b.SimpleAoe(45616u, HazardShape.Cone, 50f, 1.0471976f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(45605u, HazardShape.Circle, 20f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(45610u, HazardShape.Circle, 8f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(45602u, HazardShape.Cone, 50f, 1.0471976f, origin: AoeOriginSource.CastLocation);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 45615u, severity: 3, hintCode: "raidwide");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
@@ -2898,14 +3041,7 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new StingingTentacleComponent(this));
             ActivatePersistentComponent(new UnfathomableHorrorComponent(this));
             ActivatePersistentComponent(new DevourComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45616u, HazardShape.Cone, 50f, 1.0471976f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45605u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45610u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 5f, 0f, actionId: 47398u, iconId: 0u, tetherId: 0u, isTankBuster: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45602u, HazardShape.Cone, 50f, 1.0471976f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 45615u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-            ]));
         }
 
         private sealed class AiryBubblesVoidzoneComponent : EncounterComponent
@@ -3219,9 +3355,9 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
         }
     }
 
-    // ─────────────────────────── Boss 7: V07StonePuppet ───────────────────────────
+    // --- Boss 7: V07StonePuppet ---
 
-    private sealed class V07StonePuppetModule : EncounterModule
+    private sealed class V07StonePuppetModule : EcsEncounterModule
     {
         // Strictly convex 6-vertex hull of the BMR polygon (omits concave alcove vertices
         // (129.59, -639.89) and (134.96, -625.99) so half-space clamping keeps all 3 rocks inside).
@@ -3241,7 +3377,19 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.ConvexPolygon(ArenaHullVertices));
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
@@ -3436,9 +3584,9 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
         }
     }
 
-    // ─────────────────────────── Boss 8: V08YawningMaw ───────────────────────────
+    // --- Boss 8: V08YawningMaw ---
 
-    private sealed class V08YawningMawModule : EncounterModule
+    private sealed class V08YawningMawModule : EcsEncounterModule
     {
         public V08YawningMawModule()
             : base(ArenaBoundsSpec.Circle(new Vector2(299.77f, 681.98f), 15f))
@@ -3446,14 +3594,26 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(299.77f, 681.98f), 15f));
+            b.SimpleAoe(45719u, HazardShape.Cone, 23f, 1.0471976f, origin: AoeOriginSource.CastLocation);
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
             // Source: Dawntrail/Variant/V1MerchantsTale/V17YawningMaw.cs
             // Note: Arena bounds are a static circle (299.77, 681.98), radius 15.
             ActivatePersistentComponent(new GemHintsComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45719u, HazardShape.Cone, 23f, 1.0471976f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
         }
 
         private sealed class GemHintsComponent : EncounterComponent

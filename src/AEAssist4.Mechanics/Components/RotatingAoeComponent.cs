@@ -114,7 +114,7 @@ public sealed class RotatingAoeComponent : EncounterComponent
         if (_nextActivationSec > world.NowSec)
         {
             var startSec = MathF.Max(world.NowSec, _nextActivationSec - preSnapshot);
-            var spec = CreateStepSpec(_currentFacingRad, startSec, _nextActivationSec, StartActionId);
+            var spec = CreateStepSpec(_currentFacingRad, startSec, _nextActivationSec, StartActionId, StartActionId);
             sink.SubmitHazard(in spec);
         }
 
@@ -132,16 +132,16 @@ public sealed class RotatingAoeComponent : EncounterComponent
             var startSec = MathF.Max(world.NowSec, hitSec - preSnapshot);
             var futureFacing = MechanicsMath.NormalizeSignedAngle(_currentFacingRad + (IncrementRad * step));
             var futureId = unchecked(baseId ^ ((uint)step * 2654435761u));
-            var futureSpec = CreateStepSpec(futureFacing, startSec, hitSec, futureId);
+            var futureSpec = CreateStepSpec(futureFacing, startSec, hitSec, futureId, baseId);
             sink.SubmitFutureHazard(in futureSpec);
         }
     }
 
-    private HazardSpec CreateStepSpec(float facingRad, float startSec, float endSec, uint id) =>
+    private HazardSpec CreateStepSpec(float facingRad, float startSec, float endSec, uint id, uint actionId) =>
         Shape switch
         {
-            HazardShape.Cross => HazardSpec.Cross(_originXZ, facingRad, Param1, Param2, startSec, endSec, id: id),
-            HazardShape.Rect => HazardSpec.Rect(_originXZ, facingRad, Param1, Param2, startSec, endSec, id: id),
-            _ => HazardSpec.Cone(_originXZ, facingRad, Param1, Param2, startSec, endSec, id: id)
+            HazardShape.Cross => HazardSpec.Cross(_originXZ, facingRad, Param1, Param2, startSec, endSec, id: id, actionId: actionId),
+            HazardShape.Rect => HazardSpec.Rect(_originXZ, facingRad, Param1, Param2, startSec, endSec, id: id, actionId: actionId),
+            _ => HazardSpec.Cone(_originXZ, facingRad, Param1, Param2, startSec, endSec, id: id, actionId: actionId)
         };
 }

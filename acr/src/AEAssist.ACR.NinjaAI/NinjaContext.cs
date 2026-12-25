@@ -115,6 +115,22 @@ internal readonly ref struct NinjaGcdContext(
         && (ShadowWalker > 0 || NinjaPolicy.HasStatus(Frame, HideStatus))
         && WithinMeleeRange;
     public uint Combo => Frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0;
+
+    public bool AutoDamageDashEnabled =>
+        SettingQuery.ReadBoolOrDefault(Context, NinjaSettings.AutoDamageDash, true);
+
+    public bool AllowLowPotencyRangedFiller
+    {
+        get
+        {
+            if (Target is not { } enemy)
+                return false;
+            var enabled = SettingQuery.ReadBoolOrDefault(Context, NinjaSettings.AutoRangedFiller, true);
+            return Tracker.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
+                Frame, in enemy, Distance, DowntimeInMs, enabled, MeleeRange);
+        }
+    }
+
     public NinjaMiniState BuildMiniState(ActionStateSnapshot? mudraState) =>
         NinjaMicroRollout.FromGcdContext(in this, mudraState);
 }

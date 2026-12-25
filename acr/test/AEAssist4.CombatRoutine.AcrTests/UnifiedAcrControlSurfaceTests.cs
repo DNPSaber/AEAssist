@@ -35,11 +35,11 @@ public sealed class UnifiedAcrControlSurfaceTests
     [InlineData("BlueMageAI", "BlueMageAI.dll", JobId.BlueMage, new[] { "mit.party.addle", "mit.party.gobskin", "mit.self.diamondback", "util.cleanse.exuviation", "util.anti_kb" }, new[] { "heal", "moon_flute", "final_sting" })]
     [InlineData("BeastmasterAI", "BeastmasterAI.dll", JobId.Beastmaster, new[] { "util.battlehorn_1", "util.battlehorn_2", "util.battlehorn_3", "mit.self.borrow" }, new[] { "auto-capture", "use-final-sting" })]
     [InlineData("MonkAI", "MonkAI.dll", JobId.Monk, new[] { "mit.party.feint", "mit.party.mantra", "mit.self.riddle_of_earth", "util.true_north", "util.anti_kb" }, new string[0])]
-    [InlineData("DragoonAI", "DragoonAI.dll", JobId.Dragoon, new[] { "mit.party.feint", "util.true_north", "util.anti_kb" }, new string[0])]
-    [InlineData("NinjaAI", "NinjaAI.dll", JobId.Ninja, new[] { "mit.party.feint", "mit.self.shade_shift", "util.true_north", "util.anti_kb" }, new string[0])]
-    [InlineData("SamuraiAI", "SamuraiAI.dll", JobId.Samurai, new[] { "mit.party.feint", "mit.self.tengentsu", "util.true_north", "util.anti_kb" }, new string[0])]
-    [InlineData("ReaperAI", "ReaperAI.dll", JobId.Reaper, new[] { "mit.party.feint", "mit.self.arcane_crest", "util.true_north", "util.anti_kb" }, new[] { "auto-enshroud" })]
-    [InlineData("ViperAI", "ViperAI.dll", JobId.Viper, new[] { "mit.party.feint", "util.true_north", "util.anti_kb" }, new string[0])]
+    [InlineData("DragoonAI", "DragoonAI.dll", JobId.Dragoon, new[] { "mit.party.feint", "util.true_north", "util.anti_kb" }, new[] { "auto-ranged-filler", "auto-damage-dash" })]
+    [InlineData("NinjaAI", "NinjaAI.dll", JobId.Ninja, new[] { "mit.party.feint", "mit.self.shade_shift", "util.true_north", "util.anti_kb" }, new[] { "auto-ranged-filler", "auto-damage-dash" })]
+    [InlineData("SamuraiAI", "SamuraiAI.dll", JobId.Samurai, new[] { "mit.party.feint", "mit.self.tengentsu", "util.true_north", "util.anti_kb" }, new[] { "auto-ranged-filler", "auto-damage-dash" })]
+    [InlineData("ReaperAI", "ReaperAI.dll", JobId.Reaper, new[] { "mit.party.feint", "mit.self.arcane_crest", "util.true_north", "util.anti_kb" }, new[] { "auto-enshroud", "auto-ranged-filler" })]
+    [InlineData("ViperAI", "ViperAI.dll", JobId.Viper, new[] { "mit.party.feint", "util.true_north", "util.anti_kb" }, new[] { "auto-ranged-filler" })]
     public void AllTwentyThreeAcrsRegisterStandardizedControlCommandsAndExportManifest(
         string folder,
         string assemblyName,
@@ -91,6 +91,11 @@ public sealed class UnifiedAcrControlSurfaceTests
 
             var controlsPane = Assert.Single(ui.Panes, pane => pane.Kind == OverlayPaneKind.Controls);
             Assert.Equal(expectedOverlayControls, controlsPane.ItemKeys);
+            // 正统四奶保留「自动治疗」默认可见；其余职业特定战术开关一律默认隐藏于浮层（可由玩家在面板管理中点亮显示）。
+            var expectedDefaultHidden = job is JobId.WhiteMage or JobId.Scholar or JobId.Astrologian or JobId.Sage
+                ? expectedOverlayControls.Where(key => key != "heal").ToArray()
+                : expectedOverlayControls;
+            Assert.Equal(expectedDefaultHidden, controlsPane.DefaultHiddenKeys);
             if (job is JobId.Paladin or JobId.Warrior or JobId.DarkKnight or JobId.Gunbreaker)
                 Assert.False(Assert.Single(ui.Controls, c => c.Key == "reserve-dash").DefaultValue.Bool);
         }

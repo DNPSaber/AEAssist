@@ -49,7 +49,7 @@ public sealed class Pilgrimstraverse1285EncounterScript : EncounterModule, IEnco
         public override void Reset()
         {
             _donutActive = false;
-            Module.SetCurrentBounds(ArenaBoundsSpec.Circle(ArenaCenter, 19.5f));
+            Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(ArenaCenter, 19.5f));
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -65,11 +65,11 @@ public sealed class Pilgrimstraverse1285EncounterScript : EncounterModule, IEnco
             switch (mapEffect.State)
             {
                 case 0x00100004u:
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Circle(ArenaCenter, 15f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(ArenaCenter, 15f));
                     _donutActive = false;
                     break;
                 case 0x00020001u:
-                    Module.SetCurrentBounds(ArenaBoundsSpec.CustomDiff(ArenaCenter, 15f, 0f, ArenaCenter, 3f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.CustomDiff(ArenaCenter, 15f, 0f, ArenaCenter, 3f));
                     _donutActive = false;
                     break;
             }

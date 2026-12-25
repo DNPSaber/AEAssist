@@ -47,6 +47,7 @@ public sealed class RedMagePackageEntry : IRoutinePackage, ICombatRoutinePackage
             .OnUpdate((frame, context) =>
             {
                 policy.Observe(frame, context);
+                policy.PublishMobilityLease(frame, context);
                 debugMonitor.Observe(frame, RedMageDebugPanel.SampleMetrics);
             })
             .Resolver(ResolverLane.Always, "redmage-idle-ogcd", (frame, context) =>

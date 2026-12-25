@@ -67,9 +67,9 @@ public sealed class Cleave : EncounterComponent
             var id = ActionId != 0u ? ActionId : 6100u;
             sink.SubmitHazard(Shape switch
             {
-                HazardShape.Rect => HazardSpec.Rect(boss.PosXZ, facing, Param1, Param2, world.NowSec, endSec, ownerEntityId: boss.EntityId, id: id),
-                HazardShape.Circle => HazardSpec.Circle(world.TryFindActor(targetId, out var t) ? t.PosXZ : boss.PosXZ, Param1, world.NowSec, endSec, ownerEntityId: boss.EntityId, id: id),
-                _ => HazardSpec.Cone(boss.PosXZ, facing, Param1, Param2, world.NowSec, endSec, ownerEntityId: boss.EntityId, id: id)
+                HazardShape.Rect => HazardSpec.Rect(boss.PosXZ, facing, Param1, Param2, world.NowSec, endSec, ownerEntityId: boss.EntityId, id: id, actionId: ActionId),
+                HazardShape.Circle => HazardSpec.Circle(world.TryFindActor(targetId, out var t) ? t.PosXZ : boss.PosXZ, Param1, world.NowSec, endSec, ownerEntityId: boss.EntityId, id: id, actionId: ActionId),
+                _ => HazardSpec.Cone(boss.PosXZ, facing, Param1, Param2, world.NowSec, endSec, ownerEntityId: boss.EntityId, id: id, actionId: ActionId)
             });
         }
         else
@@ -144,7 +144,7 @@ public sealed class Protean : EncounterComponent
             if (member.IsDead || member.EntityId == world.Player.EntityId) continue;
             var stableId = 6200u ^ unchecked((uint)member.EntityId) ^ unchecked((uint)(member.EntityId >> 32));
             sink.SubmitHazard(HazardSpec.Cone(_originXZ, MechanicsMath.FacingBetween(_originXZ, member.PosXZ),
-                RadiusYalms, HalfAngleRad, _startSec, _endSec, HazardCertainty.AllyOwnedDynamic, member.EntityId, stableId));
+                RadiusYalms, HalfAngleRad, _startSec, _endSec, HazardCertainty.AllyOwnedDynamic, member.EntityId, stableId, actionId: ActionId));
         }
         var slotCount = Math.Min(world.Party.Length, 8);
         if (slotCount <= 0) return;

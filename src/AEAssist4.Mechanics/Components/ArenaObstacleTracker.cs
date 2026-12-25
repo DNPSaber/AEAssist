@@ -26,11 +26,19 @@ public sealed class ArenaObstacleTracker : EncounterComponent
     /// <summary>最大追踪障碍物挖空洞数。</summary>
     public const int MaxCutouts = ArenaBoundsSpec.MaxCutouts;
 
+    /// <summary>默认声明式场地修改器 ID。</summary>
+    public const ushort DefaultArenaModifierId = 0x7001;
+
+    /// <summary>默认声明式场地修改器折叠优先级。</summary>
+    public const short DefaultArenaModifierPriority = 15;
+
     private readonly ArenaBoundsSpec _baseOuterBounds;
     private readonly uint[] _obstacleDataIds;
     private readonly ArenaObstacleCutoutDef[] _cutoutDefs;
     private readonly bool[] _cutoutActive;
     private readonly ulong[] _aliveActorIds = new ulong[MaxCutouts];
+    private readonly ushort _modifierId;
+    private readonly short _modifierPriority;
     private int _aliveActorCount;
     private bool _boundsDirty = true;
     private ArenaBoundsSpec _cachedBounds;
@@ -40,11 +48,15 @@ public sealed class ArenaObstacleTracker : EncounterComponent
         EncounterModule module,
         ArenaBoundsSpec baseOuterBounds,
         uint[] obstacleDataIds,
-        ArenaObstacleCutoutDef[]? cutoutDefs = null)
+        ArenaObstacleCutoutDef[]? cutoutDefs = null,
+        ushort modifierId = DefaultArenaModifierId,
+        short modifierPriority = DefaultArenaModifierPriority)
         : base(module)
     {
         _baseOuterBounds = baseOuterBounds;
         _obstacleDataIds = obstacleDataIds ?? [];
+        _modifierId = modifierId;
+        _modifierPriority = modifierPriority;
         var len = Math.Min(cutoutDefs?.Length ?? 0, MaxCutouts);
         _cutoutDefs = new ArenaObstacleCutoutDef[len];
         _cutoutActive = new bool[len];
@@ -78,6 +90,13 @@ public sealed class ArenaObstacleTracker : EncounterComponent
     public ArenaBoundsSpec CurrentBounds => RebuildBoundsIfDirty();
 
     /// <inheritdoc />
+    public override void OnActivated()
+    {
+        _boundsDirty = true;
+        ApplyBoundsToModule();
+    }
+
+    /// <inheritdoc />
     public override void Reset()
     {
         for (var i = 0; i < _cutoutActive.Length; i++)
@@ -85,6 +104,7 @@ public sealed class ArenaObstacleTracker : EncounterComponent
         Array.Clear(_aliveActorIds, 0, _aliveActorCount);
         _aliveActorCount = 0;
         _boundsDirty = true;
+        ApplyBoundsToModule();
     }
 
     /// <inheritdoc />
@@ -134,12 +154,39 @@ public sealed class ArenaObstacleTracker : EncounterComponent
     public override void Update(in EncounterWorldView world)
     {
         if (_boundsDirty)
-            Module.SetCurrentBounds(RebuildBoundsIfDirty());
+            ApplyBoundsToModule();
     }
 
     /// <inheritdoc />
-    public override void Emit(in EncounterWorldView world, IMechanicSink sink) =>
-        sink.SetArenaBounds(RebuildBoundsIfDirty());
+    public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+    {
+        if (_boundsDirty)
+            ApplyBoundsToModule();
+        var current = Module.CurrentBounds;
+        sink.SetArenaBounds(in current);
+    }
+
+    private void ApplyBoundsToModule()
+    {
+        var bounds = RebuildBoundsIfDirty();
+        var defaultBounds = Module.DefaultBounds;
+        if (ActiveCutoutCount > 0 || !BoundsHeaderEqual(in bounds, in defaultBounds))
+            Module.SetArenaModifier(_modifierId, _modifierPriority, ArenaModifierOp.ReplaceOuter, in bounds);
+        else
+            Module.ClearArenaModifier(_modifierId);
+    }
+
+    private static bool BoundsHeaderEqual(in ArenaBoundsSpec a, in ArenaBoundsSpec b) =>
+        a.Shape == b.Shape
+        && a.CenterXZ == b.CenterXZ
+        && a.HalfWidthOrRadius == b.HalfWidthOrRadius
+        && a.HalfLength == b.HalfLength
+        && a.RotationRad == b.RotationRad
+        && a.CutoutCount == b.CutoutCount
+        && a.VertexCount == b.VertexCount
+        && a.CutoutRadiusOrHalfWidth == b.CutoutRadiusOrHalfWidth
+        && a.CutoutHalfLength == b.CutoutHalfLength
+        && a.CutoutCenterXZ == b.CutoutCenterXZ;
 
     private ArenaBoundsSpec RebuildBoundsIfDirty()
     {

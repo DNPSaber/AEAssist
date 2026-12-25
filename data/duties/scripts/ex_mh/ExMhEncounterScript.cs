@@ -1,0 +1,1952 @@
+using System;
+using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Mechanics;
+
+namespace AEAssist4.DutyScripts.ExMh;
+
+/// <summary>
+/// Hand-authored encounter script for Ex6GuardianArkveld (duty 'ex_mh', Territory 1306, CFC 1044).
+/// Ported from BossModReborn Dawntrail/Extreme/Ex6GuardianArkveld.
+/// </summary>
+public sealed class ExMhEncounterScript : EcsEncounterModule
+{
+    public const string Key = "ex_mh";
+    public const uint MapTerritoryId = 1306u;
+    public static readonly Vector2 ArenaCenterXZ = new(100f, 100f);
+    public const float ArenaRadiusYalms = 20.030838f;
+
+    internal const uint OidCrackedCrystal1 = 0x48E7u;
+    internal const uint OidCrackedCrystal2 = 0x48E6u;
+
+    internal const uint AidRoar1 = 43950u;
+    internal const uint AidRoar2 = 45202u;
+    internal const uint AidRoar3 = 43951u;
+
+    internal const uint AidChainbladeBlowFirst1 = 43889u;
+    internal const uint AidChainbladeBlowFirst2 = 43890u;
+    internal const uint AidChainbladeBlowFirst3 = 45077u;
+    internal const uint AidChainbladeBlowFirst4 = 45078u;
+    internal const uint AidChainbladeBlowFirst5 = 45086u;
+    internal const uint AidChainbladeBlowFirst6 = 45087u;
+    internal const uint AidChainbladeBlowFirst7 = 45083u;
+    internal const uint AidChainbladeBlowFirst8 = 45084u;
+    internal const uint AidChainbladeBlowRest1 = 45079u;
+    internal const uint AidChainbladeBlowRest2 = 45080u;
+    internal const uint AidChainbladeBlowRest3 = 43895u;
+    internal const uint AidChainbladeBlowRest4 = 43896u;
+    internal const uint AidChainbladeBlowRest5 = 45091u;
+    internal const uint AidChainbladeBlowRest6 = 45092u;
+    internal const uint AidChainbladeBlowRest7 = 45094u;
+    internal const uint AidChainbladeBlowRest8 = 45095u;
+
+    internal const uint AidWyvernsRadianceCleaveFirstL1 = 43891u;
+    internal const uint AidWyvernsRadianceCleaveFirstR2 = 45088u;
+    internal const uint AidWyvernsRadianceCleaveFirstR1 = 43892u;
+    internal const uint AidWyvernsRadianceCleaveFirstL2 = 45085u;
+    internal const uint AidWyvernsRadianceCleaveSecondR1 = 43898u;
+    internal const uint AidWyvernsRadianceCleaveSecondL2 = 45093u;
+    internal const uint AidWyvernsRadianceCleaveSecondL1 = 43897u;
+    internal const uint AidWyvernsRadianceCleaveSecondR2 = 45096u;
+
+    internal const uint AidGuardianSiegeflight1 = 43900u;
+    internal const uint AidGuardianSiegeflight2 = 45099u;
+    internal const uint AidGuardianResonanceRect1 = 43901u;
+    internal const uint AidGuardianResonanceRect2 = 45100u;
+    internal const uint AidWyvernsSiegeflight1 = 43903u;
+    internal const uint AidWyvernsSiegeflight2 = 45101u;
+    internal const uint AidWyvernsRadianceSides1 = 43905u;
+    internal const uint AidWyvernsRadianceSides2 = 43904u;
+    internal const uint AidWyvernsRadianceSides3 = 45102u;
+    internal const uint AidWyvernsRadianceSides4 = 45103u;
+
+    internal const uint AidWyvernsRadianceRect1 = 43944u;
+    internal const uint AidWyvernsRadianceRect2 = 43945u;
+    internal const uint AidWyvernsRadianceRect3 = 43946u;
+
+    internal const uint AidWhiteFlash = 43906u;
+    internal const uint AidDragonspark = 43907u;
+    internal const uint AidWildEnergy = 43932u;
+
+    internal const uint AidWyvernsRadianceExaflareFirst = 43940u;
+    internal const uint AidWyvernsRadianceExaflareRest = 43941u;
+    internal const uint AidWyvernsRadianceCircle = 43942u;
+
+    internal const uint AidWyvernsRadianceChargeTelegraph = 43908u;
+    internal const uint AidWyvernsRadianceConcentricTelegraph = 45110u;
+    internal const uint AidRushFirst = 43909u;
+    internal const uint AidRushRest = 43910u;
+    internal const uint AidWyvernsRadianceConcentric1 = 43911u;
+    internal const uint AidWyvernsRadianceConcentric2 = 43912u;
+    internal const uint AidWyvernsRadianceConcentric3 = 43913u;
+    internal const uint AidWyvernsRadianceConcentric4 = 43914u;
+
+    internal const uint AidWyvernsOuroblade1 = 43916u;
+    internal const uint AidWyvernsOuroblade2 = 43918u;
+    internal const uint AidWyvernsOuroblade3 = 45107u;
+    internal const uint AidWyvernsOuroblade4 = 45108u;
+
+    internal const uint AidSteeltailThrust1 = 44805u;
+    internal const uint AidSteeltailThrust2 = 45109u;
+
+    internal const uint AidChainbladeCharge = 44812u;
+    internal const uint AidWyvernsRadianceChainbladeCharge = 43933u;
+
+    internal const uint AidAethericResonance = 43919u;
+    internal const uint AidGuardianResonanceAoe = 43923u;
+    internal const uint AidGuardianResonanceTower1 = 43921u;
+    internal const uint AidGuardianResonanceTower2 = 43920u;
+    internal const uint AidGreaterResonance = 43922u;
+
+    internal const uint AidWyvernsVengeanceFirst1 = 43926u;
+    internal const uint AidWyvernsVengeanceFirst2 = 43952u;
+    internal const uint AidWyvernsVengeanceRest1 = 43927u;
+    internal const uint AidWyvernsVengeanceRest2 = 43953u;
+
+    internal const uint AidWyvernsRadianceCrackedCrystalBigVisual = 43925u;
+    internal const uint AidWyvernsRadianceCrackedCrystalSmallVisual = 43924u;
+    internal const uint AidWyvernsRadianceCrackedCrystalBig = 44810u;
+    internal const uint AidWyvernsRadianceCrackedCrystalSmall = 44809u;
+
+    internal const uint AidForgedFuryVisual = 43934u;
+    internal const uint AidForgedFury1 = 43935u;
+    internal const uint AidForgedFury2 = 44792u;
+    internal const uint AidForgedFury3 = 44793u;
+
+    internal const uint AidClamorousChaseVisual1 = 43958u;
+    internal const uint AidClamorousChaseVisual2 = 43955u;
+    internal const uint AidClamorousChaseJump1 = 43959u;
+    internal const uint AidClamorousChaseJump2 = 43956u;
+    internal const uint AidClamorousChaseCleave1 = 43960u;
+    internal const uint AidClamorousChaseCleave2 = 43957u;
+
+    internal const uint AidWyvernsWealVisual1 = 43936u;
+    internal const uint AidWyvernsWealFirst = 43937u;
+    internal const uint AidWyvernsWealRepeat = 43938u;
+
+    internal const uint AidForgedFuryEnrageVisual = 43954u;
+    internal const uint AidForgedFuryEnrage = 44878u;
+
+    internal const uint IconChainbladeCharge = 100u;
+    internal const uint Icon1 = 404u;
+    internal const uint Icon8 = 411u;
+    internal const uint IconWyvernsWeal = 470u;
+
+    internal const float DegToRad = MathF.PI / 180f;
+    internal const float RadToDeg = 180f / MathF.PI;
+
+    public ExMhEncounterScript()
+        : base(ArenaBoundsSpec.Circle(ArenaCenterXZ, ArenaRadiusYalms))
+    {
+        RegisterComponents();
+    }
+
+    public override string DutyKey => Key;
+    public override uint TerritoryId => MapTerritoryId;
+
+    public override void ApplyStrategy(DutyStrategySelection? selection) => ApplyStrategySelection(selection);
+
+    protected override void BuildBlueprint(DutyEcsBuilder b)
+    {
+        b.BaseArena(ArenaBoundsSpec.Circle(ArenaCenterXZ, ArenaRadiusYalms));
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidRoar1, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidRoar2, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidRoar3, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidAethericResonance, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidForgedFuryVisual, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidForgedFury1, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidForgedFury2, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidForgedFury3, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidForgedFuryEnrageVisual, severity: 5, hintCode: "enrage");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidForgedFuryEnrage, severity: 5, hintCode: "enrage");
+    }
+
+    protected override void OnInitializeComponents()
+    {
+        base.OnInitializeComponents();
+        RegisterComponents();
+    }
+
+    private void RegisterComponents()
+    {
+        ActivatePersistentComponent(new ChainbladeBlowAndCleaveComponent(this));
+        ActivatePersistentComponent(new GuardianWyvernsSiegeflightComponent(this));
+        ActivatePersistentComponent(new WyvernsRadianceExaflare1Component(this));
+        ActivatePersistentComponent(new WyvernsRadianceExaflare2Component(this));
+        ActivatePersistentComponent(new WyvernsRadianceRushComponent(this));
+        ActivatePersistentComponent(new ConcentricAoeComponent(
+            this,
+            [AidWyvernsRadianceConcentric1, AidWyvernsRadianceConcentric2, AidWyvernsRadianceConcentric3, AidWyvernsRadianceConcentric4],
+            [0f, 8f, 14f, 20f],
+            [8f, 14f, 20f, 26f],
+            intervalSec: 2f));
+        ActivatePersistentComponent(new GuardianResonanceTowersComponent(this));
+        ActivatePersistentComponent(new WyvernsVengeanceAndCrystalsComponent(this));
+        ActivatePersistentComponent(new ClamorousChaseComponent(this));
+        ActivatePersistentComponent(new WyvernsWealComponent(this));
+        ActivatePersistentComponent(new OurobladeAndSteeltailComponent(this));
+        ActivatePersistentComponent(new StackWithCastComponent(this, AidWhiteFlash, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
+        ActivatePersistentComponent(new StackWithCastComponent(this, AidDragonspark, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
+        ActivatePersistentComponent(new SpreadFromCastComponent(this, AidWildEnergy, 6f));
+        ActivatePersistentComponent(new StackWithIconComponent(this, IconChainbladeCharge, AidChainbladeCharge, 6f, durationSec: 8.4f));
+    }
+
+    internal static Vector2 OrthoL(Vector2 v) => new(v.Y, -v.X);
+    internal static Vector2 OrthoR(Vector2 v) => new(-v.Y, v.X);
+
+    /// <summary>
+    /// Tracks all 16 ChainbladeBlow rects (40x2) and the 2-step WyvernsRadianceCleave rects (80x14).
+    /// </summary>
+    private sealed class ChainbladeBlowAndCleaveComponent : EncounterComponent
+    {
+        private const int MaxBlows = 16;
+
+        private struct RectEntry
+        {
+            public ulong CasterId;
+            public uint ActionId;
+            public Vector2 OriginXZ;
+            public float FacingRad;
+            public float EndSec;
+        }
+
+        private readonly RectEntry[] _blows = new RectEntry[MaxBlows];
+        private int _blowCount;
+
+        private readonly RectEntry[] _cleaves = new RectEntry[2];
+        private int _cleaveCount;
+
+        public ChainbladeBlowAndCleaveComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            Array.Clear(_blows, 0, _blowCount);
+            _blowCount = 0;
+            Array.Clear(_cleaves, 0, _cleaveCount);
+            _cleaveCount = 0;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidChainbladeBlowFirst1);
+            sink.RegisterOwnedActionId(AidChainbladeBlowFirst2);
+            sink.RegisterOwnedActionId(AidChainbladeBlowFirst3);
+            sink.RegisterOwnedActionId(AidChainbladeBlowFirst4);
+            sink.RegisterOwnedActionId(AidChainbladeBlowFirst5);
+            sink.RegisterOwnedActionId(AidChainbladeBlowFirst6);
+            sink.RegisterOwnedActionId(AidChainbladeBlowFirst7);
+            sink.RegisterOwnedActionId(AidChainbladeBlowFirst8);
+            sink.RegisterOwnedActionId(AidChainbladeBlowRest1);
+            sink.RegisterOwnedActionId(AidChainbladeBlowRest2);
+            sink.RegisterOwnedActionId(AidChainbladeBlowRest3);
+            sink.RegisterOwnedActionId(AidChainbladeBlowRest4);
+            sink.RegisterOwnedActionId(AidChainbladeBlowRest5);
+            sink.RegisterOwnedActionId(AidChainbladeBlowRest6);
+            sink.RegisterOwnedActionId(AidChainbladeBlowRest7);
+            sink.RegisterOwnedActionId(AidChainbladeBlowRest8);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceCleaveFirstL1);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceCleaveFirstR2);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceCleaveFirstR1);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceCleaveFirstL2);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceCleaveSecondR1);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceCleaveSecondL2);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceCleaveSecondL1);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceCleaveSecondR2);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            var id = cast.ActionId;
+            if (IsChainbladeBlow(id))
+            {
+                if (_blowCount < MaxBlows)
+                {
+                    _blows[_blowCount++] = new RectEntry
+                    {
+                        CasterId = caster.EntityId,
+                        ActionId = id,
+                        OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
+                        FacingRad = cast.RotationRad,
+                        EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f
+                    };
+                }
+                return;
+            }
+
+            if (id is AidWyvernsRadianceCleaveFirstR1 or AidWyvernsRadianceCleaveFirstR2
+                or AidWyvernsRadianceCleaveFirstL1 or AidWyvernsRadianceCleaveFirstL2)
+            {
+                var loc = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                var rot = cast.RotationRad;
+                var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 6.5f;
+                var dir = 30f * MechanicsMath.DirectionFromFacing(rot);
+                var isRight = id is AidWyvernsRadianceCleaveFirstR1 or AidWyvernsRadianceCleaveFirstR2;
+                var offset = isRight ? OrthoL(dir) : OrthoR(dir);
+
+                _cleaveCount = 0;
+                _cleaves[_cleaveCount++] = new RectEntry
+                {
+                    CasterId = caster.EntityId,
+                    ActionId = id,
+                    OriginXZ = loc,
+                    FacingRad = rot,
+                    EndSec = endSec
+                };
+                _cleaves[_cleaveCount++] = new RectEntry
+                {
+                    CasterId = 0UL,
+                    ActionId = id,
+                    OriginXZ = loc + offset,
+                    FacingRad = rot,
+                    EndSec = endSec + 4.1f
+                };
+            }
+            else if (id is AidWyvernsRadianceCleaveSecondR1 or AidWyvernsRadianceCleaveSecondR2
+                or AidWyvernsRadianceCleaveSecondL1 or AidWyvernsRadianceCleaveSecondL2)
+            {
+                if (_cleaveCount > 0)
+                {
+                    _cleaves[0].OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                    _cleaves[0].FacingRad = cast.RotationRad;
+                    _cleaves[0].CasterId = caster.EntityId;
+                    _cleaves[0].ActionId = id;
+                    _cleaves[0].EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 2.2f;
+                }
+            }
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            var id = cast.ActionId;
+            if (IsChainbladeBlow(id))
+            {
+                for (var i = _blowCount - 1; i >= 0; i--)
+                {
+                    if (_blows[i].CasterId == caster.EntityId && _blows[i].ActionId == id)
+                    {
+                        var rem = _blowCount - i - 1;
+                        if (rem > 0) Array.Copy(_blows, i + 1, _blows, i, rem);
+                        _blows[--_blowCount] = default;
+                    }
+                }
+                return;
+            }
+
+            if (id is AidWyvernsRadianceCleaveFirstR1 or AidWyvernsRadianceCleaveFirstR2
+                or AidWyvernsRadianceCleaveFirstL1 or AidWyvernsRadianceCleaveFirstL2
+                or AidWyvernsRadianceCleaveSecondR1 or AidWyvernsRadianceCleaveSecondR2
+                or AidWyvernsRadianceCleaveSecondL1 or AidWyvernsRadianceCleaveSecondL2)
+            {
+                if (_cleaveCount > 0)
+                {
+                    var prevCount = _cleaveCount;
+                    var rem = _cleaveCount - 1;
+                    if (rem > 0) Array.Copy(_cleaves, 1, _cleaves, 0, rem);
+                    _cleaves[--_cleaveCount] = default;
+
+                    if (prevCount == 2 && _cleaveCount == 1)
+                    {
+                        var dir = 16f * MechanicsMath.DirectionFromFacing(cast.RotationRad);
+                        var isRight = id is AidWyvernsRadianceCleaveFirstR1 or AidWyvernsRadianceCleaveFirstR2;
+                        var offset = isRight ? OrthoR(dir) : OrthoL(dir);
+                        _cleaves[0].OriginXZ += offset;
+                    }
+                }
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            for (var i = _blowCount - 1; i >= 0; i--)
+            {
+                if (world.NowSec > _blows[i].EndSec + 0.5f)
+                {
+                    var rem = _blowCount - i - 1;
+                    if (rem > 0) Array.Copy(_blows, i + 1, _blows, i, rem);
+                    _blows[--_blowCount] = default;
+                }
+            }
+            for (var i = _cleaveCount - 1; i >= 0; i--)
+            {
+                if (world.NowSec > _cleaves[i].EndSec + 0.5f)
+                {
+                    var rem = _cleaveCount - i - 1;
+                    if (rem > 0) Array.Copy(_cleaves, i + 1, _cleaves, i, rem);
+                    _cleaves[--_cleaveCount] = default;
+                }
+            }
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            for (var i = 0; i < _blowCount; i++)
+            {
+                ref readonly var b = ref _blows[i];
+                var startSec = MathF.Max(world.NowSec, b.EndSec - 0.5f);
+                sink.SubmitHazard(HazardSpec.Rect(
+                    b.OriginXZ, b.FacingRad, 40f, 2f, startSec, b.EndSec, id: b.ActionId ^ (uint)(i + 1)));
+            }
+            for (var i = 0; i < _cleaveCount; i++)
+            {
+                ref readonly var c = ref _cleaves[i];
+                var startSec = MathF.Max(world.NowSec, c.EndSec - 0.5f);
+                var spec = HazardSpec.Rect(
+                    c.OriginXZ, c.FacingRad, 80f, 14f, startSec, c.EndSec, id: c.ActionId ^ (uint)(i + 100), dangerWeight: 3f);
+                if (i == 0)
+                    sink.SubmitHazard(in spec);
+                else
+                    sink.SubmitFutureHazard(in spec);
+            }
+        }
+
+        private static bool IsChainbladeBlow(uint id) =>
+            id is AidChainbladeBlowFirst1 or AidChainbladeBlowFirst2 or AidChainbladeBlowFirst3 or AidChainbladeBlowFirst4
+            or AidChainbladeBlowFirst5 or AidChainbladeBlowFirst6 or AidChainbladeBlowFirst7 or AidChainbladeBlowFirst8
+            or AidChainbladeBlowRest1 or AidChainbladeBlowRest2 or AidChainbladeBlowRest3 or AidChainbladeBlowRest4
+            or AidChainbladeBlowRest5 or AidChainbladeBlowRest6 or AidChainbladeBlowRest7 or AidChainbladeBlowRest8;
+    }
+
+    /// <summary>
+    /// Tracks GuardianSiegeflight, WyvernsSiegeflight, GuardianResonanceRect, and WyvernsRadianceSides rects.
+    /// </summary>
+    private sealed class GuardianWyvernsSiegeflightComponent : EncounterComponent
+    {
+        private const int MaxEntries = 6;
+
+        private struct Entry
+        {
+            public ulong CasterId;
+            public uint ActionId;
+            public Vector2 OriginXZ;
+            public Vector2 AppliedOffset;
+            public float FacingRad;
+            public float HalfWidth;
+            public float EndSec;
+            public bool HasOffset;
+        }
+
+        private readonly Entry[] _entries = new Entry[MaxEntries];
+        private int _count;
+
+        public GuardianWyvernsSiegeflightComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            Array.Clear(_entries, 0, _count);
+            _count = 0;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidGuardianSiegeflight1);
+            sink.RegisterOwnedActionId(AidGuardianSiegeflight2);
+            sink.RegisterOwnedActionId(AidGuardianResonanceRect1);
+            sink.RegisterOwnedActionId(AidGuardianResonanceRect2);
+            sink.RegisterOwnedActionId(AidWyvernsSiegeflight1);
+            sink.RegisterOwnedActionId(AidWyvernsSiegeflight2);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceSides1);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceSides2);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceSides3);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceSides4);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            var id = cast.ActionId;
+            var loc = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+            var rot = cast.RotationRad;
+            var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f;
+
+            switch (id)
+            {
+                case AidGuardianSiegeflight1:
+                case AidGuardianSiegeflight2:
+                case AidWyvernsSiegeflight1:
+                case AidWyvernsSiegeflight2:
+                    AddEntry(caster.EntityId, id, loc, rot, 4f, endSec, Vector2.Zero, false);
+                    break;
+                case AidGuardianResonanceRect1:
+                case AidGuardianResonanceRect2:
+                    AddEntry(caster.EntityId, id, loc, rot, 8f, endSec, Vector2.Zero, false);
+                    break;
+                case AidWyvernsRadianceSides1:
+                case AidWyvernsRadianceSides2:
+                case AidWyvernsRadianceSides3:
+                case AidWyvernsRadianceSides4:
+                    var dir = -4f * MechanicsMath.DirectionFromFacing(rot);
+                    var offset = id is AidWyvernsRadianceSides1 or AidWyvernsRadianceSides4 ? OrthoL(dir) : OrthoR(dir);
+                    AddEntry(caster.EntityId, id, loc + offset, rot, 9f, endSec, offset, true);
+                    break;
+            }
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            var id = cast.ActionId;
+            if (id is not (AidGuardianSiegeflight1 or AidGuardianSiegeflight2 or AidWyvernsSiegeflight1 or AidWyvernsSiegeflight2
+                or AidGuardianResonanceRect1 or AidGuardianResonanceRect2
+                or AidWyvernsRadianceSides1 or AidWyvernsRadianceSides2 or AidWyvernsRadianceSides3 or AidWyvernsRadianceSides4))
+                return;
+
+            if (_count > 0)
+            {
+                var prevCount = _count;
+                var rem = _count - 1;
+                if (rem > 0) Array.Copy(_entries, 1, _entries, 0, rem);
+                _entries[--_count] = default;
+
+                if (prevCount == 3)
+                {
+                    for (var i = 0; i < _count; i++)
+                    {
+                        if (_entries[i].HasOffset)
+                        {
+                            _entries[i].OriginXZ -= _entries[i].AppliedOffset;
+                            _entries[i].AppliedOffset = Vector2.Zero;
+                            _entries[i].HasOffset = false;
+                        }
+                    }
+                }
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (world.NowSec > _entries[i].EndSec + 0.5f)
+                {
+                    var rem = _count - i - 1;
+                    if (rem > 0) Array.Copy(_entries, i + 1, _entries, i, rem);
+                    _entries[--_count] = default;
+                }
+            }
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            for (var i = 0; i < _count; i++)
+            {
+                ref readonly var e = ref _entries[i];
+                var startSec = MathF.Max(world.NowSec, e.EndSec - 0.5f);
+                var spec = HazardSpec.Rect(
+                    e.OriginXZ, e.FacingRad, 40f, e.HalfWidth, startSec, e.EndSec,
+                    id: e.ActionId ^ (uint)(i + 1), dangerWeight: 3f);
+                if (i == 0 || e.EndSec <= _entries[0].EndSec + 0.25f)
+                    sink.SubmitHazard(in spec);
+                else
+                    sink.SubmitFutureHazard(in spec);
+            }
+        }
+
+        private void AddEntry(ulong casterId, uint id, Vector2 origin, float facing, float halfWidth, float endSec, Vector2 offset, bool hasOffset)
+        {
+            if (_count >= MaxEntries)
+                return;
+            _entries[_count++] = new Entry
+            {
+                CasterId = casterId,
+                ActionId = id,
+                OriginXZ = origin,
+                AppliedOffset = offset,
+                FacingRad = facing,
+                HalfWidth = halfWidth,
+                EndSec = endSec,
+                HasOffset = hasOffset
+            };
+            for (var i = 1; i < _count; i++)
+            {
+                var key = _entries[i];
+                var j = i - 1;
+                while (j >= 0 && _entries[j].EndSec > key.EndSec)
+                {
+                    _entries[j + 1] = _entries[j];
+                    j--;
+                }
+                _entries[j + 1] = key;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tracks WyvernsRadianceExaflare1 moving rect lines (43940 / 43941, 8x20 half-width, 5 steps, 2.6s interval).
+    /// </summary>
+    private sealed class WyvernsRadianceExaflare1Component : EncounterComponent
+    {
+        private const int MaxLines = 8;
+
+        private struct ExaLine
+        {
+            public uint Id;
+            public Vector2 NextPosXZ;
+            public Vector2 AdvanceDirXZ;
+            public float FacingRad;
+            public float NextHitSec;
+            public int Remaining;
+        }
+
+        private readonly ExaLine[] _lines = new ExaLine[MaxLines];
+        private int _count;
+        private uint _seq = 1u;
+
+        public WyvernsRadianceExaflare1Component(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            Array.Clear(_lines, 0, _count);
+            _count = 0;
+            _seq = 1u;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidWyvernsRadianceExaflareFirst);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceExaflareRest);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId != AidWyvernsRadianceExaflareFirst || _count >= MaxLines)
+                return;
+            var roundedDeg = MathF.Round(caster.FacingRad * RadToDeg);
+            var advanceDir = MechanicsMath.DirectionFromFacing(roundedDeg * DegToRad);
+            _lines[_count++] = new ExaLine
+            {
+                Id = AidWyvernsRadianceExaflareFirst ^ (_seq++ * 2654435761u),
+                NextPosXZ = caster.PosXZ,
+                AdvanceDirXZ = advanceDir,
+                FacingRad = cast.RotationRad,
+                NextHitSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 2.5f,
+                Remaining = 5
+            };
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is not (AidWyvernsRadianceExaflareFirst or AidWyvernsRadianceExaflareRest))
+                return;
+            var pos = caster.PosXZ;
+            for (var i = 0; i < _count; i++)
+            {
+                if (Vector2.DistanceSquared(_lines[i].NextPosXZ, pos) <= 1.5f)
+                {
+                    _lines[i].Remaining--;
+                    if (_lines[i].Remaining <= 0)
+                    {
+                        var rem = _count - i - 1;
+                        if (rem > 0) Array.Copy(_lines, i + 1, _lines, i, rem);
+                        _lines[--_count] = default;
+                    }
+                    else
+                    {
+                        _lines[i].NextPosXZ = pos + (_lines[i].AdvanceDirXZ * 8f);
+                        _lines[i].NextHitSec = nowSec + 2.6f;
+                    }
+                    return;
+                }
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (world.NowSec > _lines[i].NextHitSec + 5.2f)
+                {
+                    var rem = _count - i - 1;
+                    if (rem > 0) Array.Copy(_lines, i + 1, _lines, i, rem);
+                    _lines[--_count] = default;
+                }
+            }
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            for (var i = 0; i < _count; i++)
+            {
+                ref readonly var l = ref _lines[i];
+                var startSec = MathF.Max(world.NowSec, l.NextHitSec - 0.5f);
+                sink.SubmitHazard(HazardSpec.Rect(
+                    l.NextPosXZ, l.FacingRad, 8f, 20f, startSec, l.NextHitSec, id: l.Id) with { IsTrailingWave = true });
+                var steps = Math.Min(2, l.Remaining - 1);
+                for (var s = 1; s <= steps; s++)
+                {
+                    var hitAt = l.NextHitSec + (s * 2.6f);
+                    sink.SubmitFutureHazard(HazardSpec.Rect(
+                        l.NextPosXZ + (l.AdvanceDirXZ * (8f * s)), l.FacingRad, 8f, 20f,
+                        MathF.Max(world.NowSec, hitAt - 0.5f), hitAt, id: unchecked(l.Id + (uint)s)));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tracks WyvernsRadianceExaflare2 deterministic 58-rect sweep (43944 / 43945 / 43946).
+    /// Zero hot-path allocation using static readonly pattern tables.
+    /// </summary>
+    private sealed class WyvernsRadianceExaflare2Component : EncounterComponent
+    {
+        private readonly struct Step
+        {
+            public readonly Vector2 PosXZ;
+            public readonly float FacingRad;
+            public Step(float x, float z, float rad)
+            {
+                PosXZ = new Vector2(x, z);
+                FacingRad = rad;
+            }
+        }
+
+        private const float A45 = 44.998f * DegToRad;
+        private const float Am45 = -45.003f * DegToRad;
+        private const float Am180 = -179.984f * DegToRad;
+        private const float Am90 = -89.982f * DegToRad;
+
+        private static readonly float[] StepDelays =
+        [
+            0f, 0f,
+            2.6f, 2.6f, 2.6f, 2.6f,
+            5.2f, 5.2f, 5.2f, 5.2f,
+            7.8f, 7.8f, 7.8f, 7.8f,
+            10.4f, 10.4f, 10.4f, 10.4f,
+            13f, 13f, 13f, 13f,
+            15.1f, 15.1f, 15.1f, 15.1f,
+            17.7f, 17.7f, 17.7f, 17.7f,
+            20.3f, 20.3f, 20.3f, 20.3f,
+            22.9f, 22.9f, 22.9f, 22.9f,
+            25.5f, 25.5f, 25.5f, 25.5f,
+            28.1f, 28.1f, 28.1f, 28.1f,
+            30.7f, 30.7f, 30.7f, 30.7f,
+            33.3f, 33.3f, 33.3f, 33.3f,
+            35.9f, 35.9f, 35.9f, 35.9f
+        ];
+
+        private static readonly Step[] PatternIntercardinal =
+        [
+            new(85.832f, 85.832f, A45),
+            new(114.122f, 85.832f, Am45),
+
+            new(109.88f, 81.59f, Am45),
+            new(90.074f, 81.59f, A45),
+            new(81.590f, 90.074f, A45),
+            new(118.364f, 90.074f, Am45),
+            new(121.202f, 92.912f, Am45),
+            new(107.042f, 78.782f, Am45),
+            new(78.782f, 92.912f, A45),
+            new(92.912f, 78.782f, A45),
+            new(95.75f, 75.944f, A45),
+            new(124.041f, 95.750f, Am45),
+            new(104.234f, 75.944f, Am45),
+            new(75.944f, 95.75f, A45),
+            new(126.848f, 98.558f, Am45),
+            new(101.396f, 73.106f, Am45),
+            new(98.558f, 73.106f, A45),
+            new(73.106f, 98.558f, A45),
+
+            new(126.848f, 98.558f, Am45),
+            new(101.396f, 73.106f, Am45),
+            new(98.558f, 73.106f, A45),
+            new(73.106f, 98.558f, A45),
+
+            new(104.234f, 75.944f, Am45),
+            new(124.041f, 95.75f, Am45),
+            new(95.75f, 75.944f, A45),
+            new(75.944f, 95.75f, A45),
+            new(78.782f, 92.912f, A45),
+            new(107.042f, 78.782f, Am45),
+            new(121.202f, 92.912f, Am45),
+            new(92.912f, 78.782f, A45),
+            new(109.88f, 81.59f, Am45),
+            new(81.59f, 90.074f, A45),
+            new(118.364f, 90.074f, Am45),
+            new(90.074f, 81.590f, A45),
+            new(112.718f, 84.428f, Am45),
+            new(115.526f, 87.266f, Am45),
+            new(87.266f, 84.428f, A45),
+            new(84.428f, 87.266f, A45),
+            new(84.428f, 87.266f, A45),
+            new(115.526f, 87.266f, Am45),
+            new(112.718f, 84.428f, Am45),
+            new(87.266f, 84.428f, A45),
+            new(109.88f, 81.59f, Am45),
+            new(118.364f, 90.074f, Am45),
+            new(90.074f, 81.59f, A45),
+            new(81.59f, 90.074f, A45),
+            new(121.202f, 92.912f, Am45),
+            new(78.782f, 92.912f, A45),
+            new(107.042f, 78.782f, Am45),
+            new(92.912f, 78.782f, A45),
+            new(104.234f, 75.944f, Am45),
+            new(124.041f, 95.750f, Am45),
+            new(95.750f, 75.944f, A45),
+            new(75.944f, 95.750f, A45),
+            new(73.106f, 98.558f, A45),
+            new(126.848f, 98.558f, Am45),
+            new(101.396f, 73.106f, Am45),
+            new(98.558f, 73.106f, A45)
+        ];
+
+        private static readonly Step[] PatternCardinal =
+        [
+            new(99.992f, 119.982f, Am180),
+            new(119.982f, 99.992f, Am90),
+
+            new(106.004f, 119.982f, Am180),
+            new(93.980f, 119.982f, Am180),
+            new(119.982f, 105.974f, Am90),
+            new(119.982f, 93.98f, Am90),
+            new(89.982f, 119.982f, Am180),
+            new(110.002f, 119.982f, Am180),
+            new(119.982f, 109.972f, Am90),
+            new(119.982f, 89.982f, Am90),
+            new(85.985f, 119.982f, Am180),
+            new(119.982f, 85.985f, Am90),
+            new(114f, 119.982f, Am180),
+            new(119.982f, 113.97f, Am90),
+            new(119.982f, 81.987f, Am90),
+            new(81.987f, 119.982f, Am180),
+            new(117.998f, 119.982f, Am180),
+            new(119.982f, 117.968f, Am90),
+
+            new(81.987f, 119.982f, Am180),
+            new(117.998f, 119.982f, Am180),
+            new(119.982f, 117.968f, Am90),
+            new(119.982f, 81.987f, Am90),
+
+            new(85.985f, 119.982f, Am180),
+            new(114f, 119.982f, Am180),
+            new(119.982f, 85.985f, Am90),
+            new(119.982f, 113.970f, Am90),
+            new(110.002f, 119.982f, Am180),
+            new(119.982f, 89.982f, Am90),
+            new(89.982f, 119.982f, Am180),
+            new(119.982f, 109.972f, Am90),
+            new(106.004f, 119.982f, Am180),
+            new(119.982f, 105.974f, Am90),
+            new(93.98f, 119.982f, Am180),
+            new(119.982f, 93.980f, Am90),
+            new(102.007f, 119.982f, Am180),
+            new(97.978f, 119.982f, Am180),
+            new(119.982f, 97.978f, Am90),
+            new(119.982f, 101.976f, Am90),
+            new(119.982f, 101.976f, Am90),
+            new(102.007f, 119.982f, Am180),
+            new(97.978f, 119.982f, Am180),
+            new(119.982f, 97.978f, Am90),
+            new(93.980f, 119.982f, Am180),
+            new(119.982f, 93.980f, Am90),
+            new(106.004f, 119.982f, Am180),
+            new(119.982f, 105.974f, Am90),
+            new(89.982f, 119.982f, Am180),
+            new(119.982f, 109.972f, Am90),
+            new(119.982f, 89.982f, Am90),
+            new(110.002f, 119.982f, Am180),
+            new(85.985f, 119.982f, Am180),
+            new(114f, 119.982f, Am180),
+            new(119.982f, 113.97f, Am90),
+            new(119.982f, 85.985f, Am90),
+            new(81.987f, 119.982f, Am180),
+            new(119.982f, 117.968f, Am90),
+            new(117.998f, 119.982f, Am180),
+            new(119.982f, 81.987f, Am90)
+        ];
+
+        private Step[]? _pattern;
+        private float _baseEndSec;
+        private int _numCasts;
+
+        public WyvernsRadianceExaflare2Component(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            _pattern = null;
+            _baseEndSec = 0f;
+            _numCasts = 0;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidWyvernsRadianceRect1);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceRect2);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceRect3);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId != AidWyvernsRadianceRect1 || _pattern != null)
+                return;
+            var deg = cast.RotationRad * RadToDeg;
+            if (deg >= 42f && deg <= 47f)
+            {
+                _pattern = PatternIntercardinal;
+                _baseEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 3.5f;
+                _numCasts = 0;
+            }
+            else if (deg >= -92f && deg <= -87f)
+            {
+                _pattern = PatternCardinal;
+                _baseEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 3.5f;
+                _numCasts = 0;
+            }
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is AidWyvernsRadianceRect1 or AidWyvernsRadianceRect2 or AidWyvernsRadianceRect3)
+            {
+                if (_pattern != null)
+                {
+                    _numCasts++;
+                    if (_numCasts >= _pattern.Length)
+                        _pattern = null;
+                }
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            if (_pattern != null && world.NowSec > _baseEndSec + 40f)
+                _pattern = null;
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            var pat = _pattern;
+            if (pat == null || _numCasts >= pat.Length)
+                return;
+
+            var maxWindow = _numCasts == 0 ? 6 : 8;
+            var count = Math.Min(maxWindow, pat.Length - _numCasts);
+            var endIdx = _numCasts + count;
+            var lastTime = _baseEndSec + StepDelays[endIdx - 1];
+            var firstTime = _baseEndSec + StepDelays[_numCasts];
+
+            for (var i = _numCasts; i < endIdx; i++)
+            {
+                var hitAt = _baseEndSec + StepDelays[i];
+                var halfW = i < 2 ? 4f : 2f;
+                var startSec = MathF.Max(world.NowSec, hitAt - 0.5f);
+                var spec = HazardSpec.Rect(
+                    pat[i].PosXZ, pat[i].FacingRad, 40f, halfW, startSec, hitAt,
+                    id: AidWyvernsRadianceRect2 ^ (uint)(i + 1), dangerWeight: 2f);
+
+                if (hitAt < lastTime - 0.05f || MathF.Abs(lastTime - firstTime) < 0.05f)
+                    sink.SubmitHazard(in spec);
+                else
+                    sink.SubmitFutureHazard(in spec);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tracks WyvernsRadianceRush charge telegraph rects (43908 / 43909 / 43910).
+    /// </summary>
+    private sealed class WyvernsRadianceRushComponent : EncounterComponent
+    {
+        private const int MaxCharges = 6;
+
+        private struct ChargeEntry
+        {
+            public Vector2 OriginXZ;
+            public float FacingRad;
+            public float Length;
+            public float EndSec;
+        }
+
+        private readonly ChargeEntry[] _charges = new ChargeEntry[MaxCharges];
+        private int _count;
+        private int _numCharges;
+
+        public WyvernsRadianceRushComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            Array.Clear(_charges, 0, _count);
+            _count = 0;
+            _numCharges = 0;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidWyvernsRadianceChargeTelegraph);
+            sink.RegisterOwnedActionId(AidRushFirst);
+            sink.RegisterOwnedActionId(AidRushRest);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId != AidWyvernsRadianceChargeTelegraph || _count >= MaxCharges)
+                return;
+            var target = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+            var delta = target - caster.PosXZ;
+            var len = delta.Length();
+            if (len < 0.5f)
+                return;
+            var facing = MechanicsMath.FacingFromDirection(delta);
+            var first = _numCharges == 0;
+            var endSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 2.5f) + (first ? 6f : 2.6f);
+            _charges[_count++] = new ChargeEntry
+            {
+                OriginXZ = caster.PosXZ,
+                FacingRad = facing,
+                Length = len,
+                EndSec = endSec
+            };
+            _numCharges++;
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is AidRushFirst or AidRushRest)
+            {
+                if (_count > 0)
+                {
+                    var rem = _count - 1;
+                    if (rem > 0) Array.Copy(_charges, 1, _charges, 0, rem);
+                    _charges[--_count] = default;
+                    if (_count == 0)
+                        _numCharges = 0;
+                }
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (world.NowSec > _charges[i].EndSec + 1.5f)
+                {
+                    var rem = _count - i - 1;
+                    if (rem > 0) Array.Copy(_charges, i + 1, _charges, i, rem);
+                    _charges[--_count] = default;
+                }
+            }
+            if (_count == 0)
+                _numCharges = 0;
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            for (var i = 0; i < _count; i++)
+            {
+                ref readonly var c = ref _charges[i];
+                var startSec = MathF.Max(world.NowSec, c.EndSec - 0.5f);
+                var spec = HazardSpec.Rect(
+                    c.OriginXZ, c.FacingRad, c.Length, 6f, startSec, c.EndSec,
+                    id: AidRushFirst ^ (uint)(i + 1), dangerWeight: 3f);
+                if (i == 0)
+                    sink.SubmitHazard(in spec);
+                else
+                    sink.SubmitFutureHazard(in spec);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tracks GuardianResonanceTowers (43921 tank tower r=4, 43920 party tower r=2, 43922 fail)
+    /// and temporarily blocks all soaking during initial GuardianResonanceAOE (43923) baits.
+    /// </summary>
+    private sealed class GuardianResonanceTowersComponent : EncounterComponent
+    {
+        private const int MaxTowers = 8;
+
+        private struct TowerEntry
+        {
+            public ulong CasterId;
+            public Vector2 PosXZ;
+            public float Radius;
+            public float EndSec;
+            public bool IsTankTower;
+        }
+
+        private readonly TowerEntry[] _towers = new TowerEntry[MaxTowers];
+        private int _count;
+        private bool _aoesStarted;
+        private bool _aoesEnded;
+
+        public GuardianResonanceTowersComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            Array.Clear(_towers, 0, _count);
+            _count = 0;
+            _aoesStarted = false;
+            _aoesEnded = false;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidGuardianResonanceTower1);
+            sink.RegisterOwnedActionId(AidGuardianResonanceTower2);
+            sink.RegisterOwnedActionId(AidGreaterResonance);
+            sink.RegisterOwnedActionId(AidGuardianResonanceAoe);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            var id = cast.ActionId;
+            if (id is AidGuardianResonanceTower1 or AidGuardianResonanceTower2)
+            {
+                if (_count < MaxTowers)
+                {
+                    _towers[_count++] = new TowerEntry
+                    {
+                        CasterId = caster.EntityId,
+                        PosXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
+                        Radius = id == AidGuardianResonanceTower1 ? 4f : 2f,
+                        EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 11f,
+                        IsTankTower = id == AidGuardianResonanceTower1
+                    };
+                }
+            }
+            else if (id == AidGuardianResonanceAoe)
+            {
+                if (!_aoesStarted)
+                {
+                    _aoesStarted = true;
+                }
+                else if (!_aoesEnded && _count > 0 && (_towers[0].EndSec - nowSec) < 4f)
+                {
+                    _aoesEnded = true;
+                }
+            }
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is AidGuardianResonanceTower1 or AidGuardianResonanceTower2)
+            {
+                for (var i = _count - 1; i >= 0; i--)
+                {
+                    if (_towers[i].CasterId == caster.EntityId)
+                    {
+                        var rem = _count - i - 1;
+                        if (rem > 0) Array.Copy(_towers, i + 1, _towers, i, rem);
+                        _towers[--_count] = default;
+                    }
+                }
+                if (_count == 0)
+                {
+                    _aoesStarted = false;
+                    _aoesEnded = false;
+                }
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (world.NowSec > _towers[i].EndSec + 1.0f)
+                {
+                    var rem = _count - i - 1;
+                    if (rem > 0) Array.Copy(_towers, i + 1, _towers, i, rem);
+                    _towers[--_count] = default;
+                }
+            }
+            if (_count == 0)
+            {
+                _aoesStarted = false;
+                _aoesEnded = false;
+            }
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (_count == 0)
+                return;
+
+            var tankMask = PartyBitMask.Empty;
+            for (var i = 0; i < world.Party.Length; i++)
+            {
+                if (world.Party[i].Role == JobRole.Tank)
+                    tankMask = tankMask.With(i);
+            }
+            var nonTankMask = PartyBitMask.All8 & ~tankMask;
+            var blockAll = _aoesStarted && !_aoesEnded;
+            var selfSlot = world.PlayerSlot;
+
+            var slots = default(SlotCandidateBuffer8);
+            byte slotCount = 0;
+            var earliest = float.MaxValue;
+
+            for (var i = 0; i < _count; i++)
+            {
+                ref readonly var t = ref _towers[i];
+                if (t.EndSec < earliest)
+                    earliest = t.EndSec;
+
+                var forbidden = blockAll
+                    ? PartyBitMask.All8
+                    : (t.IsTankTower ? nonTankMask : tankMask);
+
+                var selfForbidden = selfSlot >= 0 && forbidden.Has(selfSlot);
+                if (selfForbidden)
+                {
+                    sink.SubmitHazard(HazardSpec.Circle(
+                        t.PosXZ, t.Radius + (blockAll ? 4.5f : 0f), world.NowSec, t.EndSec,
+                        id: AidGuardianResonanceTower1 ^ (uint)(i + 1), dangerWeight: 4f));
+                }
+
+                if (slotCount < 8)
+                {
+                    slots[slotCount] = new SlotCandidateSpec
+                    {
+                        SlotIndex = slotCount,
+                        AnchorXZ = t.PosXZ,
+                        CoreRadiusYalms = t.Radius,
+                        AllowedPositions = PartyPositionMask.All,
+                        ForbiddenPartyMask = forbidden,
+                        IsVitalSlot = true
+                    };
+                    slotCount++;
+                }
+            }
+
+            if (slotCount > 0 && !blockAll)
+            {
+                sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                {
+                    RuleId = AidGuardianResonanceTower1,
+                    StageIndex = 0,
+                    Mode = SlotAssignmentMode.PriorityQueue,
+                    SlotCount = slotCount,
+                    Slots = slots,
+                    ResolveAtSec = earliest,
+                    AllowedPartyMask = PartyBitMask.All8
+                });
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tracks WyvernsVengeance exaflare circles (43926 / 43927 / 43952 / 43953)
+    /// and WyvernsRadianceCrackedCrystal explosions (44809 / 44810 / 43924 / 43925).
+    /// </summary>
+    private sealed class WyvernsVengeanceAndCrystalsComponent : EncounterComponent
+    {
+        private const int MaxLines = 16;
+        private const int MaxCrystals = 16;
+
+        private struct ExaLine
+        {
+            public uint Id;
+            public Vector2 NextPosXZ;
+            public Vector2 DirXZ;
+            public float NextHitSec;
+            public int Remaining;
+        }
+
+        private struct CrystalAoe
+        {
+            public Vector2 PosXZ;
+            public float Radius;
+            public float EndSec;
+            public uint ActionId;
+        }
+
+        private readonly ExaLine[] _lines = new ExaLine[MaxLines];
+        private int _lineCount;
+        private uint _seq = 1u;
+
+        private readonly CrystalAoe[] _crystals = new CrystalAoe[MaxCrystals];
+        private int _crystalCount;
+        private bool _crystalsAdded;
+        private bool _pendingCrystalScan;
+        private float _pendingCrystalEndSec;
+
+        public WyvernsVengeanceAndCrystalsComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            Array.Clear(_lines, 0, _lineCount);
+            _lineCount = 0;
+            _seq = 1u;
+            Array.Clear(_crystals, 0, _crystalCount);
+            _crystalCount = 0;
+            _crystalsAdded = false;
+            _pendingCrystalScan = false;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidWyvernsVengeanceFirst1);
+            sink.RegisterOwnedActionId(AidWyvernsVengeanceFirst2);
+            sink.RegisterOwnedActionId(AidWyvernsVengeanceRest1);
+            sink.RegisterOwnedActionId(AidWyvernsVengeanceRest2);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceCrackedCrystalBigVisual);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceCrackedCrystalSmallVisual);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceCrackedCrystalBig);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceCrackedCrystalSmall);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            var id = cast.ActionId;
+            if (id is AidWyvernsVengeanceFirst1 or AidWyvernsVengeanceFirst2)
+            {
+                if (_lineCount < MaxLines)
+                {
+                    var roundedDeg = MathF.Round(cast.RotationRad * RadToDeg);
+                    _lines[_lineCount++] = new ExaLine
+                    {
+                        Id = id ^ (_seq++ * 2654435761u),
+                        NextPosXZ = caster.PosXZ,
+                        DirXZ = MechanicsMath.DirectionFromFacing(roundedDeg * DegToRad),
+                        NextHitSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + (id == AidWyvernsVengeanceFirst1 ? 5f : 8f),
+                        Remaining = id == AidWyvernsVengeanceFirst1 ? 3 : 6
+                    };
+                }
+                if (!_crystalsAdded)
+                {
+                    _pendingCrystalScan = true;
+                    _pendingCrystalEndSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f)
+                        + (id == AidWyvernsVengeanceFirst1 ? 1.6f : 2.7f);
+                }
+            }
+            else if (id is AidWyvernsRadianceCrackedCrystalBig or AidWyvernsRadianceCrackedCrystalSmall)
+            {
+                var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                var radius = id == AidWyvernsRadianceCrackedCrystalBig ? 12f : 6f;
+                var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 1f;
+                for (var i = 0; i < _crystalCount; i++)
+                {
+                    if (Vector2.DistanceSquared(_crystals[i].PosXZ, pos) <= 1.5f)
+                    {
+                        _crystals[i].EndSec = endSec;
+                        return;
+                    }
+                }
+                if (_crystalCount < MaxCrystals)
+                {
+                    _crystals[_crystalCount++] = new CrystalAoe
+                    {
+                        PosXZ = pos,
+                        Radius = radius,
+                        EndSec = endSec,
+                        ActionId = id
+                    };
+                }
+            }
+        }
+
+        public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
+        {
+            if (!_crystalsAdded && iconId == IconWyvernsWeal)
+            {
+                _pendingCrystalScan = true;
+                _pendingCrystalEndSec = nowSec + 8.1f;
+            }
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            var id = cast.ActionId;
+            if (id is not (AidWyvernsVengeanceFirst1 or AidWyvernsVengeanceFirst2 or AidWyvernsVengeanceRest1 or AidWyvernsVengeanceRest2))
+                return;
+
+            var isFirst = id is AidWyvernsVengeanceFirst1 or AidWyvernsVengeanceFirst2;
+            var loc = isFirst ? caster.PosXZ : (cast.HasLocation ? cast.LocationXZ : caster.PosXZ);
+
+            for (var i = 0; i < _lineCount; i++)
+            {
+                if (Vector2.DistanceSquared(_lines[i].NextPosXZ, loc) <= 1.5f)
+                {
+                    _lines[i].Remaining--;
+                    if (_lines[i].Remaining <= 0)
+                    {
+                        var rem = _lineCount - i - 1;
+                        if (rem > 0) Array.Copy(_lines, i + 1, _lines, i, rem);
+                        _lines[--_lineCount] = default;
+                    }
+                    else
+                    {
+                        _lines[i].NextPosXZ = loc + (_lines[i].DirXZ * 8f);
+                        _lines[i].NextHitSec = nowSec + 1.1f;
+                    }
+                    return;
+                }
+            }
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is AidWyvernsRadianceCrackedCrystalBig or AidWyvernsRadianceCrackedCrystalSmall)
+            {
+                var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                for (var i = _crystalCount - 1; i >= 0; i--)
+                {
+                    if (Vector2.DistanceSquared(_crystals[i].PosXZ, pos) <= 1.5f)
+                    {
+                        RemoveCrystalAt(i);
+                        break;
+                    }
+                }
+                if (_crystalCount == 0)
+                    _crystalsAdded = false;
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            if (_pendingCrystalScan && !_crystalsAdded)
+            {
+                _pendingCrystalScan = false;
+                for (var i = 0; i < world.Actors.Length && _crystalCount < MaxCrystals; i++)
+                {
+                    ref readonly var a = ref world.Actors[i];
+                    if (a.IsDead)
+                        continue;
+                    if (a.DataId == OidCrackedCrystal1)
+                    {
+                        _crystals[_crystalCount++] = new CrystalAoe
+                        {
+                            PosXZ = a.PosXZ,
+                            Radius = 12f,
+                            EndSec = _pendingCrystalEndSec,
+                            ActionId = AidWyvernsRadianceCrackedCrystalBig
+                        };
+                    }
+                    else if (a.DataId == OidCrackedCrystal2)
+                    {
+                        _crystals[_crystalCount++] = new CrystalAoe
+                        {
+                            PosXZ = a.PosXZ,
+                            Radius = 6f,
+                            EndSec = _pendingCrystalEndSec,
+                            ActionId = AidWyvernsRadianceCrackedCrystalSmall
+                        };
+                    }
+                }
+                if (_crystalCount > 0)
+                    _crystalsAdded = true;
+            }
+
+            for (var i = _lineCount - 1; i >= 0; i--)
+            {
+                if (world.NowSec > _lines[i].NextHitSec + 2.5f)
+                {
+                    var rem = _lineCount - i - 1;
+                    if (rem > 0) Array.Copy(_lines, i + 1, _lines, i, rem);
+                    _lines[--_lineCount] = default;
+                }
+            }
+            for (var i = _crystalCount - 1; i >= 0; i--)
+            {
+                if (world.NowSec > _crystals[i].EndSec + 1.5f)
+                    RemoveCrystalAt(i);
+            }
+            if (_crystalCount == 0)
+                _crystalsAdded = false;
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            for (var i = 0; i < _lineCount; i++)
+            {
+                ref readonly var l = ref _lines[i];
+                sink.SubmitTrailingWave(new TrailingWaveSpec
+                {
+                    WaveId = l.Id,
+                    OriginXZ = l.NextPosXZ,
+                    DirectionXZ = l.DirXZ,
+                    RadiusYalms = 6f,
+                    StepDistanceYalms = 8f,
+                    IntervalSec = 1.1f,
+                    FirstHitAtSec = l.NextHitSec,
+                    RemainingSteps = l.Remaining
+                });
+                var steps = Math.Min(2, l.Remaining - 1);
+                for (var s = 1; s <= steps; s++)
+                {
+                    var hitAt = l.NextHitSec + (s * 1.1f);
+                    sink.SubmitFutureHazard(HazardSpec.Circle(
+                        l.NextPosXZ + (l.DirXZ * (8f * s)), 6f,
+                        MathF.Max(world.NowSec, hitAt - 0.5f), hitAt,
+                        id: unchecked(l.Id + (uint)s), isTrailingWave: true));
+                }
+            }
+
+            for (var i = 0; i < _crystalCount; i++)
+            {
+                ref readonly var c = ref _crystals[i];
+                var startSec = MathF.Max(world.NowSec, c.EndSec - 0.5f);
+                sink.SubmitHazard(HazardSpec.Circle(
+                    c.PosXZ, c.Radius, startSec, c.EndSec, id: c.ActionId ^ (uint)(i + 1), dangerWeight: 2.5f));
+            }
+        }
+
+        private void RemoveCrystalAt(int index)
+        {
+            var rem = _crystalCount - index - 1;
+            if (rem > 0) Array.Copy(_crystals, index + 1, _crystals, index, rem);
+            _crystals[--_crystalCount] = default;
+        }
+    }
+
+    /// <summary>
+    /// Tracks ClamorousChase limit cut icons (404..411), jump baits (43956 / 43959),
+    /// and 180-degree cleave cones (43957 / 43960).
+    /// </summary>
+    private sealed class ClamorousChaseComponent : EncounterComponent
+    {
+        private readonly uint[] _order = new uint[8];
+        private bool _active;
+        private bool _isCcw;
+        private int _numCasts;
+
+        private bool _cleaveActive;
+        private Vector2 _cleaveOrigin;
+        private float _cleaveFacing;
+        private float _cleaveEndSec;
+
+        public ClamorousChaseComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            Array.Clear(_order, 0, _order.Length);
+            _active = false;
+            _isCcw = false;
+            _numCasts = 0;
+            _cleaveActive = false;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            for (var icon = Icon1; icon <= Icon8; icon++)
+                sink.RegisterOwnedHeadmarkerId(icon);
+            sink.RegisterOwnedActionId(AidClamorousChaseVisual1);
+            sink.RegisterOwnedActionId(AidClamorousChaseVisual2);
+            sink.RegisterOwnedActionId(AidClamorousChaseJump1);
+            sink.RegisterOwnedActionId(AidClamorousChaseJump2);
+            sink.RegisterOwnedActionId(AidClamorousChaseCleave1);
+            sink.RegisterOwnedActionId(AidClamorousChaseCleave2);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            switch (cast.ActionId)
+            {
+                case AidClamorousChaseVisual1:
+                    _isCcw = true;
+                    _active = true;
+                    _numCasts = 0;
+                    break;
+                case AidClamorousChaseVisual2:
+                    _isCcw = false;
+                    _active = true;
+                    _numCasts = 0;
+                    break;
+                case AidClamorousChaseCleave1:
+                case AidClamorousChaseCleave2:
+                    _cleaveActive = true;
+                    _cleaveOrigin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                    _cleaveFacing = cast.RotationRad;
+                    _cleaveEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 1f;
+                    break;
+            }
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is AidClamorousChaseCleave1 or AidClamorousChaseCleave2)
+                _cleaveActive = false;
+        }
+
+        public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
+        {
+            if (iconId is < Icon1 or > Icon8)
+                return;
+            var slot = actor.PartySlot;
+            if ((uint)slot < 8u)
+                _order[slot] = iconId - Icon1 + 1u;
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is AidClamorousChaseJump1 or AidClamorousChaseJump2)
+            {
+                _numCasts++;
+                if (_numCasts >= 8)
+                    _active = false;
+
+                var offsetRad = cast.ActionId == AidClamorousChaseJump1 ? (-90f * DegToRad) : (90f * DegToRad);
+                _cleaveActive = true;
+                _cleaveOrigin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                _cleaveFacing = cast.RotationRad + offsetRad;
+                _cleaveEndSec = nowSec + 2f;
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            if (_cleaveActive && world.NowSec > _cleaveEndSec + 0.5f)
+                _cleaveActive = false;
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (_cleaveActive)
+            {
+                var startSec = MathF.Max(world.NowSec, _cleaveEndSec - 0.5f);
+                sink.SubmitHazard(HazardSpec.Cone(
+                    _cleaveOrigin, _cleaveFacing, 60f, 90f * DegToRad, startSec, _cleaveEndSec,
+                    id: AidClamorousChaseCleave1, dangerWeight: 4f));
+            }
+
+            if (!_active)
+                return;
+
+            var selfSlot = world.PlayerSlot;
+            if ((uint)selfSlot < 8u)
+            {
+                var myOrder = _order[selfSlot];
+                if (myOrder > 0)
+                {
+                    var spot = GetCircleSpot(myOrder, _numCasts, _isCcw);
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.PointAnchor,
+                        TargetXZ = spot,
+                        RadiusYalms = 2f,
+                        TargetPartyMask = PartyBitMask.FromSlot(selfSlot),
+                        Weight = 5f,
+                        StartSec = world.NowSec,
+                        EndSec = world.NowSec + 3f,
+                        IsMandatory = false
+                    });
+                }
+            }
+
+            for (var i = 0; i < world.Party.Length; i++)
+            {
+                if (i == selfSlot)
+                    continue;
+                var o = (uint)i < 8u ? _order[i] : 0u;
+                if (o == 0 || o <= (uint)_numCasts || o > (uint)(_numCasts + 4))
+                    continue;
+                ref readonly var p = ref world.Party[i];
+                if (p.IsDead)
+                    continue;
+                sink.SubmitHazard(HazardSpec.Circle(
+                    p.PosXZ, 6f, world.NowSec, world.NowSec + 3f,
+                    HazardCertainty.AllyOwnedDynamic, p.EntityId, AidClamorousChaseJump1 ^ (uint)i, dangerWeight: 2f));
+            }
+        }
+
+        private static Vector2 GetCircleSpot(uint order, int numCasts, bool isCcw)
+        {
+            if (order <= (uint)(numCasts + 4) && order > (uint)numCasts)
+            {
+                if (isCcw)
+                {
+                    return order switch
+                    {
+                        1 or 5 => new Vector2(80f, 100f),
+                        2 or 6 => new Vector2(100f, 120f),
+                        3 or 7 => new Vector2(120f, 100f),
+                        _ => new Vector2(100f, 80f)
+                    };
+                }
+                return order switch
+                {
+                    1 or 5 => new Vector2(120f, 100f),
+                    2 or 6 => new Vector2(100f, 120f),
+                    3 or 7 => new Vector2(80f, 100f),
+                    _ => new Vector2(100f, 80f)
+                };
+            }
+            return ArenaCenterXZ;
+        }
+    }
+
+    /// <summary>
+    /// Tracks WyvernsWeal icon laser bait (Icon 470) and laser line AOEs (43937 / 43938).
+    /// </summary>
+    private sealed class WyvernsWealComponent : EncounterComponent
+    {
+        private const int MaxLasers = 8;
+
+        private struct LaserEntry
+        {
+            public ulong CasterId;
+            public uint ActionId;
+            public Vector2 OriginXZ;
+            public float FacingRad;
+            public float EndSec;
+        }
+
+        private bool _baitActive;
+        private ulong _baitTargetId;
+        private float _baitStartSec;
+        private float _baitEndSec;
+
+        private readonly LaserEntry[] _lasers = new LaserEntry[MaxLasers];
+        private int _laserCount;
+
+        public WyvernsWealComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            _baitActive = false;
+            _baitTargetId = 0UL;
+            Array.Clear(_lasers, 0, _laserCount);
+            _laserCount = 0;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedHeadmarkerId(IconWyvernsWeal);
+            sink.RegisterOwnedActionId(AidWyvernsWealVisual1);
+            sink.RegisterOwnedActionId(AidWyvernsWealFirst);
+            sink.RegisterOwnedActionId(AidWyvernsWealRepeat);
+        }
+
+        public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
+        {
+            if (iconId == IconWyvernsWeal)
+            {
+                _baitActive = true;
+                _baitTargetId = targetEntityId != 0UL ? targetEntityId : actor.EntityId;
+                _baitStartSec = nowSec;
+                _baitEndSec = nowSec + 8.1f;
+            }
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is AidWyvernsWealFirst or AidWyvernsWealRepeat)
+            {
+                if (cast.ActionId == AidWyvernsWealFirst)
+                    _baitActive = false;
+                if (_laserCount < MaxLasers)
+                {
+                    _lasers[_laserCount++] = new LaserEntry
+                    {
+                        CasterId = caster.EntityId,
+                        ActionId = cast.ActionId,
+                        OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
+                        FacingRad = cast.RotationRad,
+                        EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + (cast.ActionId == AidWyvernsWealFirst ? 2f : 0.5f)
+                    };
+                }
+            }
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is AidWyvernsWealFirst or AidWyvernsWealRepeat)
+            {
+                for (var i = _laserCount - 1; i >= 0; i--)
+                {
+                    if (_lasers[i].CasterId == caster.EntityId && _lasers[i].ActionId == cast.ActionId)
+                    {
+                        var rem = _laserCount - i - 1;
+                        if (rem > 0) Array.Copy(_lasers, i + 1, _lasers, i, rem);
+                        _lasers[--_laserCount] = default;
+                    }
+                }
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            if (_baitActive && world.NowSec > _baitEndSec + 0.5f)
+                _baitActive = false;
+            for (var i = _laserCount - 1; i >= 0; i--)
+            {
+                if (world.NowSec > _lasers[i].EndSec + 0.5f)
+                {
+                    var rem = _laserCount - i - 1;
+                    if (rem > 0) Array.Copy(_lasers, i + 1, _lasers, i, rem);
+                    _lasers[--_laserCount] = default;
+                }
+            }
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (_baitActive && world.HasPrimaryBoss && _baitTargetId != 0UL && _baitTargetId != world.Player.EntityId)
+            {
+                if (world.TryFindActor(_baitTargetId, out var target) && !target.IsDead)
+                {
+                    var facing = MechanicsMath.FacingBetween(world.PrimaryBoss.PosXZ, target.PosXZ);
+                    sink.SubmitHazard(HazardSpec.Rect(
+                        world.PrimaryBoss.PosXZ, facing, 60f, 3f, _baitStartSec, _baitEndSec,
+                        certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: world.PrimaryBoss.EntityId, id: AidWyvernsWealFirst, dangerWeight: 2.5f));
+                }
+            }
+
+            for (var i = 0; i < _laserCount; i++)
+            {
+                ref readonly var l = ref _lasers[i];
+                var startSec = MathF.Max(world.NowSec, l.EndSec - 0.5f);
+                sink.SubmitHazard(HazardSpec.Rect(
+                    l.OriginXZ, l.FacingRad, 60f, 3f, startSec, l.EndSec, id: l.ActionId ^ (uint)(i + 1), dangerWeight: 3f));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tracks WyvernsOuroblade (180-deg cones), SteeltailThrust (60x3 rects),
+    /// WyvernsRadianceCircle (r=6), WyvernsRadianceChainbladeCharge (r=12), and ConcentricTelegraph (r=8).
+    /// </summary>
+    private sealed class OurobladeAndSteeltailComponent : EncounterComponent
+    {
+        private const int MaxActive = 16;
+
+        private struct Entry
+        {
+            public ulong CasterId;
+            public uint ActionId;
+            public HazardShape Shape;
+            public Vector2 OriginXZ;
+            public float FacingRad;
+            public float Param1;
+            public float Param2;
+            public float EndSec;
+        }
+
+        private readonly Entry[] _entries = new Entry[MaxActive];
+        private int _count;
+
+        public OurobladeAndSteeltailComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            Array.Clear(_entries, 0, _count);
+            _count = 0;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidWyvernsOuroblade1);
+            sink.RegisterOwnedActionId(AidWyvernsOuroblade2);
+            sink.RegisterOwnedActionId(AidWyvernsOuroblade3);
+            sink.RegisterOwnedActionId(AidWyvernsOuroblade4);
+            sink.RegisterOwnedActionId(AidSteeltailThrust1);
+            sink.RegisterOwnedActionId(AidSteeltailThrust2);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceCircle);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceChainbladeCharge);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceConcentricTelegraph);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (_count >= MaxActive)
+                return;
+            var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+            var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f;
+
+            switch (cast.ActionId)
+            {
+                case AidWyvernsOuroblade1:
+                case AidWyvernsOuroblade2:
+                case AidWyvernsOuroblade3:
+                case AidWyvernsOuroblade4:
+                    _entries[_count++] = new Entry
+                    {
+                        CasterId = caster.EntityId,
+                        ActionId = cast.ActionId,
+                        Shape = HazardShape.Cone,
+                        OriginXZ = pos,
+                        FacingRad = cast.RotationRad,
+                        Param1 = 40f,
+                        Param2 = 90f * DegToRad,
+                        EndSec = endSec
+                    };
+                    break;
+                case AidSteeltailThrust1:
+                case AidSteeltailThrust2:
+                    _entries[_count++] = new Entry
+                    {
+                        CasterId = caster.EntityId,
+                        ActionId = cast.ActionId,
+                        Shape = HazardShape.Rect,
+                        OriginXZ = pos,
+                        FacingRad = cast.RotationRad,
+                        Param1 = 60f,
+                        Param2 = 3f,
+                        EndSec = endSec
+                    };
+                    break;
+                case AidWyvernsRadianceCircle:
+                    _entries[_count++] = new Entry
+                    {
+                        CasterId = caster.EntityId,
+                        ActionId = cast.ActionId,
+                        Shape = HazardShape.Circle,
+                        OriginXZ = pos,
+                        Param1 = 6f,
+                        EndSec = endSec
+                    };
+                    break;
+                case AidWyvernsRadianceChainbladeCharge:
+                    _entries[_count++] = new Entry
+                    {
+                        CasterId = caster.EntityId,
+                        ActionId = cast.ActionId,
+                        Shape = HazardShape.Circle,
+                        OriginXZ = pos,
+                        Param1 = 12f,
+                        EndSec = endSec
+                    };
+                    break;
+                case AidWyvernsRadianceConcentricTelegraph:
+                    _entries[_count++] = new Entry
+                    {
+                        CasterId = caster.EntityId,
+                        ActionId = cast.ActionId,
+                        Shape = HazardShape.Circle,
+                        OriginXZ = pos,
+                        Param1 = 8f,
+                        EndSec = endSec
+                    };
+                    break;
+            }
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (_entries[i].CasterId == caster.EntityId && _entries[i].ActionId == cast.ActionId)
+                {
+                    var rem = _count - i - 1;
+                    if (rem > 0) Array.Copy(_entries, i + 1, _entries, i, rem);
+                    _entries[--_count] = default;
+                }
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (world.NowSec > _entries[i].EndSec + 0.5f)
+                {
+                    var rem = _count - i - 1;
+                    if (rem > 0) Array.Copy(_entries, i + 1, _entries, i, rem);
+                    _entries[--_count] = default;
+                }
+            }
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            for (var i = 0; i < _count; i++)
+            {
+                ref readonly var e = ref _entries[i];
+                var startSec = MathF.Max(world.NowSec, e.EndSec - 0.5f);
+                var id = e.ActionId ^ (uint)(i + 1);
+                var spec = e.Shape switch
+                {
+                    HazardShape.Cone => HazardSpec.Cone(e.OriginXZ, e.FacingRad, e.Param1, e.Param2, startSec, e.EndSec, id: id),
+                    HazardShape.Rect => HazardSpec.Rect(e.OriginXZ, e.FacingRad, e.Param1, e.Param2, startSec, e.EndSec, id: id),
+                    _ => HazardSpec.Circle(e.OriginXZ, e.Param1, startSec, e.EndSec, id: id)
+                };
+                sink.SubmitHazard(in spec);
+            }
+        }
+    }
+}

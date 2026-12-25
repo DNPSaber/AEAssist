@@ -175,8 +175,7 @@ public sealed class UniversalCombatGoalAndClearanceTests
             configuredExtraYalms: 1.0f,
             isTurretMode: true,
             isCasting: true,
-            hasLeyLinesCenter: false,
-            leyLinesCenterXZ: Vector2.Zero,
+            hasActiveStationAnchor: false,
             targetInAttackRing: true);
         Assert.Equal(0f, casterExtra);
     }

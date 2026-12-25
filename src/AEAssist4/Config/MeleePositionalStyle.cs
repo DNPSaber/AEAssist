@@ -74,6 +74,8 @@ public sealed class MeleePositionalStyle
     public bool PlayerPointAutoColor { get; set; } = true;
     /// <summary>范围圈以玩家自身高度绘制（默认开启；关闭时跟随目标高度）。</summary>
     public bool RangeRingAtPlayerHeight { get; set; } = true;
+    /// <summary>使用远程职业（远程物理、法系、治疗）时不绘制辅助范围圈（默认开启）。</summary>
+    public bool HideRangeRingsForRanged { get; set; } = true;
     public MeleePositionalPen Border { get; set => field = value ?? new(UiColors.TextPrimary); } = new(UiColors.TextPrimary);
     public MeleePositionalPen AttackRange { get; set => field = value ?? new(UiColors.PositionalAttackRange); } = new(UiColors.PositionalAttackRange);
     public MeleePositionalPen GibbonRange { get; set => field = value ?? new(UiColors.Info); } = new(UiColors.Info);

@@ -107,6 +107,9 @@ public sealed class TimelineScriptHost : IDisposable
     private TimelineTargetSwitchPolicy? _pendingTargetSwitchPolicy;
     private float _pendingTargetSwitchMaxRangeYalms;
     private bool _pendingTargetSwitchPhaseBound;
+    private bool _hasPendingMobilityLease;
+    private MobilityLease _pendingMobilityLease;
+    private bool _pendingMobilityLeasePhaseBound;
 
     private TimelinePhaseState _currentPhaseState;
     private ITimelineFactSource? _currentFacts;
@@ -445,6 +448,15 @@ public sealed class TimelineScriptHost : IDisposable
     /// <summary>当前缓冲自动选敌切换策略是否绑定阶段边界。</summary>
     public bool PendingTargetSwitchPhaseBound => _pendingTargetSwitchPhaseBound;
 
+    /// <summary>本帧是否缓冲了待下发的位移租约。</summary>
+    public bool HasPendingMobilityLease => _hasPendingMobilityLease;
+
+    /// <summary>本帧缓冲的位移租约快照。</summary>
+    public MobilityLease PendingMobilityLease => _pendingMobilityLease;
+
+    /// <summary>本帧缓冲的位移租约是否绑定阶段边界。</summary>
+    public bool PendingMobilityLeasePhaseBound => _pendingMobilityLeasePhaseBound;
+
     /// <summary>更新指定已声明策略选项的运行时取值（校验在允许值列表内）。</summary>
     public bool SetOptionValue(string key, string value)
     {
@@ -680,6 +692,9 @@ public sealed class TimelineScriptHost : IDisposable
         _pendingTargetSwitchPolicy = null;
         _pendingTargetSwitchMaxRangeYalms = 0f;
         _pendingTargetSwitchPhaseBound = false;
+        _hasPendingMobilityLease = false;
+        _pendingMobilityLease = default;
+        _pendingMobilityLeasePhaseBound = false;
     }
 
     /// <inheritdoc />
@@ -1235,6 +1250,59 @@ public sealed class TimelineScriptHost : IDisposable
             host._pendingTurretHoldMode = mode;
             host._pendingTurretHoldTtlMs = Math.Min(ttlMs, MaxGuidanceTtlMs);
             host._pendingTurretHoldPhaseBound = phaseBound;
+        }
+
+        public void GrantMobilityLease(
+            uint actionId = 0u,
+            int validWindowMs = 5_000,
+            byte maxChargesToConsume = 1,
+            byte minChargesToReserve = 0,
+            MobilityUsageFlags allowedUsage = MobilityUsageFlags.All,
+            bool allowEarlyDamaging = false,
+            bool allowLastCharge = false,
+            bool phaseBound = true)
+        {
+            if (validWindowMs <= 0)
+            {
+                host.LogRateLimited(warning: true, $"Dropped GrantMobilityLease with non-positive window {validWindowMs}ms.");
+                host.EmitActionDrop("GrantMobilityLease", "non-positive-window");
+                return;
+            }
+
+            var clampedWindow = (int)Math.Min(validWindowMs, MaxGuidanceTtlMs);
+            host._pendingMobilityLease = MobilityLease.Grant(
+                actionId: actionId,
+                allowedUsage: allowedUsage,
+                validWindowMs: clampedWindow,
+                issuedAtMs: host._currentSampledAtMs,
+                maxChargesToConsume: maxChargesToConsume,
+                minChargesToReserve: minChargesToReserve,
+                maxAllowedTier: MobilityTier.Tier2Damaging,
+                allowEarlyDamagingConsumption: allowEarlyDamaging,
+                allowLastCharge: allowLastCharge,
+                allowEmergencyOnly: false,
+                priority: 10);
+            host._pendingMobilityLeasePhaseBound = phaseBound;
+            host._hasPendingMobilityLease = true;
+        }
+
+        public void RevokeMobilityLease(uint actionId = 0u, int validWindowMs = 5_000, bool phaseBound = true)
+        {
+            if (validWindowMs <= 0)
+            {
+                host.LogRateLimited(warning: true, $"Dropped RevokeMobilityLease with non-positive window {validWindowMs}ms.");
+                host.EmitActionDrop("RevokeMobilityLease", "non-positive-window");
+                return;
+            }
+
+            var clampedWindow = (int)Math.Min(validWindowMs, MaxGuidanceTtlMs);
+            host._pendingMobilityLease = MobilityLease.Revoke(
+                actionId: actionId,
+                validWindowMs: clampedWindow,
+                issuedAtMs: host._currentSampledAtMs,
+                priority: byte.MaxValue);
+            host._pendingMobilityLeasePhaseBound = phaseBound;
+            host._hasPendingMobilityLease = true;
         }
 
         public void SetPreferredAmAllies(PartyPositionMask preferredMask, bool preferClosestInMask = true, long ttlMs = 15_000, bool phaseBound = true)

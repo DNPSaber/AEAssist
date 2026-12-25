@@ -7,7 +7,7 @@
 - 装配：`SimulatorEnvironment` (`EnvironmentMember`/`AdapterVerdict`/`AdapterLedgerEntry`/`NarrowPortBinding`/`FrameworkUpdateSuppression`), `MockDalamudHost`
 - 对象视图 (`WorldGameObject.cs`)：`WorldGameObject`, `WorldCharacter`, `WorldBattleChara`, `WorldPlayerCharacter`, `WorldPartyMember`, `WorldObjects`, `WorldObjectFacts`, `WorldObjectReader`, `WorldCustomizeData`
 - Dalamud：`MockBuddyList`, `MockChatGui`, `MockClientState`, `MockCommandManager`, `MockCondition`, `MockDataManager`, `MockDebouncer`, `MockDtrBar`, `MockDutyState`, `MockFramework`, `MockGameInteropProvider`, `MockJobGauges`, `MockKeyState`, `MockManifest`, `MockObjectTable`, `MockPartyList`, `MockPlayerState`, `MockPluginInterface` (`MockSanitizer`), `MockPluginLog`, `MockTargetManager`, `MockTextureProvider`, `MockToastGui`, `MockUiBuilder`, `MockWindowHost`
-- MemApi：`MockMemApiAction`, `MockMemApiCombat`, `MockMemApiCombatEventCapture`, `MockMemApiData`, `MockMemApiDuty`, `MockMemApiDutyControl`, `MockMemApiEventDialog`, `MockMemApiFieldMarkers`, `MockMemApiIcon`, `MockMemApiJobGauge`, `MockMemApiManualActions`, `MockMemApiMovement`, `MockMemApiNavigation`, `MockMemApiNpcRepair`, `MockMemApiReturn`, `MockMemApiWorldInteraction`, `MockTargetFacts`
+- MemApi：`MockMemApiAction`, `MockMemApiCollision`, `MockMemApiCombat`, `MockMemApiCombatEventCapture`, `MockMemApiData`, `MockMemApiDuty`, `MockMemApiDutyControl`, `MockMemApiEventDialog`, `MockMemApiFieldMarkers`, `MockMemApiIcon`, `MockMemApiJobGauge`, `MockMemApiManualActions`, `MockMemApiMovement`, `MockMemApiNavigation`, `MockMemApiNpcRepair`, `MockMemApiReturn`, `MockMemApiWorldInteraction`, `MockTargetFacts`
 
 ## 环境面与替换边界
 
@@ -17,7 +17,7 @@
 - `SimulatorEnvironment.Ledger` + `SimulatorEnvironment.Ports`：
   - 生产：`IMemApiAura`/`IMemApiClient`/`IMemApiTextures`/`IMemApiTexture`。
   - 窄口子：`IMemApiTarget` 跑生产实现，3 处内存/表读由 `ITargetFacts` (`MockTargetFacts`) 回答。
-  - 整体替身：`IMemApiAction`（`MockMemApiAction` 透传世界并抑制真 `MemApiAction` 每帧槽）, `IMemApiCombat`/`IMemApiCombatEventCapture`/`IMemApiData`/`IMemApiDuty`/`IMemApiDutyControl`/`IMemApiEventDialog`/`IMemApiFieldMarkers`（默认全未激活）/`IMemApiIcon`/`IMemApiJobGauge`/`IMemApiManualActions`/`IMemApiMovement`/`IMemApiNavigation`/`IMemApiNpcRepair`/`IMemApiReturn`/`IMemApiWorldInteraction`。
+  - 整体替身：`IMemApiAction`（`MockMemApiAction` 透传世界并抑制真 `MemApiAction` 每帧槽）, `IMemApiCollision`（默认 `IsAvailable=false`，支持可编程地面/挖洞/空气墙）/`IMemApiCombat`/`IMemApiCombatEventCapture`/`IMemApiData`/`IMemApiDuty`/`IMemApiDutyControl`/`IMemApiEventDialog`/`IMemApiFieldMarkers`（默认全未激活）/`IMemApiIcon`/`IMemApiJobGauge`/`IMemApiManualActions`/`IMemApiMovement`/`IMemApiNavigation`/`IMemApiNpcRepair`/`IMemApiReturn`/`IMemApiWorldInteraction`。
   - 无替身：`IMemApiTargetOutline` (`Address==0` 跳过), `IMemApiEnemyActionEffects`/`IMemApiDamageVfx`/`IMemApiCountdown`/`IMemApiStatus`（`Address==0` 返回 false）。
   - `IMemApiWorldProjection` 使用生产实现，模拟角色的 `Address == 0`，因此返回 false 并跳过原生相机读取。
 - `IKeyState` 由 `MockDalamudHost.MockKeyState` 单例替换。

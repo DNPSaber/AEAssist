@@ -74,6 +74,29 @@ internal sealed class WarriorPolicy
         _burstCadence.ObserveOwnBurst(frame, ownBurstActive);
     }
 
+    internal void PublishMobilityLease(ICombatFrame frame, ICallbackContext context, AcrTimelineView? timeline)
+    {
+        if (frame.Encounter.InCombat != true)
+        {
+            context.ClearMobilityLease();
+            return;
+        }
+
+        var hasTarget = TargetQuery.TryAttackTarget(frame, out var targetEntity, out _);
+        EntitySnapshot? target = hasTarget ? targetEntity : null;
+        var inOwnBurst = HasStatus(frame, ReleaseStatus)
+            || HasStatus(frame, BerserkStatus)
+            || FrameQuery.RecentlyUsedAction(frame, Burst.Key, 15_000);
+        var burst = ReadBurstWindow(frame, target, timeline, TimelineNowMs(frame), inOwnBurst);
+        AcrMobilityLeasePublisher.PublishDamagingGapCloserPolicy(
+            frame,
+            context,
+            in burst,
+            actionId: 7386u,
+            minChargesToReserveOutsideBurst: 1,
+            allowEarlyWhenCappedOrOutOfMelee: true);
+    }
+
     public ResolverResult Gcd(
         ICombatFrame frame,
         IResolverContext context,

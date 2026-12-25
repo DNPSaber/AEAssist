@@ -276,7 +276,7 @@ internal static class MultiWaveLookahead
         in SolverPlayerState player,
         in SolverConfig cfg,
         float nowSec,
-        bool anyInLeyLines,
+        bool anyInStationAnchor,
         bool anyWithinSlidecast,
         float singleStepCap,
         float maxRatchetCap,
@@ -285,15 +285,15 @@ internal static class MultiWaveLookahead
     {
         var chordDist = Vector2.Distance(candidate, selfPos);
         var effPathLen = pathLengthYalms >= 0f ? pathLengthYalms : chordDist;
-        var inLl = player.HasActiveLeyLines
-            && Vector2.Distance(candidate, player.ActiveLeyLinesCenterXZ) <= 2.87f;
+        var hasPrimaryAnchor = player.ValueZones.TryGetPrimarySelfAnchor(out var primaryAnchor);
+        var inAnchor = hasPrimaryAnchor && primaryAnchor.Contains(candidate);
 
         var turretExtra = 0f;
         if (cfg.TurretModeEnabled)
         {
-            if (player.HasActiveLeyLines && anyInLeyLines && !inLl)
-                turretExtra += 50.0f;
-            if (!inLl && !domain.Arena.IsUnbounded)
+            if (hasPrimaryAnchor && anyInStationAnchor && !inAnchor)
+                turretExtra += primaryAnchor.LeaveCliffPenalty > 0f ? primaryAnchor.LeaveCliffPenalty : 50.0f;
+            if (!inAnchor && !domain.Arena.IsUnbounded)
             {
                 var distToEdge = domain.Arena.SignedDistanceInside(candidate, applyPlayerInset: true);
                 if (distToEdge < 5.0f)
@@ -309,10 +309,11 @@ internal static class MultiWaveLookahead
 
         if (!useLayeredObjective && !combatValue.IsActive)
         {
-            var evalGoal = cfg.TurretModeEnabled && player.HasActiveLeyLines
-                ? (inLl
-                    ? legacyGoal with { IsInActiveLeyLines = true, EdgeSoftWeight = legacyGoal.EdgeSoftWeight * 0.15f }
-                    : legacyGoal with { IsInActiveLeyLines = true })
+            var softScale = inAnchor ? player.ValueZones.ComputeMinEdgeSoftWeightScale(candidate, nowSec) : 1.0f;
+            var evalGoal = cfg.TurretModeEnabled && hasPrimaryAnchor
+                ? (inAnchor && softScale < 1.0f
+                    ? legacyGoal with { IsInActiveStationAnchor = true, EdgeSoftWeight = legacyGoal.EdgeSoftWeight * softScale }
+                    : legacyGoal with { IsInActiveStationAnchor = true })
                 : legacyGoal;
             var pathDetourExtra = MathF.Max(0f, effPathLen - chordDist) * MathF.Max(0.5f, evalGoal.DistanceWeight);
             var ctgCost = stage1CostToGo > 0f && float.IsFinite(stage1CostToGo)
@@ -323,7 +324,7 @@ internal static class MultiWaveLookahead
             return total;
         }
 
-        var hardPenalty = hardConstraints.EvaluatePenalty(candidate, player.HasActiveLeyLines, nowSec);
+        var hardPenalty = hardConstraints.EvaluatePenalty(candidate, hasPrimaryAnchor, nowSec);
         float combatCost;
         if (combatValue.IsActive)
         {
@@ -333,7 +334,8 @@ internal static class MultiWaveLookahead
                 minHazardSdf,
                 stage1CostToGo,
                 extraPenalty: turretExtra,
-                pathLengthOverrideYalms: effPathLen);
+                pathLengthOverrideYalms: effPathLen,
+                nowSec: nowSec);
         }
         else
         {

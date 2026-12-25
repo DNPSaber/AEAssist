@@ -62,7 +62,7 @@ public sealed class D13paglthanEncounterScript : MultiBossEncounterScript
             public override void Reset()
             {
                 _onTop = false;
-                Module.SetCurrentBounds(BottomBounds);
+                Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, BottomBounds);
             }
 
             public override void Update(in EncounterWorldView world)
@@ -71,7 +71,7 @@ public sealed class D13paglthanEncounterScript : MultiBossEncounterScript
                 if (onTop != _onTop)
                 {
                     _onTop = onTop;
-                    Module.SetCurrentBounds(onTop ? TopBounds : BottomBounds);
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, onTop ? TopBounds : BottomBounds);
                 }
             }
 

@@ -201,6 +201,12 @@ public sealed class MechanicsSettings
     /// <summary>Whether the mechanics solver may request sprint for imminent mechanics.</summary>
     public bool AutoSprintEnabled { get; set; } = true;
 
+    /// <summary>战斗中无危险且超出攻击射程时是否自动贴近目标攻击圈（完全归属机制避险模块，不依赖 DutyFlow）。</summary>
+    public bool AutoApproachTargetInCombat { get; set; } = true;
+
+    /// <summary>是否启用结合阶段时间轴与所选攻略的提前站位编排。</summary>
+    public bool EnableTimelineChoreography { get; set; } = true;
+
     /// <summary>机制避险规划器调度职业位移技能的授权策略（默认保守：自动使用 Tier 0 纯位移与冲刺，Tier 2 带威力突进仅限有效租约或救命危局）。</summary>
     public MobilityExecutionPolicy MobilityPolicy { get; set; } = MobilityExecutionPolicy.Conservative;
 

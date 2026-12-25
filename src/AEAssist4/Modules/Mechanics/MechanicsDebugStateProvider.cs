@@ -75,6 +75,21 @@ internal sealed class MechanicsDebugStateProvider(
             ["arenaKind"] = coordinator.LastArenaBounds.Kind.ToString()
         };
 
+        var floor = coordinator.GetDynamicFloorDebugInfo();
+        target["dynamicFloor"] = new JsonObject
+        {
+            ["available"] = floor.Available,
+            ["hasData"] = floor.HasData,
+            ["walkableCells"] = floor.WalkableCells,
+            ["blockedCells"] = floor.BlockedCells,
+            ["reachableCells"] = floor.ReachableCells,
+            ["disconnectedCells"] = floor.DisconnectedCells,
+            ["topologyVersion"] = floor.TopologyVersion,
+            ["lastFrameRays"] = floor.LastFrameRays,
+            ["mismatchCount"] = floor.MismatchCount,
+            ["lastMismatchKind"] = floor.LastMismatchKind
+        };
+
         target["solver"] = new JsonObject
         {
             ["mode"] = stats.SolveMode.ToString(),

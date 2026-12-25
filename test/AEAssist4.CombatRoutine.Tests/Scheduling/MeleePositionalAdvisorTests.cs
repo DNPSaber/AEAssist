@@ -462,13 +462,74 @@ public sealed class MeleePositionalAdvisorTests
     public void AttackRangeFollowsRoleDistanceOnTopOfBothHitboxes(JobRole role, float attackRange)
     {
         var camera = new TestCamera();
-        var style = new MeleePositionalStyle();
+        var style = new MeleePositionalStyle { HideRangeRingsForRanged = false };
         style.AttackRange.Enabled = true;
         var guides = MeleePositionalGuides.Capture(Frame(JobId.Samurai, role: role), style, camera, null);
 
         Assert.NotNull(guides);
         // 目标判定半径 1 + 玩家判定半径 0.5。
         Assert.Equal(1.5f + attackRange, guides.Value.AttackRadius, 4);
+    }
+
+    [Theory]
+    [InlineData(JobRole.RangedDps)]
+    [InlineData(JobRole.Healer)]
+    [InlineData(JobRole.MagicDps)]
+    public void PositionalHintSkipsRangedRoles(JobRole role)
+    {
+        var frame = Frame(JobId.Bard, role: role);
+        var camera = new TestCamera();
+
+        Assert.Null(MeleePositionalHint.Capture(frame, MeleePositionalAdvisor.Rear, default, camera));
+        Assert.Null(MeleePositionalHint.Capture(frame, MeleePositionalAdvisor.Flank, default, camera));
+    }
+
+    [Theory]
+    [InlineData(JobRole.RangedDps)]
+    [InlineData(JobRole.Healer)]
+    [InlineData(JobRole.MagicDps)]
+    public void RangedRolesHideRangeRingsByDefaultWithoutHidingPlayerPoint(JobRole role)
+    {
+        var frame = Frame(JobId.Bard, role: role);
+        var camera = new TestCamera();
+        var style = new MeleePositionalStyle();
+        style.AttackRange.Enabled = true;
+        style.GibbonRange.Enabled = true;
+
+        Assert.True(style.HideRangeRingsForRanged);
+        Assert.Null(MeleePositionalGuides.Capture(frame, style, camera, null));
+
+        style.PlayerPoint.Enabled = true;
+        var pointOnly = MeleePositionalGuides.Capture(frame, style, camera, null);
+        Assert.NotNull(pointOnly);
+        Assert.Equal(frame.Player.PositionYalms, pointOnly.Value.Player);
+        Assert.Null(pointOnly.Value.Target);
+        Assert.Equal(0f, pointOnly.Value.AttackRadius);
+
+        style.HideRangeRingsForRanged = false;
+        var withRing = MeleePositionalGuides.Capture(frame, style, camera, null);
+        Assert.NotNull(withRing);
+        Assert.NotNull(withRing.Value.Target);
+        // 目标判定半径 1 + 玩家判定半径 0.5 + 远程距离 25。
+        Assert.Equal(26.5f, withRing.Value.AttackRadius, 4);
+    }
+
+    [Theory]
+    [InlineData(JobRole.Tank)]
+    [InlineData(JobRole.MeleeDps)]
+    public void MeleeAndTankRolesKeepRangeRingsWhenHideRangedIsEnabled(JobRole role)
+    {
+        var camera = new TestCamera();
+        var style = new MeleePositionalStyle();
+        style.AttackRange.Enabled = true;
+
+        Assert.True(style.HideRangeRingsForRanged);
+        var guides = MeleePositionalGuides.Capture(Frame(JobId.Samurai, role: role), style, camera, null);
+
+        Assert.NotNull(guides);
+        Assert.NotNull(guides.Value.Target);
+        // 目标判定半径 1 + 玩家判定半径 0.5 + 近战距离 3。
+        Assert.Equal(4.5f, guides.Value.AttackRadius, 4);
     }
 
     [Fact]

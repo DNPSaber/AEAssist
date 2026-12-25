@@ -662,4 +662,80 @@ test('diagnose --focus trust parses trust.context, emits coverage-specific sugge
   const cliText = runCliCmd(['diagnose', logPath, '--focus', 'trust'])
   assert.match(cliText, /Trust Context: dutyKey=d12mistwake\s+scriptState=Loaded\s+activeModule=D123ThundergustGriffinModule/)
   assert.match(cliText, /Coverage/)
+  assert.doesNotMatch(cliText, /Trust Dynamic Terrain Diffs/)
+  assert.doesNotMatch(cliText, /Trust Arena Bounds Mismatches/)
+})
+
+test('diagnose --focus trust parses trust.terrain.diff and trust.arena_mismatch with advice and HTML output', (t) => {
+  const dir = makeTempDir(t)
+  const logPath = join(dir, '20261225_090000_T1295_PLD_0001.jsonl')
+  const rows = [
+    { seq: 1, t: 0, m: 1000, lvl: 'inf', cat: 'combat', ev: 'combat.start', d: { schemaVersion: 1, fightId: 'terrain_arena_test', startedAtUtc: '2026-12-25T09:00:00Z', territoryId: 1295, jobId: 'Paladin', jobCode: 'PLD' } },
+    {
+      seq: 2, t: 12000, m: 13000, lvl: 'inf', cat: 'trust', ev: 'trust.terrain.diff', phase: 'P2',
+      d: {
+        dutyKey: 't_x6fe_1295',
+        stageId: 'P2',
+        mapEffects: [{ index: 4, state: 2 }],
+        disappearedCells: 18,
+        disappearedAabb: { minX: -12, maxX: 12, minZ: 4, maxZ: 20 },
+        restoredCells: 4,
+        restoredAabb: { minX: -4, maxX: 4, minZ: -4, maxZ: 0 },
+        reachableCells: 420,
+        disconnectedCells: 6,
+      },
+    },
+    {
+      seq: 3, t: 15500, m: 16500, lvl: 'wrn', cat: 'trust', ev: 'trust.arena_mismatch', phase: 'P2',
+      d: {
+        dutyKey: 't_x6fe_1295',
+        stageId: 'P2',
+        kind: 'player_outside_bounds',
+        durationSec: 1.75,
+        playerX: 10.5,
+        playerZ: 18.2,
+        signedDistanceInside: -3.4,
+        insideBlockedCells: 2,
+        arenaKind: 'Rect',
+      },
+    },
+    { seq: 4, t: 20000, m: 21000, lvl: 'inf', cat: 'combat', ev: 'combat.end', d: { endReason: 'combat_ended', hadCombat: true, durationMs: 20000 } },
+  ]
+  writeFileSync(logPath, rows.map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8')
+
+  const diag = JSON.parse(runCliCmd(['diagnose', logPath, '--focus', 'trust', '--json']))
+  assert.equal(diag.trust.terrainDiffs.count, 1)
+  assert.equal(diag.trust.terrainDiffs.totalDisappearedCells, 18)
+  assert.equal(diag.trust.terrainDiffs.totalRestoredCells, 4)
+  assert.equal(diag.trust.terrainDiffs.maxDisconnectedCells, 6)
+  assert.deepEqual(diag.trust.terrainDiffs.items[0].disappearedAabb, { minX: -12, maxX: 12, minZ: 4, maxZ: 20 })
+  assert.deepEqual(diag.trust.terrainDiffs.items[0].restoredAabb, { minX: -4, maxX: 4, minZ: -4, maxZ: 0 })
+  assert.equal(diag.trust.terrainDiffs.items[0].reachableCells, 420)
+  assert.equal(diag.trust.terrainDiffs.items[0].disconnectedCells, 6)
+
+  assert.equal(diag.trust.arenaMismatches.count, 1)
+  assert.equal(diag.trust.arenaMismatches.maxDurationSec, 1.75)
+  assert.equal(diag.trust.arenaMismatches.kinds.player_outside_bounds, 1)
+  assert.equal(diag.trust.arenaMismatches.items[0].signedDistanceInside, -3.4)
+  assert.equal(diag.trust.arenaMismatches.items[0].insideBlockedCells, 2)
+  assert.equal(diag.trust.arenaMismatches.items[0].arenaKind, 'Rect')
+
+  const mismatchFinding = diag.findings.find(f => f.id === 'trust_arena_mismatch')
+  assert.ok(mismatchFinding)
+  assert.equal(mismatchFinding.severity, 'error')
+  assert.match(mismatchFinding.suggestion, /SetCurrentBounds|DefaultBounds|ArenaCutout/)
+
+  const cliText = runCliCmd(['diagnose', logPath, '--focus', 'trust'])
+  assert.match(cliText, /Trust Dynamic Terrain Diffs/)
+  assert.match(cliText, /Trust Arena Bounds Mismatches/)
+  assert.match(cliText, /player_outside_bounds/)
+
+  const htmlPath = join(dir, 'terrain.html')
+  runCliCmd(['html', logPath, '--out', htmlPath])
+  const html = readFileSync(htmlPath, 'utf8')
+  assert.match(html, /Dynamic Terrain Diffs/)
+  assert.match(html, /Arena Bounds Mismatches/)
+  assert.match(html, /"terrainDiffs":\{"count":1/)
+  assert.match(html, /"arenaMismatches":\{"count":1/)
+  assert.match(html, /player_outside_bounds/)
 })

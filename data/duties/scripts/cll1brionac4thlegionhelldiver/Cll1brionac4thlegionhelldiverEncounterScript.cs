@@ -37,7 +37,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript : Multi
         RegisterBoss(new MyFamilyAndOtherAnimalsModule(), [0x2FCFu]);
         RegisterBoss(new CacusModule(), [0x2FAEu, 0x2FADu]);
         RegisterBoss(new CLL2AlbeleoTheMaleficentModule(), [0x2F06u]);
-        RegisterBoss(new CLL1Brionac4thLegionHelldiverModule(), [0x2ECCu, 0x2ED3u]);
+        RegisterBoss(new CLL1Brionac4thLegionHelldiverModule(), [0x2ECCu, 0x2ED3u, 0x2F4Eu]);
         RegisterBoss(new CLL3AdrammelechModule(), [0x2E01u]);
         RegisterBoss(new CLL4DawonModule(), [0x2EBDu, 0x2EBBu]);
     }

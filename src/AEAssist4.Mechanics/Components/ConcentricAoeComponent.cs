@@ -86,11 +86,12 @@ public sealed class ConcentricAoeComponent : EncounterComponent
         {
             var inner = _currentIndex < _innerRadii.Length ? _innerRadii[_currentIndex] : 0f;
             var outer = _outerRadii[_currentIndex];
-            var id = _currentIndex < _actionIds.Length ? _actionIds[_currentIndex] : 8400u;
+            var actionId = _currentIndex < _actionIds.Length ? _actionIds[_currentIndex] : 0u;
+            var id = actionId != 0u ? actionId : 8400u;
             var startSec = MathF.Max(world.NowSec, _nextHitSec - preSnapshot);
             var spec = inner > 0.05f
-                ? HazardSpec.Donut(_centerXZ, inner, outer, startSec, _nextHitSec, id: id)
-                : HazardSpec.Circle(_centerXZ, outer, startSec, _nextHitSec, id: id);
+                ? HazardSpec.Donut(_centerXZ, inner, outer, startSec, _nextHitSec, id: id, actionId: actionId)
+                : HazardSpec.Circle(_centerXZ, outer, startSec, _nextHitSec, id: id, actionId: actionId);
             sink.SubmitHazard(in spec);
         }
 
@@ -111,12 +112,13 @@ public sealed class ConcentricAoeComponent : EncounterComponent
                 continue;
 
             var startSec = MathF.Max(world.NowSec, hitSec - preSnapshot);
-            var nextId = nextIdx < _actionIds.Length && _actionIds[nextIdx] != 0u
-                ? _actionIds[nextIdx]
+            var nextActionId = nextIdx < _actionIds.Length ? _actionIds[nextIdx] : 0u;
+            var nextId = nextActionId != 0u
+                ? nextActionId
                 : unchecked(8400u + (uint)nextIdx);
             var futureSpec = nextInner > 0.05f
-                ? HazardSpec.Donut(_centerXZ, nextInner, nextOuter, startSec, hitSec, id: nextId)
-                : HazardSpec.Circle(_centerXZ, nextOuter, startSec, hitSec, id: nextId);
+                ? HazardSpec.Donut(_centerXZ, nextInner, nextOuter, startSec, hitSec, id: nextId, actionId: nextActionId)
+                : HazardSpec.Circle(_centerXZ, nextOuter, startSec, hitSec, id: nextId, actionId: nextActionId);
             sink.SubmitFutureHazard(in futureSpec);
         }
     }

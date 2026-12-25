@@ -57,7 +57,7 @@ public sealed class EnemyTargetRankerTests
             Statuses = new StatusSnapshot[] { new(frame.Player.ObjectId, 4560, null, 180_000, null) }
         };
         var configuration = new Configuration { TargetSelector = new() { Enabled = true, KeepCurrentTarget = true } };
-        var selector = new TargetSelectorService(configuration, Targets, [new PilgrimsTraverseTargetRule()]);
+        var selector = new TargetSelectorService(configuration, Targets, [BuiltInDutyTargetRuleCatalog.CreatePilgrimsTraverse()]);
         var provider = new AoeProvider(11);
 
         Assert.False(selector.TrySelectTarget(frame, provider, 1, out _, out var advice));

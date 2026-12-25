@@ -79,7 +79,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
 
         public override void OnActivated()
         {
-            Module.SetCurrentBounds(ArenaBoundsSpec.Circle(_arenaCenter, _arenaRadius));
+            Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(_arenaCenter, _arenaRadius));
         }
 
         public override void Reset()
@@ -88,7 +88,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             _enrageEndSec = 0f;
             _scannerPending = false;
             _scannerEndSec = 0f;
-            Module.SetCurrentBounds(ArenaBoundsSpec.Circle(_arenaCenter, _arenaRadius));
+            Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(_arenaCenter, _arenaRadius));
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -953,7 +953,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             _donutStartSec = 0f;
             _donutEndSec = 0f;
             _shrunk = false;
-            Module.SetCurrentBounds(ArenaBoundsSpec.Circle(_arenaCenter, _initialRadius));
+            Module.ClearArenaModifier(11);
         }
 
         public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1003,7 +1003,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
         {
             _shrunk = true;
             _donutActive = false;
-            Module.SetCurrentBounds(ArenaBoundsSpec.Circle(_arenaCenter, _shrunkRadius));
+            Module.SetArenaModifier(11, 21, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(_arenaCenter, _shrunkRadius));
         }
     }
 

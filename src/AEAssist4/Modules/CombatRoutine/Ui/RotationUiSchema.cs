@@ -67,6 +67,14 @@ public sealed partial class RotationUiService
                         throw new ArgumentException($"Overlay pane references an unknown hotkey: {pane.Key} -> {itemKey}", nameof(definition));
                 }
             }
+            var hiddenKeys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var hiddenKey in pane.DefaultHiddenKeys)
+            {
+                if (!hiddenKeys.Add(hiddenKey))
+                    throw new ArgumentException($"Overlay pane lists the same default-hidden item twice: {pane.Key} -> {hiddenKey}", nameof(definition));
+                if (!itemKeys.Contains(hiddenKey))
+                    throw new ArgumentException($"Overlay pane default-hidden item is not in ItemKeys: {pane.Key} -> {hiddenKey}", nameof(definition));
+            }
         }
     }
 
@@ -80,15 +88,23 @@ public sealed partial class RotationUiService
     internal static IReadOnlyList<OverlayPane> BuildOverlayPanes(RotationUi ui)
     {
         var frameworkKeys = FrameworkCombatToggle.All.Select(toggle => toggle.OverlayKey(ui.Controls, ui.Hotkeys)).ToArray();
+        var defaultHiddenFrameworkKeys = FrameworkCombatToggle.All
+            .Where(toggle => toggle.DefaultHidden)
+            .Select(toggle => toggle.OverlayKey(ui.Controls, ui.Hotkeys))
+            .ToArray();
         if (ui.Panes.Count == 0)
         {
+            var toggleKeys = ui.Controls.Where(x => x.Kind == UiControlKind.Toggle).Select(x => x.Key).ToArray();
             return Array.AsReadOnly(new[]
             {
                 new OverlayPane(
                     SynthesizedControlsPaneKey,
                     string.Empty,
                     OverlayPaneKind.Controls,
-                    Array.AsReadOnly(ui.Controls.Where(x => x.Kind == UiControlKind.Toggle).Select(x => x.Key).Concat(frameworkKeys).ToArray())),
+                    Array.AsReadOnly(toggleKeys.Concat(frameworkKeys).ToArray()))
+                {
+                    DefaultHiddenKeys = Array.AsReadOnly(toggleKeys.Concat(defaultHiddenFrameworkKeys).Distinct(StringComparer.Ordinal).ToArray()),
+                },
                 new OverlayPane(
                     SynthesizedHotkeysPaneKey,
                     string.Empty,
@@ -105,14 +121,20 @@ public sealed partial class RotationUiService
         {
             var controls = panes[controlsIndex];
             panes[controlsIndex] = new OverlayPane(controls.Key, controls.TitleKey, controls.Kind,
-                Array.AsReadOnly(controls.ItemKeys.Concat(frameworkKeys).ToArray()), controls.DefaultPerRow);
+                Array.AsReadOnly(controls.ItemKeys.Concat(frameworkKeys).ToArray()), controls.DefaultPerRow)
+            {
+                DefaultHiddenKeys = Array.AsReadOnly(controls.DefaultHiddenKeys.Concat(defaultHiddenFrameworkKeys).Distinct(StringComparer.Ordinal).ToArray()),
+            };
         }
         else
         {
             var key = SynthesizedControlsPaneKey;
             for (var suffix = 1; panes.Exists(pane => pane.Key == key); suffix++)
                 key = $"{SynthesizedControlsPaneKey}.{suffix}";
-            panes.Add(new OverlayPane(key, string.Empty, OverlayPaneKind.Controls, Array.AsReadOnly(frameworkKeys)));
+            panes.Add(new OverlayPane(key, string.Empty, OverlayPaneKind.Controls, Array.AsReadOnly(frameworkKeys))
+            {
+                DefaultHiddenKeys = Array.AsReadOnly(defaultHiddenFrameworkKeys),
+            });
         }
         return panes.AsReadOnly();
     }
@@ -207,7 +229,10 @@ public sealed partial class RotationUiService
     private static NamedSettingPreset Freeze(NamedSettingPreset x) => new(x.Key, Array.AsReadOnly(x.MutationKeys.ToArray()));
     private static RotationChangelogEntry Freeze(RotationChangelogEntry x) => new(x.Version, x.Date, x.TitleKey, Array.AsReadOnly(x.ItemKeys.ToArray()));
     // 窗格本身也要逐字段抄：`ItemKeys` 是集合，不抄就会把作者那份（可变的）列表直接带进会话画的副本里。
-    private static OverlayPane Freeze(OverlayPane x) => new(x.Key, x.TitleKey, x.Kind, Array.AsReadOnly(x.ItemKeys.ToArray()), x.DefaultPerRow);
+    private static OverlayPane Freeze(OverlayPane x) => new(x.Key, x.TitleKey, x.Kind, Array.AsReadOnly(x.ItemKeys.ToArray()), x.DefaultPerRow)
+    {
+        DefaultHiddenKeys = Array.AsReadOnly(x.DefaultHiddenKeys.ToArray()),
+    };
 
     // 热键同样逐字段抄：`Conditions` 是集合，不抄就会把作者那份（可变的）列表直接带进会话画的副本里。
     // `IconFile` 是具名 init 属性，只能写在对象初始化器里（漏抄的症状是"自定义图标永远不出现"，

@@ -129,13 +129,13 @@ public sealed partial class Criticalengagement1252EncounterScript
             if (mapEffect.Index == 0x00)
             {
                 if (mapEffect.State == 0x00020001u)
-                    Module.SetCurrentBounds(Ftb1DefaultArena);
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, Ftb1DefaultArena);
                 else if (mapEffect.State == 0x00080004u)
-                    Module.SetCurrentBounds(Ftb1CompleteArena);
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, Ftb1CompleteArena);
             }
             else if (mapEffect.Index == 0x01 && mapEffect.State == 0x00020001u)
             {
-                Module.SetCurrentBounds(Ftb1RotationArena);
+                Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, Ftb1RotationArena);
             }
         }
     }
@@ -834,7 +834,7 @@ public sealed partial class Criticalengagement1252EncounterScript
         {
             if (actor.DataId == 0x1EBDACu)
             {
-                Module.SetCurrentBounds(Ftb2DefaultArena);
+                Module.SetArenaModifier(11, 21, ArenaModifierOp.ReplaceOuter, Ftb2DefaultArena);
                 _active = false;
             }
         }
@@ -1615,7 +1615,7 @@ public sealed partial class Criticalengagement1252EncounterScript
         public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
             if (cast.ActionId == 42472u)
-                Module.SetCurrentBounds(Ftb2FistFightArena);
+                Module.SetArenaModifier(12, 22, ArenaModifierOp.ReplaceOuter, Ftb2FistFightArena);
         }
     }
 

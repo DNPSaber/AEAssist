@@ -139,6 +139,7 @@ public sealed class ExaflareComponent : EncounterComponent
             sink.SubmitTrailingWave(new TrailingWaveSpec
             {
                 WaveId = l.WaveId,
+                ActionId = l.ExplosionsLeft < TotalExplosions && RestActionId != 0u ? RestActionId : FirstActionId,
                 OriginXZ = l.NextPosXZ,
                 DirectionXZ = l.DirectionXZ,
                 RadiusYalms = RadiusYalms,
@@ -171,7 +172,8 @@ public sealed class ExaflareComponent : EncounterComponent
                     certainty: HazardCertainty.DeterministicStatic,
                     id: unchecked(l.WaveId + (uint)step),
                     dangerWeight: 1f,
-                    isTrailingWave: true);
+                    isTrailingWave: true,
+                    actionId: RestActionId != 0u ? RestActionId : FirstActionId);
                 sink.SubmitFutureHazard(in futureSpec);
             }
         }

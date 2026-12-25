@@ -448,7 +448,7 @@ public sealed partial class Criticalengagement1252EncounterScript
         {
             if (actor.DataId == OidDeathwall)
             {
-                Module.SetCurrentBounds(ArenaBoundsSpec.Circle(Ce107Center, 25f));
+                Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(Ce107Center, 25f));
                 _showDonut = false;
             }
         }
@@ -2911,29 +2911,40 @@ public sealed partial class Criticalengagement1252EncounterScript
     // =========================================================================
     // CE115 Cursed Concern
     // =========================================================================
-    private sealed class CE115CursedConcernModule : EncounterModule
+    private sealed class CE115CursedConcernModule : EcsEncounterModule
     {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
         public CE115CursedConcernModule()
             : base(ArenaBoundsSpec.Circle(Ce115Center, 25f))
         {
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            // Source: Dawntrail/Foray/CriticalEngagement/CE115CursedConcern.cs
+            b.BaseArena(ArenaBoundsSpec.Circle(Ce115Center, 25f));
+            b.StayMoveStatus(4342u, StatusFactPolarity.Pyretic);
+            b.StayMoveStatus(4343u, StatusFactPolarity.Freezing);
+            b.SimpleAoe(43372u, HazardShape.Cone, 40f, 0.5235988f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(41527u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 41528u, severity: 3, hintCode: "raidwide");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 41529u, severity: 3, hintCode: "raidwide");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
-            // Source: Dawntrail/Foray/CriticalEngagement/CE115CursedConcern.cs
             ActivatePersistentComponent(new Ce115WhatreYouBuyingComponent(this));
             ActivatePersistentComponent(new Ce115BuyersRemorseForcedMarchComponent(this));
             ActivatePersistentComponent(new Ce115CostOfLivingComponent(this));
-            ActivatePersistentComponent(new StayMoveComponent(this, pyreticStatusId: 4342u, freezingStatusId: 4343u));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 43372u, HazardShape.Cone, 40f, 0.5235988f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 41527u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 41528u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 41529u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-            ]));
         }
     }
 

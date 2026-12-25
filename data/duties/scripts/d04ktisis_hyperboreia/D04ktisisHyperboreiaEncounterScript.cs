@@ -67,7 +67,7 @@ public sealed class D04ktisisHyperboreiaEncounterScript : MultiBossEncounterScri
             public override void Reset()
             {
                 _donutActive = false;
-                Module.SetCurrentBounds(StartingBounds);
+                Module.ClearArenaModifier(10);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -85,7 +85,7 @@ public sealed class D04ktisisHyperboreiaEncounterScript : MultiBossEncounterScri
                 if (mapEffect.Index == 0x08 && mapEffect.State == 0x00020001u)
                 {
                     _donutActive = false;
-                    Module.SetCurrentBounds(shiftedBounds);
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, shiftedBounds);
                 }
             }
 

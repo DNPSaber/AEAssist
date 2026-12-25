@@ -12,6 +12,7 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
     private const float MeleeEffectiveRangeYalms = 3.5f;
     private const float RangedEffectiveRangeYalms = 25f;
     private const long TimelineFocusPriorityBoost = 100L;
+    internal const long StatusMatchedPriorityBoost = 200L;
     internal const long TimelineTargetDriftToleranceMs = 2_000L;
 
     private readonly Dictionary<uint, IDutyTargetRule[]> _dutyRules = dutyRules
@@ -35,16 +36,19 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
         IReadOnlySet<ulong>? excludedTargets = null, SmartTargetContext? targetingContext = null, bool treasureHuntOnly = false,
         ulong? automaticTargetId = null, IReadOnlyList<TimelineTarget>? timelineTargets = null,
         TargetSelectorPriority? priorityOverride = null, IReadOnlySet<ulong>? blockedTargets = null,
-        IReadOnlySet<ulong>? parriedTargets = null) =>
+        IReadOnlySet<ulong>? parriedTargets = null, IReadOnlySet<ulong>? preferredTargets = null,
+        bool suppressTimelineFocusOverride = false) =>
         Pick(frame, settings, preserveCurrent, out aoeDecision, out _, aoe, epoch, excludedTargets, targetingContext,
-            treasureHuntOnly, automaticTargetId, timelineTargets, priorityOverride, blockedTargets, parriedTargets);
+            treasureHuntOnly, automaticTargetId, timelineTargets, priorityOverride, blockedTargets, parriedTargets,
+            preferredTargets, suppressTimelineFocusOverride);
 
     public EntitySnapshot? Pick(in CombatFrame frame, TargetSelectorSettings settings, bool preserveCurrent,
         out AoeTargetingDecision aoeDecision, out IDutyTargetRule? triggeredDutyRule, IAoeTargetingProvider? aoe = null, long epoch = 0,
         IReadOnlySet<ulong>? excludedTargets = null, SmartTargetContext? targetingContext = null, bool treasureHuntOnly = false,
         ulong? automaticTargetId = null, IReadOnlyList<TimelineTarget>? timelineTargets = null,
         TargetSelectorPriority? priorityOverride = null, IReadOnlySet<ulong>? blockedTargets = null,
-        IReadOnlySet<ulong>? parriedTargets = null)
+        IReadOnlySet<ulong>? parriedTargets = null, IReadOnlySet<ulong>? preferredTargets = null,
+        bool suppressTimelineFocusOverride = false)
     {
         aoeDecision = default;
         triggeredDutyRule = null;
@@ -193,7 +197,9 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
                     canUseAoe = false;
                 continue;
             }
-            if (_activeTimelineFocusTargets.Count > 0)
+            if (preferredTargets is { Count: > 0 } && preferredTargets.Contains(id))
+                dutyPriority += StatusMatchedPriorityBoost;
+            if (_activeTimelineFocusTargets.Count > 0 && !(suppressTimelineFocusOverride && current != 0))
                 dutyPriority += GetTimelineTargetPriority(_activeTimelineFocusTargets, in entity);
             if (canUseAoe && enemyCount < _enemies.Length)
                 _enemies[enemyCount++] = entity;
@@ -330,6 +336,21 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
 
     public ulong? GetExclusiveTarget(in CombatFrame frame) =>
         _dutyRules.TryGetValue(frame.Header.TerritoryId, out var rules) ? GetExclusiveTarget(rules, frame, out _) : null;
+
+    internal bool ShouldBypassStatusDamageGate(in CombatFrame frame, in EntitySnapshot candidate)
+    {
+        if (!_dutyRules.TryGetValue(frame.Header.TerritoryId, out var rules))
+            return false;
+        for (var i = 0; i < rules.Length; i++)
+        {
+            if (rules[i].BypassStatusDamageGate(in frame, in candidate))
+                return true;
+        }
+        return false;
+    }
+
+    internal static bool IsTimelineTargetActiveForSelector(TimelineTarget target, long? combatElapsedMs) =>
+        IsTimelineTargetActive(target, combatElapsedMs);
 
     internal bool IsMechanicTargetEntity(in CombatFrame frame, in EntitySnapshot entity) =>
         _dutyRules.TryGetValue(frame.Header.TerritoryId, out var rules) && IsMechanicTarget(rules, frame, entity);

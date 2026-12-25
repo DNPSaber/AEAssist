@@ -22,29 +22,39 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
         RegisterBoss(new D133MalphasModule(), [0x4C28u]);
     }
 
-    private sealed class D131EyeOfTheScorpionModule : EncounterModule
+    private sealed class D131EyeOfTheScorpionModule : EcsEncounterModule
     {
+        public override string DutyKey => Key;
+        public override uint TerritoryId => MapTerritoryId;
+
         public D131EyeOfTheScorpionModule()
             : base(ArenaBoundsSpec.Rect(new Vector2(-615f, 575f), 20f, 20f))
         {
             RegisterComponents();
         }
 
-        protected override void OnInitializeComponents() => RegisterComponents();
+        protected override void BuildBlueprint(DutyEcsBuilder b)
+        {
+            // Source: Dawntrail/Dungeon/D13TheClyteum/D131EyeoftheScorpion.cs
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(-615f, 575f), 20f, 20f));
+            b.StayMoveStatus(5191u, StatusFactPolarity.Pyretic);
+            b.SimpleAoe(48898u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(50177u, HazardShape.Cone, 70f, 0.873f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(50178u, HazardShape.Cone, 70f, 0.873f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 48896u, severity: 3, hintCode: "raidwide");
+        }
+
+        protected override void OnInitializeComponents()
+        {
+            base.OnInitializeComponents();
+            RegisterComponents();
+        }
 
         private void RegisterComponents()
         {
-            // Source: Dawntrail/Dungeon/D13TheClyteum/D131EyeoftheScorpion.cs
             ActivatePersistentComponent(new MotionTrackerComponent(this));
-            ActivatePersistentComponent(new StayMoveComponent(this, pyreticStatusId: 5191u));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 48899u, 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 48898u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new StackWithCastComponent(this, 48901u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 50177u, HazardShape.Cone, 70f, 0.873f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 50178u, HazardShape.Cone, 70f, 0.873f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 48896u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-            ]));
         }
 
         private sealed class MotionTrackerComponent : EncounterComponent

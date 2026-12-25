@@ -36,7 +36,7 @@ public sealed class LayeredObjectiveAndMultiWaveTests
         Assert.NotEqual(SolveTier.Unavoidable, res.Tier);
         Assert.Equal(3, res.TotalHardConstraintCount);
         Assert.Equal(3, res.SatisfiedHardConstraintCount);
-        Assert.True(hard.IsAllSatisfiedAt(res.TargetPoint, inActiveLeyLines: false, nowSec: 0.5f),
+        Assert.True(hard.IsAllSatisfiedAt(res.TargetPoint, inActiveStationAnchor: false, nowSec: 0.5f),
             $"Expected target {res.TargetPoint} to satisfy all 3 hard constraints.");
         Assert.True(Vector2.Distance(res.TargetPoint, new Vector2(-2f, 0f)) <= 3.02f);
         Assert.True(Vector2.Distance(res.TargetPoint, new Vector2(2f, 0f)) <= 3.02f);
@@ -214,15 +214,31 @@ public sealed class LayeredObjectiveAndMultiWaveTests
         solver.ResetHysteresis();
         var westClip = HazardPrimitive.CreateRect(new Vector2(-6f, 0f), 0f, 15f, 5.5f, 15f, startSec: 1.5f, endSec: 2.5f, id: 105u);
         ReadOnlySpan<HazardPrimitive> hazards = [westClip];
+        var zones = SpatialValueZoneSet.Empty;
+        var anchorZone = SpatialValueZone.CreateCircle(
+            1u,
+            Vector2.Zero,
+            radiusYalms: 2.85f,
+            leaveCliffPenalty: 40f,
+            ZonePriorityLayer.SelfAnchor,
+            ZoneFlags.IsPrimarySelfAnchor | ZoneFlags.SampleBoundaryRing | ZoneFlags.IntersectActiveHazards,
+            boundarySampleCount: 12);
+        zones.TryAdd(in anchorZone);
         var casterAnchor = CombatValueField.CreateCaster(
             new Vector2(0f, -8f), targetHitboxRadiusYalms: 2.0f,
             isCasting: false, remainingCastSec: 0f, slidecastReachYalms: 2.7f,
-            hasBeneficialAnchor: true, beneficialAnchorCenterXZ: Vector2.Zero, beneficialAnchorRadiusYalms: 2.85f, beneficialAnchorWeight: 40f);
-        var casterPlayer = SolverPlayerState.Standing(new Vector2(-1.0f, 0f), 6.0f);
+            valueZones: zones);
+        var casterPlayer = new SolverPlayerState
+        {
+            Position = new Vector2(-1.0f, 0f),
+            MoveSpeedYalmsPerSec = 6.0f,
+            EffectiveGcdSec = 2.5f,
+            ValueZones = zones
+        };
 
         var resAnchor = solver.Solve(ws, in domain, hazards, HardConstraintBuffer.Empty, in casterAnchor, in casterPlayer, nowSec: 0f, SolverConfig.Default);
         Assert.NotEqual(SolveTier.Unavoidable, resAnchor.Tier);
-        Assert.True(casterAnchor.IsWithinBeneficialAnchor(resAnchor.TargetPoint),
+        Assert.True(anchorZone.Contains(resAnchor.TargetPoint),
             $"Expected target {resAnchor.TargetPoint} to stay inside beneficial anchor radius 2.85y.");
     }
 

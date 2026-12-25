@@ -377,7 +377,10 @@ public sealed class DutyDataCatalog
         var log = logger ?? NullMechanicLogger.Instance;
 
         foreach (var bundle in snap.ByKey.Values)
+        {
             bundle.EnsureAssetsLoaded(report.Errors);
+            ValidateChoreography(bundle, report.Errors);
+        }
 
         if (!report.IsSuccess)
         {
@@ -385,6 +388,122 @@ public sealed class DutyDataCatalog
                 log.Log(MechanicLogLevel.Warning, $"[DutyDataCatalog] {err}");
         }
         return report;
+    }
+
+    private static void ValidateChoreography(DutyDataBundle bundle, List<string> errors)
+    {
+        if (!bundle.Strategies.HasStrategies)
+            return;
+
+        var profiles = bundle.Strategies.Profiles;
+        for (var p = 0; p < profiles.Count; p++)
+        {
+            var profile = profiles[p];
+            if (profile.Choreography is null || profile.Choreography.Count == 0)
+                continue;
+
+            var preset = ChoreographyParsing.ResolveWaymarkPreset(bundle.Waymarks, profile.StrategyId);
+            var scope = $"[{bundle.DutyKey}:{profile.StrategyId}]";
+
+            for (var i = 0; i < profile.Choreography.Count; i++)
+            {
+                var cue = profile.Choreography[i];
+                if (cue is null || string.IsNullOrWhiteSpace(cue.Id))
+                {
+                    errors.Add($"{scope} Choreography cue #{i} has empty id.");
+                    continue;
+                }
+
+                var cueScope = $"{scope} cue '{cue.Id}'";
+                if (cue.PreMoveLeadMs < 0)
+                    errors.Add($"{cueScope} has negative preMoveLeadMs ({cue.PreMoveLeadMs}).");
+                if (cue.HardCommitLeadMs < 0 || cue.HardCommitLeadMs > cue.PreMoveLeadMs)
+                    errors.Add($"{cueScope} has invalid hardCommitLeadMs ({cue.HardCommitLeadMs}) > preMoveLeadMs ({cue.PreMoveLeadMs}).");
+                if (cue.HoldAfterResolveMs < 0)
+                    errors.Add($"{cueScope} has negative holdAfterResolveMs ({cue.HoldAfterResolveMs}).");
+                if (!float.IsFinite(cue.SoftStartWeight) || cue.SoftStartWeight < 0f)
+                    errors.Add($"{cueScope} has invalid softStartWeight ({cue.SoftStartWeight}).");
+                if (!float.IsFinite(cue.SoftPeakWeight) || cue.SoftPeakWeight < 0f)
+                    errors.Add($"{cueScope} has invalid softPeakWeight ({cue.SoftPeakWeight}).");
+                if (!ChoreographyParsing.TryParseCueKind(cue.Kind, out var kind))
+                    errors.Add($"{cueScope} has invalid kind '{cue.Kind}'.");
+
+                if (cue.Assignments is null || cue.Assignments.Count == 0)
+                {
+                    errors.Add($"{cueScope} has no assignments.");
+                    continue;
+                }
+
+                for (var a = 0; a < cue.Assignments.Count; a++)
+                {
+                    var assign = cue.Assignments[a];
+                    if (assign is null || assign.Roles is null || assign.Roles.Count == 0)
+                    {
+                        errors.Add($"{cueScope} assignment #{a} has no roles.");
+                        continue;
+                    }
+
+                    for (var r = 0; r < assign.Roles.Count; r++)
+                    {
+                        if (!ChoreographyParsing.TryParseRoleToken(assign.Roles[r], out _))
+                            errors.Add($"{cueScope} assignment #{a} has invalid role '{assign.Roles[r]}'.");
+                    }
+
+                    if (kind == ChoreographyCueKind.BranchMinimax)
+                    {
+                        var count = assign.Branches?.Count ?? 0;
+                        if (count < 2 || count > 8)
+                            errors.Add($"{cueScope} assignment #{a} BranchMinimax requires 2..8 branches, got {count}.");
+                        if (assign.Branches is not null)
+                        {
+                            for (var b = 0; b < assign.Branches.Count; b++)
+                                ValidateAnchor(cueScope, $"branch #{b}", assign.Branches[b], preset, errors);
+                        }
+                    }
+                    else
+                    {
+                        if (assign.Anchor is null)
+                            errors.Add($"{cueScope} assignment #{a} missing anchor.");
+                        else
+                            ValidateAnchor(cueScope, "anchor", assign.Anchor, preset, errors);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void ValidateAnchor(
+        string cueScope,
+        string label,
+        ChoreographyAnchorDto anchor,
+        DutyWaymarkPreset? preset,
+        List<string> errors)
+    {
+        if (anchor is null)
+        {
+            errors.Add($"{cueScope} {label} is null.");
+            return;
+        }
+        if (!ChoreographyParsing.TryParseFrame(anchor.Frame, out var frame))
+            errors.Add($"{cueScope} {label} has invalid frame '{anchor.Frame}'.");
+        if (!float.IsFinite(anchor.X) || !float.IsFinite(anchor.Z))
+            errors.Add($"{cueScope} {label} has non-finite x/z coordinates.");
+        if (!float.IsFinite(anchor.RadiusYalms))
+            errors.Add($"{cueScope} {label} has non-finite radiusYalms.");
+        if (anchor.HitboxOffsetYalms.HasValue && !float.IsFinite(anchor.HitboxOffsetYalms.Value))
+            errors.Add($"{cueScope} {label} has non-finite hitboxOffsetYalms.");
+        if (!float.IsFinite(anchor.ClockwiseDeg))
+            errors.Add($"{cueScope} {label} has non-finite clockwiseDeg.");
+        if (!float.IsFinite(anchor.ToleranceYalms) || anchor.ToleranceYalms <= 0f)
+            errors.Add($"{cueScope} {label} has invalid toleranceYalms ({anchor.ToleranceYalms}).");
+
+        if (frame == ChoreographyReferenceFrame.Waymark)
+        {
+            if (string.IsNullOrWhiteSpace(anchor.Waymark))
+                errors.Add($"{cueScope} {label} uses Waymark frame without waymark key.");
+            else if (preset?.Marks is null || !preset.Marks.ContainsKey(anchor.Waymark.Trim()))
+                errors.Add($"{cueScope} {label} references missing waymark '{anchor.Waymark}'.");
+        }
     }
 
     private static DutyManifest? LoadManifestLayer(

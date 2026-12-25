@@ -1,4 +1,9 @@
+using System.Collections.Frozen;
+using System.Numerics;
+using System.Reflection;
 using AEAssist4.DutyDataGen.Bmr;
+using AEAssist4.Mechanics;
+using AEAssist4.Scripting;
 using Xunit;
 
 namespace AEAssist4.DutyDataGen.Tests;
@@ -620,5 +625,201 @@ public sealed class BmrFactAuditorTests
 
         var report = RunSyntheticAudit(bmrFate, ae4Default20);
         Assert.Contains(report.Findings, x => x.RuleCode == "P0_ARENA_FALLBACK_ZERO");
+    }
+
+    [Fact]
+    public void BmrEcsScriptEmitterEmitsSingleAndMultiBossCompilingUnderTrustEcsPolicy()
+    {
+        var boss1 = new BmrParsedModule
+        {
+            ClassName = "FirstBoss",
+            RelativePath = "Test/FirstBoss.cs",
+            PrimaryActorOid = 0x1001u,
+            Arena = new BmrArenaSpec { Kind = BmrArenaKind.Circle, CenterXZ = Vector2.Zero, HalfWidthOrRadius = 20f, ArenaResolved = true, CenterResolved = true },
+            Components =
+            {
+                new BmrComponentSpec
+                {
+                    ClassName = "Puddle",
+                    BaseTypeName = "SimpleAOEs",
+                    Emissions =
+                    {
+                        new BmrEmission { Kind = "SimpleAoe", ActionIds = [100u], Shape = "Circle", Param1 = 6f, Flag1 = false },
+                        new BmrEmission { Kind = "SimpleAoe", ActionIds = [101u], Shape = "Rect", Param1 = 20f, Param2 = 3f, Flag1 = true }
+                    }
+                },
+                new BmrComponentSpec
+                {
+                    ClassName = "DeepFreeze",
+                    BaseTypeName = "StayMove",
+                    Emissions = { new BmrEmission { Kind = "StayMove", SourceComponent = "DeepFreeze", StatusIds = [2001u] } }
+                },
+                new BmrComponentSpec
+                {
+                    ClassName = "ChainsOfCondemnation",
+                    BaseTypeName = "StayMove",
+                    Emissions = { new BmrEmission { Kind = "StayMove", SourceComponent = "ChainsOfCondemnation", StatusIds = [2002u] } }
+                },
+                new BmrComponentSpec
+                {
+                    ClassName = "PyreticHeat",
+                    BaseTypeName = "StayMove",
+                    Emissions = { new BmrEmission { Kind = "StayMove", SourceComponent = "PyreticHeat", StatusIds = [2003u] } }
+                },
+                new BmrComponentSpec
+                {
+                    ClassName = "Raidwide",
+                    BaseTypeName = "Raidwide",
+                    Emissions = { new BmrEmission { Kind = "Hints", Hints = [new BmrHintEntry("Raidwide", 300u, 0u, 4, "rw")] } }
+                }
+            }
+        };
+
+        var boss2 = new BmrParsedModule
+        {
+            ClassName = "SecondBoss",
+            RelativePath = "Test/SecondBoss.cs",
+            PrimaryActorOid = 0x1002u,
+            Arena = new BmrArenaSpec { Kind = BmrArenaKind.Rect, CenterXZ = new Vector2(10f, -20f), HalfWidthOrRadius = 15f, HalfLength = 12f, ArenaResolved = true, CenterResolved = true },
+            Components =
+            {
+                new BmrComponentSpec
+                {
+                    ClassName = "BossCleave",
+                    BaseTypeName = "Cleave",
+                    Emissions = { new BmrEmission { Kind = "Cleave", ActionIds = [400u], Shape = "Cone", Param1 = 18f, Param2 = 1.047f } }
+                }
+            }
+        };
+
+        var (singleFile, singleCode, _, _) = BmrEcsScriptEmitter.EmitDutyScript("single_ecs", 991u, 101u, [boss1]);
+        Assert.DoesNotContain("TODO", singleCode, StringComparison.OrdinalIgnoreCase);
+        Assert.All(singleCode, ch => Assert.True(ch <= 127));
+        Assert.Contains(": EcsEncounterModule", singleCode, StringComparison.Ordinal);
+        Assert.Contains("b.BaseArena(", singleCode, StringComparison.Ordinal);
+        Assert.Contains("b.Oid(0x1001u,", singleCode, StringComparison.Ordinal);
+        Assert.Contains("b.SimpleAoe(100u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);", singleCode, StringComparison.Ordinal);
+        Assert.Contains("b.SimpleAoe(101u, HazardShape.Rect, 20f, 3f, 0f, AoeOriginSource.SourceActor, isCharge: true);", singleCode, StringComparison.Ordinal);
+        Assert.Contains("b.StayMoveStatus(2001u, StatusFactPolarity.Freezing);", singleCode, StringComparison.Ordinal);
+        Assert.Contains("b.StayMoveStatus(2002u, StatusFactPolarity.NoMovement);", singleCode, StringComparison.Ordinal);
+        Assert.Contains("b.StayMoveStatus(2003u, StatusFactPolarity.Pyretic);", singleCode, StringComparison.Ordinal);
+        Assert.Contains("b.CombatHint(CombatHintKind.Raidwide, actionId: 300u", singleCode, StringComparison.Ordinal);
+
+        var (multiFile, multiCode, _, _) = BmrEcsScriptEmitter.EmitDutyScript("multi_ecs", 992u, 102u, [boss1, boss2]);
+        Assert.DoesNotContain("TODO", multiCode, StringComparison.OrdinalIgnoreCase);
+        Assert.All(multiCode, ch => Assert.True(ch <= 127));
+        Assert.Contains(": MultiBossEncounterScript", multiCode, StringComparison.Ordinal);
+        Assert.Contains("private sealed class FirstBossModule : EcsEncounterModule", multiCode, StringComparison.Ordinal);
+        Assert.Contains("private sealed class SecondBossModule : EcsEncounterModule", multiCode, StringComparison.Ordinal);
+
+        // Compile both generated scripts under ScriptSafetyPolicy.CreateTrustEcsPolicy().
+        var tempCache = Path.Combine(Path.GetTempPath(), $"ae4-ecs-emit-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempCache);
+        try
+        {
+            var mechAsm = typeof(EncounterModule).Assembly;
+            var options = new RoslynScriptCompileOptions
+            {
+                CacheVersionSalt = "ecs-emitter-test",
+                AssemblyNamePrefix = "EcsEmitTest_",
+                LoadContextPrefix = "EcsEmitTest",
+                SafetyPolicy = ScriptSafetyPolicy.CreateTrustEcsPolicy(),
+                AllowUnsafe = false,
+                ImplicitGlobalUsingsSource = "global using System;\nglobal using System.Numerics;\n",
+                ExtraSharedAssemblies = new Dictionary<string, Assembly>(1, StringComparer.OrdinalIgnoreCase)
+                {
+                    [mechAsm.GetName().Name ?? "AEAssist4.Mechanics"] = mechAsm
+                }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
+                BypassCache = true
+            };
+
+            var compiler = new RoslynScriptCompiler();
+            var ct = TestContext.Current.CancellationToken;
+            var r1 = compiler.CompileOrLoadFromCache([new ScriptSource(singleFile, singleFile, singleCode)], tempCache, options, ct);
+            try { Assert.True(r1.Success, r1.ErrorSummary); } finally { r1.LoadContext?.Unload(); }
+
+            var r2 = compiler.CompileOrLoadFromCache([new ScriptSource(multiFile, multiFile, multiCode)], tempCache, options, ct);
+            try { Assert.True(r2.Success, r2.ErrorSummary); } finally { r2.LoadContext?.Unload(); }
+        }
+        finally
+        {
+            try { Directory.Delete(tempCache, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void BmrScriptEmitterInfersStayMovePolarity()
+    {
+        var mod = new BmrParsedModule
+        {
+            ClassName = "PolarityBoss",
+            RelativePath = "Test/PolarityBoss.cs",
+            PrimaryActorOid = 0x1003u,
+            Arena = new BmrArenaSpec { Kind = BmrArenaKind.Circle, CenterXZ = Vector2.Zero, HalfWidthOrRadius = 20f, ArenaResolved = true, CenterResolved = true },
+            Components =
+            {
+                new BmrComponentSpec { ClassName = "DeepFreeze", BaseTypeName = "StayMove", Emissions = { new BmrEmission { Kind = "StayMove", SourceComponent = "DeepFreeze", StatusIds = [10u] } } },
+                new BmrComponentSpec { ClassName = "AccelBomb", BaseTypeName = "StayMove", Emissions = { new BmrEmission { Kind = "StayMove", SourceComponent = "AccelBomb", StatusIds = [11u] } } },
+                new BmrComponentSpec { ClassName = "HeatWave", BaseTypeName = "StayMove", Emissions = { new BmrEmission { Kind = "StayMove", SourceComponent = "HeatWave", StatusIds = [12u] } } }
+            }
+        };
+
+        var (_, code, _, _) = BmrScriptEmitter.EmitDutyScript("pol_duty", 993u, 103u, [mod]);
+        Assert.Contains("freezingStatusId: 10u", code, StringComparison.Ordinal);
+        Assert.Contains("noMovementStatusId: 11u", code, StringComparison.Ordinal);
+        Assert.Contains("pyreticStatusId: 12u", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Ae4FactExtractorParsesEcsEncounterModuleAndDutyEcsBuilderCalls()
+    {
+        const string source = """
+            using System.Numerics;
+            using AEAssist4.Mechanics;
+            namespace AEAssist4.DutyScripts.SynthEcs;
+            public sealed class SynthEcsEncounterScript : EcsEncounterModule
+            {
+                public SynthEcsEncounterScript() : base(ArenaBoundsSpec.Circle(Vector2.Zero, 20f)) { }
+                public override string DutyKey => "synth_ecs";
+                public override uint TerritoryId => 888u;
+                protected override void BuildBlueprint(DutyEcsBuilder b)
+                {
+                    b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(100f, -50f), 15f, 18f))
+                     .Oid(0x1234u, 10, isBoss: true)
+                     .SimpleAoe(40001u, HazardShape.DonutSector, 20f, 8f, 1.57f)
+                     .Action(40002u, 11)
+                     .StayMoveStatus(5001u, StatusFactPolarity.Freezing)
+                     .Status(5002u, 12, rangeLen: 3u, polarity: StatusFactPolarity.NoMovement)
+                     .Icon(0x0001u, 13, radiusYalms: 6f, clearActionId: 40003u, isStack: true)
+                     .CombatHint(CombatHintKind.Raidwide, actionId: 40004u, statusId: 5005u)
+                     .MapEffect(0x18, 0x00020001u, 14)
+                     .DirectorUpdate(0x8000000Du, 2u, 15)
+                     .On(MechEventKind.DirectorUpdate, 15).SetArenaModifier(20, 30, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(Vector2.Zero, 25f));
+                }
+            }
+            """;
+
+        var stage = Assert.Single(Ae4FactExtractor.ExtractFromSources([("SynthEcsEncounterScript.cs", source)], "synth_ecs", 888u));
+        Assert.True(stage.IsSingleBoss);
+        Assert.True(stage.Arena.ArenaResolved);
+        Assert.True(stage.Arena.HasSetArenaBounds);
+        Assert.Equal(BmrArenaKind.Rect, stage.Arena.Kind);
+        Assert.Equal(100f, stage.Arena.CenterXZ.X, 2);
+        Assert.Equal(-50f, stage.Arena.CenterXZ.Y, 2);
+        Assert.Equal(15f, stage.Arena.HalfWidthOrRadius, 2);
+        Assert.Contains(0x1234u, stage.RegisteredOids);
+        Assert.Contains(stage.AoeFacts, a => a.ActionId == 40001u && a.Shape == "DonutSector" && a.OriginSource == "CastLocation" && MathF.Abs(a.Param1 - 20f) < 0.01f);
+        Assert.DoesNotContain(stage.AoeFacts, a => a.ActionId == 40002u);
+        Assert.Contains(40002u, stage.AllReferencedUIntIds);
+        Assert.Contains(40003u, stage.AllReferencedUIntIds);
+        Assert.Contains(40004u, stage.AllReferencedUIntIds);
+        Assert.Contains(5003u, stage.AllReferencedUIntIds);
+        Assert.Contains(5004u, stage.AllReferencedUIntIds);
+        Assert.Contains(5005u, stage.AllReferencedUIntIds);
+        Assert.Contains(0x00020001u, stage.AllReferencedUIntIds);
+        Assert.Contains(0x8000000Du, stage.AllReferencedUIntIds);
+        Assert.Contains(stage.KinematicsStatusFacts, k => k.Kind == "StayMove" && k.StatusIds.Contains(5001u) && k.Roles.Contains(StayMoveRole.Freezing));
+        Assert.Contains(stage.KinematicsStatusFacts, k => k.Kind == "StayMove" && k.StatusIds.Contains(5002u) && k.Roles.Contains(StayMoveRole.NoMovement));
+        Assert.Contains(stage.SpreadStackFacts, s => s.Kind == "StackWithIcon" && s.IconId == 1u && s.ActionId == 40003u);
     }
 }

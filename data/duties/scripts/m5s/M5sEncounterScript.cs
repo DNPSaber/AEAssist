@@ -1,0 +1,1779 @@
+using System;
+using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Mechanics;
+
+namespace AEAssist4.DutyScripts.M5s;
+
+/// <summary>
+/// AAC Cruiserweight M1 (Savage) - Dancing Green (Territory 1257, CFC 1020).
+/// Complete zero-allocation encounter script covering all M05SDancingGreen mechanics.
+/// </summary>
+public sealed class M5sEncounterScript : EcsEncounterModule
+{
+    public const string Key = "m5s";
+    public const uint MapTerritoryId = 1257u;
+    public static readonly Vector2 ArenaCenterXZ = new(100f, 100f);
+    public const float ArenaHalfExtentYalms = 20f;
+    private const float DegToRad = MathF.PI / 180f;
+
+    internal const ushort TagDiscoInfernal = 10;
+    internal const ushort TagSpotlightPatternA = 11;
+    internal const ushort TagSpotlightPatternB = 12;
+    internal const ushort TagFunkyFloor = 13;
+    internal const ushort TagFlipASide = 14;
+    internal const ushort TagFlipBSide = 15;
+
+    internal const ushort TellDiscoPhase = 10;
+    internal const ushort TellSpotlightPattern = 11;
+    internal const ushort TellSideMode = 12;
+    internal const ushort TellFunkyFloorParity = 13;
+
+    // Object IDs (BMR M05SDancingGreenEnums.cs)
+    public const uint OidBoss = 0x47B9u;
+    public const uint OidFrogtourage = 0x47BAu;
+    public const uint OidSpotlight = 0x47BBu;
+
+    // Action IDs (BMR M05SDancingGreenEnums.cs)
+    public const uint AidDeepCutVisual = 42785u;
+    public const uint AidDeepCut = 42786u;
+
+    public const uint AidTwoSnapTwistFirst1 = 42792u;
+    public const uint AidTwoSnapTwistFirst2 = 42793u;
+    public const uint AidTwoSnapTwistFirst3 = 42794u;
+    public const uint AidTwoSnapTwistFirst4 = 42795u;
+    public const uint AidTwoSnapTwistFirst5 = 42796u;
+    public const uint AidTwoSnapTwistFirst6 = 42797u;
+    public const uint AidTwoSnapTwistFirst7 = 42203u;
+    public const uint AidTwoSnapTwistFirst8 = 42204u;
+    public const uint AidTwoSnapTwist2 = 42798u;
+    public const uint AidTwoSnapTwist3 = 42799u;
+
+    public const uint AidThreeSnapTwistFirst1 = 42205u;
+    public const uint AidThreeSnapTwistFirst2 = 42206u;
+    public const uint AidThreeSnapTwistFirst3 = 42800u;
+    public const uint AidThreeSnapTwistFirst4 = 42801u;
+    public const uint AidThreeSnapTwistFirst5 = 42802u;
+    public const uint AidThreeSnapTwistFirst6 = 42803u;
+    public const uint AidThreeSnapTwistFirst7 = 42804u;
+    public const uint AidThreeSnapTwistFirst8 = 42805u;
+    public const uint AidThreeSnapTwist2 = 42806u;
+    public const uint AidThreeSnapTwist3 = 42807u;
+    public const uint AidThreeSnapTwist4 = 42808u;
+
+    public const uint AidFourSnapTwistFirst1 = 42207u;
+    public const uint AidFourSnapTwistFirst2 = 42208u;
+    public const uint AidFourSnapTwistFirst3 = 42809u;
+    public const uint AidFourSnapTwistFirst4 = 42810u;
+    public const uint AidFourSnapTwistFirst5 = 42811u;
+    public const uint AidFourSnapTwistFirst6 = 42812u;
+    public const uint AidFourSnapTwistFirst7 = 42813u;
+    public const uint AidFourSnapTwistFirst8 = 42814u;
+    public const uint AidFourSnapTwist2 = 42815u;
+    public const uint AidFourSnapTwist3 = 42816u;
+    public const uint AidFourSnapTwist4 = 42817u;
+    public const uint AidFourSnapTwist5 = 42818u;
+
+    public const uint AidFlipToASide = 42880u;
+    public const uint AidPlayASide = 42883u;
+    public const uint AidFlipToBSide = 42881u;
+    public const uint AidPlayBSide = 42884u;
+
+    public const uint AidCelebrateGoodTimes = 42787u;
+    public const uint AidDiscoInfernal = 42838u;
+
+    public const uint AidFunkyFloorVisual = 42834u;
+    public const uint AidFunkyFloor = 42835u;
+
+    public const uint AidInsideOutVisual1 = 42876u;
+    public const uint AidOutsideInVisual1 = 42878u;
+    public const uint AidInsideOutCircle = 37826u;
+    public const uint AidInsideOutDonut = 37827u;
+    public const uint AidOutsideInDonut = 37828u;
+    public const uint AidOutsideInCircle = 37829u;
+
+    public const uint AidEnsembleAssemble = 39474u;
+    public const uint AidArcadyNightFever = 42848u;
+    public const uint AidGetDownBait = 42852u;
+    public const uint AidGetDownCone = 42853u;
+    public const uint AidGetDownDonut = 42851u;
+    public const uint AidGetDownCircle1 = 39908u;
+    public const uint AidGetDownCircle2 = 42850u;
+
+    public const uint AidLetsDance = 39901u;
+    public const uint AidLetsPose = 42863u;
+
+    public const uint AidRideTheWavesVisual = 42836u;
+    public const uint AidRideTheWaves = 42837u;
+
+    public const uint AidEighthBeats = 42846u;
+    public const uint AidQuarterBeats = 42844u;
+
+    public const uint AidMoonburn1 = 42867u;
+    public const uint AidMoonburn2 = 42868u;
+    public const uint AidBackUpDanceVisual = 42871u;
+    public const uint AidBackUpDance = 42872u;
+
+    public const uint AidArcadyNightEncore = 41840u;
+    public const uint AidLetsPoseRemix = 42864u;
+    public const uint AidLetsDanceRemix = 41877u;
+
+    public const uint AidDoTheHustle1 = 42869u;
+    public const uint AidDoTheHustle2 = 42870u;
+    public const uint AidDoTheHustle3 = 42789u;
+    public const uint AidDoTheHustle4 = 42788u;
+
+    public const uint AidHiNRGFever = 42873u;
+
+    // Headmarker Icon IDs
+    public const uint IconDeepCut = 471u;
+
+    // Status IDs
+    public const uint SidBurnBabyBurn = 4461u;
+    public const uint SidWavelengthAlpha = 4462u;
+    public const uint SidWavelengthBeta = 4463u;
+
+    // Action timeline event IDs
+    private const ushort TimelineSpotlightAppear = 0x11DC;
+
+    public override string DutyKey => Key;
+    public override uint TerritoryId => MapTerritoryId;
+
+    public M5sEncounterScript()
+        : base(ArenaBoundsSpec.Rect(ArenaCenterXZ, ArenaHalfExtentYalms, ArenaHalfExtentYalms))
+    {
+        RegisterComponents();
+    }
+
+    public override void ApplyStrategy(DutyStrategySelection? selection) => ApplyStrategySelection(selection);
+
+    protected override void BuildBlueprint(DutyEcsBuilder b)
+    {
+        b.BaseArena(ArenaBoundsSpec.Rect(ArenaCenterXZ, ArenaHalfExtentYalms, ArenaHalfExtentYalms));
+
+        b.SimpleAoe(AidGetDownCone, HazardShape.Cone, 40f, 22.5f * DegToRad, 0f, origin: AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 2.5f);
+        b.SimpleAoe(AidMoonburn1, HazardShape.Rect, 40f, 7.5f, 0f, origin: AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 10.5f);
+        b.SimpleAoe(AidMoonburn2, HazardShape.Rect, 40f, 7.5f, 0f, origin: AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 10.5f);
+        b.SimpleAoe(AidDoTheHustle1, HazardShape.Cone, 50f, 90f * DegToRad, 0f, origin: AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5f);
+        b.SimpleAoe(AidDoTheHustle2, HazardShape.Cone, 50f, 90f * DegToRad, 0f, origin: AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5f);
+        b.SimpleAoe(AidDoTheHustle3, HazardShape.Cone, 50f, 90f * DegToRad, 0f, origin: AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5f);
+        b.SimpleAoe(AidDoTheHustle4, HazardShape.Cone, 50f, 90f * DegToRad, 0f, origin: AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5f);
+
+        // Fact-only declarations consumed by M5sArenaRuleTransformer.
+        b.Action(AidDiscoInfernal, TagDiscoInfernal);
+        b.Action(AidFunkyFloor, TagFunkyFloor);
+        b.Action(AidFlipToASide, TagFlipASide);
+        b.Action(AidFlipToBSide, TagFlipBSide);
+        b.MapEffect(0x03, 0x00020001u, TagSpotlightPatternA);
+        b.MapEffect(0x03, 0x00200010u, TagSpotlightPatternB);
+
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidCelebrateGoodTimes, severity: 3, hintCode: "celebrate_good_times");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidDiscoInfernal, severity: 3, hintCode: "disco_infernal");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidLetsPose, severity: 3, hintCode: "lets_pose");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidLetsPoseRemix, severity: 3, hintCode: "lets_pose_remix");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidHiNRGFever, severity: 5, hintCode: "enrage");
+
+        b.Transformer(new M5sArenaRuleTransformer());
+    }
+
+    protected override void OnInitializeComponents()
+    {
+        base.OnInitializeComponents();
+        RegisterComponents();
+    }
+
+    private void RegisterComponents()
+    {
+        // Standard built-in components
+        ActivatePersistentComponent(new BaitAwayComponent(
+            this, HazardShape.Cone, 60f, 22.5f * DegToRad,
+            actionId: AidDeepCut, iconId: IconDeepCut, tetherId: 0u,
+            isTankBuster: true, defaultDurationSec: 5.7f));
+        ActivatePersistentComponent(new SpreadFromCastComponent(this, AidEighthBeats, 5f));
+        ActivatePersistentComponent(new StackWithCastComponent(this, AidQuarterBeats, 4f, isDonutStack: false, donutInnerRadiusYalms: 0f));
+
+        // Custom zero-allocation components
+        var getDownBait = ActivatePersistentComponent(new GetDownBaitComponent(this));
+        ActivatePersistentComponent(new SnapTwistDropTheNeedleComponent(this));
+        ActivatePersistentComponent(new FlipToABSideComponent(this));
+        ActivatePersistentComponent(new SpotlightsComponent(this));
+        ActivatePersistentComponent(new FunkyFloorComponent(this));
+        ActivatePersistentComponent(new InsideOutOutsideInComponent(this));
+        ActivatePersistentComponent(new GetDownOutInComponent(this));
+        ActivatePersistentComponent(new WavelengthAlphaBetaComponent(this));
+        ActivatePersistentComponent(new LetsDanceComponent(this, getDownBait));
+        ActivatePersistentComponent(new RideTheWavesComponent(this));
+        ActivatePersistentComponent(new BackUpDanceComponent(this));
+    }
+
+    private static bool IsSnapTwistFirst(uint actionId) => actionId is
+        AidTwoSnapTwistFirst1 or AidTwoSnapTwistFirst2 or AidTwoSnapTwistFirst3 or AidTwoSnapTwistFirst4 or
+        AidTwoSnapTwistFirst5 or AidTwoSnapTwistFirst6 or AidTwoSnapTwistFirst7 or AidTwoSnapTwistFirst8 or
+        AidThreeSnapTwistFirst1 or AidThreeSnapTwistFirst2 or AidThreeSnapTwistFirst3 or AidThreeSnapTwistFirst4 or
+        AidThreeSnapTwistFirst5 or AidThreeSnapTwistFirst6 or AidThreeSnapTwistFirst7 or AidThreeSnapTwistFirst8 or
+        AidFourSnapTwistFirst1 or AidFourSnapTwistFirst2 or AidFourSnapTwistFirst3 or AidFourSnapTwistFirst4 or
+        AidFourSnapTwistFirst5 or AidFourSnapTwistFirst6 or AidFourSnapTwistFirst7 or AidFourSnapTwistFirst8;
+
+    private static bool IsSnapTwistResolve(uint actionId) => actionId is
+        AidTwoSnapTwist2 or AidTwoSnapTwist3 or
+        AidThreeSnapTwist3 or AidThreeSnapTwist4 or
+        AidFourSnapTwist4 or AidFourSnapTwist5;
+
+    private static bool IsSameDirection(float a, float b)
+    {
+        var diff = MathF.Abs(MechanicsMath.NormalizeSignedAngle(a - b));
+        return diff < DegToRad;
+    }
+
+    /// <summary>
+    /// 2/3/4-Snap Twist &amp; Drop the Needle alternating half-room rect cleaves.
+    /// Emits current cleave via SubmitHazard and opposite follow-up via SubmitFutureHazard.
+    /// </summary>
+    private sealed class SnapTwistDropTheNeedleComponent : EncounterComponent
+    {
+        private struct PendingRect
+        {
+            public Vector2 OriginXZ;
+            public float FacingRad;
+            public float StartSec;
+            public float EndSec;
+        }
+
+        private readonly PendingRect[] _queue = new PendingRect[4];
+        private int _count;
+
+        public SnapTwistDropTheNeedleComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            Array.Clear(_queue, 0, _count);
+            _count = 0;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidTwoSnapTwistFirst1);
+            sink.RegisterOwnedActionId(AidTwoSnapTwistFirst2);
+            sink.RegisterOwnedActionId(AidTwoSnapTwistFirst3);
+            sink.RegisterOwnedActionId(AidTwoSnapTwistFirst4);
+            sink.RegisterOwnedActionId(AidTwoSnapTwistFirst5);
+            sink.RegisterOwnedActionId(AidTwoSnapTwistFirst6);
+            sink.RegisterOwnedActionId(AidTwoSnapTwistFirst7);
+            sink.RegisterOwnedActionId(AidTwoSnapTwistFirst8);
+            sink.RegisterOwnedActionId(AidTwoSnapTwist2);
+            sink.RegisterOwnedActionId(AidTwoSnapTwist3);
+            sink.RegisterOwnedActionId(AidThreeSnapTwistFirst1);
+            sink.RegisterOwnedActionId(AidThreeSnapTwistFirst2);
+            sink.RegisterOwnedActionId(AidThreeSnapTwistFirst3);
+            sink.RegisterOwnedActionId(AidThreeSnapTwistFirst4);
+            sink.RegisterOwnedActionId(AidThreeSnapTwistFirst5);
+            sink.RegisterOwnedActionId(AidThreeSnapTwistFirst6);
+            sink.RegisterOwnedActionId(AidThreeSnapTwistFirst7);
+            sink.RegisterOwnedActionId(AidThreeSnapTwistFirst8);
+            sink.RegisterOwnedActionId(AidThreeSnapTwist2);
+            sink.RegisterOwnedActionId(AidThreeSnapTwist3);
+            sink.RegisterOwnedActionId(AidThreeSnapTwist4);
+            sink.RegisterOwnedActionId(AidFourSnapTwistFirst1);
+            sink.RegisterOwnedActionId(AidFourSnapTwistFirst2);
+            sink.RegisterOwnedActionId(AidFourSnapTwistFirst3);
+            sink.RegisterOwnedActionId(AidFourSnapTwistFirst4);
+            sink.RegisterOwnedActionId(AidFourSnapTwistFirst5);
+            sink.RegisterOwnedActionId(AidFourSnapTwistFirst6);
+            sink.RegisterOwnedActionId(AidFourSnapTwistFirst7);
+            sink.RegisterOwnedActionId(AidFourSnapTwistFirst8);
+            sink.RegisterOwnedActionId(AidFourSnapTwist2);
+            sink.RegisterOwnedActionId(AidFourSnapTwist3);
+            sink.RegisterOwnedActionId(AidFourSnapTwist4);
+            sink.RegisterOwnedActionId(AidFourSnapTwist5);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (!IsSnapTwistFirst(cast.ActionId) || _count > _queue.Length - 2)
+                return;
+
+            var loc = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+            var rot = cast.RotationRad;
+            var end = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f;
+            var dir = MechanicsMath.DirectionFromFacing(rot);
+
+            _queue[_count++] = new PendingRect
+            {
+                OriginXZ = loc,
+                FacingRad = rot,
+                StartSec = nowSec,
+                EndSec = end
+            };
+            _queue[_count++] = new PendingRect
+            {
+                OriginXZ = loc - (5f * dir),
+                FacingRad = MechanicsMath.NormalizeSignedAngle(rot + MathF.PI),
+                StartSec = end,
+                EndSec = end + 3.5f
+            };
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (!IsSnapTwistResolve(cast.ActionId) || _count == 0)
+                return;
+
+            var prevCount = _count;
+            PopFront();
+            if (prevCount == 2 && _count == 1)
+            {
+                var dir = MechanicsMath.DirectionFromFacing(_queue[0].FacingRad);
+                _queue[0].OriginXZ -= 5f * dir;
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            while (_count > 0 && world.NowSec > _queue[0].EndSec + 1.5f)
+                PopFront();
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (_count == 0)
+                return;
+
+            ref readonly var cur = ref _queue[0];
+            sink.SubmitHazard(HazardSpec.Rect(
+                cur.OriginXZ, cur.FacingRad, 20f, 20f,
+                cur.StartSec, cur.EndSec, backLengthYalms: 0f,
+                id: 0x51000001u, dangerWeight: 2f));
+
+            if (_count >= 2)
+            {
+                ref readonly var next = ref _queue[1];
+                sink.SubmitFutureHazard(HazardSpec.Rect(
+                    next.OriginXZ, next.FacingRad, 20f, 20f,
+                    next.StartSec, next.EndSec, backLengthYalms: 0f,
+                    id: 0x51000002u, dangerWeight: 2f));
+            }
+        }
+
+        private void PopFront()
+        {
+            for (var i = 1; i < _count; i++)
+                _queue[i - 1] = _queue[i];
+            _queue[--_count] = default;
+        }
+    }
+
+    /// <summary>
+    /// Flip to A-Side (role cone stacks) / Flip to B-Side (light party line stacks).
+    /// Tracks stored stack mode across snap/twist, disco, and ride-the-waves sequences.
+    /// </summary>
+    private sealed class FlipToABSideComponent : EncounterComponent
+    {
+        private bool _hasStored;
+        private bool _isLightParty;
+        private ulong _sourceEntityId;
+        private float _storedAtSec;
+        private float _resolveAtSec;
+        private bool _duringDisco;
+        private bool _duringWaves;
+        private bool _activeWindow;
+
+        public FlipToABSideComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            _hasStored = false;
+            _isLightParty = false;
+            _sourceEntityId = 0UL;
+            _storedAtSec = 0f;
+            _resolveAtSec = 0f;
+            _duringDisco = false;
+            _duringWaves = false;
+            _activeWindow = false;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidPlayASide);
+            sink.RegisterOwnedActionId(AidPlayBSide);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            switch (cast.ActionId)
+            {
+                case AidDiscoInfernal:
+                    _duringDisco = true;
+                    break;
+                case AidRideTheWavesVisual:
+                    _duringWaves = true;
+                    break;
+                case AidFlipToASide:
+                    _hasStored = true;
+                    _isLightParty = false;
+                    _sourceEntityId = caster.EntityId;
+                    _storedAtSec = nowSec;
+                    _activeWindow = false;
+                    _resolveAtSec = nowSec + (_duringWaves ? 53.4f : (_duringDisco ? 26.3f : 16.2f));
+                    _duringDisco = false;
+                    _duringWaves = false;
+                    break;
+                case AidFlipToBSide:
+                    _hasStored = true;
+                    _isLightParty = true;
+                    _sourceEntityId = caster.EntityId;
+                    _storedAtSec = nowSec;
+                    _activeWindow = false;
+                    _resolveAtSec = nowSec + (_duringWaves ? 53.4f : (_duringDisco ? 26.3f : 16.2f));
+                    _duringDisco = false;
+                    _duringWaves = false;
+                    break;
+            }
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is AidPlayASide or AidPlayBSide)
+            {
+                _hasStored = false;
+                _activeWindow = false;
+                _sourceEntityId = 0UL;
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            if (!_hasStored)
+                return;
+
+            var remaining = _resolveAtSec - world.NowSec;
+            if (!_activeWindow && remaining <= 5.1f)
+                _activeWindow = true;
+            if (remaining < -2.0f)
+            {
+                _hasStored = false;
+                _activeWindow = false;
+            }
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (!_hasStored)
+                return;
+
+            sink.SubmitCombatHint(new CombatHintSpec
+            {
+                Kind = CombatHintKind.Mitigation,
+                SourceEntityId = _sourceEntityId,
+                ActionOrStatusId = _isLightParty ? AidFlipToBSide : AidFlipToASide,
+                TriggerAtSec = _resolveAtSec,
+                Severity = _activeWindow ? (byte)4 : (byte)2,
+                HintCode = _isLightParty ? "flip_b_light_party_stack" : "flip_a_role_stack"
+            });
+
+            if (!_activeWindow)
+                return;
+
+            var srcPos = world.HasPrimaryBoss ? world.PrimaryBoss.PosXZ : ArenaCenterXZ;
+            if (world.TryFindActor(_sourceEntityId, out var src))
+                srcPos = src.PosXZ;
+
+            if (_isLightParty)
+            {
+                var slots = default(SlotCandidateBuffer8);
+                byte slotCount = 0;
+                for (var i = 0; i < world.Party.Length && slotCount < 2; i++)
+                {
+                    ref readonly var member = ref world.Party[i];
+                    if (member.IsDead || member.Role != JobRole.Healer)
+                        continue;
+
+                    slots[slotCount] = new SlotCandidateSpec
+                    {
+                        SlotIndex = slotCount,
+                        AnchorXZ = member.PosXZ,
+                        CoreRadiusYalms = 3.5f,
+                        PairGroupId = (byte)(slotCount + 1),
+                        IsVitalSlot = true
+                    };
+                    slotCount++;
+                }
+
+                if (slotCount > 0)
+                {
+                    sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                    {
+                        RuleId = AidPlayBSide,
+                        StageIndex = 0,
+                        Mode = SlotAssignmentMode.RoleBalancedPairStack,
+                        SlotCount = slotCount,
+                        Slots = slots,
+                        ResolveAtSec = _resolveAtSec,
+                        AllowedPartyMask = PartyBitMask.All8
+                    });
+                }
+            }
+            else
+            {
+                var tankMask = PartyBitMask.Empty;
+                var healMask = PartyBitMask.Empty;
+                var dpsMask = PartyBitMask.Empty;
+                var tankIdx = -1;
+                var healIdx = -1;
+                var dpsIdx = -1;
+
+                for (var i = 0; i < world.Party.Length; i++)
+                {
+                    ref readonly var member = ref world.Party[i];
+                    var pSlot = member.PartySlot >= 0 ? member.PartySlot : i;
+                    if (member.IsDead)
+                        continue;
+                    if (member.Role == JobRole.Tank)
+                    {
+                        tankMask = tankMask.With(pSlot);
+                        if (tankIdx < 0) tankIdx = i;
+                    }
+                    else if (member.Role == JobRole.Healer)
+                    {
+                        healMask = healMask.With(pSlot);
+                        if (healIdx < 0) healIdx = i;
+                    }
+                    else
+                    {
+                        dpsMask = dpsMask.With(pSlot);
+                        if (dpsIdx < 0) dpsIdx = i;
+                    }
+                }
+
+                var selfRole = world.Player.Role;
+                var halfCone = 22.5f * DegToRad;
+                if (tankIdx >= 0 && selfRole != JobRole.Tank)
+                {
+                    var facing = MechanicsMath.FacingBetween(srcPos, world.Party[tankIdx].PosXZ);
+                    sink.SubmitHazard(HazardSpec.Cone(srcPos, facing, 60f, halfCone, _storedAtSec, _resolveAtSec,
+                        HazardCertainty.AllyOwnedDynamic, world.Party[tankIdx].EntityId, AidPlayASide ^ 1u, dangerWeight: 2f));
+                }
+                if (healIdx >= 0 && selfRole != JobRole.Healer)
+                {
+                    var facing = MechanicsMath.FacingBetween(srcPos, world.Party[healIdx].PosXZ);
+                    sink.SubmitHazard(HazardSpec.Cone(srcPos, facing, 60f, halfCone, _storedAtSec, _resolveAtSec,
+                        HazardCertainty.AllyOwnedDynamic, world.Party[healIdx].EntityId, AidPlayASide ^ 2u, dangerWeight: 2f));
+                }
+                if (dpsIdx >= 0 && (selfRole == JobRole.Tank || selfRole == JobRole.Healer))
+                {
+                    var facing = MechanicsMath.FacingBetween(srcPos, world.Party[dpsIdx].PosXZ);
+                    sink.SubmitHazard(HazardSpec.Cone(srcPos, facing, 60f, halfCone, _storedAtSec, _resolveAtSec,
+                        HazardCertainty.AllyOwnedDynamic, world.Party[dpsIdx].EntityId, AidPlayASide ^ 3u, dangerWeight: 2f));
+                }
+
+                var matchMask = selfRole == JobRole.Tank ? tankMask : (selfRole == JobRole.Healer ? healMask : dpsMask);
+                var matchIdx = selfRole == JobRole.Tank ? tankIdx : (selfRole == JobRole.Healer ? healIdx : dpsIdx);
+                if (matchIdx >= 0 && !matchMask.IsEmpty)
+                {
+                    var slots = default(SlotCandidateBuffer8);
+                    slots[0] = new SlotCandidateSpec
+                    {
+                        SlotIndex = 0,
+                        AnchorXZ = world.Party[matchIdx].PosXZ,
+                        CoreRadiusYalms = 3f,
+                        ForbiddenPartyMask = ~matchMask,
+                        IsVitalSlot = true
+                    };
+                    sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                    {
+                        RuleId = AidPlayASide,
+                        StageIndex = 0,
+                        Mode = SlotAssignmentMode.PriorityQueue,
+                        SlotCount = 1,
+                        Slots = slots,
+                        ResolveAtSec = _resolveAtSec,
+                        AllowedPartyMask = matchMask
+                    });
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Spotlights 1 (Disco Infernal 1) and Spotlights 2 (Disco Infernal 2) order-gated tower soaking.
+    /// Zero-alloc fixed arrays matching BMR Spotlights1/Spotlights2 coordinates.
+    /// </summary>
+    private sealed class SpotlightsComponent : EncounterComponent
+    {
+        private static readonly Vector2[] Set1Coords =
+        [
+            new(87.48f, 112.474f), new(107.5f, 102.495f), new(92.485f, 97.49f), new(112.474f, 87.48f),
+            new(102.495f, 92.485f), new(87.48f, 87.48f), new(97.49f, 107.5f), new(112.474f, 112.474f)
+        ];
+
+        private static readonly Vector2[] Set2Coords =
+        [
+            new(87.48f, 112.474f), new(97.49f, 92.49f), new(112.474f, 87.48f), new(102.495f, 107.5f),
+            new(107.5f, 97.49f), new(112.474f, 112.474f), new(87.48f, 87.48f), new(92.485f, 102.495f)
+        ];
+
+        private static readonly Vector2[] Phase2Set1 =
+        [
+            new(84.977f, 84.977f), new(114.977f, 84.977f), new(84.977f, 114.977f), new(114.977f, 114.977f)
+        ];
+
+        private static readonly Vector2[] Phase2Set2 =
+        [
+            new(84.977f, 99.992f), new(99.992f, 84.977f), new(99.992f, 114.977f), new(114.977f, 99.992f)
+        ];
+
+        private struct TowerEntry
+        {
+            public Vector2 PosXZ;
+            public float ActivationSec;
+            public int Order;
+            public bool Active;
+        }
+
+        private readonly int[] _orders = new int[8];
+        private readonly TowerEntry[] _towers = new TowerEntry[8];
+        private int _towerCount;
+        private int _finishedCount;
+        private int _discoPhase;
+        private bool _hasPattern;
+        private bool _pattern;
+        private bool _hasSet;
+        private bool _set;
+
+        public SpotlightsComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            Array.Clear(_orders, 0, _orders.Length);
+            Array.Clear(_towers, 0, _towers.Length);
+            _towerCount = 0;
+            _finishedCount = 0;
+            _discoPhase = 0;
+            _hasPattern = false;
+            _pattern = false;
+            _hasSet = false;
+            _set = false;
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidDiscoInfernal)
+            {
+                _discoPhase++;
+                _towerCount = 0;
+                _finishedCount = 0;
+                _hasPattern = false;
+                _hasSet = false;
+                Array.Clear(_orders, 0, _orders.Length);
+            }
+        }
+
+        public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
+        {
+            if (status.StatusId != SidBurnBabyBurn)
+                return;
+            var slot = actor.PartySlot;
+            if ((uint)slot >= 8u)
+                return;
+            var threshold = _discoPhase >= 2 ? 15f : 30f;
+            _orders[slot] = status.RemainingSec < threshold ? 1 : 2;
+        }
+
+        public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
+        {
+            if (status.StatusId != SidBurnBabyBurn)
+                return;
+            var slot = actor.PartySlot;
+            if ((uint)slot < 8u)
+                _orders[slot] = 0;
+
+            _finishedCount++;
+            if (_finishedCount >= 4 && _towerCount == 8)
+                _towerCount = 4;
+            else if (_finishedCount >= 8)
+                _towerCount = 0;
+        }
+
+        public override void OnActorPlayActionTimeline(in EncounterActor actor, ushort timelineId, float nowSec)
+        {
+            if (timelineId != TimelineSpotlightAppear || actor.DataId != OidSpotlight || _hasSet)
+                return;
+
+            var pos = actor.PosXZ;
+            if (_discoPhase >= 2)
+            {
+                if (Vector2.DistanceSquared(pos, new Vector2(115f, 115f)) < 1f)
+                {
+                    _hasSet = true;
+                    _set = true;
+                }
+                else if (Vector2.DistanceSquared(pos, new Vector2(115f, 100f)) < 1f)
+                {
+                    _hasSet = true;
+                    _set = false;
+                }
+
+                if (_hasSet)
+                {
+                    var w1 = _set ? Phase2Set2 : Phase2Set1;
+                    var w2 = _set ? Phase2Set1 : Phase2Set2;
+                    PopulateTowers(w1, w2, nowSec + 9.5f, nowSec + 19.5f);
+                }
+            }
+            else
+            {
+                if (Vector2.DistanceSquared(pos, new Vector2(102.5f, 107.5f)) < 1f)
+                {
+                    _hasSet = true;
+                    _set = true;
+                }
+                else if (Vector2.DistanceSquared(pos, new Vector2(102.5f, 92.5f)) < 1f)
+                {
+                    _hasSet = true;
+                    _set = false;
+                }
+                TryPopulatePhase1(nowSec);
+            }
+        }
+
+        public override void OnMapEffect(in MapEffectEvent mapEffect)
+        {
+            if (_discoPhase >= 2 || mapEffect.Index != 0x03 || _hasPattern)
+                return;
+
+            if (mapEffect.State == 0x00020001u)
+            {
+                _hasPattern = true;
+                _pattern = false;
+            }
+            else if (mapEffect.State == 0x00200010u)
+            {
+                _hasPattern = true;
+                _pattern = true;
+            }
+
+            TryPopulatePhase1(mapEffect.ObservedAtSec);
+        }
+
+        private void TryPopulatePhase1(float nowSec)
+        {
+            if (!_hasPattern || !_hasSet || _towerCount > 0)
+                return;
+
+            var offset = _pattern ? 0 : 4;
+            var src1 = _set ? Set1Coords : Set2Coords;
+            var src2 = _set ? Set2Coords : Set1Coords;
+            var act1 = nowSec + 22f;
+            var act2 = nowSec + 33.6f;
+
+            _towerCount = 0;
+            for (var i = 0; i < 4; i++)
+                _towers[_towerCount++] = new TowerEntry { PosXZ = src2[offset + i], ActivationSec = act2, Order = 2, Active = true };
+            for (var i = 0; i < 4; i++)
+                _towers[_towerCount++] = new TowerEntry { PosXZ = src1[offset + i], ActivationSec = act1, Order = 1, Active = true };
+        }
+
+        private void PopulateTowers(Vector2[] wave1, Vector2[] wave2, float act1, float act2)
+        {
+            _towerCount = 0;
+            for (var i = 0; i < 4; i++)
+                _towers[_towerCount++] = new TowerEntry { PosXZ = wave2[i], ActivationSec = act2, Order = 2, Active = true };
+            for (var i = 0; i < 4; i++)
+                _towers[_towerCount++] = new TowerEntry { PosXZ = wave1[i], ActivationSec = act1, Order = 1, Active = true };
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (_towerCount == 0)
+                return;
+
+            var selfSlot = world.PlayerSlot;
+            var selfOrder = (uint)selfSlot < 8u ? _orders[selfSlot] : 0;
+            if (selfOrder == 0)
+                return;
+
+            var allowed = PartyBitMask.Empty;
+            for (var s = 0; s < 8; s++)
+            {
+                if (_orders[s] == selfOrder)
+                    allowed = allowed.With(s);
+            }
+
+            var slots = default(SlotCandidateBuffer8);
+            byte slotCount = 0;
+            var resolveAt = 0f;
+
+            for (var i = 0; i < _towerCount && slotCount < 4; i++)
+            {
+                ref readonly var t = ref _towers[i];
+                if (!t.Active || t.Order != selfOrder)
+                    continue;
+                var rem = t.ActivationSec - world.NowSec;
+                if (rem > 10f || rem < -1.5f)
+                    continue;
+
+                resolveAt = t.ActivationSec;
+                slots[slotCount] = new SlotCandidateSpec
+                {
+                    SlotIndex = slotCount,
+                    AnchorXZ = t.PosXZ,
+                    CoreRadiusYalms = 2.5f,
+                    ForbiddenPartyMask = ~allowed,
+                    IsVitalSlot = true
+                };
+                slotCount++;
+            }
+
+            if (slotCount > 0)
+            {
+                sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                {
+                    RuleId = SidBurnBabyBurn,
+                    StageIndex = (byte)(selfOrder - 1),
+                    Mode = SlotAssignmentMode.PriorityQueue,
+                    SlotCount = slotCount,
+                    Slots = slots,
+                    ResolveAtSec = resolveAt,
+                    AllowedPartyMask = allowed
+                });
+            }
+        }
+    }
+
+    /// <summary>
+    /// Funky Floor alternating 32-tile checkerboard (5y x 5y squares).
+    /// </summary>
+    private sealed class FunkyFloorComponent : EncounterComponent
+    {
+        private readonly Vector2[] _setA = new Vector2[32];
+        private readonly Vector2[] _setB = new Vector2[32];
+        private bool _active;
+        private bool _useSetA;
+        private float _activationSec;
+        private int _numCasts;
+
+        public FunkyFloorComponent(EncounterModule module) : base(module)
+        {
+            FillCheckerboard(_setA, 0);
+            FillCheckerboard(_setB, 1);
+        }
+
+        private static void FillCheckerboard(Vector2[] dest, int offset)
+        {
+            var idx = 0;
+            for (var i = 0; i < 8; i++)
+            {
+                var z = 82.5f + (i * 5f);
+                var start = (i + offset) & 1;
+                for (var j = start; j < 8; j += 2)
+                    dest[idx++] = new Vector2(82.5f + (j * 5f), z);
+            }
+        }
+
+        public override void Reset()
+        {
+            _active = false;
+            _useSetA = false;
+            _activationSec = 0f;
+            _numCasts = 0;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidFunkyFloor);
+        }
+
+        public override void OnMapEffect(in MapEffectEvent mapEffect)
+        {
+            if (mapEffect.Index != 0x03 || _active)
+                return;
+
+            if (mapEffect.State == 0x00020001u)
+            {
+                _active = true;
+                _useSetA = true;
+                _activationSec = mapEffect.ObservedAtSec + 3.2f;
+                _numCasts = 0;
+            }
+            else if (mapEffect.State == 0x00200010u)
+            {
+                _active = true;
+                _useSetA = false;
+                _activationSec = mapEffect.ObservedAtSec + 3.2f;
+                _numCasts = 0;
+            }
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId != AidFunkyFloor)
+                return;
+
+            _numCasts++;
+            _useSetA = !_useSetA;
+            _activationSec = nowSec + 4.0f;
+            if (_numCasts >= 10)
+                _active = false;
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            if (_active && world.NowSec > _activationSec + 3.0f)
+                _active = false;
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (!_active)
+                return;
+
+            var tiles = _useSetA ? _setA : _setB;
+            var start = MathF.Max(world.NowSec, _activationSec - 4.0f);
+            for (var i = 0; i < 32; i++)
+            {
+                sink.SubmitHazard(HazardSpec.Rect(
+                    tiles[i], 0f, 2.5f, 2.5f,
+                    start, _activationSec, backLengthYalms: 2.5f,
+                    id: 0x52000000u | (uint)i, dangerWeight: 1.5f));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Inside Out / Outside In two-step circle/donut sequence.
+    /// </summary>
+    private sealed class InsideOutOutsideInComponent : EncounterComponent
+    {
+        private struct Entry
+        {
+            public bool IsCircle;
+            public Vector2 OriginXZ;
+            public float StartSec;
+            public float EndSec;
+        }
+
+        private readonly Entry[] _queue = new Entry[2];
+        private int _count;
+
+        public InsideOutOutsideInComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            Array.Clear(_queue, 0, _count);
+            _count = 0;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidInsideOutCircle);
+            sink.RegisterOwnedActionId(AidInsideOutDonut);
+            sink.RegisterOwnedActionId(AidOutsideInDonut);
+            sink.RegisterOwnedActionId(AidOutsideInCircle);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            bool firstCircle;
+            if (cast.ActionId == AidInsideOutVisual1)
+                firstCircle = true;
+            else if (cast.ActionId == AidOutsideInVisual1)
+                firstCircle = false;
+            else
+                return;
+
+            var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+            var baseEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f;
+            _queue[0] = new Entry { IsCircle = firstCircle, OriginXZ = origin, StartSec = nowSec, EndSec = baseEnd + 0.1f };
+            _queue[1] = new Entry { IsCircle = !firstCircle, OriginXZ = origin, StartSec = baseEnd + 0.1f, EndSec = baseEnd + 2.6f };
+            _count = 2;
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (_count == 0)
+                return;
+            if (cast.ActionId is AidInsideOutCircle or AidInsideOutDonut or AidOutsideInDonut or AidOutsideInCircle)
+            {
+                _queue[0] = _queue[1];
+                _queue[1] = default;
+                _count--;
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            while (_count > 0 && world.NowSec > _queue[0].EndSec + 1.0f)
+            {
+                _queue[0] = _queue[1];
+                _queue[1] = default;
+                _count--;
+            }
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (_count == 0)
+                return;
+
+            ref readonly var cur = ref _queue[0];
+            sink.SubmitHazard(cur.IsCircle
+                ? HazardSpec.Circle(cur.OriginXZ, 7f, cur.StartSec, cur.EndSec, id: 0x53000001u, dangerWeight: 2f)
+                : HazardSpec.Donut(cur.OriginXZ, 5f, 40f, cur.StartSec, cur.EndSec, id: 0x53000001u, dangerWeight: 2f));
+
+            if (_count >= 2)
+            {
+                ref readonly var next = ref _queue[1];
+                sink.SubmitFutureHazard(next.IsCircle
+                    ? HazardSpec.Circle(next.OriginXZ, 7f, next.StartSec, next.EndSec, id: 0x53000002u, dangerWeight: 2f)
+                    : HazardSpec.Donut(next.OriginXZ, 5f, 40f, next.StartSec, next.EndSec, id: 0x53000002u, dangerWeight: 2f));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Get Down alternating 8-hit circle (7y) and donut (5-40y) sequence.
+    /// </summary>
+    private sealed class GetDownOutInComponent : EncounterComponent
+    {
+        private struct Entry
+        {
+            public bool IsCircle;
+            public Vector2 OriginXZ;
+            public float StartSec;
+            public float EndSec;
+        }
+
+        private readonly Entry[] _queue = new Entry[8];
+        private int _count;
+
+        public GetDownOutInComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            Array.Clear(_queue, 0, _count);
+            _count = 0;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidGetDownCircle1);
+            sink.RegisterOwnedActionId(AidGetDownCircle2);
+            sink.RegisterOwnedActionId(AidGetDownDonut);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId != AidGetDownCircle1)
+                return;
+
+            var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+            var baseEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5.2f;
+            _count = 0;
+            for (var i = 0; i < 4; i++)
+            {
+                var delay = i * 5f;
+                var cEnd = baseEnd + delay;
+                var dEnd = cEnd + 2.5f;
+                _queue[_count++] = new Entry { IsCircle = true, OriginXZ = origin, StartSec = cEnd - 2.5f, EndSec = cEnd };
+                _queue[_count++] = new Entry { IsCircle = false, OriginXZ = origin, StartSec = cEnd, EndSec = dEnd };
+            }
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (_count == 0)
+                return;
+            if (cast.ActionId is AidGetDownCircle1 or AidGetDownCircle2 or AidGetDownDonut)
+                PopFront();
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            while (_count > 0 && world.NowSec > _queue[0].EndSec + 1.0f)
+                PopFront();
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (_count == 0)
+                return;
+
+            ref readonly var cur = ref _queue[0];
+            sink.SubmitHazard(cur.IsCircle
+                ? HazardSpec.Circle(cur.OriginXZ, 7f, cur.StartSec, cur.EndSec, id: 0x54000001u, dangerWeight: 2f)
+                : HazardSpec.Donut(cur.OriginXZ, 5f, 40f, cur.StartSec, cur.EndSec, id: 0x54000001u, dangerWeight: 2f));
+
+            if (_count >= 2)
+            {
+                ref readonly var next = ref _queue[1];
+                sink.SubmitFutureHazard(next.IsCircle
+                    ? HazardSpec.Circle(next.OriginXZ, 7f, next.StartSec, next.EndSec, id: 0x54000002u, dangerWeight: 2f)
+                    : HazardSpec.Donut(next.OriginXZ, 5f, 40f, next.StartSec, next.EndSec, id: 0x54000002u, dangerWeight: 2f));
+            }
+        }
+
+        private void PopFront()
+        {
+            for (var i = 1; i < _count; i++)
+                _queue[i - 1] = _queue[i];
+            _queue[--_count] = default;
+        }
+    }
+
+    /// <summary>
+    /// Get Down 8-player cone bait tracker (40y, 45-degree cone).
+    /// First round removes players gaining Wavelength debuffs; Remix removes cast target/closest player.
+    /// </summary>
+    private sealed class GetDownBaitComponent : EncounterComponent
+    {
+        private readonly ulong[] _pendingEntityIds = new ulong[8];
+        private int _baitCount;
+        private int _numCasts;
+        private float _activationSec;
+        private bool _firstRound = true;
+        private bool _waitingPopulate;
+
+        public bool HasActiveBaits => _baitCount > 0;
+
+        public GetDownBaitComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            Array.Clear(_pendingEntityIds, 0, _pendingEntityIds.Length);
+            _baitCount = 0;
+            _numCasts = 0;
+            _activationSec = 0f;
+            _firstRound = true;
+            _waitingPopulate = false;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidGetDownBait);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidArcadyNightEncore)
+            {
+                _firstRound = false;
+            }
+            else if (cast.ActionId == AidGetDownCircle1)
+            {
+                _numCasts = 0;
+                _baitCount = 0;
+                _waitingPopulate = true;
+                _activationSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 5.2f) + 0.3f;
+            }
+        }
+
+        public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
+        {
+            if (!_firstRound || status.StatusId is not (SidWavelengthAlpha or SidWavelengthBeta))
+                return;
+
+            RemoveEntity(actor.EntityId);
+            _activationSec = nowSec + 2.5f;
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId != AidGetDownBait)
+                return;
+
+            _numCasts++;
+            if (_numCasts >= 8)
+            {
+                _baitCount = 0;
+                return;
+            }
+
+            if (!_firstRound && cast.TargetEntityId != 0UL)
+                RemoveEntity(cast.TargetEntityId);
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            if (_waitingPopulate)
+            {
+                _waitingPopulate = false;
+                _baitCount = 0;
+                for (var i = 0; i < world.Party.Length && _baitCount < 8; i++)
+                {
+                    if (!world.Party[i].IsDead && world.Party[i].EntityId != 0UL)
+                        _pendingEntityIds[_baitCount++] = world.Party[i].EntityId;
+                }
+            }
+
+            if (_baitCount > 0 && world.NowSec > _activationSec + 6.0f)
+                _baitCount = 0;
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (_baitCount == 0 || !world.HasPrimaryBoss)
+                return;
+
+            var bossPos = world.PrimaryBoss.PosXZ;
+            var selfId = world.Player.EntityId;
+            var halfCone = 22.5f * DegToRad;
+            var start = MathF.Max(world.NowSec, _activationSec - 2.5f);
+
+            for (var i = 0; i < _baitCount; i++)
+            {
+                var id = _pendingEntityIds[i];
+                if (id == selfId || !world.TryFindActor(id, out var target) || target.IsDead)
+                    continue;
+
+                var facing = MechanicsMath.FacingBetween(bossPos, target.PosXZ);
+                sink.SubmitHazard(HazardSpec.Cone(
+                    bossPos, facing, 40f, halfCone,
+                    start, _activationSec,
+                    HazardCertainty.AllyOwnedDynamic, id, 0x55000000u ^ (uint)i, dangerWeight: 1.5f));
+            }
+        }
+
+        private bool RemoveEntity(ulong entityId)
+        {
+            for (var i = 0; i < _baitCount; i++)
+            {
+                if (_pendingEntityIds[i] != entityId)
+                    continue;
+                for (var j = i + 1; j < _baitCount; j++)
+                    _pendingEntityIds[j - 1] = _pendingEntityIds[j];
+                _pendingEntityIds[--_baitCount] = 0UL;
+                return true;
+            }
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Wavelength Alpha/Beta partner stack timing tracker (orders 1..4).
+    /// After all 8 Get Down baits resolve, guides matching-order partners together.
+    /// </summary>
+    private sealed class WavelengthAlphaBetaComponent : EncounterComponent
+    {
+        private readonly int[] _orders = new int[8];
+        private readonly float[] _expireAt = new float[8];
+        private float _firstActivationSec;
+        private int _numBaits;
+
+        public WavelengthAlphaBetaComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            Array.Clear(_orders, 0, _orders.Length);
+            Array.Clear(_expireAt, 0, _expireAt.Length);
+            _firstActivationSec = 0f;
+            _numBaits = 0;
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidEnsembleAssemble)
+            {
+                _firstActivationSec = 0f;
+                _numBaits = 0;
+            }
+        }
+
+        public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
+        {
+            if (status.StatusId is not (SidWavelengthAlpha or SidWavelengthBeta))
+                return;
+            var slot = actor.PartySlot;
+            if ((uint)slot >= 8u)
+                return;
+
+            if (_firstActivationSec <= 0f)
+                _firstActivationSec = nowSec + 27.5f;
+
+            var expireAt = nowSec + status.RemainingSec;
+            var delta = expireAt - _firstActivationSec;
+            _orders[slot] = delta < 4f ? 1 : (delta < 9f ? 2 : (delta < 14f ? 3 : 4));
+            _expireAt[slot] = expireAt;
+        }
+
+        public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
+        {
+            if (status.StatusId is not (SidWavelengthAlpha or SidWavelengthBeta))
+                return;
+            var slot = actor.PartySlot;
+            if ((uint)slot < 8u)
+            {
+                _orders[slot] = 0;
+                _expireAt[slot] = 0f;
+            }
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidGetDownBait)
+                _numBaits++;
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (_numBaits < 8)
+                return;
+
+            var selfSlot = world.PlayerSlot;
+            if ((uint)selfSlot >= 8u || _orders[selfSlot] == 0)
+                return;
+
+            var selfOrder = _orders[selfSlot];
+            var now = world.NowSec;
+
+            for (var i = 0; i < world.Party.Length; i++)
+            {
+                ref readonly var member = ref world.Party[i];
+                var slot = member.PartySlot >= 0 ? member.PartySlot : i;
+                if (slot == selfSlot || (uint)slot >= 8u || _orders[slot] == 0 || member.IsDead)
+                    continue;
+
+                var remaining = _expireAt[slot] - now;
+                if (remaining > 5f || remaining < -1f)
+                    continue;
+
+                if (_orders[slot] == selfOrder)
+                {
+                    sink.SubmitCoupledBand(new CoupledBandSpec
+                    {
+                        RuleId = SidWavelengthAlpha,
+                        Kind = CoupledBandKind.PairDistanceBand,
+                        PartnerEntityId = member.EntityId,
+                        AnchorXZ = member.PosXZ,
+                        MinDistanceYalms = 0f,
+                        MaxDistanceYalms = 2f,
+                        StartSec = now,
+                        EndSec = _expireAt[slot],
+                        Weight = 2f
+                    });
+                }
+                else
+                {
+                    sink.SubmitHazard(HazardSpec.Circle(
+                        member.PosXZ, 2f, now, _expireAt[slot],
+                        HazardCertainty.AllyOwnedDynamic, member.EntityId, 0x56000000u ^ (uint)slot, dangerWeight: 1.5f));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Let's Dance and Let's Dance Remix (half-room rect sequence driven by Frogtourage model states).
+    /// BMR AnglesCardinals: [0]=-90deg(West), [1]=0deg(South), [2]=180deg(North), [3]=+90deg(East).
+    /// </summary>
+    private sealed class LetsDanceComponent : EncounterComponent
+    {
+        private struct Step
+        {
+            public Vector2 OriginXZ;
+            public float FacingRad;
+            public float EndSec;
+        }
+
+        private readonly GetDownBaitComponent _bait;
+        private readonly Step[] _queue = new Step[8];
+        private int _count;
+        private bool _isRemix;
+
+        public LetsDanceComponent(EncounterModule module, GetDownBaitComponent bait) : base(module)
+        {
+            _bait = bait;
+        }
+
+        public override void Reset()
+        {
+            Array.Clear(_queue, 0, _queue.Length);
+            _count = 0;
+            _isRemix = false;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidLetsDance);
+            sink.RegisterOwnedActionId(AidLetsDanceRemix);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidArcadyNightFever)
+            {
+                _isRemix = false;
+                _count = 0;
+            }
+            else if (cast.ActionId == AidArcadyNightEncore)
+            {
+                _isRemix = true;
+                _count = 0;
+            }
+        }
+
+        public override void OnActorModelStateChanged(in EncounterActor actor, ushort oldState, ushort newState, float nowSec)
+        {
+            if (actor.DataId != OidFrogtourage || _count >= _queue.Length)
+                return;
+
+            float rot;
+            if (newState == 5)
+                rot = 89.999f * DegToRad;       // East
+            else if (newState == 7)
+                rot = -90.004f * DegToRad;      // West
+            else if (_isRemix && newState == 31)
+                rot = -0.003f * DegToRad;       // South
+            else if (_isRemix && newState == 32)
+                rot = MathF.PI;                 // North
+            else
+                return;
+
+            var stepInterval = _isRemix ? 1.5f : 2.4f;
+            var end = _count > 0 ? _queue[0].EndSec + (_count * stepInterval) : nowSec + (_isRemix ? 26f : 26.1f);
+            var pos = ArenaCenterXZ;
+            var isOpposite = _count > 0 && IsSameDirection(_queue[0].FacingRad + MathF.PI, rot);
+
+            if (_count == 1 && isOpposite)
+                pos += 5f * MechanicsMath.DirectionFromFacing(rot);
+
+            _queue[_count++] = new Step { OriginXZ = pos, FacingRad = rot, EndSec = end };
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is not (AidLetsDance or AidLetsDanceRemix) || _count == 0)
+                return;
+
+            PopFront();
+            if (_count >= 1)
+            {
+                var rot0 = _queue[0].FacingRad;
+                if (Vector2.DistanceSquared(_queue[0].OriginXZ, ArenaCenterXZ) > 0.5f)
+                    _queue[0].OriginXZ -= 5f * MechanicsMath.DirectionFromFacing(rot0);
+
+                if (_count >= 2)
+                {
+                    var rot1 = _queue[1].FacingRad;
+                    if (!_isRemix || IsSameDirection(rot0, rot1 + MathF.PI))
+                        _queue[1].OriginXZ += 5f * MechanicsMath.DirectionFromFacing(rot1);
+                }
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            while (_count > 0 && world.NowSec > _queue[0].EndSec + 1.5f)
+                PopFront();
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (_count == 0 || _bait.HasActiveBaits)
+                return;
+
+            ref readonly var cur = ref _queue[0];
+            sink.SubmitHazard(HazardSpec.Rect(
+                cur.OriginXZ, cur.FacingRad, 25f, 25f,
+                MathF.Max(world.NowSec, cur.EndSec - 2.5f), cur.EndSec, backLengthYalms: 0f,
+                id: 0x57000001u, dangerWeight: 2f));
+
+            if (_count >= 2)
+            {
+                ref readonly var next = ref _queue[1];
+                sink.SubmitFutureHazard(HazardSpec.Rect(
+                    next.OriginXZ, next.FacingRad, 25f, 25f,
+                    cur.EndSec, next.EndSec, backLengthYalms: 0f,
+                    id: 0x57000002u, dangerWeight: 2f));
+            }
+        }
+
+        private void PopFront()
+        {
+            for (var i = 1; i < _count; i++)
+                _queue[i - 1] = _queue[i];
+            _queue[--_count] = default;
+        }
+    }
+
+    /// <summary>
+    /// Ride the Waves 8-lane moving exaflare rects.
+    /// </summary>
+    private sealed class RideTheWavesComponent : EncounterComponent
+    {
+        private struct Lane
+        {
+            public Vector2 OriginXZ;
+            public float Length;
+        }
+
+        private static readonly float[] LaneX = [82.5f, 87.5f, 92.5f, 97.5f, 102.5f, 107.5f, 112.5f, 117.5f];
+        private static readonly float[] LaneZ = [80f, 80f, 100f, 80f, 80f, 100f, 80f, 80f];
+        private static readonly float[] LaneLen = [40f, 40f, 20f, 15f, 40f, 20f, 15f, 40f];
+
+        private readonly Lane[] _lanes = new Lane[8];
+        private bool _active;
+        private float _activationSec;
+        private int _numCasts;
+
+        public RideTheWavesComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            Array.Clear(_lanes, 0, _lanes.Length);
+            _active = false;
+            _activationSec = 0f;
+            _numCasts = 0;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidRideTheWaves);
+        }
+
+        public override void OnMapEffect(in MapEffectEvent mapEffect)
+        {
+            if (mapEffect.Index != 0x04 || _active)
+                return;
+
+            bool mirror;
+            if (mapEffect.State == 0x02000200u)
+                mirror = false;
+            else if (mapEffect.State == 0x00800080u)
+                mirror = true;
+            else
+                return;
+
+            for (var i = 0; i < 8; i++)
+            {
+                var x = mirror ? (200f - LaneX[i]) : LaneX[i];
+                _lanes[i] = new Lane { OriginXZ = new Vector2(x, LaneZ[i] - 35f), Length = LaneLen[i] };
+            }
+            _active = true;
+            _activationSec = mapEffect.ObservedAtSec + 3.1f;
+            _numCasts = 0;
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (!_active || cast.ActionId != AidRideTheWaves)
+                return;
+
+            _numCasts++;
+            _activationSec = nowSec + 2.0f;
+            for (var i = 0; i < 8; i++)
+                _lanes[i].OriginXZ += new Vector2(0f, 5f);
+
+            if (_numCasts >= 16)
+                _active = false;
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            if (_active && world.NowSec > _activationSec + 4.0f)
+                _active = false;
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (!_active)
+                return;
+
+            var start = MathF.Max(world.NowSec, _activationSec - 2.0f);
+            for (var i = 0; i < 8; i++)
+            {
+                ref readonly var lane = ref _lanes[i];
+                sink.SubmitHazard(HazardSpec.Rect(
+                    lane.OriginXZ, 0f, lane.Length, 2.5f,
+                    start, _activationSec, backLengthYalms: 0f,
+                    id: 0x58000000u | (uint)i, dangerWeight: 2f));
+                sink.SubmitFutureHazard(HazardSpec.Rect(
+                    lane.OriginXZ + new Vector2(0f, 5f), 0f, lane.Length, 2.5f,
+                    _activationSec, _activationSec + 2.0f, backLengthYalms: 0f,
+                    id: 0x58000100u | (uint)i, dangerWeight: 2f));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Back-Up Dance frog cone baits (closest alive player per casting Frogtourage).
+    /// </summary>
+    private sealed class BackUpDanceComponent : EncounterComponent
+    {
+        private readonly ulong[] _sources = new ulong[4];
+        private int _sourceCount;
+        private float _activationSec;
+
+        public BackUpDanceComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            Array.Clear(_sources, 0, _sources.Length);
+            _sourceCount = 0;
+            _activationSec = 0f;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidBackUpDance);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId != AidBackUpDanceVisual || _sourceCount >= _sources.Length)
+                return;
+
+            _sources[_sourceCount++] = caster.EntityId;
+            _activationSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 8.9f) + 0.6f;
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidBackUpDance)
+            {
+                _sourceCount = 0;
+                _activationSec = 0f;
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            if (_sourceCount > 0 && world.NowSec > _activationSec + 1.5f)
+            {
+                _sourceCount = 0;
+                _activationSec = 0f;
+            }
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (_sourceCount == 0)
+                return;
+
+            var selfId = world.Player.EntityId;
+            var halfCone = 22.5f * DegToRad;
+            var start = MathF.Max(world.NowSec, _activationSec - 3.0f);
+
+            for (var i = 0; i < _sourceCount; i++)
+            {
+                if (!world.TryFindActor(_sources[i], out var src))
+                    continue;
+
+                var bestIdx = -1;
+                var bestDistSq = float.MaxValue;
+                for (var j = 0; j < world.Party.Length; j++)
+                {
+                    ref readonly var p = ref world.Party[j];
+                    if (p.IsDead)
+                        continue;
+                    var dSq = Vector2.DistanceSquared(p.PosXZ, src.PosXZ);
+                    if (dSq < bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        bestIdx = j;
+                    }
+                }
+
+                if (bestIdx < 0)
+                    continue;
+                ref readonly var closest = ref world.Party[bestIdx];
+                if (closest.EntityId == selfId)
+                    continue;
+
+                var facing = MechanicsMath.FacingBetween(src.PosXZ, closest.PosXZ);
+                sink.SubmitHazard(HazardSpec.Cone(
+                    src.PosXZ, facing, 60f, halfCone,
+                    start, _activationSec,
+                    HazardCertainty.AllyOwnedDynamic, closest.EntityId, 0x59000000u ^ (uint)i, dangerWeight: 2f));
+            }
+        }
+    }
+}
+
+/// <summary>
+/// Stateless ECS rule transformer for M5S spotlight pattern, disco phase,
+/// A/B side mode, and funky-floor parity tell tokens (SSEC006 compliant: zero fields).
+/// </summary>
+public sealed class M5sArenaRuleTransformer : IDutyRuleTransformer
+{
+    private const byte GlobalSlot = 255;
+
+    public void Transform(ReadOnlySpan<MechEvent> events, MechWorld world, DutyEcsBlueprint blueprint)
+    {
+        for (var i = 0; i < events.Length; i++)
+        {
+            ref readonly var ev = ref events[i];
+            switch (ev.Kind)
+            {
+                case MechEventKind.CastStarted when ev.Id == M5sEncounterScript.AidDiscoInfernal:
+                {
+                    var phaseIdx = world.TellTokens.Find(M5sEncounterScript.TellDiscoPhase, GlobalSlot);
+                    var nextPhase = phaseIdx >= 0 ? (byte)Math.Min(byte.MaxValue, world.TellTokens.ValueByte[phaseIdx] + 1) : (byte)1;
+                    UpsertGlobalTell(world, M5sEncounterScript.TellDiscoPhase, nextPhase, ev.SourceEntityId, ev.TimeSec);
+                    ClearGlobalTell(world, M5sEncounterScript.TellSpotlightPattern);
+                    break;
+                }
+                case MechEventKind.CastStarted when ev.Id == M5sEncounterScript.AidFlipToASide:
+                    UpsertGlobalTell(world, M5sEncounterScript.TellSideMode, 1, ev.SourceEntityId, ev.TimeSec);
+                    break;
+                case MechEventKind.CastStarted when ev.Id == M5sEncounterScript.AidFlipToBSide:
+                    UpsertGlobalTell(world, M5sEncounterScript.TellSideMode, 2, ev.SourceEntityId, ev.TimeSec);
+                    break;
+                case MechEventKind.MapEffect when (ev.Id & 0xFFu) == 0x03u:
+                {
+                    if (ev.AuxParam == 0x00020001u)
+                    {
+                        UpsertGlobalTell(world, M5sEncounterScript.TellSpotlightPattern, 1, ev.SourceEntityId, ev.TimeSec);
+                        UpsertGlobalTell(world, M5sEncounterScript.TellFunkyFloorParity, 1, ev.SourceEntityId, ev.TimeSec);
+                    }
+                    else if (ev.AuxParam == 0x00200010u)
+                    {
+                        UpsertGlobalTell(world, M5sEncounterScript.TellSpotlightPattern, 2, ev.SourceEntityId, ev.TimeSec);
+                        UpsertGlobalTell(world, M5sEncounterScript.TellFunkyFloorParity, 2, ev.SourceEntityId, ev.TimeSec);
+                    }
+                    break;
+                }
+                case MechEventKind.EventCast when ev.Id == M5sEncounterScript.AidFunkyFloor:
+                {
+                    var parityIdx = world.TellTokens.Find(M5sEncounterScript.TellFunkyFloorParity, GlobalSlot);
+                    var nextParity = parityIdx >= 0 && world.TellTokens.ValueByte[parityIdx] == 1 ? (byte)2 : (byte)1;
+                    UpsertGlobalTell(world, M5sEncounterScript.TellFunkyFloorParity, nextParity, ev.SourceEntityId, ev.TimeSec);
+                    break;
+                }
+            }
+        }
+    }
+
+    private static void UpsertGlobalTell(MechWorld world, ushort tagId, byte value, ulong refEntityId, float timeSec)
+    {
+        var existing = world.TellTokens.Find(tagId, GlobalSlot);
+        if (existing >= 0)
+        {
+            world.TellTokens.ValueByte[existing] = value;
+            world.TellTokens.RefEntityId[existing] = refEntityId;
+            world.TellTokens.PosXZ[existing] = M5sEncounterScript.ArenaCenterXZ;
+            world.TellTokens.RecordedAtSec[existing] = timeSec;
+            return;
+        }
+
+        var h = world.Spawn(LifecycleScope.RunPersistent);
+        if (h.IsNull)
+            return;
+        var idx = world.TellTokens.TryAddOrGet(h.Index, world);
+        if (idx < 0)
+            return;
+        world.SetMaskBit(h.Index, MechCompMask.TellToken);
+        world.TellTokens.TagId[idx] = tagId;
+        world.TellTokens.PartySlot[idx] = GlobalSlot;
+        world.TellTokens.ValueByte[idx] = value;
+        world.TellTokens.RefEntityId[idx] = refEntityId;
+        world.TellTokens.PosXZ[idx] = M5sEncounterScript.ArenaCenterXZ;
+        world.TellTokens.FacingRad[idx] = 0f;
+        world.TellTokens.RecordedAtSec[idx] = timeSec;
+    }
+
+    private static void ClearGlobalTell(MechWorld world, ushort tagId)
+    {
+        var existing = world.TellTokens.Find(tagId, GlobalSlot);
+        if (existing >= 0)
+            world.MarkDestroyBySlot(world.TellTokens.DenseToSlot[existing]);
+    }
+}

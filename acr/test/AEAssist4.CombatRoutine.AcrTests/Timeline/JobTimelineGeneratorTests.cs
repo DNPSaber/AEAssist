@@ -479,10 +479,15 @@ public sealed class JobTimelineGeneratorTests
 
     private static string FindBuiltAcrDll(string folder)
     {
+#if DEBUG
+        var configs = new[] { "Debug", "Release" };
+#else
+        var configs = new[] { "Release", "Debug" };
+#endif
         var cursor = AppContext.BaseDirectory;
         for (var i = 0; i < 8 && !string.IsNullOrEmpty(cursor); i++)
         {
-            foreach (var config in new[] { "Release", "Debug" })
+            foreach (var config in configs)
             {
                 var candidate = Path.Combine(cursor, "Output", config, "ACR", folder, folder + ".dll");
                 if (File.Exists(candidate))

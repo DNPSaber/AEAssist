@@ -1,6 +1,10 @@
 {
+  "ai.vpr.section.combat": "Combat Controls",
   "ai.vpr.overlay.controls_title": "AI Controls",
   "ai.vpr.overlay.hotkeys_title": "AI Hotkeys",
+  "ai.vpr.auto_ranged_filler": "Auto Writhing Snap",
+  "ai.vpr.short.auto_ranged_filler": "Snap",
+  "ai.vpr.auto_ranged_filler_hint": "Uses Writhing Snap automatically while out of melee range (Uncoiled Fury and countdown pull unaffected).",
   "ai.vpr.hotkey.feint": "Feint",
   "ai.vpr.hotkey.true_north": "Manual True North",
   "ai.vpr.hotkey.arms_length": "Arm's Length",

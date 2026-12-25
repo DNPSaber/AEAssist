@@ -19,16 +19,20 @@ internal static class BmrTranspilerCommand
 
     internal static void PrintUsage()
     {
-        Console.WriteLine("  import-bmr --bmr-dir <path-to-BossmodReborn> --data <data/duties> [--report <report.md>] [--preserve <k1,k2>] [--only <k1,k2>] [--update-manifest]");
+        Console.WriteLine("  import-bmr --bmr-dir <path-to-BossmodReborn> --data <data/duties> [--format ecs-cs|legacy] [--report <report.md>] [--preserve <k1,k2>] [--only <k1,k2>] [--update-manifest]");
     }
 
     internal static int Run(string[] args)
     {
-        var opts = Program.ParseStrictOptions(args, ["bmr-dir", "data", "report", "preserve", "only"], ["update-manifest"]);
+        var opts = Program.ParseStrictOptions(args, ["bmr-dir", "data", "format", "report", "preserve", "only"], ["update-manifest"]);
         var bmrDir = opts.GetValueOrDefault("bmr-dir");
         var dataDir = opts.GetValueOrDefault("data");
+        var format = (opts.GetValueOrDefault("format") ?? "ecs-cs").ToLowerInvariant();
         var reportPath = opts.GetValueOrDefault("report");
         var updateManifest = opts.ContainsKey("update-manifest");
+
+        if (format is not ("ecs-cs" or "legacy"))
+            throw new ArgumentException($"--format expects 'ecs-cs' or 'legacy', got '{format}'.");
 
         if (string.IsNullOrWhiteSpace(bmrDir) || string.IsNullOrWhiteSpace(dataDir))
         {
@@ -142,11 +146,9 @@ internal static class BmrTranspilerCommand
                 continue;
             }
 
-            var (fileName, code, emCount, todos) = BmrScriptEmitter.EmitDutyScript(
-                duty.DutyKey,
-                duty.TerritoryId,
-                duty.ContentFinderConditionId,
-                bosses);
+            var (fileName, code, emCount, todos) = format == "legacy"
+                ? BmrScriptEmitter.EmitDutyScript(duty.DutyKey, duty.TerritoryId, duty.ContentFinderConditionId, bosses)
+                : BmrEcsScriptEmitter.EmitDutyScript(duty.DutyKey, duty.TerritoryId, duty.ContentFinderConditionId, bosses);
 
             var outDir = Path.Combine(scriptsRoot, duty.DutyKey);
             Directory.CreateDirectory(outDir);
@@ -193,7 +195,7 @@ internal static class BmrTranspilerCommand
             Console.WriteLine($"[import-bmr] Wrote report to {reportPath}");
         }
 
-        Console.WriteLine($"[import-bmr] Done: generated={generatedCount}, preserved={preservedCount}, unmatched={unmatchedCount}, totalScriptedDuties={generatedKeys.Count}.");
+        Console.WriteLine($"[import-bmr] Done ({format}): generated={generatedCount}, preserved={preservedCount}, unmatched={unmatchedCount}, totalScriptedDuties={generatedKeys.Count}.");
         return 0;
     }
 

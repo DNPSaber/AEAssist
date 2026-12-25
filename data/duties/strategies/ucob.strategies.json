@@ -29,6 +29,27 @@
           "tag": "ucob_quickmarch_sprint",
           "isMandatory": false
         }
+      ],
+      "choreography": [
+        {
+          "id": "ucob_p1_fireball_stack",
+          "phaseId": "p1",
+          "resolveOffsetMs": 16296,
+          "preMoveLeadMs": 6000,
+          "hardCommitLeadMs": 1500,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.0,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [9900],
+          "assignments": [
+            {
+              "roles": ["ST", "H1", "H2", "D1", "D2", "D3", "D4"],
+              "anchor": { "frame": "TargetRelative", "hitboxOffsetYalms": 2.4, "clockwiseDeg": 180, "toleranceYalms": 1.4 }
+            }
+          ]
+        }
       ]
     },
     {
@@ -58,6 +79,27 @@
           "tag": "ucob_quickmarch_sprint",
           "isMandatory": false
         }
+      ],
+      "choreography": [
+        {
+          "id": "ucob_p1_fireball_stack",
+          "phaseId": "p1",
+          "resolveOffsetMs": 16296,
+          "preMoveLeadMs": 6000,
+          "hardCommitLeadMs": 1500,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.0,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [9900],
+          "assignments": [
+            {
+              "roles": ["ST", "H1", "H2", "D1", "D2", "D3", "D4"],
+              "anchor": { "frame": "TargetRelative", "hitboxOffsetYalms": 2.4, "clockwiseDeg": 180, "toleranceYalms": 1.4 }
+            }
+          ]
+        }
       ]
     },
     {
@@ -86,6 +128,27 @@
           "offsetMs": 12000,
           "tag": "ucob_quickmarch_sprint",
           "isMandatory": false
+        }
+      ],
+      "choreography": [
+        {
+          "id": "ucob_p1_fireball_stack",
+          "phaseId": "p1",
+          "resolveOffsetMs": 16296,
+          "preMoveLeadMs": 6000,
+          "hardCommitLeadMs": 1500,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.0,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [9900],
+          "assignments": [
+            {
+              "roles": ["ST", "H1", "H2", "D1", "D2", "D3", "D4"],
+              "anchor": { "frame": "TargetRelative", "hitboxOffsetYalms": 2.4, "clockwiseDeg": 180, "toleranceYalms": 1.4 }
+            }
+          ]
         }
       ]
     }

@@ -13,6 +13,12 @@ namespace AEAssist4.Mechanics;
 [JsonSerializable(typeof(DutiesMetadataDocument))]
 [JsonSerializable(typeof(DutyStrategiesDocument))]
 [JsonSerializable(typeof(DutyWaymarksDocument))]
+[JsonSerializable(typeof(StrategyChoreographyCueDto))]
+[JsonSerializable(typeof(List<StrategyChoreographyCueDto>))]
+[JsonSerializable(typeof(ChoreographyRoleAssignmentDto))]
+[JsonSerializable(typeof(List<ChoreographyRoleAssignmentDto>))]
+[JsonSerializable(typeof(ChoreographyAnchorDto))]
+[JsonSerializable(typeof(List<ChoreographyAnchorDto>))]
 public sealed partial class MechanicsJsonContext : JsonSerializerContext
 {
 }

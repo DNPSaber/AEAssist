@@ -7,7 +7,7 @@ namespace AEAssist4.Mechanics;
 /// <summary>Origin source classification for an active hazard primitive.</summary>
 public enum HazardSourceKind : byte
 {
-    /// <summary>Emitted by the declarative JSON encounter engine.</summary>
+    /// <summary>Emitted by a pure C# ECS encounter blueprint.</summary>
     Declarative = 0,
     /// <summary>Emitted by a custom C# encounter script.</summary>
     Script = 1,
@@ -24,7 +24,7 @@ public readonly record struct HazardMetadata(uint ActionId, uint RuleId, HazardS
 public readonly record struct TraversalStateBinding(TraversalStateMask State, uint StatusId);
 
 /// <summary>
-/// Zero-allocation frame-local <see cref="IMechanicSink"/> collecting declarative engine and custom script outputs:
+/// Zero-allocation frame-local <see cref="IMechanicSink"/> collecting pure C# ECS blueprint and encounter script outputs:
 /// hazards, arena bounds, goals, facing locks / special modes, combat hints (raidwide / tank buster / cleanse masks),
 /// priority target recommendations, sprint windows, and radar markers.
 /// </summary>
@@ -32,32 +32,24 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
 {
     /// <summary>单帧最多保留的优先目标数量（零堆分配固定容量）。</summary>
     public const int MaxPriorityTargets = 16;
-    /// <summary>单帧最多保留的定向格挡/反击护盾提示数量。</summary>
-    public const int MaxDirectionalParries = 8;
+    private const int MaxDirectionalParries = 8;
     /// <summary>Maximum knockback specs retained per frame.</summary>
     public const int MaxKnockbacks = 8;
     /// <summary>Maximum gaze specs retained per frame.</summary>
     public const int MaxGazes = 8;
-    /// <summary>单帧最多保留的强制移动锁向规约数。</summary>
-    public const int MaxForcedMarches = 4;
-    /// <summary>单帧最多保留的时间回返锚点规约数。</summary>
-    public const int MaxTemporalAnchors = 4;
+    private const int MaxForcedMarches = 4;
+    private const int MaxTemporalAnchors = 4;
     /// <summary>Maximum engine-owned action IDs tracked for per-ID Layer A suppression.</summary>
     public const int MaxEngineOwnedActionIds = 256;
-    /// <summary>Maximum coupled bands retained per frame.</summary>
-    public const int MaxCoupledBands = 8;
-    /// <summary>Maximum clone projections retained per frame.</summary>
-    public const int MaxCloneProjections = 8;
-    /// <summary>Maximum debuff waves retained per frame.</summary>
-    public const int MaxDebuffWaves = 8;
-    /// <summary>Maximum trailing waves retained per frame.</summary>
-    public const int MaxTrailingWaves = 8;
+    private const int MaxCoupledBands = 8;
+    private const int MaxCloneProjections = 8;
+    private const int MaxDebuffWaves = 8;
+    private const int MaxTrailingWaves = 8;
     /// <summary>单帧最多保留的离散平台岛屿数量。</summary>
     public const int MaxPlatformIslands = TacticalInputSlot.MaxPlatformIslands;
     /// <summary>单帧最多保留的非平面交互物数量。</summary>
     public const int MaxAffordances = TacticalInputSlot.MaxAffordances;
-    /// <summary>单帧最多保留的遍历状态与 StatusId 绑定数量。</summary>
-    public const int MaxStateBindings = 16;
+    private const int MaxStateBindings = 16;
     /// <summary>单帧最多保留的禁止攻击目标数量。</summary>
     public const int MaxForbiddenTargets = 16;
     /// <summary>单帧最多保留的任意禁止朝向弧段数量。</summary>
@@ -183,9 +175,6 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
     /// <summary>Active stochastic branch safe regions (fixed length 8).</summary>
     public ReadOnlySpan<BranchSafeRegion> BranchRegions => _branchRegions;
 
-    /// <summary>Read-only reference to the inline branch safe region buffer.</summary>
-    public ref readonly BranchSafeRegionBuffer8 BranchRegionBuffer => ref _branchRegions;
-
     /// <summary>Current unresolved stochastic branch bitmask (bit b corresponds to branch b).</summary>
     public byte ActiveBranchMask { get; private set; }
 
@@ -212,9 +201,6 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
 
     /// <summary>Whether the submitted goal is mandatory (stack/spread/tower/move-to).</summary>
     public bool GoalIsMandatory { get; private set; }
-
-    /// <summary>Whether the submitted goal requires exact occupancy (defaults to true).</summary>
-    public bool GoalRequiresExactOccupancy { get; private set; } = true;
 
     /// <summary>Original goal hint kind submitted this frame.</summary>
     public GoalHintKind LastGoalHintKind { get; private set; }
@@ -357,8 +343,20 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
         }
 
         _hazards[_hazardCount] = prim;
-        _hazardMeta[_hazardCount] = new HazardMetadata(0u, spec.Id, _activeSource);
+        _hazardMeta[_hazardCount] = new HazardMetadata(MatchRegisteredActionId(spec.Id), spec.Id, _activeSource);
         _hazardCount++;
+    }
+
+    private uint MatchRegisteredActionId(uint ruleId)
+    {
+        if (ruleId == 0u)
+            return 0u;
+        for (var i = 0; i < _engineOwnedActionIdCount; i++)
+        {
+            if (_engineOwnedActionIds[i] == ruleId)
+                return ruleId;
+        }
+        return 0u;
     }
 
     /// <summary>Registers a non-zero encounter-owned ActionId for per-ID suppression in Layer A sensing.</summary>
@@ -381,6 +379,19 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
     {
         _engineOwnedActionIdCount = 0;
         _engineOwnedHeadmarkerIdCount = 0;
+    }
+
+    /// <summary>查询指定 ActionId 是否已被当前帧机制模块认领。</summary>
+    public bool ContainsOwnedActionId(uint actionId)
+    {
+        if (actionId == 0u)
+            return false;
+        for (var i = 0; i < _engineOwnedActionIdCount; i++)
+        {
+            if (_engineOwnedActionIds[i] == actionId)
+                return true;
+        }
+        return false;
     }
 
     /// <summary>Registers a non-zero encounter-owned Headmarker ID for generic headmarker suppression.</summary>
@@ -506,7 +517,6 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
         Goal = GoalSpec.None();
         GoalDeadlineSec = float.PositiveInfinity;
         GoalIsMandatory = false;
-        GoalRequiresExactOccupancy = true;
         LastGoalHintKind = GoalHintKind.PointAnchor;
         LockedFacingRad = null;
         SuppressActions = false;
@@ -564,7 +574,8 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
             return;
 
         _hazards[_hazardCount] = hazard.ToPrimitive();
-        _hazardMeta[_hazardCount] = new HazardMetadata(0u, hazard.Id, _activeSource);
+        var actionId = hazard.ActionId != 0u ? hazard.ActionId : MatchRegisteredActionId(hazard.Id);
+        _hazardMeta[_hazardCount] = new HazardMetadata(actionId, hazard.Id, _activeSource);
         _hazardCount++;
     }
 
@@ -618,7 +629,7 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
     {
         HasGoal = true;
         GoalIsMandatory = goal.IsMandatory;
-        GoalRequiresExactOccupancy = goal.RequiresExactOccupancy ?? true;
+        var requiresExactOccupancy = goal.RequiresExactOccupancy ?? true;
         LastGoalHintKind = goal.Kind;
         GoalDeadlineSec = goal.EndSec > 0f && float.IsFinite(goal.EndSec)
             ? goal.EndSec
@@ -632,7 +643,7 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
                 goal.TargetXZ,
                 goal.DeadbandYalms > 0f ? goal.DeadbandYalms : 0.35f,
                 goal.Weight > 0f ? goal.Weight : 2.5f,
-                requiresExactOccupancy: GoalRequiresExactOccupancy)
+                requiresExactOccupancy: requiresExactOccupancy)
         }) with
         {
             DeadlineSec = deadline,
@@ -861,7 +872,8 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
                 id: unchecked(shifted.WaveId + (uint)k),
                 dangerWeight: 1f,
                 isTrailingWave: true,
-                actionEffectConfirmedAtSec: confirmedSec));
+                actionEffectConfirmedAtSec: confirmedSec,
+                actionId: shifted.ActionId));
         }
     }
 

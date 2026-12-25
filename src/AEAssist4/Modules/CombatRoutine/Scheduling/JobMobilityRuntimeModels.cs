@@ -16,7 +16,7 @@ public readonly record struct JobMobilityActionRuntime(
 public readonly record struct JobMobilityEnvironmentState(
     bool HasValidEnemyTarget = false,
     bool HasSafeAllyTarget = false,
-    bool HasLeyLinesAnchor = false,
+    bool HasSelfStationAnchor = false,
     bool HasHellsGateAnchor = false,
     bool IsNoMovementActive = false,
     bool HasLifeOfTheDragon = false,

@@ -9,7 +9,8 @@ namespace AEAssist.ACR.SamuraiAI;
 internal readonly record struct SamuraiTrackerSnapshot(
     long CombatStartSampledAtMs,
     SelfBurstCadenceSnapshot BurstCadence,
-    long LastOwnBurstIntervalMs)
+    long LastOwnBurstIntervalMs,
+    MeleeEngagementSnapshot MeleeEngagement)
 {
     /// <summary>计算当前时间轴参考时刻（毫秒）；无战斗经过时长时回退本地进战采样差。</summary>
     public long TimelineNowMs(ICombatFrame frame)
@@ -39,6 +40,7 @@ internal sealed class SamuraiTracker
     private bool _inCombat;
     private long _combatStartSampledAtMs = long.MinValue;
     private SelfBurstCadenceTracker _burstCadence;
+    private MeleeEngagementTracker _meleeEngagement;
     private long _lastBurstStartSampledAtMs = long.MinValue;
     private long _lastOwnBurstIntervalMs;
     private bool _lastOwnBurstActive;
@@ -58,7 +60,7 @@ internal sealed class SamuraiTracker
     private bool _postCastBaselineOgiReady;
 
     /// <summary>获取当前帧跨帧追踪器只读快照。</summary>
-    public SamuraiTrackerSnapshot Snapshot => new(_combatStartSampledAtMs, _burstCadence.Snapshot, _lastOwnBurstIntervalMs);
+    public SamuraiTrackerSnapshot Snapshot => new(_combatStartSampledAtMs, _burstCadence.Snapshot, _lastOwnBurstIntervalMs, _meleeEngagement.Snapshot);
 
     /// <summary>重置跨帧读条追踪、防重入状态与自身爆发节拍。</summary>
     public void Reset()
@@ -73,6 +75,7 @@ internal sealed class SamuraiTracker
         _inCombat = false;
         _combatStartSampledAtMs = long.MinValue;
         _burstCadence.Reset();
+        _meleeEngagement.Reset();
         _lastBurstStartSampledAtMs = long.MinValue;
         _lastOwnBurstIntervalMs = 0;
         _lastOwnBurstActive = false;
@@ -81,7 +84,7 @@ internal sealed class SamuraiTracker
     }
 
     /// <summary>按帧观测咏唱起止、断条事件、状态回包与自身爆发节拍，维护 1.3s 居合术/斩浪读条后防重入窗口。</summary>
-    public void Observe(ICombatFrame frame)
+    public void Observe(ICombatFrame frame, EntitySnapshot? target = null)
     {
         if (_hasObservedFrame
             && (frame.Header.TerritoryId != _lastTerritoryId
@@ -90,6 +93,8 @@ internal sealed class SamuraiTracker
         {
             Reset();
         }
+
+        _meleeEngagement.Observe(frame, target, MeleeRange);
 
         var isCastingNow = frame.Player.IsCasting == true;
         var castActionNow = frame.Player.CastActionId ?? 0;

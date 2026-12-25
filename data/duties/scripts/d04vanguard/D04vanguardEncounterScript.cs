@@ -127,7 +127,7 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
             {
                 if (mapEffect.Index == 0x0A && mapEffect.State == 0x00020001u)
                 {
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(_center, 17f, 17f));
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(_center, 17f, 17f));
                     _warningActive = false;
                 }
             }
@@ -695,7 +695,7 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
 
             private void ResetToInnerArena()
             {
-                Module.SetCurrentBounds(ArenaBoundsSpec.Rect(_center, 12f, 20f));
+                Module.SetArenaModifier(11, 21, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(_center, 12f, 20f));
                 _activePattern = 0;
                 _fencesPending = false;
                 _fencesSolid = false;
@@ -1037,7 +1037,7 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
             {
                 if (mapEffect.Index == 0x00 && mapEffect.State == 0x00020001u)
                 {
-                    Module.SetCurrentBounds(ArenaBoundsSpec.Circle(_center, 17f));
+                    Module.SetArenaModifier(12, 22, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(_center, 17f));
                     _warningActive = false;
                 }
             }

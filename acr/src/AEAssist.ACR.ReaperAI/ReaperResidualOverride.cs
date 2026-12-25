@@ -646,7 +646,7 @@ internal static class ReaperResidualOverride
             case 22:
                 if (!ctx.HasExecutioner
                     && !ctx.HasSoulReaver
-                    && (!ctx.Moving || ctx.HasEnhancedHarpe)
+                    && (ctx.HasEnhancedHarpe || (!ctx.Moving && ctx.AllowHardcastHarpe))
                     && ReaperPolicy.ReadyOnTarget(ctx.Frame, Harpe, ctx.Target, ctx.WithinRanged, ctx.Native, ctx.Forecast))
                 {
                     result = ReaperPolicy.GcdIntent(Harpe, ctx.Hostile);

@@ -17,6 +17,8 @@ public sealed class MechanicAdjudicator
     private int _unplannedHits;
     private int _fatalViolations;
     private int _coopViolations;
+    private int _independentGroundTruthHits;
+    private int _unmodeledGroundTruthHits;
     private float _minSafetyMarginYalms = float.MaxValue;
     private double _minSafetyMarginMs = double.MaxValue;
 
@@ -87,6 +89,32 @@ public sealed class MechanicAdjudicator
                 ghostXZ.X,
                 ghostXZ.Y));
         }
+    }
+
+    /// <summary>记录一次独立 Lumina 读条几何基准捕获的空间受击（不改变 <see cref="FourDimScorecard.UnplannedHits"/> 口径）。</summary>
+    public void RecordIndependentGroundTruthHit(
+        long atMs,
+        uint actionId,
+        string? actionName,
+        bool modeledInHazards,
+        Vector2 serverPlayerXZ,
+        Vector2 ghostXZ,
+        float signedDistanceYalms,
+        string shapeLabel)
+    {
+        _independentGroundTruthHits++;
+        if (!modeledInHazards)
+            _unmodeledGroundTruthHits++;
+
+        _anomalies.Add(new AnomalyMarker(
+            atMs,
+            modeledInHazards ? "ground-truth-hit" : "unmodeled-ground-truth-hit",
+            modeledInHazards ? "info" : "warn",
+            $"{actionName ?? $"Action {actionId}"}: GT {shapeLabel} (modeled={modeledInHazards}, sdf={signedDistanceYalms:F2}y)",
+            serverPlayerXZ.X,
+            serverPlayerXZ.Y,
+            ghostXZ.X,
+            ghostXZ.Y));
     }
 
     /// <summary>记录一次多人协作违例（如分散炸队友）。</summary>
@@ -203,6 +231,8 @@ public sealed class MechanicAdjudicator
             StationaryTimeRatio = safeStationary,
             LeyLinesSpatialHasteEfficiency = safeLlEff,
             SlidecastCoverageRatio = safeSlidecast,
+            IndependentGroundTruthHits = _independentGroundTruthHits,
+            UnmodeledGroundTruthHits = _unmodeledGroundTruthHits,
         };
 
         var ghost = substitution.Ghost;

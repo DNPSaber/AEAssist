@@ -30,12 +30,12 @@ public sealed class CombinatorialSlotSolver
     public const float DefaultOccupancyLeaveRadiusYalms = 2.2f;
     /// <summary>法系炮台重绑定惯性惩罚代价。</summary>
     public const float CasterRebindInertiaPenalty = 6.0f;
-    /// <summary>离开活跃黑魔纹圆盘惩罚代价。</summary>
-    public const float LeyLinesLeavePenalty = 12.0f;
-    /// <summary>法系读条/魔纹内礼让驻留额外阈值（秒）。</summary>
+    /// <summary>离开活跃驻留锚点圆盘默认惩罚代价。</summary>
+    public const float DefaultStationLeavePenalty = 12.0f;
+    /// <summary>法系读条/驻留锚点内礼让驻留额外阈值（秒）。</summary>
     public const float CasterYieldDwellBonusSec = 0.25f;
-    /// <summary>黑魔纹有效求解半径（y）。</summary>
-    public const float EffectiveLeyLinesRadiusYalms = 2.85f;
+    /// <summary>驻留锚点默认有效求解半径（y）。</summary>
+    public const float DefaultStationRadiusYalms = 2.85f;
     /// <summary>空槽可达余量（秒）。</summary>
     public const float MinEmptySlotReachMarginSec = 0.30f;
 
@@ -229,8 +229,12 @@ public sealed class CombinatorialSlotSolver
                     cost -= 25f;
                 if (mem.Role is JobRole.MagicDps or JobRole.Healer && state.CommittedSelfSlot >= 0 && mem.IsSelf && s != state.CommittedSelfSlot)
                     cost += CasterRebindInertiaPenalty;
-                if (mem.HasActiveLeyLines && Vector2.Distance(cand.AnchorXZ, mem.ActiveLeyLinesCenterXZ) > EffectiveLeyLinesRadiusYalms)
-                    cost += LeyLinesLeavePenalty;
+                if (mem.HasActiveStationAnchor)
+                {
+                    var stationR = mem.ActiveStationRadiusYalms > 0.05f ? mem.ActiveStationRadiusYalms : DefaultStationRadiusYalms;
+                    if (Vector2.Distance(cand.AnchorXZ, mem.ActiveStationCenterXZ) > stationR)
+                        cost += mem.StationLeavePenalty > 0f ? mem.StationLeavePenalty : DefaultStationLeavePenalty;
+                }
                 cost += strategy.GetRoleRank(mem.PartyPosition) * 0.01f;
                 costs[(m * n) + s] = cost;
             }
@@ -289,7 +293,7 @@ public sealed class CombinatorialSlotSolver
                     else
                     {
                         var reqDwell = strategy.GetAsymmetricYieldDwellSec(workMembers[selfIdx].PartyPosition);
-                        if (workMembers[selfIdx].IsCasting || workMembers[selfIdx].HasActiveLeyLines)
+                        if (workMembers[selfIdx].IsCasting || workMembers[selfIdx].HasActiveStationAnchor)
                             reqDwell += CasterYieldDwellBonusSec;
                         var usurped = CheckAllyOccupyingSlot(state, workMembers, in rule, selfIdx, curSlot, reqDwell, out var passThrough, out var lowDwell);
                         var travelSec = Vector2.Distance(workMembers[selfIdx].PositionXZ, rule.Slots[solvedSelfSlot].AnchorXZ) / workMembers[selfIdx].EffectiveMoveSpeed;

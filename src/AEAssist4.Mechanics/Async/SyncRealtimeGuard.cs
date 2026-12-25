@@ -536,7 +536,8 @@ public sealed class SyncRealtimeGuard
 
         // 校验当前位置与指向段终点中点的可行走性与瞬时安全可达性。
         var mid = (selfPosXZ + seg.EndXZ) * 0.5f;
-        if (!domain.Arena.IsUnbounded && (!domain.ContainsWalkable(selfPosXZ, nowSec) || !domain.ContainsWalkable(mid, nowSec)))
+        if ((!domain.Arena.IsUnbounded || domain.FloorGrid is { HasData: true })
+            && (!domain.ContainsWalkable(selfPosXZ, nowSec) || !domain.ContainsWalkable(mid, nowSec)))
             return false;
         if (!traversalState.IsAirborneOrLocked && HasImminentHazardViolation(frameHazards, mid, nowSec, in budget, in traversalState))
             return false;

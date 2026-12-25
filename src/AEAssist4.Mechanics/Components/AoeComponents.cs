@@ -150,7 +150,7 @@ public sealed class Voidzone : EncounterComponent
         {
             ref readonly var z = ref _zones[i];
             sink.SubmitHazard(HazardSpec.Circle(z.OriginXZ, RadiusYalms, z.StartSec, z.EndSec,
-                HazardCertainty.DeterministicStatic, z.EntityId, z.HazardId, DangerWeight));
+                HazardCertainty.DeterministicStatic, z.EntityId, z.HazardId, DangerWeight, actionId: DropActionId));
         }
     }
 

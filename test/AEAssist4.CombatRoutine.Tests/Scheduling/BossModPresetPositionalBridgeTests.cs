@@ -142,6 +142,91 @@ public sealed class BossModPresetPositionalBridgeTests
         ], harness.Calls);
     }
 
+    [Fact]
+    public void FallsBackToAiGetPresetAndTemporarilyDisablesFollowRSRDesiredPositional()
+    {
+        var setCalls = new List<(string Owner, string Path, string Value)>();
+        var clearCalls = new List<string>();
+        var plugin = DispatchProxyStub.Create<IExposedPlugin>((method, _) => method.Name switch
+        {
+            "get_InternalName" => "BossModReborn",
+            "get_IsLoaded" => true,
+            _ => DispatchProxyStub.Default(method.ReturnType),
+        });
+        var plugins = DispatchProxyStub.Create<IDalamudPluginInterface>((method, args) => method.Name switch
+        {
+            "get_InstalledPlugins" => new[] { plugin },
+            "GetIpcSubscriber" => (string)args![0]! switch
+            {
+                "BossMod.Presets.GetActive" => DispatchProxyStub.Create<ICallGateSubscriber<string?>>(
+                    (m, _) => m.Name == "get_HasFunction" ? false : DispatchProxyStub.Default(m.ReturnType)),
+                "BossMod.AI.GetPreset" => DispatchProxyStub.Create<ICallGateSubscriber<string?>>(
+                    (m, _) => m.Name switch
+                    {
+                        "get_HasFunction" => true,
+                        "InvokeFunc" => Preset,
+                        _ => DispatchProxyStub.Default(m.ReturnType),
+                    }),
+                "BossMod.Presets.AddTransientStrategy" => DispatchProxyStub.Create<ICallGateSubscriber<string, string, string, string, bool>>(
+                    (m, _) => m.Name switch
+                    {
+                        "get_HasFunction" => true,
+                        "InvokeFunc" => true,
+                        _ => DispatchProxyStub.Default(m.ReturnType),
+                    }),
+                "BossMod.Presets.ClearTransientStrategy" => DispatchProxyStub.Create<ICallGateSubscriber<string, string, string, bool>>(
+                    (m, _) => m.Name switch
+                    {
+                        "get_HasFunction" => true,
+                        "InvokeFunc" => true,
+                        _ => DispatchProxyStub.Default(m.ReturnType),
+                    }),
+                "BossMod.Config.SetTemporary" => DispatchProxyStub.Create<ICallGateSubscriber<string, string, string, bool>>(
+                    (m, a) => m.Name switch
+                    {
+                        "get_HasFunction" => true,
+                        "InvokeFunc" => RecordSet(setCalls, (string)a![0]!, (string)a[1]!, (string)a[2]!),
+                        _ => DispatchProxyStub.Default(m.ReturnType),
+                    }),
+                "BossMod.Config.ClearTemporary" => DispatchProxyStub.Create<ICallGateSubscriber<string, int>>(
+                    (m, a) => m.Name switch
+                    {
+                        "get_HasFunction" => true,
+                        "InvokeFunc" => RecordClear(clearCalls, (string)a![0]!),
+                        _ => DispatchProxyStub.Default(m.ReturnType),
+                    }),
+                _ => throw new InvalidOperationException($"Unexpected IPC channel {args[0]}"),
+            },
+            _ => DispatchProxyStub.Default(method.ReturnType),
+        });
+
+        using var ipc = new BossModRebornIpc(plugins);
+        ipc.SyncPresetPositional(MeleePositionalAdvisor.Rear, loopActive: true, enabled: true, 1_000);
+        Assert.Equal([("AEAssist4.PositionalBridge", "ai.FollowRSRDesiredPositional", "false")], setCalls);
+
+        ipc.SyncPresetPositional(MeleePositionalAdvisor.Flank, loopActive: true, enabled: true, 1_100);
+        Assert.Single(setCalls);
+
+        ipc.SyncPresetPositional(MeleePositionalAdvisor.Flank, loopActive: false, enabled: true, 1_200);
+        Assert.Equal(["AEAssist4.PositionalBridge"], clearCalls);
+
+        ipc.SyncPresetPositional(MeleePositionalAdvisor.Rear, loopActive: true, enabled: true, 2_000);
+        ipc.Dispose();
+        Assert.Equal(["AEAssist4.PositionalBridge", "AEAssist4.PositionalBridge"], clearCalls);
+
+        static bool RecordSet(List<(string, string, string)> list, string owner, string path, string value)
+        {
+            list.Add((owner, path, value));
+            return true;
+        }
+
+        static int RecordClear(List<string> list, string owner)
+        {
+            list.Add(owner);
+            return 1;
+        }
+    }
+
     private readonly record struct Call(string Kind, string Preset, string Module, string Track, string? Value);
 
     private sealed class Harness : IDisposable

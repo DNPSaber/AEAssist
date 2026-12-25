@@ -44,7 +44,8 @@ internal static class WhiteMageSettings
                 defaultValue: true,
                 sectionKey: "ai.whm.section.healing", // 治疗
                 descriptionKey: "ai.whm.heal_hint",
-                includeInOverlay: true)
+                includeInOverlay: true,
+                defaultHidden: false)
             .AddToggleSetting(
                 MovingLily,
                 "ai.whm.moving_lily", // 移动蓝花
