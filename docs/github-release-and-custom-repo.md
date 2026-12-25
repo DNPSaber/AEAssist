@@ -55,10 +55,11 @@ Dalamud 每次升级插件都会切换到新的 `<AssemblyVersion>/` 安装目�
 ### 仅构建与打包（不发布）
 
 ```powershell
-.\build-release.bat
+.\build-release.bat        # 快速增量构建（仅宿主 + 内置 ACR + Timelines/_baseline 与 Duties，跳过测试、工具与 zip）
+.\build-release.bat full   # 完整构建并打包（含测试/工具、CLI 冒烟与全部 zip）
 ```
 
-依次编译 `AEAssist4.sln`、`acr/AEAssist.ACR.sln`，打包 `TimelineSkills/`，暂存 `Timelines/_baseline/` 与 `Duties/`，并调用 `tools/package-dalamud-release.ps1` 与 `tools/package-studio-tools.ps1` 生成 `Output/Release/AEAssist4.zip`、`Output/Release/AEAssist4-Tools.zip` 与 `Output/Release/pluginmaster.json`。
+默认快速模式通过 `tools/build-fast.proj` 在单次并行 MSBuild 图中编译宿主与内置 ACR（可追加 `host` / `acr` 缩小范围，`rebuild` / `clean` / `restore` 按需使用）；传 `full` 时依次编译 `AEAssist4.sln`、`acr/AEAssist.ACR.sln`，打包 `TimelineSkills/`（含 CLI 冒烟），暂存 `Timelines/_baseline/` 与 `Duties/`，并调用 `tools/package-dalamud-release.ps1` 与 `tools/package-studio-tools.ps1` 生成 `Output/Release/AEAssist4.zip`、`Output/Release/AEAssist4-Tools.zip` 与 `Output/Release/pluginmaster.json`。
 
 ### 一键发布至 GitHub Releases
 
@@ -73,7 +74,7 @@ Dalamud 每次升级插件都会切换到新的 `<AssemblyVersion>/` 安装目�
 `publish-release.bat`（委托 `tools/publish-release.ps1`）与 `publish-small.bat`（委托 `tools/publish-small.ps1`）按以下顺序执行，并将分阶段完整日志写入 `artifacts/agent-logs/<publish-release|publish-small>.{notes,build,package,git,release}.log`：
 
 1. **预检**：检查 `git`、`dotnet`、`gh auth status`、工作区干净性（可通过 `-AllowDirty` 放宽）、本地 Tag 未冲突，并运行 `generate-release-notes.mjs --check --markdown Output/Release/ReleaseNotes-<ver>.md`。
-2. **构建与打包**：携带锁定目标版本执行 `build-release.bat`，产出 `Output/Release/AEAssist4.zip` 与 `Output/Release/pluginmaster.json` 并核对。
+2. **构建与打包**：携带锁定目标版本执行 `build-release.bat full`，产出 `Output/Release/AEAssist4.zip`、`Output/Release/AEAssist4-Tools.zip` 与 `Output/Release/pluginmaster.json` 并核对。
 3. **DryRun 出口**：传 `-DryRun` 时打印目标版本、zip 体积、`pluginmaster.json` 预览与 `gh release create` 命令后退出，不触碰 `version.json`、git 或 GitHub。
 4. **写回与推送**：仅写回并提交 `version.json`（`chore(release): 更新发布版本号为 <ver>`），创建 Tag `v<ver>` 并推送分支与 Tag 至 `origin`。
 5. **创建 Release**：执行 `gh release create v<ver> Output/Release/AEAssist4.zip Output/Release/AEAssist4-Tools.zip Output/Release/pluginmaster.json --title "AEAssist4 v<ver>" --notes-file Output/Release/ReleaseNotes-<ver>.md`。交互模式成功后自动将更新日志 Markdown 复制到剪贴板并弹窗汇报。

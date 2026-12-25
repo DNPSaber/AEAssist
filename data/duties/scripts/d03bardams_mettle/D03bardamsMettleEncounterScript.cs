@@ -148,7 +148,11 @@ public sealed class D03bardamsMettleEncounterScript : MultiBossEncounterScript
                 _targetId = 0UL;
             }
 
-            public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(AidRush);
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidRush);
+                sink.RegisterOwnedTetherId(TetherRush);
+            }
 
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {

@@ -442,6 +442,8 @@ public sealed class D10underkeepEncounterScript : MultiBossEncounterScript
             {
                 sink.RegisterOwnedActionId(AidResolve1);
                 sink.RegisterOwnedActionId(AidResolve2);
+                sink.RegisterOwnedTetherId(TetherInitial);
+                sink.RegisterOwnedTetherId(TetherEnd);
             }
 
             public override void OnActorModelStateChanged(in EncounterActor actor, ushort oldState, ushort newState, float nowSec)

@@ -1,0 +1,255 @@
+using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Mechanics;
+using Xunit;
+
+namespace AEAssist4.Mechanics.Tests;
+
+/// <summary>分散点名与小范围死刑提前平滑远离回归测试（零堆分配与炮台模式联动）。</summary>
+public sealed class SpreadAndTankbusterTimingTests
+{
+    private const ulong SelfId = 100UL;
+    private const ulong TankId = 200UL;
+
+    private static EncounterWorldView BuildWorld(
+        EncounterModule module,
+        float nowSec,
+        EncounterActor self,
+        EncounterActor[] party,
+        EncounterActor[]? extraActors = null)
+    {
+        var actors = extraActors is { Length: > 0 }
+            ? [.. party, .. extraActors]
+            : party;
+        return new EncounterWorldView
+        {
+            NowSec = nowSec,
+            Player = self,
+            PlayerSlot = 0,
+            Party = party,
+            Actors = actors,
+            Arena = module.CurrentBounds,
+            RunState = module.RunState
+        };
+    }
+
+    [Fact]
+    public void SpreadFromIconComponentEmitsAllAllyCirclesAsDeterministicStaticWithSnapshotLeadTime()
+    {
+        var module = new TestEncounterModule(ArenaBoundsSpec.Rect(new Vector2(100f, 100f), 20f, 20f, MathF.PI / 4f));
+        var spread = new SpreadFromIconComponent(module, iconId: 376u, radiusYalms: 5.5f, durationSec: 5.3f, clearActionId: 37752u);
+        var sink = new RecordingMechanicSink();
+
+        var self = new EncounterActor { EntityId = SelfId, PositionYalms = new Vector3(101.19f, 0f, 110.64f), Role = JobRole.MagicDps };
+        EncounterActor[] party =
+        [
+            self,
+            new() { EntityId = 201UL, PositionYalms = new Vector3(101.00f, 0f, 110.98f), Role = JobRole.Tank },
+            new() { EntityId = 202UL, PositionYalms = new Vector3(105.97f, 0f, 109.97f), Role = JobRole.Healer },
+            new() { EntityId = 203UL, PositionYalms = new Vector3(107.99f, 0f, 107.99f), Role = JobRole.Healer },
+            new() { EntityId = 204UL, PositionYalms = new Vector3(109.00f, 0f, 106.98f), Role = JobRole.MeleeDps },
+            new() { EntityId = 205UL, PositionYalms = new Vector3(110.52f, 0f, 99.99f), Role = JobRole.MeleeDps },
+            new() { EntityId = 206UL, PositionYalms = new Vector3(110.98f, 0f, 101.98f), Role = JobRole.RangedDps },
+            new() { EntityId = 207UL, PositionYalms = new Vector3(101.98f, 0f, 88.00f), Role = JobRole.Tank }
+        ];
+
+        for (var i = 0; i < party.Length; i++)
+            spread.OnEventIcon(in party[i], 376u, party[i].EntityId, nowSec: 10.0f);
+
+        var world = BuildWorld(module, nowSec: 10.05f, self, party);
+        spread.Update(in world);
+        spread.Emit(in world, sink);
+
+        Assert.Equal(7, sink.Hazards.Count);
+        foreach (var h in sink.Hazards)
+        {
+            Assert.Equal(HazardCertainty.DeterministicStatic, h.Certainty);
+            Assert.Equal(37752u, h.ActionId);
+            Assert.InRange(h.StartSec, 14.94f, 14.96f);
+            Assert.InRange(h.EndSec, 15.29f, 15.31f);
+            Assert.True(h.StartSec > world.NowSec, "Spread hazard StartSec must be in the future snapshot window.");
+        }
+
+        // Verify CasterTurret solver sees all 7 ally spread circles immediately at t=10.05s:
+        // 1) Mid-cast: finishes active cast without interrupting; target avoids all 7 circles.
+        var solver = new HybridAvoidanceSolver();
+        var ws = new SolverWorkspace();
+        var domain = WalkableDomain.FromArena(module.CurrentBounds.ToArenaBounds());
+        var primitives = new HazardPrimitive[sink.Hazards.Count];
+        for (var i = 0; i < sink.Hazards.Count; i++)
+            primitives[i] = sink.Hazards[i].ToPrimitive();
+
+        var castingPlayer = new SolverPlayerState
+        {
+            Position = new Vector2(101.19f, 110.64f),
+            MoveSpeedYalmsPerSec = 6.0f,
+            IsCasting = true,
+            RemainingCastSec = 1.5f,
+            CurrentCastTotalSec = 2.0f,
+            SlidecastWindowActive = false,
+            EffectiveGcdSec = 2.4f
+        };
+        var cfg = SolverConfig.CasterTurret;
+        var midCast = solver.Solve(ws, in domain, primitives, GoalSpec.None(), in castingPlayer, nowSec: 10.05f, in cfg);
+        Assert.True(midCast.PlanNeedsMove);
+        Assert.False(midCast.MustInterruptCast);
+        for (var i = 0; i < primitives.Length; i++)
+            Assert.True(primitives[i].SignedDistance(midCast.TargetPoint) >= cfg.SafetyMarginYalms - 0.01f);
+
+        // 2) On slidecast / between casts: moves immediately (~4.9s before snapshot), avoiding all 7 circles.
+        var idlePlayer = castingPlayer with { IsCasting = false, RemainingCastSec = 0f, SlidecastWindowActive = false };
+        var earlyMove = solver.Solve(ws, in domain, primitives, GoalSpec.None(), in idlePlayer, nowSec: 10.05f, in cfg);
+        Assert.True(earlyMove.NeedsMove);
+        Assert.True(earlyMove.MovePermittedNow);
+        Assert.NotEqual(SolveTier.Unavoidable, earlyMove.Tier);
+        for (var i = 0; i < primitives.Length; i++)
+            Assert.True(primitives[i].SignedDistance(earlyMove.TargetPoint) >= cfg.SafetyMarginYalms - 0.01f);
+
+        // ClearActionId clears all active spreads immediately.
+        var resolveCast = new ActorCastInfo { ActionId = 37752u };
+        spread.OnEventCast(in party[1], in resolveCast, nowSec: 15.13f);
+        sink.Clear();
+        var afterClear = BuildWorld(module, nowSec: 15.14f, self, party);
+        spread.Emit(in afterClear, sink);
+        Assert.Empty(sink.Hazards);
+    }
+
+    [Fact]
+    public void SpreadFromCastComponentEmitsAllAllyCirclesAsDeterministicStaticWithSnapshotLeadTime()
+    {
+        var module = new TestEncounterModule();
+        var spread = new SpreadFromCastComponent(module, actionId: 36438u, radiusYalms: 5f, suppressHeadmarkerId: 376u);
+        var sink = new RecordingMechanicSink();
+        spread.RegisterOwnedIds(sink);
+        Assert.Contains(36438u, sink.OwnedActionIds);
+        Assert.Contains(376u, sink.OwnedHeadmarkerIds);
+
+        var self = new EncounterActor { EntityId = SelfId, PositionYalms = new Vector3(0f, 0f, 0f), Role = JobRole.MagicDps };
+        var ally = new EncounterActor { EntityId = 201UL, PositionYalms = new Vector3(1f, 0f, 0f), Role = JobRole.Healer };
+        var caster = new EncounterActor { EntityId = 900UL, PositionYalms = new Vector3(0f, 0f, -10f) };
+
+        var castOnAlly = new ActorCastInfo { ActionId = 36438u, TargetEntityId = ally.EntityId, EndSec = 15.0f };
+        spread.OnCastStarted(in caster, in castOnAlly, nowSec: 10.0f);
+
+        var world = BuildWorld(module, nowSec: 10.1f, self, [self, ally], [caster]);
+        spread.Emit(in world, sink);
+
+        var h = Assert.Single(sink.Hazards);
+        Assert.Equal(HazardCertainty.DeterministicStatic, h.Certainty);
+        Assert.InRange(h.StartSec, 14.64f, 14.66f);
+        Assert.InRange(h.EndSec, 14.99f, 15.01f);
+        Assert.Equal(ally.EntityId, h.OwnerEntityId);
+    }
+
+    [Fact]
+    public void BaitAwayTankBusterAndSharedTankbusterEmitDeterministicStaticForEarlySmoothEvasion()
+    {
+        var module = new TestEncounterModule();
+        var tbBait = new BaitAwayComponent(
+            module, HazardShape.Circle, param1: 5f, actionId: 25905u, iconId: 218u, isTankBuster: true, defaultDurationSec: 5.0f);
+        var nonTbBait = new BaitAwayComponent(
+            module, HazardShape.Circle, param1: 5f, actionId: 25999u, tetherId: 88u, isTankBuster: false, defaultDurationSec: 5.0f);
+        var sharedTb = new SharedTankbusterComponent(module, radiusYalms: 5f, actionId: 30001u, defaultDurationSec: 5.0f);
+
+        var self = new EncounterActor { EntityId = SelfId, PositionYalms = new Vector3(0f, 0f, 2f), Role = JobRole.MagicDps };
+        var tank = new EncounterActor { EntityId = TankId, PositionYalms = new Vector3(0f, 0f, 0f), Role = JobRole.Tank };
+        var dpsAlly = new EncounterActor { EntityId = 202UL, PositionYalms = new Vector3(8f, 0f, 0f), Role = JobRole.RangedDps };
+        var boss = new EncounterActor { EntityId = 900UL, PositionYalms = new Vector3(0f, 0f, -4f) };
+
+        tbBait.OnCastStarted(in boss, new ActorCastInfo { ActionId = 25905u, TargetEntityId = TankId, EndSec = 15.0f }, nowSec: 10.0f);
+        nonTbBait.OnTethered(in boss, new ActorTetherEvent { TargetEntityId = dpsAlly.EntityId, TetherId = 88u }, nowSec: 10.0f);
+        sharedTb.OnCastStarted(in boss, new ActorCastInfo { ActionId = 30001u, TargetEntityId = TankId, EndSec = 15.0f }, nowSec: 10.0f);
+
+        var world = BuildWorld(module, nowSec: 10.1f, self, [self, tank, dpsAlly], [boss]);
+
+        var sinkTb = new RecordingMechanicSink();
+        tbBait.Emit(in world, sinkTb);
+        var hTb = Assert.Single(sinkTb.Hazards);
+        Assert.Equal(HazardCertainty.DeterministicStatic, hTb.Certainty);
+        Assert.InRange(hTb.StartSec, 14.64f, 14.66f);
+
+        var sinkNonTb = new RecordingMechanicSink();
+        nonTbBait.Emit(in world, sinkNonTb);
+        var hNonTb = Assert.Single(sinkNonTb.Hazards);
+        Assert.Equal(HazardCertainty.AllyOwnedDynamic, hNonTb.Certainty);
+        Assert.InRange(hNonTb.StartSec, 14.64f, 14.66f);
+
+        var sinkShared = new RecordingMechanicSink();
+        sharedTb.Emit(in world, sinkShared);
+        var hShared = Assert.Single(sinkShared.Hazards);
+        Assert.Equal(HazardCertainty.DeterministicStatic, hShared.Certainty);
+        Assert.InRange(hShared.StartSec, 14.64f, 14.66f);
+
+        // CasterTurret BLM starts moving away immediately when idle/slidecasting (not waiting until t=13.9s).
+        var solver = new HybridAvoidanceSolver();
+        var domain = WalkableDomain.FromArena(module.CurrentBounds.ToArenaBounds());
+        ReadOnlySpan<HazardPrimitive> tbHazards = [hTb.ToPrimitive()];
+        var idleBlm = SolverPlayerState.Standing(new Vector2(0f, 2f), 6.0f);
+        var res = solver.Solve(new SolverWorkspace(), in domain, tbHazards, GoalSpec.None(), in idleBlm, nowSec: 10.1f, SolverConfig.CasterTurret);
+        Assert.True(res.NeedsMove);
+        Assert.True(res.MovePermittedNow);
+        Assert.False(res.MustInterruptCast);
+        Assert.True(Vector2.Distance(res.TargetPoint, Vector2.Zero) >= 5.24f);
+    }
+
+    [Fact]
+    public void CooperativeHazardResolverPromotesTankOwnedDynamicHazardsImmediatelyAndExposesSiblingsOnFallback()
+    {
+        var resolver = new CooperativeHazardResolver();
+        var kinematics = new AllyKinematicsTracker();
+
+        AllySnapshot[] allies =
+        [
+            new() { EntityId = TankId, Position = new Vector2(0f, 0f), Role = JobRole.Tank },
+            new() { EntityId = 301UL, Position = new Vector2(10f, 0f), Role = JobRole.RangedDps },
+            new() { EntityId = 302UL, Position = new Vector2(20f, 0f), Role = JobRole.Healer }
+        ];
+        kinematics.Update(allies, Vector2.Zero, nowSec: 9.8f);
+        kinematics.Update(allies, Vector2.Zero, nowSec: 10.0f);
+
+        // Case 1: Tank-owned generic AllyOwnedDynamic TB headmarker at t=10.0s (4.65s lead) promotes immediately!
+        ReadOnlySpan<HazardPrimitive> tankOnly =
+        [
+            HazardPrimitive.CreateCircle(new Vector2(0f, 0f), 5f, startSec: 14.65f, endSec: 15.0f, HazardCertainty.AllyOwnedDynamic, ownerEntityId: TankId, id: 218u)
+        ];
+        Span<HazardPrimitive> resolved = new HazardPrimitive[8];
+        Span<CooperativeHazardVisual> visuals = stackalloc CooperativeHazardVisual[8];
+        var coveredOut = resolver.Resolve(tankOnly, kinematics, SrdResolverOptions.Default, new Vector2(0f, 2.5f), 6f, nowSec: 10.0f, 0.25f, resolved, visuals);
+        Assert.Equal(1, coveredOut.ResolvedHazardCount);
+        Assert.Equal(HazardCertainty.DeterministicStatic, resolved[0].Certainty);
+        Assert.True(coveredOut.AnyFallbackEvade);
+
+        // Even when player is outside the tank's circle, it remains visible as a spatial obstacle (not actively evading).
+        var outsideOut = resolver.Resolve(tankOnly, kinematics, SrdResolverOptions.Default, new Vector2(0f, 8.0f), 6f, nowSec: 10.0f, 0.25f, resolved, visuals);
+        Assert.Equal(1, outsideOut.ResolvedHazardCount);
+        Assert.False(outsideOut.AnyFallbackEvade);
+
+        // Case 2: Non-tank AllyOwnedDynamic spread: when Ally 301 hits FallbackEvade, non-covering Ally 302 is also exposed.
+        resolver.Reset();
+        ReadOnlySpan<HazardPrimitive> twoNonTankSpreads =
+        [
+            HazardPrimitive.CreateCircle(new Vector2(10f, 0f), 5f, startSec: 14.65f, endSec: 15.0f, HazardCertainty.AllyOwnedDynamic, ownerEntityId: 301UL, id: 1001u),
+            HazardPrimitive.CreateCircle(new Vector2(20f, 0f), 5f, startSec: 14.65f, endSec: 15.0f, HazardCertainty.AllyOwnedDynamic, ownerEntityId: 302UL, id: 1002u)
+        ];
+        // At t=13.9s (0.75s before snapshot), player at (10, 1) has exitDist=4.25 -> tEscape=1.16s -> tSrd=13.49 -> FallbackEvade!
+        var siblingOut = resolver.Resolve(twoNonTankSpreads, kinematics, SrdResolverOptions.Default, new Vector2(10f, 1f), 6f, nowSec: 13.9f, 0.25f, resolved, visuals);
+        Assert.True(siblingOut.AnyFallbackEvade);
+        Assert.Equal(2, siblingOut.ResolvedHazardCount);
+        Assert.Contains(resolved[..siblingOut.ResolvedHazardCount].ToArray(), h => h.OwnerEntityId == 301UL && h.Certainty == HazardCertainty.DeterministicStatic);
+        Assert.Contains(resolved[..siblingOut.ResolvedHazardCount].ToArray(), h => h.OwnerEntityId == 302UL && h.Certainty == HazardCertainty.DeterministicStatic);
+    }
+
+    [Fact]
+    public void CombatHintsComponentRegistersOptionalHeadmarkerId()
+    {
+        var module = new TestEncounterModule();
+        var hints = new CombatHintsComponent(module, [
+            new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 37715u, HeadmarkerId = 218u, Severity = 4, HintCode = "tankbuster" }
+        ]);
+        var sink = new RecordingMechanicSink();
+        hints.RegisterOwnedIds(sink);
+
+        Assert.Contains(37715u, sink.OwnedActionIds);
+        Assert.Contains(218u, sink.OwnedHeadmarkerIds);
+    }
+}

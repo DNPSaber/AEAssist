@@ -2734,6 +2734,7 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
                 sink.RegisterOwnedActionId(AidUnyieldingWill1);
                 sink.RegisterOwnedActionId(AidUnyieldingWill2);
                 sink.RegisterOwnedActionId(AidUnyieldingWillVisual);
+                sink.RegisterOwnedTetherId(TetherUnyieldingWill);
             }
 
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)

@@ -1474,14 +1474,14 @@ internal sealed class WickedBoltBlazeComponent : EncounterComponent
         if (cast.ActionId == M4sAid.WickedBoltAoe)
         {
             _hitsRemaining--;
-            _endSec = nowSec + 1.1f;
+            _endSec = nowSec + 2.3f;
             if (_hitsRemaining <= 0) _active = false;
         }
         else if (cast.ActionId == M4sAid.WickedBlazeAoe && nowSec > _nextNonDupSec)
         {
             _nextNonDupSec = nowSec + 0.5f;
             _hitsRemaining--;
-            _endSec = nowSec + 1.1f;
+            _endSec = nowSec + 2.3f;
             if (_hitsRemaining <= 0) _active = false;
         }
     }
@@ -1954,6 +1954,7 @@ internal sealed class MustardBombComponent : EncounterComponent
         sink.RegisterOwnedActionId(M4sAid.MustardBombFirst);
         sink.RegisterOwnedActionId(M4sAid.KindlingCauldron);
         sink.RegisterOwnedActionId(M4sAid.MustardBombSecond);
+        sink.RegisterOwnedTetherId(M4sTetherId.MustardBomb);
     }
 
     public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)

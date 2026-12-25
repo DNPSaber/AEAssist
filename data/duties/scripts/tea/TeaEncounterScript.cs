@@ -486,6 +486,7 @@ public sealed class TeaEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidSplash);
             sink.RegisterOwnedActionId(AidDrainageP1);
             sink.RegisterOwnedActionId(AidExhaust);
+            sink.RegisterOwnedTetherId(TetherDrainage);
         }
 
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
@@ -1333,6 +1334,8 @@ public sealed class TeaEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidFlarethrowerP3);
             sink.RegisterOwnedActionId(AidChasteningHeat);
             sink.RegisterOwnedActionId(AidDivineSpear);
+            sink.RegisterOwnedTetherId(TetherHouseArrest);
+            sink.RegisterOwnedTetherId(TetherRestrainingOrder);
         }
 
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
@@ -2166,6 +2169,7 @@ public sealed class TeaEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidAlmightyJudgmentAoe);
             sink.RegisterOwnedActionId(AidTemporalInterference);
             sink.RegisterOwnedActionId(AidTemporalPrison);
+            sink.RegisterOwnedTetherId(TetherFateProjection);
         }
 
         private static string CloneKey(int slot) => slot switch

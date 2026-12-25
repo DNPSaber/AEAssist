@@ -954,6 +954,12 @@ public sealed class M6sEncounterScript : EcsEncounterModule
             _paintBombTargets = PartyBitMask.Empty;
         }
 
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedTetherId(TetherDoubleStyle1);
+            sink.RegisterOwnedTetherId(TetherDoubleStyle2);
+        }
+
         public override void OnMapEffect(in MapEffectEvent mapEffect)
         {
             if (mapEffect.Index < 0x1F || mapEffect.Index > 0x23)

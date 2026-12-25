@@ -153,12 +153,13 @@ public sealed class ChasingAoeComponent : EncounterComponent
                 continue;
 
             var id = FirstActionId ^ unchecked((uint)c.TargetId);
+            var certainty = c.TargetId == selfId ? HazardCertainty.DeterministicStatic : HazardCertainty.AllyOwnedDynamic;
             if (c.NextHitSec > world.NowSec)
             {
                 var currentStartSec = MathF.Max(world.NowSec, c.NextHitSec - preSnapshot);
                 var currentSpec = HazardSpec.Circle(
                     c.LastPosXZ, RadiusYalms, currentStartSec, c.NextHitSec,
-                    HazardCertainty.AllyOwnedDynamic, c.TargetId, id, dangerWeight: 2f, isTrailingWave: true, actionId: FirstActionId);
+                    certainty, c.TargetId, id, dangerWeight: 2f, isTrailingWave: true, actionId: FirstActionId);
                 sink.SubmitHazard(in currentSpec);
             }
 
@@ -181,7 +182,7 @@ public sealed class ChasingAoeComponent : EncounterComponent
                 var futureId = unchecked(id ^ ((uint)step * 2654435761u));
                 var futureSpec = HazardSpec.Circle(
                     predictedPos, RadiusYalms, startSec, hitSec,
-                    HazardCertainty.AllyOwnedDynamic, c.TargetId, futureId, dangerWeight: 2f, isTrailingWave: true, actionId: futureActionId);
+                    certainty, c.TargetId, futureId, dangerWeight: 2f, isTrailingWave: true, actionId: futureActionId);
                 sink.SubmitFutureHazard(in futureSpec);
             }
         }

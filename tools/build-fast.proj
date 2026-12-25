@@ -1,0 +1,38 @@
+<Project DefaultTargets="Build">
+  <!--
+    Fast local Release build traversal for build-release.bat default mode.
+    Builds only the Dalamud plugin host and built-in ACR runtime packages in a
+    single parallel MSBuild graph (skipping tests, benchmarks, offline tools,
+    and per-ACR timeline API doc generation).
+  -->
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+    <Platform Condition="'$(Platform)' == ''">x64</Platform>
+    <FastScope Condition="'$(FastScope)' == ''">all</FastScope>
+    <GenerateTimelineApiDocs Condition="'$(GenerateTimelineApiDocs)' == ''">false</GenerateTimelineApiDocs>
+    <FastBuildProperties>Configuration=$(Configuration);Platform=$(Platform);GenerateTimelineApiDocs=$(GenerateTimelineApiDocs)</FastBuildProperties>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FastBuildProject Include="..\src\AEAssist4\AEAssist4.csproj"
+                      Condition="'$(FastScope)' == 'all' Or '$(FastScope)' == 'host'" />
+    <FastBuildProject Include="..\acr\src\AEAssist.ACR.*\AEAssist.ACR.*.csproj"
+                      Condition="('$(FastScope)' == 'all' Or '$(FastScope)' == 'acr') And Exists('..\acr\src')" />
+  </ItemGroup>
+
+  <Target Name="Build">
+    <MSBuild Projects="@(FastBuildProject)"
+             Targets="Build"
+             BuildInParallel="true"
+             Properties="$(FastBuildProperties)" />
+  </Target>
+
+  <Target Name="Clean">
+    <MSBuild Projects="@(FastBuildProject)"
+             Targets="Clean"
+             BuildInParallel="false"
+             Properties="$(FastBuildProperties)" />
+  </Target>
+
+  <Target Name="Rebuild" DependsOnTargets="Clean;Build" />
+</Project>

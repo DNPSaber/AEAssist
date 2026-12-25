@@ -273,6 +273,7 @@ public sealed class C01amtEncounterScript : MultiBossEncounterScript
                 sink.RegisterOwnedActionId(AidFireflightByEmberlightStack);
                 sink.RegisterOwnedActionId(AidFireflightByPyrelightSpread);
                 sink.RegisterOwnedActionId(AidSunCirclet);
+                sink.RegisterOwnedTetherId(TetherRug);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1672,6 +1673,7 @@ public sealed class C01amtEncounterScript : MultiBossEncounterScript
                 sink.RegisterOwnedActionId(AidCarpetRideTetherRight);
                 sink.RegisterOwnedActionId(AidCarpetRideTetherLeft);
                 sink.RegisterOwnedHeadmarkerId(IconRug);
+                sink.RegisterOwnedTetherId(TetherGeneric);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -2806,6 +2808,13 @@ public sealed class C01amtEncounterScript : MultiBossEncounterScript
 
             public override void Reset() => _count = 0;
 
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedTetherId(TetherFar);
+                sink.RegisterOwnedTetherId(TetherNear);
+                sink.RegisterOwnedTetherId(TetherSafe);
+            }
+
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
                 if (tether.TetherId is not (TetherFar or TetherNear or TetherSafe))
@@ -3202,6 +3211,7 @@ public sealed class C01amtEncounterScript : MultiBossEncounterScript
             {
                 sink.RegisterOwnedActionId(AidUnyieldingWillWall);
                 sink.RegisterOwnedActionId(AidUnyieldingWillGround);
+                sink.RegisterOwnedTetherId(TetherUnyieldingWill);
             }
 
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
@@ -4058,15 +4068,16 @@ public sealed class C01amtEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (!_active || !world.HasPrimaryBoss || !world.TryFindActor(_targetId, out var tgt))
+                if (!_active || !world.HasPrimaryBoss || _targetId == world.Player.EntityId || !world.TryFindActor(_targetId, out var tgt) || tgt.IsDead)
                     return;
-                var dir = tgt.PosXZ - world.PrimaryBoss.PosXZ;
-                var mid = world.PrimaryBoss.PosXZ + Vector2.Normalize(dir.LengthSquared() > 0.01f ? dir : Vector2.UnitY) * 8f;
                 sink.SubmitGoal(new GoalHintSpec
                 {
-                    Kind = GoalHintKind.StackOnAlly,
-                    TargetXZ = mid,
+                    Kind = GoalHintKind.LineStack,
+                    OriginXZ = world.PrimaryBoss.PosXZ,
+                    TargetXZ = tgt.PosXZ,
                     RadiusYalms = 5f,
+                    LengthYalms = 40f,
+                    MinAlongYalms = 1.5f,
                     TargetEntityId = _targetId,
                     TargetPartyMask = AllAlivePartyMask(in world),
                     Weight = 1.8f,

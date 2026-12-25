@@ -1951,7 +1951,7 @@ public sealed class BlackMageCombatRunTests
         var ui = Assert.IsType<RotationUi>(frozen.Ui);
         Assert.Equal(3, ui.Hotkeys.Count);
         Assert.Equal("4.3.0", ui.Changelog[0].Version);
-        Assert.Empty(ui.Controls);
+        Assert.Equal(7, ui.Controls.Count);
         Assert.Empty(ui.Settings);
         Assert.Empty(ui.Presets);
 
@@ -3081,7 +3081,8 @@ public sealed class BlackMageCombatRunTests
         bool disableAoe = false, bool dutyTargeting = false, Action<SimulatedCombatWorld>? prepare = null,
         Action<SimulatedCombatWorld>? inspect = null, TimelineSchedule? timeline = null,
         bool startsOutOfCombat = false, bool proactiveAttack = false, Action<IRotationUiSession>? configure = null,
-        uint spellSpeed = 850)
+        uint spellSpeed = 850, string? initialCommand = null,
+        IReadOnlyDictionary<string, TimelineValue>? initialCommandArgs = null)
     {
         var pack = JobCatalog.For(JobId.BlackMage)!;
         var world = new SimulatedCombatWorld();
@@ -3172,6 +3173,8 @@ public sealed class BlackMageCombatRunTests
                 combat.IsProactiveAttackEnabled = true;
             combat.IsAoeEnabled = !disableAoe;
             combat.IsBurstEnabled = !dutyTargeting;
+            if (initialCommand is not null)
+                Assert.True(combat.InvokeNamedCommand(initialCommand, invokerKey: null, initialCommandArgs), $"Command '{initialCommand}' failed.");
 
             var confirmed = new Dictionary<AttemptId, ActionAttempt>();
             for (var elapsed = 0; elapsed < duration; elapsed += FrameMs)
@@ -3200,6 +3203,141 @@ public sealed class BlackMageCombatRunTests
         {
             core.Dispose();
         }
+    }
+
+    [Fact]
+    public void BlackMageUiDeclaresSevenDefaultHiddenControlsAndMutations()
+    {
+        string[] expectedDefaultsOn =
+        [
+            "auto-ley-lines",
+            "auto-retrace",
+            "auto-manafont",
+            "auto-triplecast",
+            "auto-swiftcast",
+            "auto-mobility",
+        ];
+        string[] expectedAll = [.. expectedDefaultsOn, "save-polyglot"];
+        string[] expectedMutations =
+        [
+            "mut.auto_ley_lines.on", "mut.auto_ley_lines.off",
+            "mut.auto_retrace.on", "mut.auto_retrace.off",
+            "mut.auto_manafont.on", "mut.auto_manafont.off",
+            "mut.auto_triplecast.on", "mut.auto_triplecast.off",
+            "mut.auto_swiftcast.on", "mut.auto_swiftcast.off",
+            "mut.auto_mobility.on", "mut.auto_mobility.off",
+            "mut.save_polyglot.on", "mut.save_polyglot.off",
+        ];
+
+        Run(100, enemyCount: 1, duration: 100, configure: ui =>
+        {
+            foreach (var key in expectedDefaultsOn)
+            {
+                var read = ui.Snapshot.Controls.Read(key, SettingValueKind.Bool);
+                Assert.Equal(SettingReadStatus.Found, read.Kind);
+                Assert.True(read.Value.Bool, $"Expected '{key}' to default to true.");
+            }
+
+            var savePoly = ui.Snapshot.Controls.Read("save-polyglot", SettingValueKind.Bool);
+            Assert.Equal(SettingReadStatus.Found, savePoly.Kind);
+            Assert.False(savePoly.Value.Bool);
+
+            var controlsPane = Assert.Single(ui.Panes, p => p.Kind == OverlayPaneKind.Controls);
+            foreach (var key in expectedAll)
+                Assert.Contains(key, controlsPane.DefaultHiddenKeys);
+
+            var mutationKeys = ui.Definition.Mutations.Select(m => m.Key).ToHashSet(StringComparer.Ordinal);
+            foreach (var mut in expectedMutations)
+                Assert.Contains(mut, mutationKeys);
+        });
+    }
+
+    [Fact]
+    public void AutoLeyLinesDisabledSuppressesAutomaticCastButExplicitCommandOverrides()
+    {
+        var disabledAttempts = Run(100, enemyCount: 1, duration: 20_000,
+            configure: ui => ui.SetControl("auto-ley-lines", SettingValue.FromBool(false)));
+        Assert.DoesNotContain(disabledAttempts, a => a.ActualId == BlackMageActions.LeyLines.CanonicalId);
+
+        var commandAttempts = Run(100, enemyCount: 1, duration: 10_000,
+            configure: ui => ui.SetControl("auto-ley-lines", SettingValue.FromBool(false)),
+            initialCommand: "blm.use_leylines",
+            initialCommandArgs: new Dictionary<string, TimelineValue>
+            {
+                ["window_ms"] = TimelineValue.FromInt64(10_000),
+            });
+        Assert.Contains(commandAttempts, a => a.ActualId == BlackMageActions.LeyLines.CanonicalId);
+    }
+
+    [Fact]
+    public void AutoTriplecastAndSwiftcastDisabledHoldBothWhileMoving()
+    {
+        var attempts = Run(100, enemyCount: 1, duration: 8_000,
+            prepare: world => world.SetPlayer(world.Player with { IsMoving = true }),
+            configure: ui =>
+            {
+                ui.SetControl("auto-triplecast", SettingValue.FromBool(false));
+                ui.SetControl("auto-swiftcast", SettingValue.FromBool(false));
+            });
+
+        Assert.DoesNotContain(attempts, a => a.ActualId == BlackMageActions.Triplecast.CanonicalId);
+        Assert.DoesNotContain(attempts, a => a.ActualId == BlackMageActions.Swiftcast.CanonicalId);
+    }
+
+    [Fact]
+    public void AutoManafontDisabledSkipsManafontAndTransitionsToBlizzardIII()
+    {
+        var attempts = Run(100, enemyCount: 1, duration: 10_000,
+            prepare: world =>
+            {
+                world.SetPlayer(world.Player with { CurrentMp = 0 });
+                world.SetGauge(new(JobGaugeKind.BlackMage, 1, null)
+                {
+                    BlackMage = new(0, 0, 3, 0, 0, 15_000, false, false, true, true)
+                });
+            },
+            configure: ui =>
+            {
+                ui.SetControl("auto-manafont", SettingValue.FromBool(false));
+                ui.SetControl("auto-ley-lines", SettingValue.FromBool(false));
+            });
+
+        Assert.DoesNotContain(attempts, a => a.ActualId == BlackMageActions.Manafont.CanonicalId);
+        Assert.Contains(attempts, a => a.ActualId == BlackMageActions.BlizzardIII.CanonicalId);
+    }
+
+    [Fact]
+    public void SavePolyglotHoldsOneStackWhileStationaryButSpendsWhenMoving()
+    {
+        void PrepareAf3WithOnePolyglot(SimulatedCombatWorld world)
+        {
+            world.SetPlayer(world.Player with { CurrentMp = 8_000 });
+            world.SetGauge(new(JobGaugeKind.BlackMage, 1, null)
+            {
+                BlackMage = new(1, 0, 3, 0, 0, 25_000, false, false, true, true)
+            });
+        }
+
+        void ConfigureHold(IRotationUiSession ui)
+        {
+            ui.SetControl("save-polyglot", SettingValue.FromBool(true));
+            ui.SetControl("auto-ley-lines", SettingValue.FromBool(false));
+            ui.SetControl("auto-manafont", SettingValue.FromBool(false));
+        }
+
+        var stationaryAttempts = Run(100, enemyCount: 1, duration: 2_000,
+            prepare: PrepareAf3WithOnePolyglot,
+            configure: ConfigureHold);
+        Assert.DoesNotContain(stationaryAttempts, a => a.ActualId == BlackMageActions.Xenoglossy.CanonicalId);
+
+        var movingAttempts = Run(100, enemyCount: 1, duration: 2_000,
+            prepare: world =>
+            {
+                PrepareAf3WithOnePolyglot(world);
+                world.SetPlayer(world.Player with { IsMoving = true });
+            },
+            configure: ConfigureHold);
+        Assert.Contains(movingAttempts, a => a.ActualId == BlackMageActions.Xenoglossy.CanonicalId);
     }
 
     private static Vector3 PackPosition(int index) => index switch

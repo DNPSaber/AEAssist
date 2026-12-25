@@ -194,6 +194,172 @@ public sealed class SprintSchedulingWiringTests
     }
 
     [Fact]
+    public void TryBuildSprintScheduleRequest_DoesNotTriggerSurvivalSprintOnPlannedInstantZeroTtiOrInfiniteDeadline()
+    {
+        var casterFrame = MakeCombatFrame(10_000L, JobId.BlackMage, JobRole.MagicDps, inCombat: true);
+        var rangedGoal = GoalSpec.CreateRangedCircle(Vector2.Zero, 24f);
+
+        // 1. 无截止死线的软移动（复现 T1200 509.28s 回魔纹）：即使 TimeUntilMandatoryMoveSec 为 0 也不得触发 MandatoryHard 断条冲刺。
+        var noDeadlineResult = new SolverResult
+        {
+            NeedsMove = true,
+            PlanNeedsMove = true,
+            WantSprint = false,
+            Regime = CasterMovementRegime.PlannedInstant,
+            UrgencyTier = GuideUrgencyTier.Comfortable,
+            SlackToDeadlineSec = float.PositiveInfinity,
+            EarliestThreatSec = float.PositiveInfinity,
+            TimeUntilMandatoryMoveSec = 0f,
+            RequiredMoveDistanceYalms = 2.66f
+        };
+        Assert.False(MechanicsCoordinator.TryBuildSprintScheduleRequest(
+            in casterFrame, in noDeadlineResult, in rangedGoal, goalIsMandatory: false, sinkWantSprint: false,
+            ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 509.35f, nowMs: 509_355L, inCombat: true,
+            isTurretMode: true, hasTimelineOrStrategySprintReserve: false, out _));
+
+        // 2. PlannedInstant 宽裕移动（复现 T1200 514.49s 距判定仍有 4.56s）：TimeUntilMandatoryMoveSec=0 但真实宽裕 3.9s，绝不触发生存冲刺。
+        var amplePlannedInstant = new SolverResult
+        {
+            NeedsMove = true,
+            PlanNeedsMove = true,
+            WantSprint = false,
+            Regime = CasterMovementRegime.PlannedInstant,
+            UrgencyTier = GuideUrgencyTier.Comfortable,
+            SlackToDeadlineSec = 3.9f,
+            EarliestThreatSec = 519.05f,
+            TimeUntilMandatoryMoveSec = 0f,
+            RequiredMoveDistanceYalms = 1.44f
+        };
+        Assert.False(MechanicsCoordinator.TryBuildSprintScheduleRequest(
+            in casterFrame, in amplePlannedInstant, in rangedGoal, goalIsMandatory: false, sinkWantSprint: false,
+            ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 514.49f, nowMs: 514_494L, inCombat: true,
+            isTurretMode: true, hasTimelineOrStrategySprintReserve: false, out _));
+
+        // 3. 真实紧迫逃生（距判定 1.50s，步行 10y 需 1.67s 超时、疾跑 1.28s 可救回）：仍正确升级为 MandatoryHard 生存冲刺。
+        var realTightEscape = new SolverResult
+        {
+            NeedsMove = true,
+            PlanNeedsMove = true,
+            WantSprint = false,
+            Regime = CasterMovementRegime.EmergencyBreak,
+            UrgencyTier = GuideUrgencyTier.Critical,
+            SlackToDeadlineSec = -0.35f,
+            EarliestThreatSec = 11.50f,
+            TimeUntilMandatoryMoveSec = 0f,
+            RequiredMoveDistanceYalms = 10.0f
+        };
+        Assert.True(MechanicsCoordinator.TryBuildSprintScheduleRequest(
+            in casterFrame, in realTightEscape, in rangedGoal, goalIsMandatory: false, sinkWantSprint: false,
+            ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 10.0f, nowMs: 10_000L, inCombat: true,
+            isTurretMode: true, hasTimelineOrStrategySprintReserve: true, out var tightReq));
+        Assert.Equal(SprintSchedulePriority.MandatoryHard, tightReq.Priority);
+    }
+
+    [Fact]
+    public void BuildResultFromPlan_PreservesInfiniteTimeUntilMandatoryMoveWhenNoFiniteDeadline()
+    {
+        var plan = new CommittedTrajectoryPlan();
+        plan.Clear();
+        plan.IsValid = true;
+        plan.SolvedAtSec = 509.25f;
+        plan.PlanNeedsMove = true;
+        plan.NeedsMove = true;
+        plan.MovePermittedNow = true;
+        plan.Regime = CasterMovementRegime.SlidecastRatchet;
+        plan.TimeUntilMandatoryMoveSec = float.PositiveInfinity;
+        plan.EarliestThreatSec = float.PositiveInfinity;
+        plan.SlackToDeadlineSec = float.PositiveInfinity;
+        plan.TargetPointXZ = new Vector2(101.98f, 107.97f);
+        plan.RequiredMoveDistanceYalms = 2.66f;
+        plan.Tier = SolveTier.L0Analytic;
+
+        var guard = new RealtimeGuardDecision
+        {
+            Reason = RealtimeGuardReason.TrackingCommittedPlan,
+            NeedsMove = true,
+            ForceCancelCast = false,
+            TargetPointXZ = plan.TargetPointXZ
+        };
+        var player = SolverPlayerState.Standing(new Vector2(100.21f, 105.97f), 6.0f);
+
+        var res = MechanicsSolveDispatcher.BuildResultFromPlan(plan, in guard, in player, nowSec: 509.35f);
+
+        Assert.True(float.IsPositiveInfinity(res.TimeUntilMandatoryMoveSec),
+            $"Expected +Infinity TimeUntilMandatoryMoveSec for infinite-deadline plan, got {res.TimeUntilMandatoryMoveSec}.");
+        Assert.False(res.MustInterruptCast);
+    }
+
+    [Fact]
+    public void MechanicsSolverHintsAdapter_DoesNotHoldCastsWhenSubDeadbandStationary()
+    {
+        var subDeadbandResult = new SolverResult
+        {
+            NeedsMove = false,
+            PlanNeedsMove = true,
+            MovePermittedNow = false,
+            Regime = CasterMovementRegime.PlannedInstant,
+            RequiredMoveDistanceYalms = 0.27f,
+            TimeUntilMandatoryMoveSec = 4.87f,
+            SlackToDeadlineSec = 4.5f,
+            Tier = SolveTier.L0Analytic
+        };
+        var ctx = new MechanicsSolverHintsContext
+        {
+            HasActiveModule = true,
+            IsTurretMode = true,
+            IsMovingToSafety = false,
+            SampledAtMs = 504_024L
+        };
+
+        var output = MechanicsSolverHintsAdapter.Convert(in subDeadbandResult, in ctx);
+
+        Assert.False(output.HoldCasts);
+        Assert.False(output.ForceCancelCast);
+    }
+
+    [Fact]
+    public void BuildResultFromPlan_UpdatesRequiredMoveDistanceToLiveRemainingAtFinalSafeDeadband()
+    {
+        var plan = new CommittedTrajectoryPlan();
+        plan.Clear();
+        plan.IsValid = true;
+        plan.SolvedAtSec = 500.0f;
+        plan.PlanNeedsMove = true;
+        plan.NeedsMove = true;
+        plan.MovePermittedNow = true;
+        plan.Regime = CasterMovementRegime.PlannedInstant;
+        plan.TimeUntilMandatoryMoveSec = 4.5f;
+        plan.EarliestThreatSec = 505.0f;
+        plan.SlackToDeadlineSec = 4.0f;
+        plan.TargetPointXZ = new Vector2(103.0f, 100.0f);
+        plan.RequiredMoveDistanceYalms = 3.0f;
+        plan.Tier = SolveTier.L0Analytic;
+
+        // 玩家已走到终点死区内（距目标仅 0.27y），护栏停步（NeedsMove=false）。
+        var guard = new RealtimeGuardDecision
+        {
+            Reason = RealtimeGuardReason.TrackingCommittedPlan,
+            NeedsMove = false,
+            ForceCancelCast = false,
+            TargetPointXZ = new Vector2(102.73f, 100.0f)
+        };
+        var player = SolverPlayerState.Standing(new Vector2(102.73f, 100.0f), 6.0f);
+
+        var res = MechanicsSolveDispatcher.BuildResultFromPlan(plan, in guard, in player, nowSec: 500.5f);
+
+        Assert.InRange(res.RequiredMoveDistanceYalms, 0.25f, 0.29f);
+        var ctx = new MechanicsSolverHintsContext
+        {
+            HasActiveModule = true,
+            IsTurretMode = true,
+            IsMovingToSafety = false,
+            SampledAtMs = 500_500L
+        };
+        var hintsOut = MechanicsSolverHintsAdapter.Convert(in res, in ctx);
+        Assert.False(hintsOut.HoldCasts);
+    }
+
+    [Fact]
     public void CoordinatorWiresSinkSprintWindowViaLazyServiceProviderAndRespectsAutoSprintToggle()
     {
         const uint territoryId = 9941u;

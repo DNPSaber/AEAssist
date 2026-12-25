@@ -879,6 +879,11 @@ public sealed partial class Criticalengagement1252EncounterScript
             _active = false;
         }
 
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedTetherId(249u);
+        }
+
         public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
             if (tether.TetherId != 249u || !source.IsPlayer)

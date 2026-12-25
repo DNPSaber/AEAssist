@@ -616,7 +616,7 @@ public sealed class HybridAvoidanceSolver
     {
         abandonedHard = useLayeredObjective
             ? !hardConstraints.IsAllSatisfiedAt(res.TargetPoint, player.HasActiveStationAnchor, nowSec)
-            : (legacyGoal.Kind == GoalKind.SoakDisk && !legacyGoal.IsSatisfiedAt(res.TargetPoint, player.HasActiveStationAnchor));
+            : (legacyGoal.Kind is GoalKind.SoakDisk or GoalKind.SoakCorridor or GoalKind.StayOutside && !legacyGoal.IsSatisfiedAt(res.TargetPoint, player.HasActiveStationAnchor));
         abandonedStationAnchor = selfInStationAnchor && !res.StayedInStationAnchor;
         abandonedAttackRange = combatValue.IsActive
             && combatValue.HasCombatTarget
@@ -627,6 +627,61 @@ public sealed class HybridAvoidanceSolver
                 || (combatValue.IsActive && combatValue.IsCasting && combatValue.SlidecastReachYalms > 0.05f
                     && res.RequiredMoveDistanceYalms > combatValue.SlidecastReachYalms + 0.05f));
         tightDeadline = res.Tier != SolveTier.L0Stay && (res.MustInterruptCast || res.SlackToDeadlineSec < 0f);
+    }
+
+    private static bool IsContinuingSoakPullIn(
+        in GoalSpec goal,
+        in HardConstraintBuffer hardConstraints,
+        bool useLayeredObjective,
+        Vector2 selfPos,
+        Vector2 lastSafeTarget,
+        bool inActiveStationAnchor,
+        float nowSec,
+        float arrivalDeadbandYalms)
+    {
+        if (Vector2.Distance(selfPos, lastSafeTarget) <= arrivalDeadbandYalms)
+            return false;
+
+        if (useLayeredObjective)
+        {
+            if (!hardConstraints.IsAllSatisfiedAt(lastSafeTarget, inActiveStationAnchor, nowSec))
+                return false;
+            for (var i = 0; i < hardConstraints.Count; i++)
+            {
+                var g = hardConstraints[i].Goal;
+                if (g.EntryRadiusYalms <= 0f)
+                    continue;
+                var selfPen = g.ComputeInnerPullPenalty(selfPos);
+                if (selfPen > 0.05f && g.ComputeInnerPullPenalty(lastSafeTarget) < selfPen - 0.10f)
+                    return true;
+            }
+            return false;
+        }
+
+        if (goal.EntryRadiusYalms <= 0f || !goal.IsSatisfiedAt(lastSafeTarget, inActiveStationAnchor))
+            return false;
+        var penSelf = goal.ComputeInnerPullPenalty(selfPos);
+        return penSelf > 0.05f && goal.ComputeInnerPullPenalty(lastSafeTarget) < penSelf - 0.10f;
+    }
+
+    private static bool HasActiveInnerPullPenalty(
+        in GoalSpec goal,
+        in HardConstraintBuffer hardConstraints,
+        bool useLayeredObjective,
+        Vector2 pos)
+    {
+        if (useLayeredObjective)
+        {
+            for (var i = 0; i < hardConstraints.Count; i++)
+            {
+                var g = hardConstraints[i].Goal;
+                if (g.EntryRadiusYalms > 0f && g.ComputeInnerPullPenalty(pos) > 0.05f)
+                    return true;
+            }
+            return false;
+        }
+
+        return goal.EntryRadiusYalms > 0f && goal.ComputeInnerPullPenalty(pos) > 0.05f;
     }
 
     private static bool IsCombatValueSatisfiedAtSelf(in CombatValueField combatValue, Vector2 selfPos)
@@ -748,8 +803,16 @@ public sealed class HybridAvoidanceSolver
             : nowSec + MathF.Min(config.L0MinDwellSec, 2.0f);
         MultiWaveLookahead.LoadFutureHazards(workspace, futureHazards, nowSec, stage0RefEndSec + 0.25f, in traversalState);
         var stayWithinArena = domain.Arena.IsUnbounded || domain.Arena.ContainsPlayer(player.Position);
+        var continuingSoakPullIn = stayMinSdf >= 0f
+            && stayWithinArena
+            && goalSatisfiedAtSelf
+            && useSafeHysteresis
+            && (!player.IsCasting || player.SlidecastWindowActive)
+            && IsContinuingSoakPullIn(
+                in goal, in hardConstraints, useLayeredObjective,
+                player.Position, _lastSafeTarget, player.HasActiveStationAnchor, nowSec, config.ArrivalDeadbandYalms);
 
-        if (stayMinSdf >= 0f && stayWithinArena && goalSatisfiedAtSelf && combatValueSatisfiedAtSelf)
+        if (stayMinSdf >= 0f && stayWithinArena && goalSatisfiedAtSelf && combatValueSatisfiedAtSelf && !continuingSoakPullIn)
         {
             evaluated++;
             // Tier D 极小极大预站位：当 >=2 个未排除随机分支且无即时致死危险时，优化最差/CVaR 加权滑步超额损失。
@@ -815,7 +878,7 @@ public sealed class HybridAvoidanceSolver
         var candCount = CollectL0Candidates(
             workspace, in domain, in player, in goal, in hardConstraints, in combatValue, useLayeredObjective,
             nowSec, config, candidates,
-            includeSelfStayCandidate: stayMinSdf >= 0f && stayWithinArena && goalSatisfiedAtSelf && combatValue.IsActive,
+            includeSelfStayCandidate: stayMinSdf >= 0f && stayWithinArena && goalSatisfiedAtSelf && (combatValue.IsActive || continuingSoakPullIn),
             useSafeHysteresis, _lastSafeTarget);
         Span<Vector2> feasiblePts = stackalloc Vector2[MaxL0Candidates];
         Span<float> feasibleSdfs = stackalloc float[MaxL0Candidates];
@@ -833,7 +896,7 @@ public sealed class HybridAvoidanceSolver
         var hasUrgentUnsatisfiedHardGoal = !goalSatisfiedAtSelf
             && (useLayeredObjective
                 ? float.IsFinite(hardConstraints.EarliestDeadlineSec) && hardConstraints.EarliestDeadlineSec < nowSec + config.L0HorizonSafeSec
-                : goal.Kind == GoalKind.SoakDisk && float.IsFinite(goalDeadlineSec) && goalDeadlineSec < nowSec + config.L0HorizonSafeSec);
+                : goal.Kind is GoalKind.SoakDisk or GoalKind.SoakCorridor or GoalKind.StayOutside && float.IsFinite(goalDeadlineSec) && goalDeadlineSec < nowSec + config.L0HorizonSafeSec);
         var enforceStayHorizon = stayMinSdf >= 0f && !hasUrgentUnsatisfiedHardGoal;
 
         for (var i = 0; i < candCount; i++)
@@ -863,7 +926,8 @@ public sealed class HybridAvoidanceSolver
 
             if (hasPrimaryAnchor && primaryAnchor.Contains(c, DefaultStationStayToleranceYalms))
                 anyInStationAnchor = true;
-            if (dist <= singleStepCap)
+            if (dist <= singleStepCap
+                && !(continuingSoakPullIn && HasActiveInnerPullPenalty(in goal, in hardConstraints, useLayeredObjective, c)))
                 anyWithinSlidecast = true;
         }
 
@@ -1060,7 +1124,9 @@ public sealed class HybridAvoidanceSolver
                             var alreadyMissedSnapshot = stayMinSdf < 0f
                                 && float.IsFinite(earliestThreatSec)
                                 && earliestThreatSec <= nowSec + config.SnapshotCushionSec + 1e-4f;
-                            var l2Tier = alreadyMissedSnapshot && planNeedsMove ? SolveTier.Unavoidable : SolveTier.L2AnalyticRefined;
+                            var l2Tier = alreadyMissedSnapshot && planNeedsMove
+                                ? SolveTier.Unavoidable
+                                : (!planNeedsMove && stayMinSdf >= 0f && stayWithinArena && goalSatisfiedAtSelf ? SolveTier.L0Stay : SolveTier.L2AnalyticRefined);
                             var l2Stoch = ComputeStochasticSummary(finalPt, in player, speed, effectiveGcdSec, in config, branchRegions, activeBranchMask, resolvedBranchId, hasResolvedBranch);
                             return BuildResult(
                                 workspace, in domain, in player, in config, in latencyBudget, nowSec, speed,
@@ -1547,6 +1613,26 @@ public sealed class HybridAvoidanceSolver
 
         if (includeSelfStayCandidate && count < dest.Length)
             dest[count++] = selfPos;
+
+        // 玩家已被击退或缩圈至有界场地外时，注入带安全内缩的最近返场点、场地边缘与中心点作为 L0 返场候选。
+        if (!domain.Arena.IsUnbounded && !domain.Arena.ContainsPlayer(selfPos))
+        {
+            var insetReturn = domain.ClampWalkable(selfPos, nowSec, extraMargin: 0.25f);
+            if (count < dest.Length)
+                dest[count++] = insetReturn;
+
+            var edgeReturn = domain.ClampWalkable(selfPos, nowSec);
+            if (count < dest.Length && Vector2.DistanceSquared(edgeReturn, insetReturn) > 0.01f)
+                dest[count++] = edgeReturn;
+
+            var centerReturn = domain.ClampWalkable(domain.Arena.Center, nowSec);
+            if (count < dest.Length
+                && Vector2.DistanceSquared(centerReturn, insetReturn) > 0.01f
+                && Vector2.DistanceSquared(centerReturn, edgeReturn) > 0.01f)
+            {
+                dest[count++] = centerReturn;
+            }
+        }
 
         if (useLayeredObjective)
             count += hardConstraints.EmitIntersectionCandidates(selfPos, player.HasActiveStationAnchor, nowSec, dest[count..]);
@@ -2335,8 +2421,19 @@ public sealed class HybridAvoidanceSolver
             }
         }
         _ = minMoveDist;
-        if (!domain.ContainsWalkable(best, evalSec) && TryFindNearbyWalkable(in domain, best, evalSec, out var safeBest))
-            best = safeBest;
+        if (!domain.ContainsWalkable(best, evalSec))
+        {
+            if (TryFindNearbyWalkable(in domain, best, evalSec, out var safeBest))
+            {
+                best = safeBest;
+            }
+            else if (!domain.Arena.IsUnbounded)
+            {
+                var clampedBest = domain.ClampWalkable(best, evalSec);
+                if (domain.ContainsWalkable(clampedBest, evalSec))
+                    best = clampedBest;
+            }
+        }
         return best;
     }
 
@@ -2423,6 +2520,13 @@ public sealed class HybridAvoidanceSolver
             effectiveDeadlineSec = float.IsFinite(effectiveDeadlineSec)
                 ? MathF.Min(effectiveDeadlineSec, goalDeadlineSec)
                 : goalDeadlineSec;
+        }
+        // 物理坐标已越出有界场地原边界（如外圈出血区）时立即返场，禁止炮台模式继续原地读条；不影响 0.5y 软内缩带。
+        if (planNeedsMove && !domain.Arena.IsUnbounded && !domain.Arena.ContainsRawPoint(player.Position))
+        {
+            effectiveDeadlineSec = float.IsFinite(effectiveDeadlineSec)
+                ? MathF.Min(effectiveDeadlineSec, nowSec)
+                : nowSec;
         }
 
         var budgetSec = MathF.Max(config.SnapshotCushionSec, latencyBudget.ComputeExitMarginSec(willStopAtGoal: true));
@@ -2545,11 +2649,12 @@ public sealed class HybridAvoidanceSolver
             else
             {
                 // R2 PlannedInstant：宽裕非负但不适合滑步棘轮，规划瞬发 GCD/位移。
+                // 无截止死线的软走位（如安全回魔纹）保持 TimeUntilMandatoryMoveSec = +Infinity，禁止被误认作 0s 生存死线。
                 regime = CasterMovementRegime.PlannedInstant;
                 movePermittedNow = !player.IsCasting || player.SlidecastWindowActive;
                 needsMove = movePermittedNow;
                 mustInterrupt = false;
-                timeUntilMove = 0f;
+                timeUntilMove = float.IsFinite(effectiveDeadlineSec) ? 0f : float.PositiveInfinity;
             }
         }
 

@@ -250,13 +250,14 @@ public sealed class D06alexandriaEncounterScript : MultiBossEncounterScript
                 if (!world.TryFindActor(_targetId, out var target) || target.IsDead)
                     return;
 
-                var dir = MechanicsMath.NormalizeOrDefault(target.PosXZ - sourcePos, new Vector2(0f, 1f));
-                var stackPos = sourcePos + (dir * MathF.Min(Vector2.Distance(sourcePos, target.PosXZ), LengthYalms * 0.6f));
                 sink.SubmitGoal(new GoalHintSpec
                 {
-                    Kind = GoalHintKind.StackOnAlly,
-                    TargetXZ = stackPos,
+                    Kind = GoalHintKind.LineStack,
+                    OriginXZ = sourcePos,
+                    TargetXZ = target.PosXZ,
                     RadiusYalms = HalfWidthYalms,
+                    LengthYalms = LengthYalms,
+                    MinAlongYalms = 1.5f,
                     TargetEntityId = _targetId,
                     TargetPartyMask = PartyBitMask.All8,
                     Weight = 5f,

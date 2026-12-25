@@ -439,6 +439,10 @@ public sealed class D09grandCosmosEncounterScript : MultiBossEncounterScript
             {
                 sink.RegisterOwnedActionId(18271u);
                 sink.RegisterOwnedActionId(18272u);
+                sink.RegisterOwnedHeadmarkerId(50u);
+                sink.RegisterOwnedHeadmarkerId(51u);
+                sink.RegisterOwnedHeadmarkerId(52u);
+                sink.RegisterOwnedHeadmarkerId(53u);
             }
 
             public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)

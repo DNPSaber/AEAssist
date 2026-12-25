@@ -610,7 +610,11 @@ public sealed class D12swallowsCompassEncounterScript : MultiBossEncounterScript
                 _activationSec = 0f;
             }
 
-            public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(AidTheLongEnd);
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidTheLongEnd);
+                sink.RegisterOwnedTetherId(TetherTheLongEnd);
+            }
 
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {

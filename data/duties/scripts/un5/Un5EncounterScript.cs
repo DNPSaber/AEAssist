@@ -954,6 +954,8 @@ public sealed class Un5EncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidDragonflight);
             sink.RegisterOwnedHeadmarkerId(IconEarthshaker);
             sink.RegisterOwnedHeadmarkerId(IconTailMarker);
+            sink.RegisterOwnedTetherId(TetherBurningChains);
+            sink.RegisterOwnedTetherId(TetherAkhMorn);
         }
 
         public override void OnActorCreated(in EncounterActor actor, float nowSec)

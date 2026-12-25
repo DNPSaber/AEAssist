@@ -249,6 +249,11 @@ public sealed class A11cetusEncounterScript : MultiBossEncounterScript
                 _count = 0;
             }
 
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedTetherId(Tether3);
+            }
+
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
                 if (tether.TetherId != Tether3)
@@ -428,6 +433,11 @@ public sealed class A11cetusEncounterScript : MultiBossEncounterScript
             {
                 Array.Clear(_pairs, 0, _count);
                 _count = 0;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedTetherId(Tether44);
             }
 
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
@@ -1035,6 +1045,11 @@ public sealed class A11cetusEncounterScript : MultiBossEncounterScript
             {
                 Array.Clear(_pairs, 0, _count);
                 _count = 0;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedTetherId(Tether2);
             }
 
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)

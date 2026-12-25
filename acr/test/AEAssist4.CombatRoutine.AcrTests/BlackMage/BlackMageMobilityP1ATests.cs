@@ -21,14 +21,14 @@ public sealed class BlackMageMobilityP1ATests
     private const uint BattleVoiceStatusId = 141;
 
     [Fact]
-    public void MovementFallbackRules_SpendsExpiringThunderParadoxFirestarterBeforeXenoglossy()
+    public void MovementFallbackRules_SpendsLosslessParadoxThenExpiringThunderFirestarterBeforeXenoglossy()
     {
         var blm = LoadBlackMageReflective();
         try
         {
             blm.ResetTuning();
 
-            // 1. AF3 + expiring Thunder (8s <= 12s) + Paradox + Firestarter + Polyglot(1): HighThunder comes first.
+            // 1. AF3 + Paradox + non-urgent Thunder (8s <= 12s) + Firestarter + Polyglot(1): lossless Paradox comes before early-clip HighThunder.
             var afAllGauge = new BlackMageGauge(
                 PolyglotStacks: 1,
                 UmbralIceStacks: 0,
@@ -40,8 +40,25 @@ public sealed class BlackMageMobilityP1ATests
                 InUmbralIce: false,
                 InAstralFire: true,
                 IsEnochianActive: true);
-            var afThunderFrame = BuildFrame(
+            var afParadoxFirstFrame = BuildFrame(
                 afAllGauge,
+                mp: 8_000,
+                moving: true,
+                statuses:
+                [
+                    new StatusSnapshot(1, BlackMageJobFacts.ThunderheadStatus, 1, 20_000, 0),
+                    new StatusSnapshot(1, BlackMageJobFacts.FirestarterStatus, 1, 20_000, 0),
+                    new StatusSnapshot(DummyId, BlackMageJobFacts.HighThunderStatus, 1, 8_000, 0),
+                ],
+                actionOverride: MarkInstantsZeroCast);
+            var afParadoxFirstRes = blm.InvokeGcd(blm.CreatePolicy(), afParadoxFirstFrame);
+            Assert.Equal(ResolverOutcome.Execute, afParadoxFirstRes.Outcome);
+            Assert.Equal(BlackMageActions.Paradox.Key, afParadoxFirstRes.Intent.ActionKey);
+
+            // 1b. AF3 + expiring Thunder (8s <= 12s) + Firestarter + Polyglot(1) (no Paradox): HighThunder comes before Firestarter/Xenoglossy.
+            var f3pGauge = afAllGauge with { IsParadoxActive = false };
+            var afThunderFrame = BuildFrame(
+                f3pGauge,
                 mp: 8_000,
                 moving: true,
                 statuses:
@@ -70,7 +87,6 @@ public sealed class BlackMageMobilityP1ATests
             Assert.Equal(BlackMageActions.Paradox.Key, paradoxRes.Intent.ActionKey);
 
             // 3. AF3 + Firestarter + Polyglot(1) (no Paradox/Thunder): FireIII before Xenoglossy.
-            var f3pGauge = afAllGauge with { IsParadoxActive = false };
             var f3pFrame = BuildFrame(
                 f3pGauge,
                 mp: 8_000,
@@ -442,15 +458,29 @@ public sealed class BlackMageMobilityP1ATests
         Assert.Equal(BlackMageActions.Retrace.Key, retraceWeaveRes.Intent.ActionKey);
         Assert.False(retraceWeaveRes.Intent.AllowIdleOgcd);
 
-        // 6. Urgent expiring Retrace (6s <= 6s) allows idle weave when CanSubmitOgcd == false.
+        // 6. Urgent expiring Retrace (6s..8.5s window, not just exact 6_000ms) allows idle weave when CanSubmitOgcd == false.
         var retraceUrgentFrame = BuildFrame(
             gauge, mp: 8_000, moving: false,
-            statuses: [new StatusSnapshot(1, BlackMageJobFacts.LeyLinesStatus, 1, 6_000, 0)],
+            statuses: [new StatusSnapshot(1, BlackMageJobFacts.LeyLinesStatus, 1, 7_500, 0)],
             worldHints: retraceHints, canSubmitOgcd: false, actionOverride: BlockHigherOgcds);
         var retraceUrgentRes = blm.InvokeOgcd(blm.CreatePolicy(), retraceUrgentFrame);
         Assert.Equal(ResolverOutcome.Execute, retraceUrgentRes.Outcome);
         Assert.Equal(BlackMageActions.Retrace.Key, retraceUrgentRes.Intent.ActionKey);
         Assert.True(retraceUrgentRes.Intent.AllowIdleOgcd);
+
+        // 7. Sustained displacement (>= 4.5s without weave window) with ample LL remaining also allows idle Retrace.
+        var sustainedHints = retraceHints with
+        {
+            CasterMobility = retraceHints.CasterMobility with { StationDisplacedDurationMs = 5_000 },
+        };
+        var sustainedRetraceFrame = BuildFrame(
+            gauge, mp: 8_000, moving: false,
+            statuses: [new StatusSnapshot(1, BlackMageJobFacts.LeyLinesStatus, 1, 13_000, 0)],
+            worldHints: sustainedHints, canSubmitOgcd: false, actionOverride: BlockHigherOgcds);
+        var sustainedRetraceRes = blm.InvokeOgcd(blm.CreatePolicy(), sustainedRetraceFrame);
+        Assert.Equal(ResolverOutcome.Execute, sustainedRetraceRes.Outcome);
+        Assert.Equal(BlackMageActions.Retrace.Key, sustainedRetraceRes.Intent.ActionKey);
+        Assert.True(sustainedRetraceRes.Intent.AllowIdleOgcd);
     }
 
     [Fact]

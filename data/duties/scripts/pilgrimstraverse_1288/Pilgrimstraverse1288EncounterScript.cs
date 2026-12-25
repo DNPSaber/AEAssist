@@ -91,6 +91,7 @@ public sealed class Pilgrimstraverse1288EncounterScript : EncounterModule, IEnco
         {
             sink.RegisterOwnedActionId(AidStalkingStatic);
             sink.RegisterOwnedActionId(AidStaticShock);
+            sink.RegisterOwnedTetherId(TetherLightning);
         }
 
         public override void OnActorCreated(in EncounterActor actor, float nowSec)

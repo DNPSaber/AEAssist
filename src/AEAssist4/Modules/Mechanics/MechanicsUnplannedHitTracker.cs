@@ -201,8 +201,8 @@ public sealed class MechanicsUnplannedHitTracker
                 var hasCastTelegraph = HasObservedCast(ev.ActorObjectId, ev.ActionId);
                 if (ev.AuxiliaryValue == 0u)
                 {
-                    // 仅记录有咏唱预告的零数值机制命中（如石化等纯状态机制）；忽略普通零值事件。
-                    if (!hasCastTelegraph)
+                    // 仅记录有咏唱预告的敌方零数值机制命中（如石化等纯状态机制）；忽略普通零值事件与队友治疗/辅助读条。
+                    if (!hasCastTelegraph || ev.ActorObjectId == playerId || IsPartyEntity(ev.ActorObjectId, in frame))
                         continue;
                 }
                 else if (!hasCastTelegraph && IsBasicAutoAttack(ev.ActionId))
@@ -270,7 +270,7 @@ public sealed class MechanicsUnplannedHitTracker
                 var hasCastTelegraph = HasObservedCast(ev.ActorObjectId, ev.ActionId);
                 if (ev.AuxiliaryValue == 0u)
                 {
-                    if (!hasCastTelegraph)
+                    if (!hasCastTelegraph || ev.ActorObjectId == playerId || IsPartyEntity(ev.ActorObjectId, in frame))
                         continue;
                 }
                 else if (!hasCastTelegraph && IsBasicAutoAttack(ev.ActionId))

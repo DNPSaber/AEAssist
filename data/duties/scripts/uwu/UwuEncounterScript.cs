@@ -435,6 +435,7 @@ public sealed class UwuEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidThermalTumult);
             sink.RegisterOwnedActionId(AidGigastorm);
             sink.RegisterOwnedHeadmarkerId(IconMistralSong);
+            sink.RegisterOwnedTetherId(TetherMesohigh);
         }
 
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)

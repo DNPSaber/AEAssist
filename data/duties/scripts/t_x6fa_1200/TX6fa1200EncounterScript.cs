@@ -44,7 +44,7 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, 37712u, HazardShape.Rect, 20f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: true));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 37709u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 37715u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
+                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 37715u, StatusId = 0u, HeadmarkerId = 218u, Severity = 4, HintCode = "tankbuster" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 37707u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 37744u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 37708u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -125,7 +125,7 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
                     var startSec = MathF.Max(world.NowSec, e.EndSec - 0.35f);
                     sink.SubmitHazard(HazardSpec.Cone(
                         e.PosXZ, e.RotRad, 30f, 90f * DegToRad, startSec, e.EndSec,
-                        id: e.HazardId, dangerWeight: i == 0 ? 3f : 0.8f));
+                        id: e.HazardId, dangerWeight: i == 0 ? 3f : 0.8f, actionId: AidDoubleEdgedSwords));
                 }
             }
         }
@@ -150,16 +150,33 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, 37741u, HazardShape.Rect, 60f, 30f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new ForgedTrackComponent(this));
             ActivatePersistentComponent(new DutysEdgeLineStackComponent(this));
-            ActivatePersistentComponent(new SpreadFromIconComponent(this, 376u, 6f, durationSec: 5.1f, clearActionId: 37752u));
+            ActivatePersistentComponent(new SpreadFromIconComponent(this, 376u, 5.5f, durationSec: 5.3f, clearActionId: 37752u));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 37735u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 37743u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 37734u, HazardShape.Donut, 30f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 37742u, HazardShape.Donut, 30f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new OwnedVisualActionSuppressionComponent(this, 37753u));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 37754u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
+                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 37754u, StatusId = 0u, HeadmarkerId = 218u, Severity = 4, HintCode = "tankbuster" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 37716u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 37718u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
+        }
+
+        private sealed class OwnedVisualActionSuppressionComponent : EncounterComponent
+        {
+            private readonly uint _actionId;
+
+            public OwnedVisualActionSuppressionComponent(EncounterModule module, uint actionId) : base(module)
+            {
+                _actionId = actionId;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                if (_actionId != 0u)
+                    sink.RegisterOwnedActionId(_actionId);
+            }
         }
 
         private sealed class DawnOfAnAgeArenaChangeComponent : EncounterComponent
@@ -315,7 +332,7 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
                 {
                     ref readonly var e = ref _entries[i];
                     var startSec = MathF.Max(world.NowSec, e.EndSec - 0.35f);
-                    sink.SubmitHazard(HazardSpec.Rect(e.PosXZ, e.RotRad, 5f, 2.5f, startSec, e.EndSec, id: e.HazardId, dangerWeight: 2f));
+                    sink.SubmitHazard(HazardSpec.Rect(e.PosXZ, e.RotRad, 5f, 2.5f, startSec, e.EndSec, id: e.HazardId, dangerWeight: 2f, actionId: Aid1));
                 }
             }
         }
@@ -364,13 +381,14 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
                 if (!_active || _chasm.ActiveCount != 0)
                     return;
                 var startSec = MathF.Max(world.NowSec, _endSec - 0.35f);
-                sink.SubmitHazard(HazardSpec.Rect(_posXZ, _rotRad, 60f, 30f, startSec, _endSec, id: 0x120300u, dangerWeight: 2f));
+                sink.SubmitHazard(HazardSpec.Rect(_posXZ, _rotRad, 60f, 30f, startSec, _endSec, id: 0x120300u, dangerWeight: 2f, actionId: AidHalfFull));
             }
         }
 
         private sealed class ForgedTrackComponent : EncounterComponent
         {
             private const uint OidFang1 = 0x42AAu;
+            private const uint TetherForgedTrack = 86u;
             private const uint AidForgedTrackTelegraph = 37729u;
             private const uint AidForgedTrack = 37730u;
             // Verified in BossMod/Util/Angle.cs: AnglesIntercardinals[0] = -45.003 deg, [2] = 134.999 deg
@@ -403,6 +421,7 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
             {
                 sink.RegisterOwnedActionId(AidForgedTrackTelegraph);
                 sink.RegisterOwnedActionId(AidForgedTrack);
+                sink.RegisterOwnedTetherId(TetherForgedTrack);
             }
 
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
@@ -427,7 +446,7 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
                     HazardId = 0x120400u + _seq++,
                     PosXZ = pos,
                     RotRad = source.FacingRad,
-                    EndSec = nowSec + 13.3f
+                    EndSec = nowSec + 13.5f
                 };
             }
 
@@ -462,8 +481,8 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < max; i++)
                 {
                     ref readonly var e = ref _entries[i];
-                    var startSec = MathF.Max(world.NowSec, e.EndSec - 0.35f);
-                    sink.SubmitHazard(HazardSpec.Rect(e.PosXZ, e.RotRad, 10f, 2.5f, startSec, e.EndSec, backLengthYalms: 10f, id: e.HazardId, dangerWeight: 2f));
+                    var startSec = MathF.Max(world.NowSec, e.EndSec - 0.55f);
+                    sink.SubmitHazard(HazardSpec.Rect(e.PosXZ, e.RotRad, 10f, 2.5f, startSec, e.EndSec, backLengthYalms: 10f, id: e.HazardId, dangerWeight: 2f, actionId: AidForgedTrack));
                 }
             }
         }
@@ -513,7 +532,7 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
                     }
                     else
                     {
-                        _endSec = nowSec + 1.5f;
+                        _endSec = nowSec + 2.3f;
                     }
                 }
             }
@@ -532,13 +551,14 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
                     return;
 
                 var srcPos = world.PrimaryBoss.PosXZ;
-                var dir = MechanicsMath.NormalizeOrDefault(target.PosXZ - srcPos, new Vector2(0f, 1f));
-                var stackPos = srcPos + dir * MathF.Min(Vector2.Distance(srcPos, target.PosXZ), 25f);
                 sink.SubmitGoal(new GoalHintSpec
                 {
-                    Kind = GoalHintKind.StackOnAlly,
-                    TargetXZ = stackPos,
-                    RadiusYalms = 2.5f,
+                    Kind = GoalHintKind.LineStack,
+                    OriginXZ = srcPos,
+                    TargetXZ = target.PosXZ,
+                    RadiusYalms = 3.5f,
+                    LengthYalms = 25f,
+                    MinAlongYalms = 2.0f,
                     TargetEntityId = _targetId,
                     TargetPartyMask = PartyBitMask.All8,
                     Weight = 5f,

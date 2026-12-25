@@ -589,6 +589,31 @@ public sealed class CombatObjectiveBuilder
 
         if (sink.HasGoal)
         {
+            // 动态移动分摊：仅在玩家当前不在分摊圆内且被点名队友明显移动时，沿其速度方向适度提前量（严限在当前分摊圆内以防骤停过冲）。
+            if (goal.Kind == GoalKind.SoakDisk
+                && goal.EntryRadiusYalms > 0f
+                && goal.TargetEntityId != 0UL
+                && !goal.IsSatisfiedAt(playerXZ, perception.ValueZones.IsInsideAnyGoalRelaxingZone(playerXZ, nowSec))
+                && perceptionPipeline.AllyKinematics.TryGetKinematics(goal.TargetEntityId, out var stackAllyKin)
+                && stackAllyKin.HasValidVelocity
+                && stackAllyKin.Speed >= 1.0f)
+            {
+                var remainingSec = float.IsFinite(goalDeadlineSec) ? MathF.Max(0f, goalDeadlineSec - nowSec) : 3.0f;
+                var leadSec = Math.Clamp(MathF.Min(0.55f, remainingSec * 0.35f), 0f, 0.55f);
+                var rawLead = stackAllyKin.Velocity * leadSec;
+                var maxLead = MathF.Max(0f, goal.MaxRangeYalms * 0.60f);
+                var rawLeadLen = rawLead.Length();
+                var clampedLead = rawLeadLen > maxLead && rawLeadLen > 1e-4f
+                    ? (rawLead / rawLeadLen) * maxLead
+                    : rawLead;
+                var predictedCenter = domain.ClampWalkable(goal.TargetPosition + clampedLead, nowSec);
+                if (Vector2.Distance(predictedCenter, goal.TargetPosition) <= goal.MaxRangeYalms * 0.70f
+                    && !IsPointInsideAnyHazard(activeHazards, predictedCenter, nowSec, settings.Coop.SafetyMarginYalms))
+                {
+                    goal = goal with { TargetPosition = predictedCenter };
+                }
+            }
+
             var sinkPriority = sink.GoalIsMandatory ? HardConstraintPriority.Critical : HardConstraintPriority.Normal;
             hardConstraints.TryAddGoal(in goal, sinkPriority, id: 1u);
         }

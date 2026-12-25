@@ -75,6 +75,7 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
     private readonly TrailingWaveSpec[] _trailingWaves = new TrailingWaveSpec[MaxTrailingWaves];
     private readonly uint[] _engineOwnedActionIds = new uint[MaxEngineOwnedActionIds];
     private readonly uint[] _engineOwnedHeadmarkerIds = new uint[MaxEngineOwnedActionIds];
+    private readonly uint[] _engineOwnedTetherIds = new uint[MaxEngineOwnedActionIds];
     private readonly PlatformIslandSpec[] _platformIslands = new PlatformIslandSpec[MaxPlatformIslands];
     private readonly AffordanceSpec[] _affordances = new AffordanceSpec[MaxAffordances];
     private readonly TraversalStateBinding[] _stateBindings = new TraversalStateBinding[MaxStateBindings];
@@ -97,6 +98,7 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
     private int _trailingWaveCount;
     private int _engineOwnedActionIdCount;
     private int _engineOwnedHeadmarkerIdCount;
+    private int _engineOwnedTetherIdCount;
     private int _platformIslandCount;
     private int _affordanceCount;
     private int _stateBindingCount;
@@ -162,6 +164,9 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
 
     /// <summary>Fixed-capacity table of engine-owned Headmarker IDs used for Layer A generic headmarker suppression.</summary>
     public ReadOnlySpan<uint> EngineOwnedHeadmarkerIds => _engineOwnedHeadmarkerIds.AsSpan(0, _engineOwnedHeadmarkerIdCount);
+
+    /// <summary>Fixed-capacity table of engine-owned Tether IDs used for Layer A generic tether suppression.</summary>
+    public ReadOnlySpan<uint> EngineOwnedTetherIds => _engineOwnedTetherIds.AsSpan(0, _engineOwnedTetherIdCount);
 
     /// <summary>当前帧提交的离散平台岛屿集合（零堆分配）。</summary>
     public ReadOnlySpan<PlatformIslandSpec> PlatformIslands => _platformIslands.AsSpan(0, _platformIslandCount);
@@ -326,6 +331,9 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
     public void RegisterOwnedHeadmarkerId(uint headmarkerId) => RegisterEngineOwnedHeadmarkerId(headmarkerId);
 
     /// <inheritdoc />
+    public void RegisterOwnedTetherId(uint tetherId) => RegisterEngineOwnedTetherId(tetherId);
+
+    /// <inheritdoc />
     public void SubmitLineOfSightShelter(in LineOfSightShelterSpec spec)
     {
         if (_hazardCount >= _hazards.Length)
@@ -379,6 +387,7 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
     {
         _engineOwnedActionIdCount = 0;
         _engineOwnedHeadmarkerIdCount = 0;
+        _engineOwnedTetherIdCount = 0;
     }
 
     /// <summary>查询指定 ActionId 是否已被当前帧机制模块认领。</summary>
@@ -407,6 +416,21 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
         }
 
         _engineOwnedHeadmarkerIds[_engineOwnedHeadmarkerIdCount++] = headmarkerId;
+    }
+
+    /// <summary>Registers a non-zero encounter-owned Tether ID for generic tether suppression.</summary>
+    public void RegisterEngineOwnedTetherId(uint tetherId)
+    {
+        if (tetherId == 0u || _engineOwnedTetherIdCount >= _engineOwnedTetherIds.Length)
+            return;
+
+        for (var i = 0; i < _engineOwnedTetherIdCount; i++)
+        {
+            if (_engineOwnedTetherIds[i] == tetherId)
+                return;
+        }
+
+        _engineOwnedTetherIds[_engineOwnedTetherIdCount++] = tetherId;
     }
 
     /// <summary>Stores a safe region descriptor for a stochastic branch (0..7).</summary>
@@ -500,6 +524,7 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
         _trailingWaveCount = 0;
         _engineOwnedActionIdCount = 0;
         _engineOwnedHeadmarkerIdCount = 0;
+        _engineOwnedTetherIdCount = 0;
         _platformIslandCount = 0;
         _affordanceCount = 0;
         _stateBindingCount = 0;
@@ -638,7 +663,28 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
         Goal = (goal.Kind switch
         {
             GoalHintKind.SoakDisk => GoalSpec.CreateSoakDisk(goal.TargetXZ, MathF.Max(0.5f, goal.RadiusYalms), goal.Weight > 0f ? goal.Weight : 12f),
-            GoalHintKind.StackOnAlly => GoalSpec.CreateSoakDisk(goal.TargetXZ, MathF.Max(1.0f, goal.RadiusYalms), goal.Weight > 0f ? goal.Weight : 8f),
+            GoalHintKind.StackOnAlly => GoalSpec.CreateStackDisk(
+                goal.TargetXZ,
+                MathF.Max(1.0f, goal.RadiusYalms),
+                soakWeight: goal.Weight > 0f ? goal.Weight : 8f,
+                targetEntityId: goal.TargetEntityId),
+            GoalHintKind.LineStack => GoalSpec.CreateLineStackCorridor(
+                goal.OriginXZ,
+                goal.TargetXZ,
+                MathF.Max(1.0f, goal.RadiusYalms),
+                goal.LengthYalms,
+                goal.MinAlongYalms > 0f ? goal.MinAlongYalms : 1.5f,
+                soakWeight: goal.Weight > 0f ? goal.Weight : 8f,
+                targetEntityId: goal.TargetEntityId),
+            GoalHintKind.StayOutside => GoalSpec.CreateStayOutside(
+                goal.TargetXZ,
+                MathF.Max(0.5f, goal.RadiusYalms),
+                weight: goal.Weight > 0f ? goal.Weight : 8f,
+                targetEntityId: goal.TargetEntityId),
+            GoalHintKind.FollowNpc => GoalSpec.CreateNpcOracleGoal(
+                goal.TargetXZ,
+                oracleWeight: goal.Weight > 0f ? goal.Weight : 0.35f,
+                deadbandYalms: goal.DeadbandYalms > 0f ? goal.DeadbandYalms : 2.0f),
             _ => GoalSpec.CreatePointAnchor(
                 goal.TargetXZ,
                 goal.DeadbandYalms > 0f ? goal.DeadbandYalms : 0.35f,
@@ -680,6 +726,7 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
 
         var startSec = shifted.EndSec > shifted.StartSec ? shifted.StartSec : _nowSec;
         var endSec = shifted.EndSec > startSec ? shifted.EndSec : startSec + 1.0f;
+        var snapshotStartSec = MathF.Max(_nowSec, endSec - 0.35f);
         var dangerWeight = shifted.Weight > 0f ? shifted.Weight : 1f;
 
         var radius = shifted.Kind switch
@@ -696,9 +743,9 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
             AddHazardCore(HazardSpec.Circle(
                 shifted.AnchorXZ,
                 radius,
-                startSec,
+                snapshotStartSec,
                 endSec,
-                certainty: shifted.PartnerEntityId != 0UL ? HazardCertainty.AllyOwnedDynamic : HazardCertainty.DeterministicStatic,
+                certainty: HazardCertainty.DeterministicStatic,
                 ownerEntityId: shifted.PartnerEntityId,
                 id: shifted.RuleId,
                 dangerWeight: dangerWeight));
@@ -760,8 +807,8 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
 
         var ownerId = shifted.CloneEntityId != 0UL ? shifted.CloneEntityId : shifted.SourceEntityId;
         var id = unchecked((uint)(ownerId ^ (ownerId >> 32)) ^ 0x434C_0000u);
-        var startSec = _nowSec;
-        var endSec = shifted.ResolveAtSec > startSec ? shifted.ResolveAtSec : startSec + 0.5f;
+        var endSec = shifted.ResolveAtSec > _nowSec ? shifted.ResolveAtSec : _nowSec + 0.5f;
+        var startSec = MathF.Max(_nowSec, endSec - 0.35f);
 
         AddHazardCore(new HazardSpec
         {
@@ -791,8 +838,8 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
         if (_debuffWaveCount < _debuffWaves.Length)
             _debuffWaves[_debuffWaveCount++] = shifted;
 
-        var startSec = _nowSec;
-        var endSec = shifted.ResolveAtSec > startSec ? shifted.ResolveAtSec : startSec + 1.0f;
+        var endSec = shifted.ResolveAtSec > _nowSec ? shifted.ResolveAtSec : _nowSec + 1.0f;
+        var startSec = MathF.Max(_nowSec, endSec - 0.35f);
 
         if (shifted.CleanseRequired)
             ShouldCleanseMask |= (byte)(shifted.AffectedPartyMask.Bits & 0xFFu);
@@ -804,7 +851,7 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
                 shifted.RadiusYalms,
                 startSec,
                 endSec,
-                certainty: HazardCertainty.AllyOwnedDynamic,
+                certainty: HazardCertainty.DeterministicStatic,
                 id: shifted.WaveId,
                 dangerWeight: 1f,
                 targetPartyMask: shifted.AffectedPartyMask));

@@ -514,6 +514,11 @@ public sealed partial class Criticalengagement1346EncounterScript
                 _assignedBossOid = 0u;
             }
 
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedTetherId(BuffetTetherId);
+            }
+
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
                 if (tether.TetherId == BuffetTetherId && source.IsPlayer)
@@ -1038,6 +1043,7 @@ public sealed partial class Criticalengagement1346EncounterScript
             {
                 sink.RegisterOwnedActionId(CleansingId);
                 sink.RegisterOwnedActionId(StarfallId);
+                sink.RegisterOwnedTetherId(TetherId);
             }
 
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
@@ -1670,6 +1676,8 @@ public sealed partial class Criticalengagement1346EncounterScript
                 sink.RegisterOwnedActionId(DragStart);
                 sink.RegisterOwnedActionId(48630u);
                 sink.RegisterOwnedActionId(49747u);
+                sink.RegisterOwnedHeadmarkerId(TurnLeft);
+                sink.RegisterOwnedHeadmarkerId(TurnRight);
             }
 
             public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)

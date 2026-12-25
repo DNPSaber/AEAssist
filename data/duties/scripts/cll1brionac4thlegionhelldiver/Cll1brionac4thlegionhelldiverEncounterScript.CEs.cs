@@ -824,6 +824,9 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
         {
             // Mark PurifyingLight owned so AutoHazardSensor does not treat the safe zone as a hazard.
             sink.RegisterOwnedActionId(PurifyingLightActionId);
+            sink.RegisterOwnedTetherId(TetherMovableId);
+            sink.RegisterOwnedTetherId(TetherFrozenId);
+            sink.RegisterOwnedTetherId(TetherUnfreezableId);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1859,6 +1862,8 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
         public override void RegisterOwnedIds(IMechanicSink sink)
         {
             sink.RegisterOwnedActionId(ReactionActionId);
+            sink.RegisterOwnedTetherId(Laser1TetherId);
+            sink.RegisterOwnedTetherId(Laser2TetherId);
         }
 
         public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
@@ -2278,6 +2283,8 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             sink.RegisterOwnedActionId(AnnihilationFRest);
             sink.RegisterOwnedActionId(AnnihilationBFirst);
             sink.RegisterOwnedActionId(AnnihilationBRest);
+            sink.RegisterOwnedHeadmarkerId(RotateCwIconId);
+            sink.RegisterOwnedHeadmarkerId(RotateCcwIconId);
         }
 
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)

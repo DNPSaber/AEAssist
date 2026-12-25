@@ -466,11 +466,16 @@ public sealed class CombatScheduler
     /// <summary>当前挂起的主动离散位移预约请求（无挂起时为 null）。</summary>
     public MobilityScheduleRequest? PendingScheduledMobility => _pendingMobility;
 
+    private const long HardPonrSlidecastWindowMaxMs = 450L;
+
     internal bool RequiresHardPonrCastCancel(in CombatFrame frame, float gcdRemainingMs = 0f)
     {
         if (_stopped)
             return false;
-        if (_priority.PendingSprint is { } sprint
+        var inSlidecastWindow = frame.Player.IsCasting == true
+            && frame.Player.CastRemainingMs is > 0 and <= HardPonrSlidecastWindowMaxMs;
+        if (!inSlidecastWindow
+            && _priority.PendingSprint is { } sprint
             && sprint.IsInHardPonrWindow(frame.Header.SampledAtMs)
             && IsSprintReadyForSchedule())
         {
@@ -482,7 +487,8 @@ public sealed class CombatScheduler
         {
             return true;
         }
-        if (_pendingMobility is { IsSurvivalMandatory: true } mobility
+        if (!inSlidecastWindow
+            && _pendingMobility is { IsSurvivalMandatory: true } mobility
             && mobility.IsInHardPonrWindow(frame.Header.SampledAtMs)
             && IsMobilityActionReadyForSchedule(in mobility, frame.Header.SampledAtMs, in frame))
         {
@@ -1244,10 +1250,11 @@ public sealed class CombatScheduler
         var inHardPonr = sprint.IsInHardPonrWindow(nowMs);
         if (inHardPonr)
         {
-            // Hard PONR 抢救窗：若仍在读条则触发强制断条，并在下一无锁可用帧无视全部职业护栏强交疾跑。
+            // Hard PONR 抢救窗：若仍在读条（且未进入滑步末窗）则触发强制断条，并在下一无锁可用帧无视全部职业护栏强交疾跑。
             if (hostState.IsCasting)
             {
-                if (!hostState.ForceCancelCast)
+                var inSlidecastWindow = frame.Player.CastRemainingMs is > 0 and <= HardPonrSlidecastWindowMaxMs;
+                if (!hostState.ForceCancelCast && !inSlidecastWindow)
                     _actions?.TryCancelCast(frame.Player.ObjectId);
                 return false;
             }
@@ -1498,7 +1505,8 @@ public sealed class CombatScheduler
         {
             if (hostState.IsCasting)
             {
-                if (!hostState.ForceCancelCast)
+                var inSlidecastWindow = frame.Player.CastRemainingMs is > 0 and <= HardPonrSlidecastWindowMaxMs;
+                if (!hostState.ForceCancelCast && !inSlidecastWindow)
                     _actions?.TryCancelCast(frame.Player.ObjectId);
                 return false;
             }

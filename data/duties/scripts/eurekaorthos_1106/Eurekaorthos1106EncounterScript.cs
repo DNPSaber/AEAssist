@@ -307,6 +307,11 @@ public sealed class Eurekaorthos1106EncounterScript : EncounterModule, IEncounte
             _count = 0;
         }
 
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedTetherId(TetherMagnetism);
+        }
+
         public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
             if (tether.TetherId != TetherMagnetism)

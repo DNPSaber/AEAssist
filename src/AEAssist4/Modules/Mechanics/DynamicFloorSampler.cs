@@ -149,9 +149,19 @@ public sealed class DynamicFloorSampler
         if (didResetRun)
             Reset();
 
-        // 垂直高度突变超阈值时整张网格失效重置（防止多层/上下楼误复用旧平面）。
+        var playerXZ = new Vector2(playerPos3D.X, playerPos3D.Z);
+
+        // 垂直高度突变超阈值时先探测脚下地面：滞空（击退/跳板/跳跃）期间不以空中 Y 重置网格，仅真实落地到新高度平面后重置。
         if (_hasReferenceY && MathF.Abs(playerPos3D.Y - _referenceY) > ElevationResetDeltaYalms)
-            Reset();
+        {
+            if (_collision.TryProbeFloor(playerXZ, playerPos3D.Y, out var groundedHit, probeUpYalms: 1.5f, maxDropYalms: 2.0f)
+                && MathF.Abs(groundedHit.Point.Y - _referenceY) > ElevationResetDeltaYalms)
+            {
+                Reset();
+                _hasReferenceY = true;
+                _referenceY = groundedHit.Point.Y;
+            }
+        }
 
         if (!_hasReferenceY)
         {
@@ -159,19 +169,19 @@ public sealed class DynamicFloorSampler
             _referenceY = playerPos3D.Y;
         }
 
-        var playerXZ = new Vector2(playerPos3D.X, playerPos3D.Z);
         var startedNewWave = false;
         var forceConnectivityRecompute = false;
 
-        // 锚定策略：有限场地固定锚定场地中心；无界场地以玩家为中心滚动并保留重叠区。
+        // 锚定策略：常规有限场地固定锚定场地中心；超大型有限场地（单轴超 60y 网格）按玩家位置在场内滚动锚定并保留重叠区；无界场地以玩家为中心滚动。
         if (!arena.IsUnbounded)
         {
+            var desiredBoundedCenter = ComputeBoundedAnchorCenter(in arena, playerXZ, out var isOversizedBounded);
             var centerChanged = !_anchoredToBoundedArena
                 || !_grid.HasAnchor
                 || Vector2.Distance(arena.Center, _lastBoundedCenterXZ) > ArenaReanchorDeltaYalms;
             if (centerChanged)
             {
-                _grid.SetAnchorCenteredAt(arena.Center, _referenceY, preserveOverlap: false);
+                _grid.SetAnchorCenteredAt(desiredBoundedCenter, _referenceY, preserveOverlap: false);
                 ClearProbeQueue();
                 ClearBarrierQueueAndState();
                 _diffSnapshotArmed = false;
@@ -186,6 +196,21 @@ public sealed class DynamicFloorSampler
                 _lastBoundedCenterXZ = arena.Center;
                 EnqueueBoundedArenaScan(in arena, playerXZ);
                 startedNewWave = _probeQueueCount > 0;
+            }
+            else if (isOversizedBounded && Vector2.Distance(desiredBoundedCenter, _grid.CenterXZ) > UnboundedReanchorDistYalms)
+            {
+                var prevOrigin = _grid.AnchorOriginMinXZ;
+                _grid.SetAnchorCenteredAt(desiredBoundedCenter, _referenceY, preserveOverlap: true);
+                var nextOrigin = _grid.AnchorOriginMinXZ;
+                var shiftX = (int)MathF.Round((nextOrigin.X - prevOrigin.X) / DynamicFloorGrid.CellSizeYalms);
+                var shiftZ = (int)MathF.Round((nextOrigin.Y - prevOrigin.Y) / DynamicFloorGrid.CellSizeYalms);
+                ShiftBarrierEdgeState(shiftX, shiftZ);
+                ClearProbeQueue();
+                _diffSnapshotArmed = false;
+                _emitDiffOnWaveComplete = false;
+                EnqueueBoundedUnknownScan(in arena, playerXZ);
+                forceConnectivityRecompute = true;
+                startedNewWave = _probeQueueCount > 0 || _barrierQueueCount > 0;
             }
         }
         else
@@ -689,16 +714,53 @@ public sealed class DynamicFloorSampler
             EnqueueUnboundedSeed(playerXZ);
     }
 
-    private void EnqueueBoundedArenaScan(in ArenaBounds arena, Vector2 playerXZ)
+    private static Vector2 ComputeBoundedAnchorCenter(in ArenaBounds arena, Vector2 playerXZ, out bool isOversized)
     {
-        if (_grid.TryWorldToCell(playerXZ, out var pgx, out var pgz))
+        isOversized = false;
+        var center = arena.Center;
+        if (!arena.TryComputeAabb(out var min, out var max))
+            return center;
+
+        const float pad = DynamicFloorGrid.CellSizeYalms;
+        var fitSpan = DynamicFloorGrid.GridExtentYalms - (pad * 2f);
+        var halfInset = (DynamicFloorGrid.GridExtentYalms * 0.5f) - pad;
+        if ((max.X - min.X) > fitSpan)
+        {
+            isOversized = true;
+            center.X = Math.Clamp(playerXZ.X, min.X + halfInset, max.X - halfInset);
+        }
+        if ((max.Y - min.Y) > fitSpan)
+        {
+            isOversized = true;
+            center.Y = Math.Clamp(playerXZ.Y, min.Y + halfInset, max.Y - halfInset);
+        }
+        return center;
+    }
+
+    private void EnqueueBoundedArenaScan(in ArenaBounds arena, Vector2 playerXZ) =>
+        EnqueueBoundedArenaScanCore(in arena, playerXZ, unknownOnly: false);
+
+    private void EnqueueBoundedUnknownScan(in ArenaBounds arena, Vector2 playerXZ) =>
+        EnqueueBoundedArenaScanCore(in arena, playerXZ, unknownOnly: true);
+
+    private void EnqueueBoundedArenaScanCore(in ArenaBounds arena, Vector2 playerXZ, bool unknownOnly)
+    {
+        if (_grid.TryWorldToCell(playerXZ, out var pgx, out var pgz)
+            && (!unknownOnly || _grid.GetCellState(pgx, pgz) == DynamicFloorCellState.Unknown))
+        {
             EnqueueCell(pgx, pgz);
+        }
 
         if (!arena.TryComputeAabb(out var min, out var max))
         {
             for (var gz = 0; gz < DynamicFloorGrid.GridSide; gz++)
+            {
                 for (var gx = 0; gx < DynamicFloorGrid.GridSide; gx++)
-                    EnqueueCell(gx, gz);
+                {
+                    if (!unknownOnly || _grid.GetCellState(gx, gz) == DynamicFloorCellState.Unknown)
+                        EnqueueCell(gx, gz);
+                }
+            }
             return;
         }
 
@@ -712,7 +774,10 @@ public sealed class DynamicFloorSampler
         for (var gz = z0; gz <= z1; gz++)
         {
             for (var gx = x0; gx <= x1; gx++)
-                EnqueueCell(gx, gz);
+            {
+                if (!unknownOnly || _grid.GetCellState(gx, gz) == DynamicFloorCellState.Unknown)
+                    EnqueueCell(gx, gz);
+            }
         }
     }
 

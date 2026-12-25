@@ -514,6 +514,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidElectrogeneticForce);
             sink.RegisterOwnedActionId(AidLashingLariat1);
             sink.RegisterOwnedActionId(AidLashingLariat2);
+            sink.RegisterOwnedTetherId(TetherWall);
         }
 
         public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
@@ -1553,6 +1554,9 @@ public sealed class M7sEncounterScript : EcsEncounterModule
         {
             sink.RegisterOwnedHeadmarkerId(IconAbominableBlink);
             sink.RegisterOwnedActionId(AidAbominableBlink);
+            sink.RegisterOwnedTetherId(TetherThornsTank);
+            sink.RegisterOwnedTetherId(TetherThornsNonTank);
+            sink.RegisterOwnedTetherId(TetherThornsTakeable);
         }
 
         public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)

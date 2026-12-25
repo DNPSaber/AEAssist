@@ -153,7 +153,8 @@ public sealed class Towers : EncounterComponent
                 var hazardId = tower.SourceEntityId != 0UL
                     ? 7000u ^ unchecked((uint)tower.SourceEntityId)
                     : (uint)(7000 + i);
-                sink.SubmitHazard(HazardSpec.Circle(tower.PosXZ, tower.RadiusYalms, world.NowSec, tower.ResolveAtSec,
+                var startSec = MathF.Max(world.NowSec, tower.ResolveAtSec - 0.35f);
+                sink.SubmitHazard(HazardSpec.Circle(tower.PosXZ, tower.RadiusYalms, startSec, tower.ResolveAtSec,
                     id: hazardId, dangerWeight: 5f, actionId: ActionId));
             }
             else
@@ -257,6 +258,13 @@ public sealed class Chains : EncounterComponent
 
     /// <inheritdoc />
     public override void Reset() { Array.Clear(_chains, 0, _count); _count = 0; }
+
+    /// <inheritdoc />
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        if (TetherId != 0u)
+            sink.RegisterOwnedTetherId(TetherId);
+    }
 
     /// <inheritdoc />
     public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)

@@ -868,7 +868,22 @@ public sealed class DynamicFloorGrid
         }
 
         if (px < -1 || px > GridSide || pz < -1 || pz > GridSide)
-            return false;
+        {
+            if (isArenaUnbounded)
+                return false;
+
+            // 有界场地被击退至 60y 网格外时（如 T1200 转场角落），夹回最近边界格或搜索最近可行走格作为连通性种子。
+            var clampedX = Math.Clamp(px, 0, GridSide - 1);
+            var clampedZ = Math.Clamp(pz, 0, GridSide - 1);
+            if (IsCellTraversable((clampedZ * GridSide) + clampedX, isArenaUnbounded))
+            {
+                seedGx = clampedX;
+                seedGz = clampedZ;
+                return true;
+            }
+            px = clampedX;
+            pz = clampedZ;
+        }
 
         var bestDistSq = float.PositiveInfinity;
         var found = false;
@@ -880,6 +895,27 @@ public sealed class DynamicFloorGrid
         {
             var row = gz * GridSide;
             for (var gx = x0; gx <= x1; gx++)
+            {
+                if (!IsCellTraversable(row + gx, isArenaUnbounded))
+                    continue;
+                var dSq = Vector2.DistanceSquared(playerXZ, GetCellCenter(gx, gz));
+                if (dSq < bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    seedGx = gx;
+                    seedGz = gz;
+                    found = true;
+                }
+            }
+        }
+        if (found || isArenaUnbounded)
+            return found;
+
+        // 网格外缘全 Blocked 时，全表回退查找距玩家最近的可通行格作为种子（仅在玩家出界且邻域无种子时触发，零堆分配）。
+        for (var gz = 0; gz < GridSide; gz++)
+        {
+            var row = gz * GridSide;
+            for (var gx = 0; gx < GridSide; gx++)
             {
                 if (!IsCellTraversable(row + gx, isArenaUnbounded))
                     continue;

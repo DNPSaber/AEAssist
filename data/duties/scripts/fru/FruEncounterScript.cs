@@ -517,6 +517,8 @@ public sealed class FruEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidIcecrusher);
             sink.RegisterOwnedHeadmarkerId(IconPowderMarkTrail);
             sink.RegisterOwnedHeadmarkerId(IconBlackHalo);
+            sink.RegisterOwnedTetherId(TetherMornAfahHpFail);
+            sink.RegisterOwnedTetherId(TetherMornAfahHpCheck);
         }
 
         public override void OnMapEffect(in MapEffectEvent mapEffect)
@@ -1299,6 +1301,7 @@ public sealed class FruEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidExplosionBlastburn);
             sink.RegisterOwnedActionId(AidExplosionBurntStrikeLightning);
             sink.RegisterOwnedActionId(AidExplosionBurnout);
+            sink.RegisterOwnedTetherId(TetherFire);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1585,6 +1588,8 @@ public sealed class FruEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidBmrFallOfFaithSinsmite);
             sink.RegisterOwnedActionId(AidBmrFallOfFaithBowShock);
             sink.RegisterOwnedActionId(AidBmrFallOfFaithSinblaze);
+            sink.RegisterOwnedTetherId(TetherFire);
+            sink.RegisterOwnedTetherId(TetherLightning);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -2678,6 +2683,8 @@ public sealed class FruEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidHolyLightBurst);
             sink.RegisterOwnedHeadmarkerId(IconBmrLuminousHammer);
             sink.RegisterOwnedHeadmarkerId(IconLuminousHammer);
+            sink.RegisterOwnedTetherId(TetherLightRampantChains);
+            sink.RegisterOwnedTetherId(TetherLightRampantCurse);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -3227,6 +3234,7 @@ public sealed class FruEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidUltimateRelativityShadoweye);
             sink.RegisterOwnedActionId(AidShellCrusher);
             sink.RegisterOwnedActionId(AidShellCrusherAoe);
+            sink.RegisterOwnedTetherId(TetherUltimateRelativityQuicken);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -3936,6 +3944,7 @@ public sealed class FruEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidMornAfahUsurper);
             sink.RegisterOwnedActionId(AidMornAfahOracle);
             sink.RegisterOwnedActionId(AidMornAfahAoe);
+            sink.RegisterOwnedTetherId(TetherLightRampantChains);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -4283,6 +4292,8 @@ public sealed class FruEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidCrystallizeTimeHallowedWings1);
             sink.RegisterOwnedActionId(AidCrystallizeTimeHallowedWings2);
             sink.RegisterOwnedActionId(AidCrystallizeTimeHallowedWingsAoe);
+            sink.RegisterOwnedTetherId(TetherUltimateRelativitySlow);
+            sink.RegisterOwnedTetherId(TetherUltimateRelativityQuicken);
         }
 
         public override void OnActorCreated(in EncounterActor actor, float nowSec)

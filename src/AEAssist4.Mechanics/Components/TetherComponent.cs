@@ -68,6 +68,13 @@ public sealed class TetherComponent : EncounterComponent
     }
 
     /// <inheritdoc />
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        if (TetherId != 0u)
+            sink.RegisterOwnedTetherId(TetherId);
+    }
+
+    /// <inheritdoc />
     public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
     {
         if (tether.TetherId != TetherId)

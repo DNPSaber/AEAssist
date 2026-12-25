@@ -811,7 +811,11 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
                 _tetherCount = 0;
             }
 
-            public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(AidMissileBurst);
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidMissileBurst);
+                sink.RegisterOwnedTetherId(TetherFollow);
+            }
 
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
@@ -934,6 +938,11 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
             {
                 Array.Clear(_tethers, 0, _tetherCount);
                 _tetherCount = 0;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedTetherId(TetherFollow);
             }
 
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
@@ -3263,6 +3272,8 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
             {
                 sink.RegisterOwnedActionId(AidWaterIII);
                 sink.RegisterOwnedActionId(AidWaterIIIApply);
+                sink.RegisterOwnedTetherId(TetherGood);
+                sink.RegisterOwnedTetherId(TetherStretch);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)

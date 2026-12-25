@@ -515,6 +515,7 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidSpearpointPush2);
             sink.RegisterOwnedActionId(AidExplosion2);
             sink.RegisterOwnedHeadmarkerId(IconSpearpointPush);
+            sink.RegisterOwnedTetherId(TetherSpearpointPush);
         }
 
         public override void OnActorPlayActionTimeline(in EncounterActor actor, ushort timelineId, float nowSec)
@@ -1589,6 +1590,7 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
         public override void RegisterOwnedIds(IMechanicSink sink)
         {
             sink.RegisterOwnedActionId(AidEncirclingThorns);
+            sink.RegisterOwnedTetherId(TetherThornyVine);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)

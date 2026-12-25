@@ -202,10 +202,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1
 <details>
 <summary><strong>维护者：构建 Release 与发布新版本</strong></summary>
 
-仅需本地构建与打包时，运行：
+仅需本地快速构建宿主与内置 ACR（含 `Timelines/_baseline/` 与 `Duties/`，跳过测试、工具与 zip）时运行 `.\build-release.bat`；需完整构建与打包时运行：
 
 ```powershell
-.\build-release.bat
+.\build-release.bat full
 ```
 
 打包结果位于 `Output/Release/AEAssist4.zip`（含插件本体、23 个内置 ACR、`Timelines/_baseline/`、`Duties/` 与 `TimelineSkills/` 的扁平 Dalamud 包）及 `Output/Release/pluginmaster.json`。

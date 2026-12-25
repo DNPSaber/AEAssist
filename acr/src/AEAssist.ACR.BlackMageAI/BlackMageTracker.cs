@@ -110,10 +110,15 @@ internal readonly record struct BlackMageTrackerSnapshot(
     long TargetLostDurationMs,
     long StationaryDurationMs,
     SelfBurstCadenceSnapshot BurstCadence,
-    BlackMageTurretLeaseSnapshot TurretLease)
+    BlackMageTurretLeaseSnapshot TurretLease,
+    long HardcastCancelReflexUntilMs = long.MinValue)
 {
     internal const long TransposeEffectGraceMs = 1_200;
     internal const long StarSpiritEntryGraceMs = 4_000;
+
+    /// <summary>判断近期硬读条是否连续被取消，需要立即改用瞬发资源打破打断循环。</summary>
+    public bool IsHardcastRepeatedlyCancelled(ICombatFrame frame) =>
+        frame.Header.SampledAtMs <= HardcastCancelReflexUntilMs;
 
     /// <summary>计算当前时间轴推进毫秒数。</summary>
     public long TimelineNowMs(ICombatFrame frame)
@@ -250,6 +255,13 @@ internal sealed class BlackMageTracker
     private BlackMageElementTransition _transposeDirection;
     private long _starSpiritEntryUntilMs = long.MinValue;
     private long _handledInstantSequence;
+    private long _handledCancelHistorySequence;
+    private ulong _lastCancelEventSequence;
+    private int _consecutiveEventCancels;
+    private long _lastEventCancelMs = long.MinValue;
+    private int _consecutiveHistoryCancels;
+    private long _lastHistoryCancelMs = long.MinValue;
+    private long _hardcastCancelReflexUntilMs = long.MinValue;
     private SelfBurstCadenceTracker _burstCadence;
 
     // CVaR 瞬发预留与离纹防抖标量（零堆分配）。
@@ -313,6 +325,13 @@ internal sealed class BlackMageTracker
         _transposeDirection = BlackMageElementTransition.None;
         _starSpiritEntryUntilMs = long.MinValue;
         _handledInstantSequence = 0;
+        _handledCancelHistorySequence = 0;
+        _lastCancelEventSequence = 0;
+        _consecutiveEventCancels = 0;
+        _lastEventCancelMs = long.MinValue;
+        _consecutiveHistoryCancels = 0;
+        _lastHistoryCancelMs = long.MinValue;
+        _hardcastCancelReflexUntilMs = long.MinValue;
         _burstCadence.Reset();
 
         _leyLinesDisplacedSinceMs = long.MinValue;
@@ -594,6 +613,7 @@ internal sealed class BlackMageTracker
 
         ObserveCompletedEvents(frame, nowMs, inUi, inAf, ui, mp, uh);
         ObserveInstantExecutionHistory(frame, nowMs, inUi, inAf, ui, mp, uh, currentInstantReady, currentFirestarter);
+        ObserveRepeatedHardcastCancels(frame, nowMs, inCombat);
 
         // 3. 兼容仅观测灵极心跃迁（无读条事件快照）的轻量帧测试。
         if (inUi && ui >= ElementStackCap && mp < 9_000 && uh >= UmbralHeartCap && _lastUmbralHearts < UmbralHeartCap)
@@ -790,7 +810,8 @@ internal sealed class BlackMageTracker
             _motion.TargetLostDurationMs(frame),
             _motion.StationaryDurationMs(frame),
             _burstCadence.Snapshot,
-            lease);
+            lease,
+            _hardcastCancelReflexUntilMs);
     }
 
     private void ExpireLeases(long nowMs)
@@ -1586,6 +1607,170 @@ internal sealed class BlackMageTracker
         if (actionId == HighFireII.CanonicalId) return HighFireII.Key;
         return default;
     }
+
+    private void ObserveRepeatedHardcastCancels(ICombatFrame frame, long nowMs, bool inCombat)
+    {
+        if (!inCombat || frame.Player.IsDead == true)
+        {
+            ResetHardcastCancelReflex();
+            return;
+        }
+
+        if (_lastEventCancelMs != long.MinValue && nowMs - _lastEventCancelMs > 2_500L)
+        {
+            _consecutiveEventCancels = 0;
+            _lastEventCancelMs = long.MinValue;
+        }
+        if (_lastHistoryCancelMs != long.MinValue && nowMs - _lastHistoryCancelMs > 2_500L)
+        {
+            _consecutiveHistoryCancels = 0;
+            _lastHistoryCancelMs = long.MinValue;
+        }
+
+        var playerId = frame.Player.ObjectId;
+
+        var events = frame.Events.Events.Span;
+        for (var i = 0; i < events.Length; i++)
+        {
+            ref readonly var e = ref events[i];
+            if (e.ActorObjectId != playerId)
+                continue;
+
+            if (e.Kind == CombatEventKind.CastCancelled
+                && (e.ActionId == 0 || IsHardcastCancelTrackedActionId(e.ActionId)))
+            {
+                if (e.SourceSequence != 0 && e.SourceSequence <= _lastCancelEventSequence)
+                    continue;
+                if (e.SourceSequence == 0 && _lastEventCancelMs == nowMs)
+                    continue;
+                if (e.SourceSequence != 0)
+                    _lastCancelEventSequence = e.SourceSequence;
+                RecordEventHardcastCancel(nowMs);
+            }
+            else if ((e.Kind == CombatEventKind.ActionEffect || e.Kind == CombatEventKind.CastFinished)
+                && e.ErrorCode == ErrorCode.None
+                && IsBlmGcdSpellActionId(e.ActionId))
+            {
+                ResetHardcastCancelReflex();
+            }
+        }
+
+        var entries = frame.ExecutionHistory.Entries.Span;
+        var sinceMs = nowMs - 2_500L;
+        for (var i = 0; i < entries.Length; i++)
+        {
+            ref readonly var entry = ref entries[i];
+            if (entry.Sequence <= _handledCancelHistorySequence
+                || entry.OccurredAtMs < sinceMs
+                || entry.ActorObjectId != playerId)
+            {
+                continue;
+            }
+
+            if (entry.State == ExecutionHistoryState.Cancelled && IsHardcastCancelTrackedKey(entry.ActionKey))
+            {
+                _handledCancelHistorySequence = entry.Sequence;
+                RecordHistoryHardcastCancel(nowMs);
+            }
+            else if (entry.State == ExecutionHistoryState.Confirmed)
+            {
+                _handledCancelHistorySequence = entry.Sequence;
+                if (IsBlmGcdSpellKey(entry.ActionKey))
+                    ResetHardcastCancelReflex();
+            }
+        }
+    }
+
+    private void RecordEventHardcastCancel(long nowMs)
+    {
+        if (_lastEventCancelMs != long.MinValue && nowMs - _lastEventCancelMs <= 2_000L)
+            _consecutiveEventCancels++;
+        else
+            _consecutiveEventCancels = 1;
+        _lastEventCancelMs = nowMs;
+        if (_consecutiveEventCancels >= 2)
+            _hardcastCancelReflexUntilMs = nowMs + 1_500L;
+    }
+
+    private void RecordHistoryHardcastCancel(long nowMs)
+    {
+        if (_lastHistoryCancelMs != long.MinValue && nowMs - _lastHistoryCancelMs <= 2_000L)
+            _consecutiveHistoryCancels++;
+        else
+            _consecutiveHistoryCancels = 1;
+        _lastHistoryCancelMs = nowMs;
+        if (_consecutiveHistoryCancels >= 2)
+            _hardcastCancelReflexUntilMs = nowMs + 1_500L;
+    }
+
+    private void ResetHardcastCancelReflex()
+    {
+        _consecutiveEventCancels = 0;
+        _lastEventCancelMs = long.MinValue;
+        _consecutiveHistoryCancels = 0;
+        _lastHistoryCancelMs = long.MinValue;
+        _hardcastCancelReflexUntilMs = long.MinValue;
+    }
+
+    private static bool IsHardcastCancelTrackedKey(ActionCatalogKey key) =>
+        key == FireIV.Key
+        || key == FlareStar.Key
+        || key == Flare.Key
+        || key == BlizzardIII.Key
+        || key == BlizzardIV.Key
+        || key == FireIII.Key
+        || key == Fire.Key
+        || key == Blizzard.Key
+        || key == FireII.Key
+        || key == HighFireII.Key
+        || key == BlizzardII.Key
+        || key == HighBlizzardII.Key
+        || key == Freeze.Key;
+
+    private static bool IsBlmGcdSpellKey(ActionCatalogKey key) =>
+        IsHardcastCancelTrackedKey(key)
+        || key == Xenoglossy.Key
+        || key == Foul.Key
+        || key == Paradox.Key
+        || key == Despair.Key
+        || key == HighThunder.Key
+        || key == HighThunderII.Key
+        || key == ThunderIII.Key
+        || key == ThunderIV.Key
+        || key == Thunder.Key
+        || key == ThunderII.Key
+        || key == UmbralSoul.Key
+        || key == Scathe.Key;
+
+    private static bool IsHardcastCancelTrackedActionId(uint actionId) =>
+        actionId == FireIV.CanonicalId
+        || actionId == FlareStar.CanonicalId
+        || actionId == Flare.CanonicalId
+        || actionId == BlizzardIII.CanonicalId
+        || actionId == BlizzardIV.CanonicalId
+        || actionId == FireIII.CanonicalId
+        || actionId == Fire.CanonicalId
+        || actionId == Blizzard.CanonicalId
+        || actionId == FireII.CanonicalId
+        || actionId == HighFireII.CanonicalId
+        || actionId == BlizzardII.CanonicalId
+        || actionId == HighBlizzardII.CanonicalId
+        || actionId == Freeze.CanonicalId;
+
+    private static bool IsBlmGcdSpellActionId(uint actionId) =>
+        IsHardcastCancelTrackedActionId(actionId)
+        || actionId == Xenoglossy.CanonicalId
+        || actionId == Foul.CanonicalId
+        || actionId == Paradox.CanonicalId
+        || actionId == Despair.CanonicalId
+        || actionId == HighThunder.CanonicalId
+        || actionId == HighThunderII.CanonicalId
+        || actionId == ThunderIII.CanonicalId
+        || actionId == ThunderIV.CanonicalId
+        || actionId == Thunder.CanonicalId
+        || actionId == ThunderII.CanonicalId
+        || actionId == UmbralSoul.CanonicalId
+        || actionId == Scathe.CanonicalId;
 
     private static uint CanonicalIdForKey(ActionCatalogKey key)
     {

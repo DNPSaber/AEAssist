@@ -83,6 +83,9 @@ internal sealed class BossModRebornIpc : IDisposable
     private const string FollowRsrDesiredPositionalConfigPath = "ai.FollowRSRDesiredPositional";
     private const string SmartTargetingConfigPath = "actions.tweaks.SmartTargeting";
     private const string PreventMovingWhileCastingConfigPath = "actions.tweaks.PreventMovingWhileCasting";
+    private const string AiEnabledConfigPath = "ai.Enabled";
+    private const string AiForbidMovementConfigPath = "ai.ForbidMovement";
+    private const long AiStatusPollIntervalMs = 500;
     private const long CompatibilityPollIntervalMs = 1_000;
     // 与 BMR 默认热病保护阈值（1.0s）对齐；<= 0 表示机制已生效，同样需持续停手。
     internal const float PyreticSuppressLeadSeconds = 1f;
@@ -136,13 +139,19 @@ internal sealed class BossModRebornIpc : IDisposable
     private ICallGateSubscriber<string, string, string, bool>? _clearTransientStrategy;
     private ICallGateSubscriber<string, string, string, bool>? _setTemporaryConfig;
     private ICallGateSubscriber<string, int>? _clearTemporaryConfig;
+    private ICallGateSubscriber<string, string?>? _getConfig;
     private bool _aiPresetUnavailable;
     private bool _configApiUnavailable;
+    private bool _getConfigUnavailable;
     private bool _positionalBridgeConfigApplied;
     private bool _compatChecked;
     private bool _compatConfigApplied;
     private long _compatNextPollAtMs = long.MinValue;
     private int _lastPluginsQueryFailed;
+    private long _aiStatusNextPollAtMs = long.MinValue;
+    private bool? _cachedAiEnabled;
+    private bool? _cachedAiMovementPaused;
+    private string? _cachedActivePresetName;
     private string? _presetPositionalPreset;
     private byte _presetPositionalValue;
     private bool _presetPositionalApplied;
@@ -815,6 +824,27 @@ internal sealed class BossModRebornIpc : IDisposable
         }
     }
 
+    private bool? TryReadConfigBool(string path)
+    {
+        if (_getConfigUnavailable)
+            return null;
+
+        try
+        {
+            _getConfig ??= _plugins.GetIpcSubscriber<string, string?>("BossMod.Config.Get");
+            if (_getConfig is not { HasFunction: true })
+                return null;
+
+            var raw = _getConfig.InvokeFunc(path);
+            return bool.TryParse(raw, out var parsed) ? parsed : null;
+        }
+        catch (Exception)
+        {
+            _getConfigUnavailable = true;
+            return null;
+        }
+    }
+
     // 非热路径 UI 状态查询：按需读取当前活跃 Boss 模块名称与类型，避免在每帧热路径分配字符串。
     internal BossModStatusSnapshot ReadStatusSnapshot(bool integrationEnabled, long nowMs)
     {
@@ -824,6 +854,14 @@ internal sealed class BossModRebornIpc : IDisposable
         var loaded = IsLoaded(nowMs);
         if (!integrationEnabled || !loaded)
             return new(integrationEnabled, loaded, false, null, null, false, false, false, false, null, WorldSpecialMode.None, false, null, false, null, null, null, null, null, null, null, null, null, null);
+
+        if (_aiStatusNextPollAtMs == long.MinValue || nowMs >= _aiStatusNextPollAtMs)
+        {
+            _cachedActivePresetName = ReadActivePresetName();
+            _cachedAiEnabled = TryReadConfigBool(AiEnabledConfigPath) ?? _reflectionFallback.TryReadAiEnabled();
+            _cachedAiMovementPaused = TryReadConfigBool(AiForbidMovementConfigPath);
+            _aiStatusNextPollAtMs = nowMs + AiStatusPollIntervalMs;
+        }
 
         if (_cachedHasActiveModule
             && (_cachedActiveModuleTerritoryId != _lastReadTerritoryId || _cachedActiveModuleName is null))
@@ -869,7 +907,10 @@ internal sealed class BossModRebornIpc : IDisposable
             KnockbackInMs: RemainingFromImpact(hints.KnockbackAtMs, effectiveNowMs),
             NextDowntimeInMs: world.NextDowntimeInMs,
             NextVulnerableInMs: world.NextVulnerableInMs,
-            NextVulnerableEndInMs: world.NextVulnerableEndInMs);
+            NextVulnerableEndInMs: world.NextVulnerableEndInMs,
+            AiEnabled: _cachedAiEnabled,
+            AiMovementPaused: _cachedAiMovementPaused,
+            ActivePresetName: _cachedActivePresetName);
     }
 
     public void Dispose()
@@ -957,12 +998,18 @@ internal sealed class BossModRebornIpc : IDisposable
         _clearTransientStrategy = null;
         _setTemporaryConfig = null;
         _clearTemporaryConfig = null;
+        _getConfig = null;
         _aiPresetUnavailable = false;
         _configApiUnavailable = false;
+        _getConfigUnavailable = false;
     }
 
     private void ResetTimelineCache()
     {
+        _aiStatusNextPollAtMs = long.MinValue;
+        _cachedAiEnabled = null;
+        _cachedAiMovementPaused = null;
+        _cachedActivePresetName = null;
         _lastWorldTimelineSampledAtMs = long.MinValue;
         _lastCombatTimelineSampledAtMs = long.MinValue;
         _lastTimelineTerritoryId = null;

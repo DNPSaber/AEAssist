@@ -707,22 +707,16 @@ public sealed class Ex71EncounterScript : EcsEncounterModule
             if (_retributeActive && world.HasPrimaryBoss)
             {
                 var bossPos = world.PrimaryBoss.PosXZ;
+                var selfPos = world.Player.PosXZ;
+                var selfId = world.Player.EntityId;
+                var bestHealerIdx = -1;
+                var bestDistSq = float.MaxValue;
                 for (var i = 0; i < world.Party.Length; i++)
                 {
                     var m = world.Party[i];
                     if (m.IsDead || m.Role != JobRole.Healer)
                         continue;
                     var facing = MechanicsMath.FacingBetween(bossPos, m.PosXZ);
-                    sink.SubmitGoal(new GoalHintSpec
-                    {
-                        Kind = GoalHintKind.StackOnAlly,
-                        TargetXZ = m.PosXZ,
-                        RadiusYalms = 4f,
-                        TargetEntityId = m.EntityId,
-                        Weight = 3f,
-                        StartSec = world.NowSec,
-                        EndSec = _retributeEndSec
-                    });
                     sink.SubmitRadarMarker(new RadarMarkerSpec
                     {
                         Id = (uint)(71110 + i),
@@ -730,6 +724,30 @@ public sealed class Ex71EncounterScript : EcsEncounterModule
                         PosXZ = bossPos,
                         SecondaryXZ = bossPos + MechanicsMath.DirectionFromFacing(facing) * 60f,
                         Label = "LINE"
+                    });
+                    var dSq = Vector2.DistanceSquared(selfPos, m.PosXZ);
+                    if (dSq < bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        bestHealerIdx = i;
+                    }
+                }
+
+                if (bestHealerIdx >= 0 && world.Party[bestHealerIdx].EntityId != selfId)
+                {
+                    var chosen = world.Party[bestHealerIdx];
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.LineStack,
+                        OriginXZ = bossPos,
+                        TargetXZ = chosen.PosXZ,
+                        RadiusYalms = 4f,
+                        LengthYalms = 60f,
+                        MinAlongYalms = 1.5f,
+                        TargetEntityId = chosen.EntityId,
+                        Weight = 3f,
+                        StartSec = world.NowSec,
+                        EndSec = _retributeEndSec
                     });
                 }
             }
@@ -971,6 +989,8 @@ public sealed class Ex71EncounterScript : EcsEncounterModule
         {
             sink.RegisterOwnedActionId(AidRuthlessRegalia);
             sink.RegisterOwnedHeadmarkerId(IconCoronation);
+            sink.RegisterOwnedTetherId(TetherCoronationL);
+            sink.RegisterOwnedTetherId(TetherCoronationR);
         }
 
         public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
@@ -1392,6 +1412,7 @@ public sealed class Ex71EncounterScript : EcsEncounterModule
             sink.RegisterOwnedHeadmarkerId(IconGravityPillar);
             sink.RegisterOwnedHeadmarkerId(IconGravityRay);
             sink.RegisterOwnedHeadmarkerId(IconMeteorImpact);
+            sink.RegisterOwnedTetherId(TetherGravityRay);
         }
 
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
@@ -1778,6 +1799,9 @@ public sealed class Ex71EncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidRaisedTribute);
             sink.RegisterOwnedHeadmarkerId(IconLawsOfIce);
             sink.RegisterOwnedHeadmarkerId(IconRaisedTribute);
+            sink.RegisterOwnedTetherId(TetherRushShort);
+            sink.RegisterOwnedTetherId(TetherIceDart);
+            sink.RegisterOwnedTetherId(TetherRushLong);
         }
 
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)

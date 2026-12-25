@@ -2136,6 +2136,8 @@ public sealed class M11sEncounterScript : EcsEncounterModule
         {
             sink.RegisterOwnedActionId(AidMajesticMeteowrathFirst);
             sink.RegisterOwnedActionId(AidMajesticMeteowrathSecond);
+            sink.RegisterOwnedTetherId(TetherShort);
+            sink.RegisterOwnedTetherId(TetherLong);
         }
 
         public bool TryGetTetherSourceOn(ulong playerId, out ulong sourceId)

@@ -1608,6 +1608,11 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             _expireSec = 0f;
         }
 
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedTetherId(TetherFireOrbs);
+        }
+
         public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
             if (tether.TetherId != TetherFireOrbs)

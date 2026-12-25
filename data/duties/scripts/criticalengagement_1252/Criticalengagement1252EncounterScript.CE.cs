@@ -2324,6 +2324,7 @@ public sealed partial class Criticalengagement1252EncounterScript
         public override void RegisterOwnedIds(IMechanicSink sink)
         {
             sink.RegisterOwnedActionId(AidAetherialRay);
+            sink.RegisterOwnedTetherId(TetherBeaconTimer);
         }
 
         public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
@@ -2447,6 +2448,9 @@ public sealed partial class Criticalengagement1252EncounterScript
             sink.RegisterOwnedActionId(AidStoneSwell2);
             sink.RegisterOwnedActionId(AidRockslide1);
             sink.RegisterOwnedActionId(AidRockslide2);
+            sink.RegisterOwnedTetherId(TetherStoneSwell1);
+            sink.RegisterOwnedTetherId(TetherRockslide);
+            sink.RegisterOwnedTetherId(TetherStoneSwell2);
         }
 
         public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
@@ -3134,6 +3138,14 @@ public sealed partial class Criticalengagement1252EncounterScript
         public override void RegisterOwnedIds(IMechanicSink sink)
         {
             sink.RegisterOwnedActionId(AidResolve);
+            sink.RegisterOwnedHeadmarkerId(IconSuccess);
+            sink.RegisterOwnedHeadmarkerId(IconFail);
+            sink.RegisterOwnedTetherId(328u);
+            sink.RegisterOwnedTetherId(329u);
+            sink.RegisterOwnedTetherId(330u);
+            sink.RegisterOwnedTetherId(331u);
+            sink.RegisterOwnedTetherId(332u);
+            sink.RegisterOwnedTetherId(333u);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)

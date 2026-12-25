@@ -391,6 +391,12 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                 _hellmakerAoeCount = 0;
             }
 
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedTetherId(TetherCellBlock);
+                sink.RegisterOwnedTetherId(TetherChains);
+            }
+
             public override void OnMapEffect(in MapEffectEvent mapEffect)
             {
                 Vector2 pos;

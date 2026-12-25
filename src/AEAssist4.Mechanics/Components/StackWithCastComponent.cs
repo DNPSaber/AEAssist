@@ -102,7 +102,7 @@ public sealed class StackWithCastComponent : EncounterComponent
             }
             else
             {
-                _endSec = nowSec + 1.5f;
+                _endSec = nowSec + 2.3f;
             }
         }
     }
@@ -122,18 +122,21 @@ public sealed class StackWithCastComponent : EncounterComponent
         if (!world.TryFindActor(_targetId, out var target) || target.IsDead)
             return;
 
+        var goalRadius = MathF.Max(1f, RadiusYalms * 0.8f);
         if (IsDonutStack && DonutInnerRadiusYalms > 0.5f)
         {
+            var donutStartSec = MathF.Max(world.NowSec, _endSec - 0.35f);
             sink.SubmitHazard(HazardSpec.Donut(
                 target.PosXZ, DonutInnerRadiusYalms, MathF.Max(DonutInnerRadiusYalms + 1f, RadiusYalms),
-                _startSec, _endSec, HazardCertainty.AllyOwnedDynamic, _targetId, ActionId, dangerWeight: 2f, actionId: ActionId));
+                donutStartSec, _endSec, HazardCertainty.DeterministicStatic, _targetId, ActionId, dangerWeight: 2f, actionId: ActionId));
+            goalRadius = MathF.Max(1f, DonutInnerRadiusYalms - 0.5f);
         }
 
         sink.SubmitGoal(new GoalHintSpec
         {
             Kind = GoalHintKind.StackOnAlly,
             TargetXZ = target.PosXZ,
-            RadiusYalms = MathF.Max(1f, RadiusYalms * 0.8f),
+            RadiusYalms = goalRadius,
             TargetEntityId = _targetId,
             TargetPartyMask = PartyBitMask.All8,
             Weight = 5f,

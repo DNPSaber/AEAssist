@@ -664,6 +664,8 @@ public sealed class M10sEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidFlameFloater4);
             sink.RegisterOwnedActionId(AidFlameFloaterSplitCast);
             sink.RegisterOwnedActionId(AidFlameFloaterSplit);
+            sink.RegisterOwnedTetherId(TetherFlameShort);
+            sink.RegisterOwnedTetherId(TetherFlameLong);
         }
 
         public override void OnActorCreated(in EncounterActor actor, float nowSec)
@@ -1979,6 +1981,9 @@ public sealed class M10sEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidXtremeWaveBlueRestCast);
             sink.RegisterOwnedActionId(AidXtremeWaveRed);
             sink.RegisterOwnedActionId(AidXtremeWaveBlue);
+            sink.RegisterOwnedTetherId(TetherSickSwell);
+            sink.RegisterOwnedTetherId(TetherShort);
+            sink.RegisterOwnedTetherId(TetherLong);
         }
 
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)

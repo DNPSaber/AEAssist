@@ -138,12 +138,18 @@ internal static class SprintReservationSystem
     {
         request = default;
 
+        var remainingToThreatSec = float.IsFinite(result.EarliestThreatSec)
+            ? MathF.Max(0f, result.EarliestThreatSec - nowSec)
+            : float.PositiveInfinity;
+        var hasTightDeadline = float.IsFinite(result.SlackToDeadlineSec)
+            ? result.SlackToDeadlineSec <= 0.15f
+            : float.IsFinite(remainingToThreatSec) && (result.RequiredMoveDistanceYalms / NormalMoveSpeedYalmsPerSec) > remainingToThreatSec;
         var walkMissesMandatoryDeadline = result.PlanNeedsMove
             && result.RequiredMoveDistanceYalms > 0.1f
-            && float.IsFinite(result.TimeUntilMandatoryMoveSec)
-            && result.TimeUntilMandatoryMoveSec >= 0f
-            && (result.RequiredMoveDistanceYalms / NormalMoveSpeedYalmsPerSec) > result.TimeUntilMandatoryMoveSec + 0.10f
-            && (result.RequiredMoveDistanceYalms / SprintMoveSpeedYalmsPerSec) <= result.TimeUntilMandatoryMoveSec + 0.60f;
+            && hasTightDeadline
+            && float.IsFinite(remainingToThreatSec)
+            && (result.RequiredMoveDistanceYalms / NormalMoveSpeedYalmsPerSec) > remainingToThreatSec + 0.10f
+            && (result.RequiredMoveDistanceYalms / SprintMoveSpeedYalmsPerSec) <= remainingToThreatSec + 0.60f;
         var isSurvivalSprint = (result.WantSprint
             && (result.UrgencyTier is GuideUrgencyTier.SprintRequired or GuideUrgencyTier.Unavoidable
                 || result.MustInterruptCast

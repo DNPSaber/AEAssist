@@ -337,6 +337,11 @@ public sealed class DY6d11167EncounterScript : MultiBossEncounterScript
                 _endSec = 0f;
             }
 
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedTetherId(TetherBaitAway);
+            }
+
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
                 if (tether.TetherId == TetherBaitAway && source.DataId == OidPunutiy)

@@ -9,6 +9,8 @@ public readonly struct CombatHintRule
     public uint ActionId { get; init; }
     /// <summary>触发状态 StatusId（0 表示不按状态触发）。</summary>
     public uint StatusId { get; init; }
+    /// <summary>须抑制的关联头顶标点 ID（0 表示不接管头顶标点）。</summary>
+    public uint HeadmarkerId { get; init; }
     /// <summary>严重度等级（1..5）。</summary>
     public byte Severity { get; init; }
     /// <summary>ASCII 提示编码。</summary>
@@ -61,6 +63,8 @@ public sealed class CombatHintsComponent : EncounterComponent
             var r = _rules[i];
             if (r.ActionId != 0u && r.Kind is CombatHintKind.Raidwide or CombatHintKind.TankBuster or CombatHintKind.Interrupt or CombatHintKind.HealCheck)
                 sink.RegisterOwnedActionId(r.ActionId);
+            if (r.HeadmarkerId != 0u)
+                sink.RegisterOwnedHeadmarkerId(r.HeadmarkerId);
         }
     }
 

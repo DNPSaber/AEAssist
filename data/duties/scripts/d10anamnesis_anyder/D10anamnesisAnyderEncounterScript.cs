@@ -678,14 +678,14 @@ public sealed class D10anamnesisAnyderEncounterScript : MultiBossEncounterScript
                         sourcePos = world.PrimaryBoss.PosXZ;
                 }
 
-                var dir = MechanicsMath.NormalizeOrDefault(target.PosXZ - sourcePos, new Vector2(0f, 1f));
-                var dist = MathF.Min(Vector2.Distance(sourcePos, target.PosXZ), LengthYalms * 0.6f);
-                var stackPos = sourcePos + (dir * dist);
                 sink.SubmitGoal(new GoalHintSpec
                 {
-                    Kind = GoalHintKind.StackOnAlly,
-                    TargetXZ = stackPos,
+                    Kind = GoalHintKind.LineStack,
+                    OriginXZ = sourcePos,
+                    TargetXZ = target.PosXZ,
                     RadiusYalms = MathF.Max(1f, HalfWidthYalms * 0.75f),
+                    LengthYalms = LengthYalms,
+                    MinAlongYalms = 1.5f,
                     TargetEntityId = ray.TargetId,
                     TargetPartyMask = PartyBitMask.All8,
                     Weight = 5f,

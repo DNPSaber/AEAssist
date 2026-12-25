@@ -5,7 +5,9 @@
     AssemblyVersion 与 DalamudApiLevel），关闭默认 zip 打包：完整发布 zip 由打包脚本在 ACR/时间轴/
     副本数据齐备后统一组装。
   -->
-  <Target Name="AEAssist4DalamudManifest" AfterTargets="Build">
+  <Target Name="AEAssist4DalamudManifest" AfterTargets="Build"
+          Inputs="$(TargetPath);$(ProjectDir)$(AssemblyName).json;$(MSBuildProjectFullPath);$(MSBuildThisFileFullPath)"
+          Outputs="$(TargetDir)$(AssemblyName).json">
     <DalamudPackager ProjectDir="$(ProjectDir)"
                      OutputPath="$(OutputPath)"
                      AssemblyName="$(AssemblyName)"
@@ -29,5 +31,7 @@
                      Changelog="$(Changelog)"
                      AcceptsFeedback="$(AcceptsFeedback)"
                      FeedbackMessage="$(FeedbackMessage)" />
+    <Touch Files="$(TargetDir)$(AssemblyName).json"
+           Condition="Exists('$(TargetDir)$(AssemblyName).json')" />
   </Target>
 </Project>

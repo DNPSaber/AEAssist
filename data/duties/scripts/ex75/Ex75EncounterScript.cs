@@ -507,6 +507,8 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidGazeOfTheVoid2);
             sink.RegisterOwnedActionId(AidBurst);
             sink.RegisterOwnedActionId(AidViolentBurst);
+            sink.RegisterOwnedTetherId(TetherClockSlow);
+            sink.RegisterOwnedTetherId(TetherClockFast);
         }
 
         public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
@@ -918,6 +920,7 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidGreatReturnToNothing);
             sink.RegisterOwnedHeadmarkerId(IconWildChargeDouble);
             sink.RegisterOwnedHeadmarkerId(IconWildChargeSingle);
+            sink.RegisterOwnedTetherId(TetherWildCharge);
         }
 
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
@@ -1306,17 +1309,23 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
 
             var bossPos = world.HasPrimaryBoss ? world.PrimaryBoss.PosXZ : ArenaCenterXZ;
             var dir = MechanicsMath.NormalizeOrDefault(tgt.PosXZ - bossPos, new Vector2(0f, 1f));
-            sink.SubmitGoal(new GoalHintSpec
+            if (_targetId != world.Player.EntityId && !tgt.IsDead)
             {
-                Kind = GoalHintKind.StackOnAlly,
-                TargetXZ = tgt.PosXZ,
-                TargetEntityId = _targetId,
-                RadiusYalms = 4f,
-                TargetPartyMask = PartyBitMask.All8,
-                Weight = 5f,
-                StartSec = _startSec,
-                EndSec = _endSec
-            });
+                sink.SubmitGoal(new GoalHintSpec
+                {
+                    Kind = GoalHintKind.LineStack,
+                    OriginXZ = bossPos,
+                    TargetXZ = tgt.PosXZ,
+                    TargetEntityId = _targetId,
+                    RadiusYalms = 4f,
+                    LengthYalms = 60f,
+                    MinAlongYalms = 1.5f,
+                    TargetPartyMask = PartyBitMask.All8,
+                    Weight = 5f,
+                    StartSec = _startSec,
+                    EndSec = _endSec
+                });
+            }
             sink.SubmitRadarMarker(new RadarMarkerSpec
             {
                 Id = IconDimensionZeroTarget,
@@ -1382,6 +1391,8 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidEndlessChaseCast);
             sink.RegisterOwnedActionId(AidEndlessChaseInstant);
             sink.RegisterOwnedHeadmarkerId(IconNaughtHuntTarget);
+            sink.RegisterOwnedTetherId(TetherNaughtHuntFirst);
+            sink.RegisterOwnedTetherId(TetherNaughtHuntJump);
         }
 
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)

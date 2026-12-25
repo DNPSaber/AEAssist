@@ -2707,13 +2707,16 @@ public sealed partial class Criticalengagement1252EncounterScript
                 return;
 
             ref readonly var b = ref _baits[bestIdx];
-            var dir = MechanicsMath.NormalizeOrDefault(b.TargetPosXZ - b.StaffPosXZ, new Vector2(0f, 1f));
-            var anchor = b.StaffPosXZ + dir * Math.Clamp(Vector2.Distance(b.StaffPosXZ, b.TargetPosXZ), 4f, 20f);
+            if (b.TargetId == world.Player.EntityId)
+                return;
             sink.SubmitGoal(new GoalHintSpec
             {
-                Kind = GoalHintKind.StackOnAlly,
-                TargetXZ = anchor,
+                Kind = GoalHintKind.LineStack,
+                OriginXZ = b.StaffPosXZ,
+                TargetXZ = b.TargetPosXZ,
                 RadiusYalms = 2f,
+                LengthYalms = 40f,
+                MinAlongYalms = 1.5f,
                 TargetEntityId = b.TargetId,
                 TargetPartyMask = PartyBitMask.All8,
                 Weight = 2.5f,

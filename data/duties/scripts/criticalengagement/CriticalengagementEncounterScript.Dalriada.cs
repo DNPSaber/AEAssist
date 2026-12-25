@@ -516,6 +516,7 @@ public sealed partial class CriticalengagementEncounterScript
             public override void RegisterOwnedIds(IMechanicSink sink)
             {
                 sink.RegisterOwnedActionId(AidBallisticImpact);
+                sink.RegisterOwnedHeadmarkerId(IconBallisticImpact);
             }
 
             public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)

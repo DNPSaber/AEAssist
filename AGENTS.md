@@ -80,7 +80,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1  
 `Output/` 下按 `<Config>` 放 `AEAssist4/`（`AEAssist4.dll`、`AEAssist4.json`、`AEAssist4.deps.json`、`images/icon.png`）、`ACR/`、`TimelineSkills/`、`Timelines/_baseline/`、`Duties/`（自 `data/duties/` staging）、`AEAssist4.zip`（扁平 Dalamud 发布包）、`pluginmaster.json`、`Simulator/`，日志 `Log/`，工具 `Output/Tools/`。配置 `Debug`/`Release`，固定 `-p:Platform=x64`。
 
 ```powershell
-.\build-release.bat     # Release 全量：宿主 → ACR → TimelineSkills → staging → AEAssist4.zip + pluginmaster.json
+.\build-release.bat     # Release 快速增量：单图并行编宿主+ACR 并同步 Timelines/Duties（可加 host/acr；full 为全量含打包）
 .\publish-release.bat   # 常规发布（y+1,z=0）：预检→构建→提交 version.json/Tag 推送→gh release（-DryRun 预演）
 .\publish-small.bat     # 小版本发布（仅 z+1）；-Bump major 见 publish-release.bat
 dotnet build src/AEAssist4 -c Debug -p:Platform=x64  # 单工程

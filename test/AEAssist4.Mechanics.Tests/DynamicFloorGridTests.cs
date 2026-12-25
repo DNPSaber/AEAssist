@@ -366,4 +366,27 @@ public sealed class DynamicFloorGridTests
         Assert.NotEqual(prevHash, grid.TopologyHash);
         Assert.True(grid.TopologyVersion > prevVer);
     }
+
+    [Fact]
+    public void RecomputeConnectivity_PlayerOutsideBoundedGrid_SeedsNearestWalkableCell()
+    {
+        var grid = CreateAnchoredGrid(new Vector2(100f, 100f));
+        for (var gz = 0; gz < DynamicFloorGrid.GridSide; gz++)
+        {
+            for (var gx = 0; gx < DynamicFloorGrid.GridSide; gx++)
+                grid.SetCellState(gx, gz, DynamicFloorCellState.Blocked, floorY: 0f);
+        }
+        FillRectWalkable(grid, 10, 10, 38, 38);
+        // 复现 T1200 转场角落 NPC 坐标 (95.048, 136.889)，位于 [70,130]x[70,130] 网格之外。
+        var farOutsidePlayer = new Vector2(95.048f, 136.889f);
+
+        // 无界模式下远离网格仍不强行跨空连接。
+        grid.RecomputeConnectivity(farOutsidePlayer, isArenaUnbounded: true);
+        Assert.Equal(0, grid.ReachableCellCount);
+
+        // 有界模式下夹回并回退搜索最近可行走格，确保场内地板保持 Reachable。
+        grid.RecomputeConnectivity(farOutsidePlayer, isArenaUnbounded: false);
+        Assert.Equal(29 * 29, grid.ReachableCellCount);
+        Assert.True(grid.ContainsReachableWalkable(new Vector2(100f, 100f), isArenaUnbounded: false));
+    }
 }

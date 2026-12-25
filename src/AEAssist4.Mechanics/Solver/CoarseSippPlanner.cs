@@ -24,6 +24,12 @@ internal static class CoarseSippPlanner
     {
         var res = MathF.Max(1.0f, cfg.CoarseResolutionYalms);
         domain.GetSearchAabb(selfPos, 18f, out var rawMin, out var rawMax);
+        if (!domain.Arena.IsUnbounded && !domain.Arena.ContainsPlayer(selfPos)
+            && domain.Arena.SignedDistanceInside(selfPos, applyPlayerInset: false) >= -30f)
+        {
+            rawMin = Vector2.Min(rawMin, selfPos);
+            rawMax = Vector2.Max(rawMax, selfPos);
+        }
         var pad = res * 1.5f;
         var paddedMin = rawMin - new Vector2(pad, pad);
         var max = rawMax + new Vector2(pad, pad);
@@ -31,15 +37,15 @@ internal static class CoarseSippPlanner
             ? new Vector2(MathF.Floor(paddedMin.X / res) * res, MathF.Floor(paddedMin.Y / res) * res)
             : paddedMin;
 
-        var cols = Math.Clamp((int)MathF.Ceiling((max.X - min.X) / res), 4, 48);
-        var rows = Math.Clamp((int)MathF.Ceiling((max.Y - min.Y) / res), 4, 48);
+        var cols = Math.Max(4, (int)MathF.Ceiling((max.X - min.X) / res));
+        var rows = Math.Max(4, (int)MathF.Ceiling((max.Y - min.Y) / res));
         while (cols * rows > SolverWorkspace.MaxCells)
         {
             res += 0.25f;
             if (domain.Arena.IsUnbounded)
                 min = new Vector2(MathF.Floor(paddedMin.X / res) * res, MathF.Floor(paddedMin.Y / res) * res);
-            cols = Math.Clamp((int)MathF.Ceiling((max.X - min.X) / res), 4, 48);
-            rows = Math.Clamp((int)MathF.Ceiling((max.Y - min.Y) / res), 4, 48);
+            cols = Math.Max(4, (int)MathF.Ceiling((max.X - min.X) / res));
+            rows = Math.Max(4, (int)MathF.Ceiling((max.Y - min.Y) / res));
         }
 
         ws.GridOrigin = min;
@@ -253,7 +259,7 @@ internal static class CoarseSippPlanner
 
             var hysteresisRadius = MathF.Max(0.75f, ws.GridResolution * 0.8f);
             var hysteresisBonus = hasPrevTarget && Vector2.Distance(curCenter, prevTarget) <= hysteresisRadius ? 0.35f : 0f;
-            if (dwellOk)
+            if (dwellOk && ws.Cells[cur.CellIndex].IsWalkable)
             {
                 var ctg = ws.ActiveFutureHazardCount > 0
                     ? MultiWaveLookahead.ComputeTwoStepCostToGo(ws, in domain, curCenter, arrivalAbsSec, stage0RefEndSec, in combatValue, in cfg)
@@ -292,9 +298,13 @@ internal static class CoarseSippPlanner
 
             var cx = cur.CellIndex % ws.GridCols;
             var cz = cur.CellIndex / ws.GridCols;
+            var curWalkable = ws.Cells[cur.CellIndex].IsWalkable;
+            var curOutsideSigned = !curWalkable && !domain.Arena.IsUnbounded
+                ? domain.Arena.SignedDistanceInside(curCenter, applyPlayerInset: false)
+                : float.NegativeInfinity;
             var curEscapeSdf = 0f;
             var curEscapeMask = 0UL;
-            if (cur.IntervalId == 255)
+            if (cur.IntervalId == 255 || !curWalkable)
                 EvaluateInstantHazardState(ws, curCenter, arrivalAbsSec, cfg, out curEscapeSdf, out curEscapeMask);
 
             for (var k = 0; k < NeighborOffsets.Length; k++)
@@ -306,10 +316,48 @@ internal static class CoarseSippPlanner
                     continue;
 
                 var nextCell = (nz * ws.GridCols) + nx;
-                if (!ws.Cells[nextCell].IsWalkable || ws.IsEdgeBlocked(cur.CellIndex, nextCell))
+                if (ws.IsEdgeBlocked(cur.CellIndex, nextCell))
                     continue;
 
                 var nextCenter = GetCellCenter(ws, nextCell);
+                if (!ws.Cells[nextCell].IsWalkable)
+                {
+                    if (!curWalkable && !domain.Arena.IsUnbounded)
+                    {
+                        var nextOutsideSigned = domain.Arena.SignedDistanceInside(nextCenter, applyPlayerInset: false);
+                        if (nextOutsideSigned > curOutsideSigned + 0.10f)
+                        {
+                            var floorOk = domain.FloorGrid is not { HasData: true } fg
+                                || (fg.GetCellState(nextCenter) != DynamicFloorCellState.Blocked
+                                    && fg.IsSegmentClearOfWalls(curCenter, nextCenter));
+                            if (floorOk)
+                            {
+                                var retMoveSec = (stepDistBase * scale) / speed;
+                                var retArrive = cur.ArrivalTimeSec + retMoveSec;
+                                EvaluateInstantHazardState(ws, nextCenter, nowSec + retArrive, cfg, out _, out var nextMask);
+                                if ((nextMask & ~curEscapeMask) == 0UL)
+                                {
+                                    var retGCost = cur.GCost + (stepDistBase * scale) + 0.5f;
+                                    var retKeySlot = nextCell * SolverWorkspace.MaxIntervalsPerCell;
+                                    if (ws.CellIntervalNodeGen[retKeySlot] != ws.SearchGeneration
+                                        || ws.SippNodes[ws.CellIntervalNodeIndex[retKeySlot]].GCost > retGCost)
+                                    {
+                                        var hRet = ComputeHeuristic(ws, nextCell, in heuristicGoal, in combatValue);
+                                        var retNodeIdx = AllocateNode(ws, nextCell, 255, retArrive, cur.ArrivalTimeSec, retGCost, retGCost + hRet, curIdx);
+                                        if (retNodeIdx >= 0)
+                                        {
+                                            ws.CellIntervalNodeGen[retKeySlot] = ws.SearchGeneration;
+                                            ws.CellIntervalNodeIndex[retKeySlot] = retNodeIdx;
+                                            ws.HeapPush(retNodeIdx, retGCost + hRet);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
+
                 if (domain.IsBlockedBySoftObstacle(curCenter, nextCenter, nowSec + cur.ArrivalTimeSec))
                     continue;
 
@@ -489,6 +537,8 @@ internal static class CoarseSippPlanner
     {
         if (goal.Kind is GoalKind.PointAnchor or GoalKind.SoakDisk)
             return Vector2.Distance(GetCellCenter(ws, cellIndex), goal.TargetPosition);
+        if (goal.Kind == GoalKind.StayOutside)
+            return MathF.Max(0f, goal.MinRangeYalms - Vector2.Distance(GetCellCenter(ws, cellIndex), goal.TargetPosition));
         if (combatValue.IsActive && combatValue.HasCombatTarget)
             return MathF.Max(0f, Vector2.Distance(GetCellCenter(ws, cellIndex), combatValue.TargetPositionXZ) - combatValue.EffectiveMaxAttackRangeYalms);
         return 0f;

@@ -1097,6 +1097,7 @@ public sealed class M2sEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidRottenHeart);
             sink.RegisterOwnedActionId(AidRottenHeartAoe);
             sink.RegisterOwnedActionId(AidRottenHeartBigBurst);
+            sink.RegisterOwnedTetherId(TetherRottenHeart);
         }
 
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)

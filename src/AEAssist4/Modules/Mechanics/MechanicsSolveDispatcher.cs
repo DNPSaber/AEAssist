@@ -1246,11 +1246,14 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             ? plan.Segments[stage0Count - 1].EndXZ
             : plan.TargetPointXZ;
         var elapsedSec = MathF.Max(0f, nowSec - plan.SolvedAtSec);
+        var hasFinitePlanDeadline = float.IsFinite(plan.EarliestThreatSec)
+            || float.IsFinite(plan.SlackToDeadlineSec)
+            || plan.Regime == CasterMovementRegime.EmergencyBreak;
         var timeUntilMandatory = guard.ForceCancelCast
             ? 0f
             : (float.IsFinite(plan.TimeUntilMandatoryMoveSec)
                 ? MathF.Max(0f, plan.TimeUntilMandatoryMoveSec - elapsedSec)
-                : (guard.NeedsMove ? 0f : float.PositiveInfinity));
+                : (guard.NeedsMove && hasFinitePlanDeadline ? 0f : float.PositiveInfinity));
         var slackSec = float.IsFinite(plan.SlackToDeadlineSec)
             ? plan.SlackToDeadlineSec - elapsedSec
             : float.PositiveInfinity;
@@ -1264,6 +1267,12 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         var nextWp = needsMove ? guard.TargetPointXZ : player.Position;
         if (!planNeedsMove)
             target = player.Position;
+        var liveRemainingDist = Vector2.Distance(player.Position, target);
+        var requiredMoveDist = !planNeedsMove
+            ? 0f
+            : (!guard.NeedsMove || stage0Count <= 1
+                ? liveRemainingDist
+                : MathF.Max(liveRemainingDist, plan.RequiredMoveDistanceYalms));
 
         var urgencyTier = plan.UrgencyTier;
         var urgency01 = plan.Urgency01;
@@ -1295,7 +1304,7 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             EstimatedTravelSec = plan.EstimatedTravelSec,
             UrgencyTier = urgencyTier,
             Urgency01 = urgency01,
-            RequiredMoveDistanceYalms = plan.RequiredMoveDistanceYalms,
+            RequiredMoveDistanceYalms = requiredMoveDist,
             PreferredSlidecastDir = plan.PreferredSlidecastDir,
             StayedInStationAnchor = plan.StayedInStationAnchor,
             HasStochasticPrior = plan.HasStochasticPrior,

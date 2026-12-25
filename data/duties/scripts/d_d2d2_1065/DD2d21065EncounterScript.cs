@@ -121,6 +121,11 @@ public sealed class DD2d21065EncounterScript : MultiBossEncounterScript
 
             public override void Reset() => _tetherTargetId = 0UL;
 
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedTetherId(TetherId);
+            }
+
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
                 if (tether.TetherId == TetherId && tether.TargetEntityId != 0UL)

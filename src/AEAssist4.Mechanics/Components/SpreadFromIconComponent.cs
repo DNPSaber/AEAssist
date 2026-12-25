@@ -6,6 +6,8 @@ public sealed class SpreadFromIconComponent : EncounterComponent
     /// <summary>最大并发分散人数。</summary>
     public const int MaxSpreads = 8;
 
+    private const float SnapshotWindowSec = 0.35f;
+
     private struct IconSpread
     {
         public ulong TargetId;
@@ -108,7 +110,6 @@ public sealed class SpreadFromIconComponent : EncounterComponent
 
         var selfId = world.Player.EntityId;
         var selfTargeted = false;
-        var selfStart = 0f;
         var selfEnd = 0f;
 
         for (var i = 0; i < _count; i++)
@@ -117,7 +118,6 @@ public sealed class SpreadFromIconComponent : EncounterComponent
             if (s.TargetId == selfId)
             {
                 selfTargeted = true;
-                selfStart = s.StartSec;
                 selfEnd = s.EndSec;
                 continue;
             }
@@ -125,17 +125,20 @@ public sealed class SpreadFromIconComponent : EncounterComponent
             if (!world.TryFindActor(s.TargetId, out var target) || target.IsDead)
                 continue;
 
+            var startSec = MathF.Max(world.NowSec, s.EndSec - SnapshotWindowSec);
             var id = IconId ^ unchecked((uint)s.TargetId) ^ unchecked((uint)(s.TargetId >> 32));
+            // 队友分散圈作为实时跟踪的确定性排除区立即送入求解器，避免 SRD TrustOwner 延后与遮蔽其他队友圈。
             sink.SubmitHazard(HazardSpec.Circle(
-                target.PosXZ, RadiusYalms, s.StartSec, s.EndSec,
-                HazardCertainty.AllyOwnedDynamic, s.TargetId, id, dangerWeight: 2f, actionId: ClearActionId));
+                target.PosXZ, RadiusYalms, startSec, s.EndSec,
+                HazardCertainty.DeterministicStatic, s.TargetId, id, dangerWeight: 2f, actionId: ClearActionId));
         }
 
         if (selfTargeted && _protectObstacleDataIds.Length > 0)
         {
+            var protectStart = MathF.Max(world.NowSec, selfEnd - SnapshotWindowSec);
             ObstacleProtectionHelper.EmitCircleProtectionZones(
                 in world, sink, _protectObstacleDataIds, RadiusYalms,
-                selfStart, selfEnd, IconId ^ 0x52000000u,
+                protectStart, selfEnd, IconId ^ 0x52000000u,
                 _skipCoveredByActionIds, _skipCoveringRadiusYalms);
         }
     }

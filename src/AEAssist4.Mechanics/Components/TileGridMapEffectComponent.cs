@@ -347,12 +347,13 @@ public sealed class TileGridMapEffectComponent : EncounterComponent
             }
             else if (_config.EmitWarnAsHazard && _warnUntilSec[i] > world.NowSec)
             {
+                var warnStartSec = MathF.Max(world.NowSec, _warnUntilSec[i] - 0.35f);
                 sink.SubmitHazard(HazardSpec.Rect(
                     originXZ: cell.CenterXZ,
                     facingRad: cell.RotationRad,
                     lengthYalms: cell.HalfHeight,
                     halfWidthYalms: cell.HalfWidth,
-                    startSec: world.NowSec,
+                    startSec: warnStartSec,
                     endSec: _warnUntilSec[i],
                     backLengthYalms: cell.HalfHeight,
                     id: WarnIdBase + (uint)i,

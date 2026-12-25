@@ -143,6 +143,11 @@ public sealed class D12matoyasRelictEncounterScript : MultiBossEncounterScript
                 _baitCount = 0;
             }
 
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedTetherId(7u);
+            }
+
             public override void OnMapEffect(in MapEffectEvent mapEffect)
             {
                 var idx = mapEffect.Index switch { 0x0A => 0, 0x0B => 1, 0x0C => 2, 0x0D => 3, _ => -1 };

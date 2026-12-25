@@ -895,6 +895,7 @@ public sealed class DmadEncounterScript : EcsEncounterModule
             sink.RegisterOwnedHeadmarkerId(IconP1Stack);
             sink.RegisterOwnedHeadmarkerId(IconFireRingQuestionMark);
             sink.RegisterOwnedHeadmarkerId(IconFireRingBlueOrb);
+            sink.RegisterOwnedTetherId(TetherGravenImage);
         }
 
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
@@ -1469,6 +1470,7 @@ public sealed class DmadEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidVitrophyre);
             sink.RegisterOwnedActionId(AidGravitationalWave);
             sink.RegisterOwnedActionId(AidIntemperateWill);
+            sink.RegisterOwnedTetherId(TetherGravenImage);
         }
 
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
@@ -1730,6 +1732,7 @@ public sealed class DmadEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidTeleTrouncing);
             sink.RegisterOwnedActionId(AidTeleTrouncing1);
             sink.RegisterOwnedActionId(AidIdyllicWill);
+            sink.RegisterOwnedTetherId(TetherGravenImage);
         }
 
         private static byte DecodeDir(uint sid) => sid switch
@@ -3346,6 +3349,7 @@ public sealed class DmadEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidSlapHappyShockwaveRole);
             sink.RegisterOwnedActionId(AidBlackHole);
             sink.RegisterOwnedActionId(AidNothingness);
+            sink.RegisterOwnedTetherId(TetherBlackHole);
         }
 
         public override void OnActorCreated(in EncounterActor actor, float nowSec)

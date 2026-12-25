@@ -520,7 +520,7 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
             _lastStageId = curStageId;
         }
 
-        // 2. 自动传感通用读条与事件威胁（按脚本已认领 ActionId/Headmarker 逐 ID 去重）。
+        // 2. 自动传感通用读条与事件威胁（按脚本已认领 ActionId/Headmarker/Tether 逐 ID 去重）。
         var sensedCount = _hazardSensor.SenseHazards(
             in frame,
             _sensedHazards,
@@ -528,7 +528,8 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
             nowSec,
             suppressGenericEventHazards: false,
             engineOwnedActionIds: _sink.EngineOwnedActionIds,
-            engineOwnedHeadmarkerIds: _sink.EngineOwnedHeadmarkerIds);
+            engineOwnedHeadmarkerIds: _sink.EngineOwnedHeadmarkerIds,
+            engineOwnedTetherIds: _sink.EngineOwnedTetherIds);
 
         // 3. 合并副本引擎威胁与自动传感威胁。
         var baseCount = 0;
@@ -651,7 +652,8 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
                 inCombat,
                 _arenaGate.IsBossEngaged,
                 _encounterHost.ActiveDutyKey,
-                curStageId);
+                curStageId,
+                _baseHazards.AsSpan(0, baseCount));
         }
 
         // 6. 读取玩家免疫/冲刺状态、通用空间驻留锚点/增益阵与队友运动学快照。

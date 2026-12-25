@@ -95,9 +95,9 @@
     <EmbeddedResource Include="$(IntermediateOutputPath)release-notes.json" LogicalName="AEAssist4.ReleaseNotes.json" />
   </ItemGroup>
 
-  <!-- 由 Git 发布边界生成，内容不变时不改时间戳；Core 更新、离线 zip 共用一份。
-       常规增量构建按 version.json、seed、脚本与 .git/HEAD（含分支 ref / packed-refs）跳过；
-       strict 模式、显式 AEAssistReleaseVersion 或无法定位 .git/HEAD（如 worktree）时强制重算。 -->
+  <!-- 由 Git 发布边界生成，内容不变时不改 release-notes.json 时间戳；Core 更新、离线 zip 共用一份。
+       常规增量构建用独立的 release-notes.stamp 跟踪 version.json、seed、脚本与 .git/HEAD（含分支 ref / packed-refs）新鲜度，
+       避免内容未变的提交后每次构建都重跑 node；strict 模式、显式 AEAssistReleaseVersion、缺少 release-notes.json 或无法定位 .git/HEAD（如 worktree）时强制重算。 -->
   <PropertyGroup>
     <_NotesNode Condition="'$(OS)' == 'Windows_NT'">&quot;$(RepoRoot)tools\run-node.cmd&quot;</_NotesNode>
     <_NotesNode Condition="'$(_NotesNode)' == ''">node</_NotesNode>
@@ -109,14 +109,22 @@
     <_ReleaseNotesGitInputs Condition="'$(_ReleaseNotesGitInputs)' != '' And Exists('$(RepoRoot).git/packed-refs')">$(_ReleaseNotesGitInputs);$(RepoRoot).git/packed-refs</_ReleaseNotesGitInputs>
   </PropertyGroup>
   <Target Name="GenerateReleaseNotes" BeforeTargets="PrepareResourceNames" DependsOnTargets="ValidateCoreBuildVersion"
-          Condition="'$(AEAssistNotesMode)' != 'strict' And '$(AEAssistReleaseVersion)' == '' And '$(_ReleaseNotesGitInputs)' != ''"
+          Condition="'$(AEAssistNotesMode)' != 'strict' And '$(AEAssistReleaseVersion)' == '' And '$(_ReleaseNotesGitInputs)' != '' And Exists('$(IntermediateOutputPath)release-notes.json')"
           Inputs="$(AEAssistVersionFile);$(RepoRoot)tools/release-notes.seed.json;$(RepoRoot)tools/generate-release-notes.mjs;$(RepoRoot)tools/commit-policy.mjs;$(_ReleaseNotesGitInputs)"
-          Outputs="$(IntermediateOutputPath)release-notes.json">
+          Outputs="$(IntermediateOutputPath)release-notes.stamp">
     <Exec Command="$(_NotesNode) &quot;$(RepoRoot)tools/generate-release-notes.mjs&quot; &quot;$(AEAssistVersionFile)&quot; &quot;$(IntermediateOutputPath)release-notes.json&quot; &quot;$(AEAssistNotesMode)&quot; --version &quot;$(CoreBuildVersion)&quot;" />
+    <Touch Files="$(IntermediateOutputPath)release-notes.stamp" AlwaysCreate="true" />
+    <ItemGroup>
+      <FileWrites Include="$(IntermediateOutputPath)release-notes.stamp" />
+    </ItemGroup>
   </Target>
   <Target Name="GenerateReleaseNotesUnconditional" BeforeTargets="PrepareResourceNames" DependsOnTargets="ValidateCoreBuildVersion"
-          Condition="'$(AEAssistNotesMode)' == 'strict' Or '$(AEAssistReleaseVersion)' != '' Or '$(_ReleaseNotesGitInputs)' == ''">
+          Condition="'$(AEAssistNotesMode)' == 'strict' Or '$(AEAssistReleaseVersion)' != '' Or '$(_ReleaseNotesGitInputs)' == '' Or !Exists('$(IntermediateOutputPath)release-notes.json')">
     <Exec Command="$(_NotesNode) &quot;$(RepoRoot)tools/generate-release-notes.mjs&quot; &quot;$(AEAssistVersionFile)&quot; &quot;$(IntermediateOutputPath)release-notes.json&quot; &quot;$(AEAssistNotesMode)&quot; --version &quot;$(CoreBuildVersion)&quot;" />
+    <Touch Files="$(IntermediateOutputPath)release-notes.stamp" AlwaysCreate="true" />
+    <ItemGroup>
+      <FileWrites Include="$(IntermediateOutputPath)release-notes.stamp" />
+    </ItemGroup>
   </Target>
 
   <ItemGroup>

@@ -553,6 +553,11 @@ public sealed class TacticalInputSlot
             h = (h ^ PackQuantized2(Goal.TargetPosition.X, Goal.TargetPosition.Y, 2f)) * prime;
             h = (h ^ PackQuantized2(Goal.MinRangeYalms, Goal.MaxRangeYalms, 2f)) * prime;
             h = (h ^ Quantize(Goal.DeadbandYalms, 4f)) * prime;
+            if (Goal.Kind == GoalKind.SoakCorridor)
+            {
+                h = (h ^ Quantize(Goal.TargetFacingRadians, 5f)) * prime;
+                h = (h ^ Quantize(Goal.CorridorLengthYalms, 2f)) * prime;
+            }
             var goalFlags = (Goal.RequiresExactOccupancy ? 1UL : 0UL)
                 | ((ulong)Goal.DesiredPositional << 1);
             h = (h ^ goalFlags) * prime;
@@ -567,6 +572,11 @@ public sealed class TacticalInputSlot
                 h = (h ^ (((ulong)e.Priority << 16) | ((ulong)e.Goal.Kind << 8) | (e.HasForbiddenFacingArc ? 1UL : 0UL) | (e.EnforcePositionOutsideFacingArc ? 2UL : 0UL))) * prime;
                 h = (h ^ PackQuantized2(e.Goal.TargetPosition.X, e.Goal.TargetPosition.Y, 2f)) * prime;
                 h = (h ^ PackQuantized2(e.Goal.MinRangeYalms, e.Goal.MaxRangeYalms, 2f)) * prime;
+                if (e.Goal.Kind == GoalKind.SoakCorridor)
+                {
+                    h = (h ^ Quantize(e.Goal.TargetFacingRadians, 5f)) * prime;
+                    h = (h ^ Quantize(e.Goal.CorridorLengthYalms, 2f)) * prime;
+                }
                 if (e.HasForbiddenFacingArc)
                 {
                     h = (h ^ PackQuantized2(e.ForbiddenFacingArc.CenterAngleRad, e.ForbiddenFacingArc.HalfAngleRad, 5f)) * prime;

@@ -335,7 +335,11 @@ public sealed class D11antitowerEncounterScript : MultiBossEncounterScript
                 _targetId = 0UL;
             }
 
-            public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(AidJounce);
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidJounce);
+                sink.RegisterOwnedTetherId(TetherJounce);
+            }
 
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {

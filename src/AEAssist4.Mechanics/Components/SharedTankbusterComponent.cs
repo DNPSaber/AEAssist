@@ -5,6 +5,8 @@ namespace AEAssist4.Mechanics;
 /// <summary>双坦分摊死刑（SharedTankbuster）组件（零堆分配）：非坦克远离，副坦靠近主坦分摊。</summary>
 public sealed class SharedTankbusterComponent : EncounterComponent
 {
+    private const float SnapshotWindowSec = 0.35f;
+
     private bool _active;
     private ulong _sourceId;
     private ulong _targetId;
@@ -127,9 +129,10 @@ public sealed class SharedTankbusterComponent : EncounterComponent
         }
         else
         {
+            var startSec = MathF.Max(world.NowSec, _endSec - SnapshotWindowSec);
             sink.SubmitHazard(HazardSpec.Circle(
-                target.PosXZ, RadiusYalms, _startSec, _endSec,
-                HazardCertainty.AllyOwnedDynamic, _targetId, ActionId != 0u ? ActionId : IconId, dangerWeight: 4f, actionId: ActionId));
+                target.PosXZ, RadiusYalms, startSec, _endSec,
+                HazardCertainty.DeterministicStatic, _targetId, ActionId != 0u ? ActionId : IconId, dangerWeight: 4f, actionId: ActionId));
         }
     }
 }

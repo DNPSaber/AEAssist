@@ -99,6 +99,7 @@ public sealed class D09alzadaalsLegacyEncounterScript : MultiBossEncounterScript
             public override void RegisterOwnedIds(IMechanicSink sink)
             {
                 sink.RegisterOwnedActionId(AidManaExplosion);
+                sink.RegisterOwnedTetherId(TetherManaExplosion);
             }
 
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)

@@ -1,8 +1,10 @@
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Config;
 using Xunit;
 using ContractErrorCode = AEAssist4.CombatRoutine.Contracts.ErrorCode;
 using static AEAssist4.CombatRoutine.Tests.SchedulerScaffold;
 // 逐类型别名：不引入整个 MemApi 命名空间，否则其 ActionKind 会与契约侧同名枚举打架。
+using IMemApiAction = AEAssist4.Framework.MemApi.IMemApiAction;
 using ResolvedActionTarget = AEAssist4.Framework.MemApi.ResolvedActionTarget;
 using ResolvedActionTargetKind = AEAssist4.Framework.MemApi.ResolvedActionTargetKind;
 
@@ -1027,6 +1029,61 @@ public sealed partial class CombatSchedulerTests
         var nextSession = ScopeFrame(470, territoryId: 101, runtimeSessionId: 2, JobId.Machinist);
         scheduler.ExecuteFrame(nextSession, State(470, gcd: 0, cycle: 4, casting: true), new Host(), null, true, false);
         Assert.Null(scheduler.PendingScheduledMechanicAction);
+    }
+
+    [Fact]
+    public void HardPonrSprint_RespectsSlidecastWindowAndDoesNotCancelNearFinishedCast()
+    {
+        var cancelCount = 0;
+        var actionsStub = DispatchProxyStub.Create<IMemApiAction>((method, _) =>
+        {
+            if (method.Name == nameof(IMemApiAction.TryCancelCast))
+            {
+                cancelCount++;
+                return true;
+            }
+            return method.Name switch
+            {
+                nameof(IMemApiAction.IsActionOffCooldown) => true,
+                nameof(IMemApiAction.GetCooldownMs) => 0f,
+                _ => DispatchProxyStub.Default(method.ReturnType)
+            };
+        });
+
+        var scheduler = new CombatScheduler(
+            new CombatRoutineSettings { IsEnabled = true },
+            aoeActions: null,
+            diagnosticsEnabled: true,
+            actions: actionsStub);
+
+        Assert.True(scheduler.RequestSprintScheduled(new SprintScheduleRequest(
+            EarliestMs: 1_000L,
+            PonrMs: 1_000L,
+            DeadlineMs: 3_000L,
+            Priority: SprintSchedulePriority.MandatoryHard,
+            Source: "mechanics.sprint")).Succeeded);
+
+        // 1. 读条进入滑步末窗（CastRemainingMs = 300 <= 450）：Hard PONR 冲刺不得强断读条。
+        var slidecastFrame = new CombatFrame
+        {
+            Header = new(1_000L, 100u, 1UL),
+            Player = new(7, JobId.BlackMage, 100, System.Numerics.Vector3.Zero, 0, 100, 100, 10_000, 10_000,
+                IsMoving: false, IsDead: false, InCombat: true, IsCasting: true, CastActionId: 36989u, CastRemainingMs: 300L),
+            Encounter = new() { InCombat = true, IsPvp = false }
+        };
+        Assert.False(scheduler.RequiresHardPonrCastCancel(in slidecastFrame));
+        scheduler.ExecuteFrame(in slidecastFrame, State(1_000L, gcd: 300, cycle: 1, casting: true), new Host(), null, true, false);
+        Assert.Equal(0, cancelCount);
+
+        // 2. 读条尚早（CastRemainingMs = 1200 > 450）：Hard PONR 冲刺正常请求强断。
+        var midCastFrame = slidecastFrame with
+        {
+            Header = new(1_050L, 100u, 1UL),
+            Player = slidecastFrame.Player with { CastRemainingMs = 1_200L }
+        };
+        Assert.True(scheduler.RequiresHardPonrCastCancel(in midCastFrame));
+        scheduler.ExecuteFrame(in midCastFrame, State(1_050L, gcd: 1_200, cycle: 1, casting: true), new Host(), null, true, false);
+        Assert.Equal(1, cancelCount);
     }
 
     private sealed class SwiftcastDeclaringRotation : IRotationCallbackHost

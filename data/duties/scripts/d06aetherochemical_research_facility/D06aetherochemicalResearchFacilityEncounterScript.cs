@@ -1205,6 +1205,7 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
             public override void RegisterOwnedIds(IMechanicSink sink)
             {
                 sink.RegisterOwnedActionId(AidBurningChains);
+                sink.RegisterOwnedTetherId(TetherBurningChains);
             }
 
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
@@ -1534,13 +1535,14 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
                 return;
 
             var sourcePos = world.PrimaryBoss.PosXZ;
-            var dir = MechanicsMath.NormalizeOrDefault(target.PosXZ - sourcePos, new Vector2(0f, 1f));
-            var stackPos = sourcePos + (dir * MathF.Min(Vector2.Distance(sourcePos, target.PosXZ), _lengthYalms * 0.6f));
             sink.SubmitGoal(new GoalHintSpec
             {
-                Kind = GoalHintKind.StackOnAlly,
-                TargetXZ = stackPos,
+                Kind = GoalHintKind.LineStack,
+                OriginXZ = sourcePos,
+                TargetXZ = target.PosXZ,
                 RadiusYalms = MathF.Max(1f, _halfWidthYalms),
+                LengthYalms = _lengthYalms,
+                MinAlongYalms = 1.5f,
                 TargetEntityId = _targetId,
                 TargetPartyMask = PartyBitMask.All8,
                 Weight = 5f,

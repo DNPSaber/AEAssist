@@ -12,6 +12,61 @@ namespace AEAssist4.CombatRoutine.Tests.Hosting;
 public sealed class MemApiCollisionTests
 {
     [Fact]
+    public void RealMemApiCollisionMathHelpersComputeAndValidateNormals()
+    {
+        // 水平地面三角形按客户端绕序派生向上单位法线。
+        Assert.True(MemApiCollision.TryComputeTriangleNormal(
+            new Vector3(0f, 0f, 0f),
+            new Vector3(0f, 0f, 2f),
+            new Vector3(2f, 0f, 0f),
+            out var floorNormal));
+        Assert.Equal(0f, floorNormal.X, 4);
+        Assert.Equal(1f, floorNormal.Y, 4);
+        Assert.Equal(0f, floorNormal.Z, 4);
+
+        // 45 度斜坡三角形法线归一化。
+        Assert.True(MemApiCollision.TryComputeTriangleNormal(
+            new Vector3(0f, 0f, 0f),
+            new Vector3(0f, 1f, 1f),
+            new Vector3(1f, 0f, 0f),
+            out var slopeNormal));
+        Assert.Equal(1f, slopeNormal.Length(), 4);
+        Assert.True(slopeNormal.Y > 0.7f && slopeNormal.Y < 0.72f);
+
+        // 竖直墙三角形法线水平。
+        Assert.True(MemApiCollision.TryComputeTriangleNormal(
+            new Vector3(5f, 0f, 0f),
+            new Vector3(5f, 0f, 2f),
+            new Vector3(5f, 2f, 0f),
+            out var wallNormal));
+        Assert.Equal(0f, wallNormal.Y, 4);
+        Assert.Equal(1f, MathF.Abs(wallNormal.X), 4);
+
+        // 共线退化与非有限顶点均应被拒绝。
+        Assert.False(MemApiCollision.TryComputeTriangleNormal(
+            Vector3.Zero,
+            new Vector3(1f, 0f, 0f),
+            new Vector3(3f, 0f, 0f),
+            out var collinearNormal));
+        Assert.Equal(default, collinearNormal);
+
+        Assert.False(MemApiCollision.TryComputeTriangleNormal(
+            new Vector3(float.NaN, 0f, 0f),
+            Vector3.UnitZ,
+            Vector3.UnitX,
+            out var nanNormal));
+        Assert.Equal(default, nanNormal);
+
+        // 非单位法线归一化及零/非有限向量拒绝。
+        Assert.True(MemApiCollision.TryNormalizeNormal(new Vector3(0f, 5f, 0f), out var unitY));
+        Assert.Equal(Vector3.UnitY, unitY);
+        Assert.False(MemApiCollision.TryNormalizeNormal(Vector3.Zero, out var zeroOut));
+        Assert.Equal(default, zeroOut);
+        Assert.False(MemApiCollision.TryNormalizeNormal(new Vector3(float.PositiveInfinity, 0f, 0f), out var infOut));
+        Assert.Equal(default, infOut);
+    }
+
+    [Fact]
     public void RealMemApiCollisionReportsUnavailableAndReturnsFalseOutOfProcess()
     {
         var collision = new MemApiCollision();

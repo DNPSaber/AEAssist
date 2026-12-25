@@ -68,6 +68,9 @@ public interface IMechanicSink
     /// <summary>注册当前机制组件/脚本已接管的 HeadmarkerId（供宿主 AutoHazardSensor 按 ID 精确抑制）。</summary>
     void RegisterOwnedHeadmarkerId(uint headmarkerId) { }
 
+    /// <summary>注册当前机制组件/脚本已接管的 TetherId（供宿主 AutoHazardSensor 按 ID 精确抑制）。</summary>
+    void RegisterOwnedTetherId(uint tetherId) { }
+
     /// <summary>提交视线遮挡（LoS）掩体危险规约（单原语表达全范围危险与多遮挡体安全阴影）。</summary>
     void SubmitLineOfSightShelter(in LineOfSightShelterSpec spec) { }
 

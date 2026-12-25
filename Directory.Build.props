@@ -11,6 +11,10 @@
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <Deterministic>true</Deterministic>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- 禁用 SDK 默认 SourceLink / Git 仓库查询：本地与发布包均不依赖远端 SourceLink，
+         否则每次 git commit / pull 都会重写全部工程（含 Analyzers）的 .sourcelink.json，导致未改动的 ACR 全量重编。 -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <EnableSourceLink>false</EnableSourceLink>
     <!-- 仓库根与共享目录：宿主与 acr/ 子树都从这一份取，避免每处再拼相对路径。 -->
     <RepoRoot>$(MSBuildThisFileDirectory)</RepoRoot>
     <ArtifactsDir>$(RepoRoot)artifacts\</ArtifactsDir>

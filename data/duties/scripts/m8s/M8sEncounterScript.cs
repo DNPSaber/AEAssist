@@ -1144,6 +1144,8 @@ public sealed class M8sEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidWindsOfDecay);
             sink.RegisterOwnedHeadmarkerId(IconTrackingTremors);
             sink.RegisterOwnedActionId(AidTrackingTremors);
+            sink.RegisterOwnedTetherId(TetherWindsOfDecayBad);
+            sink.RegisterOwnedTetherId(TetherWindsOfDecayGood);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1529,6 +1531,8 @@ public sealed class M8sEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidStalkingStone);
             sink.RegisterOwnedActionId(AidAlphaWind);
             sink.RegisterOwnedActionId(AidAlphaStone);
+            sink.RegisterOwnedTetherId(TetherWindtether);
+            sink.RegisterOwnedTetherId(TetherStonetether);
         }
 
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
@@ -2273,6 +2277,7 @@ public sealed class M8sEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidTwofoldTempestVisual1);
             sink.RegisterOwnedActionId(AidTwofoldTempestRect);
             sink.RegisterOwnedActionId(AidTwofoldTempestCircle);
+            sink.RegisterOwnedTetherId(TetherTwofoldTempest);
         }
 
         public override void OnActorCreated(in EncounterActor actor, float nowSec)
@@ -2565,6 +2570,8 @@ public sealed class M8sEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidHowlingEightFirst8);
             sink.RegisterOwnedActionId(AidHowlingEightRest1);
             sink.RegisterOwnedActionId(AidHowlingEightRest8);
+            sink.RegisterOwnedTetherId(TetherGreenChains);
+            sink.RegisterOwnedTetherId(TetherBlueChains);
         }
 
         public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)

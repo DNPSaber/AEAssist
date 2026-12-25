@@ -227,8 +227,13 @@ public static class MechanicsSolverHintsAdapter
         var immediateMoveRequired = result.NeedsMove
             && float.IsFinite(result.TimeUntilMandatoryMoveSec)
             && result.TimeUntilMandatoryMoveSec <= ImmediateMoveHoldThresholdSec;
+        var subDeadbandStationary = !context.IsMovingToSafety
+            && !result.MovePermittedNow
+            && result.RequiredMoveDistanceYalms <= 0.35f;
         var holdCasts = context.IsTurretMode
-            ? (result.Regime is CasterMovementRegime.PlannedInstant or CasterMovementRegime.EmergencyBreak || forceCancelCast)
+            ? ((result.Regime == CasterMovementRegime.PlannedInstant && !subDeadbandStationary)
+                || result.Regime == CasterMovementRegime.EmergencyBreak
+                || forceCancelCast)
             : (context.IsMovingToSafety || forceCancelCast || immediateMoveRequired);
 
         long? knockbackAtMs = null;

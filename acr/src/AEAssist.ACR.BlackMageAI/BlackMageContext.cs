@@ -17,8 +17,19 @@ internal readonly ref struct BlackMageContext
     internal const float PlayerMoveSpeedYps = 6.0f;
     internal const float SlidecastWindowSec = 0.45f;
 
+    private const byte FlagAutoLeyLines = 1 << 0;
+    private const byte FlagAutoRetrace = 1 << 1;
+    private const byte FlagAutoManafont = 1 << 2;
+    private const byte FlagAutoTriplecast = 1 << 3;
+    private const byte FlagAutoSwiftcast = 1 << 4;
+    private const byte FlagAutoMobility = 1 << 5;
+    private const byte FlagSavePolyglot = 1 << 6;
+    private const byte DefaultSettingFlags =
+        FlagAutoLeyLines | FlagAutoRetrace | FlagAutoManafont | FlagAutoTriplecast | FlagAutoSwiftcast | FlagAutoMobility;
+
     private readonly BlackMageGauge _gauge;
     private readonly EntitySnapshot _target;
+    private readonly byte _settingFlags;
 
     /// <summary>构造当前帧黑魔法师轻量求值上下文。</summary>
     public BlackMageContext(
@@ -47,6 +58,7 @@ internal readonly ref struct BlackMageContext
         AimedAt = aimedAt;
         CircleHitsInput = circleHits;
         TrackerSnapshot = trackerSnapshot;
+        _settingFlags = ReadSettingFlags(resolverContext);
 
         InCombat = frame.Encounter.InCombat == true;
         IsProactiveAttack = frame.IsProactiveAttack;
@@ -136,6 +148,37 @@ internal readonly ref struct BlackMageContext
     public int? CircleHitsInput { get; }
     public BlackMageTrackerSnapshot TrackerSnapshot { get; }
 
+    public bool AutoLeyLinesEnabled => (_settingFlags & FlagAutoLeyLines) != 0;
+    public bool AutoRetraceEnabled => (_settingFlags & FlagAutoRetrace) != 0;
+    public bool AutoManafontEnabled => (_settingFlags & FlagAutoManafont) != 0;
+    public bool AutoTriplecastEnabled => (_settingFlags & FlagAutoTriplecast) != 0;
+    public bool AutoSwiftcastEnabled => (_settingFlags & FlagAutoSwiftcast) != 0;
+    public bool AutoMobilityEnabled => (_settingFlags & FlagAutoMobility) != 0;
+    public bool SavePolyglotEnabled => (_settingFlags & FlagSavePolyglot) != 0;
+
+    internal static byte ReadSettingFlags(ICallbackContext? context)
+    {
+        if (context is null)
+            return DefaultSettingFlags;
+
+        byte flags = 0;
+        if (BlackMagePolicy.ReadBoolSetting(context, BlackMageSettings.AutoLeyLines, fallback: true))
+            flags |= FlagAutoLeyLines;
+        if (BlackMagePolicy.ReadBoolSetting(context, BlackMageSettings.AutoRetrace, fallback: true))
+            flags |= FlagAutoRetrace;
+        if (BlackMagePolicy.ReadBoolSetting(context, BlackMageSettings.AutoManafont, fallback: true))
+            flags |= FlagAutoManafont;
+        if (BlackMagePolicy.ReadBoolSetting(context, BlackMageSettings.AutoTriplecast, fallback: true))
+            flags |= FlagAutoTriplecast;
+        if (BlackMagePolicy.ReadBoolSetting(context, BlackMageSettings.AutoSwiftcast, fallback: true))
+            flags |= FlagAutoSwiftcast;
+        if (BlackMagePolicy.ReadBoolSetting(context, BlackMageSettings.AutoMobility, fallback: true))
+            flags |= FlagAutoMobility;
+        if (BlackMagePolicy.ReadBoolSetting(context, BlackMageSettings.SavePolyglot, fallback: false))
+            flags |= FlagSavePolyglot;
+        return flags;
+    }
+
     public bool InCombat { get; }
     public bool IsProactiveAttack { get; }
     public bool IsPrecombat { get; }
@@ -173,8 +216,11 @@ internal readonly ref struct BlackMageContext
     public bool Thunderhead => (PlayerBuffs & BlackMagePolicy.BuffThunderhead) != 0;
     public bool Firestarter => (PlayerBuffs & BlackMagePolicy.BuffFirestarter) != 0;
 
+    public bool HardcastRepeatedlyCancelled => TrackerSnapshot.IsHardcastRepeatedlyCancelled(Frame);
+
     public bool CannotHardcast =>
         IsForecastLosslessInstant
+        || HardcastRepeatedlyCancelled
         || (IgnoreWorldMaxCastTime
             ? (Moving || Frame.HoldCasts)
             : (Frame.WorldHints.CasterMobility.IsAvailable
@@ -382,14 +428,16 @@ internal readonly ref struct BlackMageContext
     }
 
     public bool ManafontAllowedByEncounter =>
-        Level >= ManafontLevel
+        AutoManafontEnabled
+        && Level >= ManafontLevel
         && NextDowntimeInMs > 10_000
         && FightRemainingMs > 10_000
         && !IsUntimedDungeonBossFinish
         && !(IsDungeonTrash && SaveBurst && PackDying);
 
     public bool CanUseManafontNow =>
-        HasTarget
+        AutoManafontEnabled
+        && HasTarget
         && InCombat
         && !IsManafontEffectPending(Frame)
         && ComputeCanUseManafont(
@@ -527,6 +575,57 @@ internal readonly ref struct BlackMageContext
         && !PendingEffectQuery.IsActionOnDebounce(Frame, Transpose.Key, BlackMageTrackerSnapshot.TransposeEffectGraceMs)
         && BlackMagePolicy.Ready(Frame, Transpose);
 
+    public bool ShouldTransposeIceExitWithFirestarter
+    {
+        get
+        {
+            if (!HasTarget
+                || !InCombat
+                || PrecombatEngaging
+                || AoeOrCleave
+                || Level < FireIIILevel
+                || Level < TransposeLevel
+                || !Gauge.InUmbralIce
+                || !(EffectiveIceMp >= 9_000 || IceMpPending)
+                || (Level >= ParadoxLevel && Gauge.IsParadoxActive)
+                || !Firestarter
+                || PendingEffectQuery.IsActionOnDebounce(Frame, Transpose.Key, BlackMageTrackerSnapshot.TransposeEffectGraceMs)
+                || !BlackMagePolicy.Ready(Frame, Transpose))
+            {
+                return false;
+            }
+
+            var mini = MiniState;
+            var fullIceReady = Gauge.UmbralIceStacks >= ElementStackCap
+                && (Level < BlizzardIVLevel
+                    || Gauge.UmbralHearts >= UmbralHeartCap
+                    || IceHeartsPending
+                    || BlackMageMicroRollout.ShouldLeaveIceEarlyWithoutBlizzardIV(in mini));
+            var incompleteIceReady = Gauge.UmbralIceStacks < ElementStackCap
+                && BlackMageMicroRollout.ShouldTransposeIncompleteIceWithFirestarter(in mini);
+            return fullIceReady || incompleteIceReady;
+        }
+    }
+
+    public bool HasZeroClipFirestarterTransposeFiller
+    {
+        get
+        {
+            if (!ShouldTransposeIceExitWithFirestarter)
+                return false;
+
+            if (Thunderhead && !DotBlacklisted && !SkipDotForDyingTrash
+                && DotRemainingMs <= 6_000
+                && ThunderAction is { } th && CanUse(th))
+                return true;
+
+            var polyFloor = Math.Max(TrackerSnapshot.TurretLease.CachedPolyFloor, SavePolyglotEnabled ? 1 : 0);
+            return Gauge.PolyglotStacks > Math.Max(0, polyFloor)
+                && PolyglotAction is { } poly
+                && CanCast(poly);
+        }
+    }
+
     public bool HasZeroClipCleaveTransposeFiller
     {
         get
@@ -657,6 +756,8 @@ internal readonly ref struct BlackMageContext
                 if (Gauge.InUmbralIce
                     && (TransposePending
                         || ShouldTransposeIceExitWithoutFirestarter
+                        || (ShouldTransposeIceExitWithFirestarter
+                            && (Frame.ExecutionWindow.CanSubmitOgcd || !HasZeroClipFirestarterTransposeFiller))
                         || ((IceReadyToLeave || (!PrecombatEngaging && (FightEnding || GcdDowntimeImminent)))
                             && Cleave2 && ShouldAoETranspose
                             && (Frame.ExecutionWindow.CanSubmitOgcd || !HasZeroClipCleaveTransposeFiller))
@@ -699,9 +800,18 @@ internal readonly ref struct BlackMageContext
         && Level < XenoglossyLevel
         && BlackMagePolicy.Ready(Frame, spell, NativeTarget, Forecast, ignoreAoeDisabled: true);
 
-    /// <summary>判断指定技能是否就绪（不考虑前瞻窗）。</summary>
-    public bool Ready(ActionCatalogEntry action) =>
-        BlackMagePolicy.Ready(Frame, action);
+    /// <summary>判断指定技能是否就绪（不考虑前瞻窗，并按玩家控制开关过滤自动触发）。</summary>
+    public bool Ready(ActionCatalogEntry action)
+    {
+        if ((action == Triplecast && !AutoTriplecastEnabled)
+            || (action == Swiftcast && !AutoSwiftcastEnabled)
+            || (action == Manafont && !AutoManafontEnabled))
+        {
+            return false;
+        }
+
+        return BlackMagePolicy.Ready(Frame, action);
+    }
 
     /// <summary>判断指定对敌技能在原生目标过滤下是否就绪（不考虑前瞻窗）。</summary>
     public bool ReadyOnTarget(ActionCatalogEntry action, bool forecast = false) =>

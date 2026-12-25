@@ -1164,6 +1164,8 @@ internal sealed class TagTeamAndFusesOfFuryComponent : EncounterComponent
         sink.RegisterOwnedActionId(M3sAid.FusesOfFuryLariatComboFirstLAoe);
         sink.RegisterOwnedActionId(M3sAid.FusesOfFuryLariatComboSecondRAoe);
         sink.RegisterOwnedActionId(M3sAid.FusesOfFuryLariatComboSecondLAoe);
+        sink.RegisterOwnedTetherId(M3sTetherId.ChainDeathmatch);
+        sink.RegisterOwnedTetherId(M3sTetherId.FusesOfFury);
     }
 
     public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
@@ -1595,6 +1597,7 @@ internal sealed class FusefieldComponent : EncounterComponent
         sink.RegisterOwnedActionId(M3sAid.Fuseflare);
         sink.RegisterOwnedActionId(M3sAid.ManaExplosion);
         sink.RegisterOwnedActionId(M3sAid.ManaExplosionKill);
+        sink.RegisterOwnedTetherId(M3sTetherId.Fusefield);
     }
 
     public override void OnMapEffect(in MapEffectEvent mapEffect)

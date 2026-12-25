@@ -2488,6 +2488,11 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
                 sink.RegisterOwnedActionId(AidNetherwrathNear);
                 sink.RegisterOwnedActionId(AidNetherwrathFar);
                 sink.RegisterOwnedActionId(AidTimelessSpite);
+                sink.RegisterOwnedTetherId(TetherFixed);
+                sink.RegisterOwnedTetherId(TetherRepBoss);
+                sink.RegisterOwnedTetherId(TetherRepCone);
+                sink.RegisterOwnedTetherId(TetherRepSpread);
+                sink.RegisterOwnedTetherId(TetherRepStack);
             }
 
             public override void Reset()

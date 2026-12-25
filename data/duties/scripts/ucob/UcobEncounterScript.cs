@@ -869,6 +869,7 @@ public sealed class UcobEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidCauterize4);
             sink.RegisterOwnedActionId(AidCauterize5);
             sink.RegisterOwnedHeadmarkerId(IconCauterize);
+            sink.RegisterOwnedTetherId(TetherFireball);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1515,6 +1516,7 @@ public sealed class UcobEncounterScript : EcsEncounterModule
             sink.RegisterOwnedHeadmarkerId(IconMegaflareDive);
             sink.RegisterOwnedHeadmarkerId(IconTwistingDive);
             sink.RegisterOwnedHeadmarkerId(IconLunarDive);
+            sink.RegisterOwnedTetherId(TetherTempestWing);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)

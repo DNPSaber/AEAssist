@@ -296,6 +296,12 @@ public sealed class D11heroesGauntletEncounterScript : MultiBossEncounterScript
                 _baitSuppressUntilSec = 0f;
             }
 
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedHeadmarkerId(IconBaitaway);
+                sink.RegisterOwnedTetherId(TetherCrawling);
+            }
+
             public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
             {
                 if (iconId == IconBaitaway)

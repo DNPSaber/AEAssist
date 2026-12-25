@@ -113,9 +113,13 @@ internal static class WorldHintsAndEdgeLogSystem
         var result = solveOut.Result;
         var cushionSec = solverCfg.SnapshotCushionSec;
 
-        var wouldMissSprintDeadline = float.IsFinite(result.TimeUntilMandatoryMoveSec)
-            && result.TimeUntilMandatoryMoveSec >= 0f
-            && (result.RequiredMoveDistanceYalms / SprintMoveSpeedYalmsPerSec) > result.TimeUntilMandatoryMoveSec;
+        var remainingToThreatSec = float.IsFinite(result.EarliestThreatSec)
+            ? MathF.Max(0f, result.EarliestThreatSec - nowSec)
+            : float.PositiveInfinity;
+        var wouldMissSprintDeadline = float.IsFinite(remainingToThreatSec)
+            && float.IsFinite(result.SlackToDeadlineSec)
+            && result.SlackToDeadlineSec < 0f
+            && (result.RequiredMoveDistanceYalms / SprintMoveSpeedYalmsPerSec) > remainingToThreatSec;
 
         var recAllyId = 0UL;
         var teleportGain = 0f;
@@ -141,7 +145,7 @@ internal static class WorldHintsAndEdgeLogSystem
                 safetyMarginYalms,
                 objective.MoveSpeedYalmsPerSec,
                 wouldMissSprintDeadline,
-                result.TimeUntilMandatoryMoveSec,
+                float.IsFinite(remainingToThreatSec) ? remainingToThreatSec : result.TimeUntilMandatoryMoveSec,
                 objective.HasPreferredAm,
                 in preferredAmHint,
                 out recAllyId,

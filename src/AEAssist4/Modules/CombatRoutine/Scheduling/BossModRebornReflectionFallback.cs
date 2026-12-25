@@ -19,6 +19,9 @@ internal sealed class BossModRebornReflectionFallback
 
     private readonly Func<IEnumerable<Assembly>> _assemblyProvider;
     private readonly string _actionManagerExTypeName;
+    private readonly string _aiManagerTypeName;
+    private readonly string _serviceTypeName;
+    private readonly string _aiConfigTypeName;
     private readonly bool _filterByBossModAssemblyName;
 
     private int _attempted;
@@ -28,20 +31,63 @@ internal sealed class BossModRebornReflectionFallback
     private int _loggedTankbusterError;
     private Func<float?>? _readForbiddenDirNextInSeconds;
     private Func<ulong?>? _readNextTankbusterDamagePlayers;
+    private Func<bool?>? _readAiEnabled;
 
     public BossModRebornReflectionFallback()
-        : this(null, "BossMod.ActionManagerEx", filterByBossModAssemblyName: true)
+        : this(
+            null,
+            "BossMod.ActionManagerEx",
+            filterByBossModAssemblyName: true,
+            "BossMod.AI.AIManager",
+            "BossMod.Service",
+            "BossMod.AI.AIConfig")
     {
     }
 
     internal BossModRebornReflectionFallback(
         Func<IEnumerable<Assembly>>? assemblyProvider = null,
         string actionManagerExTypeName = "BossMod.ActionManagerEx",
-        bool filterByBossModAssemblyName = true)
+        bool filterByBossModAssemblyName = true,
+        string aiManagerTypeName = "BossMod.AI.AIManager",
+        string serviceTypeName = "BossMod.Service",
+        string aiConfigTypeName = "BossMod.AI.AIConfig")
     {
         _assemblyProvider = assemblyProvider ?? (static () => AppDomain.CurrentDomain.GetAssemblies());
         _actionManagerExTypeName = actionManagerExTypeName;
+        _aiManagerTypeName = aiManagerTypeName;
+        _serviceTypeName = serviceTypeName;
+        _aiConfigTypeName = aiConfigTypeName;
         _filterByBossModAssemblyName = filterByBossModAssemblyName;
+    }
+
+    /// <summary>读取当前 BMR AI（自动移动）是否开启；不可用或无法判断时返回 null。</summary>
+    public bool? TryReadAiEnabled()
+    {
+        try
+        {
+            var reader = Volatile.Read(ref _readAiEnabled);
+            if (reader is not null)
+            {
+                var value = reader();
+                if (value is not null)
+                    return value;
+
+                // 已绑定的实例被释放或热重载后清空缓存，重新查找最新活跃程序集实例。
+                Volatile.Write(ref _readAiEnabled, null);
+            }
+
+            if (TryBindActiveAiReader(out var rebound) && rebound is not null)
+            {
+                Volatile.Write(ref _readAiEnabled, rebound);
+                return rebound();
+            }
+        }
+        catch (Exception)
+        {
+            Volatile.Write(ref _readAiEnabled, null);
+        }
+
+        return null;
     }
 
     /// <summary>读取最早一条凝视禁区距离当前世界时钟的剩余秒数；不可用或无禁区时返回 null。</summary>
@@ -97,6 +143,7 @@ internal sealed class BossModRebornReflectionFallback
     {
         Volatile.Write(ref _readForbiddenDirNextInSeconds, null);
         Volatile.Write(ref _readNextTankbusterDamagePlayers, null);
+        Volatile.Write(ref _readAiEnabled, null);
         Volatile.Write(ref _nextRetryAtMs, long.MinValue);
         Volatile.Write(ref _retryCountdown, 0);
         Volatile.Write(ref _loggedForbiddenError, 0);
@@ -127,16 +174,8 @@ internal sealed class BossModRebornReflectionFallback
 
         try
         {
-            var type = FindActionManagerExType();
-            if (type is null)
-            {
-                ScheduleRetry(nowMs);
-                return;
-            }
-
-            var instanceMember = (MemberInfo?)type.GetField("Instance", StaticPublicFlags)
-                ?? type.GetProperty("Instance", StaticPublicFlags);
-            if (instanceMember is null)
+            var (type, instanceMember) = FindActionManagerExType();
+            if (type is null || instanceMember is null)
             {
                 ScheduleRetry(nowMs);
                 return;
@@ -176,19 +215,43 @@ internal sealed class BossModRebornReflectionFallback
             Volatile.Write(ref _retryCountdown, UnreadyRetryCalls);
     }
 
+    private bool TryBindActiveAiReader(out Func<bool?>? reader)
+    {
+        var assemblies = CollectBossModAssemblies();
+        for (var i = assemblies.Count - 1; i >= 0; i--)
+        {
+            var aiManagerType = assemblies[i].GetType(_aiManagerTypeName, throwOnError: false);
+            if (aiManagerType is not null && TryCreateAiManagerReader(aiManagerType, out reader))
+                return true;
+        }
+
+        for (var i = assemblies.Count - 1; i >= 0; i--)
+        {
+            var serviceType = assemblies[i].GetType(_serviceTypeName, throwOnError: false);
+            var aiConfigType = assemblies[i].GetType(_aiConfigTypeName, throwOnError: false);
+            if (serviceType is not null
+                && aiConfigType is not null
+                && TryCreateLegacyAiConfigReader(serviceType, aiConfigType, out reader))
+            {
+                return true;
+            }
+        }
+
+        reader = null;
+        return false;
+    }
+
     private void ResetToFailed()
     {
         Volatile.Write(ref _readForbiddenDirNextInSeconds, null);
         Volatile.Write(ref _readNextTankbusterDamagePlayers, null);
     }
 
-    private Type? FindActionManagerExType()
+    private List<Assembly> CollectBossModAssemblies()
     {
         // 热重载期间正在卸载的旧 ALC 程序集可能仍留在 AppDomain.GetAssemblies() 中；
-        // 遍历全部匹配程序集并优先选择 Instance 非空的最新候选，避免重新钉死旧 ALC。
-        Type? bestActive = null;
-        Type? bestFallback = null;
-
+        // 收集匹配程序集供逆序优先选择活跃最新候选，避免重新钉死旧 ALC。
+        var matches = new List<Assembly>();
         foreach (var assembly in _assemblyProvider())
         {
             if (_filterByBossModAssemblyName)
@@ -201,29 +264,142 @@ internal sealed class BossModRebornReflectionFallback
                 }
             }
 
-            var type = assembly.GetType(_actionManagerExTypeName, throwOnError: false);
+            matches.Add(assembly);
+        }
+
+        return matches;
+    }
+
+    private (Type? Type, MemberInfo? InstanceMember) FindActionManagerExType()
+    {
+        Type? fallbackType = null;
+        MemberInfo? fallbackMember = null;
+        var assemblies = CollectBossModAssemblies();
+        for (var i = assemblies.Count - 1; i >= 0; i--)
+        {
+            var type = assemblies[i].GetType(_actionManagerExTypeName, throwOnError: false);
             if (type is null)
                 continue;
 
-            bestFallback = type;
             var instanceMember = (MemberInfo?)type.GetField("Instance", StaticPublicFlags)
                 ?? type.GetProperty("Instance", StaticPublicFlags);
-            if (instanceMember is not null && TryReadStaticInstance(instanceMember) is not null)
-                bestActive = type;
+            if (instanceMember is null)
+                continue;
+
+            if (ReadStaticMember(instanceMember) is not null)
+                return (type, instanceMember);
+
+            if (fallbackType is null)
+            {
+                fallbackType = type;
+                fallbackMember = instanceMember;
+            }
         }
 
-        return bestActive ?? bestFallback;
+        return (fallbackType, fallbackMember);
     }
 
-    private static object? TryReadStaticInstance(MemberInfo instanceMember)
+    private static bool TryCreateAiManagerReader(Type aiManagerType, out Func<bool?>? reader)
+    {
+        const BindingFlags staticAnyFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+        reader = null;
+        var instanceMember = (MemberInfo?)aiManagerType.GetField("Instance", staticAnyFlags)
+            ?? aiManagerType.GetProperty("Instance", staticAnyFlags);
+        if (instanceMember is null)
+            return false;
+
+        var behMember = (MemberInfo?)aiManagerType.GetField("Beh", InstanceAnyFlags)
+            ?? aiManagerType.GetProperty("Beh", InstanceAnyFlags);
+        var behType = behMember switch
+        {
+            FieldInfo fi => fi.FieldType,
+            PropertyInfo pi => pi.PropertyType,
+            _ => null
+        };
+        if (behMember is null || behType is null || behType.IsValueType)
+            return false;
+
+        // 仅在当前 Instance 非空时绑定，避免热重载残留旧程序集或异步构造未完成时锁死在 null。
+        if (ReadStaticMember(instanceMember) is null)
+            return false;
+
+        reader = () =>
+        {
+            var instance = ReadStaticMember(instanceMember);
+            if (instance is null)
+                return null;
+            return ReadInstanceMember(behMember, instance) is not null;
+        };
+        return true;
+    }
+
+    private static bool TryCreateLegacyAiConfigReader(Type serviceType, Type aiConfigType, out Func<bool?>? reader)
+    {
+        const BindingFlags staticAnyFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+        reader = null;
+        var configMember = (MemberInfo?)serviceType.GetField("Config", staticAnyFlags)
+            ?? serviceType.GetProperty("Config", staticAnyFlags);
+        var configType = configMember switch
+        {
+            FieldInfo fi => fi.FieldType,
+            PropertyInfo pi => pi.PropertyType,
+            _ => null
+        };
+        if (configMember is null || configType is null || configType.IsValueType)
+            return false;
+
+        MethodInfo? getMethod = null;
+        foreach (var candidate in configType.GetMethods(InstanceAnyFlags))
+        {
+            if (string.Equals(candidate.Name, "Get", StringComparison.Ordinal)
+                && candidate.IsGenericMethodDefinition
+                && candidate.GetGenericArguments().Length == 1
+                && candidate.GetParameters().Length == 0)
+            {
+                getMethod = candidate.MakeGenericMethod(aiConfigType);
+                break;
+            }
+        }
+        if (getMethod is null)
+            return false;
+
+        var enabledMember = (MemberInfo?)aiConfigType.GetField("Enabled", InstanceAnyFlags)
+            ?? aiConfigType.GetProperty("Enabled", InstanceAnyFlags);
+        var enabledType = enabledMember switch
+        {
+            FieldInfo fi => fi.FieldType,
+            PropertyInfo pi => pi.PropertyType,
+            _ => null
+        };
+        if (enabledMember is null || enabledType != typeof(bool))
+            return false;
+
+        var config = ReadStaticMember(configMember);
+        if (config is null || getMethod.Invoke(config, null) is null)
+            return false;
+
+        reader = () =>
+        {
+            var cfg = ReadStaticMember(configMember);
+            if (cfg is null)
+                return null;
+            var aiCfg = getMethod.Invoke(cfg, null);
+            if (aiCfg is null)
+                return null;
+            return ReadInstanceMember(enabledMember, aiCfg) is bool enabled ? enabled : null;
+        };
+        return true;
+    }
+
+    private static object? ReadStaticMember(MemberInfo member)
     {
         try
         {
-            return instanceMember switch
+            return member switch
             {
                 FieldInfo field => field.GetValue(null),
                 PropertyInfo prop => prop.GetValue(null),
-                _ => null
+                _ => null,
             };
         }
         catch (Exception)
@@ -231,6 +407,13 @@ internal sealed class BossModRebornReflectionFallback
             return null;
         }
     }
+
+    private static object? ReadInstanceMember(MemberInfo member, object instance) => member switch
+    {
+        FieldInfo field => field.GetValue(instance),
+        PropertyInfo prop => prop.GetValue(instance),
+        _ => null,
+    };
 
     private static Func<float?>? CompileForbiddenDirectionsReader(
         MemberInfo instanceMember,

@@ -16,6 +16,7 @@ internal static class BlackMageOgcdRules
     [
         new("blm.ogcd.transpose-target-lost", TransposeTargetLost),
         new("blm.ogcd.between-the-lines", BetweenTheLinesRule),
+        new("blm.ogcd.retrace", RetraceRule),
         new("blm.ogcd.aetherial-manipulation", AetherialManipulationRule),
         new("blm.ogcd.manafont", ManafontRule),
         new("blm.ogcd.transpose-endgame", TransposeEndgame),
@@ -34,7 +35,6 @@ internal static class BlackMageOgcdRules
         new("blm.ogcd.triplecast", TriplecastRule),
         new("blm.ogcd.potion", BurstPotion),
         new("blm.ogcd.swiftcast", SwiftcastRule),
-        new("blm.ogcd.retrace", RetraceRule),
         new("blm.ogcd.transpose-low-level", TransposeLowLevel),
     ];
 
@@ -89,10 +89,12 @@ internal static class BlackMageOgcdRules
         }
 
         var lease = ctx.TrackerSnapshot.TurretLease;
+        if (!ctx.AutoMobilityEnabled && !lease.BtlRequested)
+            return ResolverResult.NoDecision;
         if (!lease.BtlRequested && (ctx.Moving || ctx.Frame.WorldHints.ForbiddenDirectionsActive))
             return ResolverResult.NoDecision;
 
-        var retraceReady = ctx.Level >= RetraceLevel && ctx.Ready(Retrace);
+        var retraceReady = ctx.AutoRetraceEnabled && ctx.Level >= RetraceLevel && ctx.Ready(Retrace);
         if (lease.RetraceRequested
             || (lease.RetraceMode == BlmRetraceMode.PreferMove && retraceReady && !lease.BtlRequested))
         {
@@ -144,7 +146,8 @@ internal static class BlackMageOgcdRules
     // 0.2. 以太步：规划瞬发/紧急逃生且推荐安全队友净收益达标时飞跃队友（凝视/禁用/不安全绝不触发）。
     private static ResolverResult AetherialManipulationRule(in BlackMageContext ctx)
     {
-        if (ctx.Level < AetherialManipulationLevel
+        if (!ctx.AutoMobilityEnabled
+            || ctx.Level < AetherialManipulationLevel
             || ctx.Frame.WorldHints.ForbiddenDirectionsActive
             || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, AetherialManipulation.Key, 1_500)
             || !ctx.Ready(AetherialManipulation))
@@ -181,31 +184,45 @@ internal static class BlackMageOgcdRules
             with { AllowIdleOgcd = true });
     }
 
-    // 5.8. 魔纹搬迁（Retrace）：确认旧纹不可用/短命且当前已落稳在未来安全停留充足的区域时，把魔纹搬到脚下。
+    // 0.15. 魔纹搬迁（Retrace）：确认旧纹不可用/短命且当前已落稳在未来安全停留充足的区域时，把魔纹搬到脚下。
     private static ResolverResult RetraceRule(in BlackMageContext ctx)
     {
+        if (!CanRetraceNow(in ctx, out var urgent))
+            return ResolverResult.NoDecision;
+
+        if (!urgent && !ctx.Frame.ExecutionWindow.CanSubmitOgcd)
+            return ResolverResult.NoDecision;
+
+        return SelfOgcd(Retrace, allowIdle: urgent);
+    }
+
+    private static bool CanRetraceNow(in BlackMageContext ctx, out bool urgent)
+    {
+        urgent = false;
         if (ctx.Level < RetraceLevel
             || !ctx.LeyLinesActive
             || ctx.CircleOfPowerActive
             || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Retrace.Key, 1_500)
             || !ctx.Ready(Retrace))
         {
-            return ResolverResult.NoDecision;
+            return false;
         }
 
         var lease = ctx.TrackerSnapshot.TurretLease;
+        if (!ctx.AutoRetraceEnabled && !lease.RetraceRequested)
+            return false;
         if (lease.RetraceMode is BlmRetraceMode.Hold or BlmRetraceMode.Disabled)
-            return ResolverResult.NoDecision;
+            return false;
 
         var mob = ctx.Frame.WorldHints.CasterMobility;
         if (!mob.IsAvailable)
-            return ResolverResult.NoDecision;
+            return false;
 
         // 非时间轴强制搬迁时，禁止在移动中、不安全站位或未站稳（SlidecastRatchet 等）期间浪费 40s 冷却搬纹。
         if (!lease.RetraceRequested
             && (ctx.Moving || FrameQuery.IsPositionUnsafe(ctx.Frame) || mob.Regime != CasterMovementRegime.TurretHold))
         {
-            return ResolverResult.NoDecision;
+            return false;
         }
 
         var oldLlUnusable = !mob.CanStayInStationAnchor && (!mob.IsStationAnchorCenterSafe || !mob.IsStationReturnPathSafe);
@@ -219,7 +236,7 @@ internal static class BlackMageOgcdRules
             && !oldLlShortDwell
             && !currentSignificantlySafer)
         {
-            return ResolverResult.NoDecision;
+            return false;
         }
 
         // 校验当前位置未来一段时间确实安全可驻留，避免刚挪完就又要躲下一个机制。
@@ -229,17 +246,17 @@ internal static class BlackMageOgcdRules
             {
                 var requiredCurrentDwell = Math.Min(MinRetraceSafeDwellMs, (int)Math.Max(3_000L, ctx.LeyLinesRemainingMs));
                 if (mob.ExpectedSafeDwellAtCurrentMs < requiredCurrentDwell)
-                    return ResolverResult.NoDecision;
+                    return false;
             }
             if (mob.UpcomingMoveDeadlineMs is > 0 and < MinRetraceSafeDwellMs)
-                return ResolverResult.NoDecision;
+                return false;
             if (lease.RetraceMode != BlmRetraceMode.PreferMove
                 && mob.HasStochasticPrior
                 && mob.StochasticStationDwellProb > 0f
                 && mob.StochasticStationDwellProb < 0.35f
                 && ctx.LeyLinesRemainingMs > 8_000L)
             {
-                return ResolverResult.NoDecision;
+                return false;
             }
         }
 
@@ -248,7 +265,7 @@ internal static class BlackMageOgcdRules
             ? lease.RetraceMinRemainingMs
             : (long)Math.Round(tune.RetraceMinRemainingMs);
         if (ctx.LeyLinesRemainingMs < effectiveMinRem)
-            return ResolverResult.NoDecision;
+            return false;
 
         var confirmMs = oldLlUnusable && mob.ExpectedSafeDwellAtCurrentMs >= MinRetraceSafeDwellMs
             ? Math.Min(RetraceFastConfirmMs, (long)Math.Round(tune.RetraceDisplacedConfirmMs))
@@ -258,14 +275,48 @@ internal static class BlackMageOgcdRules
             && lease.RetraceMode != BlmRetraceMode.PreferMove
             && displacedMs < confirmMs)
         {
-            return ResolverResult.NoDecision;
+            return false;
         }
 
-        var urgent = ctx.LeyLinesRemainingMs <= 6_000L;
-        if (!urgent && !ctx.Frame.ExecutionWindow.CanSubmitOgcd)
-            return ResolverResult.NoDecision;
+        // 避免 effectiveMinRem (6s) 与 <= 6s 仅交于单点死窗：临近下限（effectiveMinRem + 2.5s）或持续离纹超过 4.5s 无织入窗时允许空插回收剩余魔纹加速。
+        var urgentRemainingCeilingMs = Math.Max(8_500L, effectiveMinRem + 2_500L);
+        var sustainedDisplacementMs = Math.Max(4_500L, confirmMs + 2_500L);
+        urgent = lease.RetraceRequested
+            || ctx.LeyLinesRemainingMs <= urgentRemainingCeilingMs
+            || displacedMs >= sustainedDisplacementMs;
+        return true;
+    }
 
-        return SelfOgcd(Retrace, allowIdle: urgent);
+    private static bool IsRetraceOrBtlPendingWeave(in BlackMageContext ctx)
+    {
+        if (!ctx.LeyLinesActive || ctx.CircleOfPowerActive)
+            return false;
+
+        if (CanRetraceNow(in ctx, out _))
+            return true;
+
+        if (ctx.Level < BetweenTheLinesLevel
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, BetweenTheLines.Key, 1_500)
+            || !ctx.Ready(BetweenTheLines))
+        {
+            return false;
+        }
+
+        var lease = ctx.TrackerSnapshot.TurretLease;
+        if (!ctx.AutoMobilityEnabled && !lease.BtlRequested)
+            return false;
+        if (!lease.BtlRequested && (ctx.Moving || ctx.Frame.WorldHints.ForbiddenDirectionsActive))
+            return false;
+
+        var mob = ctx.Frame.WorldHints.CasterMobility;
+        if (!mob.IsAvailable || !mob.IsStationAnchorCenterSafe || !mob.IsStationReturnPathSafe)
+            return false;
+
+        if (!lease.BtlRequested && mob.Regime != CasterMovementRegime.TurretHold)
+            return false;
+
+        var minRemMs = (long)Math.Round(BlackMageTuning.Active.BetweenTheLinesMinRemainingMs);
+        return lease.BtlRequested || ctx.LeyLinesRemainingMs >= minRemMs;
     }
 
     // 1. 魔泉：星极火耗尽魔力且不覆盖 6 层星极魂时立即补满 10000 MP + 3 灵极心 + 悖论 + 云砧；无插槽时优先打无损瞬发开窗防卡 GCD。
@@ -376,6 +427,7 @@ internal static class BlackMageOgcdRules
 
     internal static bool CanStartStarSpirit(in BlackMageContext ctx)
     {
+        var fireTailMpThreshold = ctx.Level >= DespairLevel ? DespairMinMp : ctx.NextFireIVCost;
         if (!ctx.HasTarget
             || !ctx.InCombat
             || ctx.PrecombatEngaging
@@ -383,6 +435,11 @@ internal static class BlackMageOgcdRules
             || ctx.Level < BlizzardIIILevel
             || !ctx.Gauge.InAstralFire
             || ctx.Gauge.AstralFireStacks < ElementStackCap
+            || ctx.Mp is not { } mp
+            || mp >= fireTailMpThreshold
+            || (ctx.Level >= FlareStarLevel && ctx.Gauge.AstralSoulStacks >= AstralSoulCap)
+            || (ctx.Level >= ParadoxLevel && ctx.Gauge.IsParadoxActive && mp >= ParadoxAfMpCost)
+            || (ctx.Level >= FlareStarLevel && !ctx.InstantReady)
             || ctx.ShouldWaitForManafont
             || ctx.ShouldBridgeShortManafontInFire
             || ctx.ShouldEnterBeforeManafontMiniIce
@@ -543,7 +600,18 @@ internal static class BlackMageOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    private static bool NextGcdIsBlizzardIII(in BlackMageContext ctx) => NextGcdIs(in ctx, BlizzardIII);
+    private static bool NextGcdIsBlizzardIII(in BlackMageContext ctx)
+    {
+        var next = ctx.Policy.ForecastGcd(
+            ctx.Frame,
+            ctx.Target,
+            ctx.CircleHits,
+            GcdEvalMode.ForecastUnconstrained,
+            ctx.ResolverContext,
+            ignoreWorldMaxCastTime: true,
+            out _);
+        return next.Outcome == ResolverOutcome.Execute && next.Intent.ActionKey == BlizzardIII.Key;
+    }
 
     // 1.69. 35–57 级冰相回蓝：用即刻冰封 III 替换冰结 I，补满魔力的同时多拿到约 110 点威力。
     private static ResolverResult SwiftcastIceBlizzardIII(in BlackMageContext ctx)
@@ -620,6 +688,8 @@ internal static class BlackMageOgcdRules
         }
 
         var lease = ctx.TrackerSnapshot.TurretLease;
+        if (!ctx.AutoLeyLinesEnabled && !lease.LeyLinesRequested)
+            return ResolverResult.NoDecision;
         if (lease.LeyLinesHeld && !(lease.LeyLinesRequested && lease.LeyLinesForceOverHold))
             return ResolverResult.NoDecision;
 
@@ -632,7 +702,7 @@ internal static class BlackMageOgcdRules
         var llAction = FrameQuery.Action(ctx.Frame, LeyLines.Key);
         var willCap = WillCap(ctx.Frame, LeyLines, capGuardMs);
         var endDump = ctx.FightRemainingMs <= endFightDumpMs;
-        var retraceReady = ctx.Level >= RetraceLevel && ctx.Ready(Retrace);
+        var retraceReady = ctx.AutoRetraceEnabled && ctx.Level >= RetraceLevel && ctx.Ready(Retrace);
         var bypassStochasticGate = willCap || endDump || ((llAction?.CurrentCharges ?? 0) >= 2 && retraceReady);
         var mob = ctx.Frame.WorldHints.CasterMobility;
         if (!bypassStochasticGate && mob.IsAvailable)
@@ -641,7 +711,9 @@ internal static class BlackMageOgcdRules
                 return ResolverResult.NoDecision;
 
             var strongBurstTail = ctx.InHighBuff && ctx.RaidBuffLeftMs is > 0 and <= 12_000;
-            if (!willCap && mob.UpcomingMoveDeadlineMs is > 0 and < 12_000 && !retraceReady && !strongBurstTail)
+            var immediateForcedMove = mob.UpcomingMoveDeadlineMs is > 0 and < 5_000;
+            if (!willCap && !strongBurstTail
+                && (immediateForcedMove || (mob.UpcomingMoveDeadlineMs is > 0 and < 12_000 && !retraceReady)))
                 return ResolverResult.NoDecision;
         }
 
@@ -759,7 +831,7 @@ internal static class BlackMageOgcdRules
         var hasReadyInstantForMovement = HasReadyInstantForMovement(in ctx);
         var needsMultiGcdMove = RequiresMultiGcdMovement(in ctx);
 
-        if (ctx.Moving)
+        if (ctx.Moving || ctx.HardcastRepeatedlyCancelled)
         {
             var preferSwiftOverTriple = swiftReady && !needsMultiGcdMove;
             if (!hasReadyInstantForMovement && !ctx.TransposePending
@@ -770,7 +842,11 @@ internal static class BlackMageOgcdRules
         }
 
         EvaluateStationaryNextGcd(in ctx, hasReadyInstantForMovement, out var nextGcdNeedsCast, out var nextGcdBlockedByMaxCastTime, out var nextGcdCastMs, out var nextGcdKey);
-        if (!nextGcdBlockedByMaxCastTime && SlidecastCoversNonUrgentMove(in ctx, nextGcdCastMs))
+        var tripleWillCap = ctx.InCombat
+            && !(ctx.IsDungeonTrash && ctx.SaveBurst && ctx.PackDying)
+            && !ctx.IsUntimedDungeonBossFinish
+            && WillCap(ctx.Frame, Triplecast, Math.Max(7_500L, (long)(ctx.GcdMs * BlackMageTuning.Active.TripleCapGuardGcds)));
+        if (!nextGcdBlockedByMaxCastTime && !tripleWillCap && SlidecastCoversNonUrgentMove(in ctx, nextGcdCastMs))
             return ResolverResult.NoDecision;
 
         var windowRescueInstant = NeedsWindowEndInstant(in ctx, hasReadyInstantForMovement);
@@ -783,7 +859,7 @@ internal static class BlackMageOgcdRules
         {
             var tripleAction = FrameQuery.Action(ctx.Frame, Triplecast.Key);
             var hasSpareCharge = (tripleAction?.CurrentCharges ?? 0) >= 2;
-            var willCap = WillCap(ctx.Frame, Triplecast, Math.Max(7_500L, (long)(ctx.GcdMs * BlackMageTuning.Active.TripleCapGuardGcds)));
+            var willCap = tripleWillCap;
             var blockGreedyTriple = !CanSpendGreedyTriple(in ctx);
 
             // 灵极冰 I 下发为 3.5s 冰三且即刻冷却时，交三连咏唱加速冰三 + 冰四（CVaR/脚本预留缺口期暂缓非防溢出加速）。
@@ -806,6 +882,20 @@ internal static class BlackMageOgcdRules
                 && ctx.TransposeCooldownMs <= ctx.GcdMs
                 && nextGcdKey == FlareStar.Key
                 && ctx.Frame.ExecutionWindow.CanSubmitOgcd;
+            // 移动换位先打绝望后余 6 层星极魂且无蓝：在绝望织入窗交三连，使耀星 -> 星灵移位 -> 瞬发 UI1 冰三 -> 冰四零卡顿完成。
+            var postDespairFlareStarExit = !ctx.AoeOrCleave
+                && ctx.Level >= FlareStarLevel
+                && ctx.Gauge.InAstralFire
+                && ctx.Gauge.AstralFireStacks >= ElementStackCap
+                && ctx.Gauge.AstralSoulStacks >= AstralSoulCap
+                && (ctx.Mp ?? 0) < DespairMinMp
+                && !ctx.ShouldWaitForManafont
+                && !ctx.ShouldBridgeShortManafontInFire
+                && !ctx.ShouldEnterBeforeManafontMiniIce
+                && ctx.TransposeCooldownMs <= ctx.GcdMs
+                && nextGcdKey == FlareStar.Key
+                && ctx.Frame.ExecutionWindow.CanSubmitOgcd
+                && !BlackMageMicroRollout.IsEndgameSearchActive(ctx.MiniState);
             var buffTailSnap = IsBuffTailCastSnapshotNeeded(in ctx, nextGcdCastMs, nextGcdKey, requireHighValue: false);
 
             var shouldBurstTriple = (nextGcdNeedsCast || (nextGcdBlockedByMaxCastTime && !preferSwiftForSingleCastBlock))
@@ -814,6 +904,7 @@ internal static class BlackMageOgcdRules
                 && ctx.FightRemainingMs > Math.Max(5_500L, ctx.GcdMs * 5L / 2)
                 && (aoeFreezeOrHb2
                     || cleave2SuperLoop
+                    || postDespairFlareStarExit
                     || buffTailSnap
                     || (ctx.HasFireCastAhead
                         && (willCap
@@ -838,7 +929,7 @@ internal static class BlackMageOgcdRules
             return ResolverResult.NoDecision;
 
         var hasReadyInstantForMovement = HasReadyInstantForMovement(in ctx);
-        if (ctx.Moving)
+        if (ctx.Moving || ctx.HardcastRepeatedlyCancelled)
         {
             if (!hasReadyInstantForMovement && !ctx.TransposePending && !(ctx.IsDungeonTrash && ctx.SaveBurst && ctx.PackDying))
                 return SelfOgcd(Swiftcast, allowIdle: true);
@@ -939,8 +1030,9 @@ internal static class BlackMageOgcdRules
         var incompleteIceReady = ctx.Gauge.UmbralIceStacks < ElementStackCap
             && BlackMageMicroRollout.ShouldTransposeIncompleteIceWithFirestarter(in mini);
 
+        var allowIdle = !(!ctx.Frame.ExecutionWindow.CanSubmitOgcd && ctx.HasZeroClipFirestarterTransposeFiller);
         return fullIceReady || incompleteIceReady
-            ? SelfOgcd(Transpose, allowIdle: true)
+            ? SelfOgcd(Transpose, allowIdle: allowIdle)
             : ResolverResult.NoDecision;
     }
 
@@ -1108,6 +1200,8 @@ internal static class BlackMageOgcdRules
             return true;
         if (AmplifierRule(in ctx).Outcome == ResolverOutcome.Execute)
             return true;
+        if (IsRetraceOrBtlPendingWeave(in ctx))
+            return true;
 
         var minLeyLinesWindowMs = Math.Max(10_000L, ctx.GcdMs * 4L);
         var llLease = ctx.TrackerSnapshot.TurretLease;
@@ -1116,6 +1210,7 @@ internal static class BlackMageOgcdRules
             && !ctx.IsUntimedDungeonBossFinish
             && !ctx.LeyLinesActive
             && !(llLease.LeyLinesHeld && !(llLease.LeyLinesRequested && llLease.LeyLinesForceOverHold))
+            && (ctx.AutoLeyLinesEnabled || llLease.LeyLinesRequested)
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, LeyLines.Key, 1_500)
             && !ctx.Moving
             && !FrameQuery.IsPositionUnsafe(ctx.Frame)

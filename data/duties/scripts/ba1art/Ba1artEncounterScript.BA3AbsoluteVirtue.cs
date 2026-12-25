@@ -359,6 +359,12 @@ public sealed partial class Ba1artEncounterScript
                 _sentinelGen = 0u;
             }
 
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedTetherId(TetherDarkAurora);
+                sink.RegisterOwnedTetherId(TetherBrightAurora);
+            }
+
             public override void OnActorCreated(in EncounterActor actor, float nowSec)
             {
                 if (actor.DataId != OidDarkAuroraHelper && actor.DataId != OidBrightAuroraHelper)

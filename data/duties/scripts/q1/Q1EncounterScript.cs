@@ -1867,6 +1867,7 @@ public sealed class Q1EncounterScript : EcsEncounterModule
         {
             sink.RegisterOwnedActionId(Aid.HellishEarth1);
             sink.RegisterOwnedActionId(Aid.HellishEarth2);
+            sink.RegisterOwnedTetherId(Tether.HellishEarth);
         }
 
         public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)

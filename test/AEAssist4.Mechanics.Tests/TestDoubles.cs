@@ -26,6 +26,7 @@ internal sealed class RecordingMechanicSink : IMechanicSink
     public List<LineOfSightShelterSpec> LineOfSightShelters { get; } = [];
     public List<uint> OwnedActionIds { get; } = [];
     public List<uint> OwnedHeadmarkerIds { get; } = [];
+    public List<uint> OwnedTetherIds { get; } = [];
     public ArenaBoundsSpec LastArena { get; private set; }
     public byte ActiveBranchMask { get; private set; }
     public bool HasResolvedBranch { get; private set; }
@@ -47,6 +48,7 @@ internal sealed class RecordingMechanicSink : IMechanicSink
         LineOfSightShelters.Clear();
         OwnedActionIds.Clear();
         OwnedHeadmarkerIds.Clear();
+        OwnedTetherIds.Clear();
     }
 
     public void SubmitHazard(in HazardSpec hazard) => Hazards.Add(hazard);
@@ -74,6 +76,7 @@ internal sealed class RecordingMechanicSink : IMechanicSink
 
     public void RegisterOwnedActionId(uint actionId) => OwnedActionIds.Add(actionId);
     public void RegisterOwnedHeadmarkerId(uint headmarkerId) => OwnedHeadmarkerIds.Add(headmarkerId);
+    public void RegisterOwnedTetherId(uint tetherId) => OwnedTetherIds.Add(tetherId);
     public void SubmitLineOfSightShelter(in LineOfSightShelterSpec spec) => LineOfSightShelters.Add(spec);
 }
 

@@ -521,6 +521,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidBlasterRepeat);
             sink.RegisterOwnedActionId(AidBlasterLast);
             sink.RegisterOwnedActionId(AidBlasterAoe);
+            sink.RegisterOwnedTetherId(TetherBlaster);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1436,6 +1437,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
             sink.RegisterOwnedHeadmarkerId(IconPartySynergySquare);
             sink.RegisterOwnedHeadmarkerId(IconPartySynergyCross);
             sink.RegisterOwnedHeadmarkerId(IconSpotlight);
+            sink.RegisterOwnedTetherId(TetherPartySynergy);
         }
 
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
@@ -1816,6 +1818,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidCosmoMemoryAOE);
             sink.RegisterOwnedActionId(AidLaserShower);
             sink.RegisterOwnedHeadmarkerId(IconOptimizedMeteor);
+            sink.RegisterOwnedTetherId(TetherOptimizedBladedance);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -3012,6 +3015,8 @@ public sealed class TopEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidDeltaOversampledWaveCannonL);
             sink.RegisterOwnedActionId(AidSwivelCannonR);
             sink.RegisterOwnedActionId(AidSwivelCannonL);
+            sink.RegisterOwnedHeadmarkerId(IconRotateCW);
+            sink.RegisterOwnedHeadmarkerId(IconRotateCCW);
         }
 
         public override void OnActorPlayActionTimeline(in EncounterActor actor, ushort timelineId, float nowSec)
@@ -3291,6 +3296,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidRearLasersFirst);
             sink.RegisterOwnedActionId(AidRearLasersRest);
             sink.RegisterOwnedHeadmarkerId(IconSigmaWaveCannon);
+            sink.RegisterOwnedTetherId(TetherSigmaHyperPulse);
         }
 
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
@@ -3625,6 +3631,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidSuperliminalSteelL);
             sink.RegisterOwnedActionId(AidSuperliminalSteelR);
             sink.RegisterOwnedActionId(AidOptimizedBlizzard);
+            sink.RegisterOwnedTetherId(TetherBlaster);
         }
 
         public override void OnActorPlayActionTimeline(in EncounterActor actor, ushort timelineId, float nowSec)

@@ -93,7 +93,7 @@ public sealed class AutoHazardSensor
             ReadOnlySpan<uint>.Empty);
 
     /// <summary>
-    /// 采集当前活跃危险原语及其成对元数据（零堆分配），支持按技能 ID 与头标 ID 分别抑制。
+    /// 采集当前活跃危险原语及其成对元数据（零堆分配），支持按技能 ID、头标 ID 与连线 ID 分别抑制。
     /// </summary>
     public int SenseHazards(
         in CombatFrame frame,
@@ -103,22 +103,29 @@ public sealed class AutoHazardSensor
         bool suppressGenericEventHazards = false,
         IReadOnlySet<uint>? onlineAoeActions = null,
         ReadOnlySpan<uint> engineOwnedActionIds = default,
-        ReadOnlySpan<uint> engineOwnedHeadmarkerIds = default)
+        ReadOnlySpan<uint> engineOwnedHeadmarkerIds = default,
+        ReadOnlySpan<uint> engineOwnedTetherIds = default)
     {
         if (destination.IsEmpty)
             return 0;
 
+        var playerId = frame.Player.ObjectId;
+        var playerSnapshot = frame.Player;
+        var entities = frame.Entities.Span;
+        var party = frame.Party.Span;
+
         var suppressAllGeneric = suppressGenericEventHazards
             && engineOwnedActionIds.IsEmpty
-            && engineOwnedHeadmarkerIds.IsEmpty;
+            && engineOwnedHeadmarkerIds.IsEmpty
+            && engineOwnedTetherIds.IsEmpty;
         if (!suppressAllGeneric)
         {
-            IngestEvents(frame.Events.Events.Span, nowSec, engineOwnedActionIds, engineOwnedHeadmarkerIds);
+            IngestEvents(frame.Events.Events.Span, nowSec, playerId, party, engineOwnedActionIds, engineOwnedHeadmarkerIds, engineOwnedTetherIds);
             if (_eventCapture is not null)
             {
                 var peeked = _eventCapture.CopyPendingEvents(_captureScratch, out _);
                 if (peeked > 0)
-                    IngestEvents(_captureScratch.AsSpan(0, peeked), nowSec, engineOwnedActionIds, engineOwnedHeadmarkerIds);
+                    IngestEvents(_captureScratch.AsSpan(0, peeked), nowSec, playerId, party, engineOwnedActionIds, engineOwnedHeadmarkerIds, engineOwnedTetherIds);
             }
 
             PruneExpiredEvents(nowSec);
@@ -129,10 +136,6 @@ public sealed class AutoHazardSensor
         }
 
         var written = 0;
-        var playerId = frame.Player.ObjectId;
-        var playerSnapshot = frame.Player;
-        var entities = frame.Entities.Span;
-        var party = frame.Party.Span;
 
         // 1. Scan hostile entities AND untargetable non-party BattleNpc casters.
         for (var i = 0; i < entities.Length && written < destination.Length; i++)
@@ -178,6 +181,11 @@ public sealed class AutoHazardSensor
                 if (ev.EventKind == CombatEventKind.Headmarker)
                 {
                     if (ev.ActionId != 0u && IsEngineOwnedActionId(ev.ActionId, engineOwnedHeadmarkerIds))
+                        continue;
+                }
+                else if (ev.EventKind == CombatEventKind.Tether)
+                {
+                    if (ev.ActionId != 0u && IsEngineOwnedActionId(ev.ActionId, engineOwnedTetherIds))
                         continue;
                 }
                 else if (ev.ActionId != 0u && IsEngineOwnedActionId(ev.ActionId, engineOwnedActionIds))
@@ -231,8 +239,11 @@ public sealed class AutoHazardSensor
     private void IngestEvents(
         ReadOnlySpan<CombatEvent> events,
         float nowSec,
+        ulong playerId,
+        ReadOnlySpan<PartyMemberSnapshot> party,
         ReadOnlySpan<uint> engineOwnedActionIds,
-        ReadOnlySpan<uint> engineOwnedHeadmarkerIds)
+        ReadOnlySpan<uint> engineOwnedHeadmarkerIds,
+        ReadOnlySpan<uint> engineOwnedTetherIds)
     {
         for (var i = 0; i < events.Length; i++)
         {
@@ -240,9 +251,20 @@ public sealed class AutoHazardSensor
             if (!TryAdvanceSourceSeq(ev.SourceOrdinal, ev.SourceSequence))
                 continue;
 
+            if (ev.Kind == CombatEventKind.TetherBroken)
+            {
+                RemoveTrackedTethers(ev.ActorObjectId, ev.ActionId);
+                continue;
+            }
+
             if (ev.Kind == CombatEventKind.Headmarker)
             {
                 if (ev.ActionId != 0u && IsEngineOwnedActionId(ev.ActionId, engineOwnedHeadmarkerIds))
+                    continue;
+            }
+            else if (ev.Kind == CombatEventKind.Tether)
+            {
+                if (ev.ActionId != 0u && IsEngineOwnedActionId(ev.ActionId, engineOwnedTetherIds))
                     continue;
             }
             else if (ev.ActionId != 0u && IsEngineOwnedActionId(ev.ActionId, engineOwnedActionIds))
@@ -276,6 +298,11 @@ public sealed class AutoHazardSensor
                     var targetId = ev.TargetObjectId ?? 0UL;
                     if (ev.ActorObjectId == 0 || targetId == 0)
                         break;
+                    if ((!IsPartyObject(ev.ActorObjectId, party) && !IsPartyObject(targetId, party))
+                        || (playerId != 0UL && (ev.ActorObjectId == playerId || targetId == playerId)))
+                    {
+                        break;
+                    }
 
                     UpsertEventHazard(new TrackedEventHazard(
                         CombatEventKind.Tether,
@@ -286,7 +313,7 @@ public sealed class AutoHazardSensor
                         Vector2.Zero,
                         false,
                         DefaultTetherHalfWidthYalms,
-                        nowSec,
+                        nowSec + MathF.Max(0f, DefaultTetherDurationSec - CastSettlementWindowSec),
                         nowSec + DefaultTetherDurationSec));
                     break;
                 }
@@ -304,7 +331,7 @@ public sealed class AutoHazardSensor
                         new Vector2(mapPos.X, mapPos.Z),
                         true,
                         DefaultMapEffectRadiusYalms,
-                        nowSec,
+                        nowSec + MathF.Max(0f, DefaultMapEffectDurationSec - CastSettlementWindowSec),
                         nowSec + DefaultMapEffectDurationSec));
                     break;
                 }
@@ -349,6 +376,29 @@ public sealed class AutoHazardSensor
         }
 
         _eventHazards[oldestIndex] = hazard;
+    }
+
+    private void RemoveTrackedTethers(ulong sourceEntityId, uint tetherId)
+    {
+        if (sourceEntityId == 0UL)
+            return;
+
+        var i = 0;
+        while (i < _activeEventHazardCount)
+        {
+            ref readonly var h = ref _eventHazards[i];
+            if (h.EventKind == CombatEventKind.Tether
+                && h.SourceEntityId == sourceEntityId
+                && (tetherId == 0u || h.ActionId == tetherId))
+            {
+                _activeEventHazardCount--;
+                _eventHazards[i] = _eventHazards[_activeEventHazardCount];
+                _eventHazards[_activeEventHazardCount] = default;
+                continue;
+            }
+
+            i++;
+        }
     }
 
     private void PruneExpiredEvents(float nowSec)
@@ -479,7 +529,12 @@ public sealed class AutoHazardSensor
                 return false;
             }
 
-            var tetherOwner = IsPartyObject(ev.TargetEntityId, party) ? ev.TargetEntityId : ev.SourceEntityId;
+            var targetIsParty = IsPartyObject(ev.TargetEntityId, party);
+            var sourceIsParty = IsPartyObject(ev.SourceEntityId, party);
+            // 敌对/机关非小队实体间的连线属于机制预告或连结标识，并非物理 4y 伤害墙，跳过以免生成穿场硬障。
+            if (!targetIsParty && !sourceIsParty)
+                return false;
+            var tetherOwner = targetIsParty ? ev.TargetEntityId : ev.SourceEntityId;
             hazard = HazardPrimitive.CreateCapsule(a, b, ev.RadiusOrHalfWidth, ev.StartSec, ev.EndSec, HazardCertainty.AllyOwnedDynamic, ownerEntityId: tetherOwner, id: ev.Id);
             return true;
         }

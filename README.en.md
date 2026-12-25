@@ -202,10 +202,10 @@ Commit messages must follow [CONTRIBUTING.md](CONTRIBUTING.md) (enable the local
 <details>
 <summary><strong>Maintainers: Building a Release &amp; Publishing</strong></summary>
 
-To build and package locally without publishing, run:
+To run a fast local Release build of the host and built-in ACRs (plus `Timelines/_baseline/` and `Duties/`, skipping tests, tools, and zips), run `.\build-release.bat`; to build and package everything locally without publishing, run:
 
 ```powershell
-.\build-release.bat
+.\build-release.bat full
 ```
 
 Outputs are written to `Output/Release/AEAssist4.zip` (a flat Dalamud package containing the plugin, all 23 built-in ACRs, `Timelines/_baseline/`, `Duties/`, and `TimelineSkills/`) and `Output/Release/pluginmaster.json`.

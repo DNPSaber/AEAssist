@@ -500,6 +500,30 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             bmrEnabledCheckbox.Click();
             Require(cr.BossModIntegrationEnabled == initialBmrEnabled, "BossModIntegrationEnabled did not flip back after second click");
 
+            var initialPresetPositional = cr.BossModPresetPositionalBridge;
+            var presetPositionalCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("integrations.bmr_preset_positional"));
+            var presetPositionalTip = session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("integrations.bmr_preset_positional_ai_tip"));
+            if (initialPresetPositional)
+                presetPositionalTip.ExpectVisible();
+            else
+                presetPositionalTip.ExpectNotVisible();
+
+            presetPositionalCheckbox.Click();
+            Require(cr.BossModPresetPositionalBridge == !initialPresetPositional, "BossModPresetPositionalBridge did not flip after click");
+            session.StepFrame(4);
+            if (cr.BossModPresetPositionalBridge)
+                presetPositionalTip.ExpectVisible();
+            else
+                presetPositionalTip.ExpectNotVisible();
+
+            presetPositionalCheckbox.Click();
+            Require(cr.BossModPresetPositionalBridge == initialPresetPositional, "BossModPresetPositionalBridge did not flip back after second click");
+            session.StepFrame(4);
+            if (initialPresetPositional)
+                presetPositionalTip.ExpectVisible();
+            else
+                presetPositionalTip.ExpectNotVisible();
+
             session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("actions.bmr_raidwide_lead")).SetSlider("5.0");
             Require(cr.EffectiveBossModRaidwideLeadMs == 5_000L, $"Expected BmrRaidwideLeadMs=5000, got {cr.EffectiveBossModRaidwideLeadMs}");
             session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("actions.bmr_tankbuster_lead")).SetSlider("6.0");

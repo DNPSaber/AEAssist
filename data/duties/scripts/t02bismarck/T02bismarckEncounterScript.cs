@@ -462,6 +462,11 @@ public sealed class T02bismarckEncounterScript : EncounterModule, IEncounterScri
 
         public override void Reset() => _tethered = false;
 
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedTetherId(SanuwaLinkTetherId);
+        }
+
         public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
             if (tether.TetherId == SanuwaLinkTetherId)

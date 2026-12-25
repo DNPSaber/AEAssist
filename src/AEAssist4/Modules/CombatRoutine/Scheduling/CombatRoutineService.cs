@@ -1357,7 +1357,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             executionEnabled && !IsPaused && !IsStopped && !actionsSuppressed,
             isAnyCasting);
         _execution.SetCastSettleHold(castSettleHold, worldHintsOutput.HoldCasts || movementHoldCasts);
-        SyncStopFlushState(frame.Header.SampledAtMs, executionEnabled && !IsPaused && !IsStopped);
+        SyncStopFlushState(frame.Header.SampledAtMs, executionEnabled && !IsPaused && !IsStopped, frame.Player.IsMoving == true);
 
         var gcdRemainingMs = gcdRemMsForPonr;
         var state = new ExecutionHostState(
@@ -1841,6 +1841,24 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             return (isAnyCasting, false);
         }
 
+        // 同 ActionId 背靠背连读且中间未采样到空读条帧时，按剩余读条时间回跳识别新读条并重置确认态，避免旧确认吞掉新读条强断。
+        var currentCastEndsAtMs = combatCast is not null && frame.Player.CastRemainingMs is { } currentCastRemMs
+            ? nowMs + Math.Max(0L, currentCastRemMs)
+            : long.MaxValue;
+        var restartedSameActionCast = combatCast is { } activeForRestart
+            && _trackedCastActionId == activeForRestart.ActionId
+            && _trackedCastEndsAtMs != long.MaxValue
+            && currentCastEndsAtMs != long.MaxValue
+            && currentCastEndsAtMs > _trackedCastEndsAtMs + 250L;
+        if (restartedSameActionCast)
+        {
+            _trackedCastConfirmed = false;
+            _trackedCastSawMovement = false;
+            _lastBossModCancelCastMs = long.MinValue;
+            _pendingHostCancelReason = null;
+            _pendingHostCancelActionId = 0;
+        }
+
         if (_trackedCastActionId != 0 && !_trackedCastConfirmed)
         {
             foreach (ref readonly var evt in frame.Events.Events.Span)
@@ -1929,9 +1947,15 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
 
             if (cancelReason is { } reason)
             {
-                if (_lastBossModCancelCastMs == long.MinValue
-                    || nowMs < _lastBossModCancelCastMs
-                    || nowMs - _lastBossModCancelCastMs >= BossModCancelCastCooldownMs)
+                // 本读条已收到服务器 ActionEffect 确认（仅剩客户端读条视觉尾段）时不再重复触发 BossModForceCancelCast 断条噪声。
+                var alreadyConfirmedVisualTail = reason == CastCancelReason.BossModForceCancelCast
+                    && _trackedCastConfirmed
+                    && _trackedCastActionId == currentCast.ActionId
+                    && frame.Player.CastRemainingMs is null or <= 500L;
+                if (!alreadyConfirmedVisualTail
+                    && (_lastBossModCancelCastMs == long.MinValue
+                        || nowMs < _lastBossModCancelCastMs
+                        || nowMs - _lastBossModCancelCastMs >= BossModCancelCastCooldownMs))
                 {
                     if (_actions.TryCancelCast(frame.Player.ObjectId))
                     {
@@ -2045,7 +2069,9 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         return false;
     }
 
-    private void SyncStopFlushState(long sampledAtMs, bool active)
+    internal bool IsStopFlushDeferringCastNow => _execution.IsStopFlushDeferringCast(_execution.LastHostState);
+
+    private void SyncStopFlushState(long sampledAtMs, bool active, bool playerIsMoving = false)
     {
         if (!active)
         {
@@ -2053,8 +2079,17 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             return;
         }
 
+        var localMovementActive = _movementArbiter is not null && _movementArbiter.LastDecision.LocalMovementActive;
+        var microRequestActive = _microMovement is not null && _microMovement.LatestMicroRequest.IsActive;
+        // 玩家与本地运动仲裁均已静止时无需再做读条前刹停延后，避免 450ms 队列窗内产生不必要的 sched.cast.block。
+        if (!playerIsMoving && !localMovementActive && !microRequestActive)
+        {
+            _execution.SetStopFlushState(false);
+            return;
+        }
+
         var awaitingArbiterStop = _movementArbiter is not null
-            && _movementArbiter.LastDecision.LocalMovementActive
+            && localMovementActive
             && !_movementArbiter.IsStopFlushActive;
 
         if (_microMovement is not null)

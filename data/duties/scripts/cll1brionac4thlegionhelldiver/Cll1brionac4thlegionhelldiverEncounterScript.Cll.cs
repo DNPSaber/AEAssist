@@ -732,6 +732,16 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             _activationSec = 0f;
         }
 
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedHeadmarkerId(IconPlayerPlus);
+            sink.RegisterOwnedHeadmarkerId(IconPlayerMinus);
+            sink.RegisterOwnedHeadmarkerId(IconOrbPlus);
+            sink.RegisterOwnedHeadmarkerId(IconOrbMinus);
+            sink.RegisterOwnedTetherId(TetherPoleShift);
+            sink.RegisterOwnedTetherId(TetherMagnetism);
+        }
+
         public override void OnActorCreated(in EncounterActor actor, float nowSec)
         {
             if ((actor.DataId == CLL1Brionac4thLegionHelldiverModule.LightsphereOid || actor.DataId == CLL1Brionac4thLegionHelldiverModule.ShadowsphereOid) && _orbCount < MaxOrbs)
@@ -996,7 +1006,11 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             _activationSec = 0f;
         }
 
-        public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(ActionId);
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(ActionId);
+            sink.RegisterOwnedTetherId(TetherId);
+        }
 
         public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {

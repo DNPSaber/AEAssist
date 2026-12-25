@@ -6,6 +6,8 @@ public sealed class BaitAwayComponent : EncounterComponent
     /// <summary>最大并发引导目标数。</summary>
     public const int MaxBaits = 8;
 
+    private const float SnapshotWindowSec = 0.35f;
+
     private struct BaitEntry
     {
         public ulong SourceId;
@@ -80,6 +82,8 @@ public sealed class BaitAwayComponent : EncounterComponent
             sink.RegisterOwnedActionId(ActionId);
         if (IconId != 0u)
             sink.RegisterOwnedHeadmarkerId(IconId);
+        if (TetherId != 0u)
+            sink.RegisterOwnedTetherId(TetherId);
     }
 
     /// <inheritdoc />
@@ -160,13 +164,14 @@ public sealed class BaitAwayComponent : EncounterComponent
                 });
             }
 
+            var startSec = MathF.Max(world.NowSec, b.EndSec - SnapshotWindowSec);
             if (b.TargetId == selfId)
             {
                 if (_protectObstacleDataIds.Length > 0)
                 {
                     ObstacleProtectionHelper.EmitCircleProtectionZones(
                         in world, sink, _protectObstacleDataIds, Param1,
-                        b.StartSec, b.EndSec, (ActionId != 0u ? ActionId : IconId) ^ 0x54000000u,
+                        startSec, b.EndSec, (ActionId != 0u ? ActionId : IconId) ^ 0x54000000u,
                         _skipCoveredByActionIds, _skipCoveringRadiusYalms);
                 }
                 continue;
@@ -176,18 +181,20 @@ public sealed class BaitAwayComponent : EncounterComponent
                 continue;
 
             var id = (ActionId != 0u ? ActionId : IconId) ^ unchecked((uint)b.TargetId);
+            // 坦克死刑引导由非坦克成员主动提前远离，避免被 SRD TrustOwner 延后到最后 1s 才仓促断条撤离。
+            var certainty = IsTankBuster ? HazardCertainty.DeterministicStatic : HazardCertainty.AllyOwnedDynamic;
             if (Shape == HazardShape.Circle)
             {
                 sink.SubmitHazard(HazardSpec.Circle(
-                    target.PosXZ, Param1, b.StartSec, b.EndSec,
-                    HazardCertainty.AllyOwnedDynamic, b.TargetId, id, dangerWeight: 2f, actionId: ActionId));
+                    target.PosXZ, Param1, startSec, b.EndSec,
+                    certainty, b.TargetId, id, dangerWeight: 2f, actionId: ActionId));
             }
             else if (world.TryFindActor(b.SourceId, out var src))
             {
                 var facing = MechanicsMath.FacingBetween(src.PosXZ, target.PosXZ);
                 var spec = Shape == HazardShape.Rect
-                    ? HazardSpec.Rect(src.PosXZ, facing, Param1, Param2, b.StartSec, b.EndSec, certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: b.SourceId, id: id, actionId: ActionId)
-                    : HazardSpec.Cone(src.PosXZ, facing, Param1, Param2, b.StartSec, b.EndSec, certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: b.SourceId, id: id, actionId: ActionId);
+                    ? HazardSpec.Rect(src.PosXZ, facing, Param1, Param2, startSec, b.EndSec, certainty: certainty, ownerEntityId: b.TargetId, id: id, actionId: ActionId)
+                    : HazardSpec.Cone(src.PosXZ, facing, Param1, Param2, startSec, b.EndSec, certainty: certainty, ownerEntityId: b.TargetId, id: id, actionId: ActionId);
                 sink.SubmitHazard(in spec);
             }
         }

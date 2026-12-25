@@ -181,14 +181,14 @@ public struct HardConstraintBuffer
         }
     }
 
-    /// <summary>是否存在至少一条分摊/踩塔圆盘硬约束。</summary>
+    /// <summary>是否存在至少一条分摊/踩塔圆盘或直线分摊走廊硬约束。</summary>
     public readonly bool HasSoakDiskConstraint
     {
         get
         {
             for (var i = 0; i < _count; i++)
             {
-                if (_entries[i].Goal.Kind == GoalKind.SoakDisk)
+                if (_entries[i].Goal.Kind is GoalKind.SoakDisk or GoalKind.SoakCorridor)
                     return true;
             }
             return false;
@@ -315,7 +315,11 @@ public struct HardConstraintBuffer
         {
             var e = _entries[i];
             if (IsEntrySpatiallySatisfiedAt(in e, candidate, inActiveStationAnchor, nowSec))
+            {
+                if (e.Goal.EntryRadiusYalms > 0f)
+                    total += e.Goal.ComputeInnerPullPenalty(candidate);
                 continue;
+            }
 
             var distViolation = ComputeEntryViolationDistance(in e, candidate, inActiveStationAnchor, nowSec);
             GetPriorityPenaltyScale(e.Priority, out var basePenalty, out var slope);
@@ -335,7 +339,14 @@ public struct HardConstraintBuffer
         {
             var e = _entries[i];
             if (IsEntrySpatiallySatisfiedAt(in e, p, inActiveStationAnchor, nowSec))
+            {
+                if (e.Goal.EntryRadiusYalms > 0f && e.Goal.ComputeInnerPullPenalty(p) > 0f)
+                {
+                    var pullGoal = e.Goal with { DistanceWeight = 0f };
+                    grad += pullGoal.ComputeGradient(p, selfPos);
+                }
                 continue;
+            }
 
             GetPriorityPenaltyScale(e.Priority, out _, out var slope);
             if (e.Goal.Kind != GoalKind.None && !e.Goal.IsSatisfiedAt(p, inActiveStationAnchor))
@@ -462,7 +473,7 @@ public struct HardConstraintBuffer
         var spatialCenters = 0;
         for (var i = 0; i < _count; i++)
         {
-            if (_entries[i].Goal.Kind != GoalKind.None)
+            if (_entries[i].Goal.Kind is not (GoalKind.None or GoalKind.StayOutside))
             {
                 centroid += _entries[i].Goal.TargetPosition;
                 spatialCenters++;
@@ -616,11 +627,37 @@ public struct HardConstraintBuffer
                     var maxR = g.Kind == GoalKind.PointAnchor && !g.RequiresExactOccupancy
                         ? MathF.Max(g.DeadbandYalms, (inActiveStationAnchor || g.IsInActiveStationAnchor) ? 6.0f : 4.0f)
                         : MathF.Max(g.DeadbandYalms, g.MaxRangeYalms);
-                    var safeR = MathF.Max(0f, maxR - 0.05f);
+                    var safeR = g.Kind == GoalKind.SoakDisk && g.EntryRadiusYalms > 0f
+                        ? g.EntryRadiusYalms
+                        : MathF.Max(0f, maxR - 0.05f);
                     var delta = p - g.TargetPosition;
                     var len = delta.Length();
                     if (len > safeR && len > 1e-5f)
                         p = g.TargetPosition + ((delta / len) * safeR);
+                    break;
+                }
+                case GoalKind.SoakCorridor:
+                {
+                    g.ProjectOntoCorridor(p, out var along, out var lateral, out var fwd, out var right);
+                    var endBuffer = MathF.Min(0.5f, (g.CorridorLengthYalms - g.MinRangeYalms) * 0.25f);
+                    var safeAlong = Math.Clamp(along, g.MinRangeYalms + endBuffer, g.CorridorLengthYalms - endBuffer);
+                    var safeHalfW = g.EntryRadiusYalms > 0f
+                        ? g.EntryRadiusYalms
+                        : MathF.Max(0f, g.MaxRangeYalms - 0.1f);
+                    var safeLat = Math.Clamp(lateral, -safeHalfW, safeHalfW);
+                    p = g.TargetPosition + (fwd * safeAlong) + (right * safeLat);
+                    break;
+                }
+                case GoalKind.StayOutside:
+                {
+                    var safeMin = g.MinRangeYalms + 0.35f;
+                    var delta = p - g.TargetPosition;
+                    var len = delta.Length();
+                    if (len < safeMin)
+                    {
+                        var dir = len > 1e-5f ? delta / len : Vector2.UnitX;
+                        p = g.TargetPosition + (dir * safeMin);
+                    }
                     break;
                 }
                 case GoalKind.MeleeTargetRing:

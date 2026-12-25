@@ -302,8 +302,11 @@ public sealed class DR2d21066EncounterScript : MultiBossEncounterScript
                 _numCasts = 0;
             }
 
-            public override void RegisterOwnedIds(IMechanicSink sink) =>
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
                 sink.RegisterOwnedActionId(HolyChainPlayerTetherActionId);
+                sink.RegisterOwnedTetherId(HolyChainTetherId);
+            }
 
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {

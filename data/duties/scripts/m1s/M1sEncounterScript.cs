@@ -406,6 +406,8 @@ public sealed class M1sEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidLeapingQuadrupleCrossingShadeL);
             sink.RegisterOwnedActionId(AidLeapingQuadrupleCrossingShadeProtean);
             sink.RegisterOwnedActionId(AidLeapingQuadrupleCrossingShadeAoe);
+            sink.RegisterOwnedTetherId(TetherLeap);
+            sink.RegisterOwnedTetherId(TetherSoulshade);
         }
 
         public override void OnActorCreated(in EncounterActor actor, float nowSec)
@@ -1371,6 +1373,7 @@ public sealed class M1sEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidRainingCatsLast);
             sink.RegisterOwnedActionId(AidRainingCatsTether);
             sink.RegisterOwnedActionId(AidRainingCatsStack);
+            sink.RegisterOwnedTetherId(TetherRainingCats);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)

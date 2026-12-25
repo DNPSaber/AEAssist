@@ -628,6 +628,8 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             sink.RegisterOwnedHeadmarkerId(IconHeavensflameTriangle);
             sink.RegisterOwnedHeadmarkerId(IconHeavensflameSquare);
             sink.RegisterOwnedHeadmarkerId(IconHeavensflameCross);
+            sink.RegisterOwnedTetherId(TetherHolyShieldBash);
+            sink.RegisterOwnedTetherId(TetherHeavensflame);
         }
 
         private void AddShape(uint id, HazardShape shape, Vector2 origin, float facing, float p1, float p2, float startSec, float endSec, ulong ownerId)
@@ -2015,6 +2017,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidDarkdragonDive3);
             sink.RegisterOwnedActionId(AidDarkdragonDive4);
             sink.RegisterOwnedActionId(AidSoulTether);
+            sink.RegisterOwnedTetherId(TetherHolyShieldBash);
         }
 
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
@@ -2403,6 +2406,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidWingsOfSalvationAoe);
             sink.RegisterOwnedHeadmarkerId(IconSkywardLeapP5);
             sink.RegisterOwnedHeadmarkerId(IconCauterize);
+            sink.RegisterOwnedTetherId(TetherSpiralPierce);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -2686,6 +2690,9 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidHallowedWingsAoeRight);
             sink.RegisterOwnedActionId(AidCauterizeN);
             sink.RegisterOwnedActionId(AidCauterizeH);
+            sink.RegisterOwnedTetherId(TetherFlameIceBreathNear);
+            sink.RegisterOwnedTetherId(TetherFlameBreath);
+            sink.RegisterOwnedTetherId(TetherIceBreath);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)

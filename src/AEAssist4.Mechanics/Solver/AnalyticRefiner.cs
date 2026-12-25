@@ -65,7 +65,9 @@ internal static class AnalyticRefiner
             var isLast = i == len - 1;
             var relT = ws.CorridorArrivalTimes[i];
             var departT = ws.CorridorDepartTimes[i];
-            var pt = domain.ClampWalkable(CoarseSippPlanner.GetCellCenter(ws, ws.CorridorCells[i]), nowSec + relT);
+            var cellCenter = CoarseSippPlanner.GetCellCenter(ws, ws.CorridorCells[i]);
+            var isOutsideRecoveryIntermediate = !isLast && !domain.Arena.IsUnbounded && !ws.Cells[ws.CorridorCells[i]].IsWalkable;
+            var pt = isOutsideRecoveryIntermediate ? cellCenter : domain.ClampWalkable(cellCenter, nowSec + relT);
             // 中间走廊格保留 SIPP 格心做拉直，避免梯度精修把拐点拉入障碍边沿；仅终点格做解析精修。
             var candidate = isLast
                 ? RefinePoint(ws, in domain, pt, startPos, in goal, in hardConstraints, in combatValue, useLayeredObjective, inActiveStationAnchor, nowSec + relT, cfg, earliestThreatSec)
@@ -78,7 +80,7 @@ internal static class AnalyticRefiner
                     && domain.ContainsWalkable(anchor, nowSec + anchorTime)
                     && domain.ContainsWalkable(anchor, nowSec + departT)
                     && EvaluateMinSdfWithDynamicSweep(ws, anchor, nowSec + anchorTime, nowSec + departT, cfg) >= 0f
-                    && IsSegmentClear(ws, in domain, anchor, candidate, nowSec + departT, nowSec + relT, cfg);
+                    && IsSegmentClear(ws, in domain, anchor, candidate, nowSec + departT, nowSec + relT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate);
 
                 if (canWaitAtAnchor)
                 {
@@ -121,7 +123,7 @@ internal static class AnalyticRefiner
             }
 
             // 检查是否可通过直线切线跳过中间格，并记录最近可达拐点供拐弯处拉直使用。
-            if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + relT, cfg))
+            if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + relT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate))
             {
                 lastClearPt = candidate;
                 lastClearRelT = relT;
@@ -154,7 +156,7 @@ internal static class AnalyticRefiner
                 if (wpCount >= SolverWorkspace.MaxWaypoints)
                     break;
 
-                if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + relT, cfg))
+                if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + relT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate))
                 {
                     lastClearPt = candidate;
                     lastClearRelT = relT;
@@ -316,7 +318,8 @@ internal static class AnalyticRefiner
         Vector2 b,
         float startTimeSec,
         float endTimeSec,
-        in SolverConfig cfg)
+        in SolverConfig cfg,
+        bool requireEndWalkable = true)
     {
         const float ClearThreshold = -0.01f;
         var dist = Vector2.Distance(a, b);
@@ -324,8 +327,15 @@ internal static class AnalyticRefiner
             return false;
         var steps = Math.Clamp((int)MathF.Ceiling(dist / 0.35f), 2, 128);
         var startWalkable = domain.ContainsWalkable(a, startTimeSec);
-        if (domain.FloorGrid is { HasData: true } floorGrid && !floorGrid.IsSegmentClearOfWalls(a, b))
+        var enteredWalkable = startWalkable;
+        var hasBoundedArena = !domain.Arena.IsUnbounded;
+        var prevOutsideSigned = hasBoundedArena
+            ? domain.Arena.SignedDistanceInside(a, applyPlayerInset: false)
+            : 0f;
+        var floorGrid = domain.FloorGrid is { HasData: true } activeFg ? activeFg : null;
+        if (floorGrid is not null && !floorGrid.IsSegmentClearOfWalls(a, b))
             return false;
+        var leftBlockedFloor = floorGrid is null || floorGrid.GetCellState(a) != DynamicFloorCellState.Blocked;
         var hazardCount = Math.Min(ws.ActiveHazardCount, 64);
 
         // 记录起点已身处其中的活跃危险（如已踩进毒池或读条末段）：允许沿 SDF 单调改善逃离，仍严禁踏入任何其他活跃危险。
@@ -352,14 +362,48 @@ internal static class AnalyticRefiner
             var t = s / (float)steps;
             var p = Vector2.Lerp(a, b, t);
             var evalSec = startTimeSec + ((endTimeSec - startTimeSec) * t);
-            if (startWalkable)
+            if (enteredWalkable)
             {
                 if (!domain.ContainsWalkable(p, evalSec))
                     return false;
             }
-            else if (s == steps && !domain.ContainsWalkable(p, evalSec))
+            else if (domain.ContainsWalkable(p, evalSec))
             {
-                return false;
+                enteredWalkable = true;
+                leftBlockedFloor = true;
+            }
+            else
+            {
+                if (s == steps)
+                {
+                    if (requireEndWalkable)
+                        return false;
+                    if (floorGrid is not null && floorGrid.GetCellState(p) == DynamicFloorCellState.Blocked)
+                        return false;
+                }
+                if (s > 0)
+                {
+                    if (hasBoundedArena)
+                    {
+                        var curOutsideSigned = domain.Arena.SignedDistanceInside(p, applyPlayerInset: false);
+                        if (curOutsideSigned < prevOutsideSigned - 0.05f)
+                            return false;
+                        prevOutsideSigned = curOutsideSigned;
+                    }
+                    if (floorGrid is not null)
+                    {
+                        var cellState = floorGrid.GetCellState(p);
+                        if (cellState == DynamicFloorCellState.Blocked)
+                        {
+                            if (leftBlockedFloor)
+                                return false;
+                        }
+                        else
+                        {
+                            leftBlockedFloor = true;
+                        }
+                    }
+                }
             }
 
             if (activeOccupiedMask == 0UL)

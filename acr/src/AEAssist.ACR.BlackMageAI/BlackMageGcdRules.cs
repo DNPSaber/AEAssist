@@ -38,11 +38,11 @@ internal static class BlackMageGcdRules
 
     private static readonly PriorityRule<BlackMageContext>[] MovementFallbackRules =
     [
-        new("blm.gcd.movement-af-thunder", MovementAfThunder),
         new("blm.gcd.movement-paradox", MovementParadox),
+        new("blm.gcd.movement-despair", MovementDespair),
+        new("blm.gcd.movement-af-thunder", MovementAfThunder),
         new("blm.gcd.movement-firestarter", MovementFirestarter),
         new("blm.gcd.movement-thunder", MovementThunder),
-        new("blm.gcd.movement-despair", MovementDespair),
         new("blm.gcd.movement-polyglot", MovementPolyglot),
         new("blm.gcd.movement-umbral-soul", MovementUmbralSoul),
         new("blm.gcd.movement-thunder-fallback", MovementThunderFallback),
@@ -171,6 +171,11 @@ internal static class BlackMageGcdRules
         var soloCasualBurst = !RaidBuffQuery.HasPartyBuffer(ctx.Frame)
             && ctx.Frame.Encounter.IsHighEndDuty != true
             && (ctx.InBurstOpenPhase || ctx.LeyLinesActive || ctx.HasMedicated);
+        var noDamageBuffSoloMobilityReserve = !RaidBuffQuery.HasPartyBuffer(ctx.Frame)
+            && ctx.Frame.Encounter.IsHighEndDuty != true
+            && !ctx.HasMedicated
+            && ctx.Policy.GetRaidBuffRemainingMs(ctx.Frame, ctx.Target.ObjectId) <= 0
+            && gauge.PolyglotStacks <= 1;
         var potionReadyForNextWeave = !ctx.Frame.BurstDisabled
             && BlackMageMicroRollout.IsBossOrHighEndTarget(in ctx)
             && ctx.FightRemainingMs > BurstPotionGuard.DefaultMinRemainingMs
@@ -201,13 +206,14 @@ internal static class BlackMageGcdRules
         var deferToExitIceFirst = gauge.InUmbralIce
             && (ctx.IceReadyToLeave || ctx.TransposePending)
             && ctx.RaidBuffLeftMs > ctx.GcdMs * 2L
-            && !(ctx.Ready(LeyLines) && !ctx.LeyLinesActive && !ctx.Moving && !gauge.IsParadoxActive);
+            && !((ctx.AutoLeyLinesEnabled || ctx.TrackerSnapshot.TurretLease.LeyLinesRequested) && ctx.Ready(LeyLines) && !ctx.LeyLinesActive && !ctx.Moving && !gauge.IsParadoxActive);
         var deferToReachAf3First = gauge.InAstralFire
             && gauge.AstralFireStacks < ElementStackCap
             && !ctx.AoeOrCleave
             && (ctx.Firestarter || (ctx.Level >= ParadoxLevel && gauge.IsParadoxActive && ctx.Mp >= ParadoxAfMpCost))
             && ctx.RaidBuffLeftMs > ctx.GcdMs * 3L;
         var dumpForBuff = (inHighBuff || soloCasualBurst)
+            && !noDamageBuffSoloMobilityReserve
             && !potionImminent
             && !deferForFlareStar
             && !deferToExitIceFirst
@@ -223,8 +229,14 @@ internal static class BlackMageGcdRules
             && gauge.AstralSoulStacks >= AstralSoulCap
             && gauge.InAstralFire
             && ctx.CanCast(FlareStar);
+        var untimedBossFinishDump = ctx.FightRemainingMs == long.MaxValue
+            && !ctx.IsDungeonTrash
+            && ctx.Target.IsDummy != true
+            && ctx.TargetHpPercent is > 0 and <= 3
+            && !holdPolyForImminentFlareStar;
         var dumpForEnd = (ctx.FightRemainingMs <= endDumpWindowMs && !holdPolyForImminentFlareStar)
-            || (ctx.FightEnding && gauge.PolyglotStacks > 0 && (!gauge.InAstralFire || ctx.Mp < FireIVMpCost));
+            || (ctx.FightEnding && gauge.PolyglotStacks > 0 && (!gauge.InAstralFire || ctx.Mp < FireIVMpCost))
+            || untimedBossFinishDump;
         var polyDowntimeMaxMs = (long)Math.Round(tune.PolyDowntimeDumpMaxMs);
         var dumpForDowntime = (ctx.GcdDowntimeImminent
                 && ((maxPoly > 0 && gauge.PolyglotStacks >= maxPoly)
@@ -263,7 +275,7 @@ internal static class BlackMageGcdRules
             && !(ctx.Level >= AmplifierLevel && ctx.Ready(Amplifier))
             && !BlackMageOgcdRules.NeedsUrgentWeaveSlotInFire(in ctx);
 
-        var polyFloor = ctx.TrackerSnapshot.TurretLease.CachedPolyFloor;
+        var polyFloor = Math.Max(ctx.TrackerSnapshot.TurretLease.CachedPolyFloor, ctx.SavePolyglotEnabled ? (byte)1 : (byte)0);
         var bypassPolyReserve = inHighBuff
             || polyOvercapping
             || ampOvercap
@@ -443,7 +455,8 @@ internal static class BlackMageGcdRules
                 && ctx.CanCast(Flare))
                 return Hit(Flare);
 
-            var saveParadoxForLl2Weave = ctx.LeyLinesActive
+            var saveParadoxForLl2Weave = ctx.AutoLeyLinesEnabled
+                && ctx.LeyLinesActive
                 && ctx.FightRemainingMs > 20_000
                 && FrameQuery.Action(ctx.Frame, LeyLines.Key) is { CurrentCharges: >= 1 };
             var earlyParadoxForUrgentWeave = !ctx.InstantReady
@@ -495,7 +508,17 @@ internal static class BlackMageGcdRules
                 return Hit(Fire);
         }
 
-        if (level >= BlizzardIIILevel && ctx.CanCast(BlizzardIII))
+        // 读条受限（如移动或窄 MaxCastTimeMs 介于冰三 1.75s 半读条与炽炎 2.0s 之间）且火相仍有未完成工作时，
+        // 绝不因冰三半读条落入窗内而提前切冰丢蓝/丢星极魂，交由移动瞬发兜底或即刻/三连处理。
+        var preserveAstralFire = ctx.PreserveFireMp
+            || (ctx.CastConstrained
+                && !ctx.InstantReady
+                && !ctx.GcdDowntimeImminent
+                && !BlackMageMicroRollout.ShouldUseInstantFinisherForWindowEnd(ctx.MiniState)
+                && ((level >= FlareStarLevel && gauge.AstralSoulStacks >= AstralSoulCap)
+                    || (level >= FireIVLevel && mp >= ctx.NextFireIVCost)));
+
+        if (!preserveAstralFire && level >= BlizzardIIILevel && ctx.CanCast(BlizzardIII))
         {
             // 66–89 级没有瞬发绝望/悖论提供免费双插窗口：在 GCD 排队窗内先等，让宿主在 GCD 就绪时通过 Idle oGCD 织入星灵移位与三连。
             if (!ctx.Forecast
@@ -509,7 +532,7 @@ internal static class BlackMageGcdRules
 
             return ctx.ShouldWaitForManafont ? ResolverResult.NoDecision : Hit(BlizzardIII);
         }
-        if (level < BlizzardIIILevel && ctx.CanCast(Blizzard))
+        if (!preserveAstralFire && level < BlizzardIIILevel && ctx.CanCast(Blizzard))
             return ctx.ShouldWaitForManafont ? ResolverResult.NoDecision : Hit(Blizzard);
 
         return ResolverResult.NoDecision;
@@ -700,6 +723,27 @@ internal static class BlackMageGcdRules
 
             if (ctx.ShouldTransposeIceExitWithoutFirestarter)
                 return ctx.IsForecastWithTransposeLookahead && ctx.CanUse(Paradox) ? Hit(Paradox) : ResolverResult.NoDecision;
+
+            // 持火苗且冰相刚硬读完冰四（如移动导致冰悖论先打）：优先以到期雷/通晓开零卡顿星灵移位插槽，否则留窗让星灵移位切 AF1 打 1.4x 火苗爆炎（+196p）。
+            if (ctx.ShouldTransposeIceExitWithFirestarter)
+            {
+                if (ctx.IsForecastWithTransposeLookahead)
+                    return ctx.CanUse(FireIII) ? Hit(FireIII) : ResolverResult.NoDecision;
+
+                if (!ctx.Frame.ExecutionWindow.CanSubmitOgcd && ctx.HasZeroClipFirestarterTransposeFiller)
+                {
+                    if (ctx.Thunderhead && !ctx.DotBlacklisted && !ctx.SkipDotForDyingTrash
+                        && ctx.DotRemainingMs <= 6_000
+                        && ctx.ThunderAction is { } iceExitTh && ctx.CanUse(iceExitTh))
+                        return Hit(iceExitTh);
+                    var iceExitPolyFloor = Math.Max(ctx.TrackerSnapshot.TurretLease.CachedPolyFloor, ctx.SavePolyglotEnabled ? 1 : 0);
+                    if (gauge.PolyglotStacks > Math.Max(0, iceExitPolyFloor)
+                        && ctx.PolyglotAction is { } iceExitPoly && ctx.CanCast(iceExitPoly))
+                        return Hit(iceExitPoly);
+                }
+
+                return ResolverResult.NoDecision;
+            }
 
             if (level >= FireIIILevel && (ctx.Firestarter || !ctx.CannotHardcast || ctx.InstantReady) && ctx.CanCast(FireIII))
                 return Hit(FireIII);

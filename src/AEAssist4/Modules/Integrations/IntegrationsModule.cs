@@ -14,6 +14,18 @@ using Dalamud.Plugin;
 
 namespace AEAssist4.Integrations;
 
+// 自动身位提示状态枚举：用于区分开关未启、已让位、AI 未开启、移动已暂停、未选预设、就绪与未知降级。
+internal enum BmrPositionalNoticeState : byte
+{
+    None = 0,
+    Yielded = 1,
+    AiOff = 2,
+    MovementPaused = 3,
+    NoPreset = 4,
+    Ready = 5,
+    Unknown = 6,
+}
+
 // 主窗口「插件联动」模块：集中管理 BossModReborn 联动配置与实时状态，并展示所有自动生效的双向联动与 IPC 接口。
 [Module]
 internal sealed class IntegrationsModule : IModule
@@ -47,7 +59,9 @@ internal sealed class IntegrationsModule : IModule
     private bool _hasCachedBmrStatus;
     private string? _cachedBmrLang;
     private BossModStatusSnapshot _cachedBmrStatus;
+    private BossModStatusSnapshot _currentBmrStatus;
     private string _cachedBmrConnectedText = string.Empty;
+    private string _cachedBmrAiText = string.Empty;
     private string _cachedBmrFlagsText = string.Empty;
     private string _cachedBmrTimersText = string.Empty;
     private bool _changed;
@@ -102,6 +116,7 @@ internal sealed class IntegrationsModule : IModule
 
         if (activeTab == 0)
         {
+            _currentBmrStatus = _combatRoutine?.BossModStatus ?? default;
             _bmrConfigCard.Draw();
             _bmrStatusCard.Draw();
             _bmrAutoCard.Draw();
@@ -120,10 +135,33 @@ internal sealed class IntegrationsModule : IModule
     //  页签 0：BossModReborn
     // ════════════════════════════════════════════════════════════
 
+    internal static BmrPositionalNoticeState EvaluatePositionalNotice(
+        bool integrationEnabled,
+        bool presetPositionalEnabled,
+        bool yieldedToHostMovement,
+        in BossModStatusSnapshot status)
+    {
+        if (!presetPositionalEnabled)
+            return BmrPositionalNoticeState.None;
+        if (!integrationEnabled)
+            return BmrPositionalNoticeState.Unknown;
+        if (yieldedToHostMovement)
+            return BmrPositionalNoticeState.Yielded;
+        if (!status.PluginLoaded || status.AiEnabled is null)
+            return BmrPositionalNoticeState.Unknown;
+        if (status.AiEnabled == false)
+            return BmrPositionalNoticeState.AiOff;
+        if (status.AiMovementPaused == true)
+            return BmrPositionalNoticeState.MovementPaused;
+        if (string.IsNullOrWhiteSpace(status.ActivePresetName))
+            return BmrPositionalNoticeState.NoPreset;
+        return BmrPositionalNoticeState.Ready;
+    }
+
     private void DrawBmrConfigContent()
     {
         var settings = _configuration.CombatRoutine;
-        var status = _combatRoutine?.BossModStatus ?? default;
+        var status = _currentBmrStatus;
 
         UiText.Label(App.Loc("integrations.bmr_config_card")); // BossModReborn 联动设置
         UiLayout.SameLine();
@@ -147,12 +185,70 @@ internal sealed class IntegrationsModule : IModule
         using (UiLayout.Disabled(!settings.BossModIntegrationEnabled))
         {
             var presetPositionalBridge = settings.BossModPresetPositionalBridge;
-            if (ConfigCheckbox.Draw(App.Loc("integrations.bmr_preset_positional"), ref presetPositionalBridge)) // 通过 BMR 预设驱动自动身位
+            if (ConfigCheckbox.Draw(App.Loc("integrations.bmr_preset_positional"), ref presetPositionalBridge)) // 通过 BossModReborn 预设驱动自动身位
             {
                 settings.BossModPresetPositionalBridge = presetPositionalBridge;
                 _changed = true;
             }
-            UiTooltip.ForLast(App.Loc("integrations.bmr_preset_positional_hint")); // 通过 BMR 预设驱动自动身位说明
+            UiTooltip.ForLast(App.Loc("integrations.bmr_preset_positional_hint")); // 将期望身位写入 BossModReborn 当前预设的「移动至指定身位」模块；需开启 BMR 的 AI 功能与自动移动，官方版还需关闭其身位跟随开关。
+            var yieldedToHostMovement = (_configuration.Mechanics.Enabled && _configuration.Mechanics.ControlMovement)
+                || _configuration.DutyFlow.Enabled;
+            var notice = EvaluatePositionalNotice(
+                settings.BossModIntegrationEnabled,
+                settings.BossModPresetPositionalBridge,
+                yieldedToHostMovement,
+                in status);
+            switch (notice)
+            {
+                case BmrPositionalNoticeState.Yielded:
+                    UiLayout.SameLine();
+                    StatusBadge.Info(App.Loc("integrations.bmr_positional_badge_yielded")); // 已让位
+                    break;
+                case BmrPositionalNoticeState.AiOff:
+                    UiLayout.SameLine();
+                    StatusBadge.Warning(App.Loc("integrations.bmr_positional_badge_ai_off")); // AI 未开启
+                    break;
+                case BmrPositionalNoticeState.MovementPaused:
+                    UiLayout.SameLine();
+                    StatusBadge.Warning(App.Loc("integrations.bmr_positional_badge_paused")); // 移动已暂停
+                    break;
+                case BmrPositionalNoticeState.NoPreset:
+                    UiLayout.SameLine();
+                    StatusBadge.Warning(App.Loc("integrations.bmr_positional_badge_no_preset")); // 未选预设
+                    break;
+                case BmrPositionalNoticeState.Ready:
+                    UiLayout.SameLine();
+                    StatusBadge.Success(App.Loc("integrations.bmr_positional_badge_ready")); // AI 已就绪
+                    break;
+            }
+            if (notice is BmrPositionalNoticeState.Yielded
+                or BmrPositionalNoticeState.AiOff
+                or BmrPositionalNoticeState.MovementPaused
+                or BmrPositionalNoticeState.NoPreset
+                or BmrPositionalNoticeState.Unknown)
+            {
+                using (UiLayout.Indent())
+                {
+                    switch (notice)
+                    {
+                        case BmrPositionalNoticeState.Yielded:
+                            UiBanner.Info(App.Loc("integrations.bmr_preset_positional_yielded_tip")); // 当前已开启机制避险移动或副本流程，BossModReborn 自动身位已自动让位暂停。
+                            break;
+                        case BmrPositionalNoticeState.AiOff:
+                            UiBanner.Warning(App.Loc("integrations.bmr_preset_positional_ai_off_tip")); // 检测到 BossModReborn 的 AI 功能未开启，自动身位当前不会生效。请在 BMR 中开启 AI 或输入 /bmrai on。
+                            break;
+                        case BmrPositionalNoticeState.MovementPaused:
+                            UiBanner.Warning(App.Loc("integrations.bmr_preset_positional_paused_tip")); // 检测到 BossModReborn 已暂停移动，自动身位当前不会走位，请在 BMR 中取消暂停移动。
+                            break;
+                        case BmrPositionalNoticeState.NoPreset:
+                            UiBanner.Warning(App.Loc("integrations.bmr_preset_positional_no_preset_tip")); // BossModReborn 当前未选择预设，请在 BMR 中选用包含「移动至指定身位」模块的预设。
+                            break;
+                        case BmrPositionalNoticeState.Unknown:
+                            UiBanner.Info(App.Loc("integrations.bmr_preset_positional_ai_tip")); // 需开启 BossModReborn 的 AI 功能与自动移动，并选用含「移动至指定身位」模块的预设才能生效。
+                            break;
+                    }
+                }
+            }
 
             var raidwideLead = settings.EffectiveBossModRaidwideLeadSeconds;
             using (UiLayout.WithItemWidth(ControlWidth))
@@ -242,7 +338,7 @@ internal sealed class IntegrationsModule : IModule
         UiText.Label(App.Loc("actions.bmr_status_section")); // BossModReborn 实时状态
         UiLayout.Divider();
 
-        var status = _combatRoutine?.BossModStatus ?? default;
+        var status = _currentBmrStatus;
         if (!settings.BossModIntegrationEnabled)
         {
             using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
@@ -261,6 +357,7 @@ internal sealed class IntegrationsModule : IModule
         UiText.Wrapped(_cachedBmrConnectedText);
         using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
         {
+            UiText.Wrapped(_cachedBmrAiText);
             UiText.Wrapped(_cachedBmrFlagsText);
             UiText.Wrapped(_cachedBmrTimersText);
         }
@@ -287,6 +384,20 @@ internal sealed class IntegrationsModule : IModule
         var no = App.Loc("actions.bmr_val_no"); // 否
         var unknown = App.Loc("actions.bmr_val_unknown"); // 未知
         var none = App.Loc("actions.bmr_status_none"); // --
+        var aiLabel = status.AiEnabled switch
+        {
+            true => App.Loc("actions.bmr_val_on"), // 已开启
+            false => App.Loc("actions.bmr_val_off"), // 未开启
+            null => unknown,
+        };
+        var presetLabel = string.IsNullOrWhiteSpace(status.ActivePresetName)
+            ? none
+            : status.ActivePresetName!;
+        _cachedBmrAiText = App.Loc(
+            "actions.bmr_status_ai",
+            aiLabel,
+            FormatOptionalBool(status.AiMovementPaused, yes, no, unknown),
+            presetLabel); // AI 状态：{0} | 移动暂停：{1} | 当前预设：{2}
         var castLimit = status.MaxCastTimeMs is { } maxCast
             ? string.Create(CultureInfo.InvariantCulture, $"{maxCast}ms")
             : none;
@@ -326,7 +437,7 @@ internal sealed class IntegrationsModule : IModule
         UiText.Bullet(App.Loc("integrations.bmr_auto_predictions")); // 团伤 / 死刑 / 击退预测
         UiText.Bullet(App.Loc("integrations.bmr_auto_dash"));        // 自动位移与脚下安全检查
         UiText.Bullet(App.Loc("integrations.bmr_auto_world_hints")); // 上天 / 易伤窗口与驱散提示
-        UiText.Bullet(App.Loc("integrations.bmr_auto_positional"));  // 近战身位反向广播
+        UiText.Bullet(App.Loc("integrations.bmr_auto_positional"));  // 近战身位广播：实时告知 BossModReborn 下一个身位需求（背/侧），配合 BMR 的 AI 自动走位。
     }
 
     // ════════════════════════════════════════════════════════════

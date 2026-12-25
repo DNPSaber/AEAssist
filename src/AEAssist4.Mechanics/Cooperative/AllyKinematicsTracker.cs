@@ -84,6 +84,21 @@ public sealed class AllyKinematicsTracker
     /// <summary>滑动窗口时长（秒）。</summary>
     public float WindowSec => _windowSec;
 
+    /// <summary>当前处于活跃追踪态的队友数量。</summary>
+    public int TrackedCount
+    {
+        get
+        {
+            var count = 0;
+            for (var s = 0; s < MaxTrackedAllies; s++)
+            {
+                if (_slots[s].Active)
+                    count++;
+            }
+            return count;
+        }
+    }
+
     /// <summary>清空全部采样。</summary>
     public void Reset() { Array.Clear(_slots); Array.Clear(_samples); }
 

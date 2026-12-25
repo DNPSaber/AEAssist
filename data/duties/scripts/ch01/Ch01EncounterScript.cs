@@ -621,6 +621,8 @@ public sealed class Ch01EncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidGrimEmbraceBackward);
             sink.RegisterOwnedActionId(AidGrimEmbraceAoe);
             sink.RegisterOwnedHeadmarkerId(IconGrimEmbraceCountdown);
+            sink.RegisterOwnedTetherId(TetherGrimEmbraceForward);
+            sink.RegisterOwnedTetherId(TetherGrimEmbraceBackward);
         }
 
         private int FindOrAddBait(ulong entityId)
@@ -2375,6 +2377,7 @@ public sealed class Ch01EncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidEvilSeedAoe);
             sink.RegisterOwnedActionId(AidThornyVine);
             sink.RegisterOwnedActionId(AidThornyVineAoe);
+            sink.RegisterOwnedTetherId(TetherThornyVine);
         }
 
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)

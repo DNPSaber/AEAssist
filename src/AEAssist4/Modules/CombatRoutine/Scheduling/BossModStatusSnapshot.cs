@@ -27,4 +27,7 @@ public readonly record struct BossModStatusSnapshot(
     long? KnockbackInMs,
     long? NextDowntimeInMs,
     long? NextVulnerableInMs,
-    long? NextVulnerableEndInMs);
+    long? NextVulnerableEndInMs,
+    bool? AiEnabled = null,
+    bool? AiMovementPaused = null,
+    string? ActivePresetName = null);
