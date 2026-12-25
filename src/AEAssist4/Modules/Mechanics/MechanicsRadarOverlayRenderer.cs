@@ -894,6 +894,82 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
                 }
                 break;
             }
+            case HazardKind.LineOfSight:
+            {
+                var maxRange = MathF.Max(0.5f, prim.Param1);
+                if (prim.LoSMode == LineOfSightMode.Rect)
+                {
+                    var fwd = HazardPrimitive.DirectionFromFacing(prim.FacingRadians);
+                    var right = new Vector2(fwd.Y, -fwd.X);
+                    var hw = prim.Param2 > 0f ? prim.Param2 : maxRange;
+                    DrawRectQuad(drawList, in transform, prim.Origin, fwd, right, maxRange, 0f, hw, fillCol, strokeCol);
+                }
+                else
+                {
+                    var center = transform.WorldToScreen(prim.Origin);
+                    var radiusPx = MathF.Max(2f, maxRange * pxPerYalm);
+                    drawList.AddCircleFilled(center, radiusPx, fillCol, 32);
+                    drawList.AddCircle(center, radiusPx, strokeCol, 32, 1.2f);
+                }
+
+                // 绘制存活遮挡体及其后方安全阴影区（青绿色半透明覆盖，便于 2D 雷达直观辨识掩体）。
+                const uint ShadowFill = 0x554CE0A0u;
+                const uint ShadowStroke = 0xCC4CE0A0u;
+                const uint BlockerFill = 0xAA8A9BA8u;
+                const uint BlockerStroke = 0xFFE6EEF2u;
+                var blockerCount = Math.Min((int)prim.LoSBlockerCount, LineOfSightShelterSpec.MaxBlockers);
+                var blockers = prim.LoSBlockers;
+                var rectDir = prim.LoSMode == LineOfSightMode.Rect ? HazardPrimitive.DirectionFromFacing(prim.FacingRadians) : Vector2.Zero;
+                var rectRight = new Vector2(rectDir.Y, -rectDir.X);
+                const int segs = 6;
+                Span<Vector2> innerPts = stackalloc Vector2[segs + 1];
+                Span<Vector2> outerPts = stackalloc Vector2[segs + 1];
+                for (var b = 0; b < blockerCount; b++)
+                {
+                    var blocker = blockers[b];
+                    if (!float.IsFinite(blocker.CenterXZ.X) || !float.IsFinite(blocker.CenterXZ.Y) || blocker.RadiusYalms <= 0.05f)
+                        continue;
+
+                    if (prim.LoSMode == LineOfSightMode.Rect)
+                    {
+                        var startOffset = prim.LoSSafeInsideHitbox ? -blocker.RadiusYalms : 0.1f;
+                        var shadowOrigin = blocker.CenterXZ + (rectDir * startOffset);
+                        var shadowLen = MathF.Max(0.5f, maxRange + blocker.RadiusYalms);
+                        DrawRectQuad(drawList, in transform, shadowOrigin, rectDir, rectRight, shadowLen, 0f, blocker.RadiusYalms, ShadowFill, ShadowStroke);
+                    }
+                    else
+                    {
+                        var toB = blocker.CenterXZ - prim.Origin;
+                        var distB = toB.Length();
+                        if (distB > blocker.RadiusYalms + 1e-3f)
+                        {
+                            var angleToB = MathF.Atan2(toB.X, toB.Y);
+                            var halfAngle = MathF.Asin(Math.Clamp(blocker.RadiusYalms / distB, 0f, 1f));
+                            var innerR = prim.LoSSafeInsideHitbox ? MathF.Max(0f, distB - blocker.RadiusYalms) : (distB + 0.1f);
+                            var outerR = MathF.Max(innerR + 0.5f, maxRange);
+                            for (var s = 0; s <= segs; s++)
+                            {
+                                var ang = angleToB + halfAngle * ((2f * s / segs) - 1f);
+                                var dir = HazardPrimitive.DirectionFromFacing(ang);
+                                innerPts[s] = transform.WorldToScreen(prim.Origin + (dir * innerR));
+                                outerPts[s] = transform.WorldToScreen(prim.Origin + (dir * outerR));
+                                if (s > 0)
+                                    drawList.AddQuadFilled(innerPts[s - 1], outerPts[s - 1], outerPts[s], innerPts[s], ShadowFill);
+                            }
+                            drawList.AddPolyline(ref innerPts[0], segs + 1, ShadowStroke, ImDrawFlags.None, 1.0f);
+                            drawList.AddPolyline(ref outerPts[0], segs + 1, ShadowStroke, ImDrawFlags.None, 1.0f);
+                            drawList.AddLine(innerPts[0], outerPts[0], ShadowStroke, 1.0f);
+                            drawList.AddLine(innerPts[segs], outerPts[segs], ShadowStroke, 1.0f);
+                        }
+                    }
+
+                    var bc = transform.WorldToScreen(blocker.CenterXZ);
+                    var br = MathF.Max(2f, blocker.RadiusYalms * pxPerYalm);
+                    drawList.AddCircleFilled(bc, br, BlockerFill, 16);
+                    drawList.AddCircle(bc, br, BlockerStroke, 16, 1.2f);
+                }
+                break;
+            }
             default:
             {
                 var center = transform.WorldToScreen(prim.Origin);

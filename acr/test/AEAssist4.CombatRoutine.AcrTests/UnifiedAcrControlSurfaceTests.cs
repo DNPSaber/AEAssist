@@ -19,12 +19,12 @@ public sealed class UnifiedAcrControlSurfaceTests
     [Theory]
     [InlineData("BardAI", "BardAI.dll", JobId.Bard, new[] { "mit.party.troubadour", "mit.party.natures_minne", "util.cleanse.wardens_paean", "util.anti_kb" }, new[] { "dot", "hold_apex" })]
     [InlineData("MachinistAI", "MachinistAI.dll", JobId.Machinist, new[] { "mit.party.tactician", "mit.party.dismantle", "util.anti_kb" }, new string[0])]
-    [InlineData("WarriorAI", "WarriorAI.dll", JobId.Warrior, new[] { "mit.party.reprisal", "mit.party.shake_it_off", "mit.self.rampart", "mit.self.vengeance", "mit.self.bloodwhetting", "mit.self.thrill", "mit.self.holmgang", "mit.ally.nascent_flash", "util.anti_kb" }, new[] { "auto-pull" })]
+    [InlineData("WarriorAI", "WarriorAI.dll", JobId.Warrior, new[] { "mit.party.reprisal", "mit.party.shake_it_off", "mit.self.rampart", "mit.self.vengeance", "mit.self.bloodwhetting", "mit.self.thrill", "mit.self.holmgang", "mit.ally.nascent_flash", "util.anti_kb" }, new[] { "auto-pull", "reserve-dash" })]
     [InlineData("WhiteMageAI", "WhiteMageAI.dll", JobId.WhiteMage, new[] { "mit.party.temperance", "mit.party.liturgy", "mit.party.plenary", "mit.ally.benison", "mit.ally.aquaveil", "util.anti_kb" }, new[] { "heal" })]
     [InlineData("PictomancerAI", "PictomancerAI.dll", JobId.Pictomancer, new[] { "mit.party.addle", "mit.party.tempera_grassa", "mit.self.tempera_coat", "util.anti_kb" }, new string[0])]
-    [InlineData("PaladinAI", "PaladinAI.dll", JobId.Paladin, new[] { "mit.party.reprisal", "mit.party.divine_veil", "mit.party.passage_of_arms", "mit.self.rampart", "mit.self.sentinel", "mit.self.sheltron", "mit.self.bulwark", "mit.self.hallowed_ground", "mit.ally.intervention", "mit.ally.cover", "util.anti_kb" }, new[] { "auto-pull" })]
-    [InlineData("DarkKnightAI", "DarkKnightAI.dll", JobId.DarkKnight, new[] { "mit.party.reprisal", "mit.party.dark_missionary", "mit.self.rampart", "mit.self.shadow_wall", "mit.self.dark_mind", "mit.self.oblation", "mit.self.blackest_night", "mit.self.living_dead", "mit.ally.blackest_night", "mit.ally.oblation", "util.anti_kb" }, new[] { "auto-pull" })]
-    [InlineData("GunbreakerAI", "GunbreakerAI.dll", JobId.Gunbreaker, new[] { "mit.party.reprisal", "mit.party.heart_of_light", "mit.self.rampart", "mit.self.nebula", "mit.self.camouflage", "mit.self.heart_of_corundum", "mit.self.aurora", "mit.self.superbolide", "mit.ally.heart_of_corundum", "mit.ally.aurora", "util.anti_kb" }, new[] { "auto-pull" })]
+    [InlineData("PaladinAI", "PaladinAI.dll", JobId.Paladin, new[] { "mit.party.reprisal", "mit.party.divine_veil", "mit.party.passage_of_arms", "mit.self.rampart", "mit.self.sentinel", "mit.self.sheltron", "mit.self.bulwark", "mit.self.hallowed_ground", "mit.ally.intervention", "mit.ally.cover", "util.anti_kb" }, new[] { "auto-pull", "reserve-dash" })]
+    [InlineData("DarkKnightAI", "DarkKnightAI.dll", JobId.DarkKnight, new[] { "mit.party.reprisal", "mit.party.dark_missionary", "mit.self.rampart", "mit.self.shadow_wall", "mit.self.dark_mind", "mit.self.oblation", "mit.self.blackest_night", "mit.self.living_dead", "mit.ally.blackest_night", "mit.ally.oblation", "util.anti_kb" }, new[] { "auto-pull", "reserve-dash" })]
+    [InlineData("GunbreakerAI", "GunbreakerAI.dll", JobId.Gunbreaker, new[] { "mit.party.reprisal", "mit.party.heart_of_light", "mit.self.rampart", "mit.self.nebula", "mit.self.camouflage", "mit.self.heart_of_corundum", "mit.self.aurora", "mit.self.superbolide", "mit.ally.heart_of_corundum", "mit.ally.aurora", "util.anti_kb" }, new[] { "auto-pull", "reserve-dash" })]
     [InlineData("ScholarAI", "ScholarAI.dll", JobId.Scholar, new[] { "mit.party.sacred_soil", "mit.party.expedient", "mit.party.fey_illumination", "mit.party.seraph", "mit.party.seraphism", "mit.ally.excogitation", "mit.ally.protraction", "util.anti_kb" }, new[] { "heal", "quick-energy-drain" })]
     [InlineData("AstrologianAI", "AstrologianAI.dll", JobId.Astrologian, new[] { "mit.party.collective_unconscious", "mit.party.neutral_sect", "mit.party.macrocosmos", "mit.party.earthly_star", "mit.ally.exaltation", "mit.ally.celestial_intersection", "util.anti_kb" }, new[] { "heal" })]
     [InlineData("SageAI", "SageAI.dll", JobId.Sage, new[] { "mit.party.kerachole", "mit.party.holos", "mit.party.panhaima", "mit.party.philosophia", "mit.ally.taurochole", "mit.ally.haima", "mit.ally.krasis", "util.anti_kb" }, new[] { "heal" })]
@@ -91,6 +91,8 @@ public sealed class UnifiedAcrControlSurfaceTests
 
             var controlsPane = Assert.Single(ui.Panes, pane => pane.Kind == OverlayPaneKind.Controls);
             Assert.Equal(expectedOverlayControls, controlsPane.ItemKeys);
+            if (job is JobId.Paladin or JobId.Warrior or JobId.DarkKnight or JobId.Gunbreaker)
+                Assert.False(Assert.Single(ui.Controls, c => c.Key == "reserve-dash").DefaultValue.Bool);
         }
     }
 

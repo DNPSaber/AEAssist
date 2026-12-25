@@ -164,12 +164,16 @@ jobs:
       # 下一步 Perf & GC gate 会单独跑 RuntimePerfGateTests，此处排除 gate=perf 避免重复执行。
       - name: Test host
         shell: powershell
-        run: dotnet test test/AEAssist4.CombatRoutine.Tests -c Release -p:Platform=x64 --no-build --filter "gate!=perf"
+        run: |
+          dotnet test test/AEAssist4.CombatRoutine.Tests -c Release -p:Platform=x64 --no-build --filter "gate!=perf"
+          dotnet test test/AEAssist4.NativeLayout.Tests -c Release -p:Platform=x64 --no-build --filter "gate!=perf"
 
       # 宿主性能、零分配与 GC/ALC 回归门禁。
       - name: Perf & GC gate
         shell: powershell
-        run: dotnet test test/AEAssist4.CombatRoutine.Tests -c Release -p:Platform=x64 --no-build --filter FullyQualifiedName~RuntimePerfGateTests
+        run: |
+          dotnet test test/AEAssist4.CombatRoutine.Tests -c Release -p:Platform=x64 --no-build --filter FullyQualifiedName~RuntimePerfGateTests
+          dotnet test test/AEAssist4.NativeLayout.Tests -c Release -p:Platform=x64 --no-build --filter "gate=perf"
 
   acr:
     # 与 host 同机同标签；两个 job 各自 checkout、各自构建，不共享工作区。

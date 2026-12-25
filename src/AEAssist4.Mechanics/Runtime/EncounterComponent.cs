@@ -100,6 +100,8 @@ public abstract class EncounterComponent
 
     /// <summary>每帧更新内部状态（零堆分配）。</summary>
     public virtual void Update(in EncounterWorldView world) { }
+    /// <summary>注册本组件接管的 ActionId / HeadmarkerId（由 <see cref="EncounterModule.Emit"/> 自动调用，零堆分配）。</summary>
+    public virtual void RegisterOwnedIds(IMechanicSink sink) { }
     /// <summary>向统一机制槽提交本帧信号（零堆分配）。</summary>
     public virtual void Emit(in EncounterWorldView world, IMechanicSink sink) { }
 }

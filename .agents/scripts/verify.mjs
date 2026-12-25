@@ -10,6 +10,7 @@ const LOG_DIR = join(ROOT, 'artifacts', 'agent-logs')
 
 const TEST_PROJECTS = {
   host: join(ROOT, 'test', 'AEAssist4.CombatRoutine.Tests', 'AEAssist4.CombatRoutine.Tests.csproj'),
+  native: join(ROOT, 'test', 'AEAssist4.NativeLayout.Tests', 'AEAssist4.NativeLayout.Tests.csproj'),
   acr: join(ROOT, 'acr', 'test', 'AEAssist4.CombatRoutine.AcrTests', 'AEAssist4.CombatRoutine.AcrTests.csproj'),
 }
 
@@ -271,13 +272,15 @@ function main() {
 
   if (isGlobal || opts.scope === 'all') {
     addTest('host')
+    addTest('native')
     addTest('acr')
   } else if (opts.scope === 'host') {
     addTest('host')
+    if (!opts.classFilter && !opts.methodFilter) addTest('native')
   } else if (opts.scope === 'acr') {
     addTest('acr')
   } else {
-    for (const key of ['host', 'acr']) {
+    for (const key of ['host', 'native', 'acr']) {
       for (const proj of changedProj) {
         if (closures[key].has(normKey(proj))) {
           addTest(key)

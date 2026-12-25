@@ -1,0 +1,441 @@
+using System.Runtime.InteropServices;
+using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Framework.MemApi;
+using AEAssist4.Framework.Services;
+using Dalamud.Game;
+using Dalamud.Game.ClientState.Objects.SubKinds;
+using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.Game.Object;
+using Lumina;
+using Lumina.Data;
+using Lumina.Excel;
+using Xunit;
+using ContractActionKind = AEAssist4.CombatRoutine.Contracts.ActionKind;
+
+namespace AEAssist4.NativeLayout.Tests;
+
+// 验证真机帧与 MemApiAction.SampleActionState 的替换解析、多充能复唱、附加复唱组及队列读数行为。
+public sealed class MemApiActionStateTests
+{
+    private static readonly object NativeAddressesGate = new();
+
+    [ThreadStatic]
+    private static NativeActionStubState? _stub;
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, true)]
+    public void QueuableGcdRequiresBothNativeUnlockAndEnoughLevels(bool nativeUnlock, bool levelEnough, bool usable)
+    {
+        const uint canonicalId = 123;
+        const uint adjustedId = 456;
+        var client = DispatchProxyStub.Create<IClientState>((method, _) => method.Name == "get_IsLoggedIn"
+            ? true : DispatchProxyStub.Default(method.ReturnType));
+        var player = DispatchProxyStub.Create<IPlayerCharacter>((method, _) => DispatchProxyStub.Default(method.ReturnType));
+        var objects = DispatchProxyStub.Create<IObjectTable>((method, _) => method.Name == "get_LocalPlayer"
+            ? player : DispatchProxyStub.Default(method.ReturnType));
+        var targets = DispatchProxyStub.Create<ITargetManager>((method, _) => DispatchProxyStub.Default(method.ReturnType));
+        var actions = DispatchProxyStub.Create<IMemApiAction>((method, args) => method.Name switch
+        {
+            nameof(IMemApiAction.CheckActionChange) => adjustedId,
+            nameof(IMemApiAction.IsUnlocked) => nativeUnlock,
+            nameof(IMemApiAction.IsLevelEnough) => (uint)args![0]! == adjustedId && levelEnough,
+            nameof(IMemApiAction.GetCooldownMs) => 400f,
+            nameof(IMemApiAction.CanQueueGcd) or nameof(IMemApiAction.IsResourceSufficient) => true,
+            _ => DispatchProxyStub.Default(method.ReturnType),
+        });
+        var source = new MemApiCombatFrameSnapshotSource(
+            clientState: client, playerState: null!, objectTable: objects, partyList: null!, targetManager: targets,
+            condition: null!, jobGauges: null!, countdown: null!, duty: null!, actions: actions, combat: null!,
+            target: null!, potions: null!, clock: null!, data: null!);
+        ActionSamplerEntry entry = new(new("tool"), canonicalId, (byte)ContractActionKind.Gcd,
+            (byte)ActionTargetCompatibility.Hostile, RequiresReplacementResolution: true);
+        var states = new ActionStateSnapshot[1];
+
+        Assert.True(source.TryCopyActionStates([entry], states, out var count));
+
+        Assert.Equal(1, count);
+        Assert.Equal(adjustedId, states[0].ResolvedId);
+        Assert.Equal(400, states[0].CooldownRemainingMs);
+        Assert.Equal(usable, states[0].IsUnlocked);
+        Assert.Equal(usable, states[0].IsUsable);
+    }
+
+    [Fact]
+    public void SampleActionStateWhenActionManagerUnavailableReportsConservativeUnusableFallback()
+    {
+        var api = CreateMemApiAction();
+        var entry = new ActionSamplerEntry(
+            new("gcd.test"),
+            CanonicalId: 100,
+            Kind: (byte)ContractActionKind.Gcd,
+            TargetCompatibility: (byte)ActionTargetCompatibility.Hostile,
+            RequiresReplacementResolution: true);
+
+        WithNativeStub(null, () =>
+        {
+            var snapshot = api.SampleActionState(entry, effectiveLevel: 100, animationLockMs: 250, out var resolved, out var unlocked);
+            Assert.Equal(100u, resolved);
+            Assert.False(unlocked);
+            Assert.Equal(Availability.Available, snapshot.Availability);
+            Assert.Equal(100u, snapshot.CanonicalId);
+            Assert.Equal(100u, snapshot.ResolvedId);
+            Assert.False(snapshot.IsUnlocked);
+            Assert.False(snapshot.IsUsable);
+            Assert.Equal(0L, snapshot.CooldownDurationMs);
+            Assert.Equal((byte)0, snapshot.CurrentCharges);
+            Assert.Equal((byte)0, snapshot.MaximumCharges);
+            Assert.Equal(0L, snapshot.CastTimeMs);
+            Assert.Equal(250L, snapshot.AnimationLockMs);
+            Assert.Null(snapshot.RecastGroup);
+            Assert.False(snapshot.IsOffCooldown);
+            Assert.False(snapshot.IsResourceSufficient);
+        });
+    }
+
+    [Fact]
+    public void SampleActionStateResolvesReplacementMultiChargeProgressAndAdditionalGcdCooldown()
+    {
+        var api = CreateMemApiAction();
+        var state = new NativeActionStubState
+        {
+            AdjustedByAction = { [100] = 7406, [200] = 200 },
+            MaxChargesByAction = { [7406] = 2, [200] = 1 },
+            CurrentChargesByAction = { [7406] = 1, [200] = 0 },
+            RecastGroupByAction = { [7406] = 12, [200] = 9 },
+            AdditionalGroupByAction = { [7406] = -1, [200] = 57 },
+            GroupDurationSeconds = { [12] = 60f, [9] = 20f, [57] = 2.5f },
+            SingleChargeMsByAction = { [7406] = 30_000, [200] = 20_000 },
+            CastTimeMsByAction = { [7406] = 0, [200] = 1_500 },
+            RangeByAction = { [7406] = 25f, [200] = 15f },
+            OffCooldownByAction = { [7406] = true, [200] = false },
+            ResourceStatusByAction = { [7406] = 0, [200] = 572 },
+            GroupDetails =
+            {
+                [12] = new RecastDetail { IsActive = true, ActionId = 7406, Elapsed = 42f, Total = 60f },
+                [9] = new RecastDetail { IsActive = false, ActionId = 200, Elapsed = 20f, Total = 20f },
+                [57] = new RecastDetail { IsActive = true, ActionId = 100, Elapsed = 1.1f, Total = 2.5f },
+            },
+        };
+
+        WithNativeStub(state, () =>
+        {
+            var multiChargeEntry = new ActionSamplerEntry(
+                new("ogcd.charged"),
+                CanonicalId: 100,
+                Kind: (byte)ContractActionKind.Ogcd,
+                TargetCompatibility: (byte)ActionTargetCompatibility.Hostile,
+                RequiresReplacementResolution: true);
+
+            var charged = api.SampleActionState(multiChargeEntry, effectiveLevel: 100, animationLockMs: 0, out var resolved, out _);
+            Assert.Equal(7406u, resolved);
+            Assert.Equal(7406u, charged.ResolvedId);
+            Assert.Equal(30_000L, charged.CooldownDurationMs);
+            Assert.Equal(0L, charged.CooldownRemainingMs);
+            Assert.Equal((byte)1, charged.CurrentCharges);
+            Assert.Equal((byte)2, charged.MaximumCharges);
+            Assert.Equal(18_000L, charged.NextChargeRemainingMs);
+            Assert.Equal((ushort)12, charged.RecastGroup);
+            Assert.Equal(25f, charged.RangeYalms);
+            Assert.True(charged.IsOffCooldown);
+            Assert.True(charged.IsResourceSufficient);
+
+            var extraGroupEntry = new ActionSamplerEntry(
+                new("gcd.tool"),
+                CanonicalId: 200,
+                Kind: (byte)ContractActionKind.Gcd,
+                TargetCompatibility: (byte)ActionTargetCompatibility.Hostile,
+                RequiresReplacementResolution: false);
+
+            var tool = api.SampleActionState(extraGroupEntry, effectiveLevel: 100, animationLockMs: 100, out var toolResolved, out _);
+            Assert.Equal(200u, toolResolved);
+            Assert.Equal(20_000L, tool.CooldownDurationMs);
+            // 主复唱已就绪（0s），附加公共 GCD 组 57 剩余 2.5 - 1.1 = 1.4s -> 1400ms。
+            Assert.Equal(1_400L, tool.CooldownRemainingMs);
+            Assert.Equal(0L, tool.NextChargeRemainingMs);
+            Assert.Equal(1_500L, tool.CastTimeMs);
+            Assert.Equal(100L, tool.AnimationLockMs);
+            Assert.Equal((ushort)9, tool.RecastGroup);
+            Assert.Equal(15f, tool.RangeYalms);
+            Assert.False(tool.IsOffCooldown);
+            Assert.False(tool.IsResourceSufficient);
+        });
+    }
+
+    [Fact]
+    public void CanQueueGcdReadActionQueueAndReadComboReflectNativeActionManagerState()
+    {
+        var api = CreateMemApiAction();
+        var state = new NativeActionStubState
+        {
+            Manager = new ActionManager
+            {
+                ActionQueued = false,
+                QueuedActionType = ActionType.Action,
+                QueuedActionId = 16495,
+                QueuedTargetId = new GameObjectId { Id = 7 },
+                LastUsedActionSequence = 19,
+                Combo = new ComboDetail { Action = 3559, Timer = 14.2f },
+            },
+            GroupDurationSeconds = { [57] = 2.5f },
+            GroupDetails = { [57] = new RecastDetail { IsActive = true, ActionId = 16495, Elapsed = 2.15f, Total = 2.5f } },
+        };
+
+        WithNativeStub(state, () =>
+        {
+            Assert.True(api.CanQueueGcd(16495, cooldownRemainingMs: 350f, targetObjectId: 7));
+            Assert.False(api.CanQueueGcd(16495, cooldownRemainingMs: 480f, targetObjectId: 7));
+            Assert.Equal(new ActionQueueRead(0, 0, 19), api.ReadActionQueue());
+
+            var combo = api.ReadCombo();
+            Assert.NotNull(combo);
+            Assert.Equal(3559u, combo.Value.LastActionId);
+            Assert.Equal(14_200L, combo.Value.RemainingMs);
+
+            state.ManagerBox![0].ActionQueued = true;
+            Assert.False(api.CanQueueGcd(16495, cooldownRemainingMs: 350f, targetObjectId: 7));
+            Assert.Equal(new ActionQueueRead(16495, 7, 19), api.ReadActionQueue());
+        });
+    }
+
+    [Fact]
+    public void InactiveGcdDetailReturnsZeroRemainingAndDurationAndZeroAdditionalGroupCooldown()
+    {
+        var api = CreateMemApiAction();
+        var state = new NativeActionStubState
+        {
+            RecastGroupByAction = { [200] = 9 },
+            AdditionalGroupByAction = { [200] = 57 },
+            GroupDurationSeconds = { [9] = 20f, [57] = 1.5f },
+            SingleChargeMsByAction = { [200] = 20_000 },
+            GroupDetails =
+            {
+                [9] = new RecastDetail { IsActive = false, ActionId = 200, Elapsed = 0f, Total = 20f },
+                [57] = new RecastDetail { IsActive = false, ActionId = 0, Elapsed = 0f, Total = 1.5f },
+            },
+        };
+
+        WithNativeStub(state, () =>
+        {
+            Assert.Equal(0f, api.GetRemainingGCDMs());
+            Assert.Equal(0f, api.GetGCDDurationMs());
+            Assert.Equal(0f, api.GetCooldownMs(200));
+
+            var entry = new ActionSamplerEntry(
+                new("gcd.tool"),
+                CanonicalId: 200,
+                Kind: (byte)ContractActionKind.Gcd,
+                TargetCompatibility: (byte)ActionTargetCompatibility.Hostile,
+                RequiresReplacementResolution: false);
+
+            var sampled = api.SampleActionState(entry, effectiveLevel: 100, animationLockMs: 0, out _, out _);
+            Assert.Equal(0L, sampled.CooldownRemainingMs);
+        });
+    }
+
+    [Fact]
+    public void ActiveGcdDetailComputesRemainingAndDurationFromGroupRecastTime()
+    {
+        var api = CreateMemApiAction();
+        var state = new NativeActionStubState
+        {
+            GroupDurationSeconds = { [57] = 1.5f },
+            GroupDetails =
+            {
+                [57] = new RecastDetail { IsActive = true, ActionId = 100, Elapsed = 0.6f, Total = 1.5f },
+            },
+        };
+
+        WithNativeStub(state, () =>
+        {
+            Assert.Equal(900f, api.GetRemainingGCDMs(), precision: 2);
+            Assert.Equal(1500f, api.GetGCDDurationMs(), precision: 2);
+        });
+    }
+
+    [Fact]
+    public void UnreadableActionManagerOrMissingGcdDetailKeepsConservativeRemainingAndZeroDuration()
+    {
+        var api = CreateMemApiAction();
+
+        WithNativeStub(null, () =>
+        {
+            Assert.Equal(600f, api.GetRemainingGCDMs());
+            Assert.Equal(0f, api.GetGCDDurationMs());
+        });
+
+        WithNativeStub(new NativeActionStubState(), () =>
+        {
+            Assert.Equal(600f, api.GetRemainingGCDMs());
+            Assert.Equal(0f, api.GetGCDDurationMs());
+        });
+    }
+
+    private static MemApiAction CreateMemApiAction()
+    {
+        var objects = DispatchProxyStub.Create<IObjectTable>((method, _) => DispatchProxyStub.Default(method.ReturnType));
+        var playerState = DispatchProxyStub.Create<IPlayerState>((method, _) => DispatchProxyStub.Default(method.ReturnType));
+        var clock = DispatchProxyStub.Create<IClock>((method, _) => DispatchProxyStub.Default(method.ReturnType));
+        return new MemApiAction(new NullDataManager(), objects, playerState, clock);
+    }
+
+    private static unsafe void WithNativeStub(NativeActionStubState? state, Action testBody)
+    {
+        lock (NativeAddressesGate)
+        {
+            var pinnedDetails = new GCHandle[64];
+            var managerPin = default(GCHandle);
+            try
+            {
+                if (state is not null)
+                {
+                    foreach (var pair in state.GroupDetails)
+                    {
+                        var boxed = new[] { pair.Value };
+                        var handle = GCHandle.Alloc(boxed, GCHandleType.Pinned);
+                        pinnedDetails[pair.Key] = handle;
+                        state.GroupDetailPointers[pair.Key] = (nint)handle.AddrOfPinnedObject();
+                    }
+
+                    var managerBox = new[] { state.Manager };
+                    managerPin = GCHandle.Alloc(managerBox, GCHandleType.Pinned);
+                    state.ManagerBox = managerBox;
+                    state.ManagerPointer = (nint)managerPin.AddrOfPinnedObject();
+                }
+
+                _stub = state;
+                ActionManager.Addresses.Instance.Value = state?.ManagerPointer ?? 0;
+                ActionManager.Addresses.GetAdjustedActionId.Value = (nint)(delegate* unmanaged<ActionManager*, uint, uint>)&StubGetAdjustedActionId;
+                ActionManager.Addresses.GetMaxCharges.Value = (nint)(delegate* unmanaged<uint, uint, ushort>)&StubGetMaxCharges;
+                ActionManager.Addresses.GetCurrentCharges.Value = (nint)(delegate* unmanaged<ActionManager*, uint, uint>)&StubGetCurrentCharges;
+                ActionManager.Addresses.GetRecastGroup.Value = (nint)(delegate* unmanaged<ActionManager*, int, uint, int>)&StubGetRecastGroup;
+                ActionManager.Addresses.GetAdditionalRecastGroup.Value = (nint)(delegate* unmanaged<ActionManager*, ActionType, uint, int>)&StubGetAdditionalRecastGroup;
+                ActionManager.Addresses.GetRecastGroupDetail.Value = (nint)(delegate* unmanaged<ActionManager*, int, RecastDetail*>)&StubGetRecastGroupDetail;
+                ActionManager.Addresses.GetRecastTimeForGroup.Value = (nint)(delegate* unmanaged<ActionManager*, int, float>)&StubGetRecastTimeForGroup;
+                ActionManager.Addresses.GetAdjustedRecastTime.Value = (nint)(delegate* unmanaged<ActionType, uint, byte, int>)&StubGetAdjustedRecastTime;
+                ActionManager.Addresses.GetAdjustedCastTime.Value = (nint)(delegate* unmanaged<ActionType, uint, byte, ActionManager.CastTimeProc*, int>)&StubGetAdjustedCastTime;
+                ActionManager.Addresses.GetActionStatus.Value = (nint)(delegate* unmanaged<ActionManager*, ActionType, uint, ulong, byte, byte, uint*, uint>)&StubGetActionStatus;
+                ActionManager.Addresses.GetActionRange.Value = (nint)(delegate* unmanaged<uint, float>)&StubGetActionRange;
+                ActionManager.Addresses.IsActionOffCooldown.Value = (nint)(delegate* unmanaged<ActionManager*, ActionType, uint, byte>)&StubIsActionOffCooldown;
+                ActionManager.Addresses.CheckActionResources.Value = (nint)(delegate* unmanaged<ActionManager*, ActionType, uint, void*, uint>)&StubCheckActionResources;
+
+                testBody();
+            }
+            finally
+            {
+                _stub = null;
+                ActionManager.Addresses.Instance.Value = 0;
+                ActionManager.Addresses.GetAdjustedActionId.Value = 0;
+                ActionManager.Addresses.GetMaxCharges.Value = 0;
+                ActionManager.Addresses.GetCurrentCharges.Value = 0;
+                ActionManager.Addresses.GetRecastGroup.Value = 0;
+                ActionManager.Addresses.GetAdditionalRecastGroup.Value = 0;
+                ActionManager.Addresses.GetRecastGroupDetail.Value = 0;
+                ActionManager.Addresses.GetRecastTimeForGroup.Value = 0;
+                ActionManager.Addresses.GetAdjustedRecastTime.Value = 0;
+                ActionManager.Addresses.GetAdjustedCastTime.Value = 0;
+                ActionManager.Addresses.GetActionStatus.Value = 0;
+                ActionManager.Addresses.GetActionRange.Value = 0;
+                ActionManager.Addresses.IsActionOffCooldown.Value = 0;
+                ActionManager.Addresses.CheckActionResources.Value = 0;
+
+                if (managerPin.IsAllocated)
+                    managerPin.Free();
+                for (var i = 0; i < pinnedDetails.Length; i++)
+                {
+                    if (pinnedDetails[i].IsAllocated)
+                        pinnedDetails[i].Free();
+                }
+            }
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static unsafe uint StubGetAdjustedActionId(ActionManager* _, uint actionId) =>
+        _stub is { } s && s.AdjustedByAction.TryGetValue(actionId, out var adjusted) ? adjusted : actionId;
+
+    [UnmanagedCallersOnly]
+    private static ushort StubGetMaxCharges(uint actionId, uint _) =>
+        _stub is { } s && s.MaxChargesByAction.TryGetValue(actionId, out var max) ? max : (ushort)1;
+
+    [UnmanagedCallersOnly]
+    private static unsafe uint StubGetCurrentCharges(ActionManager* _, uint actionId) =>
+        _stub is { } s && s.CurrentChargesByAction.TryGetValue(actionId, out var cur) ? cur : 0u;
+
+    [UnmanagedCallersOnly]
+    private static unsafe int StubGetRecastGroup(ActionManager* _, int __, uint actionId) =>
+        _stub is { } s && s.RecastGroupByAction.TryGetValue(actionId, out var grp) ? grp : 57;
+
+    [UnmanagedCallersOnly]
+    private static unsafe int StubGetAdditionalRecastGroup(ActionManager* _, ActionType __, uint actionId) =>
+        _stub is { } s && s.AdditionalGroupByAction.TryGetValue(actionId, out var extra) ? extra : -1;
+
+    [UnmanagedCallersOnly]
+    private static unsafe RecastDetail* StubGetRecastGroupDetail(ActionManager* _, int group) =>
+        _stub is { } s && s.GroupDetailPointers.TryGetValue(group, out var ptr) ? (RecastDetail*)ptr : null;
+
+    [UnmanagedCallersOnly]
+    private static unsafe float StubGetRecastTimeForGroup(ActionManager* _, int group) =>
+        _stub is { } s && s.GroupDurationSeconds.TryGetValue(group, out var sec) ? sec : 2.5f;
+
+    [UnmanagedCallersOnly]
+    private static int StubGetAdjustedRecastTime(ActionType _, uint actionId, byte __) =>
+        _stub is { } s && s.SingleChargeMsByAction.TryGetValue(actionId, out var ms) ? ms : 2_500;
+
+    [UnmanagedCallersOnly]
+    private static unsafe int StubGetAdjustedCastTime(ActionType _, uint actionId, byte __, ActionManager.CastTimeProc* ___) =>
+        _stub is { } s && s.CastTimeMsByAction.TryGetValue(actionId, out var ms) ? ms : 0;
+
+    [UnmanagedCallersOnly]
+    private static unsafe uint StubGetActionStatus(ActionManager* _, ActionType __, uint actionId, ulong ___, byte ____, byte _____, uint* ______) =>
+        _stub is { } s && s.StatusByAction.TryGetValue(actionId, out var status) ? status : 0u;
+
+    [UnmanagedCallersOnly]
+    private static float StubGetActionRange(uint actionId) =>
+        _stub is { } s && s.RangeByAction.TryGetValue(actionId, out var range) ? range : 25f;
+
+    [UnmanagedCallersOnly]
+    private static unsafe byte StubIsActionOffCooldown(ActionManager* _, ActionType __, uint actionId) =>
+        _stub is { } s && s.OffCooldownByAction.TryGetValue(actionId, out var off) && off ? (byte)1 : (byte)0;
+
+    [UnmanagedCallersOnly]
+    private static unsafe uint StubCheckActionResources(ActionManager* _, ActionType __, uint actionId, void* ___) =>
+        _stub is { } s && s.ResourceStatusByAction.TryGetValue(actionId, out var res) ? res : 0u;
+
+    private sealed class NativeActionStubState
+    {
+        public ActionManager Manager;
+        public ActionManager[]? ManagerBox;
+        public nint ManagerPointer;
+        public Dictionary<uint, uint> AdjustedByAction { get; } = [];
+        public Dictionary<uint, ushort> MaxChargesByAction { get; } = [];
+        public Dictionary<uint, uint> CurrentChargesByAction { get; } = [];
+        public Dictionary<uint, int> RecastGroupByAction { get; } = [];
+        public Dictionary<uint, int> AdditionalGroupByAction { get; } = [];
+        public Dictionary<int, float> GroupDurationSeconds { get; } = [];
+        public Dictionary<uint, int> SingleChargeMsByAction { get; } = [];
+        public Dictionary<uint, int> CastTimeMsByAction { get; } = [];
+        public Dictionary<uint, uint> StatusByAction { get; } = [];
+        public Dictionary<uint, float> RangeByAction { get; } = [];
+        public Dictionary<uint, bool> OffCooldownByAction { get; } = [];
+        public Dictionary<uint, uint> ResourceStatusByAction { get; } = [];
+        public Dictionary<int, RecastDetail> GroupDetails { get; } = [];
+        public Dictionary<int, nint> GroupDetailPointers { get; } = [];
+    }
+
+    private sealed class NullDataManager : IDataManager
+    {
+        public ExcelModule Excel => null!;
+        public GameData GameData => null!;
+        public bool HasModifiedGameDataFiles => false;
+        public ClientLanguage Language => ClientLanguage.English;
+        public bool FileExists(string path) => false;
+        public FileResource GetFile(string path) => throw new NotImplementedException();
+        public T GetFile<T>(string path) where T : FileResource => throw new NotImplementedException();
+        public Task<T> GetFileAsync<T>(string path, CancellationToken cancellationToken) where T : FileResource => throw new NotImplementedException();
+        public ExcelSheet<T> GetExcelSheet<T>(ClientLanguage? language = null, string? name = null) where T : struct, IExcelRow<T> => null!;
+        public SubrowExcelSheet<T> GetSubrowExcelSheet<T>(ClientLanguage? language = null, string? name = null) where T : struct, IExcelSubrow<T> => null!;
+    }
+}

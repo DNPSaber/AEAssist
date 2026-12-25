@@ -37,13 +37,13 @@
 
 | 资产类型 | 路径 | 当前数量与核实口径 |
 |---|---|---|
-| 单一真源索引 | `data/duties/manifest.json` | **155** 条 `entries` |
+| 单一真源索引 | `data/duties/manifest.json` | **155** 条 `entries`（已移除 `mechanicsFile`，150 条 `hasCustomScript: true`） |
 | 副本元数据 | `data/duties/metadata/duties.json` | **155** 个副本（含国服客户端 `DawnContent` 全量 **76** 条有效条目：68 四人迷宫 + 8 讨伐战；修正 `d12aurum_vale` `172 -> 1331`、`d02shisui_of_the_violet_tides` `616 -> 1367`；0 碰撞、0 死引用） |
-| 声明式机制 JSON | `data/duties/mechanics/*.mechanics.json` | **131** 份文件，**3,544** 条规则（3,543 条阶段规则 + 1 条全局规则；`d12aurum_vale` 与 `d02shisui_of_the_violet_tides` 已同步新 `territoryId`；0 `trigger.id == 0`、0 `Circle(6f)` 假兜底） |
+| 声明式机制 JSON | `data/duties/mechanics/` | **0** 份（旧版 131 份 `*.mechanics.json` 已全部删除，统一迁移至 C# `IEncounterScript`） |
 | 绝本多攻略 presets | `data/duties/strategies/*.strategies.json` | **6** 份（`ucob`/`uwu`/`tea`/`dsw2`/`top`/`fru`） |
 | 标点 presets | `data/duties/waymarks/*.waymarks.json` | **6** 份，均已修正为真实 CFC `mapId`（`ucob=280`、`uwu=539`、`tea=694`、`dsw2=788`、`top=908`、`fru=1006`） |
 | 3D 流程 JSON | `data/duties/flows/*.flow.json` | **49** 份（共 **1,003** 节点、**132** 场首领、**54** 处传送/转场；0 Error / 0 Warning）：保留人工精校实测 `1040.flow.json`（27 节点），36 份经 `tools/AEAssist4.DutyDataGen.Lumina import-trust` 融合旧版 `TrustConfig` 与 Lumina 图层生成并分片精校，另保留 12 份既有非 `TrustConfig` `DawnContent` 流程（7 份单场地主线讨伐战 + 5 份迷宫草稿） |
-| 非编译绝本脚本 | `data/duties/scripts/<key>/*EncounterScript.cs` | **6** 份（`ucob`/`uwu`/`tea`/`dsw2`/`top`/`fru`，基于 `IEncounterScript`） |
+| 非编译副本机制脚本 | `data/duties/scripts/<key>/*EncounterScript.cs` | **150** 组（6 份既有绝本脚本 + 2 份 100% BMR 对齐精校基准脚本 `d12mistwake`/`d05origenics` + 142 份由 `import-bmr` 从 BossModReborn `GroupType.CFC` 转换生成，覆盖 386 个生成首领模块；另 2 份 `flow-scripts/*.cs`，共 152 个 `.cs` 文件）。全量并行 Roslyn 编译 + `ScriptSafetyPolicy.CreateTrustPolicy()` 语义校验 + 实例化校验 **150/150 通过**（冷启 3,690ms / 缓存 174ms，0 Error / 0 Warning / 0 SafetyFail） |
 
 **已知边界与诚实缺口**：
 - 机制 JSON 没有写明每个阶段对应的首领，引擎也不会按首领切换阶段：同一副本的第 2、3 个首领战仍使用第一个阶段的场地，玩家不在该场地内时按无边界处理。
@@ -61,7 +61,7 @@
 
 ## 4. 配套工具与热更新分发
 
-- **`tools/AEAssist4.DutyDataGen/`**：纯 JSON 数据导出与 `validate` 离线校验 CLI（零硬编码本机路径，验证零死引用、零 ID 碰撞、零 `MapID` 错填、零假流程、脚本安全禁用词）。
+- **`tools/AEAssist4.DutyDataGen/`**：`import-bmr`（Roslyn `CSharpSyntaxTree` 解析 BossModReborn `GroupType.CFC` → `IEncounterScript` 生成器）、`validate`（并行 + SHA-256 缓存 Roslyn 编译、`ScriptSafetyPolicy.CreateTrustPolicy()` 语义安全扫描与 `IEncounterScript` 实例化校验 CLI）与录制导入。
 - **`tools/AEAssist4.DutyDataGen.Lumina/`**：独立 Lumina 提取工具（仅引用 `Lumina.dll`/`Lumina.Excel.dll`，零 `src/` 依赖，输出隔离至 `artifacts/{obj,bin}/DutyDataGen.Lumina/`），提供 `sync-metadata` 与 `extract-flows`。
 - **`tools/AEAssist4.CombatReplay/`**：三引擎离线回放与 FFLogs 闭环仿真工具（直接复用 `AEAssist4.Mechanics` 与宿主单一 DI 实例）。
 - **`tools/AEAssist4.Studio/`**（入口 `open-studio.bat`，并由 `DutyFlowModule` 顶部「打开流程编辑器」按钮通过 `DutyFlowStudioLauncher` 一键直达 `#tab=flow&duty=<key>`；已纳入 `build-release.bat` 构建至 `Output/Tools/Studio/`）：本地 127.0.0.1 交互式 DutyFlow 可视化编辑器与回放工作台（校验 `Host`/`Origin` 与 `X-Studio-Token`，拒绝越界路径；支持 `GET /api/flow`、`POST /api/flow/validate` 与 `POST /api/flow/save`，经 `DutyFlowValidator.Validate` 0 Error 才原子落盘 `flows/<territoryId>.flow.json`）。Tab 1 支持 2D 坐标画布拖拽节点与路点（保留原 `Y`）、点击加点、楼层分层过滤、新建无流程副本骨架、表单/JSON 源码双向同步与诊断跳转。

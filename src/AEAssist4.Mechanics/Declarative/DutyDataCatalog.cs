@@ -2,25 +2,139 @@ using System.Text.Json;
 
 namespace AEAssist4.Mechanics;
 
-/// <summary>单一副本聚合数据束（元数据 + 机制规则 + 多攻略目录 + 标点预设）。</summary>
+/// <summary>单一副本聚合数据束（索引元数据 + 懒加载多攻略目录与标点预设）。</summary>
 public sealed class DutyDataBundle
 {
+    private readonly string? _strategiesPath;
+    private readonly string? _waymarksPath;
+    private bool _strategiesLoaded;
+    private DutyStrategyCatalog _strategies = DutyStrategyCatalog.Empty;
+    private bool _waymarksLoaded;
+    private DutyWaymarksDocument? _waymarks;
+
+    /// <summary>构造副本聚合数据束。</summary>
+    public DutyDataBundle(
+        string dutyKey,
+        DutyMetadataEntry metadata,
+        string? strategiesPath = null,
+        string? waymarksPath = null,
+        bool hasCustomScript = false,
+        string? scriptDirectory = null)
+    {
+        DutyKey = dutyKey;
+        Metadata = metadata;
+        _strategiesPath = strategiesPath;
+        _waymarksPath = waymarksPath;
+        HasCustomScript = hasCustomScript;
+        ScriptDirectory = !string.IsNullOrWhiteSpace(scriptDirectory) ? scriptDirectory : $"scripts/{dutyKey}";
+    }
+
     /// <summary>统一副本键。</summary>
-    public required string DutyKey { get; init; }
+    public string DutyKey { get; }
     /// <summary>副本元数据。</summary>
-    public required DutyMetadataEntry Metadata { get; init; }
-    /// <summary>声明式机制文档（纯 C# 脚本绝本可为 null）。</summary>
-    public DutyMechanicsDocument? Mechanics { get; init; }
-    /// <summary>多攻略目录。</summary>
-    public DutyStrategyCatalog Strategies { get; init; } = DutyStrategyCatalog.Empty;
-    /// <summary>标点预设文档。</summary>
-    public DutyWaymarksDocument? Waymarks { get; init; }
+    public DutyMetadataEntry Metadata { get; }
+    /// <summary>是否包含自定义 C# 机制脚本。</summary>
+    public bool HasCustomScript { get; }
+    /// <summary>脚本相对目录（默认 <c>scripts/&lt;dutyKey&gt;</c>）。</summary>
+    public string ScriptDirectory { get; }
+    /// <summary>多攻略 JSON 解析路径（可空）。</summary>
+    public string? StrategiesPath => _strategiesPath;
+    /// <summary>标点预设 JSON 解析路径（可空）。</summary>
+    public string? WaymarksPath => _waymarksPath;
+    /// <summary>多攻略资产是否已完成懒加载。</summary>
+    public bool IsStrategiesLoaded => _strategiesLoaded;
+    /// <summary>标点预设资产是否已完成懒加载。</summary>
+    public bool IsWaymarksLoaded => _waymarksLoaded;
+
+    /// <summary>多攻略目录（首次访问时懒加载并缓存）。</summary>
+    public DutyStrategyCatalog Strategies
+    {
+        get
+        {
+            if (!_strategiesLoaded)
+                EnsureStrategiesLoaded(reportErrors: null);
+            return _strategies;
+        }
+    }
+
+    /// <summary>标点预设文档（首次访问时懒加载并缓存）。</summary>
+    public DutyWaymarksDocument? Waymarks
+    {
+        get
+        {
+            if (!_waymarksLoaded)
+                EnsureWaymarksLoaded(reportErrors: null);
+            return _waymarks;
+        }
+    }
+
+    /// <summary>强制加载并缓存本副本的攻略与标点 JSON 资产，可选收集解析错误。</summary>
+    public void EnsureAssetsLoaded(List<string>? reportErrors = null)
+    {
+        if (!_strategiesLoaded)
+            EnsureStrategiesLoaded(reportErrors);
+        if (!_waymarksLoaded)
+            EnsureWaymarksLoaded(reportErrors);
+    }
+
+    private void EnsureStrategiesLoaded(List<string>? reportErrors)
+    {
+        _strategiesLoaded = true;
+        if (string.IsNullOrWhiteSpace(_strategiesPath))
+            return;
+
+        if (!File.Exists(_strategiesPath))
+        {
+            reportErrors?.Add($"[{DutyKey}] Missing strategies file '{_strategiesPath}'.");
+            return;
+        }
+
+        try
+        {
+            var stratDoc = JsonSerializer.Deserialize(File.ReadAllText(_strategiesPath), MechanicsJsonContext.Default.DutyStrategiesDocument);
+            if (stratDoc?.Strategies is not null)
+            {
+                foreach (var s in stratDoc.Strategies)
+                {
+                    if (string.IsNullOrWhiteSpace(s.DutyKey))
+                        s.DutyKey = DutyKey;
+                }
+                _strategies = new DutyStrategyCatalog(stratDoc.Strategies);
+            }
+        }
+        catch (Exception ex)
+        {
+            reportErrors?.Add($"[{DutyKey}] Failed to parse strategies '{_strategiesPath}': {ex.Message}");
+        }
+    }
+
+    private void EnsureWaymarksLoaded(List<string>? reportErrors)
+    {
+        _waymarksLoaded = true;
+        if (string.IsNullOrWhiteSpace(_waymarksPath))
+            return;
+
+        if (!File.Exists(_waymarksPath))
+        {
+            reportErrors?.Add($"[{DutyKey}] Missing waymarks file '{_waymarksPath}'.");
+            return;
+        }
+
+        try
+        {
+            _waymarks = JsonSerializer.Deserialize(File.ReadAllText(_waymarksPath), MechanicsJsonContext.Default.DutyWaymarksDocument);
+        }
+        catch (Exception ex)
+        {
+            reportErrors?.Add($"[{DutyKey}] Failed to parse waymarks '{_waymarksPath}': {ex.Message}");
+        }
+    }
 }
 
 /// <summary>目录加载与校验结果摘要。</summary>
 public sealed class DutyCatalogLoadReport
 {
-    /// <summary>已成功加载的副本数。</summary>
+    /// <summary>已成功索引的副本数。</summary>
     public int LoadedDutyCount { get; internal set; }
     /// <summary>加载或校验错误清单（纯 ASCII）。</summary>
     public List<string> Errors { get; } = [];
@@ -29,7 +143,8 @@ public sealed class DutyCatalogLoadReport
 }
 
 /// <summary>
-/// 纯 JSON 副本机制数据目录：以 <c>manifest.json</c> 为单一真源加载、严格校验并支持原子热重载。
+/// 副本机制数据目录：以 <c>manifest.json</c> + <c>metadata/duties.json</c> 进行高速急切索引加载，
+/// 按副本 TerritoryId/DutyKey 懒加载 <c>strategies</c> 与 <c>waymarks</c>，并支持原子热重载与全量校验。
 /// </summary>
 public sealed class DutyDataCatalog
 {
@@ -81,12 +196,12 @@ public sealed class DutyDataCatalog
     public string? UserRootDirectory => Volatile.Read(ref _snapshot).UserRootDirectory;
     /// <summary>当前加载的清单。</summary>
     public DutyManifest? Manifest => Volatile.Read(ref _snapshot).Manifest;
-    /// <summary>已加载副本总数。</summary>
+    /// <summary>已索引副本总数。</summary>
     public int Count => Volatile.Read(ref _snapshot).ByKey.Count;
     /// <summary>热重载版本号（每次成功加载递增）。</summary>
     public int ReloadVersion => Volatile.Read(ref _snapshot).ReloadVersion;
 
-    /// <summary>从单目录加载并严格校验全部 JSON 资产。</summary>
+    /// <summary>从单目录急切加载索引（<c>manifest.json</c> + <c>duties.json</c>），攻略与标点按需懒加载。</summary>
     public DutyCatalogLoadReport LoadFromDirectory(string rootDirectory, IMechanicLogger? logger = null)
     {
         var report = new DutyCatalogLoadReport();
@@ -126,8 +241,8 @@ public sealed class DutyDataCatalog
     }
 
     /// <summary>
-    /// 从只读内置目录与可写用户目录合并加载 JSON 资产：
-    /// 先载内置基线；再叠加用户目录下的 <c>manifest.json</c> 条目及同相对路径的覆写 JSON 文件（用户清单可省略 duties.json 以继承内置元数据）。
+    /// 从只读内置目录与可写用户目录合并急切加载索引：
+    /// 先载内置基线索引；再叠加用户目录下的 <c>manifest.json</c> 条目及同相对路径覆写路径（攻略与标点仍按需懒加载）。
     /// </summary>
     public DutyCatalogLoadReport LoadFromDirectories(
         string? bundledRootDirectory,
@@ -230,6 +345,7 @@ public sealed class DutyDataCatalog
         var mergedManifest = new DutyManifest
         {
             SchemaVersion = effectiveManifest.SchemaVersion,
+            DataVersion = effectiveManifest.DataVersion,
             DutiesFile = effectiveManifest.DutiesFile,
             Entries = mergedEntries
         };
@@ -244,6 +360,24 @@ public sealed class DutyDataCatalog
             normalizedUser,
             nextVersion));
         report.LoadedDutyCount = nextByKey.Count;
+
+        if (!report.IsSuccess)
+        {
+            foreach (var err in report.Errors)
+                log.Log(MechanicLogLevel.Warning, $"[DutyDataCatalog] {err}");
+        }
+        return report;
+    }
+
+    /// <summary>强制全量加载并校验所有已索引副本的攻略与标点 JSON（供 DutyDataGen 离线验证使用）。</summary>
+    public DutyCatalogLoadReport ValidateAllAssets(IMechanicLogger? logger = null)
+    {
+        var snap = Volatile.Read(ref _snapshot);
+        var report = new DutyCatalogLoadReport { LoadedDutyCount = snap.ByKey.Count };
+        var log = logger ?? NullMechanicLogger.Instance;
+
+        foreach (var bundle in snap.ByKey.Values)
+            bundle.EnsureAssetsLoaded(report.Errors);
 
         if (!report.IsSuccess)
         {
@@ -315,7 +449,6 @@ public sealed class DutyDataCatalog
         }
         else if (inheritedMetadata is null && dutiesPath is not null)
         {
-            // 用户叠加层省略 duties.json 时静默继承内置层元数据（MECH-021）。
             report.Errors.Add($"Missing duties file '{manifest.DutiesFile}' referenced by manifest.json.");
         }
 
@@ -339,86 +472,21 @@ public sealed class DutyDataCatalog
                 };
             }
 
-            DutyMechanicsDocument? mechanics = null;
-            if (!string.IsNullOrWhiteSpace(entry.MechanicsFile))
-            {
-                var mechPath = ResolveLayeredPath(rootDirectory, overrideRoot, entry.MechanicsFile, report, key, "mechanicsFile");
-                if (mechPath is not null && File.Exists(mechPath))
-                {
-                    try
-                    {
-                        mechanics = JsonSerializer.Deserialize(File.ReadAllText(mechPath), MechanicsJsonContext.Default.DutyMechanicsDocument);
-                        ValidateMechanics(mechanics, key, report.Errors);
-                    }
-                    catch (Exception ex)
-                    {
-                        report.Errors.Add($"[{key}] Failed to parse mechanics '{entry.MechanicsFile}': {ex.Message}");
-                    }
-                }
-                else if (mechPath is not null)
-                {
-                    report.Errors.Add($"[{key}] Missing mechanics file '{entry.MechanicsFile}'.");
-                }
-            }
-
-            var strategies = DutyStrategyCatalog.Empty;
+            string? strategiesPath = null;
             if (!string.IsNullOrWhiteSpace(entry.StrategiesFile))
-            {
-                var stratPath = ResolveLayeredPath(rootDirectory, overrideRoot, entry.StrategiesFile, report, key, "strategiesFile");
-                if (stratPath is not null && File.Exists(stratPath))
-                {
-                    try
-                    {
-                        var stratDoc = JsonSerializer.Deserialize(File.ReadAllText(stratPath), MechanicsJsonContext.Default.DutyStrategiesDocument);
-                        if (stratDoc?.Strategies is not null)
-                        {
-                            foreach (var s in stratDoc.Strategies)
-                            {
-                                if (string.IsNullOrWhiteSpace(s.DutyKey)) s.DutyKey = key;
-                            }
-                            strategies = new DutyStrategyCatalog(stratDoc.Strategies);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        report.Errors.Add($"[{key}] Failed to parse strategies '{entry.StrategiesFile}': {ex.Message}");
-                    }
-                }
-                else if (stratPath is not null)
-                {
-                    report.Errors.Add($"[{key}] Missing strategies file '{entry.StrategiesFile}'.");
-                }
-            }
+                strategiesPath = ResolveLayeredPath(rootDirectory, overrideRoot, entry.StrategiesFile, report, key, "strategiesFile");
 
-            DutyWaymarksDocument? waymarks = null;
+            string? waymarksPath = null;
             if (!string.IsNullOrWhiteSpace(entry.WaymarksFile))
-            {
-                var wmPath = ResolveLayeredPath(rootDirectory, overrideRoot, entry.WaymarksFile, report, key, "waymarksFile");
-                if (wmPath is not null && File.Exists(wmPath))
-                {
-                    try
-                    {
-                        waymarks = JsonSerializer.Deserialize(File.ReadAllText(wmPath), MechanicsJsonContext.Default.DutyWaymarksDocument);
-                    }
-                    catch (Exception ex)
-                    {
-                        report.Errors.Add($"[{key}] Failed to parse waymarks '{entry.WaymarksFile}': {ex.Message}");
-                    }
-                }
-                else if (wmPath is not null)
-                {
-                    report.Errors.Add($"[{key}] Missing waymarks file '{entry.WaymarksFile}'.");
-                }
-            }
+                waymarksPath = ResolveLayeredPath(rootDirectory, overrideRoot, entry.WaymarksFile, report, key, "waymarksFile");
 
-            var bundle = new DutyDataBundle
-            {
-                DutyKey = key,
-                Metadata = meta,
-                Mechanics = mechanics,
-                Strategies = strategies,
-                Waymarks = waymarks
-            };
+            var bundle = new DutyDataBundle(
+                key,
+                meta,
+                strategiesPath,
+                waymarksPath,
+                entry.HasCustomScript,
+                entry.GetEffectiveScriptDirectory());
 
             if (nextByKey.TryGetValue(key, out var prevBundle))
             {
@@ -499,7 +567,7 @@ public sealed class DutyDataCatalog
             : LoadFromDirectory(snap.RootDirectory, logger);
     }
 
-    /// <summary>按统一 dutyKey 查询副本束。</summary>
+    /// <summary>按统一 dutyKey 查询副本束（不会主动加载未访问过的策略/标点 JSON）。</summary>
     public bool TryGetByDutyKey(string? dutyKey, out DutyDataBundle bundle)
     {
         var snap = Volatile.Read(ref _snapshot);
@@ -512,7 +580,7 @@ public sealed class DutyDataCatalog
         return false;
     }
 
-    /// <summary>按真实 TerritoryId 查询副本束。</summary>
+    /// <summary>按真实 TerritoryId 查询副本束（不会主动加载未访问过的策略/标点 JSON）。</summary>
     public bool TryGetByTerritoryId(uint territoryId, out DutyDataBundle bundle)
     {
         var snap = Volatile.Read(ref _snapshot);
@@ -523,104 +591,5 @@ public sealed class DutyDataCatalog
         }
         bundle = null!;
         return false;
-    }
-
-    private static void ValidateMechanics(DutyMechanicsDocument? doc, string dutyKey, List<string> errors)
-    {
-        if (doc is null)
-        {
-            errors.Add($"[{dutyKey}] Mechanics document deserialized to null.");
-            return;
-        }
-
-        if (doc.SchemaVersion > DutyManifest.CurrentSchemaVersion)
-            errors.Add($"[{dutyKey}] Unsupported mechanics schemaVersion {doc.SchemaVersion} (max {DutyManifest.CurrentSchemaVersion}).");
-
-        var stageIds = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var stage in doc.Stages)
-        {
-            if (string.IsNullOrWhiteSpace(stage.StageId))
-                errors.Add($"[{dutyKey}] Stage has empty stageId.");
-            else if (!stageIds.Add(stage.StageId))
-                errors.Add($"[{dutyKey}] Duplicate stageId '{stage.StageId}'.");
-        }
-
-        if (doc.Islands is not null)
-        {
-            var islandIds = new HashSet<byte>();
-            foreach (var isl in doc.Islands)
-            {
-                if (!islandIds.Add(isl.IslandId))
-                    errors.Add($"[{dutyKey}] Duplicate islandId {isl.IslandId}.");
-            }
-        }
-
-        foreach (var stage in doc.Stages)
-        {
-            if (stage.ArenaChanges is not null)
-            {
-                foreach (var ch in stage.ArenaChanges)
-                {
-                    if (ch.Arena is null)
-                        errors.Add($"[{dutyKey}:{stage.StageId}] StageArenaChange mapEffectId={ch.MapEffectId} missing arena.");
-                }
-            }
-            ValidateRules(stage.Rules, dutyKey, stage.StageId, stageIds, errors);
-        }
-        ValidateRules(doc.GlobalRules, dutyKey, "GLOBAL", stageIds, errors);
-    }
-
-    private static void ValidateRules(
-        List<MechanicRuleDef> rules,
-        string dutyKey,
-        string scope,
-        HashSet<string> stageIds,
-        List<string> errors)
-    {
-        var ruleIds = new HashSet<string>(StringComparer.Ordinal);
-        for (var i = 0; i < rules.Count; i++)
-        {
-            var r = rules[i];
-            if (!string.IsNullOrWhiteSpace(r.RuleId) && !ruleIds.Add(r.RuleId))
-                errors.Add($"[{dutyKey}:{scope}] Duplicate ruleId '{r.RuleId}'.");
-
-            if (r.Shape == MechanicShapeKind.Polygon)
-            {
-                if (r.Polygon is null || r.Polygon.Count < 3)
-                    errors.Add($"[{dutyKey}:{scope}] Rule '{r.RuleId}' declares Polygon shape with fewer than 3 vertices.");
-                else if (r.Polygon.Count > 8)
-                    errors.Add($"[{dutyKey}:{scope}] Rule '{r.RuleId}' declares Polygon shape with {r.Polygon.Count} vertices (max 8).");
-            }
-
-            if (r.Action == MechanicActionKind.PhaseTransition)
-            {
-                if (string.IsNullOrWhiteSpace(r.TargetStageId))
-                    errors.Add($"[{dutyKey}:{scope}] Rule '{r.RuleId}' declares PhaseTransition without targetStageId.");
-                else if (!stageIds.Contains(r.TargetStageId))
-                    errors.Add($"[{dutyKey}:{scope}] Rule '{r.RuleId}' references unknown targetStageId '{r.TargetStageId}'.");
-            }
-
-            if (r.Action == MechanicActionKind.SpawnAffordance && r.Affordance is null)
-                errors.Add($"[{dutyKey}:{scope}] Rule '{r.RuleId}' declares SpawnAffordance without affordance.");
-
-            if (r.Trigger.Kind == MechanicTriggerKind.ActorCreated
-                && r.Action != MechanicActionKind.PriorityTarget
-                && r.VoidzoneObjectDataId == 0u
-                && r.VoidzoneActorDataId == 0u)
-            {
-                errors.Add($"[{dutyKey}:{scope}] Rule '{r.RuleId}' uses ActorCreated trigger without PriorityTarget action or voidzone data ID.");
-            }
-
-            if (!float.IsFinite(r.DurationSec) || r.DurationSec < 0f)
-                errors.Add($"[{dutyKey}:{scope}] Rule '{r.RuleId}' has invalid durationSec {r.DurationSec}.");
-            if (!float.IsFinite(r.DelayAfterTriggerSec) || r.DelayAfterTriggerSec < 0f)
-                errors.Add($"[{dutyKey}:{scope}] Rule '{r.RuleId}' has invalid delayAfterTriggerSec {r.DelayAfterTriggerSec}.");
-            if (!float.IsFinite(r.SequenceStepDeltaSec) || r.SequenceStepDeltaSec < 0f)
-                errors.Add($"[{dutyKey}:{scope}] Rule '{r.RuleId}' has invalid sequenceStepDeltaSec {r.SequenceStepDeltaSec}.");
-            if (!float.IsFinite(r.PersistAfterCastSec) || r.PersistAfterCastSec < 0f)
-                errors.Add($"[{dutyKey}:{scope}] Rule '{r.RuleId}' has invalid persistAfterCastSec {r.PersistAfterCastSec}.");
-            if (!float.IsFinite(r.Param1) || !float.IsFinite(r.Param2) || !float.IsFinite(r.Param3))
-                errors.Add($"[{dutyKey}:{scope}] Rule '{r.RuleId}' has non-finite geometry parameter.");
-        }
     }
 }

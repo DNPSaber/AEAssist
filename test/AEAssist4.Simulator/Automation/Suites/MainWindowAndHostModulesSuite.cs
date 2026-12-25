@@ -1,6 +1,7 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
+using AEAssist4.DutyFlow;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Automation;
 using AEAssist4.Framework.MemApi;
@@ -559,11 +560,12 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             // Tab 0：常规与效果
             session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##interface-tabs-0").Click();
             session.StepFrame(16);
-            session.Locate(MainWin, UiWidgetRole.Combo, label: App.Loc("config.language_section")).ExpectVisible();
+            session.Locate(MainWin, UiWidgetRole.Combo, idContains: "##sr-cb-iface-language").ExpectVisible();
 
-            session.Locate(MainWin, UiWidgetRole.SliderInt, label: App.Loc("config.dock_icon_size")).SetSlider("64"); // 悬浮图标大小
+            session.Locate(MainWin, UiWidgetRole.SliderInt, idContains: "##sr-si-iface-dock-size").SetSlider("64"); // 悬浮图标大小
+            session.StepFrame(2);
             Require(session.Configuration.DockIconSize == 64, "Dock icon size did not change");
-            session.Locate(MainWin, UiWidgetRole.Button, label: App.Loc("config.dock_icon_reset")).Click(); // 重置大小
+            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##sr-rst-iface-dock-size").Click(); // 重置大小
             Require(session.Configuration.DockIconSize == 48, "Dock icon size did not reset to 48");
 
             var cr = session.Configuration.CombatRoutine;
@@ -682,17 +684,42 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             Require(session.Configuration.StatusCapsule?.X is null && session.Configuration.StatusCapsule?.Y is null,
                 "Reset capsule position should clear saved X/Y");
 
+            session.Locate(MainWin, UiWidgetRole.SliderFloat, idContains: "##interface-capsule-scale").SetSlider("120");
+            session.StepFrame(3);
+            Require(MathF.Abs((session.Configuration.StatusCapsule?.Scale ?? 0f) - 1.2f) < 0.02f,
+                $"StatusCapsule.Scale should be ~1.2, got {session.Configuration.StatusCapsule?.Scale}");
+
+            session.Locate(MainWin, UiWidgetRole.SliderFloat, idContains: "##interface-capsule-bg-alpha").SetSlider("40");
+            session.StepFrame(3);
+            Require(MathF.Abs((session.Configuration.StatusCapsule?.BackgroundAlpha ?? -1f) - 0.4f) < 0.02f,
+                $"StatusCapsule.BackgroundAlpha should be ~0.4, got {session.Configuration.StatusCapsule?.BackgroundAlpha}");
+
+            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##interface-capsule-reset-style").Click();
+            session.StepFrame(3);
+            Require(MathF.Abs((session.Configuration.StatusCapsule?.Scale ?? 0f) - StatusCapsuleSettings.DefaultScale) < 0.01f
+                    && MathF.Abs((session.Configuration.StatusCapsule?.BackgroundAlpha ?? -1f) - StatusCapsuleSettings.DefaultBackgroundAlpha) < 0.01f,
+                "Reset capsule appearance should restore default Scale and BackgroundAlpha");
+
             var overlayDefaults = session.Configuration.OverlayStyle;
+            var activeUi = session.Rotations.Snapshot.CurrentRotation?.Ui;
             session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("combat.hub_icon_size")).SetSlider("52");
             Require(overlayDefaults.IconSize == 52f, $"Expected OverlayStyle.IconSize=52, got {overlayDefaults.IconSize}");
+            if (activeUi is not null)
+                Require(activeUi.OverlayLayout.IconSize == 52f, $"Expected active session IconSize=52, got {activeUi.OverlayLayout.IconSize}");
             var clickthroughCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("combat.overlay_clickthrough"));
             var initialClickthrough = overlayDefaults.Clickthrough;
             clickthroughCheckbox.Click();
             Require(overlayDefaults.Clickthrough == !initialClickthrough, "OverlayStyle.Clickthrough did not flip");
-            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##cfg-style-force-all").ExpectVisible();
+            if (activeUi is not null)
+                Require(activeUi.OverlayLayout.Clickthrough == !initialClickthrough, "Active session Clickthrough did not sync immediately");
+            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##cfg-overlay-reset-pos").ExpectVisible();
+            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##cfg-overlay-reset-pos").Click();
             session.Locate(MainWin, UiWidgetRole.Button, idContains: "##cfg-style-reset").Click();
             Require(overlayDefaults.IconSize == OverlayLayoutLimits.DefaultIconSize && !overlayDefaults.Clickthrough,
                 "OverlayStyle reset did not restore built-in defaults");
+            if (activeUi is not null)
+                Require(activeUi.OverlayLayout.IconSize == OverlayLayoutLimits.DefaultIconSize && !activeUi.OverlayLayout.Clickthrough,
+                    "OverlayStyle reset did not sync built-in defaults to active session");
 
             session.Input.MoveMouse(new System.Numerics.Vector2(1400f, 880f));
             session.StepFrame(12);
@@ -844,8 +871,21 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             var savedFlowsDir = dutyFlow.CustomFlowsDirectory;
             var tempFlowsDir = Directory.CreateTempSubdirectory("ae4-ui-dutyflow-").FullName;
             File.WriteAllText(Path.Combine(tempFlowsDir, "1040.flow.json"), """
-                { "schemaVersion": 1, "territoryId": 1040, "contentFinderConditionId": 6, "dutyKey": "ui_test",
-                  "minLevel": 28, "partySize": 4,
+                { "schemaVersion": 1, "territoryId": 1040, "contentFinderConditionId": 6, "dutyKey": "ui_test_arr",
+                  "displayName": "Sastasha (UI)", "minLevel": 28, "partySize": 4,
+                  "supportsDutySupport": true, "supportsTrust": false, "supportsDutyFinder": true,
+                  "nodes": [ { "id": "p1", "kind": "PullAnchor", "position": { "x": 1, "y": 1, "z": 0 } } ] }
+                """);
+            File.WriteAllText(Path.Combine(tempFlowsDir, "837.flow.json"), """
+                { "schemaVersion": 1, "territoryId": 837, "contentFinderConditionId": 676, "dutyKey": "ui_test_shb",
+                  "displayName": "Holminster Switch (UI)", "minLevel": 71, "partySize": 4,
+                  "supportsDutySupport": true, "supportsTrust": true, "supportsDutyFinder": true,
+                  "nodes": [ { "id": "p1", "kind": "PullAnchor", "position": { "x": 1, "y": 1, "z": 0 } } ] }
+                """);
+            File.WriteAllText(Path.Combine(tempFlowsDir, "1193.flow.json"), """
+                { "schemaVersion": 1, "territoryId": 1193, "contentFinderConditionId": 980, "dutyKey": "ui_test_dt",
+                  "displayName": "Vanguard (UI)", "minLevel": 100, "partySize": 4,
+                  "supportsDutySupport": true, "supportsTrust": true, "supportsDutyFinder": true,
                   "nodes": [ { "id": "p1", "kind": "PullAnchor", "position": { "x": 1, "y": 1, "z": 0 } } ] }
                 """);
             dutyFlow.CustomFlowsDirectory = tempFlowsDir;
@@ -869,6 +909,29 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 var runPlan = dutyFlow.GetActiveRunPlan();
                 session.Locate(MainWin, UiWidgetRole.Card, idContains: "dutyflow_core_card").ExpectVisible();
 
+                var dutyFlowSwitch = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.enabled"));
+                session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("dutyflow.navex_missing")).ExpectNotVisible();
+                Require(dutyFlowSwitch.ResolveOne().Enabled, "DutyFlow start checkbox should be enabled when Navex is available");
+                dutyFlowSwitch.ExpectChecked(initialDutyFlowEnabled);
+                dutyFlowSwitch.Click();
+                Require(dutyFlow.Enabled == !initialDutyFlowEnabled, "DutyFlow.Enabled did not flip after checkbox click");
+                dutyFlowSwitch.Click();
+                Require(dutyFlow.Enabled == initialDutyFlowEnabled, "DutyFlow.Enabled did not restore after second click");
+
+                if (mockNav is not null)
+                {
+                    mockNav.IsAvailable = false;
+                    session.StepFrame(6);
+                    session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("dutyflow.navex_missing")).ExpectVisible();
+                    Require(!dutyFlowSwitch.ResolveOne().Enabled, "DutyFlow start checkbox should be disabled when Navex is unavailable");
+                    session.CaptureWindow(MainWin, "05d_dutyflow_no_navex.png");
+
+                    mockNav.IsAvailable = true;
+                    session.StepFrame(6);
+                    session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("dutyflow.navex_missing")).ExpectNotVisible();
+                    Require(dutyFlowSwitch.ResolveOne().Enabled, "DutyFlow start checkbox should re-enable after Navex becomes available");
+                }
+
                 var initialRunCount = runPlan.TargetRunCount;
                 var runCountInput = session.Locate(MainWin, UiWidgetRole.TextInput, label: App.Loc("dutyflow.run_count"));
                 runCountInput.Fill("25");
@@ -884,21 +947,6 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 runCountInput.Fill(initialRunCount.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 Require(runPlan.TargetRunCount == initialRunCount, $"DutyFlow run count failed to restore to {initialRunCount}, got {runPlan.TargetRunCount}");
 
-                var foodCombo = session.Locate(MainWin, UiWidgetRole.Combo, label: App.Loc("dutyflow.food"));
-                foodCombo.SelectCombo("Clam Chowder (mock)");
-                Require(runPlan.FoodItemId == MockMemApiData.DefaultFoodItemId, "DutyFlow food selection did not persist");
-                foodCombo.SelectCombo(App.Loc("dutyflow.food_off"));
-                Require(runPlan.FoodItemId == 0u, "DutyFlow food selection did not clear back to none");
-
-                var dutyFlowSwitch = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.enabled"));
-                session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("dutyflow.navex_missing")).ExpectNotVisible();
-                Require(dutyFlowSwitch.ResolveOne().Enabled, "DutyFlow start checkbox should be enabled when Navex is available");
-                dutyFlowSwitch.ExpectChecked(initialDutyFlowEnabled);
-                dutyFlowSwitch.Click();
-                Require(dutyFlow.Enabled == !initialDutyFlowEnabled, "DutyFlow.Enabled did not flip after checkbox click");
-                dutyFlowSwitch.Click();
-                Require(dutyFlow.Enabled == initialDutyFlowEnabled, "DutyFlow.Enabled did not restore after second click");
-
                 var initialWaypoints3D = dutyFlow.ShowWaypoints3D;
                 var waypoints3DSwitch = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.show_waypoints_3d"));
                 waypoints3DSwitch.ExpectChecked(initialWaypoints3D);
@@ -907,9 +955,67 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 waypoints3DSwitch.Click();
                 Require(dutyFlow.ShowWaypoints3D == initialWaypoints3D, "DutyFlow.ShowWaypoints3D did not restore after second click");
 
+                var foodCombo = session.Locate(MainWin, UiWidgetRole.Combo, label: App.Loc("dutyflow.food"));
+                foodCombo.SelectCombo("Clam Chowder (mock)");
+                Require(runPlan.FoodItemId == MockMemApiData.DefaultFoodItemId, "DutyFlow food selection did not persist");
+                foodCombo.SelectCombo(App.Loc("dutyflow.food_off"));
+                Require(runPlan.FoodItemId == 0u, "DutyFlow food selection did not clear back to none");
+
+                // 常驻资料片分组副本选择器：双向验证筛选、搜索、选择具体副本与切回自动匹配
+                var autoRow = session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##df-target-auto");
+                autoRow.ExpectVisible();
+                session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##flow-1040").ExpectVisible();
+                session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##flow-837").ExpectVisible();
+                session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##flow-1193").ExpectVisible();
+
+                // 切到 5.0 资料片（tab 索引 4）
+                session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##df-exp-tabs-4").Click();
+                session.StepFrame(6);
+                session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##flow-837").ExpectVisible();
+                session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##flow-1040").ExpectNotVisible();
+                session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##flow-1193").ExpectNotVisible();
+
+                // 切回「全部」（tab 索引 0）
+                session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##df-exp-tabs-0").Click();
+                session.StepFrame(6);
+                session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##flow-1040").ExpectVisible();
+                session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##flow-1193").ExpectVisible();
+
+                // 按 dutyKey 搜索 7.0 副本并选中
+                var dutySearch = session.Locate(MainWin, UiWidgetRole.TextInput, idContains: "##df-duty-search");
+                dutySearch.Fill("ui_test_dt");
+                session.StepFrame(4);
+                session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##flow-1193").ExpectVisible();
+                session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##flow-1040").ExpectNotVisible();
+                session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##flow-1193").Click();
+                session.StepFrame(4);
+                Require(
+                    runPlan.SelectionMode == DutySelectionMode.SpecificDuty
+                    && runPlan.TargetTerritoryId == 1193u
+                    && runPlan.TargetDutyKey == "ui_test_dt",
+                    $"Clicking persistent duty row did not update runPlan: mode={runPlan.SelectionMode}, territory={runPlan.TargetTerritoryId}, key={runPlan.TargetDutyKey}");
+
+                // 清空搜索后 3 个副本均重新出现，且选中态保持
+                dutySearch.Fill("");
+                session.StepFrame(4);
+                session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##flow-1040").ExpectVisible();
+                session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##flow-837").ExpectVisible();
+                session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##flow-1193").ExpectChecked(true);
+
+                // 截图保留常驻资料片分组选择器（展示 3 个资料片分组与选中态）
                 session.Input.MoveMouse(new Vector2(1400f, 880f));
                 session.StepFrame(8);
                 session.CaptureWindow(MainWin, "05d_dutyflow.png");
+
+                // 切回「自动按等级匹配」
+                autoRow.Click();
+                session.StepFrame(4);
+                Require(
+                    runPlan.SelectionMode == DutySelectionMode.AutoByLevel
+                    && runPlan.TargetTerritoryId == 0u
+                    && string.IsNullOrEmpty(runPlan.TargetDutyKey),
+                    $"Clicking AutoByLevel row did not reset runPlan: mode={runPlan.SelectionMode}, territory={runPlan.TargetTerritoryId}, key={runPlan.TargetDutyKey}");
+                autoRow.ExpectChecked(true);
 
                 // 切换到 Tab 1：录制与调试，验证卡片并截图
                 session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##dutyflow-tabs-1").Click();
@@ -941,20 +1047,6 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                     dutyFlow.ShowInDutyOverlay = savedShowOverlay;
                     session.World.SetEncounter(savedOverlayEncounter);
                     session.StepFrame(2);
-                }
-
-                if (mockNav is not null)
-                {
-                    mockNav.IsAvailable = false;
-                    session.StepFrame(6);
-                    session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("dutyflow.navex_missing")).ExpectVisible();
-                    Require(!dutyFlowSwitch.ResolveOne().Enabled, "DutyFlow start checkbox should be disabled when Navex is unavailable");
-                    session.CaptureWindow(MainWin, "05d_dutyflow_no_navex.png");
-
-                    mockNav.IsAvailable = true;
-                    session.StepFrame(6);
-                    session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("dutyflow.navex_missing")).ExpectNotVisible();
-                    Require(dutyFlowSwitch.ResolveOne().Enabled, "DutyFlow start checkbox should re-enable after Navex becomes available");
                 }
             }
             finally

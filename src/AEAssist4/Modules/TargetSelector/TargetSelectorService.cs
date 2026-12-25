@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
@@ -19,13 +20,15 @@ internal sealed class TargetSelectorService(
     OnlineDataCenter? onlineData = null,
     CombatTimelineService? timeline = null,
     StatusDamageGate? statusDamageGate = null,
-    MechanicsWorldHintsChannel? mechanicsHints = null) : ICombatFrameTargetSelector
+    MechanicsWorldHintsChannel? mechanicsHints = null,
+    IMechanicPriorityTargetSource? priorityTargetSource = null) : ICombatFrameTargetSelector
 {
     private const long EvaluationIntervalMs = 150;
     private const long ManualSelectionHoldMs = 1_200;
     private const long ProgrammaticSwitchGraceMs = 100;
     private const float RequestedTargetMaxRangeYalms = 30f;
     private const float SelectionRangeYalms = 30f;
+    private const float DefaultDirectionalParryHalfAngleRad = MathF.PI * 0.25f;
 
     private readonly EnemyTargetRanker _ranker = new(dutyRules, targets.CanAttackUnflaggedBattleNpc);
     private readonly Func<IReadOnlySet<uint>?>? _invincibleStatus = onlineData is null ? null : () => onlineData.InvincibleStatus;
@@ -36,11 +39,17 @@ internal sealed class TargetSelectorService(
     private HashSet<ulong> _nextExcludedTargets = [];
     private HashSet<ulong> _blockedTargets = new(16);
     private HashSet<ulong> _nextBlockedTargets = new(16);
+    private HashSet<ulong> _parriedTargets = new(8);
+    private HashSet<ulong> _nextParriedTargets = new(8);
     private (uint TerritoryId, ulong RuntimeSessionId, ulong PlayerId)? _scope;
     private ulong? _observedTarget;
     private ulong? _programmaticPreviousTarget;
     private long _programmaticSwitchUntilMs;
     private (ulong ObjectId, uint DataId)? _automaticTarget;
+    private ulong _lastPriorityTargetsFingerprint;
+    private readonly PriorityTargetIdentity[] _manualHoldKnownPriorityTargets = new PriorityTargetIdentity[EncounterMechanicSink.MaxPriorityTargets];
+    private int _manualHoldKnownPriorityTargetCount;
+    private bool _hasManualHoldPrioritySnapshot;
     private (bool AutoSelectEnabled, bool PrioritizeAttackMarkers, TargetSelectorPriority Priority,
         ushort? ActiveFateId, bool InDeepDungeon, bool AllowUnengagedInDeepDungeon, bool WaitingForDuty,
         bool TimelineSuspended, bool ExternalSuspended, TimelineTargetPriority TimelinePriority,
@@ -74,7 +83,8 @@ internal sealed class TargetSelectorService(
     public bool IsExternalAutoTargetSuspended => _externalAutoTargetSuspended;
 
     internal TargetSelectorService(Configuration configuration, IMemApiTarget targets, IEnumerable<IDutyTargetRule> dutyRules,
-        Func<IReadOnlySet<uint>?> invincibleStatus) : this(configuration, targets, dutyRules)
+        Func<IReadOnlySet<uint>?> invincibleStatus, IMechanicPriorityTargetSource? priorityTargetSource = null)
+        : this(configuration, targets, dutyRules, priorityTargetSource: priorityTargetSource)
         => _invincibleStatus = invincibleStatus;
 
     /// <summary>由外部流程（如副本流程交互/转场阶段）暂缓或恢复自动切目标，不修改用户持久化配置。</summary>
@@ -182,6 +192,9 @@ internal sealed class TargetSelectorService(
         {
             _scope = null;
             _blockedTargets.Clear();
+            _parriedTargets.Clear();
+            _lastPriorityTargetsFingerprint = 0UL;
+            ClearManualHoldPrioritySnapshot();
             _aoeDecision = default;
             _aoeHostileCount = 0;
             return false;
@@ -190,17 +203,42 @@ internal sealed class TargetSelectorService(
         var scope = (frame.Header.TerritoryId, frame.Header.RuntimeSessionId, frame.Player.ObjectId);
         var now = frame.Header.SampledAtMs;
         var current = frame.CurrentTarget.ObjectId;
+
+        var activePrioritySource = priorityTargetSource ?? ((object?)mechanicsHints as IMechanicPriorityTargetSource);
+        if (activePrioritySource?.SuppressActions == true)
+            return false;
+        PriorityTargetSpec singlePrioritySpec = default;
+        ReadOnlySpan<PriorityTargetSpec> prioritySpecs = default;
+        var priorityFingerprint = 0UL;
+        if (settings.Enabled)
+        {
+            if (activePrioritySource is { PriorityTargetCount: > 0 })
+            {
+                prioritySpecs = activePrioritySource.PriorityTargets;
+                priorityFingerprint = activePrioritySource.PriorityTargetsFingerprint;
+            }
+            else if (mechanicsHints?.LatestPriorityTarget is { } fallbackSpec)
+            {
+                singlePrioritySpec = fallbackSpec;
+                prioritySpecs = MemoryMarshal.CreateReadOnlySpan(ref singlePrioritySpec, 1);
+                priorityFingerprint = EncounterMechanicSink.ComputeSinglePriorityTargetFingerprint(in singlePrioritySpec);
+            }
+        }
+
         if (_scope != scope)
         {
             _scope = scope;
             _excludedTargets.Clear();
             _blockedTargets.Clear();
+            _parriedTargets.Clear();
             _timelineRequestedTargetId = 0;
             _timelineRequestedTargetExpiresAtMs = 0;
             _observedTarget = current;
             _programmaticPreviousTarget = null;
             _programmaticSwitchUntilMs = 0;
             _automaticTarget = null;
+            _lastPriorityTargetsFingerprint = 0UL;
+            ClearManualHoldPrioritySnapshot();
             _nextEvaluationAtMs = now;
             _preserveCurrentUntilMs = now;
             _aoeDecision = default;
@@ -221,6 +259,12 @@ internal sealed class TargetSelectorService(
                 _programmaticSwitchUntilMs = 0;
                 _automaticTarget = null;
                 _preserveCurrentUntilMs = current is > 0 ? now + ManualSelectionHoldMs : now;
+                // 记录手动选敌瞬间已存在的机制优先目标集合（零分配 16 槽）：
+                // 仅当此后新刷出当时尚未在表中的 priority > 0 目标时打破手动锁定，集合减员不误破。
+                if (current is > 0)
+                    CaptureManualHoldPrioritySnapshot(prioritySpecs);
+                else
+                    ClearManualHoldPrioritySnapshot();
                 _nextEvaluationAtMs = now;
                 _aoeDecision = default;
                 _aoeHostileCount = 0;
@@ -231,6 +275,10 @@ internal sealed class TargetSelectorService(
             _programmaticPreviousTarget = null;
             _programmaticSwitchUntilMs = 0;
         }
+
+        var priorityTargetsChanged = priorityFingerprint != _lastPriorityTargetsFingerprint;
+        _lastPriorityTargetsFingerprint = priorityFingerprint;
+        var isNewPriorityTargetSinceManual = HasNewPriorityTargetSinceManual(prioritySpecs);
 
         if (waitingForDuty && !SmartTargetContext.IsFieldTreasureHuntArea(frame))
         {
@@ -283,15 +331,20 @@ internal sealed class TargetSelectorService(
             exclusionsChanged = true;
         }
         var blockedChanged = RefreshBlockedTargets(frame, now);
+        var directionalParries = activePrioritySource is not null ? activePrioritySource.DirectionalParries : default;
+        var parriedChanged = RefreshParriedTargets(in frame, directionalParries);
 
         var switchPolicy = _timelineSwitchPolicy;
-        var gazeActive = frame.WorldHints.ForbiddenDirectionsActive;
-        var prioritySpecOpt = settings.Enabled ? mechanicsHints?.LatestPriorityTarget : null;
-        var needCurrentValidity = prioritySpecOpt.HasValue
-            || switchPolicy is TimelineTargetSwitchPolicy.WaitCastEnd or TimelineTargetSwitchPolicy.LazyTurret
-                && (frame.Player.IsCasting == true || gazeActive);
+        var gazeActive = frame.WorldHints.ForbiddenDirectionsActive
+            || (activePrioritySource?.ForbiddenDirectionsActive ?? false);
         var currentId = current ?? 0UL;
-        var currentAliveAndEligible = needCurrentValidity && current is > 0 && IsCurrentTargetAliveAndEligible(in frame, currentId, 0f);
+        var (_, currentInvalidOrUndamageable, currentParryBlocked) =
+            InspectCurrentTarget(in frame, current, directionalParries);
+        var currentUrgentSwitch = !settings.KeepCurrentTarget && (currentInvalidOrUndamageable || currentParryBlocked);
+        var currentAliveAndEligible = current is > 0
+            && !currentInvalidOrUndamageable
+            && !currentParryBlocked
+            && IsCurrentTargetAliveAndEligible(in frame, currentId, 0f);
         var deferSwitchForCast = switchPolicy is TimelineTargetSwitchPolicy.WaitCastEnd or TimelineTargetSwitchPolicy.LazyTurret
             && frame.Player.IsCasting == true
             && currentAliveAndEligible;
@@ -303,13 +356,22 @@ internal sealed class TargetSelectorService(
             ? MathF.Min(SelectionRangeYalms, _timelineSwitchMaxRangeYalms)
             : SelectionRangeYalms;
 
-        // 机制求解器优先目标分级抢占（>=1000 灭团级立即转火；100..999 等读条结束且覆盖炮台保持；<100 严格遵守软策略）。
+        // 机制多槽优先目标分级仲裁（0ms 节流直通）：
+        // >=1000 灭团级立即强切（含读条中）；
+        // 1..999 机制优先目标（含 AddsPriorityComponent 默认 10）非读条态打破 LazyTurret 与 150ms 节流，读条中仍遵守 WaitCastEnd，
+        //        新刷入目标或当前目标不可伤时打破 1200ms 手动锁定；
+        // <=0 软建议，严格遵守软策略与 LazyTurret。
         var blockRankerSwitch = false;
-        if (prioritySpecOpt is { } prioritySpec
-            && TryResolvePriorityTarget(in frame, in prioritySpec, out var priorityEntity))
+        if (!prioritySpecs.IsEmpty
+            && TryResolveBestPriorityTarget(in frame, prioritySpecs, directionalParries, out var prioritySpec, out var priorityEntity))
         {
             var priority = prioritySpec.Priority;
             var onPriorityTarget = current == priorityEntity.ObjectId;
+            var manualHoldAllowsPriority = now >= _preserveCurrentUntilMs
+                || isNewPriorityTargetSinceManual
+                || currentInvalidOrUndamageable
+                || currentParryBlocked;
+
             if (priority >= 1000)
             {
                 if (onPriorityTarget)
@@ -341,39 +403,48 @@ internal sealed class TargetSelectorService(
                     blockRankerSwitch = true;
                 }
             }
-            else if (priority >= 100)
+            else if (priority > 0)
             {
-                if (onPriorityTarget)
+                var allowedBySuspension = priority >= 100 || (!_timelineAutoTargetSuspended && !_externalAutoTargetSuspended);
+                if (allowedBySuspension)
                 {
-                    blockRankerSwitch = true;
-                    if (!canScoreAoe)
-                        return false;
-                }
-                else if (frame.Player.IsCasting == true && currentAliveAndEligible)
-                {
-                    _nextEvaluationAtMs = now;
-                    blockRankerSwitch = true;
-                    if (!canScoreAoe)
-                        return false;
-                }
-                else if (gazeDefer)
-                {
-                    _nextEvaluationAtMs = now;
-                    blockRankerSwitch = true;
-                    if (!canScoreAoe)
-                        return false;
-                }
-                else if (keepCurrentHardTarget)
-                {
-                    blockRankerSwitch = true;
-                    if (!canScoreAoe)
-                        return false;
-                }
-                else if (now >= _preserveCurrentUntilMs)
-                {
-                    if (TryCommitPriorityTarget(in priorityEntity, current, now, priority, out selectedObjectId))
-                        return true;
-                    blockRankerSwitch = true;
+                    if (onPriorityTarget)
+                    {
+                        blockRankerSwitch = true;
+                        if (!canScoreAoe)
+                            return false;
+                    }
+                    else if (deferSwitchForCast || (priority >= 100 && frame.Player.IsCasting == true && currentAliveAndEligible))
+                    {
+                        _nextEvaluationAtMs = now;
+                        blockRankerSwitch = true;
+                        if (!canScoreAoe)
+                            return false;
+                    }
+                    else if (gazeDefer)
+                    {
+                        _nextEvaluationAtMs = now;
+                        blockRankerSwitch = true;
+                        if (!canScoreAoe)
+                            return false;
+                    }
+                    else if (keepCurrentHardTarget)
+                    {
+                        blockRankerSwitch = true;
+                        if (!canScoreAoe)
+                            return false;
+                    }
+                    else if (manualHoldAllowsPriority)
+                    {
+                        if (TryCommitPriorityTarget(in priorityEntity, current, now, priority, out selectedObjectId))
+                            return true;
+                        blockRankerSwitch = true;
+                    }
+                    else
+                    {
+                        // 玩家在该机制目标已存在后主动手动切离：在剩余手动宽限期内暂不抢回。
+                        blockRankerSwitch = true;
+                    }
                 }
             }
             else if (!_timelineAutoTargetSuspended && !_externalAutoTargetSuspended)
@@ -397,7 +468,7 @@ internal sealed class TargetSelectorService(
                     if (!canScoreAoe)
                         return false;
                 }
-                else if (now >= _preserveCurrentUntilMs
+                else if (manualHoldAllowsPriority
                     && IsWithinRange(in frame, in priorityEntity, effectiveMaxRange)
                     && !(switchPolicy == TimelineTargetSwitchPolicy.LazyTurret
                         && currentAliveAndEligible
@@ -444,8 +515,17 @@ internal sealed class TargetSelectorService(
             && (liveHostileCount < _aoeHostileCount
                 || liveHostileCount <= 1
                 || !IsCachedAoeActionReady(frame, _aoeDecision.ActionKey));
-        // 副本状态、视线拒绝记忆、存活敌人数下降或原技能不再就绪可能在节流期内使当前目标或 AoE 决策失效。
-        if (!exclusionsChanged && !blockedChanged && !currentBlocked && !aoeTargetBlocked && !automaticTargetDisengaged && !aoeDecisionStale && now < _nextEvaluationAtMs
+        // 新刷优先目标、当前目标死亡/无敌/1HP/不可选中/LoS 遮挡/正面定向格挡、排除变化或 AoE 决策失效时 0ms 直通重评。
+        var bypassThrottle = exclusionsChanged
+            || blockedChanged
+            || parriedChanged
+            || priorityTargetsChanged
+            || currentUrgentSwitch
+            || currentBlocked
+            || aoeTargetBlocked
+            || automaticTargetDisengaged
+            || aoeDecisionStale;
+        if (!bypassThrottle && now < _nextEvaluationAtMs
             && (!_aoeDecision.IsValid
                 || (!inDeepDungeon || IsEngaged(frame, _aoeDecision.ObjectId))
                     && _ranker.IsAllowedByDuty(frame, _aoeDecision.ObjectId)))
@@ -461,12 +541,15 @@ internal sealed class TargetSelectorService(
         var context = SmartTargetContext.Resolve(frame);
         var timelineTargets = (_explicitTimelineSchedule ?? timeline?.Current)?.Targets;
         var priorityOverride = MapTimelinePriority(_timelinePriorityOverride);
-        var ranked = _ranker.Pick(frame, settings, preserveCurrent: now < _preserveCurrentUntilMs,
+        // 手动点选保留仅压制同级常规目标切换，当前目标已死/无敌/1HP/不可伤/被定向格挡时不阻塞强制切火。
+        var preserveManualTarget = now < _preserveCurrentUntilMs && !currentUrgentSwitch;
+        var ranked = _ranker.Pick(frame, settings, preserveCurrent: preserveManualTarget,
             out aoeDecision, out var triggeredDutyRule, canScoreAoe ? aoe : null, epoch, _excludedTargets, context, treasureHuntOnly: waitingForDuty,
             automaticTargetId: _automaticTarget?.ObjectId,
             timelineTargets: timelineTargets,
             priorityOverride: priorityOverride,
-            blockedTargets: _blockedTargets);
+            blockedTargets: _blockedTargets,
+            parriedTargets: _parriedTargets.Count > 0 ? _parriedTargets : null);
         _aoeDecision = aoeDecision;
         _aoeHostileCount = aoeDecision.IsValid ? liveHostileCount : 0;
         if (!settings.Enabled || _timelineAutoTargetSuspended || _externalAutoTargetSuspended)
@@ -517,7 +600,8 @@ internal sealed class TargetSelectorService(
         }
         if (switchPolicy == TimelineTargetSwitchPolicy.LazyTurret
             && current is > 0 and var lazyCurrentId
-            && candidate.ObjectId != lazyCurrentId)
+            && candidate.ObjectId != lazyCurrentId
+            && !currentUrgentSwitch)
         {
             var isExclusiveSwitch = _ranker.GetExclusiveTarget(frame) is { } exclusiveId
                 && exclusiveId == candidate.ObjectId;
@@ -536,6 +620,7 @@ internal sealed class TargetSelectorService(
         RecordProgrammaticTargetChange(current, candidate.ObjectId, now);
         _automaticTarget = (candidate.ObjectId, candidate.DataId);
         _preserveCurrentUntilMs = now;
+        ClearManualHoldPrioritySnapshot();
         _lastSwitchTriggeredByDutyRule = triggeredDutyRule is not null;
         _lastSwitchDutyRuleNameKey = triggeredDutyRule?.Info?.NameKey;
         if (CombatLog.IsActive)
@@ -580,6 +665,7 @@ internal sealed class TargetSelectorService(
         RecordProgrammaticTargetChange(current, entity.ObjectId, now);
         _automaticTarget = (entity.ObjectId, entity.DataId);
         _preserveCurrentUntilMs = now;
+        ClearManualHoldPrioritySnapshot();
         if (CombatLog.IsActive)
         {
             CombatLog.Info(
@@ -595,8 +681,63 @@ internal sealed class TargetSelectorService(
         return true;
     }
 
-    private bool TryResolvePriorityTarget(in CombatFrame frame, in PriorityTargetSpec spec, out EntitySnapshot entity)
+    private bool TryResolveBestPriorityTarget(
+        in CombatFrame frame,
+        ReadOnlySpan<PriorityTargetSpec> specs,
+        ReadOnlySpan<CombatHintSpec> directionalParries,
+        out PriorityTargetSpec matchedSpec,
+        out EntitySnapshot entity)
     {
+        var hasParriedFallback = false;
+        PriorityTargetSpec parriedFallbackSpec = default;
+        EntitySnapshot parriedFallbackEntity = default;
+
+        for (var i = 0; i < specs.Length; i++)
+        {
+            ref readonly var spec = ref specs[i];
+            if (spec.Kind == PriorityTargetKind.Forbidden)
+                continue;
+
+            if (!TryResolvePriorityTarget(in frame, in spec, directionalParries, skipParried: true, out var resolved, out var parriedCandidate, out var hasParried))
+            {
+                if (!hasParriedFallback && hasParried)
+                {
+                    hasParriedFallback = true;
+                    parriedFallbackSpec = spec;
+                    parriedFallbackEntity = parriedCandidate;
+                }
+                continue;
+            }
+
+            matchedSpec = spec;
+            entity = resolved;
+            return true;
+        }
+
+        if (hasParriedFallback)
+        {
+            matchedSpec = parriedFallbackSpec;
+            entity = parriedFallbackEntity;
+            return true;
+        }
+
+        matchedSpec = default;
+        entity = default;
+        return false;
+    }
+
+    private bool TryResolvePriorityTarget(
+        in CombatFrame frame,
+        in PriorityTargetSpec spec,
+        ReadOnlySpan<CombatHintSpec> directionalParries,
+        bool skipParried,
+        out EntitySnapshot entity,
+        out EntitySnapshot parriedFallback,
+        out bool hasParriedFallback)
+    {
+        parriedFallback = default;
+        hasParriedFallback = false;
+
         if (spec.EntityId != 0)
         {
             if (spec.EntityId != frame.Player.ObjectId
@@ -604,6 +745,14 @@ internal sealed class TargetSelectorService(
                 && IsEligiblePriorityEnemy(in frame, in entity)
                 && IsWithinRange(in frame, in entity, SelectionRangeYalms))
             {
+                if (skipParried && IsBlockedByDirectionalParry(in frame, in entity, directionalParries))
+                {
+                    parriedFallback = entity;
+                    hasParriedFallback = true;
+                    entity = default;
+                    return false;
+                }
+
                 return true;
             }
             entity = default;
@@ -619,6 +768,8 @@ internal sealed class TargetSelectorService(
         var entities = frame.Entities.Span;
         var bestIndex = -1;
         var bestDistance = float.PositiveInfinity;
+        var bestParriedIndex = -1;
+        var bestParriedDistance = float.PositiveInfinity;
         for (var i = 0; i < entities.Length; i++)
         {
             ref readonly var candidate = ref entities[i];
@@ -633,6 +784,16 @@ internal sealed class TargetSelectorService(
                 || !float.IsFinite(distance) || distance > SelectionRangeYalms)
                 continue;
 
+            if (skipParried && IsBlockedByDirectionalParry(in frame, in candidate, directionalParries))
+            {
+                if (bestParriedIndex < 0 || distance < bestParriedDistance)
+                {
+                    bestParriedIndex = i;
+                    bestParriedDistance = distance;
+                }
+                continue;
+            }
+
             if (bestIndex < 0 || distance < bestDistance)
             {
                 bestIndex = i;
@@ -644,6 +805,12 @@ internal sealed class TargetSelectorService(
         {
             entity = entities[bestIndex];
             return true;
+        }
+
+        if (bestParriedIndex >= 0)
+        {
+            parriedFallback = entities[bestParriedIndex];
+            hasParriedFallback = true;
         }
 
         entity = default;
@@ -658,7 +825,9 @@ internal sealed class TargetSelectorService(
             return false;
         if (entity.IsDead != false || entity.CurrentHp == 0 || entity.CurrentHp == 1 || entity.IsTargetable != true)
             return false;
-        return !_excludedTargets.Contains(entity.ObjectId) && !_blockedTargets.Contains(entity.ObjectId);
+        return !_excludedTargets.Contains(entity.ObjectId)
+            && !_blockedTargets.Contains(entity.ObjectId)
+            && _ranker.IsAllowedByDuty(frame, entity.ObjectId);
     }
 
     private static bool IsWithinRange(in CombatFrame frame, in EntitySnapshot entity, float maxRangeYalms)
@@ -679,6 +848,7 @@ internal sealed class TargetSelectorService(
         RecordProgrammaticTargetChange(current, entity.ObjectId, now);
         _automaticTarget = (entity.ObjectId, entity.DataId);
         _preserveCurrentUntilMs = now;
+        ClearManualHoldPrioritySnapshot();
         if (CombatLog.IsActive)
         {
             CombatLog.Info(
@@ -813,12 +983,238 @@ internal sealed class TargetSelectorService(
                 _nextExcludedTargets.Add(entity.ObjectId);
         if (_statusDamageGate is not null && !_dutyRuleTerritories.Contains(frame.Header.TerritoryId))
             _statusDamageGate.CollectBlockedTargets(frame, _nextExcludedTargets);
+        if (mechanicsHints is { IsMechanicsSolverActive: true })
+        {
+            CollectMechanicsForbiddenTargets(in frame, mechanicsHints.ForbidAllTargets, mechanicsHints.LatestForbiddenTargets);
+        }
+        var activePrioritySource = priorityTargetSource ?? ((object?)mechanicsHints as IMechanicPriorityTargetSource);
+        if (activePrioritySource is not null)
+        {
+            CollectMechanicsForbiddenTargets(in frame, activePrioritySource.ForbidAllTargets, activePrioritySource.ForbiddenTargets);
+        }
 
         if (_excludedTargets.SetEquals(_nextExcludedTargets))
             return false;
 
         (_excludedTargets, _nextExcludedTargets) = (_nextExcludedTargets, _excludedTargets);
         return true;
+    }
+
+    private void CollectMechanicsForbiddenTargets(
+        in CombatFrame frame,
+        bool forbidAll,
+        ReadOnlySpan<PriorityTargetSpec> forbidden)
+    {
+        var entities = frame.Entities.Span;
+        if (forbidAll)
+        {
+            for (var i = 0; i < entities.Length; i++)
+            {
+                ref readonly var entity = ref entities[i];
+                if (entity.Category == CombatEntityCategory.Hostile || entity.IsHostile == true)
+                    _nextExcludedTargets.Add(entity.ObjectId);
+            }
+            return;
+        }
+
+        for (var f = 0; f < forbidden.Length; f++)
+        {
+            ref readonly var spec = ref forbidden[f];
+            if (spec.EntityId != 0UL)
+            {
+                _nextExcludedTargets.Add(spec.EntityId);
+            }
+            else if (spec.DataId != 0u)
+            {
+                for (var i = 0; i < entities.Length; i++)
+                {
+                    ref readonly var entity = ref entities[i];
+                    if (entity.DataId == spec.DataId)
+                        _nextExcludedTargets.Add(entity.ObjectId);
+                }
+            }
+        }
+    }
+
+    private (bool IsCombatEntity, bool IsInvalidOrUndamageable, bool IsParryBlocked) InspectCurrentTarget(
+        in CombatFrame frame,
+        ulong? current,
+        ReadOnlySpan<CombatHintSpec> directionalParries)
+    {
+        if (current is not > 0)
+            return (false, false, false);
+
+        var currentId = current.Value;
+        if (!TargetSelection.TryFindEntity(frame, currentId, out var currentEntity))
+        {
+            if (IsPartyMember(in frame, currentId))
+                return (false, false, false);
+            // 当前目标实体已从快照消失（死亡离场/脱战消隐），允许立即切火。
+            return (true, true, false);
+        }
+
+        var isCombatEntity = currentEntity.Category == CombatEntityCategory.Hostile
+            || currentEntity.IsHostile == true
+            || _automaticTarget?.ObjectId == currentId
+            || _ranker.IsMechanicTargetEntity(frame, currentEntity);
+        if (!isCombatEntity)
+            return (false, false, false);
+
+        var invalid = currentEntity.IsDead != false
+            || currentEntity.CurrentHp == 0
+            || currentEntity.CurrentHp == 1
+            || currentEntity.IsTargetable != true
+            || _excludedTargets.Contains(currentId)
+            || _blockedTargets.Contains(currentId)
+            || !_ranker.IsAllowedByDuty(frame, currentId);
+        if (invalid)
+            return (true, true, false);
+
+        var parryBlocked = IsBlockedByDirectionalParry(in frame, in currentEntity, directionalParries);
+        return (true, false, parryBlocked);
+    }
+
+    private bool RefreshParriedTargets(in CombatFrame frame, ReadOnlySpan<CombatHintSpec> directionalParries)
+    {
+        _nextParriedTargets.Clear();
+        if (!directionalParries.IsEmpty && frame.Player.PositionYalms is { } playerPos && Geometry.IsFinite(playerPos))
+        {
+            var entities = frame.Entities.Span;
+            for (var p = 0; p < directionalParries.Length; p++)
+            {
+                ref readonly var parry = ref directionalParries[p];
+                if (parry.Kind != CombatHintKind.DirectionalParry || parry.SourceEntityId == 0UL)
+                    continue;
+
+                if (TargetSelection.TryFindEntity(frame, parry.SourceEntityId, out var enemy)
+                    && IsPlayerInsideDirectionalParryArc(in enemy, playerPos, in parry))
+                {
+                    _nextParriedTargets.Add(parry.SourceEntityId);
+                }
+            }
+        }
+
+        if (_parriedTargets.SetEquals(_nextParriedTargets))
+            return false;
+
+        (_parriedTargets, _nextParriedTargets) = (_nextParriedTargets, _parriedTargets);
+        return true;
+    }
+
+    private static bool IsBlockedByDirectionalParry(
+        in CombatFrame frame,
+        in EntitySnapshot enemy,
+        ReadOnlySpan<CombatHintSpec> directionalParries)
+    {
+        if (directionalParries.IsEmpty || frame.Player.PositionYalms is not { } playerPos || !Geometry.IsFinite(playerPos))
+            return false;
+
+        for (var i = 0; i < directionalParries.Length; i++)
+        {
+            ref readonly var parry = ref directionalParries[i];
+            if (parry.Kind != CombatHintKind.DirectionalParry || parry.SourceEntityId != enemy.ObjectId)
+                continue;
+
+            if (IsPlayerInsideDirectionalParryArc(in enemy, playerPos, in parry))
+                return true;
+        }
+
+        return false;
+    }
+
+    private void ClearManualHoldPrioritySnapshot()
+    {
+        _manualHoldKnownPriorityTargetCount = 0;
+        _hasManualHoldPrioritySnapshot = false;
+    }
+
+    private void CaptureManualHoldPrioritySnapshot(ReadOnlySpan<PriorityTargetSpec> prioritySpecs)
+    {
+        _manualHoldKnownPriorityTargetCount = 0;
+        _hasManualHoldPrioritySnapshot = true;
+        for (var i = 0; i < prioritySpecs.Length && _manualHoldKnownPriorityTargetCount < _manualHoldKnownPriorityTargets.Length; i++)
+        {
+            ref readonly var spec = ref prioritySpecs[i];
+            if (spec.Kind == PriorityTargetKind.Forbidden || spec.Priority <= 0)
+                continue;
+            _manualHoldKnownPriorityTargets[_manualHoldKnownPriorityTargetCount++] = new PriorityTargetIdentity(spec.EntityId, spec.DataId);
+        }
+    }
+
+    private bool HasNewPriorityTargetSinceManual(ReadOnlySpan<PriorityTargetSpec> prioritySpecs)
+    {
+        if (!_hasManualHoldPrioritySnapshot || prioritySpecs.IsEmpty)
+            return false;
+
+        for (var i = 0; i < prioritySpecs.Length; i++)
+        {
+            ref readonly var spec = ref prioritySpecs[i];
+            if (spec.Kind == PriorityTargetKind.Forbidden || spec.Priority <= 0)
+                continue;
+
+            var known = false;
+            for (var k = 0; k < _manualHoldKnownPriorityTargetCount; k++)
+            {
+                if (_manualHoldKnownPriorityTargets[k].Matches(in spec))
+                {
+                    known = true;
+                    break;
+                }
+            }
+
+            if (!known)
+                return true;
+        }
+
+        return false;
+    }
+
+    private readonly struct PriorityTargetIdentity(ulong entityId, uint dataId)
+    {
+        private readonly ulong _entityId = entityId;
+        private readonly uint _dataId = dataId;
+
+        public bool Matches(in PriorityTargetSpec spec) =>
+            spec.EntityId != 0UL
+                ? _entityId == spec.EntityId
+                : _entityId == 0UL && _dataId == spec.DataId;
+    }
+
+    private static bool IsPartyMember(in CombatFrame frame, ulong objectId)
+    {
+        foreach (ref readonly var member in frame.Party.Span)
+        {
+            if (member.ObjectId == objectId)
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsPlayerInsideDirectionalParryArc(
+        in EntitySnapshot enemy,
+        System.Numerics.Vector3 playerPos,
+        in CombatHintSpec parry)
+    {
+        if (enemy.PositionYalms is not { } enemyPos || !Geometry.IsFinite(enemyPos))
+            return false;
+
+        var shieldDir = float.IsFinite(parry.DirectionRad)
+            ? parry.DirectionRad
+            : (enemy.FacingRadians ?? float.NaN);
+        if (!float.IsFinite(shieldDir))
+            return false;
+
+        var halfAngle = float.IsFinite(parry.ArcHalfAngleRad) && parry.ArcHalfAngleRad > 0f
+            ? parry.ArcHalfAngleRad
+            : DefaultDirectionalParryHalfAngleRad;
+
+        if (!Geometry.TryBearing(enemyPos, playerPos, out var bearing)
+            || !Geometry.TryShortestTurn(shieldDir, bearing, out var offset))
+        {
+            return false;
+        }
+
+        return MathF.Abs(offset) <= halfAngle;
     }
 
     private bool RefreshBlockedTargets(in CombatFrame frame, long now)

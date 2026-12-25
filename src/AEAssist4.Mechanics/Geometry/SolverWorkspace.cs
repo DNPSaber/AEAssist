@@ -58,6 +58,8 @@ public sealed class SolverWorkspace
 {
     /// <summary>最大活跃危险原语数。</summary>
     public const int MaxHazards = 64;
+    /// <summary>最大未来前瞻危险原语数（供 Stage +1/+2 联合优化复用）。</summary>
+    public const int MaxFutureHazards = 32;
     /// <summary>最大粗栅格单元数。</summary>
     public const int MaxCells = 2048;
     /// <summary>单格最大连续安全区间数。</summary>
@@ -74,6 +76,7 @@ public sealed class SolverWorkspace
     public const int MaxBlockedEdges = 32;
 
     internal readonly HazardPrimitive[] Hazards = new HazardPrimitive[MaxHazards];
+    internal readonly HazardPrimitive[] FutureHazards = new HazardPrimitive[MaxFutureHazards];
     internal readonly CoarseCell[] Cells = new CoarseCell[MaxCells];
     internal readonly SafeInterval[] CellIntervals = new SafeInterval[MaxCells * MaxIntervalsPerCell];
     internal readonly SippNode[] SippNodes = new SippNode[MaxSippNodes];
@@ -95,6 +98,8 @@ public sealed class SolverWorkspace
     public uint SearchGeneration { get; private set; }
     /// <summary>当前活跃原语数。</summary>
     public int ActiveHazardCount { get; internal set; }
+    /// <summary>当前未来前瞻原语数。</summary>
+    public int ActiveFutureHazardCount { get; internal set; }
     /// <summary>粗栅格列数。</summary>
     public int GridCols { get; internal set; }
     /// <summary>粗栅格行数。</summary>
@@ -122,6 +127,8 @@ public sealed class SolverWorkspace
     public ReadOnlySpan<TrajectoryMoveMode> RefinedWaypointModes => WaypointModes.AsSpan(0, WaypointCount);
     /// <summary>只读活跃危险原语。</summary>
     public ReadOnlySpan<HazardPrimitive> ActiveHazards => Hazards.AsSpan(0, ActiveHazardCount);
+    /// <summary>只读未来前瞻危险原语。</summary>
+    public ReadOnlySpan<HazardPrimitive> ActiveFutureHazards => FutureHazards.AsSpan(0, ActiveFutureHazardCount);
 
     internal void SetSingleWaypoint(
         Vector2 point,
@@ -168,6 +175,7 @@ public sealed class SolverWorkspace
         }
         CellGeneration++;
         ActiveHazardCount = 0;
+        ActiveFutureHazardCount = 0;
         WaypointCount = 0;
         CorridorLength = 0;
         BlockedEdgeCount = 0;

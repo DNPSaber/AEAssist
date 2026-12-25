@@ -293,7 +293,7 @@ public static class TacticalTransitionPlanner
                     break;
 
                 ref readonly var aff = ref input.Affordances[aIdx];
-                if (aff.IsOneShotConsumable && (u.ConsumedAffordanceMask & (1u << aIdx)) != 0u)
+                if ((aff.IsOneShotConsumable || aff.ForceExecute) && (u.ConsumedAffordanceMask & (1u << aIdx)) != 0u)
                     continue;
 
                 if (!IsAffordanceIslandCompatible(in aff, u.IslandId, islandCount))
@@ -312,7 +312,7 @@ public static class TacticalTransitionPlanner
                 var refreshesExpiringBuff = aff.StateOp == AffordanceStateOp.Set
                     && aff.GrantedStateDurationSec > 0f
                     && HasFiniteExpiringBit(u.StateMask & aff.StateDeltaMask, in u.StateExpirySec, horizonEndSec);
-                if (nextIsland == u.IslandId && nextMask == u.StateMask && !refreshesExpiringBuff)
+                if (!aff.ForceExecute && nextIsland == u.IslandId && nextMask == u.StateMask && !refreshesExpiringBuff)
                     continue;
 
                 if (nextIsland != HazardStateCondition.AnyIsland
@@ -334,7 +334,7 @@ public static class TacticalTransitionPlanner
                 child.ParentNodeIndex = (sbyte)expandIdx;
                 child.AffordanceIndex = (sbyte)aIdx;
                 child.HopDepth = (byte)(u.HopDepth + 1);
-                child.ConsumedAffordanceMask = aff.IsOneShotConsumable
+                child.ConsumedAffordanceMask = (aff.IsOneShotConsumable || aff.ForceExecute)
                     ? u.ConsumedAffordanceMask | (1u << aIdx)
                     : u.ConsumedAffordanceMask;
 
@@ -527,7 +527,8 @@ public static class TacticalTransitionPlanner
             var lockRad = 0f;
             var landingXZ = aff.IsIslandTransition
                 ? ResolveLandingXZ(in aff, u.PositionXZ, hasToIsland, in toIslandSpec, out dirLock, out lockRad)
-                : u.PositionXZ;
+                : (aff.HasLandingXZ ? aff.LandingXZ : u.PositionXZ);
+            var endPosXZ = aff.IsIslandTransition ? landingXZ : u.PositionXZ;
 
             var lockout = MathF.Max(0f, aff.ActionLockoutSec);
             var flight = MathF.Max(0f, aff.FlightDurationSec);
@@ -584,7 +585,7 @@ public static class TacticalTransitionPlanner
                 return false;
 
             var doneSec = chosenTrig + MathF.Max(0.15f, MathF.Max(lockout, flight));
-            var goalDist = input.Goal.Kind == GoalKind.None ? 0f : Vector2.Distance(landingXZ, input.Goal.TargetPosition);
+            var goalDist = input.Goal.Kind == GoalKind.None ? 0f : Vector2.Distance(endPosXZ, input.Goal.TargetPosition);
             var estCost = u.EstimatedCost + (HopBasePenalty * 0.5f) + (doneSec - u.TimeSec) + (goalDist * 0.25f);
 
             child = new MacroNode
@@ -592,7 +593,7 @@ public static class TacticalTransitionPlanner
                 IslandId = nextIsland,
                 StateMask = nextMask,
                 StateExpirySec = chosenExpiry,
-                PositionXZ = landingXZ,
+                PositionXZ = endPosXZ,
                 ElevationY = toElevationY,
                 TimeSec = doneSec,
                 EstimatedCost = estCost,
@@ -859,7 +860,8 @@ public static class TacticalTransitionPlanner
                     };
                 }
 
-                curPos = toNode.LandingXZ;
+                if (aff.IsIslandTransition)
+                    curPos = toNode.LandingXZ;
                 curSec = actionEndSec;
                 continue;
             }

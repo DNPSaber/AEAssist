@@ -30,10 +30,10 @@ internal sealed class AcrHubWindow
     private readonly HotkeyCapture? _hotkeyCapture;
     private readonly HotkeyIconSkin _skin;
     private readonly IClock? _clock;
-    private readonly Func<OverlayStyleDefaults?> _styleDefaults;
     private readonly IMemApiData? _data;
-    private readonly CustomUiTabContext _customUiTabContext = new();
-    private readonly AcrPanelContext _inlinePanelContext = new(isPoppedOut: false);
+    private readonly HostCombatControlsFacade? _hostControls;
+    private readonly CustomUiTabContext _customUiTabContext;
+    private readonly AcrPanelContext _inlinePanelContext;
     private int _selectedNavIndex = DefaultNavIndex;
     private UiDangerButtonState _resetDefaultsState;
     private bool _hotkeyPageSeen;
@@ -55,16 +55,18 @@ internal sealed class AcrHubWindow
         HotkeyCapture? hotkeyCapture,
         HotkeyIconSkin skin,
         IClock? clock = null,
-        Func<OverlayStyleDefaults?>? styleDefaults = null,
-        IMemApiData? data = null)
+        IMemApiData? data = null,
+        ICombatRoutineService? combatRoutine = null,
+        IRotationUiService? ui = null)
     {
         _dispatcher = dispatcher;
         _hotkeyCapture = hotkeyCapture;
         _skin = skin;
         _clock = clock;
-        // 宿主样式是运行时可改的偏好，取函数而不是建窗时的一次性快照；为空时回退内置默认。
-        _styleDefaults = styleDefaults ?? (static () => null);
         _data = data;
+        _hostControls = combatRoutine is null ? null : new HostCombatControlsFacade(combatRoutine, ui);
+        _customUiTabContext = new CustomUiTabContext(_hostControls);
+        _inlinePanelContext = new AcrPanelContext(isPoppedOut: false, _hostControls);
     }
 
     // 导航条目描述符（纯数据，便于无头测试）。
@@ -233,7 +235,7 @@ internal sealed class AcrHubWindow
                         if (entry.PanelKey is not null && rotation is not null)
                             DrawStandalonePanelInline(session, rotation, standalonePanels, entry.PanelKey, applyLayout);
                         else if (entry.CustomTabKey is not null && rotation is not null)
-                            DrawLegacyCustomTab(rotation, entry.CustomTabKey);
+                            DrawLegacyCustomTab(session, rotation, entry.CustomTabKey);
                         break;
                 }
             });
@@ -961,33 +963,14 @@ internal sealed class AcrHubWindow
 
     private void DrawStylePage(IRotationUiSession session, Func<OverlayLayout, bool> applyLayout)
     {
-        var layout = session.OverlayLayout;
-        var globalDefaults = _styleDefaults();
-        var isOverriding = IsStyleOverridingDefaults(layout, globalDefaults);
-
-        // 顶部明确标注当前 ACR 外观是否继承自全局默认。
+        // 顶部明确标注浮窗位置与外观为全部 ACR 全局共用，修改后立即生效。
         new Card
         {
             Id = $"hub-style-preview-{session.Owner.Rotation.RotationId.Value}",
             Label = App.Loc("combat.hub_style_preview"), // 实时样式预览
             ContentsAction = () =>
             {
-                if (isOverriding)
-                {
-                    StatusBadge.Warning(App.Loc("combat.style_override_badge")); // 已覆盖全局默认
-                    if (globalDefaults is not null)
-                    {
-                        UiLayout.SameLine(() =>
-                        {
-                            if (IslandButton.Draw("##style-follow-global", App.Loc("combat.style_follow_global"), IslandButtonKind.Ghost, UiColors.Accent())) // 恢复跟随全局
-                                applyLayout(OverlayLayoutEdit.ResetStyle(session.OverlayLayout, globalDefaults));
-                        });
-                    }
-                }
-                else
-                {
-                    StatusBadge.Success(App.Loc("combat.style_inherit_badge")); // 跟随全局默认
-                }
+                UiText.Disabled(App.Loc("combat.style_shared_hint")); // AI 控制、AI 热键浮窗的位置与外观由全部 ACR 共用，修改后立即生效。
                 UiLayout.Spacer();
                 DrawStylePreview(session);
             },
@@ -1060,7 +1043,7 @@ internal sealed class AcrHubWindow
 
                 UiLayout.Spacer();
                 if (ScaledButton.Draw(App.Loc("combat.hub_reset_style"))) // 恢复默认样式
-                    applyLayout(OverlayLayoutEdit.ResetStyle(session.OverlayLayout, _styleDefaults()));
+                    applyLayout(OverlayLayoutEdit.ResetStyle(session.OverlayLayout));
 
                 UiLayout.SameLine(() =>
                 {
@@ -1070,25 +1053,6 @@ internal sealed class AcrHubWindow
             },
         }.Draw();
 
-    }
-
-    private static bool IsStyleOverridingDefaults(OverlayLayout layout, OverlayStyleDefaults? defaults)
-    {
-        if (defaults is null)
-            return false;
-        const float Eps = 0.01f;
-        var defAccent = OverlayStyleDefaults.NormalizeAccent(defaults.AccentColor);
-        var accentDiff = layout.AccentColor is { Length: >= 3 } a
-            && (Math.Abs(a[0] - defAccent[0]) > Eps || Math.Abs(a[1] - defAccent[1]) > Eps || Math.Abs(a[2] - defAccent[2]) > Eps);
-        var paneAlpha = layout.Panes.Count > 0 ? layout.Panes[0].Alpha : defaults.PaneAlpha;
-        return accentDiff
-            || MathF.Abs(layout.IconSize - defaults.IconSize) > Eps
-            || MathF.Abs(layout.PillHeight - defaults.PillHeight) > Eps
-            || MathF.Abs(layout.ItemSpacing - defaults.ItemSpacing) > Eps
-            || Math.Abs(paneAlpha - defaults.PaneAlpha) > Eps
-            || layout.HideTitleWhenLocked != defaults.HideTitleWhenLocked
-            || layout.PaneTitles != defaults.PaneTitles
-            || layout.Clickthrough != defaults.Clickthrough;
     }
 
     private static void ResetAllPanePositions(IRotationUiSession session, Func<OverlayLayout, bool> applyLayout)
@@ -1151,6 +1115,7 @@ internal sealed class AcrHubWindow
 
         try
         {
+            using var _ = _hostControls?.BeginScope(session.SessionKey, rotation.Key);
             rotation.Rotation.DrawStandalonePanel(panelKey, _inlinePanelContext);
         }
         catch (Exception ex)
@@ -1160,10 +1125,11 @@ internal sealed class AcrHubWindow
         }
     }
 
-    private void DrawLegacyCustomTab(LoadedRotation rotation, string tabKey)
+    private void DrawLegacyCustomTab(IRotationUiSession session, LoadedRotation rotation, string tabKey)
     {
         try
         {
+            using var _ = _hostControls?.BeginScope(session.SessionKey, rotation.Key);
             rotation.Rotation.DrawCustomUiTab(tabKey, _customUiTabContext);
         }
         catch (Exception ex)

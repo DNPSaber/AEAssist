@@ -7,7 +7,8 @@ using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests.Framework;
 
-// 战斗日志打包工具与启动器回归测试：覆盖路径解析、启动器参数拼接、bat 端到端压缩打包（含活跃文件 FileShare.ReadWrite 读写）及本地化键一致性。
+// 战斗日志打包工具与启动器回归测试：覆盖路径解析、纯托管 ZipArchive 流式打包（含活跃文件 FileShare.ReadWrite 读写）、
+// 资源管理器定位调用及离线脚本 ASCII 静态校验。
 public sealed class CombatLogPackerTests
 {
     [Fact]
@@ -72,21 +73,19 @@ public sealed class CombatLogPackerTests
     }
 
     [Fact]
-    public void LaunchPackRecentLogs_FormatsExpectedCommandArguments()
+    public void LaunchPackRecentLogs_PacksArchiveAndLocatesInExplorer()
     {
         using var root = new TemporaryDirectory();
         var logDir = Path.Combine(root.Path, "Log");
-        var missingRoot = Path.Combine(root.Path, "missing");
-        Directory.CreateDirectory(missingRoot);
+        var combatsDir = Path.Combine(logDir, "combats");
+        Directory.CreateDirectory(combatsDir);
 
         var failingLauncher = new CombatLogToolsLauncher(_ => throw new InvalidOperationException("should not run"));
-        var missingResult = failingLauncher.LaunchPackRecentLogs(logDir, missingRoot, Path.Combine(missingRoot, "Core"));
-        Assert.False(missingResult.Ok);
+        var emptyResult = failingLauncher.LaunchPackRecentLogs(logDir, null, null);
+        Assert.False(emptyResult.Ok);
 
-        var runtimeRoot = Path.Combine(root.Path, "runtime");
-        Directory.CreateDirectory(runtimeRoot);
-        var scriptPath = Path.Combine(runtimeRoot, "pack-combat-logs.bat");
-        File.WriteAllText(scriptPath, "@echo off\r\n");
+        File.WriteAllText(Path.Combine(combatsDir, "fight-01.jsonl"), "{\"ok\":true}\n", new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(logDir, "Log-2026020101.log"), "hello\n", new UTF8Encoding(false));
 
         ProcessStartInfo? captured = null;
         var launcher = new CombatLogToolsLauncher(psi =>
@@ -95,49 +94,49 @@ public sealed class CombatLogPackerTests
             return new Process();
         });
 
-        var okResult = launcher.LaunchPackRecentLogs(logDir, runtimeRoot, null, count: 10);
-        Assert.True(okResult.Ok);
+        var okResult = launcher.LaunchPackRecentLogs(logDir, null, null, count: 10);
+        Assert.True(okResult.Ok, okResult.Error);
         Assert.NotNull(captured);
-        Assert.Equal("powershell.exe", captured.FileName);
+        Assert.Equal("explorer.exe", captured.FileName);
         Assert.False(captured.UseShellExecute);
-        Assert.True(captured.CreateNoWindow);
-        Assert.Equal(scriptPath, captured.Environment["AE_SELF_PATH"]);
-        Assert.Equal("6", captured.Environment["AE_ARGC"]);
-        Assert.Equal("--log-dir", captured.Environment["AE_ARG_0"]);
-        Assert.Equal(logDir, captured.Environment["AE_ARG_1"]);
-        Assert.Equal("--count", captured.Environment["AE_ARG_2"]);
-        Assert.Equal("10", captured.Environment["AE_ARG_3"]);
-        Assert.Equal("--select", captured.Environment["AE_ARG_4"]);
-        Assert.Equal("--no-pause", captured.Environment["AE_ARG_5"]);
-        Assert.Contains("-Command", captured.ArgumentList);
-        Assert.DoesNotContain(scriptPath, captured.Arguments, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, captured.Arguments);
+        Assert.Equal(2, captured.ArgumentList.Count);
+        Assert.Equal("/select,", captured.ArgumentList[0]);
+        var zipPath = captured.ArgumentList[1];
+        Assert.True(File.Exists(zipPath), $"Expected packed archive at {zipPath}");
 
-        // generalLogCount 与 count 相同时省略 --log-count；不相同时显式透传。
-        var equalResult = launcher.LaunchPackRecentLogs(logDir, runtimeRoot, null, count: 12, generalLogCount: 12);
-        Assert.True(equalResult.Ok);
-        Assert.Equal("6", captured!.Environment["AE_ARGC"]);
-        Assert.Equal("12", captured.Environment["AE_ARG_3"]);
-        Assert.False(captured.Environment.ContainsKey("AE_ARG_6"));
+        using (var archive = ZipFile.OpenRead(zipPath))
+        {
+            using var manifestStream = archive.GetEntry("bundle-manifest.json")!.Open();
+            using var manifestDoc = JsonDocument.Parse(manifestStream);
+            Assert.Equal(1, manifestDoc.RootElement.GetProperty("count").GetInt32());
+            Assert.Equal(1, manifestDoc.RootElement.GetProperty("generalLogCount").GetInt32());
+        }
 
-        var explicitResult = launcher.LaunchPackRecentLogs(logDir, runtimeRoot, null, count: 12, generalLogCount: 5);
-        Assert.True(explicitResult.Ok);
-        Assert.Equal("8", captured.Environment["AE_ARGC"]);
-        Assert.Equal("12", captured.Environment["AE_ARG_3"]);
-        Assert.Equal("--log-count", captured.Environment["AE_ARG_4"]);
-        Assert.Equal("5", captured.Environment["AE_ARG_5"]);
-        Assert.Equal("--select", captured.Environment["AE_ARG_6"]);
-        Assert.Equal("--no-pause", captured.Environment["AE_ARG_7"]);
+        // generalLogCount = 0 时跳过常规日志。
+        var onlyCombatResult = launcher.LaunchPackRecentLogs(logDir, null, null, count: 12, generalLogCount: 0);
+        Assert.True(onlyCombatResult.Ok, onlyCombatResult.Error);
+        using (var archive = ZipFile.OpenRead(captured.ArgumentList[1]))
+        {
+            using var manifestStream = archive.GetEntry("bundle-manifest.json")!.Open();
+            using var manifestDoc = JsonDocument.Parse(manifestStream);
+            Assert.Equal(1, manifestDoc.RootElement.GetProperty("count").GetInt32());
+            Assert.Equal(0, manifestDoc.RootElement.GetProperty("generalLogCount").GetInt32());
+            Assert.DoesNotContain(archive.Entries, static e => e.FullName.StartsWith("logs/", StringComparison.Ordinal));
+        }
     }
 
     [Fact]
-    [Trait("suite", "slow")]
-    public void PackCombatLogsBatch_PacksNewestTenWithFileShareReadWriteAndManifest()
+    public void OfflinePackCombatLogsScriptRemainsAsciiOnly()
     {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "Requires Windows cmd.exe to execute pack-combat-logs.bat.");
         var scriptPath = LocateRepoPackScript();
         var scriptBytes = File.ReadAllBytes(scriptPath);
         Assert.All(scriptBytes, static b => Assert.True(b <= 0x7F, "pack-combat-logs.bat must remain strictly ASCII-only."));
+    }
 
+    [Fact]
+    public void PackRecentLogs_PacksNewestTenWithFileShareReadWriteAndManifest()
+    {
         using var root = new TemporaryDirectory();
         var logDir = Path.Combine(root.Path, "Log");
         var combatsDir = Path.Combine(logDir, "combats");
@@ -172,12 +171,12 @@ public sealed class CombatLogPackerTests
         // 模拟战斗进行中：以 FileShare.ReadWrite 持住最新日志文件句柄不放。
         using var activeFightLock = new FileStream(newestFile, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
 
-        var (exitCode, stdout, stderr) = RunBatchScript(
-            scriptPath,
-            $"--log-dir \"{logDir}\" --count 10 --out \"{outZip}\" --no-pause",
-            root.Path);
+        var result = CombatLogToolsLauncher.PackRecentLogs(logDir, count: 10, outputZipPath: outZip);
 
-        Assert.True(exitCode == 0, $"Batch exited with {exitCode}. stdout={stdout} stderr={stderr}");
+        Assert.True(result.Ok, result.Error);
+        Assert.Equal(Path.GetFullPath(outZip), result.ZipPath);
+        Assert.Equal(10, result.CombatLogCount);
+        Assert.Equal(0, result.GeneralLogCount);
         Assert.True(File.Exists(outZip), $"Expected zip at {outZip}");
         Assert.True(new FileInfo(outZip).Length < expectedTenTotalBytes, "Expected zip output to be smaller than raw payload.");
 
@@ -229,49 +228,8 @@ public sealed class CombatLogPackerTests
     }
 
     [Fact]
-    [Trait("suite", "slow")]
-    public void PackCombatLogsBatch_AutoDiscoversSiblingLogAndFailsOnEmptyCombats()
+    public void PackRecentLogs_AlsoPacksNewestGeneralLogsFiltersArtifactsAndHandlesGeneralOnly()
     {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "Requires Windows cmd.exe to execute pack-combat-logs.bat.");
-        var sourceScript = LocateRepoPackScript();
-        using var root = new TemporaryDirectory();
-
-        var pluginRoot = Path.Combine(root.Path, "AEAssist4");
-        var coreDir = Path.Combine(pluginRoot, "Core");
-        var logDir = Path.Combine(pluginRoot, "Log");
-        var combatsDir = Path.Combine(logDir, "combats");
-        Directory.CreateDirectory(coreDir);
-        Directory.CreateDirectory(combatsDir);
-
-        var copiedScript = Path.Combine(coreDir, "pack-combat-logs.bat");
-        File.Copy(sourceScript, copiedScript);
-        File.WriteAllText(Path.Combine(combatsDir, "auto-discovered.jsonl"), "{\"ok\":true}\n");
-
-        var (okCode, okOut, okErr) = RunBatchScript(copiedScript, "--count 1 --no-pause", pluginRoot);
-        Assert.True(okCode == 0, $"Auto-discovery failed ({okCode}): stdout={okOut} stderr={okErr}");
-
-        var generatedZips = Directory.GetFiles(logDir, "combat-logs-*.zip");
-        Assert.Single(generatedZips);
-        using (var archive = ZipFile.OpenRead(generatedZips[0]))
-        {
-            Assert.NotNull(archive.GetEntry("bundle-manifest.json"));
-            Assert.NotNull(archive.GetEntry("combats/auto-discovered.jsonl"));
-        }
-
-        var emptyLogDir = Path.Combine(root.Path, "EmptyLog");
-        Directory.CreateDirectory(Path.Combine(emptyLogDir, "combats"));
-        var (failCode, _, failErr) = RunBatchScript(copiedScript, $"--log-dir \"{emptyLogDir}\" --no-pause", pluginRoot);
-        Assert.NotEqual(0, failCode);
-        Assert.False(string.IsNullOrWhiteSpace(failErr));
-    }
-
-    [Fact]
-    [Trait("suite", "slow")]
-    public void PackCombatLogsBatch_AlsoPacksNewestGeneralLogsWithFileShareReadWrite()
-    {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "Requires Windows cmd.exe to execute pack-combat-logs.bat.");
-        var scriptPath = LocateRepoPackScript();
-
         using var root = new TemporaryDirectory();
         var logDir = Path.Combine(root.Path, "Log");
         var combatsDir = Path.Combine(logDir, "combats");
@@ -302,10 +260,10 @@ public sealed class CombatLogPackerTests
         var newestGeneral = Path.Combine(logDir, "Log-2026020112.log");
         using var activeLogLock = new FileStream(newestGeneral, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
 
-        // 1) 默认 --count 10：同时打包最近 10 场战斗日志与最近 10 份 Log-* 常规日志。
+        // 1) 默认 count = 10：同时打包最近 10 场战斗日志与最近 10 份 Log-* 常规日志。
         var defaultZip = Path.Combine(root.Path, "out", "default.zip");
-        var (defCode, defOut, defErr) = RunBatchScript(scriptPath, $"--log-dir \"{logDir}\" --count 10 --out \"{defaultZip}\" --no-pause", root.Path);
-        Assert.True(defCode == 0, $"Default pack failed ({defCode}): stdout={defOut} stderr={defErr}");
+        var defResult = CombatLogToolsLauncher.PackRecentLogs(logDir, count: 10, outputZipPath: defaultZip);
+        Assert.True(defResult.Ok, defResult.Error);
         using (var archive = ZipFile.OpenRead(defaultZip))
         {
             using var manifestStream = archive.GetEntry("bundle-manifest.json")!.Open();
@@ -327,10 +285,10 @@ public sealed class CombatLogPackerTests
             }
         }
 
-        // 2) 显式 --count 5 --log-count 3。
+        // 2) 显式 count = 5, generalLogCount = 3。
         var customZip = Path.Combine(root.Path, "out", "custom.zip");
-        var (cusCode, cusOut, cusErr) = RunBatchScript(scriptPath, $"--log-dir \"{logDir}\" --count 5 --log-count 3 --out \"{customZip}\" --no-pause", root.Path);
-        Assert.True(cusCode == 0, $"Custom pack failed ({cusCode}): stdout={cusOut} stderr={cusErr}");
+        var cusResult = CombatLogToolsLauncher.PackRecentLogs(logDir, count: 5, generalLogCount: 3, outputZipPath: customZip);
+        Assert.True(cusResult.Ok, cusResult.Error);
         using (var archive = ZipFile.OpenRead(customZip))
         {
             using var manifestStream = archive.GetEntry("bundle-manifest.json")!.Open();
@@ -341,10 +299,10 @@ public sealed class CombatLogPackerTests
             Assert.Equal(3, archive.Entries.Count(static e => e.FullName.StartsWith("logs/", StringComparison.Ordinal)));
         }
 
-        // 3) 显式 --count 5 --log-count 0：只打包战斗日志。
+        // 3) 显式 count = 5, generalLogCount = 0：只打包战斗日志。
         var zeroZip = Path.Combine(root.Path, "out", "zero.zip");
-        var (zeroCode, zeroOut, zeroErr) = RunBatchScript(scriptPath, $"--log-dir \"{logDir}\" --count 5 --log-count 0 --out \"{zeroZip}\" --no-pause", root.Path);
-        Assert.True(zeroCode == 0, $"Zero general pack failed ({zeroCode}): stdout={zeroOut} stderr={zeroErr}");
+        var zeroResult = CombatLogToolsLauncher.PackRecentLogs(logDir, count: 5, generalLogCount: 0, outputZipPath: zeroZip);
+        Assert.True(zeroResult.Ok, zeroResult.Error);
         using (var archive = ZipFile.OpenRead(zeroZip))
         {
             using var manifestStream = archive.GetEntry("bundle-manifest.json")!.Open();
@@ -359,8 +317,8 @@ public sealed class CombatLogPackerTests
         Directory.CreateDirectory(generalOnlyDir);
         File.WriteAllText(Path.Combine(generalOnlyDir, "Log-only.log"), "hello\n", new UTF8Encoding(false));
         var onlyZip = Path.Combine(root.Path, "out", "only.zip");
-        var (onlyCode, onlyOut, onlyErr) = RunBatchScript(scriptPath, $"--log-dir \"{generalOnlyDir}\" --count 5 --out \"{onlyZip}\" --no-pause", root.Path);
-        Assert.True(onlyCode == 0, $"General-only pack failed ({onlyCode}): stdout={onlyOut} stderr={onlyErr}");
+        var onlyResult = CombatLogToolsLauncher.PackRecentLogs(generalOnlyDir, count: 5, outputZipPath: onlyZip);
+        Assert.True(onlyResult.Ok, onlyResult.Error);
         using (var archive = ZipFile.OpenRead(onlyZip))
         {
             using var manifestStream = archive.GetEntry("bundle-manifest.json")!.Open();
@@ -369,6 +327,13 @@ public sealed class CombatLogPackerTests
             Assert.Equal(1, manifestDoc.RootElement.GetProperty("generalLogCount").GetInt32());
             Assert.NotNull(archive.GetEntry("logs/Log-only.log"));
         }
+
+        // 5) 空目录应明确失败。
+        var emptyLogDir = Path.Combine(root.Path, "EmptyLog");
+        Directory.CreateDirectory(Path.Combine(emptyLogDir, "combats"));
+        var emptyResult = CombatLogToolsLauncher.PackRecentLogs(emptyLogDir);
+        Assert.False(emptyResult.Ok);
+        Assert.False(string.IsNullOrWhiteSpace(emptyResult.Error));
     }
 
     private static string LocateRepoPackScript()
@@ -383,25 +348,5 @@ public sealed class CombatLogPackerTests
         }
 
         throw new FileNotFoundException("Could not locate tools/pack-combat-logs.bat from test output directory.");
-    }
-
-    private static (int ExitCode, string Stdout, string Stderr) RunBatchScript(string scriptPath, string args, string workingDir)
-    {
-        var psi = new ProcessStartInfo
-        {
-            FileName = "cmd.exe",
-            Arguments = $"/c \"\"{scriptPath}\" {args}\"",
-            WorkingDirectory = workingDir,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start cmd.exe.");
-        var stdoutTask = proc.StandardOutput.ReadToEndAsync();
-        var stderrTask = proc.StandardError.ReadToEndAsync();
-        Assert.True(proc.WaitForExit(30_000), "pack-combat-logs.bat timed out.");
-        return (proc.ExitCode, stdoutTask.GetAwaiter().GetResult(), stderrTask.GetAwaiter().GetResult());
     }
 }

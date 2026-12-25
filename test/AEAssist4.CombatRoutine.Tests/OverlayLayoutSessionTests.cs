@@ -12,14 +12,18 @@ namespace AEAssist4.CombatRoutine.Tests;
 // 布局存档与会话持久化测试：验证 `AtomicJsonStore` 与 `IReadOnlyList<string>` 等集合字段的 JSON 往返一致性。
 public sealed class OverlayLayoutSessionTests
 {
-    // 用户在设置页改过的东西（位置、每行个数、藏起来的项、主色、穿透、透明度）必须跨一次重载还在。
+    // 全局主浮窗与外观由宿主 Configuration 持久化，per-ACR 文件保留 Order/Hidden 与非主窗格。
     [Fact]
     public async Task ALayoutSurvivesAReload()
     {
         using var directory = new TemporaryDirectory();
-        var service = new RotationUiService();
+        using var configDir = new TemporaryDirectory();
+        var config = new Configuration();
+        var plugin = new MockPluginInterface(null!, configDir.Path);
+        using var service = new RotationUiService(config, plugin);
 
         var session = service.CreateSession(Identity, PackageSessionKey.Create("overlay-layout"), directory.Path, Definition(), new HashSet<string>());
+        service.SetCurrent(session);
         try
         {
             var edited = OverlayLayoutEdit.Update(session.OverlayLayout, "pane.a",
@@ -27,16 +31,21 @@ public sealed class OverlayLayoutSessionTests
             edited = OverlayLayoutEdit.SetAllAlpha(edited, 0.6);
             edited = edited with { AccentColor = [0.1, 0.2, 0.3], Clickthrough = true };
             Assert.True(session.ApplyOverlayLayout(edited));
+            service.FlushHostOverlaySettings();
         }
         finally
         {
             await session.DisposeAsync();
         }
 
-        await using var reloaded = service.CreateSession(Identity, PackageSessionKey.Create("overlay-layout"), directory.Path, Definition(), new HashSet<string>());
-        var layout = await WaitForLayout(reloaded, candidate => Math.Abs(candidate.AccentColor[0] - 0.1) < 1e-9);
+        var savedConfig = Assert.IsType<Configuration>(new MockPluginInterface(null!, configDir.Path).GetPluginConfig());
+        using var reloadedService = new RotationUiService(savedConfig.Normalize());
+        await using var reloaded = reloadedService.CreateSession(Identity, PackageSessionKey.Create("overlay-layout"), directory.Path, Definition(), new HashSet<string>());
+        reloadedService.SetCurrent(reloaded);
+        var layout = await WaitForLayout(reloaded, candidate => candidate.Panes[0].Hidden.Count == 1);
 
         Assert.True(layout.Clickthrough);
+        Assert.Equal([0.1, 0.2, 0.3], layout.AccentColor);
         var pane = layout.Panes[0];
         Assert.Equal("pane.a", pane.PaneKey);
         Assert.Equal(320f, pane.X);
@@ -46,7 +55,7 @@ public sealed class OverlayLayoutSessionTests
         // 集合字段是往返里最容易丢的那一类：丢了几条、顺序变了、或者变成 null。
         Assert.Equal(["a", "b", FrameworkCombatToggle.AutoMitigation.Key, FrameworkCombatToggle.Burst.Key, FrameworkCombatToggle.Aoe.Key, FrameworkCombatToggle.AutoInterrupt.Key, FrameworkCombatToggle.AutoPotion.Key], pane.Order);
         Assert.Equal(["a"], pane.Hidden);
-        // 第二格没被改过，但它也得跟着全局透明度一起变。
+        // 第二格（非主窗格）仍然保留自己的透明度与隐藏列表。
         Assert.Equal(0.6, layout.Panes[1].Alpha, 3);
         Assert.Empty(layout.Panes[1].Hidden);
     }
@@ -312,13 +321,17 @@ public sealed class OverlayLayoutSessionTests
     public async Task StyleFieldsAndStandalonePanelsSurviveReload()
     {
         using var directory = new TemporaryDirectory();
-        var service = new RotationUiService();
+        using var configDir = new TemporaryDirectory();
+        var config = new Configuration();
+        var plugin = new MockPluginInterface(null!, configDir.Path);
+        using var service = new RotationUiService(config, plugin);
         var panels = new StandalonePanelDescriptor[]
         {
             new("debug", "title.debug", DefaultOpen: true, DefaultPoppedOut: false),
         };
 
         var session = service.CreateSession(Identity, PackageSessionKey.Create("v3-save"), directory.Path, Definition(), new HashSet<string>(), standalonePanels: panels);
+        service.SetCurrent(session);
         try
         {
             var edited = OverlayLayoutEdit.SetIconSize(session.OverlayLayout, 52f);
@@ -329,13 +342,17 @@ public sealed class OverlayLayoutSessionTests
             edited = OverlayLayoutEdit.ToggleStandalonePanelPopout(edited, "debug");
             edited = OverlayLayoutEdit.UpdateStandalonePanel(edited, "debug", p => p with { X = 600, Y = 150, Locked = true });
             Assert.True(session.ApplyOverlayLayout(edited));
+            service.FlushHostOverlaySettings();
         }
         finally
         {
             await session.DisposeAsync();
         }
 
-        await using var reloaded = service.CreateSession(Identity, PackageSessionKey.Create("v3-reload"), directory.Path, Definition(), new HashSet<string>(), standalonePanels: panels);
+        var savedConfig = Assert.IsType<Configuration>(new MockPluginInterface(null!, configDir.Path).GetPluginConfig());
+        using var reloadedService = new RotationUiService(savedConfig.Normalize());
+        await using var reloaded = reloadedService.CreateSession(Identity, PackageSessionKey.Create("v3-reload"), directory.Path, Definition(), new HashSet<string>(), standalonePanels: panels);
+        reloadedService.SetCurrent(reloaded);
         var layout = await WaitForLayout(reloaded, candidate => candidate.HubOpen);
 
         Assert.Equal(52f, layout.IconSize);
@@ -371,15 +388,21 @@ public sealed class OverlayLayoutSessionTests
         // 非当前职业先完成读盘，不能抢走迁移来源。
         Assert.Equal(1020f, (await WaitForLayout(second, l => l.Revision == 1)).CapsuleX);
         Assert.Null(config.StatusCapsule);
+        Assert.Null(config.SharedOverlay);
         service.SetCurrent(first);
         Assert.Null(config.StatusCapsule);
+        Assert.Null(config.SharedOverlay);
         var initial = await WaitForLayout(first, l => l.Revision == 1);
         Assert.Equal(1004f, config.StatusCapsule?.X);
         Assert.Equal(46f, config.StatusCapsule?.Y);
+        Assert.Equal(1004f, config.SharedOverlay?.Controls?.X);
+        Assert.Equal(46f, config.SharedOverlay?.Controls?.Y);
         service.SetCurrent(second);
         Assert.Equal(initial.CapsuleX, second.OverlayLayout.CapsuleX);
         Assert.Equal(initial.CapsuleY, second.OverlayLayout.CapsuleY);
-        Assert.Equal(1020f, second.OverlayLayout.Panes[0].X);
+        // 主 Controls 窗格位置现已全局共用，切换到第二个 ACR 后继承 first 迁移过来的坐标。
+        Assert.Equal(1004f, second.OverlayLayout.Panes[0].X);
+        Assert.Equal(46f, second.OverlayLayout.Panes[0].Y);
 
         var moved = OverlayLayoutEdit.SetCapsulePosition(second.OverlayLayout, 310, 85);
         Assert.True(second.ApplyOverlayLayout(moved with { CapsuleVisible = false, CapsuleCompact = true, CapsuleCompactHidesOverlays = true, CapsuleActivityVisible = false }));
@@ -413,52 +436,257 @@ public sealed class OverlayLayoutSessionTests
         Assert.False(restored.CapsuleActivityVisible);
     }
 
-    // 强制回填：用户已存档的外观被宿主默认覆盖，但窗格位置、显隐与 HubOpen 等布局状态保留。
     [Fact]
-    public async Task ForceApplyDefaultStyleOverwritesSavedLooksButKeepsLayoutState()
+    public async Task SharedOverlayMigratesOnlyFromActiveRotationAndFollowsSwitchesAndReloads()
+    {
+        using var firstDir = new TemporaryDirectory();
+        using var secondDir = new TemporaryDirectory();
+        using var configDir = new TemporaryDirectory();
+        var secondId = new RotationIdentity(new PackageId("baseclass"), new RotationId("gladiator"));
+
+        await SeedLegacyFullOverlay(firstDir.Path, Identity,
+            controlsKey: "controls", controlsX: 210f, controlsY: 120f, controlsPerRow: 3, controlsAlpha: 0.55, controlsVisible: false, controlsLocked: false, controlsHidden: ["a"],
+            hotkeysKey: "hotkeys", hotkeysX: 210f, hotkeysY: 260f, hotkeysPerRow: 6, hotkeysAlpha: 0.55, hotkeysVisible: true, hotkeysLocked: true, hotkeysHidden: [],
+            accent: [0.2, 0.7, 0.4], iconSize: 54f, pillHeight: 32f, itemSpacing: 14f, hideTitle: false, paneTitles: false, clickthrough: true);
+
+        await SeedLegacyFullOverlay(secondDir.Path, secondId,
+            controlsKey: "ai.gladiator-controls", controlsX: 900f, controlsY: 800f, controlsPerRow: 1, controlsAlpha: 0.9, controlsVisible: true, controlsLocked: true, controlsHidden: ["b"],
+            hotkeysKey: "ai.gladiator-hotkeys", hotkeysX: 900f, hotkeysY: 700f, hotkeysPerRow: 4, hotkeysAlpha: 0.9, hotkeysVisible: false, hotkeysLocked: false, hotkeysHidden: ["fire"],
+            accent: [0.9, 0.1, 0.1], iconSize: 30f, pillHeight: 22f, itemSpacing: 4f, hideTitle: true, paneTitles: true, clickthrough: false);
+
+        var firstDef = DefinitionWithKeys("controls", "hotkeys");
+        var secondDef = DefinitionWithKeys("ai.gladiator-controls", "ai.gladiator-hotkeys");
+        var config = new Configuration();
+        var plugin = new MockPluginInterface(null!, configDir.Path);
+
+        using var service = new RotationUiService(config, plugin);
+        await using var first = service.CreateSession(Identity, PackageSessionKey.Create("shared-1"), firstDir.Path, firstDef, new HashSet<string> { "command" });
+        await using var second = service.CreateSession(secondId, PackageSessionKey.Create("shared-2"), secondDir.Path, secondDef, new HashSet<string> { "command" });
+
+        // 非活跃 ACR 先读完盘，不得抢占迁移。
+        Assert.Equal(900f, (await WaitForLayout(second, l => l.Revision == 1)).Panes[0].X);
+        Assert.Null(config.SharedOverlay);
+        Assert.True(config.OverlayStyle.IsBuiltInDefault());
+
+        // 激活第一个 ACR 后，完成迁移至宿主全局配置。
+        service.SetCurrent(first);
+        var migrated = await WaitForLayout(first, l => l.Revision == 1);
+        Assert.Equal(210f, migrated.Panes[0].X);
+        Assert.Equal(210f, config.SharedOverlay?.Controls?.X);
+        Assert.Equal(260f, config.SharedOverlay?.Hotkeys?.Y);
+        Assert.False(config.SharedOverlay?.Controls?.Visible);
+        Assert.False(config.SharedOverlay?.Controls?.Locked);
+        Assert.Equal(3, config.SharedOverlay?.Controls?.PerRow);
+        Assert.Equal([0.2, 0.7, 0.4], config.OverlayStyle.AccentColor);
+        Assert.Equal(54f, config.OverlayStyle.IconSize);
+        Assert.True(config.OverlayStyle.Clickthrough);
+
+        // 切到不同 PaneKey 的第二个 ACR：位置、显隐、锁定、列数、透明度与外观全部共用，Order/Hidden 各自保留。
+        service.SetCurrent(second);
+        var secondLayout = second.OverlayLayout;
+        Assert.Equal("ai.gladiator-controls", secondLayout.Panes[0].PaneKey);
+        Assert.Equal(210f, secondLayout.Panes[0].X);
+        Assert.Equal(120f, secondLayout.Panes[0].Y);
+        Assert.False(secondLayout.Panes[0].Visible);
+        Assert.False(secondLayout.Panes[0].Locked);
+        Assert.Equal(3, secondLayout.Panes[0].PerRow);
+        Assert.Equal(0.55, secondLayout.Panes[0].Alpha, 3);
+        Assert.Equal(["b"], secondLayout.Panes[0].Hidden);
+
+        Assert.Equal("ai.gladiator-hotkeys", secondLayout.Panes[1].PaneKey);
+        Assert.Equal(210f, secondLayout.Panes[1].X);
+        Assert.Equal(260f, secondLayout.Panes[1].Y);
+        Assert.True(secondLayout.Panes[1].Visible);
+        Assert.True(secondLayout.Panes[1].Locked);
+        Assert.Equal(6, secondLayout.Panes[1].PerRow);
+        Assert.Equal(["fire"], secondLayout.Panes[1].Hidden);
+        Assert.Equal([0.2, 0.7, 0.4], secondLayout.AccentColor);
+        Assert.Equal(54f, secondLayout.IconSize);
+        Assert.True(secondLayout.Clickthrough);
+
+        // 在第二个 ACR 修改全局位置与外观，再切回第一个 ACR 并模拟重启重载。
+        var updated = OverlayLayoutEdit.Update(secondLayout, "ai.gladiator-controls", p => p with { X = 480f, Y = 333f, Visible = true, Locked = true });
+        updated = OverlayLayoutEdit.SetAccentColor(updated, 0.85, 0.28, 0.30);
+        updated = OverlayLayoutEdit.SetIconSize(updated, 48f);
+        Assert.True(second.ApplyOverlayLayout(updated));
+        await second.DisposeAsync();
+
+        service.SetCurrent(first);
+        Assert.Equal(480f, first.OverlayLayout.Panes[0].X);
+        Assert.Equal(333f, first.OverlayLayout.Panes[0].Y);
+        Assert.True(first.OverlayLayout.Panes[0].Visible);
+        Assert.Equal([0.85, 0.28, 0.30], first.OverlayLayout.AccentColor);
+        Assert.Equal(48f, first.OverlayLayout.IconSize);
+        Assert.Equal(["a"], first.OverlayLayout.Panes[0].Hidden);
+
+        service.FlushHostOverlaySettings();
+        var savedConfig = Assert.IsType<Configuration>(new MockPluginInterface(null!, configDir.Path).GetPluginConfig());
+        using var restarted = new RotationUiService(savedConfig.Normalize());
+        await using var reopenedFirst = restarted.CreateSession(Identity, PackageSessionKey.Create("shared-reopen"), firstDir.Path, firstDef, new HashSet<string> { "command" });
+        restarted.SetCurrent(reopenedFirst);
+        var reopenedLayout = await WaitForLayout(reopenedFirst, l => l.Revision == 1);
+        Assert.Equal(480f, reopenedLayout.Panes[0].X);
+        Assert.Equal(333f, reopenedLayout.Panes[0].Y);
+        Assert.Equal([0.85, 0.28, 0.30], reopenedLayout.AccentColor);
+        Assert.Equal(48f, reopenedLayout.IconSize);
+        Assert.Equal(["a"], reopenedLayout.Panes[0].Hidden);
+
+        // 验证重盘后的 per-ACR 文件不再残留全局主色与主窗格坐标。
+        await using var rawStore = new AtomicJsonStore<OverlayLayout>(
+            Path.Combine(secondDir.Path, RotationUiService.OverlayLayoutFile), 1, updated);
+        var rawLoaded = await rawStore.LoadAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(OverlayLayoutLimits.DefaultAccentColor(), rawLoaded.Payload.AccentColor);
+        Assert.Equal(OverlayLayoutLimits.DefaultOriginX, rawLoaded.Payload.Panes[0].X);
+        Assert.Equal(OverlayLayoutLimits.DefaultOriginY, rawLoaded.Payload.Panes[0].Y);
+    }
+
+    [Fact]
+    public async Task SharedOverlayRespectsPreConfiguredHostStyleOnFirstMigration()
     {
         using var directory = new TemporaryDirectory();
-        var service = new RotationUiService();
-        var session = service.CreateSession(Identity, PackageSessionKey.Create("force-style"), directory.Path, Definition(), new HashSet<string>());
-        try
-        {
-            var tuned = OverlayLayoutEdit.SetAllAlpha(session.OverlayLayout, 0.33);
-            tuned = tuned with
-            {
-                IconSize = 60f, PillHeight = 40f, ItemSpacing = 12f,
-                AccentColor = [0.9, 0.8, 0.7],
-                HideTitleWhenLocked = true, PaneTitles = true, Clickthrough = true,
-                HubOpen = true,
-            };
-            tuned = OverlayLayoutEdit.Update(tuned, "pane.a", pane => pane with { X = 321, Y = 65 });
-            Assert.True(session.ApplyOverlayLayout(tuned));
+        await SeedLegacyFullOverlay(directory.Path, Identity,
+            controlsKey: "controls", controlsX: 300f, controlsY: 220f, controlsPerRow: 2, controlsAlpha: 0.4, controlsVisible: true, controlsLocked: true, controlsHidden: [],
+            hotkeysKey: "hotkeys", hotkeysX: 300f, hotkeysY: 360f, hotkeysPerRow: 5, hotkeysAlpha: 0.4, hotkeysVisible: true, hotkeysLocked: true, hotkeysHidden: [],
+            accent: [0.9, 0.1, 0.1], iconSize: 60f, pillHeight: 40f, itemSpacing: 15f, hideTitle: false, paneTitles: false, clickthrough: true);
 
-            var defaults = new OverlayStyleDefaults
-            {
-                AccentColor = [0.1, 0.2, 0.3],
-                IconSize = 30f, PillHeight = 24f, ItemSpacing = 3f, PaneAlpha = 0.9,
-                HideTitleWhenLocked = false, PaneTitles = false, Clickthrough = false,
-            }.Normalize();
-            Assert.True(OverlayStyleForceApplier.ApplyTo(session, defaults));
-
-            var forced = session.OverlayLayout;
-            Assert.Equal([0.1, 0.2, 0.3], forced.AccentColor);
-            Assert.Equal(30f, forced.IconSize);
-            Assert.Equal(24f, forced.PillHeight);
-            Assert.Equal(3f, forced.ItemSpacing);
-            Assert.Equal(0.9, forced.Panes[0].Alpha, 3);
-            Assert.False(forced.HideTitleWhenLocked);
-            Assert.False(forced.PaneTitles);
-            Assert.False(forced.Clickthrough);
-            Assert.True(forced.HubOpen);
-            Assert.Equal(321f, forced.Panes[0].X);
-            Assert.Equal(65f, forced.Panes[0].Y);
-        }
-        finally
+        var config = new Configuration
         {
-            await session.DisposeAsync();
-        }
+            OverlayStyle = new OverlayStyleDefaults
+            {
+                AccentColor = [0.18, 0.72, 0.45],
+                IconSize = 40f,
+                PillHeight = 28f,
+                ItemSpacing = 8f,
+                PaneAlpha = 0.85,
+                HideTitleWhenLocked = true,
+                PaneTitles = true,
+                Clickthrough = false,
+            }.Normalize(),
+        };
+
+        using var service = new RotationUiService(config);
+        await using var session = service.CreateSession(Identity, PackageSessionKey.Create("precfg"), directory.Path, DefinitionWithKeys("controls", "hotkeys"), new HashSet<string> { "command" });
+        service.SetCurrent(session);
+        var layout = await WaitForLayout(session, l => l.Revision == 1);
+
+        // 宿主外观已非内置默认，迁移只迁主窗格位置与列数，不覆盖宿主外观。
+        Assert.Equal(300f, layout.Panes[0].X);
+        Assert.Equal(220f, layout.Panes[0].Y);
+        Assert.Equal(2, layout.Panes[0].PerRow);
+        Assert.Equal([0.18, 0.72, 0.45], config.OverlayStyle.AccentColor);
+        Assert.Equal(40f, config.OverlayStyle.IconSize);
+        Assert.Equal(28f, config.OverlayStyle.PillHeight);
+        Assert.Equal(8f, config.OverlayStyle.ItemSpacing);
+        Assert.Equal(0.85, config.OverlayStyle.PaneAlpha, 3);
+        Assert.False(config.OverlayStyle.Clickthrough);
     }
+
+    [Fact]
+    public async Task SharedOverlayPreviewFlushesOnRotationSwitch()
+    {
+        using var dirA = new TemporaryDirectory();
+        using var dirB = new TemporaryDirectory();
+        using var configDir = new TemporaryDirectory();
+        var config = new Configuration();
+        var plugin = new MockPluginInterface(null!, configDir.Path);
+        using var service = new RotationUiService(config, plugin);
+        var idB = new RotationIdentity(new PackageId("pkg"), new RotationId("rot-b"));
+
+        await using var sessionA = service.CreateSession(Identity, PackageSessionKey.Create("prev-a"), dirA.Path, DefinitionWithKeys("controls", "hotkeys"), new HashSet<string> { "command" });
+        await using var sessionB = service.CreateSession(idB, PackageSessionKey.Create("prev-b"), dirB.Path, DefinitionWithKeys("controls", "hotkeys"), new HashSet<string> { "command" });
+        service.SetCurrent(sessionA);
+
+        var dragged = OverlayLayoutEdit.Update(sessionA.OverlayLayout, "controls", p => p with { X = 612f, Y = 418f });
+        Assert.True(RotationUiService.ApplyOverlayLayoutPreview(sessionA, dragged));
+        Assert.Null(plugin.GetPluginConfig());
+
+        // 500ms 节流未到即切职业：sessionB 立刻拿到预览坐标，且宿主脏标记升级等待刷盘。
+        service.SetCurrent(sessionB);
+        Assert.Equal(612f, sessionB.OverlayLayout.Panes[0].X);
+        Assert.Equal(418f, sessionB.OverlayLayout.Panes[0].Y);
+        service.FlushCapsuleSettings();
+        var saved = Assert.IsType<Configuration>(new MockPluginInterface(null!, configDir.Path).GetPluginConfig());
+        Assert.Equal(612f, saved.SharedOverlay?.Controls?.X);
+        Assert.Equal(418f, saved.SharedOverlay?.Controls?.Y);
+    }
+
+    [Fact]
+    public async Task HostStyleEditSyncsImmediatelyToActiveSession()
+    {
+        using var directory = new TemporaryDirectory();
+        var config = new Configuration();
+        using var service = new RotationUiService(config);
+        await using var session = service.CreateSession(Identity, PackageSessionKey.Create("host-sync"), directory.Path, DefinitionWithKeys("controls", "hotkeys"), new HashSet<string> { "command" });
+        service.SetCurrent(session);
+
+        var moved = OverlayLayoutEdit.Update(session.OverlayLayout, "controls", p => p with { X = 500f, Y = 400f });
+        moved = OverlayLayoutEdit.Update(moved, "hotkeys", p => p with { X = 500f, Y = 520f });
+        Assert.True(session.ApplyOverlayLayout(moved));
+
+        config.OverlayStyle.AccentColor = [0.18, 0.72, 0.45];
+        config.OverlayStyle.IconSize = 58f;
+        config.OverlayStyle.Clickthrough = true;
+        config.SharedOverlay = config.SharedOverlay?.WithAllAlpha(0.35).WithResetPositions();
+        service.SyncCurrentOverlay();
+
+        var synced = session.OverlayLayout;
+        Assert.Equal([0.18, 0.72, 0.45], synced.AccentColor);
+        Assert.Equal(58f, synced.IconSize);
+        Assert.True(synced.Clickthrough);
+        Assert.Equal(0.35, synced.Panes[0].Alpha, 3);
+        Assert.Equal(0.35, synced.Panes[1].Alpha, 3);
+        Assert.Equal(OverlayLayoutLimits.DefaultOriginX, synced.Panes[0].X);
+        Assert.Equal(OverlayLayoutLimits.DefaultOriginY, synced.Panes[0].Y);
+        Assert.NotEqual(synced.Panes[0].Y, synced.Panes[1].Y);
+    }
+
+    private static async Task SeedLegacyFullOverlay(
+        string directory,
+        RotationIdentity identity,
+        string controlsKey, float controlsX, float controlsY, int controlsPerRow, double controlsAlpha, bool controlsVisible, bool controlsLocked, IReadOnlyList<string> controlsHidden,
+        string hotkeysKey, float hotkeysX, float hotkeysY, int hotkeysPerRow, double hotkeysAlpha, bool hotkeysVisible, bool hotkeysLocked, IReadOnlyList<string> hotkeysHidden,
+        double[] accent, float iconSize, float pillHeight, float itemSpacing, bool hideTitle, bool paneTitles, bool clickthrough)
+    {
+        var layout = new OverlayLayout(
+            OverlayLayoutLimits.SchemaVersion,
+            new(identity),
+            1,
+            [
+                new(controlsKey, controlsVisible, controlsX, controlsY, controlsPerRow, controlsAlpha, controlsLocked, ["a", "b"], controlsHidden),
+                new(hotkeysKey, hotkeysVisible, hotkeysX, hotkeysY, hotkeysPerRow, hotkeysAlpha, hotkeysLocked, ["fire", "burst"], hotkeysHidden),
+            ],
+            accent,
+            clickthrough)
+        {
+            IconSize = iconSize,
+            PillHeight = pillHeight,
+            ItemSpacing = itemSpacing,
+            HideTitleWhenLocked = hideTitle,
+            PaneTitles = paneTitles,
+        };
+        await using var store = new AtomicJsonStore<OverlayLayout>(Path.Combine(directory, RotationUiService.OverlayLayoutFile), 1, layout);
+        store.QueueSave(layout, layout.Revision, TestContext.Current.CancellationToken);
+        Assert.Equal(layout.Revision, (await store.DrainAsync()).LastSavedRevision);
+    }
+
+    private static RotationUi DefinitionWithKeys(string controlsKey, string hotkeysKey)
+        => new(
+            [
+                new("a", "a", UiControlKind.Toggle, SettingValue.FromBool(true)),
+                new("b", "b", UiControlKind.Toggle, SettingValue.FromBool(false)),
+            ],
+            [],
+            [
+                new("fire", "fire", new HotkeyChord(66), new Binding(BindingKind.Command, "command")),
+                new("burst", "burst", new HotkeyChord(70), new Binding(BindingKind.Command, "command")),
+            ])
+        {
+            Panes =
+            [
+                new OverlayPane(controlsKey, "controls.title", OverlayPaneKind.Controls, ["a", "b"]),
+                new OverlayPane(hotkeysKey, "hotkeys.title", OverlayPaneKind.Hotkeys, ["fire", "burst"]),
+            ],
+        };
 
     private static async Task SeedLegacyLayout(string directory, RotationIdentity identity, float x, float y)
     {

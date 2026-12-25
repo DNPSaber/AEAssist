@@ -11,7 +11,6 @@ namespace AEAssist4.Mechanics;
     WriteIndented = true)]
 [JsonSerializable(typeof(DutyManifest))]
 [JsonSerializable(typeof(DutiesMetadataDocument))]
-[JsonSerializable(typeof(DutyMechanicsDocument))]
 [JsonSerializable(typeof(DutyStrategiesDocument))]
 [JsonSerializable(typeof(DutyWaymarksDocument))]
 public sealed partial class MechanicsJsonContext : JsonSerializerContext

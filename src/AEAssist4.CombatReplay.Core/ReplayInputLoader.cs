@@ -297,6 +297,7 @@ public static class ReplayInputLoader
         var hasInitialWeather = false;
 
         var facingScale = DetectFacingScale(sortedFflogs);
+        var fightHasPlayerDamageEvents = false;
 
         for (var i = 0; i < sortedFflogs.Count; i++)
         {
@@ -369,12 +370,49 @@ public static class ReplayInputLoader
             var isBeginCast = EqualsIgnoreCase(typeSpan, "begincast");
             var isCast = EqualsIgnoreCase(typeSpan, "cast");
             var isDamage = EqualsIgnoreCase(typeSpan, "damage");
+            var isCalcDamage = EqualsIgnoreCase(typeSpan, "calculateddamage");
+            var isHeal = EqualsIgnoreCase(typeSpan, "heal");
+            var isApplyBuff = EqualsIgnoreCase(typeSpan, "applybuff") || EqualsIgnoreCase(typeSpan, "applybuffstack");
             if (isBeginCast || isCast || isDamage)
             {
                 if (e.SourceId is { } caSrcId && actorBuilders.TryGetValue(caSrcId, out var caSrc))
                     caSrc.RecordCombatAction(atMs);
                 if (e.TargetId is { } caTgtId && actorBuilders.TryGetValue(caTgtId, out var caTgt))
                     caTgt.RecordCombatAction(atMs);
+            }
+
+            if (e.SourceId is { } relSrcId && e.TargetId is { } relTgtId
+                && actorBuilders.TryGetValue(relSrcId, out var relSrc)
+                && actorBuilders.TryGetValue(relTgtId, out var relTgt))
+            {
+                if (isDamage || isCalcDamage)
+                {
+                    if (relSrc.Kind == ReplayEntityKind.Player && relTgt.Kind == ReplayEntityKind.Helper)
+                    {
+                        relTgt.TookPlayerDamage = true;
+                        fightHasPlayerDamageEvents = true;
+                    }
+                    else if (relSrc.Kind == ReplayEntityKind.Helper && relTgt.Kind == ReplayEntityKind.Player)
+                    {
+                        relSrc.DealtDamageToPlayer = true;
+                    }
+                    else if (relSrc.Kind != ReplayEntityKind.Player && relTgt.Kind == ReplayEntityKind.Helper)
+                    {
+                        relTgt.TookNpcDamage = true;
+                    }
+                    else if (relSrc.Kind == ReplayEntityKind.Player && relTgt.Kind == ReplayEntityKind.Boss)
+                    {
+                        fightHasPlayerDamageEvents = true;
+                    }
+                }
+                else if ((isHeal || isApplyBuff) && relSrc.Kind == ReplayEntityKind.Player && relTgt.Kind == ReplayEntityKind.Helper)
+                {
+                    relTgt.ReceivedPlayerHealOrBuff = true;
+                }
+                else if ((isBeginCast || isCast) && relSrc.Kind == ReplayEntityKind.Helper && relTgt.Kind == ReplayEntityKind.Player)
+                {
+                    relSrc.CastHostileAtPlayer = true;
+                }
             }
 
             if (isBeginCast)
@@ -640,6 +678,8 @@ public static class ReplayInputLoader
             return cmp != 0 ? cmp : a.Sequence.CompareTo(b.Sequence);
         });
 
+        BackfillCastStartedGeometryFromActionEffects(timelineEvents);
+
         var hitRules = new Dictionary<uint, ReplayActionHitRule>();
         for (var i = 0; i < augmentHitRules.Count; i++)
         {
@@ -659,6 +699,14 @@ public static class ReplayInputLoader
             .Select(b =>
             {
                 b.ApplyDeferredTargetability();
+                if (b.Kind == ReplayEntityKind.Helper)
+                {
+                    b.IsFriendlyNpc = fightHasPlayerDamageEvents
+                        && !b.TookPlayerDamage
+                        && !b.DealtDamageToPlayer
+                        && !b.CastHostileAtPlayer
+                        && (b.ReceivedPlayerHealOrBuff || b.TookNpcDamage);
+                }
                 return b.Build();
             })
             .ToArray();
@@ -1334,13 +1382,12 @@ public static class ReplayInputLoader
 
     private static uint ResolveTerritoryFromEncounterId(int encounterId) => encounterId switch
     {
-        1060 => 733u, // UCOB (FFLogs v2 encounterId)
-        280 => 733u,  // UCOB (ContentFinderCondition / GroupId)
-        1061 => 777u, // UWU
-        1062 => 887u, // TEA
-        1065 => 968u, // DSR / DSW
-        1068 => 1122u, // TOP
-        1079 => 1238u, // FRU
+        1060 or 280 or 1073 => 733u, // UCOB (6.x/7.x FFLogs v2 & CFC)
+        1061 or 1074 => 777u,        // UWU
+        1062 or 1075 => 887u,        // TEA
+        1065 or 1076 => 968u,        // DSR / DSW2
+        1068 or 1077 => 1122u,       // TOP
+        1079 => 1238u,               // FRU
         _ => 0u,
     };
 
@@ -1493,6 +1540,12 @@ public static class ReplayInputLoader
         public float HitboxRadiusYalms { get; set; }
         public uint MaxHp { get; set; }
         public bool InitialTargetable { get; set; }
+        public bool IsFriendlyNpc { get; set; }
+        public bool TookPlayerDamage { get; set; }
+        public bool DealtDamageToPlayer { get; set; }
+        public bool CastHostileAtPlayer { get; set; }
+        public bool ReceivedPlayerHealOrBuff { get; set; }
+        public bool TookNpcDamage { get; set; }
         public bool HasExplicitAugmentTargetability { get; set; }
         public long SpawnAtMs { get; set; }
         public bool PresentAtStart { get; set; }
@@ -1631,12 +1684,122 @@ public static class ReplayInputLoader
                 HitboxRadiusYalms = HitboxRadiusYalms,
                 MaxHp = MaxHp,
                 InitialTargetable = InitialTargetable,
+                IsFriendlyNpc = IsFriendlyNpc,
                 SpawnAtMs = SpawnAtMs,
                 PresentAtStart = PresentAtStart,
                 DespawnAtMs = DespawnAtMs,
                 DeathAtMs = DeathAtMs,
                 Waypoints = merged,
             };
+        }
+    }
+
+    private static void BackfillCastStartedGeometryFromActionEffects(List<ReplayTimelineEvent> events)
+    {
+        var matchedEffects = new bool[events.Count];
+
+        for (var i = 0; i < events.Count; i++)
+        {
+            var ev = events[i];
+            if (ev.Kind != ReplayTimelineEventKind.CastStarted || ev.ActionId == 0u)
+                continue;
+            if (ev.X.HasValue && ev.Z.HasValue && ev.FacingRad.HasValue)
+                continue;
+
+            var dur = Math.Max(500L, ev.CastDurationMs ?? 3_000L);
+            var expectedEndMs = ev.AtMs + dur;
+            var minAtMs = ev.CastDurationMs.HasValue
+                ? ev.AtMs + Math.Max(200L, (long)(dur * 0.55))
+                : ev.AtMs;
+            var maxAtMs = expectedEndMs + 1_500L;
+
+            var bestPrimaryIdx = -1;
+            var bestPrimaryDiff = long.MaxValue;
+            var bestPrimaryTargetMatch = false;
+
+            var bestFallbackIdx = -1;
+            var bestFallbackDiff = long.MaxValue;
+            var bestFallbackTargetMatch = false;
+
+            for (var j = i + 1; j < events.Count; j++)
+            {
+                var cand = events[j];
+                if (cand.AtMs > maxAtMs)
+                    break;
+                if (matchedEffects[j]
+                    || cand.Kind != ReplayTimelineEventKind.ActionEffect
+                    || cand.SourceActorId != ev.SourceActorId
+                    || cand.ActionId != ev.ActionId
+                    || !cand.X.HasValue
+                    || !cand.Z.HasValue)
+                {
+                    continue;
+                }
+
+                var diff = Math.Abs(cand.AtMs - expectedEndMs);
+                var targetMatch = !ev.TargetActorId.HasValue || cand.TargetActorId == ev.TargetActorId;
+
+                if (cand.AtMs >= minAtMs)
+                {
+                    var better = bestPrimaryIdx < 0
+                        || (diff + 200L < bestPrimaryDiff)
+                        || (Math.Abs(diff - bestPrimaryDiff) <= 200L && targetMatch && !bestPrimaryTargetMatch)
+                        || (targetMatch == bestPrimaryTargetMatch && diff < bestPrimaryDiff);
+                    if (better)
+                    {
+                        bestPrimaryIdx = j;
+                        bestPrimaryDiff = diff;
+                        bestPrimaryTargetMatch = targetMatch;
+                    }
+                }
+                else
+                {
+                    var better = bestFallbackIdx < 0
+                        || (diff + 200L < bestFallbackDiff)
+                        || (Math.Abs(diff - bestFallbackDiff) <= 200L && targetMatch && !bestFallbackTargetMatch)
+                        || (targetMatch == bestFallbackTargetMatch && diff < bestFallbackDiff);
+                    if (better)
+                    {
+                        bestFallbackIdx = j;
+                        bestFallbackDiff = diff;
+                        bestFallbackTargetMatch = targetMatch;
+                    }
+                }
+            }
+
+            var bestIdx = bestPrimaryIdx >= 0 ? bestPrimaryIdx : bestFallbackIdx;
+            if (bestIdx >= 0)
+            {
+                var matched = events[bestIdx];
+                events[i] = ev with
+                {
+                    X = ev.X ?? matched.X,
+                    Z = ev.Z ?? matched.Z,
+                    FacingRad = ev.FacingRad ?? matched.FacingRad,
+                };
+
+                // 将同一时刻同源同技能的所有多目标 ActionEffect 视为同一次判定，避免后续重叠读条偷走坐标。
+                for (var k = bestIdx; k < events.Count && events[k].AtMs == matched.AtMs; k++)
+                {
+                    var peer = events[k];
+                    if (peer.Kind == ReplayTimelineEventKind.ActionEffect
+                        && peer.SourceActorId == matched.SourceActorId
+                        && peer.ActionId == matched.ActionId)
+                    {
+                        matchedEffects[k] = true;
+                    }
+                }
+                for (var k = bestIdx - 1; k >= 0 && events[k].AtMs == matched.AtMs; k--)
+                {
+                    var peer = events[k];
+                    if (peer.Kind == ReplayTimelineEventKind.ActionEffect
+                        && peer.SourceActorId == matched.SourceActorId
+                        && peer.ActionId == matched.ActionId)
+                    {
+                        matchedEffects[k] = true;
+                    }
+                }
+            }
         }
     }
 

@@ -468,7 +468,8 @@ public sealed class MechanicsActuationAndTransitTests
         var tempDutyDir = Directory.CreateTempSubdirectory("ae4-assist-only-").FullName;
         try
         {
-            Directory.CreateDirectory(Path.Combine(tempDutyDir, "mechanics"));
+            var scriptDir = Path.Combine(tempDutyDir, "scripts", "assist_only_test");
+            Directory.CreateDirectory(scriptDir);
             const uint testTerritoryId = 9955u;
             const uint quakeActionId = 61099u;
             const ulong bossId = 500UL;
@@ -481,35 +482,69 @@ public sealed class MechanicsActuationAndTransitTests
                     {
                         DutyKey = "assist_only_test",
                         TerritoryId = testTerritoryId,
-                        MechanicsFile = "mechanics/assist_only_test.mechanics.json"
+                        HasCustomScript = true
                     }
                 ]
             };
             File.WriteAllText(Path.Combine(tempDutyDir, "manifest.json"), JsonSerializer.Serialize(manifest));
 
-            var doc = new DutyMechanicsDocument
-            {
-                DutyKey = "assist_only_test",
-                TerritoryId = testTerritoryId,
-                Stages =
-                [
-                    new MechanicStageDef
+            File.WriteAllText(Path.Combine(scriptDir, "AssistOnlyScript.cs"), $$"""
+                using AEAssist4.Mechanics;
+
+                namespace TestAssistOnlyScripts;
+
+                public sealed class AssistOnlyScript : EncounterModule, IEncounterScript
+                {
+                    public string DutyKey => "assist_only_test";
+                    public uint TerritoryId => {{testTerritoryId}}u;
+
+                    public AssistOnlyScript() : base(ArenaBoundsSpec.Circle(Vector2.Zero, 15f))
                     {
-                        StageId = "P1",
-                        Arena = new ArenaBoundsDto { Shape = ArenaShape.Circle, CenterX = 0f, CenterZ = 0f, HalfWidthOrRadius = 15f },
-                        Islands =
-                        [
-                            new PlatformIslandDef
+                        RegisterComponents();
+                    }
+
+                    protected override void OnInitializeComponents() => RegisterComponents();
+
+                    private void RegisterComponents()
+                    {
+                        ActivatePersistentComponent(new AssistOnlyComponent(this));
+                    }
+
+                    protected override EncounterStateMachine BuildStateMachine()
+                    {
+                        var b = new EncounterStateMachineBuilder();
+                        b.Phase("P1", p => p.Timeout(1u, 999f, "idle"));
+                        return b.Build();
+                    }
+
+                    public void ApplyStrategy(DutyStrategySelection? selection) => ApplyStrategySelection(selection);
+
+                    private sealed class AssistOnlyComponent(EncounterModule module) : EncounterComponent(module)
+                    {
+                        private bool _active;
+                        private float _startSec;
+                        private float _endSec;
+
+                        public override void Reset() => _active = false;
+
+                        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+                        {
+                            if (cast.ActionId != {{quakeActionId}}u) return;
+                            _active = true;
+                            _startSec = nowSec;
+                            _endSec = nowSec + 2.5f;
+                        }
+
+                        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+                        {
+                            sink.SubmitPlatformIsland(new PlatformIslandSpec
                             {
                                 IslandId = 0,
-                                Arena = new ArenaBoundsDto { Shape = ArenaShape.Circle, CenterX = 0f, CenterZ = 0f, HalfWidthOrRadius = 15f },
+                                Bounds = ArenaBoundsSpec.Circle(Vector2.Zero, 15f),
                                 ElevationY = 0f,
-                                InitiallyWalkable = true
-                            }
-                        ],
-                        Affordances =
-                        [
-                            new AffordanceDef
+                                IsWalkableNow = true
+                            });
+                            sink.SubmitAffordance(new AffordanceSpec
                             {
                                 Id = 501u,
                                 TriggerKind = AffordanceTriggerKind.DutyAction,
@@ -517,36 +552,29 @@ public sealed class MechanicsActuationAndTransitTests
                                 LaunchMode = AffordanceLaunchMode.None,
                                 FromIslandId = 0,
                                 ToIslandId = 0,
-                                TriggerXZ = new Vec2Dto { X = 0f, Z = 0f },
-                                TriggerRadius = 20f,
+                                TriggerXZ = Vector2.Zero,
+                                TriggerRadiusYalms = 20f,
                                 DutyActionSlot = 0,
-                                DutyActionId = LevitateActionId,
-                                StateDelta = TraversalStateMask.Levitating,
-                                GrantedDurationSec = 15f,
-                                LockoutSec = 0.2f
-                            }
-                        ],
-                        Rules =
-                        [
-                            new MechanicRuleDef
+                                DutyActionId = {{LevitateActionId}}u,
+                                StateDeltaMask = TraversalStateMask.Levitating,
+                                GrantedStateDurationSec = 15f,
+                                ActionLockoutSec = 0.2f
+                            });
+                            if (_active && world.NowSec <= _endSec)
                             {
-                                RuleId = "quake_rule",
-                                Trigger = new MechanicTriggerDef { Kind = MechanicTriggerKind.CastStarted, Id = quakeActionId },
-                                Action = MechanicActionKind.Hazard,
-                                Shape = MechanicShapeKind.Circle,
-                                OriginSource = MechanicOriginSource.FixedPoint,
-                                FixedOrigin = new Vec2Dto { X = 0f, Z = 0f },
-                                Param1 = 20f,
-                                DurationSec = 2.5f,
-                                ImmuneWhenAny = TraversalStateMask.Levitating
+                                sink.SubmitHazard(HazardSpec.Circle(Vector2.Zero, 20f, _startSec, _endSec, id: {{quakeActionId}}u) with
+                                {
+                                    StateCondition = new HazardStateCondition
+                                    {
+                                        ImmuneWhenAny = TraversalStateMask.Levitating,
+                                        IslandId = 0
+                                    }
+                                });
                             }
-                        ]
+                        }
                     }
-                ]
-            };
-            File.WriteAllText(
-                Path.Combine(tempDutyDir, "mechanics", "assist_only_test.mechanics.json"),
-                JsonSerializer.Serialize(doc));
+                }
+                """);
 
             var config = new Configuration();
             config.Mechanics.Enabled = true;
@@ -578,6 +606,7 @@ public sealed class MechanicsActuationAndTransitTests
             // Seed hintsChannel active first so Deactivate() in pure visual-assist mode is genuinely tested.
             hintsChannel.Publish(new WorldHintsFrameOutput(default, IsExclusive: true), sampledAtMs: 500L);
             Assert.True(hintsChannel.IsMechanicsSolverActive);
+            Assert.True(encounterHost.PrewarmTerritoryForReplay(testTerritoryId, TimeSpan.FromSeconds(30)));
 
             var boss = new EntitySnapshot(
                 ObjectId: bossId,

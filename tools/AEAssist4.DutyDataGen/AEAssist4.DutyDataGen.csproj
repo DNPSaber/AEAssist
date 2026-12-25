@@ -20,6 +20,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\AEAssist4.Mechanics\AEAssist4.Mechanics.csproj" />
     <ProjectReference Include="..\..\src\AEAssist4.DutyFlow\AEAssist4.DutyFlow.csproj" />
+    <ProjectReference Include="..\..\src\AEAssist4.Scripting\AEAssist4.Scripting.csproj" />
   </ItemGroup>
 
 </Project>

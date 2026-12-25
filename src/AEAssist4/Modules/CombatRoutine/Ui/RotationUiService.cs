@@ -129,7 +129,8 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
 
     private readonly Configuration _configuration;
     private readonly IDalamudPluginInterface? _pluginInterface;
-    private bool _capsuleDirty;
+    private bool _hostOverlayDirty;
+    private bool _hostOverlayPreviewDirty;
 
     public RotationUiService(Configuration? configuration = null, IDalamudPluginInterface? pluginInterface = null)
     {
@@ -139,15 +140,34 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
 
     public void FlushCapsuleSettings()
     {
-        if (!_capsuleDirty || _pluginInterface is null)
+        if (!_hostOverlayDirty || _pluginInterface is null)
             return;
-        _capsuleDirty = false;
+        _hostOverlayDirty = false;
+        _hostOverlayPreviewDirty = false;
         _configuration.Save(_pluginInterface);
     }
 
-    public void Dispose() => FlushCapsuleSettings();
+    public void FlushHostOverlaySettings()
+    {
+        if ((!_hostOverlayDirty && !_hostOverlayPreviewDirty) || _pluginInterface is null)
+            return;
+        _hostOverlayDirty = false;
+        _hostOverlayPreviewDirty = false;
+        _configuration.Save(_pluginInterface);
+    }
 
-    private void UpdateCapsule(OverlayLayout layout)
+    public void SyncCurrentOverlay()
+    {
+        if (_current is Session active)
+            active.SyncSharedOverlay();
+    }
+
+    public void Dispose() => FlushHostOverlaySettings();
+
+    internal bool ApplyCapsulePreview(OverlayLayout mutated)
+        => _current is Session active && active.ApplyOverlayLayoutPreview(mutated);
+
+    private bool UpdateCapsuleSettings(OverlayLayout layout)
     {
         var settings = new StatusCapsuleSettings
         {
@@ -155,11 +175,142 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
             Visible = layout.CapsuleVisible, Compact = layout.CapsuleCompact,
             CompactHidesOverlays = layout.CapsuleCompactHidesOverlays,
             ActivityCapsuleVisible = layout.CapsuleActivityVisible,
+            Scale = layout.CapsuleScale,
+            BackgroundAlpha = layout.CapsuleBackgroundAlpha,
         }.Normalize();
         if (_configuration.StatusCapsule == settings)
-            return;
+            return false;
         _configuration.StatusCapsule = settings;
-        _capsuleDirty = true;
+        return true;
+    }
+
+    private void UpdateHostOverlay(OverlayLayout layout, IReadOnlyList<OverlayPane> panes, bool markDirty)
+    {
+        var changed = UpdateCapsuleSettings(layout);
+
+        var primaryControlsKey = OverlayLayoutLimits.FindPrimaryPaneKey(panes, OverlayPaneKind.Controls);
+        var primaryHotkeysKey = OverlayLayoutLimits.FindPrimaryPaneKey(panes, OverlayPaneKind.Hotkeys);
+        var controlsPane = FindPaneLayout(layout, primaryControlsKey);
+        var hotkeysPane = FindPaneLayout(layout, primaryHotkeysKey);
+
+        var currentShared = _configuration.SharedOverlay?.Normalize();
+        var nextControls = controlsPane is null ? currentShared?.Controls : SharedOverlayPaneSettings.FromPaneLayout(controlsPane);
+        var nextHotkeys = hotkeysPane is null ? currentShared?.Hotkeys : SharedOverlayPaneSettings.FromPaneLayout(hotkeysPane);
+        if (nextControls is not null || nextHotkeys is not null)
+        {
+            var nextShared = new SharedOverlaySettings { Controls = nextControls, Hotkeys = nextHotkeys }.Normalize();
+            if (currentShared != nextShared)
+            {
+                _configuration.SharedOverlay = nextShared;
+                changed = true;
+            }
+        }
+
+        var currentStyle = (_configuration.OverlayStyle ??= new OverlayStyleDefaults()).Normalize();
+        var nextPaneAlpha = currentStyle.PaneAlpha;
+        if (controlsPane is not null && hotkeysPane is not null)
+        {
+            if (Math.Abs(controlsPane.Alpha - hotkeysPane.Alpha) <= 1e-6)
+                nextPaneAlpha = SharedOverlayPaneSettings.NormalizeAlpha(controlsPane.Alpha);
+        }
+        else if (controlsPane is not null)
+        {
+            nextPaneAlpha = SharedOverlayPaneSettings.NormalizeAlpha(controlsPane.Alpha);
+        }
+        else if (hotkeysPane is not null)
+        {
+            nextPaneAlpha = SharedOverlayPaneSettings.NormalizeAlpha(hotkeysPane.Alpha);
+        }
+
+        var nextStyle = new OverlayStyleDefaults
+        {
+            AccentColor = OverlayStyleDefaults.NormalizeAccent(layout.AccentColor),
+            IconSize = layout.IconSize,
+            PillHeight = layout.PillHeight,
+            ItemSpacing = layout.ItemSpacing,
+            PaneAlpha = nextPaneAlpha,
+            HideTitleWhenLocked = layout.HideTitleWhenLocked,
+            PaneTitles = layout.PaneTitles,
+            Clickthrough = layout.Clickthrough,
+        }.Normalize();
+
+        if (!currentStyle.ValueEquals(nextStyle))
+        {
+            currentStyle.CopyFrom(nextStyle);
+            changed = true;
+        }
+
+        if (!changed)
+            return;
+
+        if (markDirty)
+            _hostOverlayDirty = true;
+        else
+            _hostOverlayPreviewDirty = true;
+    }
+
+    private void MigrateHostOverlayIfNeeded(OverlayLayout layout, IReadOnlyList<OverlayPane> panes, bool fromStoredFile)
+    {
+        var primaryControlsKey = OverlayLayoutLimits.FindPrimaryPaneKey(panes, OverlayPaneKind.Controls);
+        var primaryHotkeysKey = OverlayLayoutLimits.FindPrimaryPaneKey(panes, OverlayPaneKind.Hotkeys);
+        var controlsPane = FindPaneLayout(layout, primaryControlsKey);
+        var hotkeysPane = FindPaneLayout(layout, primaryHotkeysKey);
+
+        var currentShared = _configuration.SharedOverlay?.Normalize();
+        if (currentShared is null)
+        {
+            var currentStyle = (_configuration.OverlayStyle ??= new OverlayStyleDefaults()).Normalize();
+            if (fromStoredFile && currentStyle.IsBuiltInDefault())
+            {
+                var migratedAlpha = controlsPane?.Alpha ?? hotkeysPane?.Alpha ?? currentStyle.PaneAlpha;
+                currentStyle.CopyFrom(new OverlayStyleDefaults
+                {
+                    AccentColor = OverlayStyleDefaults.NormalizeAccent(layout.AccentColor),
+                    IconSize = layout.IconSize,
+                    PillHeight = layout.PillHeight,
+                    ItemSpacing = layout.ItemSpacing,
+                    PaneAlpha = migratedAlpha,
+                    HideTitleWhenLocked = layout.HideTitleWhenLocked,
+                    PaneTitles = layout.PaneTitles,
+                    Clickthrough = layout.Clickthrough,
+                }.Normalize());
+            }
+
+            if (controlsPane is not null || hotkeysPane is not null)
+            {
+                _configuration.SharedOverlay = new SharedOverlaySettings
+                {
+                    Controls = controlsPane is null ? null : SharedOverlayPaneSettings.FromPaneLayout(controlsPane),
+                    Hotkeys = hotkeysPane is null ? null : SharedOverlayPaneSettings.FromPaneLayout(hotkeysPane),
+                }.Normalize();
+                _hostOverlayDirty = true;
+            }
+            return;
+        }
+
+        var nextControls = currentShared.Controls ?? (controlsPane is null ? null : SharedOverlayPaneSettings.FromPaneLayout(controlsPane));
+        var nextHotkeys = currentShared.Hotkeys ?? (hotkeysPane is null ? null : SharedOverlayPaneSettings.FromPaneLayout(hotkeysPane));
+        if (!ReferenceEquals(nextControls, currentShared.Controls) || !ReferenceEquals(nextHotkeys, currentShared.Hotkeys))
+        {
+            _configuration.SharedOverlay = new SharedOverlaySettings
+            {
+                Controls = nextControls,
+                Hotkeys = nextHotkeys,
+            }.Normalize();
+            _hostOverlayDirty = true;
+        }
+    }
+
+    private static OverlayPaneLayout? FindPaneLayout(OverlayLayout layout, string? paneKey)
+    {
+        if (string.IsNullOrEmpty(paneKey))
+            return null;
+        for (var i = 0; i < layout.Panes.Count; i++)
+        {
+            if (string.Equals(layout.Panes[i].PaneKey, paneKey, StringComparison.Ordinal))
+                return layout.Panes[i];
+        }
+        return null;
     }
 
     private IRotationUiSession? _current;
@@ -175,13 +326,17 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
     {
         if (!ReferenceEquals(_current, session))
         {
+            if (_current is Session previous)
+                previous.FlushPendingOverlayPreviewIfNeeded();
+            if (_hostOverlayPreviewDirty)
+                _hostOverlayDirty = true;
             _lastGateReason = HotkeyGateReason.None;
             _lastGateChord = default;
             _gateSequence++;
         }
         _current = session;
         if (session is Session active)
-            active.SyncCapsule();
+            active.SyncSharedOverlay();
     }
 
     internal void RecordGateBlock(HotkeyGateReason reason, HotkeyChord blockedChord, long monotonicMs)

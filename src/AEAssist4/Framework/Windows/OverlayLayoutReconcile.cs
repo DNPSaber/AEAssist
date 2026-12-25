@@ -77,6 +77,17 @@ internal static class OverlayLayoutReconcile
         // 胶囊位置两个分量要么都有、要么都没有；坏值（非有限数）当作没摆过。
         var capsulePlaced = source is { CapsuleX: { } capsuleX, CapsuleY: { } capsuleY }
             && float.IsFinite(capsuleX) && float.IsFinite(capsuleY);
+        var capsuleScale = source is null
+            ? OverlayLayoutLimits.DefaultCapsuleScale
+            : StatusCapsuleSettings.NormalizeScale(source.CapsuleScale);
+        var capsuleBackgroundAlpha = source is null
+            ? OverlayLayoutLimits.DefaultCapsuleBackgroundAlpha
+            : StatusCapsuleSettings.NormalizeBackgroundAlpha(source.CapsuleBackgroundAlpha);
+        if (source is not null)
+        {
+            if (!capsuleScale.Equals(source.CapsuleScale)) LogClamp("global", "capsuleScale", source.CapsuleScale, capsuleScale);
+            if (!capsuleBackgroundAlpha.Equals(source.CapsuleBackgroundAlpha)) LogClamp("global", "capsuleBackgroundAlpha", source.CapsuleBackgroundAlpha, capsuleBackgroundAlpha);
+        }
 
         // 三个行为开关：没存档时取宿主默认；已有存档保留用户选择。
         return new OverlayLayout(
@@ -96,6 +107,8 @@ internal static class OverlayLayoutReconcile
             CapsuleCompact = source?.CapsuleCompact ?? false,
             CapsuleCompactHidesOverlays = source?.CapsuleCompactHidesOverlays ?? false,
             CapsuleActivityVisible = source?.CapsuleActivityVisible ?? OverlayLayoutLimits.DefaultCapsuleActivityVisible,
+            CapsuleScale = capsuleScale,
+            CapsuleBackgroundAlpha = capsuleBackgroundAlpha,
             PaneTitles = source?.PaneTitles ?? defaults?.PaneTitles ?? OverlayLayoutLimits.DefaultPaneTitles,
             CapsuleX = capsulePlaced ? source!.CapsuleX : null,
             CapsuleY = capsulePlaced ? source!.CapsuleY : null,
@@ -162,6 +175,8 @@ internal static class OverlayLayoutReconcile
             CapsuleCompact = stored.CapsuleCompact,
             CapsuleCompactHidesOverlays = stored.CapsuleCompactHidesOverlays,
             CapsuleActivityVisible = stored.CapsuleActivityVisible,
+            CapsuleScale = stored.CapsuleScale,
+            CapsuleBackgroundAlpha = stored.CapsuleBackgroundAlpha,
             PaneTitles = stored.PaneTitles,
             CapsuleX = stored.CapsuleX,
             CapsuleY = stored.CapsuleY,

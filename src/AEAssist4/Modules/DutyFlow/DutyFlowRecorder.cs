@@ -23,14 +23,114 @@ public sealed class DutyFlowRecorder
 {
     private readonly IClock _clock;
 
-    /// <summary>自动采样最小水平位移（雅尔姆）。</summary>
+    /// <summary>自动采样直行段最大水平间距（雅尔姆）。</summary>
     public const float AutoSampleHorizontalYalms = 42f;
 
-    /// <summary>自动采样最小高度差（雅尔姆）。</summary>
+    /// <summary>自动采样最小高度差（雅尔姆，保护斜坡/楼梯地形高度）。</summary>
     public const float AutoSampleVerticalYalms = 3f;
+
+    /// <summary>实时节点判定方向转折点的最小水平转向角（度）。</summary>
+    public const float AutoSampleTurnAngleDegrees = 25f;
+
+    /// <summary>实时节点建立直线段朝向所需的最小位移（雅尔姆）。</summary>
+    public const float AutoSampleTurnMinLegYalms = 4f;
+
+    /// <summary>实时节点确认拐弯所需的拐后位移（雅尔姆，抑制小幅抖动）。</summary>
+    public const float AutoSampleTurnConfirmYalms = 2.5f;
+
+    /// <summary>实时节点允许偏离直行射线的最大横向偏移（雅尔姆，兼顾缓弯）。</summary>
+    public const float AutoSampleLateralDeviationYalms = 3f;
+
+    /// <summary>实时节点判定坡度变化的最小三维夹角（度）。</summary>
+    public const float AutoSampleSlopeChangeDegrees = 18f;
+
+    /// <summary>实时节点判定坡度变化的最小高度差（雅尔姆）。</summary>
+    public const float AutoSampleSlopeMinDeltaY = 1.0f;
+
+    /// <summary>原始录制采样在直行段的最大水平间距（雅尔姆；严格小于瞬移检测阈值，避免误判为跳点）。</summary>
+    public const float RawStraightSampleYalms = 10f;
+
+    /// <summary>原始录制采样的高度变化保护阈值（雅尔姆）。</summary>
+    public const float RawVerticalSampleYalms = 2.5f;
+
+    /// <summary>原始录制采样判定方向转折点的最小水平转向角（度）。</summary>
+    public const float RawTurnAngleDegrees = 20f;
+
+    /// <summary>原始录制采样建立直线段朝向所需的最小位移（雅尔姆）。</summary>
+    public const float RawTurnMinLegYalms = 2.5f;
+
+    /// <summary>原始录制采样确认拐弯所需的拐后位移（雅尔姆）。</summary>
+    public const float RawTurnConfirmYalms = 1.8f;
+
+    /// <summary>原始录制采样允许偏离直行射线的最大横向偏移（雅尔姆）。</summary>
+    public const float RawLateralDeviationYalms = 1.8f;
+
+    /// <summary>原始录制采样判定坡度变化的最小三维夹角（度）。</summary>
+    public const float RawSlopeChangeDegrees = 15f;
+
+    /// <summary>原始录制采样判定坡度变化的最小高度差（雅尔姆）。</summary>
+    public const float RawSlopeMinDeltaY = 0.8f;
 
     /// <summary>单帧位移超过该阈值视为瞬移/捷径（雅尔姆）。</summary>
     public const float TeleportDetectYalms = 12f;
+
+    private const float AutoSampleAlignBandYalms = 0.75f;
+    private const float RawAlignBandYalms = 0.5f;
+    private const float AlignStepAngleDegrees = 15f;
+    private const float VerticalAlignToleranceYalms = 0.4f;
+    private const float BreakFlushMinYalms = 3f;
+    private const float RecoveryReanchorMinYalms = 3f;
+
+    private static readonly float AutoSampleTurnCosThreshold = MathF.Cos(AutoSampleTurnAngleDegrees * (MathF.PI / 180f));
+    private static readonly float AutoSampleSlopeCosThreshold = MathF.Cos(AutoSampleSlopeChangeDegrees * (MathF.PI / 180f));
+    private static readonly float RawTurnCosThreshold = MathF.Cos(RawTurnAngleDegrees * (MathF.PI / 180f));
+    private static readonly float RawSlopeCosThreshold = MathF.Cos(RawSlopeChangeDegrees * (MathF.PI / 180f));
+    private static readonly float AlignStepCosThreshold = MathF.Cos(AlignStepAngleDegrees * (MathF.PI / 180f));
+
+    private struct TurnPointTracker
+    {
+        public bool HasAnchor;
+        public Vector3 AnchorPos;
+        public bool HasHeading;
+        public Vector2 HeadingXZ;
+        public Vector3 Heading3D;
+        public Vector3 CornerPos;
+        public long CornerElapsedMs;
+        public bool HasCorner;
+
+        public void Reset(Vector3 anchorPos, long elapsedMs)
+        {
+            HasAnchor = true;
+            AnchorPos = anchorPos;
+            HasHeading = false;
+            HeadingXZ = Vector2.Zero;
+            Heading3D = Vector3.Zero;
+            CornerPos = anchorPos;
+            CornerElapsedMs = elapsedMs;
+            HasCorner = false;
+        }
+
+        public void RebaseKeepingHeading(Vector3 newAnchorPos, long elapsedMs)
+        {
+            HasAnchor = true;
+            AnchorPos = newAnchorPos;
+            CornerPos = newAnchorPos;
+            CornerElapsedMs = elapsedMs;
+            HasCorner = true;
+        }
+
+        public void Clear()
+        {
+            HasAnchor = false;
+            HasHeading = false;
+            HasCorner = false;
+            AnchorPos = Vector3.Zero;
+            HeadingXZ = Vector2.Zero;
+            Heading3D = Vector3.Zero;
+            CornerPos = Vector3.Zero;
+            CornerElapsedMs = 0;
+        }
+    }
 
     private readonly List<DutyFlowNode> _nodes = [];
     private readonly HashSet<uint> _recordedBosses = [];
@@ -47,8 +147,16 @@ public sealed class DutyFlowRecorder
     private Vector3 _prevPos;
     private uint _prevTerritoryId;
     private bool _prevInCombat;
+    private bool _prevControlSuspended;
+    private bool _sawBetweenAreasDuringSuspension;
+    private bool _hasLastActivePos;
+    private Vector3 _lastActivePos;
+    private uint _lastActiveTerritoryId;
+    private long _lastActiveElapsedMs;
     private Vector3 _lastSamplePos;
     private bool _hasLastSample;
+    private TurnPointTracker _liveTracker;
+    private TurnPointTracker _rawTracker;
     private ulong _lastLoggedInteractObjId;
     private uint _activeBossDataId;
     private Vector3 _activeBossPos;
@@ -65,10 +173,10 @@ public sealed class DutyFlowRecorder
     private string _lastStatusMessage = string.Empty;
     private int _nodeSeq;
     private long _recordingStartedAtMs;
-    private long _lastRawSampleElapsedMs;
     private Vector3 _lastRawSamplePosition;
     private uint _lastRawSampleTerritoryId;
     private bool _lastRawSampleInCombat;
+    private bool _lastRawSampleControlSuspended;
     private bool _hasLastRawSample;
 
     private const long YesNoBackfillWindowMs = 10_000;
@@ -108,7 +216,15 @@ public sealed class DutyFlowRecorder
         _prevPos = initialPos;
         _prevTerritoryId = territoryId;
         _prevInCombat = false;
+        _prevControlSuspended = false;
+        _sawBetweenAreasDuringSuspension = false;
+        _hasLastActivePos = false;
+        _lastActivePos = Vector3.Zero;
+        _lastActiveTerritoryId = territoryId;
+        _lastActiveElapsedMs = 0;
         _hasLastSample = false;
+        _liveTracker.Clear();
+        _rawTracker.Clear();
         _lastLoggedInteractObjId = 0UL;
         _activeBossDataId = 0u;
         _activeBossPos = Vector3.Zero;
@@ -125,13 +241,17 @@ public sealed class DutyFlowRecorder
         _recordingStartedAtMs = _clock.ElapsedMs;
         _recordingSamples.Clear();
         _recordingEvents.Clear();
-        _lastRawSampleElapsedMs = 0;
+        _lastRawSampleControlSuspended = false;
         _hasLastRawSample = false;
 
         if (_hasPrevPos)
         {
             AddPullAnchor(initialPos, "start");
-            RecordRawSample(initialPos, territoryId, inCombat: false);
+            RecordRawSample(initialPos, territoryId, inCombat: false, isControlSuspended: false, elapsedMs: 0, force: true);
+            _hasLastActivePos = true;
+            _lastActivePos = initialPos;
+            _lastActiveTerritoryId = territoryId;
+            _lastActiveElapsedMs = 0;
         }
     }
 
@@ -147,6 +267,10 @@ public sealed class DutyFlowRecorder
         _lastInteractionNode = null;
         _lastInteractionEvent = null;
         _lastInteractionElapsedMs = 0;
+        _prevControlSuspended = false;
+        _sawBetweenAreasDuringSuspension = false;
+        _liveTracker.Clear();
+        _rawTracker.Clear();
     }
 
     /// <summary>清空草稿并停止录制。</summary>
@@ -160,6 +284,7 @@ public sealed class DutyFlowRecorder
         _dutyKey = string.Empty;
         _displayName = string.Empty;
         _hasPrevPos = false;
+        _hasLastActivePos = false;
         _hasLastSample = false;
         _lastLoggedInteractObjId = 0UL;
         _nodeSeq = 0;
@@ -261,26 +386,148 @@ public sealed class DutyFlowRecorder
             return;
 
         var pos = world.PlayerPosition;
+        var nowMs = CurrentElapsedMs();
         if (_territoryId == 0u && world.TerritoryId != 0u)
             _territoryId = world.TerritoryId;
 
+        // 若刚采样到交互节点且随后弹出 YesNo 确认框，回填 RequiresYesNo（即使期间短暂进入占用态也能回写）。
+        if (isYesNoOpen
+            && _nodes.Count > 0
+            && _lastInteractionNode is { } lastInteractionNode
+            && _lastInteractionEvent is { } interactionEvent
+            && ReferenceEquals(_nodes[^1], lastInteractionNode)
+            && nowMs - _lastInteractionElapsedMs <= YesNoBackfillWindowMs)
+        {
+            lastInteractionNode.RequiresYesNo = true;
+            interactionEvent.RequiresYesNo = true;
+        }
+
+        var isControlSuspended = world.IsPlayerControlSuspended || world.IsBetweenAreas || world.IsDead;
+
+        // 1. 主角被外部控制、过场/剧情占用、死亡或跨区读图期间：暂停移动路径点与原始位姿采集。
+        if (isControlSuspended)
+        {
+            if (!_prevControlSuspended)
+            {
+                if (!_prevInCombat)
+                    FlushActiveRouteBeforeBreak();
+
+                var breakPos = _hasLastActivePos ? _lastActivePos : pos;
+                var breakTerritory = _hasLastActivePos && _lastActiveTerritoryId != 0u
+                    ? _lastActiveTerritoryId
+                    : (world.TerritoryId != 0u ? world.TerritoryId : _territoryId);
+                RecordRawSample(breakPos, breakTerritory, world.InCombat, isControlSuspended: true, nowMs, force: true);
+                _liveTracker.Clear();
+                _rawTracker.Clear();
+                _sawBetweenAreasDuringSuspension = world.IsBetweenAreas;
+            }
+            else
+            {
+                _sawBetweenAreasDuringSuspension |= world.IsBetweenAreas;
+            }
+
+            if (!world.IsBetweenAreas)
+                TrackBossLifecycle(in world, nearbyActors);
+
+            _prevControlSuspended = true;
+            _prevInCombat = world.InCombat;
+            return;
+        }
+
+        // 2. 刚刚从被控/过场/过图态恢复控制：妥善衔接，不把被控位移误判为正常直连或异常跳点。
+        if (_prevControlSuspended)
+        {
+            var sawBetweenAreas = _sawBetweenAreasDuringSuspension;
+            _prevControlSuspended = false;
+            _sawBetweenAreasDuringSuspension = false;
+
+            var originTerr = _hasLastActivePos ? _lastActiveTerritoryId : _prevTerritoryId;
+            var originPos = _hasLastActivePos ? _lastActivePos : _prevPos;
+            var territoryChanged = originTerr != 0u && world.TerritoryId != 0u && world.TerritoryId != originTerr;
+
+            if (_waitingForTeleportLanding
+                && (Vector3.Distance(pos, _teleportOriginPos) >= TeleportDetectYalms || territoryChanged))
+            {
+                CompletePendingTeleportLanding(pos, world.TerritoryId, world.InCombat, nowMs);
+                TrackBossLifecycle(in world, nearbyActors);
+                return;
+            }
+
+            if (!world.InCombat
+                && _hasLastActivePos
+                && (territoryChanged || (sawBetweenAreas && Vector3.Distance(pos, originPos) >= TeleportDetectYalms)))
+            {
+                EmitAutomaticTransition(originPos, originTerr, pos, world.TerritoryId, isYesNoOpen, nowMs);
+                TrackBossLifecycle(in world, nearbyActors);
+                return;
+            }
+
+            if (world.InCombat)
+            {
+                RecordRawSample(pos, world.TerritoryId, inCombat: true, isControlSuspended: false, nowMs, force: true);
+                TrackBossLifecycle(in world, nearbyActors);
+                _liveTracker.Clear();
+                _rawTracker.Clear();
+                _prevTerritoryId = world.TerritoryId;
+                _prevInCombat = true;
+                return;
+            }
+
+            TrackBossLifecycle(in world, nearbyActors);
+            ReanchorAfterBreak(pos, world.TerritoryId, nowMs, emitAnchorIfDisplaced: true);
+            return;
+        }
+
+        // 3. 战斗中（InCombat）：排除战斗内走位、突进/击退跳点与路径点采集，仅保留首领生命周期监测与进战断点标记。
+        if (world.InCombat)
+        {
+            if (!_prevInCombat)
+            {
+                FlushActiveRouteBeforeBreak();
+                RecordRawSample(pos, world.TerritoryId, inCombat: true, isControlSuspended: false, nowMs, force: true);
+                _liveTracker.Clear();
+                _rawTracker.Clear();
+            }
+            else if (_prevTerritoryId != 0u && world.TerritoryId != 0u && world.TerritoryId != _prevTerritoryId)
+            {
+                RecordRawSample(pos, world.TerritoryId, inCombat: true, isControlSuspended: false, nowMs, force: true);
+            }
+
+            TrackBossLifecycle(in world, nearbyActors);
+            _prevInCombat = true;
+            _prevTerritoryId = world.TerritoryId;
+            return;
+        }
+
+        // 4. 刚脱战首帧：先结算首领击杀，再以当前位置重新锚定，避免战斗内位移触发异常跳点或拉直连线。
+        if (_prevInCombat)
+        {
+            var prevNodeCount = _nodes.Count;
+            TrackBossLifecycle(in world, nearbyActors);
+            var bossNodeAdded = _nodes.Count > prevNodeCount;
+
+            var originTerr = _hasLastActivePos ? _lastActiveTerritoryId : _prevTerritoryId;
+            var originPos = _hasLastActivePos ? _lastActivePos : _prevPos;
+            var territoryChanged = originTerr != 0u && world.TerritoryId != 0u && world.TerritoryId != originTerr;
+            if (_hasLastActivePos && territoryChanged)
+            {
+                EmitAutomaticTransition(originPos, originTerr, pos, world.TerritoryId, isYesNoOpen, nowMs);
+                return;
+            }
+
+            ReanchorAfterBreak(pos, world.TerritoryId, nowMs, emitAnchorIfDisplaced: !bossNodeAdded);
+            return;
+        }
+
+        // 5. 正常脱战且主角自主可控状态：处理捷径/过图落地、自动转场检测与方向转折点优先采样。
         if (_waitingForTeleportLanding)
         {
             var landedDist = Vector3.Distance(pos, _teleportOriginPos);
-            if (landedDist >= TeleportDetectYalms || world.TerritoryId != _prevTerritoryId)
+            if (landedDist >= TeleportDetectYalms || (_prevTerritoryId != 0u && world.TerritoryId != 0u && world.TerritoryId != _prevTerritoryId))
             {
-                if ((uint)_pendingTransitionNodeIndex < (uint)_nodes.Count)
-                    _nodes[_pendingTransitionNodeIndex].ExpectedDestination = DutyFlowVector3.FromVector3(pos);
-                if (_pendingTransitionEvent is { } pendingEvent)
-                {
-                    pendingEvent.Destination = DutyFlowVector3.FromVector3(pos);
-                    pendingEvent.DestinationTerritoryId = world.TerritoryId;
-                }
-
-                _waitingForTeleportLanding = false;
-                _pendingTransitionNodeIndex = -1;
-                _pendingTransitionEvent = null;
-                AddPullAnchor(pos, "landing");
+                CompletePendingTeleportLanding(pos, world.TerritoryId, inCombat: false, nowMs);
+                TrackBossLifecycle(in world, nearbyActors);
+                return;
             }
         }
         else if (_hasPrevPos)
@@ -289,60 +536,28 @@ public sealed class DutyFlowRecorder
             var territoryChanged = _prevTerritoryId != 0u && world.TerritoryId != 0u && world.TerritoryId != _prevTerritoryId;
             if (jumpDist >= TeleportDetectYalms || territoryChanged)
             {
-                var idx = AddTransitionNode(
-                    territoryChanged ? DutyFlowNodeKind.Transition : DutyFlowNodeKind.Shortcut,
-                    _prevPos,
-                    dataId: 0u,
-                    requiresYesNo: isYesNoOpen,
-                    label: territoryChanged ? "area-warp" : "teleport");
-                _nodes[idx].ExpectedDestination = DutyFlowVector3.FromVector3(pos);
-                // 自动检测到的跳转已知落点，无需再等待落地（否则下一帧会覆盖落点并重复加 landing）。
-                _waitingForTeleportLanding = false;
-                _pendingTransitionNodeIndex = -1;
-                AddPullAnchor(pos, "landing");
-                RecordRawEvent(new DutyFlowRecordingEvent
-                {
-                    ElapsedMs = CurrentElapsedMs(),
-                    Kind = DutyFlowRecordingEventKind.Transition,
-                    Position = DutyFlowVector3.FromVector3(_prevPos),
-                    Destination = DutyFlowVector3.FromVector3(pos),
-                    NodeKind = territoryChanged ? DutyFlowNodeKind.Transition : DutyFlowNodeKind.Shortcut,
-                    RequiresYesNo = isYesNoOpen,
-                    TerritoryId = _prevTerritoryId,
-                    DestinationTerritoryId = world.TerritoryId,
-                });
+                EmitAutomaticTransition(_prevPos, _prevTerritoryId, pos, world.TerritoryId, isYesNoOpen, nowMs);
+                TrackBossLifecycle(in world, nearbyActors);
+                return;
             }
         }
 
-        // 若刚采样到交互节点且随后弹出 YesNo 确认框，回填 RequiresYesNo。
-        if (isYesNoOpen
-            && _nodes.Count > 0
-            && _lastInteractionNode is { } lastInteractionNode
-            && _lastInteractionEvent is { } interactionEvent
-            && ReferenceEquals(_nodes[^1], lastInteractionNode)
-            && CurrentElapsedMs() - _lastInteractionElapsedMs <= YesNoBackfillWindowMs)
-        {
-            lastInteractionNode.RequiresYesNo = true;
-            interactionEvent.RequiresYesNo = true;
-        }
-
-        // 首领交战与击杀监测（选血量占比异常或非零 DataId 且处于战斗中的首个高优先级敌对目标）。
         TrackBossLifecycle(in world, nearbyActors);
 
-        // 按水平位移 >= 42y 或高度差 >= 3y 自动采样路点。
-        if (!_hasLastSample
-            || HorizontalDistance(pos, _lastSamplePos) >= AutoSampleHorizontalYalms
-            || MathF.Abs(pos.Y - _lastSamplePos.Y) >= AutoSampleVerticalYalms)
-        {
-            AddPullAnchor(pos, label: null);
-        }
+        // 实时路径点：直行段按 42y 稀疏兜底，拐角/坡度变化精准保留转折点，高差 >= 3y 保护地形高度。
+        EvaluateLiveNodeSampling(pos, nowMs);
 
-        RecordRawSample(pos, world.TerritoryId, world.InCombat);
+        // 原始录制采样：直行段拉长至 10y（严格低于 12y 瞬移阈值），拐角/坡度变化精准落点，高差 >= 2.5y 保护斜坡楼梯。
+        EvaluateRawSampleRecording(pos, world.TerritoryId, nowMs);
 
         _hasPrevPos = true;
         _prevPos = pos;
         _prevTerritoryId = world.TerritoryId;
-        _prevInCombat = world.InCombat;
+        _prevInCombat = false;
+        _hasLastActivePos = true;
+        _lastActivePos = pos;
+        _lastActiveTerritoryId = world.TerritoryId;
+        _lastActiveElapsedMs = nowMs;
     }
 
     /// <summary>构建当前录制草稿对应的 <see cref="DutyFlowDocument"/>。</summary>
@@ -499,29 +714,391 @@ public sealed class DutyFlowRecorder
         _lastInteractionElapsedMs = CurrentElapsedMs();
     }
 
-    /// <summary>录制结束或保存前补一条最终采样，避免节流丢失终点。</summary>
+    /// <summary>录制结束或保存前补一条最终非战斗可控采样，避免节流丢失终点；绝不补采战斗中或被控中位姿。</summary>
     private void RecordFinalRawSample()
     {
-        if (_isRecording && _hasPrevPos)
-            RecordRawSample(_prevPos, _prevTerritoryId, _prevInCombat, force: true);
+        if (!_isRecording || !_hasLastActivePos || _prevInCombat || _prevControlSuspended)
+            return;
+
+        if (_rawTracker.HasCorner && Vector3.Distance(_rawTracker.CornerPos, _lastActivePos) >= 1f)
+            RecordRawSample(_rawTracker.CornerPos, _lastActiveTerritoryId, inCombat: false, isControlSuspended: false, _rawTracker.CornerElapsedMs, force: true);
+
+        RecordRawSample(_lastActivePos, _lastActiveTerritoryId, inCombat: false, isControlSuspended: false, _lastActiveElapsedMs, force: true);
     }
 
-    private void RecordRawSample(Vector3 position, uint territoryId, bool inCombat, bool force = false)
+    /// <summary>在进入战斗或被外部控制前，把最后一段脱战可控移动的尾端落盘，避免丢失进战/被控前的拐点或拉怪点。</summary>
+    private void FlushActiveRouteBeforeBreak()
+    {
+        if (!_hasLastActivePos)
+            return;
+
+        if (_liveTracker.HasCorner
+            && _hasLastSample
+            && HorizontalDistance(_liveTracker.CornerPos, _lastSamplePos) >= BreakFlushMinYalms
+            && HorizontalDistance(_liveTracker.CornerPos, _lastActivePos) >= BreakFlushMinYalms)
+        {
+            AddPullAnchor(_liveTracker.CornerPos, label: null);
+        }
+
+        if (!_hasLastSample
+            || HorizontalDistance(_lastActivePos, _lastSamplePos) >= BreakFlushMinYalms
+            || MathF.Abs(_lastActivePos.Y - _lastSamplePos.Y) >= AutoSampleVerticalYalms)
+        {
+            AddPullAnchor(_lastActivePos, label: null);
+        }
+
+        if (_rawTracker.HasCorner && Vector3.Distance(_rawTracker.CornerPos, _lastActivePos) >= 1f)
+            RecordRawSample(_rawTracker.CornerPos, _lastActiveTerritoryId, inCombat: false, isControlSuspended: false, _rawTracker.CornerElapsedMs, force: true);
+
+        RecordRawSample(_lastActivePos, _lastActiveTerritoryId, inCombat: false, isControlSuspended: false, _lastActiveElapsedMs, force: true);
+    }
+
+    private void ReanchorAfterBreak(Vector3 pos, uint territoryId, long nowMs, bool emitAnchorIfDisplaced)
+    {
+        if (emitAnchorIfDisplaced
+            && (!_hasLastSample
+                || HorizontalDistance(pos, _lastSamplePos) >= RecoveryReanchorMinYalms
+                || MathF.Abs(pos.Y - _lastSamplePos.Y) >= AutoSampleVerticalYalms))
+        {
+            AddPullAnchor(pos, label: null);
+        }
+        else
+        {
+            _liveTracker.Reset(pos, nowMs);
+        }
+
+        RecordRawSample(pos, territoryId, inCombat: false, isControlSuspended: false, nowMs, force: true);
+
+        _hasPrevPos = true;
+        _prevPos = pos;
+        _prevTerritoryId = territoryId;
+        _prevInCombat = false;
+        _hasLastActivePos = true;
+        _lastActivePos = pos;
+        _lastActiveTerritoryId = territoryId;
+        _lastActiveElapsedMs = nowMs;
+    }
+
+    private void CompletePendingTeleportLanding(Vector3 pos, uint territoryId, bool inCombat, long nowMs)
+    {
+        if ((uint)_pendingTransitionNodeIndex < (uint)_nodes.Count)
+            _nodes[_pendingTransitionNodeIndex].ExpectedDestination = DutyFlowVector3.FromVector3(pos);
+        if (_pendingTransitionEvent is { } pendingEvent)
+        {
+            pendingEvent.Destination = DutyFlowVector3.FromVector3(pos);
+            pendingEvent.DestinationTerritoryId = territoryId;
+        }
+
+        _waitingForTeleportLanding = false;
+        _pendingTransitionNodeIndex = -1;
+        _pendingTransitionEvent = null;
+
+        if (!inCombat)
+        {
+            AddPullAnchor(pos, "landing");
+            RecordRawSample(pos, territoryId, inCombat: false, isControlSuspended: false, nowMs, force: true);
+            _hasLastActivePos = true;
+            _lastActivePos = pos;
+            _lastActiveTerritoryId = territoryId;
+            _lastActiveElapsedMs = nowMs;
+        }
+        else
+        {
+            RecordRawSample(pos, territoryId, inCombat: true, isControlSuspended: false, nowMs, force: true);
+            _liveTracker.Clear();
+            _rawTracker.Clear();
+        }
+
+        _hasPrevPos = true;
+        _prevPos = pos;
+        _prevTerritoryId = territoryId;
+        _prevInCombat = inCombat;
+    }
+
+    private void EmitAutomaticTransition(Vector3 originPos, uint originTerritoryId, Vector3 destPos, uint destTerritoryId, bool isYesNoOpen, long nowMs)
+    {
+        var territoryChanged = originTerritoryId != 0u && destTerritoryId != 0u && destTerritoryId != originTerritoryId;
+        var kind = territoryChanged ? DutyFlowNodeKind.Transition : DutyFlowNodeKind.Shortcut;
+        var idx = AddTransitionNode(
+            kind,
+            originPos,
+            dataId: 0u,
+            requiresYesNo: isYesNoOpen,
+            label: territoryChanged ? "area-warp" : "teleport");
+        _nodes[idx].ExpectedDestination = DutyFlowVector3.FromVector3(destPos);
+        // 自动检测到的跳转已知落点，无需再等待落地（否则下一帧会覆盖落点并重复加 landing）。
+        _waitingForTeleportLanding = false;
+        _pendingTransitionNodeIndex = -1;
+        AddPullAnchor(destPos, "landing");
+        RecordRawEvent(new DutyFlowRecordingEvent
+        {
+            ElapsedMs = nowMs,
+            Kind = DutyFlowRecordingEventKind.Transition,
+            Position = DutyFlowVector3.FromVector3(originPos),
+            Destination = DutyFlowVector3.FromVector3(destPos),
+            NodeKind = kind,
+            RequiresYesNo = isYesNoOpen,
+            TerritoryId = originTerritoryId,
+            DestinationTerritoryId = destTerritoryId,
+        });
+        RecordRawSample(destPos, destTerritoryId, inCombat: false, isControlSuspended: false, nowMs, force: true);
+
+        _hasPrevPos = true;
+        _prevPos = destPos;
+        _prevTerritoryId = destTerritoryId;
+        _prevInCombat = false;
+        _hasLastActivePos = true;
+        _lastActivePos = destPos;
+        _lastActiveTerritoryId = destTerritoryId;
+        _lastActiveElapsedMs = nowMs;
+    }
+
+    private void EvaluateLiveNodeSampling(Vector3 pos, long nowMs)
+    {
+        if (!_hasLastSample)
+        {
+            AddPullAnchor(pos, label: null);
+            return;
+        }
+
+        for (var pass = 0; pass < 2; pass++)
+        {
+            if (!TryEvaluateTurnPoint(
+                    ref _liveTracker,
+                    pos,
+                    nowMs,
+                    AutoSampleHorizontalYalms,
+                    AutoSampleVerticalYalms,
+                    AutoSampleTurnMinLegYalms,
+                    AutoSampleTurnConfirmYalms,
+                    AutoSampleTurnCosThreshold,
+                    AutoSampleLateralDeviationYalms,
+                    AutoSampleAlignBandYalms,
+                    AutoSampleSlopeCosThreshold,
+                    AutoSampleSlopeMinDeltaY,
+                    out var emitPos,
+                    out _,
+                    out var emittedCorner))
+            {
+                break;
+            }
+
+            AddPullAnchor(emitPos, label: null, resetTracker: false);
+            if (!emittedCorner)
+                break;
+        }
+    }
+
+    private void EvaluateRawSampleRecording(Vector3 pos, uint territoryId, long nowMs)
+    {
+        if (!_hasLastRawSample || _lastRawSampleInCombat || _lastRawSampleControlSuspended || territoryId != _lastRawSampleTerritoryId)
+        {
+            RecordRawSample(pos, territoryId, inCombat: false, isControlSuspended: false, nowMs, force: true);
+            return;
+        }
+
+        for (var pass = 0; pass < 2; pass++)
+        {
+            if (!TryEvaluateTurnPoint(
+                    ref _rawTracker,
+                    pos,
+                    nowMs,
+                    RawStraightSampleYalms,
+                    RawVerticalSampleYalms,
+                    RawTurnMinLegYalms,
+                    RawTurnConfirmYalms,
+                    RawTurnCosThreshold,
+                    RawLateralDeviationYalms,
+                    RawAlignBandYalms,
+                    RawSlopeCosThreshold,
+                    RawSlopeMinDeltaY,
+                    out var emitPos,
+                    out var emitMs,
+                    out var emittedCorner))
+            {
+                break;
+            }
+
+            RecordRawSample(emitPos, territoryId, inCombat: false, isControlSuspended: false, emitMs, force: true, resetTracker: false);
+            if (!emittedCorner)
+                break;
+        }
+    }
+
+    private static bool TryEvaluateTurnPoint(
+        ref TurnPointTracker tracker,
+        Vector3 pos,
+        long elapsedMs,
+        float maxStraightHorizontalYalms,
+        float maxVerticalYalms,
+        float minLegYalms,
+        float turnConfirmYalms,
+        float turnCosThreshold,
+        float lateralDeviationYalms,
+        float alignBandYalms,
+        float slopeCosThreshold,
+        float slopeMinDeltaY,
+        out Vector3 emitPos,
+        out long emitElapsedMs,
+        out bool emittedCorner)
+    {
+        if (!tracker.HasAnchor)
+        {
+            emitPos = pos;
+            emitElapsedMs = elapsedMs;
+            emittedCorner = false;
+            tracker.Reset(pos, elapsedMs);
+            return true;
+        }
+
+        var delta = pos - tracker.AnchorPos;
+        var horizDist = MathF.Sqrt((delta.X * delta.X) + (delta.Z * delta.Z));
+        var absDy = MathF.Abs(delta.Y);
+
+        if (!tracker.HasHeading)
+        {
+            if (absDy >= maxVerticalYalms)
+            {
+                emitPos = pos;
+                emitElapsedMs = elapsedMs;
+                emittedCorner = false;
+                tracker.Reset(pos, elapsedMs);
+                return true;
+            }
+
+            if (horizDist >= minLegYalms)
+            {
+                tracker.HeadingXZ = new Vector2(delta.X / horizDist, delta.Z / horizDist);
+                var len3 = delta.Length();
+                tracker.Heading3D = len3 > 1e-4f ? delta / len3 : Vector3.Zero;
+                tracker.HasHeading = true;
+                tracker.CornerPos = pos;
+                tracker.CornerElapsedMs = elapsedMs;
+                tracker.HasCorner = true;
+
+                if (horizDist >= maxStraightHorizontalYalms)
+                {
+                    emitPos = pos;
+                    emitElapsedMs = elapsedMs;
+                    emittedCorner = false;
+                    tracker.RebaseKeepingHeading(pos, elapsedMs);
+                    return true;
+                }
+            }
+
+            emitPos = default;
+            emitElapsedMs = 0;
+            emittedCorner = false;
+            return false;
+        }
+
+        var relXZ = new Vector2(pos.X - tracker.AnchorPos.X, pos.Z - tracker.AnchorPos.Z);
+        var proj = Vector2.Dot(relXZ, tracker.HeadingXZ);
+        var lateral = MathF.Abs((relXZ.X * tracker.HeadingXZ.Y) - (relXZ.Y * tracker.HeadingXZ.X));
+
+        var cornerDelta = pos - tracker.CornerPos;
+        var cornerHoriz = MathF.Sqrt((cornerDelta.X * cornerDelta.X) + (cornerDelta.Z * cornerDelta.Z));
+        var cornerAbsDy = MathF.Abs(cornerDelta.Y);
+        var cornerDist3 = cornerDelta.Length();
+
+        var turnedHoriz = lateral >= lateralDeviationYalms;
+        var stepDotXZ = 1f;
+        if (cornerHoriz >= 0.5f)
+        {
+            var stepDirXZ = new Vector2(cornerDelta.X / cornerHoriz, cornerDelta.Z / cornerHoriz);
+            stepDotXZ = Vector2.Dot(tracker.HeadingXZ, stepDirXZ);
+            if (cornerHoriz >= turnConfirmYalms && stepDotXZ <= turnCosThreshold)
+                turnedHoriz = true;
+        }
+
+        var turnedSlope = false;
+        var hasVerticalProfile = cornerAbsDy >= slopeMinDeltaY
+            || MathF.Abs(tracker.CornerPos.Y - tracker.AnchorPos.Y) >= slopeMinDeltaY
+            || MathF.Abs(tracker.Heading3D.Y) >= 0.2f;
+        if (cornerDist3 >= turnConfirmYalms && hasVerticalProfile && tracker.Heading3D != Vector3.Zero)
+        {
+            var stepDir3 = cornerDelta / cornerDist3;
+            if (Vector3.Dot(tracker.Heading3D, stepDir3) <= slopeCosThreshold)
+                turnedSlope = true;
+        }
+
+        if ((turnedHoriz || turnedSlope) && tracker.HasCorner)
+        {
+            emitPos = tracker.CornerPos;
+            emitElapsedMs = tracker.CornerElapsedMs;
+            emittedCorner = true;
+            tracker.Reset(emitPos, emitElapsedMs);
+
+            var postTurnDelta = pos - emitPos;
+            var postTurnHoriz = MathF.Sqrt((postTurnDelta.X * postTurnDelta.X) + (postTurnDelta.Z * postTurnDelta.Z));
+            if (postTurnHoriz >= minLegYalms)
+            {
+                tracker.HeadingXZ = new Vector2(postTurnDelta.X / postTurnHoriz, postTurnDelta.Z / postTurnHoriz);
+                var len3 = postTurnDelta.Length();
+                tracker.Heading3D = len3 > 1e-4f ? postTurnDelta / len3 : Vector3.Zero;
+                tracker.HasHeading = true;
+                tracker.CornerPos = pos;
+                tracker.CornerElapsedMs = elapsedMs;
+                tracker.HasCorner = true;
+            }
+
+            return true;
+        }
+
+        if (horizDist >= maxStraightHorizontalYalms || absDy >= maxVerticalYalms)
+        {
+            emitPos = pos;
+            emitElapsedMs = elapsedMs;
+            emittedCorner = false;
+            tracker.RebaseKeepingHeading(pos, elapsedMs);
+            return true;
+        }
+
+        var cornerRelXZ = new Vector2(tracker.CornerPos.X - tracker.AnchorPos.X, tracker.CornerPos.Z - tracker.AnchorPos.Z);
+        var cornerProj = Vector2.Dot(cornerRelXZ, tracker.HeadingXZ);
+        var horizHeadingLen = MathF.Sqrt((tracker.Heading3D.X * tracker.Heading3D.X) + (tracker.Heading3D.Z * tracker.Heading3D.Z));
+        var expectedY = horizHeadingLen > 1e-4f
+            ? tracker.AnchorPos.Y + (MathF.Max(0f, proj) * (tracker.Heading3D.Y / horizHeadingLen))
+            : tracker.AnchorPos.Y;
+        var verticalAligned = MathF.Abs(pos.Y - expectedY) <= VerticalAlignToleranceYalms;
+        var stepAligned = cornerHoriz < 0.5f || stepDotXZ >= AlignStepCosThreshold;
+
+        if (lateral <= alignBandYalms && proj >= cornerProj && stepAligned && verticalAligned)
+        {
+            tracker.CornerPos = pos;
+            tracker.CornerElapsedMs = elapsedMs;
+            tracker.HasCorner = true;
+        }
+
+        emitPos = default;
+        emitElapsedMs = 0;
+        emittedCorner = false;
+        return false;
+    }
+
+    private void RecordRawSample(
+        Vector3 position,
+        uint territoryId,
+        bool inCombat,
+        bool isControlSuspended,
+        long elapsedMs,
+        bool force = false,
+        bool resetTracker = true)
     {
         if (!_isRecording)
             return;
 
-        var elapsedMs = CurrentElapsedMs();
         var sameState = _hasLastRawSample
             && territoryId == _lastRawSampleTerritoryId
-            && inCombat == _lastRawSampleInCombat;
+            && inCombat == _lastRawSampleInCombat
+            && isControlSuspended == _lastRawSampleControlSuspended;
         if (sameState)
         {
             var moved = Vector3.Distance(position, _lastRawSamplePosition);
-            // 同状态下位置完全相同的采样无论间隔多久都不重复追加（含强制补采）；状态变化时总会落采样。
+            // 同状态下位置完全相同的采样不重复追加（含强制补采）；状态变化时总会落采样。
             if (moved < 0.01f)
                 return;
-            if (!force && elapsedMs - _lastRawSampleElapsedMs < 1000 && moved < 2f)
+            if (!force && moved < RawStraightSampleYalms && MathF.Abs(position.Y - _lastRawSamplePosition.Y) < RawVerticalSampleYalms)
                 return;
         }
 
@@ -531,12 +1108,16 @@ public sealed class DutyFlowRecorder
             Position = DutyFlowVector3.FromVector3(position),
             TerritoryId = territoryId,
             InCombat = inCombat,
+            IsControlSuspended = isControlSuspended,
         });
-        _lastRawSampleElapsedMs = elapsedMs;
         _lastRawSamplePosition = position;
         _lastRawSampleTerritoryId = territoryId;
         _lastRawSampleInCombat = inCombat;
+        _lastRawSampleControlSuspended = isControlSuspended;
         _hasLastRawSample = true;
+
+        if (resetTracker && !inCombat && !isControlSuspended)
+            _rawTracker.Reset(position, elapsedMs);
     }
 
     private void TrackBossLifecycle(in DutyFlowWorldState world, ReadOnlySpan<DutyFlowActor> nearbyActors)
@@ -595,7 +1176,7 @@ public sealed class DutyFlowRecorder
         }
     }
 
-    private void AddPullAnchor(Vector3 position, string? label)
+    private void AddPullAnchor(Vector3 position, string? label, bool resetTracker = true)
     {
         AppendNode(new DutyFlowNode
         {
@@ -608,6 +1189,8 @@ public sealed class DutyFlowRecorder
         });
         _lastSamplePos = position;
         _hasLastSample = true;
+        if (resetTracker)
+            _liveTracker.Reset(position, CurrentElapsedMs());
     }
 
     private void AddInteractNode(Vector3 position, uint dataId, DutyInteractableKind kind, bool requiresYesNo, string? label)
@@ -625,6 +1208,7 @@ public sealed class DutyFlowRecorder
         });
         _lastSamplePos = position;
         _hasLastSample = true;
+        _liveTracker.Reset(position, CurrentElapsedMs());
     }
 
     private void AddBossNode(Vector3 position, uint bossDataId, string? label)
@@ -641,6 +1225,7 @@ public sealed class DutyFlowRecorder
         });
         _lastSamplePos = position;
         _hasLastSample = true;
+        _liveTracker.Reset(position, CurrentElapsedMs());
     }
 
     private int AddTransitionNode(DutyFlowNodeKind kind, Vector3 position, uint dataId, bool requiresYesNo, string? label)
@@ -662,6 +1247,7 @@ public sealed class DutyFlowRecorder
         _waitingForTeleportLanding = true;
         _lastSamplePos = position;
         _hasLastSample = true;
+        _liveTracker.Reset(position, CurrentElapsedMs());
         return idx;
     }
 

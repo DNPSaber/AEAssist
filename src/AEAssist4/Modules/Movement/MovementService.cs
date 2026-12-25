@@ -26,6 +26,7 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
     private const float LandingSettleDeltaYThresholdYalms = 0.05f;
     private const int LandingSettleRequiredFrames = 3;
     private const long LandingSettleHysteresisMs = 400L;
+    private const float CombatNavFailLogThrottleSec = 10f;
 
     private readonly Configuration _configuration;
     private readonly MovementArbiter _arbiter;
@@ -49,6 +50,7 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
     private readonly HazardPrimitive[] _hazardScratch = new HazardPrimitive[SolverWorkspace.MaxHazards];
     private bool _wasActive;
     private bool _wasControllingMovement;
+    private bool _wasDutyFlowActive;
     private bool _hasLastPlayerPos;
     private Vector3 _lastPlayerPos3D;
     private long _lastSampleMs;
@@ -61,6 +63,7 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
     private bool _lastCpLoggedActive;
     private string _lastCpLoggedSkipReason = string.Empty;
     private string _lastCpLoggedReason = string.Empty;
+    private float _nextCombatNavFailLogSec = float.NegativeInfinity;
     private bool _disposed;
 
     /// <summary>构造统一运动驱动服务。</summary>
@@ -204,6 +207,12 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
         if (_wasControllingMovement && !controlMove)
             _arbiter.ReleaseMicroOwnership();
         _wasControllingMovement = controlMove;
+        if (_wasDutyFlowActive && !dutyFlowActive)
+        {
+            _arbiter.ReleaseCombatPositioningOwnership();
+            _arbiter.ReleaseMacroOwnership();
+        }
+        _wasDutyFlowActive = dutyFlowActive;
 
         var externalFacing = _externalFacingSource?.LatestExternalFacingRequest ?? ExternalFacingRequest.None;
         var hasExternalFacing = externalFacing.IsActive && float.IsFinite(externalFacing.FacingRadians);
@@ -236,6 +245,19 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
         var macro = dutyFlowActive ? _macro.LatestMacroRequest : MacroMovementRequest.None;
         var nowMs = _clock.ElapsedMs;
         var nowSec = nowMs / 1000f;
+        var microWantsControl = micro.IsActive
+            || micro.HoldPosition
+            || (micro.LockedFacingRad is { } microFace && float.IsFinite(microFace));
+        var hasActiveBoundedArena = _mechanicsCoordinator is { LastArenaGateAllows: true } mc
+            && !mc.LastArenaBounds.IsUnbounded;
+        var mechanicsCtx = controlMove
+            ? new CombatPositioningMechanicsContext(
+                IsControlMovementEnabled: true,
+                IsMicroActivelyDriving: microWantsControl || _arbiter.IsMicroHoldActive(nowSec),
+                IsBossEngaged: _mechanicsCoordinator?.IsBossEngaged ?? false,
+                HasActiveBoundedArena: hasActiveBoundedArena,
+                HasActivePlanarGoal: _mechanicsCoordinator is { LastEffectiveGoal.Kind: not GoalKind.None })
+            : CombatPositioningMechanicsContext.None;
 
         var combatPositioningReq = CombatPositioningRequest.None;
         if (dutyFlowActive && _combatPositioning is not null)
@@ -247,6 +269,11 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
                 : 0;
             var hardHazardMargin = _configuration.Mechanics.Coop.SafetyMarginYalms;
             var preferredHazardMargin = hardHazardMargin + _configuration.Mechanics.Coop.ExtraSafetyClearanceYalms;
+            var combatNav = _arbiter.CombatNavexController;
+            var combatNavFeedback = new CombatPositioningNavexFeedback(
+                combatNav.Status,
+                combatNav.ConsecutiveFailures,
+                combatNav.CurrentDestination);
             combatPositioningReq = _combatPositioning.UpdateFromCapturedFrame(
                 in dutyCtx,
                 in rangeFeedback,
@@ -255,8 +282,11 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
                 nowSec,
                 enabled: _configuration.DutyFlow.EnableNonBossCombatMovement,
                 hazardSafetyMarginYalms: preferredHazardMargin,
-                hardHazardSafetyMarginYalms: hardHazardMargin);
+                hardHazardSafetyMarginYalms: hardHazardMargin,
+                navexFeedback: in combatNavFeedback,
+                mechanicsContext: in mechanicsCtx);
             LogCombatPositioningTransition(in dutyCtx, _combatPositioning.LastDiagnostics);
+            ObserveCombatNavexFailure(player.Position, in combatPositioningReq, nowSec);
         }
         else
         {
@@ -300,10 +330,10 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
             lastTransitLandedAtMs: _lastTransitLandedAtMs,
             externalFacing: in externalFacing);
 
-        // 仅在机制避险实际启用且非转场锁定时采样走廊可行走位图，避免主城/脱战非避险场景浪费 Navex IPC。
+        // 仅在机制避险实际启用且非转场锁定时采样走廊可行走位图；有界首领场地内无宏观/战斗寻路时跳过走廊探测，避免浪费 Navex IPC。
         var shouldSampleCorridor = !_isInTransitLockout
             && _configuration.Mechanics.ComputeIsEffectivelyActive()
-            && (macro.IsActive || combatPositioningReq.IsActive || inCombat);
+            && (macro.IsActive || combatPositioningReq.IsActive || (inCombat && !hasActiveBoundedArena));
         if (shouldSampleCorridor)
         {
             Span<Vector2> waypointsXZ = stackalloc Vector2[64];
@@ -450,12 +480,39 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
             : MathF.Max(0f, (_transitSettleUntilMs - nowMs) / 1000f);
     }
 
+    private void ObserveCombatNavexFailure(Vector3 playerPos, in CombatPositioningRequest req, float nowSec)
+    {
+        var combatNav = _arbiter.CombatNavexController;
+        if (!req.IsActive || !req.PreferNavex || combatNav.ConsecutiveFailures == 0)
+        {
+            _nextCombatNavFailLogSec = float.NegativeInfinity;
+            return;
+        }
+
+        if (combatNav.Status is not (MacroNavigationStatus.Failed or MacroNavigationStatus.PartialArrived or MacroNavigationStatus.StuckAborted)
+            || combatNav.ConsecutiveFailures < 2
+            || nowSec < _nextCombatNavFailLogSec)
+        {
+            return;
+        }
+
+        _nextCombatNavFailLogSec = nowSec + CombatNavFailLogThrottleSec;
+        var target = req.Destination3D;
+        var ready = _navigation is { IsAvailable: true, IsGroundReady: true };
+        var startOnMesh = ready && (_navigation?.QueryGroundContains(playerPos, 3.0f) ?? false);
+        var targetOnMesh = ready && (_navigation?.QueryGroundContains(target, 3.0f) ?? false);
+        var connected = startOnMesh && targetOnMesh && (_navigation?.QueryGroundIsConnected(playerPos, target) ?? false);
+        CoreLogger.Warning(
+            $"[CombatPositioning] Navex {combatNav.Status} (x{combatNav.ConsecutiveFailures}, status={combatNav.LastPathStatus}, reason={req.Reason}): start=({playerPos.X:F1},{playerPos.Y:F1},{playerPos.Z:F1}) -> target=({target.X:F1},{target.Y:F1},{target.Z:F1}), ready={ready}, startOnMesh={startOnMesh}, targetOnMesh={targetOnMesh}, connected={connected}");
+    }
+
     private void ResetCombatPositioningLogState()
     {
         _lastCpLoggedDutyActive = false;
         _lastCpLoggedActive = false;
         _lastCpLoggedSkipReason = string.Empty;
         _lastCpLoggedReason = string.Empty;
+        _nextCombatNavFailLogSec = float.NegativeInfinity;
     }
 
     private void Release()
@@ -465,6 +522,7 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
 
         _wasActive = false;
         _wasControllingMovement = false;
+        _wasDutyFlowActive = false;
         _hasLastPlayerPos = false;
         _transitAirborneActive = false;
         _landingSettleFrames = 0;

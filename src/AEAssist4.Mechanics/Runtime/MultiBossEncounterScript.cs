@@ -1,0 +1,248 @@
+using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
+
+namespace AEAssist4.Mechanics;
+
+/// <summary>
+/// 多 Boss 副本脚本基类：统一管理多个子 <see cref="EncounterModule"/> 阶段，
+/// 按存活敌对 Boss 的 DataId 或玩家进入场地边界自动切换当前活跃 Boss，
+/// 并暴露 <see cref="ActiveBossModule"/> 与 <see cref="SyncActiveBoss(in CombatFrame)"/> 供宿主将全部 24 类事件直接派发至当前 Boss。
+/// </summary>
+public abstract class MultiBossEncounterScript : IEncounterScript
+{
+    private readonly struct BossStageEntry
+    {
+        public readonly EncounterModule Module;
+        public readonly uint[] BossDataIds;
+        public readonly ArenaBoundsSpec TriggerBounds;
+        public readonly bool HasTriggerBounds;
+
+        public BossStageEntry(EncounterModule module, uint[] bossDataIds, ArenaBoundsSpec? triggerBounds)
+        {
+            Module = module;
+            BossDataIds = bossDataIds;
+            if (triggerBounds is { } tb && tb.Shape != ArenaShape.Unbounded)
+            {
+                TriggerBounds = tb;
+                HasTriggerBounds = true;
+            }
+            else if (module.DefaultBounds.Shape != ArenaShape.Unbounded)
+            {
+                TriggerBounds = module.DefaultBounds;
+                HasTriggerBounds = true;
+            }
+            else
+            {
+                TriggerBounds = ArenaBoundsSpec.Unbounded();
+                HasTriggerBounds = false;
+            }
+        }
+
+        public bool MatchesBossDataId(uint dataId)
+        {
+            if (dataId == 0u)
+                return false;
+            for (var i = 0; i < BossDataIds.Length; i++)
+            {
+                if (BossDataIds[i] == dataId)
+                    return true;
+            }
+            return false;
+        }
+    }
+
+    private const float ActiveStageBoundsHysteresisYalms = 2.0f;
+
+    private readonly List<BossStageEntry> _stages = [];
+    private DutyStrategySelection? _lastStrategySelection;
+    private ulong _completedStageMask;
+    private int _activeIndex = -1;
+
+    /// <inheritdoc />
+    public abstract string DutyKey { get; }
+
+    /// <inheritdoc />
+    public abstract uint TerritoryId { get; }
+
+    /// <summary>当前激活的 Boss 子模块（未命中任何阶段时为 null）。</summary>
+    public EncounterModule? ActiveBossModule => _activeIndex >= 0 && _activeIndex < _stages.Count ? _stages[_activeIndex].Module : null;
+
+    /// <summary>当前激活的 Boss 阶段索引（-1 表示尚未激活）。</summary>
+    public int ActiveBossIndex => _activeIndex;
+
+    /// <summary>已注册的 Boss 阶段总数。</summary>
+    public int BossStageCount => _stages.Count;
+
+    /// <summary>注册一个子 Boss 阶段模块及其匹配的 Boss DataId 与可选触发场地边界。</summary>
+    protected void RegisterBoss(EncounterModule module, uint[] bossDataIds, ArenaBoundsSpec? triggerBounds = null)
+    {
+        ArgumentNullException.ThrowIfNull(module);
+        _stages.Add(new BossStageEntry(module, bossDataIds ?? [], triggerBounds));
+    }
+
+    /// <summary>注册单个 Boss DataId 的快捷方法。</summary>
+    protected void RegisterBoss(EncounterModule module, uint bossDataId, ArenaBoundsSpec? triggerBounds = null) =>
+        RegisterBoss(module, bossDataId != 0u ? [bossDataId] : [], triggerBounds);
+
+    /// <summary>按当前帧实体与玩家坐标同步活跃 Boss 子模块，供宿主直接派发全部模块事件（零堆分配）。</summary>
+    public EncounterModule? SyncActiveBoss(in CombatFrame frame)
+    {
+        if (_stages.Count == 0)
+            return null;
+
+        var matchedIdx = -1;
+        var entities = frame.Entities.Span;
+        for (var i = 0; i < entities.Length; i++)
+        {
+            ref readonly var e = ref entities[i];
+            if (e.DataId == 0u || e.IsDead == true)
+                continue;
+            var isHostile = e.IsHostile ?? (e.Category == CombatEntityCategory.Hostile);
+            if (!isHostile)
+                continue;
+
+            var stageIdx = FindStageByBossDataId(e.DataId);
+            if (stageIdx >= 0)
+            {
+                if (stageIdx < 64)
+                    _completedStageMask &= ~(1UL << stageIdx);
+                matchedIdx = stageIdx;
+                break;
+            }
+        }
+
+        if (matchedIdx < 0 && frame.Player.PositionYalms is { } playerPos)
+        {
+            var playerXZ = new Vector2(playerPos.X, playerPos.Z);
+            matchedIdx = FindStageByBounds(playerXZ);
+        }
+
+        if (matchedIdx >= 0 && matchedIdx != _activeIndex)
+            ActivateStage(matchedIdx);
+
+        return ActiveBossModule;
+    }
+
+    /// <summary>按只读世界视图同步活跃 Boss 子模块（零堆分配）。</summary>
+    public EncounterModule? SyncActiveBoss(in EncounterWorldView world)
+    {
+        if (_stages.Count == 0)
+            return null;
+
+        var matchedIdx = -1;
+        for (var i = 0; i < world.Actors.Length; i++)
+        {
+            ref readonly var a = ref world.Actors[i];
+            if (a.DataId == 0u || a.IsDead || !a.IsHostile)
+                continue;
+
+            var stageIdx = FindStageByBossDataId(a.DataId);
+            if (stageIdx >= 0)
+            {
+                if (stageIdx < 64)
+                    _completedStageMask &= ~(1UL << stageIdx);
+                matchedIdx = stageIdx;
+                break;
+            }
+        }
+
+        if (matchedIdx < 0 && world.Player.EntityId != 0UL)
+            matchedIdx = FindStageByBounds(world.Player.PosXZ);
+
+        if (matchedIdx >= 0 && matchedIdx != _activeIndex)
+            ActivateStage(matchedIdx);
+
+        return ActiveBossModule;
+    }
+
+    /// <inheritdoc />
+    public virtual void ResetRun()
+    {
+        for (var i = 0; i < _stages.Count; i++)
+            _stages[i].Module.ResetRun();
+        _completedStageMask = 0UL;
+        _activeIndex = -1;
+    }
+
+    /// <inheritdoc />
+    public virtual void ApplyStrategy(DutyStrategySelection? selection)
+    {
+        _lastStrategySelection = selection;
+        for (var i = 0; i < _stages.Count; i++)
+            _stages[i].Module.ApplyStrategySelection(selection);
+    }
+
+    /// <inheritdoc />
+    public virtual void Update(in EncounterWorldView world)
+    {
+        SyncActiveBoss(in world);
+        if (ActiveBossModule is { } active)
+        {
+            active.Update(in world);
+            if (active.IsEncounterComplete(in world))
+            {
+                if ((uint)_activeIndex < 64u)
+                    _completedStageMask |= 1UL << _activeIndex;
+                active.ResetRun();
+                _activeIndex = -1;
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public virtual void Emit(in EncounterWorldView world, IMechanicSink sink)
+    {
+        ArgumentNullException.ThrowIfNull(sink);
+        ActiveBossModule?.Emit(in world, sink);
+    }
+
+    /// <summary>显式切换至指定 Boss 阶段并重置该子模块状态。</summary>
+    protected void ActivateStage(int index)
+    {
+        if ((uint)index >= (uint)_stages.Count)
+            return;
+
+        _activeIndex = index;
+        var active = _stages[index].Module;
+        active.ResetRun();
+        if (_lastStrategySelection is not null)
+            active.ApplyStrategySelection(_lastStrategySelection);
+    }
+
+    private int FindStageByBossDataId(uint dataId)
+    {
+        // 若当前阶段仍匹配则优先保持，防止误切。
+        if (_activeIndex >= 0 && _stages[_activeIndex].MatchesBossDataId(dataId))
+            return _activeIndex;
+
+        for (var i = 0; i < _stages.Count; i++)
+        {
+            if (_stages[i].MatchesBossDataId(dataId))
+                return i;
+        }
+        return -1;
+    }
+
+    private int FindStageByBounds(Vector2 playerXZ)
+    {
+        if (_activeIndex >= 0
+            && (_activeIndex >= 64 || (_completedStageMask & (1UL << _activeIndex)) == 0UL)
+            && _stages[_activeIndex].HasTriggerBounds
+            && _stages[_activeIndex].TriggerBounds.ToArenaBounds().SignedDistanceInside(playerXZ, applyPlayerInset: false) >= -ActiveStageBoundsHysteresisYalms)
+        {
+            return _activeIndex;
+        }
+
+        for (var i = 0; i < _stages.Count; i++)
+        {
+            if (i < 64 && (_completedStageMask & (1UL << i)) != 0UL)
+                continue;
+            if (_stages[i].HasTriggerBounds
+                && _stages[i].TriggerBounds.ToArenaBounds().ContainsRawPoint(playerXZ))
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+}

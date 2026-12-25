@@ -21,7 +21,7 @@ public sealed class PriorityTargetAndGazeP2Tests
     private const uint AddDataId = 101;
 
     [Fact]
-    public void PriorityTargetBelow100_ObeysLazyTurretAndWaitCastEnd()
+    public void PriorityTargetBelow100_BreaksLazyTurretWhenIdle_AndObeysWaitCastEndWhileCasting()
     {
         var hints = new MechanicsWorldHintsChannel();
         var selectedIds = new List<ulong>();
@@ -34,10 +34,59 @@ public sealed class PriorityTargetAndGazeP2Tests
             DataId = AddDataId,
             Kind = PriorityTargetKind.FocusAdd,
             Priority = 50,
-            ReasonCode = "soft_add",
+            ReasonCode = "focus_add",
         });
 
-        // LazyTurret: current target Boss is alive and in range, so priority < 100 must NOT switch.
+        // WaitCastEnd while casting: priority < 1000 still defers until cast finishes.
+        selector.SetTimelineTargetSwitchPolicy(TimelineTargetSwitchPolicy.WaitCastEnd, maxRangeYalms: 25f, phaseBound: true);
+        var castingFrame = BuildFrame(
+            nowMs: 2_000,
+            job: JobId.BlackMage,
+            currentTargetId: BossId,
+            isCasting: true,
+            forbiddenDirectionsActive: false);
+        Assert.False(selector.TrySelectTarget(in castingFrame, out _));
+        Assert.Empty(selectedIds);
+
+        // LazyTurret while casting: priority < 1000 also defers until cast finishes.
+        selector.SetTimelineTargetSwitchPolicy(TimelineTargetSwitchPolicy.LazyTurret, maxRangeYalms: 25f, phaseBound: true);
+        var lazyCastingFrame = BuildFrame(
+            nowMs: 2_100,
+            job: JobId.BlackMage,
+            currentTargetId: BossId,
+            isCasting: true,
+            forbiddenDirectionsActive: false);
+        Assert.False(selector.TrySelectTarget(in lazyCastingFrame, out _));
+        Assert.Empty(selectedIds);
+
+        // LazyTurret after cast ends: active priority target (> 0) breaks LazyTurret immediately.
+        var idleFrame = BuildFrame(
+            nowMs: 2_200,
+            job: JobId.BlackMage,
+            currentTargetId: BossId,
+            isCasting: false,
+            forbiddenDirectionsActive: false);
+        Assert.True(selector.TrySelectTarget(in idleFrame, out var selected));
+        Assert.Equal(AddId, selected);
+    }
+
+    [Fact]
+    public void AdvisoryPriorityTargetZeroOrBelow_StillObeysLazyTurret()
+    {
+        var hints = new MechanicsWorldHintsChannel();
+        var selectedIds = new List<ulong>();
+        var targets = CreateRecordingTargetApi(selectedIds);
+        var selector = CreateSelector(targets, hints);
+
+        hints.Publish(default, sampledAtMs: 1_000, new PriorityTargetSpec
+        {
+            EntityId = AddId,
+            DataId = AddDataId,
+            Kind = PriorityTargetKind.FocusAdd,
+            Priority = 0,
+            ReasonCode = "advisory_add",
+        });
+
         selector.SetTimelineTargetSwitchPolicy(TimelineTargetSwitchPolicy.LazyTurret, maxRangeYalms: 25f, phaseBound: true);
         var idleFrame = BuildFrame(
             nowMs: 2_000,
@@ -47,27 +96,6 @@ public sealed class PriorityTargetAndGazeP2Tests
             forbiddenDirectionsActive: false);
         Assert.False(selector.TrySelectTarget(in idleFrame, out _));
         Assert.Empty(selectedIds);
-
-        // WaitCastEnd while casting: priority < 100 must defer.
-        selector.SetTimelineTargetSwitchPolicy(TimelineTargetSwitchPolicy.WaitCastEnd, maxRangeYalms: 25f, phaseBound: true);
-        var castingFrame = BuildFrame(
-            nowMs: 2_200,
-            job: JobId.BlackMage,
-            currentTargetId: BossId,
-            isCasting: true,
-            forbiddenDirectionsActive: false);
-        Assert.False(selector.TrySelectTarget(in castingFrame, out _));
-        Assert.Empty(selectedIds);
-
-        // WaitCastEnd after cast ends: priority < 100 switches to Add.
-        var castDoneFrame = BuildFrame(
-            nowMs: 2_400,
-            job: JobId.BlackMage,
-            currentTargetId: BossId,
-            isCasting: false,
-            forbiddenDirectionsActive: false);
-        Assert.True(selector.TrySelectTarget(in castDoneFrame, out var selected));
-        Assert.Equal(AddId, selected);
     }
 
     [Fact]

@@ -1173,11 +1173,10 @@ internal sealed partial class RotationPanel
         DrawFrameworkToggleRow(FrameworkCombatToggle.Aoe);
         DrawFrameworkToggleRow(FrameworkCombatToggle.AutoPotion);
 
-        if (SettingRow.Toggle("pol-save-burst", App.Loc("combat.dungeon_save_burst"), _configuration.CombatRoutine.DungeonSaveBurst, out var nextSaveBurst,
+        if (SettingRow.Toggle("pol-save-burst", App.Loc("combat.dungeon_save_burst"), _combatRoutine.IsDungeonSaveBurstEnabled, out var nextSaveBurst,
                 description: App.Loc("combat.dungeon_save_burst_hint"))) // 副本道中保留爆发
         {
-            _configuration.CombatRoutine.DungeonSaveBurst = nextSaveBurst;
-            SaveConfiguration();
+            _combatRoutine.IsDungeonSaveBurstEnabled = nextSaveBurst;
         }
     }
 

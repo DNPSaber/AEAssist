@@ -267,7 +267,8 @@ public delegate void LifecycleUpdateCallback(ICombatFrame frame, ILifecycleConte
 public delegate void ExecutionEventCallback(ExecutionEvent executionEvent, ICombatFrame frame, IExecutionEventContext context);
 
 /// <summary>
-/// ACR 自定义 tab 的只读文案解析上下文；仅提供按文本 ID 解析本地化文案的重载，不暴露宿主服务、帧或提交入口。
+/// ACR 自定义 tab 的绘制上下文；提供按文本 ID 解析本地化文案的能力，以及受控的宿主全局战斗开关与副本模式双向同步门面，
+/// 不暴露宿主服务、战斗帧或动作提交入口。
 /// </summary>
 public interface ICustomUiTabContext
 {
@@ -275,6 +276,8 @@ public interface ICustomUiTabContext
     string Resolve(string textId);
     /// <summary>带参数的文案：占位符写在词条值里（如 "歌曲：{0}"），按传入顺序代入。其余语义与单参重载一致。</summary>
     string Resolve(string textId, params object?[] args);
+    /// <summary>宿主全局战斗开关与副本模式的受控双向同步门面；宿主未接入或最小测试上下文返回不可用实现。</summary>
+    IHostCombatControls HostControls => UnavailableHostCombatControls.Instance;
 }
 
 /// <summary>ACR 自定义 ImGui tab。宿主在 rotation UI 窗口中渲染 Standard 页面之后，为每个声明的 tab 渲染独立页。Draw 中直接调用 ImGuiNET。</summary>

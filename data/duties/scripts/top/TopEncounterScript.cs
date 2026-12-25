@@ -167,12 +167,15 @@ public sealed class TopEncounterScript : EncounterModule, IEncounterScript
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
+            if (!_hasStartSec)
+                return;
+
             var nowSec = world.NowSec;
-            var baseStart = _hasStartSec ? _looperStartSec : nowSec;
+            var baseStart = _looperStartSec;
 
             // Reserve Sprint across phase boundary for Pantokrator (+63s).
             var reserveStart = baseStart + PantokratorReserveDelaySec;
-            if (reserveStart > nowSec + 1f)
+            if (nowSec <= baseStart + 75f && reserveStart > nowSec + 1f)
             {
                 sink.SubmitSprintWindow(new SprintWindowSpec
                 {
@@ -185,7 +188,7 @@ public sealed class TopEncounterScript : EncounterModule, IEncounterScript
                 });
             }
 
-            if (_numTowersDone >= 8 && _numTethersDone >= 8)
+            if ((_numTowersDone >= 8 && _numTethersDone >= 8) || nowSec > baseStart + 55f)
                 return;
 
             var center = world.Arena.Shape != ArenaShape.Unbounded ? world.Arena.CenterXZ : ArenaCenterXZ;
@@ -292,16 +295,19 @@ public sealed class TopEncounterScript : EncounterModule, IEncounterScript
                 };
             }
 
-            sink.SubmitSlotAssignment(new SlotAssignmentSpec
+            if (tetherEligible.Bits != 0UL || activeTowers > 0)
             {
-                RuleId = AidBlaster,
-                StageIndex = (byte)roundIdx,
-                Mode = SlotAssignmentMode.PriorityQueue,
-                SlotCount = 2,
-                Slots = tetherSlots,
-                ResolveAtSec = resolveSec,
-                AllowedPartyMask = tetherEligible.Bits != 0UL ? tetherEligible : PartyBitMask.All8
-            });
+                sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                {
+                    RuleId = AidBlaster,
+                    StageIndex = (byte)roundIdx,
+                    Mode = SlotAssignmentMode.PriorityQueue,
+                    SlotCount = 2,
+                    Slots = tetherSlots,
+                    ResolveAtSec = resolveSec,
+                    AllowedPartyMask = tetherEligible.Bits != 0UL ? tetherEligible : PartyBitMask.All8
+                });
+            }
         }
 
         private PartyBitMask BuildOrderMask(byte order)

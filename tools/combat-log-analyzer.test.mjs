@@ -629,3 +629,37 @@ test('diagnose emits PROC_CHAIN_DROPPED when proc status is acquired >=2x with 0
   assert.equal(customFinding.statusId, 9991)
   assert.deepEqual(customFinding.expectedActionIds, [99901])
 })
+
+test('diagnose --focus trust parses trust.context, emits coverage-specific suggestions, and keeps legacy compatibility', (t) => {
+  const dir = makeTempDir(t)
+  const logPath = join(dir, '20261225_020000_T1314_BLM_0001.jsonl')
+  const rows = [
+    { seq: 1, t: 0, m: 1000, lvl: 'inf', cat: 'combat', ev: 'combat.start', d: { schemaVersion: 1, fightId: 'trust_forensics', startedAtUtc: '2026-12-25T02:00:00Z', territoryId: 1314, jobId: 'BlackMage', jobCode: 'BLM' } },
+    { seq: 2, t: 100, m: 1100, lvl: 'inf', cat: 'trust', ev: 'trust.context', d: { dutyKey: 'd12mistwake', scriptState: 'Loaded', activeModule: 'D123ThundergustGriffinModule', stageId: 'P1', controlMovement: true, bossEngaged: true, arenaGateAllows: true, arena: { kind: 'Circle', cx: 281, cz: -620, p1: 20 } } },
+    { seq: 3, t: 2000, m: 3000, lvl: 'wrn', cat: 'trust', ev: 'trust.hit.unplanned', d: { actionId: 45297, actionName: 'Thunderbolt', sourceEntityId: 100, sourceDataId: 19046, damage: 98000, coverage: 'untracked_has_cast', cast: { castType: 4, effectRange: 92, xAxis: 6, omenId: 101, castTotalMs: 5500 }, playerX: 281, playerZ: -620 } },
+    { seq: 4, t: 3000, m: 4000, lvl: 'wrn', cat: 'trust', ev: 'trust.hit.unplanned', d: { actionId: 45337, actionName: 'ThunderclapConcerto', sourceEntityId: 101, sourceDataId: 19063, damage: 99000, coverage: 'script_active_hit_outside', hazards: [{ id: 1, actionId: 45337, kind: 'Cone', sdf: 1.25 }], playerX: 281, playerZ: -285 } },
+    { seq: 5, t: 4000, m: 5000, lvl: 'wrn', cat: 'trust', ev: 'trust.hit.unplanned', d: { actionId: 45304, actionName: 'ElectrogeneticForce', sourceEntityId: 102, sourceDataId: 19046, damage: 162000, coverage: 'script_owned_not_active', playerX: 268, playerZ: -620 } },
+    { seq: 6, t: 5000, m: 6000, lvl: 'wrn', cat: 'trust', ev: 'trust.hit.unplanned', d: { actionId: 45302, actionName: 'Rush', sourceEntityId: 103, sourceDataId: 19046, damage: 109000, coverage: 'script_active_hit_inside', solverState: 'moving_not_arrived', solver: { tier: 'L0Analytic', movementOwner: 'MicroSolver' }, playerX: 280, playerZ: -621 } },
+    { seq: 7, t: 6000, m: 7000, lvl: 'wrn', cat: 'trust', ev: 'trust.hit.unplanned', d: { actionId: 99999, actionName: 'LegacyHit', sourceEntityId: 104, sourceDataId: 1234, damage: 5000, mechanicHint: 'tier=L0Stay', playerX: 0, playerZ: 0 } },
+    { seq: 8, t: 7000, m: 8000, lvl: 'wrn', cat: 'trust', ev: 'trust.hit.unplanned', d: { actionId: 88888, actionName: 'UncastHit', sourceEntityId: 105, sourceDataId: 1235, damage: 12000, coverage: 'untracked_no_cast', playerX: 0, playerZ: 0 } },
+    { seq: 9, t: 8000, m: 9000, lvl: 'inf', cat: 'combat', ev: 'combat.end', d: { endReason: 'combat_ended', hadCombat: true, durationMs: 8000 } },
+  ]
+  writeFileSync(logPath, rows.map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8')
+
+  const diag = JSON.parse(runCliCmd(['diagnose', logPath, '--focus', 'trust', '--json']))
+  assert.equal(diag.trust.contexts.length, 1)
+  assert.equal(diag.trust.latestContext.activeModule, 'D123ThundergustGriffinModule')
+  assert.equal(diag.trust.latestContext.arena.kind, 'Circle')
+
+  const byId = new Map(diag.trust.unplannedHits.byAction.map(h => [h.actionId, h]))
+  assert.match(byId.get(45297).suggestion, /Add cast hazard.*CastType=4, EffectRange=92, XAxis=6, OmenId=101, CastTotalMs=5500/)
+  assert.match(byId.get(45337).suggestion, /Geometry\/origin\/facing\/margin mismatch.*minSdf=1\.250y, kind=Cone/)
+  assert.match(byId.get(45304).suggestion, /Owned by script but inactive on hit/)
+  assert.match(byId.get(45302).suggestion, /Hit inside active hazard.*solverState=moving_not_arrived, tier=L0Analytic, owner=MicroSolver/)
+  assert.match(byId.get(88888).suggestion, /Event-driven\/uncast hit.*enc\.event/)
+  assert.match(byId.get(99999).suggestion, /^Patch encounter module for actionId 99999 \(LegacyHit\)/)
+
+  const cliText = runCliCmd(['diagnose', logPath, '--focus', 'trust'])
+  assert.match(cliText, /Trust Context: dutyKey=d12mistwake\s+scriptState=Loaded\s+activeModule=D123ThundergustGriffinModule/)
+  assert.match(cliText, /Coverage/)
+})

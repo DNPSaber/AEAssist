@@ -38,6 +38,10 @@ internal sealed class ConfigWindow
     private readonly Card _combatLogCard;
     private readonly Card _storageAndToolsCard;
     private readonly Action _openLogDirAction;
+    private readonly Action _openInstallDirAction;
+    private readonly Action _openBundledTimelinesDirAction;
+    private readonly Action _openBundledDutiesDirAction;
+    private readonly Action _openBundledAcrDirAction;
     private readonly Action _openTimelinesDirAction;
     private readonly Action _openDutiesDirAction;
     private readonly Action _openAcrDirAction;
@@ -80,6 +84,10 @@ internal sealed class ConfigWindow
         _storageAndToolsCard = new Card { Id = "##cfg-storage-tools", ContentsAction = DrawStorageAndToolsSection };
 
         _openLogDirAction = () => OpenDirectorySafe(ResolveLogDirectory());
+        _openInstallDirAction = () => OpenDirectorySafe(_pathLayout?.RuntimeRoot ?? App.BaseDirectory);
+        _openBundledTimelinesDirAction = () => OpenExistingDirectorySafe(_pathLayout?.BundledTimelinesDirectory);
+        _openBundledDutiesDirAction = () => OpenExistingDirectorySafe(_pathLayout?.BundledDutiesDirectory);
+        _openBundledAcrDirAction = () => OpenExistingDirectorySafe(_pathLayout?.BundledAcrRootDirectory);
         _openTimelinesDirAction = () => OpenDirectorySafe(_pathLayout?.TimelinesDirectory ?? App.TimelinesDirectory);
         _openDutiesDirAction = () => OpenDirectorySafe(_pathLayout?.DutiesDirectory ?? string.Empty);
         _openAcrDirAction = () => OpenDirectorySafe(_pathLayout?.AcrRootDirectory ?? string.Empty);
@@ -177,13 +185,43 @@ internal sealed class ConfigWindow
     private void DrawStorageAndToolsSection()
     {
         UiText.Label(App.Loc("config.storage_section")); // 数据目录与编辑器工具
-        UiText.Wrapped(App.Loc("config.storage_hint")); // 插件更新时仅替换安装目录；日志、时间轴、流程、外部 ACR 与编辑器工具均保存在用户数据目录。
+        UiText.Wrapped(App.Loc("config.storage_hint")); // 插件采用双层目录：内置资源随安装包提供（只读），个人修改与外部资源保存在用户数据目录。
 
         var installDir = _pathLayout?.RuntimeRoot ?? App.BaseDirectory;
         var dataRootDir = _pathLayout?.EffectiveDataRootDirectory ?? string.Empty;
-        UiText.Disabled(App.Loc("config.storage_install_dir", installDir)); // 安装目录：{0}
-        UiText.Disabled(App.Loc("config.storage_data_dir", dataRootDir)); // 用户数据目录：{0}
+        var installHint = App.Loc("config.storage_open_install_hint"); // 本地修改在下次更新时会被覆盖；如需自定义请改到下方用户数据目录。
 
+        UiLayout.Spacer();
+        UiText.Disabled(App.Loc("config.storage_install_dir", installDir)); // 安装目录：{0}
+        UiText.Wrapped(App.Loc("config.storage_install_hint")); // 只读内置基线；本地修改在下次更新时会被覆盖，如需自定义请放到下方用户数据目录。
+        if (ScaledButton.Draw(App.Loc("config.storage_open_install"))) // 打开安装目录
+            _openInstallDirAction();
+        UiTooltip.ForLast(installHint);
+        if (HasExistingDirectory(_pathLayout?.BundledTimelinesDirectory))
+        {
+            UiLayout.SameLine();
+            if (ScaledButton.Draw(App.Loc("config.storage_open_bundled_timelines"))) // 内置时间轴
+                _openBundledTimelinesDirAction();
+            UiTooltip.ForLast(installHint);
+        }
+        if (HasExistingDirectory(_pathLayout?.BundledDutiesDirectory))
+        {
+            UiLayout.SameLine();
+            if (ScaledButton.Draw(App.Loc("config.storage_open_bundled_duties"))) // 内置副本流程
+                _openBundledDutiesDirAction();
+            UiTooltip.ForLast(installHint);
+        }
+        if (HasExistingDirectory(_pathLayout?.BundledAcrRootDirectory))
+        {
+            UiLayout.SameLine();
+            if (ScaledButton.Draw(App.Loc("config.storage_open_bundled_acr"))) // 内置 ACR
+                _openBundledAcrDirAction();
+            UiTooltip.ForLast(installHint);
+        }
+
+        UiLayout.Spacer();
+        UiText.Disabled(App.Loc("config.storage_data_dir", dataRootDir)); // 用户数据目录：{0}
+        UiText.Wrapped(App.Loc("config.storage_data_hint")); // 可写持久化，更新时保留；无自定义内容时子目录为空属正常。
         if (ScaledButton.Draw(App.Loc("config.storage_open_log"))) // 日志
             _openLogDirAction();
         UiLayout.SameLine();
@@ -295,6 +333,16 @@ internal sealed class ConfigWindow
             if (ScaledButton.Draw(btnLabel))
                 studioTools.StartInstallOrUpdate();
         }
+    }
+
+    private static bool HasExistingDirectory(string? directory)
+        => !string.IsNullOrWhiteSpace(directory) && Directory.Exists(directory);
+
+    private void OpenExistingDirectorySafe(string? directory)
+    {
+        if (!HasExistingDirectory(directory))
+            return;
+        OpenDirectorySafe(directory!);
     }
 
     private void OpenDirectorySafe(string directory)

@@ -1,6 +1,7 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
+using AEAssist4.Config;
 using AEAssist4.Framework.Localization;
 using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Controls;
@@ -135,6 +136,14 @@ internal sealed class StatusCapsule
             Math.Clamp(position.X, viewportPos.X, viewportPos.X + MathF.Max(0f, viewportSize.X - keepVisible)),
             Math.Clamp(position.Y, viewportPos.Y, viewportPos.Y + MathF.Max(0f, viewportSize.Y - keepVisible)));
 
+    // 纯函数：归一化状态胶囊缩放比例（0.7..1.5；非有限或 <= 0 回退默认 1.0）。
+    internal static float NormalizeScale(float scale)
+        => StatusCapsuleSettings.NormalizeScale(scale);
+
+    // 纯函数：归一化状态胶囊背景不透明度（0.0..1.0；非有限回退默认 0.78，0 为合法全透明）。
+    internal static float NormalizeBackgroundAlpha(float alpha)
+        => StatusCapsuleSettings.NormalizeBackgroundAlpha(alpha);
+
     /// <summary>清空持有的会话引用并收起浮层（切换或卸载 ACR 时调用）。</summary>
     public void Reset()
     {
@@ -190,7 +199,13 @@ internal sealed class StatusCapsule
     private bool DrawCapsule(OverlayLayout layout, string acrName, out float quickX)
     {
         quickX = 0f;
-        var scale = ImGuiHelpers.GlobalScale;
+        var uiScale = ImGuiHelpers.GlobalScale;
+        var capsuleScale = NormalizeScale(layout.CapsuleScale);
+        var scale = uiScale * capsuleScale;
+        var backgroundAlpha = NormalizeBackgroundAlpha(layout.CapsuleBackgroundAlpha);
+        var isScaled = MathF.Abs(capsuleScale - 1f) >= 0.001f;
+        var fontSize = isScaled ? ImGui.GetFontSize() * capsuleScale : 0f;
+        var iconSide = IslandButton.IconSide * capsuleScale;
 
         // 拖动期间位置由拖动本身决定；其余时候以存档为准，没摆过就贴屏幕顶部居中。
         if (!_dragging)
@@ -208,7 +223,7 @@ internal sealed class StatusCapsule
             else
             {
                 ImGui.SetNextWindowPos(
-                    new Vector2(viewport.Pos.X + viewport.Size.X * 0.5f, viewport.Pos.Y + TopMargin * scale),
+                    new Vector2(viewport.Pos.X + viewport.Size.X * 0.5f, viewport.Pos.Y + TopMargin * uiScale),
                     ImGuiCond.Always,
                     new Vector2(0.5f, 0f));
             }
@@ -216,7 +231,17 @@ internal sealed class StatusCapsule
 
         // 胶囊刚出现（开插件、从隐藏恢复）时淡入。
         using var appear = UiLayout.WithAlpha(MathF.Max(0.02f, UiAnim.Enter(0xAE00CA95u, UiAnim.EnterSeconds)));
-        var style = new IslandPanelStyle(UiGlass.SurfaceAlpha(1f, UiGlass.PanelSurfaceAlpha), Radius, PaddingX, PaddingY, Border: UiColors.IslandBorder, Shadow: true);
+        var borderColor = backgroundAlpha > 0f
+            ? UiColors.IslandBorder with { W = UiColors.IslandBorder.W * backgroundAlpha }
+            : (Vector4?)null;
+        // IslandPanel 内部会再乘一次 GlobalScale，因此这里只传乘 capsuleScale 后的逻辑像素。
+        var style = new IslandPanelStyle(
+            backgroundAlpha,
+            Radius * capsuleScale,
+            PaddingX * capsuleScale,
+            PaddingY * capsuleScale,
+            Border: borderColor,
+            Shadow: backgroundAlpha > 0f);
         using var windowStyle = IslandPanel.PushWindowStyle(style);
         using var spacing = UiLayout.WithItemSpacing(new Vector2(Gap * scale, 0f));
         using var window = UiWindow.Begin(
@@ -273,7 +298,7 @@ internal sealed class StatusCapsule
             UiFx.DrawStatusDot(drawList, (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) * 0.5f, DotDiameter * 0.5f * scale, stateColor, time, running);
 
             ImGui.SameLine();
-            RowText(drawList, stateText, UiColors.IslandText with { W = 0.25f + 0.75f * stateSwitch }, row);
+            RowText(drawList, stateText, UiColors.IslandText with { W = 0.25f + 0.75f * stateSwitch }, row, fontSize);
             // 精简模式下胶囊上没有 ACR 名：停在状态文字上时用提示补上当前 ACR 与起手（只在悬停那几帧拼字符串）。
             if (layout.CapsuleCompact && ImGui.IsItemHovered())
                 UiTooltip.ForLast(App.Loc("combat.capsule_compact_tip", acrName, CurrentOpenerLabel())); // {0}\n起手：{1}
@@ -285,12 +310,12 @@ internal sealed class StatusCapsule
             if (expanded)
             {
                 ImGui.SameLine();
-                RowText(drawList, acrName, UiColors.IslandGrip with { W = MathF.Max(0.02f, UiAnim.Enter(ImGui.GetID("##capsule-name-fade"))) }, row);
+                RowText(drawList, acrName, UiColors.IslandGrip with { W = MathF.Max(0.02f, UiAnim.Enter(ImGui.GetID("##capsule-name-fade"))) }, row, fontSize);
             }
             else if (full > 0f)
             {
                 ImGui.SameLine(0f, Gap * scale * full);
-                UiLayout.Placeholder(new Vector2(MathF.Floor(ImGui.CalcTextSize(acrName).X * full), row));
+                UiLayout.Placeholder(new Vector2(MathF.Floor(MeasureTextSize(acrName, fontSize).X * full), row));
             }
 
             ImGui.SameLine();
@@ -302,13 +327,13 @@ internal sealed class StatusCapsule
                 : App.Loc("combat.capsule_resume");  // 继续运行
             // 悬停时染上"点下去会变成的状态"的颜色：暂停琥珀、继续绿、停止红。
             if (IslandButton.Icon("##capsule-toggle", running ? IslandGlyph.Pause : IslandGlyph.Play, filled: true, toggleLabel,
-                    hoverColor: running ? UiColors.IslandPaused : UiColors.IslandRunning))
+                    sideLogical: iconSide, hoverColor: running ? UiColors.IslandPaused : UiColors.IslandRunning))
                 RotationPanel.ApplyControlState(_combatRoutine, running ? CombatControlState.Paused : CombatControlState.Running);
             UiTooltip.ForLast(toggleLabel);
 
             ImGui.SameLine();
             var stopLabel = App.Loc("combat.state_stop"); // 停止
-            if (IslandButton.Icon("##capsule-stop", IslandGlyph.Stop, filled: false, stopLabel, enabled: state != CombatControlState.Stopped, hoverColor: UiColors.Error))
+            if (IslandButton.Icon("##capsule-stop", IslandGlyph.Stop, filled: false, stopLabel, enabled: state != CombatControlState.Stopped, sideLogical: iconSide, hoverColor: UiColors.Error))
                 RotationPanel.ApplyControlState(_combatRoutine, CombatControlState.Stopped);
             UiTooltip.ForLast(stopLabel);
 
@@ -317,7 +342,7 @@ internal sealed class StatusCapsule
             var attackLabel = allowAttack
                 ? App.Loc("combat.capsule_attack_short_on")  // 主动:开
                 : App.Loc("combat.capsule_attack_short_off"); // 主动:关
-            if (IslandButton.Draw("##capsule-proactive-attack", attackLabel, IslandButtonKind.Tab, _accent, isOn: allowAttack, rowHeight: row))
+            if (IslandButton.Draw("##capsule-proactive-attack", attackLabel, IslandButtonKind.Tab, _accent, isOn: allowAttack, rowHeight: row, contentScale: capsuleScale))
                 _combatRoutine.IsProactiveAttackEnabled = !allowAttack;
             UiTooltip.ForLast(App.Loc("combat.proactive_attack_hint")); // 主动攻击仅在调度运行时生效
 
@@ -330,7 +355,7 @@ internal sealed class StatusCapsule
                 ImGui.SameLine();
 
                 // 快捷：再点一次收起；箭头跟着面板的开合进度转半圈。
-                if (IslandButton.Draw("##capsule-quick", App.Loc("combat.capsule_quick"), IslandButtonKind.Chip, _accent, isOn: _quick.IsOpen, chevron: true, rowHeight: row, chevronTurn: _quick.Progress)) // 快捷
+                if (IslandButton.Draw("##capsule-quick", App.Loc("combat.capsule_quick"), IslandButtonKind.Chip, _accent, isOn: _quick.IsOpen, chevron: true, rowHeight: row, chevronTurn: _quick.Progress, contentScale: capsuleScale)) // 快捷
                 {
                     // 快捷面板和设置面板都从胶囊展开，同一时间只开一个。
                     _quick.Toggle();
@@ -340,7 +365,7 @@ internal sealed class StatusCapsule
 
                 ImGui.SameLine();
                 var settingsLabel = App.Loc("combat.capsule_all_settings"); // 全部设置
-                if (IslandButton.Icon("##capsule-settings", IslandGlyph.Menu, filled: false, settingsLabel))
+                if (IslandButton.Icon("##capsule-settings", IslandGlyph.Menu, filled: false, settingsLabel, sideLogical: iconSide))
                 {
                     _drawer.Toggle();
                     if (_drawer.IsOpen)
@@ -365,7 +390,7 @@ internal sealed class StatusCapsule
                 : (compact
                     ? App.Loc("combat.capsule_expand")                  // 展开胶囊
                     : App.Loc("combat.capsule_collapse"));              // 收成精简模式
-            if (IslandButton.Icon("##capsule-fold", compact ? IslandGlyph.ChevronRight : IslandGlyph.ChevronLeft, filled: false, foldLabel))
+            if (IslandButton.Icon("##capsule-fold", compact ? IslandGlyph.ChevronRight : IslandGlyph.ChevronLeft, filled: false, foldLabel, sideLogical: iconSide))
             {
                 _apply(OverlayLayoutEdit.SetCapsuleCompact(_current(), !compact));
                 if (!compact)
@@ -402,7 +427,7 @@ internal sealed class StatusCapsule
         IslandPanel.Popup(CapsuleContextPopupId, ImGui.GetMousePos(), _drawCapsuleContextMenu, paddingLogical: OptionPopupPadding);
 
         var mainViewport = ImGui.GetMainViewport();
-        quickX = MathF.Floor(QuickPanelX(backingMin.X, QuickWidth * scale, mainViewport.Pos.X, mainViewport.Pos.X + mainViewport.Size.X, PopupGap * scale));
+        quickX = MathF.Floor(QuickPanelX(backingMin.X, QuickWidth * uiScale, mainViewport.Pos.X, mainViewport.Pos.X + mainViewport.Size.X, PopupGap * uiScale));
 
         var dragging = IslandPanel.DragSurface("##capsule-drag", out var released);
         if (dragging && !_dragging)
@@ -808,15 +833,21 @@ internal sealed class StatusCapsule
         return null;
     }
 
+    private static Vector2 MeasureTextSize(string text, float fontSize)
+        => fontSize > 0f ? UiFont.MeasureScaled(text, fontSize) : ImGui.CalcTextSize(text);
+
     // 在一行里垂直居中画一段文字；坐标取整到像素，免得发虚。
-    private static void RowText(ImDrawListPtr drawList, string text, Vector4 color, float rowHeight)
+    private static void RowText(ImDrawListPtr drawList, string text, Vector4 color, float rowHeight, float fontSize = 0f)
     {
-        var size = ImGui.CalcTextSize(text);
+        var size = MeasureTextSize(text, fontSize);
         UiLayout.Placeholder(new Vector2(size.X, rowHeight));
         var min = ImGui.GetItemRectMin();
         var position = new Vector2(MathF.Floor(min.X), MathF.Floor(min.Y + (rowHeight - size.Y) * 0.5f));
         var ink = ImGui.GetColorU32(color);
-        drawList.AddText(position, ink, text);
+        if (fontSize > 0f)
+            UiFont.DrawScaled(drawList, position, ink, text, fontSize);
+        else
+            drawList.AddText(position, ink, text);
     }
 
     private static void Separator(ImDrawListPtr drawList, float rowHeight, float scale)

@@ -20,6 +20,31 @@ internal static class AnalyticRefiner
         out int failToCell,
         float earliestThreatSec = float.PositiveInfinity)
     {
+        var emptyHard = HardConstraintBuffer.Empty;
+        var inactiveValue = CombatValueField.None;
+        return RefineCorridor(
+            ws, in domain, startPos, in goal, in emptyHard, in inactiveValue,
+            useLayeredObjective: false, inActiveLeyLines: goal.IsInActiveLeyLines,
+            speed, nowSec, in cfg, out failedNarrowGap, out failFromCell, out failToCell, earliestThreatSec);
+    }
+
+    public static int RefineCorridor(
+        SolverWorkspace ws,
+        in WalkableDomain domain,
+        Vector2 startPos,
+        in GoalSpec goal,
+        in HardConstraintBuffer hardConstraints,
+        in CombatValueField combatValue,
+        bool useLayeredObjective,
+        bool inActiveLeyLines,
+        float speed,
+        float nowSec,
+        in SolverConfig cfg,
+        out bool failedNarrowGap,
+        out int failFromCell,
+        out int failToCell,
+        float earliestThreatSec = float.PositiveInfinity)
+    {
         failedNarrowGap = false;
         failFromCell = -1;
         failToCell = -1;
@@ -43,13 +68,30 @@ internal static class AnalyticRefiner
             var pt = domain.ClampWalkable(CoarseSippPlanner.GetCellCenter(ws, ws.CorridorCells[i]), nowSec + relT);
             // 中间走廊格保留 SIPP 格心做拉直，避免梯度精修把拐点拉入障碍边沿；仅终点格做解析精修。
             var candidate = isLast
-                ? RefinePoint(ws, in domain, pt, startPos, in goal, nowSec + relT, cfg, earliestThreatSec)
+                ? RefinePoint(ws, in domain, pt, startPos, in goal, in hardConstraints, in combatValue, useLayeredObjective, inActiveLeyLines, nowSec + relT, cfg, earliestThreatSec)
                 : pt;
 
             // 若 SIPP 在上一格插入了等待窗口，不得跨等待点做直线拉直，须先落位等待点再从 departT 出发校验。
             if (departT > ws.CorridorArrivalTimes[i - 1] + 0.05f)
             {
-                if (hasLastClear)
+                var canWaitAtAnchor = hasLastClear
+                    && domain.ContainsWalkable(anchor, nowSec + anchorTime)
+                    && domain.ContainsWalkable(anchor, nowSec + departT)
+                    && EvaluateMinSdfWithDynamicSweep(ws, anchor, nowSec + anchorTime, nowSec + departT, cfg) >= 0f
+                    && IsSegmentClear(ws, in domain, anchor, candidate, nowSec + departT, nowSec + relT, cfg);
+
+                if (canWaitAtAnchor)
+                {
+                    ws.Waypoints[wpCount] = anchor;
+                    ws.WaypointArriveTimes[wpCount] = anchorTime;
+                    ws.WaypointDepartTimes[wpCount] = departT;
+                    ws.WaypointModes[wpCount] = TrajectoryMoveMode.Wait;
+                    wpCount++;
+                    hasLastClear = false;
+                    if (wpCount >= SolverWorkspace.MaxWaypoints)
+                        break;
+                }
+                else if (hasLastClear)
                 {
                     ws.Waypoints[wpCount] = lastClearPt;
                     ws.WaypointArriveTimes[wpCount] = lastClearRelT;
@@ -153,7 +195,7 @@ internal static class AnalyticRefiner
             var lastCell = ws.CorridorCells[len - 1];
             var lastCenter = CoarseSippPlanner.GetCellCenter(ws, lastCell);
             var lastRelT = ws.CorridorArrivalTimes[len - 1];
-            ws.Waypoints[wpCount] = RefinePoint(ws, in domain, lastCenter, startPos, in goal, nowSec + lastRelT, cfg, earliestThreatSec);
+            ws.Waypoints[wpCount] = RefinePoint(ws, in domain, lastCenter, startPos, in goal, in hardConstraints, in combatValue, useLayeredObjective, inActiveLeyLines, nowSec + lastRelT, cfg, earliestThreatSec);
             ws.WaypointArriveTimes[wpCount] = lastRelT;
             ws.WaypointDepartTimes[wpCount] = lastRelT;
             ws.WaypointModes[wpCount] = TrajectoryMoveMode.Run;
@@ -175,17 +217,48 @@ internal static class AnalyticRefiner
         in SolverConfig cfg,
         float earliestThreatSec = float.PositiveInfinity)
     {
+        var emptyHard = HardConstraintBuffer.Empty;
+        var inactiveValue = CombatValueField.None;
+        return RefinePoint(
+            ws, in domain, seed, selfPos, in goal, in emptyHard, in inactiveValue,
+            useLayeredObjective: false, inActiveLeyLines: goal.IsInActiveLeyLines,
+            evalTimeSec, in cfg, earliestThreatSec);
+    }
+
+    public static Vector2 RefinePoint(
+        SolverWorkspace ws,
+        in WalkableDomain domain,
+        Vector2 seed,
+        Vector2 selfPos,
+        in GoalSpec goal,
+        in HardConstraintBuffer hardConstraints,
+        in CombatValueField combatValue,
+        bool useLayeredObjective,
+        bool inActiveLeyLines,
+        float evalTimeSec,
+        in SolverConfig cfg,
+        float earliestThreatSec = float.PositiveInfinity)
+    {
         var p = domain.ClampWalkable(seed, evalTimeSec);
         var horizonEndSec = float.IsFinite(earliestThreatSec) && earliestThreatSec > evalTimeSec
             ? MathF.Max(evalTimeSec + MathF.Max(0.1f, cfg.TerminalDwellSec), earliestThreatSec + 0.1f)
             : evalTimeSec + MathF.Max(0.1f, cfg.TerminalDwellSec);
-        var pushMargin = cfg.SafetyMarginYalms + MathF.Max(0f, cfg.ArrivalDeadbandYalms) + 0.05f;
-        var minAcceptSdf = MathF.Max(0f, cfg.ArrivalDeadbandYalms) + 0.05f;
+        var pushMargin = cfg.SafetyMarginYalms + (combatValue.IsActive ? 0.08f : MathF.Max(0f, cfg.ArrivalDeadbandYalms) + 0.05f);
+        var minAcceptSdf = combatValue.IsActive ? 0.05f : MathF.Max(0f, cfg.ArrivalDeadbandYalms) + 0.05f;
         const float step = 0.25f;
 
         for (var iter = 0; iter < 6; iter++)
         {
-            var grad = goal.ComputeGradient(p, selfPos);
+            Vector2 grad;
+            if (useLayeredObjective || combatValue.IsActive)
+            {
+                grad = hardConstraints.ComputeGradient(p, selfPos, inActiveLeyLines, evalTimeSec)
+                    + (combatValue.IsActive ? combatValue.ComputeGradient(p, selfPos) : goal.ComputeGradient(p, selfPos));
+            }
+            else
+            {
+                grad = goal.ComputeGradient(p, selfPos);
+            }
             if (grad.LengthSquared() > 1e-6f)
             {
                 var next = domain.ClampWalkable(p - (Vector2.Normalize(grad) * (step * (1f - (iter * 0.1f)))), evalTimeSec);

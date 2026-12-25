@@ -239,9 +239,29 @@ public sealed class VariantDungeonRaiseTests
         Assert.Equal(0, decision.Value.CastTimeMs);
     }
 
+    [Theory]
+    [InlineData(148u)]
+    [InlineData(1140u)]
+    public void AutoRaiseSkipsDeadTargetWithPendingRaiseStatus(uint pendingStatusId)
+    {
+        var decision = Select(
+            new CombatRoutineSettings { IsEnabled = true, AutoRaise = true },
+            new DutyActionSettings
+            {
+                AutoUseVariantActions = true,
+                VariantRaiseAllowHardcast = true,
+                VariantRaiseUseSwiftcast = true
+            },
+            acrUsesSwiftcast: false,
+            targetPendingRaiseStatusId: pendingStatusId);
+
+        Assert.Null(decision);
+    }
+
     private static FrameworkActionChoice? Select(CombatRoutineSettings settings, DutyActionSettings variantSettings,
         bool acrUsesSwiftcast, bool swiftcastActive = false, uint raiseId = 29731,
-        JobId job = JobId.BlackMage, bool resurrectionRestricted = false, uint raiseId2 = 0)
+        JobId job = JobId.BlackMage, bool resurrectionRestricted = false, uint raiseId2 = 0,
+        uint targetPendingRaiseStatusId = 0)
     {
         PhantomActionSlots slots = default;
         slots[0] = raiseId;
@@ -267,11 +287,11 @@ public sealed class VariantDungeonRaiseTests
                 ? true
                 : DispatchProxyStub.Default(method.ReturnType));
         var decision = new FrameworkRaiseDecision(settings, actions, variantSettings, duty);
-        var frame = Frame(swiftcastActive, job, resurrectionRestricted);
+        var frame = Frame(swiftcastActive, job, resurrectionRestricted, targetPendingRaiseStatusId);
         return decision.Select(frame, canUseOgcd: true, out _, acrUsesSwiftcast: acrUsesSwiftcast);
     }
 
-    private static CombatFrame Frame(bool swiftcastActive, JobId job, bool resurrectionRestricted)
+    private static CombatFrame Frame(bool swiftcastActive, JobId job, bool resurrectionRestricted, uint targetPendingRaiseStatusId = 0)
     {
         var member = CombatRoutineServiceFixture.Member(MemberId, 2) with
         {
@@ -317,6 +337,8 @@ public sealed class VariantDungeonRaiseTests
             statuses.Add(new StatusSnapshot(PlayerId, 167, PlayerId, 10_000, 1));
         if (resurrectionRestricted)
             statuses.Add(new StatusSnapshot(PlayerId, 3380, PlayerId, 10_000, 1));
+        if (targetPendingRaiseStatusId != 0)
+            statuses.Add(new StatusSnapshot(MemberId, targetPendingRaiseStatusId, PlayerId, 60_000, 1));
         return new CombatFrame
         {
             Header = new(1000, 0, 1),

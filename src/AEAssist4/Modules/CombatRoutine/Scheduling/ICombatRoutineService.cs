@@ -24,10 +24,28 @@ public interface ICombatRoutineService
     bool IsBurstEnabled { get; set; }
     bool IsAoeEnabled { get; set; }
     bool IsAutoInterruptEnabled { get; set; }
+    /// <summary>四人本非首领残血小怪波次是否自动保留爆发与持续伤害。</summary>
+    bool IsDungeonSaveBurstEnabled { get => true; set { } }
+    /// <summary>远敏职业在非战斗移动时是否自动使用速行。</summary>
+    bool IsAutoPelotonEnabled { get => false; set { } }
     /// <summary>允许 ACR 在脱战且无倒计时时主动开怪；不改变调度运行状态。</summary>
     bool IsProactiveAttackEnabled { get; set; }
     /// <summary>副本战斗模式覆盖：自动识别、强制日常或强制高难。</summary>
     CombatDutyMode DutyMode { get; set; }
+    /// <summary>零分配读取指定全局战斗开关的玩家偏好与生效状态。</summary>
+    bool TryReadHostToggleState(HostCombatToggle toggle, out HostToggleState state)
+    {
+        state = default;
+        return false;
+    }
+    /// <summary>由 ACR 自绘面板请求修改指定全局战斗开关的玩家偏好；不得绕过时间轴或命令临时限制。</summary>
+    HostSettingWriteResult SetHostToggleFromPanel(HostCombatToggle toggle, bool enabled, string? rotationKey = null)
+        => new(HostSettingWriteOutcome.Unavailable);
+    /// <summary>零分配读取当前副本战斗模式与实时生效的高难判定。</summary>
+    HostDutyModeState ReadHostDutyModeState() => new(DutyMode, false);
+    /// <summary>由 ACR 自绘面板请求修改副本战斗模式覆盖。</summary>
+    HostSettingWriteResult SetDutyModeFromPanel(CombatDutyMode mode, string? rotationKey = null)
+        => new(HostSettingWriteOutcome.Unavailable);
     /// <summary>当前生效的本地玩家队内位置标记（临时覆盖优先于职业偏好与内置默认）。</summary>
     PartyPosition PartyPosition => PartyPosition.None;
     /// <summary>本场战斗临时覆盖的队内位置（允许战斗中切换，不落盘，换职业/切图自动清空；null 表示跟随职业偏好）。</summary>

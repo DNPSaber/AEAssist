@@ -1,0 +1,539 @@
+using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Mechanics;
+
+namespace AEAssist4.DutyScripts.D01holminster;
+
+/// <summary>
+/// Generated from BossModReborn CFC 676 for duty 'd01holminster' (Territory 837).
+/// </summary>
+public sealed class D01holminsterEncounterScript : MultiBossEncounterScript
+{
+    public const string Key = "d01holminster";
+    public const uint MapTerritoryId = 837u;
+
+    public override string DutyKey => Key;
+    public override uint TerritoryId => MapTerritoryId;
+
+    public D01holminsterEncounterScript()
+    {
+        RegisterBoss(new D011ForgivenDissonanceModule(), [0x278Au]);
+        RegisterBoss(new D012TesleentheForgivenModule(), [0x278Bu]);
+        RegisterBoss(new D013PhiliaModule(), [0x278Cu]);
+    }
+
+    private sealed class D011ForgivenDissonanceModule : EncounterModule
+    {
+        private static readonly ArenaBoundsSpec DefaultArena = ArenaBoundsSpec.CustomMultiDiff(
+            new Vector2(-15f, 240f),
+            19.5f,
+            0f,
+            [
+                ArenaCutout.Rect(new Vector2(-15f, 259.689f), 20f, 1.062f),
+                ArenaCutout.Rect(new Vector2(-15f, 220.127f), 20f, 1.062f),
+            ]);
+
+        public D011ForgivenDissonanceModule()
+            : base(DefaultArena)
+        {
+            RegisterComponents();
+        }
+
+        protected override void OnInitializeComponents() => RegisterComponents();
+
+        private void RegisterComponents()
+        {
+            // Source: Shadowbringers/Dungeon/D01Holminster/D011ForgivenDissonance.cs
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15815u, HazardShape.Cone, 40f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15819u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15822u, HazardShape.Cross, 40f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15816u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15814u, HazardShape.Rect, 20f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: true));
+            ActivatePersistentComponent(new CombatHintsComponent(this, [
+                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 15812u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 15813u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
+            ]));
+        }
+    }
+
+    private sealed class D012TesleentheForgivenModule : EncounterModule
+    {
+        private static readonly ArenaBoundsSpec DefaultArena = ArenaBoundsSpec.CustomMultiDiff(
+            new Vector2(78f, -82f),
+            19.45f,
+            0f,
+            [
+                ArenaCutout.Rect(new Vector2(78f, -62.081f), 20f, 1.0562f),
+                ArenaCutout.Rect(new Vector2(78f, -102.023f), 20f, 1.0562f),
+            ]);
+
+        public D012TesleentheForgivenModule()
+            : base(DefaultArena)
+        {
+            RegisterComponents();
+        }
+
+        protected override void OnInitializeComponents() => RegisterComponents();
+
+        private void RegisterComponents()
+        {
+            // Source: Shadowbringers/Dungeon/D01Holminster/D012TesleentheForgiven.cs
+            ActivatePersistentComponent(new FeveredFlagellationComponent(this));
+            ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2010105u, dropActionId: 15828u));
+            ActivatePersistentComponent(new StackWithIconComponent(this, 62u, 15827u, 6f, durationSec: 5.1f));
+            ActivatePersistentComponent(new CombatHintsComponent(this, [
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 15824u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
+                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 15823u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
+            ]));
+        }
+
+        private sealed class FeveredFlagellationComponent(EncounterModule module) : EncounterComponent(module)
+        {
+            private struct BaitEntry
+            {
+                public ulong TargetId;
+                public float EndSec;
+            }
+
+            private readonly BaitEntry[] _baits = new BaitEntry[4];
+            private int _count;
+
+            public override void Reset() => _count = 0;
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(15830u);
+                for (var id = 79u; id <= 82u; id++)
+                    sink.RegisterOwnedHeadmarkerId(id);
+            }
+
+            public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
+            {
+                if (iconId is >= 79u and <= 82u && _count < _baits.Length)
+                {
+                    var tid = targetEntityId != 0UL ? targetEntityId : actor.EntityId;
+                    _baits[_count++] = new BaitEntry { TargetId = tid, EndSec = nowSec + 8.3f + (_count * 0.3f) };
+                }
+            }
+
+            public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (_count > 0 && cast.ActionId == 15830u)
+                    Array.Copy(_baits, 1, _baits, 0, --_count);
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                for (var i = _count - 1; i >= 0; i--)
+                {
+                    if (!world.TryFindActor(_baits[i].TargetId, out var t) || t.IsDead)
+                    {
+                        var rem = _count - i - 1;
+                        if (rem > 0) Array.Copy(_baits, i + 1, _baits, i, rem);
+                        _count--;
+                    }
+                }
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (_count == 0 || !world.HasPrimaryBoss)
+                    return;
+                var bossPos = world.PrimaryBoss.PosXZ;
+                var selfId = world.Player.EntityId;
+                for (var i = 0; i < _count; i++)
+                {
+                    if (!world.TryFindActor(_baits[i].TargetId, out var t))
+                        continue;
+                    var delta = t.PosXZ - bossPos;
+                    var len = delta.Length();
+                    var facing = len > 1e-3f ? MathF.Atan2(delta.X, delta.Y) : world.PrimaryBoss.FacingRad;
+                    var spec = HazardSpec.Rect(
+                        bossPos,
+                        facing,
+                        MathF.Max(1f, len),
+                        2f,
+                        MathF.Max(world.NowSec, _baits[i].EndSec - 0.35f),
+                        _baits[i].EndSec,
+                        certainty: t.EntityId == selfId ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
+                        ownerEntityId: t.EntityId,
+                        id: 15830u + (uint)i);
+                    sink.SubmitHazard(in spec);
+                }
+            }
+        }
+    }
+
+    private sealed class D013PhiliaModule : EncounterModule
+    {
+        private static readonly Vector2 ArenaCenter = new(134f, -465f);
+        private static readonly ArenaBoundsSpec DefaultArena = ArenaBoundsSpec.CustomMultiDiff(
+            ArenaCenter,
+            19.45f,
+            0f,
+            [ArenaCutout.Rect(new Vector2(134f, -445.277f), 20f, 1.25f)]);
+
+        public D013PhiliaModule()
+            : base(DefaultArena)
+        {
+            RegisterComponents();
+        }
+
+        protected override void OnInitializeComponents() => RegisterComponents();
+
+        private void RegisterComponents()
+        {
+            // Source: Shadowbringers/Dungeon/D01Holminster/D013Philia.cs
+            ActivatePersistentComponent(new FierceBeatingComponent(this));
+            ActivatePersistentComponent(new CatONineTailsComponent(this));
+            ActivatePersistentComponent(new FettersComponent(this));
+            ActivatePersistentComponent(new AethersupComponent(this));
+            ActivatePersistentComponent(new PendulumFlareComponent(this));
+            ActivatePersistentComponent(new LineStackComponent(this, 0u, 15845u, lengthYalms: 50f, halfWidthYalms: 2.5f, durationSec: 5.3f, castActionId: 15844u));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 16769u, 6f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15847u, HazardShape.Cone, 24f, 1.833f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15846u, HazardShape.Cone, 24f, 1.833f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new VoidzoneComponent(this, 9f, entityDataId: 2010106u, dropActionId: 0u));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 16778u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new CombatHintsComponent(this, [
+                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 15831u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 15832u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
+            ]));
+        }
+
+        private sealed class FettersComponent(EncounterModule module) : EncounterComponent(module)
+        {
+            private ulong _chainTargetId;
+            private bool _casting;
+            private bool _chained;
+
+            public override void Reset()
+            {
+                _chainTargetId = 0UL;
+                _casting = false;
+                _chained = false;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedHeadmarkerId(92u);
+                sink.RegisterOwnedActionId(17052u);
+            }
+
+            public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
+            {
+                if (iconId == 92u)
+                {
+                    _chainTargetId = targetEntityId != 0UL ? targetEntityId : actor.EntityId;
+                    _casting = true;
+                }
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == 17052u)
+                    _casting = false;
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                var hasFetters = _chainTargetId != 0UL && world.HasStatus(_chainTargetId, 1849u);
+                if (hasFetters)
+                    _chained = true;
+                else if (!_casting)
+                {
+                    _chained = false;
+                    _chainTargetId = 0UL;
+                }
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                for (var i = 0; i < world.Actors.Length; i++)
+                {
+                    ref readonly var a = ref world.Actors[i];
+                    if (a.DataId != 0x2895u || a.IsDead)
+                        continue;
+
+                    if (_chained && world.Player.EntityId != _chainTargetId)
+                    {
+                        sink.SubmitPriorityTarget(new PriorityTargetSpec
+                        {
+                            EntityId = a.EntityId,
+                            DataId = a.DataId,
+                            Kind = PriorityTargetKind.FocusAdd,
+                            Priority = 20,
+                            ReasonCode = "destroy_iron_chain"
+                        });
+                    }
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.PointAnchor,
+                        TargetXZ = a.PosXZ,
+                        RadiusYalms = 3.5f,
+                        TargetEntityId = a.EntityId,
+                        TargetPartyMask = PartyBitMask.All8,
+                        Weight = 5f,
+                        StartSec = world.NowSec,
+                        EndSec = world.NowSec + 1.0f,
+                        IsMandatory = false
+                    });
+                    return;
+                }
+            }
+        }
+
+        private sealed class AethersupComponent(EncounterModule module) : EncounterComponent(module)
+        {
+            private bool _active;
+            private Vector2 _originXZ;
+            private float _facingRad;
+            private float _endSec;
+            private int _numCasts;
+
+            public override void Reset()
+            {
+                _active = false;
+                _numCasts = 0;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(15848u);
+                sink.RegisterOwnedActionId(15849u);
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != 15848u)
+                    return;
+                _active = true;
+                _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                _facingRad = cast.RotationRad;
+                _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 15f;
+                _numCasts = 0;
+            }
+
+            public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId is 15848u or 15849u && ++_numCasts >= 4)
+                {
+                    _active = false;
+                    _numCasts = 0;
+                }
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (!_active)
+                    return;
+                for (var i = 0; i < world.Actors.Length; i++)
+                {
+                    if (world.Actors[i].DataId == 0x2895u && !world.Actors[i].IsDead)
+                        return;
+                }
+                var spec = HazardSpec.Cone(_originXZ, _facingRad, 24f, MathF.PI / 3f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 15848u, dangerWeight: 2.5f);
+                sink.SubmitHazard(in spec);
+            }
+        }
+
+        private sealed class PendulumFlareComponent(EncounterModule module) : EncounterComponent(module)
+        {
+            private readonly BaitAwayComponent _inner = new(module, HazardShape.Circle, 20f, 0f, actionId: 16790u, iconId: 87u, tetherId: 0u, isTankBuster: false, defaultDurationSec: 5.1f);
+            private ulong _targetId;
+            private float _endSec;
+
+            public override void Reset()
+            {
+                _inner.Reset();
+                _targetId = 0UL;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink) => _inner.RegisterOwnedIds(sink);
+
+            public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
+            {
+                _inner.OnEventIcon(in actor, iconId, targetEntityId, nowSec);
+                if (iconId == 87u)
+                {
+                    _targetId = targetEntityId != 0UL ? targetEntityId : actor.EntityId;
+                    _endSec = nowSec + 5.1f;
+                }
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                _inner.OnCastFinished(in caster, in cast, nowSec);
+                if (cast.ActionId == 16790u)
+                    _targetId = 0UL;
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                _inner.Update(in world);
+                if (_targetId != 0UL && world.NowSec > _endSec + 0.2f)
+                    _targetId = 0UL;
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                _inner.Emit(in world, sink);
+                if (_targetId == world.Player.EntityId)
+                {
+                    var spec = HazardSpec.Circle(ArenaCenter, 18.5f, world.NowSec, _endSec, id: 16790u, targetPartyMask: world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8);
+                    sink.SubmitHazard(in spec);
+                }
+            }
+        }
+
+        private sealed class CatONineTailsComponent(EncounterModule module) : EncounterComponent(module)
+        {
+            private bool _active;
+            private Vector2 _originXZ;
+            private float _facingRad;
+            private float _nextEndSec;
+            private int _remaining;
+
+            public override void Reset()
+            {
+                _active = false;
+                _remaining = 0;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(15834u);
+                sink.RegisterOwnedActionId(15841u);
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != 15834u)
+                    return;
+                _active = true;
+                _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                _facingRad = MechanicsMath.NormalizeSignedAngle(cast.RotationRad + MathF.PI);
+                _nextEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f;
+                _remaining = 8;
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (!_active || cast.ActionId != 15841u)
+                    return;
+                _remaining--;
+                if (_remaining <= 0)
+                    _active = false;
+                else
+                {
+                    _facingRad = MechanicsMath.NormalizeSignedAngle(_facingRad - (MathF.PI * 0.25f));
+                    _nextEndSec = nowSec + 2f;
+                }
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (!_active)
+                    return;
+                var angVel = -(MathF.PI * 0.25f) / 2f;
+                var spec = HazardSpec.Cone(_originXZ, _facingRad, 25f, MathF.PI / 3f, world.NowSec, _nextEndSec, id: 15841u, isRotating: true, angularVelocityRadPerSec: angVel, motionRefSec: world.NowSec);
+                sink.SubmitHazard(in spec);
+            }
+        }
+
+        private sealed class FierceBeatingComponent(EncounterModule module) : EncounterComponent(module)
+        {
+            private struct LineEntry
+            {
+                public uint WaveId;
+                public Vector2 NextPosXZ;
+                public Vector2 DirXZ;
+                public float NextHitSec;
+                public int Left;
+            }
+
+            private readonly LineEntry[] _lines = new LineEntry[16];
+            private int _count;
+            private uint _seq = 1u;
+
+            public override void Reset()
+            {
+                _count = 0;
+                _seq = 1u;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(15837u);
+                sink.RegisterOwnedActionId(15838u);
+                sink.RegisterOwnedActionId(15839u);
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == 15837u && _count < _lines.Length)
+                    AddLine(caster.PosXZ, caster.FacingRad, cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f);
+            }
+
+            public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == 15838u && _count < _lines.Length)
+                    AddLine(caster.PosXZ, caster.FacingRad, nowSec + 1f);
+
+                if (cast.ActionId is 15837u or 15838u or 15839u)
+                {
+                    var pos = cast.ActionId == 15839u && cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                    for (var i = 0; i < _count; i++)
+                    {
+                        if (Vector2.DistanceSquared(_lines[i].NextPosXZ, pos) > 1f)
+                            continue;
+                        _lines[i].Left--;
+                        if (_lines[i].Left <= 0)
+                        {
+                            var rem = _count - i - 1;
+                            if (rem > 0) Array.Copy(_lines, i + 1, _lines, i, rem);
+                            _count--;
+                        }
+                        else
+                        {
+                            _lines[i].NextPosXZ += _lines[i].DirXZ * 2.5f;
+                            _lines[i].NextHitSec = nowSec + 1f;
+                        }
+                        return;
+                    }
+                }
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                for (var i = 0; i < _count; i++)
+                {
+                    ref readonly var l = ref _lines[i];
+                    sink.SubmitTrailingWave(new TrailingWaveSpec
+                    {
+                        WaveId = l.WaveId,
+                        OriginXZ = l.NextPosXZ,
+                        DirectionXZ = l.DirXZ,
+                        RadiusYalms = 4f,
+                        StepDistanceYalms = 2.5f,
+                        IntervalSec = 1f,
+                        FirstHitAtSec = l.NextHitSec,
+                        RemainingSteps = Math.Min(l.Left, 3)
+                    });
+                }
+            }
+
+            private void AddLine(Vector2 pos, float facingRad, float hitSec)
+            {
+                _lines[_count++] = new LineEntry
+                {
+                    WaveId = 15837u ^ (_seq++ * 2654435761u),
+                    NextPosXZ = pos,
+                    DirXZ = MechanicsMath.DirectionFromFacing(facingRad),
+                    NextHitSec = hitSec,
+                    Left = 7
+                };
+            }
+        }
+    }
+}

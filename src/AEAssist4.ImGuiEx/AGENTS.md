@@ -4,9 +4,9 @@
 
 ## 直属子目录
 
-- `Primitives/` — DPI 缩放 + `ImRaii`/值类型 `using` 作用域：`ClipRectScope`、`UiFont`（小字烘焙/折行/缩放）、`UiImage`、`UiInput`、`UiLayout`（`TreeNode`/`Child`）、`UiMouse`（`ClickedAnywhere`/手型光标）、`UiPopup`、`UiSelect`、`UiText`（`TextUnformatted`/`VisibleSpan`/`Bullet`）、`UiTooltip`、`UiWindow`、`UiWorldMarker`。
+- `Primitives/` — DPI 缩放 + `ImRaii`/值类型 `using` 作用域：`ClipRectScope`、`UiFont`（小字/标题烘焙、折行、`PickScaledFont` 缩放选字与零分配 Span 测量/绘制）、`UiImage`、`UiInput`、`UiLayout`（`TreeNode`/`Child`）、`UiMouse`（`ClickedAnywhere`/手型光标）、`UiPopup`、`UiSelect`、`UiText`（`TextUnformatted`/`VisibleSpan`/`Bullet`）、`UiTooltip`、`UiWindow`、`UiWorldMarker`。
 - `Layout/` — `Card`、`CardHeightCache`、`CollapsibleCard`（可折叠分类卡片）、`IslandPanel`（无原生框浮岛：半透明垫底、流动虚线框、`DragSurfaceAt` 与 `Popup`）、`IslandFlyout`（自管开合普通浮出窗）、`IslandTheme`（强调色取 `UiColors.Accent()`）、`NavRailLayout`（双栏隔离滚动）、`SegmentedTabs`。
-- `Controls/` — `ConfigCheckbox`、`KeyCap`、`MetricGrid`、`PillToggle`、`ChipToggle`、`IslandButton`（`IslandGlyph`/`IslandButtonKind`）、`IslandGlyphs`、`IslandSwitch`、`IslandSearchBox`、`RadarCanvasTransform`（`RadarOrientationMode`）、`ScaledButton`、`SegmentedStateBar`、`StatusBadge`、`UiBanner`、`UiDangerButton`（`UiDangerButtonState`）、`UiEmptyState`、`UiSearchInput`、`UiSectionHeader`、`UiToast`。
+- `Controls/` — `ConfigCheckbox`、`KeyCap`、`MetricGrid`、`PillToggle`、`ChipToggle`、`IslandButton`（`IslandGlyph`/`IslandButtonKind`，`Draw` 支持可选 `contentScale`）、`IslandGlyphs`、`IslandSwitch`、`IslandSearchBox`、`RadarCanvasTransform`（`RadarOrientationMode`）、`ScaledButton`、`SegmentedStateBar`、`StatusBadge`、`UiBanner`、`UiDangerButton`（`UiDangerButtonState`）、`UiEmptyState`、`UiSearchInput`、`UiSectionHeader`、`UiToast`。
 - `Effects/` — `UiFx`（零分配翻转、`AddDashedRoundedRect`、`DrawStatusDot`、`DrawOrbit`）、`UiAnim`（固定容量过渡与弹簧）、`UiGlass`（毛玻璃与鼠标柔光）、`UiScroll`（平滑滚轮与顶点边缘渐隐）、`ToggleFxTracker`、`StadiumShape`、`RoundedRectShape`。
 - `Safety/` — `UiColors`（集中颜色表，禁在业务 UI 散落 `Vector4`）、`DrawListChannelsScope`（值类型 `ref struct` 封装 `ChannelsSplit`/`ChannelsMerge` 与通道切换）。
 - `Automation/` — 零开销语义化 UI 探针（`UiAutomationProbe`/`UiWidgetNode`/`UiWidgetRole`）与布局审计（`UiLayoutAuditor`），仅 `--ui-test` 启用并在 `EndFrame()` 发布不可变快照。

@@ -10,7 +10,10 @@ namespace AEAssist4.DutyFlow;
 public sealed class DutyFlowRecordingImportOptions
 {
     public DutyEntryMode? EntryMode { get; set; }
-    public float RouteStepYalms { get; set; } = 8f;
+
+    /// <summary>直行段（方向变化小）相邻航点的最大兜底间距（雅尔姆），默认 32。</summary>
+    public float RouteStepYalms { get; set; } = 32f;
+
     public float TeleportDistanceYalms { get; set; } = 12f;
 
     /// <summary>生成路线 PullAnchor 的清怪半径，默认与录制器直接保存的路点一致。</summary>
@@ -21,6 +24,18 @@ public sealed class DutyFlowRecordingImportOptions
     /// 长走廊会切成多个 PullAnchor，避免超过校验器的相邻节点距离上限。
     /// </summary>
     public float MaxRouteSegmentYalms { get; set; } = 80f;
+
+    /// <summary>判定为方向转折点的最小水平转向角（度），默认 22。</summary>
+    public float TurnAngleDegrees { get; set; } = 22f;
+
+    /// <summary>折线简化允许的最大水平偏离容差（雅尔姆），默认 1.5。</summary>
+    public float SimplifyToleranceYalms { get; set; } = 1.5f;
+
+    /// <summary>折线简化允许的最大高度偏离容差（雅尔姆，保护斜坡起止点），默认 0.75。</summary>
+    public float VerticalSimplifyToleranceYalms { get; set; } = 0.75f;
+
+    /// <summary>坡度/楼梯保护：相邻保留航点允许的最大高度差（雅尔姆），默认 3。</summary>
+    public float MaxVerticalStepYalms { get; set; } = 3f;
 
     /// <summary>导入后自动生成步骤可读名称时使用的语言（默认简体中文）。</summary>
     public DutyFlowLabelLanguage LabelLanguage { get; set; } = DutyFlowLabelLanguage.Zh;
@@ -86,9 +101,14 @@ public sealed class DutyFlowRecordingImporter
             !float.IsFinite(options.TeleportDistanceYalms) || options.TeleportDistanceYalms <= 0 ||
             !float.IsFinite(options.RouteClearRadiusYalms) || options.RouteClearRadiusYalms <= 0 ||
             !float.IsFinite(options.MaxRouteSegmentYalms) || options.MaxRouteSegmentYalms < 1f ||
-            options.MaxRouteSegmentYalms > 120f)
+            options.MaxRouteSegmentYalms > 120f ||
+            !float.IsFinite(options.TurnAngleDegrees) || options.TurnAngleDegrees <= 0f ||
+            options.TurnAngleDegrees >= 180f ||
+            !float.IsFinite(options.SimplifyToleranceYalms) || options.SimplifyToleranceYalms <= 0f ||
+            !float.IsFinite(options.VerticalSimplifyToleranceYalms) || options.VerticalSimplifyToleranceYalms <= 0f ||
+            !float.IsFinite(options.MaxVerticalStepYalms) || options.MaxVerticalStepYalms <= 0f)
             throw new ArgumentException(
-                "Route step, teleport distance and clear radius must be finite and positive; max route segment must be in [1, 120].",
+                "Route step, teleport distance, clear radius, tolerances and vertical step must be finite and positive; turn angle must be in (0, 180); max route segment must be in [1, 120].",
                 nameof(options));
 
         var mode = options.EntryMode;
@@ -247,6 +267,8 @@ public sealed class DutyFlowRecordingImporter
                     return -1;
                 if (evt.Destination is null && sample.ElapsedMs - evt.ElapsedMs > TransitionSearchWindowMs)
                     return -1;
+                if (sample.InCombat || sample.IsControlSuspended)
+                    continue;
                 if (evt.Destination is { } dest && Distance3D(dest, sample.Position) <= 2f)
                     return i;
                 if ((evt.DestinationTerritoryId != 0 && sample.TerritoryId == evt.DestinationTerritoryId && sample.TerritoryId != originTerritory) ||
@@ -259,8 +281,8 @@ public sealed class DutyFlowRecordingImporter
 
         void AppendSample(DutyFlowRecordingSample sample)
         {
-            // 小怪或首领战中的走位不可重放；脱战后从下一条非战斗采样重新开始路线。
-            if (sample.InCombat)
+            // 战斗中走位与被外部控制/过场/过图期间的位姿均不可重放；视同路线断点，恢复后重新起段。
+            if (sample.InCombat || sample.IsControlSuspended)
             {
                 FlushRoute();
                 previous = null;
@@ -343,18 +365,8 @@ public sealed class DutyFlowRecordingImporter
             if (!end.IsFinite)
                 return false;
 
-            var waypoints = new List<DutyFlowVector3>();
-            var anchor = start;
             var dedupThreshold = MathF.Min(1f, options.MaxRouteSegmentYalms * 0.5f);
-            for (var i = 0; i < segment.Count - 1; i++)
-            {
-                if (!segment[i].IsFinite || Distance3D(anchor, segment[i]) < options.RouteStepYalms)
-                    continue;
-                anchor = segment[i];
-                waypoints.Add(anchor);
-            }
-            if (waypoints.Count > 0 && Distance3D(waypoints[^1], end) < dedupThreshold)
-                waypoints.RemoveAt(waypoints.Count - 1);
+            var waypoints = SimplifySegmentWaypoints(start, segment, end, dedupThreshold, options);
             if (waypoints.Count == 0 && lastTarget is { } target && Distance3D(target, end) < dedupThreshold)
                 return false;
 
@@ -371,6 +383,157 @@ public sealed class DutyFlowRecordingImporter
             lastTarget = end;
             return true;
         }
+    }
+
+    /// <summary>
+    /// 使用三维 Douglas-Peucker 折线简化与水平转角检测优先保留拐角与坡度转折点，
+    /// 并在长直行段/连续楼梯段按 <see cref="DutyFlowRecordingImportOptions.RouteStepYalms"/> 与
+    /// <see cref="DutyFlowRecordingImportOptions.MaxVerticalStepYalms"/> 兜底保底采点。
+    /// </summary>
+    private static List<DutyFlowVector3> SimplifySegmentWaypoints(
+        DutyFlowVector3 start,
+        List<DutyFlowVector3> segment,
+        DutyFlowVector3 end,
+        float dedupThreshold,
+        DutyFlowRecordingImportOptions options)
+    {
+        var pts = new List<DutyFlowVector3>(segment.Count + 1);
+        if (start.IsFinite)
+            pts.Add(start);
+        for (var i = 0; i < segment.Count; i++)
+        {
+            var p = segment[i];
+            if (!p.IsFinite)
+                continue;
+            if (pts.Count == 0 || !pts[^1].Equals(p))
+                pts.Add(p);
+        }
+
+        if (pts.Count <= 2)
+            return [];
+
+        var keep = new bool[pts.Count];
+        keep[0] = true;
+        keep[^1] = true;
+
+        var turnCosThreshold = MathF.Cos(options.TurnAngleDegrees * (MathF.PI / 180f));
+        var horizTol = options.SimplifyToleranceYalms;
+        var vertTol = options.VerticalSimplifyToleranceYalms;
+        var stack = new Stack<(int Start, int End)>();
+        stack.Push((0, pts.Count - 1));
+
+        while (stack.Count > 0)
+        {
+            var (a, b) = stack.Pop();
+            if (b - a <= 1)
+                continue;
+
+            var aPt = pts[a];
+            var bPt = pts[b];
+            var bestIdx = -1;
+            var bestScore = -1f;
+            var bestAngleTriggered = false;
+
+            for (var i = a + 1; i < b; i++)
+            {
+                var p = pts[i];
+                var (horizDev, vertDev) = PointToSegmentDeviations(p, aPt, bPt);
+                var score = MathF.Max(horizDev / horizTol, vertDev / vertTol);
+                var angleTriggered = IsSignificantTurn(aPt, p, bPt, turnCosThreshold, dedupThreshold);
+
+                if (score > bestScore || (bestIdx < 0 && angleTriggered))
+                {
+                    bestScore = score;
+                    bestIdx = i;
+                    bestAngleTriggered = angleTriggered;
+                }
+            }
+
+            if (bestIdx > a && (bestScore > 1f || bestAngleTriggered))
+            {
+                keep[bestIdx] = true;
+                stack.Push((a, bestIdx));
+                stack.Push((bestIdx, b));
+            }
+        }
+
+        // 在相邻关键转折点之间补充直行最大间距与垂直高差兜底点（防止超长直道或连续斜坡/楼梯丢失高度）。
+        var prevKept = 0;
+        for (var nextKept = 1; nextKept < pts.Count; nextKept++)
+        {
+            if (!keep[nextKept])
+                continue;
+
+            var anchor = pts[prevKept];
+            for (var j = prevKept + 1; j < nextKept; j++)
+            {
+                var candidate = pts[j];
+                if (Distance3D(anchor, candidate) < options.RouteStepYalms
+                    && MathF.Abs(candidate.Y - anchor.Y) < options.MaxVerticalStepYalms)
+                {
+                    continue;
+                }
+
+                if (Distance3D(candidate, pts[nextKept]) < dedupThreshold)
+                    continue;
+
+                keep[j] = true;
+                anchor = candidate;
+            }
+
+            prevKept = nextKept;
+        }
+
+        var waypoints = new List<DutyFlowVector3>();
+        for (var i = 1; i < pts.Count - 1; i++)
+        {
+            if (!keep[i])
+                continue;
+            var p = pts[i];
+            if (Distance3D(p, start) < dedupThreshold || Distance3D(p, end) < dedupThreshold)
+                continue;
+            if (waypoints.Count > 0 && Distance3D(waypoints[^1], p) < dedupThreshold)
+                continue;
+            waypoints.Add(p);
+        }
+
+        return waypoints;
+    }
+
+    private static (float HorizontalDeviation, float VerticalDeviation) PointToSegmentDeviations(
+        DutyFlowVector3 p,
+        DutyFlowVector3 a,
+        DutyFlowVector3 b)
+    {
+        var abX = b.X - a.X;
+        var abY = b.Y - a.Y;
+        var abZ = b.Z - a.Z;
+        var abLenSq = (abX * abX) + (abY * abY) + (abZ * abZ);
+        var t = abLenSq > 1e-6f
+            ? Math.Clamp((((p.X - a.X) * abX) + ((p.Y - a.Y) * abY) + ((p.Z - a.Z) * abZ)) / abLenSq, 0f, 1f)
+            : 0f;
+        var q = Lerp(a, b, t);
+        return (Distance(p, q), MathF.Abs(p.Y - q.Y));
+    }
+
+    private static bool IsSignificantTurn(
+        DutyFlowVector3 a,
+        DutyFlowVector3 mid,
+        DutyFlowVector3 b,
+        float turnCosThreshold,
+        float minLegYalms)
+    {
+        var inX = mid.X - a.X;
+        var inZ = mid.Z - a.Z;
+        var outX = b.X - mid.X;
+        var outZ = b.Z - mid.Z;
+        var inLen = MathF.Sqrt((inX * inX) + (inZ * inZ));
+        var outLen = MathF.Sqrt((outX * outX) + (outZ * outZ));
+        if (inLen < minLegYalms || outLen < minLegYalms)
+            return false;
+
+        var dot = ((inX * outX) + (inZ * outZ)) / (inLen * outLen);
+        return dot <= turnCosThreshold;
     }
 
     private static string Format(DutyFlowVector3 p) =>

@@ -750,122 +750,132 @@ public sealed class MechanicsTraversalAndStateTests
         Assert.NotEqual(baseline, afterStateFlip);
     }
 
-    [Fact]
-    public void DeclarativeJsonAndEngineEmitStateBindingsIslandsAffordancesAndToggleIslandOnMapEffect()
+    private sealed class TraversalParityModule : EncounterModule
     {
-        const string json = """
-        {
-          "schemaVersion": 2,
-          "dutyKey": "test_traversal_duty",
-          "territoryId": 9998,
-          "defaultArena": {
-            "shape": 4,
-            "centerX": 100.0,
-            "centerZ": 100.0,
-            "halfWidthOrRadius": 20.0,
-            "halfLength": 0.0,
-            "cutoutCenterX": 100.0,
-            "cutoutCenterZ": 100.0,
-            "cutoutRadiusOrHalfWidth": 5.0
-          },
-          "stateBindings": [
-            { "state": "Levitating", "statusId": 1054 }
-          ],
-          "stages": [
-            {
-              "stageId": "P1",
-              "islands": [
-                {
-                  "islandId": 0,
-                  "arena": { "shape": 1, "centerX": 100.0, "centerZ": 100.0, "halfWidthOrRadius": 10.0 },
-                  "elevationY": 0.0,
-                  "elevationToleranceY": 2.5,
-                  "initiallyWalkable": true,
-                  "toggleMapEffectSubId": 3,
-                  "enableState": 131073,
-                  "disableState": 524292
-                },
-                {
-                  "islandId": 1,
-                  "arena": { "shape": 1, "centerX": 130.0, "centerZ": 100.0, "halfWidthOrRadius": 10.0 },
-                  "elevationY": 12.0,
-                  "initiallyWalkable": true
-                }
-              ],
-              "affordances": [
-                {
-                  "id": 901,
-                  "triggerKind": "DutyAction",
-                  "stateOp": "Toggle",
-                  "fromIslandId": 255,
-                  "toIslandId": 255,
-                  "dutyActionSlot": 0,
-                  "dutyActionId": 9001,
-                  "stateDelta": "Levitating",
-                  "grantedDurationSec": 15.0,
-                  "lockoutSec": 0.5
-                },
-                {
-                  "id": 902,
-                  "triggerKind": "InteractActor",
-                  "stateOp": "Set",
-                  "fromIslandId": 0,
-                  "toIslandId": 0,
-                  "triggerRadius": 2.5,
-                  "eventObjDataId": 2001234,
-                  "despawnEventState": 7,
-                  "stateDelta": "Transformed",
-                  "isOneShot": true
-                }
-              ],
-              "rules": [
-                {
-                  "ruleId": "quake_ground",
-                  "trigger": { "kind": "CastStarted", "id": 31001 },
-                  "action": "Hazard",
-                  "shape": "Circle",
-                  "originSource": "FixedPoint",
-                  "fixedOrigin": { "x": 100.0, "z": 100.0 },
-                  "param1": 25.0,
-                  "durationSec": 4.0,
-                  "immuneWhenAny": "Levitating",
-                  "islandId": 0
-                }
-              ]
-            }
-          ]
-        }
-        """;
+        private bool _island0Walkable = true;
+        private bool _quakeActive;
+        private float _quakeStart;
+        private float _quakeEnd;
 
-        var doc = JsonSerializer.Deserialize(json, MechanicsJsonContext.Default.DutyMechanicsDocument);
-        Assert.NotNull(doc);
-        Assert.NotNull(doc!.DefaultArena);
-        var customDiffSpec = doc.DefaultArena!.ToSpec();
+        public TraversalParityModule()
+            : base(ArenaBoundsSpec.CustomDiff(new Vector2(100f, 100f), 20f, 0f, new Vector2(100f, 100f), 5f))
+        {
+            ActivatePersistentComponent(new TraversalComp(this));
+        }
+
+        protected override EncounterStateMachine BuildStateMachine()
+        {
+            var b = new EncounterStateMachineBuilder();
+            b.Phase("P1", p => p.Timeout(1u, 999f, "idle"));
+            return b.Build();
+        }
+
+        private sealed class TraversalComp(TraversalParityModule owner) : EncounterComponent(owner)
+        {
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != 31001u) return;
+                owner._quakeActive = true;
+                owner._quakeStart = nowSec;
+                owner._quakeEnd = nowSec + 4f;
+            }
+
+            public override void OnMapEffect(in MapEffectEvent mapEffect)
+            {
+                if (mapEffect.Index != 3) return;
+                if (mapEffect.State == 524292u) owner._island0Walkable = false;
+                else if (mapEffect.State == 131073u) owner._island0Walkable = true;
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                sink.RegisterStateBinding(TraversalStateMask.Levitating, 1054u);
+                sink.SubmitPlatformIsland(new PlatformIslandSpec
+                {
+                    IslandId = 0,
+                    Bounds = ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 10f),
+                    ElevationY = 0f,
+                    IsWalkableNow = owner._island0Walkable
+                });
+                sink.SubmitPlatformIsland(new PlatformIslandSpec
+                {
+                    IslandId = 1,
+                    Bounds = ArenaBoundsSpec.Circle(new Vector2(130f, 100f), 10f),
+                    ElevationY = 12f,
+                    IsWalkableNow = true
+                });
+                sink.SubmitAffordance(new AffordanceSpec
+                {
+                    Id = 901u,
+                    TriggerKind = AffordanceTriggerKind.DutyAction,
+                    StateOp = AffordanceStateOp.Toggle,
+                    FromIslandId = 255,
+                    ToIslandId = 255,
+                    DutyActionSlot = 0,
+                    DutyActionId = 9001u,
+                    StateDeltaMask = TraversalStateMask.Levitating,
+                    GrantedStateDurationSec = 15f,
+                    ActionLockoutSec = 0.5f
+                });
+                for (var i = 0; i < world.Actors.Length; i++)
+                {
+                    ref readonly var a = ref world.Actors[i];
+                    if (a.DataId == 2001234u && a.EventState != 7)
+                    {
+                        sink.SubmitAffordance(new AffordanceSpec
+                        {
+                            Id = 902u,
+                            TriggerKind = AffordanceTriggerKind.InteractActor,
+                            StateOp = AffordanceStateOp.Set,
+                            FromIslandId = 0,
+                            ToIslandId = 0,
+                            TriggerXZ = a.PosXZ,
+                            TriggerRadiusYalms = 2.5f,
+                            TargetEntityId = a.EntityId,
+                            StateDeltaMask = TraversalStateMask.Transformed,
+                            IsOneShotConsumable = true
+                        });
+                        break;
+                    }
+                }
+                if (owner._quakeActive && world.NowSec <= owner._quakeEnd)
+                {
+                    sink.SubmitHazard(HazardSpec.Circle(new Vector2(100f, 100f), 25f, owner._quakeStart, owner._quakeEnd, id: 31001u) with
+                    {
+                        StateCondition = HazardStateCondition.Create(immuneWhenAny: TraversalStateMask.Levitating, islandId: 0)
+                    });
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void EncounterModuleTraversalParitySupportsCustomDiffIslandsAffordancesAndMapEffectToggle()
+    {
+        var customDiffSpec = ArenaBoundsSpec.CustomDiff(new Vector2(100f, 100f), 20f, 0f, new Vector2(100f, 100f), 5f);
         Assert.Equal(ArenaShape.CustomDiff, customDiffSpec.Shape);
         Assert.Equal(5.0f, customDiffSpec.CutoutRadiusOrHalfWidth);
         var customBounds = customDiffSpec.ToArenaBounds();
         Assert.False(customBounds.ContainsPlayer(new Vector2(100f, 100f)));
         Assert.True(customBounds.ContainsPlayer(new Vector2(112f, 100f)));
 
-        var engine = new DeclarativeEncounterEngine(doc);
+        var module = new TraversalParityModule();
+        var tracker = new EncounterWorldTracker();
         var sink = new RecordingTraversalSink();
 
-        var playerActor = new EncounterActor
+        var playerEntity = new EntitySnapshot(
+            1UL, 0u, CombatEntityCategory.PartyMember, new Vector3(100f, 0f, 100f), 0.5f, 0f,
+            false, false, null, null, true, false, false, true, 100_000u, 100_000u, 10_000u, 10_000u, null)
         {
-            EntityId = 1UL,
-            PositionYalms = new Vector3(100f, 0f, 100f),
-            IsPlayer = true,
-            IsTargetable = true
+            IsPlayerCharacter = true
         };
-        var liveChest = new EncounterActor
+        var liveChest = new EntitySnapshot(
+            0x4000_0001UL, 2001234u, CombatEntityCategory.Friendly, new Vector3(106f, 0f, 100f), 0.5f, 0f,
+            false, false, null, null, true, false, false, false, 0u, 0u, 0u, 0u, null)
         {
-            EntityId = 0x4000_0001UL,
-            DataId = 2001234u,
-            ObjectKind = (byte)EntityObjectKind.EventObj,
-            EventState = 0,
-            PositionYalms = new Vector3(106f, 0f, 100f)
+            ObjectKind = EntityObjectKind.EventObj,
+            EventState = 0
         };
-        EncounterActor[] actors = [playerActor, liveChest];
         CombatEvent[] frame1Events =
         [
             new(CombatEventKind.CastStarted, 10UL, 31001u, 1000L, 0, 1)
@@ -873,11 +883,13 @@ public sealed class MechanicsTraversalAndStateTests
         var frame1 = new CombatFrame
         {
             Header = new CombatFrameHeader { SampledAtMs = 1000L },
+            Player = new PlayerSnapshot(1UL, JobId.Bard, 100, new Vector3(100f, 0f, 100f), 0f, 100_000u, 100_000u, 10_000u, 10_000u, InCombat: true),
+            Entities = new[] { playerEntity, liveChest },
             Events = new CombatEventBatch { Events = frame1Events }
         };
-        var world1 = new EncounterWorldView { NowSec = 1.0f, Player = playerActor, Actors = actors, Statuses = ReadOnlySpan<EncounterStatus>.Empty };
-        engine.ProcessFrame(in frame1, in world1);
-        engine.Emit(in world1, sink);
+        var world1 = tracker.ProcessFrame(in frame1, activeModule: module);
+        module.Update(in world1);
+        module.Emit(in world1, sink);
 
         Assert.Single(sink.StateBindings);
         Assert.Equal((TraversalStateMask.Levitating, 1054u), sink.StateBindings[0]);
@@ -895,7 +907,6 @@ public sealed class MechanicsTraversalAndStateTests
         // 触发 MapEffect 禁用岛 0，且宝箱 EventState 变为 7（消失）。
         sink.Clear();
         var despawnedChest = liveChest with { EventState = 7 };
-        EncounterActor[] actors2 = [playerActor, despawnedChest];
         CombatEvent[] frame2Events =
         [
             new(CombatEventKind.MapEffect, 0UL, 524292u, 2000L, 0, 2, AuxiliaryValue: 3u)
@@ -903,11 +914,13 @@ public sealed class MechanicsTraversalAndStateTests
         var frame2 = new CombatFrame
         {
             Header = new CombatFrameHeader { SampledAtMs = 2000L },
+            Player = frame1.Player,
+            Entities = new[] { playerEntity, despawnedChest },
             Events = new CombatEventBatch { Events = frame2Events }
         };
-        var world2 = new EncounterWorldView { NowSec = 2.0f, Player = playerActor, Actors = actors2, Statuses = ReadOnlySpan<EncounterStatus>.Empty };
-        engine.ProcessFrame(in frame2, in world2);
-        engine.Emit(in world2, sink);
+        var world2 = tracker.ProcessFrame(in frame2, activeModule: module);
+        module.Update(in world2);
+        module.Emit(in world2, sink);
 
         Assert.False(sink.Islands[0].IsWalkableNow);
         Assert.Single(sink.Affordances);
@@ -922,11 +935,13 @@ public sealed class MechanicsTraversalAndStateTests
         var frame3 = new CombatFrame
         {
             Header = new CombatFrameHeader { SampledAtMs = 3000L },
+            Player = frame1.Player,
+            Entities = new[] { playerEntity, despawnedChest },
             Events = new CombatEventBatch { Events = frame3Events }
         };
-        var world3 = new EncounterWorldView { NowSec = 3.0f, Player = playerActor, Actors = actors2, Statuses = ReadOnlySpan<EncounterStatus>.Empty };
-        engine.ProcessFrame(in frame3, in world3);
-        engine.Emit(in world3, sink);
+        var world3 = tracker.ProcessFrame(in frame3, activeModule: module);
+        module.Update(in world3);
+        module.Emit(in world3, sink);
         Assert.True(sink.Islands[0].IsWalkableNow);
     }
 

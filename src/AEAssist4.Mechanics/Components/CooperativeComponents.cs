@@ -44,6 +44,13 @@ public sealed class Cleave : EncounterComponent
         }
     }
     /// <inheritdoc />
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        if (ActionId != 0u)
+            sink.RegisterOwnedActionId(ActionId);
+    }
+
+    /// <inheritdoc />
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
         if (ActiveOnlyDuringCast && !_activeCast) return;
@@ -120,6 +127,13 @@ public sealed class Protean : EncounterComponent
     {
         if (_active && world.NowSec > _endSec + 0.1f) _active = false;
     }
+    /// <inheritdoc />
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        if (ActionId != 0u)
+            sink.RegisterOwnedActionId(ActionId);
+    }
+
     /// <inheritdoc />
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {

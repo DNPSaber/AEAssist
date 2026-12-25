@@ -40,6 +40,19 @@ public enum DutyPullPolicy : byte
     NpcTankLead = 2
 }
 
+/// <summary>节点移动导航模式。</summary>
+public enum DutyFlowNavigationMode : byte
+{
+    /// <summary>默认自动模式：常规走 Navex 寻路，斜坡段自动切直走路径点（兼容 <c>BypassNavmesh=true</c>）。</summary>
+    Auto = 0,
+
+    /// <summary>强制使用 Navex 寻路（不因斜坡自动切直走）。</summary>
+    Navex = 1,
+
+    /// <summary>跳过 Navex 寻路，直接按路径点顺序平稳直走。</summary>
+    DirectWalk = 2
+}
+
 /// <summary>纯 JSON 副本流程节点类别。</summary>
 public enum DutyFlowNodeKind : byte
 {
@@ -373,6 +386,9 @@ public sealed class DutyFlowNode
     /// <summary>是否绕过导航网格直走（用于无网格通道或跨缝步行踩点转场）。</summary>
     public bool BypassNavmesh { get; set; }
 
+    /// <summary>节点导航模式（Auto=常规寻路且斜坡自动直走，Navex=强制寻路，DirectWalk=显式跳过寻路按路径点直走）。</summary>
+    public DutyFlowNavigationMode NavigationMode { get; set; } = DutyFlowNavigationMode.Auto;
+
     /// <summary>转场节点：启用绕过导航网格后沿接近方向持续直走的秒数（0 表示不启用定时直走）。</summary>
     public float DirectMoveDurationSec { get; set; }
 
@@ -497,6 +513,7 @@ public sealed class DutyFlowDocument
     Converters = [typeof(JsonStringEnumConverter<DutyFlowRoleCategory>),
                   typeof(JsonStringEnumConverter<DutyPullPolicy>),
                   typeof(JsonStringEnumConverter<DutyFlowNodeKind>),
+                  typeof(JsonStringEnumConverter<DutyFlowNavigationMode>),
                   typeof(JsonStringEnumConverter<DutyInteractableKind>),
                   typeof(JsonStringEnumConverter<DutyArenaShape>),
                   typeof(JsonStringEnumConverter<DutyFlowWaitCondition>),

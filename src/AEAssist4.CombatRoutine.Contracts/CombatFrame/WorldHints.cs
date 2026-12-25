@@ -13,6 +13,97 @@ public enum WorldSpecialMode : byte
     Freezing = 3
 }
 
+/// <summary>机制避险求解器与宿主防击退技能之间的协同规划模式。</summary>
+public enum AntiKnockbackPlanMode : byte
+{
+    /// <summary>未启用防击退协同（沿用默认独立判定）。</summary>
+    None = 0,
+    /// <summary>Plan A：防击退技能可用并已排程使用，在安全确认窗（&gt;1.2s）前抑制击退逆像拉离。</summary>
+    PlanAUseAntiKnockback = 1,
+    /// <summary>Plan B 回退：安全确认窗超时仍未观测到免疫 Buff 或防击退不可用，立即启用击退逆像保命。</summary>
+    PlanBFallbackPrePosition = 2,
+    /// <summary>Plan B 主动走位/不可免疫：机制不可防击退或主动顺推走位，抑制自动防击退以保留冷却。</summary>
+    PlanBIntentionalPosition = 3
+}
+
+/// <summary>
+/// 多段移动计划（最多 4 段）对应的位移方向弧度（遵循游戏约定 <c>(sin f, 0, cos f)</c>，零堆分配值类型，无 NaN 保持值相等语义）。
+/// </summary>
+public readonly record struct MovementSegmentDirections
+{
+    /// <summary>第 0 段移动方向弧度。</summary>
+    public float DirectionRad0 { get; init; }
+
+    /// <summary>第 1 段移动方向弧度。</summary>
+    public float DirectionRad1 { get; init; }
+
+    /// <summary>第 2 段移动方向弧度。</summary>
+    public float DirectionRad2 { get; init; }
+
+    /// <summary>第 3 段移动方向弧度。</summary>
+    public float DirectionRad3 { get; init; }
+
+    /// <summary>各段方向有效位掩码（bit i 置 1 表示第 i 段方向有效）。</summary>
+    public byte ValidMask { get; init; }
+
+    /// <summary>按段索引读取位移方向弧度（遵循 <c>(sin f, 0, cos f)</c>）；未设置或越界返回 false。</summary>
+    public bool TryGetDirectionRadians(int index, out float radians)
+    {
+        if ((uint)index >= MovementPlanIntent.MaxSegments || (ValidMask & (1 << index)) == 0)
+        {
+            radians = 0f;
+            return false;
+        }
+
+        radians = index switch
+        {
+            0 => DirectionRad0,
+            1 => DirectionRad1,
+            2 => DirectionRad2,
+            _ => DirectionRad3
+        };
+        return true;
+    }
+
+    /// <summary>按段索引读取水平单位方向向量 <c>(dirX, dirZ)</c>；未设置或越界返回 false。</summary>
+    public bool TryGetDirectionXZ(int index, out float dirX, out float dirZ)
+    {
+        if (!TryGetDirectionRadians(index, out var rad))
+        {
+            dirX = 0f;
+            dirZ = 0f;
+            return false;
+        }
+
+        dirX = MathF.Sin(rad);
+        dirZ = MathF.Cos(rad);
+        return true;
+    }
+
+    /// <summary>由最多 4 段方向弧度与有效位掩码构造 <see cref="MovementSegmentDirections"/>（零堆分配）。</summary>
+    public static MovementSegmentDirections Create(ReadOnlySpan<float> directionsRadians, byte validMask)
+    {
+        var count = Math.Min(directionsRadians.Length, MovementPlanIntent.MaxSegments);
+        var d0 = count > 0 && (validMask & 1) != 0 && float.IsFinite(directionsRadians[0]) ? directionsRadians[0] : 0f;
+        var d1 = count > 1 && (validMask & 2) != 0 && float.IsFinite(directionsRadians[1]) ? directionsRadians[1] : 0f;
+        var d2 = count > 2 && (validMask & 4) != 0 && float.IsFinite(directionsRadians[2]) ? directionsRadians[2] : 0f;
+        var d3 = count > 3 && (validMask & 8) != 0 && float.IsFinite(directionsRadians[3]) ? directionsRadians[3] : 0f;
+        byte cleanMask = 0;
+        if (count > 0 && (validMask & 1) != 0 && float.IsFinite(directionsRadians[0])) cleanMask |= 1;
+        if (count > 1 && (validMask & 2) != 0 && float.IsFinite(directionsRadians[1])) cleanMask |= 2;
+        if (count > 2 && (validMask & 4) != 0 && float.IsFinite(directionsRadians[2])) cleanMask |= 4;
+        if (count > 3 && (validMask & 8) != 0 && float.IsFinite(directionsRadians[3])) cleanMask |= 8;
+        return new MovementSegmentDirections
+        {
+            DirectionRad0 = d0,
+            DirectionRad1 = d1,
+            DirectionRad2 = d2,
+            DirectionRad3 = d3,
+            ValidMask = cleanMask
+        };
+    }
+}
+
 /// <summary>
 /// 外部世界机制摘要（零堆分配只读值类型；默认值 <c>default(WorldHints)</c> 表示来源不可用并安全降级）。
 /// </summary>
@@ -35,6 +126,27 @@ public readonly record struct WorldHints
 
     /// <summary>距离下次易伤窗口结束的剩余毫秒；未知或不可用时为 null。</summary>
     public long? NextVulnerableEndInMs { get; init; }
+
+    /// <summary>距离定向格挡/反击护盾机制结束或判定的剩余毫秒；无定向格挡提示时为 null。</summary>
+    public long? NextDirectionalParryInMs { get; init; }
+
+    /// <summary>距离下次坦克换仇提示的剩余毫秒；无换仇提示时为 null。</summary>
+    public long? NextTankSwapInMs { get; init; }
+
+    /// <summary>距离下次打断提示的剩余毫秒；无打断提示时为 null。</summary>
+    public long? NextInterruptInMs { get; init; }
+
+    /// <summary>距离下次驱散敌方增益提示的剩余毫秒；无驱散提示时为 null。</summary>
+    public long? NextDispelInMs { get; init; }
+
+    /// <summary>距离下次抬血检定/满血解死宣提示的剩余毫秒；无抬血提示时为 null。</summary>
+    public long? NextHealCheckInMs { get; init; }
+
+    /// <summary>距离下次通用减伤窗口提示的剩余毫秒；无减伤提示时为 null。</summary>
+    public long? NextMitigationInMs { get; init; }
+
+    /// <summary>需要重点抬血/满血解死宣的小队成员槽位位掩码（bit i 对应槽位 i，0 表示无特定点名）。</summary>
+    public ulong HealCheckPlayersMask { get; init; }
 
     /// <summary>即将到来或当前生效的特殊机制模式。</summary>
     public WorldSpecialMode ImminentSpecialMode { get; init; }
@@ -62,4 +174,16 @@ public readonly record struct WorldHints
 
     /// <summary>多段移动计划与可选中前瞻意图（默认值 <c>default</c> 的 <see cref="MovementPlanIntent.IsAvailable"/> 为 false，安全降级）。</summary>
     public MovementPlanIntent MovementPlan { get; init; }
+
+    /// <summary>多段移动计划各段对应的水平移动方向（与 <see cref="MovementPlan"/> 槽位一一对应，零堆分配）。</summary>
+    public MovementSegmentDirections MovementDirections { get; init; }
+
+    /// <summary>机制避险求解器与宿主防击退技能之间的协同规划模式。</summary>
+    public AntiKnockbackPlanMode AntiKnockbackPlan { get; init; }
+
+    /// <summary>当前帧是否存在活跃或即将触发的定向格挡/反击护盾提示。</summary>
+    public bool DirectionalParryActive => NextDirectionalParryInMs is >= 0;
+
+    /// <summary>当前帧是否存在待响应的抬血检定提示或点名掩码。</summary>
+    public bool HasPendingHealCheck => NextHealCheckInMs is >= 0 || HealCheckPlayersMask != 0UL;
 }

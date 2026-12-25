@@ -99,6 +99,18 @@ internal static class OverlayLayoutEdit
     internal static OverlayLayout SetCapsuleActivityVisible(OverlayLayout layout, bool visible)
         => layout.CapsuleActivityVisible == visible ? layout : layout with { CapsuleActivityVisible = visible };
 
+    internal static OverlayLayout SetCapsuleScale(OverlayLayout layout, float scale)
+    {
+        var clamped = StatusCapsuleSettings.NormalizeScale(scale);
+        return layout.CapsuleScale.Equals(clamped) ? layout : layout with { CapsuleScale = clamped };
+    }
+
+    internal static OverlayLayout SetCapsuleBackgroundAlpha(OverlayLayout layout, float alpha)
+    {
+        var clamped = StatusCapsuleSettings.NormalizeBackgroundAlpha(alpha);
+        return layout.CapsuleBackgroundAlpha.Equals(clamped) ? layout : layout with { CapsuleBackgroundAlpha = clamped };
+    }
+
     internal static OverlayLayout SetPaneTitles(OverlayLayout layout, bool show)
         => layout.PaneTitles == show ? layout : layout with { PaneTitles = show };
 

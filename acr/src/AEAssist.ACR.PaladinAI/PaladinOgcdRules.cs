@@ -207,6 +207,9 @@ internal static class PaladinOgcdRules
             return ResolverResult.NoDecision;
 
         var intervene = FrameQuery.Action(ctx.Frame, Intervene.Key);
+        if (!ActionReadyQuery.CanSpendTankDashCharge(ctx.Context, intervene?.CurrentCharges))
+            return ResolverResult.NoDecision;
+
         if (ctx.HoldBurstForDyingTrash)
         {
             return NearChargeCap(intervene, 2 * ctx.GcdMs)

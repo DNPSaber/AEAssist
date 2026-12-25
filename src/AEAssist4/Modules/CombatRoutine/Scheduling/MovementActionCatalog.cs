@@ -319,4 +319,12 @@ internal static class MovementActionCatalog
 
         return targetPos;
     }
+
+    /// <summary>按 ActionId 查询对应的全职业位移画像条目（零堆分配，与现有刹车否决目录一一对齐）。</summary>
+    public static bool TryGetProfile(uint actionId, out JobMobilityAbilitySpec profile) =>
+        JobMobilityProfile.TryGetAbility(actionId, out profile);
+
+    /// <summary>按位移画像判断该技能是否必须校验整条起止线段安全（SlideDash 为 true，Blink 为 false）。</summary>
+    public static bool RequiresSegmentPathSafety(uint actionId) =>
+        !JobMobilityProfile.TryGetAbility(actionId, out var profile) || profile.RequiresSegmentSafety;
 }

@@ -1,7 +1,7 @@
 namespace AEAssist4.Mechanics;
 
 /// <summary>
-/// 极少数无法以纯 JSON 声明式表达的绝本机制脚本轻量接口（与 <see cref="DeclarativeEncounterEngine"/> 共用 <see cref="IMechanicSink"/>）。
+/// 副本机制 C# 脚本统一接口（共用 <see cref="IMechanicSink"/>）。
 /// 脚本编译与沙箱加载由独立的 <c>AEAssist4.Scripting</c> 负责，本库保持零 Roslyn 依赖。
 /// </summary>
 public interface IEncounterScript

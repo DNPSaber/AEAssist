@@ -52,7 +52,7 @@ public static class DotnetHostResolver
         }
 
         // 2. 其次探测同目录原生 apphost 可执行文件（如 AEAssist4.Studio.exe）。
-        var apphostPath = Path.ChangeExtension(fullDll, OperatingSystem.IsWindows() ? ".exe" : string.Empty);
+        var apphostPath = Path.ChangeExtension(fullDll, OperatingSystem.IsWindows() ? ".exe" : null);
         if (!string.IsNullOrWhiteSpace(apphostPath)
             && !string.Equals(apphostPath, fullDll, StringComparison.OrdinalIgnoreCase)
             && fileExists(apphostPath))

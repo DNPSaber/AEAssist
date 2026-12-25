@@ -261,7 +261,7 @@ public static class IslandPanel
                 var radius = _style.Radius * scale;
                 var alpha = Math.Clamp(_style.BackingAlpha, 0f, 1f);
                 if (_style.Shadow && alpha > 0f)
-                    DrawShadow(drawList, min, max, radius, scale);
+                    DrawShadow(drawList, min, max, radius, scale, alpha);
                 if (alpha > 0f)
                 {
                     // 毛玻璃：先把垫底后面的游戏画面模糊掉，再盖上半透明垫底，最后是跟着鼠标的一团淡光（都在内容之下）。
@@ -310,15 +310,15 @@ public static class IslandPanel
         }
     }
 
-    // 没有模糊可用：用几层逐渐变大、变淡的圆角矩形叠出柔和的投影，一共 4 个矩形。
-    private static void DrawShadow(ImDrawListPtr drawList, Vector2 min, Vector2 max, float radius, float scale)
+    // 没有模糊可用：用几层逐渐变大、变淡的圆角矩形叠出柔和的投影，一共 4 个矩形；随背景不透明度同步淡出。
+    private static void DrawShadow(ImDrawListPtr drawList, Vector2 min, Vector2 max, float radius, float scale, float alpha)
     {
         var drop = new Vector2(0f, 6f * scale);
         for (var layer = 4; layer >= 1; layer--)
         {
             var grow = layer * 4f * scale;
             var spread = new Vector2(grow, grow);
-            var color = ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.11f - layer * 0.02f));
+            var color = ImGui.GetColorU32(new Vector4(0f, 0f, 0f, (0.11f - layer * 0.02f) * alpha));
             drawList.AddRectFilled(min - spread + drop, max + spread + drop, color, radius + grow);
         }
     }

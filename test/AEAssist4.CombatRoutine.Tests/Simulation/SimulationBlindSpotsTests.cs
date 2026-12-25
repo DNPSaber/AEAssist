@@ -12,7 +12,7 @@ namespace AEAssist4.CombatRoutine.Tests.Simulation;
 /// <summary>
 /// SIM-028 回归测试：覆盖 <c>AoeFromSelf</c> 主目标状态施加（SIM-001）、
 /// 超过 32,768 次延迟战果结算的槽位回收（SIM-002）、内建冲刺快照一致性（SIM-004）、
-/// NPC <c>CastTotalMs</c> 读条总时长（SIM-005），以及 <see cref="SimulatorEnvironment.Ledger"/> 26 项一致性（SIM-007）。
+/// NPC <c>CastTotalMs</c> 读条总时长（SIM-005），以及 <see cref="SimulatorEnvironment.Ledger"/> 27 项一致性（SIM-007）。
 /// </summary>
 public sealed class SimulationBlindSpotsTests
 {
@@ -125,9 +125,9 @@ public sealed class SimulationBlindSpotsTests
     }
 
     [Fact]
-    public void SimulatorEnvironmentLedgerCoversAllTwentySixAdaptersIncludingManualActions()
+    public void SimulatorEnvironmentLedgerCoversAllTwentySevenAdaptersIncludingManualActions()
     {
-        Assert.Equal(26, SimulatorEnvironment.Ledger.Length);
+        Assert.Equal(27, SimulatorEnvironment.Ledger.Length);
         Assert.Equal(
             SimulatorEnvironment.Ledger.Length,
             SimulatorEnvironment.Ledger.Select(e => e.Service).Distinct().Count());

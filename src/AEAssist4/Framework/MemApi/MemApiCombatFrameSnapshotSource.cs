@@ -702,6 +702,8 @@ internal sealed class MemApiCombatFrameSnapshotSource(
         _lastPlayerVelocityId = 0;
         _lastPlayerVelocity = null;
         _combatStartedAtMs = null;
+        if (_eventCapture is MemApiCombatEventCapture capture)
+            capture.ClearLastCasts();
     }
 
     private void DiffEnemyCasts(long nowMs)
@@ -1126,6 +1128,8 @@ internal sealed class MemApiCombatFrameSnapshotSource(
             // 否则池化退场的 EventObj（EventState == 7）会始终退化为 0 导致地面毒区永不清退。
             eventState = ReadEventState(gameObject.Address);
         }
+        if (cast is not { IsCasting: true } && _eventCapture is MemApiCombatEventCapture castCapture)
+            castCapture.RemoveLastCast(gameObject.EntityId);
         return new EntitySnapshot(gameObject.EntityId, gameObject.BaseId, category,
             gameObject.Position, gameObject.HitboxRadius, gameObject.Rotation,
             IsMoving: null, IsCasting: cast?.IsCasting, CastActionId: CastingActionId(cast),
@@ -1150,8 +1154,8 @@ internal sealed class MemApiCombatFrameSnapshotSource(
             Role = player is null ? null : ToJobRole(playerJobId, MemApiCombat.ReadClassJobRole(player.ClassJob)),
             IsCastInterruptible = cast is { IsCasting: true } currentCast ? currentCast.Interruptible : null,
             CastTargetObjectId = ResolveCastTarget(cast, useFrameMap),
-            CastLocation = ReadCastLocation(cast),
-            CastRotation = ReadCastRotation(cast),
+            CastLocation = ReadCastLocation(gameObject.EntityId, cast),
+            CastRotation = ReadCastRotation(gameObject.Address, gameObject.EntityId, cast, isCharacter: gameObject is ICharacter),
             ObjectKind = ToEntityObjectKind(gameObject.ObjectKind),
             OwnerObjectId = gameObject.OwnerId is > 0 and not 0xE0000000 and var ownerId ? ownerId : null,
             EventState = eventState,
@@ -1310,6 +1314,7 @@ internal sealed class MemApiCombatFrameSnapshotSource(
         public static readonly nuint NamePlateIconId;
         public static readonly nuint ModelState;
         public static readonly nuint AnimState;
+        public static readonly nuint CastRotation;
         public static readonly nuint ObjectSpanStart;
         public static readonly nuint ObjectSpanSize;
         public static readonly nuint TimelineSpanStart;
@@ -1331,6 +1336,7 @@ internal sealed class MemApiCombatFrameSnapshotSource(
             Character chara = default;
             ModelState = (nuint)((byte*)&chara.Timeline.ModelState - (byte*)&chara);
             AnimState = (nuint)((byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(chara.Timeline.AnimationState)) - (byte*)&chara);
+            CastRotation = (nuint)((byte*)&chara.CastRotation - (byte*)&chara);
 
             var tlMin = Math.Min(ModelState, AnimState);
             var tlMax = Math.Max(ModelState + 1, AnimState + 2);
@@ -1380,10 +1386,13 @@ internal sealed class MemApiCombatFrameSnapshotSource(
     // 非本地角色额外加 0.3s（游戏上报的 NPC 读条剩余固定短约 0.3s），玩家自身不加以免偏移滑步窗口。
     private static uint? CastingActionId(in CastInfo? cast) => cast is { IsCasting: true } value ? value.ActionId : null;
 
-    private static System.Numerics.Vector3? ReadCastLocation(in CastInfo? cast)
+    private System.Numerics.Vector3? ReadCastLocation(ulong entityId, in CastInfo? cast)
     {
         if (cast is not { IsCasting: true } value)
             return null;
+        if (_eventCapture is MemApiCombatEventCapture capture
+            && capture.TryGetLastCastLocation(entityId, value.ActionId, out var packetLoc))
+            return packetLoc;
         System.Numerics.Vector3 location = value.TargetLocation;
         return float.IsFinite(location.X)
             && float.IsFinite(location.Y)
@@ -1393,10 +1402,32 @@ internal sealed class MemApiCombatFrameSnapshotSource(
             : null;
     }
 
-    private static float? ReadCastRotation(in CastInfo? cast)
+    private unsafe float? ReadCastRotation(nint address, ulong entityId, in CastInfo? cast, bool isCharacter)
     {
         if (cast is not { IsCasting: true } value)
             return null;
+        // FFXIV 敌方/Helper 读条朝向由服务端写入 Character.CastRotation（+0x231C），CastInfo.Rotation 对 NPC 常为 0。
+        if (isCharacter && address != 0)
+        {
+            float charCastRot = 0f;
+            if (NativeCaptureMemory.TryCopy(
+                    (float*)((byte*)address + NativeTrustOffsets.CastRotation),
+                    MemoryMarshal.CreateSpan(ref charCastRot, 1))
+                && float.IsFinite(charCastRot))
+            {
+                if (MathF.Abs(charCastRot) > 1e-6f)
+                    return charCastRot;
+                if (float.IsFinite(value.Rotation) && MathF.Abs(value.Rotation) > 1e-6f)
+                    return value.Rotation;
+                if (_eventCapture is MemApiCombatEventCapture rotCapture
+                    && rotCapture.TryGetLastCastRotation(entityId, value.ActionId, out var packetRot))
+                    return packetRot;
+                return charCastRot;
+            }
+        }
+        if (_eventCapture is MemApiCombatEventCapture fallbackCapture
+            && fallbackCapture.TryGetLastCastRotation(entityId, value.ActionId, out var fallbackRot))
+            return fallbackRot;
         return float.IsFinite(value.Rotation) ? value.Rotation : null;
     }
 

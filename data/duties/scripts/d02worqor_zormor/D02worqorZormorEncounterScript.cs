@@ -1,0 +1,1253 @@
+using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Mechanics;
+
+namespace AEAssist4.DutyScripts.D02worqorZormor;
+
+/// <summary>
+/// Encounter script for Worqor Zormor (Territory 1193, CFC 824).
+/// Verified against BossModReborn Dawntrail/Dungeon/D02WorqorZormor/*.cs.
+/// </summary>
+public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
+{
+    public const string Key = "d02worqor_zormor";
+    public const uint MapTerritoryId = 1193u;
+
+    public override string DutyKey => Key;
+    public override uint TerritoryId => MapTerritoryId;
+
+    public D02worqorZormorEncounterScript()
+    {
+        RegisterBoss(new D021RyoqorTertehModule(), [0x4159u]);
+        RegisterBoss(new D022KahderyorModule(), [0x415Du]);
+        RegisterBoss(new D023GurfurlurModule(), [0x415Fu]);
+    }
+
+    private sealed class D021RyoqorTertehModule : EncounterModule
+    {
+        private static readonly Vector2 ArenaCenterXZ = new(-108f, 119f);
+        private static readonly ArenaCutout[] InitialCutouts =
+        [
+            ArenaCutout.Rect(new Vector2(-108f, 141.95f), 20f, 1.25f),
+            ArenaCutout.Rect(new Vector2(-108f, 96.25f), 20f, 1.25f),
+        ];
+
+        private static ArenaBoundsSpec BuildInitialBounds() =>
+            ArenaBoundsSpec.CustomMultiDiff(ArenaCenterXZ, 22.5f, 0f, InitialCutouts);
+
+        public D021RyoqorTertehModule()
+            : base(BuildInitialBounds())
+        {
+            RegisterComponents();
+        }
+
+        protected override void OnInitializeComponents() => RegisterComponents();
+
+        private void RegisterComponents()
+        {
+            // Source: Dawntrail/Dungeon/D02WorqorZormor/D021RyoqorTerteh.cs
+            ActivatePersistentComponent(new ArenaChangeComponent(this));
+            ActivatePersistentComponent(new IceScreamFrozenSwirlComponent(this));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 36281u, 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 36278u, HazardShape.Rect, 50f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new CombatHintsComponent(this, [
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36280u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
+            ]));
+        }
+
+        private sealed class ArenaChangeComponent : EncounterComponent
+        {
+            private const uint AidFrostingFracas = 36280u;
+            private bool _shrunk;
+            private bool _warningActive;
+            private float _warnStartSec;
+            private float _warnEndSec;
+
+            public ArenaChangeComponent(EncounterModule module) : base(module) { }
+
+            public override void Reset()
+            {
+                _shrunk = false;
+                _warningActive = false;
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != AidFrostingFracas || _shrunk)
+                    return;
+                _warningActive = true;
+                _warnEndSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f) + 0.6f;
+                _warnStartSec = MathF.Max(nowSec, _warnEndSec - 0.35f);
+            }
+
+            public override void OnMapEffect(in MapEffectEvent mapEffect)
+            {
+                if (mapEffect.Index == 0x17 && mapEffect.State == 0x00020001u)
+                {
+                    _shrunk = true;
+                    _warningActive = false;
+                    Module.SetCurrentBounds(ArenaBoundsSpec.Circle(ArenaCenterXZ, 20f));
+                }
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                if (_warningActive && world.NowSec > _warnEndSec + 0.5f)
+                    _warningActive = false;
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (_shrunk)
+                    sink.SetArenaBounds(ArenaBoundsSpec.Circle(ArenaCenterXZ, 20f));
+                if (_warningActive)
+                {
+                    sink.SubmitHazard(HazardSpec.Donut(
+                        ArenaCenterXZ, 20f, 23f, _warnStartSec, _warnEndSec,
+                        HazardCertainty.DeterministicStatic, 0UL, 0x021001u, dangerWeight: 2f));
+                }
+            }
+        }
+
+        private sealed class IceScreamFrozenSwirlComponent : EncounterComponent
+        {
+            private const uint AidIceScream = 36270u;
+            private const uint AidFrozenSwirlVisual = 36271u;
+            private const uint AidFrozenSwirl = 36272u;
+            private const uint TetherFreeze = 272u;
+            private const int MaxEntries = 8;
+
+            private struct AoeEntry
+            {
+                public ulong ActorId;
+                public uint HazardId;
+                public bool IsRect;
+                public Vector2 PosXZ;
+                public float RotRad;
+                public float EndSec;
+            }
+
+            private readonly AoeEntry[] _entries = new AoeEntry[MaxEntries];
+            private int _count;
+            private int _tetherCount;
+            private byte _tutorial;
+            private uint _seq = 1u;
+
+            public IceScreamFrozenSwirlComponent(EncounterModule module) : base(module) { }
+
+            public override void Reset()
+            {
+                Array.Clear(_entries, 0, _count);
+                _count = 0;
+                _tetherCount = 0;
+                _tutorial = 0;
+                _seq = 1u;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidIceScream);
+                sink.RegisterOwnedActionId(AidFrozenSwirlVisual);
+                sink.RegisterOwnedActionId(AidFrozenSwirl);
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                bool isRect;
+                if (cast.ActionId == AidIceScream)
+                    isRect = true;
+                else if (cast.ActionId == AidFrozenSwirlVisual)
+                    isRect = false;
+                else
+                    return;
+
+                if (_count >= MaxEntries)
+                    return;
+
+                _entries[_count++] = new AoeEntry
+                {
+                    ActorId = caster.EntityId,
+                    HazardId = 0x021100u + _seq++,
+                    IsRect = isRect,
+                    PosXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
+                    RotRad = cast.RotationRad,
+                    EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 12f
+                };
+            }
+
+            public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
+            {
+                if (tether.TetherId != TetherFreeze)
+                    return;
+
+                for (var i = 0; i < _count; i++)
+                {
+                    if (_entries[i].ActorId != source.EntityId)
+                        continue;
+
+                    _entries[i].EndSec = nowSec + 14.9f;
+                    _tetherCount++;
+                    var isTutorial = _tutorial < 2;
+                    if ((isTutorial && _tetherCount == 2) || (!isTutorial && _tetherCount == 4))
+                        SortByEndSec();
+                    return;
+                }
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != AidIceScream && cast.ActionId != AidFrozenSwirlVisual)
+                    return;
+
+                for (var i = 0; i < _count; i++)
+                {
+                    if (_entries[i].ActorId != caster.EntityId)
+                        continue;
+
+                    RemoveAt(i);
+                    if (_count == 0)
+                    {
+                        _tutorial++;
+                        _tetherCount = 0;
+                    }
+                    return;
+                }
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                for (var i = _count - 1; i >= 0; i--)
+                {
+                    if (world.NowSec > _entries[i].EndSec + 0.5f)
+                        RemoveAt(i);
+                }
+                if (_count == 0 && _tetherCount > 0)
+                    _tetherCount = 0;
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (_tetherCount == 0 || _count == 0)
+                    return;
+
+                var isTutorial = _tutorial < 2;
+                var max = _count > 1 && isTutorial ? 2 : _count > 3 && !isTutorial ? 4 : _count;
+                for (var i = 0; i < max; i++)
+                {
+                    ref readonly var e = ref _entries[i];
+                    var startSec = MathF.Max(world.NowSec, e.EndSec - 0.35f);
+                    var spec = e.IsRect
+                        ? HazardSpec.Rect(e.PosXZ, e.RotRad, 20f, 10f, startSec, e.EndSec, ownerEntityId: e.ActorId, id: e.HazardId, dangerWeight: 2f)
+                        : HazardSpec.Circle(e.PosXZ, 15f, startSec, e.EndSec, ownerEntityId: e.ActorId, id: e.HazardId, dangerWeight: 2f);
+                    sink.SubmitHazard(in spec);
+                }
+            }
+
+            private void SortByEndSec()
+            {
+                for (var i = 1; i < _count; i++)
+                {
+                    var key = _entries[i];
+                    var j = i - 1;
+                    while (j >= 0 && _entries[j].EndSec > key.EndSec)
+                    {
+                        _entries[j + 1] = _entries[j];
+                        j--;
+                    }
+                    _entries[j + 1] = key;
+                }
+            }
+
+            private void RemoveAt(int idx)
+            {
+                var rem = _count - idx - 1;
+                if (rem > 0)
+                    Array.Copy(_entries, idx + 1, _entries, idx, rem);
+                _entries[--_count] = default;
+            }
+        }
+    }
+
+    private sealed class D022KahderyorModule : EncounterModule
+    {
+        private const float DegToRad = MathF.PI / 180f;
+        private static readonly Vector2 ArenaCenterXZ = new(-53f, -57f);
+        private static readonly ArenaCutout[] ArenaCutouts =
+        [
+            ArenaCutout.Rect(new Vector2(-72.5f, -57f), 0.75f, 20f),
+            ArenaCutout.Rect(new Vector2(-53f, -37f), 20f, 1.5f),
+        ];
+
+        private static ArenaBoundsSpec BuildArenaBounds() =>
+            ArenaBoundsSpec.CustomMultiDiff(ArenaCenterXZ, 19.5f, 0f, ArenaCutouts);
+
+        public D022KahderyorModule()
+            : base(BuildArenaBounds())
+        {
+            RegisterComponents();
+        }
+
+        protected override void OnInitializeComponents() => RegisterComponents();
+
+        private void RegisterComponents()
+        {
+            // Source: Dawntrail/Dungeon/D02WorqorZormor/D022Kahderyor.cs
+            var windEarth = ActivatePersistentComponent(new WindEarthShotComponent(this));
+            ActivatePersistentComponent(new WindShotStackComponent(this, windEarth));
+            ActivatePersistentComponent(new AddsPriorityComponent(this, [0x415Eu], priority: 1, reasonCode: "d022_debris"));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 36298u, 6f));
+            ActivatePersistentComponent(new Gaze(this, 36297u, invertLookAt: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 36294u, HazardShape.Donut, 40f, 8f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 36293u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 36295u, 6f));
+            ActivatePersistentComponent(new TowerComponent(this, 36153u, defaultRadiusYalms: 6f, defaultMinSoakers: 4, defaultMaxSoakers: 4));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 36290u, HazardShape.Rect, 50f, 1f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new CombatHintsComponent(this, [
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36282u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
+            ]));
+        }
+
+        private sealed class WindEarthShotComponent : EncounterComponent
+        {
+            private const uint StateWind = 0x00800040u;
+            private const uint StateEarth = 0x00200010u;
+
+            private static readonly float[] AnglesRad =
+            [
+                119.997f * DegToRad,
+                29.996f * DegToRad,
+                -80.001f * DegToRad,
+                99.996f * DegToRad,
+            ];
+
+            private static readonly Vector2[] Positions =
+            [
+                new(-43f, -57f),
+                new(-63f, -57f),
+                new(-53f, -47f),
+                new(-53f, -67f),
+            ];
+
+            private enum PatternKind : byte
+            {
+                None = 0,
+                DonutAtPos = 1,
+                CircleAtPos = 2,
+                WindLinesSafe = 3,
+                EarthLinesHazard = 4,
+            }
+
+            private PatternKind _pattern;
+            private byte _index;
+            private Vector2 _pos;
+            private Vector2 _linePos0;
+            private Vector2 _linePos1;
+            private Vector2 _linePos2;
+            private float _lineRot0;
+            private float _lineRot1;
+            private float _lineRot2;
+            private float _startSec;
+            private float _endSec;
+
+            public WindEarthShotComponent(EncounterModule module) : base(module) { }
+
+            public bool IsActive => _pattern != PatternKind.None;
+
+            public override void Reset()
+            {
+                _pattern = PatternKind.None;
+                _index = 0;
+            }
+
+            public override void OnMapEffect(in MapEffectEvent mapEffect)
+            {
+                var state = mapEffect.State;
+                if (state == StateWind || state == StateEarth)
+                {
+                    var isWind = state == StateWind;
+                    _index = mapEffect.Index;
+                    _startSec = mapEffect.ObservedAtSec;
+                    _endSec = mapEffect.ObservedAtSec + 5.9f;
+                    switch (mapEffect.Index)
+                    {
+                        case 0x1E:
+                            _pattern = isWind ? PatternKind.DonutAtPos : PatternKind.CircleAtPos;
+                            _pos = Positions[0];
+                            break;
+                        case 0x1F:
+                            _pattern = isWind ? PatternKind.DonutAtPos : PatternKind.CircleAtPos;
+                            _pos = Positions[1];
+                            break;
+                        case 0x20:
+                            _pattern = isWind ? PatternKind.WindLinesSafe : PatternKind.EarthLinesHazard;
+                            _linePos0 = Positions[0];
+                            _linePos1 = Positions[2];
+                            _linePos2 = Positions[3];
+                            _lineRot0 = AnglesRad[1];
+                            _lineRot1 = AnglesRad[3];
+                            _lineRot2 = AnglesRad[0];
+                            break;
+                        case 0x21:
+                            _pattern = isWind ? PatternKind.WindLinesSafe : PatternKind.EarthLinesHazard;
+                            _linePos0 = Positions[1];
+                            _linePos1 = Positions[2];
+                            _linePos2 = Positions[3];
+                            _lineRot0 = AnglesRad[1];
+                            _lineRot1 = AnglesRad[0];
+                            _lineRot2 = AnglesRad[2];
+                            break;
+                    }
+                }
+                else if (state is 0x02000001u or 0x04000004u or 0x08000004u or 0x01000001u)
+                {
+                    _pattern = PatternKind.None;
+                }
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                if (_pattern != PatternKind.None && world.NowSec > _endSec + 0.5f)
+                    _pattern = PatternKind.None;
+            }
+
+            public bool IsPositionSafeForWindStack(Vector2 pos)
+            {
+                return _pattern switch
+                {
+                    PatternKind.DonutAtPos => Vector2.DistanceSquared(pos, _pos) <= 64f,
+                    PatternKind.WindLinesSafe => IsInsideLine(pos, _linePos0, _lineRot0, 1f)
+                        || IsInsideLine(pos, _linePos1, _lineRot1, 1f)
+                        || IsInsideLine(pos, _linePos2, _lineRot2, 1f),
+                    PatternKind.CircleAtPos => Vector2.DistanceSquared(pos, _pos) > 225f,
+                    PatternKind.EarthLinesHazard => !IsInsideLine(pos, _linePos0, _lineRot0, 7f)
+                        && !IsInsideLine(pos, _linePos1, _lineRot1, 7f)
+                        && !IsInsideLine(pos, _linePos2, _lineRot2, 7f),
+                    _ => true
+                };
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                switch (_pattern)
+                {
+                    case PatternKind.DonutAtPos:
+                        sink.SubmitHazard(HazardSpec.Donut(_pos, 8f, 50f, _startSec, _endSec, id: 0x022001u, dangerWeight: 2f));
+                        break;
+                    case PatternKind.CircleAtPos:
+                        sink.SubmitHazard(HazardSpec.Circle(_pos, 15f, _startSec, _endSec, id: 0x022002u, dangerWeight: 2f));
+                        break;
+                    case PatternKind.WindLinesSafe:
+                    {
+                        var safePt = FindClosestPointOnLines(world.Player.PosXZ);
+                        sink.SubmitGoal(new GoalHintSpec
+                        {
+                            Kind = GoalHintKind.PointAnchor,
+                            TargetXZ = safePt,
+                            RadiusYalms = 1.5f,
+                            TargetPartyMask = PartyBitMask.All8,
+                            Weight = 6f,
+                            StartSec = _startSec,
+                            EndSec = _endSec,
+                            IsMandatory = true
+                        });
+                        EmitLineMarker(sink, 0x022010u, _linePos0, _lineRot0);
+                        EmitLineMarker(sink, 0x022011u, _linePos1, _lineRot1);
+                        EmitLineMarker(sink, 0x022012u, _linePos2, _lineRot2);
+                        break;
+                    }
+                    case PatternKind.EarthLinesHazard:
+                    {
+                        sink.SubmitHazard(HazardSpec.Rect(_linePos0, _lineRot0, 50f, 7f, _startSec, _endSec, backLengthYalms: 50f, id: 0x022020u, dangerWeight: 2f));
+                        sink.SubmitHazard(HazardSpec.Rect(_linePos1, _lineRot1, 50f, 7f, _startSec, _endSec, backLengthYalms: 50f, id: 0x022021u, dangerWeight: 2f));
+                        sink.SubmitHazard(HazardSpec.Rect(_linePos2, _lineRot2, 50f, 7f, _startSec, _endSec, backLengthYalms: 50f, id: 0x022022u, dangerWeight: 2f));
+                        if (world.Player.Role != JobRole.Tank)
+                        {
+                            var is20 = _index == 0x20;
+                            var dirRad = is20 ? -40f * DegToRad : 0f;
+                            var halfW = is20 ? 1f : 10f;
+                            sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ, dirRad, 20f, halfW, _startSec, _endSec, backLengthYalms: 20f, id: 0x022023u, dangerWeight: 1.5f));
+                        }
+                        else
+                        {
+                            sink.SubmitGoal(new GoalHintSpec
+                            {
+                                Kind = GoalHintKind.PointAnchor,
+                                TargetXZ = ArenaCenterXZ,
+                                RadiusYalms = 12f,
+                                TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                                Weight = 4f,
+                                StartSec = _startSec,
+                                EndSec = _endSec,
+                                IsMandatory = true
+                            });
+                        }
+                        break;
+                    }
+                }
+            }
+
+            private static bool IsInsideLine(Vector2 pt, Vector2 lineOrigin, float rotRad, float halfWidth)
+            {
+                var fwd = MechanicsMath.DirectionFromFacing(rotRad);
+                var right = new Vector2(-fwd.Y, fwd.X);
+                var d = pt - lineOrigin;
+                var along = MathF.Abs(Vector2.Dot(d, fwd));
+                var perp = MathF.Abs(Vector2.Dot(d, right));
+                return along <= 50f && perp <= halfWidth;
+            }
+
+            private Vector2 FindClosestPointOnLines(Vector2 playerPos)
+            {
+                var best = ProjectOntoLine(playerPos, _linePos0, _lineRot0);
+                var bestDist = Vector2.DistanceSquared(playerPos, best);
+                var p1 = ProjectOntoLine(playerPos, _linePos1, _lineRot1);
+                var d1 = Vector2.DistanceSquared(playerPos, p1);
+                if (d1 < bestDist) { best = p1; bestDist = d1; }
+                var p2 = ProjectOntoLine(playerPos, _linePos2, _lineRot2);
+                if (Vector2.DistanceSquared(playerPos, p2) < bestDist) best = p2;
+                return best;
+            }
+
+            private static Vector2 ProjectOntoLine(Vector2 playerPos, Vector2 lineOrigin, float rotRad)
+            {
+                var fwd = MechanicsMath.DirectionFromFacing(rotRad);
+                var t = Vector2.Dot(playerPos - lineOrigin, fwd);
+                var proj = lineOrigin + fwd * t;
+                var fromCenter = proj - ArenaCenterXZ;
+                var len = fromCenter.Length();
+                if (len > 17.5f)
+                    proj = ArenaCenterXZ + fromCenter * (17.5f / len);
+                return proj;
+            }
+
+            private void EmitLineMarker(IMechanicSink sink, uint id, Vector2 origin, float rotRad)
+            {
+                var fwd = MechanicsMath.DirectionFromFacing(rotRad);
+                sink.SubmitRadarMarker(new RadarMarkerSpec
+                {
+                    Id = id,
+                    Kind = RadarMarkerKind.LineLink,
+                    PosXZ = origin - fwd * 18f,
+                    SecondaryXZ = origin + fwd * 18f,
+                    ExpiresAtSec = _endSec,
+                    Label = "SAFE"
+                });
+            }
+        }
+
+        private sealed class WindShotStackComponent : EncounterComponent
+        {
+            private const uint AidWindShot = 36296u;
+            private const uint IconWindShot = 511u;
+            private readonly WindEarthShotComponent _windEarth;
+            private bool _active;
+            private ulong _targetId;
+            private float _startSec;
+            private float _endSec;
+
+            public WindShotStackComponent(EncounterModule module, WindEarthShotComponent windEarth) : base(module)
+            {
+                _windEarth = windEarth;
+            }
+
+            public override void Reset()
+            {
+                _active = false;
+                _targetId = 0UL;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidWindShot);
+                sink.RegisterOwnedHeadmarkerId(IconWindShot);
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != AidWindShot)
+                    return;
+                _active = true;
+                _targetId = cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.CastTargetId;
+                _startSec = nowSec;
+                _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f;
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == AidWindShot)
+                {
+                    _active = false;
+                    _targetId = 0UL;
+                }
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                if (_active && world.NowSec > _endSec + 0.25f)
+                    _active = false;
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (!_active)
+                    return;
+
+                if (!_windEarth.IsActive)
+                {
+                    if (_targetId == 0UL || _targetId == world.Player.EntityId)
+                        return;
+                    if (!world.TryFindActor(_targetId, out var target) || target.IsDead)
+                        return;
+                    sink.SubmitHazard(HazardSpec.Donut(
+                        target.PosXZ, 5f, 10f, _startSec, _endSec,
+                        HazardCertainty.AllyOwnedDynamic, _targetId, AidWindShot, dangerWeight: 2f));
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.StackOnAlly,
+                        TargetXZ = target.PosXZ,
+                        RadiusYalms = 4.8f,
+                        TargetEntityId = _targetId,
+                        TargetPartyMask = PartyBitMask.All8,
+                        Weight = 5f,
+                        StartSec = _startSec,
+                        EndSec = _endSec,
+                        IsMandatory = true
+                    });
+                    return;
+                }
+
+                // Prefer stacking on the closest safe ally while crystal lines/donuts are active.
+                var selfId = world.Player.EntityId;
+                var selfPos = world.Player.PosXZ;
+                var hasSafeAlly = false;
+                var bestDistSq = float.MaxValue;
+                var bestAllyId = 0UL;
+                var bestAllyPos = Vector2.Zero;
+
+                for (var i = 0; i < world.Party.Length; i++)
+                {
+                    ref readonly var p = ref world.Party[i];
+                    if (p.EntityId == selfId || p.IsDead)
+                        continue;
+                    if (!_windEarth.IsPositionSafeForWindStack(p.PosXZ))
+                        continue;
+
+                    var dSq = Vector2.DistanceSquared(selfPos, p.PosXZ);
+                    if (dSq < bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        bestAllyId = p.EntityId;
+                        bestAllyPos = p.PosXZ;
+                        hasSafeAlly = true;
+                    }
+                }
+
+                if (hasSafeAlly)
+                {
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.StackOnAlly,
+                        TargetXZ = bestAllyPos,
+                        RadiusYalms = 1.66f,
+                        TargetEntityId = bestAllyId,
+                        TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                        Weight = 7f,
+                        StartSec = _startSec,
+                        EndSec = _endSec,
+                        IsMandatory = true
+                    });
+                }
+            }
+        }
+    }
+
+    private sealed class D023GurfurlurModule : EncounterModule
+    {
+        private const float DegToRad = MathF.PI / 180f;
+        private static readonly Vector2 ArenaCenterXZ = new(-54f, -195f);
+
+        public D023GurfurlurModule()
+            : base(ArenaBoundsSpec.Rect(ArenaCenterXZ, 24.5f, 24.5f))
+        {
+            RegisterComponents();
+        }
+
+        protected override void OnInitializeComponents() => RegisterComponents();
+
+        private void RegisterComponents()
+        {
+            // Source: Dawntrail/Dungeon/D02WorqorZormor/D023Gurfurlur.cs
+            ActivatePersistentComponent(new ArenaChangeComponent(this));
+            ActivatePersistentComponent(new AuraSphereComponent(this));
+            var allfire = ActivatePersistentComponent(new AllfireComponent(this));
+            ActivatePersistentComponent(new GreatFloodComponent(this, allfire));
+            ActivatePersistentComponent(new SledgeHammerLineStackComponent(this));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 36306u, 6f));
+            ActivatePersistentComponent(new KnockbackComponent(this, 36310u, 15f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+            var whirlwinds = ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 16736u, dropActionId: 0u, despawnEventState: 7));
+            ActivatePersistentComponent(new Windswrath2Component(this, whirlwinds));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 36302u, HazardShape.Rect, 4f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new CombatHintsComponent(this, [
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36320u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36307u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36310u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 39074u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36375u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
+            ]));
+        }
+
+        private sealed class ArenaChangeComponent : EncounterComponent
+        {
+            private const uint AidHeavingHaymaker = 36375u;
+            private bool _shrunk;
+            private bool _warningActive;
+            private float _warnStartSec;
+            private float _warnEndSec;
+
+            public ArenaChangeComponent(EncounterModule module) : base(module) { }
+
+            public override void Reset()
+            {
+                _shrunk = false;
+                _warningActive = false;
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != AidHeavingHaymaker || _shrunk)
+                    return;
+                _warningActive = true;
+                _warnEndSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 5.3f) + 0.6f;
+                _warnStartSec = MathF.Max(nowSec, _warnEndSec - 0.35f);
+            }
+
+            public override void OnMapEffect(in MapEffectEvent mapEffect)
+            {
+                if (mapEffect.Index == 0x18 && mapEffect.State == 0x00020001u)
+                {
+                    _shrunk = true;
+                    _warningActive = false;
+                    Module.SetCurrentBounds(ArenaBoundsSpec.Rect(ArenaCenterXZ, 20f, 20f));
+                }
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                if (_warningActive && world.NowSec > _warnEndSec + 0.5f)
+                    _warningActive = false;
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (_shrunk)
+                    sink.SetArenaBounds(ArenaBoundsSpec.Rect(ArenaCenterXZ, 20f, 20f));
+                if (_warningActive)
+                {
+                    // Outer ring between 20 and 24.5 square.
+                    sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ + new Vector2(0f, -22.25f), 0f, 2.25f, 24.5f, _warnStartSec, _warnEndSec, backLengthYalms: 2.25f, id: 0x023001u, dangerWeight: 2f));
+                    sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ + new Vector2(0f, 22.25f), 0f, 2.25f, 24.5f, _warnStartSec, _warnEndSec, backLengthYalms: 2.25f, id: 0x023002u, dangerWeight: 2f));
+                    sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ + new Vector2(-22.25f, 0f), 0f, 20f, 2.25f, _warnStartSec, _warnEndSec, backLengthYalms: 20f, id: 0x023003u, dangerWeight: 2f));
+                    sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ + new Vector2(22.25f, 0f), 0f, 20f, 2.25f, _warnStartSec, _warnEndSec, backLengthYalms: 20f, id: 0x023004u, dangerWeight: 2f));
+                }
+            }
+        }
+
+        private sealed class AuraSphereComponent : EncounterComponent
+        {
+            private const uint OidAuraSphere = 0x4162u;
+
+            public AuraSphereComponent(EncounterModule module) : base(module) { }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                var hasAny = false;
+                var selfPos = world.Player.PosXZ;
+                var bestDistSq = float.MaxValue;
+                var bestPos = Vector2.Zero;
+
+                for (var i = 0; i < world.Actors.Length; i++)
+                {
+                    ref readonly var a = ref world.Actors[i];
+                    if (a.DataId != OidAuraSphere || a.IsDead)
+                        continue;
+
+                    hasAny = true;
+                    sink.SubmitRadarMarker(new RadarMarkerSpec
+                    {
+                        Id = 0x023200u ^ unchecked((uint)a.EntityId),
+                        Kind = RadarMarkerKind.CircleRing,
+                        PosXZ = a.PosXZ,
+                        RadiusYalms = 1f,
+                        Label = "ORB"
+                    });
+
+                    var dSq = Vector2.DistanceSquared(selfPos, a.PosXZ);
+                    if (dSq < bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        bestPos = a.PosXZ;
+                    }
+                }
+
+                if (hasAny)
+                {
+                    sink.SubmitSprintWindow(new SprintWindowSpec
+                    {
+                        WindowId = 0x023201u,
+                        Priority = SprintPriority.ContingencySafety,
+                        StartSec = world.NowSec,
+                        EndSec = world.NowSec + 4f,
+                        MinDistanceYalms = 8f,
+                        ReasonCode = "d023_orbs"
+                    });
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.SoakDisk,
+                        TargetXZ = bestPos,
+                        RadiusYalms = 1f,
+                        TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                        Weight = 8f,
+                        StartSec = world.NowSec,
+                        EndSec = world.NowSec + 5f,
+                        IsMandatory = true
+                    });
+                }
+            }
+        }
+
+        private sealed class AllfireComponent : EncounterComponent
+        {
+            private const uint AidAllfire1 = 36303u;
+            private const uint AidAllfire2 = 36304u;
+            private const uint AidAllfire3 = 36305u;
+            private const uint AidGreatFlood = 36307u;
+            private const int MaxEntries = 16;
+
+            private struct AoeEntry
+            {
+                public uint HazardId;
+                public Vector2 PosXZ;
+                public float RotRad;
+                public float EndSec;
+            }
+
+            private readonly AoeEntry[] _entries = new AoeEntry[MaxEntries];
+            private int _count;
+            private bool _first = true;
+            private uint _seq = 1u;
+
+            public AllfireComponent(EncounterModule module) : base(module) { }
+
+            public int ActiveCount => _count;
+
+            public override void Reset()
+            {
+                Array.Clear(_entries, 0, _count);
+                _count = 0;
+                _first = true;
+                _seq = 1u;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidAllfire1);
+                sink.RegisterOwnedActionId(AidAllfire2);
+                sink.RegisterOwnedActionId(AidAllfire3);
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (_first && (cast.ActionId == AidAllfire1 || cast.ActionId == AidAllfire2 || cast.ActionId == AidAllfire3))
+                {
+                    if (_count >= MaxEntries)
+                        return;
+                    _entries[_count++] = new AoeEntry
+                    {
+                        HazardId = 0x023300u + _seq++,
+                        PosXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
+                        RotRad = cast.RotationRad,
+                        EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 7f
+                    };
+                    if (_count == MaxEntries)
+                        SortByEndSec();
+                }
+                else if (!_first && cast.ActionId == AidGreatFlood)
+                {
+                    if (_count >= MaxEntries)
+                        return;
+                    _entries[_count++] = new AoeEntry
+                    {
+                        HazardId = 0x023350u + _seq++,
+                        PosXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
+                        RotRad = cast.RotationRad,
+                        EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 7f
+                    };
+                }
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (_count == 0)
+                    return;
+                if (cast.ActionId is AidAllfire1 or AidAllfire2 or AidAllfire3 or AidGreatFlood)
+                {
+                    RemoveAt(0);
+                    if (_count == 0)
+                        _first = false;
+                }
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                for (var i = _count - 1; i >= 0; i--)
+                {
+                    if (world.NowSec > _entries[i].EndSec + 0.5f)
+                        RemoveAt(i);
+                }
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (_count == 0)
+                    return;
+
+                if (!_first)
+                {
+                    ref readonly var safe = ref _entries[0];
+                    var fwd = MechanicsMath.DirectionFromFacing(safe.RotRad);
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.PointAnchor,
+                        TargetXZ = safe.PosXZ + fwd * 2.5f,
+                        RadiusYalms = 8f,
+                        TargetPartyMask = PartyBitMask.All8,
+                        Weight = 6f,
+                        StartSec = world.NowSec,
+                        EndSec = safe.EndSec,
+                        IsMandatory = true
+                    });
+                    return;
+                }
+
+                var max = _count >= 12 ? 12 : _count >= 8 ? 8 : _count >= 4 ? 4 : _count;
+                var deadline = _entries[0].EndSec + 1f;
+                for (var i = 0; i < max; i++)
+                {
+                    ref readonly var e = ref _entries[i];
+                    var isImminent = e.EndSec < deadline;
+                    var startSec = MathF.Max(world.NowSec, e.EndSec - 0.35f);
+                    sink.SubmitHazard(HazardSpec.Rect(
+                        e.PosXZ, e.RotRad, 10f, 5f, startSec, e.EndSec,
+                        id: e.HazardId, dangerWeight: isImminent ? 3f : 0.7f));
+                }
+            }
+
+            private void SortByEndSec()
+            {
+                for (var i = 1; i < _count; i++)
+                {
+                    var key = _entries[i];
+                    var j = i - 1;
+                    while (j >= 0 && _entries[j].EndSec > key.EndSec)
+                    {
+                        _entries[j + 1] = _entries[j];
+                        j--;
+                    }
+                    _entries[j + 1] = key;
+                }
+            }
+
+            private void RemoveAt(int idx)
+            {
+                var rem = _count - idx - 1;
+                if (rem > 0)
+                    Array.Copy(_entries, idx + 1, _entries, idx, rem);
+                _entries[--_count] = default;
+            }
+        }
+
+        private sealed class GreatFloodComponent : EncounterComponent
+        {
+            private const uint AidGreatFlood = 36307u;
+            private readonly AllfireComponent _allfire;
+            private bool _active;
+            private Vector2 _originXZ;
+            private float _dirRad;
+            private float _startSec;
+            private float _endSec;
+
+            public GreatFloodComponent(EncounterModule module, AllfireComponent allfire) : base(module)
+            {
+                _allfire = allfire;
+            }
+
+            public override void Reset() => _active = false;
+
+            public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(AidGreatFlood);
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != AidGreatFlood)
+                    return;
+                _active = true;
+                _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                _dirRad = cast.RotationRad;
+                _startSec = nowSec;
+                _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 7f;
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == AidGreatFlood)
+                    _active = false;
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                if (_active && world.NowSec > _endSec + 0.2f)
+                    _active = false;
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (!_active)
+                    return;
+
+                sink.SubmitKinematicsOverride(new KinematicsSpec
+                {
+                    Kind = KinematicsKind.Knockback,
+                    OriginXZ = _originXZ,
+                    DirectionRad = _dirRad,
+                    DistanceYalms = 25f,
+                    StartSec = _startSec,
+                    EndSec = _endSec,
+                    IsRadial = false,
+                    ImmuneCanNegate = true,
+                    TargetPartyMask = PartyBitMask.All8
+                });
+
+                if (_allfire.ActiveCount == 0)
+                {
+                    var fwd = MechanicsMath.DirectionFromFacing(_dirRad);
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.PointAnchor,
+                        TargetXZ = _originXZ + fwd * 7.5f,
+                        RadiusYalms = 7.5f,
+                        TargetPartyMask = PartyBitMask.All8,
+                        Weight = 5f,
+                        StartSec = _startSec,
+                        EndSec = _endSec,
+                        IsMandatory = true
+                    });
+                }
+            }
+        }
+
+        private sealed class SledgeHammerLineStackComponent : EncounterComponent
+        {
+            private const uint AidMarker = 36315u;
+            private const uint AidResolve = 39260u;
+            private bool _active;
+            private ulong _targetId;
+            private float _startSec;
+            private float _endSec;
+
+            public SledgeHammerLineStackComponent(EncounterModule module) : base(module) { }
+
+            public override void Reset()
+            {
+                _active = false;
+                _targetId = 0UL;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidMarker);
+                sink.RegisterOwnedActionId(AidResolve);
+            }
+
+            public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == AidMarker && cast.TargetEntityId != 0UL)
+                {
+                    _active = true;
+                    _targetId = cast.TargetEntityId;
+                    _startSec = nowSec;
+                    _endSec = nowSec + 4.9f;
+                }
+                else if (cast.ActionId == AidResolve)
+                {
+                    _active = false;
+                    _targetId = 0UL;
+                }
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                if (_active && world.NowSec > _endSec + 0.5f)
+                    _active = false;
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (!_active || _targetId == 0UL || _targetId == world.Player.EntityId || !world.HasPrimaryBoss)
+                    return;
+                if (!world.TryFindActor(_targetId, out var target) || target.IsDead)
+                    return;
+
+                var srcPos = world.PrimaryBoss.PosXZ;
+                var dir = MechanicsMath.NormalizeOrDefault(target.PosXZ - srcPos, new Vector2(0f, 1f));
+                var stackPos = srcPos + dir * MathF.Min(Vector2.Distance(srcPos, target.PosXZ), 25f);
+                sink.SubmitGoal(new GoalHintSpec
+                {
+                    Kind = GoalHintKind.StackOnAlly,
+                    TargetXZ = stackPos,
+                    RadiusYalms = 2.5f,
+                    TargetEntityId = _targetId,
+                    TargetPartyMask = PartyBitMask.All8,
+                    Weight = 5f,
+                    StartSec = _startSec,
+                    EndSec = _endSec,
+                    IsMandatory = true
+                });
+            }
+        }
+
+        private sealed class Windswrath2Component : EncounterComponent
+        {
+            private const uint AidWindswrath2 = 39074u;
+            private const uint OidBitingWind = 0x4160u;
+            private readonly VoidzoneComponent _whirlwinds;
+
+            private enum WindPattern : byte { None = 0, EWEW = 1, WEWE = 2 }
+            private WindPattern _pattern;
+            private bool _active;
+            private Vector2 _originXZ;
+            private float _startSec;
+            private float _endSec;
+
+            private static readonly float[] AnglesWeWe =
+            [
+                15f * DegToRad,
+                -165f * DegToRad,
+                105f * DegToRad,
+                -75f * DegToRad,
+            ];
+
+            private static readonly float[] AnglesEwEw =
+            [
+                -15f * DegToRad,
+                165f * DegToRad,
+                -105f * DegToRad,
+                75f * DegToRad,
+            ];
+
+            public Windswrath2Component(EncounterModule module, VoidzoneComponent whirlwinds) : base(module)
+            {
+                _whirlwinds = whirlwinds;
+            }
+
+            public override void Reset()
+            {
+                _active = false;
+                _pattern = WindPattern.None;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(AidWindswrath2);
+
+            public override void OnActorCreated(in EncounterActor actor, float nowSec)
+            {
+                if (actor.DataId == OidBitingWind && MathF.Abs(actor.PosXZ.Y + 180f) < 1f)
+                    _pattern = actor.PosXZ.X < ArenaCenterXZ.X ? WindPattern.EWEW : WindPattern.WEWE;
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != AidWindswrath2)
+                    return;
+                _active = true;
+                _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                _startSec = nowSec;
+                _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 15f;
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == AidWindswrath2)
+                    _active = false;
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                if (_active && world.NowSec > _endSec + 0.2f)
+                    _active = false;
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (!_active)
+                    return;
+
+                sink.SubmitKinematicsOverride(new KinematicsSpec
+                {
+                    Kind = KinematicsKind.Knockback,
+                    OriginXZ = _originXZ,
+                    DistanceYalms = 15f,
+                    StartSec = _startSec,
+                    EndSec = _endSec,
+                    IsRadial = true,
+                    ImmuneCanNegate = true,
+                    TargetPartyMask = PartyBitMask.All8
+                });
+
+                if (_whirlwinds.ZoneCount == 0)
+                    return;
+
+                if (_endSec - world.NowSec <= 3f && _pattern != WindPattern.None)
+                {
+                    var angles = _pattern == WindPattern.WEWE ? AnglesWeWe : AnglesEwEw;
+                    var selfPos = world.Player.PosXZ;
+                    var bestPos = _originXZ;
+                    var bestDistSq = float.MaxValue;
+                    for (var i = 0; i < angles.Length; i++)
+                    {
+                        var dir = MechanicsMath.DirectionFromFacing(angles[i]);
+                        var cand = _originXZ + dir * 3.5f;
+                        var dSq = Vector2.DistanceSquared(selfPos, cand);
+                        if (dSq < bestDistSq)
+                        {
+                            bestDistSq = dSq;
+                            bestPos = cand;
+                        }
+                    }
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.PointAnchor,
+                        TargetXZ = bestPos,
+                        RadiusYalms = 1.5f,
+                        TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                        Weight = 6f,
+                        StartSec = world.NowSec,
+                        EndSec = _endSec,
+                        IsMandatory = true
+                    });
+                }
+                else
+                {
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.PointAnchor,
+                        TargetXZ = _originXZ,
+                        RadiusYalms = 8f,
+                        TargetPartyMask = PartyBitMask.All8,
+                        Weight = 4f,
+                        StartSec = world.NowSec,
+                        EndSec = _endSec,
+                        IsMandatory = false
+                    });
+                }
+            }
+        }
+    }
+}

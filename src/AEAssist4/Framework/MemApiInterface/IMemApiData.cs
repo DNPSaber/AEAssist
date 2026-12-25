@@ -63,6 +63,12 @@ public interface IMemApiData
     /// <summary>按 <c>TerritoryId</c> 读取本地化副本名称，来源未提供时返回 null。</summary>
     string? GetTerritoryDutyName(uint territoryId) => null;
 
+    /// <summary>按 <c>TerritoryId</c> 查询资料片版本编号（<c>TerritoryType.ExVersion.RowId</c>），来源未提供时返回 null。</summary>
+    byte? GetTerritoryExVersion(uint territoryId) => null;
+
+    /// <summary>按资料片版本编号查询本地化资料片名称（<c>ExVersion.Name</c>），来源未提供时返回 null。</summary>
+    string? GetExVersionName(byte exVersion) => null;
+
     /// <summary>列出 Lumina <c>DawnContent</c> 收录的支持副本摘要；来源未提供时返回空表。</summary>
     IReadOnlyList<DawnDutyInfo> GetDawnSupportedDuties() => [];
 

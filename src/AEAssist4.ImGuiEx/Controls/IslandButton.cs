@@ -328,14 +328,17 @@ public static class IslandButton
                 fill.W *= hover;
             if (hoverColor is { } tint)
                 fill = UiColors.Mix(fill, tint with { W = fill.W }, 0.26f * hover);
-            drawList.AddRectFilled(min - new Vector2(squash, squash), max + new Vector2(squash, squash), ImGui.GetColorU32(fill), IconRadius * scale);
+            var radiusScale = float.IsFinite(sideLogical) && sideLogical > IconSide ? sideLogical / IconSide : 1f;
+            drawList.AddRectFilled(min - new Vector2(squash, squash), max + new Vector2(squash, squash), ImGui.GetColorU32(fill), IconRadius * scale * radiusScale);
         }
 
         var ink = filled ? UiColors.IslandText : UiColors.Mix(UiColors.IslandGrip, UiColors.IslandText, hover);
         if (hoverColor is { } inkTint)
             ink = UiColors.Mix(ink, inkTint with { W = 1f }, hover);
-        // 小号图标按钮（如 26 的恢复按钮）里的图形跟着按钮等比缩小。
-        var iconRatio = float.IsFinite(sideLogical) && sideLogical > 0f ? MathF.Min(1f, sideLogical / IconSide + 0.1f) : 1f;
+        // 小号图标按钮（如 26 的恢复按钮）和大号缩放按钮里的图形跟着按钮等比缩放。
+        var iconRatio = float.IsFinite(sideLogical) && sideLogical > 0f
+            ? (sideLogical > IconSide ? sideLogical / IconSide : MathF.Min(1f, sideLogical / IconSide + 0.1f))
+            : 1f;
         DrawGlyph(drawList, glyph, (min + max) * 0.5f, scale * iconRatio * (1f + 0.22f * bounce - 0.08f * press), ImGui.GetColorU32(ink));
 
         if (UiAutomationProbe.Enabled)
@@ -348,11 +351,13 @@ public static class IslandButton
     /// （屏幕像素），用于和图标按钮排在同一行。
     /// </summary>
     public static bool Draw(string id, string label, IslandButtonKind kind, Vector4 accentColor, bool isOn = false,
-        bool chevron = false, float rowHeight = 0f, bool enabled = true, float chevronTurn = 0f)
+        bool chevron = false, float rowHeight = 0f, bool enabled = true, float chevronTurn = 0f, float contentScale = 1f)
     {
-        var scale = ImGuiHelpers.GlobalScale;
+        var hasCustomScale = float.IsFinite(contentScale) && contentScale > 0f && MathF.Abs(contentScale - 1f) >= 0.001f;
+        var scale = hasCustomScale ? ImGuiHelpers.GlobalScale * contentScale : ImGuiHelpers.GlobalScale;
+        var targetFontSize = hasCustomScale ? ImGui.GetFontSize() * contentScale : 0f;
         var visible = UiText.VisibleSpan(label);
-        var textSize = ImGui.CalcTextSize(visible);
+        var textSize = hasCustomScale ? UiFont.MeasureScaled(visible, targetFontSize) : ImGui.CalcTextSize(visible);
         var size = ComputeSize(textSize, kind, chevron, scale);
         Metrics(kind, out var padX, out _, out var radius);
 
@@ -453,7 +458,10 @@ public static class IslandButton
         }
 
         var textPos = new Vector2(MathF.Floor(x), MathF.Floor(centerY - textSize.Y * 0.5f));
-        UiFont.Text(drawList, textPos, inkColor, visible);
+        if (hasCustomScale)
+            UiFont.DrawScaled(drawList, textPos, inkColor, visible, targetFontSize);
+        else
+            UiFont.Text(drawList, textPos, inkColor, visible);
 
         if (chevron)
         {

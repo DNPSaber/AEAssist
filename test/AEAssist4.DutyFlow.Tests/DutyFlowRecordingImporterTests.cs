@@ -34,8 +34,9 @@ public sealed class DutyFlowRecordingImporterTests
         var route = Assert.Single(result.Document.Nodes);
         Assert.Equal(DutyFlowNodeKind.PullAnchor, route.Kind);
         Assert.Equal(24f, route.Position.X);
-        Assert.Equal(new[] { 8f, 16f }, route.Waypoints.Select(p => p.X).ToArray());
-        Assert.Equal(2, result.Report.RouteWaypoints);
+        // 24y 平直走廊无拐角且未超直行兜底间距（默认 32y），不产生冗余中间航点。
+        Assert.Empty(route.Waypoints);
+        Assert.Equal(0, result.Report.RouteWaypoints);
         Assert.True(result.Document.SupportsTrust);
         AssertValid(result);
     }
@@ -341,8 +342,8 @@ public sealed class DutyFlowRecordingImporterTests
             recording.Samples[i].Position = new DutyFlowVector3(i, 1 + (i * 2), 3);
         var result = new DutyFlowRecordingImporter().Import(recording);
         var route = Assert.Single(result.Document.Nodes);
-        // 每步 3D 距离约 2.24y，按 8y 抽稀取 x=4、8；仅看水平距离只会保留 x=8。
-        Assert.Equal(new[] { 4f, 8f }, route.Waypoints.Select(p => p.X).ToArray());
+        // 楼梯每步上升 2y，按 MaxVerticalStepYalms=3y 高度保护每上升 4y 保留一个高度航点，防止地形高程丢失。
+        Assert.Equal(new[] { 2f, 4f, 6f, 8f, 10f }, route.Waypoints.Select(p => p.X).ToArray());
         Assert.Equal(25f, route.Position.Y);
     }
 
@@ -558,5 +559,120 @@ public sealed class DutyFlowRecordingImporterTests
             Assert.Equal(JsonValueKind.String, severity.ValueKind);
             Assert.Contains(severity.GetString(), new[] { "Warning", "Error" });
         });
+    }
+
+    [Fact]
+    public void ControlSuspendedSamplesBreakRouteWithoutFalseTransition()
+    {
+        var recording = new DutyFlowRecordingDocument
+        {
+            TerritoryId = 42,
+            DutyKey = "ctrl_suspend",
+            DisplayName = "ControlSuspended",
+            Samples =
+            [
+                new() { ElapsedMs = 0, TerritoryId = 42, Position = new(0, 1, 0) },
+                new() { ElapsedMs = 200, TerritoryId = 42, Position = new(10, 1, 0) },
+                // 被击退/强制移动期间标记为 IsControlSuspended，位移 20y 不得生成假 Transition，也不得拉直连线。
+                new() { ElapsedMs = 300, TerritoryId = 42, Position = new(10, 1, 0), IsControlSuspended = true },
+                new() { ElapsedMs = 400, TerritoryId = 42, Position = new(20, 1, 0), IsControlSuspended = true },
+                new() { ElapsedMs = 500, TerritoryId = 42, Position = new(30, 1, 0) },
+                new() { ElapsedMs = 700, TerritoryId = 42, Position = new(40, 1, 0) }
+            ]
+        };
+
+        var json = JsonSerializer.Serialize(recording, DutyFlowJsonContext.Default.DutyFlowRecordingDocument);
+        var result = new DutyFlowRecordingImporter().Import(json);
+
+        Assert.DoesNotContain(result.Document.Nodes, n => n.Kind is DutyFlowNodeKind.Transition or DutyFlowNodeKind.Shortcut);
+        var routes = result.Document.Nodes.Where(n => n.Kind == DutyFlowNodeKind.PullAnchor).ToArray();
+        Assert.Equal(2, routes.Length);
+        Assert.Equal(10f, routes[0].Position.X);
+        Assert.Equal(40f, routes[1].Position.X);
+        Assert.DoesNotContain(routes.SelectMany(r => r.Waypoints.Append(r.Position)), p => MathF.Abs(p.X - 20f) < 0.01f);
+        AssertValid(result);
+    }
+
+    [Fact]
+    public void SimplificationKeepsExactTurningCornersAndRampTransitionsWhileKeepingStraightRunsSparse()
+    {
+        var samples = new System.Collections.Generic.List<DutyFlowRecordingSample>();
+        long ms = 0;
+        // 1) 直行 14y -> 90 度右转 14y -> 90 度左转 14y
+        for (var x = 0; x <= 14; x += 2)
+            samples.Add(new() { ElapsedMs = ms += 100, TerritoryId = 42, Position = new(x, 1, 0) });
+        for (var z = 2; z <= 14; z += 2)
+            samples.Add(new() { ElapsedMs = ms += 100, TerritoryId = 42, Position = new(14, 1, z) });
+        for (var x = 16; x <= 28; x += 2)
+            samples.Add(new() { ElapsedMs = ms += 100, TerritoryId = 42, Position = new(x, 1, 14) });
+
+        var cornerResult = new DutyFlowRecordingImporter().Import(new DutyFlowRecordingDocument
+        {
+            TerritoryId = 42,
+            DutyKey = "corners",
+            DisplayName = "Corners",
+            Samples = samples
+        });
+        var cornerNode = Assert.Single(cornerResult.Document.Nodes);
+        Assert.Equal(new[] { new DutyFlowVector3(14, 1, 0), new DutyFlowVector3(14, 1, 14) }, cornerNode.Waypoints);
+        Assert.Equal(new DutyFlowVector3(28, 1, 14), cornerNode.Position);
+        AssertValid(cornerResult);
+
+        // 2) 平地 -> 斜坡 -> 平地（无水平转角，依靠高度偏离与坡度保护保留坡脚/坡顶与高程）
+        var rampSamples = new System.Collections.Generic.List<DutyFlowRecordingSample>();
+        ms = 0;
+        for (var x = 0; x <= 10; x += 2)
+            rampSamples.Add(new() { ElapsedMs = ms += 100, TerritoryId = 42, Position = new(x, 0, 0) });
+        for (var x = 12; x <= 22; x += 2)
+            rampSamples.Add(new() { ElapsedMs = ms += 100, TerritoryId = 42, Position = new(x, (x - 10) * 0.5f, 0) });
+        for (var x = 24; x <= 32; x += 2)
+            rampSamples.Add(new() { ElapsedMs = ms += 100, TerritoryId = 42, Position = new(x, 6, 0) });
+
+        var rampResult = new DutyFlowRecordingImporter().Import(new DutyFlowRecordingDocument
+        {
+            TerritoryId = 42,
+            DutyKey = "ramp",
+            DisplayName = "Ramp",
+            Samples = rampSamples
+        });
+        var rampNode = Assert.Single(rampResult.Document.Nodes);
+        Assert.Contains(rampNode.Waypoints, p => MathF.Abs(p.X - 10f) < 0.01f && MathF.Abs(p.Y) < 0.01f);
+        Assert.Contains(rampNode.Waypoints, p => MathF.Abs(p.X - 22f) < 0.01f && MathF.Abs(p.Y - 6f) < 0.01f);
+        Assert.Contains(rampNode.Waypoints, p => p.X > 10f && p.X < 22f && p.Y > 1f && p.Y < 5f);
+        AssertValid(rampResult);
+    }
+
+    [Fact]
+    public void TransitionLandingSearchSkipsCombatAndControlSuspendedSamples()
+    {
+        var recording = new DutyFlowRecordingDocument
+        {
+            TerritoryId = 42,
+            DutyKey = "landing_skip",
+            DisplayName = "LandingSkip",
+            Samples =
+            [
+                new() { ElapsedMs = 0, TerritoryId = 42, Position = new(0, 1, 0) },
+                new() { ElapsedMs = 100, TerritoryId = 42, Position = new(10, 1, 0) },
+                new() { ElapsedMs = 200, TerritoryId = 42, Position = new(40, 15, 0), IsControlSuspended = true },
+                new() { ElapsedMs = 300, TerritoryId = 42, Position = new(55, 5, 0), InCombat = true },
+                new() { ElapsedMs = 400, TerritoryId = 42, Position = new(70, 3, 0) },
+                new() { ElapsedMs = 500, TerritoryId = 42, Position = new(78, 3, 0) }
+            ],
+            Events =
+            [
+                new()
+                {
+                    ElapsedMs = 100, Kind = DutyFlowRecordingEventKind.InteractObject,
+                    InteractableKind = DutyInteractableKind.Shortcut,
+                    TerritoryId = 42, Position = new(10, 1, 0)
+                }
+            ]
+        };
+
+        var result = new DutyFlowRecordingImporter().Import(recording);
+        var shortcut = Assert.Single(result.Document.Nodes, n => n.Kind == DutyFlowNodeKind.Shortcut);
+        Assert.Equal(new DutyFlowVector3(70, 3, 0), shortcut.ExpectedDestination);
+        AssertValid(result);
     }
 }

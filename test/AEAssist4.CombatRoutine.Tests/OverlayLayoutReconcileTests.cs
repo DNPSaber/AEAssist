@@ -583,6 +583,52 @@ public sealed class OverlayLayoutReconcileTests
         Assert.False(upgraded.PaneTitles);
     }
 
+    // 状态胶囊缩放与背景不透明度：默认值、合法值保留、越界/NaN/0 归一化与无变化返回同一实例不变量。
+    [Fact]
+    public void CapsuleScaleAndBackgroundAlphaSurviveReconcileAndNormalizeInvalidValues()
+    {
+        OverlayPane[] declared = [Pane("p1", items: ["a"])];
+        var fresh = OverlayLayoutReconcile.Apply(null, declared, Owner);
+        Assert.Equal(StatusCapsuleSettings.DefaultScale, fresh.CapsuleScale);
+        Assert.Equal(StatusCapsuleSettings.DefaultBackgroundAlpha, fresh.CapsuleBackgroundAlpha);
+
+        var edited = OverlayLayoutEdit.SetCapsuleBackgroundAlpha(
+            OverlayLayoutEdit.SetCapsuleScale(fresh, 1.3f),
+            0.35f);
+        Assert.Same(edited, OverlayLayoutEdit.SetCapsuleScale(edited, 1.3f));
+        Assert.Same(edited, OverlayLayoutEdit.SetCapsuleBackgroundAlpha(edited, 0.35f));
+        var kept = OverlayLayoutReconcile.Apply(edited, declared, Owner);
+        Assert.Equal(1.3f, kept.CapsuleScale);
+        Assert.Equal(0.35f, kept.CapsuleBackgroundAlpha);
+
+        // 0% 背景不透明度是合法的全透明背景；缩放 <= 0 或非有限数回退默认 1.0。
+        var transparent = OverlayLayoutReconcile.Apply(
+            fresh with { CapsuleScale = 0f, CapsuleBackgroundAlpha = 0f },
+            declared,
+            Owner);
+        Assert.Equal(StatusCapsuleSettings.DefaultScale, transparent.CapsuleScale);
+        Assert.Equal(0f, transparent.CapsuleBackgroundAlpha);
+
+        var clamped = OverlayLayoutReconcile.Apply(
+            fresh with { CapsuleScale = 9f, CapsuleBackgroundAlpha = 2f },
+            declared,
+            Owner);
+        Assert.Equal(StatusCapsuleSettings.MaxScale, clamped.CapsuleScale);
+        Assert.Equal(StatusCapsuleSettings.MaxBackgroundAlpha, clamped.CapsuleBackgroundAlpha);
+
+        var nonFinite = OverlayLayoutReconcile.Apply(
+            fresh with { CapsuleScale = float.NaN, CapsuleBackgroundAlpha = float.PositiveInfinity },
+            declared,
+            Owner);
+        Assert.Equal(StatusCapsuleSettings.DefaultScale, nonFinite.CapsuleScale);
+        Assert.Equal(StatusCapsuleSettings.DefaultBackgroundAlpha, nonFinite.CapsuleBackgroundAlpha);
+
+        var upgraded = OverlayLayoutReconcile.UpgradeIfNeeded(edited with { SchemaVersion = OverlayLayoutLimits.SchemaVersion - 1 });
+        Assert.NotNull(upgraded);
+        Assert.Equal(1.3f, upgraded.CapsuleScale);
+        Assert.Equal(0.35f, upgraded.CapsuleBackgroundAlpha);
+    }
+
     // 宿主默认样式：全新 ACR 的布局取宿主设置里的大小/主色/不透明度，已有存档的用户选择不受影响。
     [Fact]
     public void AFreshLayoutTakesHostDefaultsWhileStoredChoicesAreLeftAlone()

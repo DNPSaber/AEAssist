@@ -1,0 +1,135 @@
+using AEAssist4.CombatRoutine.Contracts;
+
+namespace AEAssist4.Mechanics;
+
+/// <summary>双坦分摊死刑（SharedTankbuster）组件（零堆分配）：非坦克远离，副坦靠近主坦分摊。</summary>
+public sealed class SharedTankbusterComponent : EncounterComponent
+{
+    private bool _active;
+    private ulong _sourceId;
+    private ulong _targetId;
+    private float _startSec;
+    private float _endSec;
+
+    /// <summary>构造双坦分摊死刑组件。</summary>
+    public SharedTankbusterComponent(
+        EncounterModule module,
+        float radiusYalms,
+        uint actionId = 0u,
+        uint iconId = 0u,
+        float defaultDurationSec = 5f)
+        : base(module)
+    {
+        RadiusYalms = MathF.Max(1f, radiusYalms);
+        ActionId = actionId;
+        IconId = iconId;
+        DefaultDurationSec = MathF.Max(0.5f, defaultDurationSec);
+    }
+
+    /// <summary>分摊死刑半径。</summary>
+    public float RadiusYalms { get; }
+    /// <summary>触发动作 ID。</summary>
+    public uint ActionId { get; }
+    /// <summary>触发头顶标点 ID。</summary>
+    public uint IconId { get; }
+    /// <summary>默认持续秒数。</summary>
+    public float DefaultDurationSec { get; }
+
+    /// <inheritdoc />
+    public override void Reset()
+    {
+        _active = false;
+        _sourceId = 0UL;
+        _targetId = 0UL;
+    }
+
+    /// <inheritdoc />
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        if (ActionId != 0u)
+            sink.RegisterOwnedActionId(ActionId);
+        if (IconId != 0u)
+            sink.RegisterOwnedHeadmarkerId(IconId);
+    }
+
+    /// <inheritdoc />
+    public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (ActionId == 0u || cast.ActionId != ActionId)
+            return;
+        _active = true;
+        _sourceId = caster.EntityId;
+        _targetId = cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.CastTargetId;
+        _startSec = nowSec;
+        _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + DefaultDurationSec;
+    }
+
+    /// <inheritdoc />
+    public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (ActionId != 0u && cast.ActionId == ActionId)
+            _active = false;
+    }
+
+    /// <inheritdoc />
+    public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
+    {
+        if (IconId == 0u || iconId != IconId || targetEntityId == 0UL)
+            return;
+        _active = true;
+        _sourceId = actor.EntityId;
+        _targetId = targetEntityId;
+        _startSec = nowSec;
+        _endSec = nowSec + DefaultDurationSec;
+    }
+
+    /// <inheritdoc />
+    public override void Update(in EncounterWorldView world)
+    {
+        if (_active && world.NowSec > _endSec + 0.15f)
+            _active = false;
+    }
+
+    /// <inheritdoc />
+    public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+    {
+        if (!_active || _targetId == 0UL || !world.TryFindActor(_targetId, out var target) || target.IsDead)
+            return;
+
+        sink.SubmitCombatHint(new CombatHintSpec
+        {
+            Kind = CombatHintKind.TankBuster,
+            SourceEntityId = _sourceId,
+            TargetEntityId = _targetId,
+            ActionOrStatusId = ActionId != 0u ? ActionId : IconId,
+            TriggerAtSec = _endSec,
+            Severity = 5,
+            HintCode = "shared_tankbuster"
+        });
+
+        if (world.Player.Role == JobRole.Tank)
+        {
+            if (world.Player.EntityId != _targetId)
+            {
+                sink.SubmitGoal(new GoalHintSpec
+                {
+                    Kind = GoalHintKind.StackOnAlly,
+                    TargetXZ = target.PosXZ,
+                    RadiusYalms = MathF.Max(1f, RadiusYalms * 0.8f),
+                    TargetEntityId = _targetId,
+                    TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                    Weight = 6f,
+                    StartSec = _startSec,
+                    EndSec = _endSec,
+                    IsMandatory = true
+                });
+            }
+        }
+        else
+        {
+            sink.SubmitHazard(HazardSpec.Circle(
+                target.PosXZ, RadiusYalms, _startSec, _endSec,
+                HazardCertainty.AllyOwnedDynamic, _targetId, ActionId != 0u ? ActionId : IconId, dangerWeight: 4f));
+        }
+    }
+}

@@ -1,5 +1,6 @@
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
+using AEAssist4.Config;
 using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Automation;
 using Dalamud.Game.ClientState.Keys;
@@ -408,6 +409,28 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
             Require(session.TryFindWindow(ActivityWin) is not { Visible: true },
                 "Activity capsule should stay hidden when CapsuleActivityVisible is false");
             activityUi.ApplyOverlayLayout(OverlayLayoutEdit.SetCapsuleActivityVisible(CurrentBardSession(session).OverlayLayout, true));
+            session.StepFrame(2);
+
+            // 验证状态胶囊缩放与 0% 背景不透明度：高度应随缩放单调变化，且零布局错误。
+            var normalCapsuleHeight = session.RequireWindow(CapsuleWin).Size.Y;
+            var scaledUi = CurrentBardSession(session);
+            scaledUi.ApplyOverlayLayout(OverlayLayoutEdit.SetCapsuleBackgroundAlpha(
+                OverlayLayoutEdit.SetCapsuleScale(scaledUi.OverlayLayout, 1.3f),
+                0f));
+            session.StepFrame(4);
+            var largeCapsuleHeight = session.RequireWindow(CapsuleWin).Size.Y;
+            Require(largeCapsuleHeight > normalCapsuleHeight + 2f,
+                $"Scaled-up capsule height ({largeCapsuleHeight}) should exceed normal ({normalCapsuleHeight})");
+
+            scaledUi.ApplyOverlayLayout(OverlayLayoutEdit.SetCapsuleScale(CurrentBardSession(session).OverlayLayout, 0.75f));
+            session.StepFrame(4);
+            var smallCapsuleHeight = session.RequireWindow(CapsuleWin).Size.Y;
+            Require(smallCapsuleHeight < normalCapsuleHeight - 2f,
+                $"Scaled-down capsule height ({smallCapsuleHeight}) should be smaller than normal ({normalCapsuleHeight})");
+
+            scaledUi.ApplyOverlayLayout(OverlayLayoutEdit.SetCapsuleBackgroundAlpha(
+                OverlayLayoutEdit.SetCapsuleScale(CurrentBardSession(session).OverlayLayout, StatusCapsuleSettings.DefaultScale),
+                StatusCapsuleSettings.DefaultBackgroundAlpha));
             session.StepFrame(2);
 
             var cleanupUi = CurrentBardSession(session);

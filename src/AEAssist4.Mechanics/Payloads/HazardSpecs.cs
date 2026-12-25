@@ -372,13 +372,53 @@ public enum ArenaShape : byte
     CustomDiff = 4
 }
 
+/// <summary>单个场地挖空洞描述（圆形或可旋转矩形，零堆分配）。</summary>
+public readonly struct ArenaCutout
+{
+    /// <summary>挖空洞中心 XZ 坐标。</summary>
+    public Vector2 CenterXZ { get; init; }
+    /// <summary>圆形半径或矩形半宽（雅尔姆）。</summary>
+    public float Radius { get; init; }
+    /// <summary>矩形半长（雅尔姆，仅 <see cref="IsRect"/> 为 true 时有效）。</summary>
+    public float HalfLength { get; init; }
+    /// <summary>矩形旋转弧度。</summary>
+    public float RotationRad { get; init; }
+    /// <summary>是否为矩形挖空洞（false 为圆形）。</summary>
+    public bool IsRect { get; init; }
+
+    /// <summary>构造圆形挖空洞。</summary>
+    public static ArenaCutout Circle(Vector2 centerXZ, float radiusYalms) =>
+        new() { CenterXZ = centerXZ, Radius = MathF.Max(0f, radiusYalms), IsRect = false };
+
+    /// <summary>构造矩形挖空洞。</summary>
+    public static ArenaCutout Rect(Vector2 centerXZ, float halfWidthYalms, float halfLengthYalms, float rotationRad = 0f) =>
+        new()
+        {
+            CenterXZ = centerXZ,
+            Radius = MathF.Max(0f, halfWidthYalms),
+            HalfLength = MathF.Max(0f, halfLengthYalms),
+            RotationRad = rotationRad,
+            IsRect = true
+        };
+}
+
+/// <summary>定长 16 个场地挖空洞的内联缓冲（零堆分配，支持如 D121 十三块岩石等复杂地形）。</summary>
+[InlineArray(16)]
+public struct ArenaCutoutBuffer16
+{
+    private ArenaCutout _element0;
+}
+
 /// <summary>
-/// 场地边界值规约（零堆分配）。
+/// 场地边界值规约（零堆分配，支持最多 16 个挖空洞）。
 /// </summary>
 public readonly struct ArenaBoundsSpec
 {
     /// <summary>默认玩家边缘碰撞内缩量（0.5y）。</summary>
     public const float DefaultEdgeInsetYalms = 0.5f;
+
+    /// <summary>最大内联挖空洞数量。</summary>
+    public const int MaxCutouts = 16;
 
     /// <summary>边界形状类别。</summary>
     public ArenaShape Shape { get; init; }
@@ -412,6 +452,12 @@ public readonly struct ArenaBoundsSpec
 
     /// <summary>差集挖空洞半长（0 表示圆形洞，&gt;0 表示矩形洞）。</summary>
     public float CutoutHalfLength { get; init; }
+
+    /// <summary>多挖空洞内联缓冲（最多 16 个，优先于旧版单洞字段）。</summary>
+    public ArenaCutoutBuffer16 Cutouts { get; init; }
+
+    /// <summary>有效多挖空洞数量（0..16）。</summary>
+    public byte CutoutCount { get; init; }
 
     /// <summary>创建无界场地。</summary>
     public static ArenaBoundsSpec Unbounded() => new() { Shape = ArenaShape.Unbounded };
@@ -488,6 +534,58 @@ public readonly struct ArenaBoundsSpec
             PlayerEdgeInsetYalms = MathF.Max(0f, edgeInsetYalms)
         };
 
+    /// <summary>创建外圆/外框减去最多 16 个挖空洞的多洞组合场地（零堆分配）。</summary>
+    public static ArenaBoundsSpec CustomMultiDiff(
+        Vector2 centerXZ,
+        float outerRadiusOrHalfWidth,
+        float outerHalfLength,
+        ReadOnlySpan<ArenaCutout> cutouts,
+        float rotationRad = 0f,
+        float edgeInsetYalms = DefaultEdgeInsetYalms)
+    {
+        var buffer = default(ArenaCutoutBuffer16);
+        var count = Math.Min(cutouts.Length, MaxCutouts);
+        for (var i = 0; i < count; i++)
+            buffer[i] = cutouts[i];
+
+        return new ArenaBoundsSpec
+        {
+            Shape = ArenaShape.CustomDiff,
+            CenterXZ = centerXZ,
+            HalfWidthOrRadius = MathF.Max(0f, outerRadiusOrHalfWidth),
+            HalfLength = MathF.Max(0f, outerHalfLength),
+            RotationRad = rotationRad,
+            Cutouts = buffer,
+            CutoutCount = (byte)count,
+            PlayerEdgeInsetYalms = MathF.Max(0f, edgeInsetYalms)
+        };
+    }
+
+    /// <summary>基于当前外轮廓附加最多 16 个挖空洞，返回新的组合场地规约。</summary>
+    public ArenaBoundsSpec WithCutouts(ReadOnlySpan<ArenaCutout> cutouts)
+    {
+        if (cutouts.IsEmpty)
+            return Shape == ArenaShape.CustomDiff
+                ? (HalfLength > 0f
+                    ? Rect(CenterXZ, HalfWidthOrRadius, HalfLength, RotationRad, PlayerEdgeInsetYalms)
+                    : Circle(CenterXZ, HalfWidthOrRadius, PlayerEdgeInsetYalms))
+                : this;
+
+        var buffer = default(ArenaCutoutBuffer16);
+        var count = Math.Min(cutouts.Length, MaxCutouts);
+        for (var i = 0; i < count; i++)
+            buffer[i] = cutouts[i];
+
+        return this with
+        {
+            Shape = ArenaShape.CustomDiff,
+            Cutouts = buffer,
+            CutoutCount = (byte)count,
+            CutoutRadiusOrHalfWidth = 0f,
+            CutoutHalfLength = 0f
+        };
+    }
+
     /// <summary>转换为几何求解器 <see cref="ArenaBounds"/>。</summary>
     public ArenaBounds ToArenaBounds()
     {
@@ -507,14 +605,45 @@ public readonly struct ArenaBoundsSpec
             }
             case ArenaShape.CustomDiff:
             {
-                var outer = HalfLength > 0f
-                    ? ArenaBounds.CreateRect(CenterXZ, HalfWidthOrRadius, HalfLength, RotationRad, PlayerEdgeInsetYalms)
-                    : ArenaBounds.CreateCircle(CenterXZ, HalfWidthOrRadius, PlayerEdgeInsetYalms);
+                ArenaBounds outer;
+                if (VertexCount >= 3)
+                {
+                    var vc = Math.Min(VertexCount, (byte)8);
+                    var vbuf = Vertices;
+                    Span<Vector2> verts = stackalloc Vector2[vc];
+                    for (var i = 0; i < vc; i++) verts[i] = vbuf[i];
+                    outer = ArenaBounds.CreateConvexPolygon(verts, PlayerEdgeInsetYalms);
+                }
+                else
+                {
+                    outer = HalfLength > 0f
+                        ? ArenaBounds.CreateRect(CenterXZ, HalfWidthOrRadius, HalfLength, RotationRad, PlayerEdgeInsetYalms)
+                        : ArenaBounds.CreateCircle(CenterXZ, HalfWidthOrRadius, PlayerEdgeInsetYalms);
+                }
+
+                if (CutoutCount > 0)
+                {
+                    var count = Math.Min(CutoutCount, (byte)MaxCutouts);
+                    var holes = new ArenaBounds[count];
+                    var cbuf = Cutouts;
+                    for (var i = 0; i < count; i++)
+                    {
+                        var c = cbuf[i];
+                        holes[i] = c.IsRect || c.HalfLength > 0f
+                            ? ArenaBounds.CreateRect(c.CenterXZ, c.Radius, c.HalfLength, c.RotationRad, 0f)
+                            : ArenaBounds.CreateCircle(c.CenterXZ, c.Radius, 0f);
+                    }
+                    return ArenaBounds.CreateComposite(outer, holes, PlayerEdgeInsetYalms);
+                }
+
+                if (CutoutRadiusOrHalfWidth <= 0f)
+                    return outer;
+
                 var hole = CutoutHalfLength > 0f
                     ? ArenaBounds.CreateRect(CutoutCenterXZ, CutoutRadiusOrHalfWidth, CutoutHalfLength, 0f, 0f)
                     : ArenaBounds.CreateCircle(CutoutCenterXZ, CutoutRadiusOrHalfWidth, 0f);
-                Span<ArenaBounds> holes = [hole];
-                return ArenaBounds.CreateComposite(outer, holes, PlayerEdgeInsetYalms);
+                ArenaBounds[] singleHole = [hole];
+                return ArenaBounds.CreateComposite(outer, singleHole, PlayerEdgeInsetYalms);
             }
             default:
                 return ArenaBounds.CreateUnbounded();

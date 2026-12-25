@@ -862,6 +862,7 @@ export function buildPhaseProgression(fight) {
 }
 
 export function buildTrustAnalysis(events) {
+  const contexts = []
   const loads = []
   const compiles = []
   const flowProgress = []
@@ -889,6 +890,23 @@ export function buildTrustAnalysis(events) {
     const d = ev.d ?? {}
 
     switch (ev.ev) {
+      case 'trust.context':
+      case 'mechanics.context': {
+        contexts.push({
+          seq: ev.seq ?? null,
+          t: ev.t ?? 0,
+          phase: ev.phase ?? null,
+          dutyKey: d.dutyKey ?? null,
+          scriptState: d.scriptState ?? null,
+          activeModule: d.activeModule ?? null,
+          stageId: d.stageId ?? null,
+          controlMovement: typeof d.controlMovement === 'boolean' ? d.controlMovement : null,
+          bossEngaged: typeof d.bossEngaged === 'boolean' ? d.bossEngaged : null,
+          arenaGateAllows: typeof d.arenaGateAllows === 'boolean' ? d.arenaGateAllows : null,
+          arena: d.arena ?? null,
+        })
+        break
+      }
       case 'trust.load':
       case 'mechanics.load': {
         const elapsedMs = typeof d.elapsedMs === 'number' && Number.isFinite(d.elapsedMs) ? d.elapsedMs : 0
@@ -1019,6 +1037,11 @@ export function buildTrustAnalysis(events) {
         const damage = typeof d.damage === 'number' && Number.isFinite(d.damage) ? d.damage : 0
         const sourceDataId = typeof d.sourceDataId === 'number' ? d.sourceDataId : null
         const mechanicHint = d.mechanicHint ?? ev.msg ?? null
+        const coverage = d.coverage ?? null
+        const castObj = d.cast && typeof d.cast === 'object' ? d.cast : null
+        const solverObj = d.solver && typeof d.solver === 'object' ? d.solver : null
+        const hazardsArr = Array.isArray(d.hazards) ? d.hazards : null
+        const statusesArr = Array.isArray(d.playerStatuses) ? d.playerStatuses : null
         const hit = {
           seq: ev.seq ?? null,
           t: ev.t ?? 0,
@@ -1028,8 +1051,20 @@ export function buildTrustAnalysis(events) {
           actionName,
           sourceEntityId: d.sourceEntityId ?? null,
           sourceDataId,
+          sourceName: d.sourceName ?? null,
           damage,
           mechanicHint,
+          hitKind: d.hitKind ?? null,
+          coverage,
+          solverState: d.solverState ?? null,
+          activeModule: d.activeModule ?? null,
+          cast: castObj,
+          solver: solverObj,
+          arena: d.arena && typeof d.arena === 'object' ? d.arena : null,
+          activeHazardCount: typeof d.activeHazardCount === 'number' ? d.activeHazardCount : null,
+          matchingHazardCount: typeof d.matchingHazardCount === 'number' ? d.matchingHazardCount : null,
+          hazards: hazardsArr,
+          playerStatuses: statusesArr,
           playerX: typeof d.playerX === 'number' ? d.playerX : null,
           playerZ: typeof d.playerZ === 'number' ? d.playerZ : null,
         }
@@ -1044,13 +1079,20 @@ export function buildTrustAnalysis(events) {
           phases: new Set(),
           sourceDataIds: new Set(),
           mechanicHints: new Set(),
+          coverages: new Set(),
+          castSummary: null,
+          minMatchedSdf: null,
+          matchedHazardKind: null,
+          lastSolverState: null,
+          lastSolverTier: null,
+          lastMovementOwner: null,
           samples: [],
         }
         bucket.count++
         bucket.totalDamage += damage
         if (damage > bucket.maxDamage)
           bucket.maxDamage = damage
-        if (!bucket.actionName && actionName)
+        if ((!bucket.actionName || bucket.actionName.startsWith('Action#')) && actionName)
           bucket.actionName = actionName
         if (ev.phase)
           bucket.phases.add(ev.phase)
@@ -1058,6 +1100,33 @@ export function buildTrustAnalysis(events) {
           bucket.sourceDataIds.add(sourceDataId)
         if (mechanicHint)
           bucket.mechanicHints.add(String(mechanicHint))
+        if (coverage)
+          bucket.coverages.add(String(coverage))
+        if (!bucket.castSummary && castObj) {
+          bucket.castSummary = {
+            castType: castObj.castType ?? null,
+            effectRange: castObj.effectRange ?? null,
+            xAxis: castObj.xAxis ?? null,
+            omenId: castObj.omenId ?? null,
+            castTotalMs: castObj.castTotalMs ?? null,
+          }
+        }
+        if (hazardsArr) {
+          for (const h of hazardsArr) {
+            if (h && Number(h.actionId ?? 0) === actionId && typeof h.sdf === 'number' && Number.isFinite(h.sdf)) {
+              if (bucket.minMatchedSdf === null || h.sdf < bucket.minMatchedSdf) {
+                bucket.minMatchedSdf = h.sdf
+                bucket.matchedHazardKind = h.kind ?? null
+              }
+            }
+          }
+        }
+        if (hit.solverState)
+          bucket.lastSolverState = hit.solverState
+        if (solverObj?.tier)
+          bucket.lastSolverTier = solverObj.tier
+        if (solverObj?.movementOwner)
+          bucket.lastMovementOwner = solverObj.movementOwner
         if (bucket.samples.length < 5)
           bucket.samples.push(hit)
         unplannedByActionMap.set(actionId, bucket)
@@ -1071,9 +1140,40 @@ export function buildTrustAnalysis(events) {
       const phases = [...b.phases]
       const sourceDataIds = [...b.sourceDataIds]
       const mechanicHints = [...b.mechanicHints]
+      const coverages = [...b.coverages]
       const phasePart = phases.length > 0 ? ` in phase [${phases.join(', ')}]` : ''
       const sourcePart = sourceDataIds.length > 0 ? ` (sourceDataId=${sourceDataIds.join(',')})` : ''
       const hintPart = mechanicHints.length > 0 ? `; hint="${mechanicHints[0]}"` : ''
+      const primaryCoverage = coverages[0] ?? null
+      const castPart = b.castSummary
+        ? ` [CastType=${b.castSummary.castType ?? '?'}, EffectRange=${b.castSummary.effectRange ?? '?'}, XAxis=${b.castSummary.xAxis ?? '?'}, OmenId=${b.castSummary.omenId ?? '?'}, CastTotalMs=${b.castSummary.castTotalMs ?? '?'}]`
+        : ''
+
+      let suggestion
+      if (!primaryCoverage) {
+        suggestion = `Patch encounter module for actionId ${b.actionId} (${b.actionName})${phasePart}${sourcePart}: add or tighten AOE/mechanic avoidance rule${hintPart}`
+      }
+      else if (primaryCoverage === 'untracked_has_cast') {
+        suggestion = `Add cast hazard for actionId ${b.actionId} (${b.actionName})${phasePart}${sourcePart}${castPart}`
+      }
+      else if (primaryCoverage === 'untracked_no_cast') {
+        suggestion = `Event-driven/uncast hit actionId ${b.actionId} (${b.actionName})${phasePart}${sourcePart}: inspect nearby enc.event (Headmarker/Tether/MapEffect/Status)`
+      }
+      else if (primaryCoverage === 'script_active_hit_outside') {
+        const sdfPart = b.minMatchedSdf !== null ? ` (minSdf=${b.minMatchedSdf.toFixed(3)}y, kind=${b.matchedHazardKind ?? '?'})` : ''
+        suggestion = `Geometry/origin/facing/margin mismatch for actionId ${b.actionId} (${b.actionName})${phasePart}${sdfPart}${castPart}`
+      }
+      else if (primaryCoverage === 'script_owned_not_active') {
+        suggestion = `Owned by script but inactive on hit for actionId ${b.actionId} (${b.actionName})${phasePart}: check expiry/gating/trigger condition`
+      }
+      else if (primaryCoverage === 'script_active_hit_inside' || primaryCoverage === 'auto_active_hit_inside') {
+        const statePart = `solverState=${b.lastSolverState ?? '?'}, tier=${b.lastSolverTier ?? '?'}, owner=${b.lastMovementOwner ?? '?'}`
+        suggestion = `Hit inside active hazard for actionId ${b.actionId} (${b.actionName})${phasePart} (${statePart}): check dodge timing, unavoidable tier, or movement takeover`
+      }
+      else {
+        suggestion = `Review ${primaryCoverage} for actionId ${b.actionId} (${b.actionName})${phasePart}${sourcePart}${hintPart}`
+      }
+
       return {
         actionId: b.actionId,
         actionName: b.actionName,
@@ -1083,7 +1183,9 @@ export function buildTrustAnalysis(events) {
         phases,
         sourceDataIds,
         mechanicHints,
-        suggestion: `Patch encounter module for actionId ${b.actionId} (${b.actionName})${phasePart}${sourcePart}: add or tighten AOE/mechanic avoidance rule${hintPart}`,
+        coverages,
+        castSummary: b.castSummary,
+        suggestion,
         samples: b.samples,
       }
     })
@@ -1094,9 +1196,12 @@ export function buildTrustAnalysis(events) {
   const compileTotalMs = compiles.reduce((acc, x) => acc + x.elapsedMs, 0)
   const compileMaxMs = compiles.reduce((acc, x) => Math.max(acc, x.elapsedMs), 0)
   const lastFlow = flowProgress.length > 0 ? flowProgress[flowProgress.length - 1] : null
+  const latestContext = contexts.length > 0 ? contexts[contexts.length - 1] : null
 
   return {
     eventCount,
+    contexts,
+    latestContext,
     loads: {
       count: loads.length,
       failedCount: loads.filter(x => !x.ok).length,
@@ -2394,9 +2499,9 @@ function renderTrustSummary() {
     wrap.innerHTML = '<div style="color:var(--muted);font-size:12px;">No unplanned hits recorded.</div>';
     return;
   }
-  wrap.innerHTML = '<table><thead><tr><th>ActionId</th><th>ActionName</th><th>Count</th><th>MaxDmg</th><th>Phases</th><th>Patch Suggestion</th></tr></thead><tbody>' +
+  wrap.innerHTML = '<table><thead><tr><th>ActionId</th><th>ActionName</th><th>Count</th><th>MaxDmg</th><th>Coverage</th><th>Phases</th><th>Patch Suggestion</th></tr></thead><tbody>' +
     t.unplannedHits.byAction.map(h =>
-      '<tr><td>' + esc(h.actionId) + '</td><td>' + esc(h.actionName) + '</td><td class="lvl-err">' + esc(h.count) + '</td><td>' + esc(h.maxDamage) + '</td><td>' + esc((h.phases || []).join(', ') || '-') + '</td><td>' + esc(h.suggestion) + '</td></tr>'
+      '<tr><td>' + esc(h.actionId) + '</td><td>' + esc(h.actionName) + '</td><td class="lvl-err">' + esc(h.count) + '</td><td>' + esc(h.maxDamage) + '</td><td>' + esc((h.coverages || []).join(', ') || '-') + '</td><td>' + esc((h.phases || []).join(', ') || '-') + '</td><td>' + esc(h.suggestion) + '</td></tr>'
     ).join('') + '</tbody></table>';
 }
 
@@ -2816,15 +2921,21 @@ export function runCli(argv) {
     if (report.trust && (focus === 'trust' || report.trust.eventCount > 0)) {
       const tr = report.trust
       console.log(`Trust: events=${tr.eventCount}  load=${tr.loads.count}(${tr.loads.totalElapsedMs}ms, fail=${tr.loads.failedCount})  compile=${tr.compiles.count}(${tr.compiles.totalElapsedMs}ms, fail=${tr.compiles.failedCount})  flow=${tr.flowNodes.count}(last=${tr.flowNodes.lastNodeId ?? '-'})  bbWrites=${tr.blackboard.writeCount}  slots=${tr.slots.assignCount}(rebind=${tr.slots.rebindCount})  moves=${tr.moves.planCount}  sprint=${tr.moves.sprintPlanCount}  guardFallback=${tr.guardFallbacks.count}  unplannedHits=${tr.unplannedHits.total}`)
+      if (tr.latestContext) {
+        const ctx = tr.latestContext
+        const arenaKind = ctx.arena?.kind ?? '-'
+        console.log(`Trust Context: dutyKey=${ctx.dutyKey ?? '-'}  scriptState=${ctx.scriptState ?? '-'}  activeModule=${ctx.activeModule ?? '-'}  stage=${ctx.stageId ?? '-'}  controlMove=${ctx.controlMovement ?? '-'}  bossEngaged=${ctx.bossEngaged ?? '-'}  arena=${arenaKind}`)
+      }
       if (tr.unplannedHits.byAction.length > 0) {
         console.log('\n--- Trust Unplanned Hits (Grouped by ActionId) ---')
         console.log(renderTable(
-          ['ActionId', 'ActionName', 'Count', 'MaxDmg', 'Phases', 'Suggestion'],
+          ['ActionId', 'ActionName', 'Count', 'MaxDmg', 'Coverage', 'Phases', 'Suggestion'],
           tr.unplannedHits.byAction.map(h => [
             h.actionId,
             h.actionName,
             h.count,
             h.maxDamage,
+            (h.coverages || []).join(', ') || '-',
             h.phases.join(', ') || '-',
             h.suggestion,
           ]),

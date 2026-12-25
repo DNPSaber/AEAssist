@@ -1,0 +1,532 @@
+using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Mechanics;
+
+namespace AEAssist4.DutyScripts.D05mtGulg;
+
+/// <summary>
+/// Generated from BossModReborn CFC 659 for duty 'd05mt_gulg' (Territory 822).
+/// </summary>
+public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
+{
+    public const string Key = "d05mt_gulg";
+    public const uint MapTerritoryId = 822u;
+
+    public override string DutyKey => Key;
+    public override uint TerritoryId => MapTerritoryId;
+
+    public D05mtGulgEncounterScript()
+    {
+        RegisterBoss(new D051ForgivenCrueltyModule(), [0x27CAu]);
+        RegisterBoss(new D053ForgivenWhimsyModule(), [0x27CCu]);
+        RegisterBoss(new D055ForgivenObscenityModule(), [0x27CEu]);
+        RegisterBoss(new D052ForgivenApathyModule(), [0x28F0u]);
+        RegisterBoss(new D050ForgivenPrejudiceModule(), [0x28F2u, 0x28EEu, 0x28EFu, 0x28F1u]);
+        RegisterBoss(new D054ForgivenRevelryModule(), [0x28F3u]);
+    }
+
+    private sealed class D051ForgivenCrueltyModule : EncounterModule
+    {
+        private static readonly ArenaBoundsSpec DefaultArena = ArenaBoundsSpec.CustomMultiDiff(
+            new Vector2(188f, -170f),
+            19.5f,
+            0f,
+            [
+                ArenaCutout.Rect(new Vector2(168f, -170f), 1.25f, 20f, 0.02f * (MathF.PI / 180f)),
+                ArenaCutout.Rect(new Vector2(208f, -170f), 1.25f, 20f, 0.02f * (MathF.PI / 180f)),
+            ]);
+
+        public D051ForgivenCrueltyModule()
+            : base(DefaultArena)
+        {
+            RegisterComponents();
+        }
+
+        protected override void OnInitializeComponents() => RegisterComponents();
+
+        private void RegisterComponents()
+        {
+            // Source: Shadowbringers/Dungeon/D05MtGulg/D051ForgivenCruelty.cs
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15616u, HazardShape.Cone, 25f, MathF.PI / 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 17153u, HazardShape.Cone, 25f, MathF.PI / 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 16818u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15619u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new CombatHintsComponent(this, [
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 15613u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
+                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 15611u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
+            ]));
+        }
+    }
+
+    private sealed class D053ForgivenWhimsyModule : EncounterModule
+    {
+        public D053ForgivenWhimsyModule()
+            : base(ArenaBoundsSpec.Rect(new Vector2(-240f, -50f), 14.5f, 14.5f))
+        {
+            RegisterComponents();
+        }
+
+        protected override void OnInitializeComponents() => RegisterComponents();
+
+        private void RegisterComponents()
+        {
+            // Source: Shadowbringers/Dungeon/D05MtGulg/D053ForgivenWhimsy.cs
+            ActivatePersistentComponent(new ExegesisComponent(this));
+            ActivatePersistentComponent(new JudgmentDayComponent(this));
+            ActivatePersistentComponent(new PerfectContritionComponent(this));
+            ActivatePersistentComponent(new DelayedCombatHintComponent(this, 15627u, 15628u, 0.5f, CombatHintKind.Raidwide, 3, "sacrament_of_penance"));
+            ActivatePersistentComponent(new DelayedCombatHintComponent(this, 15625u, 15626u, 0.5f, CombatHintKind.TankBuster, 4, "catechism"));
+        }
+
+        private sealed class PerfectContritionComponent(EncounterModule module) : EncounterComponent(module)
+        {
+            private readonly Vector2[] _centers = new Vector2[8];
+            private int _count;
+            private float _endSec;
+
+            public override void Reset() => _count = 0;
+            public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(15630u);
+
+            public override void OnActorCreated(in EncounterActor actor, float nowSec)
+            {
+                if (actor.DataId == 0x27CDu && _count < _centers.Length)
+                {
+                    _centers[_count++] = actor.PosXZ;
+                    _endSec = nowSec + 10.6f;
+                }
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == 15630u)
+                    _count = 0;
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                var start = MathF.Max(world.NowSec, _endSec - 0.35f);
+                for (var i = 0; i < _count; i++)
+                {
+                    var spec = HazardSpec.Donut(_centers[i], 5f, 15f, start, _endSec, id: 15630u + (uint)i);
+                    sink.SubmitHazard(in spec);
+                }
+            }
+        }
+
+        private sealed class JudgmentDayComponent(EncounterModule module) : EncounterComponent(module)
+        {
+            private readonly TowerComponent _towers = new(module, 15633u, defaultRadiusYalms: 5f, defaultMinSoakers: 1, defaultMaxSoakers: 1);
+
+            public override void Reset() => _towers.Reset();
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                _towers.RegisterOwnedIds(sink);
+                sink.RegisterOwnedActionId(15632u);
+            }
+
+            public override void OnActorCreated(in EncounterActor actor, float nowSec)
+            {
+                if (actor.DataId == 0x1EAACFu)
+                {
+                    _towers.AddTower(new TowerSpec
+                    {
+                        SourceEntityId = actor.EntityId,
+                        PosXZ = actor.PosXZ,
+                        RadiusYalms = 5f,
+                        MinSoakers = 1,
+                        MaxSoakers = 1,
+                        ResolveAtSec = nowSec + 7.6f
+                    });
+                }
+            }
+
+            public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId is 15633u or 15632u)
+                    _towers.ClearTowers();
+            }
+
+            public override void Update(in EncounterWorldView world) => _towers.Update(in world);
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink) => _towers.Emit(in world, sink);
+        }
+
+        private sealed class ExegesisComponent(EncounterModule module) : EncounterComponent(module)
+        {
+            private static readonly Vector2[] Diagonals =
+            [
+                new(-240f, -50f), new(-250f, -40f), new(-230f, -40f), new(-250f, -60f), new(-230f, -60f)
+            ];
+
+            private uint _pattern;
+            private float _endSec;
+
+            public override void Reset() => _pattern = 0u;
+            public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(15623u);
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId is 16989u or 16987u or 15622u or 16988u)
+                {
+                    _pattern = cast.ActionId;
+                    _endSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f) + 0.4f;
+                }
+            }
+
+            public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == 15623u)
+                    _pattern = 0u;
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (_pattern == 0u)
+                    return;
+                var start = MathF.Max(world.NowSec, _endSec - 0.35f);
+                switch (_pattern)
+                {
+                    case 16989u:
+                        for (var i = 0; i < Diagonals.Length; i++)
+                        {
+                            var r = HazardSpec.Rect(Diagonals[i], 0f, 5f, 5f, start, _endSec, backLengthYalms: 5f, id: 15623u + (uint)i);
+                            sink.SubmitHazard(in r);
+                        }
+                        break;
+                    case 16987u:
+                    {
+                        var r1 = HazardSpec.Rect(new Vector2(-250f, -50f), 0f, 5f, 5f, start, _endSec, backLengthYalms: 5f, id: 15623u);
+                        var r2 = HazardSpec.Rect(new Vector2(-230f, -50f), 0f, 5f, 5f, start, _endSec, backLengthYalms: 5f, id: 15624u);
+                        sink.SubmitHazard(in r1);
+                        sink.SubmitHazard(in r2);
+                        break;
+                    }
+                    case 15622u:
+                    {
+                        var r1 = HazardSpec.Rect(new Vector2(-240f, -60f), 0f, 5f, 5f, start, _endSec, backLengthYalms: 5f, id: 15623u);
+                        var r2 = HazardSpec.Rect(new Vector2(-240f, -40f), 0f, 5f, 5f, start, _endSec, backLengthYalms: 5f, id: 15624u);
+                        sink.SubmitHazard(in r1);
+                        sink.SubmitHazard(in r2);
+                        break;
+                    }
+                    case 16988u:
+                    {
+                        var x = HazardSpec.Cross(new Vector2(-240f, -50f), 0f, 15f, 5f, start, _endSec, id: 15623u);
+                        sink.SubmitHazard(in x);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    private sealed class D055ForgivenObscenityModule : EncounterModule
+    {
+        private static readonly Vector2 ArenaCenter = new(-240f, 237f);
+        private static readonly ArenaBoundsSpec DefaultArena = ArenaBoundsSpec.Rect(ArenaCenter, 14.5f, 19.5f, 0f);
+        private static readonly ArenaBoundsSpec ShiftedArena = ArenaBoundsSpec.CustomMultiDiff(
+            ArenaCenter,
+            15f,
+            0f,
+            [
+                ArenaCutout.Rect(ArenaCenter + new Vector2(15f, 0f), 0.5f, 20f),
+                ArenaCutout.Rect(ArenaCenter + new Vector2(-15f, 0f), 0.5f, 20f),
+            ]);
+
+        public D055ForgivenObscenityModule()
+            : base(DefaultArena)
+        {
+            RegisterComponents();
+        }
+
+        protected override void OnInitializeComponents() => RegisterComponents();
+
+        private void RegisterComponents()
+        {
+            // Source: Shadowbringers/Dungeon/D05MtGulg/D055ForgivenObscenity.cs
+            ActivatePersistentComponent(new PenancePianissimoComponent(this));
+            ActivatePersistentComponent(new VoidzoneComponent(this, 3f, entityDataId: 0x27D0u, dropActionId: 0u));
+            ActivatePersistentComponent(new GoldChaserComponent(this));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15642u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15643u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15648u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 18025u, HazardShape.Donut, 32f, 18f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15641u, HazardShape.Donut, 16f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15638u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15640u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15649u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new DelayedCombatHintComponent(this, 15636u, 15637u, 0.8f, CombatHintKind.Raidwide, 3, "orison_fortissimo"));
+            ActivatePersistentComponent(new DelayedCombatHintComponent(this, 15634u, 15635u, 0.8f, CombatHintKind.TankBuster, 4, "sacrament_sforzando"));
+        }
+
+        private sealed class PenancePianissimoComponent(EncounterModule module) : EncounterComponent(module)
+        {
+            private bool _donutActive;
+            private bool _shifted;
+            private float _endSec;
+
+            public override void Reset()
+            {
+                _donutActive = false;
+                _shifted = false;
+                Module.SetCurrentBounds(DefaultArena);
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == 15644u)
+                {
+                    _donutActive = true;
+                    _endSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 3f) + 0.7f;
+                }
+            }
+
+            public override void OnActorEAnim(in EncounterActor actor, ushort param1, ushort param2, float nowSec)
+            {
+                var state = ((uint)param1 << 16) | param2;
+                if (state == 0x00040008u)
+                {
+                    _shifted = false;
+                    Module.SetCurrentBounds(DefaultArena);
+                }
+                else if (state == 0x00010002u)
+                {
+                    _donutActive = false;
+                    _shifted = true;
+                    Module.SetCurrentBounds(ShiftedArena);
+                }
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (_donutActive && world.NowSec <= _endSec + 0.1f)
+                {
+                    var spec = HazardSpec.Donut(ArenaCenter, 14.5f, 30f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 15644u, dangerWeight: 2.5f);
+                    sink.SubmitHazard(in spec);
+                }
+                if (_shifted)
+                {
+                    sink.SubmitSprintWindow(new SprintWindowSpec
+                    {
+                        WindowId = 15644u,
+                        Priority = SprintPriority.ContingencySafety,
+                        StartSec = world.NowSec,
+                        EndSec = world.NowSec + 2f,
+                        MinDistanceYalms = 10f,
+                        ReasonCode = "penance_sprint"
+                    });
+                }
+            }
+        }
+
+        private sealed class GoldChaserComponent(EncounterModule module) : EncounterComponent(module)
+        {
+            private struct ChaserRect
+            {
+                public Vector2 OriginXZ;
+                public float EndSec;
+            }
+
+            private readonly Vector2[] _ringPositions = new Vector2[6];
+            private int _ringCount;
+            private readonly ChaserRect[] _aoes = new ChaserRect[6];
+            private int _aoeCount;
+            private float _activationSec;
+
+            public override void Reset()
+            {
+                _ringCount = 0;
+                _aoeCount = 0;
+                _activationSec = 0f;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(15655u);
+
+            public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == 15652u)
+                {
+                    _activationSec = nowSec;
+                }
+                else if (cast.ActionId == 15655u)
+                {
+                    if (_aoeCount > 0)
+                        Array.Copy(_aoes, 1, _aoes, 0, --_aoeCount);
+                    if (_aoeCount == 0)
+                        _ringCount = 0;
+                }
+            }
+
+            public override void OnActorCreated(in EncounterActor actor, float nowSec)
+            {
+                if (actor.DataId != 0x1EAB62u || _ringCount >= _ringPositions.Length)
+                    return;
+
+                _ringPositions[_ringCount++] = actor.PosXZ;
+                if (_ringCount < 2)
+                    return;
+
+                var baseTime = _activationSec > 0f ? _activationSec : nowSec;
+                switch (_ringCount)
+                {
+                    case 2:
+                        AddAoe(_ringPositions[0], baseTime + 7.1f);
+                        AddAoe(_ringPositions[1], baseTime + 7.6f);
+                        break;
+                    case 4:
+                        AddAoe(_ringPositions[2], baseTime + 8.1f);
+                        AddAoe(_ringPositions[3], baseTime + 8.6f);
+                        break;
+                    case 6:
+                        AddAoe(_ringPositions[4], baseTime + 9.1f);
+                        AddAoe(_ringPositions[5], baseTime + 11.1f);
+                        break;
+                }
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                var limit = Math.Min(_aoeCount, 4);
+                for (var i = 0; i < limit; i++)
+                {
+                    ref readonly var a = ref _aoes[i];
+                    var start = MathF.Max(world.NowSec, a.EndSec - 0.35f);
+                    var spec = HazardSpec.Rect(a.OriginXZ, 0f, 40f, 2.5f, start, a.EndSec, id: 15655u + (uint)i, dangerWeight: i < 2 ? 2.5f : 1.5f);
+                    sink.SubmitHazard(in spec);
+                }
+            }
+
+            private void AddAoe(Vector2 pos, float endSec)
+            {
+                if (_aoeCount < _aoes.Length)
+                    _aoes[_aoeCount++] = new ChaserRect { OriginXZ = pos, EndSec = endSec };
+            }
+        }
+    }
+
+    private sealed class D052ForgivenApathyModule : EncounterModule
+    {
+        public D052ForgivenApathyModule()
+            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+        {
+            RegisterComponents();
+        }
+
+        protected override void OnInitializeComponents() => RegisterComponents();
+
+        private void RegisterComponents()
+        {
+            // Source: Shadowbringers/Dungeon/D05MtGulg/D052ForgivenApathy.cs
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 16245u, HazardShape.Cone, 60f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 16814u, HazardShape.Cone, 12f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new CombatHintsComponent(this, [
+                new CombatHintRule { Kind = CombatHintKind.Interrupt, ActionId = 16815u, StatusId = 0u, Severity = 4, HintCode = "interrupt" },
+            ]));
+        }
+    }
+
+    private sealed class D050ForgivenPrejudiceModule : EncounterModule
+    {
+        public D050ForgivenPrejudiceModule()
+            : base(ArenaBoundsSpec.Unbounded())
+        {
+            RegisterComponents();
+        }
+
+        protected override void OnInitializeComponents() => RegisterComponents();
+
+        private void RegisterComponents()
+        {
+            // Source: Shadowbringers/Dungeon/D05MtGulg/D050ForgivenPrejudice.cs
+            ActivatePersistentComponent(new AddsPriorityComponent(this, [0x28F2u, 0x28F1u, 0x28EFu, 0x28EEu], priority: 10, reasonCode: "focus_prejudice_pack"));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 16813u, HazardShape.Rect, 40f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 16814u, HazardShape.Cone, 12f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new CombatHintsComponent(this, [
+                new CombatHintRule { Kind = CombatHintKind.Interrupt, ActionId = 16815u, StatusId = 0u, Severity = 4, HintCode = "interrupt" },
+            ]));
+        }
+    }
+
+    private sealed class DelayedCombatHintComponent(
+        EncounterModule module,
+        uint castActionId,
+        uint hitActionId,
+        float delayAfterCastSec,
+        CombatHintKind kind,
+        byte severity,
+        string hintCode) : EncounterComponent(module)
+    {
+        private float _hitAtSec;
+        private ulong _sourceEntityId;
+        private ulong _targetEntityId;
+
+        public override void Reset()
+        {
+            _hitAtSec = 0f;
+            _sourceEntityId = 0UL;
+            _targetEntityId = 0UL;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(castActionId);
+            sink.RegisterOwnedActionId(hitActionId);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId != castActionId)
+                return;
+            _sourceEntityId = caster.EntityId;
+            _targetEntityId = cast.TargetEntityId;
+            _hitAtSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f) + delayAfterCastSec;
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == hitActionId)
+                Reset();
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            if (_hitAtSec > 0f && world.NowSec > _hitAtSec + 1.5f)
+                Reset();
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (_hitAtSec <= 0f)
+                return;
+            sink.SubmitCombatHint(new CombatHintSpec
+            {
+                Kind = kind,
+                SourceEntityId = _sourceEntityId,
+                TargetEntityId = _targetEntityId,
+                TargetPartyMask = PartyBitMask.All8,
+                ActionOrStatusId = hitActionId,
+                TriggerAtSec = _hitAtSec,
+                Severity = severity,
+                HintCode = hintCode
+            });
+        }
+    }
+
+    private sealed class D054ForgivenRevelryModule : EncounterModule
+    {
+        public D054ForgivenRevelryModule()
+            : base(ArenaBoundsSpec.Rect(new Vector2(-240f, 176.3f), 14.65f, 14.4f, 0f))
+        {
+            RegisterComponents();
+        }
+
+        protected override void OnInitializeComponents() => RegisterComponents();
+
+        private void RegisterComponents()
+        {
+            // Source: Shadowbringers/Dungeon/D05MtGulg/D054ForgivenRevelry.cs
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 16248u, HazardShape.Rect, 30f, 7.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 16250u, HazardShape.Rect, 30f, 7.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 16251u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+        }
+    }
+}

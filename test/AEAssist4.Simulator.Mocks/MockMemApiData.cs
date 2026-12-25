@@ -201,6 +201,8 @@ public sealed class MockMemApiData : IMemApiData
     }
 
     private readonly Dictionary<uint, ActionGeometryInfo> _actionGeometries = new();
+    private readonly Dictionary<uint, byte> _territoryExVersions = new();
+    private readonly Dictionary<byte, string> _exVersionNames = new();
 
     /// <summary>在模拟环境中注册指定动作的几何元数据，供机制求解器与测试查询。</summary>
     public void SetActionGeometry(uint actionId, ActionGeometryInfo info) =>
@@ -208,6 +210,20 @@ public sealed class MockMemApiData : IMemApiData
 
     public bool TryGetActionGeometry(uint actionId, out ActionGeometryInfo info) =>
         _actionGeometries.TryGetValue(actionId, out info);
+
+    /// <summary>在模拟环境中注册指定区域的资料片版本编号。</summary>
+    public void SetTerritoryExVersion(uint territoryId, byte exVersion) =>
+        _territoryExVersions[territoryId] = exVersion;
+
+    /// <summary>在模拟环境中注册指定资料片版本的显示名称。</summary>
+    public void SetExVersionName(byte exVersion, string name) =>
+        _exVersionNames[exVersion] = name;
+
+    public byte? GetTerritoryExVersion(uint territoryId) =>
+        _territoryExVersions.TryGetValue(territoryId, out var exVersion) ? exVersion : null;
+
+    public string? GetExVersionName(byte exVersion) =>
+        _exVersionNames.TryGetValue(exVersion, out var name) ? name : null;
 
     public IReadOnlyList<PotionItemInfo> GetPotionItems() => Potions;
 

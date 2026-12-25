@@ -249,6 +249,10 @@ if ($Tier -ne 'perf') {
             '-Dll', 'test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll', '-Shards', '4')
         if ($Tier -in @('std', 'full')) { $hostTestArgs += @('-TraitNot', 'gate=perf') }
         $group += StartGateProcess 'Test host' 'powershell' $hostTestArgs
+
+        $nativeTestArgs = @('test/AEAssist4.NativeLayout.Tests/bin/x64/Release/AEAssist4.NativeLayout.Tests.dll', '-automated', '-noColor')
+        if ($Tier -in @('std', 'full')) { $nativeTestArgs += @('-trait-', 'gate=perf') }
+        $group += StartGateProcess 'Test native layout' 'dotnet' $nativeTestArgs
     }
 }
 
@@ -266,7 +270,11 @@ WaitGateProcesses $second
 
 # ── Perf & GC gate：宿主零分配 / 复杂度 / ALC 门禁（非 quick 档均跑） ────────
 if ($Tier -in @('perf', 'std', 'full') -and $runHost) {
-    Step 'Perf & GC gate' { dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll -class AEAssist4.CombatRoutine.Tests.RuntimePerfGateTests -automated -noColor }
+    Step 'Perf & GC gate' {
+        dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll -class AEAssist4.CombatRoutine.Tests.RuntimePerfGateTests -automated -noColor
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        dotnet test/AEAssist4.NativeLayout.Tests/bin/x64/Release/AEAssist4.NativeLayout.Tests.dll -trait gate=perf -automated -noColor
+    }
 } elseif ($runHost) {
     Write-Host ("{0,-32} skipped (Tier={1})" -f 'Perf & GC gate', $Tier)
     Append-Log "=== END Perf & GC gate exit=0 seconds=0 (skipped, Tier=$Tier) ==="

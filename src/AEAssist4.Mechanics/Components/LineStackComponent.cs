@@ -1,0 +1,161 @@
+using System.Numerics;
+
+namespace AEAssist4.Mechanics;
+
+/// <summary>
+/// 直线分摊（LineStack）组件（零堆分配）：
+/// 由头顶标点或咏唱触发；当本地玩家为被点名者且配置了受保护障碍物时，
+/// 在每个存活障碍物后方发射锥形排斥阴影防止直线激光击毁岩石（如 D121 <c>RayOfLightning</c>）。
+/// </summary>
+public sealed class LineStackComponent : EncounterComponent
+{
+    private bool _active;
+    private ulong _sourceId;
+    private ulong _targetId;
+    private float _startSec;
+    private float _endSec;
+    private readonly uint[] _protectObstacleDataIds;
+    private readonly uint[] _skipCoveredByActionIds;
+    private readonly float _skipCoveringRadiusYalms;
+
+    /// <summary>构造直线分摊组件。</summary>
+    public LineStackComponent(
+        EncounterModule module,
+        uint iconId,
+        uint resolveActionId,
+        float lengthYalms = 50f,
+        float halfWidthYalms = 2.5f,
+        float durationSec = 6.2f,
+        uint[]? protectObstacleDataIds = null,
+        uint[]? skipCoveredByActionIds = null,
+        float skipCoveringRadiusYalms = 5f,
+        uint castActionId = 0u)
+        : base(module)
+    {
+        IconId = iconId;
+        ResolveActionId = resolveActionId;
+        CastActionId = castActionId;
+        LengthYalms = MathF.Max(5f, lengthYalms);
+        HalfWidthYalms = MathF.Max(0.5f, halfWidthYalms);
+        DurationSec = MathF.Max(0.5f, durationSec);
+        _protectObstacleDataIds = protectObstacleDataIds ?? [];
+        _skipCoveredByActionIds = skipCoveredByActionIds ?? [];
+        _skipCoveringRadiusYalms = skipCoveringRadiusYalms;
+    }
+
+    /// <summary>头顶标点 ID。</summary>
+    public uint IconId { get; }
+    /// <summary>结算动作 ID。</summary>
+    public uint ResolveActionId { get; }
+    /// <summary>可选咏唱触发动作 ID。</summary>
+    public uint CastActionId { get; }
+    /// <summary>直线长度。</summary>
+    public float LengthYalms { get; }
+    /// <summary>直线半宽。</summary>
+    public float HalfWidthYalms { get; }
+    /// <summary>持续秒数。</summary>
+    public float DurationSec { get; }
+    /// <summary>当前是否活跃。</summary>
+    public bool IsStackActive => _active;
+
+    /// <inheritdoc />
+    public override void Reset()
+    {
+        _active = false;
+        _sourceId = 0UL;
+        _targetId = 0UL;
+    }
+
+    /// <inheritdoc />
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        if (IconId != 0u)
+            sink.RegisterOwnedHeadmarkerId(IconId);
+        if (ResolveActionId != 0u)
+            sink.RegisterOwnedActionId(ResolveActionId);
+        if (CastActionId != 0u)
+            sink.RegisterOwnedActionId(CastActionId);
+    }
+
+    /// <inheritdoc />
+    public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
+    {
+        if (IconId == 0u || iconId != IconId || targetEntityId == 0UL)
+            return;
+        _active = true;
+        _targetId = targetEntityId;
+        _startSec = nowSec;
+        _endSec = nowSec + DurationSec;
+    }
+
+    /// <inheritdoc />
+    public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (CastActionId == 0u || cast.ActionId != CastActionId)
+            return;
+        _active = true;
+        _sourceId = caster.EntityId;
+        _targetId = cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.CastTargetId;
+        _startSec = nowSec;
+        _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + DurationSec;
+    }
+
+    /// <inheritdoc />
+    public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (_active && ResolveActionId != 0u && cast.ActionId == ResolveActionId)
+            _active = false;
+    }
+
+    /// <inheritdoc />
+    public override void Update(in EncounterWorldView world)
+    {
+        if (_active && world.NowSec > _endSec + 0.25f)
+            _active = false;
+    }
+
+    /// <inheritdoc />
+    public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+    {
+        if (!_active || _targetId == 0UL)
+            return;
+
+        Vector2 sourcePos;
+        if (_sourceId != 0UL && world.TryFindActor(_sourceId, out var src))
+            sourcePos = src.PosXZ;
+        else if (world.HasPrimaryBoss)
+            sourcePos = world.PrimaryBoss.PosXZ;
+        else
+            return;
+
+        if (_targetId == world.Player.EntityId)
+        {
+            if (_protectObstacleDataIds.Length > 0)
+            {
+                ObstacleProtectionHelper.EmitLineStackProtectionCones(
+                    in world, sink, sourcePos, _protectObstacleDataIds, HalfWidthYalms, LengthYalms * 2f,
+                    _startSec, _endSec, (ResolveActionId != 0u ? ResolveActionId : IconId) ^ 0x53000000u,
+                    _skipCoveredByActionIds, _skipCoveringRadiusYalms);
+            }
+            return;
+        }
+
+        if (!world.TryFindActor(_targetId, out var target) || target.IsDead)
+            return;
+
+        var dir = MechanicsMath.NormalizeOrDefault(target.PosXZ - sourcePos, new Vector2(0f, 1f));
+        var stackPos = sourcePos + (dir * MathF.Min(Vector2.Distance(sourcePos, target.PosXZ), LengthYalms * 0.6f));
+        sink.SubmitGoal(new GoalHintSpec
+        {
+            Kind = GoalHintKind.StackOnAlly,
+            TargetXZ = stackPos,
+            RadiusYalms = MathF.Max(1f, HalfWidthYalms),
+            TargetEntityId = _targetId,
+            TargetPartyMask = PartyBitMask.All8,
+            Weight = 5f,
+            StartSec = _startSec,
+            EndSec = _endSec,
+            IsMandatory = true
+        });
+    }
+}

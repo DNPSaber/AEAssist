@@ -123,6 +123,9 @@ public sealed class ReplayActorTrack
     /// <summary>初始可选中状态。</summary>
     public bool InitialTargetable { get; init; } = true;
 
+    /// <summary>是否为仅承受敌方伤害或接受玩家治疗/增益的友好剧情 NPC（排除出敌对优先转火目标）。</summary>
+    public bool IsFriendlyNpc { get; init; }
+
     /// <summary>实体出现时刻（相对开战毫秒）。</summary>
     public long SpawnAtMs { get; init; }
 

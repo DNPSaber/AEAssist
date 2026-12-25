@@ -43,6 +43,14 @@ internal static class WarriorSettings
                 sectionKey: "ai.war.section.pull", // 开怪与拉怪
                 descriptionKey: "ai.war.auto_pull_hint",
                 includeInOverlay: true)
+            .AddToggle(
+                MobilitySettingKeys.ReserveDash,
+                "ai.war.reserve_dash", // 保留一层突进
+                "ai.war.short.reserve_dash", // 保留突进
+                defaultValue: false,
+                sectionKey: "ai.war.section.combat", // 战斗控制
+                descriptionKey: "ai.war.reserve_dash_hint",
+                includeInOverlay: true)
             .AddToggleSetting(
                 AutoInvuln,
                 "ai.war.auto_invuln", // 自动无敌

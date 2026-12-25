@@ -1,5 +1,7 @@
+using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.Log;
+using AEAssist4.Framework.MemApi;
 
 namespace AEAssist4.Mechanics;
 
@@ -13,6 +15,55 @@ public readonly record struct UnplannedHitRecord(
     float PlayerZ,
     string Hint);
 
+/// <summary>当帧机制受击复盘上下文（栈上值类型，常规帧零堆分配）。</summary>
+public readonly ref struct UnplannedHitContext
+{
+    /// <summary>当帧单调时钟秒数。</summary>
+    public float NowSec { get; init; }
+    /// <summary>求解器是否判定玩家当前位置安全。</summary>
+    public bool PlayerThoughtSafe { get; init; }
+    /// <summary>求解器是否处于不可避免层。</summary>
+    public bool IsUnavoidable { get; init; }
+    /// <summary>求解器是否请求移动。</summary>
+    public bool NeedsMove { get; init; }
+    /// <summary>是否开启自动移动接管。</summary>
+    public bool ControlMovement { get; init; }
+    /// <summary>旧版提示标签。</summary>
+    public string? MechanicHint { get; init; }
+    /// <summary>当前副本键名。</summary>
+    public string? DutyKey { get; init; }
+    /// <summary>当前活跃机制模块名。</summary>
+    public string? ActiveModule { get; init; }
+    /// <summary>脚本加载状态名。</summary>
+    public string? ScriptState { get; init; }
+    /// <summary>当前阶段 ID。</summary>
+    public string? StageId { get; init; }
+    /// <summary>求解器层级。</summary>
+    public SolveTier SolverTier { get; init; }
+    /// <summary>求解器目标点 XZ。</summary>
+    public Vector2 TargetPointXZ { get; init; }
+    /// <summary>安全边距（yalms）。</summary>
+    public float SafetyMarginYalms { get; init; }
+    /// <summary>当帧是否激活移动接管。</summary>
+    public bool TakeoverActive { get; init; }
+    /// <summary>当帧接管原因。</summary>
+    public string? TakeoverReason { get; init; }
+    /// <summary>当帧移动仲裁所有者。</summary>
+    public string? MovementOwner { get; init; }
+    /// <summary>是否强制静止保护中。</summary>
+    public bool StillnessEnforced { get; init; }
+    /// <summary>是否要求停手断读条。</summary>
+    public bool HoldCasts { get; init; }
+    /// <summary>当前有效场地边界。</summary>
+    public ArenaBounds Arena { get; init; }
+    /// <summary>当前帧合并后的活跃危险原语。</summary>
+    public ReadOnlySpan<HazardPrimitive> ActiveHazards { get; init; }
+    /// <summary>与活跃危险原语成对的元数据。</summary>
+    public ReadOnlySpan<HazardMetadata> ActiveHazardMeta { get; init; }
+    /// <summary>脚本/引擎已声明归属的 ActionId 列表。</summary>
+    public ReadOnlySpan<uint> EngineOwnedActionIds { get; init; }
+}
+
 /// <summary>
 /// Tracks unplanned local player damage events on edge, retains a fixed-size ring buffer
 /// for the debug UI / RPC endpoint, and records structured <c>trust.hit.unplanned</c> entries
@@ -24,6 +75,9 @@ public sealed class MechanicsUnplannedHitTracker
     public const int RingCapacity = 16;
 
     private const int MaxSourceTracks = 8;
+    private const int RecentCastCapacity = 64;
+    private const int MaxLoggedHazards = 8;
+    private const int MaxLoggedPlayerStatuses = 8;
 
     private struct SourceSeqEntry
     {
@@ -32,11 +86,41 @@ public sealed class MechanicsUnplannedHitTracker
         public bool Used;
     }
 
+    private struct RecentCastEntry
+    {
+        public ulong SourceEntityId;
+        public uint ActionId;
+        public uint SourceDataId;
+        public uint SourceBnpcNameId;
+        public bool HasSourcePos;
+        public Vector3 SourcePos;
+        public bool HasSourceRot;
+        public float SourceRot;
+        public bool HasSourceHitbox;
+        public float SourceHitbox;
+        public bool HasCastLoc;
+        public Vector3 CastLoc;
+        public bool HasCastRot;
+        public float CastRot;
+        public long CastStartMs;
+        public long CastTotalMs;
+    }
+
+    private readonly IMemApiData? _data;
     private readonly UnplannedHitRecord[] _recent = new UnplannedHitRecord[RingCapacity];
     private readonly SourceSeqEntry[] _sourceSeqs = new SourceSeqEntry[MaxSourceTracks];
+    private readonly RecentCastEntry[] _recentCasts = new RecentCastEntry[RecentCastCapacity];
+    private int _recentCastWriteIndex;
+    private int _recentCastCount;
     private int _writeIndex;
     private int _count;
     private int _totalCount;
+
+    /// <summary>构造意外受击追踪器（可选注入 <see cref="IMemApiData"/> 用于识别非咏唱普通攻击）。</summary>
+    public MechanicsUnplannedHitTracker(IMemApiData? data = null)
+    {
+        _data = data;
+    }
 
     /// <summary>Total unplanned hits observed since startup or last history clear.</summary>
     public int TotalHitCount => _totalCount;
@@ -44,8 +128,14 @@ public sealed class MechanicsUnplannedHitTracker
     /// <summary>Number of entries currently held in the ring buffer.</summary>
     public int RecentCount => _count;
 
-    /// <summary>Resets per-source event sequence cursors on zone change or wipe (keeps recent ring history for post-pull review).</summary>
-    public void Reset() => Array.Clear(_sourceSeqs);
+    /// <summary>Resets per-source event sequence cursors and cast cache on zone change or wipe (keeps recent ring history for post-pull review).</summary>
+    public void Reset()
+    {
+        Array.Clear(_sourceSeqs);
+        Array.Clear(_recentCasts);
+        _recentCastWriteIndex = 0;
+        _recentCastCount = 0;
+    }
 
     /// <summary>Clears the in-memory ring buffer and total counter (e.g. from the debug UI button).</summary>
     public void ClearHistory()
@@ -69,12 +159,21 @@ public sealed class MechanicsUnplannedHitTracker
         return n;
     }
 
-    /// <summary>Inspects frame events for unexpected player hits when the solver reported safe.</summary>
-    public void ObserveFrame(in CombatFrame frame, bool playerThoughtSafe, string? mechanicHint = null)
+    /// <summary>
+    /// Inspects frame events for unexpected player hits (including <c>Unavoidable</c> tier and status-only mechanic failures),
+    /// while ignoring non-cast basic auto-attacks.
+    /// </summary>
+    public void ObserveFrame(in CombatFrame frame, bool playerThoughtSafe, string? mechanicHint = null, bool isUnavoidable = false)
     {
-        if (!playerThoughtSafe)
-            return;
+        var entities = frame.Entities.Span;
+        for (var i = 0; i < entities.Length; i++)
+        {
+            ref readonly var e = ref entities[i];
+            if (e.IsCasting == true && e.CastActionId is > 0u and var castAid)
+                RecordObservedCast(in e, castAid, observedAtMs: 0L);
+        }
 
+        var recordHits = playerThoughtSafe || isUnavoidable;
         var playerId = frame.Player.ObjectId;
         var hint = string.IsNullOrEmpty(mechanicHint) ? "solver_reported_safe" : mechanicHint;
         var events = frame.Events.Events.Span;
@@ -84,38 +183,742 @@ public sealed class MechanicsUnplannedHitTracker
             if (!TryAdvanceSourceSeq(ev.SourceOrdinal, ev.SourceSequence))
                 continue;
 
-            if (ev.Kind != CombatEventKind.ActionEffect
-                || ev.TargetObjectId != playerId
-                || ev.AuxiliaryValue <= 0)
+            if (ev.Kind == CombatEventKind.CastStarted && ev.ActionId != 0u)
             {
+                RecordObservedCastFromEvent(in frame, ev.ActorObjectId, ev.ActionId, ev.ObservedAtMs);
                 continue;
             }
 
-            var pos = frame.Player.PositionYalms ?? default;
-            _recent[_writeIndex] = new UnplannedHitRecord(
-                frame.Header.SampledAtMs,
-                ev.ActionId,
-                ev.ActorObjectId,
-                ev.AuxiliaryValue,
-                pos.X,
-                pos.Z,
-                hint);
-            _writeIndex = (_writeIndex + 1) % RingCapacity;
-            if (_count < RingCapacity)
-                _count++;
-            _totalCount++;
+            if (!recordHits)
+                continue;
 
-            CombatLog.TrustHitUnplanned(
-                ev.ActionId,
-                actionName: null,
-                ev.ActorObjectId,
-                sourceDataId: 0u,
-                ev.AuxiliaryValue,
-                mechanicHint: hint,
-                pos.X,
-                pos.Z,
-                src: nameof(MechanicsUnplannedHitTracker));
+            var hitsLocalPlayer = ev.TargetObjectId == playerId || ev.TargetsLocalPlayer;
+            if (!hitsLocalPlayer)
+                continue;
+
+            if (ev.Kind == CombatEventKind.ActionEffect)
+            {
+                var hasCastTelegraph = HasObservedCast(ev.ActorObjectId, ev.ActionId);
+                if (ev.AuxiliaryValue == 0u)
+                {
+                    // 仅记录有咏唱预告的零数值机制命中（如石化等纯状态机制）；忽略普通零值事件。
+                    if (!hasCastTelegraph)
+                        continue;
+                }
+                else if (!hasCastTelegraph && IsBasicAutoAttack(ev.ActionId))
+                {
+                    continue;
+                }
+
+                RecordHit(
+                    in frame,
+                    ev.ActionId,
+                    ev.ActorObjectId,
+                    ev.AuxiliaryValue,
+                    ev.AuxiliaryValue == 0u ? $"{hint},status_only" : hint);
+            }
+            else if (ev.Kind == CombatEventKind.StatusApplied)
+            {
+                if (ev.ActionId == 0u || ev.ActorObjectId == 0UL || ev.ActorObjectId == playerId || IsPartyEntity(ev.ActorObjectId, in frame))
+                    continue;
+
+                RecordHit(
+                    in frame,
+                    ev.ActionId,
+                    ev.ActorObjectId,
+                    damage: 0L,
+                    $"{hint},status_applied");
+            }
         }
+    }
+
+    /// <summary>
+    /// 携带完整当帧求解与场地上下文的受击复盘采样：
+    /// 常规帧保持零堆分配，且无论求解器判定安全、不可避免还是移动未到位均会记录真实机制命中并自动归类 <c>coverage</c>。
+    /// </summary>
+    public void ObserveFrame(in CombatFrame frame, in UnplannedHitContext context)
+    {
+        var entities = frame.Entities.Span;
+        for (var i = 0; i < entities.Length; i++)
+        {
+            ref readonly var e = ref entities[i];
+            if (e.IsCasting == true && e.CastActionId is > 0u and var castAid)
+                RecordObservedCast(in e, castAid, observedAtMs: 0L);
+        }
+
+        var playerId = frame.Player.ObjectId;
+        var baseHint = string.IsNullOrEmpty(context.MechanicHint) ? "solver_reported_safe" : context.MechanicHint;
+        var events = frame.Events.Events.Span;
+        for (var i = 0; i < events.Length; i++)
+        {
+            ref readonly var ev = ref events[i];
+            if (!TryAdvanceSourceSeq(ev.SourceOrdinal, ev.SourceSequence))
+                continue;
+
+            if (ev.Kind == CombatEventKind.CastStarted && ev.ActionId != 0u)
+            {
+                RecordObservedCastFromEvent(in frame, ev.ActorObjectId, ev.ActionId, ev.ObservedAtMs);
+                continue;
+            }
+
+            var hitsLocalPlayer = ev.TargetObjectId == playerId || ev.TargetsLocalPlayer;
+            if (!hitsLocalPlayer)
+                continue;
+
+            if (ev.Kind == CombatEventKind.ActionEffect)
+            {
+                var hasCastTelegraph = HasObservedCast(ev.ActorObjectId, ev.ActionId);
+                if (ev.AuxiliaryValue == 0u)
+                {
+                    if (!hasCastTelegraph)
+                        continue;
+                }
+                else if (!hasCastTelegraph && IsBasicAutoAttack(ev.ActionId))
+                {
+                    continue;
+                }
+
+                var hitKind = ev.AuxiliaryValue == 0u ? "status_only" : "damage";
+                var hint = ev.AuxiliaryValue == 0u ? $"{baseHint},status_only" : baseHint;
+                RecordHitForensic(in frame, in context, in ev, hitKind, ev.AuxiliaryValue, hasCastTelegraph, hint);
+            }
+            else if (ev.Kind == CombatEventKind.StatusApplied)
+            {
+                if (ev.ActionId == 0u || ev.ActorObjectId == 0UL || ev.ActorObjectId == playerId || IsPartyEntity(ev.ActorObjectId, in frame))
+                    continue;
+
+                var hasCastTelegraph = HasObservedCast(ev.ActorObjectId, ev.ActionId);
+                RecordHitForensic(in frame, in context, in ev, "status_applied", 0L, hasCastTelegraph, $"{baseHint},status_applied");
+            }
+        }
+    }
+
+    private void RecordHit(in CombatFrame frame, uint actionId, ulong sourceEntityId, long damage, string hint)
+    {
+        var pos = frame.Player.PositionYalms ?? default;
+        _recent[_writeIndex] = new UnplannedHitRecord(
+            frame.Header.SampledAtMs,
+            actionId,
+            sourceEntityId,
+            damage,
+            pos.X,
+            pos.Z,
+            hint);
+        _writeIndex = (_writeIndex + 1) % RingCapacity;
+        if (_count < RingCapacity)
+            _count++;
+        _totalCount++;
+
+        CombatLog.TrustHitUnplanned(
+            actionId,
+            actionName: null,
+            sourceEntityId,
+            sourceDataId: 0u,
+            damage,
+            mechanicHint: hint,
+            pos.X,
+            pos.Z,
+            src: nameof(MechanicsUnplannedHitTracker));
+    }
+
+    private void RecordHitForensic(
+        in CombatFrame frame,
+        in UnplannedHitContext context,
+        in CombatEvent ev,
+        string hitKind,
+        long damage,
+        bool hasCastTelegraph,
+        string hint)
+    {
+        var pos = frame.Player.PositionYalms ?? default;
+        var playerXZ = new Vector2(pos.X, pos.Z);
+        var actionId = ev.ActionId;
+        var sourceEntityId = ev.ActorObjectId;
+
+        _recent[_writeIndex] = new UnplannedHitRecord(
+            frame.Header.SampledAtMs,
+            actionId,
+            sourceEntityId,
+            damage,
+            pos.X,
+            pos.Z,
+            hint);
+        _writeIndex = (_writeIndex + 1) % RingCapacity;
+        if (_count < RingCapacity)
+            _count++;
+        _totalCount++;
+
+        if (!CombatLog.IsActive)
+            return;
+
+        var actionName = hitKind == "status_applied"
+            ? _data?.GetStatusName(actionId)
+            : _data?.GetActionName(actionId);
+
+        var hasLiveSource = TryFindEntity(in frame, sourceEntityId, out var liveSource);
+        var hasCachedCast = TryGetObservedCast(sourceEntityId, actionId, out var cachedCast);
+
+        var sourceDataId = hasLiveSource && liveSource.DataId > 0u
+            ? liveSource.DataId
+            : (hasCachedCast ? cachedCast.SourceDataId : 0u);
+        var sourceBnpcNameId = hasLiveSource && liveSource.BattleNpcNameId is > 0u and var liveNameId
+            ? liveNameId
+            : (hasCachedCast ? cachedCast.SourceBnpcNameId : 0u);
+        var sourceName = sourceBnpcNameId > 0u ? _data?.GetBnpcName(sourceBnpcNameId) : null;
+
+        var solverState = !context.ControlMovement
+            ? "assist_only"
+            : context.IsUnavoidable
+                ? "unavoidable"
+                : context.PlayerThoughtSafe
+                    ? "thought_safe"
+                    : "moving_not_arrived";
+
+        var coverage = ClassifyCoverage(in context, actionId, playerXZ, hasCastTelegraph, out var matchingHazardCount, out var nearestHazardSdf);
+
+        var extra = new List<CombatLogField>(36)
+        {
+            CombatLogField.Str("hitKind", hitKind),
+            CombatLogField.Str("coverage", coverage),
+            CombatLogField.Str("solverState", solverState),
+            string.IsNullOrEmpty(context.DutyKey) ? CombatLogField.Null("dutyKey") : CombatLogField.Str("dutyKey", context.DutyKey),
+            string.IsNullOrEmpty(context.ActiveModule) ? CombatLogField.Null("activeModule") : CombatLogField.Str("activeModule", context.ActiveModule),
+            string.IsNullOrEmpty(context.ScriptState) ? CombatLogField.Null("scriptState") : CombatLogField.Str("scriptState", context.ScriptState),
+            string.IsNullOrEmpty(context.StageId) ? CombatLogField.Null("stageId") : CombatLogField.Str("stageId", context.StageId),
+        };
+
+        if (float.IsFinite(pos.Y))
+            extra.Add(CombatLogField.Float("playerY", Round3(pos.Y)));
+        if (frame.Player.FacingRadians is { } pRot && float.IsFinite(pRot))
+            extra.Add(CombatLogField.Float("playerRot", Round3(pRot)));
+        if (frame.Player.CurrentHp is { } pHp)
+            extra.Add(CombatLogField.Int("playerHp", pHp));
+        if (frame.Player.MaxHp is { } pMaxHp)
+            extra.Add(CombatLogField.Int("playerMaxHp", pMaxHp));
+        if (frame.Player.IsMoving is { } pMoving)
+            extra.Add(CombatLogField.Bool("playerMoving", pMoving));
+        if (frame.Player.IsCasting is { } pCasting)
+            extra.Add(CombatLogField.Bool("playerCasting", pCasting));
+        if (frame.Player.IsDead is { } pDead)
+            extra.Add(CombatLogField.Bool("playerDead", pDead));
+
+        var statusItems = BuildPlayerStatusItems(in frame);
+        if (statusItems is { Count: > 0 })
+            extra.Add(CombatLogField.Arr("playerStatuses", statusItems));
+
+        if (sourceBnpcNameId > 0u)
+            extra.Add(CombatLogField.Int("sourceBnpcNameId", sourceBnpcNameId));
+        if (!string.IsNullOrWhiteSpace(sourceName))
+            extra.Add(CombatLogField.Str("sourceName", sourceName));
+
+        Vector3? srcPos = hasLiveSource && liveSource.PositionYalms is { } lp && IsFiniteVec3(lp)
+            ? lp
+            : (hasCachedCast && cachedCast.HasSourcePos && IsFiniteVec3(cachedCast.SourcePos) ? cachedCast.SourcePos : null);
+        if (srcPos is { } sp)
+        {
+            extra.Add(CombatLogField.Float("srcX", Round3(sp.X)));
+            extra.Add(CombatLogField.Float("srcY", Round3(sp.Y)));
+            extra.Add(CombatLogField.Float("srcZ", Round3(sp.Z)));
+        }
+
+        float? srcRot = hasLiveSource && liveSource.FacingRadians is { } lr && float.IsFinite(lr)
+            ? lr
+            : (hasCachedCast && cachedCast.HasSourceRot && float.IsFinite(cachedCast.SourceRot) ? cachedCast.SourceRot : null);
+        if (srcRot is { } sr)
+            extra.Add(CombatLogField.Float("srcRot", Round3(sr)));
+
+        float? srcHitbox = hasLiveSource && liveSource.HitboxRadiusYalms is { } lh && float.IsFinite(lh)
+            ? lh
+            : (hasCachedCast && cachedCast.HasSourceHitbox && float.IsFinite(cachedCast.SourceHitbox) ? cachedCast.SourceHitbox : null);
+        if (srcHitbox is { } sh)
+            extra.Add(CombatLogField.Float("srcHitbox", Round3(sh)));
+
+        if (ev.EffectPositionYalms is { } ep && IsFiniteVec3(ep))
+        {
+            extra.Add(CombatLogField.Float("effectX", Round3(ep.X)));
+            extra.Add(CombatLogField.Float("effectY", Round3(ep.Y)));
+            extra.Add(CombatLogField.Float("effectZ", Round3(ep.Z)));
+        }
+
+        var castFields = BuildCastFields(actionId, hitKind, hasLiveSource, in liveSource, hasCachedCast, in cachedCast);
+        if (castFields is { Count: > 0 })
+            extra.Add(CombatLogField.Obj("cast", castFields));
+
+        var solverFields = BuildSolverFields(in context, playerXZ, nearestHazardSdf);
+        extra.Add(CombatLogField.Obj("solver", solverFields));
+
+        var arena = context.Arena;
+        var arenaFields = BuildArenaFields(in arena);
+        if (arenaFields is { Count: > 0 })
+            extra.Add(CombatLogField.Obj("arena", arenaFields));
+
+        extra.Add(CombatLogField.Int("activeHazardCount", context.ActiveHazards.Length));
+        extra.Add(CombatLogField.Int("matchingHazardCount", matchingHazardCount));
+
+        var hazardItems = BuildHazardItems(in context, actionId, playerXZ);
+        if (hazardItems is { Count: > 0 })
+            extra.Add(CombatLogField.Arr("hazards", hazardItems));
+
+        CombatLog.TrustHitUnplanned(
+            actionId,
+            string.IsNullOrWhiteSpace(actionName) ? null : actionName,
+            sourceEntityId,
+            sourceDataId,
+            damage,
+            mechanicHint: hint,
+            pos.X,
+            pos.Z,
+            src: nameof(MechanicsUnplannedHitTracker),
+            extraFields: extra);
+    }
+
+    private string ClassifyCoverage(
+        in UnplannedHitContext context,
+        uint actionId,
+        Vector2 playerXZ,
+        bool hasCastTelegraph,
+        out int matchingHazardCount,
+        out float nearestHazardSdf)
+    {
+        matchingHazardCount = 0;
+        nearestHazardSdf = float.PositiveInfinity;
+
+        var hazards = context.ActiveHazards;
+        var metas = context.ActiveHazardMeta;
+        var count = hazards.Length;
+        var metaCount = metas.Length;
+
+        var foundScript = false;
+        var bestScriptSdf = float.PositiveInfinity;
+        var foundAuto = false;
+        var bestAutoSdf = float.PositiveInfinity;
+
+        for (var i = 0; i < count; i++)
+        {
+            var sdf = hazards[i].SignedDistanceAt(playerXZ, context.NowSec);
+            if (float.IsFinite(sdf) && sdf < nearestHazardSdf)
+                nearestHazardSdf = sdf;
+
+            if (i >= metaCount || metas[i].ActionId != actionId)
+                continue;
+
+            matchingHazardCount++;
+            var source = metas[i].Source;
+            if (source is HazardSourceKind.Script or HazardSourceKind.Declarative)
+            {
+                foundScript = true;
+                if (float.IsFinite(sdf) && sdf < bestScriptSdf)
+                    bestScriptSdf = sdf;
+            }
+            else
+            {
+                foundAuto = true;
+                if (float.IsFinite(sdf) && sdf < bestAutoSdf)
+                    bestAutoSdf = sdf;
+            }
+        }
+
+        if (foundScript)
+            return bestScriptSdf <= 0f ? "script_active_hit_inside" : "script_active_hit_outside";
+        if (foundAuto)
+            return bestAutoSdf <= 0f ? "auto_active_hit_inside" : "auto_active_hit_outside";
+        if (ContainsActionId(context.EngineOwnedActionIds, actionId))
+            return "script_owned_not_active";
+        return hasCastTelegraph ? "untracked_has_cast" : "untracked_no_cast";
+    }
+
+    private List<CombatLogField>? BuildPlayerStatusItems(in CombatFrame frame)
+    {
+        var statuses = frame.Statuses.Span;
+        if (statuses.IsEmpty)
+            return null;
+
+        var playerId = frame.Player.ObjectId;
+        List<CombatLogField>? items = null;
+        for (var i = 0; i < statuses.Length; i++)
+        {
+            ref readonly var s = ref statuses[i];
+            if (s.TargetObjectId != playerId)
+                continue;
+
+            items ??= new List<CombatLogField>(MaxLoggedPlayerStatuses);
+            var fields = new List<CombatLogField>(5)
+            {
+                CombatLogField.Int("id", s.StatusId),
+            };
+            var name = _data?.GetStatusName(s.StatusId);
+            if (!string.IsNullOrWhiteSpace(name))
+                fields.Add(CombatLogField.Str("name", name));
+            if (s.RemainingMs is { } remMs)
+                fields.Add(CombatLogField.Int("remMs", remMs));
+            if (s.Stacks is { } stacks && stacks > 0)
+                fields.Add(CombatLogField.Int("stacks", stacks));
+            if (s.ExtraParam is { } param && param != 0)
+                fields.Add(CombatLogField.Int("param", param));
+
+            items.Add(CombatLogField.ItemObj(fields));
+            if (items.Count >= MaxLoggedPlayerStatuses)
+                break;
+        }
+
+        return items;
+    }
+
+    private List<CombatLogField>? BuildCastFields(
+        uint actionId,
+        string hitKind,
+        bool hasLiveSource,
+        in EntitySnapshot liveSource,
+        bool hasCachedCast,
+        in RecentCastEntry cachedCast)
+    {
+        List<CombatLogField>? fields = null;
+        Vector3? castLoc = hasLiveSource && liveSource.CastActionId == actionId && liveSource.CastLocation is { } lc && IsFiniteVec3(lc)
+            ? lc
+            : (hasCachedCast && cachedCast.HasCastLoc && IsFiniteVec3(cachedCast.CastLoc) ? cachedCast.CastLoc : null);
+        if (castLoc is { } cp)
+        {
+            fields ??= new List<CombatLogField>(11);
+            fields.Add(CombatLogField.Float("castX", Round3(cp.X)));
+            fields.Add(CombatLogField.Float("castY", Round3(cp.Y)));
+            fields.Add(CombatLogField.Float("castZ", Round3(cp.Z)));
+        }
+
+        float? castRot = hasLiveSource && liveSource.CastActionId == actionId && liveSource.CastRotation is { } lr && float.IsFinite(lr)
+            ? lr
+            : (hasCachedCast && cachedCast.HasCastRot && float.IsFinite(cachedCast.CastRot) ? cachedCast.CastRot : null);
+        if (castRot is { } cr)
+        {
+            fields ??= new List<CombatLogField>(11);
+            fields.Add(CombatLogField.Float("castRot", Round3(cr)));
+        }
+
+        if (hasCachedCast && cachedCast.CastStartMs > 0L)
+        {
+            fields ??= new List<CombatLogField>(11);
+            fields.Add(CombatLogField.Int("castStartMs", cachedCast.CastStartMs));
+        }
+
+        long castTotalMs = hasLiveSource && liveSource.CastActionId == actionId && liveSource.CastTotalMs is > 0L and var lt
+            ? lt
+            : (hasCachedCast ? cachedCast.CastTotalMs : 0L);
+        if (castTotalMs > 0L)
+        {
+            fields ??= new List<CombatLogField>(11);
+            fields.Add(CombatLogField.Int("castTotalMs", castTotalMs));
+        }
+
+        if (hitKind != "status_applied" && actionId != 0u && _data is not null && _data.TryGetActionGeometry(actionId, out var geom))
+        {
+            fields ??= new List<CombatLogField>(11);
+            fields.Add(CombatLogField.Int("castType", geom.CastType));
+            fields.Add(CombatLogField.Int("effectRange", geom.EffectRange));
+            fields.Add(CombatLogField.Int("xAxis", geom.XAxisModifier));
+            fields.Add(CombatLogField.Int("omenId", geom.OmenId));
+            fields.Add(CombatLogField.Bool("targetArea", geom.TargetArea));
+        }
+
+        return fields;
+    }
+
+    private static List<CombatLogField> BuildSolverFields(
+        in UnplannedHitContext context,
+        Vector2 playerXZ,
+        float nearestHazardSdf)
+    {
+        var fields = new List<CombatLogField>(14)
+        {
+            CombatLogField.Str("tier", context.SolverTier.ToString()),
+            CombatLogField.Bool("needsMove", context.NeedsMove),
+        };
+        if (float.IsFinite(context.TargetPointXZ.X) && float.IsFinite(context.TargetPointXZ.Y))
+        {
+            fields.Add(CombatLogField.Float("targetX", Round3(context.TargetPointXZ.X)));
+            fields.Add(CombatLogField.Float("targetZ", Round3(context.TargetPointXZ.Y)));
+            var dist = Vector2.Distance(playerXZ, context.TargetPointXZ);
+            if (float.IsFinite(dist))
+                fields.Add(CombatLogField.Float("distToTarget", Round3(dist)));
+        }
+        if (float.IsFinite(context.SafetyMarginYalms))
+            fields.Add(CombatLogField.Float("safetyMargin", Round3(context.SafetyMarginYalms)));
+        if (float.IsFinite(nearestHazardSdf))
+            fields.Add(CombatLogField.Float("nearestHazardSdf", Round3(nearestHazardSdf)));
+        fields.Add(CombatLogField.Bool("controlMovement", context.ControlMovement));
+        fields.Add(CombatLogField.Bool("takeoverActive", context.TakeoverActive));
+        if (!string.IsNullOrEmpty(context.TakeoverReason))
+            fields.Add(CombatLogField.Str("takeoverReason", context.TakeoverReason));
+        if (!string.IsNullOrEmpty(context.MovementOwner))
+            fields.Add(CombatLogField.Str("movementOwner", context.MovementOwner));
+        fields.Add(CombatLogField.Bool("stillnessEnforced", context.StillnessEnforced));
+        fields.Add(CombatLogField.Bool("holdCasts", context.HoldCasts));
+        return fields;
+    }
+
+    /// <summary>构建场地边界的结构化日志字段（<c>trust.context</c> / <c>trust.hit.unplanned</c> 共用）。</summary>
+    internal static List<CombatLogField> BuildArenaFields(in ArenaBounds arena)
+    {
+        var fields = new List<CombatLogField>(7)
+        {
+            CombatLogField.Str("kind", arena.Kind.ToString()),
+        };
+        if (!arena.IsUnbounded)
+        {
+            if (float.IsFinite(arena.Center.X))
+                fields.Add(CombatLogField.Float("cx", Round3(arena.Center.X)));
+            if (float.IsFinite(arena.Center.Y))
+                fields.Add(CombatLogField.Float("cz", Round3(arena.Center.Y)));
+            if (float.IsFinite(arena.Param1))
+                fields.Add(CombatLogField.Float("p1", Round3(arena.Param1)));
+            if (float.IsFinite(arena.Param2))
+                fields.Add(CombatLogField.Float("p2", Round3(arena.Param2)));
+            if (float.IsFinite(arena.RotationRadians))
+                fields.Add(CombatLogField.Float("rot", Round3(arena.RotationRadians)));
+            var holeCount = arena.Kind == ArenaBoundsKind.Composite && arena.Holes.Length > 1
+                ? arena.Holes.Length - 1
+                : 0;
+            if (holeCount > 0)
+                fields.Add(CombatLogField.Int("holes", holeCount));
+        }
+
+        return fields;
+    }
+
+    private static List<CombatLogField>? BuildHazardItems(in UnplannedHitContext context, uint actionId, Vector2 playerXZ)
+    {
+        var hazards = context.ActiveHazards;
+        var metas = context.ActiveHazardMeta;
+        var count = hazards.Length;
+        if (count == 0)
+            return null;
+
+        var used = new bool[count];
+        var items = new List<CombatLogField>(Math.Min(count, MaxLoggedHazards));
+
+        // 优先挑选与受击 ActionId 匹配的危险原语（按 SDF 升序），其余名额补最近的其他危险。
+        for (var pass = 0; pass < 2 && items.Count < MaxLoggedHazards; pass++)
+        {
+            var matchOnly = pass == 0;
+            while (items.Count < MaxLoggedHazards)
+            {
+                var bestIdx = -1;
+                var bestSdf = float.PositiveInfinity;
+                for (var i = 0; i < count; i++)
+                {
+                    if (used[i])
+                        continue;
+
+                    var isMatch = i < metas.Length && metas[i].ActionId == actionId;
+                    if (matchOnly && !isMatch)
+                        continue;
+
+                    var sdf = hazards[i].SignedDistanceAt(playerXZ, context.NowSec);
+                    var key = float.IsFinite(sdf) ? sdf : float.MaxValue;
+                    if (bestIdx < 0 || key < bestSdf)
+                    {
+                        bestIdx = i;
+                        bestSdf = key;
+                    }
+                }
+
+                if (bestIdx < 0)
+                    break;
+
+                used[bestIdx] = true;
+                ref readonly var h = ref hazards[bestIdx];
+                var meta = bestIdx < metas.Length ? metas[bestIdx] : default;
+                var sdfVal = h.SignedDistanceAt(playerXZ, context.NowSec);
+                var fields = new List<CombatLogField>(13)
+                {
+                    CombatLogField.Int("id", h.Id),
+                    CombatLogField.Int("actionId", meta.ActionId),
+                    CombatLogField.Int("ruleId", meta.RuleId),
+                    CombatLogField.Str("source", meta.Source.ToString()),
+                    CombatLogField.Str("kind", h.Kind.ToString()),
+                };
+                if (float.IsFinite(h.Origin.X))
+                    fields.Add(CombatLogField.Float("ox", Round3(h.Origin.X)));
+                if (float.IsFinite(h.Origin.Y))
+                    fields.Add(CombatLogField.Float("oz", Round3(h.Origin.Y)));
+                if (float.IsFinite(h.FacingRadians))
+                    fields.Add(CombatLogField.Float("rot", Round3(h.FacingRadians)));
+                if (float.IsFinite(h.Param1))
+                    fields.Add(CombatLogField.Float("p1", Round3(h.Param1)));
+                if (float.IsFinite(h.Param2))
+                    fields.Add(CombatLogField.Float("p2", Round3(h.Param2)));
+                if (float.IsFinite(h.Param3))
+                    fields.Add(CombatLogField.Float("p3", Round3(h.Param3)));
+                var remSec = h.EndSec - context.NowSec;
+                if (float.IsFinite(remSec))
+                    fields.Add(CombatLogField.Float("remSec", Round3(MathF.Max(0f, remSec))));
+                if (float.IsFinite(sdfVal))
+                    fields.Add(CombatLogField.Float("sdf", Round3(sdfVal)));
+
+                items.Add(CombatLogField.ItemObj(fields));
+            }
+        }
+
+        return items;
+    }
+
+    private void RecordObservedCast(in EntitySnapshot entity, uint actionId, long observedAtMs)
+    {
+        var idx = FindOrAllocateCastSlot(entity.ObjectId, actionId);
+        ref var entry = ref _recentCasts[idx];
+        entry.SourceEntityId = entity.ObjectId;
+        entry.ActionId = actionId;
+        if (entity.DataId > 0u)
+            entry.SourceDataId = entity.DataId;
+        if (entity.BattleNpcNameId is > 0u and var bnpcNameId)
+            entry.SourceBnpcNameId = bnpcNameId;
+        if (entity.PositionYalms is { } pos && IsFiniteVec3(pos))
+        {
+            entry.HasSourcePos = true;
+            entry.SourcePos = pos;
+        }
+        if (entity.FacingRadians is { } rot && float.IsFinite(rot))
+        {
+            entry.HasSourceRot = true;
+            entry.SourceRot = rot;
+        }
+        if (entity.HitboxRadiusYalms is { } hitbox && float.IsFinite(hitbox))
+        {
+            entry.HasSourceHitbox = true;
+            entry.SourceHitbox = hitbox;
+        }
+        if (entity.CastActionId == actionId)
+        {
+            if (entity.CastLocation is { } castLoc && IsFiniteVec3(castLoc))
+            {
+                entry.HasCastLoc = true;
+                entry.CastLoc = castLoc;
+            }
+            if (entity.CastRotation is { } castRot && float.IsFinite(castRot))
+            {
+                entry.HasCastRot = true;
+                entry.CastRot = castRot;
+            }
+            if (entity.CastTotalMs is > 0L and var totalMs)
+                entry.CastTotalMs = totalMs;
+        }
+        if (observedAtMs > 0L && entry.CastStartMs == 0L)
+            entry.CastStartMs = observedAtMs;
+    }
+
+    private void RecordObservedCastFromEvent(in CombatFrame frame, ulong sourceEntityId, uint actionId, long observedAtMs)
+    {
+        if (TryFindEntity(in frame, sourceEntityId, out var entity))
+        {
+            RecordObservedCast(in entity, actionId, observedAtMs);
+            return;
+        }
+
+        var idx = FindOrAllocateCastSlot(sourceEntityId, actionId);
+        ref var entry = ref _recentCasts[idx];
+        entry.SourceEntityId = sourceEntityId;
+        entry.ActionId = actionId;
+        if (observedAtMs > 0L)
+            entry.CastStartMs = observedAtMs;
+    }
+
+    private int FindOrAllocateCastSlot(ulong sourceEntityId, uint actionId)
+    {
+        for (var i = 0; i < _recentCastCount; i++)
+        {
+            if (_recentCasts[i].SourceEntityId == sourceEntityId && _recentCasts[i].ActionId == actionId)
+                return i;
+        }
+
+        var idx = _recentCastWriteIndex;
+        _recentCasts[idx] = default;
+        _recentCastWriteIndex = (_recentCastWriteIndex + 1) % RecentCastCapacity;
+        if (_recentCastCount < RecentCastCapacity)
+            _recentCastCount++;
+        return idx;
+    }
+
+    private bool HasObservedCast(ulong sourceEntityId, uint actionId)
+        => TryGetObservedCast(sourceEntityId, actionId, out _);
+
+    private bool TryGetObservedCast(ulong sourceEntityId, uint actionId, out RecentCastEntry entry)
+    {
+        if (actionId == 0u)
+        {
+            entry = default;
+            return false;
+        }
+
+        for (var i = 0; i < _recentCastCount; i++)
+        {
+            if (_recentCasts[i].ActionId == actionId
+                && (_recentCasts[i].SourceEntityId == sourceEntityId || sourceEntityId == 0UL))
+            {
+                entry = _recentCasts[i];
+                return true;
+            }
+        }
+
+        entry = default;
+        return false;
+    }
+
+    private static bool TryFindEntity(in CombatFrame frame, ulong objectId, out EntitySnapshot entity)
+    {
+        if (objectId != 0UL)
+        {
+            var entities = frame.Entities.Span;
+            for (var i = 0; i < entities.Length; i++)
+            {
+                if (entities[i].ObjectId == objectId)
+                {
+                    entity = entities[i];
+                    return true;
+                }
+            }
+        }
+
+        entity = default;
+        return false;
+    }
+
+    private static bool ContainsActionId(ReadOnlySpan<uint> actionIds, uint actionId)
+    {
+        if (actionId == 0u)
+            return false;
+
+        for (var i = 0; i < actionIds.Length; i++)
+        {
+            if (actionIds[i] == actionId)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsFiniteVec3(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
+
+    private static double Round3(float v) => Math.Round(v, 3);
+
+    private bool IsBasicAutoAttack(uint actionId)
+    {
+        // FFXIV 通用物理/魔法自动攻击 ID（与具体首领无关）。
+        if (actionId is 7u or 8u or 870u or 871u or 872u or 873u)
+            return true;
+
+        if (_data is not null && actionId != 0u && _data.TryGetActionGeometry(actionId, out var geom))
+            return geom.CastType == 1 && !geom.TargetArea && geom.OmenId == 0 && geom.EffectRange <= 3;
+
+        return false;
+    }
+
+    private static bool IsPartyEntity(ulong objectId, in CombatFrame frame)
+    {
+        var party = frame.Party.Span;
+        for (var i = 0; i < party.Length; i++)
+        {
+            if (party[i].ObjectId == objectId)
+                return true;
+        }
+        return false;
     }
 
     private bool TryAdvanceSourceSeq(ushort ordinal, ulong sequence)

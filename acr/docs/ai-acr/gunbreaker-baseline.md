@@ -28,6 +28,7 @@
 - **强制 1 血保护（`auto-invuln` + `TankHpToOneTracker`）**：自身 HP 恰为 1 或已知强制 1 血技能（佐迪亚克「悲痛」等）命中后，暂缓 `Personal` / `EmergencyInvuln` 的自动无敌（超火流星），其余个人自保仍可使用，血量回到 15% 以上解除；`auto-invuln` 默认开启，所有预设不强制关闭；死刑无减伤兜底仍可自动交无敌。
 - **标准化控制面命令（均含 `CommandSpec`）**：`ShirkOtherTank`、`mit.party.reprisal`、`mit.party.heart_of_light`、`mit.self.rampart`、`mit.self.nebula`、`mit.self.camouflage`、`mit.self.heart_of_corundum`、`mit.self.aurora`、`mit.self.superbolide`、`mit.ally.heart_of_corundum`、`mit.ally.aurora`、`util.anti_kb`、`util.interrupt`。
 - **面板控件、双预设与热键（`GunbreakerSettings`）**：
+  - `reserve-dash`（保留一层突进，默认关闭）。战斗循环不主动使用 `Trajectory` 输出。开启后，宿主自动返场和常规避险会保留最后一层充能。手动施放、时间轴明确指定的动作和强制救命位移仍可消耗最后一层。
   - `auto-pull`（迷宫自动拉怪与挑衅补仇恨，默认关闭；不受宿主「主动攻击」开关影响）、`countdown-pull`（倒计时闪雷弹开怪，默认关闭）、`potion`（偶数分钟无情窗口饮用力量药，默认关闭；经 `BurstPotionGuard` 统一门控 `>= 800ms` 织入窗、`Medicated` 49 与 2s 防重交及 `> 15s` 终战/停手保护）、`auto-interrupt`（自动打断可打断读条，默认开启）、`dungeon-save-burst`（四人本残血波次保留爆发，默认开启）。
   - 双预设：`preset.high_end`（`auto-pull=false, dungeon-save-burst=false, auto-interrupt=true`）与 `preset.dungeon`（`auto-pull=true, dungeon-save-burst=true, auto-interrupt=true, potion=false`）。
   - 热键 `shirk-other-tank`（默认 `Ctrl+Alt+T`，`hotkeys` 浮层仅此 1 项）及独立调试面板 `GunbreakerDebugPanel`（`gnb.debug`）。

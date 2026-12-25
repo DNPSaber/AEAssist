@@ -105,7 +105,6 @@ public static partial class Program
 
         var updated = 0;
         var added = 0;
-        var pendingMechUpdates = new List<(string FullPath, uint OldTerr, uint NewTerr)>();
 
         foreach (var e in entries)
         {
@@ -128,14 +127,6 @@ public static partial class Program
                     if (existingManifestByCfc.TryGetValue(e.ContentFinderConditionId, out var existingMan))
                     {
                         existingMan["territoryId"] = e.TerritoryId;
-                        if (existingMan["mechanicsFile"] is JsonValue mv && mv.TryGetValue<string>(out var mechRel) && !string.IsNullOrWhiteSpace(mechRel))
-                        {
-                            var mechFull = ResolveContainedPath(dataDir, mechRel);
-                            if (mechFull is null)
-                                throw new InvalidDataException($"Mechanics file path escapes data directory: '{mechRel}' ({key}).");
-                            if (File.Exists(mechFull))
-                                pendingMechUpdates.Add((mechFull, oldTerr, e.TerritoryId));
-                        }
                     }
 
                     Console.WriteLine($"  UPDATED {key} (CFC={e.ContentFinderConditionId}): TerritoryId {oldTerr} -> {e.TerritoryId}");
@@ -200,18 +191,10 @@ public static partial class Program
         SortJsonArrayByTerritory(dutiesArr, keepUltimatesFirst: true, isManifest: false);
         SortJsonArrayByTerritory(manifestArr, keepUltimatesFirst: true, isManifest: true);
 
-        // Apply mechanics updates only after all metadata validations and remaps succeed.
-        var mechanicsUpdated = 0;
-        foreach (var (mechFull, oldTerr, newTerr) in pendingMechUpdates)
-        {
-            if (UpdateMechanicsTerritoryId(mechFull, oldTerr, newTerr))
-                mechanicsUpdated++;
-        }
-
         FlowJsonOptions.WriteTextAtomic(dutiesPath, dutiesRoot.ToJsonString(FlowJsonOptions.Write));
         FlowJsonOptions.WriteTextAtomic(manifestPath, manifestRoot.ToJsonString(FlowJsonOptions.Write));
 
-        Console.WriteLine($"[sync-metadata] Done: Updated={updated}, Added={added}, MechanicsTerritoryUpdated={mechanicsUpdated}, TotalDuties={dutiesArr.Count}, TotalManifest={manifestArr.Count}.");
+        Console.WriteLine($"[sync-metadata] Done: Updated={updated}, Added={added}, TotalDuties={dutiesArr.Count}, TotalManifest={manifestArr.Count}.");
         return 0;
     }
 
@@ -706,7 +689,7 @@ public static partial class Program
             .Where(IsFinite)
             .ToList();
 
-        var bossStages = LoadMechanicsStages(dataDir, meta.MechanicsFile).Select(s => s.StageId).ToList();
+        var bossStages = LoadBossStagesFromFlow(dataDir, meta.TerritoryId).Select(s => s.StageId).ToList();
         var stats = $"pop={pops.Count},eobj={eobjs.Count},erange={eranges.Count},mrange={mranges.Count},col={colBoxes.Count},bg={bgObjects.Count},stages={bossStages.Count}";
 
         if (entry.IsTrial)
@@ -1511,23 +1494,6 @@ public static partial class Program
         var dutiesPath = Path.Combine(dataDir, "metadata", "duties.json");
         if (!File.Exists(dutiesPath)) return map;
 
-        var mechByKey = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        var manifestPath = Path.Combine(dataDir, "manifest.json");
-        if (File.Exists(manifestPath))
-        {
-            using var man = JsonDocument.Parse(File.ReadAllText(manifestPath));
-            if (man.RootElement.TryGetProperty("entries", out var entries) && entries.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var e in entries.EnumerateArray())
-                {
-                    if (!e.TryGetProperty("dutyKey", out var kp) || kp.ValueKind != JsonValueKind.String) continue;
-                    var k = kp.GetString() ?? "";
-                    var m = e.TryGetProperty("mechanicsFile", out var mp) && mp.ValueKind == JsonValueKind.String ? mp.GetString() : null;
-                    mechByKey[k] = m;
-                }
-            }
-        }
-
         using var doc = JsonDocument.Parse(File.ReadAllText(dutiesPath));
         if (!doc.RootElement.TryGetProperty("duties", out var duties) || duties.ValueKind != JsonValueKind.Array)
             return map;
@@ -1540,40 +1506,45 @@ public static partial class Program
             var ct = d.TryGetProperty("contentType", out var ctp) && ctp.ValueKind == JsonValueKind.String ? ctp.GetString() ?? "Dungeon" : "Dungeon";
             var partySize = d.TryGetProperty("partySize", out var psp) && psp.TryGetInt32(out var psVal) ? psVal : 4;
             var arena = TryReadArenaDto(d, "defaultArena");
-            mechByKey.TryGetValue(key, out var mechFile);
-            map[tid] = new DutyMetaRich(key, tid, cfc, ct, partySize, mechFile, arena);
+            map[tid] = new DutyMetaRich(key, tid, cfc, ct, partySize, arena);
         }
 
         return map;
     }
 
-    internal static List<MechStageInfo> LoadMechanicsStages(string dataDir, string? mechRel)
+    internal static List<MechStageInfo> LoadBossStagesFromFlow(string dataDir, uint territoryId)
     {
-        if (string.IsNullOrWhiteSpace(mechRel)) return [];
-        var full = ResolveContainedPath(dataDir, mechRel);
-        if (full is null)
-            throw new InvalidDataException($"Mechanics path escapes data directory: '{mechRel}'.");
-        if (!File.Exists(full)) return [];
-        using var doc = JsonDocument.Parse(File.ReadAllText(full));
-        if (!doc.RootElement.TryGetProperty("stages", out var stages) || stages.ValueKind != JsonValueKind.Array)
+        if (territoryId == 0u) return [];
+        var flowPath = Path.Combine(dataDir, "flows", $"{territoryId}.flow.json");
+        if (!File.Exists(flowPath)) return [];
+        using var doc = JsonDocument.Parse(File.ReadAllText(flowPath));
+        if (!doc.RootElement.TryGetProperty("nodes", out var nodes) || nodes.ValueKind != JsonValueKind.Array)
             return [];
 
         var list = new List<MechStageInfo>();
-        foreach (var s in stages.EnumerateArray())
+        foreach (var n in nodes.EnumerateArray())
         {
-            var id = s.TryGetProperty("stageId", out var idp) && idp.ValueKind == JsonValueKind.String ? idp.GetString() ?? "" : "";
+            if (!n.TryGetProperty("kind", out var kp) || !string.Equals(kp.GetString(), "BossArena", StringComparison.OrdinalIgnoreCase))
+                continue;
+            var id = n.TryGetProperty("bossKey", out var bk) && bk.ValueKind == JsonValueKind.String ? bk.GetString() ?? "" : "";
             if (string.IsNullOrWhiteSpace(id) || TrashStageRegex().IsMatch(id)) continue;
 
             ArenaDto? arena = null;
-            if (s.TryGetProperty("arena", out var ap) && ap.ValueKind == JsonValueKind.Object)
+            if (n.TryGetProperty("arenaBounds", out var ap) && ap.ValueKind == JsonValueKind.Object)
             {
-                arena = new ArenaDto(
-                    Shape: ap.TryGetProperty("shape", out var sp) && sp.TryGetInt32(out var sv) ? sv : 1,
-                    CenterX: ap.TryGetProperty("centerX", out var cx) && cx.TryGetSingle(out var cxv) ? cxv : 0f,
-                    CenterZ: ap.TryGetProperty("centerZ", out var cz) && cz.TryGetSingle(out var czv) ? czv : 0f,
-                    HalfWidthOrRadius: ap.TryGetProperty("halfWidthOrRadius", out var hw) && hw.TryGetSingle(out var hwv) ? hwv : 20f,
-                    HalfLength: ap.TryGetProperty("halfLength", out var hl) && hl.TryGetSingle(out var hlv) ? hlv : 0f,
-                    RotationRad: ap.TryGetProperty("rotationRad", out var rr) && rr.TryGetSingle(out var rrv) ? rrv : 0f);
+                var cx = 0f;
+                var cz = 0f;
+                if (ap.TryGetProperty("center", out var cp) && cp.ValueKind == JsonValueKind.Object)
+                {
+                    cx = cp.TryGetProperty("x", out var xp) && xp.TryGetSingle(out var xv) ? xv : 0f;
+                    cz = cp.TryGetProperty("z", out var zp) && zp.TryGetSingle(out var zv) ? zv : 0f;
+                }
+                var shapeName = ap.TryGetProperty("shape", out var sp) && sp.ValueKind == JsonValueKind.String ? sp.GetString() : "Circle";
+                var shape = string.Equals(shapeName, "Rect", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
+                var hw = ap.TryGetProperty("halfWidthOrRadius", out var hwp) && hwp.TryGetSingle(out var hwv) ? hwv : 20f;
+                var hl = ap.TryGetProperty("halfLength", out var hlp) && hlp.TryGetSingle(out var hlv) ? hlv : 0f;
+                var rr = ap.TryGetProperty("rotationRad", out var rrp) && rrp.TryGetSingle(out var rrv) ? rrv : 0f;
+                arena = new ArenaDto(shape, cx, cz, hw, hl, rr);
             }
             list.Add(new MechStageInfo(id, arena));
         }
@@ -1595,20 +1566,6 @@ public static partial class Program
 
     [GeneratedRegex(@"^d\d{2}0", RegexOptions.IgnoreCase)]
     private static partial Regex TrashStageRegex();
-
-    internal static bool UpdateMechanicsTerritoryId(string path, uint oldTerr, uint newTerr)
-    {
-        var root = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
-        if (root is null)
-            return false;
-
-        if (root["territoryId"] is not JsonValue tv || !tv.TryGetValue<uint>(out var currentTerr) || currentTerr != oldTerr)
-            return false;
-
-        root["territoryId"] = newTerr;
-        FlowJsonOptions.WriteTextAtomic(path, root.ToJsonString(FlowJsonOptions.Write));
-        return true;
-    }
 
     private static string BuildUniqueDutyKey(DawnEntry e, HashSet<string> usedKeys)
     {
@@ -1744,7 +1701,7 @@ public static partial class Program
 
     internal sealed record DawnEntry(uint RowId, uint TerritoryId, uint ContentFinderConditionId, int MinLevel, int PartySize, bool IsTrial, bool SupportsTrust, string BgPath, string ZhName);
     internal sealed record ArenaDto(int Shape, float CenterX, float CenterZ, float HalfWidthOrRadius, float HalfLength, float RotationRad);
-    internal sealed record DutyMetaRich(string DutyKey, uint TerritoryId, uint ContentFinderConditionId, string ContentType, int PartySize, string? MechanicsFile, ArenaDto? DefaultArena);
+    internal sealed record DutyMetaRich(string DutyKey, uint TerritoryId, uint ContentFinderConditionId, string ContentType, int PartySize, ArenaDto? DefaultArena);
     internal sealed record MechStageInfo(string StageId, ArenaDto? Arena);
     internal sealed record RawAnchor(string Source, uint InstanceId, uint BaseId, Vector3 Pos, string EObjName, string Kind, string LayerName);
     internal sealed record PathStep(int CandidateIdx, RawAnchor Anchor);

@@ -190,7 +190,7 @@ internal static class TrustImporter
                 dawnByTerr.TryGetValue(duty.TerritoryId, out var dawn);
                 var bgPath = ResolveBgPath(dawn, terrSheet, duty.TerritoryId);
                 var lgbCtx = LoadLgbContext(gameData, bgPath, eobjNameZh, eobjNameEn, enpcResZh, enpcResEn);
-                var mechStages = Program.LoadMechanicsStages(dataDir, meta?.MechanicsFile);
+                var mechStages = Program.LoadBossStagesFromFlow(dataDir, duty.TerritoryId);
                 FlowDocumentDto? existingFlow = null;
                 if (existedBefore)
                 {

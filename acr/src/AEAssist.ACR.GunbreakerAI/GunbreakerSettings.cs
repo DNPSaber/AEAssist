@@ -41,6 +41,14 @@ internal static class GunbreakerSettings
                 sectionKey: "ai.gnb.section.pull", // 开怪与拉怪
                 descriptionKey: "ai.gnb.auto_pull_hint",
                 includeInOverlay: true)
+            .AddToggle(
+                MobilitySettingKeys.ReserveDash,
+                "ai.gnb.reserve_dash", // 保留一层突进
+                "ai.gnb.short.reserve_dash", // 保留突进
+                defaultValue: false,
+                sectionKey: "ai.gnb.section.combat", // 战斗控制
+                descriptionKey: "ai.gnb.reserve_dash_hint",
+                includeInOverlay: true)
             .AddToggleSetting(
                 AutoInvuln,
                 "ai.gnb.auto_invuln", // 自动无敌

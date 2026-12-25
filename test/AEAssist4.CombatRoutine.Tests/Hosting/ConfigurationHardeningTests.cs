@@ -182,14 +182,13 @@ public sealed class ConfigurationHardeningTests
     }
 
     [Fact]
-    public void LaunchPackRecentLogsIsolatesShellMetacharactersInPowerShellEnvironment()
+    public void LaunchPackRecentLogsIsolatesShellMetacharactersWithManagedZipAndExplorerArgumentList()
     {
         using var root = new TemporaryDirectory();
         var evilDir = Path.Combine(root.Path, "logs&echo_pwned");
-        var runtimeRoot = Path.Combine(root.Path, "runtime");
-        Directory.CreateDirectory(runtimeRoot);
-        var scriptPath = Path.Combine(runtimeRoot, "pack-combat-logs.bat");
-        File.WriteAllText(scriptPath, "@echo off\r\n");
+        var combatsDir = Path.Combine(evilDir, "combats");
+        Directory.CreateDirectory(combatsDir);
+        File.WriteAllText(Path.Combine(combatsDir, "fight-01.jsonl"), "{\"ok\":true}\n");
 
         System.Diagnostics.ProcessStartInfo? captured = null;
         var launcher = new AEAssist4.Framework.Log.CombatLogToolsLauncher(psi =>
@@ -198,18 +197,17 @@ public sealed class ConfigurationHardeningTests
             return new System.Diagnostics.Process();
         });
 
-        var result = launcher.LaunchPackRecentLogs(evilDir, runtimeRoot, null, count: 5);
-        Assert.True(result.Ok);
+        var result = launcher.LaunchPackRecentLogs(evilDir, null, null, count: 5);
+        Assert.True(result.Ok, result.Error);
         Assert.NotNull(captured);
-        Assert.Equal("powershell.exe", captured.FileName);
+        Assert.Equal("explorer.exe", captured.FileName);
         Assert.False(captured.UseShellExecute);
-        Assert.NotEmpty(captured.ArgumentList);
         Assert.Equal(string.Empty, captured.Arguments);
-        Assert.Equal(scriptPath, captured.Environment["AE_SELF_PATH"]);
-        Assert.Equal(evilDir, captured.Environment["AE_ARG_1"]);
-        Assert.DoesNotContain(evilDir, string.Join(' ', captured.ArgumentList), StringComparison.Ordinal);
+        Assert.Equal(2, captured.ArgumentList.Count);
+        Assert.Equal("/select,", captured.ArgumentList[0]);
+        Assert.True(File.Exists(captured.ArgumentList[1]));
 
-        var newlineResult = launcher.LaunchPackRecentLogs(evilDir + "\nwhoami", runtimeRoot, null, count: 5);
+        var newlineResult = launcher.LaunchPackRecentLogs(evilDir + "\nwhoami", null, null, count: 5);
         Assert.False(newlineResult.Ok);
     }
 }

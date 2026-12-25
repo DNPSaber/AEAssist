@@ -206,8 +206,10 @@ public sealed class PaladinCombatRunTests
         Assert.Equal(expected, attempts.Count(a => a.ActualId == 16461));
     }
 
-    [Fact]
-    public void TimelineFightEndDumpsGoringBladeAndIntervene()
+    [Theory]
+    [InlineData(false, 2)]
+    [InlineData(true, 1)]
+    public void TimelineFightEndDumpsGoringBladeAndIntervene(bool reserveDash, int expectedIntervenes)
     {
         var world = World();
         var player = world.Player.ObjectId;
@@ -225,10 +227,11 @@ public sealed class PaladinCombatRunTests
             burstWindows: [new(240_000, 260_000, TimelineBurstMode.Allowed)]);
 
         var attempts = RunWithTimeline(world, schedule, 5_000, (scenario, elapsed) =>
-            scenario.SetEncounter(scenario.Encounter with { CombatElapsedMs = 200_000 + elapsed }));
+            scenario.SetEncounter(scenario.Encounter with { CombatElapsedMs = 200_000 + elapsed }),
+            ("reserve-dash", reserveDash));
 
         Assert.Contains(attempts, a => a.ActualId == 3538);
-        Assert.Equal(2, attempts.Count(a => a.ActualId == 16461));
+        Assert.Equal(expectedIntervenes, attempts.Count(a => a.ActualId == 16461));
     }
 
     [Fact]
@@ -784,6 +787,109 @@ public sealed class PaladinCombatRunTests
                 1);
             Assert.Equal("sheltron", lateSheltron?.ActionKey.Value);
             Assert.False(lateSheltron?.IsPreparation);
+            return true;
+        });
+    }
+
+    [Theory]
+    [InlineData(60, 50, 60)]
+    [InlineData(100, 95, 100)]
+    public void ReserveOathHoldsSheltronUntilFullAndFallsBackToRampart(byte level, byte oath, uint hp)
+    {
+        InRotation(World(level), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var ogcd = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+            var enemy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot;
+            var frame = BuildFrame(rotation.ActionCatalog, hp, 10_000, inCombat: true, enemies: [enemy]);
+            var ready = frame.ActionStates.ToArray().Where(a => a.CanonicalId is 3542 or 7531)
+                .Select(a => level < 82 ? a with { ResolvedId = a.CanonicalId } : a).ToArray();
+            frame = frame with
+            {
+                AutoMitigationEnabled = true,
+                Player = frame.Player with { Level = level },
+                JobGauge = new(JobGaugeKind.Paladin, 1, null) { Paladin = new(oath) },
+                ActionStates = ready
+            };
+            var buster = new MitigationRequest(Enemy, 1_000, 2_500);
+            Assert.Equal("sheltron", rotation.Resolve(frame, ogcd, 1).Intent.ActionKey.Value);
+
+            Assert.True(loaded.Ui.SetSetting("reserve-oath", SettingValue.FromBool(true)));
+            loaded.Ui.PublishFrame();
+            rotation.SettingsValues = loaded.Ui.ContractSettings;
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(frame, ogcd, 2).Outcome);
+            Assert.Equal("rampart", rotation.ResolveTankBusterMitigation(frame, buster, 2)?.ActionKey.Value);
+            Assert.Equal(NamedCommandOutcome.Execute, rotation.InvokeNamedCommand(frame, "mit.self.sheltron", 2).Outcome);
+
+            // 普通死刑尚未进入短减窗口。即使盾阵已就绪或即将转好，也不能为保留中的短减空等。
+            var healthy = frame with { Player = frame.Player with { CurrentHp = 100 } };
+            var early = new MitigationRequest(Enemy, 1_000, 5_000);
+            var cooling = healthy with
+            {
+                ActionStates = ready.Select(a => a.CanonicalId == 3542
+                    ? a with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 500 } : a).ToArray()
+            };
+            Assert.Equal("rampart", rotation.ResolveTankBusterMitigation(healthy, early, 2)?.ActionKey.Value);
+            Assert.Equal("rampart", rotation.ResolveTankBusterMitigation(cooling, early, 2)?.ActionKey.Value);
+
+            var full = frame with { JobGauge = new(JobGaugeKind.Paladin, 1, null) { Paladin = new(100) } };
+            Assert.Equal("sheltron", rotation.Resolve(full, ogcd, 3).Intent.ActionKey.Value);
+            Assert.Equal("sheltron", rotation.ResolveTankBusterMitigation(full, buster, 3)?.ActionKey.Value);
+
+            Assert.True(loaded.Ui.SetSetting("reserve-oath", SettingValue.FromBool(false)));
+            loaded.Ui.PublishFrame();
+            rotation.SettingsValues = loaded.Ui.ContractSettings;
+            Assert.Equal("sheltron", rotation.Resolve(frame, ogcd, 4).Intent.ActionKey.Value);
+            Assert.Null(rotation.ResolveTankBusterMitigation(healthy, early, 4));
+            Assert.Null(rotation.ResolveTankBusterMitigation(cooling, early, 4));
+            return true;
+        });
+    }
+
+    [Fact]
+    public void ReservedOathSupportsAlliesAndCountsTheirPendingCostsBeforeSheltron()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            Assert.True(loaded.Ui.SetSetting("reserve-oath", SettingValue.FromBool(true)));
+            loaded.Ui.PublishFrame();
+            var rotation = loaded.Rotation;
+            rotation.SettingsValues = loaded.Ui.ContractSettings;
+            var ogcd = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+            var ally = new PartyMemberSnapshot(2, 20, JobId.WhiteMage, 100, 40, 100, 10_000, 10_000, false)
+            {
+                PositionYalms = new Vector3(5, 0, 0), HitboxRadiusYalms = 0.5f, IsTargetable = true
+            };
+            var enemy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot;
+            var frame = BuildFrame(rotation.ActionCatalog, 60, 10_000, inCombat: true, enemies: [enemy]) with
+            {
+                AutoMitigationEnabled = true,
+                JobGauge = new(JobGaugeKind.Paladin, 1, null) { Paladin = new(50) },
+                Party = new[] { ally }
+            };
+            var buster = new MitigationRequest(Enemy, 1_000, 2_500);
+            Assert.Equal("intervention", rotation.Resolve(frame, ogcd, 1).Intent.ActionKey.Value);
+            Assert.Equal("intervention", rotation.ResolveTankBusterMitigation(frame,
+                buster with { TargetObjectId = ally.ObjectId }, 1)?.ActionKey.Value);
+            Assert.Equal(NamedCommandOutcome.Execute, rotation.InvokeNamedCommand(frame, "mit.ally.cover", 1).Outcome);
+
+            foreach (var action in new[] { PaladinActions.Intervention, PaladinActions.Cover })
+            {
+                var pending = default(ExecutionHistoryEntry) with
+                {
+                    Sequence = 1, ActorObjectId = 1, TargetObjectId = ally.ObjectId,
+                    ActionKey = action.Key, ActualId = action.CanonicalId,
+                    OccurredAtMs = 900, State = ExecutionHistoryState.Submitted
+                };
+                var stale = frame with
+                {
+                    JobGauge = new(JobGaugeKind.Paladin, 1, null) { Paladin = new(100) },
+                    Party = Array.Empty<PartyMemberSnapshot>(),
+                    ExecutionHistory = new ExecutionHistory(new[] { pending })
+                };
+                Assert.NotEqual("sheltron", rotation.Resolve(stale, ogcd, 2).Intent.ActionKey.Value);
+                Assert.Equal("rampart", rotation.ResolveTankBusterMitigation(stale, buster, 2)?.ActionKey.Value);
+            }
             return true;
         });
     }
@@ -1413,6 +1519,45 @@ public sealed class PaladinCombatRunTests
                     entry.CanonicalId == 7535 ? ((byte)1, (byte)1, 0L, true) : ((byte)1, (byte)1, 0L, false))
             }, ogcdKey, 3);
             Assert.Equal("reprisal", fifth.Intent.ActionKey.Value);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void ReserveDashNeedsTwoKnownChargesAndCanBeReleasedDuringBurst()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var ogcd = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+            var frame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true,
+                enemies: [Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot]) with
+            {
+                CurrentTarget = new(Enemy),
+                Statuses = new[] { new StatusSnapshot(1, PaladinJobFacts.FightOrFlightStatus, 1, 10_000, 1) },
+            };
+
+            ResolverResult Resolve(byte? charges)
+            {
+                var states = BuildActionStates(catalog, entry =>
+                    ((byte)1, (byte)2, 0L, entry.CanonicalId == PaladinActions.Intervene.CanonicalId));
+                var index = Array.FindIndex(states, state => state.CanonicalId == PaladinActions.Intervene.CanonicalId);
+                states[index] = states[index] with { CurrentCharges = charges };
+                return rotation.Resolve(frame with { ActionStates = states }, ogcd, 1);
+            }
+
+            Assert.True(loaded.Ui.SetControl("reserve-dash", SettingValue.FromBool(true)));
+            loaded.Ui.PublishFrame();
+            rotation.SettingsValues = loaded.Ui.ContractSettings;
+            Assert.Equal(ResolverOutcome.NoDecision, Resolve(null).Outcome);
+            Assert.Equal(ResolverOutcome.NoDecision, Resolve(1).Outcome);
+            Assert.Equal("intervene", Resolve(2).Intent.ActionKey.Value);
+
+            Assert.True(loaded.Ui.SetControl("reserve-dash", SettingValue.FromBool(false)));
+            loaded.Ui.PublishFrame();
+            rotation.SettingsValues = loaded.Ui.ContractSettings;
+            Assert.Equal("intervene", Resolve(1).Intent.ActionKey.Value);
             return true;
         });
     }

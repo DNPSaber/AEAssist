@@ -15,38 +15,53 @@ public sealed class HazardSensingRegressionTests
     private const ulong LocalPlayerId = 268637223UL;
     private const ulong PartyAllyId = 268637224UL;
 
-    [Fact]
-    public void DeclarativeCastLocationUsesActorCastLocationAndCastRotationWhenEventPositionIsMissing()
+    private sealed class CastLocationConeModule : EncounterModule
     {
-        var doc = new DutyMechanicsDocument
-        {
-            DutyKey = "d05origenics_test",
-            TerritoryId = 1208u,
-            Stages =
-            [
-                new MechanicStageDef
-                {
-                    StageId = "d051herpekaris",
-                    Rules =
-                    [
-                        new MechanicRuleDef
-                        {
-                            RuleId = "pod_burst_cast_location",
-                            Trigger = new MechanicTriggerDef { Kind = MechanicTriggerKind.CastStarted, Id = PodBurstActionId },
-                            Action = MechanicActionKind.Hazard,
-                            Shape = MechanicShapeKind.Cone,
-                            OriginSource = MechanicOriginSource.CastLocation,
-                            Param1 = 6f,
-                            Param2 = 0.785f,
-                            DurationSec = 5f,
-                            DangerWeight = 2f
-                        }
-                    ]
-                }
-            ]
-        };
+        private readonly uint _actionId;
 
-        var engine = new DeclarativeEncounterEngine(doc);
+        public CastLocationConeModule(uint actionId)
+            : base(ArenaBoundsSpec.Unbounded())
+        {
+            _actionId = actionId;
+            Cone = ActivatePersistentComponent(new SimpleAoeComponent(
+                this,
+                actionId,
+                HazardShape.Cone,
+                param1: 6f,
+                param2: 0.785f,
+                originSource: AoeOriginSource.CastLocation,
+                defaultDurationSec: 5f,
+                dangerWeight: 2f));
+        }
+
+        public SimpleAoeComponent Cone { get; private set; }
+
+        protected override void OnInitializeComponents()
+        {
+            Cone = ActivatePersistentComponent(new SimpleAoeComponent(
+                this,
+                _actionId,
+                HazardShape.Cone,
+                param1: 6f,
+                param2: 0.785f,
+                originSource: AoeOriginSource.CastLocation,
+                defaultDurationSec: 5f,
+                dangerWeight: 2f));
+        }
+
+        protected override EncounterStateMachine BuildStateMachine()
+        {
+            var b = new EncounterStateMachineBuilder();
+            b.Phase("P1", p => p.Timeout(1u, 999f, "idle"));
+            return b.Build();
+        }
+    }
+
+    [Fact]
+    public void SimpleAoeCastLocationUsesActorCastLocationAndCastRotationWhenEventPositionIsMissing()
+    {
+        var tracker = new EncounterWorldTracker();
+        var module = new CastLocationConeModule(PodBurstActionId);
         var sink = new EncounterMechanicSink();
 
         var actorPos = new Vector3(-83.5f, -120f, -185.0f);
@@ -81,9 +96,6 @@ public sealed class HazardSensingRegressionTests
             CastTotalMs = 5000L
         };
 
-        var helperActor = new EncounterActor(in helperEntity);
-        EncounterActor[] actors = [helperActor];
-
         // Case 1: ev.EffectPositionYalms is null -> must read src.CastLocationXZ and src.CastRotationRad.
         CombatEvent[] eventsWithoutPos =
         [
@@ -92,26 +104,22 @@ public sealed class HazardSensingRegressionTests
         var frame1 = new CombatFrame
         {
             Header = new CombatFrameHeader(10_000L, 1208u, 1UL),
+            Entities = new[] { helperEntity },
             Events = new CombatEventBatch(9_984L, 10_000L, new EventLoss(EventLossKind.Complete, null), eventsWithoutPos)
         };
-        var world = new EncounterWorldView
-        {
-            NowSec = 10f,
-            TerritoryId = 1208u,
-            Actors = actors,
-            RunState = new EncounterRunState()
-        };
+        var world = tracker.ProcessFrame(in frame1, activeModule: module);
 
-        sink.BeginFrame(10f);
-        engine.ProcessFrame(in frame1, in world);
-        engine.Emit(in world, sink);
+        sink.BeginFrame(world.NowSec);
+        module.Update(in world);
+        module.Emit(in world, sink);
 
         Assert.Equal(1, sink.Hazards.Length);
         Assert.Equal(new Vector2(castLoc.X, castLoc.Z), sink.Hazards[0].Origin);
         Assert.Equal(castRotation, sink.Hazards[0].FacingRadians, precision: 4);
 
         // Case 2: ev.EffectPositionYalms is populated -> explicit event position takes precedence.
-        engine.ResetRun();
+        module.ResetRun();
+        tracker.Reset();
         var explicitPos = new Vector3(-74.0f, -120f, -180.5f);
         CombatEvent[] eventsWithPos =
         [
@@ -123,13 +131,14 @@ public sealed class HazardSensingRegressionTests
         var frame2 = new CombatFrame
         {
             Header = new CombatFrameHeader(20_000L, 1208u, 1UL),
+            Entities = new[] { helperEntity },
             Events = new CombatEventBatch(19_984L, 20_000L, new EventLoss(EventLossKind.Complete, null), eventsWithPos)
         };
-        var world2 = world with { NowSec = 20f };
+        var world2 = tracker.ProcessFrame(in frame2, activeModule: module);
 
-        sink.BeginFrame(20f);
-        engine.ProcessFrame(in frame2, in world2);
-        engine.Emit(in world2, sink);
+        sink.BeginFrame(world2.NowSec);
+        module.Update(in world2);
+        module.Emit(in world2, sink);
 
         Assert.Equal(1, sink.Hazards.Length);
         Assert.Equal(new Vector2(explicitPos.X, explicitPos.Z), sink.Hazards[0].Origin);
@@ -190,7 +199,7 @@ public sealed class HazardSensingRegressionTests
             Party = new[] { ally }
         };
 
-        Span<HazardPrimitive> sensed = stackalloc HazardPrimitive[8];
+        Span<HazardPrimitive> sensed = new HazardPrimitive[8];
         var count = sensor.SenseHazards(in frame, sensed, nowSec: 50.935f);
 
         Assert.Equal(1, count);
@@ -199,7 +208,7 @@ public sealed class HazardSensingRegressionTests
         // CooperativeHazardResolver must emit DeterministicStatic immediately (never swallow under SRD TrustOwner).
         var resolver = new CooperativeHazardResolver();
         var kinematics = new AllyKinematicsTracker();
-        Span<HazardPrimitive> resolved = stackalloc HazardPrimitive[8];
+        Span<HazardPrimitive> resolved = new HazardPrimitive[8];
         Span<CooperativeHazardVisual> visuals = stackalloc CooperativeHazardVisual[8];
         var output = resolver.Resolve(
             sensed[..count],

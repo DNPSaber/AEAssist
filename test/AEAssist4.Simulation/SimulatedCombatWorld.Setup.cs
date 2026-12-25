@@ -118,6 +118,7 @@ public sealed partial class SimulatedCombatWorld
         Array.Clear(_usedActionCounts);
         _useLog.Clear();
         _useTargetLog.Clear();
+        _useActionDetailLog.Clear();
         _weaponUseCount = 0;
         _procScript = null;
         ProcSeed = SimulatedProcSampler.DefaultSeed;

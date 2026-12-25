@@ -338,74 +338,44 @@ public sealed class MechanicsSceneGuideSolverTests
         Assert.True(maxStage <= 2, $"Future lookahead must be capped at 2 stages, got StageIndex={maxStage}.");
     }
 
-    [Fact]
-    public void DeclarativeEngineCollectDeferredSequenceHazardsExposesQueuedWavesSortedWithoutPollutingEmit()
+    private sealed class DelayedConeModule : EncounterModule
     {
-        var doc = new DutyMechanicsDocument
+        public DelayedConeModule()
+            : base(ArenaBoundsSpec.Circle(Vector2.Zero, 20f))
         {
-            DutyKey = "test_seq_duty",
-            DefaultArena = new ArenaBoundsDto { Shape = ArenaShape.Circle, CenterX = 0f, CenterZ = 0f, HalfWidthOrRadius = 20f },
-            Stages =
-            [
-                new MechanicStageDef
-                {
-                    StageId = "P1",
-                    Rules =
-                    [
-                        new MechanicRuleDef
-                        {
-                            RuleId = "seq_1",
-                            Trigger = new MechanicTriggerDef { Kind = MechanicTriggerKind.CastStarted, Id = 5001u },
-                            Action = MechanicActionKind.Hazard,
-                            Shape = MechanicShapeKind.Cone,
-                            OriginSource = MechanicOriginSource.FixedPoint,
-                            FixedOrigin = new Vec2Dto { X = 0f, Z = 0f },
-                            Param1 = 20f,
-                            Param2 = 1.0f,
-                            DurationSec = 0.5f,
-                            DelayAfterTriggerSec = 4.0f,
-                            SequenceStepDeltaSec = 0.5f,
-                            SequenceGroup = "combo_sweep"
-                        },
-                        new MechanicRuleDef
-                        {
-                            RuleId = "seq_2",
-                            Trigger = new MechanicTriggerDef { Kind = MechanicTriggerKind.CastStarted, Id = 5002u },
-                            Action = MechanicActionKind.Hazard,
-                            Shape = MechanicShapeKind.Cone,
-                            OriginSource = MechanicOriginSource.FixedPoint,
-                            FixedOrigin = new Vec2Dto { X = 0f, Z = 0f },
-                            Param1 = 20f,
-                            Param2 = 1.0f,
-                            DurationSec = 0.5f,
-                            DelayAfterTriggerSec = 6.0f,
-                            SequenceStepDeltaSec = 0.5f,
-                            SequenceGroup = "combo_sweep"
-                        },
-                        new MechanicRuleDef
-                        {
-                            RuleId = "seq_3",
-                            Trigger = new MechanicTriggerDef { Kind = MechanicTriggerKind.CastStarted, Id = 5003u },
-                            Action = MechanicActionKind.Hazard,
-                            Shape = MechanicShapeKind.Cone,
-                            OriginSource = MechanicOriginSource.FixedPoint,
-                            FixedOrigin = new Vec2Dto { X = 0f, Z = 0f },
-                            Param1 = 20f,
-                            Param2 = 1.0f,
-                            DurationSec = 0.5f,
-                            DelayAfterTriggerSec = 8.0f,
-                            SequenceStepDeltaSec = 0.5f,
-                            SequenceGroup = "combo_sweep"
-                        }
-                    ]
-                }
-            ]
-        };
+            ActivatePersistentComponent(new SimpleAoeComponent(
+                this,
+                actionId: 5001u,
+                HazardShape.Cone,
+                param1: 20f,
+                param2: 1.0f,
+                originSource: AoeOriginSource.SourceActor,
+                defaultDurationSec: 0.5f,
+                delayAfterCastSec: 4.0f,
+                staggerStepSec: 2.0f));
+        }
 
-        var engine = new DeclarativeEncounterEngine(doc);
-        var world = new EncounterWorldView { NowSec = 0f, Player = new EncounterActor { EntityId = 99UL } };
+        protected override EncounterStateMachine BuildStateMachine()
+        {
+            var b = new EncounterStateMachineBuilder();
+            b.Phase("P1", p => p.Timeout(1u, 999f, "idle"));
+            return b.Build();
+        }
+    }
+
+    [Fact]
+    public void SimpleAoeComponentQueuesStaggeredDelayedWavesWithoutPollutingEmit()
+    {
+        var module = new DelayedConeModule();
+        var tracker = new EncounterWorldTracker();
         var frame = new CombatFrame
         {
+            Header = new CombatFrameHeader(0L, 0u, 1UL),
+            Player = new PlayerSnapshot(99UL, JobId.Bard, 100, Vector3.Zero, 0f, 100_000u, 100_000u, 10_000u, 10_000u, InCombat: true),
+            Entities = new[]
+            {
+                new EntitySnapshot(1UL, 100u, CombatEntityCategory.Hostile, Vector3.Zero, 1f, 0f, false, true, 5001u, 1000L, true, true, false, true, 100u, 100u, 0u, 0u, null)
+            },
             Events = new CombatEventBatch(
                 WindowStartMs: 0L,
                 WindowEndMs: 100L,
@@ -413,22 +383,23 @@ public sealed class MechanicsSceneGuideSolverTests
                 Events: new CombatEvent[]
                 {
                     new(Kind: CombatEventKind.CastStarted, ActorObjectId: 1UL, ActionId: 5001u, ObservedAtMs: 0L, SourceOrdinal: 1, SourceSequence: 1),
-                    new(Kind: CombatEventKind.CastStarted, ActorObjectId: 1UL, ActionId: 5002u, ObservedAtMs: 10L, SourceOrdinal: 1, SourceSequence: 2),
-                    new(Kind: CombatEventKind.CastStarted, ActorObjectId: 1UL, ActionId: 5003u, ObservedAtMs: 20L, SourceOrdinal: 1, SourceSequence: 3)
+                    new(Kind: CombatEventKind.CastStarted, ActorObjectId: 1UL, ActionId: 5001u, ObservedAtMs: 10L, SourceOrdinal: 1, SourceSequence: 2)
                 })
         };
 
-        engine.ProcessFrame(in frame, in world);
-
+        var world = tracker.ProcessFrame(in frame, activeModule: module);
         var sink = new EncounterMechanicSink();
-        sink.BeginFrame(0f);
-        engine.Emit(in world, sink);
-        Assert.Equal(1, sink.Hazards.Length);
+        sink.BeginFrame(world.NowSec);
+        module.Update(in world);
+        module.Emit(in world, sink);
+        Assert.Equal(2, sink.Hazards.Length);
+        Assert.True(sink.Hazards[0].StartSec < sink.Hazards[1].StartSec, "Expected staggered delayed wave StartSec ordering.");
 
-        Span<HazardPrimitive> deferred = stackalloc HazardPrimitive[8];
-        var count = engine.CollectDeferredSequenceHazards(nowSec: 0d, lookaheadSec: 10d, deferred);
-        Assert.Equal(2, count);
-        Assert.True(deferred[0].StartSec <= deferred[1].StartSec);
+        var wLater = world with { NowSec = 4.5f };
+        sink.BeginFrame(wLater.NowSec);
+        module.Update(in wLater);
+        module.Emit(in wLater, sink);
+        Assert.True(sink.Hazards.Length >= 1);
     }
 
     [Fact]

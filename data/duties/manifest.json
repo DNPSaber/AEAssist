@@ -7,1074 +7,1396 @@
       "dutyKey": "ucob",
       "territoryId": 733,
       "contentFinderConditionId": 280,
-      "hasCustomScript": true,
-      "mechanicsFile": "mechanics/ucob.mechanics.json",
       "strategiesFile": "strategies/ucob.strategies.json",
-      "waymarksFile": "waymarks/ucob.waymarks.json"
+      "waymarksFile": "waymarks/ucob.waymarks.json",
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "uwu",
       "territoryId": 777,
       "contentFinderConditionId": 539,
-      "hasCustomScript": true,
-      "mechanicsFile": "mechanics/uwu.mechanics.json",
       "strategiesFile": "strategies/uwu.strategies.json",
-      "waymarksFile": "waymarks/uwu.waymarks.json"
+      "waymarksFile": "waymarks/uwu.waymarks.json",
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "tea",
       "territoryId": 887,
       "contentFinderConditionId": 694,
-      "hasCustomScript": true,
-      "mechanicsFile": "mechanics/tea.mechanics.json",
       "strategiesFile": "strategies/tea.strategies.json",
-      "waymarksFile": "waymarks/tea.waymarks.json"
+      "waymarksFile": "waymarks/tea.waymarks.json",
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "dsw2",
       "territoryId": 968,
       "contentFinderConditionId": 788,
-      "hasCustomScript": true,
-      "mechanicsFile": "mechanics/dsw2.mechanics.json",
       "strategiesFile": "strategies/dsw2.strategies.json",
-      "waymarksFile": "waymarks/dsw2.waymarks.json"
+      "waymarksFile": "waymarks/dsw2.waymarks.json",
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "top",
       "territoryId": 1122,
       "contentFinderConditionId": 908,
-      "hasCustomScript": true,
-      "mechanicsFile": "mechanics/top.mechanics.json",
       "strategiesFile": "strategies/top.strategies.json",
-      "waymarksFile": "waymarks/top.waymarks.json"
+      "waymarksFile": "waymarks/top.waymarks.json",
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "fru",
       "territoryId": 1238,
       "contentFinderConditionId": 1006,
-      "hasCustomScript": true,
-      "mechanicsFile": "mechanics/fru.mechanics.json",
       "strategiesFile": "strategies/fru.strategies.json",
-      "waymarksFile": "waymarks/fru.waymarks.json"
+      "waymarksFile": "waymarks/fru.waymarks.json",
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "a31angramainyu",
       "territoryId": 151,
       "contentFinderConditionId": 111,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/a31angramainyu.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "t01caduceus",
       "territoryId": 241,
       "contentFinderConditionId": 93,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/t01caduceus.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "t02multiads",
       "territoryId": 242,
       "contentFinderConditionId": 94,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/t02multiads.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "t04gauntlet",
       "territoryId": 244,
       "contentFinderConditionId": 96,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/t04gauntlet.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "t05twintania",
       "territoryId": 245,
       "contentFinderConditionId": 97,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/t05twintania.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d18copperbell_mines_hard",
       "territoryId": 349,
       "contentFinderConditionId": 18,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d18copperbell_mines_hard.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "t02bismarck",
       "territoryId": 436,
       "contentFinderConditionId": 88,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/t02bismarck.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "a11cetus",
       "territoryId": 508,
       "contentFinderConditionId": 120,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/a11cetus.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon",
       "territoryId": 561,
       "contentFinderConditionId": 174,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_562",
       "territoryId": 562,
       "contentFinderConditionId": 175,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_562.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_563",
       "territoryId": 563,
       "contentFinderConditionId": 176,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_563.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_564",
       "territoryId": 564,
       "contentFinderConditionId": 177,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_564.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_565",
       "territoryId": 565,
       "contentFinderConditionId": 178,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_565.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d16great_gubal_library_hard",
       "territoryId": 578,
       "contentFinderConditionId": 196,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d16great_gubal_library_hard.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_593",
       "territoryId": 593,
       "contentFinderConditionId": 204,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_593.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_594",
       "territoryId": 594,
       "contentFinderConditionId": 205,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_594.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_595",
       "territoryId": 595,
       "contentFinderConditionId": 206,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_595.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_596",
       "territoryId": 596,
       "contentFinderConditionId": 207,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_596.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_597",
       "territoryId": 597,
       "contentFinderConditionId": 208,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_597.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_598",
       "territoryId": 598,
       "contentFinderConditionId": 209,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_598.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_599",
       "territoryId": 599,
       "contentFinderConditionId": 210,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_599.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_600",
       "territoryId": 600,
       "contentFinderConditionId": 211,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_600.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_601",
       "territoryId": 601,
       "contentFinderConditionId": 212,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_601.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_602",
       "territoryId": 602,
       "contentFinderConditionId": 213,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_602.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_603",
       "territoryId": 603,
       "contentFinderConditionId": 214,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_603.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_604",
       "territoryId": 604,
       "contentFinderConditionId": 215,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_604.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_605",
       "territoryId": 605,
       "contentFinderConditionId": 216,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_605.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_606",
       "territoryId": 606,
       "contentFinderConditionId": 217,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_606.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d08temple_of_the_fist",
       "territoryId": 663,
       "contentFinderConditionId": 236,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d08temple_of_the_fist.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d12swallows_compass",
       "territoryId": 768,
       "contentFinderConditionId": 536,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d12swallows_compass.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_770",
       "territoryId": 770,
       "contentFinderConditionId": 540,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_770.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_771",
       "territoryId": 771,
       "contentFinderConditionId": 541,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_771.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_772",
       "territoryId": 772,
       "contentFinderConditionId": 542,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_772.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_773",
       "territoryId": 773,
       "contentFinderConditionId": 544,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_773.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_774",
       "territoryId": 774,
       "contentFinderConditionId": 546,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_774.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_775",
       "territoryId": 775,
       "contentFinderConditionId": 548,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_775.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_782",
       "territoryId": 782,
       "contentFinderConditionId": 543,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_782.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_783",
       "territoryId": 783,
       "contentFinderConditionId": 545,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_783.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "deepdungeon_784",
       "territoryId": 784,
       "contentFinderConditionId": 547,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/deepdungeon_784.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d14saint_mociannes_arboretum_hard",
       "territoryId": 788,
       "contentFinderConditionId": 584,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d14saint_mociannes_arboretum_hard.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d02dohn_mheg",
       "territoryId": 821,
       "contentFinderConditionId": 649,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d02dohn_mheg.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d05mt_gulg",
       "territoryId": 822,
       "contentFinderConditionId": 659,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d05mt_gulg.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d03qitana_ravel",
       "territoryId": 823,
       "contentFinderConditionId": 651,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d03qitana_ravel.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "ba1art",
       "territoryId": 827,
       "contentFinderConditionId": 639,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/ba1art.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d04malikahs_well",
       "territoryId": 836,
       "contentFinderConditionId": 656,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d04malikahs_well.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d01holminster",
       "territoryId": 837,
       "contentFinderConditionId": 676,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d01holminster.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d06amaurot",
       "territoryId": 838,
       "contentFinderConditionId": 652,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d06amaurot.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d08akadaemia_anyder",
       "territoryId": 841,
       "contentFinderConditionId": 661,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d08akadaemia_anyder.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d09grand_cosmos",
       "territoryId": 884,
       "contentFinderConditionId": 692,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d09grand_cosmos.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d10anamnesis_anyder",
       "territoryId": 898,
       "contentFinderConditionId": 714,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d10anamnesis_anyder.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d11heroes_gauntlet",
       "territoryId": 916,
       "contentFinderConditionId": 737,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d11heroes_gauntlet.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "cll1brionac4thlegionhelldiver",
       "territoryId": 920,
       "contentFinderConditionId": 735,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/cll1brionac4thlegionhelldiver.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d12matoyas_relict",
       "territoryId": 933,
       "contentFinderConditionId": 746,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d12matoyas_relict.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d13paglthan",
       "territoryId": 938,
       "contentFinderConditionId": 777,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d13paglthan.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d01tower_of_zot",
       "territoryId": 952,
       "contentFinderConditionId": 783,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d01tower_of_zot.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d02tower_of_babil",
       "territoryId": 969,
       "contentFinderConditionId": 785,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d02tower_of_babil.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d03vanaspati",
       "territoryId": 970,
       "contentFinderConditionId": 789,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d03vanaspati.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d06dead_ends",
       "territoryId": 973,
       "contentFinderConditionId": 792,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d06dead_ends.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d04ktisis_hyperboreia",
       "territoryId": 974,
       "contentFinderConditionId": 787,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d04ktisis_hyperboreia.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "criticalengagement",
       "territoryId": 975,
       "contentFinderConditionId": 778,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/criticalengagement.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d05aitiascope",
       "territoryId": 978,
       "contentFinderConditionId": 786,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d05aitiascope.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "t_k5fa_995",
       "territoryId": 995,
       "contentFinderConditionId": 790,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d01sastasha",
       "territoryId": 1036,
       "contentFinderConditionId": 4,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d01sastasha.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d_f1d1_1037",
       "territoryId": 1037,
       "contentFinderConditionId": 2,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d_w1d1_1038",
       "territoryId": 1038,
       "contentFinderConditionId": 3,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d_f1r1_1039",
       "territoryId": 1039,
       "contentFinderConditionId": 1,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d06haukke",
       "territoryId": 1040,
       "contentFinderConditionId": 6,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d06haukke.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d_s1d2_1041",
       "territoryId": 1041,
       "contentFinderConditionId": 8,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d10stone_vigil",
       "territoryId": 1042,
       "contentFinderConditionId": 11,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d10stone_vigil.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d_w1d4_1043",
       "territoryId": 1043,
       "contentFinderConditionId": 15,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d14praetorium",
       "territoryId": 1044,
       "contentFinderConditionId": 16,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d14praetorium.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "t_w1fa_1045",
       "territoryId": 1045,
       "contentFinderConditionId": 56,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "t_s1fa_1046",
       "territoryId": 1046,
       "contentFinderConditionId": 57,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "t_r1fa_1047",
       "territoryId": 1047,
       "contentFinderConditionId": 58,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "t_w1d5_1048",
       "territoryId": 1048,
       "contentFinderConditionId": 830,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d09alzadaals_legacy",
       "territoryId": 1050,
       "contentFinderConditionId": 844,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d09alzadaals_legacy.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d26snowcloak",
       "territoryId": 1062,
       "contentFinderConditionId": 27,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d26snowcloak.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d29keeper_of_the_lake",
       "territoryId": 1063,
       "contentFinderConditionId": 32,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d29keeper_of_the_lake.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d_d2d1_1064",
       "territoryId": 1064,
       "contentFinderConditionId": 37,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d_d2d2_1065",
       "territoryId": 1065,
       "contentFinderConditionId": 39,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d_r2d2_1066",
       "territoryId": 1066,
       "contentFinderConditionId": 34,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "v1sildihnsubterrane",
       "territoryId": 1069,
       "contentFinderConditionId": 868,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/v1sildihnsubterrane.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d10fell_court_of_troia",
       "territoryId": 1070,
       "contentFinderConditionId": 869,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d10fell_court_of_troia.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "c010trash",
       "territoryId": 1076,
       "contentFinderConditionId": 879,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/c010trash.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d11lapis_manalis",
       "territoryId": 1097,
       "contentFinderConditionId": 896,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d11lapis_manalis.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "eurekaorthos",
       "territoryId": 1099,
       "contentFinderConditionId": 897,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/eurekaorthos.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "eurekaorthos_1100",
       "territoryId": 1100,
       "contentFinderConditionId": 898,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/eurekaorthos_1100.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "eurekaorthos_1101",
       "territoryId": 1101,
       "contentFinderConditionId": 899,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/eurekaorthos_1101.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "eurekaorthos_1102",
       "territoryId": 1102,
       "contentFinderConditionId": 900,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/eurekaorthos_1102.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "eurekaorthos_1103",
       "territoryId": 1103,
       "contentFinderConditionId": 901,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/eurekaorthos_1103.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "eurekaorthos_1104",
       "territoryId": 1104,
       "contentFinderConditionId": 902,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/eurekaorthos_1104.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "eurekaorthos_1105",
       "territoryId": 1105,
       "contentFinderConditionId": 903,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/eurekaorthos_1105.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "eurekaorthos_1106",
       "territoryId": 1106,
       "contentFinderConditionId": 904,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/eurekaorthos_1106.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "eurekaorthos_1107",
       "territoryId": 1107,
       "contentFinderConditionId": 905,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/eurekaorthos_1107.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "eurekaorthos_1108",
       "territoryId": 1108,
       "contentFinderConditionId": 906,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/eurekaorthos_1108.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d_d2d3_1109",
       "territoryId": 1109,
       "contentFinderConditionId": 31,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d06aetherochemical_research_facility",
       "territoryId": 1110,
       "contentFinderConditionId": 38,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d06aetherochemical_research_facility.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d11antitower",
       "territoryId": 1111,
       "contentFinderConditionId": 141,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d11antitower.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d13sohr_khai",
       "territoryId": 1112,
       "contentFinderConditionId": 171,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d13sohr_khai.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d15xelphatol",
       "territoryId": 1113,
       "contentFinderConditionId": 182,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d15xelphatol.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d17baelsars_wall",
       "territoryId": 1114,
       "contentFinderConditionId": 219,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d17baelsars_wall.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d12aetherfont",
       "territoryId": 1126,
       "contentFinderConditionId": 822,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d12aetherfont.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "v20shishuchochin",
       "territoryId": 1137,
       "contentFinderConditionId": 945,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/v20shishuchochin.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d_o3d1_1142",
       "territoryId": 1142,
       "contentFinderConditionId": 238,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d03bardams_mettle",
       "territoryId": 1143,
       "contentFinderConditionId": 240,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d03bardams_mettle.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d04doma_castle",
       "territoryId": 1144,
       "contentFinderConditionId": 241,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d04doma_castle.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d_g3d1_1145",
       "territoryId": 1145,
       "contentFinderConditionId": 242,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d06ala_mhigo",
       "territoryId": 1146,
       "contentFinderConditionId": 247,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d06ala_mhigo.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d13lunar_subterrane",
       "territoryId": 1164,
       "contentFinderConditionId": 823,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d13lunar_subterrane.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d_y6d1_1167",
       "territoryId": 1167,
       "contentFinderConditionId": 826,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d09drowned_city_of_skalla",
       "territoryId": 1172,
       "contentFinderConditionId": 279,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d09drowned_city_of_skalla.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d13burn",
       "territoryId": 1173,
       "contentFinderConditionId": 585,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d13burn.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d15ghimlyt_dark",
       "territoryId": 1174,
       "contentFinderConditionId": 611,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d15ghimlyt_dark.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "v031quaqua",
       "territoryId": 1176,
       "contentFinderConditionId": 961,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/v031quaqua.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d02worqor_zormor",
       "territoryId": 1193,
       "contentFinderConditionId": 824,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d02worqor_zormor.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d03skydeep_cenote",
       "territoryId": 1194,
       "contentFinderConditionId": 829,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d03skydeep_cenote.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "t_y6fa_1195",
       "territoryId": 1195,
       "contentFinderConditionId": 832,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d04vanguard",
       "territoryId": 1198,
       "contentFinderConditionId": 831,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d04vanguard.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d06alexandria",
       "territoryId": 1199,
       "contentFinderConditionId": 827,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d06alexandria.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "t_x6fa_1200",
       "territoryId": 1200,
       "contentFinderConditionId": 995,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d05origenics",
       "territoryId": 1208,
       "contentFinderConditionId": 825,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d05origenics.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d09yuweyawata_field_station",
       "territoryId": 1242,
       "contentFinderConditionId": 1008,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d09yuweyawata_field_station.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d_w1d2_1245",
       "territoryId": 1245,
       "contentFinderConditionId": 7,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "criticalengagement_1252",
       "territoryId": 1252,
       "contentFinderConditionId": 1018,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/criticalengagement_1252.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d10underkeep",
       "territoryId": 1266,
       "contentFinderConditionId": 1027,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d10underkeep.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d_w1d3_1267",
       "territoryId": 1267,
       "contentFinderConditionId": 9,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "vaultoneiron",
       "territoryId": 1279,
       "contentFinderConditionId": 1060,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/vaultoneiron.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "pilgrimstraverse",
       "territoryId": 1281,
       "contentFinderConditionId": 1032,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/pilgrimstraverse.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "pilgrimstraverse_1282",
       "territoryId": 1282,
       "contentFinderConditionId": 1033,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/pilgrimstraverse_1282.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "pilgrimstraverse_1283",
       "territoryId": 1283,
       "contentFinderConditionId": 1034,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "pilgrimstraverse_1284",
       "territoryId": 1284,
       "contentFinderConditionId": 1035,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/pilgrimstraverse_1284.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "pilgrimstraverse_1285",
       "territoryId": 1285,
       "contentFinderConditionId": 1036,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/pilgrimstraverse_1285.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "pilgrimstraverse_1286",
       "territoryId": 1286,
       "contentFinderConditionId": 1037,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/pilgrimstraverse_1286.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "pilgrimstraverse_1287",
       "territoryId": 1287,
       "contentFinderConditionId": 1038,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/pilgrimstraverse_1287.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "pilgrimstraverse_1288",
       "territoryId": 1288,
       "contentFinderConditionId": 1039,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/pilgrimstraverse_1288.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "pilgrimstraverse_1289",
       "territoryId": 1289,
       "contentFinderConditionId": 1040,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/pilgrimstraverse_1289.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "pilgrimstraverse_1290",
       "territoryId": 1290,
       "contentFinderConditionId": 1041,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/pilgrimstraverse_1290.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d11meso_terminal",
       "territoryId": 1292,
       "contentFinderConditionId": 1028,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d11meso_terminal.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "t_x6fe_1295",
       "territoryId": 1295,
       "contentFinderConditionId": 1061,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "quest",
       "territoryId": 1298,
       "contentFinderConditionId": 1045,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/quest.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d09cutters_cry",
       "territoryId": 1303,
       "contentFinderConditionId": 12,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d09cutters_cry.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d12mistwake",
       "territoryId": 1314,
       "contentFinderConditionId": 1064,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d12mistwake.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "v1merchantstale",
       "territoryId": 1315,
       "contentFinderConditionId": 1066,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/v1merchantstale.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d11dzemael_darkhold",
       "territoryId": 1330,
       "contentFinderConditionId": 13,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d11dzemael_darkhold.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d12aurum_vale",
       "territoryId": 1331,
       "contentFinderConditionId": 5,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d12aurum_vale.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d13the_clyteum",
       "territoryId": 1345,
       "contentFinderConditionId": 1011,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d13the_clyteum.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "criticalengagement_1346",
       "territoryId": 1346,
       "contentFinderConditionId": 1093,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/criticalengagement_1346.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d_r2d1_1366",
       "territoryId": 1366,
       "contentFinderConditionId": 36,
-      "hasCustomScript": false
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     },
     {
       "dutyKey": "d02shisui_of_the_violet_tides",
       "territoryId": 1367,
       "contentFinderConditionId": 235,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d02shisui_of_the_violet_tides.mechanics.json"
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     }
   ]
 }

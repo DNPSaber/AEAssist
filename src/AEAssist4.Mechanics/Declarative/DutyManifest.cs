@@ -42,10 +42,6 @@ public sealed class DutyManifestEntry
     [JsonPropertyName("contentFinderConditionId")]
     public uint ContentFinderConditionId { get; set; }
 
-    /// <summary>声明式机制规则 JSON 相对路径（可选）。</summary>
-    [JsonPropertyName("mechanicsFile")]
-    public string? MechanicsFile { get; set; }
-
     /// <summary>多攻略配置文件相对路径（可选）。</summary>
     [JsonPropertyName("strategiesFile")]
     public string? StrategiesFile { get; set; }
@@ -54,7 +50,17 @@ public sealed class DutyManifestEntry
     [JsonPropertyName("waymarksFile")]
     public string? WaymarksFile { get; set; }
 
-    /// <summary>是否为仅含特殊 C# 脚本的绝本。</summary>
+    /// <summary>是否为包含自定义 C# 机制脚本的副本。</summary>
     [JsonPropertyName("hasCustomScript")]
     public bool HasCustomScript { get; set; }
+
+    /// <summary>自定义脚本相对目录（可选；默认 <c>scripts/&lt;dutyKey&gt;</c>）。</summary>
+    [JsonPropertyName("scriptDirectory")]
+    public string? ScriptDirectory { get; set; }
+
+    /// <summary>解析生效的脚本相对目录。</summary>
+    public string GetEffectiveScriptDirectory() =>
+        !string.IsNullOrWhiteSpace(ScriptDirectory)
+            ? ScriptDirectory.Trim()
+            : $"scripts/{DutyKey}";
 }

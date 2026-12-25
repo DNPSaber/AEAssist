@@ -62,8 +62,11 @@ public class Configuration : IPluginConfiguration
     /// <summary>毛玻璃的模糊强度（0 = 不模糊）。</summary>
     public float GlassBlur { get; set; } = AEAssist4.ImGuiEx.Effects.UiGlass.DefaultBlur;
 
-    /// <summary>宿主级默认外观样式：新建浮层布局与「恢复默认样式」从这里取值。</summary>
+    /// <summary>所有 ACR 浮层共用的全局外观设置，实时生效并由宿主统一持久化。</summary>
     public OverlayStyleDefaults OverlayStyle { get; set; } = new();
+
+    // null 表示尚未从首个激活的 ACR 迁移，不能在配置初始化时填入默认位置。
+    public SharedOverlaySettings? SharedOverlay { get; set; }
 
     // null 表示尚未从首个激活的 ACR 迁移，不能在配置初始化时填入默认位置。
     public StatusCapsuleSettings? StatusCapsule { get; set; }
@@ -116,6 +119,7 @@ public class Configuration : IPluginConfiguration
         UiLanguage ??= string.Empty;
         DataRootOverride = DataRootOverride?.Trim() ?? string.Empty;
         StatusCapsule = StatusCapsule?.Normalize();
+        SharedOverlay = SharedOverlay?.Normalize();
         OverlayStyle ??= new();
         OverlayStyle.Normalize();
         CombatRoutine ??= new();

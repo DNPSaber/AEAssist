@@ -1,7 +1,11 @@
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
+using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
 using AEAssist4.Movement;
+using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Plugin.Services;
+using LuminaStatus = Lumina.Excel.Sheets.Status;
 
 namespace AEAssist4.DutyFlow;
 
@@ -19,9 +23,15 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
 
     private readonly Configuration _configuration;
     private readonly DutyFlowRecorder? _recorder;
+    private readonly IMemApiAura? _auras;
+    private readonly IMemApiDutyControl? _dutyControl;
+    private readonly ICondition? _condition;
+    private readonly IDataManager? _dataManager;
     private readonly DutyFlowActor[] _party = new DutyFlowActor[MaxParty];
     private readonly DutyFlowActor[] _enemies = new DutyFlowActor[MaxEnemies];
     private readonly HashSet<ulong> _trackedBossObjectIds = [];
+    // StatusId -> 是否锁定控制或移动（仅按需缓存 Lumina Status 表结果，稳态零分配）。
+    private readonly Dictionary<uint, bool> _controlLockStatusCache = new(32);
     private int _partyCount;
     private int _enemyCount;
     private uint _trackedBossTerritoryId;
@@ -29,10 +39,20 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
     private bool _hasUnreadFrame;
 
     /// <summary>构造副本流程感知。</summary>
-    public DutyFlowWorldSensor(Configuration configuration, DutyFlowRecorder? recorder = null)
+    public DutyFlowWorldSensor(
+        Configuration configuration,
+        DutyFlowRecorder? recorder = null,
+        IMemApiAura? auras = null,
+        IMemApiDutyControl? dutyControl = null,
+        ICondition? condition = null,
+        IDataManager? dataManager = null)
     {
         _configuration = configuration;
         _recorder = recorder;
+        _auras = auras;
+        _dutyControl = dutyControl;
+        _condition = condition;
+        _dataManager = dataManager;
     }
 
     /// <summary>当前流程首领节点正在跟踪的 <c>PrimaryBossDataId</c>（0 表示无），防止首领短暂转阶段不可选中时被误过滤。</summary>
@@ -72,6 +92,18 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
             _trackedBossObjectIds.Clear();
         _trackedBossTerritoryId = frame.Header.TerritoryId;
 
+        var locoFlags = _auras?.ReadLocomotionFlags() ?? PlayerLocomotionFlags.None;
+        var isBetweenAreas = encounter.IsBetweenAreas == true
+            || (locoFlags & PlayerLocomotionFlags.IsBetweenAreas) != 0
+            || (_condition is not null && (_condition[ConditionFlag.BetweenAreas] || _condition[ConditionFlag.BetweenAreas51]));
+        var isDead = frame.Player.IsDead == true;
+        var isControlSuspended = isBetweenAreas
+            || isDead
+            || (_dutyControl?.IsInCutscene() == true)
+            || locoFlags.HasSpecialJumping()
+            || HasControlSuspendedCondition(_condition, locoFlags)
+            || HasControlSuspendedStatus(in frame);
+
         _state = new DutyFlowWorldState(
             TerritoryId: frame.Header.TerritoryId,
             // 客户端在通关与团灭时都会清掉“已开始”，因此是否在副本内只看绑定状态。
@@ -79,7 +111,7 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
             IsDutyStarted: encounter.IsDutyStarted == true && !isOver,
             IsDutyOver: isOver,
             InCombat: encounter.InCombat == true,
-            IsDead: frame.Player.IsDead == true,
+            IsDead: isDead,
             IsCasting: frame.Player.IsCasting == true,
             PlayerId: frame.Player.ObjectId,
             PlayerLevel: frame.Player.Level ?? 0,
@@ -87,7 +119,9 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
             PlayerPosition: playerPosition,
             FoodRemainingSec: ReadFoodRemainingSec(in frame),
             EncounterInBossBattle: encounter.InBossBattle == true,
-            CurrentTargetObjectId: frame.CurrentTarget.ObjectId ?? 0UL);
+            CurrentTargetObjectId: frame.CurrentTarget.ObjectId ?? 0UL,
+            IsPlayerControlSuspended: isControlSuspended,
+            IsBetweenAreas: isBetweenAreas);
 
         CopyParty(in frame);
         CopyEnemies(in frame);
@@ -101,6 +135,111 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
         _partyCount = 0;
         _enemyCount = 0;
     }
+
+    private static bool HasControlSuspendedCondition(ICondition? condition, PlayerLocomotionFlags locoFlags)
+    {
+        if (condition is null)
+            return (locoFlags & PlayerLocomotionFlags.IsOccupied) != 0;
+
+        // 严格排除正常副本/常规移动位（BoundByDuty*、InDeepDungeon、NormalConditions、Jumping、Swimming、Diving、Mounted 等），
+        // 仅识别外部控制、强制位移、跳板腾空、过场/剧情占用、乘客坐骑、失能与状态异常位。
+        return condition[ConditionFlag.Unconscious]
+            || condition[ConditionFlag.BeingMoved]
+            || condition[ConditionFlag.Jumping61]
+            || condition[ConditionFlag.BetweenAreas]
+            || condition[ConditionFlag.BetweenAreas51]
+            || condition[ConditionFlag.UsingChocoboTaxi]
+            || condition[ConditionFlag.RidingPillion]
+            || condition[ConditionFlag.MountImmobile]
+            || condition[ConditionFlag.Mounting]
+            || condition[ConditionFlag.Mounting71]
+            || condition[ConditionFlag.MountOrOrnamentTransition]
+            || condition[ConditionFlag.WatchingCutscene]
+            || condition[ConditionFlag.WatchingCutscene78]
+            || condition[ConditionFlag.OccupiedInCutSceneEvent]
+            || condition[ConditionFlag.OccupiedInQuestEvent]
+            || condition[ConditionFlag.OccupiedInEvent]
+            || condition[ConditionFlag.Occupied]
+            || condition[ConditionFlag.Occupied30]
+            || condition[ConditionFlag.Occupied33]
+            || condition[ConditionFlag.Occupied38]
+            || condition[ConditionFlag.Occupied39]
+            || condition[ConditionFlag.OccupiedSummoningBell]
+            || condition[ConditionFlag.InThisState89]
+            || condition[ConditionFlag.MeldingMateria]
+            || condition[ConditionFlag.DutyRecorderPlayback]
+            || condition[ConditionFlag.LoggingOut]
+            || condition[ConditionFlag.SufferingStatusAffliction]
+            || condition[ConditionFlag.SufferingStatusAffliction2]
+            || condition[ConditionFlag.SufferingStatusAffliction63]
+            || condition[ConditionFlag.SufferingStatusAffliction72]
+            || condition[ConditionFlag.SufferingStatusAffliction73];
+    }
+
+    private bool HasControlSuspendedStatus(in CombatFrame frame)
+    {
+        var playerId = frame.Player.ObjectId;
+        if (playerId == 0UL)
+            return false;
+
+        foreach (ref readonly var status in frame.Statuses.Span)
+        {
+            if (status.TargetObjectId != playerId || status.StatusId == 0u || !FrameQuery.IsStatusActive(in status))
+                continue;
+
+            if (IsKnownExternalControlStatus(status.StatusId) || IsLuminaControlLockedStatus(status.StatusId))
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool IsLuminaControlLockedStatus(uint statusId)
+    {
+        if (_dataManager is null)
+            return false;
+
+        if (_controlLockStatusCache.TryGetValue(statusId, out var cached))
+            return cached;
+
+        if (_dataManager.GameData?.GetExcelSheet<LuminaStatus>() is not { } sheet)
+            return false;
+
+        var locked = sheet.TryGetRow(statusId, out var row) && (row.LockControl || row.LockMovement);
+        _controlLockStatusCache[statusId] = locked;
+        return locked;
+    }
+
+    /// <summary>
+    /// 兜底识别常见外部控制与非自主位移状态（含滑冰、强制移动、方向错乱、眩晕、睡眠、定身、冰冻、石化、恐惧、拘束、击退）。
+    /// 其中滑冰（Thin Ice）与方向错乱（Misdirection）在 Status 表中未必置位 LockControl/LockMovement，须显式覆盖。
+    /// </summary>
+    internal static bool IsKnownExternalControlStatus(uint statusId) => statusId switch
+    {
+        // Stun（眩晕）
+        2u or 149u or 201u or 1343u or 2656u or 2953u or 4163u => true,
+        // Sleep（睡眠）
+        3u or 151u or 926u or 1348u or 2990u => true,
+        // Bind（止步/定身）
+        13u or 280u or 564u or 1345u or 2518u => true,
+        // Confused / Terror / Hysteria / Seduced（混乱/恐惧/魅惑）
+        11u or 66u or 296u or 991u or 1284u or 2499u => true,
+        // Petrification（石化）
+        610u or 1511u or 2957u => true,
+        // Deep Freeze / Frozen（冻结/冰冻）
+        487u or 1150u or 1254u or 1731u or 2658u or 3219u or 3519u or 4150u => true,
+        // Down for the Count / Fetters（击倒/拘束）
+        292u or 667u or 769u or 774u or 783u or 1399u or 1849u or 2103u or 2408u or 2543u or 3261u => true,
+        // Thin Ice（滑冰）
+        911u or 1050u => true,
+        // Forced March（强制移动）
+        1257u or 1258u or 1259u or 1260u or 2161u or 2162u or 2163u or 2164u or 3629u or 3719u => true,
+        // Temporary Misdirection（方向错乱）
+        1422u or 2936u or 3694u or 3909u => true,
+        // Knockback / Sliding（击退/强制滑动）
+        484u or 1268u or 1963u => true,
+        _ => false
+    };
 
     private static float? ReadFoodRemainingSec(in CombatFrame frame)
     {

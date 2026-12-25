@@ -22,6 +22,7 @@
 - **队友死刑与紧急保护**：开启「自动减伤」且达到解锁等级时，对 30 码内受死刑点名或低血量（`<= 50%`）存活队友依次提供至黑之夜与献奉；常规下守护 `6000` MP 蓝低保（且自身 HP `> 65%`）避免误耗自保蓝量，开启私有开关 `emergency-ally-tbn` 后，可在自身自保优先的前提下、MP `>= 3000` 且存活队友 HP `<= 30%` 时打破低保为其套上 **至黑之夜** 救急（默认关闭，高难零干扰）。
 - **命名命令（`CommandSpec`）**：`ShirkOtherTank`、`mit.party.reprisal`、`mit.party.dark_missionary`、`mit.self.rampart`、`mit.self.shadow_wall`、`mit.self.dark_mind`、`mit.self.oblation`、`mit.self.blackest_night`、`mit.self.living_dead`、`mit.ally.blackest_night`、`mit.ally.oblation`、`util.anti_kb`、`util.interrupt`。
 - **面板控件、私有设置、预设与热键（`DarkKnightSettings`）**：
+  - `reserve-dash`（保留一层突进，默认关闭）。战斗循环不主动使用 `Shadowstride` 输出。开启后，宿主自动返场和常规避险会保留最后一层充能。手动施放、时间轴明确指定的动作和强制救命位移仍可消耗最后一层。
   - `auto-pull`（自动拉怪并维持一仇，迷宫道中，默认关闭；不受宿主「主动攻击」开关影响）
   - `countdown-pull`（倒计时伤残开怪，默认关闭）
   - `potion`（双数分钟爆发力量药，默认关闭；经 `BurstPotionGuard` 统一门控 `>= 800ms` 织入窗、`Medicated` 49 与 2s 防重交及 `> 15s` 终战/停手保护）

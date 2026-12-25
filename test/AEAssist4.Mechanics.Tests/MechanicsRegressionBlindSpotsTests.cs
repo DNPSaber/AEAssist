@@ -172,61 +172,11 @@ public sealed class MechanicsRegressionBlindSpotsTests
     [Fact]
     public void ExplicitZeroZeroCastLocationIsPreservedInsteadOfSnappingToCaster()
     {
-        // 1. DeclarativeEncounterEngine preserves explicit (0, 0) EffectPositionYalms when caster stands at (15, 0).
         const ulong bossId = 0x100UL;
-        var doc = new DutyMechanicsDocument
-        {
-            DutyKey = "zero_origin_blindspot",
-            TerritoryId = 9998u,
-            DefaultArena = new ArenaBoundsDto { Shape = ArenaShape.Circle, CenterX = 0f, CenterZ = 0f, HalfWidthOrRadius = 25f },
-            Stages =
-            [
-                new MechanicStageDef
-                {
-                    StageId = "P1",
-                    Rules =
-                    [
-                        new MechanicRuleDef
-                        {
-                            RuleId = "circle_at_zero",
-                            Trigger = new MechanicTriggerDef { Kind = MechanicTriggerKind.CastStarted, Id = 9001u },
-                            Action = MechanicActionKind.Hazard,
-                            Shape = MechanicShapeKind.Circle,
-                            OriginSource = MechanicOriginSource.CastLocation,
-                            Param1 = 4f,
-                            DurationSec = 5f
-                        }
-                    ]
-                }
-            ]
-        };
-
-        var engine = new DeclarativeEncounterEngine(doc);
-        var sink = new RecordingMechanicSink();
         var boss = new EncounterActor { EntityId = bossId, PositionYalms = new Vector3(15f, 0f, 0f), IsHostile = true };
-        var frame = new CombatFrame
-        {
-            Header = new CombatFrameHeader { SampledAtMs = 1_000L, TerritoryId = 9998u },
-            Events = new CombatEventBatch
-            {
-                Events = new CombatEvent[]
-                {
-                    new CombatEvent(CombatEventKind.CastStarted, bossId, 9001u, 1_000L, 1, 1)
-                    {
-                        EffectPositionYalms = Vector3.Zero
-                    }
-                }
-            }
-        };
-        var world = new EncounterWorldView { NowSec = 1f, TerritoryId = 9998u, Actors = [boss], RunState = new EncounterRunState() };
+        var sink = new RecordingMechanicSink();
 
-        sink.Clear();
-        engine.ProcessFrame(in frame, in world);
-        engine.Emit(in world, sink);
-        var declHazard = Assert.Single(sink.Hazards);
-        Assert.Equal(Vector2.Zero, declHazard.OriginXZ);
-
-        // 2. Voidzone respects ActorCastInfo.HasLocation == true for (0, 0) while falling back when false.
+        // Voidzone respects ActorCastInfo.HasLocation == true for (0, 0) while falling back when false.
         var module = new TestEncounterModule();
         var voidzone = new Voidzone(module, radiusYalms: 4f, dropActionId: 777u, dropDurationSec: 20f);
         var explicitZero = new ActorCastInfo { ActionId = 777u, LocationXZ = Vector2.Zero, HasLocation = true };
@@ -235,5 +185,121 @@ public sealed class MechanicsRegressionBlindSpotsTests
         var wzWorld = new EncounterWorldView { NowSec = 2f, RunState = module.RunState };
         voidzone.Emit(in wzWorld, sink);
         Assert.Equal(Vector2.Zero, Assert.Single(sink.Hazards).OriginXZ);
+    }
+
+    private sealed class VoidzoneRegressionModule : EncounterModule
+    {
+        public VoidzoneRegressionModule(float radius, uint entityDataId, uint dropActionId, ushort despawnState = 7)
+            : base(ArenaBoundsSpec.Circle(Vector2.Zero, 40f))
+        {
+            ActivatePersistentComponent(new VoidzoneComponent(
+                this, radiusYalms: radius, entityDataId: entityDataId, dropActionId: dropActionId,
+                dropDurationSec: 20f, despawnEventState: despawnState));
+        }
+
+        protected override EncounterStateMachine BuildStateMachine()
+        {
+            var b = new EncounterStateMachineBuilder();
+            b.Phase("P1", p => p.Timeout(1u, 999f, "idle"));
+            return b.Build();
+        }
+    }
+
+    [Fact]
+    public void ActionEffectPropagatesHasLocationForExplicitCoordinatesAndFallbackWhenNull()
+    {
+        var module = new VoidzoneRegressionModule(radius: 4f, entityDataId: 0u, dropActionId: 36460u);
+        var tracker = new EncounterWorldTracker();
+        var sink = new RecordingMechanicSink();
+
+        var boss = new EntitySnapshot(
+            0x4000_0010UL, 0x4185u, CombatEntityCategory.Hostile, new Vector3(15f, 0f, -12f), 5f, 0f,
+            false, false, null, null, true, true, false, true, 1_000_000u, 1_000_000u, 0u, 0u, null);
+
+        var frame = new CombatFrame
+        {
+            Header = new CombatFrameHeader(10_000L, 1208u, 1UL),
+            Entities = new[] { boss },
+            Events = new CombatEventBatch(
+                9_984L,
+                10_000L,
+                new EventLoss(EventLossKind.Complete, null),
+                new CombatEvent[]
+                {
+                    new(CombatEventKind.ActionEffect, boss.ObjectId, 36460u, 10_000L, 1, 1) { EffectPositionYalms = Vector3.Zero },
+                    new(CombatEventKind.ActionEffect, boss.ObjectId, 36460u, 10_000L, 1, 2) { EffectPositionYalms = new Vector3(-92f, 0f, -180f) },
+                    new(CombatEventKind.ActionEffect, boss.ObjectId, 36460u, 10_000L, 1, 3) { EffectPositionYalms = null }
+                })
+        };
+
+        var world = tracker.ProcessFrame(in frame, activeModule: module);
+        sink.Clear();
+        module.Update(in world);
+        module.Emit(in world, sink);
+
+        Assert.Equal(3, sink.Hazards.Count);
+        Assert.Equal(Vector2.Zero, sink.Hazards[0].OriginXZ);
+        Assert.Equal(new Vector2(-92f, -180f), sink.Hazards[1].OriginXZ);
+        Assert.Equal(new Vector2(15f, -12f), sink.Hazards[2].OriginXZ);
+    }
+
+    [Fact]
+    public void VoidzoneTracksSentinelEventObjsAndLiveActorEventState7WithZeroAllocation()
+    {
+        var module = new VoidzoneRegressionModule(radius: 4f, entityDataId: 0x1E9E3Cu, dropActionId: 0u, despawnState: 7);
+        var tracker = new EncounterWorldTracker();
+        var sink = new RecordingMechanicSink();
+
+        var eobj1 = new EntitySnapshot(
+            0xE0000000UL, 0x1E9E3Cu, CombatEntityCategory.Friendly, new Vector3(-10f, 0f, -5f), 0.5f, 0f,
+            false, false, null, null, false, false, false, false, 0u, 0u, 0u, 0u, null)
+        {
+            ObjectKind = EntityObjectKind.EventObj,
+            EventState = 0
+        };
+        var eobj2 = eobj1 with { PositionYalms = new Vector3(8f, 0f, 6f) };
+        var liveActor = new EntitySnapshot(
+            0x4000_0100UL, 0x1E9E3Cu, CombatEntityCategory.Hostile, new Vector3(2f, 0f, 3f), 1f, 0f,
+            false, false, null, null, false, true, false, true, 100u, 100u, 0u, 0u, null)
+        {
+            ObjectKind = EntityObjectKind.BattleNpc,
+            EventState = 0
+        };
+
+        var f1 = new CombatFrame { Header = new CombatFrameHeader(1_000L, 1208u, 1UL), Entities = new[] { eobj1, eobj2, liveActor } };
+        var w1 = tracker.ProcessFrame(in f1, activeModule: module);
+        sink.Clear();
+        module.Update(in w1);
+        module.Emit(in w1, sink);
+        Assert.Equal(3, sink.Hazards.Count);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 60; i++)
+        {
+            sink.Clear();
+            module.Update(in w1);
+            module.Emit(in w1, sink);
+        }
+        Assert.Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before);
+
+        var f2 = new CombatFrame
+        {
+            Header = new CombatFrameHeader(2_000L, 1208u, 1UL),
+            Entities = new[] { eobj1 with { EventState = 7 }, eobj2, liveActor with { EventState = 7 } }
+        };
+        var w2 = tracker.ProcessFrame(in f2, activeModule: module);
+        sink.Clear();
+        module.Update(in w2);
+        module.Emit(in w2, sink);
+
+        Assert.Single(sink.Hazards);
+        Assert.Equal(new Vector2(8f, 6f), sink.Hazards[0].OriginXZ);
+
+        var f3 = new CombatFrame { Header = new CombatFrameHeader(3_000L, 1208u, 1UL), Entities = Array.Empty<EntitySnapshot>() };
+        var w3 = tracker.ProcessFrame(in f3, activeModule: module);
+        sink.Clear();
+        module.Update(in w3);
+        module.Emit(in w3, sink);
+        Assert.Empty(sink.Hazards);
     }
 }

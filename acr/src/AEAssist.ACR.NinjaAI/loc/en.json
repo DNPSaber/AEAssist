@@ -3,7 +3,7 @@
   "ai.nin.overlay.controls_title": "AI Controls",
   "ai.nin.overlay.hotkeys_title": "AI Hotkeys",
   "ai.nin.auto_hide": "Auto Hide out of combat",
-  "ai.nin.auto_hide_hint": "Automatically use Hide out of combat when Mudra charges are below 2 to reset Ninjutsu cooldown.",
+  "ai.nin.auto_hide_hint": "Automatically use Hide out of combat when Mudra charges are below 2 to reset Ninjutsu cooldown, then cancel Hide once charges are full.",
   "ai.nin.hotkey.feint": "Feint",
   "ai.nin.hotkey.shade_shift": "Shade Shift",
   "ai.nin.hotkey.true_north": "True North",

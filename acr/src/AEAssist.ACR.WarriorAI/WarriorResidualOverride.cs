@@ -604,6 +604,7 @@ internal static class WarriorResidualOverride
                     && !holdMoving
                     && ctx.Frame.WorldHints.IsDashSafe != false
                     && ctx.Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement
+                    && ActionReadyQuery.CanSpendTankDashCharge(ctx.Context, FrameQuery.Action(ctx.Frame, Onslaught.Key)?.CurrentCharges)
                     && ReadyOnTarget(ctx.Frame, Onslaught, ctx.Target, ctx.WithinCombatReach))
                 {
                     result = IntentBuild.Ogcd(Onslaught.Key, target: ctx.Hostile);

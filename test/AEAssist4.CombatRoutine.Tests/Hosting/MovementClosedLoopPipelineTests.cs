@@ -217,6 +217,7 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
         var mockMovement = Assert.IsType<MockMemApiMovement>(provider.GetRequiredService<IMemApiMovement>());
 
         SetupInDuty(world, JobId.Machinist, JobRole.RangedDps, inCombat: true, started: true, pos: Vector3.Zero);
+        provider.GetRequiredService<EncounterHost>().PrewarmTerritoryForReplay(Territory, TimeSpan.FromSeconds(30));
         world.SetPlayer(world.Player with { FacingRadians = 0f });
         // 先发布首帧初始化事件窗游标，再让 Boss 开始咏唱凝视（1.5s），同步推进 CombatElapsedMs。
         world.Advance(500);
@@ -373,6 +374,7 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
             new ActionGeometryInfo(CastType: 2, EffectRange: 6, XAxisModifier: 0, Range: 40, TargetArea: true, OmenId: 1));
 
         SetupInDuty(world, JobId.Machinist, JobRole.RangedDps, inCombat: true, started: true, pos: Vector3.Zero);
+        provider.GetRequiredService<EncounterHost>().PrewarmTerritoryForReplay(Territory, TimeSpan.FromSeconds(30));
         world.SetEntities([
             new SimEntity(MakeAoeCaster(205UL, Vector3.Zero, CircleAoeActionId, remainingMs: 2_000L), "OriginAoe")
         ]);
@@ -709,6 +711,7 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
             new ActionGeometryInfo(CastType: 2, EffectRange: 5, XAxisModifier: 0, Range: 40, TargetArea: true, OmenId: 1));
 
         SetupInDuty(world, JobId.Machinist, JobRole.RangedDps, inCombat: true, started: true, pos: Vector3.Zero);
+        provider.GetRequiredService<EncounterHost>().PrewarmTerritoryForReplay(Territory, TimeSpan.FromSeconds(30));
         world.SetEntities([
             new SimEntity(MakeHostile(BossObjectId, new Vector3(10f, 0f, 0f), inCombat: true, dataId: BossDataId, isBoss: true), "PyreticBoss"),
             new SimEntity(MakeAoeCaster(205UL, Vector3.Zero, CircleAoeActionId, remainingMs: 2_500L), "Aoe")
@@ -802,7 +805,8 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
 
     private void WriteDeclarativeGazeDuty(uint territoryId, uint gazeActionId, float durationSec)
     {
-        Directory.CreateDirectory(Path.Combine(_rootDir, "mechanics"));
+        var scriptDir = Path.Combine(_rootDir, "scripts", "m3_gaze");
+        Directory.CreateDirectory(scriptDir);
         var manifest = new DutyManifest
         {
             Entries =
@@ -811,37 +815,43 @@ public sealed class MovementClosedLoopPipelineTests : IDisposable
                 {
                     DutyKey = "m3_gaze",
                     TerritoryId = territoryId,
-                    MechanicsFile = "mechanics/m3_gaze.mechanics.json"
+                    HasCustomScript = true
                 }
             ]
         };
         File.WriteAllText(Path.Combine(_rootDir, "manifest.json"), JsonSerializer.Serialize(manifest));
+        File.WriteAllText(Path.Combine(scriptDir, "M3GazeScript.cs"), $$"""
+            using AEAssist4.Mechanics;
 
-        var doc = new DutyMechanicsDocument
-        {
-            DutyKey = "m3_gaze",
-            TerritoryId = territoryId,
-            Stages =
-            [
-                new MechanicStageDef
+            namespace TestGazeScripts;
+
+            public sealed class M3GazeScript : EncounterModule, IEncounterScript
+            {
+                public string DutyKey => "m3_gaze";
+                public uint TerritoryId => {{territoryId}}u;
+
+                public M3GazeScript() : base(ArenaBoundsSpec.Circle(Vector2.Zero, 20f))
                 {
-                    StageId = "P1",
-                    Arena = new ArenaBoundsDto { Shape = ArenaShape.Circle, CenterX = 0f, CenterZ = 0f, HalfWidthOrRadius = 20f },
-                    Rules =
-                    [
-                        new MechanicRuleDef
-                        {
-                            RuleId = "gaze_rule",
-                            Trigger = new MechanicTriggerDef { Kind = MechanicTriggerKind.CastStarted, Id = gazeActionId },
-                            Action = MechanicActionKind.Gaze,
-                            OriginSource = MechanicOriginSource.SourceActor,
-                            DurationSec = durationSec
-                        }
-                    ]
+                    RegisterComponents();
                 }
-            ]
-        };
-        File.WriteAllText(Path.Combine(_rootDir, "mechanics", "m3_gaze.mechanics.json"), JsonSerializer.Serialize(doc));
+
+                protected override void OnInitializeComponents() => RegisterComponents();
+
+                private void RegisterComponents()
+                {
+                    ActivatePersistentComponent(new Gaze(this, {{gazeActionId}}u));
+                }
+
+                protected override EncounterStateMachine BuildStateMachine()
+                {
+                    var b = new EncounterStateMachineBuilder();
+                    b.Phase("P1", p => p.Timeout(1u, 999f, "idle"));
+                    return b.Build();
+                }
+
+                public void ApplyStrategy(DutyStrategySelection? selection) => ApplyStrategySelection(selection);
+            }
+            """);
     }
 
     private void WritePyreticScriptDuty(uint territoryId)

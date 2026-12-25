@@ -1,6 +1,8 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using AEAssist4.CombatReplay.Benchmarks;
+using AEAssist4.CombatReplay.Evaluation;
 
 namespace AEAssist4.CombatReplay;
 
@@ -78,6 +80,14 @@ public static class ReplayTraceExporter
     /// <summary>将多攻略 A/B 对比报告原子写入磁盘 JSON 文件。</summary>
     public static void WriteComparisonFile(string outputPath, StrategyAbComparisonReport report) =>
         WriteTextAtomic(outputPath, JsonSerializer.Serialize(report, PrettyJsonOptions));
+
+    /// <summary>将四轴自动化评测报告原子写入磁盘 JSON 文件。</summary>
+    public static void WriteFourAxisReportFile(string outputPath, FourAxisEvaluationReport report) =>
+        WriteTextAtomic(outputPath, FourAxisReportFormatter.ToJson(report, indented: true));
+
+    /// <summary>将离线五场景四轴基准套件报告原子写入磁盘 JSON 文件。</summary>
+    public static void WriteFourAxisBenchmarkSuiteFile(string outputPath, FourAxisBenchmarkSuiteReport report) =>
+        WriteTextAtomic(outputPath, FourAxisBenchmarkFormatter.ToJson(report, indented: true));
 
     private static void WriteTextAtomic(string outputPath, string content)
     {

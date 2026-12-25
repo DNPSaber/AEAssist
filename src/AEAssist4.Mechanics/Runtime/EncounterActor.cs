@@ -10,6 +10,8 @@ public readonly struct EncounterActor
     public ulong EntityId { get; init; }
     /// <summary>实体 DataId。</summary>
     public uint DataId { get; init; }
+    /// <summary>BattleNpc 名称 ID（BNpcName 表行号）。</summary>
+    public uint BattleNpcNameId { get; init; }
     /// <summary>阵营分类。</summary>
     public CombatEntityCategory Category { get; init; }
     /// <summary>三维世界坐标（雅尔姆）。</summary>
@@ -96,12 +98,14 @@ public readonly struct EncounterActor
         uint renderFlags = 0,
         uint extraParam = 0,
         byte animState1 = 0,
-        byte animState2 = 0)
+        byte animState2 = 0,
+        uint battleNpcNameId = 0)
     {
         var pos = snapshot.PositionYalms ?? Vector3.Zero;
         var castLoc = snapshot.CastLocation ?? pos;
         EntityId = snapshot.ObjectId;
         DataId = snapshot.DataId;
+        BattleNpcNameId = battleNpcNameId != 0u ? battleNpcNameId : (snapshot.BattleNpcNameId ?? 0u);
         Category = snapshot.Category;
         PositionYalms = pos;
         HitboxRadius = snapshot.HitboxRadiusYalms ?? 0f;

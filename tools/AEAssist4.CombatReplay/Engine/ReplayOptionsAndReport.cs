@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json.Serialization;
+using AEAssist4.CombatReplay.Evaluation;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Mechanics;
 
@@ -94,8 +95,14 @@ public sealed class CombatReplayOptions
     /// <summary>是否执行稳态 0 B 堆分配探针。</summary>
     public bool MeasureSteadyStateAllocations { get; init; } = true;
 
+    /// <summary>是否启用机制避险接管移动控制（默认 true；设 false 退化为纯视觉辅助）。</summary>
+    public bool ControlMovement { get; init; } = true;
+
+    /// <summary>可选本地 FFXIV sqpack 目录（供离线填充真实 Lumina 敌方动作几何）。</summary>
+    public string? LuminaSqpackPath { get; init; }
+
     /// <summary>稳态堆分配探针前的预热帧数。</summary>
-    public int SteadyStateWarmupIterations { get; init; } = 8;
+    public int SteadyStateWarmupIterations { get; init; } = 64;
 }
 
 /// <summary>单次 Boss 技能结算受击或惊险擦边判定记录。</summary>
@@ -360,6 +367,10 @@ public sealed class CombatReplayReport
     /// <summary>按需采集的 2D 帧轨迹快照。</summary>
     [JsonPropertyName("frameTrace")]
     public IReadOnlyList<ReplayFrameSnapshot> FrameTrace { get; init; } = [];
+
+    /// <summary>统一四轴自动化评测报告（机制零失误、输出保持、极速转火、移动精简与位移收益）。</summary>
+    [JsonPropertyName("fourAxisReport")]
+    public FourAxisEvaluationReport? FourAxisReport { get; init; }
 
     /// <summary>内部记录的回放阶段/决策事件，用于生成标准 <c>combat-log-v1</c> 日志。</summary>
     [JsonIgnore]

@@ -126,6 +126,13 @@ public sealed class Towers : EncounterComponent
     }
 
     /// <inheritdoc />
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        if (ActionId != 0u)
+            sink.RegisterOwnedActionId(ActionId);
+    }
+
+    /// <inheritdoc />
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
         if (_count == 0) return;
@@ -386,6 +393,13 @@ public sealed class TankSwap : EncounterComponent
         if (_swapRequired && world.HasPrimaryBoss && _currentTankEntityId != 0UL &&
             world.PrimaryBoss.TargetId != 0UL && world.PrimaryBoss.TargetId != _currentTankEntityId)
             _swapRequired = false;
+    }
+
+    /// <inheritdoc />
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        if (TankbusterActionId != 0u)
+            sink.RegisterOwnedActionId(TankbusterActionId);
     }
 
     /// <inheritdoc />

@@ -64,6 +64,7 @@ public sealed class RotationSelectionPersistenceTests
     [Theory]
     [InlineData("../evil")]
     [InlineData(@"a\b")]
+    [InlineData("a\bb")]
     [InlineData("a/b")]
     [InlineData("..")]
     public void PackageWithUnsafePackageIdIsRejected(string unsafePackageId)
@@ -690,6 +691,13 @@ public sealed class RotationSelectionPersistenceTests
             string outputPath, string packageId, string label,
             string mchKind, string rprKind, string flexKind, bool includePugilist)
         {
+            var packageIdLiteral = SymbolDisplay.FormatLiteral(packageId, quote: true);
+            var mchLabel = SymbolDisplay.FormatLiteral($"{label} Machinist", quote: true);
+            var rprLabel = SymbolDisplay.FormatLiteral($"{label} Reaper", quote: true);
+            var flexLabel = SymbolDisplay.FormatLiteral($"{label} Flex", quote: true);
+            var mnkLabel = SymbolDisplay.FormatLiteral($"{label} Monk", quote: true);
+            var smnLabel = SymbolDisplay.FormatLiteral($"{label} Summoner", quote: true);
+            var schLabel = SymbolDisplay.FormatLiteral($"{label} Scholar", quote: true);
             var pugilistRotation = includePugilist
                 ? """new(new("pug"), "Pugilist", "Tests", [JobId.Pugilist]),"""
                 : string.Empty;
@@ -698,22 +706,22 @@ public sealed class RotationSelectionPersistenceTests
                 using System.Collections.Generic;
                 using AEAssist4.CombatRoutine.Contracts;
 
-                [assembly: CombatRoutinePackage("{{packageId}}", ContractVersion = CombatRoutineContractVersion.Current)]
+                [assembly: CombatRoutinePackage({{packageIdLiteral}}, ContractVersion = CombatRoutineContractVersion.Current)]
 
                 namespace TestSelectionPackage;
 
                 public sealed class Entry : IRoutinePackage
                 {
-                    public PackageId PackageId => new("{{packageId}}");
+                    public PackageId PackageId => new({{packageIdLiteral}});
 
                     public IReadOnlyList<RotationInfo> GetRotations() =>
                     [
-                        new(new("mch"), "{{label}} Machinist", "Tests", [JobId.Machinist]) { ContentKind = RotationContentKind.{{mchKind}} },
-                        new(new("rpr"), "{{label}} Reaper", "Tests", [JobId.Reaper]) { ContentKind = RotationContentKind.{{rprKind}} },
-                        new(new("flex"), "{{label}} Flex", "Tests", [JobId.Machinist, JobId.Reaper]) { ContentKind = RotationContentKind.{{flexKind}} },
-                        new(new("mnk"), "{{label}} Monk", "Tests", [JobId.Monk]),
-                        new(new("smn"), "{{label}} Summoner", "Tests", [JobId.Summoner]),
-                        new(new("sch"), "{{label}} Scholar", "Tests", [JobId.Scholar]),
+                        new(new("mch"), {{mchLabel}}, "Tests", [JobId.Machinist]) { ContentKind = RotationContentKind.{{mchKind}} },
+                        new(new("rpr"), {{rprLabel}}, "Tests", [JobId.Reaper]) { ContentKind = RotationContentKind.{{rprKind}} },
+                        new(new("flex"), {{flexLabel}}, "Tests", [JobId.Machinist, JobId.Reaper]) { ContentKind = RotationContentKind.{{flexKind}} },
+                        new(new("mnk"), {{mnkLabel}}, "Tests", [JobId.Monk]),
+                        new(new("smn"), {{smnLabel}}, "Tests", [JobId.Summoner]),
+                        new(new("sch"), {{schLabel}}, "Tests", [JobId.Scholar]),
                         {{pugilistRotation}}
                     ];
 

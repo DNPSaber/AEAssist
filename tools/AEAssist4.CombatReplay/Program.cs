@@ -2,8 +2,10 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.CombatReplay.Benchmarks;
 using AEAssist4.CombatReplay.Data;
 using AEAssist4.CombatReplay.Engine;
+using AEAssist4.CombatReplay.Evaluation;
 using AEAssist4.CombatReplay.Optimize;
 using AEAssist4.CombatReplay.Waymarks;
 
@@ -12,7 +14,7 @@ namespace AEAssist4.CombatReplay;
 /// <summary>
 /// <c>AEAssist4.CombatReplay</c> 统一命令行入口：
 /// 支持 <c>replay</c> / <c>replay-log</c> / <c>compare</c> / <c>fetch</c> / <c>fetch-cohort</c> /
-/// <c>mine-turret-analysis</c> / <c>tri-replay</c> / <c>matrix</c> / <c>waymarks</c>。
+/// <c>mine-turret-analysis</c> / <c>tri-replay</c> / <c>matrix</c> / <c>waymarks</c> / <c>four-axis-bench</c>。
 /// </summary>
 public static class Program
 {
@@ -48,6 +50,7 @@ public static class Program
                 "tri-replay" => RunTriReplay(opts),
                 "matrix" => RunMatrix(opts),
                 "waymarks" => RunWaymarks(opts),
+                "four-axis-bench" => RunFourAxisBench(opts),
                 _ => FailUsage($"Unknown command: {args[0]}"),
             };
         }
@@ -541,9 +544,13 @@ public static class Program
             JobTimelineJson = args.GetValueOrDefault("job-timeline"),
             ModuleKey = args.GetValueOrDefault("module") ?? encounterKey,
             DutiesDirectory = ResolveDutiesDirectory(args.GetValueOrDefault("packs")),
+            LuminaSqpackPath = args.GetValueOrDefault("lumina-sqpack"),
+            MobilityPolicy = ParseMobilityPolicy(args.GetValueOrDefault("mobility-policy")),
+            EnableDutyFlowApproach = args.ContainsKey("dutyflow-approach"),
             StrategyPresetId = strategy,
             DisableWaymarks = disableWaymarks,
             HighFidelity = args.ContainsKey("high-fidelity"),
+            AsyncSolverEnabled = args.ContainsKey("async-solver"),
             AdjudicationMode = string.Equals(args.GetValueOrDefault("mode"), "strict", StringComparison.OrdinalIgnoreCase)
                 ? AdjudicationMode.StrictWipeOnFatal
                 : AdjudicationMode.ContinueAndPenalize,
@@ -557,6 +564,13 @@ public static class Program
         if (args.TryGetValue("out-report", out var outReport) && !string.IsNullOrWhiteSpace(outReport))
             FflogsV2Client.WriteJsonAtomic(outReport, report);
 
+        if (report.FourAxisReport is not null
+            && args.TryGetValue("out-four-axis", out var outFourAxis)
+            && !string.IsNullOrWhiteSpace(outFourAxis))
+        {
+            ReplayTraceExporter.WriteFourAxisReportFile(outFourAxis, report.FourAxisReport);
+        }
+
         Console.WriteLine(
             $"TRI-REPLAY fight={report.FightKey} enc={report.EncounterKey} fidelity={report.Fidelity.Tier} " +
             $"sub={report.Substitution.SubstituteJobId}->{report.Substitution.Target.PartyPosition}({report.Substitution.Fidelity},casts={report.Substitution.Target.CastCount}) " +
@@ -566,6 +580,9 @@ public static class Program
             $"uptime={report.Scorecard.ActiveGcdUptime:P1} epps={report.Scorecard.EffectivePotencyPerSec:F1} " +
             $"mit={report.Scorecard.MitigationCoverageRate:P0} interrupts={report.Scorecard.CastInterrupts} " +
             $"deltaGcd={report.GhostComparison.DeltaGcdCount} wallMs={report.ElapsedWallMs}");
+
+        if (report.FourAxisReport is not null && args.ContainsKey("print-four-axis"))
+            Console.WriteLine(FourAxisReportFormatter.FormatTextSummary(report.FourAxisReport));
 
         return report.Scorecard.PassedSurvivalGate ? 0 : 1;
     }
@@ -605,9 +622,13 @@ public static class Program
                 JobTimelineJson = jobTimeline,
                 ModuleKey = encounterKey,
                 DutiesDirectory = dutiesDir,
+                LuminaSqpackPath = args.GetValueOrDefault("lumina-sqpack"),
+                MobilityPolicy = ParseMobilityPolicy(args.GetValueOrDefault("mobility-policy")),
+                EnableDutyFlowApproach = args.ContainsKey("dutyflow-approach"),
                 StrategyPresetId = s,
                 DisableWaymarks = disableWaymarks,
                 HighFidelity = args.ContainsKey("high-fidelity"),
+            AsyncSolverEnabled = args.ContainsKey("async-solver"),
                 MaxSimDurationMs = maxMs,
                 CaptureFrameTrace = false,
             })).ToList();
@@ -761,9 +782,13 @@ public static class Program
                 JobTimelineJson = args.GetValueOrDefault("job-timeline"),
                 ModuleKey = encounterKey,
                 DutiesDirectory = ResolveDutiesDirectory(args.GetValueOrDefault("packs")),
+                LuminaSqpackPath = args.GetValueOrDefault("lumina-sqpack"),
+                MobilityPolicy = ParseMobilityPolicy(args.GetValueOrDefault("mobility-policy")),
+                EnableDutyFlowApproach = args.ContainsKey("dutyflow-approach"),
                 StrategyPresetId = strategy,
                 DisableWaymarks = args.ContainsKey("no-waymarks"),
                 HighFidelity = args.ContainsKey("high-fidelity"),
+            AsyncSolverEnabled = args.ContainsKey("async-solver"),
                 MaxSimDurationMs = args.TryGetValue("max-ms", out var maxMsStr) && long.TryParse(maxMsStr, out var mm) ? mm : 0L,
                 Perturbation = pert,
                 CaptureFrameTrace = false,
@@ -848,6 +873,32 @@ public static class Program
         return 0;
     }
 
+    private static int RunFourAxisBench(Dictionary<string, string> args)
+    {
+        var filter = args.GetValueOrDefault("scenario");
+        var report = FourAxisBenchmarkRunner.RunAll(new FourAxisBenchmarkRunOptions
+        {
+            ScenarioFilter = filter,
+        });
+
+        if (report.TotalScenarios == 0)
+            return FailUsage($"No built-in four-axis benchmark scenario matched --scenario '{filter}'.");
+
+        if (args.TryGetValue("out", out var outPath) && !string.IsNullOrWhiteSpace(outPath))
+            ReplayTraceExporter.WriteFourAxisBenchmarkSuiteFile(outPath, report);
+
+        if (args.ContainsKey("json"))
+        {
+            Console.WriteLine(FourAxisBenchmarkFormatter.ToJson(report, indented: true));
+        }
+        else if (!args.ContainsKey("quiet"))
+        {
+            Console.WriteLine(FourAxisBenchmarkFormatter.FormatScoreboard(report));
+        }
+
+        return report.Passed ? 0 : 1;
+    }
+
     private static int RunReplay(Dictionary<string, string> args, bool fromCombatLog)
     {
         var inputKey = fromCombatLog ? "combat-log" : "fflogs";
@@ -869,6 +920,7 @@ public static class Program
             PerspectivePosition = pos,
             ModuleKey = moduleKey,
             DutiesDirectory = dutiesDir,
+            LuminaSqpackPath = args.GetValueOrDefault("lumina-sqpack"),
             StrategyPresetId = args.GetValueOrDefault("strategy"),
             CaptureFrameTrace = args.ContainsKey("out-trace") || args.ContainsKey("out-report"),
         };
@@ -885,12 +937,22 @@ public static class Program
         if (args.TryGetValue("out-trace", out var outTrace) && !string.IsNullOrWhiteSpace(outTrace))
             ReplayTraceExporter.WriteTraceFile(outTrace, report);
 
+        if (report.FourAxisReport is not null
+            && args.TryGetValue("out-four-axis", out var outFourAxis)
+            && !string.IsNullOrWhiteSpace(outFourAxis))
+        {
+            ReplayTraceExporter.WriteFourAxisReportFile(outFourAxis, report.FourAxisReport);
+        }
+
         Console.WriteLine(
             $"REPLAY fight={report.FightKey} module={report.ModuleKey} pos={report.PerspectivePosition} " +
             $"strat={report.StrategyPresetId} avoidableHits={report.Metrics.AvoidableHits} " +
             $"unavoidableHits={report.Metrics.UnavoidableHits} meleeOutSec={report.Metrics.MeleeOutOfRangeSec:F2} " +
             $"moveDist={report.Metrics.TotalMoveDistanceYalms:F2}y avgScriptUs={report.Metrics.AvgScriptFrameUs:F1} " +
             $"steadyAllocB={report.Metrics.SteadyStateAllocBytes}");
+
+        if (report.FourAxisReport is not null && args.ContainsKey("print-four-axis"))
+            Console.WriteLine(FourAxisReportFormatter.FormatTextSummary(report.FourAxisReport));
 
         return report.IsModuleTripped ? 1 : 0;
     }
@@ -918,6 +980,7 @@ public static class Program
             PerspectivePosition = posA,
             ModuleKey = moduleKey,
             DutiesDirectory = dutiesDir,
+            LuminaSqpackPath = args.GetValueOrDefault("lumina-sqpack"),
             StrategyPresetId = stratA,
             CaptureFrameTrace = false,
         };
@@ -926,6 +989,7 @@ public static class Program
             PerspectivePosition = posB,
             ModuleKey = moduleKey,
             DutiesDirectory = dutiesDir,
+            LuminaSqpackPath = args.GetValueOrDefault("lumina-sqpack"),
             StrategyPresetId = stratB,
             CaptureFrameTrace = false,
         };
@@ -942,6 +1006,15 @@ public static class Program
             $"moveDelta={diff.TotalMoveDistanceDeltaYalms:F2}y marginDelta={diff.MinSafetyMarginYalmsDelta:F2}y");
 
         return 0;
+    }
+
+    private static MobilityExecutionPolicy? ParseMobilityPolicy(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return null;
+        return Enum.TryParse<MobilityExecutionPolicy>(raw.Trim(), ignoreCase: true, out var policy)
+            ? policy
+            : throw new ArgumentException($"Invalid --mobility-policy value '{raw}'. Expected conservative, aggressive, or disabled.");
     }
 
     private static string? ResolveDutiesDirectory(string? explicitDir) =>
@@ -1018,12 +1091,13 @@ public static class Program
               fetch                 --report <url|code:fightId> | --encounter <id> [--realm cn|global] [--out-dir <dir>] [--force]
               fetch-cohort          --encounter <id> [--encounter-key <slug>] [--realm cn|global] [--count >=20] [--train-ratio 0.70] [--max-per-report 2] [--require-zero-death-role <role>] [--out-dir <dir>] [--manifest <path>] [--credentials <path>] [--resume] [--force]
               mine-turret-analysis  --cohort <cohort.json> --split train --encounter <slug> --encounter-timeline <path> --out <turret-analysis.json> [--job <JobId>] [--bucket-ms 1000] [--no-waymarks]
-              tri-replay            --fflogs <path> | --combat-log <path> [--encounter <key>] [--job <JobId>] [--strategy <id>] [--no-waymarks] [--high-fidelity] [--acr-dir <dir>] [--out-report <path>]
-              matrix                (--fflogs <path> | --cohort <cohort.json>) [--mode standard|train-holdout|cv] [--folds 5] [--encounter <key>] [--strategies game8,cn-pug,naur] [--expand-perspectives] [--with-perturbations] [--high-fidelity] [--workers <N>] [--worker-single] [--out <path>]
+              tri-replay            --fflogs <path> | --combat-log <path> [--encounter <key>] [--job <JobId>] [--strategy <id>] [--lumina-sqpack <path>] [--mobility-policy conservative|aggressive|disabled] [--dutyflow-approach] [--no-waymarks] [--high-fidelity] [--acr-dir <dir>] [--out-report <path>] [--out-four-axis <path>] [--print-four-axis]
+              matrix                (--fflogs <path> | --cohort <cohort.json>) [--mode standard|train-holdout|cv] [--folds 5] [--encounter <key>] [--strategies game8,cn-pug,naur] [--lumina-sqpack <path>] [--mobility-policy conservative|aggressive|disabled] [--dutyflow-approach] [--expand-perspectives] [--with-perturbations] [--high-fidelity] [--workers <N>] [--worker-single] [--out <path>]
               waymarks              --encounter <key> [--strategy <id>]
-              replay                --fflogs <path> [--augment <path>] [--module <key>] [--pos D1] [--strategy game8] [--out-report <path>] [--out-log <path>] [--out-trace <path>]
-              replay-log            --combat-log <path> [--module <key>] [--pos D1] [--strategy game8] [--out-report <path>] [--out-trace <path>]
-              compare               --fflogs <path> [--strat-a game8] [--strat-b moogle] [--pos D1] [--out <path>]
+              replay                --fflogs <path> [--augment <path>] [--module <key>] [--pos D1] [--strategy game8] [--lumina-sqpack <path>] [--out-report <path>] [--out-log <path>] [--out-trace <path>] [--out-four-axis <path>] [--print-four-axis]
+              replay-log            --combat-log <path> [--module <key>] [--pos D1] [--strategy game8] [--out-report <path>] [--out-trace <path>] [--out-four-axis <path>] [--print-four-axis]
+              compare               --fflogs <path> [--strat-a game8] [--strat-b moogle] [--pos D1] [--lumina-sqpack <path>] [--out <path>]
+              four-axis-bench       [--scenario <S1..S5|id>] [--out <path>] [--json] [--quiet]
             """);
     }
 }

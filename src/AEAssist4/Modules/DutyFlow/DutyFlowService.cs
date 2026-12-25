@@ -60,6 +60,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
     private readonly IMemApiAction? _actions;
     private readonly IObjectTable? _objectTable;
     private readonly DutyFlowScriptHost? _scriptHost;
+    private readonly EncounterHost? _encounterHost;
 
     private readonly DutyFlowActor[] _nearbyBuffer = new DutyFlowActor[MaxNearbyBuffer];
     private readonly WorldInteractableSnapshot[] _interactScratch = new WorldInteractableSnapshot[MaxInteractables];
@@ -77,6 +78,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
     private bool _disposed;
     private DutyFlowWorldState _lastWorldState;
     private bool _hasWorldState;
+    private bool _sawBetweenAreasSinceLastTick;
     private int _missedFrameCount;
     private uint _sessionTerritoryId;
     private string _lastNodeId = string.Empty;
@@ -89,6 +91,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
     private int _lastObservedNavNode = -1;
     private StuckRecoveryStage _lastLoggedWatchdogStage = StuckRecoveryStage.Normal;
     private uint _visualPreviewScannedTerritoryId;
+    private uint _lastPrewarmedTerritoryId;
 
     /// <summary>构造副本流程宿主服务。</summary>
     public DutyFlowService(
@@ -115,7 +118,8 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         MovementArbiter? movementArbiter = null,
         IMemApiAction? actions = null,
         IObjectTable? objectTable = null,
-        DutyFlowScriptHost? scriptHost = null)
+        DutyFlowScriptHost? scriptHost = null,
+        EncounterHost? encounterHost = null)
     {
         _configuration = configuration;
         _catalog = catalog;
@@ -141,6 +145,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         _actions = actions;
         _objectTable = objectTable;
         _scriptHost = scriptHost;
+        _encounterHost = encounterHost;
 
         // 自动排本只能由用户当次开启：上次退出时仍在运行的状态不跨重启恢复。
         _configuration.DutyFlow.Enabled = false;
@@ -373,6 +378,8 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         _lastLoggedWatchdogStage = StuckRecoveryStage.Normal;
         _missedFrameCount = 0;
         _cycle.Start(BuildCyclePlan(runPlan), _clock.ElapsedMs / 1000f);
+        if (runPlan.SelectionMode == DutySelectionMode.SpecificDuty && runPlan.TargetTerritoryId != 0u)
+            TryPrewarmEncounter(runPlan.TargetTerritoryId);
         _lastObservedCycleState = _cycle.State;
         _running = true;
         PushTrace(DutyFlowTraceEventKind.State, "StartCycle");
@@ -436,12 +443,14 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         _world.TrackedPrimaryBossDataId = 0u;
         _scriptHost?.UnloadAll();
         _hasWorldState = false;
+        _sawBetweenAreasSinceLastTick = false;
         _missedFrameCount = 0;
         _lastObservedCycleState = _cycle.State;
         _nextNavFailLogSec = float.NegativeInfinity;
         _lastSprintAttemptSec = float.NegativeInfinity;
         _lastObservedNavNode = -1;
         _lastLoggedWatchdogStage = StuckRecoveryStage.Normal;
+        _lastPrewarmedTerritoryId = 0u;
         _dutyControl.RestoreQueueOptions();
         _catalog.Clear();
         PushTrace(DutyFlowTraceEventKind.Abort, traceMessage);
@@ -834,7 +843,10 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         var inCutscene = _dutyControl.IsInCutscene();
         var betweenAreas = _auras.IsBetweenAreas();
         if (betweenAreas)
+        {
+            _sawBetweenAreasSinceLastTick = true;
             ClearPublishedOutputs();
+        }
 
         if (enabled && inCutscene && _skipCutscenes && nowSec >= _nextCutsceneSkipSec)
         {
@@ -896,6 +908,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         }
 
         var flowCtx = BuildFlowContext(nowSec, inCutscene, includeActors: true);
+        _sawBetweenAreasSinceLastTick = false;
         var step = _cycle.Tick(new DutyCycleContext
         {
             PlayerLevel = world.PlayerLevel,
@@ -910,6 +923,8 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         });
 
         CaptureLastNodeSummary();
+        if (step.SelectedTerritoryId != 0u)
+            TryPrewarmEncounter(step.SelectedTerritoryId);
         SyncDefeatedBosses();
         SyncTrackedPrimaryBossDataId();
         if (_cycle.IsNpcRepairWindowInUse)
@@ -955,6 +970,17 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         LatestMacroRequest = ToMacroRequest(step.MoveRequest);
         TryTriggerMacroSprint(in world, nowSec, inCutscene, betweenAreas);
         ObserveNavexFailure(in world, nowSec);
+    }
+
+    private void TryPrewarmEncounter(uint territoryId)
+    {
+        if (_encounterHost is null || territoryId == 0u || territoryId == _lastPrewarmedTerritoryId)
+            return;
+        if (!_configuration.Mechanics.ComputeIsEffectivelyActive())
+            return;
+
+        _lastPrewarmedTerritoryId = territoryId;
+        _encounterHost.PrewarmTerritory(territoryId);
     }
 
     private void TryTriggerMacroSprint(in DutyFlowWorldState world, float nowSec, bool inCutscene, bool betweenAreas)
@@ -1084,6 +1110,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         }
         _wasRepairWindowInUse = false;
         _hasWorldState = false;
+        _sawBetweenAreasSinceLastTick = false;
         _missedFrameCount = 0;
         _flowEngine.Stop();
         ReleaseExternalCombatControls();
@@ -1190,6 +1217,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             InCombat = useCached ? world.InCombat : _auras.IsInCombat(),
             IsDead = useCached ? world.IsDead : (livePlayer?.IsDead == true),
             IsBetweenAreas = _auras.IsBetweenAreas(),
+            SawBetweenAreas = _sawBetweenAreasSinceLastTick || _auras.IsBetweenAreas(),
             IsCutscene = inCutscene,
             IsDutyStarted = isDutyStarted,
             IsDutyOver = isDutyOver,

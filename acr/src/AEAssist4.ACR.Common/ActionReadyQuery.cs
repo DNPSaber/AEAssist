@@ -5,6 +5,10 @@ namespace AEAssist4.ACR.Common;
 /// <summary>统一的技能就绪、AoE 禁用与替换/升级 ID 校验查询（零堆分配）。</summary>
 public static class ActionReadyQuery
 {
+    /// <summary>开启保留突进后，只有确认还剩至少两层时才能自动消耗一层。</summary>
+    public static bool CanSpendTankDashCharge(ICallbackContext? context, byte? charges) =>
+        charges is > 1 || !SettingQuery.ReadBoolOrDefault(context, MobilitySettingKeys.ReserveDash, false);
+
     /// <summary>检查动作快照是否就绪并遵守 AoE 禁用开关，命中时输出解析后的实际动作 ID。</summary>
     public static bool TryReadyResolved(
         ActionStateSnapshot? state,

@@ -153,6 +153,55 @@ public sealed partial class CombatLogSession
             roleOrSpot is null ? CombatLogField.Null("spot") : CombatLogField.Str("spot", roleOrSpot));
     }
 
+    /// <summary>记录机制避险运行上下文边沿变更事件（<c>trust.context</c>）。</summary>
+    public void WriteTrustContext(
+        string? dutyKey,
+        string scriptState,
+        string? activeModule,
+        string? stageId,
+        bool controlMovement,
+        bool bossEngaged,
+        bool arenaGateAllows,
+        IReadOnlyList<CombatLogField>? arenaFields = null,
+        string? src = null)
+    {
+        if (!_isFightActive || Volatile.Read(ref _writer) is null)
+            return;
+
+        if (arenaFields is { Count: > 0 })
+        {
+            Write(
+                CombatLogLevel.Info,
+                CombatLogCategory.Trust,
+                "trust.context",
+                src ?? "Trust",
+                null,
+                string.IsNullOrEmpty(dutyKey) ? CombatLogField.Null("dutyKey") : CombatLogField.Str("dutyKey", dutyKey),
+                CombatLogField.Str("scriptState", scriptState),
+                string.IsNullOrEmpty(activeModule) ? CombatLogField.Null("activeModule") : CombatLogField.Str("activeModule", activeModule),
+                string.IsNullOrEmpty(stageId) ? CombatLogField.Null("stageId") : CombatLogField.Str("stageId", stageId),
+                CombatLogField.Bool("controlMovement", controlMovement),
+                CombatLogField.Bool("bossEngaged", bossEngaged),
+                CombatLogField.Bool("arenaGateAllows", arenaGateAllows),
+                CombatLogField.Obj("arena", arenaFields));
+            return;
+        }
+
+        Write(
+            CombatLogLevel.Info,
+            CombatLogCategory.Trust,
+            "trust.context",
+            src ?? "Trust",
+            null,
+            string.IsNullOrEmpty(dutyKey) ? CombatLogField.Null("dutyKey") : CombatLogField.Str("dutyKey", dutyKey),
+            CombatLogField.Str("scriptState", scriptState),
+            string.IsNullOrEmpty(activeModule) ? CombatLogField.Null("activeModule") : CombatLogField.Str("activeModule", activeModule),
+            string.IsNullOrEmpty(stageId) ? CombatLogField.Null("stageId") : CombatLogField.Str("stageId", stageId),
+            CombatLogField.Bool("controlMovement", controlMovement),
+            CombatLogField.Bool("bossEngaged", bossEngaged),
+            CombatLogField.Bool("arenaGateAllows", arenaGateAllows));
+    }
+
     /// <summary>记录 Trust 走位计划边沿变更事件（<c>trust.move.plan</c>）。</summary>
     public void WriteTrustMovePlan(
         string planKind,
@@ -161,10 +210,64 @@ public sealed partial class CombatLogSession
         float distanceYalms,
         double urgency = 0.0,
         string? reason = null,
-        string? src = null)
+        string? src = null,
+        float? playerX = null,
+        float? playerZ = null,
+        int? activeHazardCount = null,
+        uint? topHazardActionId = null,
+        string? takeoverReason = null,
+        string? movementOwner = null,
+        bool stillnessEnforced = false)
     {
         if (!_isFightActive || Volatile.Read(ref _writer) is null)
             return;
+
+        if (!playerX.HasValue
+            && !playerZ.HasValue
+            && !activeHazardCount.HasValue
+            && !topHazardActionId.HasValue
+            && takeoverReason is null
+            && movementOwner is null
+            && !stillnessEnforced)
+        {
+            Write(
+                CombatLogLevel.Info,
+                CombatLogCategory.Trust,
+                "trust.move.plan",
+                src ?? "Trust",
+                reason,
+                CombatLogField.Str("kind", planKind),
+                CombatLogField.Float("x", targetX),
+                CombatLogField.Float("z", targetZ),
+                CombatLogField.Float("dist", distanceYalms),
+                CombatLogField.Float("urgency", urgency),
+                reason is null ? CombatLogField.Null("reason") : CombatLogField.Str("reason", reason));
+            return;
+        }
+
+        var fields = new List<CombatLogField>(13)
+        {
+            CombatLogField.Str("kind", planKind),
+            CombatLogField.Float("x", targetX),
+            CombatLogField.Float("z", targetZ),
+            CombatLogField.Float("dist", distanceYalms),
+            CombatLogField.Float("urgency", urgency),
+            reason is null ? CombatLogField.Null("reason") : CombatLogField.Str("reason", reason),
+        };
+        if (playerX is { } px && float.IsFinite(px))
+            fields.Add(CombatLogField.Float("px", Math.Round(px, 3)));
+        if (playerZ is { } pz && float.IsFinite(pz))
+            fields.Add(CombatLogField.Float("pz", Math.Round(pz, 3)));
+        if (activeHazardCount.HasValue)
+            fields.Add(CombatLogField.Int("hazards", activeHazardCount.Value));
+        if (topHazardActionId is > 0u and var topAid)
+            fields.Add(CombatLogField.Int("topHazardActionId", topAid));
+        if (!string.IsNullOrEmpty(takeoverReason))
+            fields.Add(CombatLogField.Str("takeover", takeoverReason));
+        if (!string.IsNullOrEmpty(movementOwner))
+            fields.Add(CombatLogField.Str("owner", movementOwner));
+        if (stillnessEnforced)
+            fields.Add(CombatLogField.Bool("stillness", true));
 
         Write(
             CombatLogLevel.Info,
@@ -172,12 +275,7 @@ public sealed partial class CombatLogSession
             "trust.move.plan",
             src ?? "Trust",
             reason,
-            CombatLogField.Str("kind", planKind),
-            CombatLogField.Float("x", targetX),
-            CombatLogField.Float("z", targetZ),
-            CombatLogField.Float("dist", distanceYalms),
-            CombatLogField.Float("urgency", urgency),
-            reason is null ? CombatLogField.Null("reason") : CombatLogField.Str("reason", reason));
+            fields.ToArray());
     }
 
     /// <summary>记录 Trust 主线程实时护栏熔断回退事件（<c>trust.guard.fallback</c>）。</summary>
@@ -240,17 +338,33 @@ public sealed partial class CombatLogSession
         string? mechanicHint = null,
         float playerX = 0f,
         float playerZ = 0f,
-        string? src = null)
+        string? src = null,
+        IReadOnlyList<CombatLogField>? extraFields = null)
     {
         if (!_isFightActive || Volatile.Read(ref _writer) is null)
             return;
 
-        Write(
-            CombatLogLevel.Warning,
-            CombatLogCategory.Trust,
-            "trust.hit.unplanned",
-            src ?? "Trust",
-            mechanicHint,
+        if (extraFields is not { Count: > 0 })
+        {
+            Write(
+                CombatLogLevel.Warning,
+                CombatLogCategory.Trust,
+                "trust.hit.unplanned",
+                src ?? "Trust",
+                mechanicHint,
+                CombatLogField.Int("actionId", actionId),
+                actionName is null ? CombatLogField.Null("actionName") : CombatLogField.Str("actionName", actionName),
+                CombatLogField.UInt("sourceEntityId", sourceEntityId),
+                CombatLogField.Int("sourceDataId", sourceDataId),
+                CombatLogField.Int("damage", damage),
+                mechanicHint is null ? CombatLogField.Null("mechanicHint") : CombatLogField.Str("mechanicHint", mechanicHint),
+                CombatLogField.Float("playerX", playerX),
+                CombatLogField.Float("playerZ", playerZ));
+            return;
+        }
+
+        var fields = new List<CombatLogField>(8 + extraFields.Count)
+        {
             CombatLogField.Int("actionId", actionId),
             actionName is null ? CombatLogField.Null("actionName") : CombatLogField.Str("actionName", actionName),
             CombatLogField.UInt("sourceEntityId", sourceEntityId),
@@ -258,6 +372,17 @@ public sealed partial class CombatLogSession
             CombatLogField.Int("damage", damage),
             mechanicHint is null ? CombatLogField.Null("mechanicHint") : CombatLogField.Str("mechanicHint", mechanicHint),
             CombatLogField.Float("playerX", playerX),
-            CombatLogField.Float("playerZ", playerZ));
+            CombatLogField.Float("playerZ", playerZ),
+        };
+        for (var i = 0; i < extraFields.Count; i++)
+            fields.Add(extraFields[i]);
+
+        Write(
+            CombatLogLevel.Warning,
+            CombatLogCategory.Trust,
+            "trust.hit.unplanned",
+            src ?? "Trust",
+            mechanicHint,
+            fields.ToArray());
     }
 }

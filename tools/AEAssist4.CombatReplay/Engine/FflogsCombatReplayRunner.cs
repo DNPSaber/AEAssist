@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using AEAssist4.CombatReplay.Engine;
+using AEAssist4.CombatReplay.Evaluation;
 using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
@@ -82,11 +83,13 @@ public sealed class FflogsCombatReplayRunner
         var mockData = new MockMemApiData();
         if (dutyCatalog.Count > 0)
             ReplayActionGeometryFactory.PopulateFromCatalog(mockData, dutyCatalog, territoryId);
+        ReplayActionGeometryFactory.PopulateFromLuminaSqpack(mockData, options.LuminaSqpackPath);
 
         var quantizer = new ClientPositionPacketQuantizer(options.NetworkProfile);
 
         var config = new Configuration();
         config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = options.ControlMovement;
         config.Mechanics.AsyncSolverEnabled = options.AsyncSolverEnabled;
         config.Mechanics.Radar.Enabled = true;
         config.Mechanics.Coop.ForceHumanPartyMode = true;
@@ -175,6 +178,7 @@ public sealed class FflogsCombatReplayRunner
         var previousHazards = new List<HazardPrimitive>(32);
 
         var hitEvents = new List<ReplayHitEvent>(32);
+        var fourAxis = new FourAxisMetricsTracker();
         var frameTrace = options.CaptureFrameTrace ? new List<ReplayFrameSnapshot>((int)(timeline.DurationMs / stepMs) + 4) : null;
         var auditEntries = new List<ReplayLogAuditEntry>(128);
         var visitedPhases = new List<string>(8);
@@ -756,6 +760,7 @@ public sealed class FflogsCombatReplayRunner
                 && sprintCooldownRemSec <= 0f)
             {
                 sprintActivationCount++;
+                fourAxis.RecordSprintTriggered();
                 sprintBuffRemSec = SprintDurationSec;
                 sprintCooldownRemSec = SprintCooldownSec;
                 auditEntries.Add(new ReplayLogAuditEntry(
@@ -836,18 +841,42 @@ public sealed class FflogsCombatReplayRunner
                 simCastRemainMs = 0L;
                 simCastCooldownMs = SimulatedCasterGcdPauseMs;
                 casterInterruptedCount++;
+                fourAxis.RecordCastInterrupt(isInvoluntary: true, isUnforced: true);
             }
 
             // Boss 输出圈 Uptime 统计（Hitbox + 3.0y）。
+            var bossTargetableNow = false;
+            var outOfMeleeNow = false;
             if (primaryBossSnap is { } activeBoss && activeBoss.PositionYalms is { } bossPos3D)
             {
+                bossTargetableNow = true;
                 bossTargetableSec += stepSec;
                 var bossXZ = new Vector2(bossPos3D.X, bossPos3D.Z);
                 var bossHitbox = activeBoss.HitboxRadiusYalms ?? 4.0f;
                 var distToBoss = Vector2.Distance(new Vector2(playerPos.X, playerPos.Z), bossXZ);
                 if (distToBoss > bossHitbox + DefaultBossMeleeReachBonusYalms)
+                {
                     meleeOutOfRangeSec += stepSec;
+                    outOfMeleeNow = true;
+                }
             }
+
+            var frameHints = hintsChannel.LatestOutput.WorldHints;
+            var requireStayStill = frameHints.ImminentSpecialMode is WorldSpecialMode.NoMovement or WorldSpecialMode.Pyretic;
+            var isMeleeRole = selfRole is JobRole.MeleeDps or JobRole.Tank;
+            fourAxis.RecordFrame(new FourAxisFrameSample(
+                AtMs: elapsedMs,
+                StepMs: stepMs,
+                PlayerX: playerPos.X,
+                PlayerZ: playerPos.Z,
+                PlayerFacingRad: playerFacing,
+                BossTargetable: bossTargetableNow,
+                GcdActiveThisFrame: bossTargetableNow && (!outOfMeleeNow || !isMeleeRole),
+                IsMeleeRole: isMeleeRole,
+                OutOfMeleeRange: outOfMeleeNow,
+                SprintActive: sprintBuffRemSec > 0f,
+                RequireStayStill: requireStayStill,
+                CurrentTargetObjectId: primaryTargetObjId));
 
             world.SetPlayer(world.Player with
             {
@@ -928,6 +957,26 @@ public sealed class FflogsCombatReplayRunner
             ? Math.Clamp(1.0 - (meleeOutOfRangeSec / bossTargetableSec), 0.0, 1.0)
             : 1.0;
 
+        for (var i = 0; i < hitEvents.Count; i++)
+        {
+            var he = hitEvents[i];
+            if (string.Equals(he.Reason, "ExplicitSoakGoal", StringComparison.Ordinal))
+                fourAxis.RecordMandatoryGoalOutcome(!he.WasHit);
+            if (he.WasHit && !he.IsUnavoidable)
+                fourAxis.RecordUnplannedHit(isFatal: string.Equals(he.Reason, "ExplicitSoakGoal", StringComparison.Ordinal));
+        }
+
+        var fourAxisReport = fourAxis.FinalizeReport(
+            fightKey: timeline.FightKey,
+            encounterKey: host.ActiveDutyKey ?? resolvedModuleKey,
+            perspectiveJob: selfJobId.ToString(),
+            strategyPresetId: effectivePresetId,
+            durationMsOverride: totalDurationMs,
+            bossTargetableMsOverride: (long)Math.Round(bossTargetableSec * 1000.0),
+            totalCastInterruptsOverride: casterInterruptedCount,
+            involuntaryCastInterruptsOverride: casterInterruptedCount,
+            unforcedCastInterruptsOverride: casterInterruptedCount);
+
         return new CombatReplayReport
         {
             FightKey = timeline.FightKey,
@@ -963,6 +1012,7 @@ public sealed class FflogsCombatReplayRunner
             },
             HitEvents = hitEvents,
             FrameTrace = frameTrace ?? [],
+            FourAxisReport = fourAxisReport,
             AuditEntries = auditEntries,
         };
         }

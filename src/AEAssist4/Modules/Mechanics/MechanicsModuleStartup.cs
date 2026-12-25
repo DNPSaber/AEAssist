@@ -1,8 +1,10 @@
+using AEAssist4.CombatRoutine;
 using AEAssist4.Config;
 using AEAssist4.Framework;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
 using AEAssist4.Movement;
+using AEAssist4.TargetSelector;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -32,6 +34,12 @@ internal sealed class MechanicsModuleStartup : IModuleStartup
             sp.GetRequiredService<Configuration>(),
             sp.GetRequiredService<IComputeClock>()));
         services.TryAddSingleton<MechanicsActuationCoordinator>();
+        services.TryAddSingleton<EncounterPerceptionPipeline>();
+        services.AddSingleton<IPreTargetFrameConsumer>(static sp => sp.GetRequiredService<EncounterPerceptionPipeline>());
+        services.TryAddSingleton<IMechanicPriorityTargetSource>(static sp => sp.GetRequiredService<EncounterPerceptionPipeline>());
+        services.TryAddSingleton<CombatObjectiveBuilder>();
+        services.TryAddSingleton<TacticalPlannerRuntime>();
+        services.TryAddSingleton<TacticalActuationBridge>();
         services.TryAddSingleton<MechanicsCoordinator>();
         services.AddSingleton<ICombatFrameConsumer>(static sp => sp.GetRequiredService<MechanicsCoordinator>());
         services.TryAddSingleton<IMicroMovementSource>(static sp => sp.GetRequiredService<MechanicsCoordinator>());

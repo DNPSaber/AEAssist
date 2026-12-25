@@ -322,7 +322,16 @@ public sealed class EncounterWorldTracker
             {
                 var caster = ResolveActorOrStub(ev.ActorObjectId, in playerActor, actorCount, partyCount);
                 var locXZ = ev.EffectPositionYalms is { } ep ? new System.Numerics.Vector2(ep.X, ep.Z) : caster.PosXZ;
-                var cast = new ActorCastInfo { ActionId = ev.ActionId, TargetEntityId = ev.TargetObjectId ?? 0UL, LocationXZ = locXZ, RotationRad = caster.FacingRad, StartSec = evSec, EndSec = evSec };
+                var cast = new ActorCastInfo
+                {
+                    ActionId = ev.ActionId,
+                    TargetEntityId = ev.TargetObjectId ?? 0UL,
+                    LocationXZ = locXZ,
+                    HasLocation = ev.EffectPositionYalms.HasValue,
+                    RotationRad = caster.FacingRad,
+                    StartSec = evSec,
+                    EndSec = evSec
+                };
                 module.DispatchEventCast(in caster, in cast, evSec);
                 break;
             }
@@ -461,7 +470,11 @@ public sealed class EncounterWorldTracker
         var locXZ = ev.EffectPositionYalms is { } ep
             ? new System.Numerics.Vector2(ep.X, ep.Z)
             : (sameCast ? caster.CastLocationXZ : caster.PosXZ);
-        var durationSec = isFinished ? 0f : (sameCast && caster.CastRemainingSec > 0f ? caster.CastRemainingSec : (sameCast && caster.CastTotalSec > 0f ? caster.CastTotalSec : 3.0f));
+        var durationSec = isFinished
+            ? 0f
+            : (sameCast && caster.CastRemainingSec > 0f
+                ? caster.CastRemainingSec
+                : (sameCast && caster.CastTotalSec > 0f ? caster.CastTotalSec : 0f));
         return new ActorCastInfo
         {
             ActionId = ev.ActionId,
@@ -470,7 +483,7 @@ public sealed class EncounterWorldTracker
             HasLocation = hasLoc,
             RotationRad = sameCast ? caster.CastRotationRad : caster.FacingRad,
             StartSec = evSec,
-            EndSec = evSec + durationSec,
+            EndSec = durationSec > 0f ? evSec + durationSec : 0f,
             IsInterruptible = sameCast && caster.IsCastInterruptible
         };
     }

@@ -107,7 +107,9 @@ public sealed class AutoHazardSensor
         if (destination.IsEmpty)
             return 0;
 
-        var suppressAllGeneric = suppressGenericEventHazards && engineOwnedActionIds.IsEmpty;
+        var suppressAllGeneric = suppressGenericEventHazards
+            && engineOwnedActionIds.IsEmpty
+            && engineOwnedHeadmarkerIds.IsEmpty;
         if (!suppressAllGeneric)
         {
             IngestEvents(frame.Events.Events.Span, nowSec, engineOwnedActionIds, engineOwnedHeadmarkerIds);
@@ -264,7 +266,7 @@ public sealed class AutoHazardSensor
                         ev.EffectPositionYalms is { } pos ? new Vector2(pos.X, pos.Z) : Vector2.Zero,
                         ev.EffectPositionYalms.HasValue,
                         DefaultHeadmarkerRadiusYalms,
-                        nowSec,
+                        nowSec + MathF.Max(0f, DefaultHeadmarkerDurationSec - CastSettlementWindowSec),
                         nowSec + DefaultHeadmarkerDurationSec));
                     break;
                 }

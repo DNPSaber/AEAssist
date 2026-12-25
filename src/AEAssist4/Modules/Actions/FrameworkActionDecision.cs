@@ -22,8 +22,11 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
     private const uint SwiftcastStatusId = 167;
     private const uint PelotonId = 7557;
     private const uint PelotonStatusId = 1199;
-    private const uint ArmsLengthId = 7548;
-    private const uint SurecastId = 7559;
+    internal const uint ArmsLengthId = 7548;
+    internal const uint SurecastId = 7559;
+    internal const float AntiKnockbackConfirmWindowSec = 1.2f;
+    private const float AntiKnockbackInFlightCooldownFloorMs = 117_000f;
+    private const long AntiKnockbackInFlightHistoryWindowMs = 2_000L;
     private const long AntiKnockbackApplicationMarginMs = 650;
     private const long EsunaEffectGraceMs = 1_000;
     private const long RetryDelayMs = 250;
@@ -304,9 +307,83 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
         return SelfAbility(PelotonKey, PelotonId);
     }
 
+    /// <summary>按职能解析本职业对应的防击退技能 ID（无防击退返回 0）。</summary>
+    internal static uint GetAntiKnockbackActionId(JobRole? role) => role switch
+    {
+        JobRole.Tank or JobRole.MeleeDps or JobRole.RangedDps => ArmsLengthId,
+        JobRole.Healer or JobRole.MagicDps => SurecastId,
+        _ => 0u
+    };
+
+    /// <summary>
+    /// 判断防击退 Plan A 是否可用且处于安全确认窗口之前（剩余时间 &gt; 1.2s）：
+    /// 允许机制求解器在 Buff 尚未上身前抑制 <c>KnockbackPreImage</c> 拉离，待确认窗超时（&lt;= 1.2s）再回退预定位保命。
+    /// </summary>
+    internal static bool IsAntiKnockbackPlanAAvailable(
+        in CombatFrame frame,
+        CombatRoutineSettings settings,
+        IMemApiAction? actions,
+        float kbRemainingSec)
+    {
+        if (!settings.AutoAntiKnockback
+            || actions is null
+            || !float.IsFinite(kbRemainingSec)
+            || kbRemainingSec <= AntiKnockbackConfirmWindowSec)
+        {
+            return false;
+        }
+
+        if (settings.EffectiveBossModKnockbackLeadMs <= (long)MathF.Ceiling(AntiKnockbackConfirmWindowSec * 1000f))
+            return false;
+
+        if (frame.Encounter is not { DutyState: DutyState.InProgress, InCombat: true, IsPvp: false }
+            || frame.Player is not { InCombat: true, IsDead: false, Role: var role })
+        {
+            return false;
+        }
+
+        var actionId = GetAntiKnockbackActionId(role);
+        if (actionId == 0u || !actions.IsUnlocked(actionId) || !actions.IsLevelEnough(actionId))
+            return false;
+
+        if (actions.IsReady(actionId))
+            return true;
+
+        var cooldownMs = actions.GetCooldownMs(actionId);
+        var confirmHeadroomMs = MathF.Max(0f, kbRemainingSec - AntiKnockbackConfirmWindowSec) * 1000f;
+        if (float.IsFinite(cooldownMs) && cooldownMs >= 0f && cooldownMs <= confirmHeadroomMs)
+            return true;
+
+        // 刚提交防击退、等待服务器回包上 Buff 的在途窗（120s 冷却刚起转或历史记录 2s 内已提交）：
+        // 只要仍在 1.2s 安全确认窗之前，不闪现回退拉离 Boss；若 1.2s 前仍未见 Buff 则自动兜底回退。
+        if (float.IsFinite(cooldownMs) && cooldownMs >= AntiKnockbackInFlightCooldownFloorMs)
+            return true;
+
+        return IsRecentSubmittedAntiKnockback(in frame, actionId);
+    }
+
+    private static bool IsRecentSubmittedAntiKnockback(in CombatFrame frame, uint actionId)
+    {
+        var entries = frame.ExecutionHistory.Entries.Span;
+        var sinceMs = frame.Header.SampledAtMs - AntiKnockbackInFlightHistoryWindowMs;
+        for (var i = entries.Length - 1; i >= 0; i--)
+        {
+            ref readonly var entry = ref entries[i];
+            if (entry.ActualId != actionId || entry.OccurredAtMs < sinceMs)
+                continue;
+            if (entry.State is ExecutionHistoryState.Submitted or ExecutionHistoryState.Confirmed)
+                return true;
+        }
+
+        return false;
+    }
+
     private FrameworkActionChoice? SelectAntiKnockback(in CombatFrame frame, long? knockbackAtMs, Func<uint, bool>? hasSubmittedAction)
     {
         if (!settings.AutoAntiKnockback || knockbackAtMs is not { } impactAtMs)
+            return null;
+
+        if (frame.WorldHints.AntiKnockbackPlan == AntiKnockbackPlanMode.PlanBIntentionalPosition)
             return null;
 
         var now = frame.Header.SampledAtMs;

@@ -22,9 +22,9 @@
   - `CombatRoutine/` — ACR 宿主编排、调度、热键、时间轴与浮层，见 `Modules/CombatRoutine/AGENTS.md`。
   - `Actions/` — 框架共通技能（`ActionsModule`、`FrameworkActionDecision` / `FrameworkInterruptDecision` / `FrameworkRaiseDecision`）：统一自动盾姿（优先 `IJobClient.TankStance`）、内丹、浴血、醒梦、速行、防击退（BMR 预测）、打断、复活（含多变复活，让位 ACR 即刻）与四主属性爆发药配置。
   - `Automation/` — 新月岛辅助职业与多变技能自动配置页（治疗/复活/铁壁/精神镖/锐眼追击）。
-  - `Mechanics/` — 惰性机制避险桥接（`MechanicsModule`/`MechanicsCoordinator`/`EncounterHost`/`AutoHazardSensor`/`MechanicsRadarOverlayRenderer`）：接 `AEAssist4.Mechanics` 与 `data/duties/`，未开零线程/零读盘，见 `docs/mechanics-and-dutyflow.md`。
+  - `Mechanics/` — 惰性机制避险桥接：`MechanicsCoordinator` 瘦门面协调四组件 `EncounterPerceptionPipeline`（选敌前感知与 `IMechanicPriorityTargetSource`）、`CombatObjectiveBuilder`（硬约束、输出价值场、防击退仲裁与位移能力）、`TacticalPlannerRuntime`（`FutureHazards` 合并与求解运行时）、`TacticalActuationBridge`（移动/冲刺/主动位移执行桥接），并含 `MechanicsModule`/`EncounterHost`/`AutoHazardSensor`/`MechanicsRadarOverlayRenderer`；`MechanicsSettings.MobilityPolicy` 默认 `Conservative`，未开零线程/零读盘，见 `docs/mechanics-and-dutyflow.md`。
   - `DutyFlow/` — 惰性纯 JSON 副本流程桥接（`DutyFlowModule`/`DutyFlowService`/`DutyFlowWorldSensor`/`DutyFlowPortAdapters`）：共用当帧 `CombatFrame`，只产移动意图，64 位 `GameObjectId`，见 `docs/mechanics-and-dutyflow.md`。
-  - `Movement/` — 统一运动仲裁（`MovementService`/`MovementArbiter`/`MacroNavexController`/`RollingPatchSampler`）：经 Navex `Plan.*` 取路点、本地 `IMemApiMovement`（`RMIWalk` + `SetFacing`）执行；优先级 `UserManual > Mechanics > DutyFlow`。
+  - `Movement/` — 统一运动仲裁（`MovementService`/`MovementArbiter`/`MacroNavexController`/`CombatPositioningController`/`CorridorNavexRouter`/`RollingPatchSampler`）：3D 走廊/LoS/高低差经 Navex `Plan.*` 取路点，首领平面场地礼让机制避险，本地 `IMemApiMovement`（`RMIWalk` + `SetFacing`）执行；优先级 `UserManual > TransitLockout > Mechanics > DutyFlow`。
   - `TargetSelector/` — 场景自动选敌、通用排序与副本规则（`WindurstAlexander`/`MesoTerminal`/`MandragoraCrew`/`PilgrimsTraverse`/`TitanHardTargetRule`），见 `docs/target-selector.md`。
   - `OnlineData/` — 在线数据中心页面（同步状态、来源与 AoE 名单检索）。
   - `Integrations/` — 「插件联动」模块（`IntegrationsModule`：BMR 联动与对外 IPC 说明）。
@@ -48,7 +48,7 @@
 
 ## 配置
 
-- `Configuration`（命名空间 `AEAssist4.Config`，避开 CS0118）包含 `Version`、`TankSupportBar`、`LastSeenReleaseVersion`、`UiLanguage`、`DataRootOverride`、`DockIconSize`、`KeepWindowsInScreen`、`GlassEffect`/`GlassOpacity`/`GlassPanelOpacity`/`GlassCardOpacity`/`GlassBlur`、`OverlayStyle`、`StatusCapsule`（`StatusCapsuleSettings`）、`DisableInPvp`、`CombatRoutine`、`TargetSelector`、`DutyActions`、`WaymarkPeerDiscovery`、`Mechanics`（`MechanicsSettings`）、`DutyFlow`（`DutyFlowSettings`）、`RecordEnemyAoes`、`DebugRpc`、`Probe`，经 `IPluginConfiguration` 持久化。
+- `Configuration`（命名空间 `AEAssist4.Config`，避开 CS0118）包含 `Version`、`TankSupportBar`、`LastSeenReleaseVersion`、`UiLanguage`、`DataRootOverride`、`DockIconSize`、`KeepWindowsInScreen`、`GlassEffect`/`GlassOpacity`/`GlassPanelOpacity`/`GlassCardOpacity`/`GlassBlur`、`OverlayStyle`、`SharedOverlay`（`SharedOverlaySettings`）、`StatusCapsule`（`StatusCapsuleSettings`）、`DisableInPvp`、`CombatRoutine`、`TargetSelector`、`DutyActions`、`WaymarkPeerDiscovery`、`Mechanics`（`MechanicsSettings`）、`DutyFlow`（`DutyFlowSettings`）、`RecordEnemyAoes`、`DebugRpc`、`Probe`，经 `IPluginConfiguration` 持久化。
 - `UiLanguage` 为显式界面语言覆盖（空串跟随游戏客户端），修改后立即 `ILocalization.Reload()` 并落盘。
 - ACR 宿主设置归 `CombatRoutineSettings`（含 `ExternalAcrSources` / `ExternalAcrSourceEntry` 与 `TimelineRepositorySources` / `TimelineRepositorySourceEntry`）；`PotionStat` 对应 `ItemFood.Params[0].BaseParam.RowId`，`PotionChoices` 为 0 或缺失代表未选。
 - `DebugRpcSettings.Enabled` 默认 false、`Port` 默认 27183；`ProbeSettings` 默认关闭（排障开启），`SampleIntervalMs = 1000`、`IncludeStatuses = true`。

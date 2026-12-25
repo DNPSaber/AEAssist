@@ -253,6 +253,9 @@ public readonly struct DutyFlowContext
     /// <summary>是否处于切图读条阶段。</summary>
     public bool IsBetweenAreas { get; init; }
 
+    /// <summary>自上一有效帧以来是否曾观测到切图读条（防止切图期间帧采样暂停导致状态机漏检转场）。</summary>
+    public bool SawBetweenAreas { get; init; }
+
     /// <summary>是否处于过场动画中。</summary>
     public bool IsCutscene { get; init; }
 

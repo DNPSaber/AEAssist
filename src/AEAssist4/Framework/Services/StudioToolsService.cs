@@ -537,6 +537,14 @@ public sealed class StudioToolsService : IDisposable
         if (string.IsNullOrWhiteSpace(rootDir) || string.IsNullOrWhiteSpace(relativePath))
             return null;
 
+        // 跨平台拒绝空字符、前导路径分隔符以及 Windows 盘符/ADS 冒号，防止 POSIX 下将 C:\... 当成普通子目录放行。
+        if (relativePath.IndexOf('\0') >= 0
+            || relativePath[0] is '/' or '\\'
+            || relativePath.IndexOf(':') >= 0)
+        {
+            return null;
+        }
+
         var normalized = relativePath.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
         if (Path.IsPathRooted(normalized))
             return null;

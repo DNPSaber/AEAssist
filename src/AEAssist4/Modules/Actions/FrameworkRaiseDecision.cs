@@ -16,6 +16,7 @@ internal sealed class FrameworkRaiseDecision(CombatRoutineSettings settings, IMe
     private const uint ThinAir = 7430;
     private const uint VariantRaiseII = 29734;
     private const uint RaisePendingStatus = 148;
+    private const uint RaisePendingSpecialStatus = 1140;
     private const uint SwiftcastStatus = 167;
     private const uint ResurrectionRestrictedStatus = 3380;
     private const uint ThinAirStatus = 1217;
@@ -204,13 +205,17 @@ internal sealed class FrameworkRaiseDecision(CombatRoutineSettings settings, IMe
     private ResolvedActionTarget? ResolveCandidate(in CombatFrame frame, in EntitySnapshot entity, uint raiseId, float range, float? castingCooldown)
     {
         if (FrameQuery.HitboxDistanceYalms(frame.Player, entity) is not { } distance || !(distance <= range)
-            || HasStatus(frame, entity.ObjectId, RaisePendingStatus))
+            || HasPendingRaiseStatus(in frame, entity.ObjectId))
             return null;
         var target = ActionTargetResolver.FreezeEntity(entity);
         return actions.CheckActionRange(raiseId, target) == ActionRangeCheck.Ok
             && (castingCooldown is null || actions.IsReadyOnTarget(raiseId, entity.ObjectId)
                 || actions.CanQueueGcd(raiseId, castingCooldown.Value, entity.ObjectId)) ? target : null;
     }
+
+    internal static bool HasPendingRaiseStatus(in CombatFrame frame, ulong targetId) =>
+        HasStatus(frame, targetId, RaisePendingStatus)
+        || HasStatus(frame, targetId, RaisePendingSpecialStatus);
 
     private static bool PartyHealthy(in CombatFrame frame, float range, int minimumHp)
     {

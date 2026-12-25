@@ -13,6 +13,7 @@ public sealed class NinjaPackageEntry : IRoutinePackage, ICombatRoutinePackageHo
     private readonly AcrTimelineView _timeline = new();
     private ICombatRoutineHostAbilities? _host;
     private ICombatTimeline? _timelineSource;
+    private IOwnStatusControl? _statusControl;
 
     public PackageId PackageId => new("AEAssist.ACR.NinjaAI");
 
@@ -23,6 +24,7 @@ public sealed class NinjaPackageEntry : IRoutinePackage, ICombatRoutinePackageHo
     {
         _host = host;
         _timelineSource = host.Services.Get<ICombatTimeline>();
+        _statusControl = host.Services.Get<IOwnStatusControl>();
         _timeline.Refresh(_timelineSource);
     }
 
@@ -30,6 +32,7 @@ public sealed class NinjaPackageEntry : IRoutinePackage, ICombatRoutinePackageHo
     {
         _host = null;
         _timelineSource = null;
+        _statusControl = null;
         _timeline.Reset();
     }
 
@@ -39,8 +42,9 @@ public sealed class NinjaPackageEntry : IRoutinePackage, ICombatRoutinePackageHo
             throw new ArgumentOutOfRangeException(nameof(rotationId));
 
         _timelineSource ??= _host?.Services.Get<ICombatTimeline>();
+        _statusControl ??= _host?.Services.Get<IOwnStatusControl>();
         _timeline.Refresh(_timelineSource);
-        var policy = new NinjaPolicy();
+        var policy = new NinjaPolicy(_statusControl);
         var commands = new NinjaCommands();
         policy.AttachCommands(commands);
         var debugMonitor = new AcrDebugMonitor<NinjaDebugMetrics>();
@@ -73,7 +77,7 @@ public sealed class NinjaPackageEntry : IRoutinePackage, ICombatRoutinePackageHo
             .OnUpdate((frame, context) =>
             {
                 _timeline.Refresh(_timelineSource);
-                policy.Observe(frame, _timeline);
+                policy.Observe(frame, _timeline, context);
                 debugMonitor.Observe(frame, NinjaDebugPanel.Sample);
                 motion.Observe(frame, TargetQuery.TryAttackTarget(frame, out _, out _));
                 motionObserved = true;

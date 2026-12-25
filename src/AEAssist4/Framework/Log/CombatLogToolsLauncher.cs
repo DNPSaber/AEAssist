@@ -1,33 +1,53 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using AEAssist4.Framework.Di;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AEAssist4.Framework.Log;
 
-// 战斗日志工具启动器：打开日志目录及定位/调用 pack-combat-logs.bat 打包近期战斗日志。
+/// <summary>纯托管战斗日志打包结果。</summary>
+public readonly record struct CombatLogPackResult(
+    bool Ok,
+    string? ZipPath,
+    int CombatLogCount,
+    int GeneralLogCount,
+    string? Error);
+
+// 战斗日志工具启动器：打开日志目录及使用纯托管 ZipArchive 打包近期战斗日志与常规日志。
 [Service]
 public sealed class CombatLogToolsLauncher
 {
     private const string PackScriptFileName = "pack-combat-logs.bat";
-    private const string EmbeddedPowerShellBootstrap =
-        "$raw = [System.IO.File]::ReadAllText($env:AE_SELF_PATH, [System.Text.Encoding]::UTF8); "
-        + "$marker = '___POWERSHELL_' + 'SCRIPT___'; "
-        + "$idx = $raw.LastIndexOf($marker, [System.StringComparison]::Ordinal); "
-        + "if ($idx -lt 0) { throw 'Embedded script marker not found.' }; "
-        + "$code = $raw.Substring($idx + $marker.Length); "
-        + "& ([scriptblock]::Create($code))";
+    private const int CopyBufferSize = 65_536;
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+    private static readonly JsonSerializerOptions ManifestJsonOptions = new()
+    {
+        WriteIndented = true,
+    };
+
     private readonly Func<ProcessStartInfo, Process?> _startProcess;
+    private readonly bool _hasCustomStartProcess;
 
     [ActivatorUtilitiesConstructor]
     public CombatLogToolsLauncher()
-        : this(static psi => Process.Start(psi))
+        : this(static psi => Process.Start(psi), hasCustomStartProcess: false)
     {
     }
 
     internal CombatLogToolsLauncher(Func<ProcessStartInfo, Process?> startProcess)
+        : this(startProcess, hasCustomStartProcess: true)
+    {
+    }
+
+    private CombatLogToolsLauncher(Func<ProcessStartInfo, Process?> startProcess, bool hasCustomStartProcess)
     {
         _startProcess = startProcess ?? throw new ArgumentNullException(nameof(startProcess));
+        _hasCustomStartProcess = hasCustomStartProcess;
     }
 
     public (bool Ok, string? Error) OpenLogDirectory(string logDir)
@@ -70,6 +90,106 @@ public sealed class CombatLogToolsLauncher
         return SearchToolsInParents(runtimeRoot) ?? SearchToolsInParents(coreDir);
     }
 
+    /// <summary>纯托管流式打包近期战斗日志（combats/*.jsonl）与常规日志（Log-*），产出包含 bundle-manifest.json 的 zip。</summary>
+    public static CombatLogPackResult PackRecentLogs(
+        string logDir,
+        int count = 10,
+        int? generalLogCount = null,
+        string? outputZipPath = null)
+    {
+        if (string.IsNullOrWhiteSpace(logDir))
+            return new(false, null, 0, 0, "Log directory is empty.");
+
+        if (ContainsInvalidControlChars(logDir))
+            return new(false, null, 0, 0, "Log directory contains invalid control characters.");
+
+        if (!string.IsNullOrWhiteSpace(outputZipPath) && ContainsInvalidControlChars(outputZipPath))
+            return new(false, null, 0, 0, "Output zip path contains invalid control characters.");
+
+        string fullLogDir;
+        try
+        {
+            fullLogDir = Path.GetFullPath(logDir);
+        }
+        catch (Exception ex)
+        {
+            return new(false, null, 0, 0, ex.Message);
+        }
+
+        var effectiveCount = count > 0 ? count : 10;
+        var effectiveGeneralCount = generalLogCount is >= 0 ? generalLogCount.Value : effectiveCount;
+
+        var selectedCombats = SelectNewestFiles(
+            Path.Combine(fullLogDir, "combats"),
+            "*.jsonl",
+            effectiveCount,
+            static _ => true);
+        var selectedGenerals = effectiveGeneralCount > 0
+            ? SelectNewestFiles(fullLogDir, "Log-*", effectiveGeneralCount, IsGeneralLogFile)
+            : [];
+
+        if (selectedCombats.Count == 0 && selectedGenerals.Count == 0)
+            return new(false, null, 0, 0, $"No combat logs (*.jsonl) or general logs (Log-*) found in: {fullLogDir}");
+
+        string zipPath;
+        try
+        {
+            zipPath = !string.IsNullOrWhiteSpace(outputZipPath)
+                ? Path.GetFullPath(outputZipPath)
+                : Path.Combine(fullLogDir, $"combat-logs-{ReadWallClockLocal():yyyyMMdd_HHmmss}.zip");
+            var zipParent = Path.GetDirectoryName(zipPath);
+            if (!string.IsNullOrWhiteSpace(zipParent))
+                Directory.CreateDirectory(zipParent);
+        }
+        catch (Exception ex)
+        {
+            return new(false, null, 0, 0, ex.Message);
+        }
+
+        var compressionLevel = CompressionLevel.SmallestSize;
+        var tmpZipPath = $"{zipPath}.tmp-{Environment.ProcessId}-{Guid.NewGuid():N}";
+        var buffer = new byte[CopyBufferSize];
+        var manifestFiles = new List<BundleFileEntry>(selectedCombats.Count);
+        var manifestGeneralFiles = new List<BundleFileEntry>(selectedGenerals.Count);
+
+        try
+        {
+            using (var zipStream = new FileStream(tmpZipPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            using (var archive = new ZipArchive(zipStream, ZipArchiveMode.Create, leaveOpen: false))
+            {
+                AddFilesToArchive(archive, selectedCombats, "combats/", compressionLevel, buffer, manifestFiles);
+                AddFilesToArchive(archive, selectedGenerals, "logs/", compressionLevel, buffer, manifestGeneralFiles);
+
+                var manifest = new BundleManifest(
+                    PackedAtUtc: ReadWallClockUtc().ToString("o", CultureInfo.InvariantCulture),
+                    Count: manifestFiles.Count,
+                    GeneralLogCount: manifestGeneralFiles.Count,
+                    CompressionLevel: compressionLevel.ToString(),
+                    Files: manifestFiles,
+                    GeneralLogs: manifestGeneralFiles);
+                var manifestJson = JsonSerializer.Serialize(manifest, ManifestJsonOptions) + "\n";
+                var manifestBytes = Utf8NoBom.GetBytes(manifestJson);
+                var manifestEntry = archive.CreateEntry("bundle-manifest.json", compressionLevel);
+                using var manifestStream = manifestEntry.Open();
+                manifestStream.Write(manifestBytes, 0, manifestBytes.Length);
+            }
+
+            File.Move(tmpZipPath, zipPath, overwrite: true);
+            return new(true, zipPath, manifestFiles.Count, manifestGeneralFiles.Count, null);
+        }
+        catch (Exception ex)
+        {
+            return new(false, null, 0, 0, ex.Message);
+        }
+        finally
+        {
+            if (File.Exists(tmpZipPath))
+            {
+                try { File.Delete(tmpZipPath); } catch { }
+            }
+        }
+    }
+
     public (bool Ok, string? Error) LaunchPackRecentLogs(
         string logDir,
         string? runtimeRoot,
@@ -77,62 +197,29 @@ public sealed class CombatLogToolsLauncher
         int count = 10,
         int? generalLogCount = null)
     {
-        if (string.IsNullOrWhiteSpace(logDir))
-            return (false, "Log directory is empty.");
+        _ = runtimeRoot;
+        _ = coreDir;
 
-        if (ContainsInvalidControlChars(logDir))
-            return (false, "Log directory contains invalid control characters.");
+        var pack = PackRecentLogs(logDir, count, generalLogCount);
+        if (!pack.Ok || string.IsNullOrWhiteSpace(pack.ZipPath))
+            return (false, pack.Error);
 
-        var scriptPath = ResolvePackScriptPath(runtimeRoot, coreDir);
-        if (scriptPath is null)
-            return (false, "pack-combat-logs.bat not found.");
-
-        if (ContainsInvalidControlChars(scriptPath))
-            return (false, "Pack script path contains invalid control characters.");
-
-        var effectiveCount = count > 0 ? count : 10;
-        var args = new List<string>(8)
-        {
-            "--log-dir",
-            logDir,
-            "--count",
-            effectiveCount.ToString(CultureInfo.InvariantCulture),
-        };
-        if (generalLogCount is { } explicitLogCount && explicitLogCount >= 0 && explicitLogCount != effectiveCount)
-        {
-            args.Add("--log-count");
-            args.Add(explicitLogCount.ToString(CultureInfo.InvariantCulture));
-        }
-        args.Add("--select");
-        args.Add("--no-pause");
+        if (!OperatingSystem.IsWindows() && !_hasCustomStartProcess)
+            return (true, null);
 
         try
         {
-            Directory.CreateDirectory(logDir);
-            // 直接拉起 PowerShell 并经环境变量透传参数，彻底绕开 cmd.exe /c 的元字符解释与命令注入面。
             var psi = new ProcessStartInfo
             {
-                FileName = "powershell.exe",
+                FileName = "explorer.exe",
                 UseShellExecute = false,
-                CreateNoWindow = true,
             };
-            psi.ArgumentList.Add("-NoProfile");
-            psi.ArgumentList.Add("-ExecutionPolicy");
-            psi.ArgumentList.Add("Bypass");
-            psi.ArgumentList.Add("-Command");
-            psi.ArgumentList.Add(EmbeddedPowerShellBootstrap);
-
-            psi.Environment["AE_SELF_PATH"] = scriptPath;
-            var scriptDir = Path.GetDirectoryName(scriptPath);
-            if (!string.IsNullOrEmpty(scriptDir))
-                psi.Environment["AE_SCRIPT_DIR"] = Path.TrimEndingDirectorySeparator(scriptDir) + Path.DirectorySeparatorChar;
-            psi.Environment["AE_ARGC"] = args.Count.ToString(CultureInfo.InvariantCulture);
-            for (var i = 0; i < args.Count; i++)
-                psi.Environment[$"AE_ARG_{i}"] = args[i];
+            psi.ArgumentList.Add("/select,");
+            psi.ArgumentList.Add(pack.ZipPath);
 
             using var process = _startProcess(psi);
             if (process is null)
-                return (false, "Failed to start pack-combat-logs process.");
+                return (false, "Failed to locate packed archive in Explorer.");
 
             return (true, null);
         }
@@ -141,6 +228,88 @@ public sealed class CombatLogToolsLauncher
             return (false, ex.Message);
         }
     }
+
+    private static List<FileInfo> SelectNewestFiles(
+        string directory,
+        string pattern,
+        int limit,
+        Func<FileInfo, bool> filter)
+    {
+        if (limit <= 0 || !Directory.Exists(directory))
+            return [];
+
+        var matches = new List<FileInfo>();
+        foreach (var file in new DirectoryInfo(directory).EnumerateFiles(pattern, SearchOption.TopDirectoryOnly))
+        {
+            if (filter(file))
+                matches.Add(file);
+        }
+
+        if (matches.Count == 0)
+            return matches;
+
+        matches.Sort(static (a, b) =>
+        {
+            var timeCmp = b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc);
+            return timeCmp != 0 ? timeCmp : StringComparer.OrdinalIgnoreCase.Compare(b.Name, a.Name);
+        });
+
+        if (matches.Count > limit)
+            matches.RemoveRange(limit, matches.Count - limit);
+
+        return matches;
+    }
+
+    private static bool IsGeneralLogFile(FileInfo fileInfo)
+    {
+        if (!fileInfo.Name.StartsWith("Log-", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (fileInfo.Name.Contains(".tmp-", StringComparison.OrdinalIgnoreCase))
+            return false;
+        var ext = fileInfo.Extension;
+        return !ext.Equals(".zip", StringComparison.OrdinalIgnoreCase)
+            && !ext.Equals(".7z", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void AddFilesToArchive(
+        ZipArchive archive,
+        List<FileInfo> files,
+        string entryPrefix,
+        CompressionLevel compressionLevel,
+        byte[] buffer,
+        List<BundleFileEntry> manifestEntries)
+    {
+        foreach (var file in files)
+        {
+            using var srcStream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var entry = archive.CreateEntry(entryPrefix + file.Name, compressionLevel);
+            var writeUtc = file.LastWriteTimeUtc;
+            if (writeUtc.Year is >= 1980 and <= 2107)
+                entry.LastWriteTime = new DateTimeOffset(writeUtc);
+
+            long bytesCopied = 0;
+            using (var entryStream = entry.Open())
+            {
+                int read;
+                while ((read = srcStream.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    entryStream.Write(buffer, 0, read);
+                    bytesCopied += read;
+                }
+            }
+
+            manifestEntries.Add(new BundleFileEntry(
+                Name: file.Name,
+                Size: bytesCopied,
+                LastWriteTimeUtc: writeUtc.ToString("o", CultureInfo.InvariantCulture)));
+        }
+    }
+
+    [SuppressMessage("AEAssist4", "AEAS0008", Justification = "Wall-clock metadata for packed combat log archive filename.")]
+    private static DateTime ReadWallClockLocal() => DateTime.Now;
+
+    [SuppressMessage("AEAssist4", "AEAS0008", Justification = "Wall-clock UTC metadata for bundle-manifest.json packedAtUtc field.")]
+    private static DateTime ReadWallClockUtc() => DateTime.UtcNow;
 
     private static bool ContainsInvalidControlChars(string value)
         => value.IndexOfAny(['\0', '\r', '\n']) >= 0;
@@ -181,4 +350,17 @@ public sealed class CombatLogToolsLauncher
 
         return null;
     }
+
+    private sealed record BundleManifest(
+        [property: JsonPropertyName("packedAtUtc")] string PackedAtUtc,
+        [property: JsonPropertyName("count")] int Count,
+        [property: JsonPropertyName("generalLogCount")] int GeneralLogCount,
+        [property: JsonPropertyName("compressionLevel")] string CompressionLevel,
+        [property: JsonPropertyName("files")] List<BundleFileEntry> Files,
+        [property: JsonPropertyName("generalLogs")] List<BundleFileEntry> GeneralLogs);
+
+    private sealed record BundleFileEntry(
+        [property: JsonPropertyName("name")] string Name,
+        [property: JsonPropertyName("size")] long Size,
+        [property: JsonPropertyName("lastWriteTimeUtc")] string LastWriteTimeUtc);
 }

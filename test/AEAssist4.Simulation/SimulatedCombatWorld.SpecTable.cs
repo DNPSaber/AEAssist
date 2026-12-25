@@ -88,6 +88,7 @@ public sealed partial class SimulatedCombatWorld
     // 调用方不必拿"决策日志 + 提交次数增量"反推（反推会把决策时刻当出手时刻，最多早一个队列窗）。
     private readonly List<(long AtMs, uint ActionId)> _useLog = [];
     private readonly List<(long AtMs, uint ActionId, ulong TargetObjectId)> _useTargetLog = [];
+    private readonly List<SimulatedActionUseRecord> _useActionDetailLog = [];
 
     /// <summary>
     /// 本场成功出手的日志：(战斗毫秒, 动作 id)，按时间升序。只读、仅诊断——
@@ -100,8 +101,18 @@ public sealed partial class SimulatedCombatWorld
     /// </summary>
     public IReadOnlyList<(long AtMs, uint ActionId, ulong TargetObjectId)> UseTargetLog => _useTargetLog;
 
-    // 记一次动作提交并推进动作序号；同步写入只读诊断表 `_useLog`、`_useTargetLog` 与使用计数 `_usedActionCounts`。
-    private void RecordActionUsed(uint actionId, in SimulatedActionSpec spec, ulong targetObjectId = 0)
+    /// <summary>
+    /// 本场成功出手的完整目标记录（含地面坐标）。只读、仅诊断。
+    /// </summary>
+    public IReadOnlyList<SimulatedActionUseRecord> UseActionDetailLog => _useActionDetailLog;
+
+    // 记一次动作提交并推进动作序号；同步写入只读诊断表 `_useLog`、`_useTargetLog`、`_useActionDetailLog` 与使用计数 `_usedActionCounts`。
+    private void RecordActionUsed(
+        uint actionId,
+        in SimulatedActionSpec spec,
+        ulong targetObjectId = 0,
+        bool hasTargetLocation = false,
+        System.Numerics.Vector3 targetLocation = default)
     {
         _lastAdvanceActionId = actionId;
         _actionSequence++;
@@ -114,6 +125,9 @@ public sealed partial class SimulatedCombatWorld
             if (_useTargetLog.Count >= MaxDamageLogEntries)
                 _useTargetLog.RemoveRange(0, MaxDamageLogEntries / 4);
             _useTargetLog.Add((atMs, actionId, targetObjectId));
+            if (_useActionDetailLog.Count >= MaxDamageLogEntries)
+                _useActionDetailLog.RemoveRange(0, MaxDamageLogEntries / 4);
+            _useActionDetailLog.Add(new SimulatedActionUseRecord(atMs, actionId, targetObjectId, hasTargetLocation, targetLocation));
         }
 
         if (StorageSlotOf(spec, out var stored))

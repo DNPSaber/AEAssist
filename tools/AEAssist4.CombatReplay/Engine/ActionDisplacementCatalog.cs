@@ -25,6 +25,15 @@ public enum DisplacementKind : byte
 
     /// <summary>将当前黑魔纹重新定位于脚下（如移星/再绘）。</summary>
     RelocateLeyLines = 6,
+
+    /// <summary>瞬移返回己方场地锚点（如镰刀回归地狱之门；无锚点坐标时保持原地不动）。</summary>
+    TeleportToAnchor = 7,
+
+    /// <summary>向指定地面坐标位移（如忍者缩地，受最大射程钳制）。</summary>
+    GroundTarget = 8,
+
+    /// <summary>向敌方目标或友方队友突进（如武僧雷鸣脚、蝰蛇蛇行、贤者神翼）。</summary>
+    GapCloseToEnemyOrAlly = 9,
 }
 
 /// <summary>技能位移几何规约。</summary>
@@ -43,32 +52,41 @@ public static class ActionDisplacementCatalog
 {
     private static readonly ActionDisplacementSpec[] Specs =
     [
-        // Tanks
+        // Tanks (7.x authoritative IDs aligned with AEAssist4.Jobs & JobMobilityProfile)
         new(16461u, "Intervene", DisplacementKind.GapCloseToTarget, 20f),
         new(7386u, "Onslaught", DisplacementKind.GapCloseToTarget, 20f),
-        new(36924u, "Shadowstride", DisplacementKind.GapCloseToTarget, 20f),
+        new(36926u, "Shadowstride", DisplacementKind.GapCloseToTarget, 20f),
         new(36934u, "Trajectory", DisplacementKind.GapCloseToTarget, 20f),
         // Melee
-        new(25762u, "Thunderclap", DisplacementKind.GapCloseToTarget, 20f),
-        new(164u, "Elusive Jump", DisplacementKind.BackstepFromFacing, 15f),
-        new(25777u, "Winged Glide", DisplacementKind.GapCloseToTarget, 20f),
-        new(2248u, "Shukuchi", DisplacementKind.DashForward, 15f),
+        new(25762u, "Thunderclap", DisplacementKind.GapCloseToEnemyOrAlly, 20f),
+        new(94u, "Elusive Jump", DisplacementKind.BackstepFromFacing, 15f),
+        new(36951u, "Winged Glide", DisplacementKind.GapCloseToTarget, 20f),
+        new(96u, "Dragonfire Dive", DisplacementKind.GapCloseToTarget, 20f),
+        new(16480u, "Stardiver", DisplacementKind.GapCloseToTarget, 20f),
+        new(2262u, "Shukuchi", DisplacementKind.GroundTarget, 20f),
+        new(25777u, "Forked Raiju", DisplacementKind.GapCloseToTarget, 20f),
         new(7492u, "Gyoten", DisplacementKind.GapCloseToTarget, 20f),
         new(7493u, "Yaten", DisplacementKind.BackstepFromFacing, 10f),
         new(24401u, "Hell's Ingress", DisplacementKind.DashForward, 15f),
         new(24402u, "Hell's Egress", DisplacementKind.BackstepFromFacing, 15f),
-        new(34646u, "Slither", DisplacementKind.GapCloseToTarget, 20f),
+        new(24403u, "Regress", DisplacementKind.TeleportToAnchor, 30f),
+        new(34646u, "Slither", DisplacementKind.GapCloseToEnemyOrAlly, 20f),
         // Physical Ranged
         new(112u, "Repelling Shot", DisplacementKind.BackstepFromFacing, 10f),
         new(16010u, "En Avant", DisplacementKind.DashForward, 10f),
         // Casters & Healers
+        new(37008u, "Aetherial Shift", DisplacementKind.DashForward, 15f),
         new(7506u, "Corps-a-corps", DisplacementKind.GapCloseToTarget, 25f),
         new(7515u, "Displacement", DisplacementKind.BackstepFromFacing, 15f),
         new(155u, "Aetherial Manipulation", DisplacementKind.GapCloseToAlly, 25f),
         new(7419u, "Between the Lines", DisplacementKind.TeleportToLeyLines, 25f),
         new(36988u, "Retrace", DisplacementKind.RelocateLeyLines, 0f),
+        new(25835u, "Crimson Cyclone", DisplacementKind.GapCloseToTarget, 25f),
         new(34684u, "Smudge", DisplacementKind.DashForward, 15f),
-        new(24315u, "Icarus", DisplacementKind.GapCloseToTarget, 25f),
+        new(24295u, "Icarus", DisplacementKind.GapCloseToEnemyOrAlly, 25f),
+        // Limited
+        new(11401u, "Loom", DisplacementKind.DashForward, 15f),
+        new(18325u, "J Kick", DisplacementKind.GapCloseToTarget, 25f),
     ];
 
     private static readonly Dictionary<uint, ActionDisplacementSpec> ById =
@@ -89,6 +107,7 @@ public static class ActionDisplacementCatalog
         switch (spec.Kind)
         {
             case DisplacementKind.GapCloseToTarget:
+            case DisplacementKind.GapCloseToEnemyOrAlly:
             {
                 if (!targetXZ.HasValue)
                     return playerXZ;
@@ -106,6 +125,7 @@ public static class ActionDisplacementCatalog
                 return playerXZ - fwd * spec.DistanceYalms;
             }
             case DisplacementKind.DashForward:
+            case DisplacementKind.GroundTarget:
             {
                 var fwd = new Vector2(MathF.Sin(playerFacingRad), MathF.Cos(playerFacingRad));
                 return playerXZ + fwd * spec.DistanceYalms;
@@ -113,6 +133,24 @@ public static class ActionDisplacementCatalog
             default:
                 return playerXZ;
         }
+    }
+
+    /// <summary>计算地面指向位移（如缩地）后的 XZ 新坐标，无有效坐标时回退为朝向前冲。</summary>
+    public static Vector2 ApplyGroundTargetDisplacement(
+        in ActionDisplacementSpec spec,
+        Vector2 playerXZ,
+        Vector2? groundTargetXZ,
+        float playerFacingRad)
+    {
+        if (groundTargetXZ is not { } target || !float.IsFinite(target.X) || !float.IsFinite(target.Y))
+            return ApplyDisplacement(in spec, playerXZ, playerFacingRad, targetXZ: null, targetHitboxRadiusYalms: 0f);
+
+        var delta = target - playerXZ;
+        var dist = delta.Length();
+        if (dist <= 0.05f)
+            return playerXZ;
+        var travel = MathF.Min(spec.DistanceYalms, dist);
+        return playerXZ + (delta / dist) * travel;
     }
 
     /// <summary>计算指向队友或黑魔纹的位移后 XZ 新坐标（保留 <see cref="ApplyDisplacement"/> 供旧调用方使用）。</summary>
@@ -137,6 +175,7 @@ public static class ActionDisplacementCatalog
                 return playerXZ + (toAlly / dist) * travel;
             }
             case DisplacementKind.TeleportToLeyLines:
+            case DisplacementKind.TeleportToAnchor:
             {
                 if (!leyLinesCenterXZ.HasValue)
                     return playerXZ;

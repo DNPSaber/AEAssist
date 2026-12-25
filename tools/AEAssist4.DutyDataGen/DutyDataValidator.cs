@@ -1,48 +1,69 @@
+using System.Collections.Concurrent;
+using System.Collections.Frozen;
+using System.Diagnostics;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using AEAssist4.DutyFlow;
 using AEAssist4.Mechanics;
+using AEAssist4.Scripting;
 
 namespace AEAssist4.DutyDataGen;
 
-/// <summary>副本数据包离线严格校验报告。</summary>
+/// <summary>Duty data package offline strict validation report.</summary>
 public sealed class DutyDataValidationReport
 {
-    /// <summary>已校验副本总数。</summary>
+    /// <summary>Validated duty metadata count.</summary>
     public int DutyCount { get; set; }
-    /// <summary>机制 JSON 文件数。</summary>
-    public int MechanicsFileCount { get; set; }
-    /// <summary>机制规则总数。</summary>
-    public int MechanicsRuleCount { get; set; }
-    /// <summary>攻略 JSON 文件数。</summary>
+    /// <summary>Strategy JSON file count.</summary>
     public int StrategyFileCount { get; set; }
-    /// <summary>标点 JSON 文件数。</summary>
+    /// <summary>Waymark JSON file count.</summary>
     public int WaymarkFileCount { get; set; }
-    /// <summary>流程 JSON 文件数。</summary>
+    /// <summary>Flow JSON file count.</summary>
     public int FlowFileCount { get; set; }
-    /// <summary>非编译绝本脚本文件数。</summary>
+    /// <summary>Total C# script file count (encounter scripts + flow scripts).</summary>
     public int ScriptFileCount { get; set; }
-    /// <summary>全部错误消息（纯 ASCII）。</summary>
+    /// <summary>Encounter script directory count validated via Roslyn.</summary>
+    public int EncounterScriptGroupCount { get; set; }
+    /// <summary>Encounter script groups compiled freshly during this run.</summary>
+    public int CompiledScriptGroupCount { get; set; }
+    /// <summary>Encounter script groups loaded from disk SHA-256 cache.</summary>
+    public int CachedScriptGroupCount { get; set; }
+    /// <summary>Encounter script groups failing ScriptSafetyPolicy scanning.</summary>
+    public int SafetyFailureCount { get; set; }
+    /// <summary>Elapsed milliseconds for parallel Roslyn script validation.</summary>
+    public long ScriptValidationElapsedMs { get; set; }
+    /// <summary>All validation errors (ASCII).</summary>
     public List<string> Errors { get; } = [];
-    /// <summary>全部警告消息（纯 ASCII）。</summary>
+    /// <summary>All validation warnings (ASCII).</summary>
     public List<string> Warnings { get; } = [];
-    /// <summary>是否零错误。</summary>
+    /// <summary>Whether validation succeeded with zero errors.</summary>
     public bool IsSuccess => Errors.Count == 0;
 }
 
 /// <summary>
-/// 副本纯 JSON 数据包严格校验器：验证 0 死引用、0 TerritoryId 冲突、
-/// 0 MapID 错填、0 假规则（trigger.id == 0）、0 Y=0 假流程及脚本预扫描合规性。
+/// Strict offline validator for <c>data/duties/</c>:
+/// verifies manifest/metadata parity, strategies/waymarks parity, DutyFlow graphs,
+/// flow-script pre-scan checks, and parallel SHA-256 cached Roslyn compilation +
+/// <see cref="ScriptSafetyPolicy.CreateTrustPolicy"/> semantic validation +
+/// concrete <see cref="IEncounterScript"/> instantiation across all <c>scripts/*/*.cs</c>.
 /// </summary>
-/// <remarks>
-/// Fast offline pre-scan only; runtime security enforcement is performed by
-/// <c>AEAssist4.Scripting.ScriptSafetyScanner</c> over Roslyn <c>SemanticModel</c>.
-/// </remarks>
 public static partial class DutyDataValidator
 {
-    // Simple substring/normalized-token pre-scan list aligned with ScriptSafetyPolicy.
-    // Not a security boundary (see ScriptSafetyScanner for authoritative enforcement).
+    private const long MaxScriptFileBytes = 1024L * 1024L;
+    private static readonly FrozenDictionary<string, Assembly> MechanicsSharedAssemblies = CreateSharedAssemblies();
+
+    private static FrozenDictionary<string, Assembly> CreateSharedAssemblies()
+    {
+        var mechanicsAssembly = typeof(EncounterModule).Assembly;
+        var simpleName = mechanicsAssembly.GetName().Name ?? "AEAssist4.Mechanics";
+        return new Dictionary<string, Assembly>(1, StringComparer.OrdinalIgnoreCase)
+        {
+            [simpleName] = mechanicsAssembly
+        }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+    }
+
     private static readonly string[] ForbiddenScriptNamespacesAndTypes =
     [
         "IRunBlackboard",
@@ -84,8 +105,8 @@ public static partial class DutyDataValidator
     [GeneratedRegex(@"^[A-Za-z0-9_-]+$", RegexOptions.CultureInvariant)]
     private static partial Regex ValidScriptKeyRegex();
 
-    /// <summary>对指定 <c>data/duties/</c> 目录执行全量离线严格校验。</summary>
-    public static DutyDataValidationReport ValidateDirectory(string rootDir)
+    /// <summary>Runs full strict offline validation on <paramref name="rootDir"/>.</summary>
+    public static DutyDataValidationReport ValidateDirectory(string rootDir, string? scriptCacheDir = null, bool bypassScriptCache = false)
     {
         var report = new DutyDataValidationReport();
         if (string.IsNullOrWhiteSpace(rootDir) || !Directory.Exists(rootDir))
@@ -139,6 +160,9 @@ public static partial class DutyDataValidator
         var seenManifestKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenManifestTerr = new HashSet<uint>();
         var seenManifestCfc = new HashSet<uint>();
+        var manifestByKey = new Dictionary<string, DutyManifestEntry>(StringComparer.OrdinalIgnoreCase);
+        var manifestByScriptDir = new Dictionary<string, DutyManifestEntry>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var entry in manifest.Entries)
         {
             if (string.IsNullOrWhiteSpace(entry.DutyKey))
@@ -149,6 +173,8 @@ public static partial class DutyDataValidator
 
             if (!seenManifestKeys.Add(entry.DutyKey))
                 report.Errors.Add($"Duplicate manifest dutyKey: {entry.DutyKey}");
+
+            manifestByKey[entry.DutyKey] = entry;
 
             if (entry.TerritoryId == 0u || entry.ContentFinderConditionId == 0u)
                 report.Errors.Add($"[{entry.DutyKey}] Manifest has zero TerritoryId/CFC.");
@@ -170,13 +196,13 @@ public static partial class DutyDataValidator
 
             if (entry.HasCustomScript)
             {
-                var scriptDir = ResolveContainedPath(fullRoot, Path.Combine("scripts", entry.DutyKey), $"{entry.DutyKey}.hasCustomScript", report);
+                var relScriptDir = entry.GetEffectiveScriptDirectory();
+                var scriptDir = ResolveContainedPath(fullRoot, relScriptDir, $"{entry.DutyKey}.hasCustomScript", report);
                 if (scriptDir is null || !Directory.Exists(scriptDir) || Directory.GetFiles(scriptDir, "*.cs", SearchOption.AllDirectories).Length == 0)
-                    report.Errors.Add($"[{entry.DutyKey}] hasCustomScript=true but no .cs script found under scripts/{entry.DutyKey}/.");
+                    report.Errors.Add($"[{entry.DutyKey}] hasCustomScript=true but no .cs script found under {relScriptDir}.");
+                else
+                    manifestByScriptDir[Path.TrimEndingDirectorySeparator(Path.GetFullPath(scriptDir))] = entry;
             }
-
-            if (!string.IsNullOrWhiteSpace(entry.MechanicsFile))
-                ValidateMechanicsFile(fullRoot, entry, report);
 
             var stratIds = !string.IsNullOrWhiteSpace(entry.StrategiesFile)
                 ? ValidateStrategiesFile(fullRoot, entry, report)
@@ -194,10 +220,29 @@ public static partial class DutyDataValidator
         }
 
         var referencedFlowScripts = ValidateFlows(fullRoot, Path.Combine(fullRoot, "flows"), metaByTerr, report);
-        ValidateScripts(Path.Combine(fullRoot, "scripts"), report);
+        var resolvedCacheDir = ResolveDefaultCacheDir(fullRoot, scriptCacheDir);
+        ValidateEncounterScriptsRoslyn(Path.Combine(fullRoot, "scripts"), manifestByScriptDir, manifestByKey, resolvedCacheDir, bypassScriptCache, report);
         ValidateFlowScripts(Path.Combine(fullRoot, "flow-scripts"), referencedFlowScripts, report);
 
         return report;
+    }
+
+    private static string ResolveDefaultCacheDir(string fullRoot, string? explicitCacheDir)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitCacheDir))
+            return Path.GetFullPath(explicitCacheDir);
+
+        var parent1 = Directory.GetParent(fullRoot);
+        var parent2 = parent1?.Parent;
+        if (parent1 is not null
+            && parent2 is not null
+            && string.Equals(Path.GetFileName(fullRoot), "duties", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(parent1.Name, "data", StringComparison.OrdinalIgnoreCase))
+        {
+            return Path.Combine(parent2.FullName, "artifacts", "script-validate-cache");
+        }
+
+        return Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "script-validate-cache");
     }
 
     internal static string? ResolveContainedPath(string rootDir, string? relativePath, string context, DutyDataValidationReport report)
@@ -219,7 +264,6 @@ public static partial class DutyDataValidator
         if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
             return null;
 
-        // Reject Windows drive-letter prefixes (e.g. C:foo) and UNC roots on all platforms.
         if (relativePath.Length >= 2 && relativePath[1] == ':' && char.IsAsciiLetter(relativePath[0]))
             return null;
 
@@ -298,74 +342,6 @@ public static partial class DutyDataValidator
         }
 
         return byKey;
-    }
-
-    private static void ValidateMechanicsFile(string rootDir, DutyManifestEntry entry, DutyDataValidationReport report)
-    {
-        var full = ResolveContainedPath(rootDir, entry.MechanicsFile, $"{entry.DutyKey}:mechanicsFile", report);
-        if (full is null)
-            return;
-
-        if (!File.Exists(full))
-        {
-            report.Errors.Add($"[{entry.DutyKey}] Missing mechanics file: {entry.MechanicsFile}");
-            return;
-        }
-
-        var doc = TryDeserialize(full, MechanicsJsonContext.Default.DutyMechanicsDocument, $"{entry.DutyKey}:mechanics", report);
-        if (doc is null)
-            return;
-
-        report.MechanicsFileCount++;
-        if (doc.SchemaVersion != DutyManifest.CurrentSchemaVersion)
-            report.Errors.Add($"[{entry.DutyKey}] Mechanics schemaVersion {doc.SchemaVersion} != {DutyManifest.CurrentSchemaVersion}.");
-        if (!string.Equals(doc.DutyKey, entry.DutyKey, StringComparison.OrdinalIgnoreCase))
-            report.Errors.Add($"[{entry.DutyKey}] Mechanics dutyKey '{doc.DutyKey}' != manifest '{entry.DutyKey}'.");
-        if (doc.TerritoryId != entry.TerritoryId)
-            report.Errors.Add($"[{entry.DutyKey}] Mechanics territoryId {doc.TerritoryId} != manifest {entry.TerritoryId}.");
-
-        var stageIds = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var st in doc.Stages)
-        {
-            if (string.IsNullOrWhiteSpace(st.StageId))
-                report.Errors.Add($"[{entry.DutyKey}] Mechanics stage has empty stageId.");
-            else if (!stageIds.Add(st.StageId))
-                report.Errors.Add($"[{entry.DutyKey}] Duplicate mechanics stageId '{st.StageId}'.");
-        }
-
-        foreach (var st in doc.Stages)
-            ValidateRules(entry.DutyKey, st.StageId, st.Rules, stageIds, report);
-        ValidateRules(entry.DutyKey, "GLOBAL", doc.GlobalRules, stageIds, report);
-    }
-
-    private static void ValidateRules(
-        string dutyKey,
-        string scope,
-        List<MechanicRuleDef> rules,
-        HashSet<string> stageIds,
-        DutyDataValidationReport report)
-    {
-        var seenRuleIds = new HashSet<string>(StringComparer.Ordinal);
-        for (var i = 0; i < rules.Count; i++)
-        {
-            var r = rules[i];
-            report.MechanicsRuleCount++;
-            if (string.IsNullOrWhiteSpace(r.RuleId))
-                report.Errors.Add($"[{dutyKey}:{scope}] Rule #{i} has empty ruleId.");
-            else if (!seenRuleIds.Add(r.RuleId))
-                report.Errors.Add($"[{dutyKey}:{scope}] Duplicate ruleId '{r.RuleId}'.");
-
-            if (r.Trigger.Kind != MechanicTriggerKind.Timeout && r.Trigger.Id == 0u)
-                report.Errors.Add($"[{dutyKey}:{scope}] Rule '{r.RuleId}' has trigger.id == 0.");
-            if (r.Shape == MechanicShapeKind.Polygon && (r.Polygon is null || r.Polygon.Count < 3))
-                report.Errors.Add($"[{dutyKey}:{scope}] Rule '{r.RuleId}' Polygon has fewer than 3 vertices.");
-            if (r.Shape == MechanicShapeKind.Polygon && r.Polygon is { Count: > 8 })
-                report.Errors.Add($"[{dutyKey}:{scope}] Rule '{r.RuleId}' Polygon has {r.Polygon.Count} vertices (max 8).");
-            if (!float.IsFinite(r.DurationSec) || r.DurationSec < 0f)
-                report.Errors.Add($"[{dutyKey}:{scope}] Rule '{r.RuleId}' has invalid durationSec {r.DurationSec}.");
-            if (r.Action == MechanicActionKind.PhaseTransition && (string.IsNullOrWhiteSpace(r.TargetStageId) || !stageIds.Contains(r.TargetStageId)))
-                report.Errors.Add($"[{dutyKey}:{scope}] Rule '{r.RuleId}' targets missing stage '{r.TargetStageId}'.");
-        }
     }
 
     private static HashSet<string>? ValidateStrategiesFile(string rootDir, DutyManifestEntry entry, DutyDataValidationReport report)
@@ -526,12 +502,182 @@ public static partial class DutyDataValidator
         return referencedScripts;
     }
 
+    private static void ValidateEncounterScriptsRoslyn(
+        string scriptsDir,
+        Dictionary<string, DutyManifestEntry> manifestByScriptDir,
+        Dictionary<string, DutyManifestEntry> manifestByKey,
+        string cacheDir,
+        bool bypassCache,
+        DutyDataValidationReport report)
+    {
+        if (!Directory.Exists(scriptsDir))
+            return;
+
+        var subDirs = Directory.GetDirectories(scriptsDir, "*", SearchOption.TopDirectoryOnly);
+        Array.Sort(subDirs, StringComparer.OrdinalIgnoreCase);
+
+        var groups = new List<(string GroupKey, string FullDir, string[] Files)>();
+        var totalFiles = 0;
+        foreach (var dir in subDirs)
+        {
+            var csFiles = Directory.GetFiles(dir, "*.cs", SearchOption.AllDirectories);
+            if (csFiles.Length == 0)
+                continue;
+            Array.Sort(csFiles, static (a, b) =>
+            {
+                var byName = StringComparer.Ordinal.Compare(Path.GetFileName(a), Path.GetFileName(b));
+                return byName != 0 ? byName : StringComparer.Ordinal.Compare(a, b);
+            });
+            var groupKey = Path.GetFileName(dir);
+            groups.Add((groupKey, Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir)), csFiles));
+            totalFiles += csFiles.Length;
+        }
+
+        report.ScriptFileCount += totalFiles;
+        report.EncounterScriptGroupCount = groups.Count;
+        if (groups.Count == 0)
+            return;
+
+        Directory.CreateDirectory(cacheDir);
+        var sw = Stopwatch.StartNew();
+        var compiler = new RoslynScriptCompiler();
+        var options = new RoslynScriptCompileOptions
+        {
+            CacheVersionSalt = "encounter-script-v1",
+            AssemblyNamePrefix = "EncScript_",
+            LoadContextPrefix = "EncScript",
+            SafetyPolicy = ScriptSafetyPolicy.CreateTrustPolicy(),
+            AllowUnsafe = false,
+            ImplicitGlobalUsingsSource = "global using System;\nglobal using System.Numerics;\n",
+            ExtraSharedAssemblies = MechanicsSharedAssemblies,
+            BypassCache = bypassCache
+        };
+
+        var errors = new ConcurrentQueue<string>();
+        var compiledCount = 0;
+        var cachedCount = 0;
+        var safetyFailCount = 0;
+
+        var maxParallelism = Math.Clamp(Environment.ProcessorCount, 1, 16);
+        Parallel.ForEach(
+            groups,
+            new ParallelOptions { MaxDegreeOfParallelism = maxParallelism },
+            group =>
+            {
+                var sources = new ScriptSource[group.Files.Length];
+                for (var i = 0; i < group.Files.Length; i++)
+                {
+                    var file = group.Files[i];
+                    try
+                    {
+                        var info = new FileInfo(file);
+                        if (info.Length > MaxScriptFileBytes)
+                        {
+                            errors.Enqueue($"[script:{group.GroupKey}] File exceeds size limit ({MaxScriptFileBytes} bytes): {Path.GetFileName(file)}");
+                            return;
+                        }
+                        var rel = Path.GetRelativePath(group.FullDir, file).Replace('\\', '/');
+                        sources[i] = new ScriptSource(rel, file, File.ReadAllText(file));
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        errors.Enqueue($"[script:{group.GroupKey}] Failed to read '{Path.GetFileName(file)}': {ex.Message}");
+                        return;
+                    }
+                }
+
+                var result = compiler.CompileOrLoadFromCache(sources, cacheDir, options);
+                try
+                {
+                    if (!result.Success || result.Assembly is null)
+                    {
+                        var isSafety = false;
+                        foreach (var diag in result.Diagnostics)
+                        {
+                            if (diag.Code.StartsWith("SCRIPT-SEC", StringComparison.OrdinalIgnoreCase)
+                                || diag.Code.StartsWith("SEC", StringComparison.OrdinalIgnoreCase))
+                            {
+                                isSafety = true;
+                                break;
+                            }
+                        }
+                        if (isSafety)
+                            Interlocked.Increment(ref safetyFailCount);
+
+                        errors.Enqueue($"[script:{group.GroupKey}] Compile/safety failed: {result.ErrorSummary ?? "unspecified error"}");
+                        return;
+                    }
+
+                    if (result.FromCache)
+                        Interlocked.Increment(ref cachedCount);
+                    else
+                        Interlocked.Increment(ref compiledCount);
+
+                    Type? scriptType = null;
+                    foreach (var type in result.Assembly.GetExportedTypes())
+                    {
+                        if (type.IsAbstract || type.IsInterface || !typeof(IEncounterScript).IsAssignableFrom(type))
+                            continue;
+                        if (type.GetConstructor(Type.EmptyTypes) is null)
+                            continue;
+                        scriptType = type;
+                        break;
+                    }
+
+                    if (scriptType is null)
+                    {
+                        errors.Enqueue($"[script:{group.GroupKey}] No concrete public IEncounterScript with parameterless constructor found.");
+                        return;
+                    }
+
+                    if (Activator.CreateInstance(scriptType) is not IEncounterScript instance)
+                    {
+                        errors.Enqueue($"[script:{group.GroupKey}] Failed to instantiate {scriptType.Name}.");
+                        return;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(instance.DutyKey) || instance.TerritoryId == 0u)
+                    {
+                        errors.Enqueue($"[script:{group.GroupKey}] Invalid DutyKey='{instance.DutyKey}' or TerritoryId={instance.TerritoryId} on {scriptType.Name}.");
+                        return;
+                    }
+
+                    if (manifestByScriptDir.TryGetValue(group.FullDir, out var manEntry)
+                        || manifestByKey.TryGetValue(group.GroupKey, out manEntry))
+                    {
+                        if (!string.Equals(instance.DutyKey, manEntry.DutyKey, StringComparison.OrdinalIgnoreCase))
+                            errors.Enqueue($"[script:{group.GroupKey}] Script DutyKey '{instance.DutyKey}' != manifest '{manEntry.DutyKey}'.");
+                        if (instance.TerritoryId != manEntry.TerritoryId)
+                            errors.Enqueue($"[script:{group.GroupKey}] Script TerritoryId {instance.TerritoryId} != manifest {manEntry.TerritoryId}.");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    errors.Enqueue($"[script:{group.GroupKey}] Activation failed: {ex.Message}");
+                }
+                finally
+                {
+                    result.LoadContext?.Unload();
+                }
+            });
+
+        sw.Stop();
+        report.ScriptValidationElapsedMs = sw.ElapsedMilliseconds;
+        report.CompiledScriptGroupCount = compiledCount;
+        report.CachedScriptGroupCount = cachedCount;
+        report.SafetyFailureCount = safetyFailCount;
+
+        var sortedErrors = errors.ToArray();
+        Array.Sort(sortedErrors, StringComparer.Ordinal);
+        report.Errors.AddRange(sortedErrors);
+    }
+
     private static void ValidateFlowScripts(string flowScriptsDir, HashSet<string> referencedScripts, DutyDataValidationReport report)
     {
         if (!Directory.Exists(flowScriptsDir))
             return;
 
-        var files = ValidateScripts(flowScriptsDir, report);
+        var files = ValidateScriptsPreScan(flowScriptsDir, report);
         foreach (var file in files)
         {
             var rel = Path.GetRelativePath(flowScriptsDir, file).Replace('\\', '/');
@@ -540,7 +686,7 @@ public static partial class DutyDataValidator
         }
     }
 
-    private static string[] ValidateScripts(string scriptsDir, DutyDataValidationReport report)
+    private static string[] ValidateScriptsPreScan(string scriptsDir, DutyDataValidationReport report)
     {
         if (!Directory.Exists(scriptsDir))
             return [];

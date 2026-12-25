@@ -71,8 +71,8 @@ public sealed class EncounterHost : IDisposable
     private uint _activeTerritoryId;
     private long _lastRuntimeSessionId;
     private string? _activeDutyKey;
-    private DeclarativeEncounterEngine? _activeDeclarative;
     private EncounterScriptLoadResult? _activeScriptResult;
+    private EncounterModule? _lastActiveModule;
     private DutyStrategyCatalog _activeStrategies = DutyStrategyCatalog.Empty;
     private DutyStrategyRuntime _activeStrategyRuntime = DutyStrategyRuntime.Default;
     private long _prewarmGeneration;
@@ -115,8 +115,8 @@ public sealed class EncounterHost : IDisposable
     /// <summary>Current active duty key (null if none).</summary>
     public string? ActiveDutyKey => _activeDutyKey;
 
-    /// <summary>Whether a declarative engine OR custom script currently owns the active duty.</summary>
-    public bool HasActiveEncounterEngine => _activeDeclarative is not null || _activeScriptResult?.Script is not null;
+    /// <summary>Whether a compiled custom C# encounter script currently owns the active duty.</summary>
+    public bool HasActiveEncounterEngine => _activeScriptResult?.Script is not null;
 
     /// <summary>Whether a compiled custom C# encounter script is currently active.</summary>
     public bool IsCustomScriptActive => _activeScriptResult?.Script is not null;
@@ -130,8 +130,11 @@ public sealed class EncounterHost : IDisposable
     /// <summary>Private per-run encounter state (never shared globally).</summary>
     public EncounterRunState RunState => _runState;
 
-    /// <summary>Active declarative engine stage id (empty if none).</summary>
-    public string ActiveStageId => _activeDeclarative?.CurrentStageId ?? string.Empty;
+    /// <summary>Active encounter script stage/phase id (empty if none).</summary>
+    public string ActiveStageId => GetActiveEncounterModule()?.CurrentPhaseId ?? string.Empty;
+
+    /// <summary>当前活跃的副本机制模块类型名（无活跃模块时为 null）。</summary>
+    public string? ActiveModuleName => _lastActiveModule?.GetType().Name;
 
     /// <summary>Effective strategy id applied to the active duty.</summary>
     public string ActiveStrategyId => _activeStrategyId;
@@ -152,9 +155,9 @@ public sealed class EncounterHost : IDisposable
             DutiesDirectory: _dutiesDirectory ?? string.Empty,
             CatalogLoaded: _catalogInitialized,
             LoadedDutyCount: _catalog.Count,
-            ActiveStageId: _activeDeclarative?.CurrentStageId ?? string.Empty,
-            DeclarativeRuleCount: _activeDeclarative?.RuleCount ?? 0,
-            ActiveEffectCount: _activeDeclarative?.ActiveEffectCount ?? 0,
+            ActiveStageId: GetActiveEncounterModule()?.CurrentPhaseId ?? string.Empty,
+            DeclarativeRuleCount: 0,
+            ActiveEffectCount: 0,
             ActiveStrategyId: _activeStrategyId,
             HasScript: hasScript,
             ScriptState: state,
@@ -217,7 +220,7 @@ public sealed class EncounterHost : IDisposable
         _activeTerritoryId = 0u;
         _prewarmedSessionUnbound = false;
         DisposeActiveScript();
-        _activeDeclarative = null;
+        _lastActiveModule = null;
         _activeDutyKey = null;
         _activeStrategyId = string.Empty;
         _activeStrategies = DutyStrategyCatalog.Empty;
@@ -256,39 +259,47 @@ public sealed class EncounterHost : IDisposable
             SwitchDuty(territoryId);
         }
 
-        if (_activeDeclarative is null && _activeScriptResult?.Script is null)
+        if (_activeScriptResult?.Script is not { } script)
             return false;
 
-        var world = _worldTracker.ProcessFrame(in frame, activeModule: null);
+        EncounterModule? activeModule = null;
+        if (script is MultiBossEncounterScript multi)
+            activeModule = multi.SyncActiveBoss(in frame) ?? (script as EncounterModule);
+        else if (script is EncounterModule mod)
+            activeModule = mod;
+
+        if (!ReferenceEquals(activeModule, _lastActiveModule))
+        {
+            if (_lastActiveModule is not null)
+                _worldTracker.Reset();
+            _lastActiveModule = activeModule;
+        }
+
+        var world = _worldTracker.ProcessFrame(in frame, activeModule: activeModule);
         var timeOffsetSec = nowSec - world.NowSec;
         _lastEncounterTimeOffsetSec = float.IsFinite(timeOffsetSec) ? timeOffsetSec : 0f;
         sink.SetEncounterTimeOffset(_lastEncounterTimeOffsetSec);
-        if (_activeScriptResult?.Script is { } script)
-        {
-            sink.SetActiveSource(HazardSourceKind.Script);
-            script.Update(in world);
-            script.Emit(in world, sink);
-            return true;
-        }
+        sink.SetActiveSource(HazardSourceKind.Script);
+        script.Update(in world);
+        script.Emit(in world, sink);
+        return true;
+    }
 
-        if (_activeDeclarative is { } engine)
-        {
-            sink.SetActiveSource(HazardSourceKind.Declarative);
-            // 先处理当帧事件与多阶段自动切换，再导出当前活跃阶段的抑制列表，确保切阶段首帧同步生效。
-            engine.ProcessFrame(in frame, in world);
-            Span<uint> ownedIds = stackalloc uint[EncounterMechanicSink.MaxEngineOwnedActionIds];
-            var ownedCount = engine.CopyOwnedActionIds(ownedIds);
-            for (var i = 0; i < ownedCount; i++)
-                sink.RegisterEngineOwnedActionId(ownedIds[i]);
-            Span<uint> ownedHeadmarkers = stackalloc uint[EncounterMechanicSink.MaxEngineOwnedActionIds];
-            var hmCount = engine.CopyOwnedHeadmarkerIds(ownedHeadmarkers);
-            for (var i = 0; i < hmCount; i++)
-                sink.RegisterEngineOwnedHeadmarkerId(ownedHeadmarkers[i]);
-            engine.Emit(in world, sink);
-            return true;
-        }
+    /// <summary>
+    /// Triggers non-blocking background Roslyn prewarm for the target duty territory
+    /// (e.g., when DutyFlow queues, selects, or enters a duty). Safe to call repeatedly.
+    /// </summary>
+    public void PrewarmTerritory(uint territoryId)
+    {
+        if (_disposed || territoryId == 0u)
+            return;
 
-        return false;
+        EnsureCatalogLoaded();
+        if (territoryId == _activeTerritoryId)
+            return;
+
+        SwitchDuty(territoryId);
+        _prewarmedSessionUnbound = true;
     }
 
     /// <summary>
@@ -315,42 +326,16 @@ public sealed class EncounterHost : IDisposable
         }
 
         FlushPendingCompileLog();
-        return IsCustomScriptActive || _activeDeclarative is not null;
+        return IsCustomScriptActive;
     }
 
     /// <summary>
-    /// 收集当前活跃声明式引擎串行队列（<c>SequenceGroup</c>）中尚未发射的后续延迟危险原语（已平移至协调器时基，零堆分配）。
-    /// 未激活声明式引擎时返回 0。
+    /// 兼容保留的延迟队列危险查询（声明式 JSON 引擎已移除，固定返回 0）。
     /// </summary>
     public int CollectDeferredSequenceHazards(
         double nowSec,
         double lookaheadSec,
-        Span<HazardPrimitive> destination)
-    {
-        if (_activeDeclarative is null || destination.IsEmpty || lookaheadSec <= 0d)
-            return 0;
-
-        var offset = _lastEncounterTimeOffsetSec;
-        var worldNowSec = nowSec - offset;
-        var count = _activeDeclarative.CollectDeferredSequenceHazards(worldNowSec, lookaheadSec, destination);
-        if (offset != 0f)
-        {
-            for (var i = 0; i < count; i++)
-            {
-                ref var h = ref destination[i];
-                h = h with
-                {
-                    StartSec = float.IsFinite(h.StartSec) ? h.StartSec + offset : h.StartSec,
-                    EndSec = float.IsFinite(h.EndSec) ? h.EndSec + offset : h.EndSec,
-                    MotionRefSec = h.IsMovingOrRotating && float.IsFinite(h.MotionRefSec)
-                        ? h.MotionRefSec + offset
-                        : h.MotionRefSec
-                };
-            }
-        }
-
-        return count;
-    }
+        Span<HazardPrimitive> destination) => 0;
 
     /// <summary>Resets per-run state atomically on wipe or combat end (without unloading duty assets).</summary>
     public void ResetRun() => ResetRun(preserveStage: false);
@@ -360,8 +345,9 @@ public sealed class EncounterHost : IDisposable
     {
         _runState.ResetRun();
         _worldTracker.Reset();
-        _activeDeclarative?.ResetRun(preserveStage);
-        _activeScriptResult?.Script?.ResetRun();
+        if (!preserveStage)
+            _activeScriptResult?.Script?.ResetRun();
+        _lastActiveModule = null;
     }
 
     /// <summary>Re-applies the configured strategy selection to the currently active duty.</summary>
@@ -370,7 +356,6 @@ public sealed class EncounterHost : IDisposable
         var selection = _configuration.Mechanics.GetEffectiveSelection(_activeDutyKey);
         _activeStrategyId = selection.StrategyId;
         _activeStrategyRuntime = _activeStrategies.CreateRuntime(selection);
-        _activeDeclarative?.SetActiveStrategy(selection.StrategyId);
         _activeScriptResult?.Script?.ApplyStrategy(selection);
     }
 
@@ -393,7 +378,7 @@ public sealed class EncounterHost : IDisposable
         _activeTerritoryId = 0u;
         _activeDutyKey = null;
         _activeStrategyId = string.Empty;
-        _activeDeclarative = null;
+        _lastActiveModule = null;
         _activeStrategies = DutyStrategyCatalog.Empty;
         _activeStrategyRuntime = DutyStrategyRuntime.Default;
         _lastEncounterTimeOffsetSec = 0f;
@@ -417,11 +402,19 @@ public sealed class EncounterHost : IDisposable
         ReleaseAll();
     }
 
+    private EncounterModule? GetActiveEncounterModule()
+    {
+        var script = _activeScriptResult?.Script;
+        if (script is MultiBossEncounterScript multi)
+            return multi.ActiveBossModule ?? (script as EncounterModule);
+        return script as EncounterModule;
+    }
+
     private void SwitchDuty(uint territoryId)
     {
         _activeTerritoryId = territoryId;
         _activeDutyKey = null;
-        _activeDeclarative = null;
+        _lastActiveModule = null;
         _activeStrategies = DutyStrategyCatalog.Empty;
         _activeStrategyRuntime = DutyStrategyRuntime.Default;
         _lastEncounterTimeOffsetSec = 0f;
@@ -432,22 +425,25 @@ public sealed class EncounterHost : IDisposable
         if (territoryId == 0u || !_catalog.TryGetByTerritoryId(territoryId, out var bundle))
             return;
 
+        bundle.EnsureAssetsLoaded();
         _activeDutyKey = bundle.DutyKey;
         _activeStrategies = bundle.Strategies;
 
         var selection = _configuration.Mechanics.GetEffectiveSelection(bundle.DutyKey);
         _activeStrategyId = selection.StrategyId;
         _activeStrategyRuntime = _activeStrategies.CreateRuntime(selection);
-        if (bundle.Mechanics is not null)
-        {
-            _activeDeclarative = new DeclarativeEncounterEngine(bundle.Mechanics);
-            _activeDeclarative.SetActiveStrategy(selection.StrategyId);
-        }
 
+        var entry = FindManifestEntry(bundle.DutyKey);
         if ((!string.IsNullOrWhiteSpace(_dutiesDirectory) || !string.IsNullOrWhiteSpace(_bundledDutiesDirectory))
-            && HasCustomScript(bundle.DutyKey))
+            && entry is { HasCustomScript: true })
         {
-            ScheduleScriptPrewarm(territoryId, bundle.DutyKey, selection, _dutiesDirectory, _bundledDutiesDirectory);
+            ScheduleScriptPrewarm(
+                territoryId,
+                bundle.DutyKey,
+                entry.GetEffectiveScriptDirectory(),
+                selection,
+                _dutiesDirectory,
+                _bundledDutiesDirectory);
         }
         else
         {
@@ -462,24 +458,25 @@ public sealed class EncounterHost : IDisposable
         }
     }
 
-    private bool HasCustomScript(string dutyKey)
+    private DutyManifestEntry? FindManifestEntry(string dutyKey)
     {
         var entries = _catalog.Manifest?.Entries;
         if (entries is null)
-            return false;
+            return null;
 
         for (var i = 0; i < entries.Count; i++)
         {
             if (string.Equals(entries[i].DutyKey, dutyKey, StringComparison.OrdinalIgnoreCase))
-                return entries[i].HasCustomScript;
+                return entries[i];
         }
 
-        return false;
+        return null;
     }
 
     private void ScheduleScriptPrewarm(
         uint territoryId,
         string dutyKey,
+        string effectiveScriptDir,
         DutyStrategySelection selection,
         string? writableDutiesDir,
         string? bundledDutiesDir = null)
@@ -492,9 +489,9 @@ public sealed class EncounterHost : IDisposable
 
         string[] scriptPaths = [];
         if (!string.IsNullOrWhiteSpace(writableDutiesDir))
-            scriptPaths = ResolveScriptFiles(writableDutiesDir, dutyKey);
+            scriptPaths = ResolveScriptFiles(writableDutiesDir, dutyKey, effectiveScriptDir);
         if (scriptPaths.Length == 0 && !string.IsNullOrWhiteSpace(bundledDutiesDir))
-            scriptPaths = ResolveScriptFiles(bundledDutiesDir, dutyKey);
+            scriptPaths = ResolveScriptFiles(bundledDutiesDir, dutyKey, effectiveScriptDir);
         if (scriptPaths.Length == 0)
             return;
 
@@ -652,15 +649,27 @@ public sealed class EncounterHost : IDisposable
 
     /// <summary>
     /// Resolves custom encounter script files for <paramref name="dutyKey"/>:
-    /// prefers all <c>*.cs</c> files under <c>scripts/&lt;dutyKey&gt;/</c> (excluding <c>.cache/</c>, sorted by filename Ordinal),
-    /// and falls back to legacy single-file <c>scripts/&lt;dutyKey&gt;.cs</c> only when the directory does not exist.
+    /// prefers all <c>*.cs</c> files under <paramref name="effectiveScriptDir"/> (default <c>scripts/&lt;dutyKey&gt;/</c>,
+    /// excluding <c>.cache/</c>, sorted by filename Ordinal), and falls back to legacy single-file
+    /// <c>scripts/&lt;dutyKey&gt;.cs</c> only when the directory does not exist.
     /// </summary>
-    internal static string[] ResolveScriptFiles(string dutiesDir, string dutyKey)
+    internal static string[] ResolveScriptFiles(string dutiesDir, string dutyKey, string? effectiveScriptDir = null)
     {
         if (string.IsNullOrWhiteSpace(dutiesDir) || !IsValidDutyKey(dutyKey))
             return [];
 
-        var scriptDir = Path.Combine(dutiesDir, "scripts", dutyKey);
+        var relDir = !string.IsNullOrWhiteSpace(effectiveScriptDir)
+            ? effectiveScriptDir.Trim()
+            : Path.Combine("scripts", dutyKey);
+        var rootFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dutiesDir));
+        var scriptDir = Path.GetFullPath(Path.Combine(rootFull, relDir));
+        if (!scriptDir.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(scriptDir, rootFull, StringComparison.OrdinalIgnoreCase))
+        {
+            CoreLogger.Warning($"Rejected script directory escaping Duties root: '{relDir}'.");
+            return [];
+        }
+
         if (Directory.Exists(scriptDir))
         {
             try

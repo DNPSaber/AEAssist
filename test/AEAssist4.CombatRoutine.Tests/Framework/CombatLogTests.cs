@@ -576,25 +576,22 @@ public sealed class CombatLogTests : IDisposable
         Assert.True(openPsi.UseShellExecute);
 
         captured.Clear();
+        var combatsDir = Path.Combine(logDir, "combats");
+        Directory.CreateDirectory(combatsDir);
+        File.WriteAllText(Path.Combine(combatsDir, "fight-01.jsonl"), "{\"ok\":true}\n");
+
         var packRes = launcher.LaunchPackRecentLogs(logDir, runtimeRoot, coreDir, count: 15);
-        Assert.True(packRes.Ok);
+        Assert.True(packRes.Ok, packRes.Error);
         Assert.Null(packRes.Error);
         var packPsi = Assert.Single(captured);
-        Assert.Equal("powershell.exe", packPsi.FileName);
+        Assert.Equal("explorer.exe", packPsi.FileName);
         Assert.False(packPsi.UseShellExecute);
-        Assert.True(packPsi.CreateNoWindow);
-        Assert.Equal(Path.GetFullPath(runtimeScript), packPsi.Environment["AE_SELF_PATH"]);
-        Assert.Equal("6", packPsi.Environment["AE_ARGC"]);
-        Assert.Equal("--log-dir", packPsi.Environment["AE_ARG_0"]);
-        Assert.Equal(logDir, packPsi.Environment["AE_ARG_1"]);
-        Assert.Equal("--count", packPsi.Environment["AE_ARG_2"]);
-        Assert.Equal("15", packPsi.Environment["AE_ARG_3"]);
-        Assert.Equal("--select", packPsi.Environment["AE_ARG_4"]);
-        Assert.Equal("--no-pause", packPsi.Environment["AE_ARG_5"]);
-        Assert.Contains("-Command", packPsi.ArgumentList);
-        Assert.DoesNotContain(Path.GetFullPath(runtimeScript), packPsi.Arguments, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, packPsi.Arguments);
+        Assert.Equal(2, packPsi.ArgumentList.Count);
+        Assert.Equal("/select,", packPsi.ArgumentList[0]);
+        Assert.True(File.Exists(packPsi.ArgumentList[1]));
 
-        var missingRes = launcher.LaunchPackRecentLogs(logDir, Path.Combine(_tempDir, "empty"), null);
+        var missingRes = launcher.LaunchPackRecentLogs(Path.Combine(_tempDir, "empty-logs"), Path.Combine(_tempDir, "empty"), null);
         Assert.False(missingRes.Ok);
         Assert.NotNull(missingRes.Error);
     }

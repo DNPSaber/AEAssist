@@ -3,7 +3,7 @@
   "ai.nin.overlay.controls_title": "AI 控制",
   "ai.nin.overlay.hotkeys_title": "AI 热键",
   "ai.nin.auto_hide": "脱战自动隐遁刷忍术",
-  "ai.nin.auto_hide_hint": "非战斗且未结印时若天地人印充能不足 2 层，自动使用隐遁重置忍术冷却。",
+  "ai.nin.auto_hide_hint": "非战斗且未结印时若天地人印充能不足 2 层，自动使用隐遁重置忍术冷却；充能刷满后自动取消隐遁。",
   "ai.nin.hotkey.feint": "牵制",
   "ai.nin.hotkey.shade_shift": "残影",
   "ai.nin.hotkey.true_north": "真北",

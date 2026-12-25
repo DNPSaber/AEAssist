@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using AEAssist4.DutyDataGen.Bmr;
 using AEAssist4.Mechanics;
 
 namespace AEAssist4.DutyDataGen;
@@ -24,12 +25,16 @@ public static class Program
         var command = args[0].ToLowerInvariant();
         if (command == "generate-from-recording")
             return RecordingCommand.Run(args);
+        if (command == "import-bmr")
+            return BmrTranspilerCommand.Run(args);
+        if (command == "audit-bmr")
+            return BmrAuditCommand.Run(args);
 
         try
         {
             return command switch
             {
-                "validate" => RunValidate(ParseStrictOptions(args, ["data", "max-errors"], ["all", "strict-warnings"])),
+                "validate" => RunValidate(ParseStrictOptions(args, ["data", "max-errors", "cache-dir"], ["all", "strict-warnings", "no-script-cache"])),
                 "export-metadata" => RunExportMetadata(ParseStrictOptions(args, ["maplist", "out"], [])),
                 _ => InvalidCommand(command)
             };
@@ -65,14 +70,16 @@ public static class Program
                 throw new ArgumentException($"--max-errors expects a positive integer, got '{maxErrRaw}'.");
         }
 
-        var report = DutyDataValidator.ValidateDirectory(dataDir);
+        var cacheDir = options.GetValueOrDefault("cache-dir");
+        var bypassCache = options.ContainsKey("no-script-cache");
+        var report = DutyDataValidator.ValidateDirectory(dataDir, cacheDir, bypassCache);
         Console.WriteLine($"[validate] Directory     : {Path.GetFullPath(dataDir)}");
         Console.WriteLine($"[validate] Duties        : {report.DutyCount}");
-        Console.WriteLine($"[validate] Mechanics     : {report.MechanicsFileCount} files, {report.MechanicsRuleCount} rules");
         Console.WriteLine($"[validate] Strategies    : {report.StrategyFileCount}");
         Console.WriteLine($"[validate] Waymarks      : {report.WaymarkFileCount}");
         Console.WriteLine($"[validate] Flows         : {report.FlowFileCount}");
-        Console.WriteLine($"[validate] CustomScripts : {report.ScriptFileCount}");
+        Console.WriteLine($"[validate] Scripts       : {report.ScriptFileCount} files ({report.EncounterScriptGroupCount} encounter groups)");
+        Console.WriteLine($"[validate] RoslynCheck   : compiled={report.CompiledScriptGroupCount}, cached={report.CachedScriptGroupCount}, safetyFail={report.SafetyFailureCount}, elapsed={report.ScriptValidationElapsedMs}ms");
         Console.WriteLine($"[validate] Errors        : {report.Errors.Count}");
         Console.WriteLine($"[validate] Warnings      : {report.Warnings.Count}");
 
@@ -244,8 +251,10 @@ public static class Program
     {
         Console.WriteLine("AEAssist4.DutyDataGen - Pure JSON duty data export and validation CLI");
         Console.WriteLine("Usage:");
-        Console.WriteLine("  validate --data <dir> [--max-errors <n>] [--all] [--strict-warnings]");
+        Console.WriteLine("  validate --data <dir> [--cache-dir <dir>] [--no-script-cache] [--max-errors <n>] [--all] [--strict-warnings]");
         Console.WriteLine("  export-metadata --maplist <maplist.json> --out <duties.json> (legacy bootstrapper; superseded by DutyDataGen.Lumina sync-metadata)");
+        BmrTranspilerCommand.PrintUsage();
+        BmrAuditCommand.PrintUsage();
         RecordingCommand.PrintUsage();
     }
 }

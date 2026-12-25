@@ -360,9 +360,13 @@ public sealed class UiAutomationTests
         var runtimeRoot = Path.Combine(dir.Path, "runtime");
         var coreDir = Path.Combine(runtimeRoot, "Core");
         var logDir = Path.Combine(dir.Path, "Log");
+        var combatsDir = Path.Combine(logDir, "combats");
         Directory.CreateDirectory(coreDir);
-        var scriptPath = Path.Combine(runtimeRoot, "pack-combat-logs.bat");
-        File.WriteAllText(scriptPath, "@echo off\r\n");
+        Directory.CreateDirectory(combatsDir);
+        for (var i = 1; i <= 20; i++)
+            File.WriteAllText(Path.Combine(combatsDir, $"fight-{i:D2}.jsonl"), $"{{\"i\":{i}}}\n");
+        for (var i = 1; i <= 20; i++)
+            File.WriteAllText(Path.Combine(logDir, $"Log-20260201{i:D2}.log"), $"log {i}\n");
 
         var capturedProcesses = new List<ProcessStartInfo>();
         var returnNullProcess = false;
@@ -396,63 +400,52 @@ public sealed class UiAutomationTests
         var loc = provider.GetRequiredService<ILocalization>();
         var hostCommands = provider.GetRequiredService<HostCommandService>();
 
+        static (int CombatCount, int GeneralCount) ReadManifestCounts(ProcessStartInfo psi)
+        {
+            Assert.Equal("explorer.exe", psi.FileName);
+            Assert.False(psi.UseShellExecute);
+            Assert.Equal(string.Empty, psi.Arguments);
+            Assert.Equal(2, psi.ArgumentList.Count);
+            Assert.Equal("/select,", psi.ArgumentList[0]);
+            var zipPath = psi.ArgumentList[1];
+            Assert.True(File.Exists(zipPath));
+            using var archive = System.IO.Compression.ZipFile.OpenRead(zipPath);
+            using var stream = archive.GetEntry("bundle-manifest.json")!.Open();
+            using var doc = System.Text.Json.JsonDocument.Parse(stream);
+            return (
+                doc.RootElement.GetProperty("count").GetInt32(),
+                doc.RootElement.GetProperty("generalLogCount").GetInt32());
+        }
+
         hostCommands.Register();
         try
         {
             // /ae log & /ae LOG -> default count 10, generalLogCount 10
             Assert.True(commands.ProcessCommand("/ae log"));
             Assert.Single(capturedProcesses);
-            var defaultPsi = capturedProcesses[^1];
-            Assert.Equal("powershell.exe", defaultPsi.FileName);
-            Assert.False(defaultPsi.UseShellExecute);
-            Assert.True(defaultPsi.CreateNoWindow);
-            Assert.Equal(scriptPath, defaultPsi.Environment["AE_SELF_PATH"]);
-            Assert.Equal("6", defaultPsi.Environment["AE_ARGC"]);
-            Assert.Equal("--log-dir", defaultPsi.Environment["AE_ARG_0"]);
-            Assert.Equal(logDir, defaultPsi.Environment["AE_ARG_1"]);
-            Assert.Equal("--count", defaultPsi.Environment["AE_ARG_2"]);
-            Assert.Equal("10", defaultPsi.Environment["AE_ARG_3"]);
-            Assert.Equal("--select", defaultPsi.Environment["AE_ARG_4"]);
-            Assert.Equal("--no-pause", defaultPsi.Environment["AE_ARG_5"]);
-            Assert.Contains("-Command", defaultPsi.ArgumentList);
-            Assert.DoesNotContain(scriptPath, defaultPsi.Arguments, StringComparison.Ordinal);
+            Assert.Equal((10, 10), ReadManifestCounts(capturedProcesses[^1]));
             Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.log_pack_started", 10, 10)}", chatGui.Messages[^1]);
 
             Assert.True(commands.ProcessCommand("/ae   LOG  "));
             Assert.Equal(2, capturedProcesses.Count);
-            Assert.Equal("6", capturedProcesses[^1].Environment["AE_ARGC"]);
-            Assert.Equal("10", capturedProcesses[^1].Environment["AE_ARG_3"]);
-            Assert.False(capturedProcesses[^1].Environment.ContainsKey("AE_ARG_6"));
+            Assert.Equal((10, 10), ReadManifestCounts(capturedProcesses[^1]));
 
             // Explicit counts within [3, 100]
             foreach (var count in new[] { 3, 25, 100 })
             {
                 Assert.True(commands.ProcessCommand($"/ae log {count}"));
-                Assert.Equal("6", capturedProcesses[^1].Environment["AE_ARGC"]);
-                Assert.Equal(count.ToString(), capturedProcesses[^1].Environment["AE_ARG_3"]);
-                Assert.False(capturedProcesses[^1].Environment.ContainsKey("AE_ARG_6"));
+                var expected = Math.Min(count, 20);
+                Assert.Equal((expected, expected), ReadManifestCounts(capturedProcesses[^1]));
                 Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.log_pack_started", count, count)}", chatGui.Messages[^1]);
             }
 
             // Explicit 2-arg form: /ae log <combatCount 3..100> <generalLogCount 0..100>
             Assert.True(commands.ProcessCommand("/ae log 15 5"));
-            Assert.Equal("8", capturedProcesses[^1].Environment["AE_ARGC"]);
-            Assert.Equal("--count", capturedProcesses[^1].Environment["AE_ARG_2"]);
-            Assert.Equal("15", capturedProcesses[^1].Environment["AE_ARG_3"]);
-            Assert.Equal("--log-count", capturedProcesses[^1].Environment["AE_ARG_4"]);
-            Assert.Equal("5", capturedProcesses[^1].Environment["AE_ARG_5"]);
-            Assert.Equal("--select", capturedProcesses[^1].Environment["AE_ARG_6"]);
-            Assert.Equal("--no-pause", capturedProcesses[^1].Environment["AE_ARG_7"]);
+            Assert.Equal((15, 5), ReadManifestCounts(capturedProcesses[^1]));
             Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.log_pack_started", 15, 5)}", chatGui.Messages[^1]);
 
             Assert.True(commands.ProcessCommand("/ae log 10 0"));
-            Assert.Equal("8", capturedProcesses[^1].Environment["AE_ARGC"]);
-            Assert.Equal("--count", capturedProcesses[^1].Environment["AE_ARG_2"]);
-            Assert.Equal("10", capturedProcesses[^1].Environment["AE_ARG_3"]);
-            Assert.Equal("--log-count", capturedProcesses[^1].Environment["AE_ARG_4"]);
-            Assert.Equal("0", capturedProcesses[^1].Environment["AE_ARG_5"]);
-            Assert.Equal("--select", capturedProcesses[^1].Environment["AE_ARG_6"]);
-            Assert.Equal("--no-pause", capturedProcesses[^1].Environment["AE_ARG_7"]);
+            Assert.Equal((10, 0), ReadManifestCounts(capturedProcesses[^1]));
             Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.log_pack_started", 10, 0)}", chatGui.Messages[^1]);
 
             // Chinese localization feedback
@@ -489,7 +482,7 @@ public sealed class UiAutomationTests
             Assert.True(commands.ProcessCommand("/ae log 5"));
             Assert.Single(chatGui.ErrorMessages);
             Assert.Equal(
-                $"{HostChatFormatter.PrefixGlyphs} {loc.Translate("config.combat_log_action_failed", "Failed to start pack-combat-logs process.")}",
+                $"{HostChatFormatter.PrefixGlyphs} {loc.Translate("config.combat_log_action_failed", "Failed to locate packed archive in Explorer.")}",
                 chatGui.ErrorMessages[^1]);
         }
         finally

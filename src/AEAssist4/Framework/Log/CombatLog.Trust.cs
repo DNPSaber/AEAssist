@@ -87,6 +87,32 @@ public static partial class CombatLog
         session.WriteTrustSlotRebind(mechanicKey, oldSlot, newSlot, reason, roleOrSpot, src);
     }
 
+    /// <summary>记录机制避险运行上下文边沿变更事件（<c>trust.context</c>）。</summary>
+    public static void TrustContext(
+        string? dutyKey,
+        string scriptState,
+        string? activeModule,
+        string? stageId,
+        bool controlMovement,
+        bool bossEngaged,
+        bool arenaGateAllows,
+        IReadOnlyList<CombatLogField>? arenaFields = null,
+        string? src = null)
+    {
+        if (_current is not { IsFightActive: true } session)
+            return;
+        session.WriteTrustContext(
+            dutyKey,
+            scriptState,
+            activeModule,
+            stageId,
+            controlMovement,
+            bossEngaged,
+            arenaGateAllows,
+            arenaFields,
+            src);
+    }
+
     /// <summary>记录 Trust 走位计划边沿变更事件（<c>trust.move.plan</c>）。</summary>
     public static void TrustMovePlan(
         string planKind,
@@ -95,11 +121,32 @@ public static partial class CombatLog
         float distanceYalms,
         double urgency = 0.0,
         string? reason = null,
-        string? src = null)
+        string? src = null,
+        float? playerX = null,
+        float? playerZ = null,
+        int? activeHazardCount = null,
+        uint? topHazardActionId = null,
+        string? takeoverReason = null,
+        string? movementOwner = null,
+        bool stillnessEnforced = false)
     {
         if (_current is not { IsFightActive: true } session)
             return;
-        session.WriteTrustMovePlan(planKind, targetX, targetZ, distanceYalms, urgency, reason, src);
+        session.WriteTrustMovePlan(
+            planKind,
+            targetX,
+            targetZ,
+            distanceYalms,
+            urgency,
+            reason,
+            src,
+            playerX,
+            playerZ,
+            activeHazardCount,
+            topHazardActionId,
+            takeoverReason,
+            movementOwner,
+            stillnessEnforced);
     }
 
     /// <summary>记录 Trust 主线程实时护栏熔断回退事件（<c>trust.guard.fallback</c>）。</summary>
@@ -140,10 +187,21 @@ public static partial class CombatLog
         string? mechanicHint = null,
         float playerX = 0f,
         float playerZ = 0f,
-        string? src = null)
+        string? src = null,
+        IReadOnlyList<CombatLogField>? extraFields = null)
     {
         if (_current is not { IsFightActive: true } session)
             return;
-        session.WriteTrustHitUnplanned(actionId, actionName, sourceEntityId, sourceDataId, damage, mechanicHint, playerX, playerZ, src);
+        session.WriteTrustHitUnplanned(
+            actionId,
+            actionName,
+            sourceEntityId,
+            sourceDataId,
+            damage,
+            mechanicHint,
+            playerX,
+            playerZ,
+            src,
+            extraFields);
     }
 }

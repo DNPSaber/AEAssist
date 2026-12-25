@@ -8,6 +8,9 @@ public sealed class Voidzone : EncounterComponent
     /// <summary>最大追踪地面危险区数量。</summary>
     public const int MaxZones = 32;
 
+    private const ulong SentinelEventObjId = 0xE0000000UL;
+    private const float SentinelMatchDistSq = 0.01f;
+
     private struct ZoneEntry
     {
         public ulong EntityId;
@@ -15,10 +18,13 @@ public sealed class Voidzone : EncounterComponent
         public Vector2 OriginXZ;
         public float StartSec;
         public float EndSec;
+        public uint LastSeenGen;
+        public bool IsSentinelEventObj;
     }
 
     private readonly ZoneEntry[] _zones = new ZoneEntry[MaxZones];
     private uint _nextDropSeq = 1u;
+    private uint _sentinelGen;
     private int _count;
 
     /// <summary>构造持久地面危险区组件。</summary>
@@ -51,27 +57,36 @@ public sealed class Voidzone : EncounterComponent
     public int ZoneCount => _count;
 
     /// <inheritdoc />
-    public override void Reset() { Array.Clear(_zones, 0, _count); _count = 0; _nextDropSeq = 1u; }
+    public override void Reset() { Array.Clear(_zones, 0, _count); _count = 0; _nextDropSeq = 1u; _sentinelGen = 0u; }
 
     /// <inheritdoc />
     public override void OnActorCreated(in EncounterActor actor, float nowSec)
     {
-        if (EntityDataId != 0u && actor.DataId == EntityDataId)
-            UpsertEntityZone(actor.EntityId, actor.PosXZ, nowSec, nowSec + 3600f);
+        if (EntityDataId == 0u || actor.DataId != EntityDataId || IsSentinelEntity(actor.EntityId)) return;
+        if (DespawnEventState != 0 && actor.EventState == DespawnEventState) RemoveByEntity(actor.EntityId);
+        else UpsertEntityZone(actor.EntityId, actor.PosXZ, nowSec, nowSec + 3600f);
     }
 
     /// <inheritdoc />
     public override void OnActorDestroyed(in EncounterActor actor, float nowSec)
     {
-        if (EntityDataId != 0u && actor.DataId == EntityDataId)
+        if (EntityDataId != 0u && actor.DataId == EntityDataId && !IsSentinelEntity(actor.EntityId))
             RemoveByEntity(actor.EntityId);
     }
 
     /// <inheritdoc />
     public override void OnActorEState(in EncounterActor actor, ushort state, float nowSec)
     {
-        if (EntityDataId == 0u || actor.DataId != EntityDataId) return;
+        if (EntityDataId == 0u || actor.DataId != EntityDataId || IsSentinelEntity(actor.EntityId)) return;
         if (DespawnEventState != 0 && state == DespawnEventState) RemoveByEntity(actor.EntityId);
+        else UpsertEntityZone(actor.EntityId, actor.PosXZ, nowSec, nowSec + 3600f);
+    }
+
+    /// <inheritdoc />
+    public override void OnActorEventStateChanged(in EncounterActor actor, byte oldState, byte newState, float nowSec)
+    {
+        if (EntityDataId == 0u || actor.DataId != EntityDataId || IsSentinelEntity(actor.EntityId)) return;
+        if (DespawnEventState != 0 && newState == DespawnEventState) RemoveByEntity(actor.EntityId);
         else UpsertEntityZone(actor.EntityId, actor.PosXZ, nowSec, nowSec + 3600f);
     }
 
@@ -88,13 +103,44 @@ public sealed class Voidzone : EncounterComponent
     /// <inheritdoc />
     public override void Update(in EncounterWorldView world)
     {
+        var gen = 0u;
+        if (EntityDataId != 0u)
+        {
+            gen = ++_sentinelGen;
+            if (gen == 0u)
+            {
+                for (var i = 0; i < _count; i++)
+                    if (_zones[i].IsSentinelEventObj) _zones[i].LastSeenGen = 0u;
+                gen = _sentinelGen = 1u;
+            }
+
+            var actors = world.Actors;
+            for (var i = 0; i < actors.Length; i++)
+            {
+                ref readonly var actor = ref actors[i];
+                if (actor.DataId != EntityDataId || !IsSentinelEntity(actor.EntityId))
+                    continue;
+                if (DespawnEventState != 0 && actor.EventState == DespawnEventState)
+                    continue;
+                UpsertSentinelZone(actor.EntityId, actor.PosXZ, world.NowSec, gen);
+            }
+        }
+
         for (var i = _count - 1; i >= 0; i--)
         {
-            if (world.NowSec >= _zones[i].EndSec)
+            ref var z = ref _zones[i];
+            if (world.NowSec >= z.EndSec || (EntityDataId != 0u && z.IsSentinelEventObj && z.LastSeenGen != gen))
                 RemoveAt(i);
-            else if (_zones[i].EntityId != 0UL && world.TryFindActor(_zones[i].EntityId, out var actor))
-                _zones[i].OriginXZ = actor.PosXZ;
+            else if (!z.IsSentinelEventObj && z.EntityId != 0UL && world.TryFindActor(z.EntityId, out var actor))
+                z.OriginXZ = actor.PosXZ;
         }
+    }
+
+    /// <inheritdoc />
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        if (DropActionId != 0u)
+            sink.RegisterOwnedActionId(DropActionId);
     }
 
     /// <inheritdoc />
@@ -106,6 +152,52 @@ public sealed class Voidzone : EncounterComponent
             sink.SubmitHazard(HazardSpec.Circle(z.OriginXZ, RadiusYalms, z.StartSec, z.EndSec,
                 HazardCertainty.DeterministicStatic, z.EntityId, z.HazardId, DangerWeight));
         }
+    }
+
+    private static bool IsSentinelEntity(ulong entityId) => entityId is 0UL or SentinelEventObjId;
+
+    private static uint ComputeSentinelHazardId(uint dataId, Vector2 posXZ)
+    {
+        var qx = unchecked((uint)(int)MathF.Round(posXZ.X * 100f));
+        var qz = unchecked((uint)(int)MathF.Round(posXZ.Y * 100f));
+        var h = dataId ^ (qx * 2654435761u) ^ (qz * 2246822519u);
+        return h != 0u ? h : 1u;
+    }
+
+    private void UpsertSentinelZone(ulong entityId, Vector2 posXZ, float nowSec, uint gen)
+    {
+        for (var i = 0; i < _count; i++)
+        {
+            ref var z = ref _zones[i];
+            if (!z.IsSentinelEventObj || z.LastSeenGen == gen)
+                continue;
+            if (Vector2.DistanceSquared(z.OriginXZ, posXZ) <= SentinelMatchDistSq)
+            {
+                z.OriginXZ = posXZ;
+                z.LastSeenGen = gen;
+                return;
+            }
+        }
+        if (_count >= MaxZones) return;
+        var hazardId = ComputeSentinelHazardId(EntityDataId, posXZ);
+        for (var i = 0; i < _count; i++)
+        {
+            if (_zones[i].HazardId == hazardId)
+            {
+                hazardId = hazardId == uint.MaxValue ? 1u : hazardId + 1u;
+                i = -1;
+            }
+        }
+        _zones[_count++] = new ZoneEntry
+        {
+            EntityId = entityId,
+            HazardId = hazardId,
+            OriginXZ = posXZ,
+            StartSec = nowSec,
+            EndSec = nowSec + 3600f,
+            LastSeenGen = gen,
+            IsSentinelEventObj = true
+        };
     }
 
     private void UpsertEntityZone(ulong entityId, Vector2 posXZ, float startSec, float endSec)

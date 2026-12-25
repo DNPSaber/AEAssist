@@ -11,9 +11,14 @@ namespace AEAssist.ACR.NinjaAI;
 /// 忍者 7.58 跨帧状态与纯优先级调度入口：聚合单帧切片缓存、多模态前瞻缓存、
 /// 身位提示查询及 GCD/oGCD 分层规则链求值（零堆分配）。
 /// </summary>
-internal sealed class NinjaPolicy
+internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
 {
+    private readonly IOwnStatusControl? _statusControl = statusControl;
     private NinjaCommands? _commands;
+    private long _lastHideCancelAttemptMs = long.MinValue / 2;
+    private bool _autoHidePending;
+    private bool _autoHideObserved;
+    private long _autoHideRequestedAtMs;
 
     /// <summary>绑定本会话的命名命令实例，用于补发结印期间被延迟的命令。</summary>
     internal void AttachCommands(NinjaCommands commands) => _commands = commands;
@@ -75,6 +80,9 @@ internal sealed class NinjaPolicy
     /// <summary>重置跨帧追踪态、单帧切片缓存与前瞻缓存。</summary>
     public void Reset()
     {
+        _lastHideCancelAttemptMs = long.MinValue / 2;
+        _autoHidePending = false;
+        _autoHideObserved = false;
         _tracker.Reset();
         _trashMemo.Reset();
         _raidMemo.Reset();
@@ -85,8 +93,12 @@ internal sealed class NinjaPolicy
     }
 
     /// <summary>按帧观测战斗状态、自身爆发节拍与倒计时水遁追踪状态。</summary>
-    public void Observe(ICombatFrame frame, AcrTimelineView? timeline = null) =>
+    public void Observe(ICombatFrame frame, AcrTimelineView? timeline = null, ICallbackContext? context = null)
+    {
         _tracker.Observe(frame, AttackTarget(frame));
+        if (TryLevel(frame, out var level))
+            TryCancelHideAfterRefresh(frame, context, level);
+    }
 
     /// <summary>求值脱战隐遁刷新忍术充能决策。</summary>
     public ResolverResult Pull(ICombatFrame frame, IResolverContext? context = null) =>
@@ -112,7 +124,62 @@ internal sealed class NinjaPolicy
             target: null,
             snapshot,
             isPull: true);
-        return NinjaOgcdRules.Evaluate(in ctx, out matchedRuleId);
+        var result = NinjaOgcdRules.Evaluate(in ctx, out matchedRuleId);
+        if (matchedRuleId == "nin.ogcd.hide")
+        {
+            _autoHidePending = true;
+            _autoHideObserved = false;
+            _autoHideRequestedAtMs = frame.Header.SampledAtMs;
+        }
+        return result;
+    }
+
+    // 脱战隐遁刷满忍术充能后自动取消隐遁，避免移速惩罚残留。
+    // 守卫与 OgcdHide 镜像：倒计时/开怪窗内不取消，保留隐遁供起手百雷铳/攻其不备；
+    // 与自动隐遁共用同一开关，关闭自动隐遁时不干预玩家手动上的隐遁。
+    private void TryCancelHideAfterRefresh(ICombatFrame frame, ICallbackContext? context, byte level)
+    {
+        if (!_autoHidePending)
+            return;
+
+        var hasHide = HasStatus(frame, HideStatus);
+        if (hasHide)
+            _autoHideObserved = true;
+
+        // 旗标生命周期：请求超时未落地、已观测隐遁消失、死亡/切图/关开关/进战/倒计时/开怪窗/副本完成即清，
+        // 避免残留旗标误杀之后的手动隐遁；倒计时与开怪窗保留隐遁供起手百雷铳/攻其不备。
+        if (frame.Encounter.InCombat == true
+            || TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown
+            || frame.ExecutionWindow.PrePullOpenMs is > 0
+            || frame.Encounter.IsBetweenAreas == true
+            || frame.Encounter.DutyState == DutyState.Complete
+            || frame.Player.IsDead == true
+            || !SettingQuery.ReadBoolOrDefault(context, NinjaSettings.AutoHide, true)
+            || (_autoHideObserved && !hasHide)
+            || (!_autoHideObserved && frame.Header.SampledAtMs - _autoHideRequestedAtMs > 5_000))
+        {
+            _autoHidePending = false;
+            _autoHideObserved = false;
+            return;
+        }
+
+        if (_statusControl is null || level < HideLevel || level < TenLevel || !hasHide)
+            return;
+
+        var tenState = FrameQuery.Action(frame, Ten.Key);
+        if (tenState is not { CurrentCharges: >= 2 })
+            return;
+
+        var nowMs = frame.Header.SampledAtMs;
+        if (nowMs - _lastHideCancelAttemptMs < 1_000)
+            return;
+
+        _lastHideCancelAttemptMs = nowMs;
+        if (_statusControl.CancelOwnStatus(HideStatus))
+        {
+            _autoHidePending = false;
+            _autoHideObserved = false;
+        }
     }
 
     /// <summary>通过共享身位原语与多模态前瞻缓存推导下一发 GCD 期望身位。</summary>

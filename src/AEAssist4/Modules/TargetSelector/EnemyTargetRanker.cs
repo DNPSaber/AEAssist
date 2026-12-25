@@ -34,15 +34,17 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
         out AoeTargetingDecision aoeDecision, IAoeTargetingProvider? aoe = null, long epoch = 0,
         IReadOnlySet<ulong>? excludedTargets = null, SmartTargetContext? targetingContext = null, bool treasureHuntOnly = false,
         ulong? automaticTargetId = null, IReadOnlyList<TimelineTarget>? timelineTargets = null,
-        TargetSelectorPriority? priorityOverride = null, IReadOnlySet<ulong>? blockedTargets = null) =>
+        TargetSelectorPriority? priorityOverride = null, IReadOnlySet<ulong>? blockedTargets = null,
+        IReadOnlySet<ulong>? parriedTargets = null) =>
         Pick(frame, settings, preserveCurrent, out aoeDecision, out _, aoe, epoch, excludedTargets, targetingContext,
-            treasureHuntOnly, automaticTargetId, timelineTargets, priorityOverride, blockedTargets);
+            treasureHuntOnly, automaticTargetId, timelineTargets, priorityOverride, blockedTargets, parriedTargets);
 
     public EntitySnapshot? Pick(in CombatFrame frame, TargetSelectorSettings settings, bool preserveCurrent,
         out AoeTargetingDecision aoeDecision, out IDutyTargetRule? triggeredDutyRule, IAoeTargetingProvider? aoe = null, long epoch = 0,
         IReadOnlySet<ulong>? excludedTargets = null, SmartTargetContext? targetingContext = null, bool treasureHuntOnly = false,
         ulong? automaticTargetId = null, IReadOnlyList<TimelineTarget>? timelineTargets = null,
-        TargetSelectorPriority? priorityOverride = null, IReadOnlySet<ulong>? blockedTargets = null)
+        TargetSelectorPriority? priorityOverride = null, IReadOnlySet<ulong>? blockedTargets = null,
+        IReadOnlySet<ulong>? parriedTargets = null)
     {
         aoeDecision = default;
         triggeredDutyRule = null;
@@ -101,10 +103,10 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
         float? currentFallbackDistance = null;
         (float Distance, bool NotCurrent, ulong ObjectId) fallbackRank = default;
         var bestIndex = -1;
-        (long Duty, int AttackMarker, int Activity, double Score, bool Current, float Distance, ulong ObjectOrder) bestRank = default;
+        (int Parry, long Duty, int AttackMarker, int Activity, double Score, bool Current, float Distance, ulong ObjectOrder) bestRank = default;
         var hasCurrentCandidate = false;
         var currentDistance = 0f;
-        (long Duty, int AttackMarker, int Activity, double Score, bool Current, float Distance, ulong ObjectOrder) currentRank = default;
+        (int Parry, long Duty, int AttackMarker, int Activity, double Score, bool Current, float Distance, ulong ObjectOrder) currentRank = default;
         var priority = priorityOverride ?? (context.Scene switch
         {
             SmartTargetScene.Fixed => settings.Priority,
@@ -134,12 +136,19 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
                 && canAttackUnflaggedBattleNpc?.Invoke(id, entity.DataId) == true;
             var unlistedAttackableNpc = attackableNpc && !onEnemyList;
             var canSelect = hostile || mechanicTarget || unlistedAttackableNpc;
+            var isParried = parriedTargets?.Contains(id) == true;
+            var undamageable = blocked.Contains(id)
+                || entity.CurrentHp == 1
+                || excludedTargets?.Contains(id) == true
+                || isParried;
             if (id == current)
             {
                 // 保留玩家选中的队友、友方或交互物，也不为它们推送AoE建议。
                 if (!canSelect && automaticTargetId != id)
                     return null;
-                keepCurrent |= preserveCurrent && alive;
+                // 手动点选保留仅适用于存活、可伤且未被副本规则排除或定向格挡的目标，不阻塞强制转火。
+                if (preserveCurrent && alive && !undamageable && TryGetDutyPriority(rules, frame, entity, out _, out _, out _))
+                    keepCurrent = true;
             }
 
             if ((!hostile && !mechanicTarget && !attackableNpc) || !alive)
@@ -230,8 +239,9 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
                         canUseAoe = false;
                 }
             }
-            // 同分时先保留当前目标。智能策略用距离处理其余并列，固定策略沿用实体 ID。
-            var rank = (dutyPriority, attackMarkerPriority,
+            // 同分时先保留当前目标。处于定向格挡扇区内的目标降权但不硬排除，避免单 Boss 战清掉唯一目标。
+            var parryPriority = isParried ? -1 : 0;
+            var rank = (parryPriority, dutyPriority, attackMarkerPriority,
                 activityPriority, score, id == current, context.Scene == SmartTargetScene.Fixed ? 0f : -distance, ulong.MaxValue - id);
             if (id == current)
             {
@@ -275,6 +285,7 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
         // 若当前目标超出职业有效射程而新候选处于射程内，则立即切换。
         if (priority == TargetSelectorPriority.Nearest
             && hasCurrentCandidate
+            && bestRank.Parry == currentRank.Parry
             && bestRank.Duty == currentRank.Duty
             && bestRank.AttackMarker == currentRank.AttackMarker
             && bestRank.Activity == currentRank.Activity
@@ -319,6 +330,9 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
 
     public ulong? GetExclusiveTarget(in CombatFrame frame) =>
         _dutyRules.TryGetValue(frame.Header.TerritoryId, out var rules) ? GetExclusiveTarget(rules, frame, out _) : null;
+
+    internal bool IsMechanicTargetEntity(in CombatFrame frame, in EntitySnapshot entity) =>
+        _dutyRules.TryGetValue(frame.Header.TerritoryId, out var rules) && IsMechanicTarget(rules, frame, entity);
 
     private static ulong? GetExclusiveTarget(IDutyTargetRule[]? rules, in CombatFrame frame, out IDutyTargetRule? matchedRule)
     {

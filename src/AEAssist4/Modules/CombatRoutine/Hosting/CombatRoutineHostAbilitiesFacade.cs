@@ -380,6 +380,7 @@ public sealed class CombatRoutineHostAbilitiesFacade : ICombatRoutineHostAbiliti
             typeof(ICombatTimeline),
             typeof(ICasterMoveCommitmentChannel),
             typeof(IFaceAwayControl),
+            typeof(IOwnStatusControl),
             typeof(ICombatRoutineClock),
             typeof(IDataManager),
             typeof(ITextureProvider),

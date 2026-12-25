@@ -695,6 +695,46 @@ public readonly struct ArenaBounds : IWalkableDomain
         side = (dx * cos) - (dz * sin);
     }
 
+    /// <summary>判断给定圆形区域是否完全覆盖了本场地全部可行走区域（零堆分配）。</summary>
+    public bool IsCompletelyCoveredByCircle(Vector2 circleCenter, float circleRadius, float extraMargin = 0f)
+    {
+        var effCircleR = circleRadius + extraMargin + 0.01f;
+        switch (Kind)
+        {
+            case ArenaBoundsKind.Unbounded:
+                return false;
+            case ArenaBoundsKind.Circle:
+            {
+                var effR = MathF.Max(0f, Param1 - PlayerEdgeInsetYalms);
+                return Vector2.Distance(circleCenter, Center) + effR <= effCircleR;
+            }
+            case ArenaBoundsKind.Rect:
+            {
+                var effW = MathF.Max(0f, Param1 - PlayerEdgeInsetYalms);
+                var effL = MathF.Max(0f, Param2 - PlayerEdgeInsetYalms);
+                return Vector2.Distance(FromRectLocal(effL, effW), circleCenter) <= effCircleR
+                    && Vector2.Distance(FromRectLocal(effL, -effW), circleCenter) <= effCircleR
+                    && Vector2.Distance(FromRectLocal(-effL, effW), circleCenter) <= effCircleR
+                    && Vector2.Distance(FromRectLocal(-effL, -effW), circleCenter) <= effCircleR;
+            }
+            case ArenaBoundsKind.ConvexPolygon:
+            {
+                if (_vertices.IsDefaultOrEmpty)
+                    return false;
+                for (var i = 0; i < _vertices.Length; i++)
+                {
+                    if (Vector2.Distance(_vertices[i], circleCenter) > effCircleR)
+                        return false;
+                }
+                return true;
+            }
+            case ArenaBoundsKind.Composite:
+                return !_holes.IsDefaultOrEmpty && _holes[0].IsCompletelyCoveredByCircle(circleCenter, circleRadius, extraMargin);
+            default:
+                return false;
+        }
+    }
+
     private Vector2 FromRectLocal(float forward, float side)
     {
         var (sin, cos) = MathF.SinCos(RotationRadians);

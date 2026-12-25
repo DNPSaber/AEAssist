@@ -96,8 +96,8 @@ public sealed class StudioProjector
                 catCounts[catName] = catCounts.GetValueOrDefault(catName) + 1;
 
                 var sources = new List<string>(4);
-                if (!string.IsNullOrWhiteSpace(entry.MechanicsFile))
-                    sources.Add(entry.MechanicsFile);
+                if (entry.HasCustomScript)
+                    sources.Add(entry.GetEffectiveScriptDirectory());
                 if (!string.IsNullOrWhiteSpace(entry.StrategiesFile))
                     sources.Add(entry.StrategiesFile);
                 if (!string.IsNullOrWhiteSpace(entry.WaymarksFile))
@@ -128,7 +128,7 @@ public sealed class StudioProjector
                     ContentType = contentType,
                     PartySize = partySize,
                     HasFlow = flowTerritoryIds.Contains(entry.TerritoryId),
-                    HasMechanics = !string.IsNullOrWhiteSpace(entry.MechanicsFile),
+                    HasMechanics = entry.HasCustomScript,
                     HasCustomScript = entry.HasCustomScript,
                 });
             }
@@ -406,7 +406,7 @@ public sealed class StudioProjector
         return list;
     }
 
-    /// <summary>直接投影纯 JSON <c>DutyMechanicsDocument</c> 与多攻略目录（零反射）。</summary>
+    /// <summary>直接投影副本元数据、C# 机制脚本与多攻略目录（零反射）。</summary>
     public (EncounterProjectionResponse? Result, string? Error, string? ErrorCode) ProjectEncounter(string? moduleKey, uint territoryId)
     {
         if (!_workspace.TryFindDuty(moduleKey, territoryId, out var entry)
@@ -417,35 +417,6 @@ public sealed class StudioProjector
 
         var phases = new List<EncounterPhaseDto>();
         var allStates = new List<EncounterStateDto>();
-        uint stateSeq = 1u;
-
-        if (bundle.Mechanics is not null)
-        {
-            foreach (var stage in bundle.Mechanics.Stages)
-            {
-                var states = new List<EncounterStateDto>(stage.Rules.Count);
-                foreach (var r in stage.Rules)
-                {
-                    var dto = new EncounterStateDto
-                    {
-                        Id = stateSeq++,
-                        Name = string.IsNullOrWhiteSpace(r.RuleId) ? $"{r.Action}/{r.Shape}" : r.RuleId,
-                        PhaseId = stage.StageId,
-                        TriggerKind = r.Trigger.Kind.ToString(),
-                        TriggerActionId = r.Trigger.Id,
-                        DurationSec = Math.Max(0.5f, r.DurationSec),
-                    };
-                    states.Add(dto);
-                    allStates.Add(dto);
-                }
-
-                phases.Add(new EncounterPhaseDto(
-                    stage.StageId,
-                    states.Count,
-                    states.Sum(static s => s.DurationSec),
-                    states.Select(static s => s.Name).ToList()));
-            }
-        }
 
         var presets = bundle.Strategies.Profiles.Select(static p => new StrategyPresetDto
         {
@@ -466,7 +437,7 @@ public sealed class StudioProjector
             }).ToList();
 
         var primarySource = sourceFiles.FirstOrDefault();
-        var defaultArena = bundle.Mechanics?.DefaultArena ?? bundle.Metadata.DefaultArena;
+        var defaultArena = bundle.Metadata.DefaultArena;
         var defaultBounds = defaultArena is not null
             ? new ArenaBoundsDto
             {

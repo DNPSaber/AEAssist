@@ -16,7 +16,7 @@
 - `Repository/` — 外部 ACR 与时间轴仓库探查、安装与卸载（`AcrRepositoryService`/`UrlResolver`/`Manifest`/`Models`/`AcrPackageInstaller`，`TimelineRepositoryService`/`Installer`/`UrlResolver`/`Models`）；规范见 `docs/contracts/external-acr-repo-v1.md` 与 `TimelineRepositoryLayout`。
 - `Timeline/` — 外部 JSON 时间轴加载、C# 阶段/感知脚本宿主与监听执行引擎（`CombatTimelineService`、`CombatTimelineProvider`、`EncounterTimelineLoader`、`TimelineInterpreter`、`TimelineScriptHost`、`EncounterSensorHost`、`EncounterPhaseTracker`、`TimelineFightRecapTracker`）。
 - `Targeting/` — 帧采样发布（`CombatFramePublisher`、`ReadOnlyArrayMemoryManager`）、目标记忆/解析与 `Selection/` 敌对准入及拒绝记忆。
-- `Ui/` — 作者 UI 会话、状态胶囊、DTR 栏与浮窗渲染（`RotationOverlayRenderer`、`StatusCapsule` 与 `CombatDtrBar`〔命名空间 `AEAssist4.CombatRoutine`〕、`SettingsDrawer`、`AcrHubWindow`、`AcrPanelContext`、`RotationUiService`、`BindingDispatcher`、`HotkeyIconResolver`、`FrameworkCombatToggle`）。
+- `Ui/` — 作者 UI 会话、状态胶囊、DTR 栏与浮窗渲染（`RotationOverlayRenderer`、`StatusCapsule` 与 `CombatDtrBar`〔命名空间 `AEAssist4.CombatRoutine`〕、`SettingsDrawer`、`AcrHubWindow`、`AcrPanelContext`、`HostCombatControlsFacade`、`RotationUiService`、`BindingDispatcher`、`HotkeyIconResolver`、`FrameworkCombatToggle`）。
   - `MeleePositionalOverlay` 使用当帧的 `MeleePositionalHint` 和 `MeleePositionalGuides` 绘制背后或侧面提示、辅助范围与玩家判定点。开关与外观保存在 `CombatRoutineSettings.ShowMeleePositionalIndicator` / `MeleePositionalStyle`，在主窗口「界面 → 身位与辅助」（`InterfaceModule`）编辑。
 - `Diagnostics/` — `CombatRoutineDebugStateProvider`（`verdicts`）、`PlayerStatsDebugStateProvider`（`stats`）、`ActionPotencyDebugStateProvider`（`actions`）、`WorldProbe` / `WorldProbeLines`（`WORLD`）。
 - `Hosting/` — `CombatRoutineHostAbilitiesFacade`（五项纯值能力，`IClock` 必填，`Log` 限流 20 条/秒，Dispose 后抛 `ObjectDisposedException`）。

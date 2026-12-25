@@ -291,18 +291,17 @@ public sealed class StudioWorkspace
             return [];
 
         var relPaths = new List<string>(8);
-        if (!string.IsNullOrWhiteSpace(duty.MechanicsFile))
-            relPaths.Add(duty.MechanicsFile.Replace('\\', '/'));
         if (!string.IsNullOrWhiteSpace(duty.StrategiesFile))
             relPaths.Add(duty.StrategiesFile.Replace('\\', '/'));
         if (!string.IsNullOrWhiteSpace(duty.WaymarksFile))
             relPaths.Add(duty.WaymarksFile.Replace('\\', '/'));
 
-        if (StudioPathGuard.TryResolveContainedRelativePath(ScriptsDirectory, $"scripts/{duty.DutyKey}", out var scriptDir)
+        var effectiveScriptDir = duty.GetEffectiveScriptDirectory().Replace('\\', '/');
+        if (StudioPathGuard.TryResolveContainedRelativePath(ScriptsDirectory, effectiveScriptDir, out var scriptDir)
             && Directory.Exists(scriptDir))
         {
             foreach (var csFile in Directory.EnumerateFiles(scriptDir, "*.cs", SearchOption.TopDirectoryOnly).OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
-                relPaths.Add($"scripts/{duty.DutyKey}/{Path.GetFileName(csFile)}");
+                relPaths.Add($"{effectiveScriptDir}/{Path.GetFileName(csFile)}");
         }
 
         var diskOverrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

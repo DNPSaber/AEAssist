@@ -43,6 +43,14 @@ internal static class DarkKnightSettings
                 sectionKey: "ai.drk.section.pull", // 开怪与拉怪
                 descriptionKey: "ai.drk.auto_pull_hint",
                 includeInOverlay: true)
+            .AddToggle(
+                MobilitySettingKeys.ReserveDash,
+                "ai.drk.reserve_dash", // 保留一层突进
+                "ai.drk.short.reserve_dash", // 保留突进
+                defaultValue: false,
+                sectionKey: "ai.drk.section.combat", // 战斗控制
+                descriptionKey: "ai.drk.reserve_dash_hint",
+                includeInOverlay: true)
             .AddToggleSetting(
                 AutoInvuln,
                 "ai.drk.auto_invuln", // 自动无敌

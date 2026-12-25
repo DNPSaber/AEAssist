@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Numerics;
+using AEAssist4.Actions;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
@@ -30,8 +31,6 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
     private const int SnapshotSchemaVersion = 7;
     private const long BossModCancelCastCooldownMs = 200;
     private const long MovementCastHoldTakeoffMs = 800;
-    private const uint RaisePendingStatusId = 148;
-    private const uint RaisePendingSpecialStatusId = 1140;
     private static readonly FrozenSet<uint> RaiseActionIds = CollectRaiseActionIds();
     private readonly CombatActivityFeed _activity = new();
     private readonly Action<CommittedActionNotice> _onActionCommitted;
@@ -55,7 +54,9 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
     private readonly BossModRebornIpc _bossModReborn;
     private readonly bool _ownsBossModReborn;
     private readonly IWorldHintsProvider _worldHintsProvider;
+    private readonly IPreTargetFrameConsumer[] _preTargetFrameConsumers;
     private readonly ICombatFrameConsumer[] _frameConsumers;
+    private readonly MeleePositionalSnapshotChannel? _positionalChannel;
     private readonly ICasterMoveCommitmentChannel? _moveCommitment;
     private readonly AEAssist4.Movement.IMicroMovementSource? _microMovement;
     private readonly AEAssist4.Movement.MovementArbiter? _movementArbiter;
@@ -177,12 +178,15 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         ICasterMoveCommitmentChannel? moveCommitment = null,
         AEAssist4.Movement.IMicroMovementSource? microMovement = null,
         AEAssist4.Movement.MovementArbiter? movementArbiter = null,
-        MechanicsActuationCoordinator? mechanicsActuation = null)
+        MechanicsActuationCoordinator? mechanicsActuation = null,
+        IEnumerable<IPreTargetFrameConsumer>? preTargetFrameConsumers = null,
+        MeleePositionalSnapshotChannel? positionalChannel = null)
     {
         _moveCommitment = moveCommitment;
         _microMovement = microMovement;
         _movementArbiter = movementArbiter;
         _mechanicsActuation = mechanicsActuation;
+        _positionalChannel = positionalChannel;
         _actions = actions;
         _faceAway = new TimelineFaceAwayController(combat, delegateFacingToArbiter: movementArbiter is not null);
         _data = data;
@@ -211,6 +215,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             _ownsBossModReborn = true;
         }
         _worldHintsProvider = worldHintsProvider ?? new BossModRebornWorldHintsAdapter(_bossModReborn, configuration);
+        _preTargetFrameConsumers = preTargetFrameConsumers?.ToArray() ?? [];
         _frameConsumers = frameConsumers?.ToArray() ?? [];
         _ipcProvider = new(
             pluginInterface,
@@ -352,6 +357,34 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         }
     }
 
+    public bool IsDungeonSaveBurstEnabled
+    {
+        get => _configuration.CombatRoutine.DungeonSaveBurst;
+        set
+        {
+            if (IsDungeonSaveBurstEnabled == value)
+                return;
+            _configuration.CombatRoutine.DungeonSaveBurst = value;
+            _configuration.Save(_pluginInterface);
+            CoreLogger.Info($"ACR state: dungeonSaveBurst={value}");
+            EmitToggleLog("dungeonSaveBurst", value);
+        }
+    }
+
+    public bool IsAutoPelotonEnabled
+    {
+        get => _configuration.CombatRoutine.AutoPeloton;
+        set
+        {
+            if (IsAutoPelotonEnabled == value)
+                return;
+            _configuration.CombatRoutine.AutoPeloton = value;
+            _configuration.Save(_pluginInterface);
+            CoreLogger.Info($"ACR state: autoPeloton={value}");
+            EmitToggleLog("autoPeloton", value);
+        }
+    }
+
     public bool IsProactiveAttackEnabled
     {
         get => _configuration.CombatRoutine.ProactiveAttackEnabled;
@@ -378,6 +411,160 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             _configuration.Save(_pluginInterface);
             CoreLogger.Info($"ACR state: dutyMode={normalized}");
         }
+    }
+
+    public bool TryReadHostToggleState(HostCombatToggle toggle, out HostToggleState state)
+    {
+        var nowMs = _execution.LastFrame.Header.SampledAtMs;
+        switch (toggle)
+        {
+            case HostCombatToggle.Burst:
+            {
+                var setting = IsBurstEnabled;
+                var restrictions = HostToggleRestriction.None;
+                if (_timelineCoordinator?.HoldsBurst == true)
+                    restrictions |= HostToggleRestriction.Timeline;
+                if (_burstSuppressedUntilMs != long.MinValue && nowMs < _burstSuppressedUntilMs)
+                    restrictions |= HostToggleRestriction.CommandSuppression;
+                state = new(setting, setting && restrictions == HostToggleRestriction.None, restrictions);
+                return true;
+            }
+            case HostCombatToggle.Aoe:
+            {
+                var setting = IsAoeEnabled;
+                var restrictions = _timelineCoordinator?.HoldsAoe == true
+                    ? HostToggleRestriction.Timeline
+                    : HostToggleRestriction.None;
+                state = new(setting, setting && restrictions == HostToggleRestriction.None, restrictions);
+                return true;
+            }
+            case HostCombatToggle.AutoInterrupt:
+            {
+                var setting = IsAutoInterruptEnabled;
+                var restrictions = _timelineCoordinator?.HoldsInterrupt == true
+                    ? HostToggleRestriction.Timeline
+                    : HostToggleRestriction.None;
+                state = new(setting, setting && restrictions == HostToggleRestriction.None, restrictions);
+                return true;
+            }
+            case HostCombatToggle.AutoMitigation:
+            {
+                var setting = IsAutoMitigationEnabled;
+                state = new(setting, setting, HostToggleRestriction.None);
+                return true;
+            }
+            case HostCombatToggle.AutoPotion:
+            {
+                var setting = IsAutoPotionEnabled;
+                TryReadHostToggleState(HostCombatToggle.Burst, out var burstState);
+                var restrictions = burstState.Effective
+                    ? HostToggleRestriction.None
+                    : HostToggleRestriction.DependencyDisabled;
+                state = new(setting, setting && restrictions == HostToggleRestriction.None, restrictions);
+                return true;
+            }
+            case HostCombatToggle.DungeonSaveBurst:
+            {
+                var setting = IsDungeonSaveBurstEnabled;
+                state = new(setting, setting, HostToggleRestriction.None);
+                return true;
+            }
+            case HostCombatToggle.AutoPeloton:
+            {
+                var setting = IsAutoPelotonEnabled;
+                state = new(setting, setting, HostToggleRestriction.None);
+                return true;
+            }
+            default:
+                state = default;
+                return false;
+        }
+    }
+
+    public HostSettingWriteResult SetHostToggleFromPanel(HostCombatToggle toggle, bool enabled, string? rotationKey = null)
+    {
+        var settings = _configuration.CombatRoutine;
+        string logName;
+        switch (toggle)
+        {
+            case HostCombatToggle.Burst:
+                // 面板写入只改玩家偏好，绝不清除时间轴暂缓或命令限时爆发抑制。
+                if (settings.BurstEnabled == enabled)
+                    return new(HostSettingWriteOutcome.Accepted);
+                settings.BurstEnabled = enabled;
+                logName = "burst";
+                break;
+            case HostCombatToggle.Aoe:
+                if (settings.AoeEnabled == enabled)
+                    return new(HostSettingWriteOutcome.Accepted);
+                settings.AoeEnabled = enabled;
+                logName = "aoe";
+                break;
+            case HostCombatToggle.AutoInterrupt:
+                if (settings.AutoInterrupt == enabled)
+                    return new(HostSettingWriteOutcome.Accepted);
+                settings.AutoInterrupt = enabled;
+                logName = "autoInterrupt";
+                break;
+            case HostCombatToggle.AutoMitigation:
+                if (settings.AutoMitigation == enabled)
+                    return new(HostSettingWriteOutcome.Accepted);
+                settings.AutoMitigation = enabled;
+                logName = "autoMitigation";
+                break;
+            case HostCombatToggle.AutoPotion:
+                if (settings.AutoPotion == enabled)
+                    return new(HostSettingWriteOutcome.Accepted);
+                settings.AutoPotion = enabled;
+                logName = "autoPotion";
+                break;
+            case HostCombatToggle.DungeonSaveBurst:
+                if (settings.DungeonSaveBurst == enabled)
+                    return new(HostSettingWriteOutcome.Accepted);
+                settings.DungeonSaveBurst = enabled;
+                logName = "dungeonSaveBurst";
+                break;
+            case HostCombatToggle.AutoPeloton:
+                if (settings.AutoPeloton == enabled)
+                    return new(HostSettingWriteOutcome.Accepted);
+                settings.AutoPeloton = enabled;
+                logName = "autoPeloton";
+                break;
+            default:
+                return new(HostSettingWriteOutcome.Unsupported);
+        }
+
+        _configuration.Save(_pluginInterface);
+        CoreLogger.Info($"ACR state: {logName}={enabled} source=acr-panel rotation={rotationKey ?? string.Empty}");
+        EmitToggleLog(logName, enabled, "acr-panel", rotationKey);
+        return new(HostSettingWriteOutcome.Accepted);
+    }
+
+    public HostDutyModeState ReadHostDutyModeState()
+    {
+        var mode = DutyMode;
+        var effectiveHighEnd = mode switch
+        {
+            CombatDutyMode.HighEnd => true,
+            CombatDutyMode.Casual => false,
+            _ => _duty is not null
+                ? _duty.IsHighEndDuty()
+                : _execution.LastFrame.Encounter.IsHighEndDuty == true
+        };
+        return new(mode, effectiveHighEnd);
+    }
+
+    public HostSettingWriteResult SetDutyModeFromPanel(CombatDutyMode mode, string? rotationKey = null)
+    {
+        if (!Enum.IsDefined(mode))
+            return new(HostSettingWriteOutcome.InvalidValue);
+        if (DutyMode == mode)
+            return new(HostSettingWriteOutcome.Accepted);
+        _configuration.CombatRoutine.DutyMode = mode;
+        _configuration.Save(_pluginInterface);
+        CoreLogger.Info($"ACR state: dutyMode={mode} source=acr-panel rotation={rotationKey ?? string.Empty}");
+        EmitDutyModeLog(mode, "acr-panel", rotationKey);
+        return new(HostSettingWriteOutcome.Accepted);
     }
 
     public PartyPosition PartyPosition
@@ -714,12 +901,34 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
 
     internal MeleePositionalHint? PositionalHint { get; private set; }
     internal MeleePositionalGuides? PositionalGuides { get; private set; }
+    /// <summary>本帧近战身位评估的最新轻量只读快照（零堆分配），供机制空间规划直接复用。</summary>
+    public MeleePositionalSnapshot LatestMeleePositional { get; private set; }
 
     private void ClearDesiredPositional()
     {
         PositionalHint = null;
         PositionalGuides = null;
+        LatestMeleePositional = MeleePositionalSnapshot.Empty;
+        _positionalChannel?.Clear();
         _ipcProvider?.PublishDesiredPositional(MeleePositionalAdvisor.None);
+    }
+
+    private void PublishMeleePositionalSnapshot(in CombatFrame frame, byte desiredPositional, uint resolvedGcdActionId)
+    {
+        var targetId = frame.CurrentTarget.ObjectId ?? 0UL;
+        var hasTrueNorth = frame.Player.ObjectId != 0UL
+            && FrameQuery.Status(in frame, frame.Player.ObjectId, JobActionPositional.TrueNorthStatusId) is not null;
+        var isValid = desiredPositional is MeleePositionalAdvisor.Rear or MeleePositionalAdvisor.Flank
+            && targetId != 0UL;
+        var snapshot = new MeleePositionalSnapshot(
+            desiredPositional,
+            targetId,
+            resolvedGcdActionId,
+            hasTrueNorth,
+            isValid,
+            frame.Header.SampledAtMs);
+        LatestMeleePositional = snapshot;
+        _positionalChannel?.Publish(in snapshot);
     }
 
     public CombatRoutineSnapshot Snapshot => new(SnapshotSchemaVersion, IsEnabled, IsPaused, IsStopped, _execution.Epoch, _rotation?.Key, _execution.LastWindow, _execution.Attempts.ToArray(), _execution.PlanState, _execution.LastResult, _execution.Diagnostics.ToArray(), _frames.Diagnostics, _execution.ActivePlanSnapshot, _execution.LastFrame, _execution.LastHostState, _execution.Verdicts, _targetSelectionDiagnostics)
@@ -806,6 +1015,18 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
 
     private void NotifyFrameConsumersUnavailable(long monotonicMs)
     {
+        foreach (var preConsumer in _preTargetFrameConsumers)
+        {
+            try
+            {
+                preConsumer.OnFrameUnavailable();
+            }
+            catch (Exception ex)
+            {
+                CoreLogger.Warning($"Pre-target combat frame consumer '{preConsumer.GetType().Name}' failed in OnFrameUnavailable at {monotonicMs}ms: {ex.Message}");
+            }
+        }
+
         foreach (var consumer in _frameConsumers)
         {
             try
@@ -821,6 +1042,12 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
 
     private bool AnyFrameConsumerRequiresFullSampling()
     {
+        foreach (var preConsumer in _preTargetFrameConsumers)
+        {
+            if (preConsumer.RequiresFullFrameSampling)
+                return true;
+        }
+
         foreach (var consumer in _frameConsumers)
         {
             if (consumer.RequiresFullFrameSampling)
@@ -876,6 +1103,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
 
         var initialBurstDisabled = BurstDisabledAt(publishedFrame.Header.SampledAtMs);
         var aoeDisabled = AoeDisabledAt();
+        var reservedDash = JobMobilityProfile.ResolveReservedDashActionId(publishedFrame.Player.JobId, _rotation?.Rotation);
         var overriddenEncounter = ApplyDutyModeOverride(publishedFrame.Encounter, _configuration.CombatRoutine.EffectiveDutyMode);
         var effectivePartyPosition = ResolveEffectivePartyPosition(publishedFrame.Player.JobId, publishedFrame.Player.Role);
         var overriddenPlayer = publishedFrame.Player.PartyPosition == effectivePartyPosition
@@ -883,10 +1111,18 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             : publishedFrame.Player with { PartyPosition = effectivePartyPosition };
         var frame = publishedFrame.BurstDisabled == initialBurstDisabled
             && publishedFrame.AoeDisabled == aoeDisabled
+            && publishedFrame.ReservedDashActionId == reservedDash
             && overriddenEncounter == publishedFrame.Encounter
             && overriddenPlayer == publishedFrame.Player
             ? publishedFrame
-            : publishedFrame with { BurstDisabled = initialBurstDisabled, AoeDisabled = aoeDisabled, Encounter = overriddenEncounter, Player = overriddenPlayer };
+            : publishedFrame with
+            {
+                BurstDisabled = initialBurstDisabled,
+                AoeDisabled = aoeDisabled,
+                ReservedDashActionId = reservedDash,
+                Encounter = overriddenEncounter,
+                Player = overriddenPlayer
+            };
         ObserveCombatLogStartAndScope(in frame);
         EmitFrameEventsAndLoss(in frame);
         ObserveCountdownLog(in frame);
@@ -930,7 +1166,79 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             };
         }
 
-        // 同步帧观察回调槽：显式解耦 !IsPaused && !IsStopped 门控，暂停或停机时仍可执行避险求解、雷达快照刷新与副本流程感知。
+        // 1. 选敌前置消费者（机制感知等）：严格早于 ApplyTargetSelection 执行，使新刷优先目标在当帧立即可见。
+        foreach (var preConsumer in _preTargetFrameConsumers)
+            preConsumer.OnPreTargetFrame(in frame, IsPaused, IsStopped);
+
+        if (frame.Encounter.IsPvp == true || IsStopped)
+            _externalNoCastingUntilMs = long.MinValue;
+        var externalNoCasting = executionEnabled && !IsStopped && frame.Encounter.IsPvp != true && IsExternalNoCastingActive(frame.Header.SampledAtMs);
+        var noCastingRules = NoCastingStatusRulesOverride?.Invoke() ?? _onlineData?.NoCastingStatusRules;
+        var preNoCasting = executionEnabled && !IsStopped
+            ? EvaluateNoCastingStatus(in frame, noCastingRules)
+            : default;
+        var externalCombatSuppressed = executionEnabled && !IsStopped && frame.Encounter.IsPvp != true && _externalCombatSuppressed;
+
+        // 选敌前读取世界提示（保障 BMR / 外部提供方与内置机制的 SuppressActions 及 ForbiddenDirectionsActive 在选敌前生效，且 BMR 仅轮询一次）：
+        // - 非内置机制独占态（BMR / 外部提供方）：此处完成本帧唯一一次 Evaluate，选敌后若内置机制未接管则直接复用，零重复 IPC；
+        // - 内置机制独占态：此处只读内存快照供选敌门控，下游 ICombatFrameConsumer 解算后再读一次内存快照供调度器使用。
+        var worldHintsActivePre = executionEnabled && !IsPaused && !IsStopped && _worldHintsProvider.IsActiveFor(in frame);
+        var worldHintsOptions = worldHintsActivePre
+            ? new WorldHintsReadOptions(
+                RaidwideLeadMs: _configuration.CombatRoutine.EffectiveBossModRaidwideLeadMs,
+                TankBusterLeadMs: _configuration.CombatRoutine.EffectiveBossModTankbusterLeadMs,
+                KnockbackLeadMs: _configuration.CombatRoutine.EffectiveBossModKnockbackLeadMs,
+                SkipDashSafetyActionIds: _configuration.CombatRoutine.BossModSkipDashSafetyActionIds)
+            : default;
+        WorldHintsFrameOutput preWorldHintsOutput = default;
+        var preEvaluatedNonMechanicsHints = false;
+        if (worldHintsActivePre)
+        {
+            preWorldHintsOutput = _worldHintsProvider.Evaluate(in frame, in worldHintsOptions);
+            preEvaluatedNonMechanicsHints = _worldHintsProvider is not CompositeWorldHintsProvider { IsMechanicsSolverActive: true };
+        }
+        else if (_worldHintsProvider is not CompositeWorldHintsProvider)
+        {
+            _worldHintsProvider.Reset();
+            preEvaluatedNonMechanicsHints = true;
+        }
+
+        var preActionsSuppressed = preNoCasting.SuppressingStatusId.HasValue
+            || preWorldHintsOutput.SuppressActions
+            || externalNoCasting
+            || externalCombatSuppressed;
+
+        var gcdRemMsForPonr = _actions.GetRemainingGCDMs();
+        var gcdDurationMs = _actions.GetGCDDurationMs();
+        var previousTargetId = frame.CurrentTarget.ObjectId;
+
+        // 2. 自动选敌：严格晚于 IPreTargetFrameConsumer 且严格早于 ICombatFrameConsumer，消除空间规划与转火之间的 1 帧滞后。
+        if (!isDead && !betweenAreas && !occupied && !playerUntargetable && !preActionsSuppressed && _targetSelector is { } selector)
+        {
+            var preMaxCastTimeMs = MinNullable(preWorldHintsOutput.MaxCastTimeMs, preNoCasting.MaxCastTimeMs);
+            var preTargetHints = preNoCasting.MaxCastTimeMs.HasValue
+                && (!preWorldHintsOutput.WorldHints.IsAvailable || preMaxCastTimeMs != preWorldHintsOutput.WorldHints.MaxCastTimeMs)
+                ? preWorldHintsOutput.WorldHints with { IsAvailable = true, MaxCastTimeMs = preMaxCastTimeMs }
+                : preWorldHintsOutput.WorldHints;
+            if (!preTargetHints.NextDowntimeInMs.HasValue && frame.WorldHints.NextDowntimeInMs.HasValue)
+            {
+                preTargetHints = preTargetHints with
+                {
+                    NextDowntimeInMs = frame.WorldHints.NextDowntimeInMs,
+                    NextDowntimeEndInMs = frame.WorldHints.NextDowntimeEndInMs
+                };
+            }
+            ApplyTargetSelection(selector, ref frame, preTargetHints, preWorldHintsOutput.HoldCasts, gcdRemMsForPonr, gcdDurationMs, previousTargetId);
+        }
+
+        // 在空间求解等下游消费者运行前发布基于已确认新目标的身位评估快照，供同帧直接复用。
+        var preConsumerPositionalActive = executionEnabled && !IsPaused && !IsStopped && !preActionsSuppressed && _rotation is not null;
+        var preConsumerDesiredPositional = preConsumerPositionalActive
+            ? MeleePositionalAdvisor.Evaluate(in frame, _execution.LastGcdActionId, _rotation!.Rotation.TryReadDesiredPositional())
+            : MeleePositionalAdvisor.None;
+        PublishMeleePositionalSnapshot(in frame, preConsumerDesiredPositional, preConsumerPositionalActive ? _execution.LastGcdActionId : 0u);
+
+        // 3. 同步帧观察回调槽：显式解耦 !IsPaused && !IsStopped 门控，暂停或停机时仍可执行避险求解、雷达快照刷新与副本流程感知。
         foreach (var consumer in _frameConsumers)
             consumer.OnCombatFrame(in frame, IsPaused, IsStopped);
         _frameConsumersNotified = true;
@@ -943,27 +1251,41 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                 _execution.CancelScheduledMechanicAction(MechanicsActuationCoordinator.ScheduleSource);
         }
 
-        WorldHintsFrameOutput worldHintsOutput = default;
-        if (executionEnabled && !IsPaused && !IsStopped && _worldHintsProvider.IsActiveFor(in frame))
+        WorldHintsFrameOutput worldHintsOutput;
+        if (executionEnabled && !IsPaused && !IsStopped)
         {
-            var worldHintsOptions = new WorldHintsReadOptions(
-                RaidwideLeadMs: _configuration.CombatRoutine.EffectiveBossModRaidwideLeadMs,
-                TankBusterLeadMs: _configuration.CombatRoutine.EffectiveBossModTankbusterLeadMs,
-                KnockbackLeadMs: _configuration.CombatRoutine.EffectiveBossModKnockbackLeadMs,
-                SkipDashSafetyActionIds: _configuration.CombatRoutine.BossModSkipDashSafetyActionIds);
-            worldHintsOutput = _worldHintsProvider.Evaluate(in frame, in worldHintsOptions);
+            var compositeMechanicsActiveNow = _worldHintsProvider is CompositeWorldHintsProvider { IsMechanicsSolverActive: true };
+            if (preEvaluatedNonMechanicsHints && !compositeMechanicsActiveNow)
+            {
+                // 外部/BMR 世界提示已在选敌前完成本帧评估且内置机制未接管，直接复用，避免重复 IPC 轮询。
+                worldHintsOutput = preWorldHintsOutput;
+            }
+            else if (_worldHintsProvider.IsActiveFor(in frame))
+            {
+                var postOptions = worldHintsActivePre
+                    ? worldHintsOptions
+                    : new WorldHintsReadOptions(
+                        RaidwideLeadMs: _configuration.CombatRoutine.EffectiveBossModRaidwideLeadMs,
+                        TankBusterLeadMs: _configuration.CombatRoutine.EffectiveBossModTankbusterLeadMs,
+                        KnockbackLeadMs: _configuration.CombatRoutine.EffectiveBossModKnockbackLeadMs,
+                        SkipDashSafetyActionIds: _configuration.CombatRoutine.BossModSkipDashSafetyActionIds);
+                worldHintsOutput = _worldHintsProvider.Evaluate(in frame, in postOptions);
+            }
+            else
+            {
+                _worldHintsProvider.Reset();
+                worldHintsOutput = default;
+            }
         }
         else
         {
-            _worldHintsProvider.Reset();
+            if (!preEvaluatedNonMechanicsHints)
+                _worldHintsProvider.Reset();
+            worldHintsOutput = default;
         }
-        if (frame.Encounter.IsPvp == true || IsStopped)
-            _externalNoCastingUntilMs = long.MinValue;
-        var externalNoCasting = executionEnabled && !IsStopped && frame.Encounter.IsPvp != true && IsExternalNoCastingActive(frame.Header.SampledAtMs);
-        var noCastingRules = NoCastingStatusRulesOverride?.Invoke() ?? _onlineData?.NoCastingStatusRules;
-        var noCasting = executionEnabled && !IsStopped
+        var noCasting = executionEnabled && !IsStopped && frame.CurrentTarget.ObjectId != previousTargetId
             ? EvaluateNoCastingStatus(in frame, noCastingRules)
-            : default;
+            : preNoCasting;
         _noCastingStatusId = noCasting.SuppressingStatusId;
         var effectiveMaxCastTimeMs = MinNullable(worldHintsOutput.MaxCastTimeMs, noCasting.MaxCastTimeMs);
         var effectiveWorldHints = noCasting.MaxCastTimeMs.HasValue
@@ -994,7 +1316,6 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         }
         if (frame.WorldHints != effectiveWorldHints)
             frame = frame with { WorldHints = effectiveWorldHints };
-        var externalCombatSuppressed = executionEnabled && !IsStopped && frame.Encounter.IsPvp != true && _externalCombatSuppressed;
         var actionsSuppressed = _noCastingStatusId.HasValue || worldHintsOutput.SuppressActions || externalNoCasting || externalCombatSuppressed;
         if (_configuration.CombatRoutine.AutoAutos && executionEnabled && !IsPaused && !IsStopped
             && (actionsSuppressed || frame.Encounter.CountdownRemainingMs is >= 0))
@@ -1002,7 +1323,6 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         var effectivePaused = IsPaused || actionsSuppressed;
         _execution.SetPaused(effectivePaused, frame.Header.SampledAtMs);
 
-        var gcdRemMsForPonr = _actions.GetRemainingGCDMs();
         var sprintHardPonrCancel = executionEnabled && !IsPaused && !IsStopped && !actionsSuppressed
             && _execution.RequiresHardPonrCastCancel(in frame, gcdRemMsForPonr);
         if (_mechanicsActuation is not null
@@ -1031,7 +1351,6 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         SyncStopFlushState(frame.Header.SampledAtMs, executionEnabled && !IsPaused && !IsStopped);
 
         var gcdRemainingMs = gcdRemMsForPonr;
-        var gcdDurationMs = _actions.GetGCDDurationMs();
         var state = new ExecutionHostState(
             frame.Header.SampledAtMs,
             frame.Player.ObjectId,
@@ -1058,9 +1377,6 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             TankBusterPlayersMask = worldHintsOutput.TankBusterPlayersMask,
             SuppressTargetFacingActions = worldHintsOutput.SuppressTargetFacingActions
         };
-        var previousTargetId = frame.CurrentTarget.ObjectId;
-        if (!isDead && !betweenAreas && !occupied && !playerUntargetable && !actionsSuppressed && _targetSelector is { } selector)
-            ApplyTargetSelection(selector, ref frame, state, previousTargetId);
         if (executionEnabled && !IsStopped)
         {
             // 带伤害的目标突进距离上限单独下发（不污染 BMR 危险区的 WorldHints.IsDashSafe），供各职业突进规则自行判断。
@@ -1242,9 +1558,11 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         else
             ObserveQueuedGcdQueueState(in frame, state, deliver: true);
         FinalizePendingQueuedGcd(_execution.LastResult);
-        var desiredPositional = executionEnabled && !effectivePaused && !IsStopped && _rotation is not null
-            ? MeleePositionalAdvisor.Evaluate(in frame, _execution.LastGcdActionId, _rotation.Rotation.TryReadDesiredPositional())
+        var positionalActive = executionEnabled && !effectivePaused && !IsStopped && _rotation is not null;
+        var desiredPositional = positionalActive
+            ? MeleePositionalAdvisor.Evaluate(in frame, _execution.LastGcdActionId, _rotation!.Rotation.TryReadDesiredPositional())
             : MeleePositionalAdvisor.None;
+        PublishMeleePositionalSnapshot(in frame, desiredPositional, positionalActive ? _execution.LastGcdActionId : 0u);
         _ipcProvider?.PublishDesiredPositional(desiredPositional);
         var allowBmrPositionalBridge = _configuration.CombatRoutine.BossModIntegrationEnabled
             && _configuration.CombatRoutine.BossModPresetPositionalBridge
@@ -1796,8 +2114,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
     }
 
     private static bool HasRaiseStatus(in CombatFrame frame, ulong targetId) =>
-        (FrameQuery.Status(frame, targetId, RaisePendingStatusId) is { } s1 && (s1.RemainingMs is null or > 0))
-        || (FrameQuery.Status(frame, targetId, RaisePendingSpecialStatusId) is { } s2 && (s2.RemainingMs is null or > 0));
+        FrameworkRaiseDecision.HasPendingRaiseStatus(in frame, targetId);
 
     private static FrozenSet<uint> CollectRaiseActionIds()
     {
@@ -1823,7 +2140,14 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         return ids.ToFrozenSet();
     }
 
-    private void ApplyTargetSelection(ICombatFrameTargetSelector selector, ref CombatFrame frame, ExecutionHostState state, ulong? previousTargetId)
+    private void ApplyTargetSelection(
+        ICombatFrameTargetSelector selector,
+        ref CombatFrame frame,
+        in WorldHints targetWorldHints,
+        bool holdCasts,
+        float gcdRemainingMs,
+        float gcdDurationMs,
+        ulong? previousTargetId)
     {
         try
         {
@@ -1831,12 +2155,14 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                 ? _rotation?.Rotation : null;
             var targetingFrame = frame with
             {
+                WorldHints = targetWorldHints,
+                HoldCasts = holdCasts,
                 ExecutionHistory = _execution.TimelineHistory,
                 PriorityRequestHistory = _execution.PriorityRequestHistory,
                 ExecutionWindow = _execution.LastWindow with
                 {
-                    GcdRemainingMs = (long)state.GcdRemainingMs,
-                    GcdDurationMs = (long)state.GcdDurationMs
+                    GcdRemainingMs = (long)gcdRemainingMs,
+                    GcdDurationMs = (long)gcdDurationMs
                 }
             };
             var switched = selector.TrySelectTarget(targetingFrame, provider, _execution.Epoch, out var objectId, out var aoe);

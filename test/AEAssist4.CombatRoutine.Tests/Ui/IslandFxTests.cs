@@ -1,4 +1,5 @@
 using System.Numerics;
+using AEAssist4.Config;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Effects;
 using AEAssist4.Framework.Windows;
@@ -398,6 +399,48 @@ public sealed class IslandFxTests
         // 没有烘焙小字号字体（模拟器）时退回缩小正文字体。
         Assert.Equal(0, UiFont.PickFont(13f, 17f, 0f, 0f, out size));
         Assert.Equal(13f, size);
+    }
+
+    // 缩放选字：放大优先用标题字，介于小字与正文之间降采样正文，命中烘焙字号用原尺寸。
+    [Fact]
+    public void ScaledTextPicksTheSharpestBakedFontAcrossZoomRanges()
+    {
+        Assert.Equal(3, UiFont.PickScaledFont(22f, 17f, 13f, 11f, 22f, out var size));
+        Assert.Equal(22f, size);
+        Assert.Equal(3, UiFont.PickScaledFont(25.5f, 17f, 13f, 11f, 22f, out size));
+        Assert.Equal(25.5f, size);
+        Assert.Equal(0, UiFont.PickScaledFont(22f, 17f, 13f, 11f, 0f, out size));
+        Assert.Equal(22f, size);
+
+        Assert.Equal(0, UiFont.PickScaledFont(17f, 17f, 13f, 11f, 22f, out size));
+        Assert.Equal(17f, size);
+        Assert.Equal(0, UiFont.PickScaledFont(15f, 17f, 13f, 11f, 22f, out size));
+        Assert.Equal(15f, size);
+        Assert.Equal(1, UiFont.PickScaledFont(13f, 17f, 13f, 11f, 22f, out size));
+        Assert.Equal(13f, size);
+        Assert.Equal(2, UiFont.PickScaledFont(11f, 17f, 13f, 11f, 22f, out size));
+        Assert.Equal(11f, size);
+    }
+
+    [Fact]
+    public void StatusCapsuleSettingsNormalizeScaleAndBackgroundAlpha()
+    {
+        var defaults = new StatusCapsuleSettings();
+        Assert.Same(defaults, defaults.Normalize());
+        Assert.Equal(StatusCapsuleSettings.DefaultScale, defaults.Scale);
+        Assert.Equal(StatusCapsuleSettings.DefaultBackgroundAlpha, defaults.BackgroundAlpha);
+
+        var transparent = new StatusCapsuleSettings { Scale = 0f, BackgroundAlpha = 0f }.Normalize();
+        Assert.Equal(StatusCapsuleSettings.DefaultScale, transparent.Scale);
+        Assert.Equal(0f, transparent.BackgroundAlpha);
+
+        var outOfRange = new StatusCapsuleSettings { Scale = 3f, BackgroundAlpha = -0.2f }.Normalize();
+        Assert.Equal(StatusCapsuleSettings.MaxScale, outOfRange.Scale);
+        Assert.Equal(StatusCapsuleSettings.MinBackgroundAlpha, outOfRange.BackgroundAlpha);
+
+        var nonFinite = new StatusCapsuleSettings { Scale = float.NaN, BackgroundAlpha = float.NegativeInfinity }.Normalize();
+        Assert.Equal(StatusCapsuleSettings.DefaultScale, nonFinite.Scale);
+        Assert.Equal(StatusCapsuleSettings.DefaultBackgroundAlpha, nonFinite.BackgroundAlpha);
     }
 
     // 对勾一笔画出：先画短的那一笔，画完再画长的那一笔。

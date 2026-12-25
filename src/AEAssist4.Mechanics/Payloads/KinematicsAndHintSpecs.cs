@@ -47,6 +47,9 @@ public readonly struct KinematicsSpec
     /// <summary>是否为径向（true = 从原点向外推开/拉近；false = 沿 <see cref="DirectionRad"/> 定向推送）。</summary>
     public bool IsRadial { get; init; }
 
+    /// <summary>是否为左右分裂定向击退（相对于来源原点与 <see cref="DirectionRad"/> 分界线，右侧推向 +90°、左侧推向 -90°）。</summary>
+    public bool IsSplitLeftRight { get; init; }
+
     /// <summary>防击退免疫状态是否可豁免本机制。</summary>
     public bool ImmuneCanNegate { get; init; }
 
@@ -56,10 +59,13 @@ public readonly struct KinematicsSpec
     /// <summary>附加参数（如状态 ExtraParam 或正负方向标志）。</summary>
     public int ExtraParam { get; init; }
 
-    /// <summary>将击退规约转换为求解器 <see cref="KnockbackPreImage"/>（保留定向与径向语义）。</summary>
+    /// <summary>将击退规约转换为求解器 <see cref="KnockbackPreImage"/>（保留定向、径向与左右分裂语义）。</summary>
     public KnockbackPreImage ToKnockbackPreImage()
     {
         var dist = MathF.Abs(DistanceYalms);
+        if (IsSplitLeftRight)
+            return KnockbackPreImage.CreateSplitLeftRight(OriginXZ, DirectionRad, dist, EndSec, canBePreventedByAntiKnockback: ImmuneCanNegate);
+
         if (!IsRadial)
         {
             var dir = MechanicsMath.DirectionFromFacing(DirectionRad);
@@ -115,7 +121,9 @@ public enum PriorityTargetKind : byte
     /// <summary>驱散敌方增益。</summary>
     Dispel = 2,
     /// <summary>特定引导目标。</summary>
-    BaitTarget = 3
+    BaitTarget = 3,
+    /// <summary>禁止攻击目标（如无敌或需停手目标）。</summary>
+    Forbidden = 4
 }
 
 /// <summary>转火/打断/驱散优先目标规约（纯值类型）。</summary>
@@ -198,7 +206,9 @@ public enum CombatHintKind : byte
     /// <summary>打断提示。</summary>
     Interrupt = 6,
     /// <summary>死刑单体/分摊预警。</summary>
-    TankBuster = 7
+    TankBuster = 7,
+    /// <summary>治疗检测预警（如满血/死宣奶满）。</summary>
+    HealCheck = 8
 }
 
 /// <summary>战斗协同提示规约（纯值类型）。</summary>

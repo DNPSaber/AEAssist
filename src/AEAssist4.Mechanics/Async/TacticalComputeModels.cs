@@ -427,6 +427,12 @@ public sealed class TacticalInputSlot
     public float StopFlushMarginSec;
     /// <summary>当前目标规约。</summary>
     public GoalSpec Goal;
+    /// <summary>分层硬约束多槽缓冲（非空时优先于单 <see cref="Goal"/> 生效，支持多硬约束求交集与优先级裁决）。</summary>
+    public HardConstraintBuffer HardConstraints;
+    /// <summary>全职业连续战斗输出价值场（<see cref="CombatValueField.IsActive"/> 为 true 时启用）。</summary>
+    public CombatValueField CombatValue;
+    /// <summary>可用离散位移能力定长缓冲（为空时与纯步行求解 100% 等价）。</summary>
+    public MobilityOptionBuffer MobilityOptions;
     /// <summary>当前目标绝对截止时刻（秒；正无穷表示无截止死线）。</summary>
     public float GoalDeadlineSec = float.PositiveInfinity;
     /// <summary>延迟预算模型。</summary>
@@ -532,7 +538,7 @@ public sealed class TacticalInputSlot
             }
         }
 
-        // 2. 目标规约核心参数（分摊/踩塔/槽位/近战环变更均应触发边沿）。
+        // 2. 目标规约核心参数（分摊/踩塔/槽位/近战环/多硬约束变更均应触发边沿）。
         h = (h ^ (ulong)Goal.Kind) * prime;
         if (Goal.Kind != GoalKind.None)
         {
@@ -542,6 +548,24 @@ public sealed class TacticalInputSlot
             var goalFlags = (Goal.RequiresExactOccupancy ? 1UL : 0UL)
                 | ((ulong)Goal.DesiredPositional << 1);
             h = (h ^ goalFlags) * prime;
+        }
+        if (!HardConstraints.IsEmpty)
+        {
+            var hcCount = HardConstraints.Count;
+            h = (h ^ (ulong)hcCount) * prime;
+            for (var i = 0; i < hcCount; i++)
+            {
+                var e = HardConstraints[i];
+                h = (h ^ (((ulong)e.Priority << 16) | ((ulong)e.Goal.Kind << 8) | (e.HasForbiddenFacingArc ? 1UL : 0UL) | (e.EnforcePositionOutsideFacingArc ? 2UL : 0UL))) * prime;
+                h = (h ^ PackQuantized2(e.Goal.TargetPosition.X, e.Goal.TargetPosition.Y, 2f)) * prime;
+                h = (h ^ PackQuantized2(e.Goal.MinRangeYalms, e.Goal.MaxRangeYalms, 2f)) * prime;
+                if (e.HasForbiddenFacingArc)
+                {
+                    h = (h ^ PackQuantized2(e.ForbiddenFacingArc.CenterAngleRad, e.ForbiddenFacingArc.HalfAngleRad, 5f)) * prime;
+                    if (e.EnforcePositionOutsideFacingArc)
+                        h = (h ^ PackQuantized2(e.FacingSourcePosition.X, e.FacingSourcePosition.Y, 2f)) * prime;
+                }
+            }
         }
 
         // 3. 静止/热病/冻结保护窗状态。
@@ -658,7 +682,7 @@ public sealed class TacticalInputSlot
             item = (item ^ (((ulong)aff.TriggerKind << 24) | ((ulong)aff.StateOp << 16) | ((ulong)aff.FromIslandId << 8) | aff.ToIslandId)) * prime;
             item = (item ^ PackQuantized2(aff.TriggerXZ.X, aff.TriggerXZ.Y, 2f)) * prime;
             item = (item ^ PackQuantized2(aff.LandingXZ.X, aff.LandingXZ.Y, 2f)) * prime;
-            item = (item ^ ((ulong)aff.LaunchMode | ((ulong)aff.StateDeltaMask << 8) | (aff.IsOneShotConsumable ? (1UL << 24) : 0UL) | (aff.HasLandingXZ ? (1UL << 25) : 0UL))) * prime;
+            item = (item ^ ((ulong)aff.LaunchMode | ((ulong)aff.StateDeltaMask << 8) | (aff.IsOneShotConsumable ? (1UL << 24) : 0UL) | (aff.HasLandingXZ ? (1UL << 25) : 0UL) | (aff.ForceExecute ? (1UL << 26) : 0UL))) * prime;
             var mixed = Mix64(item);
             affSum = unchecked(affSum + mixed);
             affXor ^= Mix64(mixed ^ 0x9E3779B97F4A7C15UL);
@@ -696,7 +720,7 @@ public sealed class TacticalInputSlot
         HasObservedAntiKnockbackImmunity = false; AntiKnockbackImmunityRemainingSec = 0f;
         EffectiveGcdSec = 2.5f; HasActiveLeyLines = false; ActiveLeyLinesCenterXZ = Vector2.Zero;
         CurrentCastTotalSec = 0f; NextCastDurationSec = null; StopFlushMarginSec = 0f;
-        Goal = GoalSpec.None(); GoalDeadlineSec = float.PositiveInfinity; LatencyBudget = LatencyBudgetModel.Default; SolverConfig = SolverConfig.Default;
+        Goal = GoalSpec.None(); HardConstraints = HardConstraintBuffer.Empty; CombatValue = CombatValueField.None; MobilityOptions = MobilityOptionBuffer.Empty; GoalDeadlineSec = float.PositiveInfinity; LatencyBudget = LatencyBudgetModel.Default; SolverConfig = SolverConfig.Default;
         ArenaSummary = new TacticalArenaSummary { Arena = ArenaBounds.CreateUnbounded() };
         CorridorPatch.Reset();
         StillnessWindow = default;
@@ -839,6 +863,18 @@ public sealed class CommittedTrajectoryPlan
     public bool HasActiveTransitionAction;
     /// <summary>当前可执行阶段的首个非平面过渡动作段（仅 <see cref="HasActiveTransitionAction"/> 为 true 时有效）。</summary>
     public TrajectorySegment ActiveTransitionSegment;
+    /// <summary>Stage 0 是否采用了「火中取栗（等待旧威胁结算后跨入）」时空解。</summary>
+    public bool UsedAftermathCandidate;
+    /// <summary>Stage 0 目标点对应的 Stage +1/+2 前瞻 Cost-to-Go 估计值（雅尔姆等效）。</summary>
+    public float Stage1CostToGoYalms;
+    /// <summary>Stage 0 目标点满足的硬约束条数。</summary>
+    public int SatisfiedHardConstraintCount;
+    /// <summary>参与求解的硬约束总条数。</summary>
+    public int TotalHardConstraintCount;
+    /// <summary>Stage 0 目标点对应的连续战斗输出价值代价。</summary>
+    public float CombatValueCost;
+    /// <summary>规划器选出的离散位移边执行方案（Evade / ReEngage / AnchorReturn）。</summary>
+    public PlannedMobilityAction PlannedMobility;
 
     /// <summary>获取当前可执行阶段（Stage 0，排除后续虚线前瞻段）的轨迹段数量。</summary>
     public int GetStage0SegmentCount()
@@ -896,6 +932,9 @@ public sealed class CommittedTrajectoryPlan
         MustInterruptCast = false; SolvedAtSec = 0f; CommitAtSec = 0f; Epoch = 0; Generation = 0;
         InputSampledAtMs = 0; SolveDurationMicroseconds = 0; WasPreempted = false; IsValid = false;
         HasActiveTransitionAction = false; ActiveTransitionSegment = default;
+        UsedAftermathCandidate = false; Stage1CostToGoYalms = 0f;
+        SatisfiedHardConstraintCount = 0; TotalHardConstraintCount = 0; CombatValueCost = 0f;
+        PlannedMobility = PlannedMobilityAction.None;
     }
 
     /// <summary>原地深拷贝。</summary>
@@ -939,6 +978,12 @@ public sealed class CommittedTrajectoryPlan
         SolveDurationMicroseconds = source.SolveDurationMicroseconds; WasPreempted = source.WasPreempted; IsValid = source.IsValid;
         HasActiveTransitionAction = source.HasActiveTransitionAction;
         ActiveTransitionSegment = source.ActiveTransitionSegment;
+        UsedAftermathCandidate = source.UsedAftermathCandidate;
+        Stage1CostToGoYalms = source.Stage1CostToGoYalms;
+        SatisfiedHardConstraintCount = source.SatisfiedHardConstraintCount;
+        TotalHardConstraintCount = source.TotalHardConstraintCount;
+        CombatValueCost = source.CombatValueCost;
+        PlannedMobility = source.PlannedMobility;
     }
 
     /// <summary>O(1) 插值采样（仅评估当前可执行阶段，不驱动预览段或后续虚线前瞻段）。</summary>

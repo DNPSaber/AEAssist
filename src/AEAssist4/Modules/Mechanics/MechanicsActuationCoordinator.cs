@@ -96,7 +96,7 @@ public readonly struct MechanicsActuationOutput
 /// 三层防延迟双切锁副本特殊技能（<c>DutyAction</c>）及弹跳/传送防回弹抑制（<c>JumpPad</c>/<c>Portal</c>）。
 /// 当全部自动执行开关关闭时严格运行于干跑只读顾问模式，不发起任何移动、交互、目标切换或技能提交。
 /// </summary>
-public sealed class MechanicsActuationCoordinator
+public sealed class MechanicsActuationCoordinator : IMobilityScheduleSource
 {
     /// <summary>向战斗调度器提交副本特殊技能预约时使用的来源标识。</summary>
     public const string ScheduleSource = "mechanic-duty-action";
@@ -167,6 +167,13 @@ public sealed class MechanicsActuationCoordinator
     private MechanicActionScheduleRequest _pendingDutyActionRequest;
     private bool _shouldCancelPendingDutyAction;
 
+    // 供 CombatScheduler 同帧消费的零分配主动离散位移预约槽位。
+    private bool _hasPendingMobility;
+    private MobilityScheduleRequest _pendingMobilityRequest;
+    private bool _shouldCancelPendingMobility;
+    private uint _lastConfirmedMobilityActionId;
+    private long _lastConfirmedMobilityAtMs = long.MinValue;
+
     // 暂存本帧挂起提交的语义元数据与提交前动作序号，供 ConfirmDutyActionSubmitted 立即上锁。
     private TrajectoryActionMeta _pendingSubmitMeta;
     private TraversalStateSnapshot _pendingSubmitState;
@@ -209,6 +216,56 @@ public sealed class MechanicsActuationCoordinator
     /// <summary>本帧是否要求撤销战斗调度器中旧的机制副本特殊技能预约。</summary>
     public bool ShouldCancelPendingDutyAction => _shouldCancelPendingDutyAction;
 
+    /// <summary>当前挂起的机制主动离散位移预约请求（供 <see cref="CombatScheduler"/> 消费）。</summary>
+    public MobilityScheduleRequest? PendingMobilityRequest =>
+        _hasPendingMobility ? _pendingMobilityRequest : null;
+
+    /// <summary>本帧是否要求撤销战斗调度器中旧的机制主动离散位移预约。</summary>
+    public bool ShouldCancelPendingMobility => _shouldCancelPendingMobility;
+
+    /// <summary>最近一次已由调度器确认提交的离散位移技能 ID。</summary>
+    public uint LastConfirmedMobilityActionId => _lastConfirmedMobilityActionId;
+
+    /// <summary>最近一次已由调度器确认提交离散位移的单调时间戳（毫秒）。</summary>
+    public long LastConfirmedMobilityAtMs => _lastConfirmedMobilityAtMs;
+
+    /// <summary>发布本帧待调度的机制主动离散位移预约请求（零堆分配）。</summary>
+    internal void PublishPendingMobility(in MobilityScheduleRequest request)
+    {
+        _hasPendingMobility = true;
+        _pendingMobilityRequest = request;
+        _shouldCancelPendingMobility = false;
+    }
+
+    /// <summary>请求撤销战斗调度器中旧的机制主动离散位移预约。</summary>
+    internal void RequestCancelPendingMobility()
+    {
+        _hasPendingMobility = false;
+        _pendingMobilityRequest = default;
+        _shouldCancelPendingMobility = true;
+    }
+
+    /// <summary>清除当前帧离散位移撤销标记（无变化帧保持静默）。</summary>
+    internal void ClearMobilityBridgeFlags()
+    {
+        _hasPendingMobility = false;
+        _pendingMobilityRequest = default;
+        _shouldCancelPendingMobility = false;
+    }
+
+    /// <inheritdoc />
+    public void ConfirmMobilityActionSubmitted(uint actionId, long nowMs)
+    {
+        if (actionId == 0u)
+            return;
+
+        _hasPendingMobility = false;
+        _pendingMobilityRequest = default;
+        _shouldCancelPendingMobility = false;
+        _lastConfirmedMobilityActionId = actionId;
+        _lastConfirmedMobilityAtMs = nowMs;
+    }
+
     /// <summary>当前受冷却抑制的交互物 ID（0 表示无）。</summary>
     public uint SuppressedAffordanceId => _suppressedAffordanceId;
 
@@ -232,6 +289,11 @@ public sealed class MechanicsActuationCoordinator
         _hasPendingDutyAction = false;
         _pendingDutyActionRequest = default;
         _shouldCancelPendingDutyAction = true;
+        _hasPendingMobility = false;
+        _pendingMobilityRequest = default;
+        _shouldCancelPendingMobility = true;
+        _lastConfirmedMobilityActionId = 0u;
+        _lastConfirmedMobilityAtMs = long.MinValue;
         _pendingSubmitHasActionSeq = false;
         _pendingSubmitActionSeq = 0;
         _pendingSubmitMeta = default;

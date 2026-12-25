@@ -85,6 +85,7 @@ jobs:
         run: |
           dotnet test/AEAssist4.Mechanics.Tests/bin/x64/Debug/AEAssist4.Mechanics.Tests.dll -automated -noColor
           dotnet test/AEAssist4.DutyFlow.Tests/bin/x64/Debug/AEAssist4.DutyFlow.Tests.dll -automated -noColor
+          dotnet test/AEAssist4.NativeLayout.Tests/bin/x64/Debug/AEAssist4.NativeLayout.Tests.dll -automated -noColor
           node .agents/scripts/run-tests.mjs --dll test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll --shards 2
 
       - name: Duty data validate

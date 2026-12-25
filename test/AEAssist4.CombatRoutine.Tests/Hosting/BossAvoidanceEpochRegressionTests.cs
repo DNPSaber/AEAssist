@@ -49,7 +49,7 @@ public sealed class BossAvoidanceEpochRegressionTests
             entities: [BossEnemy(), HelperCaster(HerpekarisPoisonActionId, isCasting: true, remainingMs: 5_000L, totalMs: 5_000L)],
             events: [castStarted]);
 
-        Span<HazardPrimitive> resolved = stackalloc HazardPrimitive[16];
+        Span<HazardPrimitive> resolved = new HazardPrimitive[16];
         var resolvedCount = rig.Coordinator.CopyResolvedHazardPrimitives(resolved);
         Assert.True(resolvedCount >= 1);
         Assert.InRange(resolved[0].EndSec, 460.7f, 461.0f);
@@ -356,6 +356,7 @@ public sealed class BossAvoidanceEpochRegressionTests
             _scriptCacheDir = Path.Combine(Path.GetTempPath(), "ae4-origenics-cache-" + Guid.NewGuid().ToString("N"));
             var clock = new ZeroClock();
             Host = new EncounterHost(Config, computeClock: clock, scriptCacheDirectoryOverride: _scriptCacheDir);
+            Host.PrewarmTerritoryForReplay(OrigenicsTerritoryId, TimeSpan.FromSeconds(30));
             Hints = new MechanicsWorldHintsChannel();
             Coordinator = new MechanicsCoordinator(
                 Config,

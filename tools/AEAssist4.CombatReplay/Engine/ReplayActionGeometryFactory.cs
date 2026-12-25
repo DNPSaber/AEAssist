@@ -1,16 +1,23 @@
+using System.Collections.Concurrent;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Mechanics;
 using AEAssist4.Simulator.Mocks;
+using Lumina;
+using Lumina.Data;
+using LuminaAction = Lumina.Excel.Sheets.Action;
 
 namespace AEAssist4.CombatReplay.Engine;
 
 /// <summary>
 /// 离线动作几何表填充器：
-/// 从仓库或运行目录的 <c>data/duties/mechanics/*.mechanics.json</c> 提取真实动作几何并写入 <see cref="MockMemApiData"/>，
-/// 彻底消灭 <c>EmptyActionGeometryData</c>，确保离线 <c>AutoHazardSensor</c> 与真机几何语义对齐。
+/// 旧版声明式 <c>mechanics/*.mechanics.json</c> 已由 C# <c>IEncounterScript</c> 取代；
+/// 离线回放可经 <see cref="PopulateFromLuminaSqpack"/> 从本地 FFXIV sqpack 提取并缓存真实敌方动作几何。
 /// </summary>
 internal static class ReplayActionGeometryFactory
 {
+    private static readonly ConcurrentDictionary<string, Dictionary<uint, ActionGeometryInfo>> LuminaGeometryCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>解析默认 <c>data/duties</c> 或运行目录 <c>Duties</c> 路径。</summary>
     public static string? ResolveDutiesDirectory(string? explicitDir = null)
     {
@@ -36,71 +43,102 @@ internal static class ReplayActionGeometryFactory
         return null;
     }
 
-    /// <summary>从 <see cref="DutyDataCatalog"/> 填充 <see cref="MockMemApiData"/> 动作几何表。</summary>
-    public static int PopulateFromCatalog(MockMemApiData data, DutyDataCatalog catalog, uint territoryId = 0u)
+    /// <summary>解析可用的本地 Lumina sqpack 目录（显式参数 → <c>AE4_LUMINA_SQPACK</c> → <c>FFXIV_SQPACK_PATH</c>）。</summary>
+    public static string? ResolveLuminaSqpackPath(string? explicitSqpackPath)
     {
-        var count = 0;
-        if (territoryId != 0u && catalog.TryGetByTerritoryId(territoryId, out var bundle) && bundle.Mechanics is not null)
-        {
-            count += PopulateDocument(data, bundle.Mechanics);
-            return count;
-        }
+        var candidate = !string.IsNullOrWhiteSpace(explicitSqpackPath)
+            ? explicitSqpackPath
+            : Environment.GetEnvironmentVariable("AE4_LUMINA_SQPACK");
+        if (string.IsNullOrWhiteSpace(candidate))
+            candidate = Environment.GetEnvironmentVariable("FFXIV_SQPACK_PATH");
+        if (string.IsNullOrWhiteSpace(candidate))
+            return null;
 
-        if (catalog.Manifest is null)
+        var full = Path.GetFullPath(candidate.Trim());
+        return Directory.Exists(full) ? full : null;
+    }
+
+    /// <summary>
+    /// 从本地 FFXIV sqpack 提取所有非玩家动作（<c>CastType != 0</c>）的几何信息并写入 <see cref="MockMemApiData"/>；
+    /// 结果按规范化 sqpack 路径进程内缓存，多场/多职业回放只开启一次 sqpack。
+    /// </summary>
+    public static int PopulateFromLuminaSqpack(MockMemApiData data, string? explicitSqpackPath)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        var sqpackPath = ResolveLuminaSqpackPath(explicitSqpackPath);
+        if (sqpackPath is null)
             return 0;
 
-        foreach (var entry in catalog.Manifest.Entries)
-        {
-            if (catalog.TryGetByDutyKey(entry.DutyKey, out var duty) && duty.Mechanics is not null)
-                count += PopulateDocument(data, duty.Mechanics);
-        }
+        var cacheMiss = !LuminaGeometryCache.ContainsKey(sqpackPath);
+        var cache = LuminaGeometryCache.GetOrAdd(sqpackPath, LoadGeometriesFromSqpack);
+        if (cacheMiss && !string.IsNullOrWhiteSpace(explicitSqpackPath))
+            Console.Error.WriteLine($"[CombatReplay] Lumina ActionGeometry loaded: count={cache.Count} from '{sqpackPath}'");
 
-        return count;
+        foreach (var kv in cache)
+            data.SetActionGeometry(kv.Key, kv.Value);
+        return cache.Count;
     }
 
-    private static int PopulateDocument(MockMemApiData data, DutyMechanicsDocument doc)
+    private static Dictionary<uint, ActionGeometryInfo> LoadGeometriesFromSqpack(string sqpackPath)
     {
-        var count = 0;
-        count += PopulateRules(data, doc.GlobalRules);
-        foreach (var stage in doc.Stages)
-            count += PopulateRules(data, stage.Rules);
-        return count;
-    }
+        var result = new Dictionary<uint, ActionGeometryInfo>(16384);
+        Language[] candidateLanguages =
+        [
+            Language.ChineseSimplified,
+            Language.English,
+            Language.Japanese,
+            Language.None,
+        ];
 
-    private static int PopulateRules(MockMemApiData data, IReadOnlyList<MechanicRuleDef> rules)
-    {
-        var added = 0;
-        for (var i = 0; i < rules.Count; i++)
+        var gameData = new GameData(sqpackPath, new LuminaOptions
         {
-            var rule = rules[i];
-            if (rule.Trigger.Id == 0u || rule.Action != MechanicActionKind.Hazard)
-                continue;
-            if (!float.IsFinite(rule.Param1) || rule.Param1 <= 0f)
-                continue;
+            DefaultExcelLanguage = Language.ChineseSimplified,
+        });
 
-            byte castType = rule.Shape switch
+        foreach (var lang in candidateLanguages)
+        {
+            Lumina.Excel.ExcelSheet<LuminaAction>? sheet;
+            try
             {
-                MechanicShapeKind.Circle => 2,
-                MechanicShapeKind.Cone => 3,
-                MechanicShapeKind.Rect => 4,
-                MechanicShapeKind.Cross => 8,
-                MechanicShapeKind.Donut => 10,
-                _ => 2,
-            };
+                sheet = gameData.GetExcelSheet<LuminaAction>(lang);
+            }
+            catch
+            {
+                continue;
+            }
 
-            var range = (byte)Math.Clamp(MathF.Round(rule.Param1), 1f, byte.MaxValue);
-            byte xMod;
-            if (rule.Shape is MechanicShapeKind.Rect or MechanicShapeKind.Cross)
-                xMod = float.IsFinite(rule.Param2) ? (byte)Math.Clamp(MathF.Round(rule.Param2 * 2f), 1f, byte.MaxValue) : (byte)0;
-            else if (rule.Shape == MechanicShapeKind.Donut)
-                xMod = float.IsFinite(rule.Param2) && rule.Param2 > 0f ? (byte)Math.Clamp(MathF.Round(rule.Param2), 1f, byte.MaxValue) : (byte)0;
-            else
-                xMod = 0;
+            if (sheet is null)
+                continue;
 
-            data.SetActionGeometry(rule.Trigger.Id, new ActionGeometryInfo(castType, range, xMod));
-            added++;
+            foreach (var row in sheet)
+            {
+                if (row.RowId == 0u || row.IsPlayerAction || row.CastType == 0)
+                    continue;
+
+                result[row.RowId] = new ActionGeometryInfo(
+                    CastType: row.CastType,
+                    EffectRange: row.EffectRange,
+                    XAxisModifier: row.XAxisModifier,
+                    Range: row.Range,
+                    TargetArea: row.TargetArea,
+                    OmenId: (ushort)row.Omen.RowId);
+            }
+
+            if (result.Count > 0)
+                return result;
         }
 
-        return added;
+        return result;
+    }
+
+    /// <summary>
+    /// 声明式机制 JSON 已移除，此方法返回 0；离线回放使用脚本自身注册或录制/Lumina 动作几何。
+    /// </summary>
+    public static int PopulateFromCatalog(MockMemApiData data, DutyDataCatalog catalog, uint territoryId = 0u)
+    {
+        _ = data;
+        _ = catalog;
+        _ = territoryId;
+        return 0;
     }
 }

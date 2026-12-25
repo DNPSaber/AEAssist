@@ -13,15 +13,18 @@ public sealed class Knockback : EncounterComponent
 
     /// <summary>构造击退/吸引组件。</summary>
     public Knockback(EncounterModule module, uint actionId, float distanceYalms,
-        bool isRadial = true, bool ignoreImmunity = false, bool isDrawIn = false, float? fixedDirectionRad = null)
+        bool isRadial = true, bool ignoreImmunity = false, bool isDrawIn = false,
+        float? fixedDirectionRad = null, bool isSplitLeftRight = false, Vector2? fixedOriginXZ = null)
         : base(module)
     {
         ActionId = actionId;
         DistanceYalms = MathF.Max(0.5f, distanceYalms);
-        IsRadial = isRadial;
+        IsRadial = !isSplitLeftRight && isRadial;
+        IsSplitLeftRight = isSplitLeftRight;
         IgnoreImmunity = ignoreImmunity;
         IsDrawIn = isDrawIn;
         FixedDirectionRad = fixedDirectionRad;
+        FixedOriginXZ = fixedOriginXZ;
     }
 
     /// <summary>击退动作 ID。</summary>
@@ -30,12 +33,16 @@ public sealed class Knockback : EncounterComponent
     public float DistanceYalms { get; }
     /// <summary>是否为径向击退（false = 定向击退）。</summary>
     public bool IsRadial { get; }
+    /// <summary>是否为左右分裂定向击退（+90° / -90°）。</summary>
+    public bool IsSplitLeftRight { get; }
     /// <summary>是否无视防击退免疫。</summary>
     public bool IgnoreImmunity { get; }
     /// <summary>是否为吸引。</summary>
     public bool IsDrawIn { get; }
     /// <summary>可选固定定向击退方向弧度（优先于施法旋转角）。</summary>
     public float? FixedDirectionRad { get; }
+    /// <summary>可选固定击退原点/分界线锚点（优先于施法者与地面坐标，如场地正中左右分裂击退）。</summary>
+    public Vector2? FixedOriginXZ { get; }
 
     /// <inheritdoc />
     public override void Reset() => _active = false;
@@ -45,7 +52,7 @@ public sealed class Knockback : EncounterComponent
     {
         if (cast.ActionId != ActionId) return;
         _active = true;
-        _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+        _originXZ = FixedOriginXZ ?? (cast.HasLocation ? cast.LocationXZ : caster.PosXZ);
         _directionRad = FixedDirectionRad ?? cast.RotationRad;
         _startSec = nowSec;
         _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f;
@@ -64,6 +71,13 @@ public sealed class Knockback : EncounterComponent
     }
 
     /// <inheritdoc />
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        if (ActionId != 0u)
+            sink.RegisterOwnedActionId(ActionId);
+    }
+
+    /// <inheritdoc />
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
         if (!_active) return;
@@ -76,6 +90,7 @@ public sealed class Knockback : EncounterComponent
             StartSec = _startSec,
             EndSec = _endSec,
             IsRadial = IsRadial,
+            IsSplitLeftRight = IsSplitLeftRight,
             ImmuneCanNegate = !IgnoreImmunity,
             TargetPartyMask = PartyBitMask.All8
         });
@@ -140,13 +155,62 @@ public sealed class ForcedMarch : EncounterComponent
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
         if (!_active) return;
+        var optimalFacingRad = SolveOptimalFacingRad(in world, _directionOffsetRad, MarchDistanceYalms);
+        var travelDirRad = MechanicsMath.NormalizeSignedAngle(optimalFacingRad + _directionOffsetRad);
         sink.SubmitKinematicsOverride(new KinematicsSpec
         {
             Kind = KinematicsKind.ForcedMarch, OriginXZ = world.Player.PosXZ,
-            DirectionRad = MechanicsMath.NormalizeSignedAngle(world.Player.FacingRad + _directionOffsetRad),
+            DirectionRad = travelDirRad,
             DistanceYalms = MarchDistanceYalms, StartSec = _startSec, EndSec = _endSec,
             TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8
         });
+    }
+
+    /// <summary>求解保持强制移动终点与路径落在场地边界内的最优玩家朝向弧度（零堆分配）。</summary>
+    public static float SolveOptimalFacingRad(in EncounterWorldView world, float directionOffsetRad, float marchDistanceYalms)
+    {
+        var arena = world.Arena.ToArenaBounds();
+        var currentFacing = world.Player.FacingRad;
+        if (arena.IsUnbounded)
+            return MechanicsMath.NormalizeSignedAngle(currentFacing);
+
+        var pos = world.Player.PosXZ;
+        var dist = MathF.Max(0.5f, marchDistanceYalms);
+        var bestFacing = MechanicsMath.NormalizeSignedAngle(currentFacing);
+        var bestScore = float.NegativeInfinity;
+        const int SampleCount = 24;
+
+        for (var i = 0; i < SampleCount; i++)
+        {
+            var deltaAng = (MechanicsMath.TwoPi / SampleCount) * i;
+            var candFacing = MechanicsMath.NormalizeSignedAngle(currentFacing + deltaAng);
+            var marchDir = MechanicsMath.DirectionFromFacing(candFacing + directionOffsetRad);
+            var landing = pos + (marchDir * dist);
+            var endSdf = arena.SignedDistanceInside(landing, applyPlayerInset: true);
+
+            // 检查中段采样，防止路径穿过场地中间空洞。
+            var pathMinSdf = endSdf;
+            for (var s = 1; s <= 4; s++)
+            {
+                var pt = pos + (marchDir * (dist * (s * 0.2f)));
+                var segSdf = arena.SignedDistanceInside(pt, applyPlayerInset: true);
+                if (segSdf < pathMinSdf)
+                    pathMinSdf = segSdf;
+            }
+
+            var turnPenalty = MathF.Abs(MechanicsMath.AngleDelta(currentFacing, candFacing)) * 0.15f;
+            var score = pathMinSdf - turnPenalty;
+            if (pathMinSdf >= 0f && endSdf >= 0f)
+                score += 100f;
+
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestFacing = candFacing;
+            }
+        }
+
+        return bestFacing;
     }
 
     private void Activate(uint statusId, float offsetRad, float nowSec, float remainingSec)
@@ -192,6 +256,13 @@ public sealed class Gaze : EncounterComponent
     public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
         if (cast.ActionId == ActionId) _active = false;
+    }
+
+    /// <inheritdoc />
+    public override void RegisterOwnedIds(IMechanicSink sink)
+    {
+        if (ActionId != 0u)
+            sink.RegisterOwnedActionId(ActionId);
     }
 
     /// <inheritdoc />

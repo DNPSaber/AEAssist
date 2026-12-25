@@ -30,6 +30,13 @@ public sealed class DutyFlowRecordingSample
     public DutyFlowVector3 Position { get; set; }
     public uint TerritoryId { get; set; }
     public bool InCombat { get; set; }
+
+    /// <summary>
+    /// 采样时主角是否处于外部控制、过场、剧情占用或跨区读图等非自主移动状态。
+    /// 离线导入阶段视同路径断点（不进入可重放路线，也不与前后采样直接连通或误判为跳点）。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsControlSuspended { get; set; }
 }
 
 /// <summary>原始录制事件类别。</summary>

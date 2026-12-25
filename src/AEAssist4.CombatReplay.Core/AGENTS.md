@@ -5,6 +5,7 @@
 - `FflogsBundleModels.cs` — FFLogs 缓存模型（`FflogsCachedFightBundle`、`FflogsEncounterEvent`、`ReplayAugmentDocument`、`ReplayActionHitRule`）。
 - `ReplayTimelineModels.cs` — 统一回放时间线（`ReplayFightTimeline`、`ReplayActorTrack`、`ReplayTimelineEvent`；离散事件可携带来源/目标血量字段）。
 - `ReplayInputLoader.cs` — FFLogs 缓存与 `combat-log-v1` 双输入加载器，产出 `ReplayFightTimeline`。
+- `Evaluation/` — 四轴自动化评测与门禁纯库（`FourAxisEvaluationModels`、`FourAxisMetricsTracker`、`FourAxisMetricsCalculator`、`FourAxisReportFormatter`、`FourAxisGateThresholds`、`FourAxisGateResult`、`FourAxisComparisonModels`、`FourAxisBenchmarkGate`、`FourAxisGateReportFormatter`）。
 
 约定：不要在其它工程里另建第二套 FFLogs bundle 或回放事件模型；新增回放输入字段先改这里，再同步 `tools/AEAssist4.CombatReplay` 与模拟世界驱动器。
 

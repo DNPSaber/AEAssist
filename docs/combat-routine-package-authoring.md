@@ -132,6 +132,25 @@ Standard 是唯一作者 UI，运行期统一渲染为三大独立浮窗：**Pop
 - 回调经 `AEAssist4.CombatRoutine.Contracts.Authoring` 扩展方法读取本帧不可变设置快照：`ReadBool` / `ReadInt` / `ReadFloat` / `ReadString`（仅 Text）/ `ReadOption`（仅 Select）/ `ReadStringList` / `ReadSteps`。修改在下一帧 publication 生效。
 - 命名命令支持附加 `CommandSpec`（摘要、分类、参数声明与示例），供 C# 时间轴脚本参数校验与 `timeline-api.md` / `timeline-api.json` 文档自动导出；`rotation.Facts(...)` 声明 `Bool` / `Int64` / `FiniteDouble` / `Text` 实时命名事实，在 `OnUpdate` 中以静态常量无分配写入 `context.SetFact(...)`。
 
+### 自绘面板同步宿主全局开关与副本模式
+
+自定义页签（`ICustomUiTab`）与独立面板（`IAcrStandalonePanel`）在单次 `Draw` 调用内可通过 `context.HostControls`（`IHostCombatControls`）读写 AE4 的 7 项全局战斗开关（`Burst`、`Aoe`、`AutoInterrupt`、`AutoMitigation`、`AutoPotion`、`DungeonSaveBurst`、`AutoPeloton`）与副本战斗模式（`CombatDutyMode`）。
+
+- `HostControls` 仅在当次 `Draw` 作用域内有效，切勿跨帧或静态缓存；循环暂停、停手或禁用期间仍可读写，可经 `RunState` 展示当前运行态。
+- `HostToggleState` 区分玩家偏好（`Setting`）与当前生效状态（`Effective`）：当时间轴暂缓（`Timeline`）、命令爆发抑制（`CommandSuppression`）或依赖开关未生效（`DependencyDisabled`）时，`Setting` 保持为 `true` 而 `Effective` 为 `false`，面板应展示「全局已开，当前受限」。面板写入只修改玩家偏好，不会清除临时限制。
+- 切换 `CombatDutyMode` 后，若当前 ACR 不支持目标模式或用户配置了不同的首选，下一帧宿主会按原生规则切换循环。
+
+```csharp
+var host = context.HostControls;
+if (host.IsAvailable && host.TryReadToggle(HostCombatToggle.Burst, out var burst))
+{
+    var label = burst.Setting && !burst.Effective ? "Burst (Held)" : "Burst";
+    var enabled = burst.Setting;
+    if (ImGui.Checkbox(label, ref enabled))
+        host.SetToggle(HostCombatToggle.Burst, enabled);
+}
+```
+
 ### 三档绑定
 
 | 档 | 决策方 | 行为 |

@@ -1,3 +1,4 @@
+using AEAssist4.CombatRoutine;
 using AEAssist4.Config;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
@@ -29,6 +30,7 @@ internal sealed class ActionsModule : IModule
     private readonly IMemApiTextures _textures;
     private readonly IMemApiClient _client;
     private readonly IPotionItemResolver _potions;
+    private readonly ICombatRoutineService? _combatRoutine;
 
     private readonly Action _drawActionControl;
     private readonly Action _drawItemControl;
@@ -65,7 +67,8 @@ internal sealed class ActionsModule : IModule
         IMemApiIcon icons,
         IMemApiTextures textures,
         IMemApiClient client,
-        IPotionItemResolver potions)
+        IPotionItemResolver potions,
+        ICombatRoutineService? combatRoutine = null)
     {
         _configuration = configuration;
         _pluginInterface = pluginInterface;
@@ -74,6 +77,7 @@ internal sealed class ActionsModule : IModule
         _textures = textures;
         _client = client;
         _potions = potions;
+        _combatRoutine = combatRoutine;
 
         _drawActionControl = DrawActionControlContent;
         _drawItemControl = DrawItemControlContent;
@@ -159,11 +163,18 @@ internal sealed class ActionsModule : IModule
         }
         UiTooltip.ForLast(App.Loc("actions.auto_autos_hint")); // 自动平 A 管理说明
 
-        var autoPeloton = settings.AutoPeloton;
+        var autoPeloton = _combatRoutine?.IsAutoPelotonEnabled ?? settings.AutoPeloton;
         if (ConfigCheckbox.Draw(App.Loc("actions.auto_peloton"), ref autoPeloton)) // 自动速行
         {
-            settings.AutoPeloton = autoPeloton;
-            _changed = true;
+            if (_combatRoutine is not null)
+            {
+                _combatRoutine.IsAutoPelotonEnabled = autoPeloton;
+            }
+            else
+            {
+                settings.AutoPeloton = autoPeloton;
+                _changed = true;
+            }
         }
         UiTooltip.ForLast(App.Loc("actions.auto_peloton_hint")); // 自动速行说明
 

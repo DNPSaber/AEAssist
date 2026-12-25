@@ -106,6 +106,80 @@ public static class UiFont
         return smallSize > 0f ? 1 : 0;
     }
 
+    /// <summary>
+    /// 纯函数：按缩放后的目标字号在四套字体中选出最清晰的一套。
+    /// 返回 0 = 正文字体，1 = 小字，2 = 极小字，3 = 标题字。
+    /// 放大优先选标题字；介于小字与正文之间优先降采样正文（避免小字升采样发虚）。
+    /// </summary>
+    public static int PickScaledFont(float wanted, float bodySize, float smallSize, float tinySize, float titleSize, out float drawSize)
+    {
+        const float Tolerance = 0.5f;
+        if (wanted > bodySize + Tolerance)
+        {
+            if (titleSize > bodySize + Tolerance)
+            {
+                drawSize = MathF.Abs(wanted - titleSize) <= Tolerance ? titleSize : wanted;
+                return 3;
+            }
+
+            drawSize = wanted;
+            return 0;
+        }
+
+        if (wanted >= bodySize - Tolerance)
+        {
+            drawSize = bodySize;
+            return 0;
+        }
+
+        if (smallSize > 0f && wanted > smallSize + Tolerance)
+        {
+            drawSize = wanted;
+            return 0;
+        }
+
+        if (smallSize > 0f && wanted >= smallSize - Tolerance)
+        {
+            drawSize = smallSize;
+            return 1;
+        }
+
+        if (tinySize > 0f && wanted <= tinySize + Tolerance)
+        {
+            drawSize = wanted >= tinySize - Tolerance ? tinySize : wanted;
+            return 2;
+        }
+
+        drawSize = wanted;
+        return smallSize > 0f ? 1 : 0;
+    }
+
+    /// <summary>按缩放字号测量切片文字尺寸（零字符串分配，与 <see cref="DrawScaled"/> 用同一套选字规则）。</summary>
+    public static Vector2 MeasureScaled(ReadOnlySpan<char> text, float fontSize)
+    {
+        if (text.IsEmpty)
+            return new Vector2(0f, fontSize);
+
+        var font = ResolveScaled(text, fontSize, out var drawSize, out var isBody);
+        if (isBody)
+            return ImGui.CalcTextSize(text) * (drawSize / MathF.Max(1f, ImGui.GetFontSize()));
+
+        using var pushed = ImRaii.PushFont(font);
+        var native = ImGui.CalcTextSize(text);
+        var nativeSize = MathF.Max(1f, ImGui.GetFontSize());
+        return native * (drawSize / nativeSize);
+    }
+
+    /// <summary>按缩放字号在绘制列表上绘制切片文字（零字符串分配）；坐标取整到像素。</summary>
+    public static void DrawScaled(ImDrawListPtr drawList, Vector2 position, uint color, ReadOnlySpan<char> text, float fontSize)
+    {
+        if (text.IsEmpty)
+            return;
+
+        var font = ResolveScaled(text, fontSize, out var drawSize, out _);
+        drawList.AddText(font, drawSize, Snap(position), color, text);
+    }
+
     /// <summary>按指定字号测量文字尺寸（与 <see cref="Draw"/> 用同一套选字规则）。</summary>
     public static Vector2 Measure(string text, float fontSize)
     {
@@ -181,6 +255,24 @@ public static class UiFont
         {
             1 => _small,
             2 => _tiny,
+            _ => ImGui.GetFont(),
+        };
+    }
+
+    private static ImFontPtr ResolveScaled(ReadOnlySpan<char> text, float fontSize, out float drawSize, out bool isBody)
+    {
+        Refresh();
+        var bodySize = ImGui.GetFontSize();
+        var smallSize = _hasSmall ? _small.FontSize : 0f;
+        var tinySize = _hasTiny && IsAscii(text) ? _tiny.FontSize : 0f;
+        var titleSize = _hasTitle ? _title.FontSize : 0f;
+        var pick = PickScaledFont(fontSize, bodySize, smallSize, tinySize, titleSize, out drawSize);
+        isBody = pick == 0;
+        return pick switch
+        {
+            1 => _small,
+            2 => _tiny,
+            3 => _title,
             _ => ImGui.GetFont(),
         };
     }
@@ -265,7 +357,7 @@ public static class UiFont
         return !font.IsNull && font.FontSize > 0f && font.FontSize < body.FontSize - 0.5f;
     }
 
-    private static bool IsAscii(string text)
+    private static bool IsAscii(ReadOnlySpan<char> text)
     {
         for (var index = 0; index < text.Length; index++)
         {

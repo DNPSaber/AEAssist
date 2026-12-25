@@ -438,7 +438,10 @@ public sealed partial class SimulatedCombatWorld
         ScheduleAnimationLockEvent();
 
         var spec = cast.Spec;
-        SettleActionEffects(cast.ActionId, in spec, cast.StatusTarget, consumedInstantStatus: false);
+        var hasLoc = cast.Target.Kind == AEAssist4.Framework.MemApi.ResolvedActionTargetKind.Location;
+        SettleActionEffects(cast.ActionId, in spec, cast.StatusTarget, consumedInstantStatus: false,
+            hasTargetLocation: hasLoc,
+            targetLocation: hasLoc ? cast.Target.Location : default);
     }
 
     private bool IsStatusHostAlive(ulong host)

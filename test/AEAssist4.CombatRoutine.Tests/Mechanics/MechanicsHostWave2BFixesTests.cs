@@ -483,6 +483,7 @@ public sealed class MechanicsHostWave2BFixesTests
 
             var boss = MakeBoss(BossId, Vector3.Zero, inCombat: true);
             var enterP2Event = new CombatEvent(CombatEventKind.CastStarted, BossId, 61001u, 1_100L, 1, 1);
+            Assert.True(host.PrewarmTerritoryForReplay(9912u, TimeSpan.FromSeconds(30)));
 
             // 进入 P1 -> 触发转换至 P2。
             var f1 = MakeFrame(1_000L, Vector3.Zero, inCombat: true, territoryId: 9912u, entities: [boss]);
@@ -564,9 +565,11 @@ public sealed class MechanicsHostWave2BFixesTests
 
             var northBoss = MakeBoss(BossId, new Vector3(0f, 0f, -10f), inCombat: true);
             var gazeStart = new CombatEvent(CombatEventKind.CastStarted, BossId, GazeActionId, 10_000L, 1, 1);
+            Assert.True(host.PrewarmTerritoryForReplay(9913u, TimeSpan.FromSeconds(30)));
 
             // t = 10.0s（凝视持续 4s -> EndSec = 14.0s，远离预锁向窗）：不得提前抑制面向技能或锁向。
-            var fEarly = MakeFrame(10_000L, Vector3.Zero, inCombat: true, territoryId: 9913u, entities: [northBoss], events: [gazeStart], facingRad: MathF.PI);
+            var northBossCasting = northBoss with { IsCasting = true, CastActionId = GazeActionId, CastRemainingMs = 4_000L, CastTotalMs = 4_000L };
+            var fEarly = MakeFrame(10_000L, Vector3.Zero, inCombat: true, territoryId: 9913u, entities: [northBossCasting], events: [gazeStart], facingRad: MathF.PI);
             coordinator.OnCombatFrame(in fEarly, false, false);
             Assert.False(hints.LatestOutput.SuppressTargetFacingActions);
             Assert.Null(coordinator.LatestMicroRequest.LockedFacingRad);
@@ -891,7 +894,8 @@ public sealed class MechanicsHostWave2BFixesTests
     private static string CreateTempTwoStageDutyDirectory(uint territoryId, uint gazeActionId)
     {
         var dir = Path.Combine(Path.GetTempPath(), "ae4-w2b-mech-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(Path.Combine(dir, "mechanics"));
+        var scriptDir = Path.Combine(dir, "scripts", "test_two_stage");
+        Directory.CreateDirectory(scriptDir);
 
         var manifest = new DutyManifest
         {
@@ -901,56 +905,61 @@ public sealed class MechanicsHostWave2BFixesTests
                 {
                     DutyKey = "test_two_stage",
                     TerritoryId = territoryId,
-                    MechanicsFile = "mechanics/test_two_stage.mechanics.json"
+                    HasCustomScript = true
                 }
             ]
         };
         File.WriteAllText(Path.Combine(dir, "manifest.json"), JsonSerializer.Serialize(manifest));
 
-        var p1Rules = new List<MechanicRuleDef>
-        {
-            new()
-            {
-                RuleId = "transition_p2",
-                Trigger = new MechanicTriggerDef { Kind = MechanicTriggerKind.CastStarted, Id = 61001u },
-                Action = MechanicActionKind.PhaseTransition,
-                TargetStageId = "P2"
-            }
-        };
-        if (gazeActionId != 0u)
-        {
-            p1Rules.Add(new MechanicRuleDef
-            {
-                RuleId = "gaze_rule",
-                Trigger = new MechanicTriggerDef { Kind = MechanicTriggerKind.CastStarted, Id = gazeActionId },
-                Action = MechanicActionKind.Gaze,
-                OriginSource = MechanicOriginSource.SourceActor,
-                DurationSec = 4.0f
-            });
-        }
+        var gazeInit = gazeActionId != 0u
+            ? $"ActivatePersistentComponent(new Gaze(this, {gazeActionId}u));"
+            : string.Empty;
+        File.WriteAllText(Path.Combine(scriptDir, "TwoStageScript.cs"), $$"""
+            using AEAssist4.Mechanics;
 
-        var doc = new DutyMechanicsDocument
-        {
-            DutyKey = "test_two_stage",
-            TerritoryId = territoryId,
-            Stages =
-            [
-                new MechanicStageDef
+            namespace TestTwoStageScripts;
+
+            public sealed class TwoStageScript : EncounterModule, IEncounterScript
+            {
+                public string DutyKey => "test_two_stage";
+                public uint TerritoryId => {{territoryId}}u;
+
+                public TwoStageScript() : base(ArenaBoundsSpec.Circle(Vector2.Zero, 15f))
                 {
-                    StageId = "P1",
-                    Arena = new ArenaBoundsDto { Shape = ArenaShape.Circle, CenterX = 0f, CenterZ = 0f, HalfWidthOrRadius = 15f },
-                    Rules = p1Rules
-                },
-                new MechanicStageDef
-                {
-                    StageId = "P2",
-                    Arena = new ArenaBoundsDto { Shape = ArenaShape.Circle, CenterX = 0f, CenterZ = 0f, HalfWidthOrRadius = 10f }
+                    RegisterComponents();
                 }
-            ]
-        };
-        File.WriteAllText(
-            Path.Combine(dir, "mechanics", "test_two_stage.mechanics.json"),
-            JsonSerializer.Serialize(doc));
+
+                protected override void OnInitializeComponents() => RegisterComponents();
+
+                private void RegisterComponents()
+                {
+                    {{gazeInit}}
+                    ActivatePersistentComponent(new TransitionWatcher(this));
+                }
+
+                protected override EncounterStateMachine BuildStateMachine()
+                {
+                    var b = new EncounterStateMachineBuilder();
+                    b.Phase("P1", p => p.Timeout(1u, 999f, "p1"));
+                    b.Phase("P2", p => p.Timeout(2u, 999f, "p2"));
+                    return b.Build();
+                }
+
+                public void ApplyStrategy(DutyStrategySelection? selection) => ApplyStrategySelection(selection);
+
+                private sealed class TransitionWatcher(EncounterModule module) : EncounterComponent(module)
+                {
+                    public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+                    {
+                        if (cast.ActionId == 61001u)
+                        {
+                            Module.StateMachine.ForcePhase("P2", Module, nowSec);
+                            Module.SetCurrentBounds(ArenaBoundsSpec.Circle(Vector2.Zero, 10f));
+                        }
+                    }
+                }
+            }
+            """);
         return dir;
     }
 

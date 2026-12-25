@@ -40,6 +40,36 @@ public readonly struct MechanicsSolverHintsContext
     /// <summary>Bitmask of party slots targeted by an imminent tank buster.</summary>
     public byte TankBusterPlayersMask { get; init; }
 
+    /// <summary>距离定向格挡/反击护盾结束或判定的剩余秒数（无提示时为 null）。</summary>
+    public float? NextDirectionalParryInSec { get; init; }
+
+    /// <summary>距离下次坦克换仇提示的剩余秒数（无提示时为 null）。</summary>
+    public float? NextTankSwapInSec { get; init; }
+
+    /// <summary>距离下次打断提示的剩余秒数（无提示时为 null）。</summary>
+    public float? NextInterruptInSec { get; init; }
+
+    /// <summary>距离下次敌方驱散提示的剩余秒数（无提示时为 null）。</summary>
+    public float? NextDispelInSec { get; init; }
+
+    /// <summary>距离下次抬血检定提示的剩余秒数（无提示时为 null）。</summary>
+    public float? NextHealCheckInSec { get; init; }
+
+    /// <summary>距离下次通用减伤窗口提示的剩余秒数（无提示时为 null）。</summary>
+    public float? NextMitigationInSec { get; init; }
+
+    /// <summary>需要重点抬血/满血解死宣的小队成员槽位位掩码。</summary>
+    public byte HealCheckPlayersMask { get; init; }
+
+    /// <summary>定向格挡激活时玩家当前是否位于目标正面招架弧段内。</summary>
+    public bool IsPlayerInDirectionalParryArc { get; init; }
+
+    /// <summary>机制避险求解器与宿主防击退之间的协同规划模式。</summary>
+    public AntiKnockbackPlanMode AntiKnockbackPlan { get; init; }
+
+    /// <summary>求解器轨迹段所处的逻辑时刻（秒）；未设置时由 <see cref="SampledAtMs"/> 折算。</summary>
+    public float? SolvedNowSec { get; init; }
+
     /// <summary>Optional override for current position safety.</summary>
     public bool? CurrentPositionSafeOverride { get; init; }
 
@@ -159,6 +189,13 @@ public static class MechanicsSolverHintsAdapter
 
     /// <summary>Converts solver output and context into an exclusive <see cref="WorldHintsFrameOutput"/>.</summary>
     public static WorldHintsFrameOutput Convert(in SolverResult result, in MechanicsSolverHintsContext context)
+        => Convert(in result, in context, ReadOnlySpan<TrajectorySegment>.Empty);
+
+    /// <summary>将求解器结果、辅助上下文与多段轨迹一并转换为独占的 <see cref="WorldHintsFrameOutput"/>（零堆分配）。</summary>
+    public static WorldHintsFrameOutput Convert(
+        in SolverResult result,
+        in MechanicsSolverHintsContext context,
+        ReadOnlySpan<TrajectorySegment> trajectorySegments)
     {
         var knockbackLeadMs = context.KnockbackLeadMs > 0 ? context.KnockbackLeadMs : 3_000L;
         var raidwideLeadMs = context.RaidwideLeadMs > 0 ? context.RaidwideLeadMs : 5_000L;
@@ -188,18 +225,34 @@ public static class MechanicsSolverHintsAdapter
             ? (result.Regime is CasterMovementRegime.PlannedInstant or CasterMovementRegime.EmergencyBreak || forceCancelCast)
             : (context.IsMovingToSafety || forceCancelCast || immediateMoveRequired);
 
-        long? knockbackAtMs = ComputeImpactAtMs(context.SampledAtMs, context.NextKnockbackInSec, knockbackLeadMs, forceInclude: result.WantAntiKnockback);
-        if (knockbackAtMs is null && result.WantAntiKnockback)
-            knockbackAtMs = context.SampledAtMs + Math.Min(knockbackLeadMs, DefaultAntiKnockbackFallbackWindowMs);
+        long? knockbackAtMs = null;
+        if (context.AntiKnockbackPlan != AntiKnockbackPlanMode.PlanBIntentionalPosition)
+        {
+            knockbackAtMs = ComputeImpactAtMs(context.SampledAtMs, context.NextKnockbackInSec, knockbackLeadMs, forceInclude: result.WantAntiKnockback);
+            if (knockbackAtMs is null && result.WantAntiKnockback)
+                knockbackAtMs = context.SampledAtMs + Math.Min(knockbackLeadMs, DefaultAntiKnockbackFallbackWindowMs);
+        }
 
         var raidwideAtMs = ComputeImpactAtMs(context.SampledAtMs, context.NextRaidwideInSec, raidwideLeadMs, forceInclude: false);
+        var mitigationAtMs = ComputeImpactAtMs(context.SampledAtMs, context.NextMitigationInSec, raidwideLeadMs, forceInclude: false);
+        raidwideAtMs = MinNullable(raidwideAtMs, mitigationAtMs);
         var tankBusterAtMs = ComputeImpactAtMs(context.SampledAtMs, context.NextTankBusterInSec, tankBusterLeadMs, forceInclude: false);
+
+        var nextDirectionalParryInMs = ToRelativeMs(context.NextDirectionalParryInSec);
+        var nextTankSwapInMs = ToRelativeMs(context.NextTankSwapInSec);
+        var nextInterruptInMs = ToRelativeMs(context.NextInterruptInSec);
+        var nextDispelInMs = ToRelativeMs(context.NextDispelInSec);
+        var nextHealCheckInMs = ToRelativeMs(context.NextHealCheckInSec);
+        var nextMitigationInMs = ToRelativeMs(context.NextMitigationInSec);
+        var directionalParryActive = nextDirectionalParryInMs is >= 0;
 
         var isPositionSafe = context.CurrentPositionSafeOverride
             ?? (!result.NeedsMove && result.Tier != SolveTier.Unavoidable);
         var noMoveMode = context.ImminentSpecialMode == WorldSpecialMode.NoMovement;
         var suppressActions = context.SuppressActions
             || context.ImminentSpecialMode is WorldSpecialMode.Pyretic or WorldSpecialMode.Freezing;
+        var suppressTargetFacingActions = context.SuppressTargetFacingActions
+            || (directionalParryActive && context.IsPlayerInDirectionalParryArc);
 
         var speed = context.EffectiveMoveSpeedYalmsPerSec > 0.1f ? context.EffectiveMoveSpeedYalmsPerSec : 6.0f;
         var mandatoryMoveMs = float.IsFinite(result.TimeUntilMandatoryMoveSec) && result.TimeUntilMandatoryMoveSec >= 0f
@@ -290,10 +343,13 @@ public static class MechanicsSolverHintsAdapter
         var movementPlan = BuildMovementPlan(
             in result,
             in context,
+            trajectorySegments,
+            speed,
             mandatoryMoveMs,
             moveDurationMs,
             hasStochastic,
-            stochMoveProb);
+            stochMoveProb,
+            out var movementDirections);
 
         var worldHints = new WorldHints
         {
@@ -303,14 +359,24 @@ public static class MechanicsSolverHintsAdapter
             NextDowntimeEndInMs = context.NextUntargetableInMs >= 0 && context.NextUntargetableDurationMs > 0
                 ? (long)context.NextUntargetableInMs + context.NextUntargetableDurationMs
                 : null,
+            NextDirectionalParryInMs = nextDirectionalParryInMs,
+            NextTankSwapInMs = nextTankSwapInMs,
+            NextInterruptInMs = nextInterruptInMs,
+            NextDispelInMs = nextDispelInMs,
+            NextHealCheckInMs = nextHealCheckInMs,
+            NextMitigationInMs = nextMitigationInMs,
+            HealCheckPlayersMask = context.HealCheckPlayersMask,
             ImminentSpecialMode = context.ImminentSpecialMode,
             ForbiddenDirectionsActive = context.ForbiddenDirectionsActive,
+            ShouldCleansePlayers = context.ShouldCleanseMask != 0,
             IsPositionSafe = isPositionSafe,
             IsDashSafe = noMoveMode ? false : context.IsDashSafe,
             IsFixedDashSafe = noMoveMode ? false : context.IsFixedDashSafe,
             IsBackdashSafe = noMoveMode ? false : context.IsBackdashSafe,
             CasterMobility = casterMobility,
-            MovementPlan = movementPlan
+            MovementPlan = movementPlan,
+            MovementDirections = movementDirections,
+            AntiKnockbackPlan = context.AntiKnockbackPlan
         };
 
         return new WorldHintsFrameOutput(
@@ -318,7 +384,7 @@ public static class MechanicsSolverHintsAdapter
             HoldCasts: holdCasts,
             ForceCancelCast: forceCancelCast,
             SuppressActions: suppressActions,
-            SuppressTargetFacingActions: context.SuppressTargetFacingActions,
+            SuppressTargetFacingActions: suppressTargetFacingActions,
             MaxCastTimeMs: maxCastTimeMs,
             RaidwideAtMs: raidwideAtMs,
             TankBusterAtMs: tankBusterAtMs,
@@ -332,11 +398,17 @@ public static class MechanicsSolverHintsAdapter
     private static MovementPlanIntent BuildMovementPlan(
         in SolverResult result,
         in MechanicsSolverHintsContext context,
+        ReadOnlySpan<TrajectorySegment> trajectorySegments,
+        float speed,
         int mandatoryMoveMs,
         int moveDurationMs,
         bool hasStochastic,
-        float stochMoveProb)
+        float stochMoveProb,
+        out MovementSegmentDirections directions)
     {
+        const float MinWaveDistanceYalms = 0.05f;
+        const float WaveSplitWaitSec = 0.75f;
+
         var horizonMs = context.MovementPlanHorizonMs > 0 ? context.MovementPlanHorizonMs : 15_000;
         var nextUntargInMs = context.NextUntargetableInMs >= 0 ? context.NextUntargetableInMs : -1;
         var nextUntargDurMs = Math.Max(0, context.NextUntargetableDurationMs);
@@ -350,9 +422,153 @@ public static class MechanicsSolverHintsAdapter
             intentFlags |= MovementIntentFlags.HasStochasticBranches;
 
         Span<MovementSegment> segments = stackalloc MovementSegment[MovementPlanIntent.MaxSegments];
+        Span<float> dirRadians = stackalloc float[MovementPlanIntent.MaxSegments];
+        byte dirValidMask = 0;
         var segCount = 0;
 
-        if ((result.PlanNeedsMove || result.NeedsMove) && result.RequiredMoveDistanceYalms > 0f)
+        var nowSec = context.SolvedNowSec is { } explicitNow && float.IsFinite(explicitNow)
+            ? explicitNow
+            : context.SampledAtMs / 1000f;
+
+        if (!trajectorySegments.IsEmpty)
+        {
+            var prevEndSec = nowSec;
+            WaveAccumulator wave = default;
+
+            for (var i = 0; i < trajectorySegments.Length && segCount < MovementPlanIntent.MaxSegments; i++)
+            {
+                ref readonly var ts = ref trajectorySegments[i];
+                var isFuture = (ts.Flags & TrajectorySegmentFlags.IsFutureLookahead) != 0 || ts.StageIndex > 0;
+                var segEndSec = MathF.Max(
+                    float.IsFinite(ts.ArriveAtSec) ? ts.ArriveAtSec : prevEndSec,
+                    float.IsFinite(ts.DepartAtSec) ? ts.DepartAtSec : prevEndSec);
+
+                if (ts.MoveMode is TrajectoryMoveMode.Wait or TrajectoryMoveMode.Stop)
+                {
+                    var waitStart = float.IsFinite(ts.ArriveAtSec) ? MathF.Max(prevEndSec, ts.ArriveAtSec) : prevEndSec;
+                    var waitDur = MathF.Max(0f, segEndSec - waitStart);
+                    if (wave.Active && waitDur >= WaveSplitWaitSec)
+                    {
+                        FlushWave(
+                            ref wave,
+                            in result,
+                            in context,
+                            nowSec,
+                            speed,
+                            horizonMs,
+                            mandatoryMoveMs,
+                            nextUntargInMs,
+                            nextUntargDurMs,
+                            hasStochastic,
+                            stochMoveProb,
+                            segments,
+                            dirRadians,
+                            ref dirValidMask,
+                            ref segCount);
+                    }
+                    prevEndSec = MathF.Max(prevEndSec, segEndSec);
+                    continue;
+                }
+
+                var segDist = Vector2.Distance(ts.StartXZ, ts.EndXZ);
+                if (segDist < MinWaveDistanceYalms && !ts.IsTransitionAction)
+                {
+                    prevEndSec = MathF.Max(prevEndSec, segEndSec);
+                    continue;
+                }
+
+                var segContinuous = ts.MoveMode is TrajectoryMoveMode.Knockback or TrajectoryMoveMode.ForcedMarch
+                    || ts.RequiresSprint;
+                if (wave.Active && (ts.StageIndex != wave.Stage || isFuture != wave.IsFuture || ts.MoveMode == TrajectoryMoveMode.Knockback))
+                {
+                    FlushWave(
+                        ref wave,
+                        in result,
+                        in context,
+                        nowSec,
+                        speed,
+                        horizonMs,
+                        mandatoryMoveMs,
+                        nextUntargInMs,
+                        nextUntargDurMs,
+                        hasStochastic,
+                        stochMoveProb,
+                        segments,
+                        dirRadians,
+                        ref dirValidMask,
+                        ref segCount);
+                }
+
+                if (segCount >= MovementPlanIntent.MaxSegments)
+                    break;
+
+                var estMoveDur = segDist / speed;
+                var impliedStart = float.IsFinite(ts.ArriveAtSec) && ts.ArriveAtSec > nowSec
+                    ? ts.ArriveAtSec - estMoveDur
+                    : prevEndSec;
+                var segStartSec = MathF.Max(nowSec, MathF.Max(prevEndSec, impliedStart));
+                var segArriveSec = float.IsFinite(ts.ArriveAtSec) ? MathF.Max(segStartSec, ts.ArriveAtSec) : segStartSec + estMoveDur;
+                var segDeadline = float.IsFinite(ts.DeadlineSec) && ts.DeadlineSec > 0f
+                    ? ts.DeadlineSec
+                    : float.PositiveInfinity;
+                var segSlack = float.IsFinite(ts.SlackSec) ? ts.SlackSec : float.PositiveInfinity;
+
+                if (!wave.Active)
+                {
+                    wave = new WaveAccumulator
+                    {
+                        Active = true,
+                        Stage = ts.StageIndex,
+                        IsFuture = isFuture,
+                        RequiresSprint = ts.RequiresSprint,
+                        Continuous = segContinuous,
+                        StartXZ = ts.StartXZ,
+                        EndXZ = ts.EndXZ,
+                        FallbackDir = ts.EndXZ - ts.StartXZ,
+                        Distance = segDist,
+                        StartSec = segStartSec,
+                        ArriveSec = segArriveSec,
+                        DeadlineSec = segDeadline,
+                        MinSlackSec = segSlack
+                    };
+                }
+                else
+                {
+                    wave.EndXZ = ts.EndXZ;
+                    if (wave.FallbackDir.LengthSquared() <= 1e-4f)
+                        wave.FallbackDir = ts.EndXZ - ts.StartXZ;
+                    wave.Distance += segDist;
+                    wave.ArriveSec = MathF.Max(wave.ArriveSec, segArriveSec);
+                    wave.RequiresSprint |= ts.RequiresSprint;
+                    wave.Continuous |= segContinuous;
+                    if (segDeadline < wave.DeadlineSec)
+                        wave.DeadlineSec = segDeadline;
+                    if (segSlack < wave.MinSlackSec)
+                        wave.MinSlackSec = segSlack;
+                }
+
+                prevEndSec = MathF.Max(prevEndSec, segEndSec);
+            }
+
+            FlushWave(
+                ref wave,
+                in result,
+                in context,
+                nowSec,
+                speed,
+                horizonMs,
+                mandatoryMoveMs,
+                nextUntargInMs,
+                nextUntargDurMs,
+                hasStochastic,
+                stochMoveProb,
+                segments,
+                dirRadians,
+                ref dirValidMask,
+                ref segCount);
+        }
+
+        if (segCount == 0 && (result.PlanNeedsMove || result.NeedsMove) && result.RequiredMoveDistanceYalms > 0f)
         {
             var startEarliestMs = 0;
             var deadlineMs = mandatoryMoveMs >= 0 ? Math.Max(mandatoryMoveMs, moveDurationMs) : moveDurationMs;
@@ -366,8 +582,16 @@ public static class MechanicsSolverHintsAdapter
                 segFlags |= MovementSegmentFlags.IsAddRangeOnly;
             if (hasStochastic && !result.NeedsMove)
                 segFlags |= MovementSegmentFlags.IsStochastic;
+            if (result.WantSprint)
+                segFlags |= MovementSegmentFlags.RequiresSprint;
             if (OverlapsUntargetableWindow(startEarliestMs, deadlineMs, nextUntargInMs, nextUntargDurMs))
                 segFlags |= MovementSegmentFlags.OverlapsUntargetable;
+
+            if (result.PreferredSlidecastDir.LengthSquared() > 1e-4f)
+            {
+                dirRadians[0] = MathF.Atan2(result.PreferredSlidecastDir.X, result.PreferredSlidecastDir.Y);
+                dirValidMask |= 1;
+            }
 
             segments[segCount++] = new MovementSegment
             {
@@ -381,6 +605,7 @@ public static class MechanicsSolverHintsAdapter
             };
         }
 
+        directions = MovementSegmentDirections.Create(dirRadians[..segCount], dirValidMask);
         return MovementPlanIntent.Create(
             nextUntargInMs,
             nextUntargDurMs,
@@ -388,6 +613,134 @@ public static class MechanicsSolverHintsAdapter
             targetFlags,
             intentFlags,
             segments[..segCount]);
+    }
+
+    private struct WaveAccumulator
+    {
+        public bool Active;
+        public byte Stage;
+        public bool IsFuture;
+        public bool RequiresSprint;
+        public bool Continuous;
+        public Vector2 StartXZ;
+        public Vector2 EndXZ;
+        public Vector2 FallbackDir;
+        public float Distance;
+        public float StartSec;
+        public float ArriveSec;
+        public float DeadlineSec;
+        public float MinSlackSec;
+    }
+
+    private static void FlushWave(
+        ref WaveAccumulator wave,
+        in SolverResult result,
+        in MechanicsSolverHintsContext context,
+        float nowSec,
+        float speed,
+        int horizonMs,
+        int mandatoryMoveMs,
+        int nextUntargInMs,
+        int nextUntargDurMs,
+        bool hasStochastic,
+        float stochMoveProb,
+        Span<MovementSegment> segments,
+        Span<float> dirRadians,
+        ref byte dirValidMask,
+        ref int segCount)
+    {
+        const float MinWaveDistanceYalms = 0.05f;
+        if (!wave.Active || segCount >= MovementPlanIntent.MaxSegments || wave.Distance < MinWaveDistanceYalms)
+        {
+            wave.Active = false;
+            return;
+        }
+
+        var startEarliestMs = (int)Math.Clamp(MathF.Floor(MathF.Max(0f, wave.StartSec - nowSec) * 1000f), 0f, int.MaxValue);
+        if (startEarliestMs > horizonMs)
+        {
+            wave.Active = false;
+            return;
+        }
+
+        var waveMoveDurMs = (int)Math.Min(int.MaxValue, MathF.Ceiling((wave.Distance / speed) * 1000f));
+        int deadlineMs;
+        if (float.IsFinite(wave.DeadlineSec) && wave.DeadlineSec > 0f)
+        {
+            var rawDeadlineMs = (int)Math.Clamp(MathF.Ceiling(MathF.Max(0f, wave.DeadlineSec - nowSec) * 1000f), 0f, int.MaxValue);
+            deadlineMs = Math.Max(startEarliestMs, rawDeadlineMs);
+        }
+        else if (!wave.IsFuture && wave.Stage == 0 && mandatoryMoveMs >= 0)
+        {
+            deadlineMs = Math.Max(mandatoryMoveMs, startEarliestMs + waveMoveDurMs);
+        }
+        else
+        {
+            var arriveRelMs = (int)Math.Clamp(MathF.Ceiling(MathF.Max(0f, wave.ArriveSec - nowSec) * 1000f), 0f, int.MaxValue);
+            deadlineMs = Math.Max(startEarliestMs + waveMoveDurMs, arriveRelMs);
+        }
+
+        int maxSingleStopMs;
+        if (!wave.IsFuture && wave.Stage == 0)
+        {
+            if (result.Regime == CasterMovementRegime.EmergencyBreak || wave.Continuous)
+                maxSingleStopMs = 0;
+            else if (mandatoryMoveMs >= 0)
+                maxSingleStopMs = Math.Max(0, mandatoryMoveMs);
+            else if (float.IsFinite(wave.MinSlackSec) && wave.MinSlackSec >= 0f)
+                maxSingleStopMs = Math.Max(0, (int)MathF.Floor(wave.MinSlackSec * 1000f));
+            else
+                maxSingleStopMs = Math.Max(0, deadlineMs - startEarliestMs - waveMoveDurMs);
+        }
+        else
+        {
+            if (wave.Continuous)
+                maxSingleStopMs = 0;
+            else if (float.IsFinite(wave.MinSlackSec) && wave.MinSlackSec >= 0f)
+                maxSingleStopMs = Math.Clamp((int)MathF.Floor(wave.MinSlackSec * 1000f), 0, Math.Max(0, deadlineMs - startEarliestMs));
+            else
+                maxSingleStopMs = Math.Max(0, deadlineMs - startEarliestMs - waveMoveDurMs);
+        }
+
+        var segFlags = MovementSegmentFlags.None;
+        if ((!wave.IsFuture && wave.Stage == 0 && result.Regime == CasterMovementRegime.EmergencyBreak)
+            || wave.Continuous
+            || maxSingleStopMs == 0)
+        {
+            segFlags |= MovementSegmentFlags.ContinuousRequired;
+        }
+        if (!wave.IsFuture && wave.Stage == 0 && context.IsMoveToAddOnly)
+            segFlags |= MovementSegmentFlags.IsAddRangeOnly;
+        if (!wave.IsFuture && wave.Stage == 0 && hasStochastic && !result.NeedsMove)
+            segFlags |= MovementSegmentFlags.IsStochastic;
+        if (wave.IsFuture || wave.Stage > 0)
+            segFlags |= MovementSegmentFlags.IsFutureLookahead;
+        if (wave.RequiresSprint)
+            segFlags |= MovementSegmentFlags.RequiresSprint;
+        if (OverlapsUntargetableWindow(startEarliestMs, deadlineMs, nextUntargInMs, nextUntargDurMs))
+            segFlags |= MovementSegmentFlags.OverlapsUntargetable;
+
+        var netDelta = wave.EndXZ - wave.StartXZ;
+        var dirVec = netDelta.LengthSquared() > 1e-4f ? netDelta : wave.FallbackDir;
+        if (dirVec.LengthSquared() > 1e-4f)
+        {
+            dirRadians[segCount] = MathF.Atan2(dirVec.X, dirVec.Y);
+            dirValidMask |= (byte)(1 << segCount);
+        }
+
+        segments[segCount++] = new MovementSegment
+        {
+            StartEarliestMs = startEarliestMs,
+            DeadlineMs = deadlineMs,
+            DistanceYalms = wave.Distance,
+            MaxSingleStopMs = maxSingleStopMs,
+            Probability = !wave.IsFuture && wave.Stage == 0 && hasStochastic && !result.NeedsMove
+                ? Math.Clamp(stochMoveProb, 0f, 1f)
+                : 1.0f,
+            BranchMask = 0,
+            Flags = segFlags,
+        };
+        wave.Active = false;
     }
 
     internal static bool OverlapsUntargetableWindow(int segStartMs, int segDeadlineMs, int untargStartMs, int untargDurationMs)
@@ -402,6 +755,21 @@ public static class MechanicsSolverHintsAdapter
         var untargEndMs = (long)untargStartMs + untargDurationMs;
         return segStartMs < untargEndMs && segEndMs > untargStartMs;
     }
+
+    private static long? ToRelativeMs(float? remainingSec)
+    {
+        if (remainingSec is not { } sec || !float.IsFinite(sec) || sec < 0f)
+            return null;
+
+        return (long)MathF.Floor(sec * 1000f);
+    }
+
+    private static long? MinNullable(long? left, long? right) => (left, right) switch
+    {
+        (null, _) => right,
+        (_, null) => left,
+        ({ } a, { } b) => Math.Min(a, b)
+    };
 
     private static long? ComputeImpactAtMs(long sampledAtMs, float? remainingSec, long leadMs, bool forceInclude)
     {

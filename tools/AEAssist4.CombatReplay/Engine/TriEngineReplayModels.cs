@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using AEAssist4.CombatReplay.Evaluation;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Mechanics;
 using AEAssist4.CombatReplay.Data;
@@ -60,6 +61,15 @@ public sealed record TriEngineReplayOptions
     /// <summary>副本纯数据目录（默认自动探测 <c>data/duties</c>）。</summary>
     public string? DutiesDirectory { get; init; }
 
+    /// <summary>可选本地 FFXIV sqpack 目录（供离线填充真实 Lumina 敌方动作几何）。</summary>
+    public string? LuminaSqpackPath { get; init; }
+
+    /// <summary>可选机制位移执行策略覆写（为空时使用宿主默认 Conservative）。</summary>
+    public MobilityExecutionPolicy? MobilityPolicy { get; init; }
+
+    /// <summary>是否启用 DutyFlow 非首领战斗贴近（默认 false，保持机制避险隔离评估）。</summary>
+    public bool EnableDutyFlowApproach { get; init; }
+
     /// <summary>可选用户覆写脚本目录（仅服务端受控传入）。</summary>
     public string? CustomScriptPath { get; init; }
 
@@ -104,8 +114,8 @@ public sealed record TriEngineReplayOptions
     /// <summary>10Hz + 150ms 网络量化模型。</summary>
     public NetworkSimulationProfile NetworkProfile { get; init; } = NetworkSimulationProfile.Standard150Ms;
 
-    /// <summary>是否开启异步求解器。</summary>
-    public bool AsyncSolverEnabled { get; init; } = true;
+    /// <summary>是否开启异步求解器（离线虚拟时钟回放默认同步求解，保证并行评测 100% 确定性；可用 <c>--async-solver</c> 显式开启）。</summary>
+    public bool AsyncSolverEnabled { get; init; } = false;
 
     /// <summary>裁判模式（默认遇致死继续记账）。</summary>
     public AdjudicationMode AdjudicationMode { get; init; } = AdjudicationMode.ContinueAndPenalize;
@@ -494,4 +504,8 @@ public sealed class TriEngineReplayReport
     /// <summary>含 HumanGhost 双影姿态的 2D 回放帧轨迹。</summary>
     [JsonPropertyName("frames")]
     public IReadOnlyList<TriReplayFrameSnapshot> Frames { get; init; } = [];
+
+    /// <summary>统一四轴自动化评测报告（机制零失误、输出保持、极速转火、移动精简与位移收益）。</summary>
+    [JsonPropertyName("fourAxisReport")]
+    public FourAxisEvaluationReport? FourAxisReport { get; init; }
 }

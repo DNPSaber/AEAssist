@@ -108,6 +108,89 @@ internal static class DutyFlowGeometry
         return !IsNearAnyPolygonEdgeXZ(vertices, px, pz, insetYalms);
     }
 
+    /// <summary>
+    /// 计算从场地内起点沿水平单位方向 <paramref name="dirX"/>/<paramref name="dirZ"/> 到场地边界的距离（雅尔姆）；
+    /// 若起点已在边界外或无固定边界则返回 <c>0</c>。
+    /// </summary>
+    public static float ComputeDistanceToArenaBoundaryXZ(
+        DutyFlowArenaBounds bounds,
+        Vector3 origin,
+        float dirX,
+        float dirZ)
+    {
+        switch (bounds.Shape)
+        {
+            case DutyArenaShape.Circle:
+            {
+                var px = origin.X - bounds.Center.X;
+                var pz = origin.Z - bounds.Center.Z;
+                var r = MathF.Max(0f, bounds.Radius);
+                var b = (px * dirX) + (pz * dirZ);
+                var c = (px * px) + (pz * pz) - (r * r);
+                if (c > 0f)
+                    return 0f;
+                var disc = (b * b) - c;
+                return MathF.Max(0f, -b + MathF.Sqrt(MathF.Max(0f, disc)));
+            }
+
+            case DutyArenaShape.Rect:
+            {
+                var ox = origin.X - bounds.Center.X;
+                var oz = origin.Z - bounds.Center.Z;
+                var cos = MathF.Cos(bounds.RotationRad);
+                var sin = MathF.Sin(bounds.RotationRad);
+                var originForward = (ox * sin) + (oz * cos);
+                var originSide = (ox * cos) - (oz * sin);
+                if (MathF.Abs(originSide) > bounds.HalfWidth || MathF.Abs(originForward) > bounds.HalfDepth)
+                    return 0f;
+
+                var dirForward = (dirX * sin) + (dirZ * cos);
+                var dirSide = (dirX * cos) - (dirZ * sin);
+                var tSide = dirSide > 1e-5f
+                    ? (bounds.HalfWidth - originSide) / dirSide
+                    : dirSide < -1e-5f
+                        ? (-bounds.HalfWidth - originSide) / dirSide
+                        : float.PositiveInfinity;
+                var tForward = dirForward > 1e-5f
+                    ? (bounds.HalfDepth - originForward) / dirForward
+                    : dirForward < -1e-5f
+                        ? (-bounds.HalfDepth - originForward) / dirForward
+                        : float.PositiveInfinity;
+                var dist = MathF.Min(tSide, tForward);
+                return float.IsFinite(dist) ? MathF.Max(0f, dist) : 0f;
+            }
+
+            case DutyArenaShape.ConvexPolygon when bounds.Vertices.Count >= 3:
+            {
+                var vertices = bounds.Vertices;
+                var count = vertices.Count;
+                var minT = float.PositiveInfinity;
+                for (int i = 0, j = count - 1; i < count; j = i++)
+                {
+                    var ax = vertices[j].X;
+                    var az = vertices[j].Z;
+                    var ex = vertices[i].X - ax;
+                    var ez = vertices[i].Z - az;
+                    var denom = (dirX * ez) - (dirZ * ex);
+                    if (MathF.Abs(denom) <= 1e-6f)
+                        continue;
+
+                    var wx = ax - origin.X;
+                    var wz = az - origin.Z;
+                    var t = ((wx * ez) - (wz * ex)) / denom;
+                    var u = ((wx * dirZ) - (wz * dirX)) / denom;
+                    if (t >= 0f && u >= -1e-4f && u <= 1.0001f && t < minT)
+                        minT = t;
+                }
+
+                return float.IsFinite(minT) ? MathF.Max(0f, minT) : 0f;
+            }
+
+            default:
+                return 0f;
+        }
+    }
+
     /// <summary>计算多边形在 XZ 平面的有符号面积（鞋带公式）。</summary>
     public static float ComputePolygonSignedAreaXZ(IReadOnlyList<DutyFlowVector3> vertices)
     {

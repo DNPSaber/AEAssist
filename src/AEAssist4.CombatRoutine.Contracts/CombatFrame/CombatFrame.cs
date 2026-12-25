@@ -62,6 +62,9 @@ public readonly record struct CombatFrame(
     /// <summary>宿主发布的自动带伤害目标突进技能最大距离（雅尔姆）；null 或 0 表示不限制。</summary>
     public float? DamageDashMaxRangeYalms { get; init; }
 
+    /// <summary>当前职业开启保留最后一层充能的突进动作，0 表示未开启。仅供宿主规划与提交使用。</summary>
+    internal uint ReservedDashActionId { get; init; }
+
     /// <summary>实体索引（宿主每帧原址重建）。默认值表示这一帧没有索引，查询方回退线扫。</summary>
     public EntityIndex EntityIndex { get; init; }
 

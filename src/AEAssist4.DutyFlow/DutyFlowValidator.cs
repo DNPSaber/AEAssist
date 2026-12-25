@@ -497,11 +497,17 @@ public static class DutyFlowValidator
             }
         }
 
+        if (!Enum.IsDefined(node.NavigationMode))
+            issues.Add(Error("DF_UNKNOWN_NAV_MODE", node.Id, $"Unknown NavigationMode '{node.NavigationMode}'."));
+        else if (node.BypassNavmesh && node.NavigationMode == DutyFlowNavigationMode.Navex)
+            issues.Add(Warn("DF_CONFLICTING_NAV_MODE", node.Id, "BypassNavmesh=true conflicts with NavigationMode=Navex."));
+
+        var effectiveDirectWalk = node.BypassNavmesh || node.NavigationMode == DutyFlowNavigationMode.DirectWalk;
         if (!float.IsFinite(node.DirectMoveDurationSec) || node.DirectMoveDurationSec < 0f)
             issues.Add(Error("DF_INVALID_DIRECT_MOVE_DURATION", node.Id, "DirectMoveDurationSec must be finite and non-negative."));
         else if (node.DirectMoveDurationSec > 0f
-            && (node.Kind != DutyFlowNodeKind.Transition || !node.BypassNavmesh || node.DataId != 0u || node.UseReturnSpell))
-            issues.Add(Warn("DF_UNUSED_DIRECT_MOVE_DURATION", node.Id, "DirectMoveDurationSec only applies to walk-in Transition nodes with BypassNavmesh=true, DataId=0, and UseReturnSpell=false."));
+            && (node.Kind != DutyFlowNodeKind.Transition || !effectiveDirectWalk || node.DataId != 0u || node.UseReturnSpell))
+            issues.Add(Warn("DF_UNUSED_DIRECT_MOVE_DURATION", node.Id, "DirectMoveDurationSec only applies to walk-in Transition nodes with BypassNavmesh=true or NavigationMode=DirectWalk, DataId=0, and UseReturnSpell=false."));
 
         if (!float.IsFinite(node.PostCombatWaveGraceSec) || node.PostCombatWaveGraceSec < 0f)
             issues.Add(Error("DF_INVALID_WAVE_GRACE", node.Id, "PostCombatWaveGraceSec must be finite and non-negative."));

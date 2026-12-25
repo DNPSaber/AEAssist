@@ -310,11 +310,11 @@ public sealed partial class RotationUiService
         }
         private static OverlayPane? FindPreferredHotkeysPane(IReadOnlyList<OverlayPane> panes)
         {
+            var key = OverlayLayoutLimits.FindPrimaryPaneKey(panes, OverlayPaneKind.Hotkeys);
+            if (key is null)
+                return null;
             for (var i = 0; i < panes.Count; i++)
-                if (panes[i].Kind == OverlayPaneKind.Hotkeys && string.Equals(panes[i].Key, SynthesizedHotkeysPaneKey, StringComparison.Ordinal))
-                    return panes[i];
-            for (var i = 0; i < panes.Count; i++)
-                if (panes[i].Kind == OverlayPaneKind.Hotkeys)
+                if (string.Equals(panes[i].Key, key, StringComparison.Ordinal))
                     return panes[i];
             return null;
         }
@@ -332,25 +332,110 @@ public sealed partial class RotationUiService
             _preferenceStore.QueueSave(new(Owner.Rotation, _preferences.ToDictionary(x => x.Key.ToString(), x => StoredValue.From(x.Value), StringComparer.Ordinal)), ++_preferenceRevision);
             return true;
         }
-        // 会话切换和异步存档恢复都要合入宿主胶囊。未激活包和加载中的默认布局不得抢先迁移。
-        public void SyncCapsule()
+        // 会话切换、宿主配置变更和异步存档恢复都要合入宿主全局胶囊、外观与主浮窗设置。
+        // 未激活包和加载中的默认布局不得抢先迁移。
+        public void SyncSharedOverlay()
         {
             if (_ownerService is not { } service || !ReferenceEquals(service.Current, this))
                 return;
-            if (service._configuration.StatusCapsule is { } shared)
+
+            var layout = _overlayLayout;
+            if (service._configuration.StatusCapsule is { } sharedCapsule)
             {
-                _overlayLayout = _overlayLayout with
+                layout = layout with
                 {
-                    CapsuleX = shared.X, CapsuleY = shared.Y,
-                    CapsuleVisible = shared.Visible, CapsuleCompact = shared.Compact,
-                    CapsuleCompactHidesOverlays = shared.CompactHidesOverlays,
-                    CapsuleActivityVisible = shared.ActivityCapsuleVisible,
+                    CapsuleX = sharedCapsule.X,
+                    CapsuleY = sharedCapsule.Y,
+                    CapsuleVisible = sharedCapsule.Visible,
+                    CapsuleCompact = sharedCapsule.Compact,
+                    CapsuleCompactHidesOverlays = sharedCapsule.CompactHidesOverlays,
+                    CapsuleActivityVisible = sharedCapsule.ActivityCapsuleVisible,
+                    CapsuleScale = sharedCapsule.Scale,
+                    CapsuleBackgroundAlpha = sharedCapsule.BackgroundAlpha,
                 };
             }
             else if (_overlayRecovered || _overlayDirty)
             {
-                service.UpdateCapsule(_overlayLayout);
+                if (service.UpdateCapsuleSettings(layout))
+                    service._hostOverlayDirty = true;
             }
+
+            if (_overlayRecovered || _overlayDirty)
+                service.MigrateHostOverlayIfNeeded(layout, _effectivePanes, _loadedOverlayPayload is not null);
+
+            var sharedStyle = (service._configuration.OverlayStyle ??= new OverlayStyleDefaults()).Normalize();
+            layout = layout with
+            {
+                AccentColor = OverlayStyleDefaults.NormalizeAccent(sharedStyle.AccentColor),
+                IconSize = sharedStyle.IconSize,
+                PillHeight = sharedStyle.PillHeight,
+                ItemSpacing = sharedStyle.ItemSpacing,
+                HideTitleWhenLocked = sharedStyle.HideTitleWhenLocked,
+                PaneTitles = sharedStyle.PaneTitles,
+                Clickthrough = sharedStyle.Clickthrough,
+            };
+
+            if (service._configuration.SharedOverlay?.Normalize() is { } sharedOverlay)
+            {
+                var primaryControlsKey = OverlayLayoutLimits.FindPrimaryPaneKey(_effectivePanes, OverlayPaneKind.Controls);
+                var primaryHotkeysKey = OverlayLayoutLimits.FindPrimaryPaneKey(_effectivePanes, OverlayPaneKind.Hotkeys);
+                var panes = layout.Panes;
+                var updatedPanes = new OverlayPaneLayout[panes.Count];
+                var paneChanged = false;
+                var placed = new List<OverlayPaneLayout>(panes.Count);
+
+                for (var i = 0; i < panes.Count; i++)
+                {
+                    var pane = panes[i];
+                    SharedOverlayPaneSettings? slot = null;
+                    if (primaryControlsKey is not null && string.Equals(pane.PaneKey, primaryControlsKey, StringComparison.Ordinal))
+                        slot = sharedOverlay.Controls;
+                    else if (primaryHotkeysKey is not null && string.Equals(pane.PaneKey, primaryHotkeysKey, StringComparison.Ordinal))
+                        slot = sharedOverlay.Hotkeys;
+
+                    if (slot is null)
+                    {
+                        updatedPanes[i] = pane;
+                        placed.Add(pane);
+                        continue;
+                    }
+
+                    var x = pane.X;
+                    var y = pane.Y;
+                    if (slot.X is { } sx && slot.Y is { } sy && float.IsFinite(sx) && float.IsFinite(sy))
+                    {
+                        x = sx;
+                        y = sy;
+                    }
+                    else
+                    {
+                        var fallback = placed.Count > 0
+                            ? OverlayGrid.BelowPane(placed[^1])
+                            : new System.Numerics.Vector2(OverlayLayoutLimits.DefaultOriginX, OverlayLayoutLimits.DefaultOriginY);
+                        x = fallback.X;
+                        y = fallback.Y;
+                    }
+
+                    var merged = pane with
+                    {
+                        Visible = slot.Visible,
+                        X = x,
+                        Y = y,
+                        PerRow = slot.PerRow,
+                        Alpha = slot.Alpha,
+                        Locked = slot.Locked,
+                    };
+                    if (merged != pane)
+                        paneChanged = true;
+                    updatedPanes[i] = merged;
+                    placed.Add(merged);
+                }
+
+                if (paneChanged)
+                    layout = layout with { Panes = updatedPanes };
+            }
+
+            _overlayLayout = layout;
         }
 
         // 仅更新内存布局而不立刻触发落盘（供滑块拖动等高频交互节流使用，500ms 后或释放时统一落盘）。
@@ -362,15 +447,17 @@ public sealed partial class RotationUiService
             _overlayDirty = true;
             _overlaySavePending = true;
             if (_ownerService is { } service && ReferenceEquals(service.Current, this))
-                service.UpdateCapsule(_overlayLayout);
+                service.UpdateHostOverlay(_overlayLayout, _effectivePanes, markDirty: false);
             return true;
         }
 
-        private void FlushPendingOverlayPreviewIfNeeded()
+        internal void FlushPendingOverlayPreviewIfNeeded()
         {
             if (!_overlaySavePending)
                 return;
             _overlaySavePending = false;
+            if (_ownerService is { } service && ReferenceEquals(service.Current, this))
+                service.UpdateHostOverlay(_overlayLayout, _effectivePanes, markDirty: true);
             QueueOverlaySave(_overlayLayout, _overlayRevision);
         }
 
@@ -383,20 +470,58 @@ public sealed partial class RotationUiService
             _overlayDirty = true;
             _overlaySavePending = false;
             if (_ownerService is { } service && ReferenceEquals(service.Current, this))
-                service.UpdateCapsule(_overlayLayout);
+                service.UpdateHostOverlay(_overlayLayout, _effectivePanes, markDirty: true);
             QueueOverlaySave(_overlayLayout, revision);
             return true;
         }
 
         private void QueueOverlaySave(OverlayLayout layout, long revision)
         {
-            // 保留旧字段的读取能力，但不把全局坐标和偏好复制到各职业的存档。
+            // 保留旧字段的读取能力，但不把全局胶囊、外观与主浮窗坐标/偏好复制到各职业的存档。
+            var primaryControlsKey = OverlayLayoutLimits.FindPrimaryPaneKey(_effectivePanes, OverlayPaneKind.Controls);
+            var primaryHotkeysKey = OverlayLayoutLimits.FindPrimaryPaneKey(_effectivePanes, OverlayPaneKind.Hotkeys);
+            var sanitizedPanes = new OverlayPaneLayout[layout.Panes.Count];
+            for (var i = 0; i < layout.Panes.Count; i++)
+            {
+                var pane = layout.Panes[i];
+                var isPrimaryControls = primaryControlsKey is not null && string.Equals(pane.PaneKey, primaryControlsKey, StringComparison.Ordinal);
+                var isPrimaryHotkeys = primaryHotkeysKey is not null && string.Equals(pane.PaneKey, primaryHotkeysKey, StringComparison.Ordinal);
+                if (isPrimaryControls || isPrimaryHotkeys)
+                {
+                    sanitizedPanes[i] = pane with
+                    {
+                        Visible = true,
+                        X = OverlayLayoutLimits.DefaultOriginX,
+                        Y = OverlayLayoutLimits.DefaultOriginY,
+                        PerRow = isPrimaryHotkeys ? OverlayLayoutLimits.DefaultHotkeysPerRow : OverlayLayoutLimits.DefaultControlsPerRow,
+                        Alpha = OverlayLayoutLimits.DefaultPaneAlpha,
+                        Locked = true,
+                    };
+                }
+                else
+                {
+                    sanitizedPanes[i] = pane;
+                }
+            }
+
             _overlayStore.QueueSave(layout with
             {
-                CapsuleX = null, CapsuleY = null,
-                CapsuleVisible = OverlayLayoutLimits.DefaultCapsuleVisible, CapsuleCompact = false,
+                Panes = sanitizedPanes,
+                AccentColor = OverlayLayoutLimits.DefaultAccentColor(),
+                Clickthrough = false,
+                IconSize = OverlayLayoutLimits.DefaultIconSize,
+                PillHeight = OverlayLayoutLimits.DefaultPillHeight,
+                ItemSpacing = OverlayLayoutLimits.DefaultItemSpacing,
+                HideTitleWhenLocked = OverlayLayoutLimits.DefaultHideTitleWhenLocked,
+                PaneTitles = OverlayLayoutLimits.DefaultPaneTitles,
+                CapsuleX = null,
+                CapsuleY = null,
+                CapsuleVisible = OverlayLayoutLimits.DefaultCapsuleVisible,
+                CapsuleCompact = false,
                 CapsuleCompactHidesOverlays = false,
                 CapsuleActivityVisible = OverlayLayoutLimits.DefaultCapsuleActivityVisible,
+                CapsuleScale = OverlayLayoutLimits.DefaultCapsuleScale,
+                CapsuleBackgroundAlpha = OverlayLayoutLimits.DefaultCapsuleBackgroundAlpha,
             }, revision);
         }
         // 没有存档时的新值取自宿主设置里的默认样式；用户在外观页调过的值一律保留存档原样。
@@ -538,7 +663,7 @@ public sealed partial class RotationUiService
                         _overlayLayout = _overlayRecovered && _loadedOverlayPayload is not null
                             ? OverlayLayoutReconcile.Apply(_loadedOverlayPayload, _effectivePanes, Owner, _standalonePanels, StyleDefaults)
                             : MigrateOverlay();
-                        SyncCapsule();
+                        SyncSharedOverlay();
                     }
                 }
             }
@@ -561,7 +686,7 @@ public sealed partial class RotationUiService
                         ? MigrateOverlay()
                         : OverlayLayoutReconcile.Apply(_loadedOverlayPayload, _effectivePanes, Owner, _standalonePanels, StyleDefaults);
                     _overlayRecovered = true;
-                    SyncCapsule();
+                    SyncSharedOverlay();
                 }
                 else if (_overlayLoad.IsCompletedSuccessfully)
                 {

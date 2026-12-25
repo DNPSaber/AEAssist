@@ -17,6 +17,10 @@ public enum MovementSegmentFlags : ushort
     IsAddRangeOnly = 1 << 2,
     /// <summary>位移源自未揭晓随机分支先验。</summary>
     IsStochastic = 1 << 3,
+    /// <summary>后续波次前瞻位移段（Stage +1/+2 预测移动）。</summary>
+    IsFutureLookahead = 1 << 4,
+    /// <summary>该段位移建议或需要冲刺覆盖。</summary>
+    RequiresSprint = 1 << 5,
 }
 
 /// <summary>当前与前瞻目标可选中状态位掩码。</summary>

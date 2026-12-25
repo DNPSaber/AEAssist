@@ -937,6 +937,119 @@ public sealed class NinjaCombatRunTests
         Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Pull:ninja-pull"](readyFrame, disabledCtx).Outcome);
     }
 
+
+    [Fact]
+    public void AutoHideCancelOnlyCancelsOwnAutoHideAfterChargesRefresh()
+    {
+        const uint hideStatusId = AEAssist4.Jobs.Ninja.NinjaJobFacts.HideStatus;
+        var control = new RecordingStatusControl();
+        var frozen = LoadFrozenRotation(control);
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gauge = new NinjaGauge(0, 0);
+
+        CombatFrame Frame(long nowMs, byte charges, bool hidden, bool inCombat = false, long? prePullOpenMs = null, long? countdownMs = null)
+        {
+            var frame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: inCombat, nowMs: nowMs,
+                canSubmitGcd: true, canSubmitOgcd: false, ogcdQueueOpen: true, entities: [],
+                prePullOpenMs: prePullOpenMs,
+                statuses: hidden ? [new StatusSnapshot(1, hideStatusId, 1, 0, 1)] : [],
+                actionOverride: state => state.ActionKey.Value == "ten"
+                    ? state with { CurrentCharges = charges, MaximumCharges = 2 }
+                    : state);
+            return countdownMs is null ? frame : frame with { Encounter = frame.Encounter with { CountdownRemainingMs = countdownMs } };
+        }
+
+        // 手动隐遁（未经自动 Pull）不干预。
+        frozen.Update?.Invoke(Frame(5_000, 2, hidden: true), lifecycleCtx);
+        Assert.Empty(control.Cancelled);
+
+        // 自动隐遁命中后，充能未满不取消，回满取消一次。
+        var pullFrame = Frame(6_000, 1, hidden: false);
+        frozen.Update?.Invoke(pullFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.Execute, frozen.ResolverHandlers["Pull:ninja-pull"](pullFrame, resolverCtx).Outcome);
+        frozen.Update?.Invoke(Frame(6_500, 1, hidden: true), lifecycleCtx);
+        Assert.Empty(control.Cancelled);
+        frozen.Update?.Invoke(Frame(7_000, 2, hidden: true), lifecycleCtx);
+        Assert.Equal([hideStatusId], control.Cancelled);
+        // 取消成功已清旗标：之后手动隐遁不误杀。
+        frozen.Update?.Invoke(Frame(8_000, 2, hidden: true), lifecycleCtx);
+        Assert.Single(control.Cancelled);
+
+        // 倒计时/开怪窗清旗标：之后手动隐遁不误杀。
+        var pullFrame2 = Frame(10_000, 1, hidden: false);
+        frozen.Update?.Invoke(pullFrame2, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.Execute, frozen.ResolverHandlers["Pull:ninja-pull"](pullFrame2, resolverCtx).Outcome);
+        frozen.Update?.Invoke(Frame(10_500, 1, hidden: true, prePullOpenMs: 5_000), lifecycleCtx);
+        frozen.Update?.Invoke(Frame(11_000, 2, hidden: true), lifecycleCtx);
+        Assert.Single(control.Cancelled);
+
+        // 请求超时未落地清旗标：之后手动隐遁不误杀。
+        var pullFrame3 = Frame(20_000, 1, hidden: false);
+        frozen.Update?.Invoke(pullFrame3, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.Execute, frozen.ResolverHandlers["Pull:ninja-pull"](pullFrame3, resolverCtx).Outcome);
+        frozen.Update?.Invoke(Frame(26_000, 1, hidden: false), lifecycleCtx);
+        frozen.Update?.Invoke(Frame(27_000, 2, hidden: true), lifecycleCtx);
+        Assert.Single(control.Cancelled);
+
+        // 倒计时清旗标、进战清旗标、隐遁中途消失清旗标：之后手动隐遁均不误杀。
+        foreach (var (startMs, clearFrame) in new (long, CombatFrame)[]
+        {
+            (30_000, Frame(30_500, 1, hidden: true, countdownMs: 5_000)),
+            (40_000, Frame(40_500, 1, hidden: true, inCombat: true)),
+            (50_000, Frame(51_000, 1, hidden: false)),
+        })
+        {
+            var pull = Frame(startMs, 1, hidden: false);
+            frozen.Update?.Invoke(pull, lifecycleCtx);
+            Assert.Equal(ResolverOutcome.Execute, frozen.ResolverHandlers["Pull:ninja-pull"](pull, resolverCtx).Outcome);
+            if (startMs == 50_000)
+                frozen.Update?.Invoke(Frame(50_500, 1, hidden: true), lifecycleCtx);
+            frozen.Update?.Invoke(clearFrame, lifecycleCtx);
+            frozen.Update?.Invoke(Frame(startMs + 2_000, 2, hidden: true), lifecycleCtx);
+            Assert.Single(control.Cancelled);
+        }
+    }
+
+    [Fact]
+    public void AutoHideCancelRetriesThrottledAndRespectsDisabledSetting()
+    {
+        const uint hideStatusId = AEAssist4.Jobs.Ninja.NinjaJobFacts.HideStatus;
+        var control = new RecordingStatusControl { Result = false };
+        var frozen = LoadFrozenRotation(control);
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gauge = new NinjaGauge(0, 0);
+
+        CombatFrame Frame(long nowMs, byte charges, bool hidden) =>
+            BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: false, nowMs: nowMs,
+                canSubmitGcd: true, canSubmitOgcd: false, ogcdQueueOpen: true, entities: [],
+                statuses: hidden ? [new StatusSnapshot(1, hideStatusId, 1, 0, 1)] : [],
+                actionOverride: state => state.ActionKey.Value == "ten"
+                    ? state with { CurrentCharges = charges, MaximumCharges = 2 }
+                    : state);
+
+        var pullFrame = Frame(5_000, 1, hidden: false);
+        frozen.Update?.Invoke(pullFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.Execute, frozen.ResolverHandlers["Pull:ninja-pull"](pullFrame, resolverCtx).Outcome);
+
+        // 取消失败按 1 秒节流重试。
+        frozen.Update?.Invoke(Frame(6_000, 2, hidden: true), lifecycleCtx);
+        frozen.Update?.Invoke(Frame(6_500, 2, hidden: true), lifecycleCtx);
+        Assert.Single(control.Cancelled);
+        frozen.Update?.Invoke(Frame(7_100, 2, hidden: true), lifecycleCtx);
+        Assert.Equal(2, control.Cancelled.Count);
+
+        // 关闭 auto-hide 清旗标且不取消。
+        var disabledCtx = new LifecycleContext(1, default, new Dictionary<string, SettingValue>
+        {
+            ["auto-hide"] = SettingValue.FromBool(false)
+        });
+        frozen.Update?.Invoke(Frame(8_500, 2, hidden: true), disabledCtx);
+        frozen.Update?.Invoke(Frame(9_500, 2, hidden: true), lifecycleCtx);
+        Assert.Equal(2, control.Cancelled.Count);
+    }
+
     [Fact]
     public void PermanentZeroRemainingHideStatusSuppressesPullHideAndAllowsTrickAttack()
     {
@@ -1966,18 +2079,24 @@ public sealed class NinjaCombatRunTests
         return package.CreateRotation(info.RotationId).Freeze();
     }
 
-    private sealed class ProbeHostAbilities(ICombatTimeline timeline) : ICombatRoutineHostAbilities
+    private sealed class ProbeHostAbilities(ICombatTimeline timeline, IOwnStatusControl? statusControl = null) : ICombatRoutineHostAbilities
     {
-        public ICombatRoutineHostServices Services { get; } = new ProbeServices(timeline);
+        public ICombatRoutineHostServices Services { get; } = new ProbeServices(timeline, statusControl);
         public IChatCommandHost Commands { get; } = new ProbeCommands();
         public IInterPluginHost Ipc { get; } = new ProbeIpc();
         public IGameChatHost Chat { get; } = new ProbeChat();
         public IGameLogHost Log { get; } = new ProbeLog();
 
-        private sealed class ProbeServices(ICombatTimeline timeline) : ICombatRoutineHostServices
+        private sealed class ProbeServices(ICombatTimeline timeline, IOwnStatusControl? statusControl) : ICombatRoutineHostServices
         {
-            public T? Get<T>() where T : class => typeof(T) == typeof(ICombatTimeline) ? timeline as T : null;
-            public object? Get(Type serviceType) => serviceType == typeof(ICombatTimeline) ? timeline : null;
+            public T? Get<T>() where T : class =>
+                typeof(T) == typeof(ICombatTimeline) ? timeline as T
+                : typeof(T) == typeof(IOwnStatusControl) ? statusControl as T
+                : null;
+            public object? Get(Type serviceType) =>
+                serviceType == typeof(ICombatTimeline) ? timeline
+                : serviceType == typeof(IOwnStatusControl) ? statusControl
+                : null;
         }
 
         private sealed class ProbeCommands : IChatCommandHost
@@ -2021,15 +2140,30 @@ public sealed class NinjaCombatRunTests
         }
     }
 
-    private static FrozenRotation LoadFrozenRotation()
+    private static FrozenRotation LoadFrozenRotation() => LoadFrozenRotation(null);
+
+    private static FrozenRotation LoadFrozenRotation(IOwnStatusControl? statusControl)
     {
         var assemblyPath = Path.Combine(BuiltPackageDirectory(), "NinjaAI.dll");
         Assert.True(File.Exists(assemblyPath), $"Built package assembly not found: {assemblyPath}");
         var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(assemblyPath);
         var packageType = assembly.GetTypes().Single(t => typeof(IRoutinePackage).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface);
         var package = (IRoutinePackage)Activator.CreateInstance(packageType)!;
+        if (statusControl is not null)
+            ((ICombatRoutinePackageHost)package).Start(new ProbeHostAbilities(new StaticTimeline(new TimelineSchedule(lengthMs: 0, segments: [], dotBlacklist: [], targets: [], burstWindows: [])), statusControl));
         var info = Assert.Single(package.GetRotations());
         return package.CreateRotation(info.RotationId).Freeze();
+    }
+
+    private sealed class RecordingStatusControl : IOwnStatusControl
+    {
+        public List<uint> Cancelled { get; } = [];
+        public bool Result { get; set; } = true;
+        public bool CancelOwnStatus(uint statusId)
+        {
+            Cancelled.Add(statusId);
+            return Result;
+        }
     }
 
     private static EntitySnapshot[] BuildHostilePack(int count, bool inCombat, uint hp = 100_000, uint maxHp = 100_000) =>

@@ -75,8 +75,9 @@ function Closure([string]$p) {
 }
 
 $tests = [ordered]@{
-    host = Join-Path $root 'test\AEAssist4.CombatRoutine.Tests\AEAssist4.CombatRoutine.Tests.csproj'
-    acr  = Join-Path $root 'acr\test\AEAssist4.CombatRoutine.AcrTests\AEAssist4.CombatRoutine.AcrTests.csproj'
+    host   = Join-Path $root 'test\AEAssist4.CombatRoutine.Tests\AEAssist4.CombatRoutine.Tests.csproj'
+    native = Join-Path $root 'test\AEAssist4.NativeLayout.Tests\AEAssist4.NativeLayout.Tests.csproj'
+    acr    = Join-Path $root 'acr\test\AEAssist4.CombatRoutine.AcrTests\AEAssist4.CombatRoutine.AcrTests.csproj'
 }
 $closure = @{}
 foreach ($k in $tests.Keys) { $closure[$k] = Closure $tests[$k] }
@@ -120,8 +121,11 @@ if ($Project.Count -gt 0) {
 }
 
 $runTests = New-Object System.Collections.Generic.List[string]
-if ($global -or $Scope -eq 'all') { $runTests.AddRange([string[]]@('host', 'acr')) }
-elseif ($Scope -eq 'host') { $runTests.Add('host') }
+if ($global -or $Scope -eq 'all') { $runTests.AddRange([string[]]@('host', 'native', 'acr')) }
+elseif ($Scope -eq 'host') {
+    $runTests.Add('host')
+    if (-not $Class -and -not $Method) { $runTests.Add('native') }
+}
 elseif ($Scope -eq 'acr') { $runTests.Add('acr') }
 else {
     foreach ($k in $tests.Keys) {

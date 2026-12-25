@@ -21,7 +21,8 @@
       "test\\AEAssist4.Mechanics.Tests\\AEAssist4.Mechanics.Tests.csproj",
       "test\\AEAssist4.DutyFlow.Tests\\AEAssist4.DutyFlow.Tests.csproj",
       "test\\AEAssist4.DutyDataGen.Tests\\AEAssist4.DutyDataGen.Tests.csproj",
-      "test\\AEAssist4.CombatRoutine.Tests\\AEAssist4.CombatRoutine.Tests.csproj"
+      "test\\AEAssist4.CombatRoutine.Tests\\AEAssist4.CombatRoutine.Tests.csproj",
+      "test\\AEAssist4.NativeLayout.Tests\\AEAssist4.NativeLayout.Tests.csproj"
     ]
   }
 }

@@ -231,7 +231,10 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         StillnessWindowSpec stillnessWindow = default,
         ReadOnlySpan<PlatformIslandSpec> platformIslands = default,
         ReadOnlySpan<AffordanceSpec> affordances = default,
-        bool hasResolvedBranch = false)
+        bool hasResolvedBranch = false,
+        HardConstraintBuffer hardConstraints = default,
+        CombatValueField combatValue = default,
+        MobilityOptionBuffer mobilityOptions = default)
     {
         EnsureStarted();
         ExpireStaleCommitments(nowSec);
@@ -239,15 +242,23 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         if (turretModeEnabled)
             config = config with { TurretModeEnabled = true, SlidecastWindowSec = 0.45f, MaxRatchetSteps = 4, HoldPolicyMode = holdPolicyMode };
 
-        // Fast safe-idle path when there are no hazards, no future lookahead inputs, no active goal,
-        // no forbidden arcs, no stillness window, no unresolved stochastic branch, and no multi-island/affordance/state requirement.
+        // Fast safe-idle path when there are no hazards, no future lookahead inputs, no active goal/hard constraints,
+        // no melee re-engage mobility opportunity, no forbidden arcs, no stillness window, no unresolved stochastic branch,
+        // and no multi-island/affordance/state requirement.
         // 走廊（无界场地）下不以 1.5y 粗格中心的 CorridorPatch 探针破坏安全空转判定，避免贴墙/拐角时不断触发异步求解并抢占寻路。
         var playerWithinArena = domain.Arena.IsUnbounded || domain.Arena.ContainsPlayer(player.Position);
+        var needsReEngageMobility = combatValue.IsActive
+            && combatValue.IsMelee
+            && combatValue.HasCombatTarget
+            && !combatValue.IsWithinAttackRange(player.Position)
+            && !mobilityOptions.IsEmpty;
         var isSafeIdle = hazards.IsEmpty
             && futureHazards.IsEmpty
             && nextStageSlotAnchors.IsEmpty
             && goal.Kind == GoalKind.None
             && !goal.HasIslandOrStateRequirement
+            && hardConstraints.IsEmpty
+            && !needsReEngageMobility
             && affordances.IsEmpty
             && platformIslands.Length <= 1
             && activeBranchMask == 0
@@ -303,7 +314,10 @@ public sealed class MechanicsSolveDispatcher : IDisposable
                 in stillnessWindow,
                 platformIslands,
                 affordances,
-                hasResolvedBranch);
+                hasResolvedBranch,
+                in hardConstraints,
+                in combatValue,
+                in mobilityOptions);
         }
 
         if (isSafeIdle)
@@ -403,7 +417,10 @@ public sealed class MechanicsSolveDispatcher : IDisposable
                 in stillnessWindow,
                 platformIslands,
                 affordances,
-                hasResolvedBranch);
+                hasResolvedBranch,
+                in hardConstraints,
+                in combatValue,
+                in mobilityOptions);
             var stillnessStop = BuildStillnessStopResult(in player, in guardDecision);
             LastSolveMode = MechanicsSolveMode.AsyncCommitted;
             LastResult = stillnessStop;
@@ -444,7 +461,10 @@ public sealed class MechanicsSolveDispatcher : IDisposable
                 in stillnessWindow,
                 platformIslands,
                 affordances,
-                hasResolvedBranch);
+                hasResolvedBranch,
+                in hardConstraints,
+                in combatValue,
+                in mobilityOptions);
             var completedSafe = BuildCompletedSafeResult(in player, in guardDecision);
             LastSolveMode = MechanicsSolveMode.AsyncCommitted;
             LastResult = completedSafe;
@@ -492,7 +512,10 @@ public sealed class MechanicsSolveDispatcher : IDisposable
                 in stillnessWindow,
                 platformIslands,
                 affordances,
-                hasResolvedBranch);
+                hasResolvedBranch,
+                in hardConstraints,
+                in combatValue,
+                in mobilityOptions);
 
             SubmitAsyncSnapshot(
                 in domain,
@@ -520,7 +543,10 @@ public sealed class MechanicsSolveDispatcher : IDisposable
                 in stillnessWindow,
                 platformIslands,
                 affordances,
-                hasResolvedBranch);
+                hasResolvedBranch,
+                in hardConstraints,
+                in combatValue,
+                in mobilityOptions);
 
             return fallbackRes;
         }
@@ -565,7 +591,10 @@ public sealed class MechanicsSolveDispatcher : IDisposable
                 in stillnessWindow,
                 platformIslands,
                 affordances,
-                hasResolvedBranch);
+                hasResolvedBranch,
+                in hardConstraints,
+                in combatValue,
+                in mobilityOptions);
 
             return asyncResult;
         }
@@ -596,7 +625,10 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             in stillnessWindow,
             platformIslands,
             affordances,
-            hasResolvedBranch);
+            hasResolvedBranch,
+            in hardConstraints,
+            in combatValue,
+            in mobilityOptions);
 
         SubmitAsyncSnapshot(
             in domain,
@@ -624,7 +656,10 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             in stillnessWindow,
             platformIslands,
             affordances,
-            hasResolvedBranch);
+            hasResolvedBranch,
+            in hardConstraints,
+            in combatValue,
+            in mobilityOptions);
 
         return bootstrapRes;
     }
@@ -719,7 +754,10 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         in StillnessWindowSpec stillnessWindow,
         ReadOnlySpan<PlatformIslandSpec> platformIslands,
         ReadOnlySpan<AffordanceSpec> affordances,
-        bool hasResolvedBranch)
+        bool hasResolvedBranch,
+        in HardConstraintBuffer hardConstraints,
+        in CombatValueField combatValue,
+        in MobilityOptionBuffer mobilityOptions)
     {
         var slot = _asyncHost!.BeginSubmit();
         PopulateInputSlot(
@@ -745,7 +783,10 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             in stillnessWindow,
             platformIslands,
             affordances,
-            hasResolvedBranch);
+            hasResolvedBranch,
+            in hardConstraints,
+            in combatValue,
+            in mobilityOptions);
 
         // M-04: 使用顺序无关边沿哈希，且仅在安全->危险上升沿/拓扑边沿/熔断边沿触发 P0Critical，
         // 持续逃离期走 P1Cooperative 避免每帧抢占取消在途异步求解。
@@ -783,7 +824,10 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         in StillnessWindowSpec stillnessWindow,
         ReadOnlySpan<PlatformIslandSpec> platformIslands,
         ReadOnlySpan<AffordanceSpec> affordances,
-        bool hasResolvedBranch)
+        bool hasResolvedBranch,
+        in HardConstraintBuffer hardConstraints,
+        in CombatValueField combatValue,
+        in MobilityOptionBuffer mobilityOptions)
     {
         var hasCorridorPatch = domain.CorridorPatch is { HasAnchor: true };
         slot.ArenaSummary = new TacticalArenaSummary { Arena = arena, HasCorridorPatch = hasCorridorPatch };
@@ -793,6 +837,9 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             slot.CorridorPatch.Reset();
 
         slot.Goal = goal;
+        slot.HardConstraints = hardConstraints;
+        slot.CombatValue = combatValue;
+        slot.MobilityOptions = mobilityOptions;
         slot.GoalDeadlineSec = goalDeadlineSec;
         slot.SolverConfig = config;
         slot.LatencyBudget = budget;
@@ -892,7 +939,10 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         in StillnessWindowSpec stillnessWindow,
         ReadOnlySpan<PlatformIslandSpec> platformIslands,
         ReadOnlySpan<AffordanceSpec> affordances,
-        bool hasResolvedBranch)
+        bool hasResolvedBranch,
+        in HardConstraintBuffer hardConstraints,
+        in CombatValueField combatValue,
+        in MobilityOptionBuffer mobilityOptions)
     {
         var budget = new LatencyBudgetModel(_configuration.Mechanics.NetworkLatencyCapMs, hasRttSample: true);
         var slot = _syncInputSlot!;
@@ -920,7 +970,10 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             in stillnessWindow,
             platformIslands,
             affordances,
-            hasResolvedBranch);
+            hasResolvedBranch,
+            in hardConstraints,
+            in combatValue,
+            in mobilityOptions);
         slot.NowSec = nowSec;
         slot.InputSampledAtMs = sampledAtMs;
         slot.SolveOriginTimeSec = nowSec;
@@ -1141,7 +1194,13 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         EvaluatedCandidates = plan.EvaluatedCandidates,
         ExpandedSippNodes = plan.ExpandedSippNodes,
         NarrowGapRetries = plan.NarrowGapRetries,
-        ElapsedMicroseconds = plan.SolveDurationMicroseconds
+        ElapsedMicroseconds = plan.SolveDurationMicroseconds,
+        UsedAftermathCandidate = plan.UsedAftermathCandidate,
+        Stage1CostToGoYalms = plan.Stage1CostToGoYalms,
+        SatisfiedHardConstraintCount = plan.SatisfiedHardConstraintCount,
+        TotalHardConstraintCount = plan.TotalHardConstraintCount,
+        CombatValueCost = plan.CombatValueCost,
+        PlannedMobility = plan.PlannedMobility
     };
 
     internal static SolverResult BuildResultFromPlan(
@@ -1229,7 +1288,13 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             EvaluatedCandidates = plan.EvaluatedCandidates,
             ExpandedSippNodes = plan.ExpandedSippNodes,
             NarrowGapRetries = plan.NarrowGapRetries,
-            ElapsedMicroseconds = plan.SolveDurationMicroseconds
+            ElapsedMicroseconds = plan.SolveDurationMicroseconds,
+            UsedAftermathCandidate = plan.UsedAftermathCandidate,
+            Stage1CostToGoYalms = plan.Stage1CostToGoYalms,
+            SatisfiedHardConstraintCount = plan.SatisfiedHardConstraintCount,
+            TotalHardConstraintCount = plan.TotalHardConstraintCount,
+            CombatValueCost = plan.CombatValueCost,
+            PlannedMobility = plan.PlannedMobility
         };
     }
 

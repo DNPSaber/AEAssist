@@ -355,7 +355,9 @@ public sealed partial class SimulatedCombatWorld
             _animationLockMs = MathF.Max(_animationLockMs, animationLockMs);
 
         ScheduleAnimationLockEvent();
-        SettleActionEffects(actionId, in spec, statusTarget, consumedInstantStatus: spec.CastMs > 0, precheckedProcs);
+        SettleActionEffects(actionId, in spec, statusTarget, consumedInstantStatus: spec.CastMs > 0, precheckedProcs,
+            hasTargetLocation: target.Kind == ResolvedActionTargetKind.Location,
+            targetLocation: target.Kind == ResolvedActionTargetKind.Location ? target.Location : default);
         return ActionUseResult.Success;
     }
 
@@ -412,7 +414,8 @@ public sealed partial class SimulatedCombatWorld
 
     // Action settlement: instant runs on submit (t), casted runs on CastComplete (t + castMs).
     private void SettleActionEffects(uint actionId, in SimulatedActionSpec spec, ulong statusTarget,
-        bool consumedInstantStatus, ReadOnlySpan<bool> preEvaluatedProcs = default)
+        bool consumedInstantStatus, ReadOnlySpan<bool> preEvaluatedProcs = default,
+        bool hasTargetLocation = false, Vector3 targetLocation = default)
     {
         var castGauge = CurrentGauge;
         var mpCost = ResourceCostOf(spec);
@@ -545,7 +548,7 @@ public sealed partial class SimulatedCombatWorld
                 extraGaugeEffectMask);
         }
 
-        RecordActionUsed(actionId, spec, statusTarget);
+        RecordActionUsed(actionId, spec, statusTarget, hasTargetLocation, targetLocation);
         if (spec.Kind == SimulatedActionKind.Gcd)
             _weaponUseCount++;
         ActionRequests++;

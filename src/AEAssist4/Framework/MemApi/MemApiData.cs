@@ -27,6 +27,8 @@ internal sealed class MemApiData : IMemApiData
     private readonly Dictionary<uint, ActionGeometryInfo?> _actionGeometryCache = new();
     private readonly Dictionary<uint, string?> _cfcNameCache = new();
     private readonly Dictionary<uint, string?> _territoryDutyNameCache = new();
+    private readonly Dictionary<uint, byte?> _territoryExVersionCache = new();
+    private readonly Dictionary<byte, string?> _exVersionNameCache = new();
     private IReadOnlyList<PotionItemInfo>? _potionItems;
     private IReadOnlyList<FoodItemInfo>? _foodItems;
     private IReadOnlyList<StatusTextInfo>? _statusTexts;
@@ -343,6 +345,42 @@ internal sealed class MemApiData : IMemApiData
         }
 
         _territoryDutyNameCache[territoryId] = resolved;
+        return resolved;
+    }
+
+    public byte? GetTerritoryExVersion(uint territoryId)
+    {
+        if (territoryId == 0)
+            return null;
+        if (_territoryExVersionCache.TryGetValue(territoryId, out var cached))
+            return cached;
+        if (_dataManager.GameData?.GetExcelSheet<TerritoryType>() is not { } sheet)
+            return null;
+
+        byte? resolved = null;
+        if (sheet.TryGetRow(territoryId, out var row) && row.ExVersion.RowId <= byte.MaxValue)
+            resolved = (byte)row.ExVersion.RowId;
+
+        _territoryExVersionCache[territoryId] = resolved;
+        return resolved;
+    }
+
+    public string? GetExVersionName(byte exVersion)
+    {
+        if (_exVersionNameCache.TryGetValue(exVersion, out var cached))
+            return cached;
+        if (_dataManager.GameData?.GetExcelSheet<ExVersion>() is not { } sheet)
+            return null;
+
+        string? resolved = null;
+        if (sheet.TryGetRow(exVersion, out var row))
+        {
+            var text = row.Name.ToString();
+            if (!string.IsNullOrWhiteSpace(text))
+                resolved = text;
+        }
+
+        _exVersionNameCache[exVersion] = resolved;
         return resolved;
     }
 

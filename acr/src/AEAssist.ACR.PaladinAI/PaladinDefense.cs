@@ -42,6 +42,7 @@ internal static class PaladinDefense
         if ((hp <= 70 || (oath >= 95 && !holdForBuster))
             && (hp <= 40 || !holdForBuster)
             && !sheltronActive
+            && !ShouldReserveOath(frame, context)
             && !PendingEffectQuery.IsActionOnDebounce(frame, Sheltron.Key, DefensiveDedupWindowMs)
             && !HasStatus(frame, HallowedGroundStatus)
             && !hallowedPending
@@ -164,6 +165,7 @@ internal static class PaladinDefense
         var set = new TankSelfMitigationSet
         {
             ShortAction = Sheltron,
+            HoldShortAction = ShouldReserveOath(frame, context),
             ShortStatuses = ShortStatuses,
             RampartAction = Rampart,
             RampartStatus = RampartStatus,
@@ -178,6 +180,13 @@ internal static class PaladinDefense
         };
         return TankMitigationPlanner.SelectSelfTankBuster(frame, request, in set);
     }
+
+    // 两种盾阵共用一个动作键，盾阵自身的在途检查由常规自保与死刑规划各自处理。
+    private static bool ShouldReserveOath(ICombatFrame frame, ICallbackContext? context) =>
+        SettingQuery.ReadBoolOrDefault(context, PaladinSettings.ReserveOath, false)
+        && ((frame.JobGauge?.Paladin?.Oath ?? 0) < 2 * OathCost
+            || PendingEffectQuery.IsActionOnDebounce(frame, Intervention.Key, DefensiveDedupWindowMs)
+            || PendingEffectQuery.IsActionOnDebounce(frame, Cover.Key, DefensiveDedupWindowMs));
 
     private static bool CanUseIntervention(ICombatFrame frame, byte level) => level >= InterventionLevel
         && FrameQuery.ActionReadyForExplicitTarget(frame, Intervention.Key)

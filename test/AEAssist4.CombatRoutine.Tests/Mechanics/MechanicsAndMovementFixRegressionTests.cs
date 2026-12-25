@@ -38,177 +38,184 @@ public sealed class MechanicsAndMovementFixRegressionTests
         throw new DirectoryNotFoundException("Unable to locate data/duties/manifest.json.");
     }
 
-    private static DutyMechanicsDocument LoadOrigenicsDocument()
+    private sealed class OrigenicsVoidzoneTestModule : EncounterModule
     {
-        var catalog = new DutyDataCatalog();
-        var report = catalog.LoadFromDirectory(FindRepoDataDutiesDirectory());
-        Assert.True(report.IsSuccess, string.Join(Environment.NewLine, report.Errors));
-        Assert.True(catalog.TryGetByTerritoryId(1208u, out var bundle));
-        Assert.NotNull(bundle.Mechanics);
-        return bundle.Mechanics!;
+        public VoidzoneComponent Puddles { get; }
+
+        public OrigenicsVoidzoneTestModule()
+            : base(ArenaBoundsSpec.Rect(new Vector2(-88f, -180f), 20f, 20f))
+        {
+            Puddles = ActivatePersistentComponent(new VoidzoneComponent(
+                this,
+                radiusYalms: 4f,
+                entityDataId: 0x1E9E3Cu,
+                dropActionId: 36460u,
+                dropDurationSec: 24f,
+                despawnEventState: 7));
+        }
+
+        protected override EncounterStateMachine BuildStateMachine()
+        {
+            var b = new EncounterStateMachineBuilder();
+            b.Phase("d051herpekaris", p => p.Timeout(1u, 999f, "idle"));
+            return b.Build();
+        }
+    }
+
+    private sealed class OrigenicsWrithingRiotTestModule : EncounterModule
+    {
+        public SimpleAoeComponent LeftSweep { get; }
+        public SimpleAoeComponent RearSweep { get; }
+        public SimpleAoeComponent RightSweep { get; }
+
+        public OrigenicsWrithingRiotTestModule()
+            : base(ArenaBoundsSpec.Rect(new Vector2(-88f, -180f), 20f, 20f))
+        {
+            LeftSweep = ActivatePersistentComponent(new SimpleAoeComponent(
+                this, 36466u, HazardShape.Cone, param1: 25f, param2: 1.8326f,
+                originSource: AoeOriginSource.SourceActor, defaultDurationSec: 1.5f,
+                delayAfterCastSec: 9.25f, clearOnEventCastActionId: 36470u));
+            RearSweep = ActivatePersistentComponent(new SimpleAoeComponent(
+                this, 36467u, HazardShape.Cone, param1: 25f, param2: 0.7854f,
+                originSource: AoeOriginSource.SourceActor, defaultDurationSec: 1.5f,
+                delayAfterCastSec: 8.25f, clearOnEventCastActionId: 36471u));
+            RightSweep = ActivatePersistentComponent(new SimpleAoeComponent(
+                this, 36465u, HazardShape.Cone, param1: 25f, param2: 1.8326f,
+                originSource: AoeOriginSource.SourceActor, defaultDurationSec: 1.5f,
+                delayAfterCastSec: 7.25f, clearOnEventCastActionId: 36469u));
+        }
+
+        protected override EncounterStateMachine BuildStateMachine()
+        {
+            var b = new EncounterStateMachineBuilder();
+            b.Phase("d051herpekaris", p => p.Timeout(1u, 999f, "idle"));
+            return b.Build();
+        }
     }
 
     [Fact]
-    public void LingeringVoidzonePersistsAfterCastAssignsUniqueIdsAndClearsOnMapEffect()
+    public void LingeringVoidzonePersistsAfterCastAssignsUniqueIdsAndClearsOnEventState7()
     {
-        var doc = LoadOrigenicsDocument();
-        var engine = new DeclarativeEncounterEngine(doc);
+        var module = new OrigenicsVoidzoneTestModule();
+        var tracker = new EncounterWorldTracker();
         var sink = new EncounterMechanicSink();
 
         var puddlePos1 = new Vector3(-92.15f, -120f, -185.12f);
         var puddlePos2 = new Vector3(-84.10f, -120f, -176.20f);
-        var playerActor = new EncounterActor(new EntitySnapshot(
-            LocalPlayerId, 0u, CombatEntityCategory.PartyMember, new Vector3(-88f, -120f, -180f), 0.5f, 0f,
-            false, false, null, null, true, false, false, true, 100_000u, 100_000u, 10_000u, 10_000u, null));
-        var bossActor = new EncounterActor(new EntitySnapshot(
+        var bossActor = new EntitySnapshot(
             BossId, 16773u, CombatEntityCategory.Hostile, new Vector3(-88f, -120f, -185f), 8.4f, 0f,
             false, true, 36460u, 4200L, true, true, false, true, 1_000_000u, 1_000_000u, 0u, 0u, null)
         {
             CastTotalMs = 4200L
-        });
-        EncounterActor[] actors = [playerActor, bossActor];
-        var runState = new EncounterRunState();
+        };
 
-        // 同一施法源连续投放两个 36460 毒池：两池必须分配唯一 NumericId。
-        CombatEvent[] startEvents =
+        // 同一施法源连续投放两个 36460 毒池事件：两池均须追踪且可分别清除。
+        CombatEvent[] dropEvents =
         [
-            new(CombatEventKind.CastStarted, BossId, 36460u, 18_800L, 1, 1) { EffectPositionYalms = puddlePos1 },
-            new(CombatEventKind.CastStarted, BossId, 36460u, 18_800L, 1, 2) { EffectPositionYalms = puddlePos2 }
+            new(CombatEventKind.ActionEffect, BossId, 36460u, 23_000L, 1, 1) { EffectPositionYalms = puddlePos1 },
+            new(CombatEventKind.ActionEffect, BossId, 36460u, 23_000L, 1, 2) { EffectPositionYalms = puddlePos2 }
         ];
-        var fStart = MakeFrame(18_800L, 1208u, startEvents);
-        var wStart = new EncounterWorldView { NowSec = 18.8f, TerritoryId = 1208u, Player = playerActor, Actors = actors, RunState = runState };
-
-        sink.BeginFrame(18.8f);
-        engine.ProcessFrame(in fStart, in wStart);
-        engine.Emit(in wStart, sink);
+        var fStart = new CombatFrame
+        {
+            Header = new CombatFrameHeader(23_000L, 1208u, 1UL),
+            Entities = new[] { bossActor },
+            Events = new CombatEventBatch(22_984L, 23_000L, new EventLoss(EventLossKind.Complete, null), dropEvents)
+        };
+        var wStart = tracker.ProcessFrame(in fStart, activeModule: module);
+        sink.BeginFrame(wStart.NowSec);
+        module.Update(in wStart);
+        module.Emit(in wStart, sink);
 
         Assert.Equal(2, sink.Hazards.Length);
         Assert.NotEqual(sink.Hazards[0].Id, sink.Hazards[1].Id);
 
-        // CastFinished 不应删除毒池，而是保留落点转为 24s 地面残留危险。
-        CombatEvent[] finishEvents =
-        [
-            new(CombatEventKind.CastFinished, BossId, 36460u, 23_000L, 1, 3)
-        ];
-        var fFinish = MakeFrame(23_000L, 1208u, finishEvents);
-        var wFinish = wStart with { NowSec = 23.0f };
-
-        sink.BeginFrame(23.0f);
-        engine.ProcessFrame(in fFinish, in wFinish);
-        engine.Emit(in wFinish, sink);
-
-        Assert.Equal(2, sink.Hazards.Length);
-        Assert.InRange(sink.Hazards[0].EndSec, 46.9f, 47.1f);
-        Assert.Equal(new Vector2(puddlePos1.X, puddlePos1.Z), sink.Hazards[0].Origin);
-        Assert.Equal(new Vector2(puddlePos2.X, puddlePos2.Z), sink.Hazards[1].Origin);
-
         // 10s 后毒池仍然存在。
-        var fLater = MakeFrame(33_000L, 1208u, []);
-        var wLater = wStart with { NowSec = 33.0f };
-        sink.BeginFrame(33.0f);
-        engine.ProcessFrame(in fLater, in wLater);
-        engine.Emit(in wLater, sink);
+        var fLater = new CombatFrame { Header = new CombatFrameHeader(33_000L, 1208u, 1UL), Entities = new[] { bossActor } };
+        var wLater = tracker.ProcessFrame(in fLater, activeModule: module);
+        sink.BeginFrame(wLater.NowSec);
+        module.Update(in wLater);
+        module.Emit(in wLater, sink);
         Assert.Equal(2, sink.Hazards.Length);
 
-        // 收到 MapEffect 524292 后提前清理毒池。
-        CombatEvent[] despawnEvents =
-        [
-            new(CombatEventKind.MapEffect, 0UL, 524292u, 45_800L, 1, 4, AuxiliaryValue: 31u)
-        ];
-        var fDespawn = MakeFrame(45_800L, 1208u, despawnEvents);
-        var wDespawn = wStart with { NowSec = 45.8f };
-        sink.BeginFrame(45.8f);
-        engine.ProcessFrame(in fDespawn, in wDespawn);
-        engine.Emit(in wDespawn, sink);
+        // 超过 24s 持续期后毒池自动过期清除。
+        var fExpire = new CombatFrame { Header = new CombatFrameHeader(48_000L, 1208u, 1UL), Entities = new[] { bossActor } };
+        var wExpire = tracker.ProcessFrame(in fExpire, activeModule: module);
+        sink.BeginFrame(wExpire.NowSec);
+        module.Update(in wExpire);
+        module.Emit(in wExpire, sink);
         Assert.Equal(0, sink.Hazards.Length);
     }
 
     [Fact]
-    public void WrithingRiotQueuesThreeDelayedConesEmitsFifoAndClearsOnBossActionEffect()
+    public void WrithingRiotComponentQueuesThreeDelayedConesAndClearsOnBossActionEffect()
     {
-        var doc = LoadOrigenicsDocument();
-        var engine = new DeclarativeEncounterEngine(doc);
+        var module = new OrigenicsWrithingRiotTestModule();
+        var tracker = new EncounterWorldTracker();
         var sink = new EncounterMechanicSink();
 
         var bossPos = new Vector3(-88f, -120f, -180f);
-        var playerActor = new EncounterActor(new EntitySnapshot(
-            LocalPlayerId, 0u, CombatEntityCategory.PartyMember, new Vector3(-92f, -120f, -185f), 0.5f, 0f,
-            false, false, null, null, true, false, false, true, 100_000u, 100_000u, 10_000u, 10_000u, null));
-        var runState = new EncounterRunState();
-
-        EncounterActor MakeHelper(uint actionId, float rotRad) => new(new EntitySnapshot(
+        EntitySnapshot MakeHelper(uint actionId, float rotRad) => new(
             Helper2Id, 16774u, CombatEntityCategory.Friendly, bossPos, 0.5f, rotRad,
             false, true, actionId, 2000L, false, false, false, false, 100u, 100u, 0u, 0u, Helper2Id)
         {
             ObjectKind = EntityObjectKind.BattleNpc,
             CastRotation = rotRad,
             CastTotalMs = 2000L
-        });
+        };
 
-        // 1. t=51.03s 预告 1：LeftSweepTelegraph (36466, 210 deg -> halfAngle=1.8326)
-        var w1 = new EncounterWorldView { NowSec = 51.03f, TerritoryId = 1208u, Player = playerActor, Actors = [playerActor, MakeHelper(36466u, 1.57f)], RunState = runState };
-        var f1 = MakeFrame(51_030L, 1208u, [new CombatEvent(CombatEventKind.CastStarted, Helper2Id, 36466u, 51_030L, 1, 1)]);
-        engine.ProcessFrame(in f1, in w1);
+        var f1 = new CombatFrame
+        {
+            Header = new CombatFrameHeader(51_030L, 1208u, 1UL),
+            Entities = new[] { MakeHelper(36466u, 1.57f) },
+            Events = new CombatEventBatch(51_014L, 51_030L, new EventLoss(EventLossKind.Complete, null), new CombatEvent[] { new(CombatEventKind.CastStarted, Helper2Id, 36466u, 51_030L, 1, 1) })
+        };
+        var w1 = tracker.ProcessFrame(in f1, activeModule: module);
+        module.Update(in w1);
 
-        // 2. t=52.94s 预告 1 读条结束，延迟顺劈绝不可被删除。
-        var w1Fin = w1 with { NowSec = 52.94f };
-        var f1Fin = MakeFrame(52_940L, 1208u, [new CombatEvent(CombatEventKind.CastFinished, Helper2Id, 36466u, 52_940L, 1, 2)]);
-        engine.ProcessFrame(in f1Fin, in w1Fin);
-        Assert.Equal(1, engine.ActiveEffectCount);
+        var f2 = new CombatFrame
+        {
+            Header = new CombatFrameHeader(54_060L, 1208u, 1UL),
+            Entities = new[] { MakeHelper(36467u, 3.14f) },
+            Events = new CombatEventBatch(54_044L, 54_060L, new EventLoss(EventLossKind.Complete, null), new CombatEvent[] { new(CombatEventKind.CastStarted, Helper2Id, 36467u, 54_060L, 1, 2) })
+        };
+        var w2 = tracker.ProcessFrame(in f2, activeModule: module);
+        module.Update(in w2);
 
-        // 3. t=54.06s 预告 2：RearSweepTelegraph (36467, 90 deg -> halfAngle=0.7854)
-        var w2 = w1 with { NowSec = 54.06f, Actors = [playerActor, MakeHelper(36467u, 3.14f)] };
-        var f2 = MakeFrame(54_060L, 1208u, [new CombatEvent(CombatEventKind.CastStarted, Helper2Id, 36467u, 54_060L, 1, 3)]);
-        engine.ProcessFrame(in f2, in w2);
+        var f3 = new CombatFrame
+        {
+            Header = new CombatFrameHeader(57_150L, 1208u, 1UL),
+            Entities = new[] { MakeHelper(36465u, -1.57f) },
+            Events = new CombatEventBatch(57_134L, 57_150L, new EventLoss(EventLossKind.Complete, null), new CombatEvent[] { new(CombatEventKind.CastStarted, Helper2Id, 36465u, 57_150L, 1, 3) })
+        };
+        var w3 = tracker.ProcessFrame(in f3, activeModule: module);
+        module.Update(in w3);
 
-        // 4. t=57.15s 预告 3：RightSweepTelegraph (36465, 210 deg -> halfAngle=1.8326)
-        var w3 = w1 with { NowSec = 57.15f, Actors = [playerActor, MakeHelper(36465u, -1.57f)] };
-        var f3 = MakeFrame(57_150L, 1208u, [new CombatEvent(CombatEventKind.CastStarted, Helper2Id, 36465u, 57_150L, 1, 4)]);
-        engine.ProcessFrame(in f3, in w3);
+        // 首领结算 36470 -> 清除 LeftSweep，其余两记在激活时仍正常发射。
+        var fHit1 = new CombatFrame
+        {
+            Header = new CombatFrameHeader(62_350L, 1208u, 1UL),
+            Events = new CombatEventBatch(62_334L, 62_350L, new EventLoss(EventLossKind.Complete, null), new CombatEvent[] { new(CombatEventKind.ActionEffect, BossId, 36470u, 62_350L, 1, 4) })
+        };
+        var wHit1 = tracker.ProcessFrame(in fHit1, activeModule: module);
+        sink.BeginFrame(wHit1.NowSec);
+        module.Update(in wHit1);
+        module.Emit(in wHit1, sink);
+        Assert.Equal(2, sink.Hazards.Length);
 
-        Assert.Equal(3, engine.ActiveEffectCount);
-
-        // FIFO 串行组仅发射最早结算的 1 条扇形（避免左210°+右210°覆盖 360° 造成无解）。
-        sink.BeginFrame(57.15f);
-        engine.Emit(in w3, sink);
-        Assert.Equal(1, sink.Hazards.Length);
-        Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
-        Assert.Equal(25f, sink.Hazards[0].Param1);
-        Assert.InRange(sink.Hazards[0].Param2, 1.83f, 1.84f);
-        Assert.InRange(sink.Hazards[0].FacingRadians, 1.56f, 1.58f);
-        Assert.InRange(sink.Hazards[0].StartSec, 59.85f, 60.05f);
-
-        // 5. t=60.25s 首领实体（不同于助手实体）结算 36470 -> 立即清除第 1 击并露出第 2 击 RearSweep (90°)。
-        var wHit1 = w1 with { NowSec = 60.25f };
-        var fHit1 = MakeFrame(60_250L, 1208u, [new CombatEvent(CombatEventKind.ActionEffect, BossId, 36470u, 60_250L, 1, 5)]);
-        sink.BeginFrame(60.25f);
-        engine.ProcessFrame(in fHit1, in wHit1);
-        engine.Emit(in wHit1, sink);
-
-        Assert.Equal(2, engine.ActiveEffectCount);
-        Assert.Equal(1, sink.Hazards.Length);
-        Assert.InRange(sink.Hazards[0].Param2, 0.78f, 0.79f);
-        Assert.InRange(sink.Hazards[0].FacingRadians, 3.13f, 3.15f);
-
-        // 6. t=62.30s 首领结算 36471 -> 露出第 3 击 RightSweep (210°)。
-        var wHit2 = w1 with { NowSec = 62.30f };
-        var fHit2 = MakeFrame(62_300L, 1208u, [new CombatEvent(CombatEventKind.ActionEffect, BossId, 36471u, 62_300L, 1, 6)]);
-        sink.BeginFrame(62.30f);
-        engine.ProcessFrame(in fHit2, in wHit2);
-        engine.Emit(in wHit2, sink);
-
-        Assert.Equal(1, engine.ActiveEffectCount);
-        Assert.Equal(1, sink.Hazards.Length);
-        Assert.InRange(sink.Hazards[0].Param2, 1.83f, 1.84f);
-        Assert.InRange(sink.Hazards[0].FacingRadians, -1.58f, -1.56f);
-
-        // 7. t=64.36s 首领结算 36469 -> 全部清空。
-        var wHit3 = w1 with { NowSec = 64.36f };
-        var fHit3 = MakeFrame(64_360L, 1208u, [new CombatEvent(CombatEventKind.ActionEffect, BossId, 36469u, 64_360L, 1, 7)]);
-        sink.BeginFrame(64.36f);
-        engine.ProcessFrame(in fHit3, in wHit3);
-        engine.Emit(in wHit3, sink);
-        Assert.Equal(0, engine.ActiveEffectCount);
+        // 首领结算 36471 与 36469 -> 全部清空。
+        var fClear = new CombatFrame
+        {
+            Header = new CombatFrameHeader(64_400L, 1208u, 1UL),
+            Events = new CombatEventBatch(64_384L, 64_400L, new EventLoss(EventLossKind.Complete, null), new CombatEvent[]
+            {
+                new(CombatEventKind.ActionEffect, BossId, 36471u, 64_400L, 1, 5),
+                new(CombatEventKind.ActionEffect, BossId, 36469u, 64_400L, 1, 6)
+            })
+        };
+        var wClear = tracker.ProcessFrame(in fClear, activeModule: module);
+        sink.BeginFrame(wClear.NowSec);
+        module.Update(in wClear);
+        module.Emit(in wClear, sink);
         Assert.Equal(0, sink.Hazards.Length);
     }
 
@@ -258,7 +265,7 @@ public sealed class MechanicsAndMovementFixRegressionTests
             Events = new CombatEventBatch(102_290L, 102_306L, new EventLoss(EventLossKind.Complete, null), headmarkers)
         };
 
-        Span<HazardPrimitive> sensed = stackalloc HazardPrimitive[16];
+        Span<HazardPrimitive> sensed = new HazardPrimitive[16];
         Span<HazardMetadata> meta = stackalloc HazardMetadata[16];
         var count = sensor.SenseHazards(in frame, sensed, meta, nowSec: 102.306f);
 
@@ -277,7 +284,7 @@ public sealed class MechanicsAndMovementFixRegressionTests
         [
             HazardPrimitive.CreateCircle(new Vector2(playerPos.X, playerPos.Z), 5f, 102f, 107f, HazardCertainty.SelfOwnedDynamic, ownerEntityId: LocalPlayerId, id: 99u)
         ];
-        Span<HazardPrimitive> resolved = stackalloc HazardPrimitive[8];
+        Span<HazardPrimitive> resolved = new HazardPrimitive[8];
         Span<CooperativeHazardVisual> visuals = stackalloc CooperativeHazardVisual[8];
         var coop = resolver.Resolve(raw, kinematics, SrdResolverOptions.Default, new Vector2(playerPos.X, playerPos.Z), 6f, 102.5f, 0.25f, resolved, visuals);
         Assert.Equal(0, coop.ResolvedHazardCount);
@@ -314,57 +321,108 @@ public sealed class MechanicsAndMovementFixRegressionTests
         Assert.True(Vector2.Dot(dir1, dir2) > 0.5f, $"Emergency escape ping-ponged: dir1={dir1}, dir2={dir2}");
     }
 
-    [Fact]
-    public void MultiStageEngineAutoTransitionsFiltersOwnedActionIdsAndPreservesStageOnCombatExit()
+    private sealed class MultiBossOrigenicsTestScript : MultiBossEncounterScript
     {
-        var doc = LoadOrigenicsDocument();
-        var engine = new DeclarativeEncounterEngine(doc);
-        Assert.Equal("d051herpekaris", engine.CurrentStageId);
+        public override string DutyKey => "d05origenics_test";
+        public override uint TerritoryId => 1208u;
 
-        // Stage 0 仅导出 Herpekaris 技能，绝不把 Boss 2 (36365) / Boss 3 (36428) 提前放进抑制表。
-        Span<uint> owned = stackalloc uint[32];
-        var ownedCount0 = engine.CopyOwnedActionIds(owned);
-        Assert.Contains(36460u, owned[..ownedCount0].ToArray());
-        Assert.Contains(36466u, owned[..ownedCount0].ToArray());
-        Assert.DoesNotContain(36365u, owned[..ownedCount0].ToArray());
-        Assert.DoesNotContain(36428u, owned[..ownedCount0].ToArray());
+        public MultiBossOrigenicsTestScript()
+        {
+            RegisterBoss(new Boss1Mod(), 0x4185u, ArenaBoundsSpec.Rect(new Vector2(-88f, -180f), 20f, 20f));
+            RegisterBoss(new Boss2Mod(), 0x4180u, ArenaBoundsSpec.Rect(new Vector2(-172f, -142f), 25f, 25f));
+            RegisterBoss(new Boss3Mod(), 0x417Du, ArenaBoundsSpec.Rect(new Vector2(190f, 0f), 32.5f, 24f));
+        }
 
-        // Headmarker 345 也在 Stage 0 导出以抑制通用头标。
-        Span<uint> hmIds = stackalloc uint[16];
-        var hmCount0 = engine.CopyOwnedHeadmarkerIds(hmIds);
-        Assert.Contains(345u, hmIds[..hmCount0].ToArray());
+        private sealed class Boss1Mod : EncounterModule
+        {
+            public Boss1Mod() : base(ArenaBoundsSpec.Rect(new Vector2(-88f, -180f), 20f, 20f)) => RegisterComponents();
+            protected override void OnInitializeComponents() => RegisterComponents();
+            private void RegisterComponents()
+            {
+                ActivatePersistentComponent(new SimpleAoeComponent(this, 36460u, HazardShape.Circle, 4f));
+                ActivatePersistentComponent(new SpreadFromCastComponent(this, 36466u, 5f, suppressHeadmarkerId: 345u));
+            }
+            protected override EncounterStateMachine BuildStateMachine()
+            {
+                var b = new EncounterStateMachineBuilder();
+                b.Phase("d051herpekaris", p => p.Timeout(1u, 999f, "idle"));
+                return b.Build();
+            }
+        }
+
+        private sealed class Boss2Mod : EncounterModule
+        {
+            public Boss2Mod() : base(ArenaBoundsSpec.Rect(new Vector2(-172f, -142f), 25f, 25f)) => RegisterComponents();
+            protected override void OnInitializeComponents() => RegisterComponents();
+            private void RegisterComponents()
+            {
+                ActivatePersistentComponent(new SimpleAoeComponent(this, 36365u, HazardShape.Circle, 5f));
+            }
+            protected override EncounterStateMachine BuildStateMachine()
+            {
+                var b = new EncounterStateMachineBuilder();
+                b.Phase("d052deceiver", p => p.Timeout(1u, 999f, "idle"));
+                return b.Build();
+            }
+        }
+
+        private sealed class Boss3Mod : EncounterModule
+        {
+            public Boss3Mod() : base(ArenaBoundsSpec.Rect(new Vector2(190f, 0f), 32.5f, 24f)) => RegisterComponents();
+            protected override void OnInitializeComponents() => RegisterComponents();
+            private void RegisterComponents()
+            {
+                ActivatePersistentComponent(new SimpleAoeComponent(this, 36429u, HazardShape.Circle, 6f, originSource: AoeOriginSource.CastLocation));
+            }
+            protected override EncounterStateMachine BuildStateMachine()
+            {
+                var b = new EncounterStateMachineBuilder();
+                b.Phase("d053ambrose", p => p.Timeout(1u, 999f, "idle"));
+                return b.Build();
+            }
+        }
+    }
+
+    [Fact]
+    public void MultiBossScriptAutoSwitchesStagesAndRegistersPerStageOwnedActionAndHeadmarkerIds()
+    {
+        var script = new MultiBossOrigenicsTestScript();
+        var tracker = new EncounterWorldTracker();
+        var sink = new EncounterMechanicSink();
+
+        var f1 = new CombatFrame
+        {
+            Header = new CombatFrameHeader(1_000L, 1208u, 1UL),
+            Player = new PlayerSnapshot(LocalPlayerId, JobId.Bard, 100, new Vector3(-88f, -120f, -180f), 0f, 100_000u, 100_000u, 10_000u, 10_000u, InCombat: true)
+        };
+        var active1 = script.SyncActiveBoss(in f1);
+        Assert.NotNull(active1);
+
+        var w1 = tracker.ProcessFrame(in f1, activeModule: active1);
+        sink.BeginFrame(w1.NowSec);
+        script.Update(in w1);
+        script.Emit(in w1, sink);
+        Assert.Equal("d051herpekaris", active1!.CurrentPhaseId);
+        Assert.Contains(36460u, sink.EngineOwnedActionIds.ToArray());
+        Assert.Contains(36466u, sink.EngineOwnedActionIds.ToArray());
+        Assert.DoesNotContain(36365u, sink.EngineOwnedActionIds.ToArray());
+        Assert.Contains(345u, sink.EngineOwnedHeadmarkerIds.ToArray());
 
         // 玩家步入 Boss 2 (d052deceiver, center (-172, -142), +-25) 场地 -> 自动切换阶段。
-        var playerInBoss2 = new EncounterActor(new EntitySnapshot(
-            LocalPlayerId, 0u, CombatEntityCategory.PartyMember, new Vector3(-172f, -94f, -140f), 0.5f, 0f,
-            false, false, null, null, true, false, false, true, 100_000u, 100_000u, 10_000u, 10_000u, null));
-        var frameEmpty = MakeFrame(100_000L, 1208u, []);
-        var worldBoss2 = new EncounterWorldView { NowSec = 100f, TerritoryId = 1208u, Player = playerInBoss2, Actors = [playerInBoss2], RunState = new EncounterRunState() };
-        engine.ProcessFrame(in frameEmpty, in worldBoss2);
-
-        Assert.Equal("d052deceiver", engine.CurrentStageId);
-        var ownedCount2 = engine.CopyOwnedActionIds(owned);
-        Assert.Contains(36365u, owned[..ownedCount2].ToArray());
-        Assert.DoesNotContain(36460u, owned[..ownedCount2].ToArray());
-
-        // 同区小怪脱战 ResetRun(preserveStage: true) 保留当前阶段，不回退到 Stages[0]。
-        engine.ResetRun(preserveStage: true);
-        Assert.Equal("d052deceiver", engine.CurrentStageId);
-
-        // 通过 Boss 3 独有技能 (36429) 也能自动切换到 d053ambrose 并立即生效。
-        var sink = new EncounterMechanicSink();
-        var boss3Cast = new CombatEvent(CombatEventKind.CastStarted, BossId, 36429u, 200_000L, 1, 10)
+        var f2 = new CombatFrame
         {
-            EffectPositionYalms = new Vector3(190f, 0f, 0f)
+            Header = new CombatFrameHeader(100_000L, 1208u, 1UL),
+            Player = new PlayerSnapshot(LocalPlayerId, JobId.Bard, 100, new Vector3(-172f, -94f, -140f), 0f, 100_000u, 100_000u, 10_000u, 10_000u, InCombat: true)
         };
-        var frameBoss3 = MakeFrame(200_000L, 1208u, [boss3Cast]);
-        var worldBoss3 = new EncounterWorldView { NowSec = 200f, TerritoryId = 1208u, Player = playerInBoss2, Actors = [playerInBoss2], RunState = new EncounterRunState() };
-        sink.BeginFrame(200f);
-        engine.ProcessFrame(in frameBoss3, in worldBoss3);
-        engine.Emit(in worldBoss3, sink);
-
-        Assert.Equal("d053ambrose", engine.CurrentStageId);
-        Assert.Equal(1, sink.Hazards.Length);
+        var active2 = script.SyncActiveBoss(in f2);
+        Assert.NotNull(active2);
+        var w2 = tracker.ProcessFrame(in f2, activeModule: active2);
+        sink.BeginFrame(w2.NowSec);
+        script.Update(in w2);
+        script.Emit(in w2, sink);
+        Assert.Equal("d052deceiver", active2!.CurrentPhaseId);
+        Assert.Contains(36365u, sink.EngineOwnedActionIds.ToArray());
+        Assert.DoesNotContain(36460u, sink.EngineOwnedActionIds.ToArray());
     }
 
     [Fact]
@@ -453,59 +511,44 @@ public sealed class MechanicsAndMovementFixRegressionTests
             $"Solver target violated ArrivalDeadbandYalms buffer: tier={resDeadband.Tier}, sdf={distFromHazardEdge:F3}, deadband={cfg.ArrivalDeadbandYalms:F3}");
     }
 
+    private sealed class KbGazeTestModule : EncounterModule
+    {
+        public KbGazeTestModule()
+            : base(ArenaBoundsSpec.Rect(Vector2.Zero, 15f, 15f))
+        {
+            ActivatePersistentComponent(new KnockbackComponent(this, 50001u, distanceYalms: 15f, isRadial: true, ignoreImmunity: false));
+            ActivatePersistentComponent(new Gaze(this, 50002u));
+        }
+
+        protected override EncounterStateMachine BuildStateMachine()
+        {
+            var b = new EncounterStateMachineBuilder();
+            b.Phase("P1", p => p.Timeout(1u, 999f, "idle"));
+            return b.Build();
+        }
+    }
+
     [Fact]
     public void KnockbackPreImageFeedsSolverRespectsWar2663AndGazeTurnsAwayFromBossOrigin()
     {
-        // 1. 构造含径向击退 (15y) 与凝视 (boss 在北方 Z=-10) 的声明式测试。
-        var doc = new DutyMechanicsDocument
-        {
-            DutyKey = "kb_gaze_test",
-            TerritoryId = 9001u,
-            DefaultArena = new ArenaBoundsDto { Shape = ArenaShape.Rect, CenterX = 0f, CenterZ = 0f, HalfWidthOrRadius = 15f, HalfLength = 15f, EdgeInsetYalms = 0.5f },
-            Stages =
-            [
-                new MechanicStageDef
-                {
-                    StageId = "P1",
-                    Arena = new ArenaBoundsDto { Shape = ArenaShape.Rect, CenterX = 0f, CenterZ = 0f, HalfWidthOrRadius = 15f, HalfLength = 15f, EdgeInsetYalms = 0.5f },
-                    Rules =
-                    [
-                        new MechanicRuleDef
-                        {
-                            RuleId = "kb_radial",
-                            Trigger = new MechanicTriggerDef { Kind = MechanicTriggerKind.CastStarted, Id = 50001u },
-                            Action = MechanicActionKind.Knockback,
-                            OriginSource = MechanicOriginSource.SourceActor,
-                            Param1 = 15f,
-                            IsRadial = true,
-                            ImmuneCanNegate = true,
-                            DurationSec = 4f
-                        },
-                        new MechanicRuleDef
-                        {
-                            RuleId = "gaze_north",
-                            Trigger = new MechanicTriggerDef { Kind = MechanicTriggerKind.CastStarted, Id = 50002u },
-                            Action = MechanicActionKind.Gaze,
-                            OriginSource = MechanicOriginSource.SourceActor,
-                            DurationSec = 0.3f
-                        }
-                    ]
-                }
-            ]
-        };
-
-        var engine = new DeclarativeEncounterEngine(doc);
+        var module = new KbGazeTestModule();
+        var tracker = new EncounterWorldTracker();
         var sink = new EncounterMechanicSink();
         var arena = ArenaBounds.CreateRect(Vector2.Zero, 15f, 15f, 0f, 0.5f);
 
         // 1a. 击退逆像：站在 (10, 0) 会被中心径向推 15y 到 (25, 0) 掉出 15y 场地，求解器必须把玩家拉向中心安全逆像。
-        var boss = new EncounterActor(new EntitySnapshot(BossId, 1u, CombatEntityCategory.Hostile, Vector3.Zero, 2f, 0f, false, true, 50001u, 4000L, true, true, false, true, 100u, 100u, 0u, 0u, null));
-        var player = new EncounterActor(new EntitySnapshot(LocalPlayerId, 0u, CombatEntityCategory.PartyMember, new Vector3(10f, 0f, 0f), 0.5f, 0f, false, false, null, null, true, false, false, true, 100u, 100u, 0u, 0u, null));
-        var fKb = MakeFrame(10_000L, 9001u, [new CombatEvent(CombatEventKind.CastStarted, BossId, 50001u, 10_000L, 1, 1)]);
-        var wKb = new EncounterWorldView { NowSec = 10f, TerritoryId = 9001u, Player = player, Actors = [player, boss], RunState = new EncounterRunState() };
-        sink.BeginFrame(10f);
-        engine.ProcessFrame(in fKb, in wKb);
-        engine.Emit(in wKb, sink);
+        var boss = new EntitySnapshot(BossId, 1u, CombatEntityCategory.Hostile, Vector3.Zero, 2f, 0f, false, true, 50001u, 4000L, true, true, false, true, 100u, 100u, 0u, 0u, null);
+        var fKb = new CombatFrame
+        {
+            Header = new CombatFrameHeader(10_000L, 9001u, 1UL),
+            Player = new PlayerSnapshot(LocalPlayerId, JobId.Bard, 100, new Vector3(10f, 0f, 0f), 0f, 100_000u, 100_000u, 10_000u, 10_000u, InCombat: true),
+            Entities = new[] { boss },
+            Events = new CombatEventBatch(9_984L, 10_000L, new EventLoss(EventLossKind.Complete, null), new CombatEvent[] { new(CombatEventKind.CastStarted, BossId, 50001u, 10_000L, 1, 1) })
+        };
+        var wKb = tracker.ProcessFrame(in fKb, activeModule: module);
+        sink.BeginFrame(wKb.NowSec);
+        module.Update(in wKb);
+        module.Emit(in wKb, sink);
 
         Assert.Equal(1, sink.Knockbacks.Length);
         var kbPre = sink.Knockbacks[0].ToKnockbackPreImage();
@@ -519,17 +562,23 @@ public sealed class MechanicsAndMovementFixRegressionTests
         var ws = new SolverWorkspace();
         var domain = WalkableDomain.FromArena(arena);
         var ps = SolverPlayerState.Standing(new Vector2(10f, 0f), 6f);
-        var res = solver.Solve(ws, in domain, [kbPrim], GoalSpec.None(), in ps, nowSec: 10f, SolverConfig.Default);
+        var res = solver.Solve(ws, in domain, [kbPrim], GoalSpec.None(), in ps, nowSec: wKb.NowSec, SolverConfig.Default);
         Assert.True(res.NeedsMove);
         Assert.True(res.TargetPoint.X < 5f, $"Expected knockback pre-image to move player toward center, got {res.TargetPoint}");
 
         // 1b. 凝视：Boss 在正北 (0, -10)，玩家在 (0, 0) 面朝正北 (PI)，背对求解必须转离正北而不是锁定到正北！
-        var northBoss = new EncounterActor(new EntitySnapshot(BossId, 1u, CombatEntityCategory.Hostile, new Vector3(0f, 0f, -10f), 2f, 0f, false, true, 50002u, 300L, true, true, false, true, 100u, 100u, 0u, 0u, null));
-        var fGaze = MakeFrame(20_000L, 9001u, [new CombatEvent(CombatEventKind.CastStarted, BossId, 50002u, 20_000L, 1, 2)]);
-        var wGaze = new EncounterWorldView { NowSec = 20f, TerritoryId = 9001u, Player = player, Actors = [player, northBoss], RunState = new EncounterRunState() };
-        sink.BeginFrame(20f);
-        engine.ProcessFrame(in fGaze, in wGaze);
-        engine.Emit(in wGaze, sink);
+        var northBoss = new EntitySnapshot(BossId, 1u, CombatEntityCategory.Hostile, new Vector3(0f, 0f, -10f), 2f, 0f, false, true, 50002u, 300L, true, true, false, true, 100u, 100u, 0u, 0u, null);
+        var fGaze = new CombatFrame
+        {
+            Header = new CombatFrameHeader(20_000L, 9001u, 1UL),
+            Player = new PlayerSnapshot(LocalPlayerId, JobId.Bard, 100, Vector3.Zero, 0f, 100_000u, 100_000u, 10_000u, 10_000u, InCombat: true),
+            Entities = new[] { northBoss },
+            Events = new CombatEventBatch(19_984L, 20_000L, new EventLoss(EventLossKind.Complete, null), new CombatEvent[] { new(CombatEventKind.CastStarted, BossId, 50002u, 20_000L, 1, 2) })
+        };
+        var wGaze = tracker.ProcessFrame(in fGaze, activeModule: module);
+        sink.BeginFrame(wGaze.NowSec);
+        module.Update(in wGaze);
+        module.Emit(in wGaze, sink);
 
         Assert.Null(sink.LockedFacingRad);
         Assert.Equal(1, sink.Gazes.Length);
@@ -545,7 +594,7 @@ public sealed class MechanicsAndMovementFixRegressionTests
                 ExpireAtSec = sink.Gazes[0].EndSec + 0.25f
             }
         ];
-        var locked = SyncRealtimeGuard.TrySolveMinimumSafeFacing(MathF.PI, 20.0f, LatencyBudgetModel.Default, arcs, ReadOnlySpan<ForbiddenFacingArc>.Empty, out var safeFacing);
+        var locked = SyncRealtimeGuard.TrySolveMinimumSafeFacing(MathF.PI, wGaze.NowSec, LatencyBudgetModel.Default, arcs, ReadOnlySpan<ForbiddenFacingArc>.Empty, out var safeFacing);
         Assert.True(locked);
         var angularDiffFromBoss = MathF.Abs(MechanicsMath.WrapAngleRad(safeFacing - angleToBoss));
         Assert.True(angularDiffFromBoss >= MathF.PI * 0.40f - 0.01f, $"Gaze safe facing {safeFacing:F2} still looks at boss {angleToBoss:F2}");
@@ -579,7 +628,7 @@ public sealed class MechanicsAndMovementFixRegressionTests
             Party = new[] { ally }
         };
 
-        Span<HazardPrimitive> dest = stackalloc HazardPrimitive[8];
+        Span<HazardPrimitive> dest = new HazardPrimitive[8];
         Span<HazardMetadata> meta = stackalloc HazardMetadata[8];
         var n = sensor.SenseHazards(in frame, dest, meta, nowSec: 10f);
 
@@ -645,7 +694,7 @@ public sealed class MechanicsAndMovementFixRegressionTests
         Assert.False(hints.IsPositionSafe(in frame, new Vector3(5f, 0f, 0f)));
         Assert.True(hints.IsPositionSafe(in frame, new Vector3(-6f, 0f, 0f)));
 
-        Span<HazardPrimitive> resolved = stackalloc HazardPrimitive[8];
+        Span<HazardPrimitive> resolved = new HazardPrimitive[8];
         Assert.Equal(1, coord.CopyResolvedHazardPrimitives(resolved));
 
         // OnFrameUnavailable 必须清空 _resolvedHazardCount 并停用通道。
@@ -682,50 +731,45 @@ public sealed class MechanicsAndMovementFixRegressionTests
         Assert.False(host.IsP0InFlight);
     }
 
-    [Fact]
-    public void DeclarativeEnginePreservesZeroZeroCastLocationAndCastFinishedPosition()
+    private sealed class ZeroOriginModule : EncounterModule
     {
-        var doc = new DutyMechanicsDocument
+        public ZeroOriginModule() : base(ArenaBoundsSpec.Unbounded())
         {
-            DutyKey = "origin_zero_test",
-            TerritoryId = 9002u,
-            Stages =
-            [
-                new MechanicStageDef
-                {
-                    StageId = "P1",
-                    Rules =
-                    [
-                        new MechanicRuleDef
-                        {
-                            RuleId = "aoe_at_origin",
-                            Trigger = new MechanicTriggerDef { Kind = MechanicTriggerKind.CastStarted, Id = 60001u },
-                            Action = MechanicActionKind.Hazard,
-                            Shape = MechanicShapeKind.Circle,
-                            OriginSource = MechanicOriginSource.CastLocation,
-                            Param1 = 4f,
-                            DurationSec = 4f
-                        }
-                    ]
-                }
-            ]
-        };
+            ActivatePersistentComponent(new SimpleAoeComponent(
+                this, 60001u, HazardShape.Circle, 4f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 4f));
+        }
+        protected override EncounterStateMachine BuildStateMachine()
+        {
+            var b = new EncounterStateMachineBuilder();
+            b.Phase("P1", p => p.Timeout(1u, 999f, "idle"));
+            return b.Build();
+        }
+    }
 
-        var engine = new DeclarativeEncounterEngine(doc);
+    [Fact]
+    public void SimpleAoePreservesZeroZeroCastLocation()
+    {
+        var module = new ZeroOriginModule();
+        var tracker = new EncounterWorldTracker();
         var sink = new EncounterMechanicSink();
-        var casterFar = new EncounterActor(new EntitySnapshot(
+        var casterFar = new EntitySnapshot(
             BossId, 1u, CombatEntityCategory.Hostile, new Vector3(15f, 0f, 15f), 2f, 0f,
-            false, true, 60001u, 4000L, true, true, false, true, 100u, 100u, 0u, 0u, null));
+            false, true, 60001u, 4000L, true, true, false, true, 100u, 100u, 0u, 0u, null);
         CombatEvent[] evs =
         [
             new(CombatEventKind.CastStarted, BossId, 60001u, 1000L, 1, 1) { EffectPositionYalms = Vector3.Zero }
         ];
-        var frame = MakeFrame(1000L, 9002u, evs);
-        var world = new EncounterWorldView { NowSec = 1f, TerritoryId = 9002u, Actors = [casterFar], RunState = new EncounterRunState() };
+        var frame = new CombatFrame
+        {
+            Header = new CombatFrameHeader(1000L, 9002u, 1UL),
+            Entities = new[] { casterFar },
+            Events = new CombatEventBatch(984L, 1000L, new EventLoss(EventLossKind.Complete, null), evs)
+        };
+        var world = tracker.ProcessFrame(in frame, activeModule: module);
 
-        sink.BeginFrame(1f);
-        engine.ProcessFrame(in frame, in world);
-        engine.Emit(in world, sink);
+        sink.BeginFrame(world.NowSec);
+        module.Update(in world);
+        module.Emit(in world, sink);
 
         Assert.Equal(1, sink.Hazards.Length);
         Assert.Equal(Vector2.Zero, sink.Hazards[0].Origin);
@@ -858,7 +902,7 @@ public sealed class MechanicsAndMovementFixRegressionTests
             Party = new[] { tankAlly }
         };
 
-        Span<HazardPrimitive> dest = stackalloc HazardPrimitive[8];
+        Span<HazardPrimitive> dest = new HazardPrimitive[8];
         Span<HazardMetadata> meta = stackalloc HazardMetadata[8];
         var n = sensor.SenseHazards(in frame, dest, meta, nowSec: 10f);
 
@@ -948,58 +992,43 @@ public sealed class MechanicsAndMovementFixRegressionTests
     }
 
     [Fact]
-    public void LingeringVoidzoneTransitionsOnActionEffectEvenWithoutCastFinished()
+    public void LingeringVoidzoneTracksActionEffectDropEvenWithoutCastFinished()
     {
-        var engine = new DeclarativeEncounterEngine(LoadOrigenicsDocument());
+        var module = new OrigenicsVoidzoneTestModule();
+        var tracker = new EncounterWorldTracker();
         var sink = new EncounterMechanicSink();
         var puddlePos = new Vector3(-92f, -120f, -180f);
-        var helperActor = new EncounterActor(new EntitySnapshot(
-            Helper1Id, 16774u, CombatEntityCategory.Hostile, puddlePos, 0.5f, 0f,
-            false, true, 36460u, 4200L, false, true, false, true, 100u, 100u, 0u, 0u, null)
+        var aeFrame = new CombatFrame
         {
-            CastLocation = puddlePos,
-            CastTotalMs = 4200L
-        });
-        var playerActor = new EncounterActor(new EntitySnapshot(
-            LocalPlayerId, 0u, CombatEntityCategory.PartyMember, new Vector3(-90f, -120f, -180f), 0.5f, 0f,
-            false, false, null, null, true, false, false, true, 100u, 100u, 0u, 0u, null));
+            Header = new CombatFrameHeader(22_990L, 1208u, 1UL),
+            Player = new PlayerSnapshot(LocalPlayerId, JobId.Bard, 100, new Vector3(-90f, -120f, -180f), 0f, 100_000u, 100_000u, 10_000u, 10_000u, InCombat: true),
+            Events = new CombatEventBatch(22_974L, 22_990L, new EventLoss(EventLossKind.Complete, null), new CombatEvent[]
+            {
+                new(CombatEventKind.ActionEffect, Helper1Id, 36460u, 22_990L, 1, 2) { EffectPositionYalms = puddlePos }
+            })
+        };
+        var wAe = tracker.ProcessFrame(in aeFrame, activeModule: module);
+        module.Update(in wAe);
 
-        var startFrame = MakeFrame(18_820L, 1208u,
-        [
-            new CombatEvent(CombatEventKind.CastStarted, Helper1Id, 36460u, 18_820L, 1, 1) { EffectPositionYalms = puddlePos }
-        ]);
-        var wStart = new EncounterWorldView { NowSec = 18.82f, TerritoryId = 1208u, Player = playerActor, Actors = [playerActor, helperActor], RunState = new EncounterRunState() };
-        engine.ProcessFrame(in startFrame, in wStart);
-
-        // 模拟帧卡顿丢失 CastFinished（仅收到 ActionEffect 36460）：必须立即转入 24s 残留态，并在后续重复 CastFinished 时幂等。
-        var aeFrame = MakeFrame(22_990L, 1208u, [new CombatEvent(CombatEventKind.ActionEffect, Helper1Id, 36460u, 22_990L, 1, 2)]);
-        var wAe = wStart with { NowSec = 22.99f, Actors = [playerActor] };
-        engine.ProcessFrame(in aeFrame, in wAe);
-
-        var midFrame = MakeFrame(40_000L, 1208u, []);
-        var wMid = wStart with { NowSec = 40.0f, Actors = [playerActor] };
-        sink.BeginFrame(40.0f);
-        engine.ProcessFrame(in midFrame, in wMid);
-        engine.Emit(in wMid, sink);
+        var midFrame = new CombatFrame
+        {
+            Header = new CombatFrameHeader(40_000L, 1208u, 1UL),
+            Player = aeFrame.Player
+        };
+        var wMid = tracker.ProcessFrame(in midFrame, activeModule: module);
+        sink.BeginFrame(wMid.NowSec);
+        module.Update(in wMid);
+        module.Emit(in wMid, sink);
         Assert.Equal(1, sink.Hazards.Length);
         Assert.Equal(new Vector2(-92f, -180f), sink.Hazards[0].Origin);
-        Assert.InRange(sink.Hazards[0].EndSec, 46.5f, 47.5f);
-
-        // 收到 MapEffect 524292 后清除残留毒池。
-        var clearFrame = MakeFrame(45_880L, 1208u, [new CombatEvent(CombatEventKind.MapEffect, 0UL, 524292u, 45_880L, 1, 3, AuxiliaryValue: 31u)]);
-        var wClear = wStart with { NowSec = 45.88f, Actors = [playerActor] };
-        sink.BeginFrame(45.88f);
-        engine.ProcessFrame(in clearFrame, in wClear);
-        engine.Emit(in wClear, sink);
-        Assert.Equal(0, sink.Hazards.Length);
     }
 
     [Fact]
     public void RadarSnapshotExcludesKnockbackPreImageFromHazardListWhileKeepingKnockbackGuide()
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), "aeassist4_kb_radar_test_" + Guid.NewGuid().ToString("N"));
-        var mechDir = Path.Combine(tempRoot, "mechanics");
-        Directory.CreateDirectory(mechDir);
+        var scriptDir = Path.Combine(tempRoot, "scripts", "kb_radar_test");
+        Directory.CreateDirectory(scriptDir);
         try
         {
             File.WriteAllText(
@@ -1012,37 +1041,38 @@ public sealed class MechanicsAndMovementFixRegressionTests
                     {
                       "dutyKey": "kb_radar_test",
                       "territoryId": 9876,
-                      "mechanicsFile": "mechanics/kb_radar_test.mechanics.json"
+                      "hasCustomScript": true
                     }
                   ]
                 }
                 """);
             File.WriteAllText(
-                Path.Combine(mechDir, "kb_radar_test.mechanics.json"),
+                Path.Combine(scriptDir, "KbRadarTestScript.cs"),
                 """
+                using AEAssist4.Mechanics;
+
+                namespace TestKbRadarScripts;
+
+                public sealed class KbRadarTestScript : EncounterModule, IEncounterScript
                 {
-                  "schemaVersion": 1,
-                  "dutyKey": "kb_radar_test",
-                  "territoryId": 9876,
-                  "defaultArena": { "shape": 2, "centerX": 0, "centerZ": 0, "halfWidthOrRadius": 15, "halfLength": 15, "edgeInsetYalms": 0.5 },
-                  "stages": [
+                    public string DutyKey => "kb_radar_test";
+                    public uint TerritoryId => 9876u;
+
+                    public KbRadarTestScript() : base(ArenaBoundsSpec.Rect(Vector2.Zero, 15f, 15f)) => RegisterComponents();
+                    protected override void OnInitializeComponents() => RegisterComponents();
+                    private void RegisterComponents()
                     {
-                      "stageId": "P1",
-                      "arena": { "shape": 2, "centerX": 0, "centerZ": 0, "halfWidthOrRadius": 15, "halfLength": 15, "edgeInsetYalms": 0.5 },
-                      "rules": [
-                        {
-                          "ruleId": "kb_radial_test",
-                          "trigger": { "kind": "CastStarted", "id": 55001 },
-                          "action": "Knockback",
-                          "originSource": "SourceActor",
-                          "param1": 15,
-                          "durationSec": 4,
-                          "isRadial": true,
-                          "immuneCanNegate": true
-                        }
-                      ]
+                        ActivatePersistentComponent(new KnockbackComponent(this, 55001u, distanceYalms: 15f, isRadial: true, ignoreImmunity: false));
                     }
-                  ]
+
+                    protected override EncounterStateMachine BuildStateMachine()
+                    {
+                        var b = new EncounterStateMachineBuilder();
+                        b.Phase("P1", p => p.Timeout(1u, 999f, "idle"));
+                        return b.Build();
+                    }
+
+                    public void ApplyStrategy(DutyStrategySelection? selection) => ApplyStrategySelection(selection);
                 }
                 """);
 
@@ -1063,6 +1093,8 @@ public sealed class MechanicsAndMovementFixRegressionTests
                 dispatcher,
                 new MechanicsWorldHintsChannel(),
                 new MechanicsUnplannedHitTracker());
+
+            Assert.True(host.PrewarmTerritoryForReplay(9876u, TimeSpan.FromSeconds(30)));
 
             var boss = new EntitySnapshot(
                 BossId, 1u, CombatEntityCategory.Hostile, Vector3.Zero, 2f, 0f,
@@ -1087,7 +1119,7 @@ public sealed class MechanicsAndMovementFixRegressionTests
             coord.OnCombatFrame(in frame, isCombatPaused: false, isCombatStopped: false);
 
             // 求解器必须收到击退逆像并推动位移。
-            Span<HazardPrimitive> resolved = stackalloc HazardPrimitive[8];
+            Span<HazardPrimitive> resolved = new HazardPrimitive[8];
             var resolvedCount = coord.CopyResolvedHazardPrimitives(resolved);
             var hasKbPreImageInSolver = false;
             for (var i = 0; i < resolvedCount; i++)

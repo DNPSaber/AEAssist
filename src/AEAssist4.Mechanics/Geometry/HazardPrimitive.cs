@@ -23,7 +23,9 @@ public enum HazardKind : byte
     /// <summary>击退解析逆像危险区。</summary>
     KnockbackPreImage = 7,
     /// <summary>真实多边形危险区（最多 8 顶点，精确射线/距离 SDF，不降级为外接圆）。</summary>
-    Polygon = 8
+    Polygon = 8,
+    /// <summary>视线遮挡（LoS）掩体危险区（全范围危险减去存活遮挡体后方安全阴影，仅占 1 个原语槽位）。</summary>
+    LineOfSight = 9
 }
 
 /// <summary>击退解析逆像子模式编码。</summary>
@@ -36,7 +38,9 @@ public enum KnockbackPreImageMode : byte
     /// <summary>矩形场地内定向击退。</summary>
     DirectionalInRect = 2,
     /// <summary>矩形场地内径向击退。</summary>
-    RadialInRect = 3
+    RadialInRect = 3,
+    /// <summary>左右分裂定向击退（两半平面各推向 +90° / -90°）。</summary>
+    SplitLeftRight = 4
 }
 
 /// <summary>
@@ -106,6 +110,24 @@ public readonly struct HazardPrimitive
 
     /// <summary>危险原语的遍历状态免疫/易伤与岛屿作用域条件。</summary>
     public HazardStateCondition StateCondition { get; init; }
+
+    /// <summary>精确击退逆像场地（用于 Composite 多洞与 ConvexPolygon 场地，避免退化为圆形近似）。</summary>
+    public ArenaBounds PreImageArena { get; init; }
+
+    /// <summary>视线遮挡阴影模式（仅 <see cref="HazardKind.LineOfSight"/> 有效）。</summary>
+    public LineOfSightMode LoSMode { get; init; }
+
+    /// <summary>视线遮挡存活遮挡体缓冲（仅 <see cref="HazardKind.LineOfSight"/> 有效）。</summary>
+    public LineOfSightBlockerBuffer16 LoSBlockers { get; init; }
+
+    /// <summary>有效视线遮挡体数量（0..16）。</summary>
+    public byte LoSBlockerCount { get; init; }
+
+    /// <summary>视线遮挡体内部是否本身安全。</summary>
+    public bool LoSSafeInsideHitbox { get; init; }
+
+    /// <summary>视线遮挡体内部是否不可穿越。</summary>
+    public bool LoSBlockersImpassable { get; init; }
 
     /// <summary>创建圆形危险原语。</summary>
     public static HazardPrimitive CreateCircle(
@@ -273,6 +295,28 @@ public readonly struct HazardPrimitive
             StartSec = startSec, EndSec = endSec, DangerWeight = dangerWeight
         };
 
+    /// <summary>创建视线遮挡（LoS）掩体危险原语（单原语表达全范围危险与多遮挡体阴影安全区）。</summary>
+    public static HazardPrimitive CreateLineOfSight(in LineOfSightShelterSpec spec) =>
+        new()
+        {
+            Id = spec.Id,
+            Kind = HazardKind.LineOfSight,
+            Certainty = HazardCertainty.DeterministicStatic,
+            Origin = spec.OriginXZ,
+            FacingRadians = spec.FacingRad,
+            Param1 = MathF.Max(0.5f, spec.MaxRangeYalms),
+            Param2 = spec.HalfWidthYalms > 0f ? spec.HalfWidthYalms : 0f,
+            StartSec = spec.StartSec,
+            EndSec = spec.EndSec,
+            OwnerEntityId = spec.OwnerEntityId,
+            DangerWeight = spec.DangerWeight > 0f ? spec.DangerWeight : 5f,
+            LoSMode = spec.Mode,
+            LoSBlockers = spec.Blockers,
+            LoSBlockerCount = Math.Min(spec.BlockerCount, (byte)LineOfSightShelterSpec.MaxBlockers),
+            LoSSafeInsideHitbox = spec.SafeInsideHitbox,
+            LoSBlockersImpassable = spec.BlockersImpassable
+        };
+
     /// <summary>返回升级为指定确定性层级后的副本。</summary>
     public HazardPrimitive WithCertainty(HazardCertainty certainty) => this with { Certainty = certainty };
 
@@ -337,6 +381,7 @@ public readonly struct HazardPrimitive
             HazardKind.Capsule => new AoeCapsule(o3, new Vector3(SecondaryPoint.X, 0f, SecondaryPoint.Y), Param1).Distance(p3),
             HazardKind.KnockbackPreImage => SignedDistanceKnockbackPreImage(p),
             HazardKind.Polygon => SignedDistancePolygon(p),
+            HazardKind.LineOfSight => SignedDistanceLineOfSight(p),
             _ => float.PositiveInfinity
         };
     }
@@ -417,11 +462,20 @@ public readonly struct HazardPrimitive
                 var outerR = Param1;
                 ToLocal(Origin, FacingRadians, p, out var fwd, out var side);
                 var (edgeSin, edgeCos) = MathF.SinCos(halfAngle);
-                for (var sign = -1; sign <= 1; sign += 2)
+                var isWideCone = halfAngle > MathF.PI * 0.5f && halfAngle < MathF.PI - 1e-3f;
+                var sinSafe = MathF.Max(0.15f, edgeSin);
+                // 宽扇形（半角 > 90°，edgeCos < 0）在 t 过小时沿边法线外推会跨越对称轴落入另一侧扇形内，
+                // 须将 t 下界钳位至两外推边界交点 t_min = m * (-cos α) / sin α；
+                // 当 t_min > outerR（小半径极宽扇形或大余量）时跳过侧边投影，避免 Math.Clamp(min > max) 抛异常，改由外弧与背面安全楔逃逸。
+                var minT = isWideCone ? MathF.Max(innerR, m * (-edgeCos) / sinSafe) : innerR;
+                if (minT <= outerR)
                 {
-                    var s = side * sign;
-                    var t = Math.Clamp((s * edgeSin) + (fwd * edgeCos), innerR, outerR);
-                    AddIfRoom(dest, ref count, FromLocal(Origin, FacingRadians, (t * edgeCos) - (edgeSin * m), ((t * edgeSin) + (edgeCos * m)) * sign));
+                    for (var sign = -1; sign <= 1; sign += 2)
+                    {
+                        var s = side * sign;
+                        var t = Math.Clamp((s * edgeSin) + (fwd * edgeCos), minT, outerR);
+                        AddIfRoom(dest, ref count, FromLocal(Origin, FacingRadians, (t * edgeCos) - (edgeSin * m), ((t * edgeSin) + (edgeCos * m)) * sign));
+                    }
                 }
                 var delta = p - Origin;
                 var len = delta.Length();
@@ -430,7 +484,14 @@ public readonly struct HazardPrimitive
                 if (innerR > m + 0.05f)
                     AddIfRoom(dest, ref count, Origin + (radialDir * MathF.Max(0f, innerR - m)));
                 else if (Kind == HazardKind.Cone)
-                    AddIfRoom(dest, ref count, Origin - (DirectionFromFacing(FacingRadians) * (m + 0.1f)));
+                {
+                    var backDir = -DirectionFromFacing(FacingRadians);
+                    // 宽扇形背面安全楔垂直距两边的距离为 d * sin(π - α) = d * sin(α)，须除以 sin(α) 且不超出外弧安全距离。
+                    var backDist = isWideCone ? MathF.Min((m / sinSafe) + 0.15f, outerR + m + 0.15f) : (m + 0.1f);
+                    AddIfRoom(dest, ref count, Origin + (backDir * backDist));
+                    if (isWideCone && backDist + 0.5f < outerR)
+                        AddIfRoom(dest, ref count, Origin + (backDir * MathF.Min(outerR, backDist + 1.5f)));
+                }
                 break;
             }
             case HazardKind.Rect:
@@ -497,6 +558,9 @@ public readonly struct HazardPrimitive
             case HazardKind.KnockbackPreImage:
                 AddIfRoom(dest, ref count, ProjectIntoKnockbackSafePreImage(p, m));
                 break;
+            case HazardKind.LineOfSight:
+                count += EmitLineOfSightEscapeCandidates(p, m, dest[count..]);
+                break;
         }
         return count;
     }
@@ -525,6 +589,16 @@ public readonly struct HazardPrimitive
                 }
                 break;
             }
+            case HazardKind.Cone when Param2 > MathF.PI * 0.5f && Param2 < MathF.PI - 0.05f:
+            {
+                var sinSafe = MathF.Max(0.15f, MathF.Sin(Param2));
+                var backDir = -DirectionFromFacing(FacingRadians);
+                var apexSafeDist = MathF.Min((safetyMargin / sinSafe) + 0.25f, Param1 + safetyMargin + 0.15f);
+                AddIfRoom(dest, ref count, Origin + (backDir * apexSafeDist));
+                if (apexSafeDist + 0.5f < Param1)
+                    AddIfRoom(dest, ref count, Origin + (backDir * MathF.Min(Param1, apexSafeDist + 2.0f)));
+                break;
+            }
             case HazardKind.DonutSector when Param2 > safetyMargin:
                 AddIfRoom(dest, ref count, Origin);
                 AddIfRoom(dest, ref count, Origin - (DirectionFromFacing(FacingRadians) * (safetyMargin + 0.5f)));
@@ -549,6 +623,9 @@ public readonly struct HazardPrimitive
             }
             case HazardKind.KnockbackPreImage:
                 AddIfRoom(dest, ref count, ProjectIntoKnockbackSafePreImage(referencePos, safetyMargin));
+                break;
+            case HazardKind.LineOfSight:
+                count += EmitLineOfSightEscapeCandidates(referencePos, safetyMargin, dest[count..]);
                 break;
         }
         return count;
@@ -584,6 +661,7 @@ public readonly struct HazardPrimitive
             HazardKind.Cross => MathF.Sqrt((Param1 * Param1) + (Param2 * Param2)),
             HazardKind.Capsule => (Vector2.Distance(Origin, SecondaryPoint) * 0.5f) + Param1,
             HazardKind.KnockbackPreImage => Param2 + MathF.Abs(Param1),
+            HazardKind.LineOfSight => Param1,
             _ => 0f
         };
 
@@ -654,6 +732,13 @@ public readonly struct HazardPrimitive
                 max = SecondaryPoint + new Vector2(r, r);
                 break;
             }
+            case HazardKind.LineOfSight:
+            {
+                var r = Param1 + expandMargin;
+                min = Origin - new Vector2(r, r);
+                max = Origin + new Vector2(r, r);
+                break;
+            }
             default:
                 min = Origin;
                 max = Origin;
@@ -661,8 +746,201 @@ public readonly struct HazardPrimitive
         }
     }
 
-    private float SignedDistanceKnockbackPreImage(Vector2 p) =>
-        KnockbackMode switch
+    private float SignedDistanceLineOfSight(Vector2 p)
+    {
+        var p3 = new Vector3(p.X, 0f, p.Y);
+        var o3 = new Vector3(Origin.X, 0f, Origin.Y);
+        var maxRange = Param1;
+        var blockerCount = Math.Min(LoSBlockerCount, (byte)LineOfSightShelterSpec.MaxBlockers);
+        var blockers = LoSBlockers;
+
+        // 若遮挡体不可穿越且玩家站立于任意遮挡体碰撞圈内，直接判为不安全（负 SDF）。
+        if (LoSBlockersImpassable)
+        {
+            var minBlockerGap = float.PositiveInfinity;
+            for (var i = 0; i < blockerCount; i++)
+            {
+                var gap = Vector2.Distance(p, blockers[i].CenterXZ) - blockers[i].RadiusYalms;
+                if (gap < minBlockerGap)
+                    minBlockerGap = gap;
+            }
+            if (minBlockerGap < 0f)
+                return minBlockerGap;
+        }
+
+        // 外范围安全距离：超出 maxRange（或矩形宽度外）即为正安全距离。
+        float outsideSdf;
+        Vector2 rectDir = default;
+        if (LoSMode == LineOfSightMode.Rect)
+        {
+            rectDir = DirectionFromFacing(FacingRadians);
+            var rel = p - Origin;
+            var fwd = Vector2.Dot(rel, rectDir);
+            var halfWidth = Param2 > 0f ? Param2 : maxRange;
+            var rect = new AoeRect(o3, FacingRadians, maxRange, halfWidth, 0f);
+            outsideSdf = rect.Distance(p3);
+            if (fwd < 0f)
+                outsideSdf = MathF.Max(outsideSdf, -fwd);
+        }
+        else
+        {
+            outsideSdf = Vector2.Distance(p, Origin) - maxRange;
+        }
+
+        // 若已超出危险射程则直接安全。
+        if (outsideSdf > 0f)
+            return outsideSdf;
+
+        var bestShadowSdf = float.NegativeInfinity;
+        for (var i = 0; i < blockerCount; i++)
+        {
+            var b = blockers[i];
+            if (b.RadiusYalms <= 0.01f)
+                continue;
+
+            float shadowSdf;
+            if (LoSMode == LineOfSightMode.Rect)
+            {
+                var startOffset = LoSSafeInsideHitbox ? -b.RadiusYalms : 0.1f;
+                var bOrigin = b.CenterXZ + (rectDir * startOffset);
+                var shadowLen = MathF.Max(0.5f, maxRange + b.RadiusYalms);
+                var shadowRect = new AoeRect(new Vector3(bOrigin.X, 0f, bOrigin.Y), FacingRadians, shadowLen, b.RadiusYalms, 0f);
+                shadowSdf = -shadowRect.Distance(p3);
+            }
+            else
+            {
+                var toB = b.CenterXZ - Origin;
+                var distB = toB.Length();
+                if (distB <= b.RadiusYalms + 1e-3f)
+                    continue;
+
+                var angleToB = MechanicsMath.FacingFromDirection(toB);
+                var halfAngle = MathF.Asin(Math.Clamp(b.RadiusYalms / distB, 0f, 1f));
+                var innerR = LoSSafeInsideHitbox ? MathF.Max(0f, distB - b.RadiusYalms) : (distB + 0.1f);
+                var outerR = MathF.Max(innerR + 0.1f, maxRange + 0.1f);
+                var shadowSector = new AoeDonutSector(o3, angleToB, innerR, outerR, halfAngle);
+                shadowSdf = -shadowSector.Distance(p3);
+            }
+
+            if (LoSBlockersImpassable)
+            {
+                var blockerClear = Vector2.Distance(p, b.CenterXZ) - b.RadiusYalms;
+                shadowSdf = MathF.Min(shadowSdf, blockerClear);
+            }
+
+            if (shadowSdf > bestShadowSdf)
+                bestShadowSdf = shadowSdf;
+        }
+
+        return MathF.Max(outsideSdf, bestShadowSdf);
+    }
+
+    private int EmitLineOfSightEscapeCandidates(Vector2 referencePos, float margin, Span<Vector2> dest)
+    {
+        if (dest.IsEmpty)
+            return 0;
+
+        var count = 0;
+        var blockerCount = Math.Min(LoSBlockerCount, (byte)LineOfSightShelterSpec.MaxBlockers);
+        var blockers = LoSBlockers;
+        var maxRange = Param1;
+        var rectDir = LoSMode == LineOfSightMode.Rect ? DirectionFromFacing(FacingRadians) : Vector2.Zero;
+
+        // 按与玩家当前位置的距离由近到远排序前 8 个遮挡体，保证 L0 优先看到最近掩体阴影。
+        Span<int> order = stackalloc int[LineOfSightShelterSpec.MaxBlockers];
+        for (var i = 0; i < blockerCount; i++)
+            order[i] = i;
+        for (var i = 1; i < blockerCount; i++)
+        {
+            var key = order[i];
+            var keyDist = Vector2.DistanceSquared(referencePos, blockers[key].CenterXZ);
+            var j = i - 1;
+            while (j >= 0 && Vector2.DistanceSquared(referencePos, blockers[order[j]].CenterXZ) > keyDist)
+            {
+                order[j + 1] = order[j];
+                j--;
+            }
+            order[j + 1] = key;
+        }
+
+        var behindGap = LoSBlockersImpassable ? margin + 0.35f : (LoSSafeInsideHitbox ? 0f : margin + 0.25f);
+        for (var k = 0; k < blockerCount && count < dest.Length; k++)
+        {
+            var b = blockers[order[k]];
+            if (b.RadiusYalms <= 0.01f)
+                continue;
+
+            Vector2 dir;
+            if (LoSMode == LineOfSightMode.Rect)
+            {
+                dir = rectDir;
+            }
+            else
+            {
+                var toB = b.CenterXZ - Origin;
+                var dB = toB.Length();
+                if (dB <= b.RadiusYalms + 1e-3f)
+                    continue;
+                dir = toB / dB;
+            }
+
+            // 在遮挡体后方沿阴影中轴线发射多个深度候选，确保即使靠近场地边缘也能命中有效阴影。
+            AddIfRoom(dest, ref count, b.CenterXZ + (dir * (b.RadiusYalms + behindGap + 0.4f)));
+            if (count < dest.Length)
+                AddIfRoom(dest, ref count, b.CenterXZ + (dir * (b.RadiusYalms + behindGap + 1.5f)));
+            if (count < dest.Length && !LoSBlockersImpassable && LoSSafeInsideHitbox)
+                AddIfRoom(dest, ref count, b.CenterXZ);
+        }
+
+        // 同时发射射程外逃离候选（适用于射程小于场地半径的情况）。
+        if (count < dest.Length)
+        {
+            if (LoSMode == LineOfSightMode.Radial)
+            {
+                var delta = referencePos - Origin;
+                var len = delta.Length();
+                var dir = len > 1e-5f ? delta / len : new Vector2(0f, 1f);
+                AddIfRoom(dest, ref count, Origin + (dir * (maxRange + margin)));
+            }
+            else
+            {
+                AddIfRoom(dest, ref count, Origin - (rectDir * (margin + 0.2f)));
+            }
+        }
+        return count;
+    }
+
+    private ArenaBounds ResolvePreImageArena()
+    {
+        if (!PreImageArena.IsUnbounded)
+            return PreImageArena.WithInset(PreImageArena.PlayerEdgeInsetYalms).WithPlayerEdgeInset(0f);
+
+        return KnockbackMode switch
+        {
+            KnockbackPreImageMode.DirectionalInRect or KnockbackPreImageMode.RadialInRect
+                => ArenaBounds.CreateRect(SecondaryPoint, Param2, Param3, FacingRadians, playerEdgeInsetYalms: 0f),
+            _ => ArenaBounds.CreateCircle(SecondaryPoint, Param2, playerEdgeInsetYalms: 0f)
+        };
+    }
+
+    private float SignedDistanceKnockbackPreImage(Vector2 p)
+    {
+        if (KnockbackMode == KnockbackPreImageMode.SplitLeftRight)
+        {
+            var arena = ResolvePreImageArena();
+            var pushDir = KnockbackPreImage.ResolveSplitLeftRightDirection(Origin, FacingRadians, p);
+            return arena.SignedDistanceInside(p + (pushDir * Param1), applyPlayerInset: false);
+        }
+
+        if (!PreImageArena.IsUnbounded)
+        {
+            var arena = ResolvePreImageArena();
+            return KnockbackMode is KnockbackPreImageMode.DirectionalInCircle or KnockbackPreImageMode.DirectionalInRect
+                ? arena.SignedDistanceInside(p + (Origin * Param1), applyPlayerInset: false)
+                : EvaluateRadialKnockbackPreImageSdf(p, Origin, Param1, in arena);
+        }
+
+        return KnockbackMode switch
         {
             KnockbackPreImageMode.DirectionalInCircle => Param2 - Vector2.Distance(p + (Origin * Param1), SecondaryPoint),
             KnockbackPreImageMode.DirectionalInRect => -new AoeRect(
@@ -674,31 +952,30 @@ public readonly struct HazardPrimitive
                 p, Origin, Param1, ArenaBounds.CreateRect(SecondaryPoint, Param2, Param3, FacingRadians, playerEdgeInsetYalms: 0f)),
             _ => float.PositiveInfinity
         };
+    }
 
     private Vector2 ProjectIntoKnockbackSafePreImage(Vector2 p, float margin)
     {
+        var arena = ResolvePreImageArena();
         switch (KnockbackMode)
         {
-            case KnockbackPreImageMode.DirectionalInCircle:
+            case KnockbackPreImageMode.SplitLeftRight:
             {
-                var safeCenter = SecondaryPoint - (Origin * Param1);
-                var safeR = MathF.Max(0f, Param2 - margin);
-                var delta = p - safeCenter;
-                var len = delta.Length();
-                return len <= safeR ? p : (len < 1e-6f ? safeCenter : safeCenter + (delta * (safeR / len)));
+                var pushDir = KnockbackPreImage.ResolveSplitLeftRightDirection(Origin, FacingRadians, p);
+                var pushVec = pushDir * Param1;
+                var safeLanding = arena.ClampInside(p + pushVec, applyPlayerInset: false, extraMargin: margin);
+                return arena.ClampInside(safeLanding - pushVec, applyPlayerInset: false, extraMargin: 0f);
             }
+            case KnockbackPreImageMode.DirectionalInCircle:
             case KnockbackPreImageMode.DirectionalInRect:
             {
-                var safeCenter = SecondaryPoint - (Origin * Param1);
-                var arena = ArenaBounds.CreateRect(safeCenter, Param2, Param3, FacingRadians, playerEdgeInsetYalms: 0f);
-                return arena.ClampInside(p, applyPlayerInset: false, extraMargin: margin);
+                var pushVec = Origin * Param1;
+                var safeLanding = arena.ClampInside(p + pushVec, applyPlayerInset: false, extraMargin: margin);
+                return arena.ClampInside(safeLanding - pushVec, applyPlayerInset: false, extraMargin: 0f);
             }
             case KnockbackPreImageMode.RadialInCircle:
             case KnockbackPreImageMode.RadialInRect:
             {
-                var arena = KnockbackMode == KnockbackPreImageMode.RadialInCircle
-                    ? ArenaBounds.CreateCircle(SecondaryPoint, Param2, playerEdgeInsetYalms: 0f)
-                    : ArenaBounds.CreateRect(SecondaryPoint, Param2, Param3, FacingRadians, playerEdgeInsetYalms: 0f);
                 var delta = p - Origin;
                 var len = delta.Length();
                 if (Param1 < 0f)
@@ -710,7 +987,8 @@ public readonly struct HazardPrimitive
                         : arena.ClampInside(SecondaryPoint, applyPlayerInset: false, extraMargin: margin);
                 }
                 var dir = len > 1e-5f ? delta / len : new Vector2(0f, 1f);
-                if (!arena.TryRaycastExit(Origin, dir, Param2 + Param3 + Param1 + 10f, out var exitDist, out _, applyPlayerInset: false, extraMargin: margin))
+                var maxRayDist = ComputeRaycastMaxDistance(in arena, Origin, Param1);
+                if (!arena.TryRaycastExit(Origin, dir, maxRayDist, out var exitDist, out _, applyPlayerInset: false, extraMargin: margin))
                     return Origin;
                 var maxLaunchDist = MathF.Max(0f, exitDist - Param1);
                 return len <= maxLaunchDist ? p : Origin + (dir * maxLaunchDist);

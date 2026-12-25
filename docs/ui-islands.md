@@ -74,7 +74,7 @@
 ## 5. 存档与默认值
 
 - **悬浮图标与图集回退**：主窗口收起后的悬浮图标默认 48×48，在「界面 → 常规与效果」可调 24–96 逻辑像素。主窗口恢复按钮与模拟器共用内嵌的 `Branding/AE2Logo.png`。热键边框与充能数字分别取自游戏 `IconA_Frame`、`IconA_ChargeIcon` 图集，不可用时由 ImGui 绘制兜底，无需随插件分发图片目录。
-- **布局归属**：状态胶囊的位置、显隐、精简模式与「精简模式隐藏其他浮层」联动开关由宿主 `Configuration.StatusCapsule` 统一保存；切换或重载 ACR 不改变胶囊位置，精简联动仅在渲染层暂隐而不改写各 ACR 的浮层显隐存档。热键、开关与独立面板布局按 ACR 分别保存。
+- **布局归属**：状态胶囊（`Configuration.StatusCapsule`）、AI 控制与 AI 热键主浮窗（`Configuration.SharedOverlay`）的位置、显隐、锁定、每行个数与不透明度，以及全局外观（`Configuration.OverlayStyle`：主色、图标尺寸、胶囊高度、项间距、背景不透明度、锁定时隐藏标题栏、显示浮层标题、鼠标穿透）均由宿主统一保存并在所有 ACR 间共用；主浮窗共用固定的 ImGui 窗口槽位 ID（`###acr-overlay-controls` / `###acr-overlay-hotkeys`），切换或重载 ACR 不改变其位置与外观。状态胶囊大小（70%–150%，默认 100%）与背景不透明度（0%–100%，默认 78%）同步作用于紧贴其下的实时决策提示胶囊（不影响快捷面板与设置面板），精简联动仅在渲染层暂隐而不改写各浮层显隐存档。各 ACR 自身的 `overlay-layout.json` 仅保存该 ACR 的项顺序、隐藏项、独立工具面板、总览开关及额外的非主自定义窗格。
 - **Schema 与迁移**：浮层布局定义在 `Framework/Windows/OverlayLayout.cs`，当前 `SchemaVersion = 7`（暗底 0.72、图标 44、胶囊高 26、间距 10、热键每行 8、默认锁定）。修改默认值时必须同步递增版本号并在 `OverlayLayoutReconcile.cs` 编写仅覆盖旧默认值的兼容迁移，且补充旧存档测试夹具。
 - **界面效果配置**：`Config/Configuration.cs` 的 `KeepWindowsInScreen`（默认开启）在 `CoreEntry` 启动时写入 `UiWindow.KeepInViewport`；`GlassEffect`、`GlassOpacity`、`GlassPanelOpacity`、`GlassCardOpacity`、`GlassBlur` 在 `CoreEntry` 启动时写入 `UiGlass`。
 

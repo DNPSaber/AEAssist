@@ -224,4 +224,16 @@ public readonly struct SolverResult
     public int NarrowGapRetries { get; init; }
     /// <summary>耗时（微秒）。</summary>
     public long ElapsedMicroseconds { get; init; }
+    /// <summary>是否采用了「火中取栗（等待旧威胁结算后跨入）」时空候选解。</summary>
+    public bool UsedAftermathCandidate { get; init; }
+    /// <summary>目标点对应的 Stage +1/+2 前瞻 Cost-to-Go 估计值（雅尔姆等效）。</summary>
+    public float Stage1CostToGoYalms { get; init; }
+    /// <summary>目标点满足的硬约束条数。</summary>
+    public int SatisfiedHardConstraintCount { get; init; }
+    /// <summary>参与求解的硬约束总条数。</summary>
+    public int TotalHardConstraintCount { get; init; }
+    /// <summary>目标点对应的连续战斗输出价值代价（未启用时为 0）。</summary>
+    public float CombatValueCost { get; init; }
+    /// <summary>规划器选出的离散位移边动作（Evade / ReEngage / AnchorReturn；无建议时 <see cref="PlannedMobilityAction.HasAction"/> 为 false）。</summary>
+    public PlannedMobilityAction PlannedMobility { get; init; }
 }

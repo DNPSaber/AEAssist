@@ -100,7 +100,8 @@ internal static class RotationCandidateValidator
 
         foreach (var ch in value)
         {
-            if (ch is '/' or '\\' or ':' or '\0')
+            // 跨平台统一拒绝 ASCII 控制字符与 Windows 非法文件名字符（Linux 的 GetInvalidFileNameChars 仅含 \0 和 /）。
+            if (ch < 0x20 || ch is '/' or '\\' or ':' or '*' or '?' or '"' or '<' or '>' or '|')
                 return false;
         }
 

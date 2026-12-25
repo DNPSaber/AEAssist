@@ -399,6 +399,9 @@ public readonly struct AffordanceSpec
     /// <summary>是否为一次性消耗品（单次触发后在后续规划跳中不可复用）。</summary>
     public bool IsOneShotConsumable { get; init; }
 
+    /// <summary>是否强制执行该交互物或副本特殊技能（无需等待 <see cref="SolveTier.Unavoidable"/> 或状态/岛屿目标触发）。</summary>
+    public bool ForceExecute { get; init; }
+
     /// <summary>是否为传送门类型（区分于抛物线弹跳垫）。</summary>
     public bool IsPortal { get; init; }
 

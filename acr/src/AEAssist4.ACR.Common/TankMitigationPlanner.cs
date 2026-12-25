@@ -8,6 +8,9 @@ public readonly ref struct TankSelfMitigationSet
     /// <summary>短冷却主动减伤/护盾技能（如原初的血气、圣盾阵、至黑之夜、刚玉之心）。</summary>
     public ActionCatalogEntry ShortAction { get; init; }
 
+    /// <summary>为其他用途保留短减资源，仍识别已生效和已提交的短减。</summary>
+    public bool HoldShortAction { get; init; }
+
     /// <summary>短冷却技能对应的自身覆盖状态 ID 列表。</summary>
     public ReadOnlySpan<uint> ShortStatuses { get; init; }
 
@@ -271,14 +274,15 @@ public static class TankMitigationPlanner
         var hasLong = HasLongCoverage(frame, player, request.DamageType, in set, remaining);
         var longPending = HasLongPending(frame, player, request.DamageType, in set);
         var stack = TankMitigationQuery.ShouldStackTankBuster(frame, request);
-        var shortReady = FrameQuery.ActionReady(frame, set.ShortAction.Key);
+        var shortReady = !set.HoldShortAction && FrameQuery.ActionReady(frame, set.ShortAction.Key);
 
         if (remaining > TankMitigationQuery.ShortMitigationWindowMs)
         {
             if (hasLong)
                 return null;
 
-            if (!stack && (hasShort || WillShortBeReadyForWindow(frame, set.ShortAction.Key, shortReady, remaining)))
+            if (!stack && (hasShort
+                || (!set.HoldShortAction && WillShortBeReadyForWindow(frame, set.ShortAction.Key, shortReady, remaining))))
                 return null;
 
             if (PickLongCooldown(frame, player, request.DamageType, in set, remaining) is { } earlyLong)

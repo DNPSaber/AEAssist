@@ -162,7 +162,11 @@ internal sealed class ActivityCapsule
             return;
         }
 
-        var scale = ImGuiHelpers.GlobalScale;
+        var uiScale = ImGuiHelpers.GlobalScale;
+        var capsuleScale = StatusCapsule.NormalizeScale(layout.CapsuleScale);
+        var scale = uiScale * capsuleScale;
+        var backgroundAlpha = StatusCapsule.NormalizeBackgroundAlpha(layout.CapsuleBackgroundAlpha);
+        var fontSize = MathF.Abs(capsuleScale - 1f) >= 0.001f ? ImGui.GetFontSize() * capsuleScale : 0f;
         var entry = _cachedEntry;
         var targetColor = ColorFor(entry, accent);
         var colorLerp = Math.Clamp(ImGui.GetIO().DeltaTime / UiAnim.StateSeconds, 0f, 1f);
@@ -183,7 +187,7 @@ internal sealed class ActivityCapsule
             viewport.Pos,
             viewport.Size,
             AnchorGap * scale,
-            ViewportMargin * scale,
+            ViewportMargin * uiScale,
             out var placedAbove);
 
         var eased = openTarget
@@ -194,14 +198,15 @@ internal sealed class ActivityCapsule
 
         var alpha = Math.Clamp(UiAnim.EaseOutCubic(progress), 0.02f, 1f);
         using var fade = UiLayout.WithAlpha(alpha);
-        var borderColor = UiColors.Mix(UiColors.IslandBorder, sourceColor, 0.45f) with { W = 0.72f };
+        var borderColor = UiColors.Mix(UiColors.IslandBorder, sourceColor, 0.45f) with { W = 0.72f * backgroundAlpha };
+        // IslandPanel 内部会再乘一次 GlobalScale，因此这里只传乘 capsuleScale 后的逻辑像素。
         var style = new IslandPanelStyle(
-            UiGlass.SurfaceAlpha(1f, UiGlass.PanelSurfaceAlpha),
-            Radius,
-            PaddingX,
-            PaddingY,
-            Border: borderColor,
-            Shadow: true);
+            backgroundAlpha,
+            Radius * capsuleScale,
+            PaddingX * capsuleScale,
+            PaddingY * capsuleScale,
+            Border: backgroundAlpha > 0f ? borderColor : null,
+            Shadow: backgroundAlpha > 0f);
         using var windowStyle = IslandPanel.PushWindowStyle(style);
         using var spacing = UiLayout.WithItemSpacing(new Vector2(Gap * scale, 0f));
         using var window = UiWindow.Begin(
@@ -231,13 +236,13 @@ internal sealed class ActivityCapsule
 
             // 2. 来源微标（图标形状 + 文字标签双通道区分宿主与 ACR）
             ImGui.SameLine();
-            DrawSourceBadge(drawList, entry.Source, _cachedBadgeText, sourceColor, row, scale);
+            DrawSourceBadge(drawList, entry.Source, _cachedBadgeText, sourceColor, row, scale, fontSize);
 
             // 3. 简短依据 → 执行动作
             if (_cachedReasonText.Length > 0)
             {
                 ImGui.SameLine();
-                RowText(drawList, _cachedReasonText, UiColors.IslandGrip, row);
+                RowText(drawList, _cachedReasonText, UiColors.IslandGrip, row, fontSize);
 
                 ImGui.SameLine(0f, 5f * scale);
                 UiLayout.Placeholder(new Vector2(ArrowWidth * scale, row));
@@ -249,20 +254,20 @@ internal sealed class ActivityCapsule
                 ImGui.SameLine();
             }
 
-            RowText(drawList, _cachedActionText, UiColors.IslandText, row);
+            RowText(drawList, _cachedActionText, UiColors.IslandText, row, fontSize);
 
             // 4. 并发条数角标（>1 时显示 +N）
             if (extraText is not null)
             {
                 ImGui.SameLine();
-                DrawExtraBadge(drawList, extraText, row, scale);
+                DrawExtraBadge(drawList, extraText, row, scale, fontSize);
             }
 
             // 5. 仅在有真实倒计时时显示剩余秒数（绝不显示任何 ms 耗时）
             if (countdownText is not null)
             {
                 ImGui.SameLine();
-                RowText(drawList, countdownText, sourceColor, row);
+                RowText(drawList, countdownText, sourceColor, row, fontSize);
             }
         }
 
@@ -327,9 +332,10 @@ internal sealed class ActivityCapsule
         string label,
         Vector4 color,
         float rowHeight,
-        float scale)
+        float scale,
+        float fontSize)
     {
-        var textSize = ImGui.CalcTextSize(label);
+        var textSize = MeasureTextSize(label, fontSize);
         var padX = BadgePadX * scale;
         var padY = BadgePadY * scale;
         var iconW = IconSize * scale;
@@ -356,7 +362,7 @@ internal sealed class ActivityCapsule
         var textPos = new Vector2(
             MathF.Floor(min.X + padX + iconW + gap),
             MathF.Floor(min.Y + (badgeH - textSize.Y) * 0.5f));
-        drawList.AddText(textPos, ImGui.GetColorU32(color), label);
+        DrawText(drawList, textPos, ImGui.GetColorU32(color), label, fontSize);
     }
 
     // 宿主来源：盾牌 + 核心圆点图标。
@@ -401,9 +407,9 @@ internal sealed class ActivityCapsule
         drawList.AddLine(new Vector2(center.X + half - 2.6f * scale, center.Y + 2.4f * scale), new Vector2(center.X + half, center.Y), col, thickness);
     }
 
-    private static void DrawExtraBadge(ImDrawListPtr drawList, string text, float rowHeight, float scale)
+    private static void DrawExtraBadge(ImDrawListPtr drawList, string text, float rowHeight, float scale, float fontSize)
     {
-        var textSize = ImGui.CalcTextSize(text);
+        var textSize = MeasureTextSize(text, fontSize);
         var padX = 5f * scale;
         var padY = 1.5f * scale;
         var badgeW = textSize.X + padX * 2f;
@@ -417,7 +423,7 @@ internal sealed class ActivityCapsule
 
         drawList.AddRectFilled(min, max, ImGui.GetColorU32(UiColors.IslandTile with { W = 0.92f }), badgeH * 0.5f);
         var pos = new Vector2(MathF.Floor(min.X + padX), MathF.Floor(min.Y + (badgeH - textSize.Y) * 0.5f));
-        drawList.AddText(pos, ImGui.GetColorU32(UiColors.IslandText), text);
+        DrawText(drawList, pos, ImGui.GetColorU32(UiColors.IslandText), text, fontSize);
     }
 
     private static void DrawTopShimmer(ImDrawListPtr drawList, Vector2 min, Vector2 max, Vector4 color, float t, float scale)
@@ -530,13 +536,24 @@ internal sealed class ActivityCapsule
         drawList.AddCircleFilled(nodePos, (2.2f + 1.2f * flash) * scale, ImGui.GetColorU32(color with { W = (0.65f + 0.35f * flash) * capsuleAlpha }), 10);
     }
 
-    private static void RowText(ImDrawListPtr drawList, string text, Vector4 color, float rowHeight)
+    private static Vector2 MeasureTextSize(string text, float fontSize)
+        => fontSize > 0f ? UiFont.MeasureScaled(text, fontSize) : ImGui.CalcTextSize(text);
+
+    private static void DrawText(ImDrawListPtr drawList, Vector2 position, uint color, string text, float fontSize)
     {
-        var size = ImGui.CalcTextSize(text);
+        if (fontSize > 0f)
+            UiFont.DrawScaled(drawList, position, color, text, fontSize);
+        else
+            drawList.AddText(position, color, text);
+    }
+
+    private static void RowText(ImDrawListPtr drawList, string text, Vector4 color, float rowHeight, float fontSize = 0f)
+    {
+        var size = MeasureTextSize(text, fontSize);
         UiLayout.Placeholder(new Vector2(size.X, rowHeight));
         var min = ImGui.GetItemRectMin();
         var position = new Vector2(MathF.Floor(min.X), MathF.Floor(min.Y + (rowHeight - size.Y) * 0.5f));
-        drawList.AddText(position, ImGui.GetColorU32(color), text);
+        DrawText(drawList, position, ImGui.GetColorU32(color), text, fontSize);
     }
 
     private void EnsureCachedTexts(in CombatActivityEntry entry)

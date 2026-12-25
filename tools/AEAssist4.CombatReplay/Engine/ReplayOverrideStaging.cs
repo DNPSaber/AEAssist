@@ -122,10 +122,10 @@ internal static class ReplayOverrideStaging
                 DutyKey = targetDutyKey,
                 TerritoryId = matchedEntry.TerritoryId != 0u ? matchedEntry.TerritoryId : territoryId,
                 ContentFinderConditionId = matchedEntry.ContentFinderConditionId,
-                MechanicsFile = matchedEntry.MechanicsFile,
                 StrategiesFile = matchedEntry.StrategiesFile,
                 WaymarksFile = matchedEntry.WaymarksFile,
                 HasCustomScript = true,
+                ScriptDirectory = matchedEntry.ScriptDirectory,
             }
             : new DutyManifestEntry
             {
@@ -138,7 +138,6 @@ internal static class ReplayOverrideStaging
         if (!string.IsNullOrWhiteSpace(baseDutiesDir) && Directory.Exists(baseDutiesDir))
         {
             CopyOptionalRelativeFile(baseDutiesDir, overlayRoot, dutiesFileName);
-            CopyOptionalRelativeFile(baseDutiesDir, overlayRoot, effectiveEntry.MechanicsFile);
             CopyOptionalRelativeFile(baseDutiesDir, overlayRoot, effectiveEntry.StrategiesFile);
             CopyOptionalRelativeFile(baseDutiesDir, overlayRoot, effectiveEntry.WaymarksFile);
         }
