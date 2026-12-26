@@ -368,7 +368,7 @@ internal static class SamuraiOgcdRules
         if (ReadyOnTarget(ctx.Frame, Shinten, ctx.Target, ctx.WithinMelee))
             return IntentBuild.Ogcd(Shinten.Key, target: ctx.Hostile);
         if (!ctx.MeleeReach && !ctx.Frame.AoeDisabled && ctx.CircleHits > 0
-            && (ctx.CircleHits >= 2 || mustDumpForCap || ctx.DumpBeforeFightEnd)
+            && ((ctx.CircleHits >= 2 && !ctx.ApproachingMeleeSoon) || ctx.DumpBeforeFightEnd)
             && Ready(ctx.Frame, Kyuten))
         {
             return SelfOgcd(Kyuten);

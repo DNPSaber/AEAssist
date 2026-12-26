@@ -745,6 +745,40 @@ internal static class BlackMageGcdRules
                 return ResolverResult.NoDecision;
             }
 
+            // 冰四刚出手、3 灵极心/满蓝尚未从服务端回包确认时：优先以零卡顿瞬发填充（到期雷苗/非保底异言）
+            // 给服务端确认并开星灵移位插槽，否则在 GcdRemainingMs > 0 时等待确认（0ms 损失，避免 0.7x UI3 火三提前锁进 450ms 原生队列）。
+            var pendingTransposeExit = !ctx.Forecast
+                && !ctx.PrecombatEngaging
+                && !ctx.AoeOrCleave
+                && !ctx.Firestarter
+                && level >= ParadoxLevel
+                && level >= TransposeLevel
+                && gauge.UmbralIceStacks >= ElementStackCap
+                && !gauge.IsParadoxActive
+                && (ctx.IceHeartsPending || ctx.IceMpPending)
+                && !ctx.FightEnding
+                && !ctx.GcdDowntimeImminent
+                && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Transpose.Key, BlackMageTrackerSnapshot.TransposeEffectGraceMs)
+                && BlackMagePolicy.Ready(ctx.Frame, Transpose);
+            if (pendingTransposeExit)
+            {
+                if (ctx.Thunderhead && !ctx.DotBlacklisted && !ctx.SkipDotForDyingTrash
+                    && ctx.DotRemainingMs <= 6_000
+                    && ctx.ThunderAction is { } pendingTh && ctx.CanUse(pendingTh))
+                    return Hit(pendingTh);
+
+                if (!ctx.SavePolyglotEnabled)
+                {
+                    var pendingPolyFloor = Math.Max(1, ctx.TrackerSnapshot.TurretLease.CachedPolyFloor);
+                    if (gauge.PolyglotStacks > pendingPolyFloor
+                        && ctx.PolyglotAction is { } pendingPoly && ctx.CanCast(pendingPoly))
+                        return Hit(pendingPoly);
+                }
+
+                if (ctx.Frame.ExecutionWindow.GcdRemainingMs is > 0)
+                    return ResolverResult.NoDecision;
+            }
+
             if (level >= FireIIILevel && (ctx.Firestarter || !ctx.CannotHardcast || ctx.InstantReady) && ctx.CanCast(FireIII))
                 return Hit(FireIII);
             if (level < FireIIILevel && level >= FireLevel && ctx.CanCast(Fire))

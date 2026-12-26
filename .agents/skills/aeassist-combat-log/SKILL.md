@@ -83,7 +83,36 @@ node tools/combat-log-analyzer.mjs query <target> --fight 1 --cat job,req --phas
 node tools/combat-log-analyzer.mjs query <target> --fight 1 --ev "job.*,req.*,sched.submit.*,sched.burst.suppress" --context 1
 ```
 
-### 4. Shareable Interactive HTML Report
+### 4. Mechanics Avoidance / Solver / Caster Movement Bugs (`--focus trust`)
+
+Correlate `cat="trust"` events with `enc.event` and scheduler cast/utility events (`sched.cast.cancel`, `sched.cast.block`, `sched.submit.ok` for `mechanics.sprint` / `mechanics.mobility`):
+
+```powershell
+# Automated mechanics / trust triage
+node tools/combat-log-analyzer.mjs diagnose <target> --fight 1 --focus trust
+
+# Inspect unplanned hits, arena mismatches, terrain diffs, and solver fallbacks
+node tools/combat-log-analyzer.mjs query <target> --fight 1 --ev "trust.hit.unplanned,trust.arena_mismatch,trust.terrain.diff,trust.guard.fallback" --context 2
+
+# Trace a movement / sprint / mobility / cast-cancel window alongside encounter events
+node tools/combat-log-analyzer.mjs query <target> --fight 1 --from 1:06.0 --to 1:16.0 --ev "enc.event,trust.move.plan,trust.sprint.plan,sched.submit.ok,sched.cast.cancel,sched.cast.block"
+```
+
+Forensic triage checklist:
+- **`trust.hit.unplanned` `coverage` classification**:
+  - `script_active_hit_inside` / `auto_active_hit_inside`: genuine dodge failure (player stood inside an active hazard core).
+  - `script_active_hit_outside`: verify Lumina cast geometry (`castType`, `effectRange`, `xAxis`, `omenId`, `targetArea`) directly on the matching `enc.event` (`CastStarted`); full-arena linear-proximity raidwides (`xAxis=100`, `omenId=690`, 0 Vuln Up gained) hit outside the lethal core as expected raidwide falloff, whereas narrow shapes indicate wrong radius/half-width/origin.
+  - `script_owned_not_active`: check whether the action is an unavoidable `CombatHintKind.Raidwide` or an owned avoidable AoE whose script component failed to emit / expired early.
+  - `auto_active_*` alongside script hazards: inspect `hazards` count jump at `CastStarted` for missing `RegisterOwnedIds` (`ActionId` incl. visual cast / `HeadmarkerId` / `TetherId`).
+- **Common live failure signatures**:
+  - **Early flip-flop on directional Tank cleave**: compare `Headmarker` target position at `T+0` vs final `ActionEffect` target position; if MT moved to bait a wide `Cone`/`Rect`, verify script emits `AllyOwnedDynamic` + `ownerEntityId` and `CooperativeHazardResolver` routes directional Tank cleaves through SRD (reserving immediate promotion for `Kind == Circle`).
+  - **Premature `EndSec` expiry**: `trust.move.plan` jumps back into an active AoE (or fires panic `HardMobility`) milliseconds before `CastFinished`; check predicted timers that fail to resync on real `OnCastStarted`.
+  - **High-frequency target ping-pong**: alternating `trust.move.plan` targets right when `CastStarted` increases `hazards` count (duplicate `AutoHazardSensor` emission from unregistered visual cast ID) or multi-tower bouncing (looping `SubmitGoal` instead of `SubmitSlotAssignment`).
+  - **Unnecessary Sprint / short-range mobility / cast-cancel**: inspect `trust.sprint.plan` (`reason`, `dist`, `ttiSec`), `sched.submit.ok` (`source=mechanics.mobility`, `decisionSource=HardMobility|ScheduledMobility`), and whether `sched.cast.cancel` fired within the native queue window or lacked wave `+1` `SubmitFutureHazard` lookahead.
+  - **`trust.arena_mismatch`**: `script_walkable_but_floor_missing` on multi-chamber/island fights usually means a void-spanning bounding rect instead of per-chamber bounds + `PlatformIslandSpec`; `script_outside_but_floor_solid` indicates stale arena bounds or `BossArenaGate` mismatch.
+- **Cross-duty generalization**: after confirming a root cause against Lumina fields from `CastStarted`, `git grep` across `data/duties/scripts/` to fix systemic engine/component/script patterns across all duties rather than patching one territory in isolation.
+
+### 5. Shareable Interactive HTML Report
 
 Generate a self-contained single-file HTML log viewer for deep visual inspection:
 
@@ -106,3 +135,4 @@ node tools/combat-log-analyzer.mjs html <target> --fight 1 --out artifacts/comba
   - `enc`: `enc.load`, `enc.phase.enter`, `enc.phase.transition`, `enc.phase.sync`, `enc.phase.count`, `enc.phase.reset`, `enc.sensor.var`, `enc.sensor.watch`, `enc.sensor.log`, `enc.sensor.error`, `enc.sensor.trip`, `enc.event`, `enc.bmr.hint`, `enc.bmr.unavailable`
   - `job`: `job.load`, `job.compile`, `job.run_reset`, `job.action.dispatch`, `job.action.drop`, `job.watch.fire`, `job.watch.expire`, `job.confirm`, `job.hold_burst`, `job.hold_interrupt`, `job.script.log`, `job.script.error`, `job.script.trip`
   - `acr`: `acr.log` (`src = <acrFolder>`)
+  - `trust`: `trust.context`, `trust.move.plan`, `trust.sprint.plan`, `trust.hit.unplanned`, `trust.arena_mismatch`, `trust.terrain.diff`, `trust.guard.fallback`, `trust.choreo.stage`, `trust.mobility.exec`, `trust.dutyflow.node`

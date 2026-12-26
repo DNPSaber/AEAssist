@@ -22,6 +22,13 @@
 - `Solver/` & `Planner/` — `CoarseSippPlanner`（含击退落点并发危险校验）、`AnalyticRefiner`、`MultiWaveLookahead`、`MobilityEdgePlanner`、`HybridAvoidanceSolver`（分层硬约束 + 输出价值场 + 多波前瞻 + 离散位移边联合求解，含 `Unavoidable` 承诺迟滞与大跳防抖、LoS 掩体阴影直解）、`TacticalPipelineKernel`、`TacticalTransitionPlanner`。
 - `Simulation/` — `ClientPositionPacketQuantizer`、`DeterministicDelayedTacticalExecutor`。
 
+## 求解与协同关键不变量
+
+- **动态地面与寻路精化**：`DynamicFloorGrid` 超界场地滚动锚点钳制在玩家邻域，先垂向寻地校准高程，场外起步按有界距离做 BFS 寻种；`CoarseSippPlanner` 按场地跨度缩放栅格分辨率；`AnalyticRefiner` 执行跨坑线段阻断与场地边缘内缩护栏。
+- **硬软目标与迟滞**：`GoalSpec`（含 `SoakCorridor` / `StayOutside` 与内拉迟滞）仅在 `IsMandatory == true` 时进入 `HardConstraintBuffer`；非强制软目标仅入 `SpatialValueZoneSet`（`SoftDrift`），禁止污染 `EarliestDeadlineSec` 或触发 `MobilityEdgePlanner` 的 `isSurvivalMandatory`。
+- **延迟快照与 SRD 分流**：瞬时判定 AoE 采用 `StartSec = Max(nowSec, endSec - 0.35f)`，仅持续地面障碍用 `StartSec == nowSec`；`CooperativeHazardResolver` 仅对局部坦克圆形死刑（`ownerIsTank && HazardKind.Circle`）、多队友并发点名（`multiAllySimultaneous`）与归属缺失立即升格 `DeterministicStatic`，定向坦克扇形/直线死刑（`Cone`/`Rect`/`DonutSector`）须保持 `AllyOwnedDynamic` + `ownerEntityId` 走 SRD 与 `AllyKinematicsTracker`（`predictedClear == true` 穿心让位期保持 `TrustOwner`）；`BaitAwayComponent` 同步按 `IsTankBuster && Shape == Circle` 分流。
+- **炮台与位移边界**：`HybridAvoidanceSolver` 严格分离 `TimeUntilMandatoryMoveSec` 与 `EarliestThreatSec`，配合 `SubmitFutureHazard` 多波前瞻控制 `MaxCastTimeMs`；`MobilityEdgePlanner` 须真实硬边距威胁才启用 `isSurvivalMandatory`，非救命位移校验步距与净省步距门限。
+
 ## 约束与验证
 
 - 生产热路径保持零堆分配；不得引入 Dalamud、Roslyn、全局共享黑板或 `SetPos`。

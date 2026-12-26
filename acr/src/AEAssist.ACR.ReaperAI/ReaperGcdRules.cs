@@ -149,6 +149,7 @@ internal static class ReaperGcdRules
             }
 
             if (!ctx.Frame.AoeDisabled
+                && !ctx.ApproachingMeleeSoon
                 && ReaperMicroRollout.ShouldAllowGrimReapingOutOfMelee(in mini, Math.Max(ctx.ConeHits, ctx.CircleHits))
                 && ReaperPolicy.PickReplacement(ctx.Frame, GrimReaping, Guillotine, ctx.Native, ctx.Forecast) is { } fallbackGrim
                 && ReaperPolicy.CanReach(ctx.Frame, fallbackGrim, ctx.Target, ctx.Distance is <= ConeRange))
@@ -172,7 +173,7 @@ internal static class ReaperGcdRules
         if (ctx.Enshrouded || !ctx.HasExecutioner)
             return ResolverResult.NoDecision;
 
-        if (PreferGuillotine(ctx.Frame, ctx.Level, ctx.WithinMelee, ctx.ConeHits)
+        if (PreferGuillotine(in ctx, ExecutionerStatus)
             && ReaperPolicy.PickReplacement(ctx.Frame, ExecutionersGuillotine, Guillotine, ctx.Native, ctx.Forecast) is { } execGuillotine
             && ReaperPolicy.CanReach(ctx.Frame, execGuillotine, ctx.Target, ctx.Distance is <= ConeRange))
         {
@@ -221,7 +222,7 @@ internal static class ReaperGcdRules
         if (ctx.Enshrouded || ctx.HasExecutioner || !ctx.HasSoulReaver)
             return ResolverResult.NoDecision;
 
-        if (PreferGuillotine(ctx.Frame, ctx.Level, ctx.WithinMelee, ctx.ConeHits)
+        if (PreferGuillotine(in ctx, SoulReaverStatus)
             && ReaperPolicy.PickReplacement(ctx.Frame, Guillotine, Guillotine, ctx.Native, ctx.Forecast) is { } guillotine
             && ReaperPolicy.CanReach(ctx.Frame, guillotine, ctx.Target, ctx.Distance is <= ConeRange))
         {
@@ -519,16 +520,28 @@ internal static class ReaperGcdRules
         };
     }
 
-    private static bool PreferGuillotine(ICombatFrame frame, byte level, bool withinMelee, int coneHits)
+    private static bool PreferGuillotine(in ReaperGcdContext ctx, uint procStatusId)
     {
-        // 被迫离开近战时仍可用 8y 扇形消耗已有层数，避免被勾刃等普通战技取消。
-        if (!withinMelee)
-            return coneHits > 0;
+        // 离开近战时：
+        // - 快速贴近近战圈时暂缓，等待进圈打高威力绞决/缢杀；
+        // - 静止离圈且 2+ 目标在 8y 扇形或 5y 周围（如双 Boss 分立两侧）时放行断首，避免暴食/束缚挥割后的层数被大丰收/范围战技顶掉；
+        // - 单目标仅在预备层数即将过期或终战/停手前止损兜底，绝不把满时长处刑人/妖异之镰浪费在低威力单目标断首上。
+        if (!ctx.WithinMelee)
+        {
+            if (ctx.ApproachingMeleeSoon || ctx.ConeHits <= 0)
+                return false;
+
+            if (ctx.ConeHits >= 2 || ctx.CircleHits >= 2)
+                return true;
+
+            var procRemainingMs = ReaperPolicy.Remaining(ctx.Frame, procStatusId);
+            return (procRemainingMs is > 0 and <= 4_000) || ctx.FightEnding || ctx.DowntimeSoon;
+        }
 
         // 94 级起三目标断首为 600（处刑人 780），强化身位单体为 620（处刑人 820）。
-        var enhanced = level >= PotencyMastery3Level
-            && (ReaperPolicy.HasStatus(frame, EnhancedGibbetStatus) || ReaperPolicy.HasStatus(frame, EnhancedGallowsStatus));
-        return coneHits >= (enhanced ? 4 : 3);
+        var enhanced = ctx.Level >= PotencyMastery3Level
+            && (ReaperPolicy.HasStatus(ctx.Frame, EnhancedGibbetStatus) || ReaperPolicy.HasStatus(ctx.Frame, EnhancedGallowsStatus));
+        return ctx.ConeHits >= (enhanced ? 4 : 3);
     }
 
     private static bool HasNearbyHostileMissingDeathsDesign(
@@ -568,8 +581,18 @@ internal static class ReaperGcdRules
                 || (ctx.DowntimeInMs > 12_000
                     && (ctx.GluttonyCd <= 5_000 || ctx.Gauge.Shroud >= ShroudCost)
                     && HasNearbyHostileMissingDeathsDesign(ctx.Frame, ctx.Target.ObjectId, 6_000)));
+        var twoTargetMidRangeWhorl = !ctx.WithinMelee
+            && ctx.Distance is > MeleeRange
+            && circleHits >= 2
+            && !ctx.ApproachingMeleeSoon;
+        var emergencySingleTargetWhorl = !ctx.WithinMelee
+            && ctx.Distance is > MeleeRange
+            && circleHits >= 1
+            && ctx.DdRemaining == 0
+            && !ctx.ApproachingMeleeSoon
+            && ctx.AllowSingleTargetMidRangeWhorl;
         // 给主目标补烙印时，自身圆必须覆盖它的碰撞圈，不能只看周围敌人的数量。
-        if ((circleHits >= 3 || twoTargetBurst || (!ctx.WithinMelee && ctx.Distance is > MeleeRange && circleHits >= 1))
+        if ((circleHits >= 3 || twoTargetBurst || twoTargetMidRangeWhorl || emergencySingleTargetWhorl)
             && ctx.Frame.Player.PositionYalms is { } origin
             && new AoeCircle(origin, CircleRadius).Contains(ctx.Target)
             && ReaperPolicy.Ready(ctx.Frame, WhorlOfDeath, forecast: ctx.Forecast))
@@ -585,7 +608,7 @@ internal static class ReaperGcdRules
     private static ActionCatalogEntry? PickCombo(in ReaperGcdContext ctx)
     {
         var combo = ctx.Frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0;
-        var geometricMidRange = !ctx.WithinMelee && ctx.Distance is > MeleeRange;
+        var geometricMidRange = !ctx.WithinMelee && ctx.Distance is > MeleeRange && !ctx.ApproachingMeleeSoon;
         var nightmareThreshold = geometricMidRange ? 2 : ctx.Level >= PotencyMastery3Level ? 3 : 2;
         if (!ctx.Frame.AoeDisabled && ctx.CircleHits >= nightmareThreshold
             && combo == SpinningScytheId

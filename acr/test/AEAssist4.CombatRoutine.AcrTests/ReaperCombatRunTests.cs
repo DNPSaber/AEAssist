@@ -261,8 +261,9 @@ public sealed class ReaperCombatRunTests
     [InlineData(94, SoulReaverStatus, 3, 2.5f, true, GibbetId)]
     [InlineData(100, ExecutionerStatus, 3, 2.5f, false, ExecutionersGuillotineId)]
     [InlineData(100, ExecutionerStatus, 3, 2.5f, true, ExecutionersGibbetId)]
-    [InlineData(70, SoulReaverStatus, 1, 6f, false, GuillotineId)]
-    [InlineData(100, ExecutionerStatus, 1, 6f, true, ExecutionersGuillotineId)]
+    // 离开近战范围但处于 8 码扇形内时，需至少 2 名目标才改打断首（单目标严禁把高威缢杀/绞决层数浪费在低威群攻上）。
+    [InlineData(70, SoulReaverStatus, 2, 6f, false, GuillotineId)]
+    [InlineData(100, ExecutionerStatus, 2, 6f, true, ExecutionersGuillotineId)]
     public void ReaverAndExecutionerSpendProcsByConeHitsEnhancementAndReach(
         byte level, uint proc, int enemies, float distance, bool enhanced, uint expected)
     {

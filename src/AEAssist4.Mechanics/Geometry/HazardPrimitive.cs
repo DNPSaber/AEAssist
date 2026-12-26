@@ -111,6 +111,11 @@ public readonly struct HazardPrimitive
     /// <summary>危险原语的遍历状态免疫/易伤与岛屿作用域条件。</summary>
     public HazardStateCondition StateCondition { get; init; }
 
+    /// <summary>
+    /// 是否抑制 P0 抢占边沿哈希中的 0.5y 连续坐标/速度抖动（仅限移动队友携带型分散/点名圈，禁止用于敌方读条与定向 AoE）。
+    /// </summary>
+    public bool SuppressSpatialPreemptionJitter { get; init; }
+
     /// <summary>精确击退逆像场地（用于 Composite 多洞与 ConvexPolygon 场地，避免退化为圆形近似）。</summary>
     public ArenaBounds PreImageArena { get; init; }
 
@@ -535,12 +540,20 @@ public readonly struct HazardPrimitive
                 var closest = Origin + (ab * t);
                 var delta = p - closest;
                 var dLen = delta.Length();
+                var abLen = MathF.Sqrt(lenSq);
+                var normal = abLen > 1e-6f ? new Vector2(-ab.Y / abLen, ab.X / abLen) : new Vector2(1f, 0f);
                 if (dLen > 1e-6f)
+                {
                     AddIfRoom(dest, ref count, closest + ((delta / dLen) * (Param1 + m)));
+                    // 同时发射两侧法向候选点，确保处于迎面移动队友胶囊正前方时可优先侧步让道而非被直推。
+                    if (abLen > 0.1f)
+                    {
+                        AddIfRoom(dest, ref count, closest + (normal * (Param1 + m)));
+                        AddIfRoom(dest, ref count, closest - (normal * (Param1 + m)));
+                    }
+                }
                 else
                 {
-                    var abLen = MathF.Sqrt(lenSq);
-                    var normal = abLen > 1e-6f ? new Vector2(-ab.Y / abLen, ab.X / abLen) : new Vector2(1f, 0f);
                     AddIfRoom(dest, ref count, closest + (normal * (Param1 + m)));
                     AddIfRoom(dest, ref count, closest - (normal * (Param1 + m)));
                 }

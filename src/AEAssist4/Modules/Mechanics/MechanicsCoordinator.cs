@@ -125,7 +125,8 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             actions,
             auras,
             movementArbiter,
-            timelineSnapshot);
+            timelineSnapshot,
+            services);
 
         _ownsPlannerRuntime = plannerRuntime is null;
         _plannerRuntime = plannerRuntime ?? new TacticalPlannerRuntime(

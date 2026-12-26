@@ -37,6 +37,25 @@ public readonly record struct MeleeEngagementSnapshot(
             : 0;
 
     /// <summary>
+    /// 判断当前是否正主动快速贴近指定目标且预计在近战入圈阈值内抵达（用于避免临门一脚交出超距 AoE 回退锁死 GCD）。
+    /// </summary>
+    public bool IsApproachingMeleeSoon(
+        in EntitySnapshot target,
+        float? distanceYalms,
+        float meleeRangeYalms = 3.0f)
+    {
+        if (distanceYalms is not { } dist || !float.IsFinite(dist))
+            return false;
+
+        var gapYalms = dist - meleeRangeYalms;
+        if (gapYalms <= 0f || TrackedTargetId != target.ObjectId || ClosingSpeedYps < MinClosingSpeedYps)
+            return false;
+
+        var etaLimit = gapYalms >= MicroDisengageMaxGapYalms ? FarApproachEtaSec : NearApproachEtaSec;
+        return gapYalms / ClosingSpeedYps <= etaLimit;
+    }
+
+    /// <summary>
     /// 判断当前帧是否允许释放低威力远程填充战技（贯穿尖、飞刀、无强化燕飞、无强化读条勾刃、飞蛇之牙）。
     /// 仅在正快速接近目标或曾贴身后的近圈微退窗内短暂抑制，不阻塞远距离罚站、停手抢拍或无前史离线帧。
     /// </summary>
@@ -182,7 +201,7 @@ public struct MeleeEngagementTracker
         {
             var instantClosing = Math.Clamp((_prevDistanceYalms - dist) / (dtMs / 1000f), -MaxClosingSpeedYps, MaxClosingSpeedYps);
             _closingSpeedYps = 0.6f * instantClosing + 0.4f * _closingSpeedYps;
-            if (frame.Player.IsMoving == false && MathF.Abs(_closingSpeedYps) < 0.15f)
+            if (frame.Player.IsMoving == false && (instantClosing <= 0f || MathF.Abs(_closingSpeedYps) < 0.15f))
                 _closingSpeedYps = 0f;
             _prevDistanceYalms = dist;
             _prevDistanceAtMs = nowMs;

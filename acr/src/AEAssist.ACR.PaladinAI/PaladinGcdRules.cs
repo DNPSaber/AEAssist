@@ -269,7 +269,7 @@ internal static class PaladinGcdRules
 
         var combo = ActiveCombo(ctx.Frame);
         var nextFinishesSingleCombo = combo == RiotBlade.CanonicalId && ctx.Level >= DivineMagicMasteryLevel;
-        var nextFinishesAreaCombo = combo == TotalEclipse.CanonicalId && ctx.Level >= HolyCircleLevel && ctx.Hits > 0 && Ready(ctx.Frame, Prominence);
+        var nextFinishesAreaCombo = combo == TotalEclipse.CanonicalId && ctx.Level >= HolyCircleLevel && CanContinueAreaCombo(in ctx) && Ready(ctx.Frame, Prominence);
         var aboutToOverwrite = nextFinishesSingleCombo || nextFinishesAreaCombo;
 
         // 战逃反应或团辅即将就绪时（最多提前 5 GCD），只要不覆盖王权剑/日珥斩赋予的新预备，就把高威力葬送剑、祈告剑与神圣魔法效果提高留进爆发。
@@ -326,7 +326,7 @@ internal static class PaladinGcdRules
             return ResolverResult.NoDecision;
 
         var combo = ActiveCombo(ctx.Frame);
-        if (ctx.Hits > 0 && combo == TotalEclipse.CanonicalId && Ready(ctx.Frame, Prominence))
+        if (CanContinueAreaCombo(in ctx) && combo == TotalEclipse.CanonicalId && Ready(ctx.Frame, Prominence))
             return WeaponSkill(Prominence, ctx.Hostile);
 
         if (ShouldUseAreaCombo(in ctx) && Ready(ctx.Frame, TotalEclipse))
@@ -389,8 +389,8 @@ internal static class PaladinGcdRules
 
     private static bool TryPickDivineMightSpell(in PaladinGcdContext ctx, out ResolverResult result)
     {
-        if (ctx.Hits > 0
-            && (ctx.Hits * PaladinActionTable.HolyCircleDivineMightPotency > PaladinActionTable.HolySpiritDivineMightPotency(ctx.Level) || !ctx.WithinMeleeRange && !ReadyOnTarget(ctx.Frame, HolySpirit, ctx.Target, ctx.WithinSpellRange))
+        if (ctx.Hits >= 2
+            && ctx.Hits * PaladinActionTable.HolyCircleDivineMightPotency > PaladinActionTable.HolySpiritDivineMightPotency(ctx.Level)
             && Ready(ctx.Frame, HolyCircle))
         {
             result = IntentBuild.Gcd(HolyCircle.Key, ActionTarget.Self);
@@ -403,7 +403,7 @@ internal static class PaladinGcdRules
             return true;
         }
 
-        if (ctx.Hits > 0 && Ready(ctx.Frame, HolyCircle))
+        if (ctx.Hits >= 2 && Ready(ctx.Frame, HolyCircle))
         {
             result = IntentBuild.Gcd(HolyCircle.Key, ActionTarget.Self);
             return true;
@@ -415,7 +415,7 @@ internal static class PaladinGcdRules
 
     private static bool TryPickRequiescatSpell(in PaladinGcdContext ctx, out ResolverResult result)
     {
-        if (ctx.Hits > 0
+        if (ctx.Hits >= 2
             && ctx.Hits * PaladinActionTable.HolyCircleRequiescatPotency > PaladinActionTable.HolySpiritRequiescatPotency(ctx.Level)
             && Ready(ctx.Frame, HolyCircle))
         {
@@ -429,7 +429,7 @@ internal static class PaladinGcdRules
             return true;
         }
 
-        if (ctx.Hits > 0 && Ready(ctx.Frame, HolyCircle))
+        if (ctx.Hits >= 2 && Ready(ctx.Frame, HolyCircle))
         {
             result = IntentBuild.Gcd(HolyCircle.Key, ActionTarget.Self);
             return true;
@@ -438,6 +438,13 @@ internal static class PaladinGcdRules
         result = ResolverResult.NoDecision;
         return false;
     }
+
+    private static bool CanContinueAreaCombo(in PaladinGcdContext ctx) =>
+        ctx.Hits >= 2
+        || (ctx.Hits > 0
+            && ctx.WithinMeleeRange
+            && ctx.Target is { } target
+            && !TargetQuery.IsBossOrHighEndTarget(ctx.Frame, in target));
 
     private static bool ShouldUseAreaCombo(in PaladinGcdContext ctx)
     {

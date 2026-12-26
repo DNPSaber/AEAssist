@@ -507,7 +507,7 @@ public readonly struct CombatValueField
     }
 
     /// <summary>向候选缓冲发射输出价值场的关键候选点（近战攻击环、身位中心、定向格挡安全侧与空间价值区锚点）。</summary>
-    public int EmitValueCandidates(Vector2 selfPos, Span<Vector2> dest)
+    public int EmitValueCandidates(Vector2 selfPos, Span<Vector2> dest, float arrivalDeadbandYalms = 0f)
     {
         if (!IsActive || dest.IsEmpty)
             return 0;
@@ -520,7 +520,17 @@ public readonly struct CombatValueField
             var delta = selfPos - TargetPositionXZ;
             var len = delta.Length();
             var dirToSelf = len > 1e-5f ? delta / len : -HazardPrimitive.DirectionFromFacing(TargetFacingRad);
-            var clampedR = Math.Clamp(len, MinPreferredRangeYalms, tightR);
+            var meleeOutOfRange = IsMelee && len > maxR + 0.02f;
+            var targetRingR = tightR;
+            if (meleeOutOfRange)
+            {
+                // 玩家处于近战攻击环外时，将近战环候选向内收进到达死区余量，防止 MovementArbiter 提前停在 3.05y 外缘。
+                var deadband = float.IsFinite(arrivalDeadbandYalms) ? MathF.Max(0f, arrivalDeadbandYalms) : 0f;
+                var tuck = MathF.Max(0.40f, deadband + 0.15f);
+                var minSafeTuckR = MathF.Max(MinPreferredRangeYalms, TargetHitboxRadiusYalms + 0.50f);
+                targetRingR = MathF.Min(tightR, MathF.Max(minSafeTuckR, maxR - tuck));
+            }
+            var clampedR = Math.Clamp(len, MinPreferredRangeYalms, targetRingR);
 
             AddUnique(dest, ref count, TargetPositionXZ + (dirToSelf * clampedR));
 
@@ -528,7 +538,9 @@ public readonly struct CombatValueField
             {
                 var fwd = HazardPrimitive.DirectionFromFacing(TargetFacingRad);
                 var right = new Vector2(fwd.Y, -fwd.X);
-                var ringR = MathF.Max(MinPreferredRangeYalms, maxR - 0.15f);
+                var ringR = meleeOutOfRange
+                    ? targetRingR
+                    : MathF.Max(MinPreferredRangeYalms, maxR - 0.15f);
 
                 if (!TargetIsOmnidirectional && DesiredPositional == PositionalSide.Rear)
                 {

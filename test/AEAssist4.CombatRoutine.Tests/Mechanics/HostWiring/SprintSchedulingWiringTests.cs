@@ -182,12 +182,28 @@ public sealed class SprintSchedulingWiringTests
             ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 10.0f, nowMs: 10_000L, inCombat: true,
             isTurretMode: false, hasTimelineOrStrategySprintReserve: true, out _));
 
-        // 5. 第三档（保法系读条输出）：PlannedInstant 且距离 >= 6y -> UptimeOptimization。
+        // 5. 第三档（保法系读条输出）：7.5y 宽裕走位不乱开疾跑；真正长距（>=12y）且有迫近有限死线才触发 UptimeOptimization。
         var casterFrame = MakeCombatFrame(10_000L, JobId.BlackMage, JobRole.MagicDps, inCombat: true);
-        var casterResult = uptimeResult with { Regime = CasterMovementRegime.PlannedInstant };
         var rangedGoal = GoalSpec.CreateRangedCircle(Vector2.Zero, 24f);
+        var shortCasterResult = uptimeResult with
+        {
+            Regime = CasterMovementRegime.PlannedInstant,
+            EarliestThreatSec = 15.2f
+        };
+        Assert.False(MechanicsCoordinator.TryBuildSprintScheduleRequest(
+            in casterFrame, in shortCasterResult, in rangedGoal, goalIsMandatory: false, sinkWantSprint: false,
+            ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 10.0f, nowMs: 10_000L, inCombat: true,
+            isTurretMode: true, hasTimelineOrStrategySprintReserve: false, out _));
+
+        var longCasterResult = uptimeResult with
+        {
+            Regime = CasterMovementRegime.PlannedInstant,
+            RequiredMoveDistanceYalms = 12.5f,
+            EarliestThreatSec = 14.5f,
+            SlackToDeadlineSec = 1.8f
+        };
         Assert.True(MechanicsCoordinator.TryBuildSprintScheduleRequest(
-            in casterFrame, in casterResult, in rangedGoal, goalIsMandatory: false, sinkWantSprint: false,
+            in casterFrame, in longCasterResult, in rangedGoal, goalIsMandatory: false, sinkWantSprint: false,
             ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 10.0f, nowMs: 10_000L, inCombat: true,
             isTurretMode: true, hasTimelineOrStrategySprintReserve: false, out var casterReq));
         Assert.Equal(SprintSchedulePriority.UptimeOptimization, casterReq.Priority);
@@ -253,6 +269,51 @@ public sealed class SprintSchedulingWiringTests
             ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 10.0f, nowMs: 10_000L, inCombat: true,
             isTurretMode: true, hasTimelineOrStrategySprintReserve: true, out var tightReq));
         Assert.Equal(SprintSchedulePriority.MandatoryHard, tightReq.Priority);
+    }
+
+    [Fact]
+    public void CasterUptimeSprint_RejectsSlidecastRatchetUntargetableDowntimeFarThreatAndShortMoves()
+    {
+        var casterFrame = MakeCombatFrame(10_000L, JobId.BlackMage, JobRole.MagicDps, inCombat: true);
+        var rangedGoal = GoalSpec.CreateRangedCircle(Vector2.Zero, 24f);
+
+        // 1. SlidecastRatchet 零损滑步（即使距离 13y）绝不消耗 60s 疾跑。
+        var slidecastResult = new SolverResult
+        {
+            NeedsMove = true,
+            PlanNeedsMove = true,
+            Regime = CasterMovementRegime.SlidecastRatchet,
+            UrgencyTier = GuideUrgencyTier.Comfortable,
+            EarliestThreatSec = 15.0f,
+            SlackToDeadlineSec = 2.0f,
+            RequiredMoveDistanceYalms = 13.0f
+        };
+        Assert.False(MechanicsCoordinator.TryBuildSprintScheduleRequest(
+            in casterFrame, in slidecastResult, in rangedGoal, goalIsMandatory: false, sinkWantSprint: false,
+            ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 10.0f, nowMs: 10_000L, inCombat: true,
+            isTurretMode: true, hasTimelineOrStrategySprintReserve: false, out _));
+
+        // 2. Boss 不可选中停机转场（复现 T1295 274.141s）：绝不开 UptimeOptimization 疾跑。
+        var downtimeFrame = casterFrame with { CurrentTarget = default, Entities = ReadOnlyMemory<EntitySnapshot>.Empty };
+        var longPlanned = slidecastResult with { Regime = CasterMovementRegime.PlannedInstant };
+        Assert.False(MechanicsCoordinator.TryBuildSprintScheduleRequest(
+            in downtimeFrame, in longPlanned, in rangedGoal, goalIsMandatory: false, sinkWantSprint: false,
+            ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 10.0f, nowMs: 10_000L, inCombat: true,
+            isTurretMode: true, hasTimelineOrStrategySprintReserve: false, out _));
+
+        // 3. 12.5s 远期威胁或软目标漂移（复现 T1295 342.264s / 377s）：超过 8s 窗口不开输出疾跑。
+        var farThreat = longPlanned with { EarliestThreatSec = 22.5f, SlackToDeadlineSec = 9.5f };
+        Assert.False(MechanicsCoordinator.TryBuildSprintScheduleRequest(
+            in casterFrame, in farThreat, in rangedGoal, goalIsMandatory: false, sinkWantSprint: false,
+            ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 10.0f, nowMs: 10_000L, inCombat: true,
+            isTurretMode: true, hasTimelineOrStrategySprintReserve: false, out _));
+
+        // 4. 中短距离 7.64y 宽裕走位（复现 T1295 132.975s）：不开输出疾跑。
+        var midWalk = longPlanned with { RequiredMoveDistanceYalms = 7.64f, EarliestThreatSec = 15.22f, SlackToDeadlineSec = 3.5f };
+        Assert.False(MechanicsCoordinator.TryBuildSprintScheduleRequest(
+            in casterFrame, in midWalk, in rangedGoal, goalIsMandatory: false, sinkWantSprint: false,
+            ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 10.0f, nowMs: 10_000L, inCombat: true,
+            isTurretMode: true, hasTimelineOrStrategySprintReserve: false, out _));
     }
 
     [Fact]

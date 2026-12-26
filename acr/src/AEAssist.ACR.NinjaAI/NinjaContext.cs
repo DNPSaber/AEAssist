@@ -119,6 +119,9 @@ internal readonly ref struct NinjaGcdContext(
     public bool AutoDamageDashEnabled =>
         SettingQuery.ReadBoolOrDefault(Context, NinjaSettings.AutoDamageDash, true);
 
+    public bool ApproachingMeleeSoon => Target is { } enemy
+        && Tracker.MeleeEngagement.IsApproachingMeleeSoon(in enemy, Distance, MeleeRange);
+
     public bool AllowLowPotencyRangedFiller
     {
         get

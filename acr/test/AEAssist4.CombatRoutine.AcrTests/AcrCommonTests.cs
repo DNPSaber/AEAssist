@@ -507,7 +507,7 @@ public sealed class AcrCommonTests
         // ⑤ 玩家关闭开关：全程拦截。
         Assert.False(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(timedOut, timedOut.Entities.Span[0], 6.0f, 1_000, false));
 
-        // ⑥ 从 7.0y 以 > 5y/s 高速冲向近战圈（ETA <= 0.80s）：憋住飞镖。
+        // ⑥ 从 7.0y 以 > 5y/s 高速冲向近战圈（ETA <= 0.80s）：憋住飞镖与超距 AoE 回退。
         tracker.Reset();
         var run0 = MakeFrame(2000, 8.0f, moving: true); // dist = 7.0y
         var run1 = MakeFrame(2100, 7.2f, moving: true); // dist = 6.2y (delta = 0.8y / 0.1s = 8 y/s)
@@ -516,6 +516,15 @@ public sealed class AcrCommonTests
         tracker.Observe(run1, run1.Entities.Span[0], 3.0f);
         tracker.Observe(run2, run2.Entities.Span[0], 3.0f);
         Assert.False(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(run2, run2.Entities.Span[0], 5.4f, long.MaxValue, true));
+        Assert.True(tracker.Snapshot.IsApproachingMeleeSoon(run2.Entities.Span[0], 5.4f, 3.0f));
+
+        // ⑦ 停步站桩后（无继续接近）不再判定为临近入圈；首帧无前史静止同样为 false。
+        var stationary = MakeFrame(2350, 6.4f, moving: false);
+        tracker.Observe(stationary, stationary.Entities.Span[0], 3.0f);
+        Assert.False(tracker.Snapshot.IsApproachingMeleeSoon(stationary.Entities.Span[0], 5.4f, 3.0f));
+        tracker.Reset();
+        tracker.Observe(farStart, farStart.Entities.Span[0], 3.0f);
+        Assert.False(tracker.Snapshot.IsApproachingMeleeSoon(farStart.Entities.Span[0], 6.0f, 3.0f));
     }
 
     [Fact]

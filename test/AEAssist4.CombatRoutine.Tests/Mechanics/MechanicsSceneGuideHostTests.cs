@@ -273,13 +273,20 @@ public sealed class MechanicsSceneGuideHostTests
         Assert.Equal(6.5f, res.PathLengthYalms, 1e-3f);
         Assert.Equal(1.08f, res.EstimatedTravelSec, 1e-3f);
 
-        // 读条中且在滑步窗外：NeedsMove 被门控为 false，但仍应保留 PlanNeedsMove、Stage-0 预告目标与 PreviewHold 档位。
-        var castingPlayer = freePlayer with { IsCasting = true, RemainingCastSec = 1.6f, SlidecastWindowActive = false };
+        // 读条中、滑步窗外且宽裕足够完成当前读条（castWait=0.45s <= liveSlack=0.70s）：NeedsMove 被门控为 false，保留 PlanNeedsMove、Stage-0 预告目标与 PreviewHold 档位。
+        var castingPlayer = freePlayer with { IsCasting = true, RemainingCastSec = 0.9f, SlidecastWindowActive = false };
         var previewRes = MechanicsSolveDispatcher.BuildResultFromPlan(plan, in guard, in castingPlayer, nowSec: 10.1f);
         Assert.False(previewRes.NeedsMove);
         Assert.True(previewRes.PlanNeedsMove);
         Assert.Equal(stage0Target, previewRes.TargetPoint);
         Assert.Equal(GuideUrgencyTier.PreviewHold, previewRes.UrgencyTier);
+
+        // 读条剩余已超出存活宽裕（castWait=1.15s > liveSlack=0.70s）：必须立即触发紧急断条逃生，禁止继续原地冻结。
+        var tightCastPlayer = freePlayer with { IsCasting = true, RemainingCastSec = 1.6f, SlidecastWindowActive = false };
+        var emergencyRes = MechanicsSolveDispatcher.BuildResultFromPlan(plan, in guard, in tightCastPlayer, nowSec: 10.1f);
+        Assert.True(emergencyRes.NeedsMove);
+        Assert.True(emergencyRes.MustInterruptCast);
+        Assert.Equal(CasterMovementRegime.EmergencyBreak, emergencyRes.Regime);
     }
 
     [Fact]

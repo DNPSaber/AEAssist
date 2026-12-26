@@ -68,6 +68,7 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
 
         _timeline.Refresh(timelineSource);
         var target = AttackTarget(frame);
+        _tracker.ObserveMeleeEngagement(frame, target);
         _tracker.Observe(frame, IsRangedChakraStalled(frame, target), _timeline, target);
     }
 
@@ -90,8 +91,12 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
         var withinMelee = distance is <= MeleeRange;
         var meleeReachable = CanReach(frame, Bootshine, target, withinMelee);
         var nativeMeleeBlocked = withinMelee && frame.IsActionTargetReachable(Bootshine.Key, enemy.ObjectId) == false;
-        var hasUptime = meleeReachable || (ReadNearbyTargetsCached(frame) > 0 && !nativeMeleeBlocked);
-        return !hasUptime && CanReach(frame, HowlingFist, target, distance is <= EnlightenmentLineLength);
+        var approachingMeleeSoon = _tracker.Snapshot.MeleeEngagement.IsApproachingMeleeSoon(in enemy, distance, MeleeRange);
+        var hasUptime = meleeReachable
+            || (!frame.AoeDisabled && ReadNearbyTargetsCached(frame) >= 2 && !nativeMeleeBlocked && !approachingMeleeSoon);
+        return !hasUptime
+            && !approachingMeleeSoon
+            && CanReach(frame, HowlingFist, target, distance is <= EnlightenmentLineLength);
     }
 
     /// <summary>响应宿主执行事件并更新必杀技命轮补偿追踪。</summary>

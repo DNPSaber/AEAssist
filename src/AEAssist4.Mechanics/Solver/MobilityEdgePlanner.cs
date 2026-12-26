@@ -1,4 +1,5 @@
 using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
 
 namespace AEAssist4.Mechanics;
 
@@ -12,8 +13,12 @@ internal static class MobilityEdgePlanner
     private const float BlinkDurationSec = 0.05f;
     private const float SlideDashSpeedYps = 28.0f;
     private const float EvadeMinImprovementYalms = 1.5f;
-    private const float EvadeMinWalkDistanceYalms = 2.5f;
-    private const float EvadeFixedDashMinWalkYalms = 5.0f;
+    private const float EvadeMinWalkDistanceYalms = 6.0f;
+    private const float EvadeTargetAllyMinWalkDistanceYalms = 8.0f;
+    private const float EvadeMinDisplacementYalms = 5.0f;
+    private const float EvadeMinSavedWalkYalms = 4.5f;
+    private const float SurvivalMobilityMinWalkYalms = 1.5f;
+    private const float EvadeFixedDashMinWalkYalms = 6.0f;
     private const float ReEngageMinSavedWalkYalms = 2.5f;
     private const float ReEngageFixedDashMinSavedWalkYalms = 4.5f;
     private const float ReEngageFixedDashInnerMarginYalms = 0.5f;
@@ -42,6 +47,7 @@ internal static class MobilityEdgePlanner
         float speed,
         float effectiveGcdSec,
         in SolverConfig cfg,
+        bool isPlayerThreatenedAtHardMargin,
         out PlannedMobilityAction plannedAction,
         out float plannedLandingMinSdf,
         out float plannedStage1CostToGo,
@@ -57,13 +63,18 @@ internal static class MobilityEdgePlanner
         if (mobilityOptions.IsEmpty)
             return false;
 
-        // 1. 判定纯步行是否处于无法按时逃生的生存必选危局。
-        var isSurvivalMandatory = walkResult.Tier == SolveTier.Unavoidable
-            || walkResult.UrgencyTier == GuideUrgencyTier.Unavoidable
-            || (walkResult.PlanNeedsMove
-                && float.IsFinite(earliestThreatSec)
-                && walkResult.SlackToDeadlineSec < -0.05f
-                && !walkResult.WantSprint);
+        // 1. 判定纯步行是否处于无法按时逃生的真实生存必选危局：
+        //    仅当玩家在硬安全裕度下确实身处威胁/越界/违反强制硬约束时才允许升级为生存必选，
+        //    防止已安全站稳却因软目标或额外余量产生的短距离微调误触 HardMobility。
+        var walkDistForSurvival = walkResult.PlanNeedsMove ? walkResult.RequiredMoveDistanceYalms : 0f;
+        var isSurvivalMandatory = isPlayerThreatenedAtHardMargin
+            && (walkResult.Tier == SolveTier.Unavoidable
+                || walkResult.UrgencyTier == GuideUrgencyTier.Unavoidable
+                || (walkResult.PlanNeedsMove
+                    && walkDistForSurvival >= SurvivalMobilityMinWalkYalms
+                    && float.IsFinite(earliestThreatSec)
+                    && walkResult.SlackToDeadlineSec < -0.05f
+                    && !walkResult.WantSprint));
 
         // 2. 优先尝试 Evade-Edge / AnchorReturn（救命或综合代价显著优于纯步行）。
         if (TryPlanEvadeOrAnchorEdge(
@@ -146,9 +157,16 @@ internal static class MobilityEdgePlanner
         if (!hasHazardOrConstraintTrigger)
             return false;
 
-        // 非生存危局下，若纯步行本身很短且未损伤输出/硬约束，直接走步行，避免白白消耗位移冷却。
+        // 非生存危局下，若纯步行本身很短且未损伤输出/硬约束，或滑步棘轮可零损处理，直接走步行，避免白白消耗位移冷却。
         if (!isSurvivalMandatory && walkDist < EvadeMinWalkDistanceYalms && !walkDamagesOutput && !walkViolatesHard)
             return false;
+        if (!isSurvivalMandatory
+            && walkResult.Regime == CasterMovementRegime.SlidecastRatchet
+            && !walkResult.MustInterruptCast
+            && !walkViolatesHard)
+        {
+            return false;
+        }
 
         var bestScore = isSurvivalMandatory ? float.PositiveInfinity : walkUnifiedCost - EvadeMinImprovementYalms;
         var found = false;
@@ -182,6 +200,14 @@ internal static class MobilityEdgePlanner
             var isFixedDirectionDash = opt.TargetMode is MobilityEdgeTargetMode.SelfForward or MobilityEdgeTargetMode.SelfBackward;
             if (!isSurvivalMandatory && isFixedDirectionDash && !walkViolatesHard && !walkDamagesOutput && walkDist < EvadeFixedDashMinWalkYalms)
                 continue;
+            if (!isSurvivalMandatory
+                && opt.TargetMode == MobilityEdgeTargetMode.TargetAlly
+                && !walkViolatesHard
+                && !walkResult.MustInterruptCast
+                && walkDist < EvadeTargetAllyMinWalkDistanceYalms)
+            {
+                continue;
+            }
 
             for (var ci = 0; ci < candCount; ci++)
             {
@@ -189,6 +215,14 @@ internal static class MobilityEdgePlanner
                 var dispDist = Vector2.Distance(startPos, landing);
                 if (dispDist <= 0.25f)
                     continue;
+                if (!isSurvivalMandatory
+                    && opt.TargetMode != MobilityEdgeTargetMode.AnchorReturn
+                    && !walkViolatesHard
+                    && !walkDamagesOutput
+                    && dispDist < EvadeMinDisplacementYalms)
+                {
+                    continue;
+                }
                 if (opt.TargetMode == MobilityEdgeTargetMode.AnchorReturn
                     && !isSurvivalMandatory
                     && !float.IsFinite(earliestThreatSec))
@@ -244,6 +278,14 @@ internal static class MobilityEdgePlanner
                 var savedWalk = isSurvivalMandatory
                     ? MathF.Max(walkDist, dispDist)
                     : MathF.Max(0f, walkDist - evalMoveCostOverride);
+                if (!isSurvivalMandatory
+                    && opt.TargetMode != MobilityEdgeTargetMode.AnchorReturn
+                    && !walkViolatesHard
+                    && !walkDamagesOutput
+                    && savedWalk < EvadeMinSavedWalkYalms)
+                {
+                    continue;
+                }
                 var savedGcds = EstimateEvadeSavedGcds(in walkResult, in combatValue, landing, savedWalk, dashDurSec, speed, effectiveGcdSec, isSurvivalMandatory);
 
                 bestScore = totalScore;

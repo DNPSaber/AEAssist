@@ -55,12 +55,14 @@ public sealed class Eurekaorthos1105EncounterScript : EncounterModule, IEncounte
 
         private struct CrystalAoe
         {
+            public ulong CasterId;
             public uint HazardId;
             public bool IsCone;
             public Vector2 OriginXZ;
             public float FacingRad;
             public float StartSec;
             public float EndSec;
+            public float TimeoutSec;
         }
 
         private readonly CrystalAoe[] _entries = new CrystalAoe[MaxEntries];
@@ -106,6 +108,21 @@ public sealed class Eurekaorthos1105EncounterScript : EncounterModule, IEncounte
                     _pendingStartSec = nowSec;
                     _pendingEndSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f) + 0.5f;
                     break;
+                case AidShatterCircle:
+                case AidShatterCone:
+                {
+                    var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 1.0f;
+                    for (var i = 0; i < _count; i++)
+                    {
+                        if (_entries[i].CasterId == caster.EntityId)
+                        {
+                            _entries[i].EndSec = endSec;
+                            _entries[i].TimeoutSec = endSec + 1.5f;
+                            break;
+                        }
+                    }
+                    break;
+                }
             }
         }
 
@@ -113,9 +130,22 @@ public sealed class Eurekaorthos1105EncounterScript : EncounterModule, IEncounte
         {
             if (cast.ActionId is AidShatterCircle or AidShatterCone)
             {
-                Array.Clear(_entries, 0, _count);
-                _count = 0;
-                _pendingSnapshot = false;
+                var removed = false;
+                for (var i = _count - 1; i >= 0; i--)
+                {
+                    if (_entries[i].CasterId == caster.EntityId)
+                    {
+                        RemoveAt(i);
+                        removed = true;
+                    }
+                }
+                if (!removed && caster.EntityId == 0UL)
+                {
+                    Array.Clear(_entries, 0, _count);
+                    _count = 0;
+                }
+                if (_count == 0)
+                    _pendingSnapshot = false;
             }
             else if (cast.ActionId is AidPreternaturalTurnCircle or AidPreternaturalTurnDonut)
             {
@@ -136,25 +166,22 @@ public sealed class Eurekaorthos1105EncounterScript : EncounterModule, IEncounte
 
                     _entries[_count++] = new CrystalAoe
                     {
+                        CasterId = actor.EntityId,
                         HazardId = (_pendingIsCone ? AidShatterCone : AidShatterCircle) ^ unchecked((uint)actor.EntityId),
                         IsCone = _pendingIsCone,
                         OriginXZ = actor.PosXZ,
                         FacingRad = actor.FacingRad,
                         StartSec = _pendingStartSec,
-                        EndSec = _pendingEndSec
+                        EndSec = _pendingEndSec,
+                        TimeoutSec = _pendingEndSec + 1.5f
                     };
                 }
             }
 
             for (var i = _count - 1; i >= 0; i--)
             {
-                if (world.NowSec > _entries[i].EndSec + 0.5f)
-                {
-                    var remaining = _count - i - 1;
-                    if (remaining > 0)
-                        Array.Copy(_entries, i + 1, _entries, i, remaining);
-                    _entries[--_count] = default;
-                }
+                if (world.NowSec > _entries[i].TimeoutSec)
+                    RemoveAt(i);
             }
         }
 
@@ -163,11 +190,21 @@ public sealed class Eurekaorthos1105EncounterScript : EncounterModule, IEncounte
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var e = ref _entries[i];
+                var endSec = MathF.Max(e.EndSec, world.NowSec + 0.25f);
+                var startSec = MathF.Max(world.NowSec, endSec - 0.35f);
                 var spec = e.IsCone
-                    ? HazardSpec.Cone(e.OriginXZ, e.FacingRad, ConeRadius, ConeHalfAngleRad, e.StartSec, e.EndSec, id: e.HazardId)
-                    : HazardSpec.Circle(e.OriginXZ, CircleRadius, e.StartSec, e.EndSec, id: e.HazardId);
+                    ? HazardSpec.Cone(e.OriginXZ, e.FacingRad, ConeRadius, ConeHalfAngleRad, startSec, endSec, ownerEntityId: e.CasterId, id: e.HazardId, actionId: AidShatterCone)
+                    : HazardSpec.Circle(e.OriginXZ, CircleRadius, startSec, endSec, ownerEntityId: e.CasterId, id: e.HazardId, actionId: AidShatterCircle);
                 sink.SubmitHazard(in spec);
             }
+        }
+
+        private void RemoveAt(int index)
+        {
+            var remaining = _count - index - 1;
+            if (remaining > 0)
+                Array.Copy(_entries, index + 1, _entries, index, remaining);
+            _entries[--_count] = default;
         }
     }
 }

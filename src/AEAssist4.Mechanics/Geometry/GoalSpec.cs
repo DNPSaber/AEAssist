@@ -313,7 +313,8 @@ public readonly struct GoalSpec
     /// <summary>计算连续目标代价函数。</summary>
     public float EvaluateCost(Vector2 candidate, Vector2 selfPos, float minHazardSdf, float extraPenalty = 0f)
     {
-        var distCost = DistanceWeight * Vector2.Distance(candidate, selfPos);
+        var effDistWeight = Kind == GoalKind.None && DistanceWeight <= 0f ? 1.0f : DistanceWeight;
+        var distCost = effDistWeight * Vector2.Distance(candidate, selfPos);
         var rangePenalty = UptimeWeight * ComputeRangePenalty(candidate);
         var posPenalty = PositionalWeight * ComputePositionalPenalty(candidate);
         var edgePenalty = 0f;

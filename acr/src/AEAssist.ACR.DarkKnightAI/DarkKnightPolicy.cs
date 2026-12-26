@@ -283,7 +283,9 @@ internal sealed class DarkKnightPolicy
         bool withinMeleeRange, int hits)
     {
         var combo = frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0;
-        if (hits > 0 && combo == Unleash.CanonicalId && Ready(frame, StalwartSoul))
+        var allowAreaComboContinue = hits >= 2
+            || (hits > 0 && withinMeleeRange && target is { } enemy && !TargetQuery.IsBossOrHighEndTarget(frame, in enemy));
+        if (allowAreaComboContinue && combo == Unleash.CanonicalId && Ready(frame, StalwartSoul))
             return StalwartSoul;
 
         // 刚魂解锁后双目标能更快回蓝和积累暗血，94 级近战精通后单体连击反超。
@@ -303,7 +305,7 @@ internal sealed class DarkKnightPolicy
     internal static ActionCatalogEntry? PickDelirium3Step(ICombatFrame frame, DarkKnightDeliriumStep step,
         EntitySnapshot? target, bool withinMeleeRange, int hits, bool preferAreaSpenders)
     {
-        if (hits >= 3 || (hits > 0 && (preferAreaSpenders || !withinMeleeRange)))
+        if (hits >= 3 || (hits > 0 && preferAreaSpenders) || (hits >= 2 && !withinMeleeRange))
         {
             if (Ready(frame, Impalement))
                 return Impalement;
@@ -318,7 +320,7 @@ internal sealed class DarkKnightPolicy
         if (ReadyOnTarget(frame, candidate, target, withinMeleeRange))
             return candidate;
 
-        return hits > 0 && Ready(frame, Impalement) ? Impalement : null;
+        return hits >= 2 && Ready(frame, Impalement) ? Impalement : null;
     }
 
     internal static ActionCatalogEntry? PickBloodSpender(ICombatFrame frame, byte level, EntitySnapshot? target,
@@ -326,7 +328,7 @@ internal sealed class DarkKnightPolicy
     {
         var singleReady = ReadyOnTarget(frame, Bloodspiller, target, withinMeleeRange);
         var singleInRange = singleReady || CanReach(frame, Bloodspiller, target, withinMeleeRange);
-        if (hits > 0 && (preferAreaSpenders || !singleInRange
+        if (hits > 0 && (preferAreaSpenders || (hits >= 2 && !singleInRange)
             || hits * DarkKnightActionTable.QuietusPotency > DarkKnightActionTable.BloodspillerPotency(level))
             && Ready(frame, Quietus))
             return Quietus;

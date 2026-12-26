@@ -123,7 +123,7 @@ internal static class AnalyticRefiner
             }
 
             // 检查是否可通过直线切线跳过中间格，并记录最近可达拐点供拐弯处拉直使用。
-            if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + relT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate))
+            if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + relT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate, allowDelayedSnapshotEscape: anchorTime <= 1e-4f))
             {
                 lastClearPt = candidate;
                 lastClearRelT = relT;
@@ -156,7 +156,7 @@ internal static class AnalyticRefiner
                 if (wpCount >= SolverWorkspace.MaxWaypoints)
                     break;
 
-                if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + relT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate))
+                if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + relT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate, allowDelayedSnapshotEscape: anchorTime <= 1e-4f))
                 {
                     lastClearPt = candidate;
                     lastClearRelT = relT;
@@ -175,7 +175,7 @@ internal static class AnalyticRefiner
             }
 
             // 终点经梯度精修后若被窄缝阻挡，回退至未精修的走廊终点格心，避免精修破坏可行 SIPP 走廊。
-            if (isLast && candidate != pt && IsSegmentClear(ws, in domain, anchor, pt, nowSec + anchorTime, nowSec + relT, cfg))
+            if (isLast && candidate != pt && IsSegmentClear(ws, in domain, anchor, pt, nowSec + anchorTime, nowSec + relT, cfg, allowDelayedSnapshotEscape: anchorTime <= 1e-4f))
             {
                 ws.Waypoints[wpCount] = pt;
                 ws.WaypointArriveTimes[wpCount] = relT;
@@ -245,8 +245,12 @@ internal static class AnalyticRefiner
         var horizonEndSec = float.IsFinite(earliestThreatSec) && earliestThreatSec > evalTimeSec
             ? MathF.Max(evalTimeSec + MathF.Max(0.1f, cfg.TerminalDwellSec), earliestThreatSec + 0.1f)
             : evalTimeSec + MathF.Max(0.1f, cfg.TerminalDwellSec);
-        var pushMargin = cfg.SafetyMarginYalms + (combatValue.IsActive ? 0.08f : MathF.Max(0f, cfg.ArrivalDeadbandYalms) + 0.05f);
-        var minAcceptSdf = combatValue.IsActive ? 0.05f : MathF.Max(0f, cfg.ArrivalDeadbandYalms) + 0.05f;
+        var deadbandPad = MathF.Max(0f, cfg.ArrivalDeadbandYalms);
+        var selfInHazard = ws.ActiveHazardCount > 0
+            && EvaluateMinSdfWithDynamicSweep(ws, selfPos, evalTimeSec, horizonEndSec, cfg) < 0f;
+        var preserveTightCombatMargin = combatValue.IsActive && (!selfInHazard || cfg.TurretModeEnabled);
+        var pushMargin = cfg.SafetyMarginYalms + (preserveTightCombatMargin ? 0.08f : deadbandPad + 0.05f);
+        var minAcceptSdf = preserveTightCombatMargin ? 0.05f : deadbandPad + 0.05f;
         const float step = 0.25f;
 
         for (var iter = 0; iter < 6; iter++)
@@ -319,7 +323,8 @@ internal static class AnalyticRefiner
         float startTimeSec,
         float endTimeSec,
         in SolverConfig cfg,
-        bool requireEndWalkable = true)
+        bool requireEndWalkable = true,
+        bool allowDelayedSnapshotEscape = false)
     {
         const float ClearThreshold = -0.01f;
         var dist = Vector2.Distance(a, b);
@@ -338,19 +343,36 @@ internal static class AnalyticRefiner
         var leftBlockedFloor = floorGrid is null || floorGrid.GetCellState(a) != DynamicFloorCellState.Blocked;
         var hazardCount = Math.Min(ws.ActiveHazardCount, 64);
 
-        // 记录起点已身处其中的活跃危险（如已踩进毒池或读条末段）：允许沿 SDF 单调改善逃离，仍严禁踏入任何其他活跃危险。
+        // 记录起点已身处其中的活跃危险（以及允许自当前站位出发的途中激活延迟快照 AoE）：
+        // 1. 起点已处于快照窗内：允许沿 SDF 单调改善逃离，仍严禁踏入其他活跃危险；
+        // 2. 途中才跨入快照缓冲窗（allowDelayedSnapshotEscape）：须持续单调远离且在真实快照 StartSec 前彻底脱出。
         var startOccupiedMask = 0UL;
+        var delayedOccupiedMask = 0UL;
         Span<float> startOccSdf = stackalloc float[64];
         Span<float> prevOccSdf = stackalloc float[64];
         for (var i = 0; i < hazardCount; i++)
         {
             ref readonly var h = ref ws.Hazards[i];
-            if (h.EndSec <= startTimeSec || h.StartSec - cfg.SnapshotCushionSec > startTimeSec)
+            if (h.EndSec <= startTimeSec)
                 continue;
-            var sdf0 = h.SignedDistanceAt(a, startTimeSec) - cfg.SafetyMarginYalms;
+            var activeAtStart = h.StartSec - cfg.SnapshotCushionSec <= startTimeSec;
+            var activatesMidWalk = allowDelayedSnapshotEscape
+                && !activeAtStart
+                && h.StartSec - cfg.SnapshotCushionSec <= endTimeSec
+                && h.StartSec > startTimeSec;
+            if (!activeAtStart && !activatesMidWalk)
+                continue;
+
+            var checkSec0 = activeAtStart || !h.IsMovingOrRotating
+                ? startTimeSec
+                : MathF.Max(startTimeSec, h.StartSec - cfg.SnapshotCushionSec);
+            var sdf0 = h.SignedDistanceAt(a, checkSec0) - cfg.SafetyMarginYalms;
             if (sdf0 < ClearThreshold)
             {
-                startOccupiedMask |= 1UL << i;
+                var bit = 1UL << i;
+                startOccupiedMask |= bit;
+                if (activatesMidWalk)
+                    delayedOccupiedMask |= bit;
                 startOccSdf[i] = sdf0;
                 prevOccSdf[i] = sdf0;
             }
@@ -416,11 +438,32 @@ internal static class AnalyticRefiner
             for (var i = 0; i < hazardCount; i++)
             {
                 ref readonly var h = ref ws.Hazards[i];
+                var bit = 1UL << i;
+                if ((activeOccupiedMask & delayedOccupiedMask & bit) != 0UL)
+                {
+                    var delayCheckSec = h.IsMovingOrRotating
+                        ? MathF.Max(evalSec, h.StartSec - cfg.SnapshotCushionSec)
+                        : evalSec;
+                    var sdfDelayed = h.SignedDistanceAt(p, delayCheckSec) - cfg.SafetyMarginYalms;
+                    if (s > 0 && sdfDelayed < prevOccSdf[i] - 0.02f)
+                        return false;
+                    prevOccSdf[i] = sdfDelayed;
+                    if (sdfDelayed >= ClearThreshold)
+                    {
+                        activeOccupiedMask &= ~bit;
+                        delayedOccupiedMask &= ~bit;
+                    }
+                    else if (evalSec >= h.StartSec - 1e-4f || evalSec >= h.EndSec)
+                    {
+                        return false;
+                    }
+                    continue;
+                }
+
                 if (h.EndSec <= evalSec || h.StartSec - cfg.SnapshotCushionSec > evalSec)
                     continue;
 
                 var sdf = h.SignedDistanceAt(p, evalSec) - cfg.SafetyMarginYalms;
-                var bit = 1UL << i;
                 if ((activeOccupiedMask & bit) == 0UL)
                 {
                     if (sdf < ClearThreshold)
@@ -438,7 +481,11 @@ internal static class AnalyticRefiner
             }
         }
 
-        // 若终点仍未完全脱出某个起点已踩中的危险，至少须有明确逃离进展。
+        // 延迟快照途中逃生必须在段尾前彻底脱出，不得残留在快照缓冲窗内。
+        if ((activeOccupiedMask & delayedOccupiedMask) != 0UL)
+            return false;
+
+        // 若终点仍未完全脱出某个起点已踩中的活跃危险，至少须有明确逃离进展。
         if (activeOccupiedMask != 0UL)
         {
             for (var i = 0; i < hazardCount; i++)

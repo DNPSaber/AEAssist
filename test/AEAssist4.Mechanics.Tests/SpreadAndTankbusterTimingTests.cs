@@ -240,6 +240,58 @@ public sealed class SpreadAndTankbusterTimingTests
     }
 
     [Fact]
+    public void CooperativeHazardResolverUsesSrdForTankDirectionalConeWhilePreservingStationaryFallback()
+    {
+        var resolver = new CooperativeHazardResolver();
+        var kinematics = new AllyKinematicsTracker();
+        var bossOrigin = new Vector2(100f, 78f);
+        var playerEast = new Vector2(106.65f, 96.33f);
+        const float halfAngleRad = 50f * (MathF.PI / 180f);
+
+        // 复现 T1295 青之冲击：MT 初态在东侧 (107, 92)，正以 6y/s 向西 (86, 86) 引导 100° 大三角（7.2s 后判定）。
+        AllySnapshot[] t0 = [new() { EntityId = TankId, Position = new Vector2(107.0f, 92.0f), Role = JobRole.Tank }];
+        AllySnapshot[] t1 = [new() { EntityId = TankId, Position = new Vector2(105.8f, 91.6f), Role = JobRole.Tank }];
+        kinematics.Update(t0, bossOrigin, nowSec: 67.8f);
+        kinematics.Update(t1, bossOrigin, nowSec: 68.0f);
+
+        var facingAtT1 = MechanicsMath.FacingBetween(bossOrigin, t1[0].Position);
+        ReadOnlySpan<HazardPrimitive> movingTankCone =
+        [
+            HazardPrimitive.CreateCone(
+                bossOrigin, facingAtT1, radiusYalms: 100f, halfAngleRadians: halfAngleRad,
+                startSec: 74.6f, endSec: 74.95f,
+                certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: TankId, id: 44547u)
+        ];
+
+        Span<HazardPrimitive> resolved = new HazardPrimitive[8];
+        Span<CooperativeHazardVisual> visuals = stackalloc CooperativeHazardVisual[8];
+        var movingOut = resolver.Resolve(movingTankCone, kinematics, SrdResolverOptions.Default, playerEast, 6f, nowSec: 68.0f, 0.25f, resolved, visuals);
+
+        // MT 正在向西拉走大三角且距 SRD 截止宽裕充足：绝不立即升级为确定性静态障碍逼东侧玩家往左跑！
+        Assert.Equal(0, movingOut.ResolvedHazardCount);
+        Assert.False(movingOut.AnyFallbackEvade);
+        Assert.Equal(CooperativeHazardState.TrustOwner, visuals[0].State);
+
+        // 若 MT 站定东侧不移动且时间推进至 SRD 撤离死线内：SRD 必须可靠升级为 FallbackEvade 放行逃生（绝不 fail-open）。
+        resolver.Reset();
+        var staticKin = new AllyKinematicsTracker();
+        staticKin.Update(t0, bossOrigin, nowSec: 71.8f);
+        staticKin.Update(t0, bossOrigin, nowSec: 72.0f);
+        var staticFacing = MechanicsMath.FacingBetween(bossOrigin, t0[0].Position);
+        ReadOnlySpan<HazardPrimitive> stationaryTankCone =
+        [
+            HazardPrimitive.CreateCone(
+                bossOrigin, staticFacing, radiusYalms: 100f, halfAngleRadians: halfAngleRad,
+                startSec: 74.6f, endSec: 74.95f,
+                certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: TankId, id: 44547u)
+        ];
+        var fallbackOut = resolver.Resolve(stationaryTankCone, staticKin, SrdResolverOptions.Default, playerEast, 6f, nowSec: 72.0f, 0.25f, resolved, visuals);
+        Assert.Equal(1, fallbackOut.ResolvedHazardCount);
+        Assert.True(fallbackOut.AnyFallbackEvade);
+        Assert.Equal(HazardCertainty.DeterministicStatic, resolved[0].Certainty);
+    }
+
+    [Fact]
     public void CombatHintsComponentRegistersOptionalHeadmarkerId()
     {
         var module = new TestEncounterModule();

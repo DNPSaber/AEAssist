@@ -181,8 +181,10 @@ public sealed class BaitAwayComponent : EncounterComponent
                 continue;
 
             var id = (ActionId != 0u ? ActionId : IconId) ^ unchecked((uint)b.TargetId);
-            // 坦克死刑引导由非坦克成员主动提前远离，避免被 SRD TrustOwner 延后到最后 1s 才仓促断条撤离。
-            var certainty = IsTankBuster ? HazardCertainty.DeterministicStatic : HazardCertainty.AllyOwnedDynamic;
+            // 局部圆形死刑引导由非坦克成员主动提前远离；定向扇形/直线死刑引导在坦克跑位拉向期间会大幅扫场，保持 AllyOwnedDynamic 交由 SRD 评估。
+            var certainty = IsTankBuster && Shape == HazardShape.Circle
+                ? HazardCertainty.DeterministicStatic
+                : HazardCertainty.AllyOwnedDynamic;
             if (Shape == HazardShape.Circle)
             {
                 sink.SubmitHazard(HazardSpec.Circle(

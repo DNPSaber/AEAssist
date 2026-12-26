@@ -302,7 +302,7 @@ internal static class SamuraiGcdRules
     private static ResolverResult MeikyoCombo(in SamuraiContext ctx)
     {
         var meikyoSkill = PickMeikyoWeaponskill(ctx.Frame, ctx.Level, ctx.Target, ctx.WithinMelee,
-            ctx.Sen, ctx.UseAoeRotation, ctx.CircleHits, ctx.Forecast);
+            ctx.Sen, ctx.UseAoeRotation, ctx.CircleHits, ctx.ApproachingMeleeSoon, ctx.Forecast);
         return meikyoSkill is { } selectedMeikyo
             ? WeaponSkill(selectedMeikyo, ctx.Hostile)
             : ResolverResult.NoDecision;
@@ -318,7 +318,7 @@ internal static class SamuraiGcdRules
         }
 
         var comboSkill = PickNormalCombo(ctx.Frame, ctx.Target, ctx.Level, ctx.Distance, ctx.WithinMelee,
-            ctx.Sen, ctx.SenCount, ctx.NeedsHiganbanaPrep, ctx.UseAoeRotation, ctx.CircleHits, ctx.Forecast);
+            ctx.Sen, ctx.SenCount, ctx.NeedsHiganbanaPrep, ctx.UseAoeRotation, ctx.CircleHits, ctx.ApproachingMeleeSoon, ctx.Forecast);
         return comboSkill is { } selectedCombo
             ? WeaponSkill(selectedCombo, ctx.Hostile)
             : ResolverResult.NoDecision;
@@ -343,6 +343,7 @@ internal static class SamuraiGcdRules
         SamuraiSen sen,
         bool useAoe,
         int circleHits,
+        bool approachingMeleeSoon,
         bool forecast)
     {
         if (useAoe && level >= MangetsuLevel)
@@ -383,7 +384,7 @@ internal static class SamuraiGcdRules
         if (level >= YukikazeLevel && ReadyOnTarget(frame, Yukikaze, target, withinMelee, forecast))
             return Yukikaze;
 
-        if (!frame.AoeDisabled && circleHits >= 2 && level >= MangetsuLevel)
+        if (!frame.AoeDisabled && circleHits >= 2 && !approachingMeleeSoon && level >= MangetsuLevel)
             return PickAoeFinisher(frame, level, sen, forecast);
 
         return null;
@@ -425,14 +426,17 @@ internal static class SamuraiGcdRules
         bool needsHiganbana,
         bool useAoe,
         int circleHits,
+        bool approachingMeleeSoon,
         bool forecast)
     {
         var lastCombo = frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0;
 
-        // AoE 续段（风雅 / 风光 -> 满月 / 樱花）
+        // AoE 续段（风雅 / 风光 -> 满月 / 樱花）：单首领或超距单目标时不续群攻，避免把小怪残留连段打在单首领上。
+        var allowAoeComboContinue = circleHits >= 2
+            || (circleHits > 0 && withinMelee && target is { } enemy && !TargetQuery.IsBossOrHighEndTarget(frame, in enemy));
         if ((lastCombo == Fuga.CanonicalId || lastCombo == Fuko.CanonicalId)
             && !frame.AoeDisabled
-            && circleHits > 0
+            && allowAoeComboContinue
             && PickAoeFinisher(frame, level, sen, forecast) is { } aoeFinisher)
         {
             return aoeFinisher;
@@ -497,7 +501,7 @@ internal static class SamuraiGcdRules
         if (ReadyOnTarget(frame, Hakaze, target, withinMelee, forecast))
             return Hakaze;
 
-        return !frame.AoeDisabled && circleHits >= 2 && level >= FukoLevel && Ready(frame, Fuko, forecast)
+        return !frame.AoeDisabled && circleHits >= 2 && !approachingMeleeSoon && level >= FukoLevel && Ready(frame, Fuko, forecast)
             ? Fuko
             : null;
     }

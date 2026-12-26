@@ -718,4 +718,110 @@ public sealed class MobilityEdgePlannerTests
         Assert.False(res.PlannedMobility.HasAction && res.PlannedMobility.ActionId == 7419u,
             "BetweenTheLines (7419) must NOT yank the player out of a mandatory tower.");
     }
+
+    [Fact]
+    public void HardMarginSafePlayerWithSoftDriftZone_NeverTriggersSurvivalMobilityOrShortTargetAlly()
+    {
+        // 复现 T1295 355.5s / 552.8s：Boss 在 (100, 78)，45181 半径 20y 钢铁，玩家已在 (100.54, 98.68) (r=20.68y > 20.25y 硬安全边)。
+        // 即使存在指向 Boss 中心的软漂移区与 1.0y ExtraSafetyClearance，且威胁接近尾声，也不得误判生存必选并反向短距以太步！
+        var arena = ArenaBounds.CreateRect(new Vector2(100f, 100f), 18f, 15f);
+        var domain = WalkableDomain.FromArena(arena);
+        var cfg = SolverConfig.CasterTurret with { SafetyMarginYalms = 0.25f, ExtraSafetyClearanceYalms = 1.0f };
+        var boss = new Vector2(100f, 78f);
+        var circle = HazardPrimitive.CreateCircle(boss, radiusYalms: 20.0f, startSec: 0.05f, endSec: 0.40f, id: 45181u);
+        var combat = new CombatValueField
+        {
+            IsActive = true,
+            HasCombatTarget = true,
+            TargetPositionXZ = boss,
+            TargetHitboxRadiusYalms = 20.0f,
+            RangedMaxRangeYalms = 25.0f
+        }.WithSoftDriftZone(5u, boss, radiusYalms: 15.0f, slopeWeight: 2.0f);
+
+        var player = new SolverPlayerState
+        {
+            Position = new Vector2(100.54f, 98.68f),
+            MoveSpeedYalmsPerSec = 6.0f,
+            EffectiveGcdSec = 2.38f
+        };
+
+        var options = MobilityOptionBuffer.Empty;
+        options.TryAdd(new MobilityEdgeOption
+        {
+            ActionId = 155u,
+            TargetEntityId = 1073769943UL,
+            FixedTargetPosXZ = new Vector2(95.99f, 101.98f),
+            TargetMode = MobilityEdgeTargetMode.TargetAlly,
+            KinematicsKind = MobilityEdgeKinematics.SlideDash,
+            MaxRangeYalms = 25.0f,
+            AnimationLockSec = 0.8f,
+            UsageCostPenaltyYalms = 6.0f,
+            IsSurvivalOnly = true,
+            UsageFlags = MobilityEdgeUsageFlags.Evade | MobilityEdgeUsageFlags.AllySnap
+        });
+
+        var solver = new HybridAvoidanceSolver();
+        var ws = new SolverWorkspace();
+        var res = solver.Solve(ws, in domain, [circle], HardConstraintBuffer.Empty, in combat, in player, nowSec: 0f, in cfg, ReadOnlySpan<HazardPrimitive>.Empty, in options);
+
+        Assert.Equal(SolveTier.L0Stay, res.Tier);
+        Assert.False(res.NeedsMove);
+        Assert.False(res.PlannedMobility.HasAction, "Hard-margin safe player must NOT trigger bogus HardMobility AM.");
+    }
+
+    [Fact]
+    public void NonSurvivalTargetAlly_RejectsShortWalkAndSlidecastRatchet_AndPreservesWalkFallbackWhenPlanned()
+    {
+        var arena = ArenaBounds.CreateRect(Vector2.Zero, 22f, 22f);
+        var domain = WalkableDomain.FromArena(arena);
+        var cfg = SolverConfig.CasterTurret;
+        var solver = new HybridAvoidanceSolver();
+        var ws = new SolverWorkspace();
+
+        // 1. 短距步行（5.5y，宽裕 4.5s，SlidecastRatchet 可覆盖）：绝不浪费非生存 TargetAlly 位移。
+        var shortHazard = HazardPrimitive.CreateRect(new Vector2(-4f, 0f), 0f, 18f, 9.2f, 18f, startSec: 4.5f, endSec: 5.5f, id: 801u);
+        var player = SolverPlayerState.Standing(Vector2.Zero, 6.0f);
+        var shortAlly = MobilityOptionBuffer.Empty;
+        shortAlly.TryAdd(new MobilityEdgeOption
+        {
+            ActionId = 155u,
+            TargetEntityId = 2001UL,
+            FixedTargetPosXZ = new Vector2(6.5f, 0f),
+            TargetMode = MobilityEdgeTargetMode.TargetAlly,
+            KinematicsKind = MobilityEdgeKinematics.SlideDash,
+            MaxRangeYalms = 25.0f,
+            AnimationLockSec = 0.8f,
+            UsageCostPenaltyYalms = 2.0f,
+            IsSurvivalOnly = false,
+            UsageFlags = MobilityEdgeUsageFlags.Evade | MobilityEdgeUsageFlags.AllySnap
+        });
+
+        var resShort = solver.Solve(ws, in domain, [shortHazard], HardConstraintBuffer.Empty, CombatValueField.None, in player, nowSec: 0f, in cfg, ReadOnlySpan<HazardPrimitive>.Empty, in shortAlly);
+        Assert.False(resShort.PlannedMobility.HasAction, "Short (<8y) or SlidecastRatchet walk must NOT consume non-survival TargetAlly.");
+
+        // 2. 长距非生存 TargetAlly 规划成立时，绝不用远距队友坐标覆写步行回退 TargetPoint/NextWaypoint。
+        solver.ResetHysteresis();
+        var longHazard = HazardPrimitive.CreateRect(new Vector2(-4f, 0f), 0f, 18f, 15.0f, 18f, startSec: 4.0f, endSec: 5.0f, id: 802u);
+        var farAllyPos = new Vector2(18.0f, 6.0f);
+        var longAlly = MobilityOptionBuffer.Empty;
+        longAlly.TryAdd(new MobilityEdgeOption
+        {
+            ActionId = 155u,
+            TargetEntityId = 2002UL,
+            FixedTargetPosXZ = farAllyPos,
+            TargetMode = MobilityEdgeTargetMode.TargetAlly,
+            KinematicsKind = MobilityEdgeKinematics.SlideDash,
+            MaxRangeYalms = 25.0f,
+            AnimationLockSec = 0.8f,
+            UsageCostPenaltyYalms = 2.0f,
+            IsSurvivalOnly = false,
+            UsageFlags = MobilityEdgeUsageFlags.Evade | MobilityEdgeUsageFlags.AllySnap
+        });
+
+        var resLong = solver.Solve(ws, in domain, [longHazard], HardConstraintBuffer.Empty, CombatValueField.None, in player, nowSec: 0f, in cfg, ReadOnlySpan<HazardPrimitive>.Empty, in longAlly);
+        Assert.True(resLong.PlannedMobility.HasAction, "Long (>=11y) evade with low-penalty TargetAlly should plan mobility.");
+        Assert.Equal(farAllyPos, resLong.PlannedMobility.LandingPosXZ);
+        Assert.True(Vector2.Distance(resLong.TargetPoint, farAllyPos) > 1.0f,
+            $"TargetAlly plan must preserve walk fallback instead of overwriting TargetPoint to distant ally {farAllyPos}.");
+    }
 }

@@ -247,7 +247,7 @@ internal sealed class BlackMagePolicy
     public ResolverResult IdleOgcd(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId)
     {
         _timeline.Refresh(_timelineSource);
-        var rawResult = PickOgcd(frame, aimedAt: null, circleHits: null, context, out var rawRuleId);
+        var rawResult = PickOgcd(frame, aimedAt: null, circleHits: null, context, out var rawRuleId, idleOnly: true);
         var result = AcrResolverRouter.FilterIdleOgcd(in rawResult, rawRuleId, out matchedRuleId);
         _tracker.TrackPostDecision(frame, in result, matchedRuleId);
         PublishDecisionCommitment(frame);
@@ -372,7 +372,8 @@ internal sealed class BlackMagePolicy
         EntitySnapshot? aimedAt,
         int? circleHits,
         ICallbackContext? context,
-        out string? matchedRuleId)
+        out string? matchedRuleId,
+        bool idleOnly = false)
     {
         if (!TryState(frame, out var level, out var gauge))
         {
@@ -394,7 +395,7 @@ internal sealed class BlackMagePolicy
             aimedAt,
             circleHits,
             in snapshot);
-        return BlackMageOgcdRules.Evaluate(in ctx, out matchedRuleId);
+        return BlackMageOgcdRules.Evaluate(in ctx, out matchedRuleId, idleOnly);
     }
 
     private ResolverResult PickPull(ICombatFrame frame, ICallbackContext? context)

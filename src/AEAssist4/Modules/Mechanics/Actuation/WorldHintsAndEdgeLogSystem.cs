@@ -22,6 +22,7 @@ internal static class WorldHintsAndEdgeLogSystem
     private const float MinTeleportGainYalms = 3.0f;
     private const float TeleportLandingLeadSec = 0.8f;
     private const float TeleportLandingDwellSec = 1.0f;
+    private const float MinTeleportLandingHorizonSec = 4.0f;
     private const float TeleportCastOverheadPenaltyYalms = 1.5f;
     private const float TeleportMovingAwaySpeedThresholdYps = 2.0f;
     private const float TeleportMovingAwayPenaltyYalms = 3.0f;
@@ -141,8 +142,11 @@ internal static class WorldHintsAndEdgeLogSystem
                 result.TargetPoint,
                 activeHazards,
                 rawActiveHazards,
+                futureHazards,
                 nowSec,
                 safetyMarginYalms,
+                cushionSec,
+                solverCfg.L0HorizonSafeSec,
                 objective.MoveSpeedYalmsPerSec,
                 wouldMissSprintDeadline,
                 float.IsFinite(remainingToThreatSec) ? remainingToThreatSec : result.TimeUntilMandatoryMoveSec,
@@ -606,8 +610,11 @@ internal static class WorldHintsAndEdgeLogSystem
         Vector2 targetXZ,
         ReadOnlySpan<HazardPrimitive> resolvedHazards,
         ReadOnlySpan<HazardPrimitive> rawHazards,
+        ReadOnlySpan<HazardPrimitive> futureHazards,
         float nowSec,
         float safetyMargin,
+        float snapshotCushionSec,
+        float solverHorizonSec,
         float moveSpeed,
         bool wouldMissSprintDeadline,
         float timeUntilMandatoryMoveSec,
@@ -622,7 +629,13 @@ internal static class WorldHintsAndEdgeLogSystem
         var bestLandingXZ = Vector2.Zero;
         var walkDist = Vector2.Distance(playerXZ, targetXZ);
         var landingSec = nowSec + TeleportLandingLeadSec;
-        var dwellEndSec = landingSec + TeleportLandingDwellSec;
+        // 落点安全视界必须覆盖完整活跃/临近威胁窗（至少 >= 4.0s 至 L0HorizonSafeSec），
+        // 避免仅查 1.8s 短窗将身处 3.5s 机制圈内的队友误判为安全以太步落点。
+        var effectiveHorizon = MathF.Max(MinTeleportLandingHorizonSec, MathF.Min(solverHorizonSec > 0f ? solverHorizonSec : 6.0f, 6.0f));
+        var threatCoverSec = float.IsFinite(timeUntilMandatoryMoveSec) && timeUntilMandatoryMoveSec > 0f
+            ? MathF.Min(MathF.Max(timeUntilMandatoryMoveSec + 0.5f, effectiveHorizon), MathF.Max(solverHorizonSec, effectiveHorizon))
+            : effectiveHorizon;
+        var dwellEndSec = MathF.Max(landingSec + TeleportLandingDwellSec, nowSec + threatCoverSec);
         var playerId = frame.Player.ObjectId;
         var party = frame.Party.Span;
 
@@ -645,9 +658,13 @@ internal static class WorldHintsAndEdgeLogSystem
                 allyVel = kin.Velocity;
 
             var landingXZ = allyXZ + (allyVel * TeleportLandingLeadSec);
-            if (!domain.ContainsWalkable(landingXZ, landingSec))
+            if (!domain.ContainsWalkable(landingXZ, landingSec)
+                || !domain.ContainsWalkable(landingXZ, dwellEndSec))
                 continue;
-            if (EvaluateMinHazardSdfOverWindow(resolvedHazards, landingXZ, landingSec, dwellEndSec, safetyMargin) < 0f)
+            if (EvaluateMinHazardSdfOverWindow(resolvedHazards, landingXZ, landingSec, dwellEndSec, safetyMargin, snapshotCushionSec) < 0f)
+                continue;
+            if (!futureHazards.IsEmpty
+                && EvaluateMinHazardSdfOverWindow(futureHazards, landingXZ, landingSec, dwellEndSec, safetyMargin, snapshotCushionSec) < 0f)
                 continue;
             if (IsInsideOwnerSpreadHazard(rawHazards, m.ObjectId, landingXZ, landingSec, dwellEndSec, safetyMargin))
                 continue;

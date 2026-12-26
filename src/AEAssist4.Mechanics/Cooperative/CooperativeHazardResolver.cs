@@ -170,13 +170,17 @@ public sealed class CooperativeHazardResolver
             var hasKin = kinematicsTracker.TryGetKinematics(h.OwnerEntityId, out var ownerKin);
             var ownerIncap = hasKin && ownerKin.IsIncapacitated;
             var ownerIsTank = hasKin && ownerKin.Role == JobRole.Tank;
+            // 仅坦克圆圈型死刑（如 5y 顺劈死刑）立即升级为确定性障碍；
+            // 坦克引导的大范围定向扇形/矩形/扇环（如青之冲击 100° 大三角）交由 SRD 与队友运动学解析，避免开局误判方向折返。
+            var ownerIsTankCircle = ownerIsTank && h.Kind == HazardKind.Circle;
             var ownerMissingOrNonAlly = h.OwnerEntityId == 0UL || (hasTrackedAllies && !hasKin);
-            var immediateDeterministic = ownerIsTank || multiAllySimultaneous || ownerMissingOrNonAlly;
+            var immediateDeterministic = ownerIsTankCircle || multiAllySimultaneous || ownerMissingOrNonAlly;
             var clearingRate = hasKin ? kinematicsTracker.ComputeClearingRate(in h, h.OwnerEntityId, selfPos) : 0f;
             var predictedClear = hasKin && kinematicsTracker.PredictWillClear(in h, h.OwnerEntityId, selfPos, MathF.Max(0f, remainingSec), safetyMarginYalms);
 
+            var effectiveClearingRate = predictedClear ? MathF.Max(0f, clearingRate) : clearingRate;
             var vEff = MathF.Max(options.MinEffectiveEscapeSpeedYalmsPerSec > 0.1f ? options.MinEffectiveEscapeSpeedYalmsPerSec : 1.5f,
-                selfSpeed + MathF.Min(0f, clearingRate));
+                selfSpeed + MathF.Min(0f, effectiveClearingRate));
             var tEscape = isCovered ? (exitDist / vEff) + options.SnapshotCushionSec : options.SnapshotCushionSec;
             var tSrd = activationSec - tEscape;
             var timeUntilSrd = tSrd - nowSec;
@@ -199,7 +203,7 @@ public sealed class CooperativeHazardResolver
             var impossible = isCovered && !inHysteresis && slot.LastState != CooperativeHazardState.FallbackEvade &&
                              !canReachWithSprint;
             var unavoidable = !immediateDeterministic && isCovered && (slot.UnavoidableFromStart || impossible);
-            var reverseApproaching = clearingRate < -0.5f;
+            var reverseApproaching = !predictedClear && clearingRate < -0.5f;
 
             CooperativeHazardState nextState;
             var emitHard = false;
@@ -212,8 +216,10 @@ public sealed class CooperativeHazardResolver
             }
             else if (unavoidable)
             {
+                // 纯步行无法逃出时仍保留进入求解器确定性障碍集合，确保离散位移边（MobilityEdgePlanner）与冲刺逻辑能感知并尝试救援。
                 nextState = CooperativeHazardState.AlertPrepare;
                 anyUnavoidable = true;
+                emitHard = true;
             }
             else if (inHysteresis)
             {
@@ -243,7 +249,7 @@ public sealed class CooperativeHazardResolver
 
             slot.LastState = nextState;
             if (emitHard && resolvedCount < outResolvedHazards.Length)
-                outResolvedHazards[resolvedCount++] = h.WithCertainty(HazardCertainty.DeterministicStatic);
+                outResolvedHazards[resolvedCount++] = h.WithCertainty(HazardCertainty.DeterministicStatic) with { SuppressSpatialPreemptionJitter = true };
             else if (!emitHard && !unavoidable && deferredDynamicCount < deferredDynamicIndices.Length)
                 deferredDynamicIndices[deferredDynamicCount++] = i;
 
@@ -277,7 +283,7 @@ public sealed class CooperativeHazardResolver
             for (var d = 0; d < deferredDynamicCount && resolvedCount < outResolvedHazards.Length; d++)
             {
                 ref readonly var sibling = ref rawHazards[deferredDynamicIndices[d]];
-                outResolvedHazards[resolvedCount++] = sibling.WithCertainty(HazardCertainty.DeterministicStatic);
+                outResolvedHazards[resolvedCount++] = sibling.WithCertainty(HazardCertainty.DeterministicStatic) with { SuppressSpatialPreemptionJitter = true };
             }
         }
 

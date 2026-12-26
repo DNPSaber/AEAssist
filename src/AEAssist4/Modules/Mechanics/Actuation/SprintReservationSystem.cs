@@ -16,6 +16,10 @@ internal static class SprintReservationSystem
     private const float MultiWavePreOpenDistanceYalms = 14.0f;
     private const float MultiWavePreOpenHorizonSec = 10.0f;
     private const float UptimeSprintMinDistanceYalms = 6.0f;
+    private const long UptimeSprintNoTtiSustainMs = 100L;
+    private const float CasterUptimeSprintMinDistanceYalms = 12.0f;
+    private const float CasterUptimeMaxRemainingThreatSec = 8.0f;
+    private const float CasterUptimeMaxSlackSec = 4.0f;
     private const float NormalMoveSpeedYalmsPerSec = 6.0f;
     private const float SprintMoveSpeedYalmsPerSec = 7.8f;
 
@@ -43,9 +47,11 @@ internal static class SprintReservationSystem
         bool isSoftChoreographyDrift,
         bool hasTimelineOrStrategySprintReserve,
         Vector2 playerXZ,
-        ICombatRoutineService? combatRoutine)
+        ICombatRoutineService? combatRoutine,
+        bool suppressUptimeSprint = false)
     {
-        if (sprintAllowed
+        SprintScheduleRequest sprintReq = default;
+        var hasCandidate = sprintAllowed
             && TryBuildSprintScheduleRequest(
                 in frame,
                 in result,
@@ -58,13 +64,31 @@ internal static class SprintReservationSystem
                 inCombat,
                 isTurretMode,
                 hasTimelineOrStrategySprintReserve,
-                out var sprintReq)
+                out sprintReq)
             && !(sprintReq.Priority == SprintSchedulePriority.UptimeOptimization
-                && (isDelayingMobility
+                && (suppressUptimeSprint
+                    || isDelayingMobility
                     || !takeoverActive
                     || isMobilityReEngageOnly
                     || isCombatRangeApproach
-                    || isSoftChoreographyDrift)))
+                    || isSoftChoreographyDrift));
+
+        var uptimeNeedsSustain = hasCandidate
+            && sprintReq.Priority == SprintSchedulePriority.UptimeOptimization
+            && (!float.IsFinite(result.TimeUntilMandatoryMoveSec) || result.TimeUntilMandatoryMoveSec < 0f);
+        if (uptimeNeedsSustain)
+        {
+            if (state.UptimeCandidateSinceMs <= 0L)
+                state.UptimeCandidateSinceMs = nowMs;
+            if (nowMs - state.UptimeCandidateSinceMs < UptimeSprintNoTtiSustainMs)
+                hasCandidate = false;
+        }
+        else
+        {
+            state.UptimeCandidateSinceMs = 0L;
+        }
+
+        if (hasCandidate)
         {
             combatRoutine?.RequestSprintScheduled(in sprintReq);
             if (isCombatPaused && (sprintReq.Priority == SprintSchedulePriority.MandatoryHard || sinkWantSprint))
@@ -259,11 +283,19 @@ internal static class SprintReservationSystem
             return false;
 
         var role = frame.Player.Role ?? PartyPositionResolver.InferRole(frame.Player.JobId, frame.Player.Role);
+        var hasAttackableTarget = FrameQuery.HasAttackableTarget(in frame);
         var meleeUptimeBenefit = (role is JobRole.MeleeDps or JobRole.Tank
                 || goal.Kind is GoalKind.MeleeTargetRing or GoalKind.PositionalSector)
-            && FrameQuery.HasAttackableTarget(in frame);
+            && hasAttackableTarget;
+        // 法系 UptimeOptimization 仅在目标可攻击、PlannedInstant（排除已可零损滑步的 SlidecastRatchet）、
+        // 真正长距（>=12y，疾跑能实质省出整发瞬发 GCD）且存在迫近有限威胁死线时触发，避免宽裕/软目标/停机乱交疾跑。
         var casterUptimeBenefit = isTurretMode
-            && result.Regime is CasterMovementRegime.PlannedInstant or CasterMovementRegime.SlidecastRatchet;
+            && hasAttackableTarget
+            && result.Regime == CasterMovementRegime.PlannedInstant
+            && result.RequiredMoveDistanceYalms >= CasterUptimeSprintMinDistanceYalms
+            && float.IsFinite(remainingToThreatSec)
+            && remainingToThreatSec <= CasterUptimeMaxRemainingThreatSec
+            && (!float.IsFinite(result.SlackToDeadlineSec) || result.SlackToDeadlineSec <= CasterUptimeMaxSlackSec);
 
         if (!meleeUptimeBenefit && !casterUptimeBenefit)
             return false;

@@ -62,6 +62,16 @@ public readonly ref struct UnplannedHitContext
     public ReadOnlySpan<HazardMetadata> ActiveHazardMeta { get; init; }
     /// <summary>脚本/引擎已声明归属的 ActionId 列表。</summary>
     public ReadOnlySpan<uint> EngineOwnedActionIds { get; init; }
+    /// <summary>脚本/引擎已声明全屏伤害（Raidwide）的 ActionId 列表。</summary>
+    public ReadOnlySpan<uint> KnownRaidwideActionIds { get; init; }
+    /// <summary>脚本/引擎已声明实体系圆圈（用于结合小队成员归属识别分散圈）的 ActionId 列表。</summary>
+    public ReadOnlySpan<uint> KnownSpreadActionIds { get; init; }
+    /// <summary>与 <see cref="KnownSpreadActionIds"/> 一一对应的归属实体 ID 列表（缺省为空时视作全列表均为小队分散圈）。</summary>
+    public ReadOnlySpan<ulong> KnownSpreadOwnerIds { get; init; }
+    /// <summary>近期通过危险提交管线注册的可躲避伤害技能 ActionId 列表（避免在活跃分摊窗内误吞并发可躲避 AoE 吃伤）。</summary>
+    public ReadOnlySpan<uint> RecentAvoidableHazardActionIds { get; init; }
+    /// <summary>当前或刚结算完是否处于脚本声明的分摊/直线分摊/必踩塔承伤窗口内。</summary>
+    public bool ExpectedSoakActive { get; init; }
 }
 
 /// <summary>
@@ -76,8 +86,18 @@ public sealed class MechanicsUnplannedHitTracker
 
     private const int MaxSourceTracks = 8;
     private const int RecentCastCapacity = 64;
+    private const int RecentSpreadHitCapacity = 8;
+    private const long SpreadOverlapWindowMs = 300L;
+    private const uint StatusCutsceneDownForTheCount = 2408u;
     private const int MaxLoggedHazards = 8;
     private const int MaxLoggedPlayerStatuses = 8;
+
+    private struct RecentSpreadHit
+    {
+        public uint ActionId;
+        public long ObservedAtMs;
+        public ulong SourceEntityId;
+    }
 
     private struct SourceSeqEntry
     {
@@ -110,6 +130,8 @@ public sealed class MechanicsUnplannedHitTracker
     private readonly UnplannedHitRecord[] _recent = new UnplannedHitRecord[RingCapacity];
     private readonly SourceSeqEntry[] _sourceSeqs = new SourceSeqEntry[MaxSourceTracks];
     private readonly RecentCastEntry[] _recentCasts = new RecentCastEntry[RecentCastCapacity];
+    private readonly RecentSpreadHit[] _recentSpreadHits = new RecentSpreadHit[RecentSpreadHitCapacity];
+    private int _recentSpreadHitWriteIndex;
     private int _recentCastWriteIndex;
     private int _recentCastCount;
     private int _writeIndex;
@@ -133,6 +155,8 @@ public sealed class MechanicsUnplannedHitTracker
     {
         Array.Clear(_sourceSeqs);
         Array.Clear(_recentCasts);
+        Array.Clear(_recentSpreadHits);
+        _recentSpreadHitWriteIndex = 0;
         _recentCastWriteIndex = 0;
         _recentCastCount = 0;
     }
@@ -219,7 +243,7 @@ public sealed class MechanicsUnplannedHitTracker
             }
             else if (ev.Kind == CombatEventKind.StatusApplied)
             {
-                if (ev.ActionId == 0u || ev.ActorObjectId == 0UL || ev.ActorObjectId == playerId || IsPartyEntity(ev.ActorObjectId, in frame))
+                if (ev.ActionId == 0u || ev.ActionId == StatusCutsceneDownForTheCount || ev.ActorObjectId == 0UL || ev.ActorObjectId == playerId || IsPartyEntity(ev.ActorObjectId, in frame))
                     continue;
 
                 RecordHit(
@@ -280,15 +304,18 @@ public sealed class MechanicsUnplannedHitTracker
 
                 var hitKind = ev.AuxiliaryValue == 0u ? "status_only" : "damage";
                 var hint = ev.AuxiliaryValue == 0u ? $"{baseHint},status_only" : baseHint;
-                RecordHitForensic(in frame, in context, in ev, hitKind, ev.AuxiliaryValue, hasCastTelegraph, hint);
+                var sameFrameSpreadHits = ev.AuxiliaryValue > 0u && IsKnownPartySpreadAction(in context, in frame, ev.ActionId)
+                    ? CountSameFramePlayerActionHits(events, ev.ActionId, playerId)
+                    : 1;
+                RecordHitForensic(in frame, in context, in ev, hitKind, ev.AuxiliaryValue, hasCastTelegraph, hint, sameFrameSpreadHits);
             }
             else if (ev.Kind == CombatEventKind.StatusApplied)
             {
-                if (ev.ActionId == 0u || ev.ActorObjectId == 0UL || ev.ActorObjectId == playerId || IsPartyEntity(ev.ActorObjectId, in frame))
+                if (ev.ActionId == 0u || ev.ActionId == StatusCutsceneDownForTheCount || ev.ActorObjectId == 0UL || ev.ActorObjectId == playerId || IsPartyEntity(ev.ActorObjectId, in frame))
                     continue;
 
                 var hasCastTelegraph = HasObservedCast(ev.ActorObjectId, ev.ActionId);
-                RecordHitForensic(in frame, in context, in ev, "status_applied", 0L, hasCastTelegraph, $"{baseHint},status_applied");
+                RecordHitForensic(in frame, in context, in ev, "status_applied", 0L, hasCastTelegraph, $"{baseHint},status_applied", sameFrameSpreadHits: 1);
             }
         }
     }
@@ -328,12 +355,51 @@ public sealed class MechanicsUnplannedHitTracker
         string hitKind,
         long damage,
         bool hasCastTelegraph,
-        string hint)
+        string hint,
+        int sameFrameSpreadHits = 1)
     {
         var pos = frame.Player.PositionYalms ?? default;
         var playerXZ = new Vector2(pos.X, pos.Z);
         var actionId = ev.ActionId;
         var sourceEntityId = ev.ActorObjectId;
+
+        var coverage = ClassifyCoverage(in context, actionId, playerXZ, hasCastTelegraph, out var matchingHazardCount, out var nearestHazardSdf);
+        var hitInsideHazard = string.Equals(coverage, "script_active_hit_inside", StringComparison.Ordinal)
+            || string.Equals(coverage, "auto_active_hit_inside", StringComparison.Ordinal);
+        // 已声明为全屏伤害（Raidwide）的技能在非危险区内部命中（如普通全屏或线性衰减核心外）属预期承伤，不记为意外受击；
+        // 若命中时玩家仍处于该技能活跃危险核内部（*_hit_inside，如 44535 5y 十字高伤核），仍须照常记录防漏报。
+        if (!string.Equals(hitKind, "status_applied", StringComparison.Ordinal)
+            && ContainsActionId(context.KnownRaidwideActionIds, actionId)
+            && !hitInsideHazard)
+        {
+            return;
+        }
+
+        // 已声明的队友分散技能（SpreadFromIcon/SpreadFromCast）：单发自身点名分散属预期承伤不记误报；
+        // 若同帧或 300ms 窗内命中 >=2 次（双圈重叠吃伤）或命中源为非自身队友点名，必须照常告警。
+        var isKnownSpread = !string.Equals(hitKind, "status_applied", StringComparison.Ordinal)
+            && IsKnownPartySpreadAction(in context, in frame, actionId);
+        if (isKnownSpread)
+        {
+            var nowMs = frame.Header.SampledAtMs;
+            var hasPriorRecentSpread = HasPriorRecentSpreadHit(actionId, sourceEntityId, nowMs);
+            RecordRecentSpreadHit(actionId, sourceEntityId, nowMs);
+            var isSingleSelfSpread = sameFrameSpreadHits == 1
+                && !hasPriorRecentSpread
+                && !hitInsideHazard
+                && ev.TargetObjectId == frame.Player.ObjectId;
+            if (isSingleSelfSpread)
+                return;
+        }
+        else if (!string.Equals(hitKind, "status_applied", StringComparison.Ordinal)
+            && context.ExpectedSoakActive
+            && !hitInsideHazard
+            && ContainsActionId(context.EngineOwnedActionIds, actionId)
+            && !ContainsActionId(context.RecentAvoidableHazardActionIds, actionId))
+        {
+            // 活跃或刚结算的脚本分摊/直线分摊/必踩塔承伤窗口内，脚本认领且未作为可躲避伤害危险提交的承伤属预期分摊。
+            return;
+        }
 
         _recent[_writeIndex] = new UnplannedHitRecord(
             frame.Header.SampledAtMs,
@@ -373,8 +439,6 @@ public sealed class MechanicsUnplannedHitTracker
                 : context.PlayerThoughtSafe
                     ? "thought_safe"
                     : "moving_not_arrived";
-
-        var coverage = ClassifyCoverage(in context, actionId, playerXZ, hasCastTelegraph, out var matchingHazardCount, out var nearestHazardSdf);
 
         var extra = new List<CombatLogField>(36)
         {
@@ -470,6 +534,71 @@ public sealed class MechanicsUnplannedHitTracker
             pos.Z,
             src: nameof(MechanicsUnplannedHitTracker),
             extraFields: extra);
+    }
+
+    private static bool IsKnownPartySpreadAction(in UnplannedHitContext context, in CombatFrame frame, uint actionId)
+    {
+        if (actionId == 0u || context.KnownSpreadActionIds.IsEmpty)
+            return false;
+
+        var owners = context.KnownSpreadOwnerIds;
+        var hasOwners = owners.Length == context.KnownSpreadActionIds.Length;
+        for (var i = 0; i < context.KnownSpreadActionIds.Length; i++)
+        {
+            if (context.KnownSpreadActionIds[i] != actionId)
+                continue;
+            if (!hasOwners)
+                return true;
+            var ownerId = owners[i];
+            if (ownerId != 0UL && (ownerId == frame.Player.ObjectId || IsPartyEntity(ownerId, in frame)))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static int CountSameFramePlayerActionHits(ReadOnlySpan<CombatEvent> events, uint actionId, ulong playerId)
+    {
+        var count = 0;
+        for (var i = 0; i < events.Length; i++)
+        {
+            ref readonly var e = ref events[i];
+            if (e.Kind == CombatEventKind.ActionEffect
+                && e.ActionId == actionId
+                && e.AuxiliaryValue > 0u
+                && (e.TargetObjectId == playerId || e.TargetsLocalPlayer))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private bool HasPriorRecentSpreadHit(uint actionId, ulong sourceEntityId, long nowMs)
+    {
+        for (var i = 0; i < _recentSpreadHits.Length; i++)
+        {
+            ref readonly var entry = ref _recentSpreadHits[i];
+            if (entry.ActionId != actionId)
+                continue;
+            var dt = nowMs - entry.ObservedAtMs;
+            if (dt >= 0L && dt <= SpreadOverlapWindowMs && (entry.SourceEntityId != sourceEntityId || dt > 0L))
+                return true;
+        }
+
+        return false;
+    }
+
+    private void RecordRecentSpreadHit(uint actionId, ulong sourceEntityId, long nowMs)
+    {
+        _recentSpreadHits[_recentSpreadHitWriteIndex] = new RecentSpreadHit
+        {
+            ActionId = actionId,
+            ObservedAtMs = nowMs,
+            SourceEntityId = sourceEntityId
+        };
+        _recentSpreadHitWriteIndex = (_recentSpreadHitWriteIndex + 1) % _recentSpreadHits.Length;
     }
 
     private string ClassifyCoverage(

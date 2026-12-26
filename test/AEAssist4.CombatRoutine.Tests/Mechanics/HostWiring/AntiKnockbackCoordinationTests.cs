@@ -96,6 +96,7 @@ public sealed class AntiKnockbackCoordinationTests
             config.CombatRoutine.AutoAntiKnockback = true;
             config.Mechanics.Enabled = true;
             config.Mechanics.ControlMovement = true;
+            config.Mechanics.AutoApproachTargetInCombat = false;
             config.Mechanics.AsyncSolverEnabled = false;
             config.Mechanics.CustomDutiesDirectory = tempDir;
 
@@ -181,6 +182,7 @@ public sealed class AntiKnockbackCoordinationTests
             config.CombatRoutine.AutoAntiKnockback = true;
             config.Mechanics.Enabled = true;
             config.Mechanics.ControlMovement = true;
+            config.Mechanics.AutoApproachTargetInCombat = false;
             config.Mechanics.AsyncSolverEnabled = false;
             config.Mechanics.CustomDutiesDirectory = tempDir;
 

@@ -80,7 +80,9 @@ internal readonly ref struct ViperContext
 
     public int AoeHits => Policy.CountAoeHits(Frame);
     public bool HasCombatTargetOrAoe => HasTarget || AoeHits > 0;
-    public bool Aoe => AoeHits >= AoeThreshold || (!NativeMeleeBlocked && !MeleeReach && AoeHits > 0);
+    public bool ApproachingMeleeSoon => HasTarget
+        && Policy.TrackerSnapshot.MeleeEngagement.IsApproachingMeleeSoon(in Target, Distance, MeleeRange);
+    public bool Aoe => AoeHits >= AoeThreshold || (!NativeMeleeBlocked && !MeleeReach && AoeHits >= 2 && !ApproachingMeleeSoon);
 
     public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
 
@@ -232,7 +234,7 @@ internal readonly ref struct ViperContext
     public ViperMiniState BuildMiniState()
     {
         var aoeHits = AoeHits;
-        var aoe = aoeHits >= AoeThreshold || (!NativeMeleeBlocked && !MeleeReach && aoeHits > 0);
+        var aoe = aoeHits >= AoeThreshold || (!NativeMeleeBlocked && !MeleeReach && aoeHits >= 2 && !ApproachingMeleeSoon);
         var viceState = FrameQuery.Action(Frame, aoe ? Vicepit.Key : Vicewinder.Key);
         var ireCd = FrameQuery.Action(Frame, SerpentsIre.Key)?.CooldownRemainingMs ?? long.MaxValue;
         var burst = BurstClock;

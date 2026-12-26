@@ -592,7 +592,9 @@ public sealed class TacticalInputSlot
             | (StillnessWindow.StatusRemovedOrResolved ? (1UL << 8) : 0UL);
         h = (h ^ stillnessBits) * prime;
 
-        // 4. 活跃危险原语：顺序无关的双累加（sum + xor）归约，移除逐帧漂移的 EndSec。
+        // 4. 活跃危险原语：顺序无关的双累加（sum + xor）归约，移除逐帧漂移的 EndSec；
+        //    仅对移动队友携带型分散/点名圈（Circle/Capsule 且显式标记/AllyOwnedDynamic/归属小队成员）省略 0.5y 连续位移，
+        //    防止 7 名移动队友反复打断在途 P0Critical 求解，同时对所有敌方读条与定向 AoE（即便 OwnerEntityId != 0）保留完整空间哈希。
         var hc = Math.Clamp(HazardCount, 0, MaxHazards);
         h = (h ^ (ulong)hc) * prime;
         var hzSum = 0UL;
@@ -603,12 +605,28 @@ public sealed class TacticalInputSlot
             var item = basis;
             item = (item ^ hz.Id) * prime;
             item = (item ^ (((ulong)hz.Kind) | ((ulong)hz.Certainty << 8) | ((ulong)hz.KnockbackMode << 16))) * prime;
-            item = (item ^ PackQuantized2(hz.Origin.X, hz.Origin.Y, 2f)) * prime;
-            item = (item ^ PackQuantized2(hz.SecondaryPoint.X, hz.SecondaryPoint.Y, 2f)) * prime;
-            item = (item ^ PackQuantized2(hz.Param1, hz.Param2, 2f)) * prime;
-            item = (item ^ PackQuantized2(hz.FacingRadians, hz.Param3, 5f)) * prime;
-            item = (item ^ PackQuantized2(hz.LinearVelocity.X, hz.LinearVelocity.Y, 4f)) * prime;
-            item = (item ^ PackQuantized2(hz.AngularVelocityRadPerSec, hz.DangerWeight, 4f)) * prime;
+            var suppressMovingAllyJitter = hz.OwnerEntityId != 0UL
+                && hz.Kind is HazardKind.Circle or HazardKind.Capsule
+                && (hz.SuppressSpatialPreemptionJitter
+                    || hz.Certainty == HazardCertainty.AllyOwnedDynamic
+                    || IsOwnerInAllies(hz.OwnerEntityId));
+            if (!suppressMovingAllyJitter)
+            {
+                if (hz.OwnerEntityId != 0UL)
+                    item = (item ^ hz.OwnerEntityId) * prime;
+                item = (item ^ PackQuantized2(hz.Origin.X, hz.Origin.Y, 2f)) * prime;
+                item = (item ^ PackQuantized2(hz.SecondaryPoint.X, hz.SecondaryPoint.Y, 2f)) * prime;
+                item = (item ^ PackQuantized2(hz.Param1, hz.Param2, 2f)) * prime;
+                item = (item ^ PackQuantized2(hz.FacingRadians, hz.Param3, 5f)) * prime;
+                item = (item ^ PackQuantized2(hz.LinearVelocity.X, hz.LinearVelocity.Y, 4f)) * prime;
+                item = (item ^ PackQuantized2(hz.AngularVelocityRadPerSec, hz.DangerWeight, 4f)) * prime;
+            }
+            else
+            {
+                item = (item ^ hz.OwnerEntityId) * prime;
+                item = (item ^ PackQuantized2(hz.Param1, hz.Param2, 2f)) * prime;
+                item = (item ^ PackQuantized2(hz.Param3, hz.DangerWeight, 4f)) * prime;
+            }
             var sc = hz.StateCondition;
             item = (item ^ ((ulong)sc.ImmuneWhenAny | ((ulong)sc.VulnerableOnlyWhenAny << 8) | ((ulong)sc.IslandIdPlusOne << 16))) * prime;
             if (hz.Kind == HazardKind.Polygon && hz.VertexCount > 0)
@@ -709,6 +727,17 @@ public sealed class TacticalInputSlot
         h = (h ^ affXor) * prime;
 
         return h == 0UL ? 1UL : h;
+    }
+
+    private bool IsOwnerInAllies(ulong entityId)
+    {
+        var ac = Math.Clamp(AllyCount, 0, MaxAllies);
+        for (var i = 0; i < ac; i++)
+        {
+            if (Allies[i].EntityId == entityId)
+                return true;
+        }
+        return false;
     }
 
     private static ulong Quantize(float value, float scale) =>

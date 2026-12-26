@@ -94,6 +94,13 @@ internal readonly ref struct ReaperGcdContext(
     public bool HasSoulsow => ReaperPolicy.HasStatus(Frame, SoulsowStatus);
     public bool HasEnhancedHarpe => ReaperPolicy.HasStatus(Frame, EnhancedHarpeStatus);
 
+    public bool ApproachingMeleeSoon =>
+        Policy.TrackerSnapshot.MeleeEngagement.IsApproachingMeleeSoon(in Target, Distance, MeleeRange);
+
+    public bool AllowSingleTargetMidRangeWhorl =>
+        Policy.TrackerSnapshot.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
+            Frame, in Target, Distance, DowntimeInMs, autoRangedFillerEnabled: true, MeleeRange);
+
     public bool AllowHardcastHarpe
     {
         get

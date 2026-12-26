@@ -43,7 +43,7 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
     /// <summary>技能超距/视线受阻反馈有效时长（毫秒）。</summary>
     public const long RangeFeedbackTtlMs = 1_500L;
 
-    private const float TankEnterRangeYalms = 3.0f;
+    private const float TankEnterRangeYalms = 2.8f;
     private const float TankStopRangeYalms = 2.0f;
     private const float MeleeEnterRangeYalms = 2.8f;
     private const float MeleeStopRangeYalms = 1.8f;

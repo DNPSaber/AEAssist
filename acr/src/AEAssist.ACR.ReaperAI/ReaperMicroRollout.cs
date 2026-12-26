@@ -319,8 +319,7 @@ internal static class ReaperMicroRollout
         if (state.WithinMelee)
             return false;
 
-        return state.Moving
-            || state.EnshroudedRemainingMs <= (long)state.LemureShroud * ReapingGcdMs + EnshroudHarpeSafeMarginMs
+        return state.EnshroudedRemainingMs <= (long)state.LemureShroud * ReapingGcdMs + EnshroudHarpeSafeMarginMs
             || state.FightRemainingMs <= 4L * state.GcdMs
             || state.DowntimeInMs <= 4L * state.GcdMs;
     }

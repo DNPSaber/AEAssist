@@ -298,7 +298,12 @@ public sealed class TacticalActuationBridge
             out var mobilityRequestedPreFacing,
             out var holdPositionForPreFacing);
 
-        var mobilityHandlingMoveNow = _mobilityState.LastRequest.HasValue || _mobilityState.IsAwaitingPreFacing;
+        var inMobilityPostSubmitSlide = _mobilityState.LastObservedConfirmedActionId != 0u
+            && nowMs < _mobilityState.LocalDedupUntilMs;
+        var mobilityHandlingMoveNow = _mobilityState.LastRequest.HasValue
+            || _mobilityState.IsAwaitingPreFacing
+            || result.PlannedMobility.HasAction
+            || inMobilityPostSubmitSlide;
 
         // 移动接管仲裁。
         var hasActiveHazardOrBranch = activeHazards.Length > 0
@@ -323,7 +328,8 @@ public sealed class TacticalActuationBridge
             perception.LocalPlayerSlot,
             out takeoverReason,
             suppressBlockableKnockbackBeyondSec: objective.SuppressBlockableKnockbackTakeoverBeyondSec,
-            suppressPureWalkTakeover: objective.IsMobilityReEngageOnly && !result.PlannedMobility.HasAction);
+            suppressPureWalkTakeover: !objective.IsCombatRangeApproach && objective.IsMobilityReEngageOnly && !result.PlannedMobility.HasAction,
+            isCombatRangeApproach: objective.IsCombatRangeApproach);
         LastTakeoverActive = takeoverActive;
         LastTakeoverReason = takeoverReason;
 
@@ -335,6 +341,8 @@ public sealed class TacticalActuationBridge
             && !perception.HasSprintStatus
             && !gate.SprintBlockedBySpecialMode
             && !mobilityHandlingMoveNow;
+        var suppressUptimeSprint = plannerRuntime.LastGuardReason == RealtimeGuardReason.TrackingDeviationFallback
+            || objective.HasRecentMobilityAction;
         SprintReservationSystem.Update(
             ref _sprintState,
             in frame,
@@ -358,7 +366,8 @@ public sealed class TacticalActuationBridge
             objective.IsSoftChoreographyDrift,
             HasUpcomingSprintReservation(in frame, perception.CurrentStageId),
             playerXZ,
-            ResolveCombatRoutineService());
+            ResolveCombatRoutineService(),
+            suppressUptimeSprint);
 
         // System 4：步行与锁向仲裁系统。
         LatestMicroRequest = WalkAndFacingArbiterSystem.BuildMicroRequest(
@@ -470,7 +479,8 @@ public sealed class TacticalActuationBridge
         int localPlayerSlot,
         out MechanicsTakeoverReason reason,
         float suppressBlockableKnockbackBeyondSec = float.PositiveInfinity,
-        bool suppressPureWalkTakeover = false)
+        bool suppressPureWalkTakeover = false,
+        bool isCombatRangeApproach = false)
     {
         if (!controlMove)
         {
@@ -493,7 +503,7 @@ public sealed class TacticalActuationBridge
         }
 
         var allowHazardTakeover = !suppressPureWalkTakeover
-            && (hasActiveHazardOrBranch || !isUnboundedArena || goal.Kind != GoalKind.None);
+            && (hasActiveHazardOrBranch || !isUnboundedArena || goal.Kind != GoalKind.None || isCombatRangeApproach);
         if (allowHazardTakeover && movePermitted && result.NeedsMove && result.Tier is SolveTier.L0Analytic or SolveTier.L1CoarseSipp or SolveTier.L2AnalyticRefined or SolveTier.Unavoidable)
         {
             reason = MechanicsTakeoverReason.HazardAvoidance;

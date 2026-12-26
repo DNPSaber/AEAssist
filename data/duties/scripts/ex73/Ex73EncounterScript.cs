@@ -456,7 +456,6 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
         private bool _active;
         private ulong _sourceId;
         private ulong _targetId;
-        private float _startSec;
         private float _endSec;
         private int _hitsRemaining;
 
@@ -484,7 +483,6 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             _active = true;
             _sourceId = caster.EntityId;
             _targetId = cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.TargetId;
-            _startSec = nowSec;
             _endSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f) + 1.2f;
             _hitsRemaining = 2;
         }
@@ -552,9 +550,10 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                 return;
 
             var facing = MechanicsMath.FacingBetween(boss.PosXZ, target.PosXZ);
+            var startSec = MathF.Max(world.NowSec, _endSec - 0.35f);
             sink.SubmitHazard(HazardSpec.Cone(
-                boss.PosXZ, facing, 100f, 50f * DegToRad, _startSec, _endSec,
-                HazardCertainty.DeterministicStatic, 0UL, AidBlueShockwave, dangerWeight: 4f));
+                boss.PosXZ, facing, 100f, 50f * DegToRad, startSec, _endSec,
+                HazardCertainty.AllyOwnedDynamic, _targetId, AidBlueShockwave, dangerWeight: 4f, actionId: AidBlueShockwave));
         }
     }
 

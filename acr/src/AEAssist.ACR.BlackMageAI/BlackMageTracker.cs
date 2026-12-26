@@ -892,15 +892,6 @@ internal sealed class BlackMageTracker
             return;
         }
 
-        if (!hasStoch && !planEval.HasPlan && scriptReserveMin <= 0)
-        {
-            _cachedInstantFloor = 0;
-            _cachedPolyFloor = 0;
-            _reserveBlocksGreedySwift = false;
-            _reserveBlocksGreedyTriple = false;
-            return;
-        }
-
         var timelineNowMs = frame.Encounter.InCombat != true
             ? 0L
             : frame.Encounter.CombatElapsedMs is { } elapsed
@@ -924,6 +915,20 @@ internal sealed class BlackMageTracker
             _cachedPolyFloor = 0;
             _reserveBlocksGreedySwift = false;
             _reserveBlocksGreedyTriple = false;
+            return;
+        }
+
+        var liveMechanicsConservative = mob.IsAvailable
+            && _turretMode == BlmTurretMode.Conservative
+            && frame.Encounter.InCombat == true
+            && !(hasAttackTarget && IsCurrentTargetDummy(frame));
+
+        if (!hasStoch && !planEval.HasPlan && scriptReserveMin <= 0)
+        {
+            _cachedInstantFloor = 0;
+            _cachedPolyFloor = 0;
+            _reserveBlocksGreedySwift = liveMechanicsConservative;
+            _reserveBlocksGreedyTriple = liveMechanicsConservative;
             return;
         }
 
@@ -1020,8 +1025,24 @@ internal sealed class BlackMageTracker
         var dRes = Math.Max(0.0, rInst - iAvail);
         _cachedInstantFloor = rInst;
         _cachedPolyFloor = polyFloor;
-        _reserveBlocksGreedySwift = rInst > 0 && iAvail <= rInst + 1.0;
-        _reserveBlocksGreedyTriple = dRes > 0.0;
+        _reserveBlocksGreedySwift = (rInst > 0 && iAvail <= rInst + 1.0) || liveMechanicsConservative;
+        _reserveBlocksGreedyTriple = dRes > 0.0 || liveMechanicsConservative;
+    }
+
+    private static bool IsCurrentTargetDummy(ICombatFrame frame)
+    {
+        if (frame.Player.CurrentTargetObjectId is not { } targetId || targetId == 0)
+            return false;
+
+        var entities = frame.Entities.Span;
+        for (var i = 0; i < entities.Length; i++)
+        {
+            ref readonly var entity = ref entities[i];
+            if (entity.ObjectId == targetId)
+                return entity.IsDummy == true;
+        }
+
+        return false;
     }
 
     /// <summary>评估 <see cref="MovementPlanIntent"/> 的目标可选中感知瞬发需求、k=1..4 滑步链与零分配移动承诺。</summary>

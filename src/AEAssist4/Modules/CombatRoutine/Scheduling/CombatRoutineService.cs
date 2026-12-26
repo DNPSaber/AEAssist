@@ -1248,8 +1248,26 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         PublishMeleePositionalSnapshot(in frame, preConsumerDesiredPositional, preConsumerPositionalActive ? _execution.LastGcdActionId : 0u);
 
         // 3. 同步帧观察回调槽：显式解耦 !IsPaused && !IsStopped 门控，暂停或停机时仍可执行避险求解、雷达快照刷新与副本流程感知。
+        var schedulerNowMs = frame.Header.SampledAtMs;
+        var pendingCastTotalMs = 0L;
+        var pendingCastRemainingMs = 0L;
+        var hasPendingQueuedHardcast = executionEnabled && !IsPaused && !IsStopped
+            && _execution.TryGetPendingQueuedHardcast(schedulerNowMs, out pendingCastTotalMs, out pendingCastRemainingMs);
+        var hasRecentMobilityAction = executionEnabled && !IsPaused && !IsStopped
+            && _execution.HasRecentMobilitySubmission(schedulerNowMs);
         foreach (var consumer in _frameConsumers)
+        {
+            if (consumer is MechanicsCoordinator mechanicsCoordinator)
+            {
+                mechanicsCoordinator.ObjectiveBuilder.UpdateSchedulerRuntimeHints(
+                    schedulerNowMs,
+                    hasPendingQueuedHardcast,
+                    pendingCastTotalMs,
+                    pendingCastRemainingMs,
+                    hasRecentMobilityAction);
+            }
             consumer.OnCombatFrame(in frame, IsPaused, IsStopped);
+        }
         _frameConsumersNotified = true;
 
         if (_mechanicsActuation is not null)

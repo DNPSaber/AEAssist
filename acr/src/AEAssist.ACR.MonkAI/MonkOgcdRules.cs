@@ -93,20 +93,12 @@ internal static class MonkOgcdRules
     // 1b. 离开近战且无 5 码范围命中时：满足直线群攻收益、开启自动斗气且停滞达到防抖窗、高斗气防溢出或终战/停手倾泻时，以空闲能力技释放空鸣拳/万象斗气圈。
     private static ResolverResult OgcdHowlingFistRanged(in MonkOgcdContext ctx)
     {
-        var rofUrgentRanged = ctx.RofActive && MonkPolicy.Remaining(ctx.Frame, RiddleOfFireStatus) <= 2_000;
-        var bhUrgentRanged = ctx.BrotherhoodActive && MonkPolicy.Remaining(ctx.Frame, BrotherhoodStatus) <= 2_000;
         if (!ctx.Frame.AoeDisabled
             && ctx.Level >= HowlingFistLevel
             && ctx.Gauge.Chakra >= ChakraCost
             && !MonkPolicy.IsChakraSpenderOnDebounce(ctx.Frame)
             && !ctx.YieldChakraForBurst
-            && (ctx.ChakraLineHits * ctx.AoePotency > ctx.SinglePotency
-                || ctx.RangedChakraStallMs >= MonkPolicy.RangedChakraStallDebounceMs
-                || rofUrgentRanged
-                || bhUrgentRanged
-                || ctx.Gauge.Chakra >= MonkPolicy.ChakraHardOvercapThreshold
-                || ctx.FightEnding
-                || ctx.DowntimeSoon)
+            && CanUseOutOfMeleeHowlingFist(in ctx)
             && MonkPolicy.ReadyOnTarget(ctx.Frame, HowlingFist, ctx.Target, ctx.Distance is <= EnlightenmentLineLength))
         {
             var ogcd = IntentBuild.Ogcd(HowlingFist.Key, target: ctx.Hostile);
@@ -114,6 +106,27 @@ internal static class MonkOgcdRules
         }
 
         return ResolverResult.NoDecision;
+    }
+
+    private static bool CanUseOutOfMeleeHowlingFist(in MonkOgcdContext ctx)
+    {
+        if (ctx.ChakraLineHits * ctx.AoePotency > ctx.SinglePotency)
+            return true;
+
+        if (ctx.ApproachingMeleeSoon && !ctx.FightEnding)
+            return false;
+
+        if (ctx.ChakraLineHits >= 2)
+            return true;
+
+        var rofUrgentRanged = ctx.RofActive && MonkPolicy.Remaining(ctx.Frame, RiddleOfFireStatus) <= 2_000;
+        var bhUrgentRanged = ctx.BrotherhoodActive && MonkPolicy.Remaining(ctx.Frame, BrotherhoodStatus) <= 2_000;
+        return ctx.RangedChakraStallMs >= MonkPolicy.RangedChakraStallDebounceMs
+            || rofUrgentRanged
+            || bhUrgentRanged
+            || ctx.Gauge.Chakra >= MonkPolicy.ChakraHardOvercapThreshold
+            || ctx.FightEnding
+            || ctx.DowntimeSoon;
     }
 
     // 2a. 义结金兰（对齐开场团辅窗）
@@ -231,9 +244,11 @@ internal static class MonkOgcdRules
 
     private static ResolverResult PickChakraSpender(in MonkOgcdContext ctx)
     {
+        var allowHowlingFist = ctx.ChakraLineHits * ctx.AoePotency > ctx.SinglePotency
+            || (!ctx.MeleeReachable && CanUseOutOfMeleeHowlingFist(in ctx));
         if (ctx.Level >= HowlingFistLevel
             && !ctx.Frame.AoeDisabled
-            && (!ctx.MeleeReachable || ctx.ChakraLineHits * ctx.AoePotency > ctx.SinglePotency)
+            && allowHowlingFist
             && MonkPolicy.ReadyOnTarget(ctx.Frame, HowlingFist, ctx.Target, ctx.Distance is <= EnlightenmentLineLength))
         {
             return IntentBuild.Ogcd(HowlingFist.Key, target: ctx.Hostile);

@@ -81,6 +81,12 @@ public sealed class CombatScheduler
     private AttemptId _pendingLockAttemptId;
     private long _pendingLockStartMs;
     private long _pendingLockUntilMs = long.MinValue;
+    // 记录 FFXIV 450ms 原生排队窗内已提交但尚未体现在 frame.Player.IsCasting 的硬读条 GCD，以及近期位移技提交时刻（含 ACR 主动位移）。
+    private AttemptId _pendingQueuedCastAttemptId;
+    private long _pendingQueuedCastTotalMs;
+    private long _pendingQueuedCastStartsAtMs;
+    private long _pendingQueuedCastExpiresAtMs = long.MinValue;
+    private long _lastAnyMobilitySubmittedAtMs = long.MinValue;
     // 结算上下文：逐帧更新后由 OnAttemptTransition 读取；detach 场景下 _settleFrame 为 null。
     private long _settleAtMs;
     private IRotationCallbackHost? _settleRotation;
@@ -178,6 +184,27 @@ public sealed class CombatScheduler
     public ExecutionHostState LastHostState { get; private set; }
     // 当前 GCD 周期内已提交的 GCD 实际动作 ID（供近战身位广播第一层使用）。
     internal uint LastGcdActionId => _lastGcdActionId;
+
+    /// <summary>查询是否处于已提交原生排队硬读条尚未起条的短暂过渡窗内（零堆分配，防止机制模块在起条前抢步拉断读条）。</summary>
+    internal bool TryGetPendingQueuedHardcast(long nowMs, out long castTotalMs, out long remainingCastMs)
+    {
+        if (_pendingQueuedCastTotalMs <= 0L || nowMs > _pendingQueuedCastExpiresAtMs)
+        {
+            castTotalMs = 0L;
+            remainingCastMs = 0L;
+            return false;
+        }
+
+        castTotalMs = _pendingQueuedCastTotalMs;
+        remainingCastMs = Math.Max(0L, _pendingQueuedCastStartsAtMs - nowMs) + _pendingQueuedCastTotalMs;
+        return remainingCastMs > 0L;
+    }
+
+    /// <summary>查询调度器近期是否提交过任意主动位移技（含 ACR 发起的以太步/魔纹步，用于滑行期间抑制非生存疾跑）。</summary>
+    internal bool HasRecentMobilitySubmission(long nowMs, long windowMs = 900L) =>
+        _lastAnyMobilitySubmittedAtMs != long.MinValue
+        && nowMs >= _lastAnyMobilitySubmittedAtMs
+        && (nowMs - _lastAnyMobilitySubmittedAtMs) <= windowMs;
 
     /// <summary>Updates pre-cast stop-flush handshake state from movement arbitration (zero allocation).</summary>
     public void SetStopFlushState(
@@ -2041,6 +2068,26 @@ public sealed class CombatScheduler
             : null;
         // 地面目标把锁定下来的坐标一并记账：ObjectId 目标没有位置，报 null。
         var resolvedCastTimeMs = castTimeMs ?? frozen.ExpectedCastTimeMs;
+        var queuedHardcastMs = resolvedCastTimeMs;
+        if (queuedHardcastMs <= 0L && intent.Lane == ActionLane.Gcd)
+        {
+            queuedHardcastMs = _actions?.GetCastTimeMs(frozen.ActualId)
+                ?? FrameQuery.Action(_callbackFrame, intent.ActionKey)?.CastTimeMs
+                ?? 0L;
+        }
+        if (intent.Lane == ActionLane.Gcd && queuedHardcastMs > 0L)
+        {
+            _pendingQueuedCastAttemptId = id;
+            _pendingQueuedCastTotalMs = queuedHardcastMs;
+            _pendingQueuedCastStartsAtMs = state.NowMs + Math.Max(0L, (long)MathF.Ceiling(state.GcdRemainingMs));
+            _pendingQueuedCastExpiresAtMs = _pendingQueuedCastStartsAtMs + 250L;
+        }
+        else if (intent.Lane == ActionLane.Gcd)
+        {
+            ClearPendingQueuedCast();
+        }
+        if (JobMobilityProfile.TryGetAbility(frozen.ActualId, out _))
+            _lastAnyMobilitySubmittedAtMs = state.NowMs;
         var expiresAt = state.NowMs + AttemptWindowMs(intent.Kind) + resolvedCastTimeMs;
         var attempt = new ActionAttempt(id, state.ActorId, intent.ActionKey, intent.Kind, frozen.ActualId, intent.Lane, targetObjectId, (long)maxBoundary, expiresAt, ActionAttemptState.Submitted, state.GcdCycle, intent.Source)
         {
@@ -2122,6 +2169,8 @@ public sealed class CombatScheduler
         _settleFrame = frame;
         _settleDeliver = deliver;
         _settleHoldCasts = holdCasts;
+        if (frame.Player.IsCasting == true)
+            ClearPendingQueuedCast();
         _attempts.Correlate(frame.Events, _epoch, _onAttemptTransition, IsServerActionEffectAvailable, _onAttemptLocallyDispatched, ActionEffectTargetSource);
         // 道具/药水没有动作事件，改看道具自己的复唱有没有起转——那是"喝下去了"的唯一证据。
         _attempts.ConfirmItems(frame, _onAttemptTransition);
@@ -2167,6 +2216,8 @@ public sealed class CombatScheduler
     private void OnAttemptTransition(int index, ActionAttemptState state, ContractErrorCode evidence)
     {
         var attempt = _attempts.Attempts[index];
+        if (attempt.Id == _pendingQueuedCastAttemptId)
+            ClearPendingQueuedCast();
         if (attempt.Id == _pendingLockAttemptId)
         {
             if (state is ActionAttemptState.Rejected or ActionAttemptState.TimedOut or ActionAttemptState.Cancelled)
@@ -2439,11 +2490,20 @@ public sealed class CombatScheduler
             throw new ArgumentException($"Duplicate or empty {kind}.");
     }
 
+    private void ClearPendingQueuedCast()
+    {
+        _pendingQueuedCastAttemptId = default;
+        _pendingQueuedCastTotalMs = 0L;
+        _pendingQueuedCastStartsAtMs = 0L;
+        _pendingQueuedCastExpiresAtMs = long.MinValue;
+    }
+
     private void ClearPendingAnimationLock()
     {
         _pendingLockAttemptId = default;
         _pendingLockStartMs = 0;
         _pendingLockUntilMs = long.MinValue;
+        ClearPendingQueuedCast();
     }
 
     private float PendingAnimationLockRemainingMs(long nowMs)

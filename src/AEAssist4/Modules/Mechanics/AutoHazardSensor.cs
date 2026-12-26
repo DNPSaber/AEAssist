@@ -27,6 +27,10 @@ public sealed class AutoHazardSensor
     private const float DefaultMapEffectRadiusYalms = 6.0f;
     private const float DefaultMapEffectDurationSec = 4.5f;
     private const int MaxTrackedEvents = 32;
+    private const int MaxTrackedLiveCasts = 32;
+    private const int MaxTrailingCasts = 32;
+    private const float CastRemainingZeroFallbackSec = 0.25f;
+    private const float TrailingArmMaxRemainingSec = 0.65f;
     private const int MaxSourceTracks = 8;
 
     private struct SourceSeqEntry
@@ -36,12 +40,33 @@ public sealed class AutoHazardSensor
         public bool Used;
     }
 
+    private struct LiveCastTrack
+    {
+        public ulong CasterId;
+        public uint ActionId;
+        public HazardPrimitive Hazard;
+        public float LastRemainingSec;
+        public bool SeenThisFrame;
+    }
+
+    private struct TrailingCastHazard
+    {
+        public ulong CasterId;
+        public uint ActionId;
+        public HazardPrimitive Hazard;
+        public float ExpireAtSec;
+    }
+
     private readonly IMemApiData _data;
     private readonly IMemApiCombatEventCapture? _eventCapture;
     private readonly CombatEvent[] _captureScratch = new CombatEvent[64];
     private readonly TrackedEventHazard[] _eventHazards = new TrackedEventHazard[MaxTrackedEvents];
     private readonly SourceSeqEntry[] _sourceSeqs = new SourceSeqEntry[MaxSourceTracks];
+    private readonly LiveCastTrack[] _liveCasts = new LiveCastTrack[MaxTrackedLiveCasts];
+    private readonly TrailingCastHazard[] _trailingCasts = new TrailingCastHazard[MaxTrailingCasts];
     private int _activeEventHazardCount;
+    private int _liveCastCount;
+    private int _trailingCastCount;
 
     /// <summary>Constructs the automatic hazard sensor.</summary>
     public AutoHazardSensor(IMemApiData data, IMemApiCombatEventCapture? eventCapture = null)
@@ -63,9 +88,13 @@ public sealed class AutoHazardSensor
     public void ResetTransientEvents(bool preserveSequenceCursors)
     {
         Array.Clear(_eventHazards);
+        Array.Clear(_liveCasts);
+        Array.Clear(_trailingCasts);
         if (!preserveSequenceCursors)
             Array.Clear(_sourceSeqs);
         _activeEventHazardCount = 0;
+        _liveCastCount = 0;
+        _trailingCastCount = 0;
     }
 
     /// <summary>
@@ -135,6 +164,9 @@ public sealed class AutoHazardSensor
             ResetTransientEvents();
         }
 
+        for (var i = 0; i < _liveCastCount; i++)
+            _liveCasts[i].SeenThisFrame = false;
+
         var written = 0;
 
         // 1. Scan hostile entities AND untargetable non-party BattleNpc casters.
@@ -160,16 +192,40 @@ public sealed class AutoHazardSensor
             if (!ShouldEmitAutoGeometry(in geom, isOnlineAoe))
                 continue;
 
-            var castRemainingSec = entity.CastRemainingMs is { } remMs && remMs > 0
-                ? remMs / 1000f
+            // CastRemainingMs == 0 表示读条已走到服务端延迟末帧，按 0.25s 临近结算保活而非跳回 3.0s 误判宽裕。
+            var castRemainingSec = entity.CastRemainingMs is { } remMs
+                ? (remMs > 0 ? remMs / 1000f : CastRemainingZeroFallbackSec)
                 : 3.0f;
 
             if (TryBuildGeometryHazard(in entity, in geom, actionId, castRemainingSec, nowSec, playerId, in playerSnapshot, entities, party, out var hazard))
             {
+                UpsertLiveCast(entity.ObjectId, actionId, in hazard, castRemainingSec);
+                RemoveTrailingCast(entity.ObjectId, actionId);
                 if (written < metadataDestination.Length)
                     metadataDestination[written] = new HazardMetadata(actionId, 0u, HazardSourceKind.AutoCast);
                 destination[written++] = hazard;
             }
+        }
+
+        // 1b. 对刚结束咏唱且尚未被 ActionEffect 确认的自动读条施加穿尾延迟余量，防近战提前踩入服务端延迟快照。
+        PromoteFinishedLiveCastsToTrailing(nowSec, engineOwnedActionIds);
+        for (var i = _trailingCastCount - 1; i >= 0; i--)
+        {
+            if (nowSec >= _trailingCasts[i].ExpireAtSec || IsEngineOwnedActionId(_trailingCasts[i].ActionId, engineOwnedActionIds))
+            {
+                _trailingCastCount--;
+                if (i < _trailingCastCount)
+                    _trailingCasts[i] = _trailingCasts[_trailingCastCount];
+                _trailingCasts[_trailingCastCount] = default;
+            }
+        }
+
+        for (var i = 0; i < _trailingCastCount && written < destination.Length; i++)
+        {
+            ref readonly var tc = ref _trailingCasts[i];
+            if (written < metadataDestination.Length)
+                metadataDestination[written] = new HazardMetadata(tc.ActionId, 0u, HazardSourceKind.AutoCast);
+            destination[written++] = tc.Hazard with { StartSec = nowSec, EndSec = tc.ExpireAtSec };
         }
 
         // 2. Append generic event hazards (skipping engine-owned IDs in per-ID mode).
@@ -257,6 +313,13 @@ public sealed class AutoHazardSensor
                 continue;
             }
 
+            if (ev.Kind is CombatEventKind.ActionEffect or CombatEventKind.CastCancelled && ev.ActionId != 0u)
+            {
+                RemoveLiveCast(ev.ActorObjectId, ev.ActionId);
+                RemoveTrailingCast(ev.ActorObjectId, ev.ActionId);
+                continue;
+            }
+
             if (ev.Kind == CombatEventKind.Headmarker)
             {
                 if (ev.ActionId != 0u && IsEngineOwnedActionId(ev.ActionId, engineOwnedHeadmarkerIds))
@@ -335,6 +398,107 @@ public sealed class AutoHazardSensor
                         nowSec + DefaultMapEffectDurationSec));
                     break;
                 }
+            }
+        }
+    }
+
+    private void UpsertLiveCast(ulong casterId, uint actionId, in HazardPrimitive hazard, float remainingSec)
+    {
+        for (var i = 0; i < _liveCastCount; i++)
+        {
+            if (_liveCasts[i].CasterId == casterId && _liveCasts[i].ActionId == actionId)
+            {
+                _liveCasts[i].Hazard = hazard;
+                _liveCasts[i].LastRemainingSec = remainingSec;
+                _liveCasts[i].SeenThisFrame = true;
+                return;
+            }
+        }
+
+        if (_liveCastCount < _liveCasts.Length)
+        {
+            _liveCasts[_liveCastCount++] = new LiveCastTrack
+            {
+                CasterId = casterId,
+                ActionId = actionId,
+                Hazard = hazard,
+                LastRemainingSec = remainingSec,
+                SeenThisFrame = true
+            };
+        }
+    }
+
+    private void RemoveLiveCast(ulong casterId, uint actionId)
+    {
+        for (var i = _liveCastCount - 1; i >= 0; i--)
+        {
+            if (_liveCasts[i].CasterId == casterId && _liveCasts[i].ActionId == actionId)
+            {
+                _liveCastCount--;
+                if (i < _liveCastCount)
+                    _liveCasts[i] = _liveCasts[_liveCastCount];
+                _liveCasts[_liveCastCount] = default;
+            }
+        }
+    }
+
+    private void RemoveTrailingCast(ulong casterId, uint actionId)
+    {
+        for (var i = _trailingCastCount - 1; i >= 0; i--)
+        {
+            if (_trailingCasts[i].CasterId == casterId && _trailingCasts[i].ActionId == actionId)
+            {
+                _trailingCastCount--;
+                if (i < _trailingCastCount)
+                    _trailingCasts[i] = _trailingCasts[_trailingCastCount];
+                _trailingCasts[_trailingCastCount] = default;
+            }
+        }
+    }
+
+    private void PromoteFinishedLiveCastsToTrailing(float nowSec, ReadOnlySpan<uint> engineOwnedActionIds)
+    {
+        var trailingMarginSec = LatencyBudgetModel.Default.ComputeTrailingReentryMarginSec(confirmedByActionEffect: false);
+        for (var i = _liveCastCount - 1; i >= 0; i--)
+        {
+            if (_liveCasts[i].SeenThisFrame)
+                continue;
+
+            var finished = _liveCasts[i];
+            _liveCastCount--;
+            if (i < _liveCastCount)
+                _liveCasts[i] = _liveCasts[_liveCastCount];
+            _liveCasts[_liveCastCount] = default;
+
+            if (trailingMarginSec <= 0f
+                || finished.LastRemainingSec > TrailingArmMaxRemainingSec
+                || IsEngineOwnedActionId(finished.ActionId, engineOwnedActionIds))
+            {
+                continue;
+            }
+
+            var expireAt = nowSec + trailingMarginSec;
+            var updated = false;
+            for (var j = 0; j < _trailingCastCount; j++)
+            {
+                if (_trailingCasts[j].CasterId == finished.CasterId && _trailingCasts[j].ActionId == finished.ActionId)
+                {
+                    _trailingCasts[j].Hazard = finished.Hazard;
+                    _trailingCasts[j].ExpireAtSec = MathF.Max(_trailingCasts[j].ExpireAtSec, expireAt);
+                    updated = true;
+                    break;
+                }
+            }
+
+            if (!updated && _trailingCastCount < _trailingCasts.Length)
+            {
+                _trailingCasts[_trailingCastCount++] = new TrailingCastHazard
+                {
+                    CasterId = finished.CasterId,
+                    ActionId = finished.ActionId,
+                    Hazard = finished.Hazard,
+                    ExpireAtSec = expireAt
+                };
             }
         }
     }

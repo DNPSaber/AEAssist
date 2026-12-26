@@ -244,9 +244,14 @@ internal static class MobilityFsmSystem
                     state.PreFacingWaitStartedMs = nowMs;
 
                 var waitElapsedMs = Math.Max(0L, nowMs - state.PreFacingWaitStartedMs);
-                // 按单调等待超时（400ms）中止卡死的预转向并回退步行；
-                // 不再拿 result.EarliestThreatSec（持续危险等于 StartSec == nowSec）误判为即将命中而首帧放弃救命位移。
-                if (waitElapsedMs >= PreFacingTimeoutMs)
+                // 按单调等待超时（400ms）或紧迫生存余量（0 <= SlackToDeadlineSec < 0.25s）中止预转向并回退步行；
+                // 当计划为必选求生位移且步行余量已 < 0（步行已无可能逃脱，如舞者必死圈内前冲）时，保留预转向窗口直至对齐或超时，绝不在首帧放弃唯一救命位移。
+                var walkCanStillEscape = !planned.IsSurvivalMandatory
+                    || (float.IsFinite(result.SlackToDeadlineSec) && result.SlackToDeadlineSec >= 0f);
+                var tightSurvivalSlack = walkCanStillEscape
+                    && float.IsFinite(result.SlackToDeadlineSec)
+                    && result.SlackToDeadlineSec < EmergencyPreFacingAbortSlackSec;
+                if (waitElapsedMs >= PreFacingTimeoutMs || tightSurvivalSlack)
                 {
                     // 预转向超时或生存死线逼近：放弃本次预转向位移，回退步行逃生。
                     CancelAll(ref state, actuationCoordinator, combatScheduler);

@@ -140,7 +140,9 @@ internal readonly ref struct MonkGcdContext
             || (MonkPolicy.CountBeastChakras(in _gauge) < BeastChakraCount && MonkPolicy.IsPerfectBalanceRecentlyUsed(Frame))
             || (Level >= MasterfulBlitzLevel && _gauge.BlitzRemainingMs > 0));
     public bool HasFormless => MonkPolicy.HasStatus(Frame, FormlessFistStatus);
-    public bool AreaOnly => !Frame.AoeDisabled && Hits > 0 && !MeleeReachable && !NativeMeleeBlocked;
+    public bool ApproachingMeleeSoon => HasTarget
+        && _tracker.MeleeEngagement.IsApproachingMeleeSoon(in _target, Distance, MeleeRange);
+    public bool AreaOnly => !Frame.AoeDisabled && Hits >= 2 && !MeleeReachable && !NativeMeleeBlocked && !ApproachingMeleeSoon;
     public bool UseAoeCombo => !Frame.AoeDisabled && (Hits >= 3 || AreaOnly);
     // 92 级起三目标仅魔猿用群攻，盗龙与猛豹仍按功力循环；近战够不到时保留群攻兜底。
     public bool UseAoeFinishers => !Frame.AoeDisabled && (AreaOnly || Hits >= (Level >= BeastChakraMasteryLevel ? 4 : 3));
@@ -301,7 +303,11 @@ internal readonly ref struct MonkOgcdContext
 
     public int Hits => Policy.ReadNearbyTargetsCached(Frame);
     public int ChakraLineHits => HasTarget ? Policy.ReadChakraLineHitsCached(Frame, in _target) : 0;
-    public bool HasUptime => MeleeReachable || (Hits > 0 && !NativeMeleeBlocked);
+    public bool ApproachingMeleeSoon => HasTarget
+        && _tracker.MeleeEngagement.IsApproachingMeleeSoon(in _target, Distance, MeleeRange);
+    // 保留 5 码内非贴近中的核心爆发能力技可用性（与关闭群攻时的 5 码爆发契约一致），
+    // 单目标超距空鸣拳由 PickChakraSpender 按 3s 停滞防抖与 2+ 目标规则独立门控。
+    public bool HasUptime => MeleeReachable || (Hits > 0 && !NativeMeleeBlocked && !ApproachingMeleeSoon);
     public long RangedChakraStallMs => _tracker.RangedChakraStallMs(Frame);
     public int SinglePotency => Level >= ForbiddenChakraLevel ? (Level >= MeleeMasteryLevel ? 400 : 310) : 180;
     public int AoePotency => Level >= EnlightenmentLevel ? 160 : 100;

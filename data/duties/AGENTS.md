@@ -16,6 +16,13 @@
 - `scripts/<key>/*EncounterScript.cs` — **180** 组非编译副本机制脚本（200 个 `.cs` 文件，另加 2 份 `flow-scripts/*.cs`，共 **202** 个脚本文件；含 **7** 份绝本与 **24** 份 7.x 零式/极神/灭暗云/量子/异闻/幻巧脚本，共 **31** 份高难副本机制脚本；`ex73`/`ex75` 等采用纯 C# `EcsEncounterModule` + `DutyEcsBuilder` + 声明式 `SetArenaModifier`/`ClearArenaModifier` + 无状态 `IDutyRuleTransformer`）。全库 **179** 个被审计副本经 BMR Layer-1 事实审计 `matched=560/560, unmatched=0, P0=0, P1=0, P2=149`；全部 **202/202** 个 `.cs` 脚本均为 **100% 纯 ASCII** 且 **0 `TODO`**，经 `AEAssist4.DutyDataGen validate --no-script-cache --strict-warnings` 并行 Roslyn 编译、`ScriptSafetyPolicy.CreateTrustEcsPolicy()`（含 `SSEC006`）语义扫描与实例化校验（0 Error / 0 Warning / 0 SafetyFail）。
 - `flow-scripts/<scriptKey>.cs` — 非编译 DutyFlow 隔离流程脚本（基于 `AEAssist4.DutyFlow.IDutyFlowScript`，经 `DutyFlowScriptHost` + `ScriptSafetyPolicy.CreateDutyFlowPolicy()` 隔离编译；现含 `1036_sastasha.cs` 读便笺选珊瑚脚本与 `1062_snowcloak.cs` 钥匙/门与多波次大厅脚本，纳入 `AEAssist4.DutyDataGen validate` 引用与安全词扫描）。
 
+## 脚本编写关键不变量
+
+- **三桶归属与诊断 ID**：组件在 `RegisterOwnedIds` 中完整注册关联 `ActionId`（含预告/视觉读条 ID）、`HeadmarkerId` 与 `TetherId`，防止 `AutoHazardSensor` 漏出重复泛化原语；全部 `HazardSpec` 显式传入 `actionId:` 以保留复盘归因。
+- **延迟快照与读条重同步**：瞬时判定 AoE 统一 `StartSec = Max(nowSec, endSec - 0.35f)`（仅持续地面/不可穿行区用 `nowSec`）；预测型定时波次须在真实 `OnCastStarted` 重同步 `EndSec` 并在等待 `OnCastFinished` 期间下限保活（配合超时清理），多波序列用 `IMechanicSink.SubmitFutureHazard` 发射第 `+1/+2` 波前瞻供读条时长约束。
+- **坦克定向死刑与多目标提交**：Boss 发射的定向坦克扇形/直线死刑（`Cone`/`Rect`）须以 `HazardCertainty.AllyOwnedDynamic` + `ownerEntityId` 提交交由 SRD 处理（避免坦克拉向期间提前抢跑再折返）；多塔/多分摊统一调用 `IMechanicSink.SubmitSlotAssignment`，禁止在循环内多次调用覆盖式 `SubmitGoal`。
+- **多房间边界与跨本泛化**：多孤岛/多隔间阶段（如监狱）按玩家所在房间提交精确边界并附 `PlatformIslandSpec` / `AffordanceSpec`，禁止用跨虚空单一外接矩形触发 `trust.arena_mismatch`；共性机制修复后须全仓检索 `data/duties/scripts/` 统一泛化。
+
 ## 修改与校验
 
 - 严禁写入 `return cfcGroupId` 假回退 `TerritoryId`、`Y=0` 塌缩或盲 `+26z` 假流程节点、以及违反 `ScriptSafetyPolicy` 的禁用命名空间/成员（如 `SetPos`/`System.IO`）。

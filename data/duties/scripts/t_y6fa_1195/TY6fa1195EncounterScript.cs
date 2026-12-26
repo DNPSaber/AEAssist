@@ -67,10 +67,12 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
 
         private struct Entry
         {
+            public ulong CasterId;
             public uint HazardId;
             public Vector2 PosXZ;
             public float RotRad;
             public float EndSec;
+            public float TimeoutSec;
         }
 
         private readonly Entry[] _entries = new Entry[MaxEntries];
@@ -94,21 +96,47 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
         {
             if (actor.DataId != OidArcaneSphere1 || _count >= MaxEntries)
                 return;
+            var endSec = nowSec + 8.6f;
             _entries[_count++] = new Entry
             {
+                CasterId = actor.EntityId,
                 HazardId = 0x119500u + _seq++,
                 PosXZ = actor.PosXZ,
                 RotRad = actor.FacingRad,
-                EndSec = nowSec + 8.6f
+                EndSec = endSec,
+                TimeoutSec = endSec + 2.0f
             };
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId != AidArcaneLightning)
+                return;
+            var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 1.0f;
+            for (var i = 0; i < _count; i++)
+            {
+                if (_entries[i].CasterId == caster.EntityId)
+                {
+                    _entries[i].PosXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                    _entries[i].RotRad = cast.RotationRad;
+                    _entries[i].EndSec = endSec;
+                    _entries[i].TimeoutSec = endSec + 1.5f;
+                    return;
+                }
+            }
         }
 
         public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
-            if (cast.ActionId == AidArcaneLightning)
+            if (cast.ActionId != AidArcaneLightning || _count <= 0)
+                return;
+            for (var i = _count - 1; i >= 0; i--)
             {
-                Array.Clear(_entries, 0, _count);
-                _count = 0;
+                if (_entries[i].CasterId == caster.EntityId)
+                {
+                    RemoveAt(i);
+                    return;
+                }
             }
         }
 
@@ -116,13 +144,8 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
         {
             for (var i = _count - 1; i >= 0; i--)
             {
-                if (world.NowSec > _entries[i].EndSec + 0.5f)
-                {
-                    var rem = _count - i - 1;
-                    if (rem > 0)
-                        Array.Copy(_entries, i + 1, _entries, i, rem);
-                    _entries[--_count] = default;
-                }
+                if (world.NowSec > _entries[i].TimeoutSec)
+                    RemoveAt(i);
             }
         }
 
@@ -131,9 +154,18 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var e = ref _entries[i];
-                var startSec = MathF.Max(world.NowSec, e.EndSec - 0.35f);
-                sink.SubmitHazard(HazardSpec.Rect(e.PosXZ, e.RotRad, 50f, 2.5f, startSec, e.EndSec, id: e.HazardId, dangerWeight: 2f));
+                var endSec = MathF.Max(e.EndSec, world.NowSec + 0.25f);
+                var startSec = MathF.Max(world.NowSec, endSec - 0.35f);
+                sink.SubmitHazard(HazardSpec.Rect(e.PosXZ, e.RotRad, 50f, 2.5f, startSec, endSec, ownerEntityId: e.CasterId, id: e.HazardId, dangerWeight: 2f, actionId: AidArcaneLightning));
             }
+        }
+
+        private void RemoveAt(int index)
+        {
+            var rem = _count - index - 1;
+            if (rem > 0)
+                Array.Copy(_entries, index + 1, _entries, index, rem);
+            _entries[--_count] = default;
         }
     }
 
@@ -184,7 +216,7 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
 
         public override void Update(in EncounterWorldView world)
         {
-            if (_active && world.NowSec > _endSec + 0.25f)
+            if (_active && world.NowSec > _endSec + 1.5f)
                 _active = false;
         }
 
@@ -193,10 +225,11 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
             if (!_active || _arcane.ActiveCount != 0)
                 return;
 
-            var startSec = MathF.Max(world.NowSec, _endSec - 0.35f);
+            var endSec = MathF.Max(_endSec, world.NowSec + 0.25f);
+            var startSec = MathF.Max(world.NowSec, endSec - 0.35f);
             var spec = _isDonut
-                ? HazardSpec.Donut(_posXZ, 8f, 30f, startSec, _endSec, id: 0x119520u, dangerWeight: 2f)
-                : HazardSpec.Cone(_posXZ, _rotRad, 50f, 40f * DegToRad, startSec, _endSec, id: 0x119521u, dangerWeight: 2f);
+                ? HazardSpec.Donut(_posXZ, 8f, 30f, startSec, endSec, id: 0x119520u, dangerWeight: 2f, actionId: AidStranglingCoil)
+                : HazardSpec.Cone(_posXZ, _rotRad, 50f, 40f * DegToRad, startSec, endSec, id: 0x119521u, dangerWeight: 2f, actionId: AidSusurrantBreath);
             sink.SubmitHazard(in spec);
         }
     }
@@ -212,10 +245,12 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
 
         private struct Entry
         {
+            public ulong CasterId;
             public uint HazardId;
             public Vector2 PosXZ;
             public float RotRad;
             public float EndSec;
+            public float TimeoutSec;
         }
 
         private readonly Entry[] _entries = new Entry[MaxEntries];
@@ -239,16 +274,34 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
                 return;
 
             var endSec = nowSec + 7.1f;
-            _entries[_count++] = new Entry { HazardId = 0x119540u + _seq++, PosXZ = actor.PosXZ, RotRad = CardinalRotRad, EndSec = endSec };
-            _entries[_count++] = new Entry { HazardId = 0x119540u + _seq++, PosXZ = actor.PosXZ, RotRad = IntercardinalRotRad, EndSec = endSec };
+            var timeoutSec = endSec + 2.0f;
+            _entries[_count++] = new Entry { CasterId = actor.EntityId, HazardId = 0x119540u + _seq++, PosXZ = actor.PosXZ, RotRad = CardinalRotRad, EndSec = endSec, TimeoutSec = timeoutSec };
+            _entries[_count++] = new Entry { CasterId = actor.EntityId, HazardId = 0x119540u + _seq++, PosXZ = actor.PosXZ, RotRad = IntercardinalRotRad, EndSec = endSec, TimeoutSec = timeoutSec };
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId != AidChillingCataclysm)
+                return;
+            var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 1.0f;
+            for (var i = 0; i < _count; i++)
+            {
+                if (_entries[i].CasterId == caster.EntityId)
+                {
+                    _entries[i].EndSec = endSec;
+                    _entries[i].TimeoutSec = endSec + 1.5f;
+                }
+            }
         }
 
         public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
-            if (cast.ActionId == AidChillingCataclysm)
+            if (cast.ActionId != AidChillingCataclysm || _count <= 0)
+                return;
+            for (var i = _count - 1; i >= 0; i--)
             {
-                Array.Clear(_entries, 0, _count);
-                _count = 0;
+                if (_entries[i].CasterId == caster.EntityId)
+                    RemoveAt(i);
             }
         }
 
@@ -256,13 +309,8 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
         {
             for (var i = _count - 1; i >= 0; i--)
             {
-                if (world.NowSec > _entries[i].EndSec + 0.5f)
-                {
-                    var rem = _count - i - 1;
-                    if (rem > 0)
-                        Array.Copy(_entries, i + 1, _entries, i, rem);
-                    _entries[--_count] = default;
-                }
+                if (world.NowSec > _entries[i].TimeoutSec)
+                    RemoveAt(i);
             }
         }
 
@@ -271,9 +319,18 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var e = ref _entries[i];
-                var startSec = MathF.Max(world.NowSec, e.EndSec - 0.35f);
-                sink.SubmitHazard(HazardSpec.Cross(e.PosXZ, e.RotRad, 40f, 2.5f, startSec, e.EndSec, id: e.HazardId, dangerWeight: 2f));
+                var endSec = MathF.Max(e.EndSec, world.NowSec + 0.25f);
+                var startSec = MathF.Max(world.NowSec, endSec - 0.35f);
+                sink.SubmitHazard(HazardSpec.Cross(e.PosXZ, e.RotRad, 40f, 2.5f, startSec, endSec, ownerEntityId: e.CasterId, id: e.HazardId, dangerWeight: 2f, actionId: AidChillingCataclysm));
             }
+        }
+
+        private void RemoveAt(int index)
+        {
+            var rem = _count - index - 1;
+            if (rem > 0)
+                Array.Copy(_entries, index + 1, _entries, index, rem);
+            _entries[--_count] = default;
         }
     }
 

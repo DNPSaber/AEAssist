@@ -687,17 +687,20 @@ internal static class NinjaGcdRules
 
     private static ActionCatalogEntry? PickCombo(in NinjaGcdContext ctx)
     {
-        if (ctx.SelfHits > 0 && ctx.Level >= HakkeMujinsatsuLevel && ctx.Combo == DeathBlossom.CanonicalId
+        var allowAreaComboContinue = ctx.SelfHits >= 2
+            || (ctx.SelfHits > 0 && ctx.WithinMeleeRange && ctx.Target is { } enemy && !TargetQuery.IsBossOrHighEndTarget(ctx.Frame, in enemy));
+        if (allowAreaComboContinue && ctx.Level >= HakkeMujinsatsuLevel && ctx.Combo == DeathBlossom.CanonicalId
             && NinjaPolicy.Ready(ctx.Frame, HakkeMujinsatsu, ctx.Forecast))
         {
             return HakkeMujinsatsu;
         }
 
-        // 94 级单体连击强化后，三目标无土遁时仍以单体为优。够不到单体时保留范围输出。
+        // 94 级单体连击强化后，三目标无土遁时仍以单体为优。够不到单体时仅在 2+ 目标且非临近入圈时保留范围输出。
         var areaThreshold = ctx.Level >= MeleeComboMasteryLevel && !NinjaPolicy.HasStatus(ctx.Frame, DotonStatus) ? 4 : 3;
         var preferAreaCombo = !ctx.Frame.AoeDisabled && ctx.Level >= DeathBlossomLevel
             && (ctx.SelfHits >= areaThreshold
-                || (ctx.SelfHits >= 2 && !NinjaPolicy.CanReach(ctx.Frame, SpinningEdge, ctx.Target, ctx.WithinMeleeRange)));
+                || (ctx.SelfHits >= 2 && !ctx.ApproachingMeleeSoon
+                    && !NinjaPolicy.CanReach(ctx.Frame, SpinningEdge, ctx.Target, ctx.WithinMeleeRange)));
         if (preferAreaCombo && NinjaPolicy.Ready(ctx.Frame, DeathBlossom, ctx.Forecast))
             return DeathBlossom;
 

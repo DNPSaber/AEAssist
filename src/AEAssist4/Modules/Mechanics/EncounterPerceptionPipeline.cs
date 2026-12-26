@@ -105,6 +105,7 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
     private const uint DirectorUpdateWipeRecommenceAlt = 0x4000000Fu;
     private const uint DirectorUpdateWipeRecommence = 0x40000010u;
     private const uint StatusSprint = 50u;
+    private const uint StatusCutsceneDownForTheCount = 2408u;
 
     private readonly Configuration _configuration;
     private readonly EncounterHost _encounterHost;
@@ -418,7 +419,10 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
         var isBetweenAreas = frame.Encounter.IsBetweenAreas == true
             || (locoFlags & PlayerLocomotionFlags.IsBetweenAreas) != 0
             || (_condition is not null && (_condition[ConditionFlag.BetweenAreas] || _condition[ConditionFlag.BetweenAreas51]));
-        var isOccupied = (locoFlags & PlayerLocomotionFlags.IsOccupied) != 0
+        var hasCutsceneKnockdown = frame.Player.ObjectId != 0UL
+            && FrameQuery.Status(in frame, frame.Player.ObjectId, StatusCutsceneDownForTheCount) is not null;
+        var isOccupied = hasCutsceneKnockdown
+            || (locoFlags & PlayerLocomotionFlags.IsOccupied) != 0
             || (_condition is not null && (_condition[ConditionFlag.WatchingCutscene]
                 || _condition[ConditionFlag.WatchingCutscene78]
                 || _condition[ConditionFlag.OccupiedInCutSceneEvent]

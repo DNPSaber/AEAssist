@@ -196,14 +196,22 @@ public sealed class SyncRealtimeGuard
             else { _pendingPlan.Clear(); _hasPendingPlan = false; lateMismatch = true; }
         }
 
-        var selfUnsafe = !traversalState.IsAirborneOrLocked
-            && HasImminentHazardViolation(frameHazards, input.SelfPositionXZ, input.NowSec, input.LatencyBudget, in traversalState);
         var arrivalDeadband = input.SolverConfig is { ArrivalDeadbandYalms: > 0.05f } cfgDeadband
             ? cfgDeadband.ArrivalDeadbandYalms
             : 0.25f;
         var effectiveSafetyMargin = input.SolverConfig is { SafetyMarginYalms: > 0f } cfgMargin
             ? cfgMargin.SafetyMarginYalms
             : input.LatencyBudget.SpatialMarginYalms;
+        var effectiveCushionSec = MathF.Max(
+            input.SolverConfig is { SnapshotCushionSec: > 0f } cfgCushion
+                ? cfgCushion.SnapshotCushionSec
+                : SolverConfig.Default.SnapshotCushionSec,
+            input.LatencyBudget.ComputeExitMarginSec(willStopAtGoal: true));
+        var completionHorizonSec = input.SolverConfig is { L0HorizonSafeSec: > 0f } cfgHorizon
+            ? cfgHorizon.L0HorizonSafeSec
+            : SolverConfig.Default.L0HorizonSafeSec;
+        var selfUnsafe = !traversalState.IsAirborneOrLocked
+            && HasImminentHazardViolation(frameHazards, input.SelfPositionXZ, input.NowSec, input.LatencyBudget, effectiveSafetyMargin, in traversalState);
 
         if (_hasActivePlan && input.NowSec > _activePlan.EndSec)
         {
@@ -212,7 +220,7 @@ public sealed class SyncRealtimeGuard
                 && !selfUnsafe
                 && !lateMismatch
                 && Vector2.Distance(input.SelfPositionXZ, _activePlan.TargetPointXZ) <= arrivalDeadband + 0.05f
-                && IsPositionSafeForCompletion(frameHazards, input.SelfPositionXZ, input.NowSec, effectiveSafetyMargin, in traversalState)
+                && IsPositionSafeForCompletion(frameHazards, input.SelfPositionXZ, input.NowSec, effectiveSafetyMargin, completionHorizonSec, effectiveCushionSec, in traversalState)
                 && input.Goal.IsSatisfiedAt(input.SelfPositionXZ))
             {
                 return new RealtimeGuardDecision
@@ -246,7 +254,10 @@ public sealed class SyncRealtimeGuard
                 };
             }
 
-            if (selfUnsafe || lateMismatch)
+            var selfThreatenedWithoutPlan = selfUnsafe
+                || (!traversalState.IsAirborneOrLocked
+                    && HasDelayedSnapshotViolation(frameHazards, input.SelfPositionXZ, input.NowSec, effectiveSafetyMargin, effectiveCushionSec, in traversalState));
+            if (selfThreatenedWithoutPlan || lateMismatch)
                 return BuildReflex(in input, frameHazards, lateMismatch ? RealtimeGuardReason.LateCommitMismatch : RealtimeGuardReason.ImminentHazardReflexFallback, gazeActive, gazeFacing, input.TurretModeEnabled);
 
             return new RealtimeGuardDecision
@@ -309,10 +320,26 @@ public sealed class SyncRealtimeGuard
             _hasActivePlan = false;
             return BuildReflex(in input, frameHazards, RealtimeGuardReason.TrackingDeviationFallback, gazeActive, gazeFacing, input.TurretModeEnabled);
         }
-        if (selfUnsafe)
+        var activeSegMove = !sample.IsWaiting && !sample.IsCompleted && sample.MoveMode != TrajectoryMoveMode.Stop;
+        // 若当前计划静止且延迟快照 AoE 已进入快照缓冲窗，或新刷出的即时危险覆盖了当前计划到达落点，则立即熔断回退。
+        // 到达落点检测仅收窄至 ImminentHazardHorizonSec（0.30s + 快照缓冲），防止远期 Wave +1 威胁误熔断正在执行的 Wave 0 / L2 SIPP 逃生计划。
+        var stationaryDelayedThreat = !activeSegMove
+            && !traversalState.IsAirborneOrLocked
+            && HasDelayedSnapshotViolation(frameHazards, input.SelfPositionXZ, input.NowSec, effectiveSafetyMargin, effectiveCushionSec, in traversalState);
+        var planTargetCompromised = activeSegMove
+            && _activePlan.Tier != SolveTier.Unavoidable
+            && !traversalState.IsAirborneOrLocked
+            && !IsPositionSafeForCompletion(
+                frameHazards,
+                _activePlan.TargetPointXZ,
+                MathF.Max(input.NowSec, _activePlan.EndSec),
+                effectiveSafetyMargin,
+                ImminentHazardHorizonSec,
+                effectiveCushionSec,
+                in traversalState);
+        if (selfUnsafe || stationaryDelayedThreat || planTargetCompromised)
             return BuildReflex(in input, frameHazards, RealtimeGuardReason.ImminentHazardReflexFallback, gazeActive, gazeFacing, input.TurretModeEnabled);
 
-        var activeSegMove = !sample.IsWaiting && !sample.IsCompleted && sample.MoveMode != TrajectoryMoveMode.Stop;
         var lookaheadTargetXZ = sample.SegmentEndXZ;
         var stage0Count = _activePlan.GetStage0SegmentCount();
         var activeSegIndex = sample.ActiveSegmentIndex;
@@ -341,7 +368,7 @@ public sealed class SyncRealtimeGuard
         var distToTarget = Vector2.Distance(input.SelfPositionXZ, lookaheadTargetXZ);
         var withinFinalSafeDeadband = isFinalStage0Seg
             && distToTarget <= arrivalDeadband
-            && IsPositionSafeForCompletion(frameHazards, input.SelfPositionXZ, input.NowSec, effectiveSafetyMargin, in traversalState)
+            && IsPositionSafeForCompletion(frameHazards, input.SelfPositionXZ, input.NowSec, effectiveSafetyMargin, completionHorizonSec, effectiveCushionSec, in traversalState)
             && input.Goal.IsSatisfiedAt(input.SelfPositionXZ);
 
         var needsMove = activeSegMove
@@ -539,7 +566,7 @@ public sealed class SyncRealtimeGuard
         if ((!domain.Arena.IsUnbounded || domain.FloorGrid is { HasData: true })
             && (!domain.ContainsWalkable(selfPosXZ, nowSec) || !domain.ContainsWalkable(mid, nowSec)))
             return false;
-        if (!traversalState.IsAirborneOrLocked && HasImminentHazardViolation(frameHazards, mid, nowSec, in budget, in traversalState))
+        if (!traversalState.IsAirborneOrLocked && HasImminentHazardViolation(frameHazards, mid, nowSec, in budget, budget.SpatialMarginYalms, in traversalState))
             return false;
 
         return true;
@@ -579,15 +606,21 @@ public sealed class SyncRealtimeGuard
         Vector2 pos,
         float nowSec,
         float safetyMargin,
+        float horizonSec,
+        float snapshotCushionSec,
         in TraversalStateSnapshot traversalState)
     {
+        var horizonEnd = nowSec + MathF.Max(ImminentHazardHorizonSec, horizonSec);
         for (var i = 0; i < hazards.Length; i++)
         {
             if (!HybridAvoidanceSolver.TryFilterHazardForState(in hazards[i], nowSec, in traversalState, out var h))
                 continue;
+            if (h.DangerWeight <= 0f || h.EndSec <= nowSec || h.StartSec - snapshotCushionSec > horizonEnd)
+                continue;
             var winStart = MathF.Max(nowSec, h.StartSec);
-            var winEnd = MathF.Min(nowSec + ImminentHazardHorizonSec, h.EndSec);
-            if (winEnd < winStart) continue;
+            var winEnd = MathF.Min(horizonEnd + snapshotCushionSec, h.EndSec);
+            if (winEnd < winStart)
+                winEnd = winStart;
             if (!HazardSweep.IsPointSafeAcross(in h, pos, winStart, winEnd, safetyMargin, safetyMargin))
                 return false;
         }
@@ -599,6 +632,30 @@ public sealed class SyncRealtimeGuard
         Vector2 pos,
         float nowSec,
         in LatencyBudgetModel budget,
+        float safetyMargin,
+        in TraversalStateSnapshot traversalState)
+    {
+        var margin = MathF.Max(budget.SpatialMarginYalms, safetyMargin);
+        var horizonEnd = nowSec + ImminentHazardHorizonSec;
+        for (var i = 0; i < hazards.Length; i++)
+        {
+            if (!HybridAvoidanceSolver.TryFilterHazardForState(in hazards[i], nowSec, in traversalState, out var h))
+                continue;
+            if (h.DangerWeight <= 0f || h.StartSec > horizonEnd || h.EndSec <= nowSec) continue;
+            var winStart = MathF.Max(nowSec, h.StartSec);
+            var winEnd = MathF.Min(horizonEnd, h.EndSec);
+            if (!HazardSweep.IsPointSafeAcross(in h, pos, winStart, winEnd, margin, margin))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool HasDelayedSnapshotViolation(
+        ReadOnlySpan<HazardPrimitive> hazards,
+        Vector2 pos,
+        float nowSec,
+        float safetyMargin,
+        float snapshotCushionSec,
         in TraversalStateSnapshot traversalState)
     {
         var horizonEnd = nowSec + ImminentHazardHorizonSec;
@@ -606,10 +663,13 @@ public sealed class SyncRealtimeGuard
         {
             if (!HybridAvoidanceSolver.TryFilterHazardForState(in hazards[i], nowSec, in traversalState, out var h))
                 continue;
-            if (h.StartSec > horizonEnd || h.EndSec <= nowSec) continue;
+            if (h.DangerWeight <= 0f || h.EndSec <= nowSec || h.StartSec - snapshotCushionSec > horizonEnd)
+                continue;
             var winStart = MathF.Max(nowSec, h.StartSec);
-            var winEnd = MathF.Min(horizonEnd, h.EndSec);
-            if (!HazardSweep.IsPointSafeAcross(in h, pos, winStart, winEnd, budget.SpatialMarginYalms, budget.SpatialMarginYalms))
+            var winEnd = MathF.Min(horizonEnd + snapshotCushionSec, h.EndSec);
+            if (winEnd < winStart)
+                winEnd = winStart;
+            if (!HazardSweep.IsPointSafeAcross(in h, pos, winStart, winEnd, safetyMargin, safetyMargin))
                 return true;
         }
         return false;

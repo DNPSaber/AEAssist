@@ -119,6 +119,11 @@ public readonly struct HazardSpec
     /// <summary>危险原语的遍历状态免疫/易伤与岛屿作用域条件。</summary>
     public HazardStateCondition StateCondition { get; init; }
 
+    /// <summary>
+    /// 是否抑制 P0 抢占边沿哈希中的 0.5y 连续坐标/速度抖动（仅限移动队友携带型分散/点名圈，禁止用于敌方读条与定向 AoE）。
+    /// </summary>
+    public bool SuppressSpatialPreemptionJitter { get; init; }
+
     /// <summary>创建圆形危险规约。</summary>
     public static HazardSpec Circle(
         Vector2 originXZ,
@@ -357,7 +362,11 @@ public readonly struct HazardSpec
                 OriginXZ, Param1, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight,
                 IsMovingOrRotating, LinearVelocity, MotionRefSec)
         };
-        return StateCondition.HasAnyCondition ? prim with { StateCondition = StateCondition } : prim;
+        if (StateCondition.HasAnyCondition)
+            prim = prim with { StateCondition = StateCondition };
+        if (SuppressSpatialPreemptionJitter)
+            prim = prim with { SuppressSpatialPreemptionJitter = true };
+        return prim;
     }
 
     private HazardPrimitive ToPolygonPrimitive()

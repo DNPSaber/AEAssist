@@ -157,7 +157,11 @@ internal static class WalkAndFacingArbiterSystem
 
         if (takeoverActive)
         {
-            var emergencyTol = isHardDanger && willMoveThisFrame
+            var needsTightMeleeArrival = objective.EffectiveCombatValue.IsActive
+                && objective.EffectiveCombatValue.IsMelee
+                && objective.EffectiveCombatValue.HasCombatTarget
+                && !objective.EffectiveCombatValue.IsWithinAttackRange(playerXZ);
+            var emergencyTol = (isHardDanger || needsTightMeleeArrival) && willMoveThisFrame
                 ? EmergencyArrivalToleranceYalms
                 : (float?)null;
             return MicroMovementRequest.FromSolverResult(

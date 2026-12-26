@@ -28,7 +28,8 @@ internal readonly record struct MonkTrackerSnapshot(
     long RangedChakraStallStartMs,
     SelfBurstCadenceSnapshot BurstCadence,
     int EngagementGcdCount,
-    int OpenerBlitzCount)
+    int OpenerBlitzCount,
+    MeleeEngagementSnapshot MeleeEngagement = default)
 {
     /// <summary>判断太阴命轮是否开启（优先读取量谱真实值，空缺时回退跨帧补偿）。</summary>
     public bool IsLunarNadiOpen(in MonkGauge gauge) =>
@@ -82,6 +83,7 @@ internal sealed class MonkTracker
     private long _lastGcdCountedAtMs = long.MinValue;
     private int _openerBlitzCount;
     private long _lastOpenerBlitzCountedAtMs = long.MinValue;
+    private MeleeEngagementTracker _meleeEngagement;
 
     /// <summary>获取当前帧跨帧追踪器只读快照。</summary>
     public MonkTrackerSnapshot Snapshot => new(
@@ -94,7 +96,8 @@ internal sealed class MonkTracker
         _rangedChakraStallStartMs,
         _burstCadence.Snapshot,
         _engagementGcdCount,
-        _openerBlitzCount);
+        _openerBlitzCount,
+        _meleeEngagement.Snapshot);
 
     /// <summary>判断当前帧是否切换了地图或运行时会话。</summary>
     public bool NeedsSessionReset(ICombatFrame frame) =>
@@ -120,7 +123,12 @@ internal sealed class MonkTracker
         _lastGcdCountedAtMs = long.MinValue;
         _openerBlitzCount = 0;
         _lastOpenerBlitzCountedAtMs = long.MinValue;
+        _meleeEngagement.Reset();
     }
+
+    /// <summary>先于停滞判定推进近战接敌速度追踪（同帧幂等）。</summary>
+    public void ObserveMeleeEngagement(ICombatFrame frame, EntitySnapshot? target) =>
+        _meleeEngagement.Observe(frame, target, MeleeRange);
 
     /// <summary>在每帧更新时推进会话、进战起止、相对爆发锚点、交战 GCD 计数、远距满斗气停滞计时与阴阳命轮补偿状态。</summary>
     public void Observe(
@@ -194,6 +202,8 @@ internal sealed class MonkTracker
 
         if (frame.JobGauge?.Monk is { } gauge)
             UpdateNadiTracking(frame, in gauge);
+
+        _meleeEngagement.Observe(frame, target, MeleeRange);
     }
 
     /// <summary>响应宿主执行事件：必杀技进入 Submitted 或 Confirmed 时结合解析 ID 记录待定必杀技种类，并在 Submitted 时计入起手必杀技数。</summary>

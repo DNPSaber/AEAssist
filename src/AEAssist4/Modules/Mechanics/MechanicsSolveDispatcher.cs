@@ -1257,13 +1257,35 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         var slackSec = float.IsFinite(plan.SlackToDeadlineSec)
             ? plan.SlackToDeadlineSec - elapsedSec
             : float.PositiveInfinity;
-        var regime = guard.ForceCancelCast ? CasterMovementRegime.EmergencyBreak : plan.Regime;
-        var emergencyAllowed = guard.ForceCancelCast || regime == CasterMovementRegime.EmergencyBreak;
+        var liveForceCancelCast = false;
+        if (guard.NeedsMove && player.IsCasting && !player.SlidecastWindowActive)
+        {
+            const float SlidecastWindowSec = 0.45f;
+            var castWaitSec = MathF.Max(0f, player.RemainingCastSec - SlidecastWindowSec);
+            if (plan.Tier == SolveTier.Unavoidable)
+            {
+                liveForceCancelCast = true;
+            }
+            else if (float.IsFinite(slackSec) && slackSec < castWaitSec)
+            {
+                liveForceCancelCast = true;
+            }
+            else if (float.IsFinite(plan.EarliestThreatSec))
+            {
+                var speed = player.MoveSpeedYalmsPerSec > 0.1f ? player.MoveSpeedYalmsPerSec : 6.0f;
+                var liveTravelSec = Vector2.Distance(player.Position, target) / speed;
+                if ((plan.EarliestThreatSec - nowSec) < castWaitSec + liveTravelSec)
+                    liveForceCancelCast = true;
+            }
+        }
+        var forceCancelCast = guard.ForceCancelCast || liveForceCancelCast;
+        var regime = forceCancelCast ? CasterMovementRegime.EmergencyBreak : plan.Regime;
+        var emergencyAllowed = forceCancelCast || regime == CasterMovementRegime.EmergencyBreak || plan.Tier == SolveTier.Unavoidable;
         var castBlocksMove = player.IsCasting && !player.SlidecastWindowActive && !emergencyAllowed;
         // M-01: TrackingCommittedPlan 下以 guard.NeedsMove 为当帧唯一移动权威，禁止 || plan.NeedsMove 覆写，
         // 并在停止/等待帧将 NextWaypoint 保持在玩家当前位置，绝不回退 plan.Segments[0].EndXZ。
         var needsMove = guard.NeedsMove && !castBlocksMove;
-        var movePermittedNow = (guard.NeedsMove || guard.ForceCancelCast) && !castBlocksMove;
+        var movePermittedNow = (guard.NeedsMove || forceCancelCast) && !castBlocksMove;
         var nextWp = needsMove ? guard.TargetPointXZ : player.Position;
         if (!planNeedsMove)
             target = player.Position;
@@ -1285,11 +1307,13 @@ public sealed class MechanicsSolveDispatcher : IDisposable
         {
             urgencyTier = GuideUrgencyTier.PreviewHold;
         }
-        else if (guard.ForceCancelCast && urgencyTier < GuideUrgencyTier.Critical)
+        else if (forceCancelCast && urgencyTier < GuideUrgencyTier.Critical)
         {
             urgencyTier = GuideUrgencyTier.Critical;
             urgency01 = MathF.Max(urgency01, 0.9f);
         }
+
+        var effectiveTimeUntilMandatory = forceCancelCast ? 0f : timeUntilMandatory;
 
         return new SolverResult
         {
@@ -1319,8 +1343,8 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             HasSippWait = plan.HasSippWait,
             WaitPoint = plan.WaitPointXZ,
             WaitDurationSec = plan.WaitDurationSec,
-            TimeUntilMandatoryMoveSec = timeUntilMandatory,
-            MustInterruptCast = guard.ForceCancelCast || plan.MustInterruptCast,
+            TimeUntilMandatoryMoveSec = effectiveTimeUntilMandatory,
+            MustInterruptCast = forceCancelCast || plan.MustInterruptCast,
             WantAntiKnockback = guard.WantAntiKnockback || plan.WantAntiKnockback,
             WantSprint = guard.WantSprint || plan.WantSprint,
             Tier = plan.Tier,

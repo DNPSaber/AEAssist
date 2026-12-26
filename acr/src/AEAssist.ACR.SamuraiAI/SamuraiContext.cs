@@ -213,9 +213,13 @@ internal readonly ref struct SamuraiContext
         }
     }
 
+    public bool ApproachingMeleeSoon => HasTarget
+        && Policy.TrackerSnapshot.MeleeEngagement.IsApproachingMeleeSoon(in _target, Distance, MeleeRange);
+
     public bool UseAoeRotation => !Frame.AoeDisabled
         && (CircleHits >= 3
-            || (!NativeMeleeBlocked && !MeleeReach && CircleHits > 0
+            || (!NativeMeleeBlocked && !MeleeReach && CircleHits >= 2
+                && !ApproachingMeleeSoon
                 && !HasStatus(Frame, EnhancedEnpiStatus)
                 && (Level >= FukoLevel || (HasMeikyo && Level >= MangetsuLevel))));
 
@@ -223,7 +227,7 @@ internal readonly ref struct SamuraiContext
     public bool UseAoeIaijutsu => !Frame.AoeDisabled
         && (GokenHits >= 3
             || (Level is >= TenkaGokenLevel and < YukikazeLevel && GokenHits > 0)
-            || (!NativeMeleeBlocked && !MeleeReach && GokenHits >= 2 && !HasTendo && (Sen & SamuraiSen.Setsu) == 0 && !HasMeikyo));
+            || (!NativeMeleeBlocked && !MeleeReach && GokenHits >= 2 && !ApproachingMeleeSoon && !HasTendo && (Sen & SamuraiSen.Setsu) == 0 && !HasMeikyo));
 
     public bool NeedsHiganbanaPrep => !SkipTrashHiganbana
         && HasTarget

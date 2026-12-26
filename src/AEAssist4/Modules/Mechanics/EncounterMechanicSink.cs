@@ -41,6 +41,7 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
     private const int MaxTemporalAnchors = 4;
     /// <summary>Maximum engine-owned action IDs tracked for per-ID Layer A suppression.</summary>
     public const int MaxEngineOwnedActionIds = 256;
+    private const int MaxKnownRaidwideActionIds = 64;
     private const int MaxCoupledBands = 8;
     private const int MaxCloneProjections = 8;
     private const int MaxDebuffWaves = 8;
@@ -76,6 +77,16 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
     private readonly uint[] _engineOwnedActionIds = new uint[MaxEngineOwnedActionIds];
     private readonly uint[] _engineOwnedHeadmarkerIds = new uint[MaxEngineOwnedActionIds];
     private readonly uint[] _engineOwnedTetherIds = new uint[MaxEngineOwnedActionIds];
+    private const int MaxKnownSpreadActionIds = 16;
+    private const int MaxRecentAvoidableHazardActionIds = 64;
+    private readonly uint[] _knownRaidwideActionIds = new uint[MaxKnownRaidwideActionIds];
+    private readonly float[] _knownRaidwideExpirySec = new float[MaxKnownRaidwideActionIds];
+    private readonly uint[] _knownSpreadActionIds = new uint[MaxKnownSpreadActionIds];
+    private readonly ulong[] _knownSpreadOwnerIds = new ulong[MaxKnownSpreadActionIds];
+    private readonly float[] _knownSpreadExpirySec = new float[MaxKnownSpreadActionIds];
+    private readonly uint[] _recentAvoidableHazardActionIds = new uint[MaxRecentAvoidableHazardActionIds];
+    private readonly float[] _recentAvoidableHazardExpirySec = new float[MaxRecentAvoidableHazardActionIds];
+    private float _expectedSoakExpirySec = float.NegativeInfinity;
     private readonly PlatformIslandSpec[] _platformIslands = new PlatformIslandSpec[MaxPlatformIslands];
     private readonly AffordanceSpec[] _affordances = new AffordanceSpec[MaxAffordances];
     private readonly TraversalStateBinding[] _stateBindings = new TraversalStateBinding[MaxStateBindings];
@@ -99,6 +110,9 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
     private int _engineOwnedActionIdCount;
     private int _engineOwnedHeadmarkerIdCount;
     private int _engineOwnedTetherIdCount;
+    private int _knownRaidwideCount;
+    private int _knownSpreadCount;
+    private int _recentAvoidableHazardCount;
     private int _platformIslandCount;
     private int _affordanceCount;
     private int _stateBindingCount;
@@ -167,6 +181,21 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
 
     /// <summary>Fixed-capacity table of engine-owned Tether IDs used for Layer A generic tether suppression.</summary>
     public ReadOnlySpan<uint> EngineOwnedTetherIds => _engineOwnedTetherIds.AsSpan(0, _engineOwnedTetherIdCount);
+
+    /// <summary>已声明全屏伤害（Raidwide）且未过期缓冲窗口的技能 ActionId 切片（零堆分配）。</summary>
+    public ReadOnlySpan<uint> KnownRaidwideActionIds => _knownRaidwideActionIds.AsSpan(0, _knownRaidwideCount);
+
+    /// <summary>已声明为实体系圆圈（供受击追踪器按小队归属识别分散圈）且未过期的技能 ActionId 切片（零堆分配）。</summary>
+    public ReadOnlySpan<uint> KnownSpreadActionIds => _knownSpreadActionIds.AsSpan(0, _knownSpreadCount);
+
+    /// <summary>与 <see cref="KnownSpreadActionIds"/> 一一对应的归属实体 ID 切片（零堆分配）。</summary>
+    public ReadOnlySpan<ulong> KnownSpreadOwnerIds => _knownSpreadOwnerIds.AsSpan(0, _knownSpreadCount);
+
+    /// <summary>近期通过 <see cref="SubmitHazard"/> 提交过的可躲避伤害危险技能 ActionId 切片（防止活跃分摊窗误吞并发可躲避 AoE 吃伤）。</summary>
+    public ReadOnlySpan<uint> RecentAvoidableHazardActionIds => _recentAvoidableHazardActionIds.AsSpan(0, _recentAvoidableHazardCount);
+
+    /// <summary>当前或刚结算完是否处于脚本声明的分摊/直线分摊/必踩塔目标承伤窗口内。</summary>
+    public bool IsExpectedSoakActive(float nowSec) => nowSec <= _expectedSoakExpirySec;
 
     /// <summary>当前帧提交的离散平台岛屿集合（零堆分配）。</summary>
     public ReadOnlySpan<PlatformIslandSpec> PlatformIslands => _platformIslands.AsSpan(0, _platformIslandCount);
@@ -506,6 +535,59 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
     /// <summary>Clears all frame-local buffers before calling Emit/ProcessFrame.</summary>
     public void BeginFrame(float nowSec)
     {
+        if (nowSec <= 0f || nowSec < _nowSec - 1f)
+        {
+            _knownRaidwideCount = 0;
+            _knownSpreadCount = 0;
+            _recentAvoidableHazardCount = 0;
+            _expectedSoakExpirySec = float.NegativeInfinity;
+        }
+        else
+        {
+            var r = 0;
+            while (r < _knownRaidwideCount)
+            {
+                if (_knownRaidwideExpirySec[r] < nowSec)
+                {
+                    _knownRaidwideCount--;
+                    _knownRaidwideActionIds[r] = _knownRaidwideActionIds[_knownRaidwideCount];
+                    _knownRaidwideExpirySec[r] = _knownRaidwideExpirySec[_knownRaidwideCount];
+                    continue;
+                }
+
+                r++;
+            }
+
+            var s = 0;
+            while (s < _knownSpreadCount)
+            {
+                if (_knownSpreadExpirySec[s] < nowSec)
+                {
+                    _knownSpreadCount--;
+                    _knownSpreadActionIds[s] = _knownSpreadActionIds[_knownSpreadCount];
+                    _knownSpreadOwnerIds[s] = _knownSpreadOwnerIds[_knownSpreadCount];
+                    _knownSpreadExpirySec[s] = _knownSpreadExpirySec[_knownSpreadCount];
+                    continue;
+                }
+
+                s++;
+            }
+
+            var a = 0;
+            while (a < _recentAvoidableHazardCount)
+            {
+                if (_recentAvoidableHazardExpirySec[a] < nowSec)
+                {
+                    _recentAvoidableHazardCount--;
+                    _recentAvoidableHazardActionIds[a] = _recentAvoidableHazardActionIds[_recentAvoidableHazardCount];
+                    _recentAvoidableHazardExpirySec[a] = _recentAvoidableHazardExpirySec[_recentAvoidableHazardCount];
+                    continue;
+                }
+
+                a++;
+            }
+        }
+
         _nowSec = nowSec;
         _timeOffsetSec = 0f;
         _hazardCount = 0;
@@ -602,6 +684,12 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
         var actionId = hazard.ActionId != 0u ? hazard.ActionId : MatchRegisteredActionId(hazard.Id);
         _hazardMeta[_hazardCount] = new HazardMetadata(actionId, hazard.Id, _activeSource);
         _hazardCount++;
+        if (actionId != 0u && hazard.DangerWeight > 0f)
+            RecordRecentAvoidableHazard(actionId, MathF.Max(hazard.EndSec, _nowSec) + 2.0f);
+        if (actionId != 0u
+            && hazard.Shape is HazardShape.Circle or HazardShape.Capsule
+            && hazard.OwnerEntityId != 0UL)
+            RecordKnownSpread(actionId, hazard.OwnerEntityId, MathF.Max(hazard.EndSec, _nowSec) + 1.5f);
     }
 
     /// <summary>提交后续波次（Stage +1/+2）的未来威胁，供多波 Cost-to-Go 前瞻与延迟位移校验使用（零堆分配）。</summary>
@@ -659,6 +747,14 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
         GoalDeadlineSec = goal.EndSec > 0f && float.IsFinite(goal.EndSec)
             ? goal.EndSec
             : float.PositiveInfinity;
+        if (goal.Kind is GoalHintKind.StackOnAlly or GoalHintKind.LineStack
+            || (goal.Kind == GoalHintKind.SoakDisk && goal.IsMandatory))
+        {
+            var soakEnd = float.IsFinite(GoalDeadlineSec) ? MathF.Max(GoalDeadlineSec, _nowSec) : _nowSec;
+            var expiry = soakEnd + 1.0f;
+            if (expiry > _expectedSoakExpirySec)
+                _expectedSoakExpirySec = expiry;
+        }
         var deadline = float.IsFinite(GoalDeadlineSec) ? GoalDeadlineSec : 0f;
         Goal = (goal.Kind switch
         {
@@ -1141,6 +1237,8 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
         {
             case CombatHintKind.Raidwide:
                 NextRaidwideInSec = MinPositive(NextRaidwideInSec, triggerAtSec - _nowSec);
+                if (hint.ActionOrStatusId != 0u)
+                    RecordKnownRaidwide(hint.ActionOrStatusId, MathF.Max(triggerAtSec, _nowSec) + 2.0f);
                 break;
             case CombatHintKind.TankBuster:
                 NextTankBusterInSec = MinPositive(NextTankBusterInSec, triggerAtSec - _nowSec);
@@ -1170,6 +1268,113 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
                 NextMitigationInSec = MinPositive(NextMitigationInSec, triggerAtSec - _nowSec);
                 break;
         }
+    }
+
+    private void RecordKnownRaidwide(uint actionId, float expirySec)
+    {
+        if (!float.IsFinite(expirySec))
+            expirySec = _nowSec + 2.0f;
+
+        var earliestIdx = 0;
+        var earliestExpiry = float.PositiveInfinity;
+        for (var i = 0; i < _knownRaidwideCount; i++)
+        {
+            if (_knownRaidwideActionIds[i] == actionId)
+            {
+                if (expirySec > _knownRaidwideExpirySec[i])
+                    _knownRaidwideExpirySec[i] = expirySec;
+                return;
+            }
+
+            if (_knownRaidwideExpirySec[i] < earliestExpiry)
+            {
+                earliestExpiry = _knownRaidwideExpirySec[i];
+                earliestIdx = i;
+            }
+        }
+
+        if (_knownRaidwideCount < MaxKnownRaidwideActionIds)
+        {
+            _knownRaidwideActionIds[_knownRaidwideCount] = actionId;
+            _knownRaidwideExpirySec[_knownRaidwideCount] = expirySec;
+            _knownRaidwideCount++;
+            return;
+        }
+
+        _knownRaidwideActionIds[earliestIdx] = actionId;
+        _knownRaidwideExpirySec[earliestIdx] = expirySec;
+    }
+
+    private void RecordKnownSpread(uint actionId, ulong ownerEntityId, float expirySec)
+    {
+        if (!float.IsFinite(expirySec))
+            expirySec = _nowSec + 1.5f;
+
+        var earliestIdx = 0;
+        var earliestExpiry = float.PositiveInfinity;
+        for (var i = 0; i < _knownSpreadCount; i++)
+        {
+            if (_knownSpreadActionIds[i] == actionId && _knownSpreadOwnerIds[i] == ownerEntityId)
+            {
+                if (expirySec > _knownSpreadExpirySec[i])
+                    _knownSpreadExpirySec[i] = expirySec;
+                return;
+            }
+
+            if (_knownSpreadExpirySec[i] < earliestExpiry)
+            {
+                earliestExpiry = _knownSpreadExpirySec[i];
+                earliestIdx = i;
+            }
+        }
+
+        if (_knownSpreadCount < MaxKnownSpreadActionIds)
+        {
+            _knownSpreadActionIds[_knownSpreadCount] = actionId;
+            _knownSpreadOwnerIds[_knownSpreadCount] = ownerEntityId;
+            _knownSpreadExpirySec[_knownSpreadCount] = expirySec;
+            _knownSpreadCount++;
+            return;
+        }
+
+        _knownSpreadActionIds[earliestIdx] = actionId;
+        _knownSpreadOwnerIds[earliestIdx] = ownerEntityId;
+        _knownSpreadExpirySec[earliestIdx] = expirySec;
+    }
+
+    private void RecordRecentAvoidableHazard(uint actionId, float expirySec)
+    {
+        if (!float.IsFinite(expirySec))
+            expirySec = _nowSec + 2.0f;
+
+        var earliestIdx = 0;
+        var earliestExpiry = float.PositiveInfinity;
+        for (var i = 0; i < _recentAvoidableHazardCount; i++)
+        {
+            if (_recentAvoidableHazardActionIds[i] == actionId)
+            {
+                if (expirySec > _recentAvoidableHazardExpirySec[i])
+                    _recentAvoidableHazardExpirySec[i] = expirySec;
+                return;
+            }
+
+            if (_recentAvoidableHazardExpirySec[i] < earliestExpiry)
+            {
+                earliestExpiry = _recentAvoidableHazardExpirySec[i];
+                earliestIdx = i;
+            }
+        }
+
+        if (_recentAvoidableHazardCount < MaxRecentAvoidableHazardActionIds)
+        {
+            _recentAvoidableHazardActionIds[_recentAvoidableHazardCount] = actionId;
+            _recentAvoidableHazardExpirySec[_recentAvoidableHazardCount] = expirySec;
+            _recentAvoidableHazardCount++;
+            return;
+        }
+
+        _recentAvoidableHazardActionIds[earliestIdx] = actionId;
+        _recentAvoidableHazardExpirySec[earliestIdx] = expirySec;
     }
 
     /// <inheritdoc />

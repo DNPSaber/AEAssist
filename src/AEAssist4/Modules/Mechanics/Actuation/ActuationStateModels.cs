@@ -78,6 +78,8 @@ internal struct SprintSessionState
     public bool PrevWantSprint;
     /// <summary>最近一次下发的冲刺预约请求。</summary>
     public SprintScheduleRequest? LastRequest;
+    /// <summary>无有限 TTI 的输出优化冲刺候选连续持续起点时间戳（毫秒；0 表示未处于候选防抖期）。</summary>
+    public long UptimeCandidateSinceMs;
 
     /// <summary>清空冲刺会话状态。</summary>
     public void Reset()
@@ -86,6 +88,7 @@ internal struct SprintSessionState
         PrevPriority = default;
         PrevWantSprint = false;
         LastRequest = null;
+        UptimeCandidateSinceMs = 0L;
     }
 }
 
