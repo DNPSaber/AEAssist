@@ -567,25 +567,26 @@ internal sealed class StatusCapsule
             scale,
             App.Loc("combat.party_position.tip")); // 为当前场次指定队内站位（MT..D4），允许战斗中临时切换。
 
-        // 浮层一行：先量出右侧整组按钮的宽度，再靠右排。
+        // 浮层按钮能放下时整组靠右，放不下时按按钮换行。
         var hotkeysLabel = App.Loc("combat.capsule_pane_hotkeys"); // 热键面板
         var controlsLabel = App.Loc("combat.launcher_controls"); // 开关面板
         // "调整位置"是一个开关：开着 = 浮层解锁、按住空白处或边缘即可拖动（里面的开关和热键仍可正常点击）；关掉 = 锁定。
         var anyUnlocked = OverlayLayoutEdit.AnyPaneUnlocked(view);
         var lockLabel = App.Loc("combat.capsule_adjust"); // 调整位置
         var panes = session.Panes;
-        var groupWidth = IslandButton.Measure(lockLabel, IslandButtonKind.Check).X;
+        var lockWidth = IslandButton.Measure(lockLabel, IslandButtonKind.Check).X;
+        var hotkeysWidth = IslandButton.Measure(hotkeysLabel, IslandButtonKind.Check).X;
+        var controlsWidth = IslandButton.Measure(controlsLabel, IslandButtonKind.Check).X;
+        var groupWidth = lockWidth;
         for (var index = 0; index < panes.Count; index++)
         {
             if (FindPane(view, panes[index].Key) is null)
                 continue;
-            var label = panes[index].Kind == OverlayPaneKind.Hotkeys ? hotkeysLabel : controlsLabel;
-            groupWidth += IslandButton.Measure(label, IslandButtonKind.Check).X + QuickButtonGap * scale;
+            groupWidth += (panes[index].Kind == OverlayPaneKind.Hotkeys ? hotkeysWidth : controlsWidth) + QuickButtonGap * scale;
         }
 
         ImGui.SetCursorPosX(left);
         RowText(drawList, App.Loc("combat.capsule_panes"), UiColors.IslandText, row); // 浮层
-        ImGui.SameLine(right - groupWidth, 0f);
         // 热键面板排在前面（与设计稿一致），其余面板按声明顺序跟在后面。
         for (var pass = 0; pass < 2; pass++)
         {
@@ -597,12 +598,15 @@ internal sealed class StatusCapsule
                     continue;
 
                 using var id = ImRaii.PushId(index);
+                var width = isHotkeys ? hotkeysWidth : controlsWidth;
+                PlaceQuickButton(right, width, groupWidth);
                 if (IslandButton.Draw("##quick-pane", isHotkeys ? hotkeysLabel : controlsLabel, IslandButtonKind.Check, _accent, isOn: paneLayout.Visible, rowHeight: row))
                     _apply(OverlayLayoutEdit.Update(_current(), pane.Key, static p => p with { Visible = !p.Visible }));
-                ImGui.SameLine();
+                groupWidth -= width + QuickButtonGap * scale;
             }
         }
 
+        PlaceQuickButton(right, lockWidth);
         if (IslandButton.Draw("##quick-lock", lockLabel, IslandButtonKind.Check, _accent, isOn: anyUnlocked, rowHeight: row))
             _apply(OverlayLayoutEdit.SetAllLocked(_current(), anyUnlocked));
         UiTooltip.ForLast(App.Loc("combat.capsule_adjust_tip")); // 开启后拖动浮层空白处或边缘即可移动位置，摆好后关闭。
@@ -612,7 +616,7 @@ internal sealed class StatusCapsule
             ImGui.SetCursorPosX(left);
             RowText(drawList, App.Loc("hud_edit.title"), UiColors.IslandText, row); // HUD 布局编辑
             var editLabel = App.Loc(_hudEditMode.IsActive ? "hud_edit.done" : "hud_edit.enter");
-            ImGui.SameLine(right - IslandButton.Measure(editLabel, IslandButtonKind.Bordered).X, 0f);
+            PlaceQuickButton(right, IslandButton.Measure(editLabel, IslandButtonKind.Bordered).X);
             if (IslandButton.Draw("##quick-hud-edit", editLabel, IslandButtonKind.Bordered, _accent, isOn: _hudEditMode.IsActive, rowHeight: row))
             {
                 _hudEditMode.Toggle();
@@ -624,7 +628,7 @@ internal sealed class StatusCapsule
         var compactHideWidth = IslandButton.Measure(compactHideLabel, IslandButtonKind.Check).X;
         ImGui.SetCursorPosX(left);
         RowText(drawList, App.Loc("combat.capsule_compact_mode"), UiColors.IslandText, row); // 精简模式
-        ImGui.SameLine(right - compactHideWidth, 0f);
+        PlaceQuickButton(right, compactHideWidth);
         if (IslandButton.Draw("##quick-compact-hide", compactHideLabel, IslandButtonKind.Check, _accent, isOn: view.CapsuleCompactHidesOverlays, rowHeight: row))
             _apply(OverlayLayoutEdit.SetCapsuleCompactHidesOverlays(_current(), !view.CapsuleCompactHidesOverlays));
         UiTooltip.ForLast(App.Loc("combat.capsule_compact_hide_overlays_tip")); // 收成精简模式时一并隐藏其他浮层与独立面板，展开后恢复。
@@ -642,7 +646,7 @@ internal sealed class StatusCapsule
         }
 
         var settingsLabel = App.Loc("combat.capsule_all_settings"); // 全部设置
-        ImGui.SameLine(right - IslandButton.Measure(settingsLabel, IslandButtonKind.Primary).X, 0f);
+        PlaceQuickButton(right, IslandButton.Measure(settingsLabel, IslandButtonKind.Primary).X);
         if (IslandButton.Draw("##quick-settings", settingsLabel, IslandButtonKind.Primary, _accent))
         {
             _drawer.Open();
@@ -650,13 +654,24 @@ internal sealed class StatusCapsule
         }
     }
 
+    private static void PlaceQuickButton(float right, float width, float groupWidth = 0f)
+    {
+        var next = ImGui.GetItemRectMax().X - ImGui.GetWindowPos().X + ImGui.GetStyle().ItemSpacing.X;
+        var start = right - MathF.Max(width, groupWidth);
+        if (next + width <= right)
+            ImGui.SameLine(MathF.Max(next, start), 0f);
+        else
+            ImGui.SetCursorPosX(MathF.Max(ImGui.GetCursorPosX() + QuickRowPadX * ImGuiHelpers.GlobalScale, start));
+    }
+
     // 行右侧的下拉按钮：靠右对齐，超长文案自动中间省略并在悬停时显示完整文字。
     private void DrawSelectButton(string id, string label, string popupId, Action drawOptions, float right, float row, float buttonHeight, bool enabled, float scale, string? tooltip = null)
     {
         var display = UiText.MiddleEllipsis(label, 24);
         var size = IslandButton.Measure(display, IslandButtonKind.Select, chevron: true);
-        ImGui.SameLine(right - size.X, 0f);
-        if (IslandButton.Draw(id, display, IslandButtonKind.Select, _accent, chevron: true, rowHeight: row, enabled: enabled))
+        var width = MathF.Min(size.X, right - ImGui.GetCursorPosX() - QuickRowPadX * scale);
+        PlaceQuickButton(right, width);
+        if (IslandButton.Draw(id, display, IslandButtonKind.Select, _accent, chevron: true, rowHeight: row, enabled: enabled, contentScale: width / size.X))
             IslandPanel.OpenPopup(popupId);
         if (!string.Equals(display, label, StringComparison.Ordinal))
             UiTooltip.ForLast(string.IsNullOrEmpty(tooltip) ? label : $"{label}\n{tooltip}");

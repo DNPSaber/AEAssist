@@ -44,8 +44,6 @@ internal sealed class HotkeyIconSkin
     private const float ActiveFrameBodyTop = 18f;
     private const float ActiveFrameBodyWidth = 92f;
     private const float ActiveFrameBodyHeight = 88f;
-    // 标签字号：13 号，用单独烘焙的小字号字体原尺寸绘制（UiFont），不靠缩小正文字体。
-    private const float LabelLogicalSize = UiFont.SmallLogicalSize;
     private const int MaxSplitCacheEntries = 256;
 
     private readonly IMemApiIcon _icons;
@@ -55,6 +53,8 @@ internal sealed class HotkeyIconSkin
 
     // 格子绘制返回结果：供调用方在不分配闭包的情况下直接叠加冷却与充能。
     internal readonly record struct TileDrawResult(bool Pressed, Vector2 IconMin, Vector2 IconMax);
+
+    private readonly record struct BadgeMetrics(float FontSize, Vector2 Text, float PadX);
 
     // 框体贴图的对齐矩形（屏幕坐标）：由框体在子图内的区域映射到格子，整张子图含外发光与投影。
     internal readonly record struct FrameRect(Vector2 Min, Vector2 Max);
@@ -130,6 +130,8 @@ internal sealed class HotkeyIconSkin
         var drawMax = max + new Vector2(grow, grow);
 
         var frame = icon.HasValue ? Frame(enabled, active) : null;
+        var hasBadge = badge.Length > 0;
+        var badgeMetrics = hasBadge ? MeasureBadge(badge, cell, scale, icon.HasValue) : default;
         if (icon is { } handle)
         {
             // 不可用或禁用的图标压暗并半透明；按住时逐渐压暗作为按下反馈。不可用样式优先于按下反馈，压过意图明确的灰。
@@ -147,7 +149,12 @@ internal sealed class HotkeyIconSkin
                 fill.W *= 0.6f;
             drawList.AddRectFilled(drawMin, drawMax, ImGui.GetColorU32(fill), rounding);
             if (!string.IsNullOrEmpty(label))
-                DrawLabel(drawList, min, max, label, enabled && !unavailable, scale);
+            {
+                var covered = hasBadge
+                    ? MathF.Max(0f, badgeMetrics.Text.Y + (2f * BadgePadY - BadgeOverhangY) * scale)
+                    : 0f;
+                DrawLabel(drawList, min, max - new Vector2(0f, covered), label, enabled && !unavailable, scale);
+            }
         }
 
         if (frame is { } border)
@@ -172,8 +179,8 @@ internal sealed class HotkeyIconSkin
         else if (active && frame is null)
             drawList.AddRect(min, max, ImGui.GetColorU32(ImGuiCol.ButtonActive), rounding, ImDrawFlags.None, 2f * scale);
 
-        if (badge.Length > 0)
-            DrawBadge(drawList, max, badge, enabled, scale);
+        if (hasBadge)
+            DrawBadge(drawList, max, badge, enabled, scale, badgeMetrics);
 
         if (UiAutomationProbe.Enabled)
         {
@@ -207,13 +214,13 @@ internal sealed class HotkeyIconSkin
                 _splitCache[label] = lines;
         }
 
-        var size = MathF.Min(ImGui.GetFontSize(), LabelLogicalSize * scale);
+        var lineCount = lines.Second.Length == 0 ? 1 : 2;
+        var size = MathF.Min(UiFont.SmallSize, (max.Y - min.Y) / (1f + (lineCount - 1) * LabelLineHeight));
         var room = max.X - min.X - LabelInset * 2f * scale;
         var widest = MathF.Max(UiFont.Measure(lines.First, size).X, lines.Second.Length == 0 ? 0f : UiFont.Measure(lines.Second, size).X);
-        size = UiFont.FitSize(size, widest, room, size * LabelMinRatio);
+        size = UiFont.FitSize(size, widest, room, MathF.Min(size, UiFont.SmallLogicalSize * scale) * LabelMinRatio);
 
         var lineHeight = size * LabelLineHeight;
-        var lineCount = lines.Second.Length == 0 ? 1 : 2;
         var top = min.Y + (max.Y - min.Y - lineHeight * lineCount) * 0.5f + (lineHeight - size) * 0.5f;
         var color = ImGui.GetColorU32(enabled ? UiColors.IslandText : UiColors.IslandText with { W = 0.5f });
 
@@ -231,19 +238,34 @@ internal sealed class HotkeyIconSkin
         UiFont.Draw(drawList, new Vector2(MathF.Floor(left + (right - left - width) * 0.5f), MathF.Floor(y)), color, text, size);
     }
 
-    // 键位角标：右下角对齐格子的右下角，再向右、向下各伸出一点，压在格子边缘上。
-    private static void DrawBadge(ImDrawListPtr drawList, Vector2 tileMax, string badge, bool enabled, float scale)
+    private static BadgeMetrics MeasureBadge(string badge, Vector2 cell, float scale, bool hasIcon)
     {
-        var size = UiFont.TinySize;
+        var maxHeight = cell.Y * 0.4f;
+        // 冷却秒数居中占半格高，角标只用底部四分之一和伸出格子的空间。
+        if (hasIcon)
+            maxHeight = MathF.Min(maxHeight, cell.Y * 0.25f + (BadgeOverhangY - 2f * BadgePadY) * scale);
+        var size = MathF.Min(UiFont.TinySize, maxHeight);
         var text = UiFont.Measure(badge, size);
+        // 角标伸出格子的部分留给内边距，键位文字超出格宽时再缩小字号。
+        if (text.X > cell.X)
+        {
+            size *= cell.X / text.X;
+            text = UiFont.Measure(badge, size);
+        }
+        var padX = Math.Clamp((cell.X + BadgeOverhangX * scale - text.X) * 0.5f, 0f, BadgePadX * scale);
+        return new BadgeMetrics(size, text, padX);
+    }
+
+    private static void DrawBadge(ImDrawListPtr drawList, Vector2 tileMax, string badge, bool enabled, float scale, BadgeMetrics metrics)
+    {
         var badgeMax = new Vector2(MathF.Floor(tileMax.X + BadgeOverhangX * scale), MathF.Floor(tileMax.Y + BadgeOverhangY * scale));
         var badgeMin = new Vector2(
-            MathF.Floor(badgeMax.X - text.X - BadgePadX * 2f * scale),
-            MathF.Floor(badgeMax.Y - text.Y - BadgePadY * 2f * scale));
+            MathF.Floor(badgeMax.X - metrics.Text.X - metrics.PadX * 2f),
+            MathF.Floor(badgeMax.Y - metrics.Text.Y - BadgePadY * 2f * scale));
         drawList.AddRectFilled(badgeMin, badgeMax, ImGui.GetColorU32(UiColors.IslandSurface), BadgeRadius * scale);
         drawList.AddRect(badgeMin, badgeMax, ImGui.GetColorU32(UiColors.IslandLine), BadgeRadius * scale, ImDrawFlags.None, MathF.Max(1f, scale));
         var ink = enabled ? UiColors.IslandGrip : UiColors.IslandGrip with { W = 0.5f };
-        UiFont.Draw(drawList, new Vector2(badgeMin.X + BadgePadX * scale, badgeMin.Y + BadgePadY * scale), ImGui.GetColorU32(ink), badge, size);
+        UiFont.Draw(drawList, new Vector2(badgeMin.X + metrics.PadX, badgeMin.Y + BadgePadY * scale), ImGui.GetColorU32(ink), badge, metrics.FontSize);
     }
 
     // 国服 IconA_Frame 高清图集为 852×288。左上两格分别是普通和禁用框（88×88），

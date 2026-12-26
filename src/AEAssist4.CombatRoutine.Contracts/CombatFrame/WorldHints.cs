@@ -181,6 +181,9 @@ public readonly record struct WorldHints
     /// <summary>机制避险求解器与宿主防击退技能之间的协同规划模式。</summary>
     public AntiKnockbackPlanMode AntiKnockbackPlan { get; init; }
 
+    /// <summary>近战身位可行性与全局真北协同反馈（默认值 <c>default</c> 的 <see cref="MeleePositionalFeedback.IsAvailable"/> 为 false，安全降级）。</summary>
+    public MeleePositionalFeedback MeleePositional { get; init; }
+
     /// <summary>当前帧是否存在活跃或即将触发的定向格挡/反击护盾提示。</summary>
     public bool DirectionalParryActive => NextDirectionalParryInMs is >= 0;
 

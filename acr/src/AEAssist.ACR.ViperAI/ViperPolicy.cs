@@ -70,19 +70,177 @@ internal sealed class ViperPolicy(ICombatTimeline? timelineSource = null)
 
     internal long TimelineNowMs(ICombatFrame frame) => _tracker.TimelineNowMs(frame);
 
-    /// <summary>预测下一发 GCD 战技所需的身位方向，供宿主身位提示 fact 使用。</summary>
+    /// <summary>预测下一发 GCD 战技所需的身位方向，供宿主身位提示 fact 使用（远离躲机制时不置空）。</summary>
     public byte EvaluateDesiredPositional(ICombatFrame frame, ICallbackContext? context)
     {
-        if (!MeleePositionalQuery.CanEvaluate(frame, TrueNorthStatus, out var target)
-            || (FrameQuery.HitboxDistanceYalms(frame.Player, target) is { } distance && distance > RangedReach)
-            || !TryState(frame, out _, out _))
+        var plan = EvaluatePositionalPlan(frame, context);
+        return plan.TrueNorthBuffActive ? JobActionPositional.None : plan.Primary.RequiredSide;
+    }
+
+    /// <summary>
+    /// 构建忽略近战 3 码射程约束的 4 步前瞻蝰蛇剑士身位计划（零堆分配）：
+    /// 覆盖猛袭/疾速盘蛇 2 连发（侧↔背，双 buff 健康时附无损备选身位）以及基础 1-2-3 侧/背终结技预站位。
+    /// </summary>
+    public MeleePositionalPlan EvaluatePositionalPlan(ICombatFrame frame, ICallbackContext? context)
+    {
+        if (!MeleePositionalQuery.CanEvaluateForPlan(frame, out var target, out var trueNorthActive, RangedReach)
+            || !TryState(frame, out var level, out var gauge)
+            || level < FinisherLevel)
         {
-            return JobActionPositional.None;
+            return MeleePositionalPlan.None;
         }
 
         _timeline.Refresh(timelineSource);
-        var predicted = ForecastGcd(frame, GcdEvalMode.ForecastConstrained, context, out _);
-        return MeleePositionalQuery.FromPredictedGcd(frame, TrueNorthStatus, in predicted);
+        var publishedAtMs = unchecked((int)frame.Header.SampledAtMs);
+        var withinMelee = FrameQuery.HitboxDistanceYalms(frame.Player, target) is <= MeleeRange;
+
+        var planFlags = MeleePositionalPlanFlags.None;
+        if (trueNorthActive)
+            planFlags |= MeleePositionalPlanFlags.TrueNorthBuffActive;
+        if (!withinMelee)
+            planFlags |= MeleePositionalPlanFlags.RangeUnconstrainedForecast;
+
+        var aoeHits = CountAoeHits(frame);
+        if (!frame.AoeDisabled && aoeHits >= AoeThreshold)
+            return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, ReadOnlySpan<MeleePositionalStep>.Empty);
+
+        // 祖灵降临连段无身位要求。
+        if (gauge.AnguineTribute > 0 || HasStatus(frame, ReawakenedStatus))
+            return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, ReadOnlySpan<MeleePositionalStep>.Empty);
+
+        var gcdMs = MeleePositionalQuery.EffectiveGcdDurationMs(frame, NormalRecastMs);
+        var coilGcdMs = Math.Max(gcdMs, (int)(CoilRecastMs * SwiftscaledHaste));
+        var etaMs = MeleePositionalQuery.NextGcdEtaMs(frame);
+        var huntersInstinctMs = Remaining(frame, HuntersInstinctStatus);
+        var swiftscaledMs = Remaining(frame, SwiftscaledStatus);
+        var bothBuffsHealthy = huntersInstinctMs > 12_000 && swiftscaledMs > 12_000;
+        var simDread = gauge.DreadCombo;
+        var simCombo = frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0u;
+
+        // 近战可达且非盘蛇态时先参考受限前瞻（例如即将插入飞蛇之尾或祖灵降临）。
+        var constrainedPrimaryId = 0u;
+        if (withinMelee && simDread == ViperDreadCombo.None)
+        {
+            var predicted = ForecastGcd(frame, GcdEvalMode.ForecastConstrained, context, out _);
+            if (predicted.Outcome == ResolverOutcome.Execute
+                && predicted.Intent.Kind == ActionKind.Gcd
+                && FrameQuery.Action(frame, predicted.Intent.ActionKey)?.ResolvedId is { } rid)
+            {
+                constrainedPrimaryId = rid;
+            }
+        }
+
+        Span<MeleePositionalStep> steps = stackalloc MeleePositionalStep[MeleePositionalPlan.MaxSteps];
+        var count = 0;
+        var accumEta = etaMs;
+        var branchReorderable = false;
+
+        for (var i = 0; i < MeleePositionalPlan.MaxSteps; i++)
+        {
+            if (i == 0 && constrainedPrimaryId != 0u)
+            {
+                if (constrainedPrimaryId == Reawaken.CanonicalId)
+                {
+                    steps[count++] = new MeleePositionalStep(accumEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                    break;
+                }
+
+                if (constrainedPrimaryId == Vicewinder.CanonicalId)
+                {
+                    steps[count++] = new MeleePositionalStep(accumEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                    accumEta += coilGcdMs;
+                    simDread = ViperDreadCombo.Dreadwinder;
+                    continue;
+                }
+
+                if (constrainedPrimaryId == UncoiledFury.CanonicalId)
+                {
+                    steps[count++] = new MeleePositionalStep(accumEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                    accumEta += Math.Max(gcdMs, (int)(UncoiledRecastMs * SwiftscaledHaste));
+                    continue;
+                }
+            }
+
+            if (simDread == ViperDreadCombo.Dreadwinder)
+            {
+                // 规范化发布：仅由双 buff 剩余时长决定默认盘蛇方向，避免反馈重排回写导致 60Hz 振荡。
+                var defaultSide = swiftscaledMs <= huntersInstinctMs ? JobActionPositional.Rear : JobActionPositional.Flank;
+                var altSide = bothBuffsHealthy ? JobActionPositional.OppositePositionalSide(defaultSide) : JobActionPositional.None;
+                if (bothBuffsHealthy)
+                    planFlags |= MeleePositionalPlanFlags.HasReorderableCombo;
+                var coilFlags = MeleePositionalStepFlags.Committed | MeleePositionalStepFlags.AllowsTrueNorth;
+                steps[count++] = new MeleePositionalStep(accumEta, defaultSide, 50, altSide, 0, coilFlags);
+                accumEta += coilGcdMs;
+                simDread = defaultSide == JobActionPositional.Rear ? ViperDreadCombo.SwiftskinsCoil : ViperDreadCombo.HuntersCoil;
+                continue;
+            }
+
+            if (simDread == ViperDreadCombo.HuntersCoil)
+            {
+                steps[count++] = new MeleePositionalStep(accumEta, JobActionPositional.Rear, 50, 0, 0, MeleePositionalStepFlags.Committed | MeleePositionalStepFlags.AllowsTrueNorth);
+                accumEta += coilGcdMs;
+                simDread = ViperDreadCombo.None;
+                continue;
+            }
+
+            if (simDread == ViperDreadCombo.SwiftskinsCoil)
+            {
+                steps[count++] = new MeleePositionalStep(accumEta, JobActionPositional.Flank, 50, 0, 0, MeleePositionalStepFlags.Committed | MeleePositionalStepFlags.AllowsTrueNorth);
+                accumEta += coilGcdMs;
+                simDread = ViperDreadCombo.None;
+                continue;
+            }
+
+            if (simCombo == HuntersSting.CanonicalId)
+            {
+                var altSide = branchReorderable ? JobActionPositional.Rear : JobActionPositional.None;
+                var stepFlags = branchReorderable
+                    ? MeleePositionalStepFlags.AllowsTrueNorth
+                    : (MeleePositionalStepFlags.Committed | MeleePositionalStepFlags.AllowsTrueNorth);
+                steps[count++] = new MeleePositionalStep(accumEta, JobActionPositional.Flank, 60, altSide, 0, stepFlags);
+                accumEta += gcdMs;
+                simCombo = 0;
+                branchReorderable = false;
+                continue;
+            }
+
+            if (simCombo == SwiftskinsSting.CanonicalId)
+            {
+                var altSide = branchReorderable ? JobActionPositional.Flank : JobActionPositional.None;
+                var stepFlags = branchReorderable
+                    ? MeleePositionalStepFlags.AllowsTrueNorth
+                    : (MeleePositionalStepFlags.Committed | MeleePositionalStepFlags.AllowsTrueNorth);
+                steps[count++] = new MeleePositionalStep(accumEta, JobActionPositional.Rear, 60, altSide, 0, stepFlags);
+                accumEta += gcdMs;
+                simCombo = 0;
+                branchReorderable = false;
+                continue;
+            }
+
+            if (simCombo == SteelFangs.CanonicalId || simCombo == ReavingFangs.CanonicalId)
+            {
+                steps[count++] = new MeleePositionalStep(accumEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                accumEta += gcdMs;
+                var hasHindVenom = HasStatus(frame, HindstungVenomStatus) || HasStatus(frame, HindsbaneVenomStatus);
+                var hasFlankVenom = HasStatus(frame, FlankstungVenomStatus) || HasStatus(frame, FlanksbaneVenomStatus);
+                var preferSwiftskin = level >= SwiftskinsStingLevel
+                    && (swiftscaledMs == 0
+                        || (huntersInstinctMs > 15_000 && swiftscaledMs < 15_000)
+                        || (bothBuffsHealthy && hasHindVenom)
+                        || (swiftscaledMs < huntersInstinctMs && !hasFlankVenom));
+                branchReorderable = bothBuffsHealthy && !hasHindVenom && !hasFlankVenom && level >= SwiftskinsStingLevel;
+                if (branchReorderable)
+                    planFlags |= MeleePositionalPlanFlags.HasReorderableCombo;
+                simCombo = preferSwiftskin ? SwiftskinsSting.CanonicalId : HuntersSting.CanonicalId;
+                continue;
+            }
+
+            steps[count++] = new MeleePositionalStep(accumEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+            accumEta += gcdMs;
+            simCombo = SteelFangs.CanonicalId;
+        }
+
+        return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, steps[..count]);
     }
 
     private readonly ref struct AdviceEvalState(ViperPolicy policy, ICallbackContext? context)

@@ -110,6 +110,13 @@ public sealed class TimelineScriptHost : IDisposable
     private bool _hasPendingMobilityLease;
     private MobilityLease _pendingMobilityLease;
     private bool _pendingMobilityLeasePhaseBound;
+    private readonly TimelineTrueNorthReservation[] _pendingTrueNorthReservations = new TimelineTrueNorthReservation[TimelinePositionalGuidanceSnapshot.MaxReservations];
+    private int _pendingTrueNorthReservationCount;
+    private readonly TimelinePositionalLockWindow[] _pendingPositionalLockWindows = new TimelinePositionalLockWindow[TimelinePositionalGuidanceSnapshot.MaxLockWindows];
+    private int _pendingPositionalLockWindowCount;
+    private TimelineTrueNorthPolicy? _pendingTrueNorthPolicy;
+    private long _pendingTrueNorthPolicyTtlMs;
+    private bool _pendingTrueNorthPolicyPhaseBound;
 
     private TimelinePhaseState _currentPhaseState;
     private ITimelineFactSource? _currentFacts;
@@ -457,6 +464,23 @@ public sealed class TimelineScriptHost : IDisposable
     /// <summary>本帧缓冲的位移租约是否绑定阶段边界。</summary>
     public bool PendingMobilityLeasePhaseBound => _pendingMobilityLeasePhaseBound;
 
+    /// <summary>本帧缓冲的真北充能保留约束切片（零堆分配）。</summary>
+    public ReadOnlySpan<TimelineTrueNorthReservation> PendingTrueNorthReservations =>
+        _pendingTrueNorthReservations.AsSpan(0, _pendingTrueNorthReservationCount);
+
+    /// <summary>本帧缓冲的近战身位锁定窗口切片（零堆分配）。</summary>
+    public ReadOnlySpan<TimelinePositionalLockWindow> PendingPositionalLockWindows =>
+        _pendingPositionalLockWindows.AsSpan(0, _pendingPositionalLockWindowCount);
+
+    /// <summary>本帧缓冲的真北调度软策略覆写（null 表示本帧未请求）。</summary>
+    public TimelineTrueNorthPolicy? PendingTrueNorthPolicy => _pendingTrueNorthPolicy;
+
+    /// <summary>本帧缓冲的真北调度软策略 TTL（毫秒）。</summary>
+    public long PendingTrueNorthPolicyTtlMs => _pendingTrueNorthPolicyTtlMs;
+
+    /// <summary>本帧缓冲的真北调度软策略是否绑定阶段边界。</summary>
+    public bool PendingTrueNorthPolicyPhaseBound => _pendingTrueNorthPolicyPhaseBound;
+
     /// <summary>更新指定已声明策略选项的运行时取值（校验在允许值列表内）。</summary>
     public bool SetOptionValue(string key, string value)
     {
@@ -695,6 +719,15 @@ public sealed class TimelineScriptHost : IDisposable
         _hasPendingMobilityLease = false;
         _pendingMobilityLease = default;
         _pendingMobilityLeasePhaseBound = false;
+        if (_pendingTrueNorthReservationCount > 0)
+            Array.Clear(_pendingTrueNorthReservations, 0, _pendingTrueNorthReservationCount);
+        _pendingTrueNorthReservationCount = 0;
+        if (_pendingPositionalLockWindowCount > 0)
+            Array.Clear(_pendingPositionalLockWindows, 0, _pendingPositionalLockWindowCount);
+        _pendingPositionalLockWindowCount = 0;
+        _pendingTrueNorthPolicy = null;
+        _pendingTrueNorthPolicyTtlMs = 0;
+        _pendingTrueNorthPolicyPhaseBound = false;
     }
 
     /// <inheritdoc />
@@ -1318,6 +1351,88 @@ public sealed class TimelineScriptHost : IDisposable
             host._pendingAmPreferClosest = preferClosestInMask;
             host._pendingAmPreferredTtlMs = Math.Min(ttlMs, MaxGuidanceTtlMs);
             host._pendingAmPreferredPhaseBound = phaseBound;
+        }
+
+        public void ReserveTrueNorth(byte minCharges = 1, long untilPhaseOffsetMs = 0, ushort priorityPotency = 100, bool phaseBound = true)
+        {
+            if (minCharges == 0 || minCharges > 2)
+            {
+                host.LogRateLimited(warning: true, $"Dropped ReserveTrueNorth with invalid minCharges {minCharges}.");
+                host.EmitActionDrop("ReserveTrueNorth", "invalid-min-charges");
+                return;
+            }
+            if (untilPhaseOffsetMs < 0)
+            {
+                host.LogRateLimited(warning: true, $"Dropped ReserveTrueNorth with negative untilPhaseOffsetMs {untilPhaseOffsetMs}ms.");
+                host.EmitActionDrop("ReserveTrueNorth", "negative-offset");
+                return;
+            }
+
+            var res = new TimelineTrueNorthReservation(minCharges, untilPhaseOffsetMs, priorityPotency, phaseBound);
+            if (host._pendingTrueNorthReservationCount < host._pendingTrueNorthReservations.Length)
+                host._pendingTrueNorthReservations[host._pendingTrueNorthReservationCount++] = res;
+            else
+                host._pendingTrueNorthReservations[host._pendingTrueNorthReservations.Length - 1] = res;
+        }
+
+        public void PlanTrueNorthWindow(
+            long startOffsetMs,
+            long durationMs,
+            PositionalLockMode mode = PositionalLockMode.AnyLocked,
+            byte requiredCharges = 1,
+            ushort potencyWeight = 100,
+            bool phaseBound = true)
+        {
+            if (startOffsetMs < 0)
+            {
+                host.LogRateLimited(warning: true, $"Dropped PlanTrueNorthWindow with negative startOffsetMs {startOffsetMs}ms.");
+                host.EmitActionDrop("PlanTrueNorthWindow", "negative-offset");
+                return;
+            }
+            if (durationMs <= 0)
+            {
+                host.LogRateLimited(warning: true, $"Dropped PlanTrueNorthWindow with non-positive duration {durationMs}ms.");
+                host.EmitActionDrop("PlanTrueNorthWindow", "non-positive-duration");
+                return;
+            }
+            if (!Enum.IsDefined(mode))
+            {
+                host.LogRateLimited(warning: true, $"Dropped PlanTrueNorthWindow with invalid lock mode '{mode}'.");
+                host.EmitActionDrop("PlanTrueNorthWindow", "invalid-lock-mode");
+                return;
+            }
+            if (requiredCharges == 0 || requiredCharges > 2)
+            {
+                host.LogRateLimited(warning: true, $"Dropped PlanTrueNorthWindow with invalid requiredCharges {requiredCharges}.");
+                host.EmitActionDrop("PlanTrueNorthWindow", "invalid-required-charges");
+                return;
+            }
+
+            var win = new TimelinePositionalLockWindow(startOffsetMs, durationMs, mode, requiredCharges, potencyWeight, phaseBound);
+            if (host._pendingPositionalLockWindowCount < host._pendingPositionalLockWindows.Length)
+                host._pendingPositionalLockWindows[host._pendingPositionalLockWindowCount++] = win;
+            else
+                host._pendingPositionalLockWindows[host._pendingPositionalLockWindows.Length - 1] = win;
+        }
+
+        public void SetTrueNorthPolicy(TimelineTrueNorthPolicy mode, long ttlMs = 15_000, bool phaseBound = true)
+        {
+            if (!Enum.IsDefined(mode))
+            {
+                host.LogRateLimited(warning: true, $"Dropped invalid True North policy '{mode}'.");
+                host.EmitActionDrop("SetTrueNorthPolicy", "invalid-policy");
+                return;
+            }
+            if (ttlMs <= 0)
+            {
+                host.LogRateLimited(warning: true, $"Dropped SetTrueNorthPolicy with non-positive TTL {ttlMs}ms.");
+                host.EmitActionDrop("SetTrueNorthPolicy", "non-positive-ttl");
+                return;
+            }
+
+            host._pendingTrueNorthPolicy = mode;
+            host._pendingTrueNorthPolicyTtlMs = Math.Min(ttlMs, MaxGuidanceTtlMs);
+            host._pendingTrueNorthPolicyPhaseBound = phaseBound;
         }
 
         public void SetTargetSwitchPolicy(TimelineTargetSwitchPolicy policy, float maxRangeYalms = 0f, bool phaseBound = true)

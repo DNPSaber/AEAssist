@@ -131,6 +131,21 @@ public interface ITimelineJobContext
     /// <summary>向炮台引导通道提交以太步推荐队友偏好掩码引导（默认 TTL 15000ms、绑定当前阶段边界）。</summary>
     void SetPreferredAmAllies(PartyPositionMask preferredMask, bool preferClosestInMask = true, long ttlMs = 15_000, bool phaseBound = true) { }
 
+    /// <summary>向近战身位与真北引导通道声明真北充能保留约束（默认保留 1 层、绑定当前阶段边界）。</summary>
+    void ReserveTrueNorth(byte minCharges = 1, long untilPhaseOffsetMs = 0, ushort priorityPotency = 100, bool phaseBound = true) { }
+
+    /// <summary>向近战身位与真北引导通道声明已知的近战身位锁定窗口（由全局真北规划器在窗内首个身位 GCD 前动态择机触发，默认绑定当前阶段边界）。</summary>
+    void PlanTrueNorthWindow(
+        long startOffsetMs,
+        long durationMs,
+        PositionalLockMode mode = PositionalLockMode.AnyLocked,
+        byte requiredCharges = 1,
+        ushort potencyWeight = 100,
+        bool phaseBound = true) { }
+
+    /// <summary>向近战身位与真北引导通道提交自动真北策略覆写（默认 TTL 15000ms、绑定当前阶段边界）。</summary>
+    void SetTrueNorthPolicy(TimelineTrueNorthPolicy mode, long ttlMs = 15_000, bool phaseBound = true) { }
+
     /// <summary>设置宿主自动选敌切换时机策略（默认绑定当前阶段边界）。</summary>
     void SetTargetSwitchPolicy(TimelineTargetSwitchPolicy policy, float maxRangeYalms = 0f, bool phaseBound = true) { }
 

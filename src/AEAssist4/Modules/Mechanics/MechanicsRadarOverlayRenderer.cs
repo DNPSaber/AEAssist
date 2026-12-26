@@ -546,7 +546,9 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
     private static void DrawRadarCompassBadge(ImDrawListPtr drawList, in RadarCanvasTransform transform)
     {
         var scale = transform.DpiScale;
-        var radius = 14f * scale;
+        var tiny = UiFont.TinySize;
+        var labelSize = UiFont.Measure(NorthLabel, tiny);
+        var radius = MathF.Max(14f * scale, labelSize.Length() * 0.5f + 5f * scale);
         var margin = 8f * scale;
         var center = new Vector2(transform.CanvasMax.X - margin - radius, transform.CanvasMin.Y + margin + radius);
         if (center.X - radius < transform.CanvasMin.X + 4f * scale)
@@ -572,8 +574,6 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
         var baseR = center + dir * (radius - 6.5f * scale) + right * (3.0f * scale);
         drawList.AddTriangleFilled(tip, baseL, baseR, ptrCol);
 
-        var tiny = UiFont.TinySize;
-        var labelSize = UiFont.Measure(NorthLabel, tiny);
         var labelPos = center - dir * (2.0f * scale) - labelSize * 0.5f;
         UiFont.Draw(drawList, labelPos, textCol, NorthLabel, tiny);
     }

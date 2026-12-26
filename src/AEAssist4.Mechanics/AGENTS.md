@@ -6,7 +6,7 @@
 
 - `Abstractions/` — `IComputeClock` / `StopwatchComputeClock`（`AEAS0008` 单点豁免）、`IMechanicSink`（含 `RegisterOwnedActionId` / `RegisterOwnedHeadmarkerId` / `SubmitFutureHazard` / `SubmitLineOfSightShelter` / `SubmitForbiddenFacingArc`）、`IEncounterScript`、`IMechanicLogger`、`PartyBitMask`、`MechanicsMath`。
 - `Payloads/` — `HazardSpecs`（含真实 `Polygon`、`TargetPartyMask` 与最多 16 个挖空洞 `ArenaCutoutBuffer16`）、`LineOfSightShelterSpec`（径向/矩形 LoS 掩体规约）、`ChoreographySpecs`、`KinematicsAndHintSpecs`（含 `IsSplitLeftRight`、`PriorityTargetKind.Forbidden` 与 `CombatHintKind.HealCheck`）、`TraversalAndStateSpecs`（含 `AffordanceSpec.ForceExecute`）。
-- `Geometry/` — `PolygonGeometry`、`ArenaBounds`（多洞 `Composite`）、`CombatValueField`、`HardConstraintBuffer`、`MobilityEdgeModels`、`HazardPrimitive`（原生 `Polygon`、`LineOfSight` 与精确击退逆像场地 `PreImageArena`）、`HazardSweep`、`GoalSpec`、`RollingWalkablePatch`、`DynamicFloorGrid`（60y×60y 零分配物理拓扑与 4-邻域 BFS 连通性网格）、`SolverWorkspace`。
+- `Geometry/` — `PolygonGeometry`、`ArenaBounds`（多洞 `Composite`）、`CombatValueField`（近战 ±135° 贴缝角点〔约 ±144.7° 背 / ±125.3° 侧〕、8° 安全内缩与 ±10° 左右角点迟滞、`Slot[1]` 软预站位，仅在 `TrueNorthSuppressed` 时抑制走位）、`MeleePositionalFeasibilityEvaluator`（零分配身位可行性、挂墙 `ArenaWall` 几何检测、8.5s 未来危险锁窗扫描与 `RecommendedSide`/`BestCornerSign` 评估）、`HardConstraintBuffer`、`MobilityEdgeModels`、`HazardPrimitive`（原生 `Polygon`、`LineOfSight` 与精确击退逆像场地 `PreImageArena`）、`HazardSweep`、`GoalSpec`、`RollingWalkablePatch`、`DynamicFloorGrid`（60y×60y 零分配物理拓扑与 4-邻域 BFS 连通性网格）、`SolverWorkspace`。
 - `Runtime/` — 单局私有 `EncounterRunState`、`EncounterWorldView`、`EncounterWorldTracker`（`MaxStatuses=512`，透传 `BattleNpcNameId` 与 `EventObj` 可见性）、`EncounterComponent`（含 `RegisterOwnedIds`）、`EncounterModule`（自动调用组件 `RegisterOwnedIds`，提供虚方法 `IsEncounterComplete` 与声明式 16 槽 `SetArenaModifier`/`ClearArenaModifier` 按优先级折叠 `CurrentBounds`）、`MultiBossEncounterScript`（多 Boss 自动切换、事件转发与已完成阶段 `_completedStageMask` 防误重入基类）、`EncounterStateMachine`。
 - `Components/` — BMR 对齐零分配机制组件库：
   - 基础与场地：`SimpleAoeComponent`、`LineOfSightAoeComponent`、`ArenaObstacleTracker`、`ObstacleProtectionHelper`、`TileGridMapEffectComponent`、`Voidzone` / `VoidzoneComponent`
@@ -28,6 +28,7 @@
 - **硬软目标与迟滞**：`GoalSpec`（含 `SoakCorridor` / `StayOutside` 与内拉迟滞）仅在 `IsMandatory == true` 时进入 `HardConstraintBuffer`；非强制软目标仅入 `SpatialValueZoneSet`（`SoftDrift`），禁止污染 `EarliestDeadlineSec` 或触发 `MobilityEdgePlanner` 的 `isSurvivalMandatory`。
 - **延迟快照与 SRD 分流**：瞬时判定 AoE 采用 `StartSec = Max(nowSec, endSec - 0.35f)`，仅持续地面障碍用 `StartSec == nowSec`；`CooperativeHazardResolver` 仅对局部坦克圆形死刑（`ownerIsTank && HazardKind.Circle`）、多队友并发点名（`multiAllySimultaneous`）与归属缺失立即升格 `DeterministicStatic`，定向坦克扇形/直线死刑（`Cone`/`Rect`/`DonutSector`）须保持 `AllyOwnedDynamic` + `ownerEntityId` 走 SRD 与 `AllyKinematicsTracker`（`predictedClear == true` 穿心让位期保持 `TrustOwner`）；`BaitAwayComponent` 同步按 `IsTankBuster && Shape == Circle` 分流。
 - **炮台与位移边界**：`HybridAvoidanceSolver` 严格分离 `TimeUntilMandatoryMoveSec` 与 `EarliestThreatSec`，配合 `SubmitFutureHazard` 多波前瞻控制 `MaxCastTimeMs`；`MobilityEdgePlanner` 须真实硬边距威胁才启用 `isSurvivalMandatory`，非救命位移校验步距与净省步距门限。
+- **近战贴缝身位与异步边沿**：`CombatValueField.CreateMelee` 仅在 `trueNorthSuppressed == true`（真北增益生效或规划器已承诺交出）时将身位权重归零，不因真北充能就绪而放弃走位；`HybridAvoidanceSolver` 在平稳无危帧同样按 8° 安全内缩驱动贴缝微步与 `Slot[1]` 软预站位（严格让位于存活、硬约束与读条），`TacticalComputeModels.ComputePreemptionEdgeHash` 纳入身位字段与 15° 量化 `TargetFacingRad`。
 
 ## 约束与验证
 

@@ -169,6 +169,9 @@ public readonly struct MechanicsSolverHintsContext
     /// <summary>Whether movement is driven solely by add range rather than a lethal mechanic.</summary>
     public bool IsMoveToAddOnly { get; init; }
 
+    /// <summary>本帧近战身位可行性与全局真北规划器输出的统一反馈（默认 IsAvailable=false 安全降级）。</summary>
+    public MeleePositionalFeedback MeleePositional { get; init; }
+
     /// <summary>Creates a context with default lead windows.</summary>
     public static MechanicsSolverHintsContext Create(long sampledAtMs, bool isMovingToSafety = false) => new()
     {
@@ -258,7 +261,7 @@ public static class MechanicsSolverHintsAdapter
         var directionalParryActive = nextDirectionalParryInMs is >= 0;
 
         var isPositionSafe = context.CurrentPositionSafeOverride
-            ?? (!result.NeedsMove && result.Tier != SolveTier.Unavoidable);
+            ?? ((context.IsMoveToAddOnly || !result.NeedsMove) && result.Tier != SolveTier.Unavoidable);
         var noMoveMode = context.ImminentSpecialMode == WorldSpecialMode.NoMovement;
         var suppressActions = context.SuppressActions
             || context.ImminentSpecialMode is WorldSpecialMode.Pyretic or WorldSpecialMode.Freezing;
@@ -387,6 +390,7 @@ public static class MechanicsSolverHintsAdapter
             IsFixedDashSafe = noMoveMode ? false : context.IsFixedDashSafe,
             IsBackdashSafe = noMoveMode ? false : context.IsBackdashSafe,
             CasterMobility = casterMobility,
+            MeleePositional = context.MeleePositional,
             MovementPlan = movementPlan,
             MovementDirections = movementDirections,
             AntiKnockbackPlan = context.AntiKnockbackPlan

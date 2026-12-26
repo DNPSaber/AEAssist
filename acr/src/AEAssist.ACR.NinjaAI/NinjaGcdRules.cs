@@ -1,5 +1,6 @@
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs;
 using static AEAssist4.Jobs.Ninja.NinjaActions;
 using static AEAssist4.Jobs.Ninja.NinjaJobFacts;
 
@@ -710,6 +711,25 @@ internal static class NinjaGcdRules
                 && (ctx.Kazematoi == 0
                     || (ctx.Kazematoi == 1 && !ctx.InBurst && ctx.FightRemainingMs > 5 * ctx.GcdMs)
                     || (ctx.Kazematoi <= 2 && !ctx.InBurst && ctx.FightRemainingMs > 18_000));
+
+            // 风缠处于安全中段（1–3 层，不会清零也不会溢出 5 层上限）时，若机制反馈推荐安全扇区，无损重排旋风刃↔强甲破点突。
+            if (ctx.Level >= ArmorCrushLevel
+                && ctx.Kazematoi is >= 1 and <= 3
+                && ctx.Target is { } finishEnemy)
+            {
+                var defaultSide = needKazematoi ? JobActionPositional.Flank : JobActionPositional.Rear;
+                var feedback = ctx.Frame.WorldHints.MeleePositional;
+                if (MeleePositionalQuery.TryGetRecommendedSide(
+                    in feedback,
+                    finishEnemy.ObjectId,
+                    defaultSide,
+                    JobActionPositional.OppositePositionalSide(defaultSide),
+                    out var chosenSide))
+                {
+                    needKazematoi = chosenSide == JobActionPositional.Flank;
+                }
+            }
+
             if (needKazematoi && NinjaPolicy.ReadyOnTarget(ctx.Frame, ArmorCrush, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast))
                 return ArmorCrush;
 

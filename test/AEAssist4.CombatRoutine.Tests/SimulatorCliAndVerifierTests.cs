@@ -1,5 +1,7 @@
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Numerics;
+using AEAssist4.ImGuiEx.Automation;
 using AEAssist4.Simulation;
 using AEAssist4.Simulator;
 using AEAssist4.Simulator.Automation;
@@ -21,6 +23,25 @@ public sealed class SimulatorCliAndVerifierTests
     public void ParseModeSelectsSingleUnattendedModeAndDefaultsToInteractive(SimulatorMode expected, params string[] args)
     {
         Assert.Equal(expected, Program.ParseMode(args));
+    }
+
+    [Theory]
+    [InlineData(0f, 0f, 920f, true)]
+    [InlineData(0f, 90f, 920f, false)]
+    [InlineData(80f, 90f, 920f, true)]
+    [InlineData(0f, 90f, 875f, true)]
+    public void CardAuditOnlyAllowsContentReachableByScrollingTheParent(float scroll, float scrollMax, float bottom, bool overflow)
+    {
+        var clip = new Vector2(500f, 866f);
+        var max = ImGuiWindowInspector.ReachableMax(clip, bottom, scroll, scrollMax);
+        var card = new UiWindowAuditInfo("card", new Vector2(0f, 740f), new Vector2(500f, bottom - 740f),
+            new Vector2(0f, 740f), max, Vector2.Zero, Visible: true, IsChild: true, IsPopup: false);
+        var button = new UiWidgetNode(0, "root", "card", UiWidgetRole.Button, "open", "open", 1,
+            new Vector2(390f, 860f), new Vector2(520f, 892f), card.InnerMin, clip,
+            Hovered: false, Active: false, Visible: true, Enabled: true, Checked: null, ValueText: null, IsPopup: false);
+        var findings = UiLayoutAuditor.Audit([card], [button], 1440, 900);
+        Assert.Equal(overflow, findings.Any(f => f.Rule == "VerticalOverflow"));
+        Assert.Contains(findings, f => f.Rule == "HorizontalOverflow");
     }
 
     [Fact]

@@ -36,6 +36,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
     private readonly ICombatFrameTargetSelector? _targetSelector;
     private readonly IToastGui? _toastGui;
     private readonly ITimelineTurretGuidanceChannel? _turretGuidance;
+    private readonly ITimelinePositionalGuidanceChannel? _positionalGuidance;
     private readonly IMobilityLeaseChannel? _mobilityLease;
     private readonly Action<string, TimelineNotifyKind> _notifySink;
     private readonly TimelineFightRecapTracker _recapTracker = new();
@@ -92,7 +93,8 @@ public sealed class TimelineSessionCoordinator : IDisposable
         ICombatFrameTargetSelector? targetSelector = null,
         IToastGui? toastGui = null,
         ITimelineTurretGuidanceChannel? turretGuidance = null,
-        IMobilityLeaseChannel? mobilityLease = null)
+        IMobilityLeaseChannel? mobilityLease = null,
+        ITimelinePositionalGuidanceChannel? positionalGuidance = null)
     {
         _timelineLoader = timelineLoader;
         _pluginInterface = pluginInterface;
@@ -105,6 +107,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
         _targetSelector = targetSelector;
         _toastGui = toastGui;
         _turretGuidance = turretGuidance;
+        _positionalGuidance = positionalGuidance;
         _mobilityLease = mobilityLease;
         _notifySink = EmitTimelineNotification;
         _runtimeRoot = pathLayout?.RuntimeRoot
@@ -200,6 +203,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
 
         _targetSelector?.ClearTimelinePhaseBoundOverrides();
         _turretGuidance?.ClearPhaseBound();
+        _positionalGuidance?.OnPhaseChanged(timeline.PhaseState.TransitionCount);
         _mobilityLease?.ClearTimelinePhaseBound();
         var phaseState = timeline.PhaseState;
         _lastObservedPhaseState = phaseState;
@@ -329,6 +333,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
         _timelineHoldsAoe = false;
         _targetSelector?.ClearAllTimelineOverrides();
         _turretGuidance?.ClearAll();
+        _positionalGuidance?.ResetRun();
         _mobilityLease?.ClearTimelineAll();
         EmitHoldEdgesIfChanged(prevTimelineBurst, prevScopeBurst, prevInterrupt, "reload", prevPhaseId);
 
@@ -437,6 +442,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
             _timelineHoldsAoe = false;
             _targetSelector?.ClearAllTimelineOverrides();
             _turretGuidance?.ClearAll();
+            _positionalGuidance?.ResetRun();
             _mobilityLease?.ClearTimelineAll();
             EmitHoldEdgesIfChanged(preTickTimelineBurst, preTickScopeBurst, preTickInterrupt, "run_reset", timeline.PhaseState.PhaseId);
             _lastObservedRunGeneration = timeline.RunGeneration;
@@ -450,6 +456,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
             {
                 _targetSelector?.ClearTimelinePhaseBoundOverrides();
                 _turretGuidance?.ClearPhaseBound();
+                _positionalGuidance?.OnPhaseChanged(timeline.PhaseState.TransitionCount);
                 _mobilityLease?.ClearTimelinePhaseBound();
             }
             EmitHoldEdgesIfChanged(preTickTimelineBurst, preTickScopeBurst, preTickInterrupt, "scope", timeline.PhaseState.PhaseId);
@@ -556,6 +563,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
             {
                 _targetSelector?.ClearAllTimelineOverrides();
                 _turretGuidance?.ClearAll(clearedByCircuitBreaker: true);
+                _positionalGuidance?.ResetRun(clearedByCircuitBreaker: true);
                 _mobilityLease?.ClearTimelineAll();
                 _recapTracker.RecordScriptTripped(combatElapsedMs, phaseId, scriptHost.TripReason ?? "script-tripped");
                 _scriptTripRecorded = true;
@@ -588,6 +596,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
         _targetSelector?.ClearAllTimelineOverrides();
         _targetSelector?.SetTimelineSchedule(null);
         _turretGuidance?.ClearAll();
+        _positionalGuidance?.ResetRun();
         _mobilityLease?.ClearTimelineAll();
         EmitHoldEdgesIfChanged(prevTB, prevSB, prevInt, "session_reset", prevPhaseId);
         CombatLog.Current?.UpdateTimelines(null, null);
@@ -855,6 +864,34 @@ public sealed class TimelineSessionCoordinator : IDisposable
                     lease.ActionId.ToString(CultureInfo.InvariantCulture),
                     "script",
                     phaseId);
+        }
+
+        var tnReservations = scriptHost.PendingTrueNorthReservations;
+        for (var i = 0; i < tnReservations.Length; i++)
+        {
+            ref readonly var res = ref tnReservations[i];
+            _positionalGuidance?.ReserveTrueNorth(in res, nowMs, runGeneration);
+            if (CombatLog.IsActive)
+                EmitActionDispatch("positional", "ReserveTrueNorth", res.MinCharges.ToString(CultureInfo.InvariantCulture), "script", phaseId);
+        }
+
+        var posLocks = scriptHost.PendingPositionalLockWindows;
+        for (var i = 0; i < posLocks.Length; i++)
+        {
+            ref readonly var win = ref posLocks[i];
+            _positionalGuidance?.PlanTrueNorthWindow(in win, nowMs, runGeneration);
+            if (CombatLog.IsActive)
+                EmitActionDispatch("positional", "PlanTrueNorthWindow", win.Mode.ToString(), "script", phaseId);
+        }
+
+        if (scriptHost.PendingTrueNorthPolicy is { } tnPolicy && scriptHost.PendingTrueNorthPolicyTtlMs > 0)
+        {
+            var expiresAtMs = nowMs > long.MaxValue - scriptHost.PendingTrueNorthPolicyTtlMs
+                ? long.MaxValue
+                : nowMs + scriptHost.PendingTrueNorthPolicyTtlMs;
+            _positionalGuidance?.SetTrueNorthPolicy(tnPolicy, expiresAtMs, scriptHost.PendingTrueNorthPolicyPhaseBound, nowMs, runGeneration);
+            if (CombatLog.IsActive)
+                EmitActionDispatch("positional", "SetTrueNorthPolicy", tnPolicy.ToString(), "script", phaseId);
         }
 
         scriptHost.ClearBufferedOutputs();
@@ -1311,6 +1348,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
         _targetSelector?.ClearAllTimelineOverrides();
         _targetSelector?.SetTimelineSchedule(null);
         _turretGuidance?.ClearAll();
+        _positionalGuidance?.ResetRun();
         _mobilityLease?.ClearTimelineAll();
         EmitHoldEdgesIfChanged(prevTB, prevSB, prevInt, "compile_failed", prevPhaseId);
 

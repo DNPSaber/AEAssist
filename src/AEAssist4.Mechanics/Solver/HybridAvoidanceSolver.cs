@@ -723,7 +723,9 @@ public sealed class HybridAvoidanceSolver
             : combatValue.ValueZones.ComputeAnchorPenalty(selfPos, 0f);
         if (zonePenalty > 0.01f)
             return false;
-        if (combatValue.ComputeEffectivePositionalWeight() > 1.2f && !combatValue.IsWithinPositionalSector(selfPos))
+        if (combatValue.ComputeEffectivePositionalWeight() > 0.5f && !combatValue.IsWithinPositionalSector(selfPos))
+            return false;
+        if (combatValue.ComputeEffectiveSecondaryPositionalWeight() > 0.5f && !combatValue.IsWithinSecondaryPositionalSector(selfPos))
             return false;
         return true;
     }
@@ -1095,7 +1097,7 @@ public sealed class HybridAvoidanceSolver
                 || combatValue.IsInsideDirectionalParry(bestPt)
                 || combatValue.DidLeavePrimarySelfAnchor(player.Position, bestPt, nowSec)
                 || (combatValue.IsCasting && combatValue.SlidecastReachYalms > 0.05f && bestPathLen > combatValue.SlidecastReachYalms + 0.05f)
-                || (combatValue.ComputeEffectivePositionalWeight() > 1.2f && !combatValue.IsWithinPositionalSector(bestPt))
+                || (combatValue.ComputeEffectivePositionalWeight() > 0.5f && !combatValue.IsWithinPositionalSector(bestPt))
                 || bestPathLen > 4.5f);
         var bestHasHighFutureCost = bestValid && workspace.ActiveFutureHazardCount > 0 && bestCtg > 1.5f;
         var shouldRunSipp = !bestValid
@@ -1204,9 +1206,11 @@ public sealed class HybridAvoidanceSolver
                             var outOfAttackRange = combatValue.IsActive
                                 && combatValue.HasCombatTarget
                                 && !combatValue.IsWithinAttackRange(player.Position);
+                            var needPositionalMicroStep = combatValue.ComputeEffectivePositionalWeight() > 0.5f
+                                && !combatValue.IsWithinPositionalSector(player.Position);
                             var moveThreshold = stayMinSdf < 0f
                                 ? UnsafeMoveThresholdYalms
-                                : (outOfAttackRange ? 0.08f : config.ArrivalDeadbandYalms);
+                                : ((outOfAttackRange || needPositionalMicroStep) ? 0.08f : config.ArrivalDeadbandYalms);
                             var planNeedsMove = pathLen > moveThreshold || Vector2.Distance(player.Position, finalPt) > moveThreshold;
                             var alreadyMissedSnapshot = stayMinSdf < 0f
                                 && float.IsFinite(earliestThreatSec)
@@ -1243,9 +1247,11 @@ public sealed class HybridAvoidanceSolver
             var outOfAttackRange = combatValue.IsActive
                 && combatValue.HasCombatTarget
                 && !combatValue.IsWithinAttackRange(player.Position);
+            var needPositionalMicroStep = combatValue.ComputeEffectivePositionalWeight() > 0.5f
+                && !combatValue.IsWithinPositionalSector(player.Position);
             var moveThreshold = stayMinSdf < 0f
                 ? UnsafeMoveThresholdYalms
-                : (outOfAttackRange ? 0.08f : config.ArrivalDeadbandYalms);
+                : ((outOfAttackRange || needPositionalMicroStep) ? 0.08f : config.ArrivalDeadbandYalms);
             var planNeedsMove = dist > moveThreshold;
             var alreadyMissedSnapshot = stayMinSdf < 0f
                 && float.IsFinite(earliestThreatSec)

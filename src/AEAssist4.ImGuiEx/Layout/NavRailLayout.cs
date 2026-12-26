@@ -161,9 +161,9 @@ public static class NavRailLayout
             UiLayout.Placeholder(new Vector2(1f, topGapLogical * scale));
 
         var pos = ImGui.GetCursorScreenPos();
-        var fontSize = UiFont.SmallSize;
+        var fontSize = UiFont.CaptionSize;
         var drawList = ImGui.GetWindowDrawList();
-        UiFont.Draw(drawList, new Vector2(pos.X + ItemPadX * scale, pos.Y), ImGui.GetColorU32(UiColors.IslandGrip with { W = 0.72f }), label, fontSize);
+        UiFont.DrawScaled(drawList, new Vector2(pos.X + ItemPadX * scale, pos.Y), ImGui.GetColorU32(UiColors.IslandGrip with { W = 0.72f }), label, fontSize);
         ImGui.Dummy(new Vector2(MathF.Max(1f, ImGui.GetContentRegionAvail().X), fontSize + 3f * scale));
     }
 

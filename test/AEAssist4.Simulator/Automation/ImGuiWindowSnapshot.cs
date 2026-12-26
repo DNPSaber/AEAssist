@@ -17,7 +17,7 @@ public sealed record ImGuiWindowSnapshot(
     Vector2 Size,
     // 内容裁切矩形左上角。
     Vector2 InnerMin,
-    // 内容裁切矩形右下角。
+    // 内容可达的右下角（含父窗向下滚动可露出的部分）。
     Vector2 InnerMax,
     // 内容实际尺寸。
     Vector2 ContentSize,

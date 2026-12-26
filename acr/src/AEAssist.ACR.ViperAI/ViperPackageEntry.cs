@@ -1,5 +1,6 @@
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs;
 using AEAssist4.Jobs.Viper;
 
 [assembly: CombatRoutinePackage("AEAssist.ACR.ViperAI", ContractVersion = CombatRoutineContractVersion.Current)]
@@ -40,6 +41,7 @@ public sealed class ViperPackageEntry : IRoutinePackage, ICombatRoutinePackageHo
         var debugPanel = new ViperDebugPanel(debugMonitor);
         var policy = new ViperPolicy(_timelineSource);
         var targeting = new ViperTargeting(policy);
+        var positionalPublisher = new MeleePositionalPlanPublisher(() => _host);
 
         return Rotation.Create()
             .ActionCatalog(ViperActions.Catalog)
@@ -55,14 +57,21 @@ public sealed class ViperPackageEntry : IRoutinePackage, ICombatRoutinePackageHo
             {
                 debugMonitor.Reset();
                 policy.Reset();
+                positionalPublisher.Clear();
             })
+            .OnExit(_ => positionalPublisher.Clear())
             .OnUpdate((frame, context) =>
             {
                 policy.Observe(frame);
                 debugMonitor.Observe(frame, ViperDebugPanel.Sample);
+                var plan = policy.EvaluatePositionalPlan(frame, context);
+                positionalPublisher.Publish(in plan);
+                var desiredPositional = plan.TrueNorthBuffActive
+                    ? JobActionPositional.None
+                    : plan.Primary.RequiredSide;
                 context.TrySetFact(
                     "melee.desired_positional",
-                    SettingValue.FromInt64(policy.EvaluateDesiredPositional(frame, context)));
+                    SettingValue.FromInt64(desiredPositional));
             })
             .Resolver(ResolverLane.Gcd, "viper-gcd", (frame, context) =>
             {

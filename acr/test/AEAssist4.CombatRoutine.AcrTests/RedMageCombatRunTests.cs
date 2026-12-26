@@ -378,6 +378,33 @@ public sealed class RedMageCombatRunTests
     }
 
     [Theory]
+    [InlineData(false, InjuredAlly + 1)]
+    [InlineData(null, InjuredAlly)]
+    public void AutoHealRespectsNativeVercureReachability(bool? reachable, ulong expectedTarget)
+    {
+        var frozen = LoadFrozenRotation();
+        var context = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["heal"] = SettingValue.FromBool(true)
+        });
+        var injured = new PartyMemberSnapshot(2, InjuredAlly, JobId.Warrior, 100, 20, 100, 0, 0, false)
+        {
+            PositionYalms = new Vector3(0, 0, 3), IsTargetable = true
+        };
+        var frame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(0, 0, 0), inCombat: true) with
+        {
+            Party = new[] { injured, injured with { Slot = 3, ObjectId = InjuredAlly + 1, CurrentHp = 30 } }
+        };
+        var spy = new ReachabilitySpyFrame(frame,
+            (key, id) => key.Value == "vercure" && id == InjuredAlly ? reachable : null);
+        frozen.Update?.Invoke(spy, new LifecycleContext(1, default));
+        var decision = frozen.ResolverHandlers["Gcd:redmage-gcd"](spy, context);
+        Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+        Assert.Equal("vercure", decision.Intent.ActionKey.Value);
+        Assert.Equal(ActionTarget.ForObjectId(expectedTarget), decision.Intent.Target);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void AutoHealSkipsWhenDisabledOrNoOneBelowThreshold(bool healEnabled)

@@ -7,10 +7,7 @@ using Dalamud.Interface.Utility.Raii;
 namespace AEAssist4.ImGuiEx.Primitives;
 
 /// <summary>
-/// 小字号文字与文字对齐。小字不靠把正文字体缩小来画（缩小是双线性采样，字会发虚），
-/// 而是用宿主注册进来的、按小字号单独烘焙的字体原尺寸绘制；没注册时（离线模拟器）才退回缩小绘制。
-/// 所有自绘文字的坐标都取整到像素，落在半个像素上同样会发虚。
-/// 用于键位角标、热键格上的两行标签、设置行的说明这类次要文字。
+/// 按屏幕字号选择烘焙字体，测量文字并对齐像素绘制。
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0011", Justification = "UI-thread-only registered font handles and per-frame resolved pointers.")]
 public static class UiFont
@@ -35,9 +32,9 @@ public static class UiFont
     private static ImFontPtr _small;
     private static ImFontPtr _tiny;
     private static ImFontPtr _title;
-    private static bool _hasSmall;
-    private static bool _hasTiny;
-    private static bool _hasTitle;
+    private static float _smallScreenSize;
+    private static float _tinyScreenSize;
+    private static float _titleScreenSize;
 
     /// <summary>页面主标题字号（屏幕像素）。</summary>
     public static float TitleSize => MathF.Max(ImGui.GetFontSize(), TitleLogicalSize * ImGuiHelpers.GlobalScale);
@@ -45,11 +42,17 @@ public static class UiFont
     /// <summary>卡片区段标题字号（屏幕像素）。</summary>
     public static float SectionSize => MathF.Max(ImGui.GetFontSize(), SectionLogicalSize * ImGuiHelpers.GlobalScale);
 
-    /// <summary>小字的字号（屏幕像素）：13 号乘界面缩放，但不超过正文字号。</summary>
-    public static float SmallSize => MathF.Min(ImGui.GetFontSize(), SmallLogicalSize * ImGuiHelpers.GlobalScale);
+    /// <summary>小字取说明字号和 13 逻辑像素中的较大值，以正文字号为上限。</summary>
+    public static float SmallSize => MathF.Min(ImGui.GetFontSize(), MathF.Max(CaptionSize, SmallLogicalSize * ImGuiHelpers.GlobalScale));
 
-    /// <summary>极小字的字号（屏幕像素）：11 号乘界面缩放，但不超过正文字号。</summary>
-    public static float TinySize => MathF.Min(ImGui.GetFontSize(), TinyLogicalSize * ImGuiHelpers.GlobalScale);
+    /// <summary>极小字取热键提示字号和 11 逻辑像素中的较大值，以正文字号为上限。</summary>
+    public static float TinySize => MathF.Min(ImGui.GetFontSize(), MathF.Max(ShortcutSize, TinyLogicalSize * ImGuiHelpers.GlobalScale));
+
+    /// <summary>说明文字的目标字号（屏幕像素）。</summary>
+    public static float CaptionSize => MathF.Round(ImGui.GetFontSize() * 0.85f);
+
+    /// <summary>紧凑热键提示的目标字号（屏幕像素）。</summary>
+    public static float ShortcutSize => MathF.Round(ImGui.GetFontSize() * 0.80f);
 
     /// <summary>
     /// 注册按小字号单独烘焙的字体（宿主启动时调用，卸载时传 null 清掉）。
@@ -68,18 +71,17 @@ public static class UiFont
         _titleHandle = title;
         _resolvedFrame = -1;
         _cachedBodyFontSize = 0f;
-        _hasSmall = false;
-        _hasTiny = false;
-        _hasTitle = false;
+        _smallScreenSize = 0f;
+        _tinyScreenSize = 0f;
+        _titleScreenSize = 0f;
     }
 
     /// <summary>把坐标取整到像素：自绘文字落在半个像素上会发虚。</summary>
     public static Vector2 Snap(Vector2 position) => new(MathF.Floor(position.X), MathF.Floor(position.Y));
 
     /// <summary>
-    /// 纯函数：给定想要的字号与手头几套字体的原生字号，选出"不超过想要字号的最大一套"，并给出实际绘制字号。
-    /// 选中的那套能原尺寸画就原尺寸画（清晰）；连最小的一套都比想要的大时，才把它缩到想要的字号。
-    /// 没有的字体传 0。返回 0 = 正文字体，1 = 小字，2 = 极小字。
+    /// 相差半个像素以内时用原生字号，介于两档之间时缩小较大的字体。
+    /// 缺失的字体字号传 0。返回 0 表示正文，1 表示小字，2 表示极小字。
     /// </summary>
     public static int PickFont(float wanted, float bodySize, float smallSize, float tinySize, out float drawSize)
     {
@@ -90,13 +92,19 @@ public static class UiFont
             return 0;
         }
 
+        if (smallSize > 0f && wanted > smallSize + Tolerance)
+        {
+            drawSize = wanted;
+            return 0;
+        }
+
         if (smallSize > 0f && wanted >= smallSize - Tolerance)
         {
             drawSize = smallSize;
             return 1;
         }
 
-        if (tinySize > 0f)
+        if (tinySize > 0f && wanted <= tinySize + Tolerance)
         {
             drawSize = wanted >= tinySize - Tolerance ? tinySize : wanted;
             return 2;
@@ -126,32 +134,7 @@ public static class UiFont
             return 0;
         }
 
-        if (wanted >= bodySize - Tolerance)
-        {
-            drawSize = bodySize;
-            return 0;
-        }
-
-        if (smallSize > 0f && wanted > smallSize + Tolerance)
-        {
-            drawSize = wanted;
-            return 0;
-        }
-
-        if (smallSize > 0f && wanted >= smallSize - Tolerance)
-        {
-            drawSize = smallSize;
-            return 1;
-        }
-
-        if (tinySize > 0f && wanted <= tinySize + Tolerance)
-        {
-            drawSize = wanted >= tinySize - Tolerance ? tinySize : wanted;
-            return 2;
-        }
-
-        drawSize = wanted;
-        return smallSize > 0f ? 1 : 0;
+        return PickFont(wanted, bodySize, smallSize, tinySize, out drawSize);
     }
 
     /// <summary>按缩放字号测量切片文字尺寸（零字符串分配，与 <see cref="DrawScaled"/> 用同一套选字规则）。</summary>
@@ -182,29 +165,11 @@ public static class UiFont
 
     /// <summary>按指定字号测量文字尺寸（与 <see cref="Draw"/> 用同一套选字规则）。</summary>
     public static Vector2 Measure(string text, float fontSize)
-    {
-        if (string.IsNullOrEmpty(text))
-            return new Vector2(0f, fontSize);
-
-        var font = Resolve(text, fontSize, out var drawSize, out var isBody);
-        if (isBody)
-            return ImGui.CalcTextSize(text) * (drawSize / MathF.Max(1f, ImGui.GetFontSize()));
-
-        using var pushed = ImRaii.PushFont(font);
-        var native = ImGui.CalcTextSize(text);
-        var nativeSize = MathF.Max(1f, ImGui.GetFontSize());
-        return native * (drawSize / nativeSize);
-    }
+        => MeasureScaled(text, fontSize);
 
     /// <summary>按指定字号在绘制列表上画文字；坐标取整到像素。</summary>
     public static void Draw(ImDrawListPtr drawList, Vector2 position, uint color, string text, float fontSize)
-    {
-        if (string.IsNullOrEmpty(text))
-            return;
-
-        var font = Resolve(text, fontSize, out var drawSize, out _);
-        drawList.AddText(font, drawSize, Snap(position), color, text);
-    }
+        => DrawScaled(drawList, position, color, text, fontSize);
 
     /// <summary>按指定字号、在 <paramref name="wrapWidth"/> 宽度内自动换行后测量文字尺寸（与 <see cref="DrawWrapped"/> 同一套选字规则）。</summary>
     public static Vector2 MeasureWrapped(string text, float fontSize, float wrapWidth)
@@ -212,12 +177,8 @@ public static class UiFont
         if (string.IsNullOrEmpty(text))
             return new Vector2(0f, fontSize);
 
-        var font = Resolve(text, fontSize, out var drawSize, out var isBody);
-        using var pushed = ImRaii.PushFont(font, !isBody);
-        var nativeSize = MathF.Max(1f, ImGui.GetFontSize());
-        var ratio = drawSize / nativeSize;
-        var native = ImGui.CalcTextSize(text, false, MathF.Max(1f, wrapWidth) / ratio);
-        return native * ratio;
+        var font = ResolveScaled(text, fontSize, out var drawSize, out _);
+        return ImGui.CalcTextSizeA(font, drawSize, float.MaxValue, MathF.Max(1f, wrapWidth), text, out _);
     }
 
     /// <summary>按指定字号画一段自动换行的文字；坐标取整到像素。行数由调用方用裁剪矩形限制。</summary>
@@ -226,7 +187,7 @@ public static class UiFont
         if (string.IsNullOrEmpty(text))
             return;
 
-        var font = Resolve(text, fontSize, out var drawSize, out _);
+        var font = ResolveScaled(text, fontSize, out var drawSize, out _);
         drawList.AddText(font, drawSize, Snap(position), color, text, MathF.Max(1f, wrapWidth));
     }
 
@@ -242,31 +203,12 @@ public static class UiFont
     public static void Text(ImDrawListPtr drawList, Vector2 position, uint color, ReadOnlySpan<char> text)
         => drawList.AddText(Snap(position), color, text);
 
-    private static ImFontPtr Resolve(string text, float fontSize, out float drawSize, out bool isBody)
-    {
-        Refresh();
-        var bodySize = ImGui.GetFontSize();
-        var smallSize = _hasSmall ? _small.FontSize : 0f;
-        // 极小字那套只烘焙了英文与数字，含别的字符时不能用。
-        var tinySize = _hasTiny && IsAscii(text) ? _tiny.FontSize : 0f;
-        var pick = PickFont(fontSize, bodySize, smallSize, tinySize, out drawSize);
-        isBody = pick == 0;
-        return pick switch
-        {
-            1 => _small,
-            2 => _tiny,
-            _ => ImGui.GetFont(),
-        };
-    }
-
     private static ImFontPtr ResolveScaled(ReadOnlySpan<char> text, float fontSize, out float drawSize, out bool isBody)
     {
         Refresh();
         var bodySize = ImGui.GetFontSize();
-        var smallSize = _hasSmall ? _small.FontSize : 0f;
-        var tinySize = _hasTiny && IsAscii(text) ? _tiny.FontSize : 0f;
-        var titleSize = _hasTitle ? _title.FontSize : 0f;
-        var pick = PickScaledFont(fontSize, bodySize, smallSize, tinySize, titleSize, out drawSize);
+        var tinySize = _tinyScreenSize > 0f && IsAscii(text) ? _tinyScreenSize : 0f;
+        var pick = PickScaledFont(fontSize, bodySize, _smallScreenSize, tinySize, _titleScreenSize, out drawSize);
         isBody = pick == 0;
         return pick switch
         {
@@ -284,8 +226,8 @@ public static class UiFont
             return;
 
         Refresh();
-        var font = _hasTitle ? _title : ImGui.GetFont();
-        var size = _hasTitle ? _title.FontSize : TitleSize;
+        var font = _titleScreenSize > 0f ? _title : ImGui.GetFont();
+        var size = _titleScreenSize > 0f ? _titleScreenSize : TitleSize;
         drawList.AddText(font, size, Snap(position), color, text);
     }
 
@@ -296,7 +238,7 @@ public static class UiFont
             return new Vector2(0f, TitleSize);
 
         Refresh();
-        if (_hasTitle)
+        if (_titleScreenSize > 0f)
         {
             using var pushed = ImRaii.PushFont(_title);
             return ImGui.CalcTextSize(text);
@@ -313,7 +255,7 @@ public static class UiFont
             return;
 
         Refresh();
-        var font = _hasTitle ? _title : ImGui.GetFont();
+        var font = _titleScreenSize > 0f ? _title : ImGui.GetFont();
         var size = SectionSize;
         drawList.AddText(font, size, Snap(position), color, text);
     }
@@ -326,35 +268,26 @@ public static class UiFont
             return;
         _resolvedFrame = frame;
         _cachedBodyFontSize = bodySize;
-        _hasSmall = TryGet(_smallHandle, out _small);
-        _hasTiny = TryGet(_tinyHandle, out _tiny);
-        _hasTitle = TryGetLarger(_titleHandle, out _title);
+        _smallScreenSize = GetScreenSize(_smallHandle, bodySize, out _small);
+        _tinyScreenSize = GetScreenSize(_tinyHandle, bodySize, out _tiny);
+        _titleScreenSize = GetScreenSize(_titleHandle, bodySize, out _title, larger: true);
     }
 
-    private static bool TryGetLarger(IFontHandle? handle, out ImFontPtr font)
+    private static float GetScreenSize(IFontHandle? handle, float bodySize, out ImFontPtr font, bool larger = false)
     {
         font = default;
         if (handle is null || !handle.Available)
-            return false;
+            return 0f;
 
-        var body = ImGui.GetFont();
-        using (handle.Push())
-            font = ImGui.GetFont();
-        return !font.IsNull && font.FontSize > body.FontSize + 0.5f;
-    }
+        // 字体入栈后读取含全局和当前窗口缩放的屏幕字号。
+        using var pushed = handle.Push();
+        font = ImGui.GetFont();
+        if (font.IsNull)
+            return 0f;
 
-    // 字体图集是异步烘焙的：没烘焙好时 Available 为 false，这一帧退回缩小绘制，烘焙好的那一帧起自动换上。
-    private static bool TryGet(IFontHandle? handle, out ImFontPtr font)
-    {
-        font = default;
-        if (handle is null || !handle.Available)
-            return false;
-
-        var body = ImGui.GetFont();
-        using (handle.Push())
-            font = ImGui.GetFont();
-        // 压栈失败时 Dalamud 会压入默认字体：拿到的和正文是同一套就当作没有。
-        return !font.IsNull && font.FontSize > 0f && font.FontSize < body.FontSize - 0.5f;
+        var size = ImGui.GetFontSize();
+        var valid = larger ? size > bodySize + 0.5f : size > 0f && size < bodySize - 0.5f;
+        return valid ? size : 0f;
     }
 
     private static bool IsAscii(ReadOnlySpan<char> text)

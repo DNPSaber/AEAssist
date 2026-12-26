@@ -127,8 +127,22 @@ public static class TimelineL5Simulator
             var expectedBurstWindows = BuildExpectedBurstWindows(jobPlan);
             var expectedMitigations = BuildExpectedMitigations(jobPlan);
             var prePullCountdownMs = ComputePrePullCountdownMs(jobPlan);
+            var encounterPositionalLocks = TimelinePositionalScriptAnalyzer.CountEncounterPositionalLocks(schedule);
+            var positionalPlan = effectiveContext.PositionalScriptPlan
+                ?? (effectiveContext.ResolvedScriptSources.Count > 0
+                    ? TimelinePositionalScriptAnalyzer.Analyze(effectiveContext.ResolvedScriptSources, jobPlan)
+                    : TimelinePositionalScriptPlan.Empty);
+            var hasPositionalMetadata = encounterPositionalLocks > 0 || positionalPlan.HasAny;
+            var isMeleeJob = InferJobRole(pkg.PrimaryJob) == JobRole.MeleeDps;
             metrics["expectedMitigations"] = expectedMitigations.Count;
             metrics["expectedBurstWindows"] = expectedBurstWindows.Count;
+            if (hasPositionalMetadata)
+            {
+                metrics["encounterPositionalLocks"] = encounterPositionalLocks;
+                metrics["plannedTrueNorthWindows"] = positionalPlan.RawPlannedWindows.Count;
+                metrics["trueNorthReservations"] = positionalPlan.RawReservations.Count;
+                metrics["trueNorthPolicies"] = positionalPlan.RawPolicies.Count;
+            }
 
             var trajectories = GenerateTrajectories(schedule);
             if (fastMode && trajectories.Count > 1)
@@ -193,6 +207,16 @@ public static class TimelineL5Simulator
                 metrics[$"{traj.Name}.phaseBoundScopeExits"] = result.PhaseBoundScopeExits;
                 metrics[$"{traj.Name}.scopeTimeouts"] = result.ScopeTimeouts;
                 metrics[$"{traj.Name}.scopeHoldFrames"] = result.ScopeHoldFrames;
+                if (hasPositionalMetadata || result.PositionalGuidanceFrames > 0)
+                {
+                    metrics[$"{traj.Name}.positionalGuidanceFrames"] = result.PositionalGuidanceFrames;
+                    metrics[$"{traj.Name}.maxPositionalLockWindows"] = result.MaxPositionalLockWindows;
+                    metrics[$"{traj.Name}.maxTrueNorthReservations"] = result.MaxTrueNorthReservations;
+                }
+                if (hasPositionalMetadata || isMeleeJob || result.TrueNorthCasts > 0)
+                {
+                    metrics[$"{traj.Name}.trueNorthCasts"] = result.TrueNorthCasts;
+                }
 
                 if (result.UnconfirmedCommands > 0)
                 {
@@ -306,6 +330,9 @@ public static class TimelineL5Simulator
     {
         var trajectories = GenerateTrajectories(schedule);
         metrics["trajectoryCount"] = trajectories.Count;
+        var encounterPositionalLocks = TimelinePositionalScriptAnalyzer.CountEncounterPositionalLocks(schedule);
+        if (encounterPositionalLocks > 0)
+            metrics["encounterPositionalLocks"] = encounterPositionalLocks;
 
         foreach (var traj in trajectories)
         {
@@ -474,6 +501,7 @@ public static class TimelineL5Simulator
 
             var combat = App.Resolve<ICombatRoutineService>();
             var interpreter = App.Resolve<TimelineInterpreter>();
+            var positionalGuidance = App.GetService<ITimelinePositionalGuidanceChannel>();
             combat.IsEnabled = true;
             combat.IsBurstEnabled = true;
             combat.IsAoeEnabled = true;
@@ -483,6 +511,9 @@ public static class TimelineL5Simulator
             var phaseVisits = new List<PhaseVisitRecord>();
             var burstSamples = new List<(long ElapsedMs, bool BurstDisabled)>();
             var scopeHoldFrames = 0;
+            var positionalGuidanceFrames = 0;
+            var maxPositionalLockWindows = 0;
+            var maxTrueNorthReservations = 0;
             string? lastPhaseId = null;
             long lastPhaseTransitionCount = -1;
             PhaseVisitRecord? currentVisit = null;
@@ -617,7 +648,25 @@ public static class TimelineL5Simulator
                 var lastFrame = combat.Snapshot.LastFrame;
                 if (interpreter.ScopeHoldsBurst)
                     scopeHoldFrames++;
+                if (positionalGuidance is not null)
+                {
+                    var posSnap = positionalGuidance.GetSnapshot(world.MonotonicTimeMs);
+                    if (posSnap.HasGuidance)
+                        positionalGuidanceFrames++;
+                    if (posSnap.LockWindowCount > maxPositionalLockWindows)
+                        maxPositionalLockWindows = posSnap.LockWindowCount;
+                    if (posSnap.ReservationCount > maxTrueNorthReservations)
+                        maxTrueNorthReservations = posSnap.ReservationCount;
+                }
                 burstSamples.Add((elapsed, lastFrame.BurstDisabled));
+            }
+
+            var trueNorthCasts = 0;
+            var useLog = world.UseLog;
+            for (var u = 0; u < useLog.Count; u++)
+            {
+                if (useLog[u].ActionId == JobActionPositional.TrueNorthActionId)
+                    trueNorthCasts++;
             }
 
             if (captureTimeline && combat.ActiveTimelineName is null)
@@ -628,7 +677,11 @@ public static class TimelineL5Simulator
                     world.TotalPotency,
                     phaseVisits,
                     dispatches,
-                    burstSamples);
+                    burstSamples,
+                    PositionalGuidanceFrames: positionalGuidanceFrames,
+                    MaxPositionalLockWindows: maxPositionalLockWindows,
+                    MaxTrueNorthReservations: maxTrueNorthReservations,
+                    TrueNorthCasts: trueNorthCasts);
             }
 
             return new TrajectoryRunResult(
@@ -643,7 +696,11 @@ public static class TimelineL5Simulator
                 scopeHoldFrames,
                 interpreter.UnconfirmedCommands,
                 interpreter.UndecidableConfirmations,
-                interpreter.PhaseBoundScopeExits);
+                interpreter.PhaseBoundScopeExits,
+                positionalGuidanceFrames,
+                maxPositionalLockWindows,
+                maxTrueNorthReservations,
+                trueNorthCasts);
         }
         finally
         {
@@ -1284,7 +1341,11 @@ public static class TimelineL5Simulator
         int ScopeHoldFrames = 0,
         int UnconfirmedCommands = 0,
         int UndecidableConfirmations = 0,
-        int PhaseBoundScopeExits = 0);
+        int PhaseBoundScopeExits = 0,
+        int PositionalGuidanceFrames = 0,
+        int MaxPositionalLockWindows = 0,
+        int MaxTrueNorthReservations = 0,
+        int TrueNorthCasts = 0);
 
     private sealed class PhaseTrajectoryDriver
     {

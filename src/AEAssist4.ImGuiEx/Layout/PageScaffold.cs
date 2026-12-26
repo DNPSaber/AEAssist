@@ -41,9 +41,9 @@ public static class PageScaffold
             if (rightActionWidthLogical > 0f)
             {
                 var rightW = rightActionWidthLogical * scale;
-                var targetX = pos.X - ImGui.GetWindowPos().X + ImGui.GetScrollX() + MathF.Max(titleW + UiColors.SpaceMd * scale, availW - rightW);
-                ImGui.SameLine(0f, 0f);
-                ImGui.SetCursorPosX(targetX);
+                if (titleW + UiColors.SpaceMd * scale + rightW <= availW)
+                    ImGui.SameLine(0f, 0f);
+                ImGui.SetCursorPosX(pos.X - ImGui.GetWindowPos().X + ImGui.GetScrollX() + MathF.Max(0f, availW - rightW));
             }
             else
             {

@@ -574,6 +574,38 @@ public sealed class SummonerCombatRunTests
         Assert.Equal(ActionTarget.Self, endDecision.Intent.Target);
     }
 
+    [Theory]
+    [InlineData(false, 0, Ally + 1)]
+    [InlineData(true, 5_001, Ally + 1)]
+    [InlineData(true, 5_000, Ally)]
+    [InlineData(null, 0, Ally)]
+    public void RekindleSelectsLowestTargetableUnblockedAlly(bool? targetable, long blockedUntil, ulong expectedTarget)
+    {
+        var frozen = LoadFrozenRotation();
+        var injured = new PartyMemberSnapshot(2, Ally, JobId.Warrior, 100, 40, 100, 0, 0, false)
+        {
+            PositionYalms = new Vector3(0, 0, 15), IsTargetable = targetable
+        };
+        var gauge = new SummonerGauge(
+            0, 0, 12_000, 0, true, SummonerPet.Carbuncle, SummonerPetGlam.Carbuncle,
+            SummonerAttunement.None, false, false, false, false, false, false, false, false);
+        var frame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true, nowMs: 5_000,
+            canSubmitGcd: false, canSubmitOgcd: true,
+            party: [injured, injured with { Slot = 3, ObjectId = Ally + 1, CurrentHp = 60, IsTargetable = true }],
+            actionOverride: state => state.ActionKey.Value == "rekindle"
+                ? state with { Availability = Availability.Available, IsUnlocked = true, IsUsable = true, IsOffCooldown = true }
+                : state with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 30_000 }) with
+        {
+            BlockedTargets = new[] { new BlockedTarget(Ally, blockedUntil) }
+        };
+        var spy = new ReachabilitySpyFrame(frame, (_, _) => true);
+        frozen.Update?.Invoke(spy, new LifecycleContext(1, default));
+        var decision = frozen.ResolverHandlers["Ogcd:summoner-ogcd"](spy, new ResolverContext(1, default));
+        Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+        Assert.Equal("rekindle", decision.Intent.ActionKey.Value);
+        Assert.Equal(ActionTarget.ForObjectId(expectedTarget), decision.Intent.Target);
+    }
+
     [Fact]
     public void MovingHoldsCrimsonCycloneWhenAmpleFavorAndAllowsWhenUrgentDisabledOrStationary()
     {

@@ -973,7 +973,8 @@ internal sealed class AcrHubWindow
             Label = App.Loc("combat.hub_style_preview"), // 实时样式预览
             ContentsAction = () =>
             {
-                UiText.Disabled(App.Loc("combat.style_shared_hint")); // AI 控制、AI 热键浮窗的位置与外观由全部 ACR 共用，修改后立即生效。
+                using (ImRaii.TextWrapPos(0f))
+                    UiText.Disabled(App.Loc("combat.style_shared_hint")); // AI 控制、AI 热键浮窗的位置与外观由全部 ACR 共用，修改后立即生效。
                 UiLayout.Spacer();
                 DrawStylePreview(session);
             },

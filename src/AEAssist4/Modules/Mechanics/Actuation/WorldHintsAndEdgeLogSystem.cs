@@ -217,6 +217,27 @@ internal static class WorldHintsAndEdgeLogSystem
             cushionSec,
             inActiveStationAnchor: hasStationAnchor);
 
+        var meleePositional = objective.MeleePositionalFeedback;
+        if (meleePositional.IsAvailable)
+        {
+            var movingToPositionalNow = !gate.StillnessEnforced
+                && !gate.ManualOverrideActive
+                && takeoverActive
+                && result.NeedsMove;
+            var updatedFlags = movingToPositionalNow
+                ? (meleePositional.Flags | MeleePositionalFeedbackFlags.IsActivelyMovingToPositional)
+                : (meleePositional.Flags & ~MeleePositionalFeedbackFlags.IsActivelyMovingToPositional);
+            var updatedDirective = !movingToPositionalNow
+                && meleePositional.TrueNorthDirective == TrueNorthDirectiveMode.HoldMechanicsWillArrive
+                ? TrueNorthDirectiveMode.None
+                : meleePositional.TrueNorthDirective;
+            meleePositional = meleePositional with
+            {
+                Flags = updatedFlags,
+                TrueNorthDirective = updatedDirective
+            };
+        }
+
         return new MechanicsSolverHintsContext
         {
             SampledAtMs = nowMs,
@@ -269,7 +290,8 @@ internal static class WorldHintsAndEdgeLogSystem
                 && dtEnd > dtStart
                 ? (int)Math.Min(int.MaxValue, dtEnd - dtStart)
                 : 0,
-            TargetabilityFlags = objective.TargetabilityFlags
+            TargetabilityFlags = objective.TargetabilityFlags,
+            MeleePositional = meleePositional
         };
     }
 

@@ -94,7 +94,9 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         CombatObjectiveBuilder? objectiveBuilder = null,
         TacticalPlannerRuntime? plannerRuntime = null,
         TacticalActuationBridge? actuationBridge = null,
-        IMobilityLeaseChannel? mobilityLeaseChannel = null)
+        IMobilityLeaseChannel? mobilityLeaseChannel = null,
+        IMeleePositionalPlanChannel? positionalPlanChannel = null,
+        ITimelinePositionalGuidanceChannel? positionalGuidance = null)
     {
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _encounterHost = encounterHost ?? throw new ArgumentNullException(nameof(encounterHost));
@@ -126,7 +128,9 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             auras,
             movementArbiter,
             timelineSnapshot,
-            services);
+            services,
+            positionalPlanChannel,
+            positionalGuidance);
 
         _ownsPlannerRuntime = plannerRuntime is null;
         _plannerRuntime = plannerRuntime ?? new TacticalPlannerRuntime(
@@ -188,6 +192,9 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
 
     /// <summary>最近一帧构造的全职业连续战斗输出价值场。</summary>
     public CombatValueField LastCombatValueField => _objectiveBuilder.LastCombatValueField;
+
+    /// <summary>最近一帧宿主与机制协同产出的近战身位可行性与真北规划反馈。</summary>
+    public MeleePositionalFeedback LastMeleePositionalFeedback => _objectiveBuilder.LastMeleePositionalFeedback;
 
     /// <summary>最近一帧映射的可用离散位移能力缓冲。</summary>
     public MobilityOptionBuffer LastMobilityOptions => _objectiveBuilder.LastMobilityOptions;

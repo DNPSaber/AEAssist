@@ -19,6 +19,7 @@ internal static class SamuraiOgcdRules
         new("sam.ogcd.potion", BurstPotion),
         new("sam.ogcd.shoha-urgent", UrgentShohaMeditation),
         new("sam.ogcd.meikyo", MeikyoShisuiWindow),
+        new("sam.ogcd.true-north-early", EarlyAutoTrueNorth),
         new("sam.ogcd.senei-guren", SeneiOrGuren),
         new("sam.ogcd.zanshin", ZanshinBurst),
         new("sam.ogcd.shoha", ShohaMeditation),
@@ -293,26 +294,52 @@ internal static class SamuraiOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 7. 自动真北：目标非全向、下一发真实 GCD 需要背/侧身位（月光/花车，排除 AoE/雪风/居合/斩浪），
-    //    且末段插槽玩家仍未站对身位时开启，避免身位正确时浪费充能，同时不阻塞上述爆发能力技。
+    // 4b. 爆发拥挤提前真北：仅当宿主全局真北规划器确认身位锁窗并下发 EarlyWeaveNow 时，抢在闪影/残心/照破前穿插真北以防被饿死。
+    private static ResolverResult EarlyAutoTrueNorth(in SamuraiContext ctx)
+    {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 7)) != 0)
+            return ResolverResult.NoDecision;
+
+        if (ctx.Target is not { } target
+            || !MeleePositionalQuery.IsEarlyWeaveTrueNorthRequested(ctx.Frame, in target, ctx.Frame.WorldHints.MeleePositional))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        return EvaluateAutoTrueNorthCore(in ctx, in target);
+    }
+
+    // 7. 自动真北：目标非全向、下一发真实 GCD 需要背/侧身位（月光/花车，含明镜在途双插，排除 AoE/雪风/居合/斩浪），
+    //    遵循宿主全局真北指令（机制将到位或为后续锁窗留层时暂缓），无反馈时回退末段插槽几何判定。
     private static ResolverResult AutoTrueNorth(in SamuraiContext ctx)
     {
         if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 7)) != 0)
             return ResolverResult.NoDecision;
 
+        return ctx.Target is { } target ? EvaluateAutoTrueNorthCore(in ctx, in target) : ResolverResult.NoDecision;
+    }
+
+    private static ResolverResult EvaluateAutoTrueNorthCore(in SamuraiContext ctx, in EntitySnapshot target)
+    {
         var lastCombo = ctx.Frame.Player.Combo is { RemainingMs: > 0 } activeCombo ? activeCombo.LastActionId : 0;
         var midBranchCombo = lastCombo == Jinpu.CanonicalId || lastCombo == Shifu.CanonicalId;
 
-        if (ctx.MeleeReach && ctx.Target is { } target
+        if (ctx.MeleeReach
             && ctx.Level >= TrueNorthLevel
-            && ((ctx.HasMeikyo && ctx.SenCount < 3) || midBranchCombo)
-            && MeleePositionalQuery.CanWeaveTrueNorth(ctx.Frame, in TrueNorth, in target, debounceMs: TrueNorthDebounceMs)
-            && MeleePositionalQuery.NeedsTrueNorth(
-                ctx.Frame,
-                in target,
-                ctx.Policy.EvaluateDesiredPositional(ctx.Frame, ctx.CallbackContext)))
+            && (((ctx.HasMeikyo || ctx.IsMeikyoPending) && ctx.SenCount < 3) || midBranchCombo))
         {
-            return SelfOgcd(TrueNorth);
+            var requiredSide = ctx.Policy.EvaluateDesiredPositional(ctx.Frame, ctx.CallbackContext);
+            if (MeleePositionalQuery.ShouldWeaveTrueNorth(
+                ctx.Frame,
+                in TrueNorth,
+                in target,
+                requiredSide,
+                ctx.Frame.WorldHints.MeleePositional,
+                downtimeInMs: ctx.DowntimeInMs,
+                debounceMs: TrueNorthDebounceMs))
+            {
+                return SelfOgcd(TrueNorth);
+            }
         }
 
         return ResolverResult.NoDecision;

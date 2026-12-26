@@ -204,18 +204,159 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
         }
     }
 
-    /// <summary>通过共享身位原语与多模态前瞻缓存推导下一发 GCD 期望身位。</summary>
+    /// <summary>通过共享身位原语与 4 步前瞻计划推导下一发 GCD/攻其不备期望身位（远离躲机制时不置空）。</summary>
     internal byte EvaluateDesiredPositional(
         ICombatFrame frame,
         ICallbackContext? context,
         AcrTimelineView? timeline = null,
         MotionStateTracker? motion = null)
     {
-        if (!MeleePositionalQuery.CanEvaluate(frame, TrueNorthStatus, out _))
-            return JobActionPositional.None;
+        var plan = EvaluatePositionalPlan(frame, context, timeline, motion);
+        return plan.TrueNorthBuffActive ? JobActionPositional.None : plan.Primary.RequiredSide;
+    }
 
-        var predicted = ForecastGcd(frame, context, timeline, motion, GcdEvalMode.ForecastConstrained, out _);
-        return MeleePositionalQuery.FromPredictedGcd(frame, TrueNorthStatus, in predicted);
+    /// <summary>
+    /// 构建忽略近战 3 码射程约束的 4 步前瞻忍者身位计划（零堆分配）：
+    /// 覆盖旋风刃（背 60p）、强甲破点突（侧 60p）、92 级前攻其不备（背 100p）以及风缠 1–3 层可无损重排分支。
+    /// </summary>
+    internal MeleePositionalPlan EvaluatePositionalPlan(
+        ICombatFrame frame,
+        ICallbackContext? context,
+        AcrTimelineView? timeline = null,
+        MotionStateTracker? motion = null)
+    {
+        if (!MeleePositionalQuery.CanEvaluateForPlan(frame, out var target, out var trueNorthActive, RangedReach)
+            || !TryLevel(frame, out var level)
+            || level < TrickAttackLevel)
+        {
+            return MeleePositionalPlan.None;
+        }
+
+        var publishedAtMs = unchecked((int)frame.Header.SampledAtMs);
+        var withinMelee = FrameQuery.HitboxDistanceYalms(frame.Player, target) is <= MeleeRange;
+
+        var planFlags = MeleePositionalPlanFlags.None;
+        if (trueNorthActive)
+            planFlags |= MeleePositionalPlanFlags.TrueNorthBuffActive;
+        if (!withinMelee)
+            planFlags |= MeleePositionalPlanFlags.RangeUnconstrainedForecast;
+
+        var selfHits = GetSelfHitsCached(frame);
+        var areaThreshold = level >= 94 && !HasStatus(frame, DotonStatus) ? 4 : 3;
+        if (!frame.AoeDisabled && selfHits >= areaThreshold)
+            return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, ReadOnlySpan<MeleePositionalStep>.Empty);
+
+        var tracker = _tracker.CaptureSnapshot();
+        var timelineNowMs = tracker.TimelineNowMs(frame);
+        var burstClock = ReadBurstWindow(frame, target, timeline, timelineNowMs, in tracker);
+        var inBurst = HasOwnBurst(frame, target) || burstClock.RemainingMs > ProcMarginMs;
+        if (inBurst)
+            planFlags |= MeleePositionalPlanFlags.BurstWeaveCongested;
+
+        var gcdMs = MeleePositionalQuery.EffectiveGcdDurationMs(frame, (int)HastedGcdRecastMs);
+        var etaMs = MeleePositionalQuery.NextGcdEtaMs(frame);
+        var kazematoi = frame.JobGauge?.Ninja?.Kazematoi ?? 0;
+        var combo = frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0u;
+        var mudraActive = HasStatus(frame, MudraStatus) || HasStatus(frame, TenChiJinStatus);
+        var fightRemainingMs = timeline?.FightRemainingMs(timelineNowMs) ?? long.MaxValue;
+
+        Span<MeleePositionalStep> steps = stackalloc MeleePositionalStep[MeleePositionalPlan.MaxSteps];
+        var count = 0;
+
+        // 92 级前攻其不备（Trick Attack）具有背面 100 威力身位惩罚；当水遁已就位且攻其不备即将开启时优先标记背面。
+        var trickAttackImminent = level is >= TrickAttackLevel and < KunaisBaneLevel
+            && !mudraActive
+            && (HasStatus(frame, ShadowWalkerStatus) || HasStatus(frame, HideStatus))
+            && FrameQuery.Action(frame, TrickAttack.Key) is { IsUnlocked: true, CooldownRemainingMs: <= 2_200 };
+        if (trickAttackImminent)
+        {
+            var taFlags = MeleePositionalStepFlags.BurstCritical | MeleePositionalStepFlags.AllowsTrueNorth | MeleePositionalStepFlags.WeaveCongested;
+            steps[count++] = new MeleePositionalStep(etaMs, JobActionPositional.Rear, 100, 0, 0, taFlags);
+        }
+
+        // 近战可达且非结印锁定时，先与受限前瞻对齐首拍。
+        var constrainedPrimaryId = 0u;
+        if (withinMelee && !mudraActive && count == 0)
+        {
+            var predicted = ForecastGcd(frame, context, timeline, motion, GcdEvalMode.ForecastConstrained, out _);
+            if (predicted.Outcome == ResolverOutcome.Execute
+                && predicted.Intent.Kind == ActionKind.Gcd
+                && FrameQuery.Action(frame, predicted.Intent.ActionKey)?.ResolvedId is { } rid)
+            {
+                constrainedPrimaryId = rid;
+            }
+        }
+
+        var simCombo = combo;
+        var simKazematoi = (int)kazematoi;
+        var startSlot = count;
+        for (var i = startSlot; i < MeleePositionalPlan.MaxSteps; i++)
+        {
+            var stepEta = etaMs + (i - startSlot) * gcdMs;
+            var baseFlags = MeleePositionalStepFlags.AllowsTrueNorth;
+            if (inBurst)
+                baseFlags |= MeleePositionalStepFlags.WeaveCongested;
+
+            if (i == 0 && constrainedPrimaryId != 0u)
+            {
+                var pos = JobActionPositional.Of(constrainedPrimaryId);
+                if (pos is JobActionPositional.Rear or JobActionPositional.Flank)
+                {
+                    var canReorder = level >= ArmorCrushLevel && simKazematoi is >= 1 and <= 3;
+                    var canonicalPos = pos;
+                    if (canReorder && simCombo == GustSlash.CanonicalId)
+                    {
+                        // 风缠中段可重排时始终发布规范化主身位（不吸收反馈重排结果），避免闭环 60Hz 振荡。
+                        var defaultNeedArmorCrush = simKazematoi == 0
+                            || (simKazematoi == 1 && !inBurst && fightRemainingMs > 5L * gcdMs)
+                            || (simKazematoi <= 2 && !inBurst && fightRemainingMs > 18_000);
+                        canonicalPos = defaultNeedArmorCrush ? JobActionPositional.Flank : JobActionPositional.Rear;
+                    }
+                    var altSide = canReorder ? JobActionPositional.OppositePositionalSide(canonicalPos) : JobActionPositional.None;
+                    if (canReorder)
+                        planFlags |= MeleePositionalPlanFlags.HasReorderableCombo;
+                    steps[count++] = new MeleePositionalStep(stepEta, canonicalPos, 60, altSide, 0, baseFlags | MeleePositionalStepFlags.Committed);
+                    simKazematoi = canonicalPos == JobActionPositional.Flank ? Math.Min(KazematoiCap, simKazematoi + 2) : Math.Max(0, simKazematoi - 1);
+                    simCombo = 0;
+                    continue;
+                }
+
+                if (simCombo == GustSlash.CanonicalId)
+                {
+                    // 忍术/雷兽/残影镰鼬等高优无身位战技插在绝风终结之前：Slot[0] 为无身位，保留连击供 Slot[1] 预站位。
+                    steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                    continue;
+                }
+            }
+
+            if (simCombo == GustSlash.CanonicalId && level >= AeolianEdgeLevel)
+            {
+                var defaultNeedArmorCrush = level >= ArmorCrushLevel
+                    && (simKazematoi == 0
+                        || (simKazematoi == 1 && !inBurst && fightRemainingMs > 5L * gcdMs)
+                        || (simKazematoi <= 2 && !inBurst && fightRemainingMs > 18_000));
+                var defaultSide = defaultNeedArmorCrush ? JobActionPositional.Flank : JobActionPositional.Rear;
+                var canReorder = level >= ArmorCrushLevel && simKazematoi is >= 1 and <= 3;
+                var altSide = canReorder ? JobActionPositional.OppositePositionalSide(defaultSide) : JobActionPositional.None;
+                if (canReorder)
+                    planFlags |= MeleePositionalPlanFlags.HasReorderableCombo;
+                steps[count++] = new MeleePositionalStep(stepEta, defaultSide, 60, altSide, 0, baseFlags | MeleePositionalStepFlags.Committed);
+                simKazematoi = defaultSide == JobActionPositional.Flank ? Math.Min(KazematoiCap, simKazematoi + 2) : Math.Max(0, simKazematoi - 1);
+                simCombo = 0;
+            }
+            else if (simCombo == SpinningEdge.CanonicalId && level >= GustSlashLevel)
+            {
+                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                simCombo = GustSlash.CanonicalId;
+            }
+            else
+            {
+                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                simCombo = SpinningEdge.CanonicalId;
+            }
+        }
+
+        return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, steps[..count]);
     }
 
     /// <summary>求值当前帧 GCD 动作。</summary>

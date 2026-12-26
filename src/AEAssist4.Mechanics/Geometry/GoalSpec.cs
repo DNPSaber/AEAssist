@@ -403,25 +403,13 @@ public readonly struct GoalSpec
         };
     }
 
-    /// <summary>计算近战身位偏离惩罚项。</summary>
+    /// <summary>计算近战身位偏离惩罚项（含 8° 安全内缩，避免停在 45°/135° 交界线上）。</summary>
     public float ComputePositionalPenalty(Vector2 candidate)
     {
         if (Kind != GoalKind.PositionalSector || DesiredPositional == PositionalSide.Any)
             return 0f;
-        var delta = candidate - TargetPosition;
-        var len = delta.Length();
-        if (len < 1e-4f)
-            return 0.5f;
-        var cosAngle = Math.Clamp(Vector2.Dot(HazardPrimitive.DirectionFromFacing(TargetFacingRadians), delta / len), -1f, 1f);
-        var angle = MathF.Acos(cosAngle);
-        const float q = MathF.PI * 0.25f;
-        const float tq = MathF.PI * 0.75f;
-        return DesiredPositional switch
-        {
-            PositionalSide.Rear => MathF.Max(0f, tq - angle),
-            PositionalSide.Flank => angle < q ? q - angle : (angle > tq ? angle - tq : 0f),
-            _ => 0f
-        };
+        return CombatValueField.ComputeAngleErrorForSide(
+            candidate, TargetPosition, TargetFacingRadians, DesiredPositional, CombatValueField.PositionalAngularInsetRad);
     }
 
     /// <summary>向候选缓冲发射目标理想点。</summary>
@@ -497,20 +485,26 @@ public readonly struct GoalSpec
             case GoalKind.PositionalSector:
             {
                 var idealR = MathF.Max(MinRangeYalms, MaxRangeYalms - 0.3f);
-                var fwd = HazardPrimitive.DirectionFromFacing(TargetFacingRadians);
-                var right = new Vector2(fwd.Y, -fwd.X);
-                if (DesiredPositional == PositionalSide.Rear && count < dest.Length)
-                    dest[count++] = TargetPosition - (fwd * idealR);
+                const float rearCorner = CombatValueField.PositionalCornerAngleRad + CombatValueField.PositionalAngularInsetRad + CombatValueField.PositionalCornerTargetExtraRad;
+                const float flankCorner = CombatValueField.PositionalCornerAngleRad - CombatValueField.PositionalAngularInsetRad - CombatValueField.PositionalCornerTargetExtraRad;
+                if (DesiredPositional == PositionalSide.Rear)
+                {
+                    if (count < dest.Length) dest[count++] = TargetPosition + (MechanicsMath.DirectionFromFacing(TargetFacingRadians + rearCorner) * idealR);
+                    if (count < dest.Length) dest[count++] = TargetPosition + (MechanicsMath.DirectionFromFacing(TargetFacingRadians - rearCorner) * idealR);
+                    if (count < dest.Length) dest[count++] = TargetPosition + (MechanicsMath.DirectionFromFacing(TargetFacingRadians + MathF.PI) * idealR);
+                }
                 else if (DesiredPositional == PositionalSide.Flank)
                 {
-                    if (count < dest.Length) dest[count++] = TargetPosition + (right * idealR);
-                    if (count < dest.Length) dest[count++] = TargetPosition - (right * idealR);
+                    if (count < dest.Length) dest[count++] = TargetPosition + (MechanicsMath.DirectionFromFacing(TargetFacingRadians + flankCorner) * idealR);
+                    if (count < dest.Length) dest[count++] = TargetPosition + (MechanicsMath.DirectionFromFacing(TargetFacingRadians - flankCorner) * idealR);
+                    if (count < dest.Length) dest[count++] = TargetPosition + (MechanicsMath.DirectionFromFacing(TargetFacingRadians + (MathF.PI * 0.5f)) * idealR);
+                    if (count < dest.Length) dest[count++] = TargetPosition + (MechanicsMath.DirectionFromFacing(TargetFacingRadians - (MathF.PI * 0.5f)) * idealR);
                 }
                 else if (count < dest.Length)
                 {
                     var delta = selfPos - TargetPosition;
                     var len = delta.Length();
-                    dest[count++] = TargetPosition + ((len > 1e-5f ? delta / len : -fwd) * idealR);
+                    dest[count++] = TargetPosition + ((len > 1e-5f ? delta / len : -HazardPrimitive.DirectionFromFacing(TargetFacingRadians)) * idealR);
                 }
                 break;
             }

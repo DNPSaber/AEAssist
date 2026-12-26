@@ -516,7 +516,7 @@ internal static class ReaperGcdRules
         {
             ReaperFirstPositional.Rear => true,
             ReaperFirstPositional.Flank => false,
-            _ => ctx.PlayerSector == JobActionPositional.Rear,
+            _ => ReaperPolicy.ResolveUnbuffedPreferRear(ctx.Frame, in ctx.Target),
         };
     }
 

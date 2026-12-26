@@ -1,3 +1,4 @@
+using System.Numerics;
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Jobs;
@@ -112,18 +113,327 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
 
     internal SamuraiTrackerSnapshot TrackerSnapshot => _tracker.Snapshot;
 
-    /// <summary>预测下一发 GCD 战技所需的身位方向，供宿主身位提示与自动真北共用。</summary>
+    /// <summary>预测下一发 GCD 战技所需的身位方向，供宿主身位提示与自动真北共用（远离躲机制时不置空，支持明镜在途双插）。</summary>
     public byte EvaluateDesiredPositional(ICombatFrame frame, ICallbackContext? context)
     {
-        if (!MeleePositionalQuery.CanEvaluate(frame, TrueNorthStatus, out _)
-            || !TryLevel(frame, out _))
-        {
+        var plan = EvaluatePositionalPlan(frame, context);
+        if (plan.TrueNorthBuffActive)
             return JobActionPositional.None;
+
+        var primary = plan.Primary;
+        // 未启用机制反馈时，明镜双 buff 健康且玩家已站定无损备选侧时与 GCD 选招保持一致，避免无机制模式误耗真北。
+        if (!frame.WorldHints.MeleePositional.IsAvailable
+            && primary.HasAlternate
+            && primary.AlternatePenaltyPotency == 0
+            && TargetQuery.TryAttackTarget(frame, out var target, out _, EnpiRange)
+            && MeleePositionalQuery.EvaluatePlayerSector(frame.Player, in target) == primary.AlternateSide)
+        {
+            return primary.AlternateSide;
+        }
+
+        return primary.RequiredSide;
+    }
+
+    /// <summary>
+    /// 构建忽略近战 3 码射程约束的 4 步前瞻近战身位计划（零堆分配）：
+    /// 覆盖阵风→月光、士风→花车、明镜止水连续月光/花车（含明镜刚按下尚未落地的在途窗口）以及可无损重排分支。
+    /// </summary>
+    public MeleePositionalPlan EvaluatePositionalPlan(ICombatFrame frame, ICallbackContext? context)
+    {
+        if (!MeleePositionalQuery.CanEvaluateForPlan(frame, out var target, out var trueNorthActive, EnpiRange)
+            || !TryLevel(frame, out var level)
+            || level < GekkoLevel)
+        {
+            return MeleePositionalPlan.None;
         }
 
         _timeline.Refresh(timelineSource);
-        var predicted = ForecastGcd(frame, GcdEvalMode.ForecastConstrained, context, out _);
-        return MeleePositionalQuery.FromPredictedGcd(frame, TrueNorthStatus, in predicted);
+        var publishedAtMs = unchecked((int)frame.Header.SampledAtMs);
+        var gauge = frame.JobGauge?.Samurai ?? default;
+        var (circleHits, gokenHits) = NearbyTargets(frame);
+        var withinMelee = FrameQuery.HitboxDistanceYalms(frame.Player, target) is <= MeleeRange;
+
+        var planFlags = MeleePositionalPlanFlags.None;
+        if (trueNorthActive)
+            planFlags |= MeleePositionalPlanFlags.TrueNorthBuffActive;
+        if (!withinMelee)
+            planFlags |= MeleePositionalPlanFlags.RangeUnconstrainedForecast;
+
+        var isAoePack = !frame.AoeDisabled && (circleHits >= 3 || (gokenHits >= 3 && BitOperations.PopCount((uint)gauge.Sen) >= 2));
+        if (isAoePack)
+            return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, ReadOnlySpan<MeleePositionalStep>.Empty);
+
+        var hasMeikyo = HasStatus(frame, MeikyoShisuiStatus);
+        var isMeikyoPending = !hasMeikyo
+            && PendingEffectQuery.IsTransitionPending(frame, MeikyoShisui.Key, MeikyoGraceMs, MeikyoFinisherIds);
+        var meikyoStacks = hasMeikyo
+            ? Math.Max(1, StatusQuery.OwnedStacks(frame, frame.Player.ObjectId, MeikyoShisuiStatus))
+            : isMeikyoPending ? 3 : 0;
+
+        var burstCongested = meikyoStacks > 0
+            || HasStatus(frame, TendoStatus)
+            || HasStatus(frame, OgiNamikiriReadyStatus)
+            || HasStatus(frame, ZanshinReadyStatus)
+            || FrameQuery.RecentlyUsedAction(frame, Ikishoten.Key, 15_000);
+        if (burstCongested)
+            planFlags |= MeleePositionalPlanFlags.BurstWeaveCongested;
+
+        var gcdMs = MeleePositionalQuery.EffectiveGcdDurationMs(frame, 2_140);
+        var etaMs = MeleePositionalQuery.NextGcdEtaMs(frame);
+        var sen = gauge.Sen;
+        var kaeshi = gauge.Kaeshi;
+        var kaeshiSetsugekkaReady = kaeshi == SamuraiKaeshi.Setsugekka
+            || HasStatus(frame, TsubameGaeshiReadyStatus)
+            || HasStatus(frame, TendoKaeshiSetsugekkaReadyStatus);
+        var ogiReady = level >= OgiNamikiriLevel && HasStatus(frame, OgiNamikiriReadyStatus);
+        var lastCombo = frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0u;
+        var fugetsuMs = level < JinpuLevel ? 40_000L : Remaining(frame, FugetsuStatus);
+        var fukaMs = level < ShifuLevel ? 40_000L : Remaining(frame, FukaStatus);
+        var hasHiganbana = level >= HiganbanaLevel
+            && TargetQuery.IsBossOrHighEndTarget(frame, in target)
+            && (FrameQuery.OwnedStatusRemaining(frame, target.ObjectId, HiganbanaStatus) ?? 0L) > 8_000L;
+
+        Span<MeleePositionalStep> steps = stackalloc MeleePositionalStep[MeleePositionalPlan.MaxSteps];
+        var count = 0;
+        var castBeforeNext = false;
+
+        // 若近战可达且非明镜在途，先用现有受限前瞻对齐首拍（确保与实际选招 100% 同步）。
+        var constrainedPrimaryId = 0u;
+        if (withinMelee && !isMeikyoPending)
+        {
+            var predicted = ForecastGcd(frame, GcdEvalMode.ForecastConstrained, context, out _);
+            if (predicted.Outcome == ResolverOutcome.Execute
+                && predicted.Intent.Kind == ActionKind.Gcd
+                && FrameQuery.Action(frame, predicted.Intent.ActionKey)?.ResolvedId is { } rid)
+            {
+                constrainedPrimaryId = rid;
+            }
+        }
+
+        var branchReorderable = false;
+
+        for (var i = 0; i < MeleePositionalPlan.MaxSteps; i++)
+        {
+            var stepEta = etaMs + i * gcdMs;
+            var baseStepFlags = MeleePositionalStepFlags.AllowsTrueNorth;
+            if (castBeforeNext)
+                baseStepFlags |= MeleePositionalStepFlags.CastBeforeGcd;
+            if (burstCongested)
+                baseStepFlags |= MeleePositionalStepFlags.WeaveCongested;
+            castBeforeNext = false;
+
+            if (i == 0 && constrainedPrimaryId != 0u)
+            {
+                var constrainedPos = JobActionPositional.Of(constrainedPrimaryId);
+                if (constrainedPos is JobActionPositional.Rear or JobActionPositional.Flank)
+                {
+                    var canReorderNow = meikyoStacks > 0
+                        && level >= KashaLevel
+                        && (sen & SamuraiSen.Getsu) == 0
+                        && (sen & SamuraiSen.Ka) == 0
+                        && fugetsuMs > 12_000
+                        && fukaMs > 12_000;
+                    // 可无损重排的明镜首拍始终以规范化主身位发布（不吸收反馈重排结果），防止与全局规划器产生 60Hz 振荡。
+                    var canonicalPos = canReorderNow
+                        ? (fugetsuMs <= fukaMs ? JobActionPositional.Rear : JobActionPositional.Flank)
+                        : constrainedPos;
+                    var altSide = canReorderNow ? JobActionPositional.OppositePositionalSide(canonicalPos) : JobActionPositional.None;
+                    if (canReorderNow)
+                        planFlags |= MeleePositionalPlanFlags.HasReorderableCombo;
+
+                    var sFlags = baseStepFlags | (meikyoStacks > 0 ? MeleePositionalStepFlags.BurstCritical : MeleePositionalStepFlags.Committed);
+                    steps[count++] = new MeleePositionalStep(stepEta, canonicalPos, 50, altSide, 0, sFlags);
+                    if (canonicalPos == JobActionPositional.Rear)
+                    {
+                        sen |= SamuraiSen.Getsu;
+                        fugetsuMs = BuffDurationMs;
+                    }
+                    else
+                    {
+                        sen |= SamuraiSen.Ka;
+                        fukaMs = BuffDurationMs;
+                    }
+                    lastCombo = 0;
+                    if (meikyoStacks > 0)
+                        meikyoStacks--;
+                    continue;
+                }
+            }
+
+            if (kaeshi == SamuraiKaeshi.Namikiri)
+            {
+                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                kaeshi = SamuraiKaeshi.None;
+                continue;
+            }
+
+            if (kaeshiSetsugekkaReady)
+            {
+                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                kaeshiSetsugekkaReady = false;
+                kaeshi = SamuraiKaeshi.None;
+                continue;
+            }
+
+            if (ogiReady && fugetsuMs > 0 && fukaMs > 0)
+            {
+                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                ogiReady = false;
+                kaeshi = SamuraiKaeshi.Namikiri;
+                castBeforeNext = true;
+                continue;
+            }
+
+            var senCount = BitOperations.PopCount((uint)sen);
+            if (senCount >= 3 && level >= MidareSetsugekkaLevel)
+            {
+                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                sen = SamuraiSen.None;
+                kaeshiSetsugekkaReady = level >= TsubameGaeshiLevel;
+                castBeforeNext = true;
+                continue;
+            }
+
+            if (senCount == 1 && !hasHiganbana && fugetsuMs > 0 && fukaMs > 0 && level >= HiganbanaLevel)
+            {
+                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                sen = SamuraiSen.None;
+                hasHiganbana = true;
+                castBeforeNext = true;
+                continue;
+            }
+
+            if (meikyoStacks > 0)
+            {
+                var missingGetsu = (sen & SamuraiSen.Getsu) == 0;
+                var missingKa = (sen & SamuraiSen.Ka) == 0 && level >= KashaLevel;
+                var canReorderMeikyo = missingGetsu && missingKa && fugetsuMs > 12_000 && fukaMs > 12_000;
+                byte chosenSide = JobActionPositional.None;
+                if (missingGetsu && missingKa)
+                {
+                    // 规范化发布：仅由双 buff 剩余时长决定默认主身位，交由宿主全局规划器统一裁决安全重排。
+                    chosenSide = fugetsuMs <= fukaMs ? JobActionPositional.Rear : JobActionPositional.Flank;
+                }
+                else if (missingGetsu)
+                {
+                    chosenSide = JobActionPositional.Rear;
+                }
+                else if (missingKa)
+                {
+                    chosenSide = JobActionPositional.Flank;
+                }
+
+                if (chosenSide is JobActionPositional.Rear or JobActionPositional.Flank)
+                {
+                    var altSide = canReorderMeikyo ? JobActionPositional.OppositePositionalSide(chosenSide) : JobActionPositional.None;
+                    if (canReorderMeikyo)
+                        planFlags |= MeleePositionalPlanFlags.HasReorderableCombo;
+                    steps[count++] = new MeleePositionalStep(stepEta, chosenSide, 50, altSide, 0, baseStepFlags | MeleePositionalStepFlags.BurstCritical);
+                    if (chosenSide == JobActionPositional.Rear)
+                    {
+                        sen |= SamuraiSen.Getsu;
+                        fugetsuMs = BuffDurationMs;
+                    }
+                    else
+                    {
+                        sen |= SamuraiSen.Ka;
+                        fukaMs = BuffDurationMs;
+                    }
+                }
+                else
+                {
+                    steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                    sen |= SamuraiSen.Setsu;
+                }
+
+                lastCombo = 0;
+                meikyoStacks--;
+                continue;
+            }
+
+            // 常规连击推演：3 段收尾（月光/花车） -> 2 段分歧（阵风/士风/雪风） -> 1 段起手（刃风/晓风）。
+            if (lastCombo == Jinpu.CanonicalId)
+            {
+                var altSide = branchReorderable ? JobActionPositional.Flank : JobActionPositional.None;
+                var sFlags = branchReorderable ? baseStepFlags : (baseStepFlags | MeleePositionalStepFlags.Committed);
+                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.Rear, 50, altSide, 0, sFlags);
+                sen |= SamuraiSen.Getsu;
+                fugetsuMs = BuffDurationMs;
+                lastCombo = 0;
+                branchReorderable = false;
+                continue;
+            }
+
+            if (lastCombo == Shifu.CanonicalId && level >= KashaLevel)
+            {
+                var altSide = branchReorderable ? JobActionPositional.Rear : JobActionPositional.None;
+                var sFlags = branchReorderable ? baseStepFlags : (baseStepFlags | MeleePositionalStepFlags.Committed);
+                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.Flank, 50, altSide, 0, sFlags);
+                sen |= SamuraiSen.Ka;
+                fukaMs = BuffDurationMs;
+                lastCombo = 0;
+                branchReorderable = false;
+                continue;
+            }
+
+            if (lastCombo == Hakaze.CanonicalId || lastCombo == GyofuId)
+            {
+                var missingGetsu = (sen & SamuraiSen.Getsu) == 0;
+                var missingKa = (sen & SamuraiSen.Ka) == 0 && level >= ShifuLevel;
+                var canReorderBranch = missingGetsu && missingKa && fugetsuMs > 12_000 && fukaMs > 12_000;
+                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                branchReorderable = false;
+
+                if (fugetsuMs <= 0)
+                {
+                    lastCombo = Jinpu.CanonicalId;
+                    fugetsuMs = BuffDurationMs;
+                }
+                else if (fukaMs <= 0 && level >= ShifuLevel)
+                {
+                    lastCombo = Shifu.CanonicalId;
+                    fukaMs = BuffDurationMs;
+                }
+                else if (senCount == 0 && !hasHiganbana && fugetsuMs > 12_000 && fukaMs > 12_000 && level >= YukikazeLevel)
+                {
+                    sen |= SamuraiSen.Setsu;
+                    lastCombo = 0;
+                }
+                else if (missingGetsu && missingKa)
+                {
+                    var defaultSide = fugetsuMs <= fukaMs + 4_000 ? JobActionPositional.Rear : JobActionPositional.Flank;
+                    if (canReorderBranch)
+                    {
+                        planFlags |= MeleePositionalPlanFlags.HasReorderableCombo;
+                        branchReorderable = true;
+                    }
+                    lastCombo = defaultSide == JobActionPositional.Flank ? Shifu.CanonicalId : Jinpu.CanonicalId;
+                }
+                else if (missingGetsu)
+                {
+                    lastCombo = Jinpu.CanonicalId;
+                }
+                else if (missingKa)
+                {
+                    lastCombo = Shifu.CanonicalId;
+                }
+                else if ((sen & SamuraiSen.Setsu) == 0 && level >= YukikazeLevel)
+                {
+                    sen |= SamuraiSen.Setsu;
+                    lastCombo = 0;
+                }
+                else
+                {
+                    lastCombo = fukaMs < fugetsuMs && level >= ShifuLevel ? Shifu.CanonicalId : Jinpu.CanonicalId;
+                }
+                continue;
+            }
+
+            steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+            lastCombo = Hakaze.CanonicalId;
+        }
+
+        return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, steps[..count]);
     }
 
     private readonly ref struct AdviceEvalState(SamuraiPolicy policy, ICallbackContext? context)

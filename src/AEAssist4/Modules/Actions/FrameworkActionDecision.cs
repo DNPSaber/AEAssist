@@ -128,7 +128,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
         => !canUseOgcd ? null : SelectSecondWind(frame) ?? SelectBloodbath(frame) ?? SelectLucidDreaming(frame) ?? SelectPeloton(frame);
 
     public FrameworkActionChoice? SelectTrueNorth(in CombatFrame frame, byte desiredPositional,
-        Func<uint, bool>? hasSubmittedAction = null, bool emergencyWindow = false)
+        Func<uint, bool>? hasSubmittedAction = null, bool emergencyWindow = false, bool allowEarlyWeave = false)
     {
         if (!settings.AutoTrueNorth
             || frame.Header.SampledAtMs < _trueNorthRetryAtMs
@@ -175,7 +175,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
                 return null;
             }
         }
-        else if (window.RemainingWeaveCapacity < 1 || gcdRemainingMs > weaveWindowMs)
+        else if (window.RemainingWeaveCapacity < 1 || (!allowEarlyWeave && gcdRemainingMs > weaveWindowMs))
         {
             return null;
         }

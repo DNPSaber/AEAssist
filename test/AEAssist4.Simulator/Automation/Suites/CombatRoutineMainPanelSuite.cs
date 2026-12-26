@@ -3,7 +3,7 @@ using AEAssist4.ImGuiEx.Automation;
 
 namespace AEAssist4.Simulator.Automation.Suites;
 
-// 套件 2：验证 CombatRoutine 主模块顶部三态胶囊控制栏、ACR 选择下拉框、三页签切换（概览/仓库/开发者）及调度政策控件。
+// 验证战斗循环的三态控制栏、ACR 选择、调度策略、仓库和开发者页。
 internal sealed class CombatRoutineMainPanelSuite : IUiTestSuite
 {
     private const string MainWin = "AEAssist4##MainWindow";
@@ -79,7 +79,7 @@ internal sealed class CombatRoutineMainPanelSuite : IUiTestSuite
         session.RecordStep("Interact with Overview policy controls and capture overview", () =>
         {
             var cr = session.Configuration.CombatRoutine;
-            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##combat-module-tabs-0").Click();
+            session.Locate(MainWin, UiWidgetRole.Tab, label: App.Loc("combat.tab_overview")).Click(); // 概览与时间轴
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("combat.proactive_attack")).ExpectCount(0); // 主动攻击
             // 界面相关设置已迁至主窗口左侧「界面」菜单
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("combat.simulate_hotbar_press")).ExpectCount(0);
@@ -90,10 +90,21 @@ internal sealed class CombatRoutineMainPanelSuite : IUiTestSuite
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("combat.allow_triple_weave")).Click();
             Require(cr.AllowTripleWeave == !tripleBefore, "AllowTripleWeave did not flip");
 
-            session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("combat.policy_weave_safety_ms")).SetSlider("120");
+            var pvpDisable = session.Locate(MainWin, UiWidgetRole.Checkbox, idContains: "##sr-sw-pol-pvp");
+            pvpDisable.ExpectChecked(true);
+            pvpDisable.Click();
+            pvpDisable.ExpectChecked(false);
+            Require(!session.Configuration.DisableInPvp, "Disable in PvP should turn off");
+            pvpDisable.Click();
+            pvpDisable.ExpectChecked(true);
+            Require(session.Configuration.DisableInPvp, "Disable in PvP should turn back on");
+
+            var safety = session.Locate(MainWin, UiWidgetRole.SliderFloat, idContains: "##sr-sf-pol-safety");
+            safety.SetSlider("120");
+            Require(safety.ExpectVisible().ValueText == "120", "Expected weave safety margin of 120 ms");
 
             // 副本模式下拉：Auto -> HighEnd -> Casual -> Auto 双向切换并校验持久化设置跟随。
-            var dutyModeCombo = session.Locate(MainWin, UiWidgetRole.Combo, label: App.Loc("combat.duty_mode.label"));
+            var dutyModeCombo = session.Locate(MainWin, UiWidgetRole.Combo, idContains: "##sr-cb-pol-duty-mode");
             dutyModeCombo.ExpectVisible();
             Require(session.CombatRoutine.DutyMode == CombatDutyMode.Auto, $"Expected initial DutyMode=Auto, got {session.CombatRoutine.DutyMode}");
 
@@ -110,7 +121,7 @@ internal sealed class CombatRoutineMainPanelSuite : IUiTestSuite
                 $"Expected DutyMode=Auto after combo restore, got {session.CombatRoutine.DutyMode}");
 
             // 当前队内位置（临时）与当前职业偏好（持久化）双向联动并恢复默认值。
-            var currentPosCombo = session.Locate(MainWin, UiWidgetRole.Combo, idContains: "##combat-party-position-current");
+            var currentPosCombo = session.Locate(MainWin, UiWidgetRole.Combo, idContains: "##sr-cb-pol-party-pos");
             currentPosCombo.ExpectVisible();
             currentPosCombo.SelectCombo("D4");
             Require(session.CombatRoutine.PartyPositionOverride == PartyPosition.D4,
@@ -119,7 +130,7 @@ internal sealed class CombatRoutineMainPanelSuite : IUiTestSuite
             Require(session.CombatRoutine.PartyPositionOverride is null && session.CombatRoutine.PartyPosition == PartyPosition.D3,
                 $"Expected PartyPositionOverride cleared, got {session.CombatRoutine.PartyPositionOverride} / {session.CombatRoutine.PartyPosition}");
 
-            var prefPosCombo = session.Locate(MainWin, UiWidgetRole.Combo, idContains: "##combat-party-position-pref");
+            var prefPosCombo = session.Locate(MainWin, UiWidgetRole.Combo, idContains: "##sr-cb-pol-job-pos");
             prefPosCombo.ExpectVisible();
             prefPosCombo.SelectCombo("D4");
             Require(session.CombatRoutine.GetPreferredPartyPosition(JobId.Bard) == PartyPosition.D4,
@@ -150,9 +161,15 @@ internal sealed class CombatRoutineMainPanelSuite : IUiTestSuite
 
         session.RecordStep("Inspect Repositories tab", () =>
         {
-            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##combat-module-tabs-1").Click();
+            session.Locate(MainWin, UiWidgetRole.Tab, label: App.Loc("combat.tab_repositories")).Click(); // 仓库管理
+            session.StepFrame(24);
+            var refresh = session.Locate(MainWin, UiWidgetRole.Button, label: App.Loc("combat.repo_refresh_all")); // 全部刷新
+            refresh.ExpectVisible();
+            var externalAcr = session.Locate(MainWin, UiWidgetRole.Tab, label: App.Loc("combat.repo_subtab_acr")); // 外部 ACR
+            externalAcr.Click();
             session.StepFrame(24); // 等页签高亮弹簧回弹完再截图
-            session.Locate(MainWin, UiWidgetRole.Button, label: App.Loc("combat.repo_refresh_all")).ExpectVisible();
+            externalAcr.ExpectChecked(true);
+            refresh.ExpectVisible();
             session.CaptureWindow(MainWin, "08_combat_repositories.png");
         });
 
@@ -161,14 +178,18 @@ internal sealed class CombatRoutineMainPanelSuite : IUiTestSuite
             session.Locate(MainWin, UiWidgetRole.Tab, label: App.Loc("combat.tab_dev")).Click();
             session.StepFrame(24); // 等页签高亮弹簧回弹完再截图
 
-            session.Locate(MainWin, UiWidgetRole.TreeNode, label: App.Loc("combat.dev_acr_info")).Click();
-            session.Locate(MainWin, UiWidgetRole.TreeNode, label: App.Loc("combat.dev_runtime_state")).Click();
+            var acrInfo = session.Locate(MainWin, UiWidgetRole.TreeNode, label: App.Loc("combat.dev_acr_info")); // ACR 信息
+            acrInfo.Click();
+            acrInfo.ExpectChecked(true);
+            var runtimeState = session.Locate(MainWin, UiWidgetRole.TreeNode, label: App.Loc("combat.dev_runtime_state")); // 运行状态
+            runtimeState.Click();
+            runtimeState.ExpectChecked(true);
             session.Locate(MainWin, UiWidgetRole.Button, label: App.Loc("combat.enqueue_sprint")).ExpectVisible();
 
             session.CaptureWindow(MainWin, "09_combat_developer.png");
 
             // 切回概览页签以供后续套件使用
-            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##combat-module-tabs-0").Click();
+            session.Locate(MainWin, UiWidgetRole.Tab, label: App.Loc("combat.tab_overview")).Click(); // 概览与时间轴
         });
     }
 

@@ -777,6 +777,7 @@ public sealed record TimelinePhase
     public IReadOnlyList<TimelinePhaseSyncPoint> SyncPoints { get; }
 
     private readonly long? _expectedDurationMs;
+    private readonly IReadOnlyList<TimelinePositionalLock> _positionalLocks = [];
 
     /// <summary>是否允许从同一阶段或已访问阶段再次进入。</summary>
     public bool Reentrant { get; }
@@ -791,6 +792,13 @@ public sealed record TimelinePhase
                 throw new ArgumentOutOfRangeException(nameof(ExpectedDurationMs), value, "ExpectedDurationMs must be positive.");
             _expectedDurationMs = value;
         }
+    }
+
+    /// <summary>阶段内声明的可选近战身位锁定窗口列表（空列表表示无显式身位锁窗）。</summary>
+    public IReadOnlyList<TimelinePositionalLock> PositionalLocks
+    {
+        get => _positionalLocks;
+        init => _positionalLocks = value is null || value.Count == 0 ? [] : Array.AsReadOnly(value.ToArray());
     }
 
     /// <summary>按值比较阶段节点及所有集合字段。</summary>
@@ -814,7 +822,8 @@ public sealed record TimelinePhase
         return ListEquals(Windows, other.Windows)
             && ListEquals(Events, other.Events)
             && ListEquals(Transitions, other.Transitions)
-            && ListEquals(SyncPoints, other.SyncPoints);
+            && ListEquals(SyncPoints, other.SyncPoints)
+            && ListEquals(PositionalLocks, other.PositionalLocks);
     }
 
     /// <summary>计算阶段节点及所有集合字段的值哈希。</summary>
@@ -831,6 +840,7 @@ public sealed record TimelinePhase
         AddListHash(ref hash, Events);
         AddListHash(ref hash, Transitions);
         AddListHash(ref hash, SyncPoints);
+        AddListHash(ref hash, PositionalLocks);
         return hash.ToHashCode();
     }
 

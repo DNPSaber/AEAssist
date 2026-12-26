@@ -92,6 +92,37 @@ public static class SegmentedTabs
         right = lefts[lower] + widths[lower] + (lefts[upper] + widths[upper] - lefts[lower] - widths[lower]) * fraction + overshoot;
     }
 
+    // 先收紧横向留白，仍放不下时按整枚页签换行。测量、命中和绘制共用同一组坐标。
+    internal static Vector2 Arrange(Span<float> widths, Span<float> lefts, Span<float> tops,
+        float available, float height, float scale)
+    {
+        var gap = 6f * scale;
+        var textWidth = 0f;
+        foreach (var width in widths)
+            textWidth += width;
+        var padding = (available - textWidth - (widths.Length - 1) * gap) / widths.Length;
+        padding = padding < 8f * scale ? 24f * scale : MathF.Min(padding, 24f * scale);
+
+        var x = 0f;
+        var y = 0f;
+        var widest = 0f;
+        for (var i = 0; i < widths.Length; i++)
+        {
+            var width = MathF.Min(available, widths[i] + padding);
+            if (x > 0f && x + width > available + 0.01f)
+            {
+                x = 0f;
+                y += height + gap;
+            }
+            lefts[i] = x;
+            tops[i] = y;
+            widths[i] = width;
+            widest = MathF.Max(widest, x + width);
+            x += width + gap;
+        }
+        return new Vector2(widest, y + height);
+    }
+
     // 画分段条；返回这一帧被点中的页签序号，没有点击返回 -1。
     private static int DrawCore(string id, IReadOnlyList<string> labels, int active)
     {
@@ -99,49 +130,37 @@ public static class SegmentedTabs
         var fontSize = ImGui.GetTextLineHeight();
         // 浮岛页签：每个页签是一块圆角 8 的按钮，间距 6；选中的是强调色实心底 + 深色字，其余是暗底。
         var segPadY = 5f * scale;
-        var segPadX = 12f * scale;
-        var gap = 6f * scale;
         var segRounding = 8f * scale;
         var segHeight = fontSize + segPadY * 2;
 
         // 小列表（<= 16 个页签）在栈上测量宽度，消除每帧堆数组分配；超出时平滑退回堆分配。
         Span<float> stackWidths = stackalloc float[StackWidthLimit];
         Span<float> stackLefts = stackalloc float[StackWidthLimit];
+        Span<float> stackTops = stackalloc float[StackWidthLimit];
+        Span<float> stackText = stackalloc float[StackWidthLimit];
         var widths = labels.Count <= StackWidthLimit ? stackWidths[..labels.Count] : new float[labels.Count];
         var lefts = labels.Count <= StackWidthLimit ? stackLefts[..labels.Count] : new float[labels.Count];
-        var total = 0f;
+        var tops = labels.Count <= StackWidthLimit ? stackTops[..labels.Count] : new float[labels.Count];
+        var textWidths = labels.Count <= StackWidthLimit ? stackText[..labels.Count] : new float[labels.Count];
         for (var i = 0; i < labels.Count; i++)
-        {
-            if (i > 0)
-                total += gap;
-            lefts[i] = total;
-            widths[i] = ImGui.CalcTextSize(UiText.VisibleSpan(labels[i])).X + segPadX * 2;
-            total += widths[i];
-        }
+            textWidths[i] = widths[i] = ImGui.CalcTextSize(UiText.VisibleSpan(labels[i])).X;
 
         var barMin = ImGui.GetCursorScreenPos();
         var availX = MathF.Max(1f, ImGui.GetContentRegionAvail().X);
         var drawList = ImGui.GetWindowDrawList();
         var barId = ImGui.GetID(id);
-        var barMaxX = barMin.X + MathF.Min(total, availX);
+        var size = Arrange(widths, lefts, tops, availX, segHeight, scale);
 
         // 使用 InvisibleButton 做每段命中测试，原生尊重 DisabledStack、ActiveId 与重叠遮挡。
         var hovered = -1;
         var clicked = -1;
         var disabled = ImGui.GetCurrentContext().DisabledStackSize > 0;
-        var savedCursor = ImGui.GetCursorScreenPos();
         using (Dalamud.Interface.Utility.Raii.ImRaii.PushId(id))
         {
             for (var i = 0; i < labels.Count; i++)
             {
-                var segX = barMin.X + lefts[i];
-                if (segX >= barMaxX)
-                    break;
-                var segVisibleW = MathF.Min(widths[i], barMaxX - segX);
-                if (segVisibleW <= 0f)
-                    continue;
-                ImGui.SetCursorScreenPos(new Vector2(segX, barMin.Y));
-                var pressed = ImGui.InvisibleButton($"##seg-{i}", new Vector2(segVisibleW, segHeight));
+                ImGui.SetCursorScreenPos(barMin + new Vector2(lefts[i], tops[i]));
+                var pressed = ImGui.InvisibleButton($"##seg-{i}", new Vector2(widths[i], segHeight));
                 if (!disabled && ImGui.IsItemHovered())
                 {
                     hovered = i;
@@ -154,31 +173,36 @@ public static class SegmentedTabs
                 }
             }
         }
-        ImGui.SetCursorScreenPos(savedCursor);
-        ImGui.Dummy(new Vector2(MathF.Min(total, availX), segHeight));
+        ImGui.SetCursorScreenPos(barMin);
+        ImGui.Dummy(size);
 
         // 高亮块用弹簧追向选中的页签：起步加速、到位前减速并略微回弹，隔几个页签跳也是同样的时长。
         // 再让一个更"懒"的影子跟在后面，高亮块横跨两者——移动时被拉长，停下时收回原宽，像一滴被拖着走的水。
         var lead = UiAnim.Spring(barId, active, stiffness: 460f, dampingRatio: 0.88f);
         var trail = UiAnim.Spring(barId ^ 0x5BD1E995u, lead, stiffness: 1200f, dampingRatio: 1.0f);
+        // 换行处左右坐标不连续，跨行时直接落在新页签上。
+        var activeY = barMin.Y + tops[active];
+        if (tops[Math.Clamp((int)MathF.Floor(MathF.Min(lead, trail)), 0, active)] != tops[active]
+            || tops[Math.Clamp((int)MathF.Ceiling(MathF.Max(lead, trail)), active, labels.Count - 1)] != tops[active])
+            lead = trail = active;
         var overshootUnit = 10f * scale;
         HighlightSpan(lefts, widths, lead, overshootUnit, out var leadLeft, out var leadRight);
         HighlightSpan(lefts, widths, trail, overshootUnit, out var trailLeft, out var trailRight);
         var activeFill = UiColors.ReadableFill(UiColors.Accent(), out var activeInk);
 
-        using (new ClipRectScope(drawList, barMin, new Vector2(barMaxX, barMin.Y + segHeight), true))
+        using (new ClipRectScope(drawList, barMin, barMin + size, true))
         {
             // 先画各页签的暗底（悬停渐亮）。
             for (var i = 0; i < labels.Count; i++)
             {
-                var segMin = new Vector2(barMin.X + lefts[i], barMin.Y);
+                var segMin = barMin + new Vector2(lefts[i], tops[i]);
                 var hover = UiAnim.Toggle(barId + (uint)i + 1u, i == hovered);
                 drawList.AddRectFilled(segMin, segMin + new Vector2(widths[i], segHeight), ImGui.GetColorU32(UiColors.Mix(UiColors.IslandTile, UiColors.IslandTileHovered, hover)), segRounding, ImDrawFlags.None);
             }
 
             drawList.AddRectFilled(
-                new Vector2(MathF.Floor(barMin.X + MathF.Min(leadLeft, trailLeft)), barMin.Y),
-                new Vector2(MathF.Ceiling(barMin.X + MathF.Max(leadRight, trailRight)), barMin.Y + segHeight),
+                new Vector2(MathF.Floor(barMin.X + MathF.Min(leadLeft, trailLeft)), activeY),
+                new Vector2(MathF.Ceiling(barMin.X + MathF.Max(leadRight, trailRight)), activeY + segHeight),
                 ImGui.GetColorU32(activeFill),
                 segRounding,
                 ImDrawFlags.None);
@@ -186,12 +210,19 @@ public static class SegmentedTabs
             // 再画文字：离高亮块越近，字色越接近"实心底上的字"。
             for (var i = 0; i < labels.Count; i++)
             {
-                var segMin = new Vector2(barMin.X + lefts[i], barMin.Y);
+                var segMin = barMin + new Vector2(lefts[i], tops[i]);
                 var segMax = segMin + new Vector2(widths[i], segHeight);
                 var visible = UiText.VisibleSpan(labels[i]);
                 var weight = Math.Clamp(1f - MathF.Abs(lead - i), 0f, 1f);
                 var ink = ImGui.GetColorU32(UiColors.Mix(UiColors.IslandText, activeInk, weight));
-                UiFont.Text(drawList, new Vector2(MathF.Floor(segMin.X + segPadX), MathF.Floor(segMin.Y + segPadY)), ink, visible);
+                var textWidth = textWidths[i];
+                if (textWidth <= widths[i])
+                    UiFont.Text(drawList, segMin + new Vector2((widths[i] - textWidth) * 0.5f, segPadY), ink, visible);
+                else
+                {
+                    var sizePx = fontSize * widths[i] / textWidth;
+                    UiFont.DrawScaled(drawList, segMin + new Vector2(0f, (segHeight - sizePx) * 0.5f), ink, visible, sizePx);
+                }
 
                 if (UiAutomationProbe.Enabled)
                     UiAutomationProbe.RecordCustom(UiWidgetRole.Tab, UiAutomationProbe.CombineRawId(visible.ToString(), $"{id}-{i}"), segMin, segMax, hovered: i == hovered, enabled: !disabled, isChecked: i == active);

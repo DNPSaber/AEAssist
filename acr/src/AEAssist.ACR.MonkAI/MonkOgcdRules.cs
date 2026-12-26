@@ -16,6 +16,7 @@ internal static class MonkOgcdRules
         new("mnk.ogcd.brotherhood", OgcdBrotherhood),
         new("mnk.ogcd.riddle-of-fire", OgcdRiddleOfFire),
         new("mnk.ogcd.chakra-overcap", OgcdChakraOvercap),
+        new("mnk.ogcd.true-north-early", OgcdEarlyTrueNorth),
         new("mnk.ogcd.potion", OgcdPotion),
         new("mnk.ogcd.perfect-balance", OgcdPerfectBalance),
         new("mnk.ogcd.true-north", OgcdTrueNorth),
@@ -353,25 +354,38 @@ internal static class MonkOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 7. 可选自动真北（目标非全向、下一发真实 GCD 需要背/侧身位，且末段插槽玩家仍未站对身位时开启）
-    private static ResolverResult OgcdTrueNorth(in MonkOgcdContext ctx)
+    // 3a. 爆发拥挤提前真北：仅当宿主全局真北规划器确认身位锁窗并下发 EarlyWeaveNow 时抢先穿插。
+    private static ResolverResult OgcdEarlyTrueNorth(in MonkOgcdContext ctx)
     {
-        if (ctx.MeleeReachable
-            && ctx.Target is { } target
-            && ctx.Level >= TrueNorthLevel
-            && MeleePositionalQuery.CanWeaveTrueNorth(
+        if (ctx.Target is not { } target
+            || !MeleePositionalQuery.IsEarlyWeaveTrueNorthRequested(ctx.Frame, in target, ctx.Frame.WorldHints.MeleePositional))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        return EvaluateTrueNorthCore(in ctx, in target);
+    }
+
+    // 7. 可选自动真北（遵循宿主全局真北指令，无反馈时回退末段插槽几何判定）
+    private static ResolverResult OgcdTrueNorth(in MonkOgcdContext ctx) =>
+        ctx.Target is { } target ? EvaluateTrueNorthCore(in ctx, in target) : ResolverResult.NoDecision;
+
+    private static ResolverResult EvaluateTrueNorthCore(in MonkOgcdContext ctx, in EntitySnapshot target)
+    {
+        if (ctx.MeleeReachable && ctx.Level >= TrueNorthLevel)
+        {
+            var requiredSide = ctx.Policy.EvaluateDesiredPositional(ctx.Frame, ctx.Context);
+            if (MeleePositionalQuery.ShouldWeaveTrueNorth(
                 ctx.Frame,
                 in TrueNorth,
                 in target,
-                debounceMs: MonkPolicy.TrueNorthDebounceMs,
-                downtimeInMs: ctx.DowntimeInMs)
-            && ctx.Policy.ForecastGcd(ctx.Frame, ctx.Context, GcdEvalMode.ForecastConstrained, out _) is { Outcome: ResolverOutcome.Execute, Intent.Kind: ActionKind.Gcd } nextGcd
-            && MeleePositionalQuery.NeedsTrueNorth(
-                ctx.Frame,
-                in target,
-                MeleePositionalQuery.FromPredictedGcd(ctx.Frame, TrueNorthStatus, in nextGcd)))
-        {
-            return MonkPolicy.SelfOgcd(TrueNorth);
+                requiredSide,
+                ctx.Frame.WorldHints.MeleePositional,
+                downtimeInMs: ctx.DowntimeInMs,
+                debounceMs: MonkPolicy.TrueNorthDebounceMs))
+            {
+                return MonkPolicy.SelfOgcd(TrueNorth);
+            }
         }
 
         return ResolverResult.NoDecision;

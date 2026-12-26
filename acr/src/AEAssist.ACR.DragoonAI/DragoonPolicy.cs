@@ -160,14 +160,105 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
         out string? matchedRuleId) =>
         state.Policy.EvaluateGcdCore(frame, state.Context, mode, out matchedRuleId, state.AimedAt, state.LineHits);
 
-    /// <summary>预测下一发 GCD 战技所需的身位方向，供宿主身位提示 fact 使用。</summary>
+    /// <summary>预测下一发 GCD 战技所需的身位方向，供宿主身位提示 fact 使用（远离躲机制时不置空）。</summary>
     internal byte EvaluateDesiredPositional(ICombatFrame frame, ICallbackContext? context)
     {
-        if (!MeleePositionalQuery.CanEvaluate(frame, TrueNorthStatus, out _))
-            return JobActionPositional.None;
+        var plan = EvaluatePositionalPlan(frame, context);
+        return plan.TrueNorthBuffActive ? JobActionPositional.None : plan.Primary.RequiredSide;
+    }
 
-        var predicted = ForecastGcd(frame, context, GcdEvalMode.ForecastConstrained, out _);
-        return MeleePositionalQuery.FromPredictedGcd(frame, TrueNorthStatus, in predicted);
+    /// <summary>
+    /// 构建忽略近战 3 码射程约束的 4 步前瞻龙骑士身位计划（零堆分配）：
+    /// 沿 5 段双循环精确展开樱花怒放(背)→山境酷刑(背)与苍穹刺→龙牙龙爪(侧)，供机制预站位与宿主全局真北规划器协同。
+    /// </summary>
+    internal MeleePositionalPlan EvaluatePositionalPlan(ICombatFrame frame, ICallbackContext? context)
+    {
+        _ = context;
+        if (!MeleePositionalQuery.CanEvaluateForPlan(frame, out var target, out var trueNorthActive, RangedReach)
+            || !TryState(frame, out var level, out _)
+            || level < ChaosThrustLevel)
+        {
+            return MeleePositionalPlan.None;
+        }
+
+        _timeline.Refresh(timelineSource);
+        var publishedAtMs = unchecked((int)frame.Header.SampledAtMs);
+        var withinMelee = FrameQuery.HitboxDistanceYalms(frame.Player, target) is <= MeleeRange;
+
+        var planFlags = MeleePositionalPlanFlags.None;
+        if (trueNorthActive)
+            planFlags |= MeleePositionalPlanFlags.TrueNorthBuffActive;
+        if (!withinMelee)
+            planFlags |= MeleePositionalPlanFlags.RangeUnconstrainedForecast;
+
+        if (!frame.AoeDisabled && level >= DoomSpikeLevel && LineHits(frame, in target, null) >= 3)
+            return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, ReadOnlySpan<MeleePositionalStep>.Empty);
+
+        var burstCongested = HasStatus(frame, LanceChargeStatus) || HasStatus(frame, BattleLitanyStatus);
+        if (burstCongested)
+            planFlags |= MeleePositionalPlanFlags.BurstWeaveCongested;
+
+        var gcdMs = MeleePositionalQuery.EffectiveGcdDurationMs(frame, 2_500);
+        var etaMs = MeleePositionalQuery.NextGcdEtaMs(frame);
+        var nowMs = _tracker.Snapshot.TimelineNowMs(frame);
+        var fightRemainingMs = _timeline.FightRemainingMs(nowMs);
+        var downtimeInMs = _timeline.NextDowntimeInMs(nowMs);
+        if (frame.WorldHints.IsAvailable && frame.WorldHints.NextDowntimeInMs is >= 0 and var hintDowntime)
+            downtimeInMs = Math.Min(downtimeInMs, hintDowntime);
+        var saveBurst = !frame.DungeonSaveBurstDisabled;
+        var simCombo = frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0u;
+
+        Span<MeleePositionalStep> steps = stackalloc MeleePositionalStep[MeleePositionalPlan.MaxSteps];
+        var count = 0;
+
+        for (var i = 0; i < MeleePositionalPlan.MaxSteps; i++)
+        {
+            var stepEta = etaMs + i * gcdMs;
+            var posFlags = MeleePositionalStepFlags.Committed | MeleePositionalStepFlags.AllowsTrueNorth;
+            if (burstCongested)
+                posFlags |= MeleePositionalStepFlags.WeaveCongested;
+
+            if (simCombo is FangAndClawId or WheelingThrustId && level >= DrakesbaneLevel)
+            {
+                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                simCombo = 0;
+            }
+            else if (simCombo is FullThrustId or HeavensThrustId && level >= FangAndClawLevel)
+            {
+                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.Flank, 40, 0, 0, posFlags);
+                simCombo = FangAndClawId;
+            }
+            else if (simCombo is ChaosThrustId or ChaoticSpringId && level >= WheelingThrustLevel)
+            {
+                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.Rear, 40, 0, 0, posFlags);
+                simCombo = WheelingThrustId;
+            }
+            else if (simCombo is VorpalThrustId or LanceBarrageId && level >= FullThrustLevel)
+            {
+                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                simCombo = FullThrustId;
+            }
+            else if (simCombo is DisembowelId or SpiralBlowId && level >= ChaosThrustLevel)
+            {
+                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.Rear, 40, 0, 0, posFlags);
+                simCombo = ChaosThrustId;
+            }
+            else if (simCombo is TrueThrustId or RaidenThrustId)
+            {
+                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                var takeDisembowel = ShouldTakeDisembowelBranch(
+                    frame, in target, level, gcdMs, nowMs + i * gcdMs, fightRemainingMs, downtimeInMs,
+                    saveBurst, allowSecondaryDot: false, forecast: true);
+                simCombo = takeDisembowel ? DisembowelId : VorpalThrustId;
+            }
+            else
+            {
+                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                simCombo = TrueThrustId;
+            }
+        }
+
+        return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, steps[..count]);
     }
 
     internal ResolverResult ForecastGcd(

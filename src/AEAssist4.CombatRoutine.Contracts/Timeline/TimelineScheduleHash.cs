@@ -70,6 +70,9 @@ public static class TimelineScheduleHash
         foreach (var ev in schedule.Events)
             AppendEvent(builder, "event=", ev);
 
+        foreach (var posLock in schedule.PositionalLocks)
+            AppendPositionalLock(builder, "posLock=", posLock);
+
         if (schedule.PhaseGraph is { } graph)
         {
             builder.Append("phaseGraph=");
@@ -98,6 +101,9 @@ public static class TimelineScheduleHash
 
                 foreach (var ev in phase.Events)
                     AppendEvent(builder, "phaseEvent=", ev);
+
+                foreach (var posLock in phase.PositionalLocks)
+                    AppendPositionalLock(builder, "phasePosLock=", posLock);
 
                 foreach (var transition in phase.Transitions)
                 {
@@ -150,6 +156,27 @@ public static class TimelineScheduleHash
         }
         if (ev.ActionIds.Count > 0)
             builder.Append(",actionIds=").Append(string.Join("|", ev.ActionIds.Order()));
+        if (ev.PositionalLock is { } posLock)
+        {
+            builder.Append(",posLock=")
+                .Append(posLock.DurationMs.ToString(CultureInfo.InvariantCulture))
+                .Append(':').Append(((byte)posLock.Mode).ToString(CultureInfo.InvariantCulture))
+                .Append(':').Append(posLock.RequiredCharges.ToString(CultureInfo.InvariantCulture))
+                .Append(':').Append(posLock.PotencyWeight.ToString(CultureInfo.InvariantCulture));
+        }
+        builder.Append('\n');
+    }
+
+    private static void AppendPositionalLock(StringBuilder builder, string prefix, TimelinePositionalLock posLock)
+    {
+        builder.Append(prefix)
+            .Append(posLock.OffsetMs.ToString(CultureInfo.InvariantCulture))
+            .Append(',').Append(posLock.DurationMs.ToString(CultureInfo.InvariantCulture))
+            .Append(',').Append(((byte)posLock.Mode).ToString(CultureInfo.InvariantCulture))
+            .Append(',').Append(posLock.RequiredCharges.ToString(CultureInfo.InvariantCulture))
+            .Append(',').Append(posLock.PotencyWeight.ToString(CultureInfo.InvariantCulture))
+            .Append(',');
+        AppendPrefixed(builder, posLock.PhaseId);
         builder.Append('\n');
     }
 

@@ -40,11 +40,11 @@ public static class MetricGrid
         if (valueColor is { } color)
         {
             using var push = UiColors.Push(ImGuiCol.Text, color);
-            UiText.Label(value);
+            UiText.Wrapped(value);
         }
         else
         {
-            UiText.Label(value);
+            UiText.Wrapped(value);
         }
 
         if (UiAutomationProbe.Enabled)

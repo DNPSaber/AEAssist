@@ -85,7 +85,7 @@ internal static class WalkAndFacingArbiterSystem
             }
         }
 
-        var isNonHazardApproachOrDrift = (objective.IsCombatRangeApproach || objective.IsSoftChoreographyDrift)
+        var isNonHazardApproachOrDrift = (objective.IsCombatRangeApproach || objective.IsSoftChoreographyDrift || objective.IsCalmPositionalSteer)
             && !hasActiveHazardOrBranch
             && !objective.GoalIsMandatory
             && !effectiveLockedFacingRad.HasValue;
@@ -160,7 +160,10 @@ internal static class WalkAndFacingArbiterSystem
             var needsTightMeleeArrival = objective.EffectiveCombatValue.IsActive
                 && objective.EffectiveCombatValue.IsMelee
                 && objective.EffectiveCombatValue.HasCombatTarget
-                && !objective.EffectiveCombatValue.IsWithinAttackRange(playerXZ);
+                && (!objective.EffectiveCombatValue.IsWithinAttackRange(playerXZ)
+                    || objective.IsCalmPositionalSteer
+                    || (objective.EffectiveCombatValue.ComputeEffectivePositionalWeight() > 0.5f
+                        && !objective.EffectiveCombatValue.IsWithinPositionalSector(playerXZ)));
             var emergencyTol = (isHardDanger || needsTightMeleeArrival) && willMoveThisFrame
                 ? EmergencyArrivalToleranceYalms
                 : (float?)null;

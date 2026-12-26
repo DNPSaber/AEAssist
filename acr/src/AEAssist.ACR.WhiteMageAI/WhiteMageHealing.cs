@@ -230,7 +230,7 @@ internal sealed class WhiteMageHealing
                 return IntentBuild.Ogcd(Benison.Key, target: tbTarget);
         }
 
-        if (mitigate && party.LowestWithoutLivingDead is { Role: JobRole.Tank, Hp: <= SingleSupportHp } tank)
+        if (mitigate && LowestSupportTank(frame, party) is { Hp: <= SingleSupportHp } tank)
         {
             if (Ready(frame, Aquaveil)
                 && !HasStatus(frame, tank.Id, AquaveilStatus)
@@ -242,6 +242,23 @@ internal sealed class WhiteMageHealing
                 return IntentBuild.Ogcd(Benison.Key, target: tank.Target(frame));
         }
         return null;
+    }
+
+    private static HealerAlly? LowestSupportTank(ICombatFrame frame, HealerPartySnapshot party)
+    {
+        // LowestTank 已排除行尸走肉，但仍包含死而不僵。仅在后者出现时重选常规单保目标。
+        if (party.WalkingDead is null)
+            return party.LowestTank;
+
+        HealerAlly? lowest = null;
+        foreach (ref readonly var ally in party.Allies)
+        {
+            if (ally.Role == JobRole.Tank && (lowest is not { } previous || ally.Hp < previous.Hp)
+                && !HealerStatusQuery.HasLivingDead(frame, ally.Id)
+                && !HealerStatusQuery.HasWalkingDead(frame, ally.Id, out _))
+                lowest = ally;
+        }
+        return lowest;
     }
 
     internal static ResolverResult? EmergencyBenediction(ICombatFrame frame, HealerPartySnapshot party)

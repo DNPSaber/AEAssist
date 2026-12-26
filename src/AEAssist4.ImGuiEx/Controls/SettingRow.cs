@@ -8,8 +8,7 @@ using Dalamud.Interface.Utility.Raii;
 namespace AEAssist4.ImGuiEx.Controls;
 
 /// <summary>
-/// 现代双栏设置行：左侧展示主标题、可选徽章与弱化说明（支持已修改强调竖条），右侧固定宽度右对齐控件。
-/// 彻底统一全站「左文案右控件」布局，避免滑块/下拉框参差不齐。
+/// 双栏设置行：左侧标题与徽章，右侧控件，说明在下方整行折行。
 /// </summary>
 public static class SettingRow
 {
@@ -70,8 +69,26 @@ public static class SettingRow
         Action? onReset = null,
         string? resetTooltip = null,
         bool enabled = true)
+        => SliderFloat(id, label, ref value, min, max, out _, format, widthLogical, description, modified, onReset, resetTooltip, enabled);
+
+    /// <summary>返回本帧值是否变化，并单独报告滑块是否在编辑后失去激活状态。</summary>
+    public static bool SliderFloat(
+        string id,
+        string label,
+        ref float value,
+        float min,
+        float max,
+        out bool deactivatedAfterEdit,
+        string format = "%.2f",
+        float widthLogical = DefaultSliderWidth,
+        string? description = null,
+        bool modified = false,
+        Action? onReset = null,
+        string? resetTooltip = null,
+        bool enabled = true)
     {
         var changed = false;
+        var edited = false;
         var current = value;
         DrawLayout(id, label, description, modified, onReset, resetTooltip, badge: null, badgeColor: null,
             rightWidthLogical: widthLogical,
@@ -80,10 +97,11 @@ public static class SettingRow
                 using (UiLayout.Disabled(!enabled))
                 {
                     ImGui.SetNextItemWidth(widthLogical * ImGuiHelpers.GlobalScale);
-                    if (UiInput.SliderFloat($"##sr-sf-{id}", ref current, min, max, format))
-                        changed = true;
+                    changed = UiInput.SliderFloat($"##sr-sf-{id}", ref current, min, max, format);
+                    edited = ImGui.IsItemDeactivatedAfterEdit();
                 }
             });
+        deactivatedAfterEdit = edited;
         if (changed)
             value = current;
         return changed;
@@ -103,8 +121,26 @@ public static class SettingRow
         Action? onReset = null,
         string? resetTooltip = null,
         bool enabled = true)
+        => SliderInt(id, label, ref value, min, max, out _, format, widthLogical, description, modified, onReset, resetTooltip, enabled);
+
+    /// <summary>返回本帧值是否变化，并单独报告滑块是否在编辑后失去激活状态。</summary>
+    public static bool SliderInt(
+        string id,
+        string label,
+        ref int value,
+        int min,
+        int max,
+        out bool deactivatedAfterEdit,
+        string format = "%d",
+        float widthLogical = DefaultSliderWidth,
+        string? description = null,
+        bool modified = false,
+        Action? onReset = null,
+        string? resetTooltip = null,
+        bool enabled = true)
     {
         var changed = false;
+        var edited = false;
         var current = value;
         DrawLayout(id, label, description, modified, onReset, resetTooltip, badge: null, badgeColor: null,
             rightWidthLogical: widthLogical,
@@ -113,10 +149,11 @@ public static class SettingRow
                 using (UiLayout.Disabled(!enabled))
                 {
                     ImGui.SetNextItemWidth(widthLogical * ImGuiHelpers.GlobalScale);
-                    if (UiInput.SliderInt($"##sr-si-{id}", ref current, min, max))
-                        changed = true;
+                    changed = UiInput.SliderInt($"##sr-si-{id}", ref current, min, max);
+                    edited = ImGui.IsItemDeactivatedAfterEdit();
                 }
             });
+        deactivatedAfterEdit = edited;
         if (changed)
             value = current;
         return changed;
@@ -207,10 +244,8 @@ public static class SettingRow
         var startX = ImGui.GetCursorPosX();
         var availW = MathF.Max(120f * scale, ImGui.GetContentRegionAvail().X);
         var hasReset = onReset is not null;
-        var resetSpace = hasReset ? (ResetButtonSide + 6f) * scale : 0f;
         var rightW = MathF.Min(availW * 0.58f, MathF.Max(24f, rightWidthLogical) * scale);
         var leftInset = modified ? 9f * scale : 0f;
-        var leftMaxW = MathF.Max(80f * scale, availW - rightW - resetSpace - 14f * scale - leftInset);
 
         using var scopeId = ImRaii.PushId(id);
 
@@ -218,7 +253,6 @@ public static class SettingRow
         var rowTopY = ImGui.GetCursorPosY();
         var rowTopScreenY = ImGui.GetCursorScreenPos().Y;
 
-        // 左侧标题、可选徽章与说明。
         ImGui.SetCursorPosX(startX + leftInset);
         using (ImRaii.Group())
         {
@@ -228,17 +262,6 @@ public static class SettingRow
             {
                 ImGui.SameLine(0f, 6f * scale);
                 StatusBadge.Draw(badge, badgeColor ?? UiColors.Info);
-            }
-
-            if (!string.IsNullOrWhiteSpace(description))
-            {
-                var smallSize = UiFont.SmallSize;
-                var descPos = ImGui.GetCursorScreenPos();
-                var descColor = ImGui.GetColorU32(modified ? UiColors.Mix(UiColors.Accent(), UiColors.TextPrimary, 0.35f) : UiColors.IslandGrip);
-                var wrap = MathF.Max(60f * scale, leftMaxW);
-                var descSize = UiFont.MeasureWrapped(description, smallSize, wrap);
-                UiFont.DrawWrapped(ImGui.GetWindowDrawList(), descPos, descColor, description, smallSize, wrap);
-                ImGui.Dummy(new Vector2(wrap, descSize.Y));
             }
         }
 
@@ -264,6 +287,19 @@ public static class SettingRow
 
         var rightBottomY = ImGui.GetItemRectMax().Y;
         var rowBottomScreenY = MathF.Max(leftBottomY, rightBottomY);
+
+        if (!string.IsNullOrWhiteSpace(description))
+        {
+            var descPos = new Vector2(startScreen.X + leftInset, rowBottomScreenY);
+            var descColor = ImGui.GetColorU32(modified ? UiColors.Mix(UiColors.Accent(), UiColors.TextPrimary, 0.35f) : UiColors.IslandGrip);
+            var width = availW - leftInset;
+            var fontSize = UiFont.CaptionSize;
+            var height = UiFont.MeasureWrapped(description, fontSize, width).Y;
+            UiFont.DrawWrapped(ImGui.GetWindowDrawList(), descPos, descColor, description, fontSize, width);
+            ImGui.SetCursorScreenPos(descPos);
+            ImGui.Dummy(new Vector2(width, height));
+            rowBottomScreenY = ImGui.GetItemRectMax().Y;
+        }
 
         if (modified)
         {

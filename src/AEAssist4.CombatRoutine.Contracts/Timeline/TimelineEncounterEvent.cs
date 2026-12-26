@@ -182,6 +182,9 @@ public sealed record TimelineEncounterEvent
     /// <summary>附加标签集合。</summary>
     public IReadOnlyList<string> Tags { get; }
 
+    /// <summary>可选近战身位锁定元数据；null 表示该事件不附带显式身位锁窗。</summary>
+    public TimelineEventPositionalLock? PositionalLock { get; init; }
+
     /// <summary>按值比较副本机制事件及集合字段。</summary>
     public bool Equals(TimelineEncounterEvent? other)
     {
@@ -200,7 +203,8 @@ public sealed record TimelineEncounterEvent
             || DamageType != other.DamageType
             || Severity != other.Severity
             || !string.Equals(PhaseId, other.PhaseId, StringComparison.Ordinal)
-            || Skippable != other.Skippable)
+            || Skippable != other.Skippable
+            || PositionalLock != other.PositionalLock)
         {
             return false;
         }
@@ -236,6 +240,7 @@ public sealed record TimelineEncounterEvent
         hash.Add(Severity);
         hash.Add(PhaseId, StringComparer.Ordinal);
         hash.Add(Skippable);
+        hash.Add(PositionalLock);
         for (var i = 0; i < Tags.Count; i++)
             hash.Add(Tags[i], StringComparer.Ordinal);
         for (var i = 0; i < ActionIds.Count; i++)

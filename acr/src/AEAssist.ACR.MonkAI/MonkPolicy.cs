@@ -217,14 +217,199 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
         return AcrResolverRouter.FilterIdleOgcd(in rawResult, rawRuleId, out matchedRuleId);
     }
 
-    /// <summary>推导下一发 GCD 期望身位（供宿主身位引导事实读取，复用单帧前瞻缓存）。</summary>
+    /// <summary>推导下一发 GCD 期望身位（供宿主身位引导事实与自动真北读取，远离躲机制时不置空）。</summary>
     internal byte EvaluateDesiredPositional(ICombatFrame frame, ICallbackContext? context)
     {
-        if (!MeleePositionalQuery.CanEvaluate(frame, TrueNorthStatus, out _))
-            return JobActionPositional.None;
+        var plan = EvaluatePositionalPlan(frame, context);
+        return plan.TrueNorthBuffActive ? JobActionPositional.None : plan.Primary.RequiredSide;
+    }
 
-        var predicted = ForecastGcd(frame, context, GcdEvalMode.ForecastConstrained, out _);
-        return MeleePositionalQuery.FromPredictedGcd(frame, TrueNorthStatus, in predicted);
+    /// <summary>
+    /// 构建忽略近战 3 码射程约束的 4 步前瞻武僧身位计划（零堆分配）：
+    /// 覆盖猛豹身形（破碎拳背 / 崩拳·猛豹掌侧）、太阳震脚身形顺序以及 1 层猛豹功力时的可重排备选身位。
+    /// </summary>
+    internal MeleePositionalPlan EvaluatePositionalPlan(ICombatFrame frame, ICallbackContext? context)
+    {
+        if (!MeleePositionalQuery.CanEvaluateForPlan(frame, out var target, out var trueNorthActive)
+            || !TryState(frame, out var level, out var gauge)
+            || level < SnapPunchLevel)
+        {
+            return MeleePositionalPlan.None;
+        }
+
+        _timeline.Refresh(timelineSource);
+        var publishedAtMs = unchecked((int)frame.Header.SampledAtMs);
+        var hits = ReadNearbyTargetsCached(frame);
+        var withinMelee = FrameQuery.HitboxDistanceYalms(frame.Player, target) is <= MeleeRange;
+
+        var planFlags = MeleePositionalPlanFlags.None;
+        if (trueNorthActive)
+            planFlags |= MeleePositionalPlanFlags.TrueNorthBuffActive;
+        if (!withinMelee)
+            planFlags |= MeleePositionalPlanFlags.RangeUnconstrainedForecast;
+
+        var useAoeFinishers = !frame.AoeDisabled && hits >= (level >= BeastChakraMasteryLevel ? 4 : 3);
+        if (useAoeFinishers)
+            return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, ReadOnlySpan<MeleePositionalStep>.Empty);
+
+        var burstCongested = HasStatus(frame, RiddleOfFireStatus) || HasStatus(frame, BrotherhoodStatus);
+        if (burstCongested)
+            planFlags |= MeleePositionalPlanFlags.BurstWeaveCongested;
+
+        var gcdMs = MeleePositionalQuery.EffectiveGcdDurationMs(frame, 1_940);
+        var etaMs = MeleePositionalQuery.NextGcdEtaMs(frame);
+        var pbStacks = StatusQuery.OwnedStacks(frame, frame.Player.ObjectId, PerfectBalanceStatus);
+        var hasFormless = HasStatus(frame, FormlessFistStatus);
+        var blitzReady = level >= MasterfulBlitzLevel && CountBeastChakras(in gauge) >= BeastChakraCount;
+        var coeurlFury = gauge.CoeurlFury;
+
+        // 0=OpoOpo, 1=Raptor, 2=Coeurl
+        var form = hasFormless ? 0
+            : HasStatus(frame, CoeurlFormStatus) ? 2
+            : HasStatus(frame, RaptorFormStatus) ? 1
+            : 0;
+
+        var constrainedPrimaryId = 0u;
+        if (withinMelee)
+        {
+            var predicted = ForecastGcd(frame, context, GcdEvalMode.ForecastConstrained, out _);
+            if (predicted.Outcome == ResolverOutcome.Execute
+                && predicted.Intent.Kind == ActionKind.Gcd
+                && FrameQuery.Action(frame, predicted.Intent.ActionKey)?.ResolvedId is { } rid)
+            {
+                constrainedPrimaryId = rid;
+            }
+        }
+
+        Span<MeleePositionalStep> steps = stackalloc MeleePositionalStep[MeleePositionalPlan.MaxSteps];
+        var count = 0;
+
+        if (pbStacks > 0)
+        {
+            var tracker = _tracker.Snapshot;
+            var solarOpen = tracker.IsSolarNadiOpen(in gauge);
+            var lunarOpen = tracker.IsLunarNadiOpen(in gauge);
+            var wantDistinct = !solarOpen && lunarOpen;
+            var hasCoeurl = HasBeastChakra(in gauge, MonkBeastChakra.Coeurl);
+            var hasOpo = HasBeastChakra(in gauge, MonkBeastChakra.OpoOpo);
+            var hasRaptor = HasBeastChakra(in gauge, MonkBeastChakra.Raptor);
+
+            for (var i = 0; i < MeleePositionalPlan.MaxSteps; i++)
+            {
+                var stepEta = etaMs + i * gcdMs;
+                if (blitzReady)
+                {
+                    steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                    blitzReady = false;
+                    form = 0;
+                    continue;
+                }
+
+                if (pbStacks > 0)
+                {
+                    var pickCoeurlNow = false;
+                    if (i == 0 && constrainedPrimaryId != 0u)
+                    {
+                        var primarySide = JobActionPositional.Of(constrainedPrimaryId);
+                        if (primarySide is JobActionPositional.Rear or JobActionPositional.Flank)
+                            pickCoeurlNow = true;
+                    }
+                    else if (wantDistinct && !hasCoeurl && (hasOpo && hasRaptor || (!burstCongested && coeurlFury == 0)))
+                    {
+                        pickCoeurlNow = true;
+                    }
+
+                    if (pickCoeurlNow)
+                    {
+                        var side = level >= DemolishLevel && coeurlFury == 0 ? JobActionPositional.Rear : JobActionPositional.Flank;
+                        var canReorder = level >= DemolishLevel && coeurlFury == 1;
+                        var altSide = canReorder ? JobActionPositional.Rear : JobActionPositional.None;
+                        ushort altPen = canReorder ? (ushort)40 : (ushort)0;
+                        if (canReorder)
+                            planFlags |= MeleePositionalPlanFlags.HasReorderableCombo;
+                        var sFlags = MeleePositionalStepFlags.BurstCritical | MeleePositionalStepFlags.AllowsTrueNorth;
+                        if (burstCongested)
+                            sFlags |= MeleePositionalStepFlags.WeaveCongested;
+                        steps[count++] = new MeleePositionalStep(stepEta, side, 60, altSide, altPen, sFlags);
+                        hasCoeurl = true;
+                        coeurlFury = side == JobActionPositional.Rear ? 2 : Math.Max(0, coeurlFury - 1);
+                    }
+                    else
+                    {
+                        steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                        if (!hasOpo) hasOpo = true;
+                        else if (!hasRaptor) hasRaptor = true;
+                    }
+
+                    pbStacks--;
+                    if (pbStacks == 0)
+                        blitzReady = level >= MasterfulBlitzLevel;
+                    continue;
+                }
+
+                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+            }
+
+            return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, steps[..count]);
+        }
+
+        for (var i = 0; i < MeleePositionalPlan.MaxSteps; i++)
+        {
+            var stepEta = etaMs + i * gcdMs;
+            if (i == 0 && blitzReady)
+            {
+                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                blitzReady = false;
+                form = 0;
+                continue;
+            }
+
+            if (i == 0 && constrainedPrimaryId != 0u)
+            {
+                var primarySide = JobActionPositional.Of(constrainedPrimaryId);
+                if (primarySide == JobActionPositional.None)
+                {
+                    steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                    if (constrainedPrimaryId == MasterfulBlitz.CanonicalId)
+                    {
+                        blitzReady = false;
+                        form = 0;
+                    }
+                    else if (constrainedPrimaryId != FiresReply.CanonicalId
+                        && constrainedPrimaryId != WindsReply.CanonicalId
+                        && constrainedPrimaryId != SixSidedStar.CanonicalId
+                        && form < 2)
+                    {
+                        form++;
+                    }
+                    continue;
+                }
+            }
+
+            if (form == 2)
+            {
+                // 计划通道始终发布规范化（不依赖机制反馈）的主身位与可重排备选身位，避免反馈闭环 60Hz 振荡。
+                var defaultSide = level >= DemolishLevel && coeurlFury == 0 ? JobActionPositional.Rear : JobActionPositional.Flank;
+                var canReorder = level >= DemolishLevel && coeurlFury == 1;
+                var altSide = canReorder ? JobActionPositional.Rear : JobActionPositional.None;
+                ushort altPen = canReorder ? (ushort)40 : (ushort)0;
+                if (canReorder)
+                    planFlags |= MeleePositionalPlanFlags.HasReorderableCombo;
+                var sFlags = MeleePositionalStepFlags.Committed | MeleePositionalStepFlags.AllowsTrueNorth;
+                if (burstCongested)
+                    sFlags |= MeleePositionalStepFlags.WeaveCongested;
+                steps[count++] = new MeleePositionalStep(stepEta, defaultSide, 60, altSide, altPen, sFlags);
+                coeurlFury = defaultSide == JobActionPositional.Rear ? 2 : Math.Max(0, coeurlFury - 1);
+                form = 0;
+            }
+            else
+            {
+                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                form++;
+            }
+        }
+
+        return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, steps[..count]);
     }
 
     /// <summary>经 <see cref="GcdForecastMemo"/> 读取或求值指定前瞻模态的 GCD 预测结果（零堆分配）。</summary>

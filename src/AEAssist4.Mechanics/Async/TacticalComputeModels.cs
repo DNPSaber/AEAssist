@@ -586,6 +586,28 @@ public sealed class TacticalInputSlot
             }
         }
 
+        // 2b. 近战身位与目标朝向（>= 15° 桶量化）：Boss 显著转向或身位/预站位目标切换时触发异步重排，抑制 < 15° 面向微抖。
+        if (CombatValue.IsActive
+            && CombatValue.IsMelee
+            && CombatValue.HasCombatTarget
+            && !CombatValue.TargetIsOmnidirectional
+            && (CombatValue.DesiredPositional != PositionalSide.Any || CombatValue.SecondaryPositional != PositionalSide.Any))
+        {
+            var posBits = ((ulong)CombatValue.DesiredPositional)
+                | ((ulong)CombatValue.SecondaryPositional << 4)
+                | (CombatValue.TrueNorthSuppressed ? (1UL << 8) : 0UL)
+                | (CombatValue.TrueNorthAvailableWeight >= 0.99f ? (1UL << 9) : 0UL)
+                | ((ulong)(CombatValue.PreferredCornerSign + 1) << 10);
+            h = (h ^ posBits) * prime;
+
+            if (float.IsFinite(CombatValue.TargetFacingRad))
+            {
+                var normFacing = MechanicsMath.NormalizePositiveAngle(CombatValue.TargetFacingRad);
+                var facingBucket = (ulong)((int)MathF.Floor(normFacing * (12f / MathF.PI)) % 24);
+                h = (h ^ (0x504F5300UL | facingBucket)) * prime;
+            }
+        }
+
         // 3. 静止/热病/冻结保护窗状态。
         var stillnessBits = (StillnessWindow.IsActive ? 1UL : 0UL)
             | ((ulong)StillnessWindow.Mode << 1)

@@ -255,6 +255,12 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             && combatValue.HasCombatTarget
             && !combatValue.IsWithinAttackRange(player.Position)
             && !mobilityOptions.IsEmpty;
+        var needsCalmPositional = combatValue.IsActive
+            && combatValue.IsMelee
+            && combatValue.HasCombatTarget
+            && !combatValue.TargetIsOmnidirectional
+            && ((combatValue.ComputeEffectivePositionalWeight() > 0.5f && !combatValue.IsWithinPositionalSector(player.Position))
+                || (combatValue.ComputeEffectiveSecondaryPositionalWeight() > 0.5f && !combatValue.IsWithinSecondaryPositionalSector(player.Position)));
         var isSafeIdle = hazards.IsEmpty
             && futureHazards.IsEmpty
             && nextStageSlotAnchors.IsEmpty
@@ -262,6 +268,7 @@ public sealed class MechanicsSolveDispatcher : IDisposable
             && !goal.HasIslandOrStateRequirement
             && hardConstraints.IsEmpty
             && !needsReEngageMobility
+            && !needsCalmPositional
             && !(combatValue.IsActive && combatValue.ValueZones.TryGetSoftDriftZone(out var sd) && !sd.Contains(player.Position))
             && affordances.IsEmpty
             && platformIslands.Length <= 1

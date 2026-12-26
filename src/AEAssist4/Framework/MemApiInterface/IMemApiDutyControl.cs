@@ -110,6 +110,12 @@ public interface IMemApiDutyControl
     /// <summary>读取当前已装备物品耐久摘要（<paramref name="thresholdPercent"/> 为告警阈值 0–100）；不可读返回全 0 摘要。</summary>
     EquipmentDurabilitySummary ReadEquippedDurability(int thresholdPercent = 20);
 
+    /// <summary>读取玩家当前平均装等（按游戏口径：12 个部位平均，无副手时主手计两次）；不可读时返回 0。</summary>
+    int ReadAverageItemLevel() => 0;
+
+    /// <summary>读取副本需求装等（<c>ContentFinderCondition.ItemLevelRequired</c>）；无需求或不可读时返回 0。</summary>
+    int GetDutyItemLevelRequired(uint contentFinderConditionId) => 0;
+
     /// <summary>尝试执行自身修理已装备物品；不可用或修理失败返回 false。</summary>
     bool TrySelfRepairEquipped();
 

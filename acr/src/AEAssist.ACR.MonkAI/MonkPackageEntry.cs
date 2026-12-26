@@ -1,5 +1,6 @@
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs;
 using AEAssist4.Jobs.Monk;
 
 [assembly: CombatRoutinePackage("AEAssist.ACR.MonkAI", ContractVersion = CombatRoutineContractVersion.Current)]
@@ -33,6 +34,7 @@ public sealed class MonkPackageEntry : IRoutinePackage, ICombatRoutinePackageHos
         var targeting = new MonkTargeting(policy);
         var debugMonitor = new AcrDebugMonitor<MonkDebugMetrics>();
         var debugPanel = new MonkDebugPanel(debugMonitor);
+        var positionalPublisher = new MeleePositionalPlanPublisher(() => _host);
 
         return Rotation.Create()
             .ActionCatalog(MonkActions.Catalog)
@@ -51,12 +53,19 @@ public sealed class MonkPackageEntry : IRoutinePackage, ICombatRoutinePackageHos
             {
                 policy.Reset();
                 debugMonitor.Reset();
+                positionalPublisher.Clear();
             })
+            .OnExit(_ => positionalPublisher.Clear())
             .OnUpdate((frame, context) =>
             {
                 policy.Observe(frame);
                 debugMonitor.Observe(frame, MonkDebugPanel.Sample);
-                context.TrySetFact("melee.desired_positional", SettingValue.FromInt64(policy.EvaluateDesiredPositional(frame, context)));
+                var plan = policy.EvaluatePositionalPlan(frame, context);
+                positionalPublisher.Publish(in plan);
+                var desiredPositional = plan.TrueNorthBuffActive
+                    ? JobActionPositional.None
+                    : plan.Primary.RequiredSide;
+                context.TrySetFact("melee.desired_positional", SettingValue.FromInt64(desiredPositional));
             })
             .Events((ev, frame, _) => policy.OnExecutionEvent(ev, frame))
             .Resolver(ResolverLane.Pull, "monk-pull", (frame, context) => policy.Pull(frame, context))

@@ -328,8 +328,9 @@ public sealed class TacticalActuationBridge
             perception.LocalPlayerSlot,
             out takeoverReason,
             suppressBlockableKnockbackBeyondSec: objective.SuppressBlockableKnockbackTakeoverBeyondSec,
-            suppressPureWalkTakeover: !objective.IsCombatRangeApproach && objective.IsMobilityReEngageOnly && !result.PlannedMobility.HasAction,
-            isCombatRangeApproach: objective.IsCombatRangeApproach);
+            suppressPureWalkTakeover: !objective.IsCombatRangeApproach && !objective.IsCalmPositionalSteer && objective.IsMobilityReEngageOnly && !result.PlannedMobility.HasAction,
+            isCombatRangeApproach: objective.IsCombatRangeApproach,
+            isCalmPositionalSteer: objective.IsCalmPositionalSteer);
         LastTakeoverActive = takeoverActive;
         LastTakeoverReason = takeoverReason;
 
@@ -363,7 +364,7 @@ public sealed class TacticalActuationBridge
             _mobilityState.IsDelayingExecution,
             objective.IsMobilityReEngageOnly,
             objective.IsCombatRangeApproach,
-            objective.IsSoftChoreographyDrift,
+            objective.IsSoftChoreographyDrift || objective.IsCalmPositionalSteer,
             HasUpcomingSprintReservation(in frame, perception.CurrentStageId),
             playerXZ,
             ResolveCombatRoutineService(),
@@ -406,7 +407,7 @@ public sealed class TacticalActuationBridge
 
         if (controlMove)
         {
-            var isNonHazardApproachOrDrift = (objective.IsCombatRangeApproach || objective.IsSoftChoreographyDrift)
+            var isNonHazardApproachOrDrift = (objective.IsCombatRangeApproach || objective.IsSoftChoreographyDrift || objective.IsCalmPositionalSteer)
                 && !hasActiveHazardOrBranch
                 && !objective.GoalIsMandatory
                 && !effectiveLockedFacingRad.HasValue;
@@ -480,7 +481,8 @@ public sealed class TacticalActuationBridge
         out MechanicsTakeoverReason reason,
         float suppressBlockableKnockbackBeyondSec = float.PositiveInfinity,
         bool suppressPureWalkTakeover = false,
-        bool isCombatRangeApproach = false)
+        bool isCombatRangeApproach = false,
+        bool isCalmPositionalSteer = false)
     {
         if (!controlMove)
         {
@@ -503,7 +505,7 @@ public sealed class TacticalActuationBridge
         }
 
         var allowHazardTakeover = !suppressPureWalkTakeover
-            && (hasActiveHazardOrBranch || !isUnboundedArena || goal.Kind != GoalKind.None || isCombatRangeApproach);
+            && (hasActiveHazardOrBranch || !isUnboundedArena || goal.Kind != GoalKind.None || isCombatRangeApproach || isCalmPositionalSteer);
         if (allowHazardTakeover && movePermitted && result.NeedsMove && result.Tier is SolveTier.L0Analytic or SolveTier.L1CoarseSipp or SolveTier.L2AnalyticRefined or SolveTier.Unavoidable)
         {
             reason = MechanicsTakeoverReason.HazardAvoidance;

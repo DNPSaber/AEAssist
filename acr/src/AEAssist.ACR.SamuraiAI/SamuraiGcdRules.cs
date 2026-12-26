@@ -1,5 +1,6 @@
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs;
 using static AEAssist.ACR.SamuraiAI.SamuraiPolicy;
 using static AEAssist4.Jobs.Samurai.SamuraiActions;
 using static AEAssist4.Jobs.Samurai.SamuraiJobFacts;
@@ -352,6 +353,29 @@ internal static class SamuraiGcdRules
         var fugetsuLeft = Remaining(frame, FugetsuStatus);
         var fukaLeft = Remaining(frame, FukaStatus);
 
+        // 双 buff 均充足且同时缺少月闪与花闪时，结合机制安全推荐与当前站位重排月光↔花车（零威力损失、免真北）。
+        if (target is { } meikyoEnemy
+            && level >= KashaLevel
+            && (sen & SamuraiSen.Getsu) == 0
+            && (sen & SamuraiSen.Ka) == 0
+            && fugetsuLeft > 12_000
+            && fukaLeft > 12_000)
+        {
+            var defaultSide = fugetsuLeft <= fukaLeft ? JobActionPositional.Rear : JobActionPositional.Flank;
+            if (MeleePositionalQuery.TryGetRecommendedSide(
+                frame,
+                in meikyoEnemy,
+                defaultSide,
+                JobActionPositional.OppositePositionalSide(defaultSide),
+                out var chosenSide))
+            {
+                if (chosenSide == JobActionPositional.Flank && ReadyOnTarget(frame, Kasha, target, withinMelee, forecast))
+                    return Kasha;
+                if (chosenSide == JobActionPositional.Rear && ReadyOnTarget(frame, Gekko, target, withinMelee, forecast))
+                    return Gekko;
+            }
+        }
+
         if (level >= GekkoLevel && (sen & SamuraiSen.Getsu) == 0
             && (!HasStatus(frame, FugetsuStatus) || fugetsuLeft <= fukaLeft || level < KashaLevel)
             && ReadyOnTarget(frame, Gekko, target, withinMelee, forecast))
@@ -464,6 +488,29 @@ internal static class SamuraiGcdRules
                 && level >= YukikazeLevel && ReadyOnTarget(frame, Yukikaze, target, withinMelee, forecast))
             {
                 return Yukikaze;
+            }
+
+            // 双 buff 均健康且月/花双闪皆缺时，结合机制推荐安全扇区与当前站位选择阵风(背)或士风(侧)分支。
+            if (target is { } branchEnemy
+                && level >= ShifuLevel
+                && (sen & SamuraiSen.Getsu) == 0
+                && (sen & SamuraiSen.Ka) == 0
+                && fugetsuMs > 12_000
+                && fukaMs > 12_000)
+            {
+                var defaultSide = fugetsuMs <= fukaMs + 4_000 ? JobActionPositional.Rear : JobActionPositional.Flank;
+                if (MeleePositionalQuery.TryGetRecommendedSide(
+                    frame,
+                    in branchEnemy,
+                    defaultSide,
+                    JobActionPositional.OppositePositionalSide(defaultSide),
+                    out var chosenSide))
+                {
+                    if (chosenSide == JobActionPositional.Flank && ReadyOnTarget(frame, Shifu, target, withinMelee, forecast))
+                        return Shifu;
+                    if (chosenSide == JobActionPositional.Rear && ReadyOnTarget(frame, Jinpu, target, withinMelee, forecast))
+                        return Jinpu;
+                }
             }
 
             if (level >= JinpuLevel && (sen & SamuraiSen.Getsu) == 0

@@ -124,7 +124,18 @@ public sealed class UniversalCombatGoalAndClearanceTests
             new MechanicsUnplannedHitTracker(),
             combatGoalChannel: null); // 显式脱离 DutyFlow
 
-        // 1. 无危险空转帧：保留 LastEffectiveGoal 诊断但绝不抢占玩家移动。
+        // 1a. 无危险平静帧且玩家已在背面安全身位内：保留 LastEffectiveGoal 诊断且绝不抢占玩家移动。
+        var satisfiedIdleFrame = MakeFrame(
+            JobId.Samurai,
+            JobRole.MeleeDps,
+            playerPos: new Vector3(0f, 0f, -4.0f),
+            bossFacingRad: 0f,
+            comboLastActionId: SamuraiActions.Jinpu.CanonicalId);
+        coord.OnCombatFrame(in satisfiedIdleFrame, isCombatPaused: false, isCombatStopped: false);
+        Assert.Equal(GoalKind.PositionalSector, coord.LastEffectiveGoal.Kind);
+        Assert.False(coord.LastTakeoverActive);
+
+        // 1b. 无危险平静帧且玩家站在正面需背面身位：平静帧近战身位解锁接管微步，目标指向背面扇区。
         var idleFrame = MakeFrame(
             JobId.Samurai,
             JobRole.MeleeDps,
@@ -133,7 +144,9 @@ public sealed class UniversalCombatGoalAndClearanceTests
             comboLastActionId: SamuraiActions.Jinpu.CanonicalId);
         coord.OnCombatFrame(in idleFrame, isCombatPaused: false, isCombatStopped: false);
         Assert.Equal(GoalKind.PositionalSector, coord.LastEffectiveGoal.Kind);
-        Assert.False(coord.LastTakeoverActive);
+        Assert.True(coord.LastTakeoverActive);
+        Assert.True(coord.LatestMicroRequest.TargetPoint3D.Z < -2.0f,
+            $"Expected calm-frame positional steer toward Rear (-Z), got {coord.LatestMicroRequest.TargetPoint3D}");
 
         // 2. Boss 读条 5y 点名圆 AoE：动态收敛额外安全余量，落点必须保持在近战攻击环（hitbox 3.0 + 3.0 = 6.0y）内，且不篡改持久化设置。
         var bossCasting = new EntitySnapshot(

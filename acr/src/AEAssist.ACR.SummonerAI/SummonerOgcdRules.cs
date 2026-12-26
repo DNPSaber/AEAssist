@@ -383,16 +383,16 @@ internal static class SummonerOgcdRules
         {
             if (ally.ObjectId == 0 || ally.IsDead == true)
                 continue;
-            if (ally.ObjectId != frame.Player.ObjectId
-                && !TargetQuery.CanReach(frame, Rekindle.Key, ally.ObjectId,
-                    ally.PositionYalms is null || FrameQuery.HitboxDistanceYalms(frame.Player, ally) is <= SupportRange))
-                continue;
             var pct = FrameQuery.HpPercent(ally) ?? 100;
-            if (pct < lowestPct)
-            {
-                lowestPct = pct;
-                lowest = ally;
-            }
+            if (pct >= lowestPct)
+                continue;
+            if (ally.ObjectId != frame.Player.ObjectId
+                && (ally.IsTargetable == false || PartyQuery.IsBlocked(frame, ally.ObjectId)
+                    || !TargetQuery.CanReach(frame, Rekindle.Key, ally.ObjectId,
+                        ally.PositionYalms is null || FrameQuery.HitboxDistanceYalms(frame.Player, ally) is <= SupportRange)))
+                continue;
+            lowestPct = pct;
+            lowest = ally;
         }
 
         if (lowest is { } allyTarget && lowestPct < 95)

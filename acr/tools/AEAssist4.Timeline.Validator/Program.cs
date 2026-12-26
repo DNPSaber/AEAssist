@@ -874,7 +874,8 @@ internal static class Program
                     compiled,
                     context.EncounterId,
                     context.Schedule is not null ? TimelineScheduleHash.Of(context.Schedule) : declaredHash,
-                    context.AcrId);
+                    context.AcrId,
+                    context.PositionalScriptPlan);
             }
 
             var ok = !hasErrors && projection is not null;
@@ -2204,6 +2205,17 @@ internal static class Program
             throw new InvalidDataException($"file not found: {path}");
 
         var json = File.ReadAllText(path);
-        TimelineDocumentValidator.Validate(json, path, requireAcrId: false);
+        using var doc = JsonDocument.Parse(json);
+        TimelineDocumentValidator.Validate(doc.RootElement, path, requireAcrId: false);
+        if (doc.RootElement.TryGetProperty("schedule", out var scheduleEl))
+        {
+            var allowBurst = scheduleEl.TryGetProperty("burstWindows", out _);
+            var schedule = TimelineScheduleReader.Read(scheduleEl, path, allowBurstWindows: allowBurst);
+            var lockFindings = new List<ValidationFinding>();
+            TimelineL1Validator.ValidatePositionalLocks(schedule, path, lockFindings);
+            var firstErr = lockFindings.FirstOrDefault(static f => f.Severity == ValidationSeverity.Error);
+            if (firstErr is not null)
+                throw new FormatException(firstErr.Message);
+        }
     }
 }

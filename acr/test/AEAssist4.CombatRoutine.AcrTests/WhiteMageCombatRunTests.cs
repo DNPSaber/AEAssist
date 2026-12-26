@@ -126,6 +126,26 @@ public sealed class WhiteMageCombatRunTests
     }
 
     [Theory]
+    [InlineData(0u, 55, true)]
+    [InlineData(HealerStatusQuery.DarkKnightLivingDeadStatus, 55, true)]
+    [InlineData(HealerStatusQuery.DarkKnightWalkingDeadStatus, 55, true)]
+    [InlineData(HealerStatusQuery.DarkKnightWalkingDeadStatus, 56, false)]
+    public void AllyMitigationProtectsLowestEligibleTankDespiteLowerHpPartyMembers(uint drkStatus, byte tankHp, bool expected)
+    {
+        var tank = Ally(FirstAlly, 2, tankHp, 5);
+        var dps = Ally(FirstAlly + 1, 3, 35, 4) with { JobId = JobId.Monk, Role = JobRole.MeleeDps };
+        var drk = Ally(FirstAlly + 2, 4, 15, 6) with { JobId = JobId.DarkKnight };
+        var world = drkStatus == 0 ? World(100, tank, dps) : World(100, tank, dps, drk);
+        if (drkStatus != 0)
+            world.SetStatuses([new(drk.ObjectId, drkStatus, drk.ObjectId, 8_000, 1)]);
+
+        var run = Run(world, 3_500, mitigate: true, heal: false);
+        var protection = run.Where(a => a.ActualId is 25861u or 7432u).ToArray();
+        Assert.Equal(expected, protection.Length != 0);
+        Assert.All(protection, a => Assert.Equal(tank.ObjectId, a.TargetObjectId));
+    }
+
+    [Theory]
     [InlineData(DamageMarkerKind.MultiHitStack, true, 25862u, "liturgy-of-the-bell")]
     [InlineData(DamageMarkerKind.Stack, true, 25862u, "asylum")]
     [InlineData(DamageMarkerKind.Stack, false, 25862u, "plenary-indulgence")]

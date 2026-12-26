@@ -1,5 +1,6 @@
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs;
 using AEAssist4.Jobs.Ninja;
 
 [assembly: CombatRoutinePackage("AEAssist.ACR.NinjaAI", ContractVersion = CombatRoutineContractVersion.Current)]
@@ -52,6 +53,7 @@ public sealed class NinjaPackageEntry : IRoutinePackage, ICombatRoutinePackageHo
         var motion = new MotionStateTracker();
         var motionObserved = false;
         var targeting = new NinjaTargeting(policy, _timeline, () => motionObserved ? motion : null);
+        var positionalPublisher = new MeleePositionalPlanPublisher(() => _host);
 
         return Rotation.Create()
             .ActionCatalog(NinjaActions.Catalog)
@@ -73,7 +75,9 @@ public sealed class NinjaPackageEntry : IRoutinePackage, ICombatRoutinePackageHo
                 debugMonitor.Reset();
                 motion.Reset();
                 motionObserved = false;
+                positionalPublisher.Clear();
             })
+            .OnExit(_ => positionalPublisher.Clear())
             .OnUpdate((frame, context) =>
             {
                 _timeline.Refresh(_timelineSource);
@@ -82,9 +86,14 @@ public sealed class NinjaPackageEntry : IRoutinePackage, ICombatRoutinePackageHo
                 debugMonitor.Observe(frame, NinjaDebugPanel.Sample);
                 motion.Observe(frame, TargetQuery.TryAttackTarget(frame, out _, out _));
                 motionObserved = true;
+                var plan = policy.EvaluatePositionalPlan(frame, context, _timeline, motion);
+                positionalPublisher.Publish(in plan);
+                var desiredPositional = plan.TrueNorthBuffActive
+                    ? JobActionPositional.None
+                    : plan.Primary.RequiredSide;
                 context.TrySetFact(
                     "melee.desired_positional",
-                    SettingValue.FromInt64(policy.EvaluateDesiredPositional(frame, context, _timeline, motion)));
+                    SettingValue.FromInt64(desiredPositional));
             })
             .Resolver(ResolverLane.Pull, "ninja-pull", (frame, context) =>
             {

@@ -673,17 +673,12 @@ public struct HardConstraintBuffer
 
                     if (g.Kind == GoalKind.PositionalSector && g.DesiredPositional != PositionalSide.Any && g.ComputePositionalPenalty(p) > 0.01f)
                     {
-                        var fwd = HazardPrimitive.DirectionFromFacing(g.TargetFacingRadians);
-                        var right = new Vector2(fwd.Y, -fwd.X);
-                        if (g.DesiredPositional == PositionalSide.Rear)
-                        {
-                            p = g.TargetPosition - (fwd * clampedR);
-                        }
-                        else
-                        {
-                            var sideSign = Vector2.Dot(dir, right) >= 0f ? 1f : -1f;
-                            p = g.TargetPosition + (right * (sideSign * clampedR));
-                        }
+                        var rel = MechanicsMath.AngleDelta(g.TargetFacingRadians, MechanicsMath.FacingFromDirection(dir));
+                        var sign = rel >= 0f ? 1f : -1f;
+                        const float rearCorner = CombatValueField.PositionalCornerAngleRad + CombatValueField.PositionalAngularInsetRad + CombatValueField.PositionalCornerTargetExtraRad;
+                        const float flankCorner = CombatValueField.PositionalCornerAngleRad - CombatValueField.PositionalAngularInsetRad - CombatValueField.PositionalCornerTargetExtraRad;
+                        var targetAngle = g.TargetFacingRadians + (sign * (g.DesiredPositional == PositionalSide.Rear ? rearCorner : flankCorner));
+                        p = g.TargetPosition + (MechanicsMath.DirectionFromFacing(targetAngle) * clampedR);
                     }
                     break;
                 }

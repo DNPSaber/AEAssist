@@ -234,6 +234,10 @@ public sealed record JobPlanProjection
 
     [JsonPropertyName("uncoveredEvents")]
     public IReadOnlyList<JobPlanUncoveredEventProjection> UncoveredEvents { get; init; } = [];
+
+    [JsonPropertyName("positionalGuidance")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TimelinePositionalPlanSummary? PositionalGuidance { get; init; }
 }
 
 /// <summary><c>parse-job</c> 诊断条目投影。</summary>
@@ -263,7 +267,8 @@ public static class JobPlanProjector
         CompiledTimelineScript? compiled = null,
         string? encounterId = null,
         string? encounterHash = null,
-        string? acrId = null)
+        string? acrId = null,
+        TimelinePositionalScriptPlan? positionalPlan = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
 
@@ -434,6 +439,7 @@ public static class JobPlanProjector
         }
 
         var uncoveredEvents = CollectUncoveredEvents(schedule, coveredEventIds);
+        var positionalGuidance = TimelinePositionalScriptAnalyzer.BuildSummary(schedule, positionalPlan);
 
         return new JobPlanProjection
         {
@@ -449,6 +455,7 @@ public static class JobPlanProjector
             MechanicWatches = mechanicWatches,
             ReactiveWatches = reactiveWatches,
             UncoveredEvents = uncoveredEvents,
+            PositionalGuidance = positionalGuidance,
         };
     }
 

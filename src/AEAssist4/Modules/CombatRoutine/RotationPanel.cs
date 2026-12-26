@@ -134,14 +134,17 @@ internal sealed partial class RotationPanel
     {
         var snapshot = _rotationManager.Snapshot;
         var current = snapshot.CurrentRotation;
+        // 始终为外层滚动条留宽，避免换行改变卡片高度后反复触发滚动条显隐。
+        var reserve = ImGuiP.GetCurrentWindow().ScrollbarY ? 0f : ImGui.GetStyle().ScrollbarSize;
 
         new Card
         {
             Id = "combat-header-card",
             ContentsAction = () =>
             {
+                var right = ImGui.GetWindowPos().X + ImGui.GetContentRegionMax().X - reserve;
                 DrawControlBar("combat-state-bar", _combatRoutine);
-                DrawRotationSelector(snapshot);
+                DrawRotationSelector(snapshot, right);
 
                 if (_combatRoutine.NoCastingStatusId is { } statusId)
                     StatusBadge.Warning(App.Loc("combat.no_casting_status", statusId)); // 临时停手（状态 ID {0}）
@@ -149,7 +152,7 @@ internal sealed partial class RotationPanel
                 if (current is not null)
                 {
                     UiLayout.Spacer();
-                    DrawQuickLauncherStrip(current);
+                    DrawQuickLauncherStrip(current, right);
                 }
             },
         }.Draw();
@@ -198,7 +201,7 @@ internal sealed partial class RotationPanel
         }
     }
 
-    private void DrawQuickLauncherStrip(LoadedRotation current)
+    private void DrawQuickLauncherStrip(LoadedRotation current, float right)
     {
         var ui = current.Ui;
         var layout = ui.OverlayLayout;
@@ -206,35 +209,38 @@ internal sealed partial class RotationPanel
 
         var hasHotkeysPane = HasNonEmptyPaneKind(ui.Panes, OverlayPaneKind.Hotkeys);
         var hasControlsPane = HasNonEmptyPaneKind(ui.Panes, OverlayPaneKind.Controls);
-        var needSameLine = false;
+        var first = true;
+        void PlaceButton(float width)
+        {
+            if (!first && ImGui.GetItemRectMax().X + ImGui.GetStyle().ItemSpacing.X + width <= right)
+                ImGui.SameLine();
+            first = false;
+        }
 
         if (hasHotkeysPane)
         {
             var hotkeysOn = IsPaneKindVisible(layout, ui.Panes, OverlayPaneKind.Hotkeys);
             var label = App.Loc("combat.launcher_hotkeys"); // 热键面板
             var size = PillToggle.MeasureScreen(label, LauncherPillHeight, LauncherPillPadding);
+            PlaceButton(size.X);
             if (PillToggle.Draw("##launch-hotkeys", label, hotkeysOn, accent, size))
                 ui.ApplyOverlayLayout(TogglePaneKindVisible(layout, ui.Panes, OverlayPaneKind.Hotkeys));
-            needSameLine = true;
         }
 
         if (hasControlsPane)
         {
-            if (needSameLine)
-                ImGui.SameLine();
             var controlsOn = IsPaneKindVisible(ui.OverlayLayout, ui.Panes, OverlayPaneKind.Controls);
             var label = App.Loc("combat.launcher_controls"); // 开关面板
             var size = PillToggle.MeasureScreen(label, LauncherPillHeight, LauncherPillPadding);
+            PlaceButton(size.X);
             if (PillToggle.Draw("##launch-controls", label, controlsOn, accent, size))
                 ui.ApplyOverlayLayout(TogglePaneKindVisible(ui.OverlayLayout, ui.Panes, OverlayPaneKind.Controls));
-            needSameLine = true;
         }
 
-        if (needSameLine)
-            ImGui.SameLine();
         var hubOn = ui.OverlayLayout.HubOpen;
         var hubLabel = App.Loc("combat.launcher_hub"); // ACR 总览
         var hubSize = PillToggle.MeasureScreen(hubLabel, LauncherPillHeight, LauncherPillPadding);
+        PlaceButton(hubSize.X);
         if (PillToggle.Draw("##launch-hub", hubLabel, hubOn, accent, hubSize))
             ui.ApplyOverlayLayout(OverlayLayoutEdit.SetHubOpen(ui.OverlayLayout, !hubOn));
 
@@ -243,10 +249,10 @@ internal sealed partial class RotationPanel
         for (var i = 0; i < standalonePanels.Count; i++)
         {
             var panel = standalonePanels[i];
-            ImGui.SameLine();
             var panelShown = IsStandalonePanelShown(ui.OverlayLayout, panel);
             var panelLabel = App.Loc(panel.TitleKey); // 独立面板标题（由 ACR 声明）
             var panelSize = PillToggle.MeasureScreen(panelLabel, LauncherPillHeight, LauncherPillPadding);
+            PlaceButton(panelSize.X);
             if (PillToggle.Draw($"##launch-panel-{panel.PanelKey}", panelLabel, panelShown, accent, panelSize))
                 ui.ApplyOverlayLayout(ToggleStandalonePanelLauncher(ui.OverlayLayout, panel));
         }
@@ -255,9 +261,7 @@ internal sealed partial class RotationPanel
         var capsuleOn = ui.OverlayLayout.CapsuleVisible;
         var capsuleLabel = App.Loc("combat.launcher_capsule"); // 状态胶囊
         var capsuleSize = PillToggle.MeasureScreen(capsuleLabel, LauncherPillHeight, LauncherPillPadding);
-        var rowEnd = ImGui.GetItemRectMax().X + ImGui.GetStyle().ItemSpacing.X + capsuleSize.X;
-        if (rowEnd <= ImGui.GetWindowPos().X + ImGui.GetContentRegionMax().X)
-            ImGui.SameLine();
+        PlaceButton(capsuleSize.X);
         if (PillToggle.Draw("##launch-capsule", capsuleLabel, capsuleOn, accent, capsuleSize))
             ui.ApplyOverlayLayout(OverlayLayoutEdit.SetCapsuleVisible(ui.OverlayLayout, !capsuleOn));
 
@@ -265,8 +269,7 @@ internal sealed partial class RotationPanel
         {
             var editLabel = _hudEditMode.IsActive ? App.Loc("hud_edit.done") : App.Loc("hud_edit.enter"); // 完成并锁定 / HUD 布局编辑
             var editSize = IslandButton.Measure(editLabel, IslandButtonKind.Ghost);
-            if (ImGui.GetItemRectMax().X + ImGui.GetStyle().ItemSpacing.X + editSize.X <= ImGui.GetWindowPos().X + ImGui.GetContentRegionMax().X)
-                ImGui.SameLine();
+            PlaceButton(editSize.X);
             if (IslandButton.Draw("##launch-hud-edit", editLabel, IslandButtonKind.Ghost, accent, rowHeight: LauncherPillHeight * ImGuiHelpers.GlobalScale))
                 _hudEditMode.Toggle();
         }
@@ -518,7 +521,7 @@ internal sealed partial class RotationPanel
     //  选择器、时间轴与宿主执行策略
     // ════════════════════════════════════════════════════════════
 
-    private void DrawRotationSelector(RotationManagerSnapshot snapshot)
+    private void DrawRotationSelector(RotationManagerSnapshot snapshot, float right)
     {
         var job = _rotationManager.CurrentJob;
         var rememberedKey = job is { } currentJob
@@ -543,8 +546,9 @@ internal sealed partial class RotationPanel
         // 先为标签留宽，空间不足时让下拉框换行，不挤掉状态栏。
         var label = App.Loc("combat.select_rotation"); // 选择当前 ACR
         var labelWidth = ImGui.CalcTextSize(label).X + ImGui.GetStyle().ItemInnerSpacing.X;
-        var room = ImGui.GetWindowPos().X + ImGui.GetContentRegionMax().X - ImGui.GetItemRectMax().X - ImGui.GetStyle().ItemSpacing.X;
-        if (room >= labelWidth + 140f * ImGuiHelpers.GlobalScale)
+        var previewWidth = ImGui.CalcTextSize(preview).X + ImGui.GetStyle().FramePadding.X * 2f + ImGui.GetFrameHeight();
+        var room = right - ImGui.GetItemRectMax().X - ImGui.GetStyle().ItemSpacing.X;
+        if (room >= labelWidth + Math.Clamp(previewWidth, 140f * ImGuiHelpers.GlobalScale, 260f * ImGuiHelpers.GlobalScale))
             ImGui.SameLine();
         var width = (ImGui.GetContentRegionAvail().X - labelWidth) / ImGuiHelpers.GlobalScale;
         UiLayout.Width(Math.Clamp(width, 80f, 260f), () =>

@@ -239,7 +239,7 @@ internal sealed class MainWindow : Window
     private void DrawSearchTrigger(float scale)
     {
         var availW = MathF.Max(1f, ImGui.GetContentRegionAvail().X);
-        var height = 30f * scale;
+        var height = MathF.Max(30f * scale, ImGui.GetTextLineHeight() + 6f * scale);
         var pressed = ImGui.InvisibleButton("##main-global-search", new Vector2(availW, height));
         var min = ImGui.GetItemRectMin();
         var max = ImGui.GetItemRectMax();
@@ -255,16 +255,18 @@ internal sealed class MainWindow : Window
 
         IslandButton.DrawGlyphIcon(drawList, new Vector2(min.X + 14f * scale, (min.Y + max.Y) * 0.5f), 12f * scale, IslandGlyph.Search, ImGui.GetColorU32(UiColors.IslandGrip));
         var textY = min.Y + (height - ImGui.GetTextLineHeight()) * 0.5f;
-        UiFont.Text(drawList, new Vector2(min.X + 26f * scale, textY), ImGui.GetColorU32(UiColors.IslandGrip), App.Loc("global_search.trigger")); // 搜索…
+        var prompt = App.Loc("global_search.trigger"); // 搜索…
+        UiFont.Text(drawList, new Vector2(min.X + 26f * scale, textY), ImGui.GetColorU32(UiColors.IslandGrip), prompt);
 
         const string Shortcut = "Ctrl+K";
-        var hintSize = UiFont.Measure(Shortcut, UiFont.TinySize);
-        if (availW > 130f * scale)
+        var fontSize = UiFont.ShortcutSize;
+        var hintSize = UiFont.MeasureScaled(Shortcut, fontSize);
+        if (availW >= ImGui.CalcTextSize(prompt).X + hintSize.X + 48f * scale)
         {
-            var badgeMin = new Vector2(max.X - hintSize.X - 14f * scale, min.Y + 6f * scale);
-            var badgeMax = new Vector2(max.X - 6f * scale, max.Y - 6f * scale);
+            var badgeMin = new Vector2(max.X - hintSize.X - 14f * scale, min.Y + 4f * scale);
+            var badgeMax = new Vector2(max.X - 6f * scale, max.Y - 4f * scale);
             drawList.AddRectFilled(badgeMin, badgeMax, ImGui.GetColorU32(UiColors.IslandSurface with { W = 0.65f }), 4f * scale);
-            UiFont.Draw(drawList, new Vector2(badgeMin.X + 4f * scale, min.Y + (height - UiFont.TinySize) * 0.5f), ImGui.GetColorU32(UiColors.IslandGrip), Shortcut, UiFont.TinySize);
+            UiFont.DrawScaled(drawList, new Vector2(badgeMin.X + 4f * scale, min.Y + (height - hintSize.Y) * 0.5f), ImGui.GetColorU32(UiColors.IslandGrip), Shortcut, fontSize);
         }
 
         if (pressed)

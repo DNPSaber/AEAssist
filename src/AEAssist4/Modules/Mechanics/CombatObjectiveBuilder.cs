@@ -109,6 +109,10 @@ public readonly struct CombatObjectiveFrameOutput
     public bool IsMobilityReEngageOnly { get; init; }
     /// <summary>调度器最近是否提交了任意主动位移技（含 ACR 发起的以太步/魔纹步，用于滑行期间抑制非生存疾跑）。</summary>
     public bool HasRecentMobilityAction { get; init; }
+    /// <summary>当前帧是否因平静帧近战身位微调开启求解价值场（无活跃机制威胁与硬约束）。</summary>
+    public bool IsCalmPositionalSteer { get; init; }
+    /// <summary>当前帧宿主与机制协同产出的近战身位可行性与真北规划反馈。</summary>
+    public MeleePositionalFeedback MeleePositionalFeedback { get; init; }
 }
 
 /// <summary>
@@ -128,10 +132,16 @@ public sealed class CombatObjectiveBuilder
     private const float InvertGazeForbiddenHalfAngleRad = MathF.PI * 0.80f;
     private const uint DirectionalParryConstraintIdBase = 0x4450_0000u;
     private const uint GazeConstraintIdBase = 0x475A_0000u;
+    private const float BossFacingJitterThresholdRad = 0.2617994f;
+    private const long BossFacingJitterSustainMs = 150L;
+    private const float PrePositionNextSlotGcdMultiplier = 1.6f;
+    private const float SecondaryPositionalWeight = 2.6f;
 
     private readonly Configuration _configuration;
     private readonly EncounterHost _encounterHost;
     private readonly MeleePositionalSnapshotChannel? _positionalChannel;
+    private readonly IMeleePositionalPlanChannel? _positionalPlanChannel;
+    private readonly ITimelinePositionalGuidanceChannel? _positionalGuidance;
     private readonly ITimelineTurretGuidanceChannel? _turretGuidance;
     private readonly ICasterMoveCommitmentChannel? _moveCommitment;
     private readonly CombatPositioningGoalChannel? _combatGoalChannel;
@@ -165,6 +175,11 @@ public sealed class CombatObjectiveBuilder
     private long _pendingQueuedCastTotalMs;
     private long _pendingQueuedCastRemainingMs;
     private bool _hasRecentMobilityAction;
+    private ulong _facingHysteresisTargetId;
+    private float _stabilizedTargetFacingRad;
+    private float _pendingFacingRad;
+    private long _pendingFacingSinceMs = long.MinValue;
+    private int _preferredCornerSign;
 
     /// <summary>构造选敌后战斗目标与约束构造器。</summary>
     public CombatObjectiveBuilder(
@@ -178,11 +193,15 @@ public sealed class CombatObjectiveBuilder
         IMemApiAura? auras = null,
         MovementArbiter? movementArbiter = null,
         CombatTimelineService? timelineSnapshot = null,
-        IServiceProvider? services = null)
+        IServiceProvider? services = null,
+        IMeleePositionalPlanChannel? positionalPlanChannel = null,
+        ITimelinePositionalGuidanceChannel? positionalGuidance = null)
     {
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _encounterHost = encounterHost ?? throw new ArgumentNullException(nameof(encounterHost));
         _positionalChannel = positionalChannel;
+        _positionalPlanChannel = positionalPlanChannel;
+        _positionalGuidance = positionalGuidance;
         _turretGuidance = turretGuidance;
         _moveCommitment = moveCommitment;
         _combatGoalChannel = combatGoalChannel;
@@ -251,6 +270,9 @@ public sealed class CombatObjectiveBuilder
     /// <summary>最近一帧阶段编排规划评估结果。</summary>
     public PhaseChoreographyEvaluation LastChoreographyEvaluation { get; private set; }
 
+    /// <summary>最近一帧宿主与机制协同产出的近战身位可行性与真北规划反馈。</summary>
+    public MeleePositionalFeedback LastMeleePositionalFeedback { get; private set; } = MeleePositionalFeedback.None;
+
     /// <summary>复制活跃合并危险及诊断元数据。</summary>
     public int CopyActiveHazards(Span<RadarHazardItem> destination, float sampledSec)
     {
@@ -299,11 +321,17 @@ public sealed class CombatObjectiveBuilder
         LastEffectiveGoal = GoalSpec.None();
         LastAntiKnockbackPlan = AntiKnockbackPlanMode.None;
         LastChoreographyEvaluation = default;
+        LastMeleePositionalFeedback = MeleePositionalFeedback.None;
         _schedulerHintsSampledAtMs = long.MinValue;
         _hasPendingQueuedHardcast = false;
         _pendingQueuedCastTotalMs = 0L;
         _pendingQueuedCastRemainingMs = 0L;
         _hasRecentMobilityAction = false;
+        _facingHysteresisTargetId = 0UL;
+        _stabilizedTargetFacingRad = 0f;
+        _pendingFacingRad = 0f;
+        _pendingFacingSinceMs = long.MinValue;
+        _preferredCornerSign = 0;
     }
 
     /// <summary>在跳帧或不可执行帧快速清空瞬态计数与目标状态。</summary>
@@ -320,6 +348,7 @@ public sealed class CombatObjectiveBuilder
         LastEffectiveGoal = GoalSpec.None();
         LastAntiKnockbackPlan = AntiKnockbackPlanMode.None;
         LastChoreographyEvaluation = default;
+        LastMeleePositionalFeedback = MeleePositionalFeedback.None;
         _schedulerHintsSampledAtMs = long.MinValue;
         _hasPendingQueuedHardcast = false;
         _pendingQueuedCastTotalMs = 0L;
@@ -864,6 +893,228 @@ public sealed class CombatObjectiveBuilder
             || sink.ImminentSpecialMode is WorldSpecialMode.NoMovement or WorldSpecialMode.Pyretic;
         var slidecastWindowActive = isCasting && castRemainingMs is > 0 and <= SlidecastWindowMaxMs;
         var isCastingOutsideSlidecast = effectiveIsCasting && !slidecastWindowActive;
+        var traversalState = BuildTraversalStateSnapshot(
+            in frame,
+            playerPos3D,
+            nowSec,
+            sink.StateBindings,
+            sink.PlatformIslands);
+
+        // 9c. 近战身位几何可行性 + 宿主全局真北协同规划（Boss 面向抖动迟滞、挂墙几何检测、Slot[1] 预站位与平静帧解锁）。
+        // 平面首领场地与 DutyFlow 3D 走廊非首领驻守门控提前求值，避免走廊清怪期平静身位抢占 CorridorNavexRouter 或误报 HoldMechanicsWillArrive。
+        var inPlanarBossArena = !domain.Arena.IsUnbounded || perceptionPipeline.IsBossEngaged;
+        var dutyCtx = _configuration.DutyFlow.Enabled
+            ? (ResolveDutyContextSource()?.CurrentDutyContext ?? CombatPositioningDutyContext.None)
+            : CombatPositioningDutyContext.None;
+        var dutyFlowHoldingCorridor = _configuration.DutyFlow.Enabled
+            && dutyCtx.IsDutyFlowEnabled
+            && dutyCtx.IsActive
+            && dutyCtx.IsNonBossCombatHold;
+        var canDrivePlanarCombatApproach = inPlanarBossArena || (!dutyFlowHoldingCorridor && perception.InCombat);
+
+        var meleePositionalFeedback = MeleePositionalFeedback.None;
+        var canMechanicsSteerPositional = settings.Enabled
+            && settings.ControlMovement
+            && canDrivePlanarCombatApproach
+            && !isCombatStopped
+            && !isCombatPaused
+            && !movementSuppressedNow
+            && !facingPreLockActive
+            && !sink.ForbiddenDirectionsActive
+            && !isCastingOutsideSlidecast
+            && holdPolicyMode != TimelineTurretHoldMode.PreferStay
+            && _movementArbiter?.Owner != MovementOwner.UserManualOverride;
+
+        var playerRole = frame.Player.Role ?? PartyPositionResolver.InferRole(frame.Player.JobId, frame.Player.Role);
+        if (inCombat
+            && frame.Encounter.IsPvp != true
+            && frame.Player.IsDead != true
+            && playerRole == JobRole.MeleeDps
+            && hasValidTarget
+            && hasDefaultCombatGoal
+            && effectiveCombatValue.IsActive
+            && effectiveCombatValue.IsMelee
+            && frame.CurrentTarget.ObjectId is > 0UL and var posTargetId
+            && FrameQuery.TryFindEntity(in frame, posTargetId, out var posTarget))
+        {
+            var rawTargetFacing = posTarget.FacingRadians is { } tf && float.IsFinite(tf) ? tf : 0f;
+            var stabilizedFacing = StabilizeTargetFacing(posTargetId, rawTargetFacing, posTarget.IsCasting == true, nowMs);
+            var positionalPlan = ResolveMeleePositionalPlan(in frame, posTargetId, _positionalPlanChannel, _positionalChannel, out var hasTrueNorthBuff);
+
+            var feasibility = MeleePositionalFeasibilityEvaluator.Evaluate(
+                in domain,
+                activeHazards,
+                sink.FutureHazards,
+                in hardConstraints,
+                effectiveCombatValue.TargetPositionXZ,
+                stabilizedFacing,
+                effectiveCombatValue.TargetHitboxRadiusYalms,
+                effectiveCombatValue.MeleeReachYalms,
+                playerXZ,
+                moveSpeed,
+                nowSec,
+                settings.Coop.SafetyMarginYalms,
+                settings.Coop.SnapshotCushionSec,
+                effectiveCombatValue.TargetIsOmnidirectional,
+                in positionalPlan,
+                _preferredCornerSign,
+                in traversalState);
+            if (feasibility.BestCornerSign != 0)
+                _preferredCornerSign = feasibility.BestCornerSign;
+
+            var secondaryPositional = PositionalSide.Any;
+            var secondaryWeight = 0f;
+            var isPrePositioningNextSlot = false;
+            if (!positionalPlan.Primary.HasPositional
+                && positionalPlan.TryGetStep(1, out var nextStep)
+                && nextStep.HasPositional
+                && nextStep.EtaMs <= (int)MathF.Ceiling(effectiveGcdSec * PrePositionNextSlotGcdMultiplier * 1000f)
+                && !feasibility.IsWallOrGeometricallyOmni
+                && !hasTrueNorthBuff)
+            {
+                secondaryPositional = CombatValueField.PositionalSideFromByte(nextStep.RequiredSide);
+                if (secondaryPositional != PositionalSide.Any)
+                {
+                    secondaryWeight = SecondaryPositionalWeight;
+                    isPrePositioningNextSlot = canMechanicsSteerPositional && targetInAttackRing;
+                }
+            }
+
+            ReadTrueNorthRuntime(in frame, _actions, out var tnCharges, out var tnNextRechargeMs);
+            var recentlyUsedTrueNorth = IsRecentActiveTrueNorth(in frame);
+            var execWindow = frame.ExecutionWindow;
+            var gcdRemMs = (int)Math.Max(0L, execWindow.GcdRemainingMs ?? 0L);
+            var weaveWindowMs = (int)Math.Clamp(JobActionPositional.ComputeTrueNorthWeaveWindowMs(in execWindow), 0L, int.MaxValue);
+            var estimatedRttMs = (int)Math.Clamp(MathF.Round(settings.NetworkLatencyCapMs), 0f, 300f);
+            var timelineGuidance = _positionalGuidance?.GetSnapshot(nowMs) ?? TimelinePositionalGuidanceSnapshot.Empty;
+            var timelineSchedule = _timelineSnapshot?.Current;
+            var timelinePhase = _timelineSnapshot?.PhaseState ?? default;
+            var combatElapsedMs = frame.Encounter.CombatElapsedMs ?? 0L;
+            var phaseElapsedMs = string.IsNullOrEmpty(timelinePhase.PhaseId) ? combatElapsedMs : timelinePhase.PhaseElapsedMs;
+            var nextDowntimeInMs = frame.WorldHints.NextDowntimeInMs;
+            var nextDowntimeEndInMs = frame.WorldHints.NextDowntimeEndInMs;
+            if (!nextDowntimeInMs.HasValue
+                && _timelineSnapshot?.DowntimeForecast is { IsValid: true } dtForecast
+                && dtForecast.DowntimeAtMs >= combatElapsedMs)
+            {
+                nextDowntimeInMs = dtForecast.DowntimeAtMs - combatElapsedMs;
+            }
+
+            var playerCurrentSide = JobActionPositional.EvaluatePlayerSector(frame.Player, in posTarget);
+            var mechanicsCanWalkRequired = canMechanicsSteerPositional
+                && targetInAttackRing
+                && !feasibility.IsWallOrGeometricallyOmni
+                && !hasTrueNorthBuff
+                && positionalPlan.Primary.HasPositional
+                && feasibility.TimeToReachRequiredMs > 0;
+
+            var plannerInput = new GlobalTrueNorthPlannerInput
+            {
+                TargetObjectId = posTargetId,
+                TargetIsOmnidirectional = effectiveCombatValue.TargetIsOmnidirectional,
+                IsWallOrGeometricallyOmni = feasibility.IsWallOrGeometricallyOmni,
+                AutoTrueNorthEnabled = _configuration.CombatRoutine.AutoTrueNorth,
+                TrueNorthCharges = tnCharges,
+                NextChargeRemainingMs = tnNextRechargeMs,
+                TrueNorthBuffActive = hasTrueNorthBuff,
+                RecentlyUsedTrueNorth = recentlyUsedTrueNorth,
+                NowMs = nowMs,
+                PhaseElapsedMs = phaseElapsedMs,
+                CombatElapsedMs = combatElapsedMs,
+                GcdRemainingMs = gcdRemMs,
+                WeaveWindowMs = weaveWindowMs,
+                EstimatedLatencyMs = estimatedRttMs,
+                RemainingWeaveCapacity = execWindow.RemainingWeaveCapacity,
+                NextDowntimeInMs = nextDowntimeInMs,
+                NextDowntimeEndInMs = nextDowntimeEndInMs,
+                PlayerCurrentSide = playerCurrentSide,
+                IsPlayerCastingOutsideSlidecast = isCastingOutsideSlidecast,
+                IsActivelyMovingToPositional = mechanicsCanWalkRequired,
+                IsPrePositioningNextSlot = isPrePositioningNextSlot,
+                SafeSectorsNowMask = feasibility.SafeSectorsNowMask,
+                SafeSectorsAtNextPosMask = feasibility.SafeSectorsAtNextPosMask,
+                TimeToReachRequiredMs = feasibility.TimeToReachRequiredMs,
+                TimeToReachAlternateMs = feasibility.TimeToReachAlternateMs,
+                MechanicsNextLockInMs = feasibility.NextLockInMs,
+                MechanicsNextLockDurationMs = feasibility.NextLockDurationMs,
+                MechanicsLockReason = feasibility.LockReason,
+                MechanicsRecommendedSide = feasibility.RecommendedSide,
+                Plan = positionalPlan,
+                TimelineGuidance = timelineGuidance,
+                TimelineSchedule = timelineSchedule,
+                CurrentPhaseId = timelinePhase.PhaseId
+            };
+            meleePositionalFeedback = GlobalTrueNorthPlanner.Evaluate(in plannerInput);
+
+            var fieldDesiredSide = directionalParryActive
+                ? PositionalSide.Rear
+                : (meleePositionalFeedback.IsWallOrGeometricallyOmni
+                    ? PositionalSide.Any
+                    : CombatValueField.PositionalSideFromByte(meleePositionalFeedback.EffectiveDesiredSide));
+            var fieldTrueNorthSuppressed = !directionalParryActive && meleePositionalFeedback.TrueNorthActiveOrCommitted;
+            var fieldSecondarySide = fieldDesiredSide == PositionalSide.Any
+                && !fieldTrueNorthSuppressed
+                && !meleePositionalFeedback.IsWallOrGeometricallyOmni
+                ? secondaryPositional
+                : PositionalSide.Any;
+            var fieldSecondaryWeight = fieldSecondarySide != PositionalSide.Any ? secondaryWeight : 0f;
+
+            var updatedField = CombatValueField.CreateMelee(
+                effectiveCombatValue.TargetPositionXZ,
+                effectiveCombatValue.TargetHitboxRadiusYalms,
+                stabilizedFacing,
+                fieldDesiredSide,
+                trueNorthAvailableWeight: hasTrueNorthBuff ? 1.0f : 0f,
+                meleeReachYalms: effectiveCombatValue.MeleeReachYalms,
+                targetIsOmnidirectional: effectiveCombatValue.TargetIsOmnidirectional || meleePositionalFeedback.IsWallOrGeometricallyOmni,
+                softMarginYalms: effectiveCombatValue.SoftMarginYalms,
+                valueZones: effectiveCombatValue.ValueZones,
+                trueNorthSuppressed: fieldTrueNorthSuppressed,
+                secondaryPositional: fieldSecondarySide,
+                secondaryPositionalWeight: fieldSecondaryWeight,
+                preferredCornerSign: _preferredCornerSign);
+            if (effectiveCombatValue.IsCasting)
+            {
+                updatedField = updatedField with
+                {
+                    IsCasting = true,
+                    RemainingCastSec = effectiveCombatValue.RemainingCastSec,
+                    SlidecastReachYalms = effectiveCombatValue.SlidecastReachYalms,
+                    CastInterruptPenalty = effectiveCombatValue.CastInterruptPenalty
+                };
+            }
+            if (hasExactParryArc)
+                updatedField = updatedField.WithDirectionalParry(parrySourceXZ, parryCenterAngleRad, parryHalfAngleRad);
+            effectiveCombatValue = updatedField;
+
+            if (fieldDesiredSide != PositionalSide.Any)
+            {
+                defaultCombatGoal = GoalSpec.CreatePositionalSector(
+                    effectiveCombatValue.TargetPositionXZ,
+                    stabilizedFacing,
+                    defaultCombatGoal.MinRangeYalms,
+                    defaultCombatGoal.MaxRangeYalms,
+                    fieldDesiredSide,
+                    uptimeWeight: 3.0f,
+                    positionalWeight: directionalParryActive ? 2.5f : 1.5f) with
+                {
+                    SoftMarginYalms = settings.Coop.SoftMarginYalms,
+                    EdgeSoftWeight = 0.5f
+                };
+            }
+            else if (defaultCombatGoal.Kind == GoalKind.PositionalSector)
+            {
+                defaultCombatGoal = GoalSpec.CreateMeleeTargetRing(
+                    effectiveCombatValue.TargetPositionXZ,
+                    defaultCombatGoal.MinRangeYalms,
+                    defaultCombatGoal.MaxRangeYalms,
+                    uptimeWeight: 3.0f) with
+                {
+                    SoftMarginYalms = settings.Coop.SoftMarginYalms,
+                    EdgeSoftWeight = 0.5f
+                };
+            }
+        }
 
         // 按 MechanicsSettings.MobilityPolicy（默认 Conservative）+ MobilityLease 1:1 映射零分配 MobilityOptionBuffer。
         // 先于战斗步行贴近求值，确保已授权近战返场突进（如金刚极意/带租约晓天）优先执行而不被步行目标覆盖。
@@ -894,15 +1145,6 @@ public sealed class CombatObjectiveBuilder
         // 战斗超距自动贴近完全归属机制避险模块（不依赖 DutyFlow）：
         // 在平面首领场地内，或未处于 DutyFlow 激活态 3D 走廊清怪期时，无活跃危险/硬约束/未免疫击退且满足读条/静止/凝视/PreferStay 保护时主动走入攻击环；
         // 不再因存在已授权突进（needsReEngageMobility）而关闭步行贴近，确保突进因短距被 MobilityEdgePlanner 拒绝时无缝回退步行走入 3y 攻击环。
-        var inPlanarBossArena = !domain.Arena.IsUnbounded || perceptionPipeline.IsBossEngaged;
-        var dutyCtx = _configuration.DutyFlow.Enabled
-            ? (ResolveDutyContextSource()?.CurrentDutyContext ?? CombatPositioningDutyContext.None)
-            : CombatPositioningDutyContext.None;
-        var dutyFlowHoldingCorridor = _configuration.DutyFlow.Enabled
-            && dutyCtx.IsDutyFlowEnabled
-            && dutyCtx.IsActive
-            && dutyCtx.IsNonBossCombatHold;
-        var canDrivePlanarCombatApproach = inPlanarBossArena || (!dutyFlowHoldingCorridor && perception.InCombat);
         var needsCombatRangeApproach = !hasActiveAvoidanceContext
             && !hasActiveUnexemptLocalKb
             && settings.Enabled
@@ -1038,13 +1280,6 @@ public sealed class CombatObjectiveBuilder
         else if (hasPendingQueuedHardcast && _pendingQueuedCastTotalMs > 0L)
             castTotalSec = _pendingQueuedCastTotalMs / 1000f;
 
-        var traversalState = BuildTraversalStateSnapshot(
-            in frame,
-            playerPos3D,
-            nowSec,
-            sink.StateBindings,
-            sink.PlatformIslands);
-
         var playerState = new SolverPlayerState
         {
             Position = playerXZ,
@@ -1064,18 +1299,38 @@ public sealed class CombatObjectiveBuilder
             TraversalState = traversalState
         };
 
-        // 11. 汇总求解器战斗输出价值场与纯位移返场标志。
+        // 11. 汇总求解器战斗输出价值场、平静帧近战身位解锁与纯位移返场标志。
+        var wantsCalmPrimaryPositional = effectiveCombatValue.ComputeEffectivePositionalWeight() > 0.5f
+            && !effectiveCombatValue.IsWithinPositionalSector(playerXZ);
+        var wantsCalmSecondaryPositional = !wantsCalmPrimaryPositional
+            && effectiveCombatValue.ComputeEffectiveSecondaryPositionalWeight() > 0.5f
+            && !effectiveCombatValue.IsWithinSecondaryPositionalSector(playerXZ);
+        var needsCalmPositionalSteer = !hasActiveAvoidanceContext
+            && !hasActiveUnexemptLocalKb
+            && !needsCombatRangeApproach
+            && !isSoftChoreographyDrift
+            && canMechanicsSteerPositional
+            && hasValidTarget
+            && hasDefaultCombatGoal
+            && effectiveCombatValue.IsActive
+            && effectiveCombatValue.IsMelee
+            && targetInAttackRing
+            && !meleePositionalFeedback.IsWallOrGeometricallyOmni
+            && !meleePositionalFeedback.TrueNorthActiveOrCommitted
+            && (wantsCalmPrimaryPositional || wantsCalmSecondaryPositional);
+
         var isMobilityReEngageOnly = !hasActiveAvoidanceContext
             && !needsCombatRangeApproach
             && !isSoftChoreographyDrift
+            && !needsCalmPositionalSteer
             && needsReEngageMobility;
         var solverCombatValue = hasActiveAvoidanceContext
             ? effectiveCombatValue
             : (needsCombatRangeApproach
                 ? approachCombatValue
-                : (isSoftChoreographyDrift
+                : ((isSoftChoreographyDrift || needsCalmPositionalSteer || needsReEngageMobility)
                     ? effectiveCombatValue
-                    : (needsReEngageMobility ? effectiveCombatValue : CombatValueField.None)));
+                    : CombatValueField.None));
 
         LastHardConstraints = hardConstraints;
         LastCombatValueField = effectiveCombatValue;
@@ -1084,6 +1339,7 @@ public sealed class CombatObjectiveBuilder
         LastEffectiveGoal = effectiveGoal;
         LastAntiKnockbackPlan = antiKbPlanMode;
         LastChoreographyEvaluation = choreography;
+        LastMeleePositionalFeedback = meleePositionalFeedback;
 
         return new CombatObjectiveFrameOutput
         {
@@ -1134,7 +1390,9 @@ public sealed class CombatObjectiveBuilder
             ChoreographyBranchRegions = choreographyBranchRegions,
             ChoreographyBranchMask = choreographyBranchMask,
             IsMobilityReEngageOnly = isMobilityReEngageOnly,
-            HasRecentMobilityAction = hasRecentMobilityAction
+            HasRecentMobilityAction = hasRecentMobilityAction,
+            IsCalmPositionalSteer = needsCalmPositionalSteer,
+            MeleePositionalFeedback = meleePositionalFeedback
         };
     }
 
@@ -1987,6 +2245,171 @@ public sealed class CombatObjectiveBuilder
             out _,
             out combatGoal,
             out targetInAttackRing);
+    }
+
+    private float StabilizeTargetFacing(ulong targetId, float rawFacingRad, bool targetIsCasting, long nowMs)
+    {
+        if (!float.IsFinite(rawFacingRad))
+            return 0f;
+
+        if (_facingHysteresisTargetId != targetId)
+        {
+            _facingHysteresisTargetId = targetId;
+            _stabilizedTargetFacingRad = rawFacingRad;
+            _pendingFacingRad = rawFacingRad;
+            _pendingFacingSinceMs = long.MinValue;
+            _preferredCornerSign = 0;
+            return rawFacingRad;
+        }
+
+        var diff = MathF.Abs(MechanicsMath.WrapAngleRad(rawFacingRad - _stabilizedTargetFacingRad));
+        if (diff >= BossFacingJitterThresholdRad)
+        {
+            _stabilizedTargetFacingRad = rawFacingRad;
+            _pendingFacingSinceMs = long.MinValue;
+            return rawFacingRad;
+        }
+
+        if (targetIsCasting || diff <= 1e-3f)
+        {
+            _pendingFacingSinceMs = long.MinValue;
+            return _stabilizedTargetFacingRad;
+        }
+
+        if (_pendingFacingSinceMs == long.MinValue
+            || MathF.Abs(MechanicsMath.WrapAngleRad(rawFacingRad - _pendingFacingRad)) > 0.08f)
+        {
+            _pendingFacingRad = rawFacingRad;
+            _pendingFacingSinceMs = nowMs;
+            return _stabilizedTargetFacingRad;
+        }
+
+        if (nowMs - _pendingFacingSinceMs >= BossFacingJitterSustainMs)
+        {
+            _stabilizedTargetFacingRad = rawFacingRad;
+            _pendingFacingSinceMs = long.MinValue;
+        }
+
+        return _stabilizedTargetFacingRad;
+    }
+
+    internal static MeleePositionalPlan ResolveMeleePositionalPlan(
+        in CombatFrame frame,
+        ulong targetId,
+        IMeleePositionalPlanChannel? planChannel,
+        MeleePositionalSnapshotChannel? snapshotChannel,
+        out bool hasTrueNorthBuff)
+    {
+        hasTrueNorthBuff = frame.Player.ObjectId != 0UL
+            && FrameQuery.Status(in frame, frame.Player.ObjectId, JobActionPositional.TrueNorthStatusId) is { RemainingMs: null or > 0 };
+
+        if (planChannel is not null)
+        {
+            var current = planChannel.Current;
+            var matchesTarget = current.TargetObjectId == targetId || (current.TargetObjectId == 0UL && current.HasSteps);
+            if (matchesTarget && (current.HasSteps || current.TrueNorthBuffActive || current.PublishedAtMs != 0))
+            {
+                hasTrueNorthBuff |= current.TrueNorthBuffActive;
+                return current;
+            }
+        }
+
+        var posByte = ResolveDesiredPositionalByte(in frame, targetId, snapshotChannel, out var snapHasTn);
+        hasTrueNorthBuff |= snapHasTn;
+        var gcdRemMs = (int)Math.Max(0L, frame.ExecutionWindow.GcdRemainingMs ?? 0L);
+        var flags = hasTrueNorthBuff ? MeleePositionalPlanFlags.TrueNorthBuffActive : MeleePositionalPlanFlags.None;
+        return MeleePositionalPlan.FromSingleSide(
+            targetId,
+            posByte,
+            etaMs: gcdRemMs,
+            missedPotency: posByte is JobActionPositional.Rear or JobActionPositional.Flank ? (ushort)60 : (ushort)0,
+            publishedAtMs: unchecked((int)frame.Header.SampledAtMs),
+            flags: flags);
+    }
+
+    internal static void ReadTrueNorthRuntime(
+        in CombatFrame frame,
+        IMemApiAction? actions,
+        out int charges,
+        out int nextChargeRemainingMs)
+    {
+        var states = frame.ActionStates.Span;
+        for (var i = 0; i < states.Length; i++)
+        {
+            ref readonly var st = ref states[i];
+            if (st.CanonicalId != JobActionPositional.TrueNorthActionId && st.ResolvedId != JobActionPositional.TrueNorthActionId)
+                continue;
+            if (st.Availability != Availability.Available || st.IsUnlocked == false)
+            {
+                charges = 0;
+                nextChargeRemainingMs = 0;
+                return;
+            }
+
+            if (st.CurrentCharges is { } ch)
+            {
+                charges = Math.Clamp((int)ch, 0, JobActionPositional.TrueNorthMaxCharges);
+                var nextMs = st.NextChargeRemainingMs ?? st.CooldownRemainingMs ?? 0L;
+                nextChargeRemainingMs = charges >= JobActionPositional.TrueNorthMaxCharges
+                    ? 0
+                    : (int)Math.Clamp(nextMs, 0L, JobActionPositional.TrueNorthRechargeMs);
+                return;
+            }
+
+            if (st.IsOffCooldown == true || (st.CooldownRemainingMs ?? 0L) <= 0L)
+            {
+                charges = 1;
+                nextChargeRemainingMs = (int)Math.Clamp(st.NextChargeRemainingMs ?? 0L, 0L, JobActionPositional.TrueNorthRechargeMs);
+            }
+            else
+            {
+                charges = 0;
+                var nextMs = st.NextChargeRemainingMs ?? st.CooldownRemainingMs ?? 0L;
+                nextChargeRemainingMs = (int)Math.Clamp(nextMs, 0L, JobActionPositional.TrueNorthRechargeMs);
+            }
+            return;
+        }
+
+        if (actions is not null
+            && actions.IsUnlocked(JobActionPositional.TrueNorthActionId)
+            && actions.IsLevelEnough(JobActionPositional.TrueNorthActionId))
+        {
+            var rawCharges = actions.CurrentCharges(JobActionPositional.TrueNorthActionId);
+            var rawNext = actions.GetNextChargeMs(JobActionPositional.TrueNorthActionId);
+            var rawCd = float.IsFinite(rawNext) && rawNext > 0f
+                ? rawNext
+                : actions.GetCooldownMs(JobActionPositional.TrueNorthActionId);
+            var cdMs = float.IsFinite(rawCd) && rawCd > 0f ? (int)MathF.Ceiling(rawCd) : 0;
+            charges = Math.Clamp((int)rawCharges, 0, JobActionPositional.TrueNorthMaxCharges);
+            nextChargeRemainingMs = charges >= JobActionPositional.TrueNorthMaxCharges
+                ? 0
+                : Math.Clamp(cdMs, 0, JobActionPositional.TrueNorthRechargeMs);
+            return;
+        }
+
+        charges = 0;
+        nextChargeRemainingMs = 0;
+    }
+
+    private static bool IsRecentActiveTrueNorth(in CombatFrame frame)
+    {
+        var entries = frame.ExecutionHistory.Entries.Span;
+        var sinceMs = frame.Header.SampledAtMs - JobActionPositional.DefaultTrueNorthDebounceMs;
+        var found = false;
+        ExecutionHistoryEntry latest = default;
+        for (var i = 0; i < entries.Length; i++)
+        {
+            ref readonly var candidate = ref entries[i];
+            if (candidate.ActualId != JobActionPositional.TrueNorthActionId || candidate.OccurredAtMs < sinceMs)
+                continue;
+            if (!found || candidate.Sequence > latest.Sequence)
+            {
+                latest = candidate;
+                found = true;
+            }
+        }
+
+        return found && latest.State is ExecutionHistoryState.Submitted or ExecutionHistoryState.Confirmed;
     }
 
     /// <summary>优先复用当帧同目标的 <see cref="MeleePositionalSnapshotChannel"/>，缺失时回退至 <see cref="MeleePositionalAdvisor"/>。</summary>

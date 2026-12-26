@@ -26,6 +26,7 @@ internal static class NinjaOgcdRules
         new("nin.ogcd.potion", OgcdPotion),
         new("nin.ogcd.mug", OgcdMug),
         new("nin.ogcd.bunshin-opener", OgcdBunshinBeforeKunai),
+        new("nin.ogcd.true-north-early", OgcdEarlyTrueNorth),
         new("nin.ogcd.trick-attack", OgcdTrickAttack),
         new("nin.ogcd.kassatsu", OgcdKassatsu),
         new("nin.ogcd.assassinate-burst", OgcdAssassinateEarlyInKunai),
@@ -161,25 +162,54 @@ internal static class NinjaOgcdRules
     private static ResolverResult OgcdPersonalMitigation(in NinjaOgcdContext ctx) =>
         NinjaMitigation.Personal(ctx.Frame) ?? ResolverResult.NoDecision;
 
-    // 0. 身位真北补偿：目标非全向、下一发真实 GCD 需要背/侧身位（旋风刃/强甲破点突，排除 AoE/雷兽/忍术），
-    //    且末段插槽玩家仍未站对身位时自动开启。
+    // 0a. 爆发拥挤提前真北：仅当宿主全局真北规划器确认身位锁窗并下发 EarlyWeaveNow 时抢先穿插。
+    private static ResolverResult OgcdEarlyTrueNorth(in NinjaOgcdContext ctx)
+    {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 9)) != 0)
+            return ResolverResult.NoDecision;
+
+        if (ctx.Target is not { } target
+            || !MeleePositionalQuery.IsEarlyWeaveTrueNorthRequested(ctx.Frame, in target, ctx.Frame.WorldHints.MeleePositional))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        return EvaluateTrueNorthCore(in ctx, in target);
+    }
+
+    // 0. 身位真北补偿：目标非全向、下一发真实 GCD 或 92 级前攻其不备需要背/侧身位，
+    //    遵循宿主全局真北协同指令，无反馈时回退末段插槽几何判定。
     private static ResolverResult OgcdTrueNorth(in NinjaOgcdContext ctx)
     {
         if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 9)) != 0)
             return ResolverResult.NoDecision;
 
+        return ctx.Target is { } target ? EvaluateTrueNorthCore(in ctx, in target) : ResolverResult.NoDecision;
+    }
+
+    private static ResolverResult EvaluateTrueNorthCore(in NinjaOgcdContext ctx, in EntitySnapshot target)
+    {
+        var isComboFinisher = ctx.Frame.Player.Combo is { RemainingMs: > 0, LastActionId: var comboId }
+            && comboId == GustSlash.CanonicalId;
+        var isPre92TrickAttack = ctx.Level is >= TrickAttackLevel and < KunaisBaneLevel
+            && (NinjaPolicy.HasStatus(ctx.Frame, ShadowWalkerStatus) || NinjaPolicy.HasStatus(ctx.Frame, HideStatus))
+            && FrameQuery.Action(ctx.Frame, TrickAttack.Key) is { IsUnlocked: true, CooldownRemainingMs: <= 2_200 };
+
         if (ctx.Level >= TrueNorthLevel
             && ctx.MeleeReachable
-            && ctx.Target is { } target
-            && ctx.Frame.Player.Combo is { RemainingMs: > 0, LastActionId: var comboId }
-            && comboId == GustSlash.CanonicalId
-            && MeleePositionalQuery.CanWeaveTrueNorth(ctx.Frame, in TrueNorth, in target, downtimeInMs: ctx.DowntimeInMs)
-            && MeleePositionalQuery.NeedsTrueNorth(
-                ctx.Frame,
-                in target,
-                ctx.Policy.EvaluateDesiredPositional(ctx.Frame, ctx.Context, ctx.Timeline, ctx.Motion)))
+            && (isComboFinisher || isPre92TrickAttack))
         {
-            return NinjaPolicy.SelfOgcd(TrueNorth);
+            var requiredSide = ctx.Policy.EvaluateDesiredPositional(ctx.Frame, ctx.Context, ctx.Timeline, ctx.Motion);
+            if (MeleePositionalQuery.ShouldWeaveTrueNorth(
+                ctx.Frame,
+                in TrueNorth,
+                in target,
+                requiredSide,
+                ctx.Frame.WorldHints.MeleePositional,
+                downtimeInMs: ctx.DowntimeInMs))
+            {
+                return NinjaPolicy.SelfOgcd(TrueNorth);
+            }
         }
 
         return ResolverResult.NoDecision;

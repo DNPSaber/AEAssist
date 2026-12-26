@@ -1410,7 +1410,10 @@ public static class TimelineScriptShapeAnalyzer
                     or nameof(ITimelineJobContext.GrantMobilityLease)
                     or nameof(ITimelineJobContext.RevokeMobilityLease)
                     or nameof(ITimelineJobContext.SetPreferredAmAllies)
-                    or nameof(ITimelineJobContext.SetTargetSwitchPolicy))
+                    or nameof(ITimelineJobContext.SetTargetSwitchPolicy)
+                    or nameof(ITimelineJobContext.ReserveTrueNorth)
+                    or nameof(ITimelineJobContext.PlanTrueNorthWindow)
+                    or nameof(ITimelineJobContext.SetTrueNorthPolicy))
                 {
                     return true;
                 }

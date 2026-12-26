@@ -3,6 +3,7 @@ using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Automation;
+using AEAssist4.ImGuiEx.Primitives;
 using Dalamud.Game.ClientState.Keys;
 
 namespace AEAssist4.Simulator.Automation.Suites;
@@ -68,10 +69,20 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
             SetPaneVisible(ui, "controls", false);
             session.StepFrame(2);
 
-            session.Locate(MainWin, UiWidgetRole.PillToggle, idContains: "##launch-hotkeys").Click();
+            var hotkeys = session.Locate(MainWin, UiWidgetRole.PillToggle, idContains: "##launch-hotkeys");
+            var target = hotkeys.ExpectVisible().Center;
+            session.StepFrame(1);
+            var nextTarget = hotkeys.ExpectVisible().Center;
+            Require(nextTarget == target, $"Hotkey launcher moved between frames from {target} to {nextTarget}");
+            hotkeys.ExpectChecked(false);
+            hotkeys.Click();
+            hotkeys.ExpectChecked(true);
             Require(session.RequireWindow(Popup1Win).Visible, "Popup 1 HotkeyBar should open from quick launcher");
 
-            session.Locate(MainWin, UiWidgetRole.PillToggle, idContains: "##launch-controls").Click();
+            var controls = session.Locate(MainWin, UiWidgetRole.PillToggle, idContains: "##launch-controls");
+            controls.ExpectChecked(false);
+            controls.Click();
+            controls.ExpectChecked(true);
             Require(session.RequireWindow(Popup2Win).Visible, "Popup 2 ToggleBar should open from quick launcher");
 
             session.Locate(MainWin, UiWidgetRole.PillToggle, idContains: "##launch-hub").Click();
@@ -83,14 +94,6 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
             session.Locate(MainWin, UiWidgetRole.PillToggle, idContains: "##launch-panel-bard.debug").Click();
             session.StepFrame(2);
             Require(session.TryFindWindow(DebugPopoutWin) is not { Visible: true }, "Standalone BardDebugPanel should close when toggled off");
-
-            // 禁用 PVP 默认开启：点一下关掉、再点回来，确认与配置同步。
-            var pvpDisable = session.Locate(MainWin, UiWidgetRole.PillToggle, idContains: "##launch-disable-pvp");
-            pvpDisable.ExpectChecked(true);
-            pvpDisable.Click();
-            Require(!session.Configuration.DisableInPvp, "Disable in PvP should turn off from the quick launcher");
-            pvpDisable.Click();
-            Require(session.Configuration.DisableInPvp, "Disable in PvP should turn back on from the quick launcher");
         });
 
         session.RecordStep("Popup 1 HotkeyBar: 8 skill/macro tiles, dispatch, and right-click lock context menu", () =>
@@ -505,7 +508,10 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
             session.AdvanceWorld(ticks: 1, stepMs: 100);
             session.Locate(CapsuleWin, UiWidgetRole.Button, idContains: "##capsule-quick").Click();
             session.StepFrame(4);
-            session.Locate(null, UiWidgetRole.Button, label: App.Loc("ai.bard.opener.3g100"), idContains: "##quick-opener").ExpectVisible();
+            var defaultOpener = App.Loc("ai.bard.opener.3g100"); // 3G100：第 3 个 GCD 开双团辅
+            var alternateOpener = App.Loc("ai.bard.opener.2g100"); // 2G100：第 2 个 GCD 开双团辅
+            var quickOpener = session.Locate(null, UiWidgetRole.Button, idContains: "##quick-opener");
+            quickOpener.WithLabel(UiText.MiddleEllipsis(defaultOpener, 24)).ExpectVisible();
             session.Locate(null, UiWidgetRole.Button, idContains: "##quick-timeline").ExpectVisible();
             session.Locate(null, UiWidgetRole.Button, label: App.Loc("combat.duty_mode.auto_high_end"), idContains: "##quick-duty-mode").ExpectVisible();
             session.Input.MoveMouse(parked);
@@ -563,15 +569,16 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
                 $"Expected PartyPosition restored to D3 preference, got {session.CombatRoutine.PartyPositionOverride} / {session.CombatRoutine.PartyPosition}");
             session.Locate(null, UiWidgetRole.Button, label: initialPosLabel, idContains: "##quick-party-position").ExpectVisible();
 
-            session.Locate(null, UiWidgetRole.Button, idContains: "##quick-opener").Click();
+            quickOpener.Click();
             session.StepFrame(4);
             session.CaptureFullViewport("20b_quick_opener_options.png", auditLayout: false);
-            session.Locate(null, UiWidgetRole.Selectable, label: App.Loc("ai.bard.opener.2g100")).Click();
+            session.Locate(null, UiWidgetRole.Selectable, label: defaultOpener).InPopup().ExpectVisible();
+            session.Locate(null, UiWidgetRole.Selectable, label: alternateOpener).InPopup().Click();
             session.StepFrame(3);
             var picked = CurrentBardSession(session).Snapshot.Controls.Read("opener", SettingValueKind.OptionKey);
             Require(picked.Kind == SettingReadStatus.Found && picked.Value.Text == "2g100",
                 $"Quick panel opener pick did not apply, got '{picked.Value.Text}'");
-            session.Locate(null, UiWidgetRole.Button, label: App.Loc("ai.bard.opener.2g100"), idContains: "##quick-opener").ExpectVisible();
+            quickOpener.WithLabel(UiText.MiddleEllipsis(alternateOpener, 24)).ExpectVisible();
 
             // "全部设置"：快捷面板收起，设置面板贴着胶囊展开——胶囊在屏幕上半部，下方放得下，于是往下展开、左边缘与胶囊对齐。
             session.Locate(null, UiWidgetRole.Button, idContains: "##quick-settings").Click();
@@ -600,13 +607,28 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
             session.StepFrame(6);
 
             // 刚才换过的起手算"改过"：计数为 1，行上有恢复按钮。
-            session.Locate(DrawerWin, UiWidgetRole.Button, label: App.Loc("combat.drawer_only_modified", 1)).ExpectVisible();
+            var modifiedLabel = App.Loc("combat.drawer_only_modified", 1); // 只看改过的 1
+            var modified = session.Locate(DrawerWin, UiWidgetRole.Button, label: modifiedLabel, idContains: "##drawer-only-modified").ExpectVisible();
+            var changelog = session.Locate(DrawerWin, UiWidgetRole.Tab, idContains: "##drawer-tabs-3").ExpectVisible();
+            RequireSeparate(changelog, modified);
             session.Locate(DrawerWin, UiWidgetRole.Button, label: App.Loc("ai.bard.opener"), idContains: "##reset").ExpectVisible();
+
+            // 确认恢复默认时，较长的按钮不能盖住左侧入口，点其他控件应取消确认。
+            var resetAll = session.Locate(DrawerWin, UiWidgetRole.Button, idContains: "##drawer-reset-all");
+            var resetLabel = App.Loc("combat.reset_defaults"); // 恢复本页默认值
+            var initialReset = resetAll.WithLabel(resetLabel).ExpectVisible();
+            resetAll.Click();
+            var confirmReset = resetAll.WithLabel(App.Loc("combat.reset_defaults_confirm")).ExpectVisible(); // 再点一次确认恢复默认
+            Require(confirmReset.Min.Y == initialReset.Min.Y, "Reset button changed rows on confirmation");
+            RequireSeparate(session.Locate(DrawerWin, UiWidgetRole.Button, idContains: "##drawer-open-main").ExpectVisible(), confirmReset);
+            RequireSeparate(session.Locate(DrawerWin, UiWidgetRole.Button, idContains: "##drawer-open-config").ExpectVisible(), confirmReset);
+            session.CaptureWindow(DrawerWin, "20c2_drawer_confirm_reset.png");
 
             // 拨一个开关：计数变 2；只看改过的时只剩这一个开关。
             session.Locate(DrawerWin, UiWidgetRole.Checkbox, label: holdApex).ExpectChecked(false);
             session.Locate(DrawerWin, UiWidgetRole.Checkbox, label: holdApex).Click();
             session.StepFrame(14);
+            resetAll.WithLabel(resetLabel).ExpectVisible();
             session.Locate(DrawerWin, UiWidgetRole.Checkbox, label: holdApex).ExpectChecked(true);
             session.Input.MoveMouse(parked);
             session.StepFrame(2);
@@ -647,7 +669,7 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
             session.Locate(DrawerWin, UiWidgetRole.Tab, idContains: "##drawer-tabs-1").Click();
             session.StepFrame(60);
             drawer = session.RequireWindow(DrawerWin);
-            Require(drawer.Size.X > 600f, $"Hotkeys tab should widen the settings panel, width is {drawer.Size.X}");
+            Require(drawer.Size.X == 560f, $"Expected hotkey settings width 560, got {drawer.Size.X}");
             Require(drawer.Pos.X >= 0f && drawer.Pos.X + drawer.Size.X <= viewportSize.X, $"Widened settings panel {drawer.Pos} {drawer.Size} leaves the viewport {viewportSize}");
             Require(!CurrentBardSession(session).OverlayLayout.HubOpen, "Switching to the hotkeys tab must not open the ACR hub window");
             session.Locate(DrawerWin, UiWidgetRole.Card, idContains: "hub-pane-").ExpectVisible();
@@ -784,17 +806,27 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
             session.Locate(Popup3Win, UiWidgetRole.Button, idContains: "##preset-emerald").Click();
             Require(Math.Abs(ui.OverlayLayout.AccentColor[1] - 0.72) < 0.05, "Emerald accent preset did not apply");
 
-            session.Locate(Popup3Win, UiWidgetRole.SliderFloat, label: App.Loc("combat.hub_icon_size")).SetSlider("44");
+            var styleHint = session.Locate(Popup3Win, UiWidgetRole.Text, label: App.Loc("combat.style_shared_hint")).ExpectVisible(); // 浮窗位置与外观由全部 ACR 共用
+            Require(styleHint.Max.X <= styleHint.ClipMax.X, $"Style preview hint ends at {styleHint.Max.X} beyond {styleHint.ClipMax.X}");
+            session.Locate(Popup3Win, UiWidgetRole.Text, label: App.Loc("combat.hub_icon_size")).ExpectVisible(); // 热键图标尺寸
+            session.Locate(Popup3Win, UiWidgetRole.Text, label: App.Loc("combat.hub_pill_height")).ExpectVisible(); // 开关胶囊高度
+            session.Locate(Popup3Win, UiWidgetRole.Text, label: App.Loc("combat.hub_item_spacing")).ExpectVisible(); // 浮层项间距
+            var iconSize = session.Locate(Popup3Win, UiWidgetRole.SliderFloat, idContains: "##sr-sf-hub-icon-size");
+            iconSize.SetSlider("52");
+            Require(Math.Abs(ui.OverlayLayout.IconSize - 52f) < 0.5f, $"Expected IconSize=52, got {ui.OverlayLayout.IconSize}");
+            iconSize.SetSlider("44");
             Require(Math.Abs(ui.OverlayLayout.IconSize - 44f) < 0.5f, $"Expected IconSize=44, got {ui.OverlayLayout.IconSize}");
 
-            session.Locate(Popup3Win, UiWidgetRole.SliderFloat, label: App.Loc("combat.hub_pill_height")).SetSlider("30");
+            session.Locate(Popup3Win, UiWidgetRole.SliderFloat, idContains: "##sr-sf-hub-pill-height").SetSlider("30");
             Require(Math.Abs(ui.OverlayLayout.PillHeight - 30f) < 0.5f, $"Expected PillHeight=30, got {ui.OverlayLayout.PillHeight}");
 
             // 项间距也驱动预览内边距：拉大截图后恢复默认。
-            session.Locate(Popup3Win, UiWidgetRole.SliderFloat, label: App.Loc("combat.hub_item_spacing")).SetSlider("14");
+            var spacing = session.Locate(Popup3Win, UiWidgetRole.SliderFloat, idContains: "##sr-sf-hub-item-spacing");
+            spacing.SetSlider("14");
             Require(Math.Abs(ui.OverlayLayout.ItemSpacing - 14f) < 0.5f, $"Expected ItemSpacing=14, got {ui.OverlayLayout.ItemSpacing}");
             session.CaptureWindow(Popup3Win, "15b_bard_hub_style_spacing.png");
-            session.Locate(Popup3Win, UiWidgetRole.SliderFloat, label: App.Loc("combat.hub_item_spacing")).SetSlider("10");
+            spacing.SetSlider("10");
+            Require(ui.OverlayLayout.ItemSpacing == 10f, "Item spacing did not return to 10");
 
             // 点击实时预览胶囊
             session.Locate(Popup3Win, UiWidgetRole.PillToggle, idContains: "##hub-preview-pill").Click();
@@ -899,6 +931,10 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
             throw new InvalidOperationException($"Control '{key}' not found in snapshot ({read.Kind}).");
         return read.Value.Bool;
     }
+
+    private static void RequireSeparate(UiWidgetNode a, UiWidgetNode b)
+        => Require(a.Max.X <= b.Min.X || b.Max.X <= a.Min.X || a.Max.Y <= b.Min.Y || b.Max.Y <= a.Min.Y,
+            $"'{a.RawId}' {a.Min}..{a.Max} overlaps '{b.RawId}' {b.Min}..{b.Max}");
 
     private static void Require(bool condition, string message)
     {

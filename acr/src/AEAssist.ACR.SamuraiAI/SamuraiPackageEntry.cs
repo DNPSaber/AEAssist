@@ -1,5 +1,6 @@
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs;
 using AEAssist4.Jobs.Samurai;
 
 [assembly: CombatRoutinePackage("AEAssist.ACR.SamuraiAI", ContractVersion = CombatRoutineContractVersion.Current)]
@@ -40,6 +41,7 @@ public sealed class SamuraiPackageEntry : IRoutinePackage, ICombatRoutinePackage
         var debugPanel = new SamuraiDebugPanel(debugMonitor);
         var policy = new SamuraiPolicy(_timelineSource);
         var targeting = new SamuraiTargeting(policy);
+        var positionalPublisher = new MeleePositionalPlanPublisher(() => _host);
 
         return Rotation.Create()
             .ActionCatalog(SamuraiActions.Catalog)
@@ -57,15 +59,22 @@ public sealed class SamuraiPackageEntry : IRoutinePackage, ICombatRoutinePackage
             {
                 debugMonitor.Reset();
                 policy.Reset();
+                positionalPublisher.Clear();
             })
+            .OnExit(_ => positionalPublisher.Clear())
             .OnUpdate((frame, context) =>
             {
                 policy.Observe(frame);
                 policy.PublishMobilityLease(frame, context);
                 debugMonitor.Observe(frame, SamuraiDebugPanel.Sample);
+                var plan = policy.EvaluatePositionalPlan(frame, context);
+                positionalPublisher.Publish(in plan);
+                var desiredPositional = plan.TrueNorthBuffActive
+                    ? JobActionPositional.None
+                    : plan.Primary.RequiredSide;
                 context.TrySetFact(
                     "melee.desired_positional",
-                    SettingValue.FromInt64(policy.EvaluateDesiredPositional(frame, context)));
+                    SettingValue.FromInt64(desiredPositional));
             })
             .Resolver(ResolverLane.Gcd, "samurai-gcd", (frame, context) =>
             {

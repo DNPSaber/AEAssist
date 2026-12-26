@@ -1,5 +1,6 @@
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs;
 using static AEAssist.ACR.ViperAI.ViperPolicy;
 using static AEAssist4.Jobs.Viper.ViperActions;
 using static AEAssist4.Jobs.Viper.ViperJobFacts;
@@ -367,7 +368,24 @@ internal static class ViperGcdRules
         switch (gauge.DreadCombo)
         {
             case ViperDreadCombo.Dreadwinder:
-                if (swiftscaledMs <= huntersInstinctMs && ReadyOnTarget(frame, SwiftskinsCoil, in target, withinMelee, native, forecast))
+                var preferSwiftskinCoil = swiftscaledMs <= huntersInstinctMs;
+                // 双 buff 均健康（> 12s）时，若机制反馈推荐安全扇区，无损重排猛袭盘蛇(侧)↔疾速盘蛇(背)。
+                if (huntersInstinctMs > 12_000 && swiftscaledMs > 12_000)
+                {
+                    var defaultSide = preferSwiftskinCoil ? JobActionPositional.Rear : JobActionPositional.Flank;
+                    var feedback = frame.WorldHints.MeleePositional;
+                    if (MeleePositionalQuery.TryGetRecommendedSide(
+                        in feedback,
+                        target.ObjectId,
+                        defaultSide,
+                        JobActionPositional.OppositePositionalSide(defaultSide),
+                        out var chosenSide))
+                    {
+                        preferSwiftskinCoil = chosenSide == JobActionPositional.Rear;
+                    }
+                }
+
+                if (preferSwiftskinCoil && ReadyOnTarget(frame, SwiftskinsCoil, in target, withinMelee, native, forecast))
                     return SwiftskinsCoil;
                 return ReadyOnTarget(frame, HuntersCoil, in target, withinMelee, native, forecast) ? HuntersCoil
                     : ReadyOnTarget(frame, SwiftskinsCoil, in target, withinMelee, native, forecast) ? SwiftskinsCoil : null;
@@ -471,13 +489,35 @@ internal static class ViperGcdRules
         }
         else if (comboLast == SteelFangs.CanonicalId || comboLast == ReavingFangs.CanonicalId)
         {
+            var hasHindVenom = HasStatus(frame, HindstungVenomStatus) || HasStatus(frame, HindsbaneVenomStatus);
+            var hasFlankVenom = HasStatus(frame, FlankstungVenomStatus) || HasStatus(frame, FlanksbaneVenomStatus);
             var preferSwiftskin = level >= SwiftskinsStingLevel
                 && (swiftscaledMs == 0
                     || (huntersInstinctMs > refreshHorizonMs && swiftscaledMs < refreshHorizonMs)
                     || (huntersInstinctMs > refreshHorizonMs
                         && swiftscaledMs > refreshHorizonMs
-                        && (HasStatus(frame, HindstungVenomStatus) || HasStatus(frame, HindsbaneVenomStatus)))
-                    || (swiftscaledMs < huntersInstinctMs && !HasStatus(frame, FlankstungVenomStatus) && !HasStatus(frame, FlanksbaneVenomStatus)));
+                        && hasHindVenom)
+                    || (swiftscaledMs < huntersInstinctMs && !hasFlankVenom));
+
+            // 双 buff 均充足且无猛毒强化锁分支时，按机制安全扇区推荐重排猛袭牙(侧)↔疾速牙(背)。
+            if (level >= SwiftskinsStingLevel
+                && huntersInstinctMs > refreshHorizonMs
+                && swiftscaledMs > refreshHorizonMs
+                && !hasHindVenom
+                && !hasFlankVenom)
+            {
+                var defaultSide = preferSwiftskin ? JobActionPositional.Rear : JobActionPositional.Flank;
+                var feedback = frame.WorldHints.MeleePositional;
+                if (MeleePositionalQuery.TryGetRecommendedSide(
+                    in feedback,
+                    target.ObjectId,
+                    defaultSide,
+                    JobActionPositional.OppositePositionalSide(defaultSide),
+                    out var chosenSide))
+                {
+                    preferSwiftskin = chosenSide == JobActionPositional.Rear;
+                }
+            }
 
             if (preferSwiftskin && ReadyOnTarget(frame, SwiftskinsSting, in target, withinMelee, native, forecast))
                 return SwiftskinsSting;

@@ -1110,16 +1110,33 @@ public sealed class CombatScheduler
         if (!normalAllowed && !emergencyAllowed)
             return false;
 
+        var posFeedback = packageFrame.WorldHints.MeleePositional;
+        var allowEarlyWeave = false;
+        if (posFeedback.IsAvailable)
+        {
+            var directive = posFeedback.TrueNorthDirective;
+            if (directive is TrueNorthDirectiveMode.SuppressDowntimeOrOmni or TrueNorthDirectiveMode.HoldReservedForUpcomingLock)
+                return false;
+            if ((directive == TrueNorthDirectiveMode.HoldMechanicsWillArrive || posFeedback.CanReorderSafely) && !emergencyAllowed)
+                return false;
+            if (directive == TrueNorthDirectiveMode.EarlyWeaveNow && normalAllowed)
+                allowEarlyWeave = true;
+        }
+
         // 必须传 resolvedGcdActionId: 0，避免拿上一发已打出的 GCD 误判下一发身位。
+        var effectiveAcrSide = posFeedback.IsAvailable && JobActionPositional.IsPositionalSide(posFeedback.EffectiveDesiredSide)
+            ? posFeedback.EffectiveDesiredSide
+            : rotation.TryReadDesiredPositional();
         var desiredPositional = MeleePositionalAdvisor.Evaluate(
             in packageFrame,
             resolvedGcdActionId: 0,
-            acrForecastPositional: rotation.TryReadDesiredPositional());
+            acrForecastPositional: effectiveAcrSide);
         if (_frameworkActionDecision.SelectTrueNorth(
                 in packageFrame,
                 desiredPositional,
                 _hasSubmittedAction,
-                emergencyWindow: emergencyAllowed) is not { } choice)
+                emergencyWindow: emergencyAllowed,
+                allowEarlyWeave: allowEarlyWeave) is not { } choice)
             return false;
 
         decision = PrepareFrameworkAction(in packageFrame, choice);

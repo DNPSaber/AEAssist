@@ -83,6 +83,10 @@ public sealed record ValidationReport
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, double>? Metrics { get; init; }
 
+    [JsonPropertyName("positionalPlan")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TimelinePositionalPlanSummary? PositionalPlan { get; init; }
+
     [JsonPropertyName("summary")]
     public string Summary { get; init; } = string.Empty;
 }

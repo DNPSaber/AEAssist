@@ -8,6 +8,7 @@ using AEAssist4.Framework.Modules;
 using AEAssist4.Framework.OnlineData;
 using AEAssist4.Framework.Services;
 using AEAssist4.Framework.Windows;
+using AEAssist4.ImGuiEx.Automation;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Effects;
 using AEAssist4.ImGuiEx.Layout;
@@ -16,7 +17,6 @@ using AEAssist4.ImGuiEx.Safety;
 using AEAssist4.SystemData;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
-using Dalamud.Interface.Utility.Raii;
 
 namespace AEAssist4.Home;
 
@@ -109,14 +109,15 @@ internal sealed class HomeModule : IModule
         UiLayout.Spacer();
         RotationPanel.DrawControlBar("home-state-bar", _combatRoutine);
 
-        UiLayout.SameLine();
-        if (IslandButton.Draw("##home-goto-acr", App.Loc("home.action_acr_settings"), IslandButtonKind.Bordered, UiColors.Accent())) // 当前 ACR 配置
+        var acrLabel = App.Loc("home.action_acr_settings"); // 当前 ACR 配置
+        SameLineIfFits(IslandButton.Measure(acrLabel, IslandButtonKind.Bordered).X);
+        if (IslandButton.Draw("##home-goto-acr", acrLabel, IslandButtonKind.Bordered, UiColors.Accent()))
             _mainWindow.NavigateTo("combat", CombatRoutineModule.TabCurrentAcr);
 
         if (_hudEditMode is not null)
         {
-            UiLayout.SameLine();
             var editLabel = _hudEditMode.IsActive ? App.Loc("hud_edit.done") : App.Loc("hud_edit.enter"); // 完成并锁定 / HUD 布局编辑
+            SameLineIfFits(IslandButton.Measure(editLabel, IslandButtonKind.Ghost).X);
             if (IslandButton.Draw("##home-hud-edit", editLabel, IslandButtonKind.Ghost, UiColors.Accent()))
                 _hudEditMode.Toggle();
         }
@@ -129,7 +130,13 @@ internal sealed class HomeModule : IModule
         var gap = 10f * scale;
         var availW = MathF.Max(200f * scale, ImGui.GetContentRegionAvail().X);
         var cellW = MathF.Floor((availW - gap) * 0.5f);
-        var cellH = 74f * scale;
+        var textWidth = MathF.Max(1f, cellW - 30f * scale);
+        var bodySize = ImGui.GetFontSize();
+
+        // 同行卡片按较高的正文和提示对齐，长时间轴名称或穿透提示可以换行。
+        float RowHeight(string left, string right, float size) => MathF.Max(
+            UiFont.MeasureWrapped(left, size, textWidth).Y,
+            UiFont.MeasureWrapped(right, size, textWidth).Y);
 
         // 第 1 行：爆发药 | 时间轴
         var job = _client.CurrentJob;
@@ -152,21 +159,25 @@ internal sealed class HomeModule : IModule
             potionColor = UiColors.Warning;
         }
 
-        if (DrawReadyCard("##ready-potion", App.Loc("home.ready_potion_title"), potionValue, App.Loc("home.ready_click_config"), potionColor, cellW, cellH)) // 爆发药 / 点击配置
-            _mainWindow.NavigateTo("actions");
-
-        ImGui.SameLine(0f, gap);
         var timelineStatus = _combatRoutine.TimelineStatus;
         var timelineName = timelineStatus.GetDisplayName(_localization.CurrentLanguage) ?? timelineStatus.ActiveName ?? _combatRoutine.ActiveTimelineName;
         var hasTimeline = !string.IsNullOrWhiteSpace(timelineName);
+        var timelineValue = hasTimeline ? timelineName! : App.Loc("home.ready_timeline_none"); // 未选择
+        var configure = App.Loc("home.ready_click_config"); // 点击配置
+        var manage = App.Loc("home.ready_click_manage"); // 点击管理
+        var firstRow = (RowHeight(potionValue, timelineValue, bodySize), RowHeight(configure, manage, UiFont.CaptionSize));
+        if (DrawReadyCard("##ready-potion", App.Loc("home.ready_potion_title"), potionValue, configure, potionColor, cellW, firstRow)) // 爆发药
+            _mainWindow.NavigateTo("actions");
+
+        ImGui.SameLine(0f, gap);
         if (DrawReadyCard(
                 "##ready-timeline",
                 App.Loc("home.ready_timeline_title"), // 当前时间轴
-                hasTimeline ? timelineName! : App.Loc("home.ready_timeline_none"), // 未选择
-                App.Loc("home.ready_click_manage"), // 点击管理
+                timelineValue,
+                manage,
                 hasTimeline ? UiColors.Success : UiColors.Info,
                 cellW,
-                cellH))
+                firstRow))
         {
             _mainWindow.NavigateTo("combat", CombatRoutineModule.TabOverview);
         }
@@ -175,10 +186,7 @@ internal sealed class HomeModule : IModule
 
         // 第 2 行：在线数据 | 浮层与 ACR 健康
         var (onlineText, onlineColor) = ResolveOnlineDataSummary();
-        if (DrawReadyCard("##ready-online", App.Loc("home.ready_online_title"), onlineText, App.Loc("home.ready_click_view"), onlineColor, cellW, cellH)) // 在线数据 / 点击查看
-            _mainWindow.NavigateTo("system", SystemDataModule.TabOnlineData);
-
-        ImGui.SameLine(0f, gap);
+        var view = App.Loc("home.ready_click_view"); // 点击查看
         var failedCount = CountFailedLoads(_rotationManager.Snapshot.Records);
         var clickthrough = _rotationUiService.Current?.OverlayLayout.Clickthrough == true;
         string healthTitle;
@@ -196,18 +204,23 @@ internal sealed class HomeModule : IModule
         {
             healthTitle = App.Loc("home.ready_acr_title"); // ACR 装载
             healthValue = App.Loc("home.acr_load_failed_count", failedCount); // {0} 个 ACR 加载失败
-            healthHint = App.Loc("home.ready_click_view"); // 点击查看
+            healthHint = view;
             healthColor = UiColors.Error;
         }
         else
         {
             healthTitle = App.Loc("home.ready_acr_title"); // ACR 装载
             healthValue = App.Loc("home.acr_health_ok", _rotationManager.Snapshot.LoadedRotationCount); // 正常（已加载 {0} 个）
-            healthHint = App.Loc("home.ready_click_manage"); // 点击管理
+            healthHint = manage;
             healthColor = UiColors.Success;
         }
 
-        if (DrawReadyCard("##ready-health", healthTitle, healthValue, healthHint, healthColor, cellW, cellH))
+        var secondRow = (RowHeight(onlineText, healthValue, bodySize), RowHeight(view, healthHint, UiFont.CaptionSize));
+        if (DrawReadyCard("##ready-online", App.Loc("home.ready_online_title"), onlineText, view, onlineColor, cellW, secondRow)) // 在线数据
+            _mainWindow.NavigateTo("system", SystemDataModule.TabOnlineData);
+
+        ImGui.SameLine(0f, gap);
+        if (DrawReadyCard("##ready-health", healthTitle, healthValue, healthHint, healthColor, cellW, secondRow))
         {
             if (clickthrough && _rotationUiService.Current is { } ui)
                 ui.ApplyOverlayLayout(ui.OverlayLayout with { Clickthrough = false });
@@ -218,10 +231,14 @@ internal sealed class HomeModule : IModule
         }
     }
 
-    private static bool DrawReadyCard(string id, string title, string value, string hint, Vector4 statusColor, float width, float height)
+    private static bool DrawReadyCard(string id, string title, string value, string hint, Vector4 statusColor, float width, (float Value, float Hint) row)
     {
         var scale = ImGuiHelpers.GlobalScale;
+        var captionSize = UiFont.CaptionSize;
+        var height = MathF.Max(74f * scale, row.Value + captionSize + row.Hint + 16f * scale);
         var pressed = ImGui.InvisibleButton(id, new Vector2(width, height));
+        if (UiAutomationProbe.Enabled)
+            UiAutomationProbe.RecordLastItem(UiWidgetRole.Button, id, valueText: value);
         var min = ImGui.GetItemRectMin();
         var max = ImGui.GetItemRectMax();
         var hovered = ImGui.IsItemHovered();
@@ -243,48 +260,61 @@ internal sealed class HomeModule : IModule
             1.5f * scale);
 
         var textX = min.X + 22f * scale;
-        var textW = MathF.Max(40f, width - 34f * scale);
+        var valueY = min.Y + (height - row.Value + captionSize - row.Hint) * 0.5f;
+        var lineGap = 2f * scale;
         using (new ClipRectScope(drawList, min + new Vector2(16f * scale, 0f), max - new Vector2(8f * scale, 0f), true))
         {
-            UiFont.Draw(drawList, new Vector2(textX, min.Y + 12f * scale), ImGui.GetColorU32(UiColors.IslandGrip), title, UiFont.SmallSize);
-            UiFont.Text(drawList, new Vector2(textX, min.Y + 31f * scale), ImGui.GetColorU32(UiColors.TextPrimary), value);
-            UiFont.Draw(drawList, new Vector2(textX, max.Y - 22f * scale), ImGui.GetColorU32(UiColors.Mix(UiColors.IslandGrip, statusColor, 0.3f + 0.5f * hover)), hint, UiFont.SmallSize);
+            UiFont.DrawScaled(drawList, new Vector2(textX, valueY - captionSize - lineGap), ImGui.GetColorU32(UiColors.IslandGrip), title, captionSize);
+            UiFont.DrawWrapped(drawList, new Vector2(textX, valueY), ImGui.GetColorU32(UiColors.TextPrimary), value, ImGui.GetFontSize(), width - 30f * scale);
+            UiFont.DrawWrapped(drawList, new Vector2(textX, valueY + row.Value + lineGap), ImGui.GetColorU32(UiColors.Mix(UiColors.IslandGrip, statusColor, 0.3f + 0.5f * hover)), hint, captionSize, width - 30f * scale);
         }
 
-        _ = textW;
         return pressed;
     }
 
     private void DrawQuickActionsContent()
     {
+        var first = true;
         var ui = _rotationUiService.Current;
         if (ui is not null && ui.OverlayLayout.Panes.Count > 0)
         {
             var anyVisible = AnyOverlayPaneVisible(ui.OverlayLayout);
-            if (ScaledButton.Draw(anyVisible ? App.Loc("home.action_hide_overlays") : App.Loc("home.action_show_overlays"))) // 隐藏浮层 / 显示浮层
+            if (QuickAction(anyVisible ? App.Loc("home.action_hide_overlays") : App.Loc("home.action_show_overlays"))) // 隐藏浮层 / 显示浮层
                 ui.ApplyOverlayLayout(SetAllOverlayPanesVisible(ui.OverlayLayout, !anyVisible));
-            UiLayout.SameLine();
         }
 
-        if (ScaledButton.Draw(App.Loc("home.action_open_interface"))) // 界面与 HUD
+        if (QuickAction(App.Loc("home.action_open_interface"))) // 界面与 HUD
             _mainWindow.NavigateTo("interface", 0);
 
-        UiLayout.SameLine();
-        if (ScaledButton.Draw(App.Loc("home.action_open_settings"))) // 系统与排障
+        if (QuickAction(App.Loc("home.action_open_settings"))) // 系统与排障
             _mainWindow.NavigateTo("system", SystemDataModule.TabSystem);
 
-        UiLayout.SameLine();
         var peersEnabled = _configuration.WaymarkPeerDiscovery?.Enabled ?? false;
         var peerLabel = peersEnabled
             ? App.Loc("home.action_query_waymark_peers") // 查询同队AE用户
             : App.Loc("home.action_enable_waymark_peers"); // 开启同队查询
-        if (ScaledButton.Draw(peerLabel))
+        if (QuickAction(peerLabel))
         {
             if (peersEnabled)
                 _waymarkPeers.StartQuery();
             else
                 _mainWindow.NavigateTo("system", SystemDataModule.TabSystem);
         }
+
+        bool QuickAction(string label)
+        {
+            if (!first)
+                SameLineIfFits(ImGui.CalcTextSize(label, true).X + ImGui.GetStyle().FramePadding.X * 2f);
+            first = false;
+            return ScaledButton.Draw(label);
+        }
+    }
+
+    private static void SameLineIfFits(float width)
+    {
+        var right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+        if (ImGui.GetItemRectMax().X + ImGui.GetStyle().ItemSpacing.X + width <= right)
+            UiLayout.SameLine();
     }
 
     private string ResolvePotionName(uint itemId)

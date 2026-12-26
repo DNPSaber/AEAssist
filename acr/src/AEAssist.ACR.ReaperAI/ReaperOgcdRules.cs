@@ -38,6 +38,10 @@ internal static class ReaperOgcdRules
             ReaperResidualOverride.EvaluateOgcd,
             guard: static (in ReaperOgcdContext ctx) => ReaperResidualOverride.IsActive && IsResidualOgcdEnabled(in ctx)),
         PriorityPhase<ReaperOgcdContext>.Rule("rpr.ogcd.arcane-circle", OgcdArcaneCircle),
+        PriorityPhase<ReaperOgcdContext>.Rule(
+            "rpr.ogcd.true-north-early",
+            OgcdEarlyTrueNorth,
+            static (in ReaperOgcdContext ctx) => !ctx.Enshrouded),
         PriorityPhase<ReaperOgcdContext>.Table(
             static (in ReaperOgcdContext ctx) => ctx.Enshrouded,
             EnshroudedRules),
@@ -411,18 +415,35 @@ internal static class ReaperOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 8. 精准自动真北：目标非全向、下一发真实 GCD 需要背/侧身位（绞决/缢杀及其处刑人强化）且末段插槽仍位于错误扇区时自动开启。
-    private static ResolverResult OgcdTrueNorth(in ReaperOgcdContext ctx)
+    // 4b. 爆发拥挤提前真北：仅当宿主全局真北规划器确认身位锁窗并下发 EarlyWeaveNow 时抢先穿插。
+    private static ResolverResult OgcdEarlyTrueNorth(in ReaperOgcdContext ctx)
     {
-        if (ctx.Level >= TrueNorthLevel
-            && ctx.WithinMelee
-            && ReaperPositional.CanWeaveTrueNorth(ctx.Frame, TrueNorth, in ctx.Target, ctx.DowntimeInMs)
-            && ReaperPositional.NeedsTrueNorth(
-                ctx.Frame,
-                in ctx.Target,
-                ctx.Policy.EvaluateDesiredPositional(ctx.Frame, ctx.Context)))
+        if (!MeleePositionalQuery.IsEarlyWeaveTrueNorthRequested(ctx.Frame, in ctx.Target, ctx.Frame.WorldHints.MeleePositional))
+            return ResolverResult.NoDecision;
+
+        return EvaluateTrueNorthCore(in ctx);
+    }
+
+    // 8. 精准自动真北：目标非全向、下一发真实 GCD 需要背/侧身位（绞决/缢杀及其处刑人强化），
+    //    遵循宿主全局真北协同指令，无反馈时回退末段插槽几何判定。
+    private static ResolverResult OgcdTrueNorth(in ReaperOgcdContext ctx) =>
+        EvaluateTrueNorthCore(in ctx);
+
+    private static ResolverResult EvaluateTrueNorthCore(in ReaperOgcdContext ctx)
+    {
+        if (ctx.Level >= TrueNorthLevel && ctx.WithinMelee)
         {
-            return ReaperPolicy.SelfOgcd(TrueNorth);
+            var requiredSide = ctx.Policy.EvaluateDesiredPositional(ctx.Frame, ctx.Context);
+            if (ReaperPositional.ShouldWeaveTrueNorth(
+                ctx.Frame,
+                TrueNorth,
+                in ctx.Target,
+                requiredSide,
+                ctx.Frame.WorldHints.MeleePositional,
+                ctx.DowntimeInMs))
+            {
+                return ReaperPolicy.SelfOgcd(TrueNorth);
+            }
         }
 
         return ResolverResult.NoDecision;

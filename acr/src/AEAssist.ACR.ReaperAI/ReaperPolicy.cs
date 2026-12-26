@@ -209,14 +209,187 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
         return ResolverResult.NoDecision;
     }
 
-    /// <summary>预测下一发 GCD 战技所需的身位方向，供宿主身位提示 fact 使用。</summary>
+    /// <summary>预测下一发 GCD 战技所需的身位方向，供宿主身位提示 fact 与自动真北使用（远离躲机制时不置空）。</summary>
     internal byte EvaluateDesiredPositional(ICombatFrame frame, ICallbackContext? context)
     {
-        if (!MeleePositionalQuery.CanEvaluate(frame, TrueNorthStatus, out _))
-            return JobActionPositional.None;
+        var plan = EvaluatePositionalPlan(frame, context);
+        return plan.TrueNorthBuffActive ? JobActionPositional.None : plan.Primary.RequiredSide;
+    }
 
-        var predicted = ForecastGcd(frame, GcdEvalMode.ForecastConstrained, aimedAt: null, context, out _);
-        return MeleePositionalQuery.FromPredictedGcd(frame, TrueNorthStatus, in predicted);
+    /// <summary>
+    /// 构建忽略近战 3 码射程约束的 4 步前瞻钐镰客身位计划（零堆分配）：
+    /// 覆盖妖异之镰/处刑人 1–2 连发（缢杀背 ↔ 绞决侧）、无强化可重排备选身位，以及灵魂 ≥ 50 即将触发隐匿/暴食时的下步预站位。
+    /// </summary>
+    internal MeleePositionalPlan EvaluatePositionalPlan(ICombatFrame frame, ICallbackContext? context)
+    {
+        if (!MeleePositionalQuery.CanEvaluateForPlan(frame, out var target, out var trueNorthActive, RangedRange)
+            || !TryState(frame, out var level, out var gauge)
+            || level < SoulReaverLevel)
+        {
+            return MeleePositionalPlan.None;
+        }
+
+        _timeline.Refresh(timelineSource);
+        var publishedAtMs = unchecked((int)frame.Header.SampledAtMs);
+        var withinMelee = FrameQuery.HitboxDistanceYalms(frame.Player, target) is <= MeleeRange;
+
+        var planFlags = MeleePositionalPlanFlags.None;
+        if (trueNorthActive)
+            planFlags |= MeleePositionalPlanFlags.TrueNorthBuffActive;
+        if (!withinMelee)
+            planFlags |= MeleePositionalPlanFlags.RangeUnconstrainedForecast;
+
+        var enshrouded = HasStatus(frame, EnshroudedStatus) || gauge.LemureShroud > 0 || gauge.EnshroudedRemainingMs > 0;
+        if (enshrouded)
+            return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, ReadOnlySpan<MeleePositionalStep>.Empty);
+
+        var circleHits = TargetQuery.CountHostileInCircle(frame.Entities.Span, frame.Player.PositionYalms, CircleRadius);
+        var coneHits = CountHostileInCone(frame, target, ConeRange, ConeHalfAngleRadians);
+        var enhanced = level >= PotencyMastery3Level && (HasStatus(frame, EnhancedGibbetStatus) || HasStatus(frame, EnhancedGallowsStatus));
+        if (!frame.AoeDisabled && (coneHits >= (enhanced ? 4 : 3) || circleHits >= 4))
+            return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, ReadOnlySpan<MeleePositionalStep>.Empty);
+
+        var hasExec = HasStatus(frame, ExecutionerStatus);
+        var hasReaver = !hasExec && HasStatus(frame, SoulReaverStatus);
+        var procStacks = hasExec
+            ? Math.Max(1, StatusQuery.OwnedStacks(frame, frame.Player.ObjectId, ExecutionerStatus))
+            : hasReaver
+                ? Math.Max(1, StatusQuery.OwnedStacks(frame, frame.Player.ObjectId, SoulReaverStatus))
+                : 0;
+
+        var burstCongested = HasStatus(frame, ArcaneCircleStatus) || hasExec;
+        if (burstCongested)
+            planFlags |= MeleePositionalPlanFlags.BurstWeaveCongested;
+
+        var gcdMs = MeleePositionalQuery.EffectiveGcdDurationMs(frame, (int)BaseGcdMs);
+        var etaMs = MeleePositionalQuery.NextGcdEtaMs(frame);
+        var hasEnhGallows = HasStatus(frame, EnhancedGallowsStatus);
+        var hasEnhGibbet = !hasEnhGallows && HasStatus(frame, EnhancedGibbetStatus);
+
+        Span<MeleePositionalStep> steps = stackalloc MeleePositionalStep[MeleePositionalPlan.MaxSteps];
+        var count = 0;
+
+        if (procStacks > 0)
+        {
+            byte firstSide;
+            byte altSide = JobActionPositional.None;
+            if (hasEnhGallows)
+            {
+                firstSide = JobActionPositional.Rear;
+            }
+            else if (hasEnhGibbet)
+            {
+                firstSide = JobActionPositional.Flank;
+            }
+            else
+            {
+                var pref = ReaperBudget.ParseFirstPositional(SettingQuery.ReadOptionOrDefault(context, ReaperSettings.FirstPositional, ReaperSettings.FirstPosAuto));
+                // 计划通道使用不依赖机制反馈的规范化主身位（Auto 按玩家当前几何扇区就近判定），防止与全局规划器产生 60Hz 振荡。
+                var preferRear = pref switch
+                {
+                    ReaperFirstPositional.Rear => true,
+                    ReaperFirstPositional.Flank => false,
+                    _ => ReaperPositional.EvaluatePlayerSector(frame.Player, in target) == JobActionPositional.Rear,
+                };
+                firstSide = preferRear ? JobActionPositional.Rear : JobActionPositional.Flank;
+                if (pref == ReaperFirstPositional.Auto)
+                {
+                    altSide = JobActionPositional.OppositePositionalSide(firstSide);
+                    planFlags |= MeleePositionalPlanFlags.HasReorderableCombo;
+                }
+            }
+
+            var s0Flags = MeleePositionalStepFlags.AllowsTrueNorth
+                | (hasExec ? MeleePositionalStepFlags.BurstCritical : MeleePositionalStepFlags.Committed);
+            if (burstCongested)
+                s0Flags |= MeleePositionalStepFlags.WeaveCongested;
+            steps[count++] = new MeleePositionalStep(etaMs, firstSide, 60, altSide, 0, s0Flags);
+
+            if (procStacks >= 2)
+            {
+                var secondSide = JobActionPositional.OppositePositionalSide(firstSide);
+                var s1Flags = MeleePositionalStepFlags.Committed | MeleePositionalStepFlags.AllowsTrueNorth;
+                if (hasExec)
+                    s1Flags |= MeleePositionalStepFlags.BurstCritical;
+                steps[count++] = new MeleePositionalStep(etaMs + gcdMs, secondSide, 60, 0, 0, s1Flags);
+            }
+
+            return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, steps[..count]);
+        }
+
+        // 未持妖异之镰/处刑人但灵魂 >= 50 且即将进入暴食/隐匿挥割时，在 Slot[1] 发出即将到来的背/侧预站位提示（Slot[0] 为当前无身位 GCD）。
+        if (gauge.Soul >= SoulCost)
+        {
+            byte upcomingSide;
+            byte upcomingAlt = JobActionPositional.None;
+            if (hasEnhGallows)
+            {
+                upcomingSide = JobActionPositional.Rear;
+            }
+            else if (hasEnhGibbet)
+            {
+                upcomingSide = JobActionPositional.Flank;
+            }
+            else
+            {
+                var pref = ReaperBudget.ParseFirstPositional(SettingQuery.ReadOptionOrDefault(context, ReaperSettings.FirstPositional, ReaperSettings.FirstPosAuto));
+                // 计划通道使用不依赖机制反馈的规范化主身位（Auto 按玩家当前几何扇区就近判定），防止与全局规划器产生 60Hz 振荡。
+                var preferRear = pref switch
+                {
+                    ReaperFirstPositional.Rear => true,
+                    ReaperFirstPositional.Flank => false,
+                    _ => ReaperPositional.EvaluatePlayerSector(frame.Player, in target) == JobActionPositional.Rear,
+                };
+                upcomingSide = preferRear ? JobActionPositional.Rear : JobActionPositional.Flank;
+                if (pref == ReaperFirstPositional.Auto)
+                {
+                    upcomingAlt = JobActionPositional.OppositePositionalSide(upcomingSide);
+                    planFlags |= MeleePositionalPlanFlags.HasReorderableCombo;
+                }
+            }
+
+            steps[count++] = new MeleePositionalStep(etaMs, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+            steps[count++] = new MeleePositionalStep(etaMs + gcdMs, upcomingSide, 60, upcomingAlt, 0, MeleePositionalStepFlags.AllowsTrueNorth);
+            var gluttonyReadySoon = level >= GluttonyLevel
+                && FrameQuery.Action(frame, Gluttony.Key) is { IsUnlocked: true, CooldownRemainingMs: <= 2_500 };
+            if (gluttonyReadySoon)
+            {
+                steps[count++] = new MeleePositionalStep(
+                    etaMs + 2 * gcdMs,
+                    JobActionPositional.OppositePositionalSide(upcomingSide),
+                    60,
+                    0,
+                    0,
+                    MeleePositionalStepFlags.AllowsTrueNorth | MeleePositionalStepFlags.BurstCritical);
+            }
+
+            return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, steps[..count]);
+        }
+
+        return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, ReadOnlySpan<MeleePositionalStep>.Empty);
+    }
+
+    internal static bool ResolveUnbuffedPreferRear(ICombatFrame frame, in EntitySnapshot target)
+    {
+        var feedback = frame.WorldHints.MeleePositional;
+        if (feedback.IsAvailable
+            && (feedback.TargetObjectId == 0 || feedback.TargetObjectId == target.ObjectId)
+            && !feedback.IsWallOrGeometricallyOmni)
+        {
+            if (feedback.RecommendedSide == JobActionPositional.Rear)
+                return true;
+            if (feedback.RecommendedSide == JobActionPositional.Flank)
+                return false;
+            if (feedback.SafeSectorsAtNextPosMask != PositionalSectorMask.None)
+            {
+                var rearSafe = feedback.IsSideSafeAtNextPos(JobActionPositional.Rear);
+                var flankSafe = feedback.IsSideSafeAtNextPos(JobActionPositional.Flank);
+                if (rearSafe != flankSafe)
+                    return rearSafe;
+            }
+        }
+
+        return ReaperPositional.EvaluatePlayerSector(frame.Player, in target) == JobActionPositional.Rear;
     }
 
     internal ResolverResult ForecastGcd(

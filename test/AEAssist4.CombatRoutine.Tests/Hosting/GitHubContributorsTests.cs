@@ -233,6 +233,12 @@ public sealed class GitHubContributorsTests
         Assert.Equal(1, narrow.Columns);
         Assert.Equal(120f, narrow.TileWidth);
 
+        var scaled = AboutLayout.ComputeContributorGrid(1020f, 1.5f, 7, minWidthPx: 260f, minHeightPx: 190.5f);
+        Assert.Equal(3, scaled.Columns);
+        Assert.True(scaled.TileWidth >= 260f);
+        Assert.Equal(191f, scaled.TileHeight);
+        Assert.Equal(3f * scaled.TileHeight + 2f * scaled.GapY, scaled.TotalHeight);
+
         Assert.True(AboutLayout.TryValidateExternalUrl("https://github.com/AEAssistDev/AEAssist", out _));
         Assert.False(AboutLayout.TryValidateExternalUrl("http://github.com/AEAssistDev/AEAssist", out _));
         Assert.False(AboutLayout.TryValidateExternalUrl("javascript:alert(1)", out _));

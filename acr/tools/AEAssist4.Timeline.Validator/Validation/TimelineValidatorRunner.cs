@@ -270,6 +270,12 @@ public static class TimelineValidatorRunner
         var warnCount = allFindings.Count(static f => f.Severity == ValidationSeverity.Warning);
         var passed = errorCount == 0;
 
+        var positionalPlan = context.PositionalScriptPlan
+            ?? (context.ResolvedScriptSources.Count > 0
+                ? TimelinePositionalScriptAnalyzer.Analyze(context.ResolvedScriptSources, context.JobPlan)
+                : null);
+        var positionalSummary = TimelinePositionalScriptAnalyzer.BuildSummary(context.Schedule, positionalPlan);
+
         var report = new ValidationReport
         {
             Passed = passed,
@@ -279,6 +285,7 @@ public static class TimelineValidatorRunner
             Levels = levelResults,
             Findings = allFindings,
             Metrics = metrics,
+            PositionalPlan = positionalSummary,
             Summary = $"{(passed ? "PASS" : "FAIL")} levels=[{string.Join(",", levelResults.Select(static l => l.Level))}] errors={errorCount} warnings={warnCount}",
         };
 
@@ -302,10 +309,12 @@ public static class TimelineValidatorRunner
         if (compiledOverride is not null)
         {
             var extraction = TimelineScriptPlanExtractor.Extract(compiledOverride, context.Schedule);
+            var posPlan = TimelinePositionalScriptAnalyzer.Analyze(context.ResolvedScriptSources, extraction.Plan);
             return context with
             {
                 CompiledScript = compiledOverride,
                 JobPlan = extraction.Plan,
+                PositionalScriptPlan = posPlan,
                 ScriptCompileDiagnostics = compiledOverride.Warnings,
                 PlanExtractionDiagnostics = extraction.Diagnostics,
                 ScriptCompileAttempted = true,
@@ -346,10 +355,12 @@ public static class TimelineValidatorRunner
         }
 
         var planExtraction = TimelineScriptPlanExtractor.Extract(compileResult.Compiled, context.Schedule);
+        var positionalPlan = TimelinePositionalScriptAnalyzer.Analyze(context.ResolvedScriptSources, planExtraction.Plan);
         return context with
         {
             CompiledScript = compileResult.Compiled,
             JobPlan = planExtraction.Plan,
+            PositionalScriptPlan = positionalPlan,
             ScriptCompileDiagnostics = compileResult.Diagnostics,
             PlanExtractionDiagnostics = planExtraction.Diagnostics,
             ScriptCompileAttempted = true,

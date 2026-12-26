@@ -18,7 +18,7 @@ public sealed class TimelineSchedule
         IReadOnlyList<TimelineDotBlacklistEntry> dotBlacklist,
         IReadOnlyList<TimelineTarget> targets,
         IReadOnlyList<TimelineBurstWindow> burstWindows)
-        : this(lengthMs, segments, dotBlacklist, targets, burstWindows, [], null, null)
+        : this(lengthMs, segments, dotBlacklist, targets, burstWindows, [], null, null, null)
     {
     }
 
@@ -31,7 +31,7 @@ public sealed class TimelineSchedule
         IReadOnlyList<TimelineBurstWindow> burstWindows,
         IReadOnlyList<TimelineEncounterEvent> events,
         TimelinePhaseGraph? phaseGraph = null)
-        : this(lengthMs, segments, dotBlacklist, targets, burstWindows, events, phaseGraph, null)
+        : this(lengthMs, segments, dotBlacklist, targets, burstWindows, events, phaseGraph, null, null)
     {
     }
 
@@ -43,7 +43,8 @@ public sealed class TimelineSchedule
         IReadOnlyList<TimelineBurstWindow> burstWindows,
         IReadOnlyList<TimelineEncounterEvent> events,
         TimelinePhaseGraph? phaseGraph,
-        TimelineResponsePayload? responsePayload)
+        TimelineResponsePayload? responsePayload,
+        IReadOnlyList<TimelinePositionalLock>? positionalLocks)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(lengthMs);
         ArgumentNullException.ThrowIfNull(segments);
@@ -60,7 +61,12 @@ public sealed class TimelineSchedule
         Events = Array.AsReadOnly(events.ToArray());
         PhaseGraph = phaseGraph;
         ResponsePayload = responsePayload;
+        _positionalLocks = positionalLocks is null || positionalLocks.Count == 0
+            ? []
+            : Array.AsReadOnly(positionalLocks.ToArray());
     }
+
+    private readonly IReadOnlyList<TimelinePositionalLock> _positionalLocks;
 
     /// <summary>战斗总长（毫秒）。</summary>
     public long LengthMs { get; }
@@ -86,20 +92,34 @@ public sealed class TimelineSchedule
     /// <summary>加载方随副本轴送达的原始应对轴载荷（含 JSON 与哈希）；null 表示无应对轴。</summary>
     public TimelineResponsePayload? ResponsePayload { get; }
 
+    /// <summary>副本轴声明的可选近战身位锁定窗口列表（空列表表示无显式身位锁窗）。</summary>
+    public IReadOnlyList<TimelinePositionalLock> PositionalLocks
+    {
+        get => _positionalLocks;
+        init => _positionalLocks = value is null || value.Count == 0 ? [] : Array.AsReadOnly(value.ToArray());
+    }
+
     /// <summary>带上爆发时段的副本（爆发时段由应对轴或职业轴贴回，不存于副本轴本身）。</summary>
     /// <param name="burstWindows">应对轴提供的爆发时段。</param>
     public TimelineSchedule WithBurstWindows(IReadOnlyList<TimelineBurstWindow> burstWindows)
     {
         ArgumentNullException.ThrowIfNull(burstWindows);
-        return new TimelineSchedule(LengthMs, Segments, DotBlacklist, Targets, burstWindows, Events, PhaseGraph, ResponsePayload);
+        return new TimelineSchedule(LengthMs, Segments, DotBlacklist, Targets, burstWindows, Events, PhaseGraph, ResponsePayload, _positionalLocks);
     }
 
     /// <summary>带上原始应对轴载荷的副本（其余字段不变）。</summary>
     /// <param name="responsePayload">加载方读到的原始应对轴载荷；null 表示没有应对轴。</param>
     public TimelineSchedule WithResponsePayload(TimelineResponsePayload? responsePayload) =>
-        new(LengthMs, Segments, DotBlacklist, Targets, BurstWindows, Events, PhaseGraph, responsePayload);
+        new(LengthMs, Segments, DotBlacklist, Targets, BurstWindows, Events, PhaseGraph, responsePayload, _positionalLocks);
 
     /// <summary>带上阶段图的副本（其余字段不变）。</summary>
     public TimelineSchedule WithPhaseGraph(TimelinePhaseGraph? phaseGraph) =>
-        new(LengthMs, Segments, DotBlacklist, Targets, BurstWindows, Events, phaseGraph, ResponsePayload);
+        new(LengthMs, Segments, DotBlacklist, Targets, BurstWindows, Events, phaseGraph, ResponsePayload, _positionalLocks);
+
+    /// <summary>带上近战身位锁定窗口列表的副本（其余字段不变）。</summary>
+    public TimelineSchedule WithPositionalLocks(IReadOnlyList<TimelinePositionalLock> positionalLocks)
+    {
+        ArgumentNullException.ThrowIfNull(positionalLocks);
+        return new(LengthMs, Segments, DotBlacklist, Targets, BurstWindows, Events, PhaseGraph, ResponsePayload, positionalLocks);
+    }
 }

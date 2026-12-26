@@ -130,7 +130,8 @@ internal sealed class InterfaceModule : IModule
             App.Loc("module.interface"), // 界面与 HUD
             App.Loc("interface.subtitle"), // 界面语言、毛玻璃效果、战斗浮层与身位辅助。
             _drawHudEditAction,
-            rightActionWidthLogical: _drawHudEditAction is null ? 0f : 140f);
+            rightActionWidthLogical: _drawHudEditAction is null ? 0f
+                : IslandButton.Measure(HudEditLabel, IslandButtonKind.Primary).X / ImGuiHelpers.GlobalScale);
 
         _tabLabels[0] = App.Loc("interface.tab_general");    // 常规与效果
         _tabLabels[1] = App.Loc("interface.tab_overlay");    // 浮层与胶囊
@@ -164,13 +165,16 @@ internal sealed class InterfaceModule : IModule
             SavePendingPositional();
     }
 
+    private string HudEditLabel => _hudEditMode?.IsActive == true
+        ? App.Loc("hud_edit.done") // 完成并锁定
+        : App.Loc("hud_edit.enter"); // HUD 布局编辑
+
     private void DrawHudEditHeaderAction()
     {
         if (_hudEditMode is null)
             return;
 
-        var label = _hudEditMode.IsActive ? App.Loc("hud_edit.done") : App.Loc("hud_edit.enter"); // 完成并锁定 / HUD 布局编辑
-        if (IslandButton.Draw("##interface-hud-edit", label, IslandButtonKind.Primary, UiColors.Accent()))
+        if (IslandButton.Draw("##interface-hud-edit", HudEditLabel, IslandButtonKind.Primary, UiColors.Accent()))
             _hudEditMode.Toggle();
     }
 
@@ -265,34 +269,34 @@ internal sealed class InterfaceModule : IModule
             return;
 
         var window = _configuration.GlassOpacity;
-        if (OpacitySlider("iface-glass-win", App.Loc("config.glass_opacity"), ref window)) // 窗口不透明度
+        if (OpacitySlider("iface-glass-win", App.Loc("config.glass_opacity"), ref window, out var windowEdited)) // 窗口不透明度
         {
             _configuration.GlassOpacity = window;
             UiGlass.Opacity = window;
         }
 
         var panel = _configuration.GlassPanelOpacity;
-        if (OpacitySlider("iface-glass-panel", App.Loc("config.glass_panel_opacity"), ref panel)) // 浮层不透明度
+        if (OpacitySlider("iface-glass-panel", App.Loc("config.glass_panel_opacity"), ref panel, out var panelEdited)) // 浮层不透明度
         {
             _configuration.GlassPanelOpacity = panel;
             UiGlass.PanelOpacity = panel;
         }
 
         var card = _configuration.GlassCardOpacity;
-        if (OpacitySlider("iface-glass-card", App.Loc("config.glass_card_opacity"), ref card)) // 卡片不透明度
+        if (OpacitySlider("iface-glass-card", App.Loc("config.glass_card_opacity"), ref card, out var cardEdited)) // 卡片不透明度
         {
             _configuration.GlassCardOpacity = card;
             UiGlass.CardOpacity = card;
         }
 
         var blur = Math.Clamp(_configuration.GlassBlur, 0f, UiGlass.MaxBlur);
-        if (SettingRow.SliderFloat("iface-glass-blur", App.Loc("config.glass_blur"), ref blur, 0f, UiGlass.MaxBlur, "%.1f",
-                description: App.Loc("config.glass_blur_hint"))) // 模糊程度
+        if (SettingRow.SliderFloat("iface-glass-blur", App.Loc("config.glass_blur"), ref blur, 0f, UiGlass.MaxBlur,
+                out var blurEdited, "%.1f", description: App.Loc("config.glass_blur_hint"))) // 模糊程度
         {
             _configuration.GlassBlur = blur;
             UiGlass.Blur = blur;
         }
-        if (ImGui.IsItemDeactivatedAfterEdit())
+        if (windowEdited || panelEdited || cardEdited || blurEdited)
             _configuration.Save(_pluginInterface);
 
         UiLayout.Spacer();
@@ -319,6 +323,7 @@ internal sealed class InterfaceModule : IModule
                 ref size,
                 Configuration.MinDockIconSize,
                 Configuration.MaxDockIconSize,
+                out var sizeEdited,
                 description: App.Loc("config.dock_icon_size_hint"),
                 onReset: size != Configuration.DefaultDockIconSize
                     ? () => { _configuration.DockIconSize = Configuration.DefaultDockIconSize; _configuration.Save(_pluginInterface); }
@@ -327,20 +332,18 @@ internal sealed class InterfaceModule : IModule
         {
             _configuration.DockIconSize = size;
         }
-        if (ImGui.IsItemDeactivatedAfterEdit())
+        if (sizeEdited)
             _configuration.Save(_pluginInterface);
     }
 
     // 一条不透明度滑杆（按百分比显示）：拖动时当帧生效，松手才落盘。返回这一帧值是否变了。
-    private bool OpacitySlider(string id, string label, ref float value)
+    private static bool OpacitySlider(string id, string label, ref float value, out bool deactivatedAfterEdit)
     {
         var percent = Math.Clamp(value, UiGlass.MinOpacity, 1f) * 100f;
-        var changed = SettingRow.SliderFloat(id, label, ref percent, UiGlass.MinOpacity * 100f, 100f, "%.0f%%",
-            description: App.Loc("config.glass_opacity_hint")); // 数值越低越透明；文字看不清时可适当调高。
+        var changed = SettingRow.SliderFloat(id, label, ref percent, UiGlass.MinOpacity * 100f, 100f,
+            out deactivatedAfterEdit, "%.0f%%", description: App.Loc("config.glass_opacity_hint")); // 数值越低越透明；文字看不清时可适当调高。
         if (changed)
             value = percent / 100f;
-        if (ImGui.IsItemDeactivatedAfterEdit())
-            _configuration.Save(_pluginInterface);
         return changed;
     }
 

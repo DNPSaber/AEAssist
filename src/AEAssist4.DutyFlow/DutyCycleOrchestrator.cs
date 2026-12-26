@@ -281,6 +281,12 @@ public readonly struct DutyCycleContext
     /// <summary>玩家当前等级。</summary>
     public byte PlayerLevel { get; init; }
 
+    /// <summary>玩家当前平均装等；0 表示未知（不做装等过滤）。</summary>
+    public int PlayerItemLevel { get; init; }
+
+    /// <summary>按 ContentFinderConditionId 查询副本需求装等；null 或返回 0 表示无需求/未知。</summary>
+    public Func<uint, int>? DutyItemLevelRequired { get; init; }
+
     /// <summary>对应排本面板当前是否已打开。</summary>
     public bool IsDutyPanelOpen { get; init; }
 
@@ -586,12 +592,24 @@ public sealed class DutyCycleOrchestrator
         byte playerLevel,
         out DutyFlowDocument document,
         out uint conditionId) =>
-        TrySelectDutyForLevel(plan, playerLevel, out document, out conditionId, out _);
+        TrySelectDutyForLevel(plan, playerLevel, 0, null, out document, out conditionId, out _);
+
+    /// <summary>自动按等级匹配时同时过滤装等：等级够但装等不够的副本跳过，选能进的最高等。</summary>
+    public bool TrySelectDutyForLevel(
+        DutyCyclePlan plan,
+        byte playerLevel,
+        int playerItemLevel,
+        Func<uint, int>? dutyItemLevelRequired,
+        out DutyFlowDocument document,
+        out uint conditionId) =>
+        TrySelectDutyForLevel(plan, playerLevel, playerItemLevel, dutyItemLevelRequired, out document, out conditionId, out _);
 
     /// <summary>按等级段规则或显式指定副本解析目标副本，并强制校验入口模式支持性。</summary>
     public bool TrySelectDutyForLevel(
         DutyCyclePlan plan,
         byte playerLevel,
+        int playerItemLevel,
+        Func<uint, int>? dutyItemLevelRequired,
         out DutyFlowDocument document,
         out uint conditionId,
         out string errorDetail)
@@ -683,6 +701,10 @@ public sealed class DutyCycleOrchestrator
             var doc = all[i];
             if (playerLevel < doc.MinLevel || !SupportsEntryMode(doc, plan.EntryMode))
                 continue;
+            // 装等不够进不去的副本跳过，避免自动匹配选到最高等却卡在入口。
+            if (playerItemLevel > 0 && dutyItemLevelRequired is not null
+                && dutyItemLevelRequired(doc.ContentFinderConditionId) > playerItemLevel)
+                continue;
             if (best is null
                 || doc.MinLevel > best.MinLevel
                 || (doc.MinLevel == best.MinLevel && doc.TerritoryId > best.TerritoryId)
@@ -699,7 +721,7 @@ public sealed class DutyCycleOrchestrator
 
         document = null!;
         conditionId = 0u;
-        errorDetail = $"No matching DutyFlowDocument found in catalog for level {playerLevel} and entry mode '{plan.EntryMode}'.";
+        errorDetail = $"No matching DutyFlowDocument found in catalog for level {playerLevel}, average item level {playerItemLevel} and entry mode '{plan.EntryMode}'.";
         return false;
     }
 
@@ -777,7 +799,7 @@ public sealed class DutyCycleOrchestrator
                     return BuildResult(default);
                 }
 
-                if (!TrySelectDutyForLevel(_plan, ctx.PlayerLevel, out var selected, out var conditionId, out var selectError))
+                if (!TrySelectDutyForLevel(_plan, ctx.PlayerLevel, ctx.PlayerItemLevel, ctx.DutyItemLevelRequired, out var selected, out var conditionId, out var selectError))
                     return EnterError(selectError);
 
                 var runnable = _flowEngine.CheckRunnable(selected);

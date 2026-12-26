@@ -17,14 +17,15 @@ internal static class AboutLayout
         float TotalHeight);
 
     /// <summary>按可用宽度计算贡献者卡片网格的列数、单卡宽高与总高度。</summary>
-    internal static ContributorGridMetrics ComputeContributorGrid(float availableWidthPx, float scale, int itemCount)
+    internal static ContributorGridMetrics ComputeContributorGrid(
+        float availableWidthPx, float scale, int itemCount, float minWidthPx = 0f, float minHeightPx = 0f)
     {
         var safeScale = MathF.Max(0.5f, scale);
         var safeAvail = MathF.Max(1f, availableWidthPx);
         var gapX = MathF.Floor(ContributorGridLogicalGap * safeScale);
         var gapY = MathF.Floor(ContributorGridLogicalGap * safeScale);
-        var minTileW = ContributorMinTileLogicalWidth * safeScale;
-        var tileH = MathF.Floor(ContributorTileLogicalHeight * safeScale);
+        var minTileW = MathF.Max(ContributorMinTileLogicalWidth * safeScale, MathF.Ceiling(minWidthPx));
+        var tileH = MathF.Max(MathF.Floor(ContributorTileLogicalHeight * safeScale), MathF.Ceiling(minHeightPx));
 
         var columns = Math.Clamp((int)MathF.Floor((safeAvail + gapX) / (minTileW + gapX)), 1, MaxContributorColumns);
         var tileW = MathF.Floor((safeAvail - gapX * (columns - 1)) / columns);

@@ -132,8 +132,9 @@ internal static class RedMageGcdRules
 
         foreach (ref readonly var member in ctx.Frame.Party.Span)
         {
-            if (!PartyQuery.IsAllyReachable(ctx.Frame, member, HealRange)
-                || FrameQuery.HpPercent(member) is not { } hp || hp >= lowest)
+            if (FrameQuery.HpPercent(member) is not { } hp || hp >= lowest
+                || !PartyQuery.IsAllyReachable(ctx.Frame, member, HealRange)
+                || !TargetQuery.IsReachableOrUnknown(ctx.Frame, Vercure.Key, member.ObjectId))
                 continue;
             lowest = hp;
             targetId = member.ObjectId;

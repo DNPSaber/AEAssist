@@ -778,6 +778,41 @@ public sealed class DutyFlowAuditFixesTests
     }
 
     [Fact]
+    public void AutoByLevelSkipsDutiesAbovePlayerItemLevel()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("ae4-df-ilvl-").FullName;
+        try
+        {
+            var doc90 = new DutyFlowDocument { TerritoryId = 900u, ContentFinderConditionId = 900u, DutyKey = "d900", MinLevel = 90, Nodes = [new DutyFlowNode { Id = "n1", Position = new DutyFlowVector3(0f, 1f, 0f) }] };
+            var doc100 = new DutyFlowDocument { TerritoryId = 1000u, ContentFinderConditionId = 1000u, DutyKey = "d1000", MinLevel = 100, Nodes = [new DutyFlowNode { Id = "n1", Position = new DutyFlowVector3(0f, 1f, 0f) }] };
+            File.WriteAllText(Path.Combine(tempDir, "900.flow.json"), JsonSerializer.Serialize(doc90, DutyFlowJsonContext.Default.DutyFlowDocument));
+            File.WriteAllText(Path.Combine(tempDir, "1000.flow.json"), JsonSerializer.Serialize(doc100, DutyFlowJsonContext.Default.DutyFlowDocument));
+
+            var catalog = new DutyFlowCatalog();
+            Assert.Equal(2, catalog.LoadFromDirectory(tempDir));
+            var orch = new DutyCycleOrchestrator(catalog, new StubCyclePort(), new PrepAndRecoveryPlanner(new StubPrepPort()), new DutyFlowEngine(new StubFlowPort()));
+            var plan = new DutyCyclePlan { EntryMode = DutyEntryMode.DutySupport };
+
+            // 等级 100 但装等只有 600，100 级本需求 690：应退而选 90 级本。
+            Assert.True(orch.TrySelectDutyForLevel(plan, 100, 600, cfc => cfc == 1000u ? 690 : 0, out var selected, out _));
+            Assert.Equal(900u, selected.TerritoryId);
+
+            // 装等足够时仍选最高等；装等未知（0）时不做过滤，保持原行为。
+            Assert.True(orch.TrySelectDutyForLevel(plan, 100, 700, cfc => cfc == 1000u ? 690 : 0, out selected, out _));
+            Assert.Equal(1000u, selected.TerritoryId);
+            Assert.True(orch.TrySelectDutyForLevel(plan, 100, 0, cfc => 999, out selected, out _));
+            Assert.Equal(1000u, selected.TerritoryId);
+
+            // 所有符合等级的副本装等都超过玩家时无本可选，返回 false。
+            Assert.False(orch.TrySelectDutyForLevel(plan, 100, 600, _ => 690, out _, out _));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void OrchestratorThrottlesConfirmHandlesWithdrawalResetsOnStopAndTieBreaksDeterministically()
     {
         var tempDir = Directory.CreateTempSubdirectory("ae4-df-orch-").FullName;

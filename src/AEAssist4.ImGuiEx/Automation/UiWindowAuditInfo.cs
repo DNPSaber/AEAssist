@@ -14,7 +14,7 @@ public sealed record UiWindowAuditInfo(
     Vector2 Size,
     // 窗口内部内容裁切矩形左上角。
     Vector2 InnerMin,
-    // 窗口内部内容裁切矩形右下角。
+    // 窗口内部内容可达的右下角（含父窗向下滚动可露出的部分）。
     Vector2 InnerMax,
     // 当前横向与纵向最大可滚动范围。
     Vector2 ScrollMax,
