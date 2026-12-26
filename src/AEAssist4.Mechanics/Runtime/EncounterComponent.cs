@@ -73,6 +73,8 @@ public abstract class EncounterComponent
     public virtual void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec) { }
     /// <summary>12. 实体咏唱结束。</summary>
     public virtual void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec) { }
+    /// <summary>12b. 实体咏唱被打断或取消。</summary>
+    public virtual void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec) { }
     /// <summary>13. 技能战果结算。</summary>
     public virtual void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec) { }
     /// <summary>14. 头顶标点。</summary>

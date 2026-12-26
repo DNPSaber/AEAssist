@@ -116,6 +116,27 @@ public sealed class LineOfSightAoeComponent : EncounterComponent
     }
 
     /// <inheritdoc />
+    public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (cast.ActionId == ActionId)
+            _active = false;
+    }
+
+    /// <inheritdoc />
+    public override void OnActorDeath(in EncounterActor actor, float nowSec)
+    {
+        if (_active && _casterId == actor.EntityId)
+            _active = false;
+    }
+
+    /// <inheritdoc />
+    public override void OnActorDestroyed(in EncounterActor actor, float nowSec)
+    {
+        if (_active && _casterId == actor.EntityId)
+            _active = false;
+    }
+
+    /// <inheritdoc />
     public override void Update(in EncounterWorldView world)
     {
         if (_active && world.NowSec > _endSec + 0.15f)

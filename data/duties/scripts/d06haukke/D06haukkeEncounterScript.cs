@@ -68,8 +68,9 @@ public sealed class D06haukkeEncounterScript : MultiBossEncounterScript
         public override string DutyKey => Key;
         public override uint TerritoryId => MapTerritoryId;
 
+        // Source: data/duties/flows/1040.flow.json (boss_1_d061manor_claviger, DataId 272)
         public D061ManorClavigerModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Rect(new Vector2(0.3f, 0.1f), 21.8f, 14.6f))
         {
             RegisterComponents();
         }
@@ -77,7 +78,7 @@ public sealed class D06haukkeEncounterScript : MultiBossEncounterScript
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(0.3f, 0.1f), 21.8f, 14.6f));
             b.SimpleAoe(705u, HazardShape.Circle, 9.4f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(855u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         }

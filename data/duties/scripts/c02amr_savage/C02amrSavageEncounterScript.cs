@@ -30,14 +30,14 @@ public sealed class C02amrSavageEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public C020STrash1Module()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Rect(new Vector2(0f, 0f), 19.5f, 19.5f))
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/Criterion/C02AMR/C020Trash/C020Trash1.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(0f, 0f), 19.5f, 19.5f));
             b.Oid(0x3FA2u, 10, isBoss: true);
         }
     }
@@ -100,14 +100,14 @@ public sealed class C02amrSavageEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public C020STrash2Module()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Rect(new Vector2(300f, 0f), 19.5f, 39.5f))
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/Criterion/C02AMR/C020Trash/C020Trash2.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(300f, 0f), 19.5f, 39.5f));
             b.Oid(0x3F9Fu, 10, isBoss: true);
         }
     }

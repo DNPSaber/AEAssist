@@ -135,14 +135,19 @@ public sealed class D10anamnesisAnyderEncounterScript : MultiBossEncounterScript
                 if (_count == 0)
                     return;
 
-                var minEndSec = _aoes[0].EndSec;
-                for (var i = 1; i < _count; i++)
-                    if (_aoes[i].EndSec < minEndSec) minEndSec = _aoes[i].EndSec;
+                var minEndSec = float.MaxValue;
+                for (var i = 0; i < _count; i++)
+                {
+                    if (_aoes[i].EndSec >= world.NowSec - 0.1f && _aoes[i].EndSec < minEndSec)
+                        minEndSec = _aoes[i].EndSec;
+                }
+                if (minEndSec == float.MaxValue)
+                    return;
                 var deadline = minEndSec + 1f;
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var aoe = ref _aoes[i];
-                    if (aoe.EndSec >= deadline)
+                    if (aoe.EndSec < world.NowSec - 0.1f || aoe.EndSec >= deadline)
                         continue;
 
                     var spec = HazardSpec.Rect(

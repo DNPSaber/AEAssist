@@ -16,14 +16,14 @@ public sealed class Ex4ifritEncounterScript : EcsEncounterModule
     public override uint TerritoryId => MapTerritoryId;
 
     public Ex4ifritEncounterScript()
-        : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+        : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 19.5f))
     {
     }
 
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: RealmReborn/Extreme/Ex4Ifrit/Ex4Ifrit.cs
-        b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+        b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 19.5f));
         b.Oid(0xD3u, 10, isBoss: true);
         b.SimpleAoe(1677u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(1528u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);

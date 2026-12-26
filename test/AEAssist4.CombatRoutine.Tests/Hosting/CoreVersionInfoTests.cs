@@ -1,3 +1,4 @@
+using System.Reflection;
 using AEAssist4.Framework;
 using Xunit;
 
@@ -18,7 +19,13 @@ public sealed class CoreVersionInfoTests
     {
         var header = CoreVersionInfo.Create().DisplayText;
 #if DEBUG
-        Assert.Matches(@"^v\d+\.\d+\.\d+ Debug · \d{4}-\d{2}-\d{2}$", header);
+        var buildDate = typeof(CoreVersionInfo).Assembly
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(a => a.Key == "BuildDate")?.Value;
+        var pattern = string.IsNullOrEmpty(buildDate)
+            ? @"^v\d+\.\d+\.\d+ Debug$"
+            : @"^v\d+\.\d+\.\d+ Debug · \d{4}-\d{2}-\d{2}$";
+        Assert.Matches(pattern, header);
 #else
         Assert.Matches(@"^v\d+\.\d+\.\d+ · \d{4}-\d{2}-\d{2}$", header);
 #endif

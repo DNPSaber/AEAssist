@@ -38,10 +38,10 @@ public sealed class TetherComponent : EncounterComponent
         uint tetherId,
         TetherMechanicKind kind,
         float distanceYalms = 20f,
-        float durationSec = 8f,
+        float durationSec = 15f,
         bool tanksOnlyIntercept = true,
         uint actionId = 0u,
-        float relativeBreakDeltaYalms = 12f,
+        float relativeBreakDeltaYalms = 0f,
         bool useRelativeBreakDistance = false)
         : base(module)
     {
@@ -100,6 +100,8 @@ public sealed class TetherComponent : EncounterComponent
             if (_tethers[i].SourceId == source.EntityId && _tethers[i].TargetId == tether.TargetEntityId)
             {
                 _tethers[i].StartSec = nowSec;
+                _tethers[i].InitialDistanceYalms = 0f;
+                _tethers[i].HasInitialDistance = false;
                 return;
             }
         }
@@ -114,9 +116,11 @@ public sealed class TetherComponent : EncounterComponent
             return;
         for (var i = _count - 1; i >= 0; i--)
         {
-            if (_tethers[i].SourceId != source.EntityId)
-                continue;
-            if (tether.TargetEntityId != 0UL && _tethers[i].TargetId != tether.TargetEntityId)
+            var directMatch = _tethers[i].SourceId == source.EntityId
+                && (tether.TargetEntityId == 0UL || _tethers[i].TargetId == tether.TargetEntityId);
+            var reverseMatch = _tethers[i].TargetId == source.EntityId
+                && (tether.TargetEntityId == 0UL || _tethers[i].SourceId == tether.TargetEntityId);
+            if (!directMatch && !reverseMatch)
                 continue;
             RemoveAt(i);
         }
@@ -150,7 +154,8 @@ public sealed class TetherComponent : EncounterComponent
         for (var i = 0; i < _count; i++)
         {
             ref var t = ref _tethers[i];
-            if (!world.TryFindActor(t.SourceId, out var src) || !world.TryFindActor(t.TargetId, out var dst))
+            if (!world.TryFindActor(t.SourceId, out var src) || src.IsDead
+                || !world.TryFindActor(t.TargetId, out var dst) || dst.IsDead)
                 continue;
             if (Kind == TetherMechanicKind.Chains && !t.HasInitialDistance)
             {
@@ -192,7 +197,8 @@ public sealed class TetherComponent : EncounterComponent
                 continue;
 
             var partner = selfId == t.SourceId ? dst : src;
-            var requiredDist = ResolveDistance(in t);
+            var arenaSpec = world.Arena;
+            var requiredDist = ClampDistanceToArenaExtent(ResolveDistance(in t), partner.PosXZ, in arenaSpec);
             sink.SubmitCoupledBand(new CoupledBandSpec
             {
                 RuleId = 8600u ^ TetherId,
@@ -225,10 +231,62 @@ public sealed class TetherComponent : EncounterComponent
             return DistanceYalms;
         if (UseRelativeBreakDistance)
             return MathF.Max(2f, entry.InitialDistanceYalms + RelativeBreakDeltaYalms);
-        // 锁链建链初始间距已不小于阈值时补充相对增量，避免 L0Stay 站死不拉断。
-        if (RelativeBreakDeltaYalms > 0f && entry.InitialDistanceYalms >= DistanceYalms)
-            return entry.InitialDistanceYalms + RelativeBreakDeltaYalms;
+        // 默认关闭相对增量；显式启用时取连续最大值，消除在 Initial == DistanceYalms 处的阶跃跳变。
+        if (RelativeBreakDeltaYalms > 0f)
+            return MathF.Max(DistanceYalms, entry.InitialDistanceYalms + RelativeBreakDeltaYalms);
         return DistanceYalms;
+    }
+
+    /// <summary>按场地最大可行跨度裁剪拉断距离，避免超过场地极限强行触发 Unavoidable（零堆分配）。</summary>
+    internal static float ClampDistanceToArenaExtent(float requiredDist, Vector2 partnerPosXZ, in ArenaBoundsSpec arena)
+    {
+        var maxDist = ComputeMaxFeasibleDistance(partnerPosXZ, in arena);
+        if (!float.IsFinite(maxDist) || maxDist <= 0.1f)
+            return requiredDist;
+        return MathF.Min(requiredDist, maxDist);
+    }
+
+    private static float ComputeMaxFeasibleDistance(Vector2 originXZ, in ArenaBoundsSpec arena)
+    {
+        var inset = MathF.Max(0f, arena.PlayerEdgeInsetYalms);
+        if (arena.Shape == ArenaShape.Unbounded)
+            return float.PositiveInfinity;
+
+        if (arena.Shape == ArenaShape.ConvexPolygon || (arena.Shape == ArenaShape.CustomDiff && arena.VertexCount >= 3))
+        {
+            var count = Math.Min(arena.VertexCount, (byte)8);
+            var verts = arena.Vertices;
+            var bestSq = 0f;
+            for (var i = 0; i < count; i++)
+            {
+                var dSq = Vector2.DistanceSquared(originXZ, verts[i]);
+                if (dSq > bestSq)
+                    bestSq = dSq;
+            }
+            return bestSq > 0f ? MathF.Max(0f, MathF.Sqrt(bestSq) - inset) : float.PositiveInfinity;
+        }
+
+        if (arena.HalfLength > 0f && arena.Shape is ArenaShape.Rect or ArenaShape.CustomDiff)
+        {
+            var effW = MathF.Max(0f, arena.HalfWidthOrRadius - inset);
+            var effL = MathF.Max(0f, arena.HalfLength - inset);
+            var (sin, cos) = MathF.SinCos(arena.RotationRad);
+            var f = new Vector2(sin, cos) * effL;
+            var s = new Vector2(cos, -sin) * effW;
+            var d0 = Vector2.DistanceSquared(originXZ, arena.CenterXZ + f + s);
+            var d1 = Vector2.DistanceSquared(originXZ, arena.CenterXZ + f - s);
+            var d2 = Vector2.DistanceSquared(originXZ, arena.CenterXZ - f + s);
+            var d3 = Vector2.DistanceSquared(originXZ, arena.CenterXZ - f - s);
+            return MathF.Sqrt(MathF.Max(MathF.Max(d0, d1), MathF.Max(d2, d3)));
+        }
+
+        if (arena.Shape is ArenaShape.Circle or ArenaShape.CustomDiff && arena.HalfWidthOrRadius > 0f)
+        {
+            var effR = MathF.Max(0f, arena.HalfWidthOrRadius - inset);
+            return Vector2.Distance(originXZ, arena.CenterXZ) + effR;
+        }
+
+        return float.PositiveInfinity;
     }
 
     private void RemoveAt(int index)

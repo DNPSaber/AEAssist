@@ -383,16 +383,25 @@ public sealed class TEnuo1361EncounterScript : EcsEncounterModule
 
         public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
-            // Live TetherBroken arrives with TetherId == 0u; match strictly by source entity id.
-            for (var i = 0; i < MaxJumps; i++)
+            // TetherBroken can arrive with TetherId == 0u; clear preview jumps only and keep chasers alive
+            // so a Wave-2 Tether immediately reuses the slot instead of regressing to the 6s initial delay.
+            if (tether.TetherId == 0u || tether.TetherId == TetherNaughtHuntJump)
             {
-                if (_jumps[i].Active && _jumps[i].SourceId == source.EntityId)
-                    _jumps[i].Active = false;
+                for (var i = 0; i < MaxJumps; i++)
+                {
+                    if (_jumps[i].Active && _jumps[i].SourceId == source.EntityId &&
+                        (tether.TargetEntityId == 0UL || _jumps[i].TargetId == tether.TargetEntityId))
+                        _jumps[i].Active = false;
+                }
             }
-            for (var i = 0; i < MaxChasers; i++)
+            if (tether.TetherId == 0u || tether.TetherId == TetherNaughtHuntFirst)
             {
-                if (_chasers[i].Active && _chasers[i].SourceId == source.EntityId)
-                    _chasers[i].Active = false;
+                for (var i = 0; i < MaxChasers; i++)
+                {
+                    if (_chasers[i].Active && _chasers[i].SourceId == source.EntityId &&
+                        (tether.TargetEntityId == 0UL || _chasers[i].TargetId == tether.TargetEntityId))
+                        _chasers[i].TargetId = 0UL;
+                }
             }
         }
 

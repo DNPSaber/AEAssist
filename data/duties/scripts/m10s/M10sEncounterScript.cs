@@ -1204,6 +1204,9 @@ public sealed class M10sEncounterScript : EcsEncounterModule
 
             if (_activeKind == Kind.Stack)
             {
+                var slots = default(SlotCandidateBuffer8);
+                var slotCount = 0;
+                GoalHintSpec singleGoal = default;
                 for (var i = 0; i < world.Party.Length; i++)
                 {
                     var m = world.Party[i];
@@ -1213,7 +1216,7 @@ public sealed class M10sEncounterScript : EcsEncounterModule
                     if (useWater && !_debuffs.WaterMask.Has(slot))
                         continue;
 
-                    sink.SubmitGoal(new GoalHintSpec
+                    singleGoal = new GoalHintSpec
                     {
                         Kind = GoalHintKind.StackOnAlly,
                         TargetXZ = m.PosXZ,
@@ -1224,6 +1227,34 @@ public sealed class M10sEncounterScript : EcsEncounterModule
                         StartSec = _startSec,
                         EndSec = _endSec,
                         IsMandatory = false
+                    };
+                    if (slotCount < 8)
+                    {
+                        slots[slotCount] = new SlotCandidateSpec
+                        {
+                            SlotIndex = (byte)slotCount,
+                            AnchorXZ = m.PosXZ,
+                            CoreRadiusYalms = 5f,
+                            AllowedPositions = PartyPositionMask.All,
+                            ForbiddenPartyMask = forbidden,
+                            IsVitalSlot = false
+                        };
+                        slotCount++;
+                    }
+                }
+                if (slotCount == 1)
+                    sink.SubmitGoal(in singleGoal);
+                else if (slotCount >= 2)
+                {
+                    sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                    {
+                        RuleId = 0x10501u,
+                        StageIndex = 0,
+                        Mode = SlotAssignmentMode.PriorityQueue,
+                        SlotCount = (byte)slotCount,
+                        Slots = slots,
+                        ResolveAtSec = _endSec,
+                        AllowedPartyMask = allowed
                     });
                 }
             }

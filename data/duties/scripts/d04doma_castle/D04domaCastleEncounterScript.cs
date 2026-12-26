@@ -129,7 +129,7 @@ public sealed class D04domaCastleEncounterScript : MultiBossEncounterScript
 
         public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
-            if (tether.TetherId != TetherId)
+            if (tether.TetherId != 0u && tether.TetherId != TetherId)
                 return;
             for (var i = _count - 1; i >= 0; i--)
             {

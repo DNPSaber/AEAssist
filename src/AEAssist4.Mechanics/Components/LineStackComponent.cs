@@ -10,6 +10,8 @@ namespace AEAssist4.Mechanics;
 /// </summary>
 public sealed class LineStackComponent : EncounterComponent
 {
+    private const float SnapshotWindowSec = 0.35f;
+
     private bool _active;
     private ulong _sourceId;
     private ulong _targetId;
@@ -167,11 +169,12 @@ public sealed class LineStackComponent : EncounterComponent
         {
             if (_protectObstacleDataIds.Length > 0)
             {
+                var protectStart = MathF.Max(world.NowSec, _endSec - SnapshotWindowSec);
                 ObstacleProtectionHelper.EmitLineStackProtectionCones(
                     in world, sink, sourcePos, _protectObstacleDataIds, HalfWidthYalms, LengthYalms * 2f,
-                    _startSec, _endSec, (ResolveActionId != 0u ? ResolveActionId : IconId) ^ 0x53000000u,
+                    protectStart, _endSec, (ResolveActionId != 0u ? ResolveActionId : IconId) ^ 0x53000000u,
                     _skipCoveredByActionIds, _skipCoveringRadiusYalms,
-                    actionId: ResolveActionId != 0u ? ResolveActionId : CastActionId);
+                    actionId: 0u);
             }
             return;
         }

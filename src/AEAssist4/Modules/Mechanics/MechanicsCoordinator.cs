@@ -361,6 +361,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             _freezingPreferredDir = Vector2.Zero;
             _objectiveBuilder.ClearFrameTransient();
             _plannerRuntime.ResetTransientAndInvalidateEpoch(resetUnplannedHits: false);
+            _plannerRuntime.ClearVisualSnapshot();
             _actuationBridge.ClearForUnavailableFrame(resetActuationCoordinator: false);
             return;
         }
@@ -422,6 +423,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         _perception.OnFrameUnavailable();
         _objectiveBuilder.ClearFrameTransient();
         _plannerRuntime.ResetTransientAndInvalidateEpoch(resetUnplannedHits: true);
+        _plannerRuntime.ClearVisualSnapshot();
         _actuationBridge.ClearForUnavailableFrame(resetActuationCoordinator: true);
     }
 

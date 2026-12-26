@@ -24,8 +24,9 @@ public sealed class D14praetoriumEncounterScript : MultiBossEncounterScript
 
     private sealed class D141ColossusModule : EncounterModule
     {
+        // Source: data/duties/flows/1044.flow.json (boss_1_d141colossus, DataId 14450)
         public D141ColossusModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Circle(new Vector2(192f, 0f), 20f))
         {
             RegisterComponents();
         }

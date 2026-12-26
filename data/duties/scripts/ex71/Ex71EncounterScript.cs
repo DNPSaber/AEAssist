@@ -1230,6 +1230,9 @@ public sealed class Ex71EncounterScript : EcsEncounterModule
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
             var selfSlot = world.PlayerSlot;
+            var stackSlots = default(SlotCandidateBuffer8);
+            var stackCount = 0;
+            GoalHintSpec singleStackGoal = default;
             for (var i = 0; i < world.Party.Length; i++)
             {
                 var m = world.Party[i];
@@ -1261,7 +1264,7 @@ public sealed class Ex71EncounterScript : EcsEncounterModule
                 }
                 else if (_bootEnd[slot] > world.NowSec && (selfSlot < 0 || _flareEnd[selfSlot] <= world.NowSec))
                 {
-                    sink.SubmitGoal(new GoalHintSpec
+                    singleStackGoal = new GoalHintSpec
                     {
                         Kind = GoalHintKind.StackOnAlly,
                         TargetXZ = m.PosXZ,
@@ -1271,8 +1274,35 @@ public sealed class Ex71EncounterScript : EcsEncounterModule
                         StartSec = world.NowSec,
                         EndSec = _bootEnd[slot],
                         IsMandatory = true
-                    });
+                    };
+                    if (stackCount < 8)
+                    {
+                        stackSlots[stackCount] = new SlotCandidateSpec
+                        {
+                            SlotIndex = (byte)stackCount,
+                            AnchorXZ = m.PosXZ,
+                            CoreRadiusYalms = 6f,
+                            AllowedPositions = PartyPositionMask.All,
+                            IsVitalSlot = true
+                        };
+                        stackCount++;
+                    }
                 }
+            }
+            if (stackCount == 1 && (selfSlot < 0 || _flareEnd[selfSlot] <= world.NowSec))
+                sink.SubmitGoal(in singleStackGoal);
+            else if (stackCount >= 2 && (selfSlot < 0 || _flareEnd[selfSlot] <= world.NowSec))
+            {
+                sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                {
+                    RuleId = AidAbsoluteAuthorityExpansion,
+                    StageIndex = 0,
+                    Mode = SlotAssignmentMode.PriorityQueue,
+                    SlotCount = (byte)stackCount,
+                    Slots = stackSlots,
+                    ResolveAtSec = singleStackGoal.EndSec,
+                    AllowedPartyMask = PartyBitMask.All8
+                });
             }
 
             if (_heelActive)
@@ -1537,7 +1567,7 @@ public sealed class Ex71EncounterScript : EcsEncounterModule
 
         public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
-            if (tether.TetherId != TetherGravityRay)
+            if (tether.TetherId != 0u && tether.TetherId != TetherGravityRay)
                 return;
             for (var i = _rayCount - 1; i >= 0; i--)
             {
@@ -1935,7 +1965,7 @@ public sealed class Ex71EncounterScript : EcsEncounterModule
 
         public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
-            if (tether.TetherId is TetherRushShort or TetherRushLong)
+            if (tether.TetherId == 0u || tether.TetherId is TetherRushShort or TetherRushLong)
             {
                 var idx = FindRush(source.EntityId);
                 if (idx >= 0)
@@ -1945,7 +1975,7 @@ public sealed class Ex71EncounterScript : EcsEncounterModule
                     _rushes[idx].TargetId = 0UL;
                 }
             }
-            else if (tether.TetherId == TetherIceDart)
+            if (tether.TetherId == 0u || tether.TetherId == TetherIceDart)
             {
                 if ((uint)source.PartySlot < 8u)
                     _iceDartMask = (byte)(_iceDartMask & ~(1 << source.PartySlot));

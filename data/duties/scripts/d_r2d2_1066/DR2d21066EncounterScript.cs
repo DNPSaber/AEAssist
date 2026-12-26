@@ -269,8 +269,7 @@ public sealed class DR2d21066EncounterScript : MultiBossEncounterScript
             // Source: Heavensward/Dungeon/D04TheVault/D043SerCharibert.cs
             // Pending verified Dawn/Dusk Knight entity DataIds (4154/4155 are uncast ActionEffects from fixed-position helper DataId 3365,
             // shared with 4146/4148; knight entities are not present in 0048 frame.actors). Do not bind to 3365u.
-            ActivatePersistentComponent(new VoidzoneComponent(this, 2f, entityDataId: 0u, dropActionId: 0u));
-            ActivatePersistentComponent(new VoidzoneComponent(this, 2f, entityDataId: 0u, dropActionId: 0u));
+            // Removed dead VoidzoneComponent(2f, entityDataId: 0u, dropActionId: 0u) no-op stubs.
             ActivatePersistentComponent(new HolyChainComponent(this));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 4146u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 4152u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));

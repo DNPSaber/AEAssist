@@ -191,14 +191,19 @@ public sealed partial class Ba1artEncounterScript
                 if (_count == 0)
                     return;
 
-                var minEndSec = _entries[0].EndSec;
-                for (var i = 1; i < _count; i++)
-                    if (_entries[i].EndSec < minEndSec) minEndSec = _entries[i].EndSec;
+                var minEndSec = float.MaxValue;
+                for (var i = 0; i < _count; i++)
+                {
+                    if (_entries[i].EndSec >= world.NowSec - 0.1f && _entries[i].EndSec < minEndSec)
+                        minEndSec = _entries[i].EndSec;
+                }
+                if (minEndSec == float.MaxValue)
+                    return;
                 var deadline = minEndSec + 1.0f;
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var e = ref _entries[i];
-                    if (e.EndSec >= deadline)
+                    if (e.EndSec < world.NowSec - 0.1f || e.EndSec >= deadline)
                         continue;
 
                     switch (e.Shape)

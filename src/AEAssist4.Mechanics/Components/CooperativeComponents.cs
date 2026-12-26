@@ -44,6 +44,42 @@ public sealed class Cleave : EncounterComponent
         }
     }
     /// <inheritdoc />
+    public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (ActionId != 0u && cast.ActionId == ActionId && (_casterId == 0UL || caster.EntityId == _casterId))
+        {
+            _activeCast = false;
+            _casterId = 0UL;
+        }
+    }
+    /// <inheritdoc />
+    public override void OnActorDeath(in EncounterActor actor, float nowSec)
+    {
+        if (_activeCast && _casterId == actor.EntityId)
+        {
+            _activeCast = false;
+            _casterId = 0UL;
+        }
+    }
+    /// <inheritdoc />
+    public override void OnActorDestroyed(in EncounterActor actor, float nowSec)
+    {
+        if (_activeCast && _casterId == actor.EntityId)
+        {
+            _activeCast = false;
+            _casterId = 0UL;
+        }
+    }
+    /// <inheritdoc />
+    public override void Update(in EncounterWorldView world)
+    {
+        if (_activeCast && world.NowSec > _castEndSec + 0.15f)
+        {
+            _activeCast = false;
+            _casterId = 0UL;
+        }
+    }
+    /// <inheritdoc />
     public override void RegisterOwnedIds(IMechanicSink sink)
     {
         if (ActionId != 0u)
@@ -89,6 +125,7 @@ public sealed class Cleave : EncounterComponent
 public sealed class Protean : EncounterComponent
 {
     private bool _active;
+    private ulong _casterId;
     private Vector2 _originXZ;
     private float _startSec;
     private float _endSec;
@@ -112,11 +149,30 @@ public sealed class Protean : EncounterComponent
     public byte StageIndex { get; }
 
     /// <inheritdoc />
-    public override void Reset() => _active = false;
+    public override void Reset() { _active = false; _casterId = 0UL; }
     /// <inheritdoc />
     public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
-        if (ActionId != 0u && cast.ActionId == ActionId) { _active = true; _originXZ = caster.PosXZ; _startSec = nowSec; _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f; }
+        if (ActionId != 0u && cast.ActionId == ActionId) { _active = true; _casterId = caster.EntityId; _originXZ = caster.PosXZ; _startSec = nowSec; _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f; }
+    }
+    /// <inheritdoc />
+    public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (_active && ActionId != 0u && cast.ActionId == ActionId && (_casterId == 0UL || caster.EntityId == _casterId))
+        {
+            _active = false;
+            _casterId = 0UL;
+        }
+    }
+    /// <inheritdoc />
+    public override void OnActorDeath(in EncounterActor actor, float nowSec)
+    {
+        if (_active && _casterId == actor.EntityId) { _active = false; _casterId = 0UL; }
+    }
+    /// <inheritdoc />
+    public override void OnActorDestroyed(in EncounterActor actor, float nowSec)
+    {
+        if (_active && _casterId == actor.EntityId) { _active = false; _casterId = 0UL; }
     }
     /// <inheritdoc />
     public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)

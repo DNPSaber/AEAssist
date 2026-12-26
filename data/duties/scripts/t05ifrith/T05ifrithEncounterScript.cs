@@ -16,14 +16,14 @@ public sealed class T05ifrithEncounterScript : EcsEncounterModule
     public override uint TerritoryId => MapTerritoryId;
 
     public T05ifrithEncounterScript()
-        : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+        : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 19.5f))
     {
     }
 
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: RealmReborn/Trial/T05IfritH/T05IfritH.cs
-        b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+        b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 19.5f));
         b.Oid(0xD1u, 10, isBoss: true);
         b.SimpleAoe(1359u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(1358u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);

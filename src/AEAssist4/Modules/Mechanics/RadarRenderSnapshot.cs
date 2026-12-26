@@ -248,6 +248,9 @@ public sealed class RadarRenderSnapshot
     /// <summary>Whether the encounter engine/script is active.</summary>
     public bool HasEncounterEngine { get; set; }
 
+    /// <summary>玩家当前是否处于战斗中（供脱战自动隐藏雷达使用）。</summary>
+    public bool InCombat { get; set; }
+
     /// <summary>当前帧阶段编排状态（用于 2D 雷达显示 PRE/COMMIT 站位标记）。</summary>
     public ChoreographyStage ChoreographyStage { get; set; }
 
@@ -309,6 +312,7 @@ public sealed class RadarRenderSnapshot
         NextWaypointXZ = Vector2.Zero;
         IsControlMovementActive = false;
         HasEncounterEngine = false;
+        InCombat = false;
         ChoreographyStage = ChoreographyStage.None;
         ChoreographyAnchorXZ = Vector2.Zero;
         ChoreographyToleranceYalms = 0f;

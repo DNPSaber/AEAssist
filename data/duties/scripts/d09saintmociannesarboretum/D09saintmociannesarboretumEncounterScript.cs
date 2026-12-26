@@ -31,14 +31,15 @@ public sealed class D09saintmociannesarboretumEncounterScript : MultiBossEncount
         public override uint TerritoryId => MapTerritoryId;
 
         public D090MalboroTerraModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Heavensward/Dungeon/D09SaintMociannesArboretum/D090MalboroTerra.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            // Unbounded reason: Multi-room expanding trash corridor (SetArena merges vertices1/2/3)
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x141Fu, 10, isBoss: true);
             b.SimpleAoe(5355u, HazardShape.Cone, 6f, 0.524f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(4532u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -83,14 +84,15 @@ public sealed class D09saintmociannesarboretumEncounterScript : MultiBossEncount
         public override uint TerritoryId => MapTerritoryId;
 
         public D090VelveteenAntModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Heavensward/Dungeon/D09SaintMociannesArboretum/D090VelveteenAnt.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            // Unbounded reason: Multi-room expanding trash corridor (SetArena merges vertices1/2)
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x1423u, 10, isBoss: true);
             b.SimpleAoe(5370u, HazardShape.Cone, 7.5f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(4526u, HazardShape.Rect, 9.08f, 1.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -138,14 +140,15 @@ public sealed class D09saintmociannesarboretumEncounterScript : MultiBossEncount
         public override uint TerritoryId => MapTerritoryId;
 
         public D090TangledNarbrooiModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Heavensward/Dungeon/D09SaintMociannesArboretum/D090TangledNarbrooi.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            // Unbounded reason: Multi-room expanding trash corridor (SetArena merges vertices1/2)
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x142Au, 10, isBoss: true);
             b.SimpleAoe(5352u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(4701u, HazardShape.Cone, 7.7f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -159,8 +162,10 @@ public sealed class D09saintmociannesarboretumEncounterScript : MultiBossEncount
         public override string DutyKey => Key;
         public override uint TerritoryId => MapTerritoryId;
 
+        private static readonly ArenaBoundsSpec BmrArena = ArenaBoundsSpec.CustomMultiDiff(new Vector2(0f, 0f), 19.4765f, 0f, [ArenaCutout.Rect(new Vector2(-16.441f, -11.753f), 20f, 1.25f, 0.9749235f)]);
+
         public D093BelladonnaModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(BmrArena)
         {
             RegisterComponents();
         }
@@ -168,7 +173,7 @@ public sealed class D09saintmociannesarboretumEncounterScript : MultiBossEncount
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Heavensward/Dungeon/D09SaintMociannesArboretum/D093Belladonna.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(BmrArena);
             b.Oid(0x1434u, 10, isBoss: true);
             b.SimpleAoe(5215u, HazardShape.Donut, 40f, 9f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.Raidwide, actionId: 5221u, statusId: 0u, severity: 3, hintCode: "raidwide");

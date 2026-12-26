@@ -621,14 +621,41 @@ public sealed class HostMechanicsWiringTests
         tracker.ObserveFrame(in confirmed, in context);
         Assert.Equal(3, tracker.TotalHitCount);
 
-        var unsafeFacing = resolved with
+        // 读条快照朝向安全时，仅在延迟 ActionEffect 帧转向危险朝向仍应按快照判定为已规避（不计受击）。
+        var delayedUnsafeTurn = resolved with
         {
             Player = resolved.Player with { FacingRadians = inverted ? 0.405f : -2.737f },
             Header = new CombatFrameHeader(3_103_705L, 1143u, 1UL),
             Events = new CombatEventBatch(3_103_689L, 3_103_705L, new EventLoss(EventLossKind.Complete, null),
                 new[] { effect with { SourceSequence = 7, ObservedAtMs = 3_103_705L } })
         };
-        tracker.ObserveFrame(in unsafeFacing, in context);
+        tracker.ObserveFrame(in delayedUnsafeTurn, in context);
+        Assert.Equal(3, tracker.TotalHitCount);
+
+        // 新一轮凝视在读条快照时即朝向危险方向，结算的零伤害 ActionEffect 必须计入非预期受击。
+        var secondCast = new ActorCastInfo { ActionId = action, EndSec = 59.6f };
+        gaze.OnCastStarted(in caster, in secondCast, 55.2f);
+        sink.BeginFrame(3_113.418f);
+        gaze.Emit(default, sink);
+        var unsafeSnapshot = frame with
+        {
+            Header = new CombatFrameHeader(3_113_418L, 1143u, 1UL),
+            Player = frame.Player with { FacingRadians = inverted ? 0.405f : -2.737f },
+            Events = new CombatEventBatch(3_109_247L, 3_113_418L, new EventLoss(EventLossKind.Complete, null),
+                new[] { new CombatEvent(CombatEventKind.CastStarted, BossId, action, 3_109_247L, 1, 8) })
+        };
+        var unsafeSnapshotContext = new UnplannedHitContext { PlayerThoughtSafe = true, ActiveGazes = sink.Gazes };
+        tracker.ObserveFrame(in unsafeSnapshot, in unsafeSnapshotContext);
+        gaze.OnCastFinished(in caster, in secondCast, 59.59f);
+        sink.BeginFrame(3_113.673f);
+        var unsafeResolved = unsafeSnapshot with
+        {
+            Header = new CombatFrameHeader(3_113_673L, 1143u, 1UL),
+            Events = new CombatEventBatch(3_113_418L, 3_113_673L, new EventLoss(EventLossKind.Complete, null),
+                new[] { effect with { SourceSequence = 9, ObservedAtMs = 3_113_673L } })
+        };
+        var unsafeResolvedContext = new UnplannedHitContext { PlayerThoughtSafe = true, ActiveGazes = sink.Gazes };
+        tracker.ObserveFrame(in unsafeResolved, in unsafeResolvedContext);
         Assert.Equal(4, tracker.TotalHitCount);
     }
 

@@ -2160,9 +2160,13 @@ public sealed class CombatScheduler
             && FrameQuery.TryFindEntity(in frame, enemyId, out var enemy))
         {
             isHostileTarget = enemy.IsHostile == true;
+            var isDamagingMobility = decision.Source is DecisionSource.ScheduledMobility or DecisionSource.HardMobility
+                && (_pendingMobility?.Tier == MobilityTier.Tier2Damaging
+                    || (JobMobilityProfile.TryGetAbility(frozen.ActualId, out var mobSpec) && mobSpec.DealsDamage));
             if (enemy.IsInvincible && !intent.AllowInvincibleTarget
                 && (decision.Source is DecisionSource.Resolver or DecisionSource.Pull or DecisionSource.Plan
-                    || decision.PrioritySource?.SourceKind == InvocationKind.Resolver)
+                    || decision.PrioritySource?.SourceKind == InvocationKind.Resolver
+                    || isDamagingMobility)
                 && (isHostileTarget || enemy.Category == CombatEntityCategory.Hostile
                     || enemy.Category == CombatEntityCategory.Friendly
                         && rotation?.ActionCatalog.TryGetEntry(intent.ActionKey, out var entry) == true

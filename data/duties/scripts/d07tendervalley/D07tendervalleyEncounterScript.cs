@@ -67,14 +67,14 @@ public sealed class D07tendervalleyEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public D073YokHuyAttestantModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Rect(new Vector2(-130f, -475f), 17.9f, 22.5f))
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Dawntrail/Dungeon/D07TenderValley/D073YokHuyAttestant.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(-130f, -475f), 17.9f, 22.5f));
             b.Oid(0x4253u, 10, isBoss: true);
             b.SimpleAoe(39221u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(38539u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);

@@ -78,7 +78,7 @@ public sealed class LogTriageComponentRegressionTests
     public void Chains_AddsRelativeDeltaWhenInitialDistanceExceedsAbsoluteThreshold_AndDefaultsTo15s()
     {
         var module = new TestModule();
-        var chains = new Chains(module, tetherId: 9u, breakDistanceYalms: 20f, actionId: 4148u);
+        var chains = new Chains(module, tetherId: 9u, breakDistanceYalms: 20f, actionId: 4148u, relativeBreakDeltaYalms: 12f);
 
         Assert.Equal(15f, chains.DurationSec);
 
@@ -149,7 +149,8 @@ public sealed class LogTriageComponentRegressionTests
     public void TetherComponent_Chains_AddsRelativeDeltaWhenInitialDistanceExceedsThreshold()
     {
         var module = new TestModule();
-        var tether = new TetherComponent(module, tetherId: 9u, TetherMechanicKind.Chains, distanceYalms: 20f, actionId: 4148u);
+        var tether = new TetherComponent(module, tetherId: 9u, TetherMechanicKind.Chains, distanceYalms: 20f, actionId: 4148u, relativeBreakDeltaYalms: 12f);
+        Assert.Equal(15f, tether.DurationSec);
 
         var self = new EncounterActor { EntityId = 100UL, PositionYalms = new Vector3(0f, 0f, 0f), Role = JobRole.MagicDps, PartySlot = 0 };
         var partner = new EncounterActor { EntityId = 101UL, PositionYalms = new Vector3(25.68f, 0f, 0f), Role = JobRole.Healer, PartySlot = 1 };
@@ -199,7 +200,7 @@ public sealed class LogTriageComponentRegressionTests
     }
 
     [Fact]
-    public void BaitAwayComponent_UnboundEventCastClearsOnlyMatchingTarget()
+    public void BaitAwayComponent_Bound60HzEventCastClearsExactAndNearSimultaneousButPreservesStaggeredTarget()
     {
         var module = new TestModule();
         var bait = new BaitAwayComponent(module, HazardShape.Cone, param1: 40f, param2: 0.4f, actionId: 42695u, iconId: 471u, isTankBuster: true);
@@ -209,9 +210,14 @@ public sealed class LogTriageComponentRegressionTests
         var st = new EncounterActor { EntityId = 102UL, PositionYalms = new Vector3(10f, 0f, 0f), Role = JobRole.Tank, PartySlot = 2 };
         var boss = new EncounterActor { EntityId = 900UL, PositionYalms = Vector3.Zero, IsHostile = true, PartySlot = -1 };
 
-        // 尚未执行 Update 绑定 SourceId（两者均为 0UL），首击命中 mt 不应误清 st。
+        // 模拟 60Hz：帧间执行 Update() 绑定 SourceId 后，首击命中 mt 不得误清错峰 1.0s 的后续目标 st。
         bait.OnEventIcon(in mt, iconId: 471u, targetEntityId: mt.EntityId, nowSec: 10.0f);
-        bait.OnEventIcon(in st, iconId: 471u, targetEntityId: st.EntityId, nowSec: 10.5f);
+        var frame1World = BuildWorld(module, 10.016f, self, [self, mt, st], [self, mt, st, boss], boss);
+        bait.Update(in frame1World);
+        bait.OnEventIcon(in st, iconId: 471u, targetEntityId: st.EntityId, nowSec: 11.0f);
+        var frame2World = BuildWorld(module, 11.016f, self, [self, mt, st], [self, mt, st, boss], boss);
+        bait.Update(in frame2World);
+
         bait.OnEventCast(in boss, new ActorCastInfo { ActionId = 42695u, TargetEntityId = mt.EntityId }, nowSec: 15.0f);
 
         var sink = new RecordingSink();

@@ -109,7 +109,7 @@ public sealed class A10lionsEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public A12RhalgrModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -117,7 +117,8 @@ public sealed class A10lionsEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/Alliance/A12Rhalgr/A12Rhalgr.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            // Unbounded reason: Concave non-convex hand-shaped custom polygon arena; single bounding shape spans gaps between fingers
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x38D6u, 10, isBoss: true);
             b.SimpleAoe(28847u, HazardShape.Rect, 90f, 20f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(28848u, HazardShape.Rect, 90f, 20f, 0f, AoeOriginSource.SourceActor, isCharge: false);

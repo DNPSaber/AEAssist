@@ -31,7 +31,7 @@ public sealed class A20heavyartilleryunitEncounterScript : MultiBossEncounterScr
         public override uint TerritoryId => MapTerritoryId;
 
         public A21AegisUnitModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.CustomDiff(new Vector2(-230f, 192f), 25f, 0f, new Vector2(-230f, 192f), 10.5f))
         {
             RegisterComponents();
         }
@@ -39,7 +39,7 @@ public sealed class A20heavyartilleryunitEncounterScript : MultiBossEncounterScr
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/Alliance/A21AegisUnit/A21AegisUnit.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.CustomDiff(new Vector2(-230f, 192f), 25f, 0f, new Vector2(-230f, 192f), 10.5f));
             b.Oid(0x2EA2u, 10, isBoss: true);
             b.SimpleAoe(21427u, HazardShape.Cone, 30f, 0.873f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(20620u, HazardShape.Rect, 60f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -141,7 +141,7 @@ public sealed class A20heavyartilleryunitEncounterScript : MultiBossEncounterScr
         public override uint TerritoryId => MapTerritoryId;
 
         public A23HeavyArtilleryUnitModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.CustomDiff(new Vector2(200f, -100f), 29.5f, 0f, new Vector2(200f, -100f), 6.5f))
         {
             RegisterComponents();
         }
@@ -149,7 +149,7 @@ public sealed class A20heavyartilleryunitEncounterScript : MultiBossEncounterScr
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/Alliance/A23HeavyArtilleryUnit/A23HeavyArtilleryUnit.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.CustomDiff(new Vector2(200f, -100f), 29.5f, 0f, new Vector2(200f, -100f), 6.5f));
             b.Oid(0x2E6Au, 10, isBoss: true);
             b.SimpleAoe(20465u, HazardShape.Circle, 18f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(20464u, HazardShape.Rect, 60f, 6f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -176,14 +176,15 @@ public sealed class A20heavyartilleryunitEncounterScript : MultiBossEncounterScr
         public override uint TerritoryId => MapTerritoryId;
 
         public A20HeavyArtilleryUnitModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/Alliance/A20Trash/A20HeavyArtilleryUnit.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            // Unbounded reason: Multi-arena corridor: 3 separate rects along X=200 (Z=-216.25/-316.532/-416.5) selected by primary.PosRot.Z
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2E83u, 10, isBoss: true);
             b.Oid(0x2E85u, 10, isBoss: true);
             b.SimpleAoe(20657u, HazardShape.Rect, 90f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);

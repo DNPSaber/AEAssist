@@ -117,9 +117,37 @@ public sealed class SpreadFromCastComponent : EncounterComponent
     {
         if (cast.ActionId != ActionId)
             return;
+        RemoveByCaster(caster.EntityId);
+    }
+
+    /// <inheritdoc />
+    public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (cast.ActionId != ActionId)
+            return;
+        RemoveByCaster(caster.EntityId);
+    }
+
+    /// <inheritdoc />
+    public override void OnActorDeath(in EncounterActor actor, float nowSec) => RemoveByActor(actor.EntityId);
+
+    /// <inheritdoc />
+    public override void OnActorDestroyed(in EncounterActor actor, float nowSec) => RemoveByActor(actor.EntityId);
+
+    private void RemoveByCaster(ulong casterId)
+    {
         for (var i = _count - 1; i >= 0; i--)
         {
-            if (_spreads[i].CasterId == caster.EntityId)
+            if (_spreads[i].CasterId == casterId)
+                RemoveAt(i);
+        }
+    }
+
+    private void RemoveByActor(ulong actorId)
+    {
+        for (var i = _count - 1; i >= 0; i--)
+        {
+            if (_spreads[i].CasterId == actorId || _spreads[i].TargetId == actorId)
                 RemoveAt(i);
         }
     }

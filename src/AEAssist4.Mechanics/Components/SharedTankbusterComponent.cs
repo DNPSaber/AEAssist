@@ -74,6 +74,34 @@ public sealed class SharedTankbusterComponent : EncounterComponent
     }
 
     /// <inheritdoc />
+    public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (ActionId != 0u && cast.ActionId == ActionId)
+            _active = false;
+    }
+
+    /// <inheritdoc />
+    public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (_active && ActionId != 0u && cast.ActionId == ActionId)
+            _active = false;
+    }
+
+    /// <inheritdoc />
+    public override void OnActorDeath(in EncounterActor actor, float nowSec)
+    {
+        if (_active && (_sourceId == actor.EntityId || _targetId == actor.EntityId))
+            _active = false;
+    }
+
+    /// <inheritdoc />
+    public override void OnActorDestroyed(in EncounterActor actor, float nowSec)
+    {
+        if (_active && (_sourceId == actor.EntityId || _targetId == actor.EntityId))
+            _active = false;
+    }
+
+    /// <inheritdoc />
     public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
     {
         if (IconId == 0u || iconId != IconId || targetEntityId == 0UL)

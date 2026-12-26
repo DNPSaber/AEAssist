@@ -34,7 +34,7 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
     private sealed class D060EnforcementDroid210Module : EncounterModule
     {
         public D060EnforcementDroid210Module()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -52,7 +52,7 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
     private sealed class D060ScrambledIronGiantModule : EncounterModule
     {
         public D060ScrambledIronGiantModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -115,7 +115,7 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
     private sealed class D060SixthLegionMagitekVanguardH1Module : EncounterModule
     {
         public D060SixthLegionMagitekVanguardH1Module()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -485,6 +485,9 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
                 var selfId = world.Player.EntityId;
+                var stackSlots = default(SlotCandidateBuffer8);
+                var stackCount = 0;
+                GoalHintSpec singleGoal = default;
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var s = ref _stacks[i];
@@ -493,7 +496,7 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
                     if (!world.TryFindActor(s.TargetId, out var target) || target.IsDead)
                         continue;
 
-                    sink.SubmitGoal(new GoalHintSpec
+                    singleGoal = new GoalHintSpec
                     {
                         Kind = GoalHintKind.StackOnAlly,
                         TargetXZ = target.PosXZ,
@@ -504,6 +507,33 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
                         StartSec = s.StartSec,
                         EndSec = s.EndSec,
                         IsMandatory = true
+                    };
+                    if (stackCount < 8)
+                    {
+                        stackSlots[stackCount] = new SlotCandidateSpec
+                        {
+                            SlotIndex = (byte)stackCount,
+                            AnchorXZ = target.PosXZ,
+                            CoreRadiusYalms = RadiusYalms * 0.8f,
+                            AllowedPositions = PartyPositionMask.All,
+                            IsVitalSlot = true
+                        };
+                        stackCount++;
+                    }
+                }
+                if (stackCount == 1)
+                    sink.SubmitGoal(in singleGoal);
+                else if (stackCount >= 2)
+                {
+                    sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                    {
+                        RuleId = 0xD0601u,
+                        StageIndex = 0,
+                        Mode = SlotAssignmentMode.PriorityQueue,
+                        SlotCount = (byte)stackCount,
+                        Slots = stackSlots,
+                        ResolveAtSec = singleGoal.EndSec,
+                        AllowedPartyMask = PartyBitMask.All8
                     });
                 }
             }
@@ -756,7 +786,7 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
     private sealed class D060ClonedConjurerModule : EncounterModule
     {
         public D060ClonedConjurerModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -1391,14 +1421,19 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
                 if (_count == 0)
                     return;
 
-                var minEndSec = _aoes[0].EndSec;
-                for (var i = 1; i < _count; i++)
-                    if (_aoes[i].EndSec < minEndSec) minEndSec = _aoes[i].EndSec;
+                var minEndSec = float.MaxValue;
+                for (var i = 0; i < _count; i++)
+                {
+                    if (_aoes[i].EndSec >= world.NowSec - 0.1f && _aoes[i].EndSec < minEndSec)
+                        minEndSec = _aoes[i].EndSec;
+                }
+                if (minEndSec == float.MaxValue)
+                    return;
                 var deadline = minEndSec + 1.0f;
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var a = ref _aoes[i];
-                    if (a.EndSec >= deadline)
+                    if (a.EndSec < world.NowSec - 0.1f || a.EndSec >= deadline)
                         continue;
 
                     if (a.IsDonut)

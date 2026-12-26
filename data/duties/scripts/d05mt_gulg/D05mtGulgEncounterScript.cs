@@ -406,7 +406,7 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
     private sealed class D052ForgivenApathyModule : EncounterModule
     {
         public D052ForgivenApathyModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }

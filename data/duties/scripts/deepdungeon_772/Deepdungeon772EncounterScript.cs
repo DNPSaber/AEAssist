@@ -16,7 +16,7 @@ public sealed class Deepdungeon772EncounterScript : EcsEncounterModule
     public override uint TerritoryId => MapTerritoryId;
 
     public Deepdungeon772EncounterScript()
-        : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+        : base(ArenaBoundsSpec.CustomDiff(new Vector2(-300f, -300f), 24.4475f, 0f, new Vector2(-300f, -325f), 20f, 1.25f))
     {
         RegisterComponents();
     }
@@ -25,7 +25,7 @@ public sealed class Deepdungeon772EncounterScript : EcsEncounterModule
 
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
-        b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+        b.BaseArena(ArenaBoundsSpec.CustomDiff(new Vector2(-300f, -300f), 24.4475f, 0f, new Vector2(-300f, -325f), 20f, 1.25f));
         b.SimpleAoe(11294u, HazardShape.Donut, 8f, 1f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(11292u, HazardShape.Rect, 55.25f, 3f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(11291u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);

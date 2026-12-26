@@ -1538,12 +1538,15 @@ public sealed class M11sEncounterScript : EcsEncounterModule
 
         private static void EmitStacks(in EncounterWorldView world, Entry[] entries, int count, float radius, ulong selfId, IMechanicSink sink)
         {
+            var stackSlots = default(SlotCandidateBuffer8);
+            var stackCount = 0;
+            GoalHintSpec singleGoal = default;
             for (var i = 0; i < count; i++)
             {
                 ref readonly var e = ref entries[i];
                 if (e.TargetId == selfId || !world.TryFindActor(e.TargetId, out var t) || t.IsDead)
                     continue;
-                sink.SubmitGoal(new GoalHintSpec
+                singleGoal = new GoalHintSpec
                 {
                     Kind = GoalHintKind.StackOnAlly,
                     TargetXZ = t.PosXZ,
@@ -1554,6 +1557,33 @@ public sealed class M11sEncounterScript : EcsEncounterModule
                     StartSec = e.StartSec,
                     EndSec = e.EndSec,
                     IsMandatory = false
+                };
+                if (stackCount < 8)
+                {
+                    stackSlots[stackCount] = new SlotCandidateSpec
+                    {
+                        SlotIndex = (byte)stackCount,
+                        AnchorXZ = t.PosXZ,
+                        CoreRadiusYalms = radius * 0.8f,
+                        AllowedPositions = PartyPositionMask.All,
+                        IsVitalSlot = false
+                    };
+                    stackCount++;
+                }
+            }
+            if (stackCount == 1)
+                sink.SubmitGoal(in singleGoal);
+            else if (stackCount >= 2)
+            {
+                sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                {
+                    RuleId = 0x11500u,
+                    StageIndex = 0,
+                    Mode = SlotAssignmentMode.PriorityQueue,
+                    SlotCount = (byte)stackCount,
+                    Slots = stackSlots,
+                    ResolveAtSec = singleGoal.EndSec,
+                    AllowedPartyMask = PartyBitMask.All8
                 });
             }
         }

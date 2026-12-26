@@ -28,6 +28,7 @@ public sealed class D15xelphatolEncounterScript : MultiBossEncounterScript
 
     private sealed class D150ChasmHarpeiaModule : EncounterModule
     {
+        // Source: data/duties/flows/1113.flow.json (boss_2_d150chasmharpeia, DataId 6063)
         public D150ChasmHarpeiaModule()
             : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
         {
@@ -202,7 +203,7 @@ public sealed class D15xelphatolEncounterScript : MultiBossEncounterScript
     private sealed class D150SiegeGobbueModule : EncounterModule
     {
         public D150SiegeGobbueModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -277,7 +278,7 @@ public sealed class D15xelphatolEncounterScript : MultiBossEncounterScript
     private sealed class D150XelphatolSwiftbeakModule : EncounterModule
     {
         public D150XelphatolSwiftbeakModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }

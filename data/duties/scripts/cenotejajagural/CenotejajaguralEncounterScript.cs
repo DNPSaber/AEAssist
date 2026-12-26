@@ -31,7 +31,7 @@ public sealed class CenotejajaguralEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public Room1Module()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.CustomDiff(new Vector2(0f, 377f), 19.4258f, 0f, new Vector2(0f, 397f), 20f, 1.4f))
         {
             RegisterComponents();
         }
@@ -39,7 +39,7 @@ public sealed class CenotejajaguralEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Dawntrail/TreasureHunt/CenoteJaJaGural/Room1.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.CustomDiff(new Vector2(0f, 377f), 19.4258f, 0f, new Vector2(0f, 397f), 20f, 1.4f));
             b.Oid(0x1EBAA4u, 10, isBoss: true);
             b.SimpleAoe(32302u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32301u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -78,14 +78,14 @@ public sealed class CenotejajaguralEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public Room2Module()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.CustomDiff(new Vector2(0f, 192f), 19.4258f, 0f, new Vector2(0f, 212f), 20f, 1.7f))
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Dawntrail/TreasureHunt/CenoteJaJaGural/Room2.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.CustomDiff(new Vector2(0f, 192f), 19.4258f, 0f, new Vector2(0f, 212f), 20f, 1.7f));
             b.Oid(0x1EBAA5u, 10, isBoss: true);
             b.SimpleAoe(32302u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32301u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -116,14 +116,14 @@ public sealed class CenotejajaguralEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public Room3Module()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.CustomDiff(new Vector2(160f, 19f), 19.4258f, 0f, new Vector2(160f, 39f), 20f, 1.7f))
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Dawntrail/TreasureHunt/CenoteJaJaGural/Room3.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.CustomDiff(new Vector2(160f, 19f), 19.4258f, 0f, new Vector2(160f, 39f), 20f, 1.7f));
             b.Oid(0x1EBAA6u, 10, isBoss: true);
             b.SimpleAoe(32302u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32301u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -152,14 +152,14 @@ public sealed class CenotejajaguralEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public Room4Module()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.CustomDiff(new Vector2(-197f, -145f), 19.4258f, 0f, new Vector2(-197f, -125f), 20f, 1.7f))
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Dawntrail/TreasureHunt/CenoteJaJaGural/Room4.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.CustomDiff(new Vector2(-197f, -145f), 19.4258f, 0f, new Vector2(-197f, -125f), 20f, 1.7f));
             b.Oid(0x1EBAA7u, 10, isBoss: true);
             b.SimpleAoe(32302u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32301u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -188,14 +188,14 @@ public sealed class CenotejajaguralEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public BullApollyonModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.CustomDiff(new Vector2(0f, -372f), 19.4061f, 0f, new Vector2(0f, -352f), 20f, 1.65f))
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Dawntrail/TreasureHunt/CenoteJaJaGural/BullApollyon.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.CustomDiff(new Vector2(0f, -372f), 19.4061f, 0f, new Vector2(0f, -352f), 20f, 1.65f));
             b.Oid(0x4305u, 10, isBoss: true);
             b.SimpleAoe(32302u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(32301u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -224,7 +224,7 @@ public sealed class CenotejajaguralEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public GoldenMolterModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.CustomDiff(new Vector2(0f, -372f), 19.4061f, 0f, new Vector2(0f, -352f), 20f, 1.65f))
         {
             RegisterComponents();
         }
@@ -232,7 +232,7 @@ public sealed class CenotejajaguralEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Dawntrail/TreasureHunt/CenoteJaJaGural/GoldenMolter.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.CustomDiff(new Vector2(0f, -372f), 19.4061f, 0f, new Vector2(0f, -352f), 20f, 1.65f));
             b.Oid(0x4306u, 10, isBoss: true);
             b.SimpleAoe(38277u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(38278u, HazardShape.Cone, 15f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);

@@ -1006,7 +1006,7 @@ public sealed class Un5EncounterScript : EcsEncounterModule
 
         public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
-            if (tether.TetherId != TetherBurningChains)
+            if (tether.TetherId != 0u && tether.TetherId != TetherBurningChains)
                 return;
             for (var i = 0; i < _chainCount; i++)
             {
@@ -1436,11 +1436,14 @@ public sealed class Un5EncounterScript : EcsEncounterModule
             }
 
             // Atomic Ray 2-player stacks (Icon 93, 6y).
+            var stackSlots = default(SlotCandidateBuffer8);
+            var stackCount = 0;
+            GoalHintSpec singleStackGoal = default;
             for (var i = 0; i < _atomicCount; i++)
             {
                 if (world.TryFindActor(_atomicTargets[i], out var t))
                 {
-                    sink.SubmitGoal(new GoalHintSpec
+                    singleStackGoal = new GoalHintSpec
                     {
                         Kind = GoalHintKind.StackOnAlly,
                         TargetXZ = t.PosXZ,
@@ -1450,8 +1453,35 @@ public sealed class Un5EncounterScript : EcsEncounterModule
                         StartSec = now,
                         EndSec = _atomicEnd[i],
                         TargetPartyMask = PartyBitMask.All8
-                    });
+                    };
+                    if (stackCount < 8)
+                    {
+                        stackSlots[stackCount] = new SlotCandidateSpec
+                        {
+                            SlotIndex = (byte)stackCount,
+                            AnchorXZ = t.PosXZ,
+                            CoreRadiusYalms = 6f,
+                            AllowedPositions = PartyPositionMask.All,
+                            IsVitalSlot = false
+                        };
+                        stackCount++;
+                    }
                 }
+            }
+            if (stackCount == 1)
+                sink.SubmitGoal(in singleStackGoal);
+            else if (stackCount >= 2)
+            {
+                sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                {
+                    RuleId = AidAtomicRay,
+                    StageIndex = 0,
+                    Mode = SlotAssignmentMode.PriorityQueue,
+                    SlotCount = (byte)stackCount,
+                    Slots = stackSlots,
+                    ResolveAtSec = singleStackGoal.EndSec,
+                    AllowedPartyMask = PartyBitMask.All8
+                });
             }
 
             // Doom Puddle & Jump Pads (P3).

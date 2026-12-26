@@ -1192,6 +1192,10 @@ public sealed class UcobEncounterScript : EcsEncounterModule
             }
 
             // Hypernova voidzones (5y) and Salvation cleanse puddles (4y)
+            var salvationSlots = default(SlotCandidateBuffer8);
+            var salvationCount = 0;
+            GoalHintSpec singleSalvationGoal = default;
+            var salvationMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8;
             for (var i = 0; i < world.Actors.Length; i++)
             {
                 ref readonly var a = ref world.Actors[i];
@@ -1202,18 +1206,45 @@ public sealed class UcobEncounterScript : EcsEncounterModule
                 }
                 else if (a.DataId == OidVoidzoneSalvation && a.EventState != 7 && _voidzoneTtl.IsActive(a.EntityId, now, 15.0f) && world.PlayerSlot >= 0 && _doomMask.Has(world.PlayerSlot))
                 {
-                    sink.SubmitGoal(new GoalHintSpec
+                    singleSalvationGoal = new GoalHintSpec
                     {
                         Kind = GoalHintKind.PointAnchor,
                         TargetXZ = a.PosXZ,
                         RadiusYalms = 2.0f,
-                        TargetPartyMask = PartyBitMask.FromSlot(world.PlayerSlot),
+                        TargetPartyMask = salvationMask,
                         Weight = 9.0f,
                         StartSec = now,
                         EndSec = now + 2.0f,
                         IsMandatory = true
-                    });
+                    };
+                    if (salvationCount < 8)
+                    {
+                        salvationSlots[salvationCount] = new SlotCandidateSpec
+                        {
+                            SlotIndex = (byte)salvationCount,
+                            AnchorXZ = a.PosXZ,
+                            CoreRadiusYalms = 2.0f,
+                            AllowedPositions = PartyPositionMask.All,
+                            IsVitalSlot = true
+                        };
+                        salvationCount++;
+                    }
                 }
+            }
+            if (salvationCount == 1)
+                sink.SubmitGoal(in singleSalvationGoal);
+            else if (salvationCount >= 2)
+            {
+                sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                {
+                    RuleId = OidVoidzoneSalvation,
+                    StageIndex = 0,
+                    Mode = SlotAssignmentMode.PriorityQueue,
+                    SlotCount = (byte)salvationCount,
+                    Slots = salvationSlots,
+                    ResolveAtSec = now + 2.0f,
+                    AllowedPartyMask = salvationMask
+                });
             }
 
             if (_wingsCastActive)

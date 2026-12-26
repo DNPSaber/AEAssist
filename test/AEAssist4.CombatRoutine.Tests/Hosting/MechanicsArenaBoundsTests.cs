@@ -18,8 +18,8 @@ public sealed class MechanicsArenaBoundsTests
     // 实测卡住的位置：第一处小怪点，距第一个首领房中心约 46y。
     private static readonly Vector3 FirstPull = new(46.7f, 9.9f, 0.5f);
 
-    // 第一个首领房（D061ManorClaviger，R=20）东侧边界在 X=20.0，此处越界 0.6y（< EnterOutsideToleranceYalms 1.0y）。
-    private static readonly Vector3 JustOutsideFirstArena = new(20.6f, 0f, 0f);
+    // 第一个首领房（D061ManorClaviger，中心 (0.3, 0.1)，halfWidth=21.8，halfDepth=14.6）东侧边界在 X=22.1，此处越界 0.6y（< EnterOutsideToleranceYalms 1.0y）。
+    private static readonly Vector3 JustOutsideFirstArena = new(22.7f, 0f, 0f);
 
     [Fact]
     public void TravellingOutsideCombatIsNotPulledTowardBossRoom()

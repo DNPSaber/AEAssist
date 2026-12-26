@@ -1626,12 +1626,15 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
 
         public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
-            if (tether.TetherId == TetherThornyVine)
+            if (tether.TetherId == 0u || tether.TetherId == TetherThornyVine)
             {
                 if (source.IsPlayer || tether.TargetEntityId == _partnerId)
                     _partnerId = 0UL;
-                _active = false;
-                _tethersAssigned = false;
+                if (tether.TetherId != 0u || source.IsPlayer || tether.TargetEntityId == 0UL)
+                {
+                    _active = false;
+                    _tethersAssigned = false;
+                }
             }
         }
 

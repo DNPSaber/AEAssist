@@ -50,8 +50,9 @@ public sealed class D11dzemaelDarkholdEncounterScript : MultiBossEncounterScript
 
     private sealed class D112TaulurdModule : EncounterModule
     {
+        // Source: data/duties/flows/1330.flow.json (boss_2_d112taulurd, DataId 19083)
         public D112TaulurdModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Circle(new Vector2(-96.214f, -30.25f), 20f))
         {
             RegisterComponents();
         }

@@ -102,7 +102,7 @@ public sealed class AstheheavensburnEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public TerminusVanquisherModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Circle(new Vector2(-260.28f, 80.73f), 19.5f))
         {
             RegisterComponents();
         }
@@ -110,7 +110,7 @@ public sealed class AstheheavensburnEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/Quest/MSQ/AsTheHeavensBurn/P3TerminusVanquisher.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-260.28f, 80.73f), 19.5f));
             b.Oid(0x35EEu, 10, isBoss: true);
             b.SimpleAoe(27014u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(27010u, HazardShape.Cone, 25f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);

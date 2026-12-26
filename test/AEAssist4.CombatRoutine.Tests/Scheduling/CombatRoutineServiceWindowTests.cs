@@ -1784,7 +1784,7 @@ public sealed class CombatRoutineServiceWindowTests
         IActionExecutionHost host = service;
         var groundIntent = new ActionIntent(groundKey, ContractActionKind.Ogcd, ActionLane.Ogcd, ActionTarget.ForLocation(new(3, 0, 0)), Source: "test");
         var selfIntent = new ActionIntent(selfKey, ContractActionKind.Ogcd, ActionLane.Ogcd, ActionTarget.Self, Source: "test");
-        Assert.Equal(ContractErrorCode.ActionUnavailable, host.ValidateLive(groundIntent, groundActionId, AEAssist4.Framework.MemApi.ResolvedActionTarget.ForLocation(new(3, 0, 0))));
+        Assert.Equal(ContractErrorCode.WindowUnavailable, host.ValidateLive(groundIntent, groundActionId, AEAssist4.Framework.MemApi.ResolvedActionTarget.ForLocation(new(3, 0, 0))));
         Assert.Equal(ContractErrorCode.None, host.ValidateLive(selfIntent, selfActionId, AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(world.Player.ObjectId)));
 
         var hotkeySubmit = service.SubmitCustomHotkeyAction(new CustomHotkeyDefinition("custom.hotkey.1", groundActionId, "Asylum", CustomHotkeyTargetKind.CurrentTarget));

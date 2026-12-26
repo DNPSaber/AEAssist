@@ -16,7 +16,7 @@ public sealed class M06nsugarriotEncounterScript : EcsEncounterModule
     public override uint TerritoryId => MapTerritoryId;
 
     public M06nsugarriotEncounterScript()
-        : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+        : base(ArenaBoundsSpec.Rect(new Vector2(100f, 100f), 20f, 20f))
     {
         RegisterComponents();
     }
@@ -24,7 +24,7 @@ public sealed class M06nsugarriotEncounterScript : EcsEncounterModule
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: Dawntrail/Raid/M06NSugarRiot/M06NSugarRiot.cs
-        b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+        b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(100f, 100f), 20f, 20f));
         b.Oid(0x4799u, 10, isBoss: true);
         b.Oid(0x479Au, 11);
         b.Oid(0x479Bu, 12);

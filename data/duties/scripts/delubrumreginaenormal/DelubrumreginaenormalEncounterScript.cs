@@ -31,8 +31,10 @@ public sealed class DelubrumreginaenormalEncounterScript : MultiBossEncounterScr
         public override string DutyKey => Key;
         public override uint TerritoryId => MapTerritoryId;
 
+        private static readonly ArenaBoundsSpec BmrArena = ArenaBoundsSpec.CustomMultiDiff(new Vector2(82f, 138f), 29.5f, 0f, [ArenaCutout.Rect(new Vector2(82f, 108.233f), 20f, 1.25f), ArenaCutout.Rect(new Vector2(82f, 167.738f), 20f, 1.25f)]);
+
         public DRN2DahuModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(BmrArena)
         {
             RegisterComponents();
         }
@@ -40,7 +42,7 @@ public sealed class DelubrumreginaenormalEncounterScript : MultiBossEncounterScr
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/Foray/DelubrumReginaeNormal/DRN2Dahu/DRN2.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(BmrArena);
             b.Oid(0x30A6u, 10, isBoss: true);
 
             // Existing verified SimpleAOEs
@@ -84,7 +86,7 @@ public sealed class DelubrumreginaenormalEncounterScript : MultiBossEncounterScr
         public override uint TerritoryId => MapTerritoryId;
 
         public DRN4PhantomModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Rect(new Vector2(202f, -374f), 23.5f, 29.5f))
         {
             RegisterComponents();
         }
@@ -92,7 +94,7 @@ public sealed class DelubrumreginaenormalEncounterScript : MultiBossEncounterScr
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/Foray/DelubrumReginaeNormal/DRN4Phantom/DRN4.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(202f, -374f), 23.5f, 29.5f));
             b.Oid(0x30ACu, 10, isBoss: true);
 
             // Existing verified SimpleAOEs & hints
@@ -122,8 +124,10 @@ public sealed class DelubrumreginaenormalEncounterScript : MultiBossEncounterScr
         public override string DutyKey => Key;
         public override uint TerritoryId => MapTerritoryId;
 
+        private static readonly ArenaBoundsSpec BmrArena = ArenaBoundsSpec.CustomMultiDiff(new Vector2(0f, 278f), 30f, 0f, [ArenaCutout.Rect(new Vector2(0f, 248f), 7.5f, 0.75f), ArenaCutout.Rect(new Vector2(0f, 307.85f), 7.5f, 0.75f)]);
+
         public DRN1TrinitySeekerModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(BmrArena)
         {
             RegisterComponents();
         }
@@ -131,7 +135,7 @@ public sealed class DelubrumreginaenormalEncounterScript : MultiBossEncounterScr
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/Foray/DelubrumReginaeNormal/DRN1TrinitySeeker/DRN1.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(BmrArena);
             b.Oid(0x3131u, 10, isBoss: true);
 
             // Existing verified SimpleAOEs & hints
@@ -177,15 +181,17 @@ public sealed class DelubrumreginaenormalEncounterScript : MultiBossEncounterScr
         public override string DutyKey => Key;
         public override uint TerritoryId => MapTerritoryId;
 
+        private static readonly ArenaBoundsSpec BmrArena = ArenaBoundsSpec.CustomMultiDiff(new Vector2(244f, -162f), 29.5f, 0f, [ArenaCutout.Rect(new Vector2(244f, -132.145f), 20f, 1.25f), ArenaCutout.Rect(new Vector2(244f, -192.063f), 20f, 1.25f)]);
+
         public DRN3QueensGuardModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(BmrArena)
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/Foray/DelubrumReginaeNormal/DRN3QueensGuard/DRN3.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(BmrArena);
             b.Oid(0x30BAu, 10, isBoss: true);
 
             // Existing verified SimpleAOEs & hints
@@ -229,7 +235,7 @@ public sealed class DelubrumreginaenormalEncounterScript : MultiBossEncounterScr
         public override uint TerritoryId => MapTerritoryId;
 
         public DRN5TrinityAvowedModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Rect(new Vector2(-272f, -82f), 29.5f, 29.5f))
         {
             RegisterComponents();
         }
@@ -237,7 +243,7 @@ public sealed class DelubrumreginaenormalEncounterScript : MultiBossEncounterScr
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/Foray/DelubrumReginaeNormal/DRN5TrinityAvowed/DRN5.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(-272f, -82f), 29.5f, 29.5f));
             b.Oid(0x30E6u, 10, isBoss: true);
 
             // Existing verified SimpleAOE & hint
@@ -308,14 +314,14 @@ public sealed class DelubrumreginaenormalEncounterScript : MultiBossEncounterScr
         public override uint TerritoryId => MapTerritoryId;
 
         public DRN6QueenModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Rect(new Vector2(-272f, -415f), 29.5f, 29.5f))
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/Foray/DelubrumReginaeNormal/DRN6Queen/DRN6.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(-272f, -415f), 29.5f, 29.5f));
             b.Oid(0x310Bu, 10, isBoss: true);
 
             // Existing verified SimpleAOEs & hints

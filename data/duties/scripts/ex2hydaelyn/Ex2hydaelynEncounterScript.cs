@@ -18,7 +18,7 @@ public sealed class Ex2hydaelynEncounterScript : EcsEncounterModule
     public override uint TerritoryId => MapTerritoryId;
 
     public Ex2hydaelynEncounterScript()
-        : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+        : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 20f))
     {
         RegisterComponents();
     }
@@ -26,7 +26,7 @@ public sealed class Ex2hydaelynEncounterScript : EcsEncounterModule
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: Endwalker/Extreme/Ex2Hydaelyn/Ex2Hydaelyn.cs
-        b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+        b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 20f));
         b.Oid(0x34EDu, 10, isBoss: true);
 
         // Existing verified SimpleAOEs

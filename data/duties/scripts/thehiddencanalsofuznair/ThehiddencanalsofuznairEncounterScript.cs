@@ -16,14 +16,14 @@ public sealed class ThehiddencanalsofuznairEncounterScript : EcsEncounterModule
     public override uint TerritoryId => MapTerritoryId;
 
     public ThehiddencanalsofuznairEncounterScript()
-        : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+        : base(ArenaBoundsSpec.CustomDiff(new Vector2(0f, -420f), 18.0249f, 0f, new Vector2(0f, -400f), 20f, 3.35f))
     {
     }
 
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: Stormblood/TreasureHunt/TheHiddenCanalsOfUznair/Airavata.cs
-        b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+        b.BaseArena(ArenaBoundsSpec.CustomDiff(new Vector2(0f, -420f), 18.0249f, 0f, new Vector2(0f, -400f), 20f, 3.35f));
         b.Oid(0x1FCCu, 10, isBoss: true);
         b.SimpleAoe(6449u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(6448u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
