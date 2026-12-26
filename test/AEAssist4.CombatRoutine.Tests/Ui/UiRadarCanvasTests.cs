@@ -1,7 +1,10 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Config;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Safety;
+using AEAssist4.Mechanics;
+using Dalamud.Bindings.ImGui;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests;
@@ -333,6 +336,108 @@ public sealed class UiRadarCanvasTests
             minAlloc = Math.Min(minAlloc, GC.GetAllocatedBytesForCurrentThread() - before);
         }
         Assert.Equal(0, minAlloc);
+    }
+
+    [Fact]
+    public void RadarUiSettingsDefaultsKeepRangeRingsAndIssue247TogglesOff()
+    {
+        var settings = new RadarUiSettings();
+        Assert.False(settings.Enabled);
+        Assert.False(settings.ShowRangeRings);
+        Assert.False(settings.ClickThrough);
+        Assert.False(settings.AutoHideOutOfCombat);
+        Assert.False(settings.TransparentBackground);
+        Assert.True(settings.ShowBossHitboxRings);
+    }
+
+    [Theory]
+    [InlineData(false, true, false, false, false)]
+    [InlineData(false, false, true, true, false)]
+    [InlineData(true, false, false, false, true)]
+    [InlineData(true, false, true, false, false)]
+    [InlineData(true, true, true, false, true)]
+    [InlineData(true, false, true, true, true)]
+    public void ShouldRenderRadarHonorsVisibilityCombatAndHudEditMode(
+        bool isRadarVisible,
+        bool inCombat,
+        bool autoHideOutOfCombat,
+        bool hudEditing,
+        bool expected)
+    {
+        Assert.Equal(
+            expected,
+            MechanicsRadarOverlayRenderer.ShouldRenderRadar(isRadarVisible, inCombat, autoHideOutOfCombat, hudEditing));
+    }
+
+    [Fact]
+    public void ComputeRadarWindowFlagsAppliesClickThroughAndTransparencyUnlessHudEditing()
+    {
+        var baseFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
+            clickThrough: false,
+            transparentBackground: false,
+            hudEditing: false);
+        Assert.True((baseFlags & ImGuiWindowFlags.NoCollapse) != 0);
+        Assert.True((baseFlags & ImGuiWindowFlags.NoTitleBar) != 0);
+        Assert.True((baseFlags & ImGuiWindowFlags.NoInputs) == 0);
+        Assert.True((baseFlags & ImGuiWindowFlags.NoBackground) == 0);
+
+        var clickThroughFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
+            clickThrough: true,
+            transparentBackground: false,
+            hudEditing: false);
+        Assert.True((clickThroughFlags & ImGuiWindowFlags.NoInputs) != 0);
+        Assert.True((clickThroughFlags & ImGuiWindowFlags.NoMove) != 0);
+        Assert.True((clickThroughFlags & ImGuiWindowFlags.NoResize) != 0);
+        Assert.True((clickThroughFlags & ImGuiWindowFlags.NoBackground) == 0);
+
+        var transparentFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
+            clickThrough: false,
+            transparentBackground: true,
+            hudEditing: false);
+        Assert.True((transparentFlags & ImGuiWindowFlags.NoBackground) != 0);
+        Assert.True((transparentFlags & ImGuiWindowFlags.NoTitleBar) != 0);
+        Assert.True((transparentFlags & ImGuiWindowFlags.NoInputs) == 0);
+        Assert.True((transparentFlags & ImGuiWindowFlags.NoMove) == 0);
+        Assert.True((transparentFlags & ImGuiWindowFlags.NoResize) == 0);
+
+        var bothFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
+            clickThrough: true,
+            transparentBackground: true,
+            hudEditing: false);
+        Assert.True((bothFlags & ImGuiWindowFlags.NoInputs) != 0);
+        Assert.True((bothFlags & ImGuiWindowFlags.NoBackground) != 0);
+        Assert.True((bothFlags & ImGuiWindowFlags.NoTitleBar) != 0);
+
+        var hudEditFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
+            clickThrough: true,
+            transparentBackground: true,
+            hudEditing: true);
+        Assert.Equal(baseFlags, hudEditFlags);
+    }
+
+    [Fact]
+    public void ToggleAutoMoveHandlesStandaloneAndActiveModes()
+    {
+        var settings = new MechanicsSettings { Enabled = false, ControlMovement = false };
+        Assert.False(MechanicsRadarOverlayRenderer.IsAutoMoveActive(settings));
+
+        // 独立开启雷达但主开关关闭时，点击开启自动移动应同时开启 Enabled 与 ControlMovement。
+        Assert.True(MechanicsRadarOverlayRenderer.ToggleAutoMove(settings));
+        Assert.True(settings.Enabled);
+        Assert.True(settings.ControlMovement);
+        Assert.True(MechanicsRadarOverlayRenderer.IsAutoMoveActive(settings));
+
+        // 暂停自动移动仅关闭 ControlMovement，保留 Enabled（切回纯视觉辅助）。
+        Assert.False(MechanicsRadarOverlayRenderer.ToggleAutoMove(settings));
+        Assert.True(settings.Enabled);
+        Assert.False(settings.ControlMovement);
+        Assert.False(MechanicsRadarOverlayRenderer.IsAutoMoveActive(settings));
+
+        // 再次点击恢复自动移动。
+        Assert.True(MechanicsRadarOverlayRenderer.ToggleAutoMove(settings));
+        Assert.True(settings.Enabled);
+        Assert.True(settings.ControlMovement);
+        Assert.True(MechanicsRadarOverlayRenderer.IsAutoMoveActive(settings));
     }
 
     private static void AssertThrowsOutOfRange(ref DrawListChannelsScope scope, int invalidChannel)

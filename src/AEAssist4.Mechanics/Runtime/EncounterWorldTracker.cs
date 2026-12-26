@@ -346,6 +346,13 @@ public sealed class EncounterWorldTracker
                 module.DispatchCastFinished(in caster, in cast, evSec);
                 break;
             }
+            case CombatEventKind.CastCancelled:
+            {
+                var caster = ResolveActorOrStub(ev.ActorObjectId, in playerActor, actorCount, partyCount);
+                var cast = BuildCastInfo(in caster, in ev, evSec, isFinished: true);
+                module.DispatchCastCancelled(in caster, in cast, evSec);
+                break;
+            }
             case CombatEventKind.ActionEffect:
             {
                 var caster = ResolveActorOrStub(ev.ActorObjectId, in playerActor, actorCount, partyCount);

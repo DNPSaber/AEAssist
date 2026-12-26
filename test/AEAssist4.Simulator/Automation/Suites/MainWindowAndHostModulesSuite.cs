@@ -967,12 +967,8 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             }
         });
 
-        session.RecordStep("DutyFlowModule and MechanicsModule controls and 2D tactical radar overlay", () =>
+        session.RecordStep("DutyFlowModule controls", () =>
         {
-            const string RadarWin = "###ae4_mechanics_radar";
-            const ulong RadarBossId = 9051UL;
-            const uint RadarAoeActionId = 49101u;
-
             // DutyFlowModule: pure-JSON duty automation toggle & food selector
             var dutyFlow = session.Configuration.DutyFlow;
             var initialDutyFlowEnabled = dutyFlow.Enabled;
@@ -1186,8 +1182,16 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 session.World.SetHeader(savedDutyTerritory, 1);
                 session.World.SetEncounter(savedDutyEncounter);
             }
+        });
+
+        session.RecordStep("MechanicsModule controls and 2D tactical radar overlay", () =>
+        {
+            const string RadarWin = "###ae4_mechanics_radar";
+            const ulong RadarBossId = 9051UL;
+            const uint RadarAoeActionId = 49101u;
 
             // MechanicsModule: solver toggles & 2D tactical radar
+            session.ArrangeWindow(MainWin, 40f, 10f, 920f, 870f);
             session.Locate(MainWin, UiWidgetRole.Selectable, label: App.Loc("module.mechanics")).Click();
             session.StepFrame(18);
 
@@ -1198,10 +1202,15 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             session.Locate(MainWin, UiWidgetRole.Card, idContains: "mechanics_radar_card").ExpectVisible();
 
             var initialEnabled = mechanics.Enabled;
+            var initialControlMovement = mechanics.ControlMovement;
             var initialAsyncSolver = mechanics.AsyncSolverEnabled;
             var initialAutoSprint = mechanics.AutoSprintEnabled;
             var initialExtraClearance = mechanics.Coop.ExtraSafetyClearanceYalms;
             var initialOrientation = mechanics.Radar.Orientation;
+            var initialRangeRings = mechanics.Radar.ShowRangeRings;
+            var initialClickThrough = mechanics.Radar.ClickThrough;
+            var initialAutoHide = mechanics.Radar.AutoHideOutOfCombat;
+            var initialTransparentBg = mechanics.Radar.TransparentBackground;
 
             var enabledBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.enabled"));
             enabledBox.ExpectChecked(initialEnabled);
@@ -1357,6 +1366,18 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 session.StepFrame(8);
                 session.CaptureWindow(RadarWin, "05e_mechanics_radar_overlay.png");
 
+                // 验证雷达标题栏自动移动暂停/运行切换按钮双向交互。
+                var radarMoveBtn = session.Locate(RadarWin, UiWidgetRole.Button, idContains: "##ae4_radar_move_toggle");
+                var beforeAutoMove = mechanics.Enabled && mechanics.ControlMovement;
+                radarMoveBtn.Click();
+                session.StepFrame(3);
+                Require((mechanics.Enabled && mechanics.ControlMovement) == !beforeAutoMove,
+                    "Radar title auto-move toggle did not flip state");
+                radarMoveBtn.Click();
+                session.StepFrame(3);
+                Require((mechanics.Enabled && mechanics.ControlMovement) == beforeAutoMove,
+                    "Radar title auto-move toggle did not restore state");
+
                 // 验证雷达朝向切换交互无异常。
                 var cameraUpBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.radar_camera_up"));
                 cameraUpBox.Click();
@@ -1364,6 +1385,48 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 session.StepFrame(3);
                 cameraUpBox.Click();
                 Require(mechanics.Radar.Orientation == RadarOrientationMode.NorthUp, "Radar orientation did not switch back to NorthUp");
+
+                // 验证距离参考环（默认隐藏）、鼠标穿透、背景透明与脱战自动隐藏双向切换。
+                var rangeRingsBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.radar_show_range_rings"));
+                rangeRingsBox.ExpectChecked(false);
+                rangeRingsBox.Click();
+                Require(mechanics.Radar.ShowRangeRings, "Mechanics.Radar.ShowRangeRings did not turn on");
+                session.StepFrame(3);
+                rangeRingsBox.Click();
+                Require(!mechanics.Radar.ShowRangeRings, "Mechanics.Radar.ShowRangeRings did not turn off");
+
+                var transparentBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.radar_transparent_background"));
+                transparentBox.ExpectChecked(false);
+                transparentBox.Click();
+                Require(mechanics.Radar.TransparentBackground, "Mechanics.Radar.TransparentBackground did not turn on");
+                session.StepFrame(6);
+                session.CaptureWindow(RadarWin, "05e_mechanics_radar_transparent.png");
+                transparentBox.Click();
+                Require(!mechanics.Radar.TransparentBackground, "Mechanics.Radar.TransparentBackground did not turn off");
+
+                var clickThroughBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.radar_click_through"));
+                clickThroughBox.ExpectChecked(false);
+                clickThroughBox.Click();
+                Require(mechanics.Radar.ClickThrough, "Mechanics.Radar.ClickThrough did not turn on");
+                session.StepFrame(3);
+                Require(session.RequireWindow(RadarWin).Visible, "2D tactical radar should remain visible when click-through is enabled");
+                clickThroughBox.Click();
+                Require(!mechanics.Radar.ClickThrough, "Mechanics.Radar.ClickThrough did not turn off");
+
+                var autoHideBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.radar_auto_hide_out_of_combat"));
+                autoHideBox.ExpectChecked(false);
+                autoHideBox.Click();
+                Require(mechanics.Radar.AutoHideOutOfCombat, "Mechanics.Radar.AutoHideOutOfCombat did not turn on");
+                session.World.SetEncounter(session.World.Encounter with { InCombat = false });
+                session.AdvanceWorld(ticks: 2, stepMs: 50);
+                session.StepFrame(4);
+                Require(session.TryFindWindow(RadarWin) is not { Visible: true }, "2D tactical radar should auto-hide while out of combat");
+                session.World.SetEncounter(session.World.Encounter with { InCombat = true });
+                session.AdvanceWorld(ticks: 2, stepMs: 50);
+                session.StepFrame(4);
+                Require(session.RequireWindow(RadarWin).Visible, "2D tactical radar should reappear upon entering combat");
+                autoHideBox.Click();
+                Require(!mechanics.Radar.AutoHideOutOfCombat, "Mechanics.Radar.AutoHideOutOfCombat did not turn off");
 
                 // 空态渲染验证：清空敌方与小队，确认零异常渲染。
                 session.World.SetEntities([]);
@@ -1380,13 +1443,17 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             }
             finally
             {
-                dutyFlow.Enabled = initialDutyFlowEnabled;
                 mechanics.Enabled = initialEnabled;
+                mechanics.ControlMovement = initialControlMovement;
                 mechanics.AsyncSolverEnabled = initialAsyncSolver;
                 mechanics.AutoSprintEnabled = initialAutoSprint;
                 mechanics.Coop.ExtraSafetyClearanceYalms = initialExtraClearance;
                 mechanics.Radar.Enabled = false;
                 mechanics.Radar.Orientation = initialOrientation;
+                mechanics.Radar.ShowRangeRings = initialRangeRings;
+                mechanics.Radar.ClickThrough = initialClickThrough;
+                mechanics.Radar.AutoHideOutOfCombat = initialAutoHide;
+                mechanics.Radar.TransparentBackground = initialTransparentBg;
                 coordinator.InvalidateEpoch();
                 session.World.SetEncounter(savedEncounter);
                 session.World.SetPlayer(savedPlayer);

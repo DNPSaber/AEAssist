@@ -300,6 +300,50 @@ internal sealed class MechanicsModule : IModule
             }
             SettingSearch.MarkLastItem("mechanics.radar_show_boss_hitbox_rings");
             UiTooltip.ForLast(_localization.Translate("mechanics.radar_show_boss_hitbox_rings_hint")); // 在 2D 战术雷达上显示首领与精英目标的判定范围圈。
+
+            var showRangeRings = settings.Radar.ShowRangeRings;
+            var rangeRingsLabel = _localization.Translate("mechanics.radar_show_range_rings"); // 显示距离参考环
+            if (ConfigCheckbox.Draw(rangeRingsLabel, ref showRangeRings))
+            {
+                settings.Radar.ShowRangeRings = showRangeRings;
+                _changed = true;
+            }
+            SettingSearch.MarkLastItem("mechanics.radar_show_range_rings");
+            UiTooltip.ForLast(_localization.Translate("mechanics.radar_show_range_rings_hint")); // 在雷达中心（无场地边界时为主角周围）显示 5 雅尔姆与 10 雅尔姆同心距离参考环及十字准线。
+
+            var clickThroughLabel = _localization.Translate("mechanics.radar_click_through"); // 鼠标穿透
+            if (CanPlaceNextCheckboxOnSameLine(clickThroughLabel))
+                UiLayout.SameLine();
+            var clickThrough = settings.Radar.ClickThrough;
+            if (ConfigCheckbox.Draw(clickThroughLabel, ref clickThrough))
+            {
+                settings.Radar.ClickThrough = clickThrough;
+                _changed = true;
+            }
+            SettingSearch.MarkLastItem("mechanics.radar_click_through");
+            UiTooltip.ForLast(_localization.Translate("mechanics.radar_click_through_hint")); // 开启后鼠标点击直接穿透雷达窗口，无法拖动或缩放（HUD 布局编辑模式下临时恢复操作）。
+
+            var autoHideOutOfCombat = settings.Radar.AutoHideOutOfCombat;
+            var autoHideLabel = _localization.Translate("mechanics.radar_auto_hide_out_of_combat"); // 脱战后自动隐藏
+            if (ConfigCheckbox.Draw(autoHideLabel, ref autoHideOutOfCombat))
+            {
+                settings.Radar.AutoHideOutOfCombat = autoHideOutOfCombat;
+                _changed = true;
+            }
+            SettingSearch.MarkLastItem("mechanics.radar_auto_hide_out_of_combat");
+            UiTooltip.ForLast(_localization.Translate("mechanics.radar_auto_hide_out_of_combat_hint")); // 非战斗状态下自动隐藏 2D 战术雷达，进战后立即显示（HUD 布局编辑模式下保持可见）。
+
+            var transparentLabel = _localization.Translate("mechanics.radar_transparent_background"); // 背景透明
+            if (CanPlaceNextCheckboxOnSameLine(transparentLabel))
+                UiLayout.SameLine();
+            var transparentBg = settings.Radar.TransparentBackground;
+            if (ConfigCheckbox.Draw(transparentLabel, ref transparentBg))
+            {
+                settings.Radar.TransparentBackground = transparentBg;
+                _changed = true;
+            }
+            SettingSearch.MarkLastItem("mechanics.radar_transparent_background");
+            UiTooltip.ForLast(_localization.Translate("mechanics.radar_transparent_background_hint")); // 隐藏雷达窗口标题栏、底色与边框，仅显示场地轮廓、危险区与标记（未开穿透时仍可拖动缩放）。
         }
 
         UiLayout.Divider();

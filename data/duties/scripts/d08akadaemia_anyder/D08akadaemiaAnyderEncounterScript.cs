@@ -190,7 +190,7 @@ public sealed class D08akadaemiaAnyderEncounterScript : MultiBossEncounterScript
                     sink.SubmitHazard(HazardSpec.Cross(
                         _firstOriginXZ, _firstFacingRad, 25f, 3f,
                         MathF.Max(world.NowSec, _activationSec - 0.35f), _activationSec,
-                        HazardCertainty.DeterministicStatic, _casterId, AidFirst, dangerWeight: 2f));
+                        HazardCertainty.DeterministicStatic, _casterId, AidFirst, dangerWeight: 2f, actionId: AidFirst));
                     return;
                 }
 
@@ -206,7 +206,7 @@ public sealed class D08akadaemiaAnyderEncounterScript : MultiBossEncounterScript
                         sink.SubmitHazard(HazardSpec.Cross(
                             boss.PosXZ, boss.FacingRad + (MathF.PI * 0.25f), 25f, 3f,
                             MathF.Max(world.NowSec, delay1 - 0.35f), delay1,
-                            HazardCertainty.DeterministicStatic, boss.EntityId, AidRest, dangerWeight: 2f));
+                            HazardCertainty.DeterministicStatic, boss.EntityId, AidRest, dangerWeight: 2f, actionId: AidRest));
                     }
                 }
 
@@ -216,7 +216,7 @@ public sealed class D08akadaemiaAnyderEncounterScript : MultiBossEncounterScript
                     sink.SubmitHazard(HazardSpec.Cone(
                         boss.PosXZ, boss.FacingRad, 25f, MathF.PI * 0.25f,
                         MathF.Max(world.NowSec, delay2 - 0.35f), delay2,
-                        HazardCertainty.DeterministicStatic, boss.EntityId, AidBreath, dangerWeight: 2f));
+                        HazardCertainty.DeterministicStatic, boss.EntityId, AidBreath, dangerWeight: 2f, actionId: AidBreath));
                 }
             }
         }
@@ -496,7 +496,7 @@ public sealed class D08akadaemiaAnyderEncounterScript : MultiBossEncounterScript
                     sink.SubmitHazard(HazardSpec.Circle(
                         o.PosXZ, size, startSec, endSec,
                         HazardCertainty.DeterministicStatic, o.EntityId,
-                        AidExpandingOrb ^ unchecked((uint)o.EntityId), dangerWeight: 2f));
+                        AidExpandingOrb ^ unchecked((uint)o.EntityId), dangerWeight: 2f, actionId: AidExpandingOrb));
                 }
             }
         }

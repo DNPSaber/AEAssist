@@ -1474,7 +1474,7 @@ public sealed class M1sEncounterScript : EcsEncounterModule
 
         public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
-            if (tether.TetherId != TetherRainingCats)
+            if (tether.TetherId != 0u && tether.TetherId != TetherRainingCats)
                 return;
             for (var i = 0; i < _tetherCount; i++)
             {

@@ -16,7 +16,7 @@ public sealed class T07diamondweaponEncounterScript : EcsEncounterModule
     public override uint TerritoryId => MapTerritoryId;
 
     public T07diamondweaponEncounterScript()
-        : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+        : base(ArenaBoundsSpec.Unbounded())
     {
         RegisterComponents();
     }
@@ -24,7 +24,8 @@ public sealed class T07diamondweaponEncounterScript : EcsEncounterModule
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: Shadowbringers/Trial/T07DiamondWeapon/T07DiamondWeapon.cs
-        b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+        // Unbounded reason: Disconnected 2-deck arena (BothShips): LeftShip (80,100) 11x21, RightShip (120,100) 11x21 with 18y void gap; single static ArenaBoundsSpec cannot exclude void gap
+        b.BaseArena(ArenaBoundsSpec.Unbounded());
         b.Oid(0x32DCu, 10, isBoss: true);
         b.SimpleAoe(24914u, HazardShape.Circle, 16f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(24552u, HazardShape.Rect, 42f, 11f, 0f, AoeOriginSource.CastLocation, isCharge: false);

@@ -128,7 +128,7 @@ public sealed partial class Ba1artEncounterScript
                 if (!_donutActive)
                     return;
 
-                sink.SubmitHazard(HazardSpec.Donut(ArenaCenter, 30f, 35f, _startSec, _endSec, id: AidThundercall));
+                sink.SubmitHazard(HazardSpec.Donut(ArenaCenter, 30f, 35f, _startSec, _endSec, id: AidThundercall, actionId: AidThundercall));
             }
         }
 
@@ -261,13 +261,13 @@ public sealed partial class Ba1artEncounterScript
                     var id = IconSpreadmarker ^ unchecked((uint)s.TargetId) ^ unchecked((uint)(s.TargetId >> 32));
                     sink.SubmitHazard(HazardSpec.Circle(
                         target.PosXZ, Radius, s.StartSec, s.EndSec,
-                        HazardCertainty.AllyOwnedDynamic, s.TargetId, id, dangerWeight: 2f));
+                        HazardCertainty.AllyOwnedDynamic, s.TargetId, id, dangerWeight: 2f, actionId: AidLancingBlow));
                 }
 
                 for (var i = 0; i < _aoeCount; i++)
                 {
                     ref readonly var aoe = ref _aoes[i];
-                    sink.SubmitHazard(HazardSpec.Circle(aoe.OriginXZ, Radius, aoe.StartSec, aoe.EndSec, id: aoe.HazardId, dangerWeight: 2f));
+                    sink.SubmitHazard(HazardSpec.Circle(aoe.OriginXZ, Radius, aoe.StartSec, aoe.EndSec, id: aoe.HazardId, dangerWeight: 2f, actionId: AidLancingBlow));
                 }
             }
 

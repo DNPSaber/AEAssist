@@ -478,7 +478,7 @@ public sealed class D17baelsarsWallEncounterScript : MultiBossEncounterScript
 
         private sealed class CorrosionComponent : EncounterComponent
         {
-            private const int MaxEntries = 16;
+            private const int MaxEntries = 32;
 
             private struct CastEntry
             {
@@ -569,7 +569,7 @@ public sealed class D17baelsarsWallEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var e = ref _entries[i];
-                    sink.SubmitHazard(HazardSpec.Circle(e.OriginXZ, 9f, e.StartSec, e.EndSec, ownerEntityId: e.CasterId, id: AidCorrosion ^ unchecked((uint)e.CasterId)));
+                    sink.SubmitHazard(HazardSpec.Circle(e.OriginXZ, 9f, e.StartSec, e.EndSec, ownerEntityId: e.CasterId, id: AidCorrosion ^ unchecked((uint)e.CasterId), actionId: AidCorrosion));
                 }
             }
 

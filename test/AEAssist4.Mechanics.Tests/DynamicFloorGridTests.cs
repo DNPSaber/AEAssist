@@ -135,10 +135,13 @@ public sealed class DynamicFloorGridTests
         var domain = new WalkableDomain(ArenaBounds.CreateUnbounded(), corridorPatch: null, floorGrid: grid);
         Assert.True(domain.ContainsWalkable(player, nowSec: 0f));
 
-        // 无界渐进扫描期间不把尚未采样到的 Unknown 格当作实心悬崖强裁剪，防止把玩家困死在已扫气泡内。
-        var unknownPt = grid.GetCellCenter(10, 10);
-        Assert.True(domain.ContainsWalkable(unknownPt, nowSec: 0f));
-        Assert.True(grid.ContainsPhysicalFloor(unknownPt, isArenaUnbounded: true));
+        // 无界渐进扫描期间仅放行可达区域边缘有界深度（<= 4 格）的开放前沿 Unknown 格，远端 Unknown 格拒绝。
+        var nearFrontierPt = grid.GetCellCenter(28, 24);
+        Assert.True(domain.ContainsWalkable(nearFrontierPt, nowSec: 0f));
+        Assert.True(grid.ContainsPhysicalFloor(nearFrontierPt, isArenaUnbounded: true));
+        var farUnknownPt = grid.GetCellCenter(10, 10);
+        Assert.False(domain.ContainsWalkable(farUnknownPt, nowSec: 0f));
+        Assert.False(grid.ContainsPhysicalFloor(farUnknownPt, isArenaUnbounded: true));
 
         // 已证实的 Blocked 格仍必须拒绝，且施加 0.45y 精确边缘净空。
         grid.SetCellState(21, 24, DynamicFloorCellState.Blocked);
@@ -146,15 +149,25 @@ public sealed class DynamicFloorGridTests
         var blockedPt = grid.GetCellCenter(21, 24);
         Assert.False(domain.ContainsWalkable(blockedPt, nowSec: 0f));
 
-        // GetSearchAabb 优先返回紧凑可达 AABB（5×5 格 = 6.25y×6.25y）。
+        // 未闭合无界网格的 GetSearchAabb 不将 L1 SIPP 困死在初始 6.25y×6.25y 气泡内，返回 fallback AABB。
+        domain.GetSearchAabb(Vector2.Zero, fallbackHalfExtent: 30f, out var openMin, out var openMax);
+        Assert.Equal(60.0f, openMax.X - openMin.X, precision: 3);
+        Assert.Equal(60.0f, openMax.Y - openMin.Y, precision: 3);
+
+        // 四边完全 Blocked 闭合后，GetSearchAabb 返回紧凑可达 AABB（5×5 格 = 6.25y×6.25y）。
+        FillRectBlocked(grid, 21, 22, 21, 26);
+        FillRectBlocked(grid, 27, 22, 27, 26);
+        FillRectBlocked(grid, 22, 21, 26, 21);
+        FillRectBlocked(grid, 22, 27, 26, 27);
+        grid.RecomputeConnectivity(player, isArenaUnbounded: true);
+        Assert.True(grid.IsUnboundedPerimeterClosed);
         domain.GetSearchAabb(Vector2.Zero, fallbackHalfExtent: 30f, out var min, out var max);
         Assert.Equal(6.25f, max.X - min.X, precision: 3);
         Assert.Equal(6.25f, max.Y - min.Y, precision: 3);
 
-        // 距左侧已证实 Blocked 邻格仅 0.25y (< 0.45y) 必须拒绝；Unknown 侧不强裁剪。
+        // 距左侧已证实 Blocked 邻格仅 0.25y (< 0.45y) 必须拒绝。
         var minEdgeX = min.X;
         Assert.False(domain.ContainsWalkable(new Vector2(minEdgeX + 0.25f, player.Y), nowSec: 0f));
-        Assert.True(domain.ContainsWalkable(new Vector2(max.X - 0.25f, player.Y), nowSec: 0f));
     }
 
     [Fact]

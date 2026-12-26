@@ -69,7 +69,7 @@ public sealed class A10trash1EncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public A12ThanatosModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Circle(new Vector2(440f, 280f), 30f))
         {
             RegisterComponents();
         }
@@ -77,7 +77,7 @@ public sealed class A10trash1EncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: RealmReborn/Alliance/A12Thanatos/A12Thanatos.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(440f, 280f), 30f));
             b.Oid(0x92Eu, 10, isBoss: true);
             b.SimpleAoe(489u, HazardShape.Cone, 8f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(1833u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -141,7 +141,7 @@ public sealed class A10trash1EncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public A14PhlegethonModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Circle(new Vector2(-110f, 181.6f), 32.45f))
         {
             RegisterComponents();
         }
@@ -149,7 +149,7 @@ public sealed class A10trash1EncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: RealmReborn/Alliance/A14Phlegethon/A14Phlegethon.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-110f, 181.6f), 32.45f));
             b.Oid(0x938u, 10, isBoss: true);
             b.SimpleAoe(1725u, HazardShape.Rect, 15f, 4f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(1785u, HazardShape.Cone, 15f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
@@ -182,7 +182,7 @@ public sealed class A10trash1EncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public A12AtomosModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -190,7 +190,8 @@ public sealed class A10trash1EncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: RealmReborn/Alliance/A12Atomos/A12Atomos.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            // Unbounded reason: Disconnected 3-lane platforms around (232.5,280) Z=244.8/280/315.2 (37.65x12.3 each); single static shape spans void gaps
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x963u, 10, isBoss: true);
             b.SimpleAoe(1770u, HazardShape.Cone, 8f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(1791u, HazardShape.Cone, 11f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);

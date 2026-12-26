@@ -222,7 +222,8 @@ public sealed class SpreadFromIconComponent : EncounterComponent
                 ObstacleProtectionHelper.EmitCircleProtectionZones(
                     in world, sink, _protectObstacleDataIds, RadiusYalms,
                     protectStart, selfEnd, IconId ^ 0x52000000u,
-                    _skipCoveredByActionIds, _skipCoveringRadiusYalms);
+                    _skipCoveredByActionIds, _skipCoveringRadiusYalms,
+                    actionId: ClearActionId);
             }
         }
     }

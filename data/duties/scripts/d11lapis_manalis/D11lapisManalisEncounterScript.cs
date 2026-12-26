@@ -266,7 +266,7 @@ public sealed class D11lapisManalisEncounterScript : MultiBossEncounterScript
                         // Pre-beast telegraph covers the entire 40y arena width so AI clears the lane immediately.
                         sink.SubmitHazard(HazardSpec.Rect(
                             lane.OriginXZ, lane.FacingRad, 40f, 5f, now, now + 2f,
-                            backLengthYalms: 10f, id: id, dangerWeight: 4f));
+                            backLengthYalms: 10f, id: id, dangerWeight: 4f, actionId: AidWildlifeCrossing));
                     }
                     else
                     {
@@ -274,7 +274,7 @@ public sealed class D11lapisManalisEncounterScript : MultiBossEncounterScript
                         var origin = new Vector2(lane.LastBeastPosXZ.X, lane.OriginXZ.Y);
                         sink.SubmitHazard(HazardSpec.Rect(
                             origin, lane.FacingRad, span + 30f, 5f, now, now + 1.5f,
-                            backLengthYalms: 0f, id: id, dangerWeight: 5f));
+                            backLengthYalms: 0f, id: id, dangerWeight: 5f, actionId: AidWildlifeCrossing));
                     }
                 }
             }
@@ -400,7 +400,7 @@ public sealed class D11lapisManalisEncounterScript : MultiBossEncounterScript
                     var start = MathF.Max(world.NowSec, e.ActivateAtSec - 2.0f);
                     sink.SubmitHazard(HazardSpec.Cross(
                         e.PosXZ, MathF.PI * 0.25f, 40f, 5f, start, e.ActivateAtSec,
-                        id: AidScarecrowChase + (uint)i, dangerWeight: i == 0 ? 4f : 1.5f));
+                        id: AidScarecrowChase + (uint)i, dangerWeight: i == 0 ? 4f : 1.5f, actionId: AidScarecrowChase));
                 }
             }
 
@@ -663,10 +663,10 @@ public sealed class D11lapisManalisEncounterScript : MultiBossEncounterScript
 
                 var now = world.NowSec;
                 // Outer ring between square half-extent 20 and 29.5.
-                sink.SubmitHazard(HazardSpec.Rect(new Vector2(ArenaCenter.X, ArenaCenter.Y - 24.75f), 0f, 4.75f, 29.5f, now, _warningEndSec, backLengthYalms: 4.75f, id: AidStygianDeluge + 1u));
-                sink.SubmitHazard(HazardSpec.Rect(new Vector2(ArenaCenter.X, ArenaCenter.Y + 24.75f), 0f, 4.75f, 29.5f, now, _warningEndSec, backLengthYalms: 4.75f, id: AidStygianDeluge + 2u));
-                sink.SubmitHazard(HazardSpec.Rect(new Vector2(ArenaCenter.X - 24.75f, ArenaCenter.Y), 0f, 20f, 4.75f, now, _warningEndSec, backLengthYalms: 20f, id: AidStygianDeluge + 3u));
-                sink.SubmitHazard(HazardSpec.Rect(new Vector2(ArenaCenter.X + 24.75f, ArenaCenter.Y), 0f, 20f, 4.75f, now, _warningEndSec, backLengthYalms: 20f, id: AidStygianDeluge + 4u));
+                sink.SubmitHazard(HazardSpec.Rect(new Vector2(ArenaCenter.X, ArenaCenter.Y - 24.75f), 0f, 4.75f, 29.5f, now, _warningEndSec, backLengthYalms: 4.75f, id: AidStygianDeluge + 1u, actionId: AidStygianDeluge));
+                sink.SubmitHazard(HazardSpec.Rect(new Vector2(ArenaCenter.X, ArenaCenter.Y + 24.75f), 0f, 4.75f, 29.5f, now, _warningEndSec, backLengthYalms: 4.75f, id: AidStygianDeluge + 2u, actionId: AidStygianDeluge));
+                sink.SubmitHazard(HazardSpec.Rect(new Vector2(ArenaCenter.X - 24.75f, ArenaCenter.Y), 0f, 20f, 4.75f, now, _warningEndSec, backLengthYalms: 20f, id: AidStygianDeluge + 3u, actionId: AidStygianDeluge));
+                sink.SubmitHazard(HazardSpec.Rect(new Vector2(ArenaCenter.X + 24.75f, ArenaCenter.Y), 0f, 20f, 4.75f, now, _warningEndSec, backLengthYalms: 20f, id: AidStygianDeluge + 4u, actionId: AidStygianDeluge));
             }
         }
 
@@ -882,7 +882,7 @@ public sealed class D11lapisManalisEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var c = ref _circles[i];
-                    sink.SubmitHazard(HazardSpec.Circle(c.OriginXZ, 15f, c.StartSec, c.EndSec, id: AidAntediluvian + (uint)i));
+                    sink.SubmitHazard(HazardSpec.Circle(c.OriginXZ, 15f, c.StartSec, c.EndSec, id: AidAntediluvian + (uint)i, actionId: AidAntediluvian));
                 }
 
                 // Stay inside 10y of BodySlamKB origin once the final wave of Antediluvian puddles resolves.
@@ -979,7 +979,7 @@ public sealed class D11lapisManalisEncounterScript : MultiBossEncounterScript
                     ref readonly var e = ref _entries[i];
                     sink.SubmitHazard(HazardSpec.Rect(
                         e.OriginXZ, e.FacingRad, e.LengthYalms, 4f, world.NowSec, e.EndSec,
-                        id: AidResolve + (uint)i, dangerWeight: i == 0 && _count > 1 ? 3f : 1.5f));
+                        id: AidResolve + (uint)i, dangerWeight: i == 0 && _count > 1 ? 3f : 1.5f, actionId: AidResolve));
                 }
             }
         }
@@ -1048,7 +1048,7 @@ public sealed class D11lapisManalisEncounterScript : MultiBossEncounterScript
                     ref readonly var e = ref _entries[i];
                     sink.SubmitHazard(HazardSpec.Circle(
                         e.PosXZ, 4f, world.NowSec, e.EndSec,
-                        id: AidResolve + (uint)i, dangerWeight: i < 2 && _count > 2 ? 3f : 1.5f));
+                        id: AidResolve + (uint)i, dangerWeight: i < 2 && _count > 2 ? 3f : 1.5f, actionId: AidResolve));
                 }
             }
         }

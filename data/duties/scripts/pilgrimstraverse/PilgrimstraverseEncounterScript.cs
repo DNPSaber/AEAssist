@@ -118,7 +118,7 @@ public sealed class PilgrimstraverseEncounterScript : EncounterModule, IEncounte
             {
                 ref readonly var e = ref _entries[i];
                 var weight = i == 0 && _count > 1 ? 2.5f : 1f;
-                sink.SubmitHazard(HazardSpec.Circle(e.OriginXZ, Radius, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight));
+                sink.SubmitHazard(HazardSpec.Circle(e.OriginXZ, Radius, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight, actionId: AidLeafmash));
             }
         }
     }
@@ -191,7 +191,7 @@ public sealed class PilgrimstraverseEncounterScript : EncounterModule, IEncounte
                 var id = AidLeafmashVisual2 ^ unchecked((uint)member.EntityId);
                 sink.SubmitHazard(HazardSpec.Circle(
                     member.PosXZ, SpreadRadius, world.NowSec, world.NowSec + 1f,
-                    HazardCertainty.AllyOwnedDynamic, member.EntityId, id, dangerWeight: 2f));
+                    HazardCertainty.AllyOwnedDynamic, member.EntityId, id, dangerWeight: 2f, actionId: AidLeafmashVisual2));
             }
         }
     }

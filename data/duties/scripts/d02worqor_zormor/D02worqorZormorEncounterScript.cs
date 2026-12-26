@@ -603,7 +603,7 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                         return;
                     sink.SubmitHazard(HazardSpec.Donut(
                         target.PosXZ, 5f, 10f, _startSec, _endSec,
-                        HazardCertainty.AllyOwnedDynamic, _targetId, AidWindShot, dangerWeight: 2f));
+                        HazardCertainty.AllyOwnedDynamic, _targetId, AidWindShot, dangerWeight: 2f, actionId: AidWindShot));
                     sink.SubmitGoal(new GoalHintSpec
                     {
                         Kind = GoalHintKind.StackOnAlly,
@@ -748,10 +748,10 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                 if (_warningActive)
                 {
                     // Outer ring between 20 and 24.5 square.
-                    sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ + new Vector2(0f, -22.25f), 0f, 2.25f, 24.5f, _warnStartSec, _warnEndSec, backLengthYalms: 2.25f, id: 0x023001u, dangerWeight: 2f));
-                    sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ + new Vector2(0f, 22.25f), 0f, 2.25f, 24.5f, _warnStartSec, _warnEndSec, backLengthYalms: 2.25f, id: 0x023002u, dangerWeight: 2f));
-                    sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ + new Vector2(-22.25f, 0f), 0f, 20f, 2.25f, _warnStartSec, _warnEndSec, backLengthYalms: 20f, id: 0x023003u, dangerWeight: 2f));
-                    sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ + new Vector2(22.25f, 0f), 0f, 20f, 2.25f, _warnStartSec, _warnEndSec, backLengthYalms: 20f, id: 0x023004u, dangerWeight: 2f));
+                    sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ + new Vector2(0f, -22.25f), 0f, 2.25f, 24.5f, _warnStartSec, _warnEndSec, backLengthYalms: 2.25f, id: 0x023001u, dangerWeight: 2f, actionId: AidHeavingHaymaker));
+                    sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ + new Vector2(0f, 22.25f), 0f, 2.25f, 24.5f, _warnStartSec, _warnEndSec, backLengthYalms: 2.25f, id: 0x023002u, dangerWeight: 2f, actionId: AidHeavingHaymaker));
+                    sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ + new Vector2(-22.25f, 0f), 0f, 20f, 2.25f, _warnStartSec, _warnEndSec, backLengthYalms: 20f, id: 0x023003u, dangerWeight: 2f, actionId: AidHeavingHaymaker));
+                    sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ + new Vector2(22.25f, 0f), 0f, 20f, 2.25f, _warnStartSec, _warnEndSec, backLengthYalms: 20f, id: 0x023004u, dangerWeight: 2f, actionId: AidHeavingHaymaker));
                 }
             }
         }
@@ -825,11 +825,12 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
             private const uint AidAllfire2 = 36304u;
             private const uint AidAllfire3 = 36305u;
             private const uint AidGreatFlood = 36307u;
-            private const int MaxEntries = 16;
+            private const int MaxEntries = 32;
 
             private struct AoeEntry
             {
                 public uint HazardId;
+                public uint ActionId;
                 public Vector2 PosXZ;
                 public float RotRad;
                 public float EndSec;
@@ -868,12 +869,12 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                     _entries[_count++] = new AoeEntry
                     {
                         HazardId = 0x023300u + _seq++,
+                        ActionId = cast.ActionId,
                         PosXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
                         RotRad = cast.RotationRad,
                         EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 7f
                     };
-                    if (_count == MaxEntries)
-                        SortByEndSec();
+                    SortByEndSec();
                 }
                 else if (!_first && cast.ActionId == AidGreatFlood)
                 {
@@ -882,6 +883,7 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                     _entries[_count++] = new AoeEntry
                     {
                         HazardId = 0x023350u + _seq++,
+                        ActionId = cast.ActionId,
                         PosXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
                         RotRad = cast.RotationRad,
                         EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 7f
@@ -942,7 +944,7 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                     var startSec = MathF.Max(world.NowSec, e.EndSec - 0.35f);
                     sink.SubmitHazard(HazardSpec.Rect(
                         e.PosXZ, e.RotRad, 10f, 5f, startSec, e.EndSec,
-                        id: e.HazardId, dangerWeight: isImminent ? 3f : 0.7f));
+                        id: e.HazardId, dangerWeight: isImminent ? 3f : 0.7f, actionId: e.ActionId));
                 }
             }
 

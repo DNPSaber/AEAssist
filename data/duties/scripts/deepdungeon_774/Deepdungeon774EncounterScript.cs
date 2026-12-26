@@ -237,7 +237,7 @@ public sealed class Deepdungeon774EncounterScript : EncounterModule, IEncounterS
             {
                 sink.SubmitHazard(HazardSpec.Donut(
                     _zonePosXZ, RadiusYalms, 60f, _zoneStartSec, _zoneEndSec,
-                    id: 12207002u, dangerWeight: 1.5f,
+                    id: 12207002u, actionId: InnerspaceActionId, dangerWeight: 1.5f,
                     targetPartyMask: world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8));
                 sink.SubmitGoal(new GoalHintSpec
                 {
@@ -255,7 +255,7 @@ public sealed class Deepdungeon774EncounterScript : EncounterModule, IEncounterS
             {
                 sink.SubmitHazard(HazardSpec.Circle(
                     _zonePosXZ, RadiusYalms, _zoneStartSec, _zoneEndSec,
-                    id: 12207001u, dangerWeight: 1.5f));
+                    id: 12207001u, actionId: InnerspaceActionId, dangerWeight: 1.5f));
             }
         }
     }

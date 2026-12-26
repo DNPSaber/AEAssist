@@ -1074,6 +1074,9 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
 
             if (_wcActive && world.TryFindActor(_wcSourceId, out var src))
             {
+                var wcSlots = default(SlotCandidateBuffer8);
+                var wcCount = 0;
+                GoalHintSpec singleWcGoal = default;
                 for (var i = 0; i < world.Party.Length; i++)
                 {
                     ref readonly var m = ref world.Party[i];
@@ -1087,7 +1090,7 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                     var stackPos = world.Player.Role == JobRole.Tank
                         ? m.PosXZ - (dir * 3.0f)
                         : m.PosXZ + (dir * 3.0f);
-                    sink.SubmitGoal(new GoalHintSpec
+                    singleWcGoal = new GoalHintSpec
                     {
                         Kind = GoalHintKind.StackOnAlly,
                         TargetXZ = stackPos,
@@ -1097,7 +1100,19 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                         Weight = 4.5f,
                         StartSec = _wcStartSec,
                         EndSec = _wcEndSec
-                    });
+                    };
+                    if (wcCount < 8)
+                    {
+                        wcSlots[wcCount] = new SlotCandidateSpec
+                        {
+                            SlotIndex = (byte)wcCount,
+                            AnchorXZ = stackPos,
+                            CoreRadiusYalms = 3f,
+                            AllowedPositions = PartyPositionMask.All,
+                            IsVitalSlot = true
+                        };
+                        wcCount++;
+                    }
                     sink.SubmitRadarMarker(new RadarMarkerSpec
                     {
                         Id = IconWildChargeSingle + (uint)i,
@@ -1106,6 +1121,21 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                         SecondaryXZ = m.PosXZ + (dir * 20f),
                         Label = "wild_charge",
                         ExpiresAtSec = _wcEndSec
+                    });
+                }
+                if (wcCount == 1)
+                    sink.SubmitGoal(in singleWcGoal);
+                else if (wcCount >= 2)
+                {
+                    sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                    {
+                        RuleId = IconWildChargeSingle,
+                        StageIndex = 0,
+                        Mode = SlotAssignmentMode.PriorityQueue,
+                        SlotCount = (byte)wcCount,
+                        Slots = wcSlots,
+                        ResolveAtSec = _wcEndSec,
+                        AllowedPartyMask = PartyBitMask.All8
                     });
                 }
             }
@@ -1504,16 +1534,25 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
 
         public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
-            // TetherBroken can arrive with TetherId == 0u; match by source entity id.
-            for (var i = 0; i < MaxJumps; i++)
+            // TetherBroken can arrive with TetherId == 0u; clear preview jumps only and keep chasers alive
+            // so a Wave-2 Tether immediately reuses the slot instead of regressing to the 6s initial delay.
+            if (tether.TetherId == 0u || tether.TetherId == TetherNaughtHuntJump)
             {
-                if (_jumps[i].Active && _jumps[i].SourceId == source.EntityId)
-                    _jumps[i].Active = false;
+                for (var i = 0; i < MaxJumps; i++)
+                {
+                    if (_jumps[i].Active && _jumps[i].SourceId == source.EntityId &&
+                        (tether.TargetEntityId == 0UL || _jumps[i].TargetId == tether.TargetEntityId))
+                        _jumps[i].Active = false;
+                }
             }
-            for (var i = 0; i < MaxChasers; i++)
+            if (tether.TetherId == 0u || tether.TetherId == TetherNaughtHuntFirst)
             {
-                if (_chasers[i].Active && _chasers[i].SourceId == source.EntityId)
-                    _chasers[i].Active = false;
+                for (var i = 0; i < MaxChasers; i++)
+                {
+                    if (_chasers[i].Active && _chasers[i].SourceId == source.EntityId &&
+                        (tether.TargetEntityId == 0UL || _chasers[i].TargetId == tether.TargetEntityId))
+                        _chasers[i].TargetId = 0UL;
+                }
             }
         }
 

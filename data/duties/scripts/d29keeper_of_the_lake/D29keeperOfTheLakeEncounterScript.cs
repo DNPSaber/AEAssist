@@ -131,7 +131,7 @@ public sealed class D29keeperOfTheLakeEncounterScript : MultiBossEncounterScript
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
                 if (_active)
-                    sink.SubmitHazard(HazardSpec.Cone(_originXZ, _facingRad, 18f, 1.047f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: FirstActionId));
+                    sink.SubmitHazard(HazardSpec.Cone(_originXZ, _facingRad, 18f, 1.047f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: FirstActionId, actionId: FirstActionId));
             }
         }
     }
@@ -268,7 +268,7 @@ public sealed class D29keeperOfTheLakeEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var r = ref _rects[i];
-                    sink.SubmitHazard(HazardSpec.Rect(r.OriginXZ, r.FacingRad, 40f, 6f, MathF.Max(world.NowSec, r.EndSec - 0.35f), r.EndSec, id: ActionId + (uint)i));
+                    sink.SubmitHazard(HazardSpec.Rect(r.OriginXZ, r.FacingRad, 40f, 6f, MathF.Max(world.NowSec, r.EndSec - 0.35f), r.EndSec, id: ActionId + (uint)i, actionId: ActionId));
                 }
             }
         }

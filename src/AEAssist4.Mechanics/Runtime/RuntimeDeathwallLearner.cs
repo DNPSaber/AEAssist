@@ -170,22 +170,42 @@ public sealed class RuntimeDeathwallLearner
                 continue;
             }
 
-            if (ev.TargetObjectId is not { } tgtId || tgtId == 0UL)
-                continue;
-
-            var tgtSlot = FindMemberSlot(tgtId);
-            if (tgtSlot < 0)
-                continue;
-
             var sourceIsAlly = ev.ActorObjectId != 0UL && FindMemberSlot(ev.ActorObjectId) >= 0;
-            if (ev.Kind is CombatEventKind.ActionEffect or CombatEventKind.CastStarted && !sourceIsAlly && ev.ActorObjectId != 0UL)
+            var isEnemyAttack = ev.Kind is CombatEventKind.ActionEffect or CombatEventKind.CastStarted && !sourceIsAlly && ev.ActorObjectId != 0UL;
+            var isBoundaryDot = ev.Kind == CombatEventKind.StatusApplied && IsBoundaryDotStatus(ev.ActionId) && !sourceIsAlly;
+            if (!isEnemyAttack && !isBoundaryDot)
+                continue;
+
+            var tgtSlot = ev.TargetObjectId is { } tgtId && tgtId != 0UL ? FindMemberSlot(tgtId) : -1;
+            if (tgtSlot >= 0)
             {
-                _members[tgtSlot].HasEnemyAttack = true;
-                _members[tgtSlot].LastEnemyAttackSec = nowSec;
+                if (isEnemyAttack)
+                {
+                    _members[tgtSlot].HasEnemyAttack = true;
+                    _members[tgtSlot].LastEnemyAttackSec = nowSec;
+                }
+                else
+                {
+                    _members[tgtSlot].PendingDotEventThisFrame = true;
+                }
             }
-            else if (ev.Kind == CombatEventKind.StatusApplied && IsBoundaryDotStatus(ev.ActionId) && !sourceIsAlly)
+
+            // 覆盖 TargetObjectId 为 0 或指向他人的群体命中事件（TargetsLocalPlayer == true），避免误将敌方 AoE 致死学成即死墙。
+            if (ev.TargetsLocalPlayer && frame.Player.ObjectId != 0UL)
             {
-                _members[tgtSlot].PendingDotEventThisFrame = true;
+                var selfSlot = FindMemberSlot(frame.Player.ObjectId);
+                if (selfSlot >= 0 && selfSlot != tgtSlot)
+                {
+                    if (isEnemyAttack)
+                    {
+                        _members[selfSlot].HasEnemyAttack = true;
+                        _members[selfSlot].LastEnemyAttackSec = nowSec;
+                    }
+                    else
+                    {
+                        _members[selfSlot].PendingDotEventThisFrame = true;
+                    }
+                }
             }
         }
 
@@ -516,10 +536,15 @@ public sealed class RuntimeDeathwallLearner
 
             var ratioU = absU / MathF.Max(refW, 1f);
             var ratioV = absV / MathF.Max(refL, 1f);
+            var ratioMin = MathF.Min(ratioU, ratioV);
+            var ratioMax = MathF.Max(ratioU, ratioV);
+            // 仅当双轴同时逼近边界比例（>= 0.94）且初样不足时双轴绝对值相近（>= 0.92）才判为真角点撞边，防止平直边阵亡误削正交轴。
             var isUnboundedCornerHit = scriptArena.IsUnbounded
                 && absU >= MinLearnedRadiusYalms
                 && absV >= MinLearnedRadiusYalms
-                && MathF.Min(absU, absV) >= MathF.Max(absU, absV) * 0.75f;
+                && ratioMin >= ratioMax * 0.94f
+                && (_safeSampleCount >= MinSafeSamplesForOuterGate
+                    || MathF.Min(absU, absV) >= MathF.Max(absU, absV) * 0.92f);
             var tightenU = isUnboundedCornerHit || ratioU >= ratioV;
             var tightenV = isUnboundedCornerHit || ratioV > ratioU;
 

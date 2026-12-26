@@ -16,7 +16,7 @@ public sealed class Ex8seiryuEncounterScript : EcsEncounterModule
     public override uint TerritoryId => MapTerritoryId;
 
     public Ex8seiryuEncounterScript()
-        : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+        : base(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19.5f))
     {
         RegisterComponents();
     }
@@ -24,7 +24,7 @@ public sealed class Ex8seiryuEncounterScript : EcsEncounterModule
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: Stormblood/Extreme/Ex8Seiryu/Ex8Seiryu.cs
-        b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+        b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 19.5f));
         b.Oid(0x25ECu, 10, isBoss: true);
         b.SimpleAoe(14328u, HazardShape.DonutSector, 45f, 20f, 0.262f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(14317u, HazardShape.Circle, 16f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);

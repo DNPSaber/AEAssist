@@ -417,7 +417,7 @@ public sealed class D12swallowsCompassEncounterScript : MultiBossEncounterScript
                     var id = AidFirst ^ (uint)(i + 1) ^ unchecked((uint)c.TargetId);
                     sink.SubmitHazard(HazardSpec.Circle(
                         c.LastPosXZ, Radius, world.NowSec, c.NextHitSec,
-                        HazardCertainty.AllyOwnedDynamic, c.TargetId, id, dangerWeight: 2f, isTrailingWave: true));
+                        HazardCertainty.AllyOwnedDynamic, c.TargetId, id, dangerWeight: 2f, isTrailingWave: true, actionId: AidFirst));
                 }
             }
 
@@ -629,7 +629,7 @@ public sealed class D12swallowsCompassEncounterScript : MultiBossEncounterScript
 
             public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
-                if (source.EntityId == _sourceId && tether.TetherId == TetherTheLongEnd)
+                if (source.EntityId == _sourceId && (tether.TetherId == 0u || tether.TetherId == TetherTheLongEnd))
                     _active = false;
             }
 

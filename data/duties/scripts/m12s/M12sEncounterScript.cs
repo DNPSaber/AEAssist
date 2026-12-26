@@ -453,6 +453,9 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
                     sink.SubmitHazard(in h);
                 }
 
+                var stackSlots = default(SlotCandidateBuffer8);
+                var stackCount = 0;
+                GoalHintSpec singleStackGoal = default;
                 for (var i = 0; i < _iconCount; i++)
                 {
                     ref readonly var ic = ref _icons[i];
@@ -462,7 +465,7 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
                     {
                         if (ic.TargetId != world.Player.EntityId)
                         {
-                            sink.SubmitGoal(new GoalHintSpec
+                            singleStackGoal = new GoalHintSpec
                             {
                                 Kind = GoalHintKind.StackOnAlly,
                                 TargetXZ = target.PosXZ,
@@ -472,7 +475,19 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
                                 EndSec = ic.EndSec,
                                 Weight = 1.5f,
                                 TargetPartyMask = PartyBitMask.All8
-                            });
+                            };
+                            if (stackCount < 8)
+                            {
+                                stackSlots[stackCount] = new SlotCandidateSpec
+                                {
+                                    SlotIndex = (byte)stackCount,
+                                    AnchorXZ = target.PosXZ,
+                                    CoreRadiusYalms = ic.Radius,
+                                    AllowedPositions = PartyPositionMask.All,
+                                    IsVitalSlot = false
+                                };
+                                stackCount++;
+                            }
                         }
                     }
                     else
@@ -496,6 +511,21 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
                             });
                         }
                     }
+                }
+                if (stackCount == 1)
+                    sink.SubmitGoal(in singleStackGoal);
+                else if (stackCount >= 2)
+                {
+                    sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                    {
+                        RuleId = AidDramaticLysis4,
+                        StageIndex = 0,
+                        Mode = SlotAssignmentMode.PriorityQueue,
+                        SlotCount = (byte)stackCount,
+                        Slots = stackSlots,
+                        ResolveAtSec = singleStackGoal.EndSec,
+                        AllowedPartyMask = PartyBitMask.All8
+                    });
                 }
             }
         }
@@ -2408,6 +2438,9 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
 
             private void EmitBaitList(in EncounterWorldView world, IMechanicSink sink, BaitCaster[] baits, int count, bool checkVuln)
             {
+                var stackSlots = default(SlotCandidateBuffer8);
+                var stackCount = 0;
+                GoalHintSpec singleStackGoal = default;
                 for (var i = 0; i < count; i++)
                 {
                     ref readonly var b = ref baits[i];
@@ -2420,10 +2453,11 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
 
                     if (b.IsStack)
                     {
-                        var allowed = checkVuln ? (PartyBitMask.All8 & ~_fireVulnMask) : PartyBitMask.All8;
+                        var forbidden = checkVuln ? _fireVulnMask : PartyBitMask.Empty;
+                        var allowed = PartyBitMask.All8 & ~forbidden;
                         if (first.EntityId != world.Player.EntityId)
                         {
-                            sink.SubmitGoal(new GoalHintSpec
+                            singleStackGoal = new GoalHintSpec
                             {
                                 Kind = GoalHintKind.StackOnAlly,
                                 TargetXZ = first.PosXZ,
@@ -2433,7 +2467,20 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
                                 EndSec = end,
                                 Weight = 1.5f,
                                 TargetPartyMask = allowed
-                            });
+                            };
+                            if (stackCount < 8)
+                            {
+                                stackSlots[stackCount] = new SlotCandidateSpec
+                                {
+                                    SlotIndex = (byte)stackCount,
+                                    AnchorXZ = first.PosXZ,
+                                    CoreRadiusYalms = 5f,
+                                    AllowedPositions = PartyPositionMask.All,
+                                    ForbiddenPartyMask = forbidden,
+                                    IsVitalSlot = false
+                                };
+                                stackCount++;
+                            }
                         }
                     }
                     else
@@ -2450,6 +2497,21 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
                                 ownerEntityId: second.EntityId, id: AidMightyMagicSpread, actionId: AidMightyMagicSpread));
                         }
                     }
+                }
+                if (stackCount == 1)
+                    sink.SubmitGoal(in singleStackGoal);
+                else if (stackCount >= 2)
+                {
+                    sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                    {
+                        RuleId = AidMightyMagicSpread,
+                        StageIndex = 0,
+                        Mode = SlotAssignmentMode.PriorityQueue,
+                        SlotCount = (byte)stackCount,
+                        Slots = stackSlots,
+                        ResolveAtSec = singleStackGoal.EndSec,
+                        AllowedPartyMask = singleStackGoal.TargetPartyMask
+                    });
                 }
             }
         }
@@ -2888,11 +2950,14 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
                 if (_heavySlamActive)
                 {
                     var end = MathF.Max(_heavySlamEndSec, world.NowSec + 0.3f);
+                    var slots = default(SlotCandidateBuffer8);
+                    var slotCount = 0;
+                    GoalHintSpec singleGoal = default;
                     for (var i = 0; i < 8; i++)
                     {
                         if (_shapeBySlot[i] == 4 && world.TryGetPartyMember(i, out var m) && !m.IsDead && m.EntityId != world.Player.EntityId)
                         {
-                            sink.SubmitGoal(new GoalHintSpec
+                            singleGoal = new GoalHintSpec
                             {
                                 Kind = GoalHintKind.StackOnAlly,
                                 TargetXZ = m.PosXZ,
@@ -2902,8 +2967,35 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
                                 EndSec = end,
                                 Weight = 1.2f,
                                 TargetPartyMask = PartyBitMask.All8
-                            });
+                            };
+                            if (slotCount < 8)
+                            {
+                                slots[slotCount] = new SlotCandidateSpec
+                                {
+                                    SlotIndex = (byte)slotCount,
+                                    AnchorXZ = m.PosXZ,
+                                    CoreRadiusYalms = 5f,
+                                    AllowedPositions = PartyPositionMask.All,
+                                    IsVitalSlot = false
+                                };
+                                slotCount++;
+                            }
                         }
+                    }
+                    if (slotCount == 1)
+                        sink.SubmitGoal(in singleGoal);
+                    else if (slotCount >= 2)
+                    {
+                        sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                        {
+                            RuleId = 0x12504u,
+                            StageIndex = 0,
+                            Mode = SlotAssignmentMode.PriorityQueue,
+                            SlotCount = (byte)slotCount,
+                            Slots = slots,
+                            ResolveAtSec = end,
+                            AllowedPartyMask = PartyBitMask.All8
+                        });
                     }
                 }
 
@@ -3695,12 +3787,15 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
                 if (_meteorCount > 0)
                 {
                     var end = MathF.Max(_meteorEndSec, world.NowSec + 0.3f);
+                    var slots = default(SlotCandidateBuffer8);
+                    var slotCount = 0;
+                    GoalHintSpec singleGoal = default;
                     for (var i = 0; i < _meteorCount; i++)
                     {
                         ref readonly var m = ref _meteors[i];
                         var forbidden = (m.Element == 1 || m.Element == 2) ? _lightVulnMask : (PartyBitMask.All8 & ~_lightVulnMask);
                         var allowed = PartyBitMask.All8 & ~forbidden;
-                        sink.SubmitGoal(new GoalHintSpec
+                        singleGoal = new GoalHintSpec
                         {
                             Kind = GoalHintKind.SoakDisk,
                             TargetXZ = m.PosXZ,
@@ -3710,7 +3805,20 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
                             IsMandatory = true,
                             Weight = 1.5f,
                             TargetPartyMask = allowed
-                        });
+                        };
+                        if (slotCount < 8)
+                        {
+                            slots[slotCount] = new SlotCandidateSpec
+                            {
+                                SlotIndex = (byte)slotCount,
+                                AnchorXZ = m.PosXZ,
+                                CoreRadiusYalms = 3f,
+                                AllowedPositions = PartyPositionMask.All,
+                                ForbiddenPartyMask = forbidden,
+                                IsVitalSlot = true
+                            };
+                            slotCount++;
+                        }
 
                         if (_windKbActive && m.Element == 1)
                         {
@@ -3733,6 +3841,21 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
                             var d = bait.PosXZ - m.PosXZ;
                             sink.SubmitHazard(HazardSpec.Rect(m.PosXZ, MathF.Atan2(d.X, d.Y), 50f, 5f, world.NowSec, end, id: AidLindwurmsDarkII, actionId: AidLindwurmsDarkII));
                         }
+                    }
+                    if (slotCount == 1)
+                        sink.SubmitGoal(in singleGoal);
+                    else if (slotCount >= 2)
+                    {
+                        sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                        {
+                            RuleId = AidLindwurmsDarkII,
+                            StageIndex = 0,
+                            Mode = SlotAssignmentMode.PriorityQueue,
+                            SlotCount = (byte)slotCount,
+                            Slots = slots,
+                            ResolveAtSec = end,
+                            AllowedPartyMask = PartyBitMask.All8
+                        });
                     }
                 }
 

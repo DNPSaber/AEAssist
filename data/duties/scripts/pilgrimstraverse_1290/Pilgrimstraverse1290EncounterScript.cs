@@ -212,7 +212,7 @@ public sealed class Pilgrimstraverse1290EncounterScript : EncounterModule, IEnco
             if (!_circleActive)
                 return;
 
-            sink.SubmitHazard(HazardSpec.Circle(ArenaCenter, 8f, _startSec, _endSec, id: AidBoundsOfSinEnd, dangerWeight: 2.5f));
+            sink.SubmitHazard(HazardSpec.Circle(ArenaCenter, 8f, _startSec, _endSec, id: AidBoundsOfSinEnd, actionId: AidBoundsOfSinEnd, dangerWeight: 2.5f));
         }
 
         private void ApplyPillarBounds()
@@ -298,7 +298,7 @@ public sealed class Pilgrimstraverse1290EncounterScript : EncounterModule, IEnco
             var facing = MechanicsMath.FacingBetween(world.PrimaryBoss.PosXZ, target.PosXZ);
             sink.SubmitHazard(HazardSpec.Rect(
                 world.PrimaryBoss.PosXZ, facing, 60f, 2f, _startSec, _endSec,
-                certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: _targetId, id: IconSpinelash));
+                certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: _targetId, id: IconSpinelash, actionId: AidSpinelash));
         }
     }
 
@@ -351,7 +351,7 @@ public sealed class Pilgrimstraverse1290EncounterScript : EncounterModule, IEnco
                 sink.SubmitHazard(HazardSpec.Circle(
                     member.PosXZ, 6f, _startSec, _endSec,
                     HazardCertainty.AllyOwnedDynamic, member.EntityId,
-                    AidBallOfFire ^ unchecked((uint)member.EntityId), dangerWeight: 1.5f));
+                    AidBallOfFire ^ unchecked((uint)member.EntityId), dangerWeight: 1.5f, actionId: AidBallOfFire));
             }
         }
     }

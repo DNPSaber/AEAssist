@@ -206,7 +206,7 @@ public sealed class D10underkeepEncounterScript : MultiBossEncounterScript
                 if (_count == 0 || _aoes[0].EndSec <= 0f)
                     return;
                 ref readonly var first = ref _aoes[0];
-                sink.SubmitHazard(HazardSpec.Cross(first.OriginXZ, 0f, 36f, 4.5f, first.StartSec, first.EndSec, id: first.HazardId));
+                sink.SubmitHazard(HazardSpec.Cross(first.OriginXZ, 0f, 36f, 4.5f, first.StartSec, first.EndSec, id: first.HazardId, actionId: AidEnforcementRay));
             }
 
             private void UpdateAoeTimings(float nowSec)
@@ -353,13 +353,21 @@ public sealed class D10underkeepEncounterScript : MultiBossEncounterScript
             {
                 if (_count == 0)
                     return;
-                var deadline = _entries[0].EndSec + 1f;
+                var minEndSec = float.MaxValue;
+                for (var i = 0; i < _count; i++)
+                {
+                    if (_entries[i].EndSec >= world.NowSec - 0.1f && _entries[i].EndSec < minEndSec)
+                        minEndSec = _entries[i].EndSec;
+                }
+                if (minEndSec == float.MaxValue)
+                    return;
+                var deadline = minEndSec + 1f;
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var e = ref _entries[i];
-                    if (e.EndSec >= deadline)
-                        break;
-                    sink.SubmitHazard(HazardSpec.Circle(e.OriginXZ, 6f, e.StartSec, e.EndSec, id: e.HazardId));
+                    if (e.EndSec < world.NowSec - 0.1f || e.EndSec >= deadline)
+                        continue;
+                    sink.SubmitHazard(HazardSpec.Circle(e.OriginXZ, 6f, e.StartSec, e.EndSec, id: e.HazardId, actionId: AidShatter1));
                 }
             }
 
@@ -474,7 +482,7 @@ public sealed class D10underkeepEncounterScript : MultiBossEncounterScript
 
             public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
-                if (!_active || tether.TetherId != TetherEnd)
+                if (!_active || (tether.TetherId != 0u && tether.TetherId != TetherEnd))
                     return;
                 for (var i = 0; i < _tetherCount; i++)
                 {
@@ -535,7 +543,7 @@ public sealed class D10underkeepEncounterScript : MultiBossEncounterScript
             {
                 if (!_hasAoe)
                     return;
-                sink.SubmitHazard(HazardSpec.Cone(_aoeOrigin, _aoeFacing, 45f, MathF.PI * 0.5f, _aoeStartSec, _aoeEndSec, id: AidResolve1, dangerWeight: 2f));
+                sink.SubmitHazard(HazardSpec.Cone(_aoeOrigin, _aoeFacing, 45f, MathF.PI * 0.5f, _aoeStartSec, _aoeEndSec, id: AidResolve1, actionId: AidResolve1, dangerWeight: 2f));
             }
 
             private void RemoveTetherAt(int index)

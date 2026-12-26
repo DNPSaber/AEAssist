@@ -451,7 +451,7 @@ public sealed partial class CriticalengagementEncounterScript
                     1.0471976f,
                     world.NowSec,
                     _endSec,
-                    id: 24781u));
+                    id: 24781u, actionId: 24781u));
             }
         }
 
@@ -526,7 +526,7 @@ public sealed partial class CriticalengagementEncounterScript
             {
                 if (!_active)
                     return;
-                sink.SubmitHazard(HazardSpec.Circle(_originXZ, 10f, world.NowSec, _endSec, id: 21172u));
+                sink.SubmitHazard(HazardSpec.Circle(_originXZ, 10f, world.NowSec, _endSec, id: 21172u, actionId: 21172u));
             }
         }
 

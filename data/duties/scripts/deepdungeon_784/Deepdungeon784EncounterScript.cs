@@ -108,7 +108,7 @@ public sealed class Deepdungeon784EncounterScript : EncounterModule, IEncounterS
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var a = ref _aoes[i];
-                sink.SubmitHazard(HazardSpec.Circle(a.OriginXZ, RadiusYalms, a.StartSec, a.EndSec, ownerEntityId: a.EntityId, id: a.HazardId, dangerWeight: 1.5f));
+                sink.SubmitHazard(HazardSpec.Circle(a.OriginXZ, RadiusYalms, a.StartSec, a.EndSec, ownerEntityId: a.EntityId, id: a.HazardId, dangerWeight: 1.5f, actionId: SphereShatterActionId));
             }
         }
 

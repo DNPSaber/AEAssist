@@ -212,15 +212,17 @@ public sealed class A30trash1EncounterScript : MultiBossEncounterScript
         public override string DutyKey => Key;
         public override uint TerritoryId => MapTerritoryId;
 
+        private static readonly ArenaBoundsSpec BmrArena = ArenaBoundsSpec.CustomMultiDiff(new Vector2(800f, 786f), 21f, 13.5f, [ArenaCutout.Rect(new Vector2(811.25f, 787f), 1.5f, 1.5f), ArenaCutout.Rect(new Vector2(811.25f, 777.4f), 1.5f, 1.5f), ArenaCutout.Rect(new Vector2(788.75f, 787f), 1.5f, 1.5f), ArenaCutout.Rect(new Vector2(788.75f, 777.4f), 1.5f, 1.5f)]);
+
         public A30Trash2Pack1Module()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(BmrArena)
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/Alliance/A30Trash/A30Trash2.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(BmrArena);
             b.Oid(0x4013u, 10, isBoss: true);
             b.Oid(0x4014u, 10, isBoss: true);
             b.SimpleAoe(35446u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);

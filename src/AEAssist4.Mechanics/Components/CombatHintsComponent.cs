@@ -7,6 +7,8 @@ public readonly struct CombatHintRule
     public CombatHintKind Kind { get; init; }
     /// <summary>触发技能 ActionId（0 表示不按咏唱触发）。</summary>
     public uint ActionId { get; init; }
+    /// <summary>无独立咏唱的关联结算技能 ActionId（如全屏伤害预告读条与真实伤害结算分离时，用于同步写入 KnownRaidwideActionIds 而不额外抢占 OwnedActionIds）。</summary>
+    public uint ResolveActionId { get; init; }
     /// <summary>触发状态 StatusId（0 表示不按状态触发）。</summary>
     public uint StatusId { get; init; }
     /// <summary>须抑制的关联头顶标点 ID（0 表示不接管头顶标点）。</summary>
@@ -32,6 +34,7 @@ public sealed class CombatHintsComponent : EncounterComponent
         public ulong SourceEntityId;
         public ulong TargetEntityId;
         public uint Id;
+        public uint ResolveId;
         public float TriggerAtSec;
         public byte Severity;
         public string HintCode;
@@ -76,7 +79,7 @@ public sealed class CombatHintsComponent : EncounterComponent
             ref readonly var r = ref _rules[i];
             if (r.ActionId == 0u || r.ActionId != cast.ActionId)
                 continue;
-            AddHint(r.Kind, caster.EntityId, cast.TargetEntityId, cast.ActionId, cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f, r.Severity, r.HintCode);
+            AddHint(r.Kind, caster.EntityId, cast.TargetEntityId, cast.ActionId, r.ResolveActionId, cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f, r.Severity, r.HintCode);
         }
     }
 
@@ -98,7 +101,7 @@ public sealed class CombatHintsComponent : EncounterComponent
             ref readonly var r = ref _rules[i];
             if (r.StatusId == 0u || r.StatusId != status.StatusId)
                 continue;
-            AddHint(r.Kind, status.SourceEntityId, actor.EntityId, status.StatusId, nowSec + MathF.Max(0.5f, status.RemainingSec), r.Severity, r.HintCode);
+            AddHint(r.Kind, status.SourceEntityId, actor.EntityId, status.StatusId, 0u, nowSec + MathF.Max(0.5f, status.RemainingSec), r.Severity, r.HintCode);
         }
     }
 
@@ -117,7 +120,21 @@ public sealed class CombatHintsComponent : EncounterComponent
     {
         for (var i = _count - 1; i >= 0; i--)
         {
-            if (world.NowSec > _active[i].TriggerAtSec + 0.5f)
+            ref var h = ref _active[i];
+            // CastStarted 事件可能比实体 IsCasting 快照早 1 帧到达，补齐实时剩余咏唱时间避免沿用 4s 回退值截断。
+            if (h.SourceEntityId != 0UL
+                && h.Id != 0u
+                && h.Kind is CombatHintKind.Raidwide or CombatHintKind.TankBuster or CombatHintKind.Interrupt or CombatHintKind.HealCheck
+                && world.TryFindActor(h.SourceEntityId, out var src)
+                && src.IsCasting
+                && src.CastActionId == h.Id
+                && src.CastRemainingSec > 0.05f)
+            {
+                h.TriggerAtSec = world.NowSec + src.CastRemainingSec;
+                continue;
+            }
+
+            if (world.NowSec > h.TriggerAtSec + 0.5f)
                 RemoveAt(i);
         }
     }
@@ -128,6 +145,7 @@ public sealed class CombatHintsComponent : EncounterComponent
         for (var i = 0; i < _count; i++)
         {
             ref readonly var h = ref _active[i];
+            var severity = h.Severity > 0 ? h.Severity : (byte)3;
             sink.SubmitCombatHint(new CombatHintSpec
             {
                 Kind = h.Kind,
@@ -135,13 +153,27 @@ public sealed class CombatHintsComponent : EncounterComponent
                 TargetEntityId = h.TargetEntityId,
                 ActionOrStatusId = h.Id,
                 TriggerAtSec = h.TriggerAtSec,
-                Severity = h.Severity > 0 ? h.Severity : (byte)3,
+                Severity = severity,
                 HintCode = h.HintCode
             });
+            // 同步发射无独立咏唱的全屏结算 ActionId，使宿主 KnownRaidwideActionIds 精确覆盖预告/结算分离技能。
+            if (h.Kind == CombatHintKind.Raidwide && h.ResolveId != 0u && h.ResolveId != h.Id)
+            {
+                sink.SubmitCombatHint(new CombatHintSpec
+                {
+                    Kind = h.Kind,
+                    SourceEntityId = h.SourceEntityId,
+                    TargetEntityId = h.TargetEntityId,
+                    ActionOrStatusId = h.ResolveId,
+                    TriggerAtSec = h.TriggerAtSec,
+                    Severity = severity,
+                    HintCode = h.HintCode
+                });
+            }
         }
     }
 
-    private void AddHint(CombatHintKind kind, ulong sourceId, ulong targetId, uint id, float triggerAtSec, byte severity, string hintCode)
+    private void AddHint(CombatHintKind kind, ulong sourceId, ulong targetId, uint id, uint resolveId, float triggerAtSec, byte severity, string hintCode)
     {
         if (_count >= MaxActiveHints)
             return;
@@ -151,6 +183,7 @@ public sealed class CombatHintsComponent : EncounterComponent
             SourceEntityId = sourceId,
             TargetEntityId = targetId,
             Id = id,
+            ResolveId = resolveId,
             TriggerAtSec = triggerAtSec,
             Severity = severity,
             HintCode = hintCode

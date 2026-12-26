@@ -61,6 +61,7 @@ public sealed class Eurekaorthos1107EncounterScript : EncounterModule, IEncounte
             public ShapeKind Kind;
             public Vector2 OriginXZ;
             public float FacingRad;
+            public uint ActionId;
             public float StartSec;
             public float EndSec;
         }
@@ -118,6 +119,12 @@ public sealed class Eurekaorthos1107EncounterScript : EncounterModule, IEncounte
             InsertSorted(new Entry
             {
                 HazardId = AidLine ^ (_nextSeq++ * 2654435761u),
+                ActionId = kind switch
+                {
+                    ShapeKind.Cone => AidCone,
+                    ShapeKind.Donut8 => AidDonut,
+                    _ => AidLine
+                },
                 Kind = kind,
                 OriginXZ = pos,
                 FacingRad = rot,
@@ -142,6 +149,7 @@ public sealed class Eurekaorthos1107EncounterScript : EncounterModule, IEncounte
             InsertSorted(new Entry
             {
                 HazardId = cast.ActionId ^ (_nextSeq++ * 2654435761u),
+                ActionId = cast.ActionId,
                 Kind = kind,
                 OriginXZ = origin,
                 FacingRad = cast.RotationRad,
@@ -195,11 +203,11 @@ public sealed class Eurekaorthos1107EncounterScript : EncounterModule, IEncounte
                 var weight = e.EndSec < deadline1 ? (isNotLastSet ? 2.5f : 1.5f) : 0.7f;
                 var spec = e.Kind switch
                 {
-                    ShapeKind.Cone => HazardSpec.Cone(e.OriginXZ, e.FacingRad, 50f, 1.0471976f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight),
-                    ShapeKind.Donut8 => HazardSpec.Donut(e.OriginXZ, 8f, 60f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight),
-                    ShapeKind.Donut5 => HazardSpec.Donut(e.OriginXZ, 5f, 60f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight),
-                    ShapeKind.Cross => HazardSpec.Cross(e.OriginXZ, e.FacingRad, 60f, 5f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight),
-                    _ => HazardSpec.Rect(e.OriginXZ, e.FacingRad, 40f, 2.5f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight)
+                    ShapeKind.Cone => HazardSpec.Cone(e.OriginXZ, e.FacingRad, 50f, 1.0471976f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight, actionId: e.ActionId),
+                    ShapeKind.Donut8 => HazardSpec.Donut(e.OriginXZ, 8f, 60f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight, actionId: e.ActionId),
+                    ShapeKind.Donut5 => HazardSpec.Donut(e.OriginXZ, 5f, 60f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight, actionId: e.ActionId),
+                    ShapeKind.Cross => HazardSpec.Cross(e.OriginXZ, e.FacingRad, 60f, 5f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight, actionId: e.ActionId),
+                    _ => HazardSpec.Rect(e.OriginXZ, e.FacingRad, 40f, 2.5f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight, actionId: e.ActionId)
                 };
                 sink.SubmitHazard(in spec);
             }

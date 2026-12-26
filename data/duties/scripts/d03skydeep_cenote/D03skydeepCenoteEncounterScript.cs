@@ -200,6 +200,7 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
             private struct Entry
             {
                 public uint HazardId;
+                public uint ActionId;
                 public Vector2 PosXZ;
                 public float RotRad;
                 public float EndSec;
@@ -237,6 +238,7 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                 _entries[_count++] = new Entry
                 {
                     HazardId = 0x033000u + _seq++,
+                    ActionId = cast.ActionId,
                     PosXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
                     RotRad = cast.RotationRad,
                     EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 9f
@@ -272,7 +274,7 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                     var startSec = MathF.Max(world.NowSec, e.EndSec - 0.35f);
                     sink.SubmitHazard(HazardSpec.Rect(
                         e.PosXZ, e.RotRad, 40f, 10f, startSec, e.EndSec,
-                        id: e.HazardId, dangerWeight: i == 0 ? 3f : 0.8f));
+                        id: e.HazardId, dangerWeight: i == 0 ? 3f : 0.8f, actionId: e.ActionId));
                 }
 
                 // Stay near the X=100 center line only while Impact2 knockback is active so Stonecarver cleaves never fight a mandatory anchor.
@@ -315,6 +317,7 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
             private struct Entry
             {
                 public uint HazardId;
+                public uint ActionId;
                 public Vector2 PosXZ;
                 public float RotRad;
                 public float Len;
@@ -349,13 +352,13 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                 {
                     case AidMaulworkFirstCenter:
                     case AidMaulworkSecondCenter:
-                        Add(cast.HasLocation ? cast.LocationXZ : caster.PosXZ, cast.RotationRad, 40f, 10f, endSec);
+                        Add(cast.HasLocation ? cast.LocationXZ : caster.PosXZ, cast.RotationRad, 40f, 10f, endSec, AidShatterCenter);
                         break;
                     case AidMaulworkFirstSides:
                     case AidMaulworkSecondSides:
                         const float z = -453.025f;
-                        Add(new Vector2(91.539f, z), -17.004f * DegToRad, 45f, 11f, endSec);
-                        Add(new Vector2(108.415f, z), 16.999f * DegToRad, 45f, 11f, endSec);
+                        Add(new Vector2(91.539f, z), -17.004f * DegToRad, 45f, 11f, endSec, AidShatterLR1);
+                        Add(new Vector2(108.415f, z), 16.999f * DegToRad, 45f, 11f, endSec, AidShatterLR2);
                         break;
                     case AidShatterCenter:
                     case AidShatterLR1:
@@ -391,17 +394,18 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                     var startSec = MathF.Max(world.NowSec, e.EndSec - 0.35f);
                     sink.SubmitHazard(HazardSpec.Rect(
                         e.PosXZ, e.RotRad, e.Len, e.HalfW, startSec, e.EndSec,
-                        id: e.HazardId, dangerWeight: 2f));
+                        id: e.HazardId, dangerWeight: 2f, actionId: e.ActionId));
                 }
             }
 
-            private void Add(Vector2 pos, float rotRad, float len, float halfW, float endSec)
+            private void Add(Vector2 pos, float rotRad, float len, float halfW, float endSec, uint actionId)
             {
                 if (_count >= _entries.Length)
                     return;
                 _entries[_count++] = new Entry
                 {
                     HazardId = 0x033100u + _seq++,
+                    ActionId = actionId,
                     PosXZ = pos,
                     RotRad = rotRad,
                     Len = len,
@@ -576,7 +580,7 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                 {
                     sink.SubmitHazard(HazardSpec.Donut(
                         ArenaCenterXZ, 12f, 24f, _warnStartSec, _warnEndSec,
-                        id: 0x031001u, dangerWeight: 2f));
+                        id: 0x031001u, dangerWeight: 2f, actionId: AidHydroRing));
                 }
             }
         }
@@ -819,7 +823,7 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                 {
                     ref readonly var a = ref _aoes[i];
                     var startSec = MathF.Max(world.NowSec, a.EndSec - 0.35f);
-                    sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 6f, startSec, a.EndSec, id: a.HazardId, dangerWeight: 2f));
+                    sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 6f, startSec, a.EndSec, id: a.HazardId, dangerWeight: 2f, actionId: AidBurst));
                 }
             }
         }
@@ -875,7 +879,7 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                     sink.SubmitHazard(HazardSpec.Cone(
                         p.PosXZ, p.FacingRad, ConeRange, ConeHalfAngleRad,
                         startSec, _endSec, HazardCertainty.AllyOwnedDynamic, p.EntityId,
-                        0x031400u ^ unchecked((uint)p.EntityId), dangerWeight: 2f));
+                        0x031400u ^ unchecked((uint)p.EntityId), dangerWeight: 2f, actionId: AidWave2));
 
                     var angleToAlly = MathF.Atan2(p.PosXZ.X - world.Player.PosXZ.X, p.PosXZ.Y - world.Player.PosXZ.Y);
                     sink.SubmitForbiddenFacingArc(new ForbiddenFacingArc
@@ -970,10 +974,10 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                 if (_warningActive)
                 {
                     // Outer ring between 20 and 25 square.
-                    sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ + new Vector2(0f, -22.5f), 0f, 2.5f, 25f, _warnStartSec, _warnEndSec, backLengthYalms: 2.5f, id: 0x032001u, dangerWeight: 2f));
-                    sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ + new Vector2(0f, 22.5f), 0f, 2.5f, 25f, _warnStartSec, _warnEndSec, backLengthYalms: 2.5f, id: 0x032002u, dangerWeight: 2f));
-                    sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ + new Vector2(-22.5f, 0f), 0f, 20f, 2.5f, _warnStartSec, _warnEndSec, backLengthYalms: 20f, id: 0x032003u, dangerWeight: 2f));
-                    sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ + new Vector2(22.5f, 0f), 0f, 20f, 2.5f, _warnStartSec, _warnEndSec, backLengthYalms: 20f, id: 0x032004u, dangerWeight: 2f));
+                    sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ + new Vector2(0f, -22.5f), 0f, 2.5f, 25f, _warnStartSec, _warnEndSec, backLengthYalms: 2.5f, id: 0x032001u, dangerWeight: 2f, actionId: AidDynamicDominance));
+                    sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ + new Vector2(0f, 22.5f), 0f, 2.5f, 25f, _warnStartSec, _warnEndSec, backLengthYalms: 2.5f, id: 0x032002u, dangerWeight: 2f, actionId: AidDynamicDominance));
+                    sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ + new Vector2(-22.5f, 0f), 0f, 20f, 2.5f, _warnStartSec, _warnEndSec, backLengthYalms: 20f, id: 0x032003u, dangerWeight: 2f, actionId: AidDynamicDominance));
+                    sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ + new Vector2(22.5f, 0f), 0f, 20f, 2.5f, _warnStartSec, _warnEndSec, backLengthYalms: 20f, id: 0x032004u, dangerWeight: 2f, actionId: AidDynamicDominance));
                 }
             }
         }

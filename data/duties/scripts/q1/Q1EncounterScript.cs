@@ -1171,12 +1171,15 @@ public sealed class Q1EncounterScript : EcsEncounterModule
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
+            var stackSlots = default(SlotCandidateBuffer8);
+            var stackCount = 0;
+            GoalHintSpec singleGoal = default;
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var s = ref _stacks[i];
                 if (!world.TryFindActor(s.TargetId, out var target))
                     continue;
-                sink.SubmitGoal(new GoalHintSpec
+                singleGoal = new GoalHintSpec
                 {
                     Kind = GoalHintKind.StackOnAlly,
                     TargetXZ = target.PosXZ,
@@ -1188,7 +1191,19 @@ public sealed class Q1EncounterScript : EcsEncounterModule
                     EndSec = s.EndSec,
                     DeadbandYalms = 1f,
                     IsMandatory = false
-                });
+                };
+                if (stackCount < 8)
+                {
+                    stackSlots[stackCount] = new SlotCandidateSpec
+                    {
+                        SlotIndex = (byte)stackCount,
+                        AnchorXZ = target.PosXZ,
+                        CoreRadiusYalms = 2f,
+                        AllowedPositions = PartyPositionMask.All,
+                        IsVitalSlot = false
+                    };
+                    stackCount++;
+                }
                 sink.SubmitCombatHint(new CombatHintSpec
                 {
                     Kind = CombatHintKind.Raidwide,
@@ -1198,6 +1213,21 @@ public sealed class Q1EncounterScript : EcsEncounterModule
                     TriggerAtSec = s.EndSec,
                     Severity = 3,
                     HintCode = "neutralize_stack"
+                });
+            }
+            if (stackCount == 1)
+                sink.SubmitGoal(in singleGoal);
+            else if (stackCount >= 2)
+            {
+                sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                {
+                    RuleId = Icon.Dark,
+                    StageIndex = 0,
+                    Mode = SlotAssignmentMode.PriorityQueue,
+                    SlotCount = (byte)stackCount,
+                    Slots = stackSlots,
+                    ResolveAtSec = singleGoal.EndSec,
+                    AllowedPartyMask = PartyBitMask.All8
                 });
             }
         }

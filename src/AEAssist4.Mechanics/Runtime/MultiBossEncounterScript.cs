@@ -15,6 +15,7 @@ public abstract class MultiBossEncounterScript : IEncounterScript
         public readonly EncounterModule Module;
         public readonly uint[] BossDataIds;
         public readonly ArenaBoundsSpec TriggerBounds;
+        public readonly ArenaBounds CachedTriggerBounds;
         public readonly bool HasTriggerBounds;
 
         public BossStageEntry(EncounterModule module, uint[] bossDataIds, ArenaBoundsSpec? triggerBounds)
@@ -36,6 +37,9 @@ public abstract class MultiBossEncounterScript : IEncounterScript
                 TriggerBounds = ArenaBoundsSpec.Unbounded();
                 HasTriggerBounds = false;
             }
+
+            // 预构场地几何缓存，避免 CustomDiff 等复合边界在每帧 ResolveStageByPosition 反复堆分配。
+            CachedTriggerBounds = HasTriggerBounds ? TriggerBounds.ToArenaBounds() : ArenaBounds.CreateUnbounded();
         }
 
         public bool MatchesBossDataId(uint dataId)
@@ -57,6 +61,8 @@ public abstract class MultiBossEncounterScript : IEncounterScript
     private DutyStrategySelection? _lastStrategySelection;
     private ulong _completedStageMask;
     private int _activeIndex = -1;
+    // 记录最近一帧 CombatFrame.Player.InCombat 是否未知（null），使 Update 的 EncounterWorldView(!InCombat) 与 CombatFrame(== false) 语义一致。
+    private bool _lastFrameInCombatUnknown;
 
     /// <inheritdoc />
     public abstract string DutyKey { get; }
@@ -111,6 +117,8 @@ public abstract class MultiBossEncounterScript : IEncounterScript
             }
         }
 
+        _lastFrameInCombatUnknown = frame.Player.InCombat is null;
+
         if (matchedIdx < 0 && frame.Player.PositionYalms is { } playerPos)
         {
             var playerXZ = new Vector2(playerPos.X, playerPos.Z);
@@ -147,7 +155,7 @@ public abstract class MultiBossEncounterScript : IEncounterScript
         }
 
         if (matchedIdx < 0 && world.Player.EntityId != 0UL)
-            matchedIdx = ResolveStageByPosition(world.Player.PosXZ, !world.Player.InCombat);
+            matchedIdx = ResolveStageByPosition(world.Player.PosXZ, !world.Player.InCombat && !_lastFrameInCombatUnknown);
 
         if (matchedIdx >= 0 && matchedIdx != _activeIndex)
             ActivateStage(matchedIdx);
@@ -162,6 +170,14 @@ public abstract class MultiBossEncounterScript : IEncounterScript
             _stages[i].Module.ResetRun();
         _completedStageMask = 0UL;
         _activeIndex = -1;
+        _lastFrameInCombatUnknown = false;
+    }
+
+    /// <summary>仅重置当前活跃阶段的瞬态危险与组件状态，保留已完成阶段位掩码与阶段索引（供非团灭脱战时同步时钟纪元）。</summary>
+    public void ResetActiveStageState()
+    {
+        if (ActiveBossModule is { } active)
+            active.ResetTransientCombatState();
     }
 
     /// <inheritdoc />
@@ -231,7 +247,7 @@ public abstract class MultiBossEncounterScript : IEncounterScript
         if (_activeIndex >= 0
             && (_activeIndex >= 64 || (_completedStageMask & (1UL << _activeIndex)) == 0UL)
             && _stages[_activeIndex].HasTriggerBounds
-            && _stages[_activeIndex].TriggerBounds.ToArenaBounds().SignedDistanceInside(playerXZ, applyPlayerInset: false) >= -ActiveStageBoundsHysteresisYalms)
+            && _stages[_activeIndex].CachedTriggerBounds.SignedDistanceInside(playerXZ, applyPlayerInset: false) >= -ActiveStageBoundsHysteresisYalms)
         {
             return _activeIndex;
         }
@@ -241,7 +257,7 @@ public abstract class MultiBossEncounterScript : IEncounterScript
             if (i < 64 && (_completedStageMask & (1UL << i)) != 0UL)
                 continue;
             if (_stages[i].HasTriggerBounds
-                && _stages[i].TriggerBounds.ToArenaBounds().ContainsRawPoint(playerXZ))
+                && _stages[i].CachedTriggerBounds.ContainsRawPoint(playerXZ))
             {
                 return i;
             }

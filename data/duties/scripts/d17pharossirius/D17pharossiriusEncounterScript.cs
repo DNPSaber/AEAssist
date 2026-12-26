@@ -67,7 +67,7 @@ public sealed class D17pharossiriusEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public D172ZuModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 22f))
         {
             RegisterComponents();
         }
@@ -75,7 +75,7 @@ public sealed class D17pharossiriusEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: RealmReborn/Dungeon/D17PharosSirius/D172Zu.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 22f));
             b.Oid(0x8F4u, 10, isBoss: true);
             b.SimpleAoe(1488u, HazardShape.Cone, 9f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(1494u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -135,8 +135,10 @@ public sealed class D17pharossiriusEncounterScript : MultiBossEncounterScript
         public override string DutyKey => Key;
         public override uint TerritoryId => MapTerritoryId;
 
+        private static readonly ArenaBoundsSpec BmrArena = ArenaBoundsSpec.CustomMultiDiff(new Vector2(0f, 0f), 25f, 0f, [ArenaCutout.Rect(new Vector2(17.54f, -17.54f), 1.2f, 0.8f, 2.34258f), ArenaCutout.Rect(new Vector2(6.42f, -23.95f), 1.2f, 0.8f, 2.90772f), ArenaCutout.Rect(new Vector2(-6.42f, -23.95f), 1.2f, 0.8f, -2.87124f), ArenaCutout.Rect(new Vector2(-17.54f, -17.54f), 1.2f, 0.8f, -2.34258f), ArenaCutout.Rect(new Vector2(-23.95f, -6.42f), 1.2f, 0.8f, -1.83207f), ArenaCutout.Rect(new Vector2(-23.95f, 6.42f), 1.2f, 0.8f, -1.30952f), ArenaCutout.Rect(new Vector2(-17.54f, 17.54f), 1.2f, 0.8f, -0.78697f), ArenaCutout.Rect(new Vector2(-6.42f, 23.95f), 1.2f, 0.8f, -0.27489f), ArenaCutout.Rect(new Vector2(6.42f, 23.95f), 1.2f, 0.8f, 0.26180f), ArenaCutout.Rect(new Vector2(17.54f, 17.54f), 1.2f, 0.8f, 0.79657f), ArenaCutout.Rect(new Vector2(25.38f, -5.63f), 0.75f, 0.75f, 0f), ArenaCutout.Rect(new Vector2(25.38f, 5.63f), 0.75f, 0.75f, 0f)]);
+
         public D174SirenModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(BmrArena)
         {
             RegisterComponents();
         }
@@ -144,7 +146,7 @@ public sealed class D17pharossiriusEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: RealmReborn/Dungeon/D17PharosSirius/D174Siren.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(BmrArena);
             b.Oid(0x8EFu, 10, isBoss: true);
             b.SimpleAoe(1658u, HazardShape.Rect, 3f, 1.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(1484u, HazardShape.Rect, 50f, 6f, 0f, AoeOriginSource.CastLocation, isCharge: false);

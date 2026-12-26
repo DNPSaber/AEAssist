@@ -208,6 +208,27 @@ internal static class MobilityFsmSystem
             CancelAll(ref state, actuationCoordinator, combatScheduler);
             return;
         }
+        else if (hasSpec && abilitySpec.TargetMode is MobilityTargetMode.SelfForward or MobilityTargetMode.SelfBackward)
+        {
+            var travelDist = abilitySpec.TravelDistanceYalms > 0f ? abilitySpec.TravelDistanceYalms : 0f;
+            var effectiveFacingRad = planned.RequiresPreFacing && float.IsFinite(planned.RequiredPreFacingRad)
+                ? planned.RequiredPreFacingRad
+                : perception.SelfFacingRad;
+            if (travelDist <= 0.01f || !float.IsFinite(effectiveFacingRad))
+            {
+                CancelAll(ref state, actuationCoordinator, combatScheduler);
+                return;
+            }
+            var dashAngle = abilitySpec.TargetMode == MobilityTargetMode.SelfForward
+                ? effectiveFacingRad
+                : effectiveFacingRad + MathF.PI;
+            landing = perception.PlayerXZ + (MechanicsMath.DirectionFromFacing(dashAngle) * travelDist);
+            if (!float.IsFinite(landing.X) || !float.IsFinite(landing.Y))
+            {
+                CancelAll(ref state, actuationCoordinator, combatScheduler);
+                return;
+            }
+        }
 
         var isBlink = hasSpec && abilitySpec.IsBlink;
         var isAnchorReturn = hasSpec && abilitySpec.TargetMode == MobilityTargetMode.AnchorReturn;
@@ -399,10 +420,10 @@ internal static class MobilityFsmSystem
         float solverHorizonSec = 0f,
         float snapshotCushionSec = 0f)
     {
-        // 门 1：当前时刻与驻留视野内落点可行走。
-        var landHorizonSec = isAnchorReturn || !isSurvivalMandatory
-            ? MathF.Max(MobilityLandingSafetyHorizonSec, solverHorizonSec)
-            : MathF.Max(MobilityLandingSafetyHorizonSec, 1.5f);
+        // 门 1：当前时刻与驻留视野内落点可行走（与 MobilityEdgePlanner 视界对齐，防止救命位移与锚点回归互相抖动）。
+        var landHorizonSec = isSurvivalMandatory && !isAnchorReturn
+            ? 1.5f
+            : (solverHorizonSec > 0f ? MathF.Max(1.5f, solverHorizonSec) : MobilityLandingSafetyHorizonSec);
         var landHorizon = nowSec + landHorizonSec;
         if (!WorldHintsAndEdgeLogSystem.IsLandingWalkable(in domain, landingXZ, nowSec, isBlink)
             || !WorldHintsAndEdgeLogSystem.IsLandingWalkable(in domain, landingXZ, landHorizon, isBlink))

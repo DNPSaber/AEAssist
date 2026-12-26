@@ -8,6 +8,7 @@ namespace AEAssist.ACR.MachinistAI;
 internal static class MachinistSettings
 {
     public const string WildfireBossOnly = "wildfire-boss-only";
+    public const string NoSplashKey = "no-splash";
     public const string RobotBattery = "robot-battery";
     public const string AutomaticRobotBattery = "auto";
 
@@ -39,6 +40,9 @@ internal static class MachinistSettings
     /// <summary>机工士声明的完整 UI、热键、更新日志与浮层窗格。</summary>
     public static readonly RotationUi Ui = BuildUi();
 
+    public static bool NoSplash(ICallbackContext? context) =>
+        SettingQuery.ReadBoolOrDefault(context, NoSplashKey, false);
+
     private static RotationUi BuildUi() =>
         new AcrStandardUiBuilder()
             .ConfigureStandardOverlayPanes("ai.mch", controlsPerRow: 4, hotkeysPerRow: 4)
@@ -50,6 +54,14 @@ internal static class MachinistSettings
                 sectionKey: "ai.mch.section.combat", // 战斗控制
                 descriptionKey: "ai.mch.robot_battery_hint",
                 isControl: true)
+            .AddToggle(
+                NoSplashKey,
+                "ai.mch.no_splash", // 禁止溅射
+                shortLabelKey: "ai.mch.no_splash",
+                defaultValue: false,
+                sectionKey: "ai.mch.section.combat", // 战斗控制
+                descriptionKey: "ai.mch.no_splash_hint",
+                defaultHidden: false)
             .AddToggleSetting(
                 WildfireBossOnly,
                 "ai.mch.wildfire_boss_only", // 野火仅用于 Boss

@@ -696,6 +696,16 @@ public readonly struct WalkableDomain : IWalkableDomain
                (FloorGrid is not { HasData: true } || FloorGrid.ContainsPhysicalFloor(point, effectiveUnbounded, extraMargin));
     }
 
+    /// <summary>严格校验瞬移落点已证实物理地面可行性（无界模式下拒绝未采样 Unknown 格，供 GroundTarget Blink 防盲跳虚空）。</summary>
+    public bool ContainsConfirmedLandingFloor(Vector2 point, float nowSec, float extraMargin = 0f)
+    {
+        var effectiveUnbounded = Arena.IsUnbounded && LearnedDeathwall.IsUnbounded;
+        return (Arena.IsUnbounded || Arena.ContainsPlayer(point, extraMargin)) &&
+               (LearnedDeathwall.IsUnbounded || LearnedDeathwall.ContainsPlayer(point, extraMargin)) &&
+               (CorridorPatch is null || CorridorPatch.ContainsWalkable(point, nowSec, extraMargin)) &&
+               (FloorGrid is not { HasData: true } || FloorGrid.ContainsConfirmedPhysicalFloor(point, effectiveUnbounded, extraMargin));
+    }
+
     /// <summary>严格校验地面滑步/冲刺落点（同时满足已证实物理地面与步行连通，无界模式下绝不盲冲入 Unknown 虚空）。</summary>
     public bool ContainsConfirmedSlideLanding(Vector2 point, float nowSec, float extraMargin = 0f)
     {
@@ -775,7 +785,7 @@ public readonly struct WalkableDomain : IWalkableDomain
             return;
         if (!LearnedDeathwall.IsUnbounded && LearnedDeathwall.TryComputeAabb(out min, out max))
             return;
-        if (FloorGrid is { HasData: true } && FloorGrid.TryGetReachableAabb(out min, out max))
+        if (FloorGrid is { HasData: true, IsUnboundedPerimeterClosed: true } && FloorGrid.TryGetReachableAabb(out min, out max))
             return;
         if (CorridorPatch is not null)
         {

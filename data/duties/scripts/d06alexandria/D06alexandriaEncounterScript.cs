@@ -351,7 +351,7 @@ public sealed class D06alexandriaEncounterScript : MultiBossEncounterScript
                 var facing = MechanicsMath.FacingBetween(src.PosXZ, target.PosXZ);
                 sink.SubmitHazard(HazardSpec.Rect(
                     src.PosXZ, facing, LengthYalms, HalfWidthYalms, _startSec, _endSec,
-                    certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: _sourceId, id: AidResolve));
+                    certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: _sourceId, id: AidResolve, actionId: AidResolve));
             }
         }
 
@@ -460,12 +460,12 @@ public sealed class D06alexandriaEncounterScript : MultiBossEncounterScript
                         continue;
                     sink.SubmitHazard(HazardSpec.Circle(
                         target.PosXZ, SpreadRadius, s.StartSec, s.EndSec,
-                        HazardCertainty.AllyOwnedDynamic, s.TargetId, AidElectray ^ unchecked((uint)s.TargetId), dangerWeight: 2f));
+                        HazardCertainty.AllyOwnedDynamic, s.TargetId, AidElectray ^ unchecked((uint)s.TargetId), dangerWeight: 2f, actionId: AidElectray));
                 }
 
                 sink.SubmitHazard(HazardSpec.Circle(
                     _northForbiddenCenter, 15f, _spreads[0].StartSec, _spreads[0].EndSec,
-                    id: 0xD0630200u, dangerWeight: 1.5f));
+                    id: 0xD0630200u, dangerWeight: 1.5f, actionId: AidElectray));
             }
 
             private static bool IsSuppressor(uint actionId) =>
@@ -717,16 +717,16 @@ public sealed class D06alexandriaEncounterScript : MultiBossEncounterScript
                 switch (e.Kind)
                 {
                     case ShapeKind.Donut:
-                        sink.SubmitHazard(HazardSpec.Donut(e.OriginXZ, donutInner, 40f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight));
+                        sink.SubmitHazard(HazardSpec.Donut(e.OriginXZ, donutInner, 40f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight, actionId: AidPathocircuit));
                         break;
                     case ShapeKind.Cross:
-                        sink.SubmitHazard(HazardSpec.Cross(e.OriginXZ, 0f, 40f, 3f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight));
+                        sink.SubmitHazard(HazardSpec.Cross(e.OriginXZ, 0f, 40f, 3f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight, actionId: AidPathocross));
                         break;
                     case ShapeKind.ConeSmall:
-                        sink.SubmitHazard(HazardSpec.Cone(e.OriginXZ, e.FacingRad, 40f, MathF.PI / 3f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight));
+                        sink.SubmitHazard(HazardSpec.Cone(e.OriginXZ, e.FacingRad, 40f, MathF.PI / 3f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight, actionId: AidImmuneSmall));
                         break;
                     case ShapeKind.ConeBig:
-                        sink.SubmitHazard(HazardSpec.Cone(e.OriginXZ, e.FacingRad, 40f, (MathF.PI * 2f) / 3f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight));
+                        sink.SubmitHazard(HazardSpec.Cone(e.OriginXZ, e.FacingRad, 40f, (MathF.PI * 2f) / 3f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight, actionId: AidImmuneBig));
                         break;
                 }
             }
@@ -855,7 +855,7 @@ public sealed class D06alexandriaEncounterScript : MultiBossEncounterScript
                     {
                         sink.SubmitHazard(HazardSpec.Circle(
                             baitTarget.PosXZ, 6f, _baitStartSec, _baitEndSec,
-                            HazardCertainty.AllyOwnedDynamic, _baitTargetId, AidDisinfection, dangerWeight: 2f));
+                            HazardCertainty.AllyOwnedDynamic, _baitTargetId, AidDisinfection, dangerWeight: 2f, actionId: AidDisinfection));
                     }
                 }
 
@@ -1053,9 +1053,9 @@ public sealed class D06alexandriaEncounterScript : MultiBossEncounterScript
                     var id = 0xD0620200u + (uint)(i * 4 + seq.Step);
                     var spec = seq.Step switch
                     {
-                        0 => HazardSpec.Circle(seq.CenterXZ, 10f, world.NowSec, seq.NextHitSec, id: id),
-                        1 => HazardSpec.Donut(seq.CenterXZ, 10f, 20f, world.NowSec, seq.NextHitSec, id: id),
-                        _ => HazardSpec.Donut(seq.CenterXZ, 20f, 30f, world.NowSec, seq.NextHitSec, id: id)
+                        0 => HazardSpec.Circle(seq.CenterXZ, 10f, world.NowSec, seq.NextHitSec, id: id, actionId: AidCharge1),
+                        1 => HazardSpec.Donut(seq.CenterXZ, 10f, 20f, world.NowSec, seq.NextHitSec, id: id, actionId: AidCharge2),
+                        _ => HazardSpec.Donut(seq.CenterXZ, 20f, 30f, world.NowSec, seq.NextHitSec, id: id, actionId: AidCharge3)
                     };
                     sink.SubmitHazard(in spec);
                 }
@@ -1148,7 +1148,7 @@ public sealed class D06alexandriaEncounterScript : MultiBossEncounterScript
                     tri[0] = e.OriginXZ;
                     tri[1] = e.OriginXZ + (SideLength * MechanicsMath.DirectionFromFacing(e.FacingRad + HalfAngle));
                     tri[2] = e.OriginXZ + (SideLength * MechanicsMath.DirectionFromFacing(e.FacingRad - HalfAngle));
-                    sink.SubmitHazard(HazardSpec.Polygon(tri, e.StartSec, e.EndSec, id: e.HazardId));
+                    sink.SubmitHazard(HazardSpec.Polygon(tri, e.StartSec, e.EndSec, id: e.HazardId, actionId: AidSupercellMatrix1));
                 }
             }
 

@@ -1632,6 +1632,9 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             var secondWaveEnd = float.MaxValue;
             var emittedFuture = 0;
 
+            var anchorSlots = default(SlotCandidateBuffer8);
+            var anchorCount = 0;
+            GoalHintSpec singleAnchorGoal = default;
             for (var i = 0; i < _aoeCount; i++)
             {
                 ref readonly var a = ref _aoes[i];
@@ -1657,7 +1660,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     // If upcoming wave is Donut ("In"), encourage staying within 21y of donut center.
                     if (a.Kind == KindIn && MathF.Abs(a.EndSec - secondWaveEnd) < 0.25f)
                     {
-                        sink.SubmitGoal(new GoalHintSpec
+                        singleAnchorGoal = new GoalHintSpec
                         {
                             Kind = GoalHintKind.PointAnchor,
                             TargetXZ = a.OriginXZ,
@@ -1667,9 +1670,36 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                             StartSec = world.NowSec,
                             EndSec = firstEnd,
                             IsMandatory = false
-                        });
+                        };
+                        if (anchorCount < 8)
+                        {
+                            anchorSlots[anchorCount] = new SlotCandidateSpec
+                            {
+                                SlotIndex = (byte)anchorCount,
+                                AnchorXZ = a.OriginXZ,
+                                CoreRadiusYalms = 21f,
+                                AllowedPositions = PartyPositionMask.All,
+                                IsVitalSlot = false
+                            };
+                            anchorCount++;
+                        }
                     }
                 }
+            }
+            if (anchorCount == 1)
+                sink.SubmitGoal(in singleAnchorGoal);
+            else if (anchorCount >= 2)
+            {
+                sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                {
+                    RuleId = AidAetherblightCircle,
+                    StageIndex = 0,
+                    Mode = SlotAssignmentMode.PriorityQueue,
+                    SlotCount = (byte)anchorCount,
+                    Slots = anchorSlots,
+                    ResolveAtSec = firstEnd,
+                    AllowedPartyMask = PartyBitMask.All8
+                });
             }
         }
 

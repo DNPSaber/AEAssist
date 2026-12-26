@@ -793,6 +793,10 @@ internal sealed class DiveboomComponent : EncounterComponent
         var playerIsSupport = M3sHelpers.IsSupport(world.Player.Role);
         if (_isPairs)
         {
+            var stackSlots = default(SlotCandidateBuffer8);
+            var stackCount = 0;
+            GoalHintSpec singleStackGoal = default;
+            var targetMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8;
             for (var i = 0; i < party.Length; i++)
             {
                 ref readonly var member = ref party[i];
@@ -803,17 +807,29 @@ internal sealed class DiveboomComponent : EncounterComponent
 
                 if (!playerIsSupport)
                 {
-                    sink.SubmitGoal(new GoalHintSpec
+                    singleStackGoal = new GoalHintSpec
                     {
                         Kind = GoalHintKind.StackOnAlly,
                         TargetXZ = member.PosXZ,
                         RadiusYalms = SpreadStackRadius * 0.8f,
                         TargetEntityId = member.EntityId,
-                        TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                        TargetPartyMask = targetMask,
                         Weight = 2f,
                         StartSec = spreadStart,
                         EndSec = _resolveEndSec
-                    });
+                    };
+                    if (stackCount < 8)
+                    {
+                        stackSlots[stackCount] = new SlotCandidateSpec
+                        {
+                            SlotIndex = (byte)stackCount,
+                            AnchorXZ = member.PosXZ,
+                            CoreRadiusYalms = SpreadStackRadius * 0.8f,
+                            AllowedPositions = PartyPositionMask.All,
+                            IsVitalSlot = false
+                        };
+                        stackCount++;
+                    }
                 }
                 else
                 {
@@ -821,6 +837,21 @@ internal sealed class DiveboomComponent : EncounterComponent
                         member.PosXZ, SpreadStackRadius, spreadStart, _resolveEndSec,
                         HazardCertainty.AllyOwnedDynamic, member.EntityId, M3sAid.DiveboomPair, dangerWeight: 2f, actionId: M3sAid.DiveboomPair));
                 }
+            }
+            if (stackCount == 1)
+                sink.SubmitGoal(in singleStackGoal);
+            else if (stackCount >= 2)
+            {
+                sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                {
+                    RuleId = M3sAid.DiveboomPair,
+                    StageIndex = 0,
+                    Mode = SlotAssignmentMode.PriorityQueue,
+                    SlotCount = (byte)stackCount,
+                    Slots = stackSlots,
+                    ResolveAtSec = _resolveEndSec,
+                    AllowedPartyMask = targetMask
+                });
             }
         }
         else
@@ -2033,6 +2064,10 @@ internal sealed class BombarianSpecialComponent : EncounterComponent
         var party = world.Party;
         var playerIsSupport = M3sHelpers.IsSupport(world.Player.Role);
         var aid = _mechanic == MechPairs ? M3sAid.BombariboomPair : M3sAid.BombariboomSpread;
+        var stackSlots = default(SlotCandidateBuffer8);
+        var stackCount = 0;
+        GoalHintSpec singleStackGoal = default;
+        var targetMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8;
         for (var i = 0; i < party.Length; i++)
         {
             ref readonly var member = ref party[i];
@@ -2042,17 +2077,29 @@ internal sealed class BombarianSpecialComponent : EncounterComponent
             {
                 if (!playerIsSupport)
                 {
-                    sink.SubmitGoal(new GoalHintSpec
+                    singleStackGoal = new GoalHintSpec
                     {
                         Kind = GoalHintKind.StackOnAlly,
                         TargetXZ = member.PosXZ,
                         RadiusYalms = 4f,
                         TargetEntityId = member.EntityId,
-                        TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                        TargetPartyMask = targetMask,
                         Weight = 2f,
                         StartSec = _spreadPairStart,
                         EndSec = _spreadPairEnd
-                    });
+                    };
+                    if (stackCount < 8)
+                    {
+                        stackSlots[stackCount] = new SlotCandidateSpec
+                        {
+                            SlotIndex = (byte)stackCount,
+                            AnchorXZ = member.PosXZ,
+                            CoreRadiusYalms = 4f,
+                            AllowedPositions = PartyPositionMask.All,
+                            IsVitalSlot = false
+                        };
+                        stackCount++;
+                    }
                 }
                 else
                 {
@@ -2067,6 +2114,21 @@ internal sealed class BombarianSpecialComponent : EncounterComponent
                     member.PosXZ, 5f, _spreadPairStart, _spreadPairEnd,
                     HazardCertainty.AllyOwnedDynamic, member.EntityId, aid, dangerWeight: 2f, actionId: aid));
             }
+        }
+        if (stackCount == 1)
+            sink.SubmitGoal(in singleStackGoal);
+        else if (stackCount >= 2)
+        {
+            sink.SubmitSlotAssignment(new SlotAssignmentSpec
+            {
+                RuleId = aid,
+                StageIndex = 0,
+                Mode = SlotAssignmentMode.PriorityQueue,
+                SlotCount = (byte)stackCount,
+                Slots = stackSlots,
+                ResolveAtSec = _spreadPairEnd,
+                AllowedPartyMask = targetMask
+            });
         }
     }
 }

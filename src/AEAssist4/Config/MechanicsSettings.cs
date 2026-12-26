@@ -29,6 +29,18 @@ public sealed class RadarUiSettings
     /// <summary>是否在 2D 战术雷达上绘制首领与精英目标的判定范围圈。</summary>
     public bool ShowBossHitboxRings { get; set; } = true;
 
+    /// <summary>是否在 2D 战术雷达中心（无场地边界时为主角周围）绘制 5 雅尔姆 / 10 雅尔姆同心距离参考环与十字准线（默认隐藏）。</summary>
+    public bool ShowRangeRings { get; set; }
+
+    /// <summary>是否开启 2D 战术雷达鼠标穿透（默认关闭；HUD 布局编辑模式下临时恢复操作）。</summary>
+    public bool ClickThrough { get; set; }
+
+    /// <summary>是否在脱战后自动隐藏 2D 战术雷达（默认关闭；HUD 布局编辑模式下保持可见）。</summary>
+    public bool AutoHideOutOfCombat { get; set; }
+
+    /// <summary>是否使用透明背景显示 2D 战术雷达（默认关闭；隐藏标题栏、底色与外框）。</summary>
+    public bool TransparentBackground { get; set; }
+
     /// <summary>是否在 3D 场景与 2D 雷达上显示弹跳垫、传送门、交互与特殊技能等非平面引导。</summary>
     public bool ShowTraversalGuides { get; set; } = true;
 

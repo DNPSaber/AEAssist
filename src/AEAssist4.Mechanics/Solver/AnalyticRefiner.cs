@@ -113,6 +113,16 @@ internal static class AnalyticRefiner
                 }
                 else if (i == 1)
                 {
+                    var canWaitHere = domain.ContainsWalkable(anchor, nowSec + anchorTime)
+                        && domain.ContainsWalkable(anchor, nowSec + departT)
+                        && EvaluateMinSdfWithDynamicSweep(ws, anchor, nowSec + anchorTime, nowSec + departT, cfg) >= 0f;
+                    if (!canWaitHere)
+                    {
+                        failedNarrowGap = true;
+                        failFromCell = ws.CorridorCells[0];
+                        failToCell = ws.CorridorCells[1];
+                        return 0;
+                    }
                     ws.Waypoints[wpCount] = anchor;
                     ws.WaypointArriveTimes[wpCount] = anchorTime;
                     ws.WaypointDepartTimes[wpCount] = departT;
@@ -203,7 +213,24 @@ internal static class AnalyticRefiner
             var lastCell = ws.CorridorCells[len - 1];
             var lastCenter = CoarseSippPlanner.GetCellCenter(ws, lastCell);
             var lastRelT = ws.CorridorArrivalTimes[len - 1];
-            ws.Waypoints[wpCount] = RefinePoint(ws, in domain, lastCenter, startPos, in goal, in hardConstraints, in combatValue, useLayeredObjective, inActiveStationAnchor, nowSec + lastRelT, cfg, earliestThreatSec, minHorizonEndSec);
+            var refined = RefinePoint(ws, in domain, lastCenter, startPos, in goal, in hardConstraints, in combatValue, useLayeredObjective, inActiveStationAnchor, nowSec + lastRelT, cfg, earliestThreatSec, minHorizonEndSec);
+            var chosen = refined;
+            if (!IsSegmentClear(ws, in domain, startPos, chosen, nowSec, nowSec + lastRelT, cfg, allowDelayedSnapshotEscape: true))
+            {
+                var clampedCenter = domain.ClampWalkable(lastCenter, nowSec + lastRelT);
+                if (IsSegmentClear(ws, in domain, startPos, clampedCenter, nowSec, nowSec + lastRelT, cfg, allowDelayedSnapshotEscape: true))
+                {
+                    chosen = clampedCenter;
+                }
+                else
+                {
+                    failedNarrowGap = true;
+                    failFromCell = lastCell;
+                    failToCell = lastCell;
+                    return 0;
+                }
+            }
+            ws.Waypoints[wpCount] = chosen;
             ws.WaypointArriveTimes[wpCount] = lastRelT;
             ws.WaypointDepartTimes[wpCount] = lastRelT;
             ws.WaypointModes[wpCount] = TrajectoryMoveMode.Run;
@@ -410,8 +437,8 @@ internal static class AnalyticRefiner
         for (var s = 0; s <= steps; s++)
         {
             var t = s / (float)steps;
-            var p = Vector2.Lerp(a, b, t);
-            var evalSec = startTimeSec + ((endTimeSec - startTimeSec) * t);
+            var p = s == 0 ? a : (s == steps ? b : Vector2.Lerp(a, b, t));
+            var evalSec = s == 0 ? startTimeSec : (s == steps ? endTimeSec : startTimeSec + ((endTimeSec - startTimeSec) * t));
             if (enteredWalkable)
             {
                 if (!domain.ContainsWalkable(p, evalSec))
@@ -560,8 +587,8 @@ internal static class AnalyticRefiner
         for (var s = 0; s <= steps; s++)
         {
             var t = s / (float)steps;
-            var p = Vector2.Lerp(a, b, t);
-            var evalSec = startTimeSec + ((endTimeSec - startTimeSec) * t);
+            var p = s == 0 ? a : (s == steps ? b : Vector2.Lerp(a, b, t));
+            var evalSec = s == 0 ? startTimeSec : (s == steps ? endTimeSec : startTimeSec + ((endTimeSec - startTimeSec) * t));
             if (enteredWalkable)
             {
                 if (!domain.ContainsWalkable(p, evalSec))
@@ -658,8 +685,8 @@ internal static class AnalyticRefiner
         for (var s = 1; s <= steps; s++)
         {
             var t = s / (float)steps;
-            var p = Vector2.Lerp(a, b, t);
-            var evalSec = startTimeSec + ((endTimeSec - startTimeSec) * t);
+            var p = s == steps ? b : Vector2.Lerp(a, b, t);
+            var evalSec = s == steps ? endTimeSec : startTimeSec + ((endTimeSec - startTimeSec) * t);
             var stepOk = domain.ContainsWalkable(p, evalSec)
                 && (floorGrid is null || floorGrid.IsSegmentClearOfTerrain(lastGoodPt, p, isEffectiveUnbounded, allowExitStartBlocked: false));
             if (stepOk)

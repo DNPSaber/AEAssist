@@ -113,10 +113,10 @@ public sealed class D09drownedCityOfSkallaEncounterScript : MultiBossEncounterSc
                 var rightRad = MechanicsMath.FacingFromDirection(right);
                 var leftRad = MechanicsMath.NormalizeSignedAngle(rightRad + MathF.PI);
 
-                var front = HazardSpec.Rect(_originXZ + (fwd * 10f), _directionRad, 30f, 40f, _startSec, _endSec, id: HydroPushActionId ^ 0x101u, dangerWeight: 2f);
-                var back = HazardSpec.Rect(_originXZ - (fwd * 10f), backRad, 30f, 40f, _startSec, _endSec, id: HydroPushActionId ^ 0x102u, dangerWeight: 2f);
-                var posSide = HazardSpec.Rect(_originXZ + (right * 11f), rightRad, 30f, 40f, _startSec, _endSec, id: HydroPushActionId ^ 0x103u, dangerWeight: 2f);
-                var negSide = HazardSpec.Rect(_originXZ - (right * 11f), leftRad, 30f, 40f, _startSec, _endSec, id: HydroPushActionId ^ 0x104u, dangerWeight: 2f);
+                var front = HazardSpec.Rect(_originXZ + (fwd * 10f), _directionRad, 30f, 40f, _startSec, _endSec, id: HydroPushActionId ^ 0x101u, dangerWeight: 2f, actionId: HydroPushActionId);
+                var back = HazardSpec.Rect(_originXZ - (fwd * 10f), backRad, 30f, 40f, _startSec, _endSec, id: HydroPushActionId ^ 0x102u, dangerWeight: 2f, actionId: HydroPushActionId);
+                var posSide = HazardSpec.Rect(_originXZ + (right * 11f), rightRad, 30f, 40f, _startSec, _endSec, id: HydroPushActionId ^ 0x103u, dangerWeight: 2f, actionId: HydroPushActionId);
+                var negSide = HazardSpec.Rect(_originXZ - (right * 11f), leftRad, 30f, 40f, _startSec, _endSec, id: HydroPushActionId ^ 0x104u, dangerWeight: 2f, actionId: HydroPushActionId);
                 sink.SubmitHazard(in front);
                 sink.SubmitHazard(in back);
                 sink.SubmitHazard(in posSide);
@@ -258,7 +258,7 @@ public sealed class D09drownedCityOfSkallaEncounterScript : MultiBossEncounterSc
                     var id = PuddleActionId ^ unchecked((uint)bait.TargetId) ^ unchecked((uint)(bait.TargetId >> 32));
                     var hazard = HazardSpec.Circle(
                         target.PosXZ, 4f, bait.StartSec, bait.EndSec,
-                        HazardCertainty.AllyOwnedDynamic, bait.TargetId, id, dangerWeight: 2f);
+                        HazardCertainty.AllyOwnedDynamic, bait.TargetId, id, dangerWeight: 2f, actionId: PuddleActionId);
                     sink.SubmitHazard(in hazard);
                 }
             }
@@ -661,7 +661,7 @@ public sealed class D09drownedCityOfSkallaEncounterScript : MultiBossEncounterSc
                             var edgeHint = HazardSpec.Circle(
                                 ArenaCenter, 16f, bait.StartSec, bait.EndSec,
                                 HazardCertainty.DeterministicStatic, selfId,
-                                CrossOfChaosAction ^ 0x100u, dangerWeight: 2.5f, targetPartyMask: selfMask);
+                                CrossOfChaosAction ^ 0x100u, dangerWeight: 2.5f, targetPartyMask: selfMask, actionId: CrossOfChaosAction);
                             sink.SubmitHazard(in edgeHint);
                         }
                         else
@@ -670,7 +670,7 @@ public sealed class D09drownedCityOfSkallaEncounterScript : MultiBossEncounterSc
                             var centerHint = HazardSpec.Donut(
                                 ArenaCenter, 6f, 25f, bait.StartSec, bait.EndSec,
                                 HazardCertainty.DeterministicStatic, selfId,
-                                RingOfChaosAction ^ 0x100u, dangerWeight: 2.5f, targetPartyMask: selfMask);
+                                RingOfChaosAction ^ 0x100u, dangerWeight: 2.5f, targetPartyMask: selfMask, actionId: RingOfChaosAction);
                             sink.SubmitHazard(in centerHint);
                         }
                         continue;
@@ -690,13 +690,13 @@ public sealed class D09drownedCityOfSkallaEncounterScript : MultiBossEncounterSc
                     {
                         ChaosKind.Cross => HazardSpec.Cross(
                             target.PosXZ, MathF.PI, 40f, 4f, bait.StartSec, bait.EndSec,
-                            HazardCertainty.AllyOwnedDynamic, bait.TargetId, id, dangerWeight: 2f),
+                            HazardCertainty.AllyOwnedDynamic, bait.TargetId, id, dangerWeight: 2f, actionId: CrossOfChaosAction),
                         ChaosKind.Donut => HazardSpec.Donut(
                             target.PosXZ, 10f, 20f, bait.StartSec, bait.EndSec,
-                            HazardCertainty.AllyOwnedDynamic, bait.TargetId, id, dangerWeight: 2f),
+                            HazardCertainty.AllyOwnedDynamic, bait.TargetId, id, dangerWeight: 2f, actionId: RingOfChaosAction),
                         _ => HazardSpec.Circle(
                             target.PosXZ, 7f, bait.StartSec, bait.EndSec,
-                            HazardCertainty.AllyOwnedDynamic, bait.TargetId, id, dangerWeight: 2f)
+                            HazardCertainty.AllyOwnedDynamic, bait.TargetId, id, dangerWeight: 2f, actionId: CircleOfChaosAction)
                     };
                     sink.SubmitHazard(in hazard);
                 }

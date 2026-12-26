@@ -103,7 +103,7 @@ public sealed class A10multilegmediummodelEncounterScript : MultiBossEncounterSc
         public override uint TerritoryId => MapTerritoryId;
 
         public A12HobbesModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -111,7 +111,8 @@ public sealed class A10multilegmediummodelEncounterScript : MultiBossEncounterSc
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/Alliance/A12Hobbes/A12Hobbes.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            // Unbounded reason: Disconnected 3-platform arena around (-805,-240): W (-831,-225), N (-805,-270), E (-779,-225) r=20f each
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x2C2Bu, 10, isBoss: true);
             b.SimpleAoe(18450u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(18887u, HazardShape.Donut, 19f, 7f, 0f, AoeOriginSource.CastLocation, isCharge: false);

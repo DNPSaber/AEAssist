@@ -133,8 +133,8 @@ public sealed partial class Criticalengagement1346EncounterScript
                         continue;
                     var w = i < firstCount ? 1.2f : 0.7f;
                     var spec = _shape == HazardShape.Cross
-                        ? HazardSpec.Cross(a.OriginXZ, a.FacingRad, _param1, _param2, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: w)
-                        : HazardSpec.Circle(a.OriginXZ, _param1, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: w);
+                        ? HazardSpec.Cross(a.OriginXZ, a.FacingRad, _param1, _param2, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: w, actionId: _actionId)
+                        : HazardSpec.Circle(a.OriginXZ, _param1, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: w, actionId: _actionId);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -342,7 +342,7 @@ public sealed partial class Criticalengagement1346EncounterScript
                 var center = Module.CurrentBounds.CenterXZ;
                 if (_hasCircle)
                 {
-                    var spec = HazardSpec.Circle(center, 5f, world.NowSec, _circleAct, id: CircleId);
+                    var spec = HazardSpec.Circle(center, 5f, world.NowSec, _circleAct, id: CircleId, actionId: CircleId);
                     sink.SubmitHazard(in spec);
                 }
                 if (_hasOuter)
@@ -512,8 +512,8 @@ public sealed partial class Criticalengagement1346EncounterScript
                         var act = a.ActivationSec > 0f ? a.ActivationSec : world.NowSec + 6f;
                         var w = i == 0 ? 1.2f : 0.7f;
                         var spec = a.IsCone
-                            ? HazardSpec.Cone(a.OriginXZ, a.FacingRad, 50f, 0.8726646f, world.NowSec, act, id: BadBreathId + (uint)i, dangerWeight: w)
-                            : HazardSpec.Circle(a.OriginXZ, 30f, world.NowSec, act, id: PlaincrackerId + (uint)i, dangerWeight: w);
+                            ? HazardSpec.Cone(a.OriginXZ, a.FacingRad, 50f, 0.8726646f, world.NowSec, act, id: BadBreathId + (uint)i, dangerWeight: w, actionId: BadBreathId)
+                            : HazardSpec.Circle(a.OriginXZ, 30f, world.NowSec, act, id: PlaincrackerId + (uint)i, dangerWeight: w, actionId: PlaincrackerId);
                         sink.SubmitHazard(in spec);
                     }
                 }
@@ -609,8 +609,8 @@ public sealed partial class Criticalengagement1346EncounterScript
                     ref readonly var a = ref _aoes[i];
                     var w = i == 0 ? 1.2f : 0.4f;
                     var spec = a.Param1 <= 0.01f
-                        ? HazardSpec.Circle(a.OriginXZ, a.Param2, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: w)
-                        : HazardSpec.Donut(a.OriginXZ, a.Param1, a.Param2, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: w);
+                        ? HazardSpec.Circle(a.OriginXZ, a.Param2, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: w, actionId: a.Id)
+                        : HazardSpec.Donut(a.OriginXZ, a.Param1, a.Param2, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: w, actionId: a.Id);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -676,8 +676,8 @@ public sealed partial class Criticalengagement1346EncounterScript
                     ref readonly var a = ref _aoes[i];
                     var w = a.ActivationSec <= deadline ? 1.2f : 0.6f;
                     var spec = a.Param1 > 0.5f
-                        ? HazardSpec.Circle(a.OriginXZ, 14f, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: w)
-                        : HazardSpec.Cone(a.OriginXZ, a.FacingRad, 40f, 0.5235988f, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: w);
+                        ? HazardSpec.Circle(a.OriginXZ, 14f, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: w, actionId: FireId)
+                        : HazardSpec.Cone(a.OriginXZ, a.FacingRad, 40f, 0.5235988f, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: w, actionId: BlizzardId);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -885,7 +885,7 @@ public sealed partial class Criticalengagement1346EncounterScript
                     var act = item.ActivationSec > 0f ? item.ActivationSec : world.NowSec + 9f;
                     if (item.IsFlare)
                     {
-                        var spec = HazardSpec.Circle(item.Origin, 18f, world.NowSec, act, id: TinyFlareId + (uint)i);
+                        var spec = HazardSpec.Circle(item.Origin, 18f, world.NowSec, act, id: TinyFlareId + (uint)i, actionId: TinyFlareId);
                         sink.SubmitHazard(in spec);
                     }
                     else if (!kbSent && !world.HasKnockbackImmunity(world.Player.EntityId, MathF.Max(0f, act - world.NowSec)))
@@ -1038,7 +1038,7 @@ public sealed partial class Criticalengagement1346EncounterScript
                 var targetPos = _magePos[(_startIndex + 4 - _direction) % 4];
                 if (_orbOid == FlareGrowOid)
                 {
-                    var spec = HazardSpec.Circle(targetPos, 18f, world.NowSec, _activation, id: TinyFlare1);
+                    var spec = HazardSpec.Circle(targetPos, 18f, world.NowSec, _activation, id: TinyFlare1, actionId: TinyFlare1);
                     sink.SubmitHazard(in spec);
                 }
                 else if (!_dualcast.MiddleActive && !world.HasKnockbackImmunity(world.Player.EntityId, MathF.Max(0f, _activation - world.NowSec)))
@@ -1266,7 +1266,7 @@ public sealed partial class Criticalengagement1346EncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var a = ref _aoes[i];
-                    var spec = HazardSpec.Cross(a.OriginXZ, a.FacingRad, 60f, a.Param1, world.NowSec, a.ActivationSec, id: a.Id);
+                    var spec = HazardSpec.Cross(a.OriginXZ, a.FacingRad, 60f, a.Param1, world.NowSec, a.ActivationSec, id: a.Id, actionId: RipperId);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -1410,8 +1410,8 @@ public sealed partial class Criticalengagement1346EncounterScript
                     ref readonly var a = ref _aoes[i];
                     var w = i == 0 ? 1.2f : 0.4f;
                     var spec = a.Param1 <= 0.01f
-                        ? HazardSpec.Circle(a.OriginXZ, a.Param2, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: w)
-                        : HazardSpec.Donut(a.OriginXZ, a.Param1, a.Param2, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: w);
+                        ? HazardSpec.Circle(a.OriginXZ, a.Param2, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: w, actionId: a.Id)
+                        : HazardSpec.Donut(a.OriginXZ, a.Param1, a.Param2, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: w, actionId: a.Id);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -1463,7 +1463,7 @@ public sealed partial class Criticalengagement1346EncounterScript
                 for (var i = 0; i < max; i++)
                 {
                     ref readonly var a = ref _aoes[i];
-                    var spec = HazardSpec.Cone(a.OriginXZ, a.FacingRad, 30f, 1.0471976f, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: i == 0 ? 1.2f : 0.4f);
+                    var spec = HazardSpec.Cone(a.OriginXZ, a.FacingRad, 30f, 1.0471976f, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: i == 0 ? 1.2f : 0.4f, actionId: VisualId);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -1616,7 +1616,7 @@ public sealed partial class Criticalengagement1346EncounterScript
                 {
                     ref readonly var s = ref _seqs[i];
                     var angVel = s.Increment / StepSec;
-                    var spec = HazardSpec.Cone(s.Origin, s.Facing, Range, HalfAngle, world.NowSec, s.NextAct, id: ConeStartId + (uint)i, isRotating: true, angularVelocityRadPerSec: angVel, motionRefSec: world.NowSec);
+                    var spec = HazardSpec.Cone(s.Origin, s.Facing, Range, HalfAngle, world.NowSec, s.NextAct, id: ConeStartId + (uint)i, isRotating: true, angularVelocityRadPerSec: angVel, motionRefSec: world.NowSec, actionId: ConeStartId);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -1674,8 +1674,8 @@ public sealed partial class Criticalengagement1346EncounterScript
                     ref readonly var a = ref _aoes[i];
                     var w = i == 0 ? 1.2f : 0.4f;
                     var spec = a.Param1 <= 0.01f
-                        ? HazardSpec.Circle(a.OriginXZ, a.Param2, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: w)
-                        : HazardSpec.Donut(a.OriginXZ, a.Param1, a.Param2, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: w);
+                        ? HazardSpec.Circle(a.OriginXZ, a.Param2, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: w, actionId: a.Id)
+                        : HazardSpec.Donut(a.OriginXZ, a.Param1, a.Param2, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: w, actionId: a.Id);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -1732,7 +1732,7 @@ public sealed partial class Criticalengagement1346EncounterScript
                 for (var i = 0; i < max; i++)
                 {
                     ref readonly var a = ref _aoes[i];
-                    var spec = HazardSpec.Cone(a.OriginXZ, a.FacingRad, 60f, 0.5235988f, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: i == 0 ? 1.2f : 0.4f);
+                    var spec = HazardSpec.Cone(a.OriginXZ, a.FacingRad, 60f, 0.5235988f, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: i == 0 ? 1.2f : 0.4f, actionId: a.Id);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -1867,7 +1867,7 @@ public sealed partial class Criticalengagement1346EncounterScript
                 for (var i = 0; i < max; i++)
                 {
                     ref readonly var a = ref _aoes[i];
-                    var spec = HazardSpec.Rect(a.OriginXZ, a.FacingRad, a.Param1, 5f, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: i == 0 ? 1.2f : 0.4f);
+                    var spec = HazardSpec.Rect(a.OriginXZ, a.FacingRad, a.Param1, 5f, world.NowSec, a.ActivationSec, id: a.Id, dangerWeight: i == 0 ? 1.2f : 0.4f, actionId: NextId);
                     sink.SubmitHazard(in spec);
                 }
             }

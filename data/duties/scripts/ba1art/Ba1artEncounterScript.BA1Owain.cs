@@ -88,6 +88,7 @@ public sealed partial class Ba1artEncounterScript
                 public float StartSec;
                 public float EndSec;
                 public uint HazardId;
+                public uint ActionId;
             }
 
             private readonly CircleAoe[] _aoes = new CircleAoe[MaxAoes];
@@ -172,7 +173,7 @@ public sealed partial class Ba1artEncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var aoe = ref _aoes[i];
-                    sink.SubmitHazard(HazardSpec.Circle(aoe.OriginXZ, 13f, aoe.StartSec, aoe.EndSec, id: aoe.HazardId));
+                    sink.SubmitHazard(HazardSpec.Circle(aoe.OriginXZ, 13f, aoe.StartSec, aoe.EndSec, id: aoe.HazardId, actionId: aoe.ActionId));
                 }
             }
 
@@ -180,12 +181,14 @@ public sealed partial class Ba1artEncounterScript
             {
                 if (_count >= MaxAoes)
                     return;
+                var actionId = sid == SidSoulOfFire ? AidElementalMagicksFireBoss : AidElementalMagicksIceBoss;
                 _aoes[_count++] = new CircleAoe
                 {
                     OriginXZ = originXZ,
                     StartSec = startSec,
                     EndSec = endSec,
-                    HazardId = (sid == SidSoulOfFire ? AidElementalMagicksFireBoss : AidElementalMagicksIceBoss) ^ (_nextSeq++ * 2654435761u)
+                    HazardId = actionId ^ (_nextSeq++ * 2654435761u),
+                    ActionId = actionId
                 };
             }
 
@@ -227,7 +230,7 @@ public sealed partial class Ba1artEncounterScript
                     sink.SubmitHazard(HazardSpec.Cone(
                         hand.PosXZ, facing, Range, HalfAngleRad,
                         world.NowSec, world.NowSec + 1.0f,
-                        ownerEntityId: hand.EntityId, id: id));
+                        ownerEntityId: hand.EntityId, id: id, actionId: AidEurekanAero));
                 }
             }
         }

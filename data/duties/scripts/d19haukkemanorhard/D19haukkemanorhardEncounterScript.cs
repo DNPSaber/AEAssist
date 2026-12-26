@@ -28,14 +28,14 @@ public sealed class D19haukkemanorhardEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public D191ManorJesterModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Rect(new Vector2(0.3f, 0.1f), 21.8f, 14.6f))
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: RealmReborn/Dungeon/D19HaukkeManorHard/D191ManorJester.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(0.3f, 0.1f), 21.8f, 14.6f));
             b.Oid(0x96Cu, 10, isBoss: true);
             b.SimpleAoe(1698u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.Raidwide, actionId: 1699u, statusId: 0u, severity: 3, hintCode: "raidwide");

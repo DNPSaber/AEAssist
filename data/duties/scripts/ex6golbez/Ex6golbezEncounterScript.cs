@@ -99,9 +99,8 @@ public sealed class Ex6golbezEncounterScript : EcsEncounterModule
         // FlamesOfEventide cleave tankbuster (50x6 -> halfWidth 3, AID 33915)
         ActivatePersistentComponent(new CleaveComponent(this, 33915u, HazardShape.Rect, 50f, 3f, activeOnlyDuringCast: true));
 
-        // DoubleMeteor flare spreads (15y falloff, icon 473 -> 33975 tank / 34700 dps)
+        // DoubleMeteor flare spreads (15y falloff, icon 473 -> 33975 tank / 34700 dps; deduplicated single component)
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 473u, 15f, durationSec: 11.1f, clearActionId: 33975u));
-        ActivatePersistentComponent(new SpreadFromIconComponent(this, 473u, 15f, durationSec: 11.1f, clearActionId: 34700u));
 
         // DragonsDescent knockback from marked player (icon 474, AID 33944, 13y ignoreImmunity)
         ActivatePersistentComponent(new DragonsDescentKnockbackComponent(this));

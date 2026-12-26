@@ -261,7 +261,7 @@ public sealed class CrucibleBoard3EncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public GuttlerTheGutterModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Rect(new Vector2(520f, -420f), 10f, 20f))
         {
             RegisterComponents();
         }
@@ -269,7 +269,7 @@ public sealed class CrucibleBoard3EncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Global/CrucibleOfTheUnbroken/03ThirdBoard/GuttlerTheGutter.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(520f, -420f), 10f, 20f));
             b.Oid(0x4CAAu, 10, isBoss: true);
             b.SimpleAoe(49714u, HazardShape.Cone, 9f, 0.96f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(48600u, HazardShape.Rect, 50f, 20f, 0f, AoeOriginSource.CastLocation, isCharge: false);

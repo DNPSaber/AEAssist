@@ -1,0 +1,687 @@
+using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
+
+namespace AEAssist4.Mechanics;
+
+/// <summary>混合避险求解器的 L0 候选采集、几何求交、击退避让与应急逃生兜底。</summary>
+public sealed partial class HybridAvoidanceSolver
+{
+    private static int CollectL0Candidates(
+        SolverWorkspace ws,
+        in WalkableDomain domain,
+        in SolverPlayerState player,
+        in GoalSpec goal,
+        in HardConstraintBuffer hardConstraints,
+        in CombatValueField combatValue,
+        bool useLayeredObjective,
+        float nowSec,
+        in SolverConfig cfg,
+        Span<Vector2> dest,
+        bool includeSelfStayCandidate = false,
+        bool hasPrevSafeTarget = false,
+        Vector2 prevSafeTarget = default)
+    {
+        var selfPos = player.Position;
+        var count = 0;
+
+        if (includeSelfStayCandidate && count < dest.Length)
+            dest[count++] = selfPos;
+
+        // 玩家已被击退或缩圈至有界场地/学习即死边界外时，注入带安全内缩的最近返场点、场地边缘与中心点作为 L0 返场候选。
+        var outsideArena = !domain.Arena.IsUnbounded && !domain.Arena.ContainsPlayer(selfPos);
+        var outsideLearned = !domain.LearnedDeathwall.IsUnbounded && !domain.LearnedDeathwall.ContainsPlayer(selfPos);
+        if (outsideArena || outsideLearned)
+        {
+            var insetReturn = domain.ClampWalkable(selfPos, nowSec, extraMargin: 0.25f);
+            if (count < dest.Length)
+                dest[count++] = insetReturn;
+
+            var edgeReturn = domain.ClampWalkable(selfPos, nowSec);
+            if (count < dest.Length && Vector2.DistanceSquared(edgeReturn, insetReturn) > 0.01f)
+                dest[count++] = edgeReturn;
+
+            var boundsCenter = !domain.Arena.IsUnbounded ? domain.Arena.Center : domain.LearnedDeathwall.Center;
+            var centerReturn = domain.ClampWalkable(boundsCenter, nowSec);
+            if (count < dest.Length
+                && Vector2.DistanceSquared(centerReturn, insetReturn) > 0.01f
+                && Vector2.DistanceSquared(centerReturn, edgeReturn) > 0.01f)
+            {
+                dest[count++] = centerReturn;
+            }
+        }
+
+        if (useLayeredObjective)
+            count += hardConstraints.EmitIntersectionCandidates(selfPos, player.HasActiveStationAnchor, nowSec, dest[count..]);
+        else
+            count += goal.EmitGoalCandidates(selfPos, dest[count..]);
+
+        var stationSafeMargin = cfg.SafetyMarginYalms + MathF.Max(0.15f, cfg.ArrivalDeadbandYalms * 0.75f);
+        var escapeMargin = ComputeEscapeMargin(in cfg);
+        var tightCombatMargin = cfg.SafetyMarginYalms + 0.08f;
+
+        if (hasPrevSafeTarget && count < dest.Length)
+            dest[count++] = prevSafeTarget;
+
+        if (combatValue.IsActive && count < dest.Length)
+        {
+            count += combatValue.EmitValueCandidates(selfPos, dest[count..], cfg.ArrivalDeadbandYalms);
+
+            // 近战攻击环与活跃危险边界解析求交：精确捕捉贴着 hitbox + 3y 边缘零 DPS 损失的安全角点。
+            if (combatValue.HasCombatTarget && combatValue.IsMelee)
+            {
+                var meleeRingR = MathF.Max(0.5f, combatValue.EffectiveMaxAttackRangeYalms - 0.06f);
+                for (var i = 0; i < ws.ActiveHazardCount && count < dest.Length; i++)
+                {
+                    var hz = ws.Hazards[i].AtTime(nowSec);
+                    count += EmitHazardCircleIntersections(in hz, combatValue.TargetPositionXZ, meleeRingR, tightCombatMargin, dest[count..]);
+                }
+            }
+        }
+
+        // 通用数据驱动空间价值区边界采样（零职业特化：按 ZoneFlags 驱动圆环与危险交点采样）。
+        for (var zi = 0; zi < player.ValueZones.Count && count < dest.Length; zi++)
+        {
+            var zone = player.ValueZones[zi];
+            if (!zone.IsActiveAt(nowSec) || zone.Shape != ZoneShapeKind.Circle)
+                continue;
+            var wantRing = (zone.Flags & ZoneFlags.SampleBoundaryRing) != 0 && zone.BoundarySampleCount > 0;
+            var wantIntersect = (zone.Flags & ZoneFlags.IntersectActiveHazards) != 0;
+            if (!wantRing && !wantIntersect)
+                continue;
+
+            var zCenter = zone.CenterXZ;
+            var zRadius = zone.Param1;
+            var toSelf = selfPos - zCenter;
+            var toSelfLen = toSelf.Length();
+            if (count < dest.Length)
+                dest[count++] = toSelfLen > zRadius
+                    ? zCenter + (toSelf * (zRadius / toSelfLen))
+                    : selfPos;
+            if (count < dest.Length)
+                dest[count++] = zCenter;
+
+            if (wantIntersect)
+            {
+                for (var i = 0; i < ws.ActiveHazardCount && count < dest.Length; i++)
+                {
+                    var hz = ws.Hazards[i].AtTime(nowSec);
+                    count += EmitHazardCircleIntersections(in hz, zCenter, zRadius, stationSafeMargin, dest[count..]);
+                }
+            }
+
+            if (wantRing)
+            {
+                var ringSamples = zone.BoundarySampleCount;
+                var ringR = MathF.Max(0.1f, zRadius - 0.05f);
+                for (var k = 0; k < ringSamples && count < dest.Length; k++)
+                {
+                    var angle = k * (2f * MathF.PI / ringSamples);
+                    var (s, c) = MathF.SinCos(angle);
+                    dest[count++] = zCenter + new Vector2(s * ringR, c * ringR);
+                }
+            }
+        }
+
+        var preHazardCount = count;
+        var hasPrimaryAnchor = player.ValueZones.TryGetPrimarySelfAnchor(out var primaryAnchor);
+        Span<Vector2> tightProjBuf = stackalloc Vector2[8];
+        for (var i = 0; i < ws.ActiveHazardCount && count < dest.Length; i++)
+        {
+            var hz = ws.Hazards[i].AtTime(nowSec);
+            if (hz.SignedDistance(selfPos) < cfg.SafetyMarginYalms + 0.5f)
+            {
+                count += hz.EmitEscapeProjections(selfPos, escapeMargin, dest[count..]);
+                if (combatValue.IsActive && count < dest.Length)
+                {
+                    if (cfg.TurretModeEnabled)
+                    {
+                        count += hz.EmitEscapeProjections(selfPos, tightCombatMargin, dest[count..]);
+                    }
+                    else
+                    {
+                        // 非炮台模式仅当紧贴安全边沿的投影能真实保留近战攻击环、驻留锚点或滑步可达性时才发射，
+                        // 避免在纯大圈撤离场景中把逃生目标压回 ArrivalDeadband 以内。
+                        var tightCount = hz.EmitEscapeProjections(selfPos, tightCombatMargin, tightProjBuf);
+                        for (var k = 0; k < tightCount && count < dest.Length; k++)
+                        {
+                            var tp = tightProjBuf[k];
+                            var preservesCombatValue = (combatValue.IsMelee && combatValue.HasCombatTarget && combatValue.IsWithinAttackRange(tp))
+                                || (hasPrimaryAnchor && primaryAnchor.Contains(tp, DefaultStationStayToleranceYalms))
+                                || (combatValue.IsCasting && combatValue.SlidecastReachYalms > 0.05f && Vector2.Distance(selfPos, tp) <= combatValue.SlidecastReachYalms + 0.05f);
+                            if (preservesCombatValue)
+                                dest[count++] = tp;
+                        }
+                    }
+                }
+            }
+            if (count < dest.Length)
+                count += hz.EmitAnalyticalFeaturePoints(selfPos, escapeMargin, dest[count..]);
+
+            // 若存在活跃击退逆像，额外发射绕开落点并发毒池/AoE 的径向/定向逆像起跳候选点。
+            if (hz.Kind == HazardKind.KnockbackPreImage && count < dest.Length)
+                count += EmitKnockbackLandingAvoidanceCandidates(ws, in domain, in hz, selfPos, escapeMargin, dest[count..]);
+        }
+
+        // 若存在多硬约束且部分逃生投影点偏离约束交集，做一次交集投影以捕捉“避险 + 多约束交集”重叠区。
+        if (useLayeredObjective && hardConstraints.Count >= 2)
+        {
+            var limit = Math.Min(count, preHazardCount + 10);
+            for (var i = preHazardCount; i < limit && count < dest.Length; i++)
+            {
+                var proj = hardConstraints.ProjectOntoAll(dest[i], player.HasActiveStationAnchor, nowSec);
+                if (Vector2.DistanceSquared(proj, dest[i]) > 0.04f)
+                    dest[count++] = proj;
+            }
+        }
+
+        // 若存在 Stage +1/+2 未来前瞻危险，补充 Stage 0 ∩ Stage +1 联合交集候选点。
+        if (ws.ActiveFutureHazardCount > 0 && count < dest.Length)
+        {
+            count = MultiWaveLookahead.EmitStage0FutureIntersectionCandidates(
+                ws, in domain, selfPos, in combatValue, nowSec, escapeMargin, dest, count);
+        }
+
+        return count;
+    }
+
+    private static int EmitKnockbackLandingAvoidanceCandidates(
+        SolverWorkspace ws,
+        in WalkableDomain domain,
+        in HazardPrimitive kbHazard,
+        Vector2 selfPos,
+        float escapeMargin,
+        Span<Vector2> dest)
+    {
+        if (dest.IsEmpty)
+            return 0;
+
+        var count = 0;
+        if (kbHazard.KnockbackMode == KnockbackPreImageMode.SplitLeftRight)
+        {
+            var dirPlus = MechanicsMath.DirectionFromFacing(kbHazard.FacingRadians + (MathF.PI * 0.5f));
+            var safeHalfSpan = kbHazard.Param2 > kbHazard.Param1 + 1.0f
+                ? MathF.Max(1.0f, kbHazard.Param2 - kbHazard.Param1 - escapeMargin)
+                : 1.0f;
+            Span<Vector2> proj = stackalloc Vector2[8];
+            for (var sign = -1; sign <= 1 && count < dest.Length; sign += 2)
+            {
+                var pushDir = sign > 0 ? dirPlus : -dirPlus;
+                var pushVec = pushDir * kbHazard.Param1;
+                // 采样分界线两侧起跳点及中心弦外侧安全带，兼顾中心直线（如 Rush）与圆形边界击退逆像。
+                var sideSeed = kbHazard.Origin + (pushDir * 1.0f);
+                dest[count++] = domain.ClampWalkable(sideSeed, kbHazard.StartSec);
+                if (count < dest.Length && safeHalfSpan > 1.5f)
+                {
+                    var bandSeed = kbHazard.SecondaryPoint + (pushDir * safeHalfSpan);
+                    dest[count++] = domain.ClampWalkable(bandSeed, kbHazard.StartSec);
+                }
+
+                // 针对同时存在的非击退危险（如中心 Rush 矩形），以场地中心为参考点生成落入击退逆像内的两侧起跳候选。
+                for (var i = 0; i < ws.ActiveHazardCount && count < dest.Length; i++)
+                {
+                    ref readonly var other = ref ws.Hazards[i];
+                    if (other.Kind == HazardKind.KnockbackPreImage || other.EndSec <= kbHazard.StartSec - 0.1f || other.StartSec > kbHazard.StartSec + 0.6f)
+                        continue;
+                    var atImpact = other.AtTime(kbHazard.StartSec);
+                    var centerSeed = kbHazard.SecondaryPoint + (pushDir * 0.5f);
+                    if (atImpact.SignedDistance(centerSeed) < escapeMargin)
+                    {
+                        var cn = atImpact.EmitEscapeProjections(centerSeed, escapeMargin, proj);
+                        for (var k = 0; k < cn && count < dest.Length; k++)
+                            dest[count++] = domain.ClampWalkable(proj[k], kbHazard.StartSec);
+                    }
+                    var landing = selfPos + pushVec;
+                    if (atImpact.SignedDistance(landing) < escapeMargin)
+                    {
+                        var n = atImpact.EmitEscapeProjections(landing, escapeMargin, proj);
+                        for (var k = 0; k < n && count < dest.Length; k++)
+                            dest[count++] = domain.ClampWalkable(proj[k] - pushVec, kbHazard.StartSec);
+                    }
+                }
+            }
+            return count;
+        }
+
+        var isDirectional = kbHazard.KnockbackMode is KnockbackPreImageMode.DirectionalInCircle or KnockbackPreImageMode.DirectionalInRect;
+        if (isDirectional)
+        {
+            var pushVec = kbHazard.Origin * kbHazard.Param1;
+            var landing = selfPos + pushVec;
+            Span<Vector2> proj = stackalloc Vector2[8];
+            for (var i = 0; i < ws.ActiveHazardCount && count < dest.Length; i++)
+            {
+                ref readonly var other = ref ws.Hazards[i];
+                if (other.Kind == HazardKind.KnockbackPreImage || other.EndSec <= kbHazard.StartSec - 0.1f || other.StartSec > kbHazard.StartSec + 0.6f)
+                    continue;
+                var atImpact = other.AtTime(kbHazard.StartSec);
+                if (atImpact.SignedDistance(landing) < escapeMargin)
+                {
+                    var n = atImpact.EmitEscapeProjections(landing, escapeMargin, proj);
+                    for (var k = 0; k < n && count < dest.Length; k++)
+                        dest[count++] = domain.ClampWalkable(proj[k] - pushVec, kbHazard.StartSec);
+                }
+            }
+            return count;
+        }
+
+        // 径向击退：围绕击退源点按 8 个方位角采样安全起跳环（含贴近源点的内环），避开落点侧并发毒池。
+        var origin = kbHazard.Origin;
+        var toSelf = selfPos - origin;
+        var baseDist = Math.Clamp(toSelf.Length(), 1.0f, MathF.Max(1.5f, kbHazard.Param2 - MathF.Abs(kbHazard.Param1) - escapeMargin));
+        var innerDist = MathF.Min(baseDist, 2.5f);
+        var baseAngle = toSelf.LengthSquared() > 1e-5f ? MathF.Atan2(toSelf.X, toSelf.Y) : 0f;
+        const int RingCount = 8;
+        for (var k = 1; k < RingCount && count < dest.Length; k++)
+        {
+            var ang = baseAngle + (k * (2f * MathF.PI / RingCount));
+            var dir = HazardPrimitive.DirectionFromFacing(ang);
+            dest[count++] = domain.ClampWalkable(origin + (dir * baseDist), kbHazard.StartSec);
+            if (innerDist + 0.75f < baseDist && count < dest.Length)
+                dest[count++] = domain.ClampWalkable(origin + (dir * innerDist), kbHazard.StartSec);
+        }
+        return count;
+    }
+
+    private static int EmitHazardCircleIntersections(
+        in HazardPrimitive hz,
+        Vector2 llCenter,
+        float llRadius,
+        float margin,
+        Span<Vector2> dest)
+    {
+        var count = 0;
+        switch (hz.Kind)
+        {
+            case HazardKind.Circle:
+                count += EmitCircleCircleIntersections(llCenter, llRadius, hz.Origin, hz.Param1 + margin, dest);
+                break;
+            case HazardKind.Donut:
+                count += EmitCircleCircleIntersections(llCenter, llRadius, hz.Origin, hz.Param1 + margin, dest);
+                if (hz.Param2 > margin + 0.05f && count < dest.Length)
+                    count += EmitCircleCircleIntersections(llCenter, llRadius, hz.Origin, hz.Param2 - margin, dest[count..]);
+                break;
+            case HazardKind.Rect:
+            {
+                var fwd = HazardPrimitive.DirectionFromFacing(hz.FacingRadians);
+                var right = new Vector2(fwd.Y, -fwd.X);
+                var hw = hz.Param2 + margin;
+                var fl = hz.Param1 + margin;
+                var bl = hz.Param3 + margin;
+                count += EmitLineCircleIntersections(llCenter, llRadius, hz.Origin + (right * hw), fwd, dest);
+                if (count < dest.Length)
+                    count += EmitLineCircleIntersections(llCenter, llRadius, hz.Origin - (right * hw), fwd, dest[count..]);
+                if (count < dest.Length)
+                    count += EmitLineCircleIntersections(llCenter, llRadius, hz.Origin + (fwd * fl), right, dest[count..]);
+                if (count < dest.Length)
+                    count += EmitLineCircleIntersections(llCenter, llRadius, hz.Origin - (fwd * bl), right, dest[count..]);
+                break;
+            }
+            case HazardKind.Cross:
+            {
+                var fwd = HazardPrimitive.DirectionFromFacing(hz.FacingRadians);
+                var right = new Vector2(fwd.Y, -fwd.X);
+                var hw = hz.Param2 + margin;
+                count += EmitLineCircleIntersections(llCenter, llRadius, hz.Origin + (right * hw), fwd, dest);
+                if (count < dest.Length)
+                    count += EmitLineCircleIntersections(llCenter, llRadius, hz.Origin - (right * hw), fwd, dest[count..]);
+                if (count < dest.Length)
+                    count += EmitLineCircleIntersections(llCenter, llRadius, hz.Origin + (fwd * hw), right, dest[count..]);
+                if (count < dest.Length)
+                    count += EmitLineCircleIntersections(llCenter, llRadius, hz.Origin - (fwd * hw), right, dest[count..]);
+                break;
+            }
+            case HazardKind.Cone:
+            {
+                var halfAngle = hz.Param2;
+                var dir1 = HazardPrimitive.DirectionFromFacing(hz.FacingRadians + halfAngle);
+                var dir2 = HazardPrimitive.DirectionFromFacing(hz.FacingRadians - halfAngle);
+                var n1 = new Vector2(dir1.Y, -dir1.X);
+                var n2 = new Vector2(-dir2.Y, dir2.X);
+                count += EmitLineCircleIntersections(llCenter, llRadius, hz.Origin + (n1 * margin), dir1, dest);
+                if (count < dest.Length)
+                    count += EmitLineCircleIntersections(llCenter, llRadius, hz.Origin + (n2 * margin), dir2, dest[count..]);
+                if (count < dest.Length)
+                    count += EmitCircleCircleIntersections(llCenter, llRadius, hz.Origin, hz.Param1 + margin, dest[count..]);
+                break;
+            }
+        }
+        return count;
+    }
+
+    private static int EmitCircleCircleIntersections(Vector2 c0, float r0, Vector2 c1, float r1, Span<Vector2> dest)
+    {
+        if (dest.IsEmpty || r0 <= 0f || r1 <= 0f)
+            return 0;
+
+        var dVec = c1 - c0;
+        var d = dVec.Length();
+        if (d < 1e-5f || d > r0 + r1 || d < MathF.Abs(r0 - r1))
+            return 0;
+
+        var a = ((r0 * r0) - (r1 * r1) + (d * d)) / (2f * d);
+        var hSq = (r0 * r0) - (a * a);
+        var unit = dVec / d;
+        var mid = c0 + (unit * a);
+        if (hSq <= 1e-6f)
+        {
+            dest[0] = mid;
+            return 1;
+        }
+
+        var h = MathF.Sqrt(hSq);
+        var perp = new Vector2(-unit.Y, unit.X) * h;
+        var count = 0;
+        dest[count++] = mid + perp;
+        if (count < dest.Length)
+            dest[count++] = mid - perp;
+        return count;
+    }
+
+    private static int EmitLineCircleIntersections(Vector2 circleCenter, float radius, Vector2 linePt, Vector2 lineDir, Span<Vector2> dest)
+    {
+        if (dest.IsEmpty || radius <= 0f)
+            return 0;
+
+        var lenSq = lineDir.LengthSquared();
+        if (lenSq < 1e-6f)
+            return 0;
+
+        var dir = lineDir / MathF.Sqrt(lenSq);
+        var m = linePt - circleCenter;
+        var b = Vector2.Dot(m, dir);
+        var c = m.LengthSquared() - (radius * radius);
+        var disc = (b * b) - c;
+        if (disc < 0f)
+            return 0;
+
+        if (disc <= 1e-6f)
+        {
+            dest[0] = linePt - (dir * b);
+            return 1;
+        }
+
+        var sqrtDisc = MathF.Sqrt(disc);
+        var count = 0;
+        dest[count++] = linePt + (dir * (-b + sqrtDisc));
+        if (count < dest.Length)
+            dest[count++] = linePt + (dir * (-b - sqrtDisc));
+        return count;
+    }
+
+    private Vector2 ComputeEmergencyEscapePoint(
+        SolverWorkspace ws, in WalkableDomain domain, Vector2 selfPos, float nowSec, float earliestThreatSec, in SolverConfig cfg)
+    {
+        var evalSec = float.IsFinite(earliestThreatSec) ? MathF.Max(nowSec, earliestThreatSec) : nowSec;
+        var best = selfPos;
+        var bestSdf = AnalyticRefiner.EvaluateMinSdf(ws, selfPos, evalSec, cfg);
+        if (float.IsNaN(bestSdf))
+            bestSdf = float.NegativeInfinity;
+        var minMoveDist = MathF.Max(0.35f, cfg.ArrivalDeadbandYalms);
+
+        // 紧急回退承诺迟滞 + 大跳防抖（根治 T1208 56 Hz / 24-yalm 对称平局来回翻转）：
+        // 1. 保持上一帧有效应急目标；
+        // 2. 最小承诺窗（0.45s）内除找到真正安全点（sdf >= 0）外拒绝切换；
+        // 3. 切换距离 > 6y 的远端候选需至少 +2.50y 显著 SDF 优势，近端需 +1.25y。
+        var hasCommitted = _hasLastEmergencyTarget
+            && MathF.Abs(nowSec - _lastEmergencySec) <= EmergencyHysteresisWindowSec;
+        var committedClamped = selfPos;
+        var committedSdf = float.NegativeInfinity;
+        var inMinCommitWindow = false;
+        var switchThresholdSdf = bestSdf;
+        if (hasCommitted)
+        {
+            committedClamped = domain.ClampWalkable(_lastEmergencyTarget, evalSec);
+            var committedValid = domain.ContainsWalkable(committedClamped, evalSec)
+                && AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, committedClamped, nowSec, evalSec);
+            var prevSdf = committedValid
+                ? AnalyticRefiner.EvaluateMinSdf(ws, committedClamped, evalSec, cfg)
+                : float.NaN;
+            if (committedValid && !float.IsNaN(prevSdf) && prevSdf >= bestSdf - EmergencyKeepCommittedMaxLossSdf)
+            {
+                best = committedClamped;
+                bestSdf = prevSdf;
+                committedSdf = prevSdf;
+                inMinCommitWindow = (nowSec - _lastEmergencySwitchSec) >= 0f
+                    && (nowSec - _lastEmergencySwitchSec) < EmergencyMinCommitSec;
+                switchThresholdSdf = prevSdf + EmergencyHysteresisMarginYalms;
+            }
+            else
+            {
+                hasCommitted = false;
+            }
+        }
+
+        var escapeMargin = ComputeEscapeMargin(in cfg) + 0.05f;
+        var bestDistSq = Vector2.DistanceSquared(selfPos, best);
+        Span<Vector2> proj = stackalloc Vector2[8];
+        for (var i = 0; i < ws.ActiveHazardCount; i++)
+        {
+            ref readonly var h = ref ws.Hazards[i];
+            // 严格按 evalSec 过滤活跃波次：禁止远期 Wave +1 危险将玩家投影进当前正在判定的 Wave 0 危险（如双分散致命叠伤）。
+            if (h.EndSec <= evalSec || h.StartSec - cfg.SnapshotCushionSec > evalSec)
+                continue;
+            var count = h.AtTime(evalSec).EmitEscapeProjections(selfPos, escapeMargin, proj);
+            for (var k = 0; k < count; k++)
+            {
+                if (!TryResolveEmergencyWalkableCandidate(in domain, selfPos, proj[k], nowSec, evalSec, out var c))
+                    continue;
+                var sdf = AnalyticRefiner.EvaluateMinSdf(ws, c, evalSec, cfg);
+                if (float.IsNaN(sdf))
+                    continue;
+
+                // 绝不因迟滞锁死在不安全（bestSdf < 0）的旧应急目标上而拒绝真正安全（sdf >= 0）的候选点。
+                var isSafeUpgrade = sdf >= 0f && bestSdf < 0f;
+                if (!isSafeUpgrade && hasCommitted)
+                {
+                    if (inMinCommitWindow)
+                        continue;
+
+                    var jumpDist = Vector2.Distance(c, committedClamped);
+                    var requiredMargin = jumpDist > EmergencyLargeJumpDistanceYalms
+                        ? EmergencyLargeJumpMarginYalms
+                        : EmergencyHysteresisMarginYalms;
+                    if (sdf < committedSdf + requiredMargin)
+                        continue;
+                }
+
+                var dSq = Vector2.DistanceSquared(selfPos, c);
+                var isTieBreakCloser = MathF.Abs(sdf - bestSdf) <= 0.05f && dSq < bestDistSq - 0.01f;
+                if (isSafeUpgrade || isTieBreakCloser || (sdf > switchThresholdSdf && sdf > bestSdf))
+                {
+                    bestSdf = sdf;
+                    switchThresholdSdf = sdf;
+                    best = c;
+                    bestDistSq = dSq;
+                }
+            }
+        }
+        // 仅当常规投影均未能找到安全点（bestSdf < 0）时，补充贴墙宽扇形外弧与圆/月环交点兜底（仍受同口径迟滞约束）。
+        if (bestSdf < 0f)
+        {
+            Span<Vector2> trapped = stackalloc Vector2[32];
+            var trappedCount = EmitTrappedFallbackCandidates(ws, evalSec, escapeMargin, cfg.SnapshotCushionSec, trapped);
+            for (var k = 0; k < trappedCount; k++)
+            {
+                if (!TryResolveEmergencyWalkableCandidate(in domain, selfPos, trapped[k], nowSec, evalSec, out var c))
+                    continue;
+                var sdf = AnalyticRefiner.EvaluateMinSdf(ws, c, evalSec, cfg);
+                if (float.IsNaN(sdf))
+                    continue;
+
+                var isSafeUpgrade = sdf >= 0f && bestSdf < 0f;
+                if (!isSafeUpgrade && hasCommitted)
+                {
+                    if (inMinCommitWindow)
+                        continue;
+                    var jumpDist = Vector2.Distance(c, committedClamped);
+                    var requiredMargin = jumpDist > EmergencyLargeJumpDistanceYalms
+                        ? EmergencyLargeJumpMarginYalms
+                        : EmergencyHysteresisMarginYalms;
+                    if (sdf < committedSdf + requiredMargin)
+                        continue;
+                }
+
+                var dSq = Vector2.DistanceSquared(selfPos, c);
+                var isTieBreakCloser = MathF.Abs(sdf - bestSdf) <= 0.05f && dSq < bestDistSq - 0.01f;
+                if (isSafeUpgrade || isTieBreakCloser || (sdf > switchThresholdSdf && sdf > bestSdf))
+                {
+                    bestSdf = sdf;
+                    switchThresholdSdf = sdf;
+                    best = c;
+                    bestDistSq = dSq;
+                }
+            }
+        }
+        _ = minMoveDist;
+        if (!domain.ContainsWalkable(best, evalSec)
+            || !AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, best, nowSec, evalSec))
+        {
+            if (AnalyticRefiner.TryClampSegmentToWalkable(in domain, selfPos, best, nowSec, evalSec, out var safePrefix)
+                && domain.ContainsWalkable(safePrefix, evalSec))
+            {
+                best = safePrefix;
+            }
+            else if (TryFindNearbyWalkable(in domain, selfPos, best, nowSec, evalSec, out var safeBest))
+            {
+                best = safeBest;
+            }
+            else
+            {
+                var clampedBest = domain.ClampWalkable(best, evalSec);
+                if (domain.ContainsWalkable(clampedBest, evalSec)
+                    && AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, clampedBest, nowSec, evalSec))
+                {
+                    best = clampedBest;
+                }
+                else
+                {
+                    best = selfPos;
+                }
+            }
+        }
+        return best;
+    }
+
+    private static bool TryResolveEmergencyWalkableCandidate(
+        in WalkableDomain domain,
+        Vector2 selfPos,
+        Vector2 rawCandidate,
+        float nowSec,
+        float evalSec,
+        out Vector2 resolved)
+    {
+        var c = domain.ClampWalkable(rawCandidate, evalSec);
+        if (domain.ContainsWalkable(c, evalSec)
+            && AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, c, nowSec, evalSec))
+        {
+            resolved = c;
+            return true;
+        }
+
+        if (AnalyticRefiner.TryClampSegmentToWalkable(in domain, selfPos, rawCandidate, nowSec, evalSec, out var prefix)
+            && Vector2.DistanceSquared(selfPos, prefix) > 0.04f
+            && domain.ContainsWalkable(prefix, evalSec))
+        {
+            resolved = prefix;
+            return true;
+        }
+
+        if (TryFindNearbyWalkable(in domain, selfPos, c, nowSec, evalSec, out var nearby))
+        {
+            resolved = nearby;
+            return true;
+        }
+
+        resolved = selfPos;
+        return false;
+    }
+
+    private static int EmitTrappedFallbackCandidates(
+        SolverWorkspace ws,
+        float evalSec,
+        float escapeMargin,
+        float snapshotCushionSec,
+        Span<Vector2> dest)
+    {
+        if (dest.IsEmpty)
+            return 0;
+
+        var count = 0;
+        for (var i = 0; i < ws.ActiveHazardCount && count < dest.Length; i++)
+        {
+            ref readonly var raw = ref ws.Hazards[i];
+            if (raw.EndSec <= evalSec || raw.StartSec - snapshotCushionSec > evalSec)
+                continue;
+            var hz = raw.AtTime(evalSec);
+            if (hz.Kind == HazardKind.Cone
+                && hz.Param2 >= MathF.PI * 0.45f
+                && hz.Param2 < MathF.PI - 0.05f
+                && hz.Param1 > 0.5f
+                && hz.Param1 <= 45f)
+            {
+                var outerSafeR = hz.Param1 + escapeMargin + 0.25f;
+                dest[count++] = hz.Origin + (HazardPrimitive.DirectionFromFacing(hz.FacingRadians) * outerSafeR);
+                if (count < dest.Length)
+                    dest[count++] = hz.Origin + (HazardPrimitive.DirectionFromFacing(hz.FacingRadians + (hz.Param2 * 0.65f)) * outerSafeR);
+                if (count < dest.Length)
+                    dest[count++] = hz.Origin + (HazardPrimitive.DirectionFromFacing(hz.FacingRadians - (hz.Param2 * 0.65f)) * outerSafeR);
+            }
+        }
+
+        if (ws.ActiveHazardCount >= 2 && count < dest.Length)
+        {
+            var pairLimit = Math.Min(ws.ActiveHazardCount, 6);
+            for (var i = 0; i < pairLimit && count < dest.Length; i++)
+            {
+                ref readonly var rawI = ref ws.Hazards[i];
+                if (rawI.EndSec <= evalSec || rawI.StartSec - snapshotCushionSec > evalSec)
+                    continue;
+                var hi = rawI.AtTime(evalSec);
+                if (hi.Kind != HazardKind.Circle || hi.Param1 <= 0.1f)
+                    continue;
+
+                for (var j = 0; j < pairLimit && count < dest.Length; j++)
+                {
+                    if (j == i)
+                        continue;
+                    ref readonly var rawJ = ref ws.Hazards[j];
+                    if (rawJ.EndSec <= evalSec || rawJ.StartSec - snapshotCushionSec > evalSec)
+                        continue;
+                    var hj = rawJ.AtTime(evalSec);
+                    if (hj.Kind != HazardKind.Donut || hj.Param2 <= escapeMargin + 0.2f)
+                        continue;
+                    count += EmitCircleCircleIntersections(hi.Origin, hi.Param1 + escapeMargin, hj.Origin, hj.Param2 - escapeMargin, dest[count..]);
+                }
+            }
+        }
+        return count;
+    }
+
+    private static bool TryFindNearbyWalkable(
+        in WalkableDomain domain,
+        Vector2 selfPos,
+        Vector2 origin,
+        float startSec,
+        float evalSec,
+        out Vector2 walkable)
+    {
+        Span<float> radii = [0.75f, 1.5f, 3.0f, 5.0f, 7.5f];
+        for (var rIdx = 0; rIdx < radii.Length; rIdx++)
+        {
+            var r = radii[rIdx];
+            for (var d = 0; d < 8; d++)
+            {
+                var angle = d * (MathF.PI * 0.25f);
+                var cand = origin + new Vector2(MathF.Cos(angle) * r, MathF.Sin(angle) * r);
+                if (domain.ContainsWalkable(cand, evalSec)
+                    && AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, cand, startSec, evalSec))
+                {
+                    walkable = cand;
+                    return true;
+                }
+            }
+        }
+        walkable = origin;
+        return false;
+    }
+}

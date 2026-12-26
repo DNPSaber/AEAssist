@@ -1,0 +1,294 @@
+using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
+using Xunit;
+
+namespace AEAssist4.Mechanics.Tests;
+
+/// <summary>
+/// 覆盖 LineStack 障碍物保护归属、BaitAway 60Hz 错峰清理/合并/断线/死源、
+/// Chains/TetherComponent 连续拉断与场地裁剪、OmenGeometryParser、MultiBossEncounterScript 与 P2 组件回归测试。
+/// </summary>
+public sealed class ComponentsAndOmenFixTests
+{
+    private static EncounterWorldView BuildWorld(
+        EncounterModule module,
+        float nowSec,
+        in EncounterActor self,
+        EncounterActor[] party,
+        EncounterActor[] actors,
+        in EncounterActor primaryBoss,
+        bool hasPrimaryBoss = true,
+        ArenaBoundsSpec? arenaOverride = null) =>
+        new()
+        {
+            NowSec = nowSec,
+            Player = self,
+            PlayerSlot = self.PartySlot,
+            PrimaryBoss = primaryBoss,
+            HasPrimaryBoss = hasPrimaryBoss,
+            Party = party,
+            Actors = actors,
+            Arena = arenaOverride ?? module.CurrentBounds,
+            RunState = module.RunState
+        };
+
+    [Fact]
+    public void LineStackComponent_ProtectionConesUseZeroActionIdAndSnapshotStart()
+    {
+        var module = new TestEncounterModule();
+        var comp = new LineStackComponent(
+            module,
+            iconId: 302u,
+            resolveActionId: 30002u,
+            lengthYalms: 50f,
+            halfWidthYalms: 2.5f,
+            durationSec: 6.0f,
+            protectObstacleDataIds: [777u]);
+
+        var self = new EncounterActor { EntityId = 100UL, PositionYalms = new Vector3(0f, 0f, 10f), Role = JobRole.MagicDps, PartySlot = 0 };
+        var rock = new EncounterActor { EntityId = 500UL, DataId = 777u, HitboxRadius = 1.5f, PositionYalms = new Vector3(5f, 0f, 0f), PartySlot = -1 };
+        var boss = new EncounterActor { EntityId = 900UL, PositionYalms = Vector3.Zero, IsHostile = true, PartySlot = -1 };
+
+        comp.OnEventIcon(in self, iconId: 302u, targetEntityId: self.EntityId, nowSec: 10.0f);
+        var sink = new RecordingMechanicSink();
+        comp.Emit(BuildWorld(module, 11.0f, self, [self], [self, rock, boss], boss), sink);
+
+        var cone = Assert.Single(sink.Hazards);
+        Assert.Equal(HazardShape.Cone, cone.Shape);
+        Assert.Equal(0u, cone.ActionId);
+        Assert.Equal(15.65f, cone.StartSec, precision: 2);
+        Assert.Equal(16.0f, cone.EndSec, precision: 2);
+    }
+
+    [Fact]
+    public void BaitAwayComponent_HandlesNullTargetCast_AuthoritativeCastMerge_TetherOnlyId_AndDeadSource()
+    {
+        var module = new TestEncounterModule();
+        var self = new EncounterActor { EntityId = 100UL, PositionYalms = new Vector3(0f, 0f, 10f), Role = JobRole.MagicDps, PartySlot = 0 };
+        var mt = new EncounterActor { EntityId = 101UL, PositionYalms = new Vector3(-5f, 0f, 0f), Role = JobRole.Tank, PartySlot = 1 };
+        var st = new EncounterActor { EntityId = 102UL, PositionYalms = new Vector3(5f, 0f, 0f), Role = JobRole.Tank, PartySlot = 2 };
+        var boss = new EncounterActor { EntityId = 900UL, PositionYalms = Vector3.Zero, IsHostile = true, PartySlot = -1 };
+
+        // 1. sourceId == 0 && IconSourceDataId == 0 && cast.TargetEntityId == 0UL 清理近同步目标并保留错峰目标。
+        var untargeted = new BaitAwayComponent(module, HazardShape.Circle, param1: 5f, actionId: 40001u, iconId: 501u, defaultDurationSec: 5f);
+        untargeted.OnEventIcon(in mt, 501u, mt.EntityId, nowSec: 10.0f);
+        untargeted.OnEventIcon(in st, 501u, st.EntityId, nowSec: 12.0f);
+        untargeted.OnEventCast(in boss, new ActorCastInfo { ActionId = 40001u, TargetEntityId = 0UL }, nowSec: 15.0f);
+        var sink1 = new RecordingMechanicSink();
+        untargeted.Emit(BuildWorld(module, 15.1f, self, [self, mt, st], [self, mt, st, boss], boss), sink1);
+        Assert.Equal(st.EntityId, Assert.Single(sink1.Hazards).OwnerEntityId);
+
+        // 2. AddBait 将 Cast 合并到纯 Icon 条目时，权威更早 cast.EndSec 覆盖默认估算。
+        var merge = new BaitAwayComponent(module, HazardShape.Circle, param1: 5f, actionId: 40002u, iconId: 502u, defaultDurationSec: 10f);
+        merge.OnEventIcon(in mt, 502u, mt.EntityId, nowSec: 10.0f);
+        merge.OnCastStarted(in boss, new ActorCastInfo { ActionId = 40002u, TargetEntityId = mt.EntityId, EndSec = 13.0f }, nowSec: 10.1f);
+        var sink2 = new RecordingMechanicSink();
+        merge.Emit(BuildWorld(module, 10.2f, self, [self, mt], [self, mt, boss], boss), sink2);
+        Assert.Equal(13.0f, Assert.Single(sink2.Hazards).EndSec, precision: 2);
+
+        // 3. 纯连线触发（ActionId=0, IconId=0）回退使用 TetherId。
+        var tetherOnly = new BaitAwayComponent(module, HazardShape.Circle, param1: 5f, tetherId: 88u, isTankBuster: true);
+        tetherOnly.OnTethered(in boss, new ActorTetherEvent { TetherId = 88u, TargetEntityId = mt.EntityId }, nowSec: 10.0f);
+        var sink3 = new RecordingMechanicSink();
+        tetherOnly.Emit(BuildWorld(module, 10.1f, self, [self, mt], [self, mt, boss], boss), sink3);
+        Assert.Equal(88u, Assert.Single(sink3.CombatHints).ActionOrStatusId);
+        Assert.Equal(88u ^ unchecked((uint)mt.EntityId), Assert.Single(sink3.Hazards).Id);
+
+        // 4. 非 IconSourceDataId 绑定源实体死亡后停止发射（不得回退到 PrimaryBoss）。
+        var deadAdd = new EncounterActor { EntityId = 901UL, PositionYalms = new Vector3(-10f, 0f, 0f), IsHostile = true, IsDead = true, PartySlot = -1 };
+        var deadSourceBait = new BaitAwayComponent(module, HazardShape.Rect, param1: 30f, param2: 3f, actionId: 40003u, tetherId: 89u);
+        deadSourceBait.OnTethered(in deadAdd, new ActorTetherEvent { TetherId = 89u, TargetEntityId = mt.EntityId }, nowSec: 10.0f);
+        var sink4 = new RecordingMechanicSink();
+        deadSourceBait.Emit(BuildWorld(module, 10.1f, self, [self, mt], [self, mt, deadAdd, boss], boss), sink4);
+        Assert.Empty(sink4.Hazards);
+    }
+
+    [Fact]
+    public void ChainsAndTetherComponent_OptInRelative_Continuous_Clamped_ReverseUntether_RetetherReset_AndDeadPartnerSkip()
+    {
+        var module = new TestEncounterModule();
+        var arena20 = ArenaBoundsSpec.Circle(Vector2.Zero, 20f);
+        var self = new EncounterActor { EntityId = 100UL, PositionYalms = Vector3.Zero, Role = JobRole.MagicDps, PartySlot = 0 };
+        var partnerFar = new EncounterActor { EntityId = 101UL, PositionYalms = new Vector3(18f, 0f, 0f), Role = JobRole.Healer, PartySlot = 1 };
+        var partnerClose = new EncounterActor { EntityId = 101UL, PositionYalms = new Vector3(5f, 0f, 0f), Role = JobRole.Healer, PartySlot = 1 };
+        var boss = new EncounterActor { EntityId = 900UL, PositionYalms = new Vector3(0f, 0f, -5f), IsHostile = true, PartySlot = -1 };
+
+        // 默认 RelativeBreakDeltaYalms == 0f 且 DurationSec 对齐为 15f。
+        var defaultChains = new Chains(module, tetherId: 9u, breakDistanceYalms: 20f);
+        var defaultTether = new TetherComponent(module, tetherId: 9u, TetherMechanicKind.Chains, distanceYalms: 20f);
+        Assert.Equal(0f, defaultChains.RelativeBreakDeltaYalms);
+        Assert.Equal(0f, defaultTether.RelativeBreakDeltaYalms);
+        Assert.Equal(15f, defaultChains.DurationSec);
+        Assert.Equal(15f, defaultTether.DurationSec);
+
+        // 显式启用相对增量后在 Initial=10 < BreakDistance=20 区间保持连续（max(20, 10+12)=22），消除阶跃。
+        var optInChains = new Chains(module, tetherId: 9u, breakDistanceYalms: 20f, relativeBreakDeltaYalms: 12f);
+        var partner10 = new EncounterActor { EntityId = 101UL, PositionYalms = new Vector3(10f, 0f, 0f), Role = JobRole.Healer, PartySlot = 1 };
+        var largeArena = ArenaBoundsSpec.Circle(Vector2.Zero, 40f);
+        optInChains.OnTethered(in self, new ActorTetherEvent { TetherId = 9u, TargetEntityId = partner10.EntityId }, nowSec: 1.0f);
+        var w1 = BuildWorld(module, 1.1f, self, [self, partner10], [self, partner10, boss], boss, arenaOverride: largeArena);
+        optInChains.Update(in w1);
+        var s1 = new RecordingMechanicSink();
+        optInChains.Emit(in w1, s1);
+        Assert.Equal(22f, Assert.Single(s1.CoupledBands).MinDistanceYalms, precision: 2);
+
+        // 重连线必须重置 HasInitialDistance。
+        optInChains.OnTethered(in self, new ActorTetherEvent { TetherId = 9u, TargetEntityId = partnerClose.EntityId }, nowSec: 2.0f);
+        var w2 = BuildWorld(module, 2.1f, self, [self, partnerClose], [self, partnerClose, boss], boss, arenaOverride: largeArena);
+        optInChains.Update(in w2);
+        var s2 = new RecordingMechanicSink();
+        optInChains.Emit(in w2, s2);
+        Assert.Equal(20f, Assert.Single(s2.CoupledBands).MinDistanceYalms, precision: 2);
+
+        // 超出场地极限时裁剪到 partner 可达最大跨度（partner 在 (18,0)，圆半径 20-0.5=19.5 => 最大 37.5）。
+        var hugeChains = new Chains(module, tetherId: 9u, breakDistanceYalms: 50f);
+        hugeChains.OnTethered(in self, new ActorTetherEvent { TetherId = 9u, TargetEntityId = partnerFar.EntityId }, nowSec: 3.0f);
+        var wClamp = BuildWorld(module, 3.1f, self, [self, partnerFar], [self, partnerFar, boss], boss, arenaOverride: arena20);
+        hugeChains.Update(in wClamp);
+        var sClamp = new RecordingMechanicSink();
+        hugeChains.Emit(in wClamp, sClamp);
+        Assert.Equal(37.5f, Assert.Single(sClamp.CoupledBands).MinDistanceYalms, precision: 2);
+
+        // 死亡队友跳过 Emit。
+        var deadPartner = partnerFar with { IsDead = true };
+        var sDead = new RecordingMechanicSink();
+        hugeChains.Emit(BuildWorld(module, 3.2f, self, [self, deadPartner], [self, deadPartner, boss], boss, arenaOverride: arena20), sDead);
+        Assert.Empty(sDead.CoupledBands);
+        Assert.Empty(sDead.Goals);
+
+        // 反向 OnUntethered(partner -> self) 正确清除。
+        hugeChains.OnUntethered(in partnerFar, new ActorTetherEvent { TetherId = 9u, TargetEntityId = self.EntityId }, nowSec: 3.3f);
+        var sUntethered = new RecordingMechanicSink();
+        hugeChains.Emit(in wClamp, sUntethered);
+        Assert.Empty(sUntethered.CoupledBands);
+    }
+
+    [Fact]
+    public void OmenGeometryParser_EnforcesFanSkip_RejectsLeadingZeroUnderscore_MinOuter_AndIteratesMatches()
+    {
+        // 纯扇形后跟类似月环后缀时，跳过非扇形 Donut* 正则。
+        var fanWithSuffix = OmenGeometryParser.Parse("m0820_fan60_d3010_01k1");
+        Assert.True(fanWithSuffix.ConeHalfAngleRad > 0f);
+        Assert.Equal(0f, fanWithSuffix.DonutInnerRatio);
+
+        // 拒绝前导零变体后缀 _01。
+        Assert.Equal(0f, OmenGeometryParser.Parse("m0830_donut30_01_k1").DonutInnerRatio);
+
+        // TryParseFanDonut 强制外径最小值 >= 2。
+        Assert.Equal(0f, OmenGeometryParser.Parse("m0943_fan90_1_0_t1").DonutInnerRatio);
+
+        // 首个匹配校验失败时继续 m.NextMatch()。
+        var nextMatch = OmenGeometryParser.Parse("m0820_d0205_d3010_01k1");
+        Assert.Equal(10f / 30f, nextMatch.DonutInnerRatio, precision: 4);
+        var nextFan = OmenGeometryParser.Parse("fan999_fan60_01");
+        Assert.Equal(30f * (MathF.PI / 180f), nextFan.ConeHalfAngleRad, precision: 4);
+    }
+
+    private sealed class CustomDiffMultiBossScript : MultiBossEncounterScript
+    {
+        public TestEncounterModule Stage { get; }
+
+        public override string DutyKey => "test_multiboss_null_combat";
+        public override uint TerritoryId => 9997u;
+
+        public CustomDiffMultiBossScript()
+        {
+            var outer = ArenaBoundsSpec.Circle(Vector2.Zero, 20f).WithCutouts([ArenaCutout.Circle(Vector2.Zero, 4f)]);
+            Stage = new TestEncounterModule(outer);
+            RegisterBoss(Stage, 0x777u);
+        }
+    }
+
+    [Fact]
+    public void MultiBossEncounterScript_UnifiesNullInCombatSemanticsAndCachesCustomDiffBounds()
+    {
+        var script = new CustomDiffMultiBossScript();
+        var tracker = new EncounterWorldTracker();
+
+        // Boss 存在以激活阶段 0。
+        var frameWithBoss = new CombatFrame
+        {
+            Header = new CombatFrameHeader(SampledAtMs: 1000L, TerritoryId: 9997u, RuntimeSessionId: 1UL),
+            Player = new PlayerSnapshot(1UL, JobId.Warrior, 100, new Vector3(10f, 0f, 0f), 0f, 100, 100, 10_000, 10_000, InCombat: null),
+            Entities = new[]
+            {
+                new EntitySnapshot(
+                    10UL, 0x777u, CombatEntityCategory.Hostile, Vector3.Zero, 4f, 0f,
+                    false, false, null, null, true, true, false, true, 1_000_000u, 1_000_000u, 0u, 0u, null)
+                {
+                    IsBoss = true,
+                    ObjectKind = EntityObjectKind.BattleNpc
+                }
+            }
+        };
+        script.SyncActiveBoss(in frameWithBoss);
+        Assert.Equal(0, script.ActiveBossIndex);
+
+        // Boss 暂离场地外 + Player.InCombat == null：Update 不得误调用 ResetRun / _activeIndex = -1。
+        var frameNullCombatOutside = new CombatFrame
+        {
+            Header = new CombatFrameHeader(SampledAtMs: 2000L, TerritoryId: 9997u, RuntimeSessionId: 1UL),
+            Player = new PlayerSnapshot(1UL, JobId.Warrior, 100, new Vector3(30f, 0f, 0f), 0f, 100, 100, 10_000, 10_000, InCombat: null),
+            Entities = Array.Empty<EntitySnapshot>()
+        };
+        script.SyncActiveBoss(in frameNullCombatOutside);
+        var worldNull = tracker.ProcessFrame(in frameNullCombatOutside, script.ActiveBossModule);
+        script.Update(in worldNull);
+        Assert.Equal(0, script.ActiveBossIndex);
+
+        // 显式 InCombat == false 且在场地外时才释放阶段。
+        var frameOutOfCombat = new CombatFrame
+        {
+            Header = new CombatFrameHeader(SampledAtMs: 3000L, TerritoryId: 9997u, RuntimeSessionId: 1UL),
+            Player = new PlayerSnapshot(1UL, JobId.Warrior, 100, new Vector3(30f, 0f, 0f), 0f, 100, 100, 10_000, 10_000, InCombat: false),
+            Entities = Array.Empty<EntitySnapshot>()
+        };
+        script.SyncActiveBoss(in frameOutOfCombat);
+        Assert.Equal(-1, script.ActiveBossIndex);
+    }
+
+    [Fact]
+    public void P2Components_CombatHintsRefreshTrigger_SharedTankbusterEventCast_AndGazeTimeout()
+    {
+        var module = new TestEncounterModule();
+        var self = new EncounterActor { EntityId = 100UL, PositionYalms = Vector3.Zero, Role = JobRole.Tank, PartySlot = 0 };
+        var boss = new EncounterActor
+        {
+            EntityId = 900UL,
+            PositionYalms = new Vector3(0f, 0f, -5f),
+            IsHostile = true,
+            IsCasting = true,
+            CastActionId = 60001u,
+            CastRemainingSec = 7.5f,
+            PartySlot = -1
+        };
+
+        // CombatHintsComponent：CastStarted 首帧无 EndSec（回退 +4s）后，Update 随 IsCasting 追上刷新为 10.1 + 7.5 = 17.6s。
+        var hints = new CombatHintsComponent(module, [
+            new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 60001u, Severity = 3, HintCode = "rw" }
+        ]);
+        hints.OnCastStarted(in boss, new ActorCastInfo { ActionId = 60001u, EndSec = 0f }, nowSec: 10.0f);
+        var wHints = BuildWorld(module, 10.1f, self, [self], [self, boss], boss);
+        hints.Update(in wHints);
+        var hintSink = new RecordingMechanicSink();
+        hints.Emit(in wHints, hintSink);
+        Assert.Equal(17.6f, Assert.Single(hintSink.CombatHints).TriggerAtSec, precision: 2);
+
+        // SharedTankbusterComponent：OnEventCast 立即清除活跃死刑。
+        var sharedTb = new SharedTankbusterComponent(module, radiusYalms: 5f, actionId: 60002u);
+        sharedTb.OnCastStarted(in boss, new ActorCastInfo { ActionId = 60002u, TargetEntityId = self.EntityId, EndSec = 15.0f }, nowSec: 10.0f);
+        sharedTb.OnEventCast(in boss, new ActorCastInfo { ActionId = 60002u }, nowSec: 15.0f);
+        var tbSink = new RecordingMechanicSink();
+        sharedTb.Emit(BuildWorld(module, 15.05f, self, [self], [self, boss], boss), tbSink);
+        Assert.Empty(tbSink.CombatHints);
+
+        // Gaze：Update 超时清理过期凝视。
+        var gaze = new Gaze(module, actionId: 60003u);
+        gaze.OnCastStarted(in boss, new ActorCastInfo { ActionId = 60003u, EndSec = 14.0f }, nowSec: 10.0f);
+        var wGazeExpired = BuildWorld(module, 14.2f, self, [self], [self, boss], boss);
+        gaze.Update(in wGazeExpired);
+        var gazeSink = new RecordingMechanicSink();
+        gaze.Emit(in wGazeExpired, gazeSink);
+        Assert.Empty(gazeSink.Kinematics);
+    }
+}

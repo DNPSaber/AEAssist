@@ -813,12 +813,12 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
 
         public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
-            if (tether.TetherId == TetherHolyShieldBash && source.EntityId == _tetherSourceId)
+            if ((tether.TetherId == 0u || tether.TetherId == TetherHolyShieldBash) && source.EntityId == _tetherSourceId)
             {
                 _tetherSourceId = 0UL;
                 _tetherTankTargetId = 0UL;
             }
-            else if (tether.TetherId == TetherHeavensflame)
+            else if (tether.TetherId == 0u || tether.TetherId == TetherHeavensflame)
             {
                 for (var i = 0; i < 8; i++)
                 {

@@ -86,7 +86,7 @@ public sealed class TW1d51048EncounterScript : MultiBossEncounterScript
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
                 if (_active)
-                    sink.SubmitHazard(HazardSpec.Donut(Center, 5f, 25f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: VulcanBurstActionId, dangerWeight: 2f));
+                    sink.SubmitHazard(HazardSpec.Donut(Center, 5f, 25f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: VulcanBurstActionId, dangerWeight: 2f, actionId: VulcanBurstActionId));
             }
         }
 

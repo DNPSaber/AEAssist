@@ -504,16 +504,19 @@ public sealed class TacticalPlannerRuntime : IDisposable
             _unplannedHits.Reset();
     }
 
+    /// <summary>清空双缓冲雷达快照与可见标记，防止死亡/过场/丢帧期间残留旧 AoE 画面。</summary>
+    public void ClearVisualSnapshot()
+    {
+        _hasRadarSnapshot = false;
+        for (var i = 0; i < _radarBuffers.Length; i++)
+            _radarBuffers[i].Clear();
+    }
+
     /// <summary>停机并释放求解工作区与后台线程。</summary>
     public void StopAndRelease()
     {
         _futureHazardCount = 0;
-        _hasRadarSnapshot = false;
-        for (var i = 0; i < _radarBuffers.Length; i++)
-        {
-            _radarBuffers[i].DynamicBlockedCellCount = 0;
-            _radarBuffers[i].CachedDynamicFloorTopologyVersion = -1;
-        }
+        ClearVisualSnapshot();
         LastPlayerThoughtSafe = true;
         LastEffectiveExtraClearanceYalms = 0f;
         _unplannedHits.Reset();
@@ -588,6 +591,7 @@ public sealed class TacticalPlannerRuntime : IDisposable
         snap.WaitDurationSec = result.WaitDurationSec;
         snap.IsControlMovementActive = controlMove;
         snap.HasEncounterEngine = hasEncounterEngine;
+        snap.InCombat = frame.Player.InCombat ?? (frame.Encounter.InCombat == true);
         snap.ChoreographyStage = choreography.Stage;
         snap.ChoreographyAnchorXZ = choreography.ResolvedAnchorXZ;
         snap.ChoreographyToleranceYalms = choreography.ToleranceYalms;
@@ -596,13 +600,19 @@ public sealed class TacticalPlannerRuntime : IDisposable
         var writtenHazards = 0;
         for (var i = 0; i < rawHazards.Length && writtenHazards < RadarRenderSnapshot.MaxHazards; i++)
         {
-            if (rawHazards[i].Kind == HazardKind.KnockbackPreImage)
+            ref readonly var raw = ref rawHazards[i];
+            if (raw.Kind == HazardKind.KnockbackPreImage
+                || raw.DangerWeight <= 0f
+                || !float.IsFinite(raw.EndSec)
+                || raw.EndSec <= nowSec)
+            {
                 continue;
+            }
 
             var meta = i < hazardMeta.Length ? hazardMeta[i] : default;
             snap.Hazards[writtenHazards++] = new RadarHazardItem(
-                rawHazards[i],
-                MathF.Max(0f, rawHazards[i].EndSec - nowSec),
+                raw,
+                MathF.Max(0f, raw.EndSec - nowSec),
                 meta.ActionId,
                 meta.RuleId,
                 meta.Source,
@@ -731,6 +741,8 @@ public sealed class TacticalPlannerRuntime : IDisposable
         for (var i = 0; i < sourceKnockbacks.Length && filtered < cap; i++)
         {
             ref readonly var kb = ref sourceKnockbacks[i];
+            if (!float.IsFinite(kb.EndSec) || kb.EndSec <= nowSec)
+                continue;
             if (!kb.TargetPartyMask.IsEmpty && !kb.TargetPartyMask.Has(localPlayerSlot))
                 continue;
 

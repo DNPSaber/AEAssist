@@ -9,7 +9,7 @@ namespace AEAssist.ACR.MachinistAI;
 internal readonly struct MachinistMiniState
 {
     private const byte FlagBurstDisabled = 1 << 0;
-    private const byte FlagAoeDisabled = 1 << 1;
+    private const byte FlagCanExcavate = 1 << 1;
     private const byte FlagIsPack = 1 << 2;
     private const byte FlagSaveDyingTrash = 1 << 3;
     private const byte FlagHasPartyCoordination = 1 << 4;
@@ -74,7 +74,7 @@ internal readonly struct MachinistMiniState
         int anchorCdMs,
         int chainSawCdMs,
         bool burstDisabled,
-        bool aoeDisabled,
+        bool canExcavate,
         bool isPack,
         bool saveDyingTrash,
         bool hasPartyCoordination,
@@ -113,7 +113,7 @@ internal readonly struct MachinistMiniState
         ChainSawCdMs = Math.Max(0, chainSawCdMs);
         _flags1 = (byte)(
             (burstDisabled ? FlagBurstDisabled : 0)
-            | (aoeDisabled ? FlagAoeDisabled : 0)
+            | (canExcavate ? FlagCanExcavate : 0)
             | (isPack ? FlagIsPack : 0)
             | (saveDyingTrash ? FlagSaveDyingTrash : 0)
             | (hasPartyCoordination ? FlagHasPartyCoordination : 0)
@@ -132,7 +132,7 @@ internal readonly struct MachinistMiniState
     }
 
     public bool BurstDisabled => (_flags1 & FlagBurstDisabled) != 0;
-    public bool AoeDisabled => (_flags1 & FlagAoeDisabled) != 0;
+    public bool CanExcavate => (_flags1 & FlagCanExcavate) != 0;
     public bool IsPack => (_flags1 & FlagIsPack) != 0;
     public bool SaveDyingTrash => (_flags1 & FlagSaveDyingTrash) != 0;
     public bool HasPartyCoordination => (_flags1 & FlagHasPartyCoordination) != 0;
@@ -202,7 +202,7 @@ internal static class MachinistMicroRollout
             anchorCdMs: ClampMs(anchorState?.CooldownRemainingMs ?? int.MaxValue),
             chainSawCdMs: ClampMs(chainSawState?.CooldownRemainingMs ?? int.MaxValue),
             burstDisabled: ctx.Frame.BurstDisabled,
-            aoeDisabled: ctx.Frame.AoeDisabled,
+            canExcavate: ctx.CanPlanExcavator,
             isPack: ctx.Coverage.IsPack,
             saveDyingTrash: ctx.SaveDyingTrash,
             hasPartyCoordination: support.HasPartyCoordination,

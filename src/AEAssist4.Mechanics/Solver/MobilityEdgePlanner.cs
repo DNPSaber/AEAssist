@@ -239,6 +239,7 @@ internal static class MobilityEdgePlanner
                 if (!ValidateDisplacementKinematics(
                     ws, in domain, startPos, landing, in opt, nowSec, earliestThreatSec, in cfg,
                     checkBeforeEarliestThreat: isSurvivalMandatory || float.IsFinite(earliestThreatSec),
+                    isSurvivalMandatory: isSurvivalMandatory,
                     out var landSec, out var dashDurSec, out var landingMinSdf))
                 {
                     continue;
@@ -390,9 +391,15 @@ internal static class MobilityEdgePlanner
                     continue;
 
                 var tExec = MathF.Max(anchorReadySec, h.EndSec + MultiWaveLookahead.AftermathClearanceBufferSec);
-                // 路径记录的是相对时间，转回绝对时间时舍入可能让同一时刻越过窗口。
-                if (walkResult.HasSippWait && (tExec - nowSec > anchorDepartOffsetSec || !domain.ContainsWalkable(anchorPos, tExec)))
+                // 路径记录的是相对时间且经 SIPP 时间步长量化；仅在等待点不可走或实际等待期间不安全时才拒绝延迟返场。
+                if (walkResult.HasSippWait && !domain.ContainsWalkable(anchorPos, tExec))
                     continue;
+                if (walkResult.HasSippWait && tExec - nowSec > anchorDepartOffsetSec + 1e-3f)
+                {
+                    var waitSafe = EvaluateHorizonMinSdfLocal(ws, anchorPos, anchorReadySec, tExec - anchorReadySec, in cfg);
+                    if (float.IsNaN(waitSafe) || waitSafe < 0f)
+                        continue;
+                }
                 var dup = false;
                 for (var k = 0; k < execCount; k++)
                 {
@@ -482,6 +489,7 @@ internal static class MobilityEdgePlanner
                     if (!ValidateDisplacementKinematics(
                         ws, in domain, launchPos, landing, in opt, execSec, earliestThreatSec: float.PositiveInfinity, in cfg,
                         checkBeforeEarliestThreat: false,
+                        isSurvivalMandatory: false,
                         out var landSec, out var dashDurSec, out var landingMinSdf))
                     {
                         continue;
@@ -546,7 +554,7 @@ internal static class MobilityEdgePlanner
             if (departure - arrival > 0.05f || ws.WaypointModes[i] == TrajectoryMoveMode.Wait)
             {
                 departOffsetSec = departure;
-                return point == waitPoint && float.IsFinite(departOffsetSec) && readySec < nowSec + departOffsetSec;
+                return point == waitPoint && float.IsFinite(departOffsetSec) && readySec <= nowSec + departOffsetSec + 1e-3f;
             }
             start = point;
         }
@@ -563,6 +571,7 @@ internal static class MobilityEdgePlanner
         float earliestThreatSec,
         in SolverConfig cfg,
         bool checkBeforeEarliestThreat,
+        bool isSurvivalMandatory,
         out float landSec,
         out float dashDurationSec,
         out float landingMinSdf)
@@ -596,23 +605,33 @@ internal static class MobilityEdgePlanner
         }
 
         // 1. 落点必须位于可行走台面内（禁止跳入空洞或死亡墙外）；
-        //    纯瞬移允许越过断崖落到孤岛实体地面；地面滑步必须同时满足已证实物理地面与步行连通（绝不盲冲入 Unknown 虚空）。
+        //    纯瞬移允许越过断崖落到孤岛实体地面（无界模式下 GroundTarget Blink 须为已证实物理地面，防盲跳虚空）；
+        //    地面滑步必须同时满足已证实物理地面与步行连通（绝不盲冲入 Unknown 虚空）。
+        var requireConfirmedBlinkFloor = opt.KinematicsKind == MobilityEdgeKinematics.Blink
+            && opt.TargetMode == MobilityEdgeTargetMode.GroundTarget
+            && domain.Arena.IsUnbounded
+            && domain.LearnedDeathwall.IsUnbounded
+            && domain.FloorGrid is { HasData: true };
         var landingOk = opt.KinematicsKind == MobilityEdgeKinematics.Blink
-            ? domain.ContainsLandingFloor(landing, landSec)
+            ? (requireConfirmedBlinkFloor
+                ? domain.ContainsConfirmedLandingFloor(landing, landSec)
+                : domain.ContainsLandingFloor(landing, landSec))
             : domain.ContainsConfirmedSlideLanding(landing, landSec);
         if (!landingOk)
             return false;
 
-        // 2. 落点在驻留/威胁视界内必须严格安全（AnchorReturn / 非紧急避险必须对齐 L0HorizonSafeSec，
-        //    避免玩家在魔纹外安全站位时 evalHorizon 塌缩至 1.5s 而跳入 2-6s 后结算的 Boss 机制）。
-        var minSafeHorizon = opt.TargetMode == MobilityEdgeTargetMode.AnchorReturn
+        // 2. 落点在驻留/威胁视界内必须严格安全（对齐 MobilityFsmSystem）：
+        //    非生存必选或 AnchorReturn 使用 L0HorizonSafeSec；仅生存必选非 AnchorReturn 保持约 1.5s 短视界。
+        var minSafeHorizon = !isSurvivalMandatory || opt.TargetMode == MobilityEdgeTargetMode.AnchorReturn
             ? MathF.Max(cfg.L0MinDwellSec, cfg.L0HorizonSafeSec)
             : MathF.Max(0.8f, cfg.L0MinDwellSec);
         var evalHorizon = float.IsFinite(earliestThreatSec) && earliestThreatSec > landSec
             ? MathF.Max(minSafeHorizon, (earliestThreatSec - landSec) + 0.1f)
             : minSafeHorizon;
         var horizonEndOk = opt.KinematicsKind == MobilityEdgeKinematics.Blink
-            ? domain.ContainsLandingFloor(landing, landSec + evalHorizon)
+            ? (requireConfirmedBlinkFloor
+                ? domain.ContainsConfirmedLandingFloor(landing, landSec + evalHorizon)
+                : domain.ContainsLandingFloor(landing, landSec + evalHorizon))
             : domain.ContainsConfirmedSlideLanding(landing, landSec + evalHorizon);
         if (!horizonEndOk)
             return false;
@@ -622,10 +641,11 @@ internal static class MobilityEdgePlanner
 
         // 3. 运动学路径安全区分：
         //    - Blink：允许跨越中间致命危险与空洞，仅校验落点（含当前与未来生效威胁）；
-        //    - SlideDash：必须校验起止整条线段不穿越致命威胁（含 ws.Hazards 与 ws.FutureHazards）、空洞或死亡墙。
+        //    - SlideDash：必须校验起止整条线段不穿越致命威胁（含 ws.Hazards 与 ws.FutureHazards）、空洞或死亡墙，
+        //      并允许途中跨入延迟快照缓冲窗的单调逃生冲刺。
         if (opt.KinematicsKind == MobilityEdgeKinematics.SlideDash)
         {
-            if (!AnalyticRefiner.IsSegmentClear(ws, in domain, startPos, landing, dashStartSec, landSec, in cfg))
+            if (!AnalyticRefiner.IsSegmentClear(ws, in domain, startPos, landing, dashStartSec, landSec, in cfg, allowDelayedSnapshotEscape: true))
                 return false;
             if (ws.ActiveFutureHazardCount > 0
                 && !IsSegmentClearOfFutureHazards(ws, startPos, landing, dashStartSec, landSec, in cfg))

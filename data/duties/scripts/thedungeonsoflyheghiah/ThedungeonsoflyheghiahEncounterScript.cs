@@ -27,14 +27,14 @@ public sealed class ThedungeonsoflyheghiahEncounterScript : MultiBossEncounterSc
         public override uint TerritoryId => MapTerritoryId;
 
         public AlichinoModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Circle(new Vector2(0f, -390f), 19.5f))
         {
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/TreasureHunt/TheDungeonsOfLyheGhiah/Alichino.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, -390f), 19.5f));
             b.Oid(0x2BA7u, 10, isBoss: true);
             b.SimpleAoe(6449u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6448u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -60,7 +60,7 @@ public sealed class ThedungeonsoflyheghiahEncounterScript : MultiBossEncounterSc
         public override uint TerritoryId => MapTerritoryId;
 
         public GoliathModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Circle(new Vector2(0f, -390f), 19.5f))
         {
             RegisterComponents();
         }
@@ -68,7 +68,7 @@ public sealed class ThedungeonsoflyheghiahEncounterScript : MultiBossEncounterSc
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/TreasureHunt/TheDungeonsOfLyheGhiah/Goliath.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, -390f), 19.5f));
             b.Oid(0x2BA5u, 10, isBoss: true);
             b.SimpleAoe(6449u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6448u, HazardShape.Circle, 6.84f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);

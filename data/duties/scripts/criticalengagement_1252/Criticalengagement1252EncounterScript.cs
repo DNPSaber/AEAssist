@@ -195,7 +195,7 @@ public sealed partial class Criticalengagement1252EncounterScript : MultiBossEnc
                 var isRisky = (max == 4 && i < 2) || (max == 3 && i == 0) || (max == 2 && i < 2);
                 if (!isRisky)
                     continue;
-                sink.SubmitHazard(HazardSpec.Rect(a.Origin, a.FacingRad, 50f, a.HalfWidth, world.NowSec, a.ActivationSec, id: 417710u + (uint)i));
+                sink.SubmitHazard(HazardSpec.Rect(a.Origin, a.FacingRad, 50f, a.HalfWidth, world.NowSec, a.ActivationSec, id: 417710u + (uint)i, actionId: 41771u));
             }
         }
     }
@@ -264,9 +264,9 @@ public sealed partial class Criticalengagement1252EncounterScript : MultiBossEnc
         {
             if (_count == 0)
                 return;
-            sink.SubmitHazard(HazardSpec.Cone(_origin0, _rot0, 60f, MathF.PI * 0.5f, world.NowSec, _act0, id: 417790u));
+            sink.SubmitHazard(HazardSpec.Cone(_origin0, _rot0, 60f, MathF.PI * 0.5f, world.NowSec, _act0, id: 417790u, actionId: 41779u));
             if (_count > 1)
-                sink.SubmitHazard(HazardSpec.Cone(_origin1, _rot1, 60f, MathF.PI * 0.5f, world.NowSec, _act1, id: 417791u));
+                sink.SubmitHazard(HazardSpec.Cone(_origin1, _rot1, 60f, MathF.PI * 0.5f, world.NowSec, _act1, id: 417791u, actionId: 41779u));
         }
     }
 
@@ -461,7 +461,7 @@ public sealed partial class Criticalengagement1252EncounterScript : MultiBossEnc
             for (var i = 0; i < _count; i++)
             {
                 var s = _spheres[i];
-                sink.SubmitHazard(HazardSpec.Circle(s.Origin, 11f, s.StartSec, s.EndSec, ownerEntityId: s.EntityId, id: 413860u + (uint)i));
+                sink.SubmitHazard(HazardSpec.Circle(s.Origin, 11f, s.StartSec, s.EndSec, ownerEntityId: s.EntityId, id: 413860u + (uint)i, actionId: 41386u));
             }
         }
     }
@@ -619,9 +619,9 @@ public sealed partial class Criticalengagement1252EncounterScript : MultiBossEnc
             var s = _steps[0];
             var hazard = s.ShapeKind switch
             {
-                0 => HazardSpec.Circle(s.Origin, 10f, world.NowSec, s.EndSec, id: 420120u),
-                1 => HazardSpec.Donut(s.Origin, 10f, 20f, world.NowSec, s.EndSec, id: 420120u),
-                _ => HazardSpec.Rect(s.Origin, s.Rot, 40f, 5f, world.NowSec, s.EndSec, backLengthYalms: 40f, id: 420120u)
+                0 => HazardSpec.Circle(s.Origin, 10f, world.NowSec, s.EndSec, id: 420120u, actionId: 42012u),
+                1 => HazardSpec.Donut(s.Origin, 10f, 20f, world.NowSec, s.EndSec, id: 420120u, actionId: 42012u),
+                _ => HazardSpec.Rect(s.Origin, s.Rot, 40f, 5f, world.NowSec, s.EndSec, backLengthYalms: 40f, id: 420120u, actionId: 42012u)
             };
             sink.SubmitHazard(in hazard);
         }
@@ -774,7 +774,7 @@ public sealed partial class Criticalengagement1252EncounterScript : MultiBossEnc
             for (var i = 0; i < _count; i++)
             {
                 var m = _muds[i];
-                sink.SubmitHazard(HazardSpec.Circle(m.Origin, 16f, m.StartSec, m.EndSec, ownerEntityId: m.EntityId, id: 298080u + (uint)i));
+                sink.SubmitHazard(HazardSpec.Circle(m.Origin, 16f, m.StartSec, m.EndSec, ownerEntityId: m.EntityId, id: 298080u + (uint)i, actionId: 29808u));
             }
         }
     }
@@ -821,9 +821,9 @@ public sealed partial class Criticalengagement1252EncounterScript : MultiBossEnc
 
                 // Safety margin cone (9y, 120 deg) plus strict Mark of Death cone (6y, 90 deg)
                 sink.SubmitHazard(HazardSpec.Cone(a.PosXZ, a.FacingRad, 9f, MathF.PI / 3f, world.NowSec, act,
-                    HazardCertainty.DeterministicStatic, ownerEntityId: a.EntityId, id: 430390u + idx * 2u, dangerWeight: 0.7f));
+                    HazardCertainty.DeterministicStatic, ownerEntityId: a.EntityId, id: 430390u + idx * 2u, dangerWeight: 0.7f, actionId: 43039u));
                 sink.SubmitHazard(HazardSpec.Cone(a.PosXZ, a.FacingRad, 6f, MathF.PI * 0.25f, world.NowSec, act,
-                    HazardCertainty.DeterministicStatic, ownerEntityId: a.EntityId, id: 430391u + idx * 2u, dangerWeight: 1.5f));
+                    HazardCertainty.DeterministicStatic, ownerEntityId: a.EntityId, id: 430391u + idx * 2u, dangerWeight: 1.5f, actionId: 43039u));
                 idx++;
             }
         }
@@ -957,7 +957,7 @@ public sealed partial class Criticalengagement1252EncounterScript : MultiBossEnc
             if (!_active)
                 return;
             var end = _endSec > world.NowSec ? _endSec : world.NowSec + 0.5f;
-            sink.SubmitHazard(HazardSpec.Circle(_origin, 25f, _startSec, end, id: 430480u));
+            sink.SubmitHazard(HazardSpec.Circle(_origin, 25f, _startSec, end, id: 430480u, actionId: 43048u));
         }
     }
 
@@ -1026,7 +1026,7 @@ public sealed partial class Criticalengagement1252EncounterScript : MultiBossEnc
         {
             if (!_active)
                 return;
-            sink.SubmitHazard(HazardSpec.Circle(_origin, 20f, _startSec, _endSec, id: 421800u));
+            sink.SubmitHazard(HazardSpec.Circle(_origin, 20f, _startSec, _endSec, id: 421800u, actionId: 42180u));
         }
     }
 

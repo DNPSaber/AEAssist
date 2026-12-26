@@ -77,7 +77,7 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
                     sink.SubmitHazard(HazardSpec.Cone(
                         actor.PosXZ, facing, RangeYalms, HalfAngleRad,
                         world.NowSec, world.NowSec + 1.5f,
-                        ownerEntityId: actor.EntityId, id: id));
+                        ownerEntityId: actor.EntityId, id: id, actionId: VenomActionId));
                 }
             }
         }
@@ -181,7 +181,7 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
                     return;
                 sink.SubmitHazard(HazardSpec.Cross(
                     _originXZ, 0f, 40.5f, 2f,
-                    _startSec, _endSec, ownerEntityId: _sourceId, id: PomBomActionId));
+                    _startSec, _endSec, ownerEntityId: _sourceId, id: PomBomActionId, actionId: PomBomActionId));
             }
         }
 
@@ -226,7 +226,7 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
                         : boss.FacingRad;
                     sink.SubmitHazard(HazardSpec.Cone(
                         boss.PosXZ, facing, RangeYalms, HalfAngleRad,
-                        world.NowSec, endSec, ownerEntityId: boss.EntityId, id: CleaveActionId));
+                        world.NowSec, endSec, ownerEntityId: boss.EntityId, id: CleaveActionId, actionId: CleaveActionId));
                 }
                 else
                 {
@@ -604,7 +604,7 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
                         sink.SubmitHazard(HazardSpec.Rect(
                             new Vector2(ArenaCenterXZ.X, wallZ), 0f, 5f, 4.5f,
                             _startSec, _endSec, backLengthYalms: 5f,
-                            ownerEntityId: _casterId, id: GallopKbActionId ^ (uint)(i + 1), dangerWeight: 3f));
+                            ownerEntityId: _casterId, id: GallopKbActionId ^ (uint)(i + 1), dangerWeight: 3f, actionId: GallopKbActionId));
                     }
                 }
 
@@ -686,7 +686,7 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
                     var facing = MechanicsMath.FacingBetween(src.PosXZ, target.PosXZ);
                     sink.SubmitHazard(HazardSpec.Rect(
                         src.PosXZ, facing, 28.5f, 3f, _startSec, _endSec,
-                        certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: _sourceId, id: ActionId));
+                        certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: _sourceId, id: ActionId, actionId: ActionId));
                     return;
                 }
 
@@ -725,7 +725,7 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
                         src.PosXZ, MechanicsMath.FacingFromDirection(delta), 40f, halfAngle,
                         _startSec, _endSec,
                         certainty: HazardCertainty.SelfOwnedDynamic, ownerEntityId: a.EntityId,
-                        id: ActionId ^ unchecked((uint)a.EntityId), dangerWeight: 2f));
+                        id: ActionId ^ unchecked((uint)a.EntityId), dangerWeight: 2f, actionId: ActionId));
                 }
             }
         }
@@ -911,7 +911,7 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
                     ref readonly var c = ref _clouds[i];
                     sink.SubmitHazard(HazardSpec.Circle(
                         c.PosXZ, 8f, c.StartSec, c.EndSec,
-                        ownerEntityId: c.EntityId, id: ActionId ^ unchecked((uint)c.EntityId)));
+                        ownerEntityId: c.EntityId, id: ActionId ^ unchecked((uint)c.EntityId), actionId: ActionId));
                 }
             }
 
@@ -1085,7 +1085,7 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
                 if (!_active)
                     return;
                 sink.SubmitHazard(HazardSpec.Circle(
-                    LandingPosXZ, 10f, _startSec, _endSec, id: TouchdownActionId));
+                    LandingPosXZ, 10f, _startSec, _endSec, id: TouchdownActionId, actionId: TouchdownActionId));
             }
         }
     }

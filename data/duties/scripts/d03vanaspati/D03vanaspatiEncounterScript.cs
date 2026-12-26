@@ -137,7 +137,7 @@ public sealed class D03vanaspatiEncounterScript : MultiBossEncounterScript
                 {
                     sink.SubmitHazard(HazardSpec.Donut(
                         ArenaCenterXZ, 20f, 30f, _startSec, _endSec,
-                        HazardCertainty.DeterministicStatic, 0UL, 0x032AC001u, dangerWeight: 3f));
+                        HazardCertainty.DeterministicStatic, 0UL, 0x032AC001u, dangerWeight: 3f, actionId: AidMeaninglessDestruction));
                 }
             }
         }
@@ -435,10 +435,10 @@ public sealed class D03vanaspatiEncounterScript : MultiBossEncounterScript
                     return;
 
                 // Decompose Square(24.5) \ Square(20) into 4 exact outer border strips
-                sink.SubmitHazard(HazardSpec.Rect(new Vector2(300f, -179.25f), 0f, 2.25f, 24.5f, _startSec, _endSec, backLengthYalms: 2.25f, id: 0x033AC001u, dangerWeight: 3f));
-                sink.SubmitHazard(HazardSpec.Rect(new Vector2(300f, -134.75f), 0f, 2.25f, 24.5f, _startSec, _endSec, backLengthYalms: 2.25f, id: 0x033AC002u, dangerWeight: 3f));
-                sink.SubmitHazard(HazardSpec.Rect(new Vector2(277.75f, -157f), 0f, 20f, 2.25f, _startSec, _endSec, backLengthYalms: 20f, id: 0x033AC003u, dangerWeight: 3f));
-                sink.SubmitHazard(HazardSpec.Rect(new Vector2(322.25f, -157f), 0f, 20f, 2.25f, _startSec, _endSec, backLengthYalms: 20f, id: 0x033AC004u, dangerWeight: 3f));
+                sink.SubmitHazard(HazardSpec.Rect(new Vector2(300f, -179.25f), 0f, 2.25f, 24.5f, _startSec, _endSec, backLengthYalms: 2.25f, id: 0x033AC001u, actionId: AidFlamesOfDecay, dangerWeight: 3f));
+                sink.SubmitHazard(HazardSpec.Rect(new Vector2(300f, -134.75f), 0f, 2.25f, 24.5f, _startSec, _endSec, backLengthYalms: 2.25f, id: 0x033AC002u, actionId: AidFlamesOfDecay, dangerWeight: 3f));
+                sink.SubmitHazard(HazardSpec.Rect(new Vector2(277.75f, -157f), 0f, 20f, 2.25f, _startSec, _endSec, backLengthYalms: 20f, id: 0x033AC003u, actionId: AidFlamesOfDecay, dangerWeight: 3f));
+                sink.SubmitHazard(HazardSpec.Rect(new Vector2(322.25f, -157f), 0f, 20f, 2.25f, _startSec, _endSec, backLengthYalms: 20f, id: 0x033AC004u, actionId: AidFlamesOfDecay, dangerWeight: 3f));
             }
         }
 
@@ -746,7 +746,7 @@ public sealed class D03vanaspatiEncounterScript : MultiBossEncounterScript
                     ref readonly var e = ref _queue[i];
                     sink.SubmitHazard(HazardSpec.Rect(
                         new Vector2(320f, LaneZ[e.LaneIndex]), WestFacingRad, 50f, 5f,
-                        e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: 2f));
+                        e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: 2f, actionId: AidCosmicKissRect));
                 }
             }
 

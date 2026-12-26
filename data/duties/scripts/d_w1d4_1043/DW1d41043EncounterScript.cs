@@ -106,8 +106,9 @@ public sealed class DW1d41043EncounterScript : MultiBossEncounterScript
 
     private sealed class D132MagitekVanguardF1Module : EncounterModule
     {
+        // Source: data/duties/flows/1043.flow.json (boss_2_d132magitekvanguardf1, DataId 14541)
         public D132MagitekVanguardF1Module()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Circle(new Vector2(-12.991f, 31.979f), 20f))
         {
             RegisterComponents();
         }

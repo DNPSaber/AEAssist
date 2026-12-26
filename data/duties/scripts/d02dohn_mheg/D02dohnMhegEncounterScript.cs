@@ -126,7 +126,7 @@ public sealed class D02dohnMhegEncounterScript : MultiBossEncounterScript
                     if (_aoes[i].EndSec >= deadline)
                         continue;
                     var start = MathF.Max(world.NowSec, _aoes[i].EndSec - 0.35f);
-                    var spec = HazardSpec.Circle(_aoes[i].PosXZ, 6f, start, _aoes[i].EndSec, id: 8800u + (uint)i);
+                    var spec = HazardSpec.Circle(_aoes[i].PosXZ, 6f, start, _aoes[i].EndSec, id: 8800u + (uint)i, actionId: 8800u);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -196,7 +196,7 @@ public sealed class D02dohnMhegEncounterScript : MultiBossEncounterScript
             {
                 if (!_active)
                     return;
-                var spec = HazardSpec.Cone(_originXZ, _facingRad, _radius, MathF.PI / 6f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 8906u);
+                var spec = HazardSpec.Cone(_originXZ, _facingRad, _radius, MathF.PI / 6f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 8906u, actionId: 8906u);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -409,7 +409,7 @@ public sealed class D02dohnMhegEncounterScript : MultiBossEncounterScript
             {
                 if (!_active)
                     return;
-                var spec = HazardSpec.Cone(_originXZ, _facingRad, 24.875f, MathF.PI * 0.25f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 13547u);
+                var spec = HazardSpec.Cone(_originXZ, _facingRad, 24.875f, MathF.PI * 0.25f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 13547u, actionId: 13547u);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -461,7 +461,7 @@ public sealed class D02dohnMhegEncounterScript : MultiBossEncounterScript
             {
                 if (!_active)
                     return;
-                var spec = HazardSpec.Cross(_originXZ, _facingRad, 38.875f, 3.5f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 13953u);
+                var spec = HazardSpec.Cross(_originXZ, _facingRad, 38.875f, 3.5f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 13953u, actionId: 13953u);
                 sink.SubmitHazard(in spec);
             }
         }

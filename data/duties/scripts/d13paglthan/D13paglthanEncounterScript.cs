@@ -215,7 +215,7 @@ public sealed class D13paglthanEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var aoe = ref _aoes[i];
-                    var spec = HazardSpec.Rect(aoe.OriginXZ, 0f, 60f, 5f, world.NowSec, aoe.EndSec, id: aoe.HazardId, dangerWeight: 2.5f);
+                    var spec = HazardSpec.Rect(aoe.OriginXZ, 0f, 60f, 5f, world.NowSec, aoe.EndSec, id: aoe.HazardId, dangerWeight: 2.5f, actionId: AidStableCannon);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -283,6 +283,7 @@ public sealed class D13paglthanEncounterScript : MultiBossEncounterScript
                     sink.SubmitHazard(new HazardSpec
                     {
                         Id = idBase,
+                        ActionId = AidExplosiveForce,
                         Shape = HazardShape.Capsule,
                         Certainty = HazardCertainty.DeterministicStatic,
                         OriginXZ = m.PosXZ,
@@ -294,7 +295,7 @@ public sealed class D13paglthanEncounterScript : MultiBossEncounterScript
                         EndSec = world.NowSec + 1.1f,
                         DangerWeight = 2f
                     });
-                    sink.SubmitHazard(HazardSpec.Circle(m.PosXZ, CapsuleRadiusYalms, world.NowSec, world.NowSec + 0.35f, ownerEntityId: m.EntityId, id: idBase ^ 1u, dangerWeight: 3f));
+                    sink.SubmitHazard(HazardSpec.Circle(m.PosXZ, CapsuleRadiusYalms, world.NowSec, world.NowSec + 0.35f, ownerEntityId: m.EntityId, id: idBase ^ 1u, dangerWeight: 3f, actionId: AidExplosiveForce));
                 }
             }
 
@@ -442,7 +443,7 @@ public sealed class D13paglthanEncounterScript : MultiBossEncounterScript
                 {
                     ref readonly var aoe = ref _aoes[i];
                     var weight = i == 0 && _count > 1 ? 2.5f : (i == 0 ? 2f : 1f);
-                    var spec = HazardSpec.Cone(aoe.OriginXZ, aoe.FacingRad, aoe.RangeYalms, aoe.HalfAngleRad, MathF.Max(world.NowSec, aoe.EndSec - 0.5f), aoe.EndSec, id: aoe.HazardId, dangerWeight: weight);
+                    var spec = HazardSpec.Cone(aoe.OriginXZ, aoe.FacingRad, aoe.RangeYalms, aoe.HalfAngleRad, MathF.Max(world.NowSec, aoe.EndSec - 0.5f), aoe.EndSec, id: aoe.HazardId, dangerWeight: weight, actionId: aoe.HazardId);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -460,6 +461,7 @@ public sealed class D13paglthanEncounterScript : MultiBossEncounterScript
             private struct OrbEntry
             {
                 public ulong EntityId;
+                public uint ActionId;
                 public Vector2 OriginXZ;
                 public float RadiusYalms;
                 public float EndSec;
@@ -487,10 +489,17 @@ public sealed class D13paglthanEncounterScript : MultiBossEncounterScript
             public override void OnActorCreated(in EncounterActor actor, float nowSec)
             {
                 float radius;
+                uint actionId;
                 if (actor.DataId == OidSmallOrb)
+                {
                     radius = 5f;
+                    actionId = AidShockSmall;
+                }
                 else if (actor.DataId == OidLargeOrb)
+                {
                     radius = 10f;
+                    actionId = AidShockLarge;
+                }
                 else
                     return;
 
@@ -500,6 +509,7 @@ public sealed class D13paglthanEncounterScript : MultiBossEncounterScript
                 _aoes[_count++] = new OrbEntry
                 {
                     EntityId = actor.EntityId,
+                    ActionId = actionId,
                     OriginXZ = actor.PosXZ,
                     RadiusYalms = radius,
                     EndSec = nowSec + 3.7f
@@ -541,7 +551,7 @@ public sealed class D13paglthanEncounterScript : MultiBossEncounterScript
                 {
                     ref readonly var aoe = ref _aoes[i];
                     var endSec = MathF.Max(world.NowSec + 0.5f, aoe.EndSec);
-                    var spec = HazardSpec.Circle(aoe.OriginXZ, aoe.RadiusYalms, MathF.Max(world.NowSec, endSec - 0.5f), endSec, ownerEntityId: aoe.EntityId, id: 0x131E0000u ^ unchecked((uint)aoe.EntityId), dangerWeight: 2f);
+                    var spec = HazardSpec.Circle(aoe.OriginXZ, aoe.RadiusYalms, MathF.Max(world.NowSec, endSec - 0.5f), endSec, ownerEntityId: aoe.EntityId, id: 0x131E0000u ^ unchecked((uint)aoe.EntityId), dangerWeight: 2f, actionId: aoe.ActionId);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -643,7 +653,7 @@ public sealed class D13paglthanEncounterScript : MultiBossEncounterScript
                     if (!world.TryFindActor(id, out var target) || target.IsDead)
                         continue;
 
-                    sink.SubmitHazard(HazardSpec.Circle(target.PosXZ, BoltRadiusYalms, world.NowSec, _endSec, HazardCertainty.AllyOwnedDynamic, id, AidLightningBolt ^ unchecked((uint)id), dangerWeight: 2f));
+                    sink.SubmitHazard(HazardSpec.Circle(target.PosXZ, BoltRadiusYalms, world.NowSec, _endSec, HazardCertainty.AllyOwnedDynamic, id, AidLightningBolt ^ unchecked((uint)id), dangerWeight: 2f, actionId: AidLightningBolt));
                 }
 
                 if (!selfIsBait)
@@ -824,7 +834,7 @@ public sealed class D13paglthanEncounterScript : MultiBossEncounterScript
                     if (!world.TryFindActor(b.TargetId, out var target) || target.IsDead)
                         continue;
 
-                    sink.SubmitHazard(HazardSpec.Cross(target.PosXZ, 0f, CrossHalfLen, CrossHalfWidth, b.StartSec, b.EndSec, HazardCertainty.AllyOwnedDynamic, b.TargetId, IconKanRhai ^ unchecked((uint)b.TargetId), dangerWeight: 2f));
+                    sink.SubmitHazard(HazardSpec.Cross(target.PosXZ, 0f, CrossHalfLen, CrossHalfWidth, b.StartSec, b.EndSec, HazardCertainty.AllyOwnedDynamic, b.TargetId, IconKanRhai ^ unchecked((uint)b.TargetId), dangerWeight: 2f, actionId: AidKanRhaiVisual2));
                 }
             }
         }
@@ -911,7 +921,7 @@ public sealed class D13paglthanEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var aoe = ref _aoes[i];
-                    var spec = HazardSpec.Rect(aoe.OriginXZ, aoe.FacingRad, RectLengthYalms, RectHalfWidthYalms, world.NowSec, world.NowSec + 1f, id: aoe.HazardId, dangerWeight: 2.5f);
+                    var spec = HazardSpec.Rect(aoe.OriginXZ, aoe.FacingRad, RectLengthYalms, RectHalfWidthYalms, world.NowSec, world.NowSec + 1f, id: aoe.HazardId, dangerWeight: 2.5f, actionId: AidKanRhai);
                     sink.SubmitHazard(in spec);
                 }
             }

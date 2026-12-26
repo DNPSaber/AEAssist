@@ -176,7 +176,7 @@ internal static class CoarseSippPlanner
             ws, in domain, startPos, in goal, in emptyHard, in inactiveValue,
             useLayeredObjective: false, inActiveStationAnchor: goal.IsInActiveStationAnchor,
             speed, nowSec, in cfg, out goalNodeIndex, out expandedNodes,
-            earliestThreatSec, hasPrevTarget, prevTarget);
+            earliestThreatSec, hasPrevTarget, prevTarget, enforceJointHorizon);
     }
 
     public static bool Search(

@@ -96,7 +96,7 @@ public sealed class Pilgrimstraverse1285EncounterScript : EncounterModule, IEnco
             if (!_donutActive)
                 return;
 
-            sink.SubmitHazard(HazardSpec.Donut(ArenaCenter, 15f, 20f, _startSec, _endSec, id: AidWindraiser, dangerWeight: 2.5f));
+            sink.SubmitHazard(HazardSpec.Donut(ArenaCenter, 15f, 20f, _startSec, _endSec, id: AidWindraiser, actionId: AidWindraiser, dangerWeight: 2.5f));
         }
     }
 
@@ -222,7 +222,7 @@ public sealed class Pilgrimstraverse1285EncounterScript : EncounterModule, IEnco
             {
                 sink.SubmitHazard(HazardSpec.Circle(
                     Centers[i], Radii[i], world.NowSec, world.NowSec + 1.5f,
-                    id: AidLiquefaction ^ (uint)(i + 1), dangerWeight: 1.5f));
+                    id: AidLiquefaction ^ (uint)(i + 1), dangerWeight: 1.5f, actionId: AidLiquefaction));
             }
         }
     }
@@ -373,9 +373,10 @@ public sealed class Pilgrimstraverse1285EncounterScript : EncounterModule, IEnco
             if (!_active)
                 return;
 
+            var pitActionId = _hitsRemaining >= TotalHits ? AidFirst : (_hitsRemaining == 1 ? AidLast : AidMid);
             sink.SubmitHazard(HazardSpec.Circle(
                 _lastPosXZ, Radius, world.NowSec, _nextHitSec,
-                HazardCertainty.AllyOwnedDynamic, _targetId, AidFirst, dangerWeight: 2f, isTrailingWave: true));
+                HazardCertainty.AllyOwnedDynamic, _targetId, AidFirst, dangerWeight: 2f, isTrailingWave: true, actionId: pitActionId));
         }
     }
 }

@@ -171,7 +171,7 @@ public sealed class A31angramainyuEncounterScript : MultiBossEncounterScript
                         _startSec,
                         endSec,
                         id: SullenGazeActionId,
-                        dangerWeight: 4f));
+                        dangerWeight: 4f, actionId: SullenGazeActionId));
                 }
 
                 if (world.HasStatus(world.Player.EntityId, BrandOfTheIrefulStatusId))
@@ -184,7 +184,7 @@ public sealed class A31angramainyuEncounterScript : MultiBossEncounterScript
                         _startSec,
                         endSec,
                         id: IrefulGazeActionId,
-                        dangerWeight: 4f));
+                        dangerWeight: 4f, actionId: IrefulGazeActionId));
                 }
             }
         }
@@ -273,7 +273,7 @@ public sealed class A31angramainyuEncounterScript : MultiBossEncounterScript
                     HazardCertainty.AllyOwnedDynamic,
                     _targetEntityId,
                     resolveActionId,
-                    dangerWeight: 3f));
+                    dangerWeight: 3f, actionId: resolveActionId));
             }
         }
 
@@ -388,7 +388,7 @@ public sealed class A31angramainyuEncounterScript : MultiBossEncounterScript
                     world.NowSec,
                     _untilSec > 0f ? _untilSec : world.NowSec + 5f,
                     id: DeathActionId,
-                    dangerWeight: 8f));
+                    dangerWeight: 8f, actionId: DeathActionId));
             }
 
             private void Resolve()
@@ -911,7 +911,7 @@ public sealed class A31angramainyuEncounterScript : MultiBossEncounterScript
                         c.EndSec,
                         ownerEntityId: c.CasterId,
                         id: MiniActionId ^ unchecked((uint)c.CasterId),
-                        dangerWeight: 2f));
+                        dangerWeight: 2f, actionId: MiniActionId));
                 }
             }
 
@@ -1333,7 +1333,7 @@ public sealed class A31angramainyuEncounterScript : MultiBossEncounterScript
                         c.TargetId,
                         RepeatActionId ^ unchecked((uint)c.TargetId),
                         dangerWeight: 2f,
-                        isTrailingWave: true));
+                        isTrailingWave: true, actionId: RepeatActionId));
 
                     if (c.TargetId == world.Player.EntityId)
                     {
@@ -1359,7 +1359,7 @@ public sealed class A31angramainyuEncounterScript : MultiBossEncounterScript
                         HazardCertainty.DeterministicStatic,
                         ally.EntityId,
                         FirstActionId ^ unchecked((uint)ally.EntityId),
-                        dangerWeight: 2f));
+                        dangerWeight: 2f, actionId: FirstActionId));
                 }
             }
 
@@ -1633,7 +1633,7 @@ public sealed class A31angramainyuEncounterScript : MultiBossEncounterScript
                         c.StartSec,
                         c.EndSec,
                         ownerEntityId: c.CasterId,
-                        id: WhiteHoleActionId ^ unchecked((uint)c.CasterId)));
+                        id: WhiteHoleActionId ^ unchecked((uint)c.CasterId), actionId: WhiteHoleActionId));
                 }
             }
 
@@ -1782,7 +1782,7 @@ public sealed class A31angramainyuEncounterScript : MultiBossEncounterScript
                         world.NowSec,
                         world.NowSec + 1.5f,
                         ownerEntityId: mine.EntityId,
-                        id: BlackHoleActionId));
+                        id: BlackHoleActionId, actionId: BlackHoleActionId));
                 }
                 else
                 {

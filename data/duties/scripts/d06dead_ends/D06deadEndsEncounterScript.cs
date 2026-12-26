@@ -272,7 +272,7 @@ public sealed class D06deadEndsEncounterScript : MultiBossEncounterScript
                 if (!_active)
                     return;
                 var start = MathF.Max(world.NowSec, _endSec - 0.35f);
-                var donut = HazardSpec.Donut(_originXZ, 6f, 40f, start, _endSec, id: 28347u, dangerWeight: 3f);
+                var donut = HazardSpec.Donut(_originXZ, 6f, 40f, start, _endSec, id: 28347u, dangerWeight: 3f, actionId: 28347u);
                 sink.SubmitHazard(in donut);
 
                 if (mist.CurrentWind == NecroticFluidMistComponent.WindPattern.Southward)
@@ -379,7 +379,7 @@ public sealed class D06deadEndsEncounterScript : MultiBossEncounterScript
             {
                 if (_donutActive && world.NowSec <= _endSec + 0.1f)
                 {
-                    var spec = HazardSpec.Donut(ArenaCenter, 16f, 20f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 25936u, dangerWeight: 3f);
+                    var spec = HazardSpec.Donut(ArenaCenter, 16f, 20f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 25936u, dangerWeight: 3f, actionId: 25936u);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -441,7 +441,7 @@ public sealed class D06deadEndsEncounterScript : MultiBossEncounterScript
                     if (d.LengthSquared() < 1e-4f)
                         continue;
                     var facing = MathF.Atan2(d.X, d.Y);
-                    var cone = HazardSpec.Cone(ArenaCenter, facing, 16f, halfAngle, start, _kbEndSec, id: 25931u + 1u + (uint)i);
+                    var cone = HazardSpec.Cone(ArenaCenter, facing, 16f, halfAngle, start, _kbEndSec, id: 25931u + 1u + (uint)i, actionId: 25931u);
                     sink.SubmitHazard(in cone);
                 }
             }

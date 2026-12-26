@@ -51,10 +51,7 @@ public sealed class M12nlindwurmEncounterScript : EcsEncounterModule
         b.SimpleAoe(46207u, HazardShape.Rect, 30f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(46205u, HazardShape.Rect, 15f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(46189u, HazardShape.Cone, 35f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.CombatHint(CombatHintKind.Raidwide, actionId: 47552u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 48096u, statusId: 0u, severity: 3, hintCode: "raidwide");
-        b.CombatHint(CombatHintKind.Raidwide, actionId: 47549u, statusId: 0u, severity: 3, hintCode: "raidwide");
-        b.CombatHint(CombatHintKind.Raidwide, actionId: 47557u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 48097u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 46228u, statusId: 0u, severity: 3, hintCode: "raidwide");
     }
@@ -68,10 +65,59 @@ public sealed class M12nlindwurmEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new StackWithIconComponent(this, 93u, 46212u, 6f, durationSec: 5f));
-        ActivatePersistentComponent(new SpreadFromIconComponent(this, 139u, 6f, durationSec: 5.1f, clearActionId: 46211u));
-        ActivatePersistentComponent(new SpreadFromIconComponent(this, 139u, 6f, durationSec: 5.1f, clearActionId: 48371u));
+        ActivatePersistentComponent(new CellExplosionSpreadComponent(this));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 376u, 5f, durationSec: 5f, clearActionId: 46208u));
         ActivatePersistentComponent(new ForcedMarchComponent(this, 4747u, backwardStatusId: 4748u, leftStatusId: 0u, rightStatusId: 0u, marchDistanceYalms: 15f));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 46227u, iconId: 344u, tetherId: 0u, isTankBuster: false));
+        ActivatePersistentComponent(new CombatHintsComponent(this, [
+            new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 47552u, ResolveActionId = 47557u, Severity = 3, HintCode = "raidwide" },
+            new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 47549u, ResolveActionId = 47557u, Severity = 3, HintCode = "raidwide" },
+        ]));
+        ActivatePersistentComponent(new OwnedHeadmarkersComponent(this));
+    }
+
+    /// <summary>Tracks headmarker 139 once and clears cleanly on either 46211 (instant) or 48371 (cast) resolve.</summary>
+    private sealed class CellExplosionSpreadComponent : EncounterComponent
+    {
+        private const uint IconSpread = 139u;
+        private const uint AidResolveInstant = 46211u;
+        private const uint AidResolveCast = 48371u;
+        private readonly SpreadFromIconComponent _inner;
+
+        public CellExplosionSpreadComponent(EncounterModule module) : base(module)
+        {
+            _inner = new SpreadFromIconComponent(module, IconSpread, 6f, durationSec: 5.1f, clearActionId: AidResolveInstant);
+        }
+
+        public override void Reset() => _inner.Reset();
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            _inner.RegisterOwnedIds(sink);
+            sink.RegisterOwnedActionId(AidResolveCast);
+        }
+
+        public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec) =>
+            _inner.OnEventIcon(in actor, iconId, targetEntityId, nowSec);
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidResolveInstant || cast.ActionId == AidResolveCast)
+                _inner.Reset();
+        }
+
+        public override void Update(in EncounterWorldView world) => _inner.Update(in world);
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink) => _inner.Emit(in world, sink);
+    }
+
+    /// <summary>Claims ForcedMarch wave marker (654) and DirectedGrotesquerie facing marker (354) so AutoHazardSensor does not emit fake 5y circles.</summary>
+    private sealed class OwnedHeadmarkersComponent(EncounterModule module) : EncounterComponent(module)
+    {
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedHeadmarkerId(654u);
+            sink.RegisterOwnedHeadmarkerId(354u);
+        }
     }
 }

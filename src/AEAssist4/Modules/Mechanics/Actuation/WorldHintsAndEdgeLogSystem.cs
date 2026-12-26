@@ -12,12 +12,10 @@ namespace AEAssist4.Mechanics;
 /// 3) 窗口 SDF 评估（跳过 <see cref="HazardKind.KnockbackPreImage"/>，修 P1 #6）；
 /// 4) 战斗结构化日志边沿记录。
 /// </summary>
-internal static class WorldHintsAndEdgeLogSystem
+internal static partial class WorldHintsAndEdgeLogSystem
 {
     private const float DefaultStationCenterSafeHorizonSec = 10.0f;
     private const float DwellForecastHorizonSec = 10.0f;
-    private const float DefaultBlinkTransitDurationSec = 0.08f;
-    private const float DefaultDashSpeedYps = 28.0f;
     private const float MaxAllyTeleportRangeYalms = 25.0f;
     private const float MinTeleportTriggerDistYalms = 4.0f;
     private const float MinTeleportGainYalms = 3.0f;
@@ -344,7 +342,8 @@ internal static class WorldHintsAndEdgeLogSystem
                         dashLandingToSec,
                         safetyMarginYalms,
                         cushionSec,
-                        isBlink: false);
+                        isBlink: false,
+                        allowStrictSurvivalProgress: false);
                     var safeRaw = !safeResolved
                         || rawActiveHazards.IsEmpty
                         || IsSegmentSafeForTeleport(
@@ -357,7 +356,8 @@ internal static class WorldHintsAndEdgeLogSystem
                             dashLandingToSec,
                             safetyMarginYalms,
                             cushionSec,
-                            isBlink: false);
+                            isBlink: false,
+                            allowStrictSurvivalProgress: false);
                     isDashSafe = safeResolved && safeRaw;
                 }
 
@@ -382,7 +382,8 @@ internal static class WorldHintsAndEdgeLogSystem
                         dashLandingToSec,
                         safetyMarginYalms,
                         cushionSec,
-                        isBlink: false);
+                        isBlink: false,
+                        allowStrictSurvivalProgress: false);
                     var safeRaw = !safeResolved
                         || rawActiveHazards.IsEmpty
                         || IsSegmentSafeForTeleport(
@@ -395,7 +396,8 @@ internal static class WorldHintsAndEdgeLogSystem
                             dashLandingToSec,
                             safetyMarginYalms,
                             cushionSec,
-                            isBlink: false);
+                            isBlink: false,
+                            allowStrictSurvivalProgress: false);
                     isBackdashSafe = safeResolved && safeRaw;
                 }
             }
@@ -419,7 +421,8 @@ internal static class WorldHintsAndEdgeLogSystem
                     dashLandingToSec,
                     safetyMarginYalms,
                     cushionSec,
-                    isBlink: false);
+                    isBlink: false,
+                    allowStrictSurvivalProgress: false);
                 var safeRaw = !safeResolved
                     || rawActiveHazards.IsEmpty
                     || IsSegmentSafeForTeleport(
@@ -432,7 +435,8 @@ internal static class WorldHintsAndEdgeLogSystem
                         dashLandingToSec,
                         safetyMarginYalms,
                         cushionSec,
-                        isBlink: false);
+                        isBlink: false,
+                        allowStrictSurvivalProgress: false);
                 isFixedDashSafe = safeResolved && safeRaw;
             }
         }
@@ -505,216 +509,6 @@ internal static class WorldHintsAndEdgeLogSystem
         float effectiveRadiusYalms) =>
         (result.PlanNeedsMove || result.NeedsMove || result.Regime != CasterMovementRegime.TurretHold)
         && Vector2.Distance(result.TargetPoint, stationCenterXZ) > effectiveRadiusYalms;
-
-    internal static bool IsLandingWalkable(in WalkableDomain domain, Vector2 point, float timeSec, bool isBlink) =>
-        isBlink ? domain.ContainsWalkable(point, timeSec) : domain.ContainsConfirmedSlideLanding(point, timeSec);
-
-    /// <summary>
-    /// 评估位移/瞬移线段安全性（修复 P1 #5）：
-    /// 严格分离「穿越路径时间窗（短）」与「落点驻留时间窗（<paramref name="landingToSec"/>）」，
-    /// 防止 9.9s 后的未来机制误杀当前突进/瞬移，并按步长校验中间点可行走性。
-    /// </summary>
-    internal static bool IsSegmentSafeForTeleport(
-        in WalkableDomain domain,
-        ReadOnlySpan<HazardPrimitive> hazards,
-        ReadOnlySpan<HazardPrimitive> futureHazards,
-        Vector2 startXZ,
-        Vector2 endXZ,
-        float fromSec,
-        float landingToSec,
-        float margin,
-        float snapshotCushionSec = 0f,
-        bool isBlink = false)
-    {
-        if (!IsLandingWalkable(in domain, endXZ, fromSec, isBlink) || !IsLandingWalkable(in domain, endXZ, landingToSec, isBlink))
-            return false;
-
-        // 1. 落点在完整驻留窗 [fromSec, landingToSec] 内校验未来塌陷与危险覆盖。
-        var timeSteps = Math.Clamp((int)MathF.Ceiling((landingToSec - fromSec) / 1.0f), 1, 12);
-        for (var ti = 1; ti <= timeSteps; ti++)
-        {
-            var tCheck = fromSec + ((landingToSec - fromSec) * (ti / (float)timeSteps));
-            if (!IsLandingWalkable(in domain, endXZ, tCheck, isBlink))
-                return false;
-        }
-        if (EvaluateMinHazardSdfOverWindow(hazards, endXZ, fromSec, landingToSec, margin, snapshotCushionSec) < 0f)
-            return false;
-        if (!futureHazards.IsEmpty
-            && EvaluateMinHazardSdfOverWindow(futureHazards, endXZ, fromSec, landingToSec, margin, snapshotCushionSec) < 0f)
-        {
-            return false;
-        }
-
-        // 2. Blink 瞬移豁免中间段碰撞（仅校落点 5 门）；直线突进按实际短穿越时间窗校验中间点。
-        if (isBlink)
-            return true;
-
-        var dist = Vector2.Distance(startXZ, endXZ);
-        if (!float.IsFinite(dist))
-            return false;
-        var transitDuration = Math.Clamp(dist / DefaultDashSpeedYps, DefaultBlinkTransitDurationSec, 0.65f);
-        var transitEndSec = MathF.Min(landingToSec, fromSec + transitDuration);
-
-        if (domain.FloorGrid is { HasData: true } floorGrid && !floorGrid.IsSegmentClearOfWalls(startXZ, endXZ))
-            return false;
-
-        var steps = Math.Clamp((int)MathF.Ceiling(dist / 0.5f), 2, 64);
-        for (var i = 0; i <= steps; i++)
-        {
-            var t = i / (float)steps;
-            var p = Vector2.Lerp(startXZ, endXZ, t);
-            var evalSec = fromSec + ((transitEndSec - fromSec) * t);
-            if (!domain.ContainsWalkable(p, evalSec))
-                return false;
-            if (EvaluateMinHazardSdfOverWindow(hazards, p, fromSec, transitEndSec, margin, snapshotCushionSec) < 0f)
-                return false;
-            if (!futureHazards.IsEmpty
-                && EvaluateMinHazardSdfOverWindow(futureHazards, p, fromSec, transitEndSec, margin, snapshotCushionSec) < 0f)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /// <summary>评估指定点在时间窗内的最小危险 SDF（显式跳过 <see cref="HazardKind.KnockbackPreImage"/>，修 P1 #6）。</summary>
-    internal static float EvaluateMinHazardSdfOverWindow(
-        ReadOnlySpan<HazardPrimitive> hazards,
-        Vector2 pointXZ,
-        float fromSec,
-        float toSec,
-        float margin,
-        float snapshotCushionSec = 0f)
-    {
-        var minSdf = float.PositiveInfinity;
-        var cushion = MathF.Max(0f, snapshotCushionSec);
-        for (var i = 0; i < hazards.Length; i++)
-        {
-            ref readonly var h = ref hazards[i];
-            if (h.Kind == HazardKind.KnockbackPreImage || h.DangerWeight <= 0f)
-                continue;
-            if (h.EndSec <= fromSec || (h.StartSec - cushion) > toSec)
-                continue;
-
-            var tStart = MathF.Max(fromSec, h.StartSec);
-            var tEnd = MathF.Min(toSec, h.EndSec);
-            var sdf = h.IsMovingOrRotating && tEnd > tStart + 1e-4f
-                ? EvaluateDynamicHazardMinSdf(in h, pointXZ, tStart, tEnd, margin, out _)
-                : h.SignedDistanceAt(pointXZ, tStart) - margin;
-            if (float.IsNaN(sdf))
-                return float.NegativeInfinity;
-            if (sdf < minSdf)
-                minSdf = sdf;
-        }
-
-        return minSdf;
-    }
-
-    /// <summary>检查给定朝向是否落入任意活跃凝视禁止弧。</summary>
-    internal static bool IsDirectionInsideActiveForbiddenArc(
-        float directionRad,
-        ReadOnlySpan<ForbiddenFacingArc> arcs,
-        float nowSec,
-        in LatencyBudgetModel budget)
-    {
-        for (var i = 0; i < arcs.Length; i++)
-        {
-            ref readonly var arc = ref arcs[i];
-            if (arc.HalfAngleRad <= 1e-5f)
-                continue;
-            var preLockSec = budget.ComputeFacingPreLockSec(arc.IsReturnStun);
-            if (nowSec < arc.ActivateAtSec - preLockSec || nowSec > arc.ExpireAtSec)
-                continue;
-            var delta = MathF.Abs(MechanicsMath.WrapAngleRad(directionRad - arc.CenterAngleRad));
-            if (delta <= arc.HalfAngleRad)
-                return true;
-        }
-
-        return false;
-    }
-
-    private static bool IsTargetReachableOrSatisfiesMandatory(
-        in WalkableDomain domain,
-        in CombatObjectiveFrameOutput objective,
-        Vector2 pointXZ,
-        float nowSec)
-    {
-        if (domain.FloorGrid is not { HasData: true, HasConnectivity: true } floorGrid)
-            return true;
-        if (!floorGrid.TryWorldToCell(pointXZ, out var gx, out var gz))
-            return true;
-
-        var reach = floorGrid.ReachabilityMap[(gz * DynamicFloorGrid.GridSide) + gx];
-        if (reach != FloorReachability.DisconnectedIsland)
-            return true;
-
-        return objective.GoalIsMandatory
-            && objective.HardConstraints.IsAllSatisfiedAt(pointXZ, inActiveStationAnchor: true, nowSec);
-    }
-
-    private static bool AreMandatorySpatialConstraintsSatisfied(
-        in CombatObjectiveFrameOutput objective,
-        Vector2 pointXZ,
-        float nowSec)
-    {
-        if (objective.GoalIsMandatory && !objective.EffectiveGoal.IsSatisfiedAt(pointXZ, inActiveStationAnchor: true))
-            return false;
-
-        var hc = objective.HardConstraints;
-        for (var i = 0; i < hc.Count; i++)
-        {
-            var entry = hc[i];
-            if (entry.Priority < HardConstraintPriority.High)
-                continue;
-            if (entry.HasForbiddenFacingArc && entry.EnforcePositionOutsideFacingArc)
-            {
-                var rel = pointXZ - entry.FacingSourcePosition;
-                if (rel.LengthSquared() > 1e-4f)
-                {
-                    var ang = MechanicsMath.FacingFromDirection(rel);
-                    if (MathF.Abs(MechanicsMath.AngleDelta(entry.ForbiddenFacingArc.CenterAngleRad, ang)) <= entry.ForbiddenFacingArc.HalfAngleRad)
-                        return false;
-                }
-            }
-            if (entry.Goal.Kind != GoalKind.None
-                && !entry.Goal.IsSatisfiedAt(pointXZ, inActiveStationAnchor: true))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static bool AreActiveBranchesSatisfied(
-        EncounterMechanicSink sink,
-        in CombatObjectiveFrameOutput objective,
-        Vector2 pointXZ)
-    {
-        var mask = sink.ActiveBranchMask != 0 ? sink.ActiveBranchMask : objective.ChoreographyBranchMask;
-        if (mask == 0)
-            return true;
-
-        var useChoreo = sink.ActiveBranchMask == 0 && objective.HasChoreographyBranchRegions;
-        var regions = sink.BranchRegions;
-        for (var b = 0; b < 8; b++)
-        {
-            if ((mask & (1 << b)) == 0)
-                continue;
-            if (useChoreo)
-            {
-                if (objective.ChoreographyBranchRegions[b].DistanceToSafeRegion(pointXZ) > 0.05f)
-                    return false;
-            }
-            else if (b < regions.Length && regions[b].DistanceToSafeRegion(pointXZ) > 0.05f)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
 
     private static int EvaluateExpectedSafeDwellMs(
         in WalkableDomain domain,
@@ -797,36 +591,6 @@ internal static class WorldHintsAndEdgeLogSystem
         }
 
         return earliest;
-    }
-
-    private static float EvaluateDynamicHazardMinSdf(
-        in HazardPrimitive h,
-        Vector2 pointXZ,
-        float tStart,
-        float tEnd,
-        float margin,
-        out float firstHitSec)
-    {
-        firstHitSec = tEnd;
-        var span = tEnd - tStart;
-        var steps = Math.Clamp((int)MathF.Ceiling(span / 0.15f), 2, 32);
-        var minSdf = float.PositiveInfinity;
-        for (var s = 0; s <= steps; s++)
-        {
-            var t = tStart + (span * (s / (float)steps));
-            var sdf = h.SignedDistanceAt(pointXZ, t) - margin;
-            if (float.IsNaN(sdf))
-            {
-                firstHitSec = t;
-                return float.NegativeInfinity;
-            }
-            if (sdf < 0f && t < firstHitSec)
-                firstHitSec = t;
-            if (sdf < minSdf)
-                minSdf = sdf;
-        }
-
-        return minSdf;
     }
 
     private static bool TrySelectRecommendedTeleportAlly(

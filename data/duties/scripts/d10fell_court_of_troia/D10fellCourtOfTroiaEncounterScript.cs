@@ -178,7 +178,7 @@ public sealed class D10fellCourtOfTroiaEncounterScript : MultiBossEncounterScrip
                     ref readonly var c = ref _casts[i];
                     sink.SubmitHazard(HazardSpec.Circle(
                         c.OriginXZ, 12f, c.StartSec, c.EndSec,
-                        HazardCertainty.DeterministicStatic, c.CasterId, c.HazardId, dangerWeight: 2f));
+                        HazardCertainty.DeterministicStatic, c.CasterId, c.HazardId, actionId: AidUniteMare3, dangerWeight: 2f));
                 }
             }
 
@@ -528,7 +528,7 @@ public sealed class D10fellCourtOfTroiaEncounterScript : MultiBossEncounterScrip
                         var facing = MechanicsMath.FacingFromDirection(dir);
                         sink.SubmitHazard(HazardSpec.Cone(
                             ArenaCenterXZ, facing, DefaultRadius, GapSectorHalfAngleRad,
-                            _vacuumStartSec, _vacuumEndSec, id: 0x103B0000u + (uint)i, dangerWeight: 3f));
+                            _vacuumStartSec, _vacuumEndSec, id: 0x103B0000u + (uint)i, actionId: AidVacuumWave, dangerWeight: 3f));
                     }
                     else
                     {
@@ -715,7 +715,7 @@ public sealed class D10fellCourtOfTroiaEncounterScript : MultiBossEncounterScrip
                     var id = AidSpread ^ unchecked((uint)s.TargetId) ^ unchecked((uint)(s.TargetId >> 32));
                     sink.SubmitHazard(HazardSpec.Circle(
                         target.PosXZ, SpreadRadius, s.StartSec, s.EndSec,
-                        HazardCertainty.AllyOwnedDynamic, s.TargetId, id, dangerWeight: 2f));
+                        HazardCertainty.AllyOwnedDynamic, s.TargetId, id, actionId: AidSpread, dangerWeight: 2f));
                 }
 
                 // Keep spread targets away from surviving SafewallHitbox actors

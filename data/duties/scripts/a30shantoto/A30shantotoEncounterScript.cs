@@ -86,7 +86,7 @@ public sealed class A30shantotoEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public A35ShinryuParadoxModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Rect(new Vector2(820f, -820f), 30f, 20f))
         {
             RegisterComponents();
         }
@@ -94,7 +94,7 @@ public sealed class A30shantotoEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Dawntrail/Alliance/A35ShinryuParadox/A35ShinryuParadox.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(820f, -820f), 30f, 20f));
             b.Oid(0x4D92u, 10, isBoss: true);
             b.SimpleAoe(49107u, HazardShape.Rect, 50f, 35f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(49110u, HazardShape.Rect, 50f, 35f, 0f, AoeOriginSource.SourceActor, isCharge: false);

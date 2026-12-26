@@ -37,12 +37,14 @@ public enum MovementLockReason : byte
     /// <summary>外部朝向锁定（如时间轴背对租约）生效中。</summary>
     ExternalFacing = 15,
     /// <summary>宏观移动跳过寻路网格，直接执行本地直行或方向脱离。</summary>
-    MacroDirect = 16
+    MacroDirect = 16,
+    /// <summary>The game has suspended player movement.</summary>
+    GameControl = 17
 }
 
 /// <summary>
-/// Unified movement sovereignty arbiter enforcing strict priority:
-/// <c>UserManualOverride</c> (0.4s hysteresis) &gt; <c>MicroSolver</c> (0.5s clear hold) &gt; <c>MacroNavex</c>.
+/// Manual input takes priority. Game control and transit suspend all automated requests.
+/// Otherwise, mechanics take priority over combat positioning and macro navigation.
 /// Wires native <see cref="IMemApiMovement.SetFacing"/> for gaze/forced-march/return facing locks,
 /// uses <see cref="IMemApiMovement.IsManualMovementActive"/>, and explicitly notifies
 /// <see cref="MacroNavexController"/> on arbitration preemption so canceled plans are never marked failed.
@@ -386,8 +388,10 @@ public sealed class MovementArbiter
         if (_owner == MovementOwner.UserManualOverride)
             _owner = MovementOwner.None;
 
-        // 1.5. Airborne / transit lockout: strictly below UserManualOverride, strictly above all automated movement layers.
-        if (isAirborneOrTransit)
+        // A lock preempts walking, facing and jumps, including direct and fallback requests.
+        var hasRequest = micro.IsActive || micro.HoldPosition || micro.LockedFacingRad.HasValue
+            || combatPositioning.IsActive || macro.IsActive || externalFacing.IsActive;
+        if (isAirborneOrTransit || ((hasRequest || _movement.IsOverrideActive) && _movement.IsMovementLocked()))
         {
             _movement.Stop();
             _macroController.NotifyArbitrationPreempted();
@@ -399,7 +403,8 @@ public sealed class MovementArbiter
                 MovementOwner.TransitLockout,
                 LocalMovementActive: false,
                 WithinArrivalDeadband: false,
-                RemainingHysteresisSec: TransitLockoutRemainingSec), MovementLockReason.AirborneOrTransit);
+                RemainingHysteresisSec: TransitLockoutRemainingSec),
+                isAirborneOrTransit ? MovementLockReason.AirborneOrTransit : MovementLockReason.GameControl);
         }
 
         if (_owner == MovementOwner.TransitLockout)

@@ -121,7 +121,7 @@ public sealed class A21arachneeveEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public A23HeadstoneModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -129,7 +129,8 @@ public sealed class A21arachneeveEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Heavensward/Alliance/A23Headstone/A23Headstone.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            // Unbounded reason: Diagonal tri-circle room centered (-168.522,225) with rotated side lobes; single static rect/circle spans void
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x166Fu, 10, isBoss: true);
             b.SimpleAoe(6231u, HazardShape.Cone, 12f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(6226u, HazardShape.Rect, 100f, 4f, 0f, AoeOriginSource.SourceActor, isCharge: false);
@@ -156,7 +157,7 @@ public sealed class A21arachneeveEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public A24OzmaModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -164,7 +165,8 @@ public sealed class A21arachneeveEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Heavensward/Alliance/A24Ozma/A24Ozma.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            // Unbounded reason: Disconnected/bridged 3-arc ring arena centered (280,-410) with alliance gaps; single static shape spans void
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.Oid(0x1560u, 10, isBoss: true);
             b.Oid(0x164Au, 10, isBoss: true);
             b.StayMoveStatus(1072u, StatusFactPolarity.Pyretic);

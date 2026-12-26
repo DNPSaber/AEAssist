@@ -565,7 +565,7 @@ public sealed class T02bismarckEncounterScript : EncounterModule, IEncounterScri
                     world.NowSec,
                     world.NowSec + 1.5f,
                     ownerEntityId: sanuwa.EntityId,
-                    id: actionId));
+                    id: actionId, actionId: actionId));
             }
             else
             {

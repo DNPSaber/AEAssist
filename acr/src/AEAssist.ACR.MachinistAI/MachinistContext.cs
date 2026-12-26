@@ -339,8 +339,15 @@ internal readonly ref struct MachinistContext
 
     public bool IsLastOverheatStackSpent => Tracker.IsLastOverheatStackSpent(Frame);
 
-    public long FullMetalRemainingMs =>
-        FrameQuery.OwnedStatusRemaining(Frame, Frame.Player.ObjectId, MachinistJobFacts.FullMetalMachinist) ?? 0;
+    public bool CircleBlocked => Frame is MachinistNoSplashFrame { BlocksCircle: true };
+
+    // 禁止溅射时仍走单体循环，掘地的可用性取决于目标周围的敌人。
+    public bool CanPlanExcavator => Level >= MachinistJobFacts.ExcavatorLevel
+        && (Frame is MachinistNoSplashFrame filtered ? !filtered.BlocksCircle : !Frame.AoeDisabled);
+
+    public long FullMetalRemainingMs => CircleBlocked
+        ? 0
+        : FrameQuery.OwnedStatusRemaining(Frame, Frame.Player.ObjectId, MachinistJobFacts.FullMetalMachinist) ?? 0;
 
     public bool FullMetal =>
         HasAttack
@@ -799,7 +806,7 @@ internal readonly ref struct MachinistContext
     internal int BatteryGainBeforeWeave(ActionCatalogEntry? nextGcd)
     {
         var gain = BatteryGain(nextGcd);
-        if (nextGcd != MachinistActions.ChainSaw || Level < MachinistJobFacts.ExcavatorLevel)
+        if (nextGcd != MachinistActions.ChainSaw || Level < MachinistJobFacts.ExcavatorLevel || CircleBlocked)
             return gain;
 
         return !CanWeaveAfterNormalGcd && UptimeRemainingMs > OgcdNextGcdMs + NextNormalGcdDurationMs

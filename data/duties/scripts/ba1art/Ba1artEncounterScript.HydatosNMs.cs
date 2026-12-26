@@ -314,7 +314,7 @@ public sealed partial class Ba1artEncounterScript
 
                 var endSec = _activateAtSec > world.NowSec ? _activateAtSec : _expireAtSec;
                 var startSec = MathF.Max(world.NowSec, endSec - 0.35f);
-                sink.SubmitHazard(HazardSpec.Cone(_originXZ, _facingRad, 10f, 60f * DegToRad, startSec, endSec, ownerEntityId: _casterId, id: AidTuskButt));
+                sink.SubmitHazard(HazardSpec.Cone(_originXZ, _facingRad, 10f, 60f * DegToRad, startSec, endSec, ownerEntityId: _casterId, id: AidTuskButt, actionId: AidTuskButt));
             }
         }
     }
@@ -479,7 +479,7 @@ public sealed partial class Ba1artEncounterScript
 
                 var endSec = _activateAtSec > world.NowSec ? _activateAtSec : _expireAtSec;
                 var startSec = MathF.Max(world.NowSec, endSec - 0.35f);
-                sink.SubmitHazard(HazardSpec.Circle(_targetPosXZ, 20f, startSec, endSec, ownerEntityId: _targetEntityId, id: AidThermalTumult));
+                sink.SubmitHazard(HazardSpec.Circle(_targetPosXZ, 20f, startSec, endSec, ownerEntityId: _targetEntityId, id: AidThermalTumult, actionId: AidThermalTumult));
             }
         }
     }
@@ -840,7 +840,7 @@ public sealed partial class Ba1artEncounterScript
                     return;
 
                 var startSec = MathF.Max(world.NowSec, _endSec - 0.35f);
-                sink.SubmitHazard(HazardSpec.Donut(_originXZ, 11f, 40f, startSec, _endSec, ownerEntityId: _casterId, id: AidChillstorm));
+                sink.SubmitHazard(HazardSpec.Donut(_originXZ, 11f, 40f, startSec, _endSec, ownerEntityId: _casterId, id: AidChillstorm, actionId: AidChillstorm));
             }
         }
 
@@ -925,7 +925,7 @@ public sealed partial class Ba1artEncounterScript
                     ref readonly var e = ref _entries[i];
                     var endSec = e.EndSec > world.NowSec ? e.EndSec : world.NowSec + 0.5f;
                     var id = AidCharybdis ^ unchecked((uint)e.EntityId);
-                    sink.SubmitHazard(HazardSpec.Circle(e.OriginXZ, 6f, e.StartSec, endSec, ownerEntityId: e.EntityId, id: id));
+                    sink.SubmitHazard(HazardSpec.Circle(e.OriginXZ, 6f, e.StartSec, endSec, ownerEntityId: e.EntityId, id: id, actionId: AidCharybdis));
                 }
             }
 
@@ -991,7 +991,7 @@ public sealed partial class Ba1artEncounterScript
                     return;
 
                 var startSec = MathF.Max(world.NowSec, _endSec - 0.35f);
-                sink.SubmitHazard(HazardSpec.Rect(_originXZ, _facingRad, 77f, 8f, startSec, _endSec, backLengthYalms: 77f, ownerEntityId: _casterId, id: AidHotTailSecond));
+                sink.SubmitHazard(HazardSpec.Rect(_originXZ, _facingRad, 77f, 8f, startSec, _endSec, backLengthYalms: 77f, ownerEntityId: _casterId, id: AidHotTailSecond, actionId: AidHotTailSecond));
             }
         }
 
@@ -1310,7 +1310,7 @@ public sealed partial class Ba1artEncounterScript
                         var endSec = selfEntry.EndSec > world.NowSec ? selfEntry.EndSec : world.NowSec + 0.5f;
                         sink.SubmitHazard(HazardSpec.Circle(
                             bossPos, 40f, selfEntry.StartSec, endSec,
-                            HazardCertainty.SelfOwnedDynamic, selfId, AidIonStorm ^ 0x4000u, dangerWeight: 3f));
+                            HazardCertainty.SelfOwnedDynamic, selfId, AidIonStorm ^ 0x4000u, dangerWeight: 3f, actionId: AidIonStorm));
                     }
                     return;
                 }
@@ -1325,7 +1325,7 @@ public sealed partial class Ba1artEncounterScript
                     var id = AidIonStorm ^ unchecked((uint)s.TargetId);
                     sink.SubmitHazard(HazardSpec.Circle(
                         target.PosXZ, 20f, s.StartSec, endSec,
-                        HazardCertainty.AllyOwnedDynamic, s.TargetId, id, dangerWeight: 2f));
+                        HazardCertainty.AllyOwnedDynamic, s.TargetId, id, dangerWeight: 2f, actionId: AidIonStorm));
                 }
             }
 
@@ -1525,8 +1525,8 @@ public sealed partial class Ba1artEncounterScript
                 var startSec = MathF.Max(world.NowSec, head.EndSec - 0.35f);
                 var weight = _count > 1 ? 2f : 1f;
                 var spec = head.IsDonut
-                    ? HazardSpec.Donut(head.OriginXZ, 5f, 40f, startSec, head.EndSec, ownerEntityId: head.CasterId, id: head.Id, dangerWeight: weight)
-                    : HazardSpec.Circle(head.OriginXZ, 10f, startSec, head.EndSec, ownerEntityId: head.CasterId, id: head.Id, dangerWeight: weight);
+                    ? HazardSpec.Donut(head.OriginXZ, 5f, 40f, startSec, head.EndSec, ownerEntityId: head.CasterId, id: head.Id, dangerWeight: weight, actionId: AidTornadoII1)
+                    : HazardSpec.Circle(head.OriginXZ, 10f, startSec, head.EndSec, ownerEntityId: head.CasterId, id: head.Id, dangerWeight: weight, actionId: AidAerogaIV1);
                 sink.SubmitHazard(in spec);
             }
 

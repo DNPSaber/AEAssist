@@ -388,7 +388,7 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
                     world.NowSec,
                     _warningEndSec,
                     backLengthYalms: 10f,
-                    id: 299035u + (uint)i);
+                    id: 299035u + (uint)i, actionId: 29903u);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -574,8 +574,8 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
             {
                 ref readonly var k = ref _kegs[i];
                 var spec = k.IsDonut
-                    ? HazardSpec.Donut(k.OriginXZ, 3f, 17f, world.NowSec, k.ActivationSec, id: 29909u + (uint)i)
-                    : HazardSpec.Circle(k.OriginXZ, 15f, world.NowSec, k.ActivationSec, id: 29908u + (uint)i);
+                    ? HazardSpec.Donut(k.OriginXZ, 3f, 17f, world.NowSec, k.ActivationSec, id: 29909u + (uint)i, actionId: 29909u)
+                    : HazardSpec.Circle(k.OriginXZ, 15f, world.NowSec, k.ActivationSec, id: 29908u + (uint)i, actionId: 29908u);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -619,7 +619,7 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
         {
             if (!_active || _explosions.Count == 5)
                 return;
-            var spec = HazardSpec.Cone(_originXZ, _facingRad, 60f, 0.5235988f, world.NowSec, _endSec, id: 29904u);
+            var spec = HazardSpec.Cone(_originXZ, _facingRad, 60f, 0.5235988f, world.NowSec, _endSec, id: 29904u, actionId: 29904u);
             sink.SubmitHazard(in spec);
         }
     }
@@ -760,7 +760,7 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
             var shown = Math.Min(2, _count);
             for (var i = 0; i < shown; i++)
             {
-                var spec = HazardSpec.Rect(_aoes[i].OriginXZ, 0f, 20f, 10f, world.NowSec, _aoes[i].EndSec, id: 29912u + (uint)i);
+                var spec = HazardSpec.Rect(_aoes[i].OriginXZ, 0f, 20f, 10f, world.NowSec, _aoes[i].EndSec, id: 29912u + (uint)i, actionId: 29912u);
                 sink.SubmitHazard(in spec);
             }
 
@@ -858,7 +858,7 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
                 {
                     var p = new Vector2(l.NextPosXZ.X + l.StepX * s, l.NextPosXZ.Y);
                     var hitAt = l.NextHitSec + s * 0.3f;
-                    var spec = HazardSpec.Rect(p, 0f, 10f, 5f, world.NowSec, hitAt, id: 29914u + (uint)(i * 8 + s));
+                    var spec = HazardSpec.Rect(p, 0f, 10f, 5f, world.NowSec, hitAt, id: 29914u + (uint)(i * 8 + s), actionId: 29914u);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -1019,7 +1019,7 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
                         _endSec,
                         backLengthYalms: 15f,
                         id: hazardSeq++,
-                        dangerWeight: 0.8f);
+                        dangerWeight: 0.8f, actionId: 29902u);
                     sink.SubmitHazard(in guard);
                 }
             }
@@ -1099,7 +1099,7 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
             {
                 var rot = MechanicsMath.NormalizeSignedAngle(_currentFacingRad + _incrementRad * i);
                 var hitAt = _nextHitSec + IntervalSec * i;
-                var spec = HazardSpec.Cross(_originXZ, rot, 72f, 5f, world.NowSec, hitAt, id: 29897u + (uint)i, dangerWeight: i == 0 ? 1.5f : 0.7f);
+                var spec = HazardSpec.Cross(_originXZ, rot, 72f, 5f, world.NowSec, hitAt, id: 29897u + (uint)i, dangerWeight: i == 0 ? 1.5f : 0.7f, actionId: 29897u);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -1485,7 +1485,7 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
                 if (dist <= 0.1f)
                     continue;
                 var halfAngle = MathF.Asin(Math.Clamp(5f / dist, 0.05f, 1f));
-                var cone = HazardSpec.Cone(_originXZ, MechanicsMath.FacingFromDirection(delta), 100f, halfAngle, world.NowSec, _endSec, id: coneSeq++, dangerWeight: 0.9f);
+                var cone = HazardSpec.Cone(_originXZ, MechanicsMath.FacingFromDirection(delta), 100f, halfAngle, world.NowSec, _endSec, id: coneSeq++, dangerWeight: 0.9f, actionId: 30532u);
                 sink.SubmitHazard(in cone);
             }
         }
@@ -1547,7 +1547,7 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
                 ref readonly var actor = ref world.Actors[i];
                 if (actor.DataId != 2003504u || actor.EventState == 7)
                     continue;
-                var guard = HazardSpec.Rect(actor.PosXZ, _facingRad, 40f, 5f, world.NowSec, _endSec, backLengthYalms: 40f, id: rectSeq++, dangerWeight: 0.9f);
+                var guard = HazardSpec.Rect(actor.PosXZ, _facingRad, 40f, 5f, world.NowSec, _endSec, backLengthYalms: 40f, id: rectSeq++, dangerWeight: 0.9f, actionId: 30534u);
                 sink.SubmitHazard(in guard);
             }
         }
@@ -1869,7 +1869,7 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
             {
                 ref readonly var e = ref _entries[i];
                 var weight = i == 0 ? (firstRisky ? 1.5f : 0.4f) : 0.8f;
-                var spec = HazardSpec.Cone(e.OriginXZ, e.FacingRad, 60f, MathF.PI * 0.5f, world.NowSec, e.EndSec, id: 30269u + (uint)i, dangerWeight: weight);
+                var spec = HazardSpec.Cone(e.OriginXZ, e.FacingRad, 60f, MathF.PI * 0.5f, world.NowSec, e.EndSec, id: 30269u + (uint)i, dangerWeight: weight, actionId: 30269u);
                 sink.SubmitHazard(in spec);
             }
 
@@ -1971,7 +1971,7 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
             if (_step == 0)
             {
                 var risky = _endSec - world.NowSec <= _riskyLeadSec;
-                var spec = HazardSpec.Circle(_originXZ, _innerRadius, world.NowSec, _endSec, id: _outActionId, dangerWeight: risky ? 1.5f : 0.4f);
+                var spec = HazardSpec.Circle(_originXZ, _innerRadius, world.NowSec, _endSec, id: _outActionId, dangerWeight: risky ? 1.5f : 0.4f, actionId: _outActionId);
                 sink.SubmitHazard(in spec);
                 sink.SubmitGoal(new GoalHintSpec
                 {
@@ -1986,7 +1986,7 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
             }
             else
             {
-                var spec = HazardSpec.Donut(_originXZ, _innerRadius, 30f, world.NowSec, _endSec, id: _inActionId, dangerWeight: 1.5f);
+                var spec = HazardSpec.Donut(_originXZ, _innerRadius, 30f, world.NowSec, _endSec, id: _inActionId, dangerWeight: 1.5f, actionId: _inActionId);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -2050,7 +2050,7 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
             }
             else
             {
-                var hazard = HazardSpec.Circle(_originXZ, 6f, world.NowSec, world.NowSec + 2f, id: 302851u, dangerWeight: 1f);
+                var hazard = HazardSpec.Circle(_originXZ, 6f, world.NowSec, world.NowSec + 2f, id: 302851u, dangerWeight: 1f, actionId: 30285u);
                 sink.SubmitHazard(in hazard);
 
                 if (_activationSec < float.MaxValue * 0.5f)
@@ -2368,7 +2368,7 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
         {
             for (var i = 0; i < _aoeCount; i++)
             {
-                var spec = HazardSpec.Circle(_aoes[i].OriginXZ, 12f, world.NowSec, _aoes[i].EndSec, id: 29839u + (uint)i);
+                var spec = HazardSpec.Circle(_aoes[i].OriginXZ, 12f, world.NowSec, _aoes[i].EndSec, id: 29839u + (uint)i, actionId: 29839u);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -2567,7 +2567,7 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
             for (var i = 0; i < _aoeCount; i++)
             {
                 ref readonly var a = ref _aoes[i];
-                var spec = HazardSpec.Rect(a.OriginXZ, a.FacingRad, 100f, 5f, world.NowSec, a.EndSec, id: 29861u + (uint)i);
+                var spec = HazardSpec.Rect(a.OriginXZ, a.FacingRad, 100f, 5f, world.NowSec, a.EndSec, id: 29861u + (uint)i, actionId: 29861u);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -2621,7 +2621,7 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var l = ref _lasers[i];
-                var spec = HazardSpec.Rect(l.OriginXZ, l.FacingRad, 100f, 1f, world.NowSec, l.EndSec, id: 29848u + (uint)i);
+                var spec = HazardSpec.Rect(l.OriginXZ, l.FacingRad, 100f, 1f, world.NowSec, l.EndSec, id: 29848u + (uint)i, actionId: 29848u);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -2724,7 +2724,7 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
         {
             if (_aoeActive)
             {
-                var spec = HazardSpec.Circle(_originXZ, 8f, world.NowSec, _aoeEndSec, id: 29866u);
+                var spec = HazardSpec.Circle(_originXZ, 8f, world.NowSec, _aoeEndSec, id: 29866u, actionId: 29866u);
                 sink.SubmitHazard(in spec);
             }
 
@@ -2905,7 +2905,7 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var r = ref _rects[i];
-                var spec = HazardSpec.Rect(r.OriginXZ, r.FacingRad, 45f, 3f, world.NowSec, r.EndSec, id: 28919u + (uint)i);
+                var spec = HazardSpec.Rect(r.OriginXZ, r.FacingRad, 45f, 3f, world.NowSec, r.EndSec, id: 28919u + (uint)i, actionId: 28919u);
                 sink.SubmitHazard(in spec);
             }
         }

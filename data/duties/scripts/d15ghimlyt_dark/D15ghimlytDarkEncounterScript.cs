@@ -159,7 +159,7 @@ public sealed class D15ghimlytDarkEncounterScript : MultiBossEncounterScript
                     ArenaCenter, _rotationRad, ConeRadius, ConeHalfAngleRad,
                     MathF.Max(world.NowSec, _activationSec - 0.5f), _activationSec,
                     id: MagitekSlashFirstId, dangerWeight: 3f,
-                    isRotating: true, angularVelocityRadPerSec: angVel, motionRefSec: world.NowSec);
+                    isRotating: true, angularVelocityRadPerSec: angVel, motionRefSec: world.NowSec, actionId: MagitekSlashFirstId);
                 sink.SubmitHazard(in current);
 
                 if (_remaining > 1)
@@ -168,7 +168,7 @@ public sealed class D15ghimlytDarkEncounterScript : MultiBossEncounterScript
                     var next = HazardSpec.Cone(
                         ArenaCenter, nextRot, ConeRadius, ConeHalfAngleRad,
                         _activationSec, _activationSec + StepIntervalSec,
-                        id: MagitekSlashRestId, dangerWeight: 1.5f);
+                        id: MagitekSlashRestId, dangerWeight: 1.5f, actionId: MagitekSlashRestId);
                     sink.SubmitHazard(in next);
                 }
             }
@@ -321,7 +321,7 @@ public sealed class D15ghimlytDarkEncounterScript : MultiBossEncounterScript
                     return;
                 var spec = HazardSpec.Donut(
                     ArenaCenter, 20f, 55f, _startSec, _endSec,
-                    id: NitrospinActionId ^ 0x10000u, dangerWeight: 3f);
+                    id: NitrospinActionId ^ 0x10000u, dangerWeight: 3f, actionId: NitrospinActionId);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -406,7 +406,7 @@ public sealed class D15ghimlytDarkEncounterScript : MultiBossEncounterScript
                     return;
                 var spec = HazardSpec.Rect(
                     _originXZ, _rotationRad, 107.8f, 8f, _startSec, _endSec,
-                    id: HeatActionId, dangerWeight: 3f);
+                    id: HeatActionId, dangerWeight: 3f, actionId: HeatActionId);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -548,7 +548,7 @@ public sealed class D15ghimlytDarkEncounterScript : MultiBossEncounterScript
 
                 var forbid = HazardSpec.Donut(
                     _shieldCenterXZ, 4.5f, 45f, _startSec, _endSec,
-                    id: UnbreakableCermetBladeActionId, dangerWeight: 5f);
+                    id: UnbreakableCermetBladeActionId, dangerWeight: 5f, actionId: UnbreakableCermetBladeActionId);
                 sink.SubmitHazard(in forbid);
 
                 sink.SubmitGoal(new GoalHintSpec
@@ -866,7 +866,7 @@ public sealed class D15ghimlytDarkEncounterScript : MultiBossEncounterScript
                     var weight = (_count > 1 && i == 0) ? 3f : 1.5f;
                     var spec = HazardSpec.Rect(
                         entry.OriginXZ, entry.RotationRad, 40.5f, 2f, entry.StartSec, entry.EndSec,
-                        id: entry.HazardId, dangerWeight: weight);
+                        id: entry.HazardId, dangerWeight: weight, actionId: CrosshatchActionId);
                     sink.SubmitHazard(in spec);
                 }
             }

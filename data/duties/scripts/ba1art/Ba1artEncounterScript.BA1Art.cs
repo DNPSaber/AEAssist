@@ -114,8 +114,8 @@ public sealed partial class Ba1artEncounterScript
                 if (!_active)
                     return;
 
-                sink.SubmitHazard(HazardSpec.Cross(_originXZ, 0f, 35.5f, 4f, _startSec, _endSec, id: AidDefilersDeserts ^ 0x100u));
-                sink.SubmitHazard(HazardSpec.Cross(_originXZ, MathF.PI * 0.25f, 35.5f, 4f, _startSec, _endSec, id: AidDefilersDeserts ^ 0x200u));
+                sink.SubmitHazard(HazardSpec.Cross(_originXZ, 0f, 35.5f, 4f, _startSec, _endSec, id: AidDefilersDeserts ^ 0x100u, actionId: AidDefilersDeserts));
+                sink.SubmitHazard(HazardSpec.Cross(_originXZ, MathF.PI * 0.25f, 35.5f, 4f, _startSec, _endSec, id: AidDefilersDeserts ^ 0x200u, actionId: AidDefilersDeserts));
             }
         }
 
@@ -270,8 +270,8 @@ public sealed partial class Ba1artEncounterScript
                     ref readonly var aoe = ref _aoes[i];
                     var weight = i == 0 && _count >= 5 ? 2f : 1f;
                     var spec = aoe.IsDonut
-                        ? HazardSpec.Donut(aoe.OriginXZ, 7f, 22f, aoe.StartSec, aoe.EndSec, id: aoe.HazardId, dangerWeight: weight)
-                        : HazardSpec.Circle(aoe.OriginXZ, 15f, aoe.StartSec, aoe.EndSec, id: aoe.HazardId, dangerWeight: weight);
+                        ? HazardSpec.Donut(aoe.OriginXZ, 7f, 22f, aoe.StartSec, aoe.EndSec, id: aoe.HazardId, dangerWeight: weight, actionId: AidLegendspinner)
+                        : HazardSpec.Circle(aoe.OriginXZ, 15f, aoe.StartSec, aoe.EndSec, id: aoe.HazardId, dangerWeight: weight, actionId: AidLegendcarver);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -468,7 +468,7 @@ public sealed partial class Ba1artEncounterScript
                     var certainty = c.TargetId == selfId ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic;
                     sink.SubmitHazard(HazardSpec.Circle(
                         c.CurrentPosXZ, Radius, world.NowSec, c.NextHitSec,
-                        certainty, c.TargetId, id, dangerWeight: 2f, isTrailingWave: true));
+                        certainty, c.TargetId, id, dangerWeight: 2f, isTrailingWave: true, actionId: AidGloryUnearthedFirst));
 
                     // Predict one step ahead toward target along the fixed 6.5y chase stride.
                     if (c.HitsRemaining > 1 && c.TargetId != 0UL && world.TryFindActor(c.TargetId, out var target) && !target.IsDead)
@@ -478,7 +478,7 @@ public sealed partial class Ba1artEncounterScript
                         var nextPos = dist > MoveDistance ? c.CurrentPosXZ + (delta * (MoveDistance / dist)) : target.PosXZ;
                         sink.SubmitHazard(HazardSpec.Circle(
                             nextPos, Radius, c.NextHitSec, c.NextHitSec + IntervalSec,
-                            certainty, c.TargetId, id ^ 0xA000u, dangerWeight: 1.5f, isTrailingWave: true));
+                            certainty, c.TargetId, id ^ 0xA000u, dangerWeight: 1.5f, isTrailingWave: true, actionId: AidGloryUnearthedFirst));
                     }
                 }
             }

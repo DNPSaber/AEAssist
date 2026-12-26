@@ -169,7 +169,7 @@ public sealed class D16greatGubalLibraryHardEncounterScript : MultiBossEncounter
                         certainty: HazardCertainty.DeterministicStatic,
                         ownerEntityId: m.CasterId,
                         id: AidIssueTopPush ^ unchecked((uint)m.CasterId),
-                        dangerWeight: 3f));
+                        dangerWeight: 3f, actionId: AidIssueTopPush));
                 }
             }
 
@@ -317,7 +317,7 @@ public sealed class D16greatGubalLibraryHardEncounterScript : MultiBossEncounter
                     // Magnetism: stay outside 14.5y of boss so pull avoids center fire circle (4y).
                     sink.SubmitHazard(HazardSpec.Circle(
                         bossPos, 14.5f, startSec, _activationSec,
-                        HazardCertainty.DeterministicStatic, world.PrimaryBoss.EntityId, AidMagnetism, dangerWeight: 3f));
+                        HazardCertainty.DeterministicStatic, world.PrimaryBoss.EntityId, AidMagnetism, dangerWeight: 3f, actionId: AidMagnetism));
                     sink.SubmitGoal(new GoalHintSpec
                     {
                         Kind = GoalHintKind.StayOutside,
@@ -430,7 +430,7 @@ public sealed class D16greatGubalLibraryHardEncounterScript : MultiBossEncounter
                     var mask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8;
                     sink.SubmitHazard(HazardSpec.Circle(
                         src.PosXZ, 18f, _startSec, _endSec,
-                        HazardCertainty.SelfOwnedDynamic, _sourceId, AidSlosh, dangerWeight: 3f));
+                        HazardCertainty.SelfOwnedDynamic, _sourceId, AidSlosh, dangerWeight: 3f, actionId: AidSlosh));
                     sink.SubmitGoal(new GoalHintSpec
                     {
                         Kind = GoalHintKind.StayOutside,
@@ -455,7 +455,7 @@ public sealed class D16greatGubalLibraryHardEncounterScript : MultiBossEncounter
                     startSec: _startSec, endSec: _endSec,
                     backLengthYalms: 0f,
                     certainty: HazardCertainty.AllyOwnedDynamic,
-                    ownerEntityId: _sourceId, id: AidSlosh ^ unchecked((uint)_targetId), dangerWeight: 2f));
+                    ownerEntityId: _sourceId, id: AidSlosh ^ unchecked((uint)_targetId), dangerWeight: 2f, actionId: AidSlosh));
             }
         }
 
@@ -739,7 +739,7 @@ public sealed class D16greatGubalLibraryHardEncounterScript : MultiBossEncounter
                     sink.SubmitHazard(HazardSpec.Circle(
                         m.PosXZ, 4f, _startSec, _endSec,
                         HazardCertainty.AllyOwnedDynamic, m.EntityId,
-                        AidTornados ^ unchecked((uint)m.EntityId), dangerWeight: 2f));
+                        AidTornados ^ unchecked((uint)m.EntityId), dangerWeight: 2f, actionId: AidTornados));
                 }
             }
         }

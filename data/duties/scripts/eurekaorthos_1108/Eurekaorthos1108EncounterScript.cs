@@ -122,7 +122,7 @@ public sealed class Eurekaorthos1108EncounterScript : EncounterModule, IEncounte
             for (var i = 0; i < max; i++)
             {
                 ref readonly var e = ref _entries[i];
-                sink.SubmitHazard(HazardSpec.Cross(e.OriginXZ, e.FacingRad, 40f, 2.5f, e.StartSec, e.EndSec, id: e.HazardId));
+                sink.SubmitHazard(HazardSpec.Cross(e.OriginXZ, e.FacingRad, 40f, 2.5f, e.StartSec, e.EndSec, id: e.HazardId, actionId: AidIceBloomCross));
             }
         }
 
@@ -197,7 +197,7 @@ public sealed class Eurekaorthos1108EncounterScript : EncounterModule, IEncounte
             var dangerOrigin = condition ? (ArenaCenter + _offsetXZ) : (ArenaCenter - _offsetXZ);
             var dangerFacing = _rotationRad + (check * MathF.PI * 0.5f);
 
-            sink.SubmitHazard(HazardSpec.Cone(dangerOrigin, dangerFacing, 40f, MathF.PI * 0.5f, _startSec, _endSec, id: AidThermalDivide2, dangerWeight: 2.5f));
+            sink.SubmitHazard(HazardSpec.Cone(dangerOrigin, dangerFacing, 40f, MathF.PI * 0.5f, _startSec, _endSec, id: AidThermalDivide2, actionId: AidThermalDivide2, dangerWeight: 2.5f));
         }
     }
 
@@ -383,7 +383,7 @@ public sealed class Eurekaorthos1108EncounterScript : EncounterModule, IEncounte
                 }
 
                 ref readonly var b = ref _blades[i];
-                sink.SubmitHazard(HazardSpec.Rect(ArenaCenter, b.FacingRad, 20f, 2f, b.StartSec, b.EndSec, b.BackLength, id: b.HazardId));
+                sink.SubmitHazard(HazardSpec.Rect(ArenaCenter, b.FacingRad, 20f, 2f, b.StartSec, b.EndSec, b.BackLength, id: b.HazardId, actionId: b.Element == 1 ? AidSteelFlame : (b.Element == -1 ? AidSteelFrost : AidSteelstrike1)));
             }
         }
 

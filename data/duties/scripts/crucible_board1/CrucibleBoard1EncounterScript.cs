@@ -198,7 +198,7 @@ public sealed class CrucibleBoard1EncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public PasDeSeulModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Rect(new Vector2(520f, -420f), 19.70f, 23.50f))
         {
             RegisterComponents();
         }
@@ -206,7 +206,7 @@ public sealed class CrucibleBoard1EncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Global/CrucibleOfTheUnbroken/01FirstBoard/PasDeSeul.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(520f, -420f), 19.70f, 23.50f));
             b.Oid(0x4B90u, 10, isBoss: true);
             b.SimpleAoe(46930u, HazardShape.Cone, 10f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(46929u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);

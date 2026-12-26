@@ -303,7 +303,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 ref readonly var z = ref _zones[i];
                 sink.SubmitHazard(HazardSpec.Circle(
                     z.OriginXZ, RadiusYalms, z.StartSec, z.EndSec,
-                    HazardCertainty.DeterministicStatic, z.EntityId, z.HazardId, dangerWeight: 2f));
+                    HazardCertainty.DeterministicStatic, z.EntityId, z.HazardId, dangerWeight: 2f, actionId: AidFirst));
             }
         }
 
@@ -429,7 +429,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 return;
             sink.SubmitHazard(HazardSpec.Circle(
                 _arenaCenter, BaitAvoidCenterRadius, _startSec, _expireSec,
-                HazardCertainty.SelfOwnedDynamic, world.Player.EntityId, 0xD10201u, dangerWeight: 3f));
+                HazardCertainty.SelfOwnedDynamic, world.Player.EntityId, 0xD10201u, dangerWeight: 3f, actionId: AidFirst));
             sink.SubmitRadarMarker(new RadarMarkerSpec
             {
                 Id = 0xD10202u,
@@ -850,7 +850,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 return;
             sink.SubmitHazard(HazardSpec.Circle(
                 _arenaCenter, BaitAvoidCenterRadius, _startSec, _endSec,
-                HazardCertainty.SelfOwnedDynamic, world.Player.EntityId, 0xD10501u, dangerWeight: 3f));
+                HazardCertainty.SelfOwnedDynamic, world.Player.EntityId, 0xD10501u, dangerWeight: 3f, actionId: AidInfraredHomingMissile));
             sink.SubmitRadarMarker(new RadarMarkerSpec
             {
                 Id = 0xD10502u,
@@ -996,7 +996,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 return;
             sink.SubmitHazard(HazardSpec.Donut(
                 _arenaCenter, DonutInnerRadius, DonutOuterRadius, _donutStartSec, _donutEndSec,
-                HazardCertainty.DeterministicStatic, 0UL, 0xD20101u, dangerWeight: 4f));
+                HazardCertainty.DeterministicStatic, 0UL, 0xD20101u, dangerWeight: 4f, actionId: AidRagingWinds1));
         }
 
         private void ApplyShrink()
@@ -1156,9 +1156,9 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
 
             var spec = _step switch
             {
-                0 => HazardSpec.Circle(_centerXZ, 10f, _startSec, _nextHitSec, id: AidPulse1),
-                1 => HazardSpec.Donut(_centerXZ, 10f, 20f, _startSec, _nextHitSec, id: AidPulse2),
-                2 => HazardSpec.Donut(_centerXZ, 20f, 30f, _startSec, _nextHitSec, id: AidPulse3),
+                0 => HazardSpec.Circle(_centerXZ, 10f, _startSec, _nextHitSec, id: AidPulse1, actionId: AidPulse1),
+                1 => HazardSpec.Donut(_centerXZ, 10f, 20f, _startSec, _nextHitSec, id: AidPulse2, actionId: AidPulse2),
+                2 => HazardSpec.Donut(_centerXZ, 20f, 30f, _startSec, _nextHitSec, id: AidPulse3, actionId: AidPulse3),
                 _ => default
             };
             if (_step <= 2)
@@ -1295,7 +1295,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             {
                 sink.SubmitHazard(HazardSpec.Circle(
                     world.Player.PosXZ, RadiusYalms, world.NowSec, _castEndSec,
-                    HazardCertainty.SelfOwnedDynamic, world.Player.EntityId, 0xD20301u, dangerWeight: 2f));
+                    HazardCertainty.SelfOwnedDynamic, world.Player.EntityId, 0xD20301u, dangerWeight: 2f, actionId: AidRavenousGale));
                 sink.SubmitRadarMarker(new RadarMarkerSpec
                 {
                     Id = 0xD20302u,
@@ -1312,7 +1312,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 ref readonly var z = ref _zones[i];
                 sink.SubmitHazard(HazardSpec.Circle(
                     z.OriginXZ, RadiusYalms, z.StartSec, z.EndSec,
-                    HazardCertainty.DeterministicStatic, z.EntityId, z.HazardId, dangerWeight: 2f));
+                    HazardCertainty.DeterministicStatic, z.EntityId, z.HazardId, dangerWeight: 2f, actionId: AidRavenousGale));
             }
         }
 
@@ -1572,7 +1572,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 ref readonly var o = ref _orbs[i];
                 sink.SubmitHazard(HazardSpec.Circle(
                     o.OriginXZ, RadiusYalms, o.StartSec, o.EndSec,
-                    HazardCertainty.DeterministicStatic, 0UL, o.HazardId, dangerWeight: 2.5f));
+                    HazardCertainty.DeterministicStatic, 0UL, o.HazardId, dangerWeight: 2.5f, actionId: AidSpitefulFlame1));
             }
         }
     }
@@ -1887,7 +1887,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 ref readonly var c = ref _cones[i];
                 sink.SubmitHazard(HazardSpec.Cone(
                     c.OriginXZ, c.FacingRad, ConeRadius, ConeHalfAngleRad,
-                    c.StartSec, c.EndSec, HazardCertainty.DeterministicStatic, 0UL, c.HazardId, dangerWeight: 2f));
+                    c.StartSec, c.EndSec, HazardCertainty.DeterministicStatic, 0UL, c.HazardId, dangerWeight: 2f, actionId: AidThermalWave));
             }
         }
 
@@ -1985,7 +1985,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 ref readonly var z = ref _zones[i];
                 sink.SubmitHazard(HazardSpec.Circle(
                     z.OriginXZ, CircleRadius, z.StartSec, z.LastHitSec + StaleTimeoutSec,
-                    HazardCertainty.DeterministicStatic, 0UL, z.HazardId, dangerWeight: 2.5f));
+                    HazardCertainty.DeterministicStatic, 0UL, z.HazardId, dangerWeight: 2.5f, actionId: AidMeltdown));
             }
         }
 
@@ -2130,7 +2130,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                     continue;
                 sink.SubmitHazard(HazardSpec.Rect(
                     e.OriginXZ, e.FacingRad, RectLength, RectHalfWidth,
-                    e.StartSec, e.ActivateAtSec, ownerEntityId: e.EntityId, id: e.HazardId, dangerWeight: 2.5f));
+                    e.StartSec, e.ActivateAtSec, ownerEntityId: e.EntityId, id: e.HazardId, dangerWeight: 2.5f, actionId: AidFlamedive));
             }
         }
 

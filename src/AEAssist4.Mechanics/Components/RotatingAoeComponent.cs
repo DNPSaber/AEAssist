@@ -85,6 +85,16 @@ public sealed class RotatingAoeComponent : EncounterComponent
     }
 
     /// <inheritdoc />
+    public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (_active && cast.ActionId == StartActionId && _remainingRotations == MaxRotations)
+        {
+            _active = false;
+            _remainingRotations = 0;
+        }
+    }
+
+    /// <inheritdoc />
     public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
         if (!_active)
@@ -101,6 +111,16 @@ public sealed class RotatingAoeComponent : EncounterComponent
                 _currentFacingRad = MechanicsMath.NormalizeSignedAngle(_currentFacingRad + IncrementRad);
                 _nextActivationSec = nowSec + TimeBetweenActivationsSec;
             }
+        }
+    }
+
+    /// <inheritdoc />
+    public override void Update(in EncounterWorldView world)
+    {
+        if (_active && world.NowSec > _nextActivationSec + (TimeBetweenActivationsSec * 2f))
+        {
+            _active = false;
+            _remainingRotations = 0;
         }
     }
 

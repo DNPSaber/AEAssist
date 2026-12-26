@@ -291,7 +291,7 @@ public sealed partial class CriticalengagementEncounterScript
             {
                 ref readonly var c = ref _cones[i];
                 var id = (c.IsSecond ? AidCutterAoe2 : AidCutterAoe1) + (uint)i;
-                var spec = HazardSpec.Cone(c.OriginXZ, c.FacingRad, ConeRange, ConeHalfAngleRad, world.NowSec, c.EndSec, id: id);
+                var spec = HazardSpec.Cone(c.OriginXZ, c.FacingRad, ConeRange, ConeHalfAngleRad, world.NowSec, c.EndSec, id: id, actionId: c.IsSecond ? AidCutterAoe2 : AidCutterAoe1);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -507,7 +507,7 @@ public sealed partial class CriticalengagementEncounterScript
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var s = ref _spheres[i];
-                var spec = HazardSpec.Cross(s.OriginXZ, s.FacingRad, CrossLength, CrossHalfWidth, world.NowSec, s.NextHitSec, id: AidRayFirst + (uint)i);
+                var spec = HazardSpec.Cross(s.OriginXZ, s.FacingRad, CrossLength, CrossHalfWidth, world.NowSec, s.NextHitSec, id: AidRayFirst + (uint)i, actionId: AidRayFirst);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -656,7 +656,7 @@ public sealed partial class CriticalengagementEncounterScript
                 var radius = m.Detonating ? ExplosionRadius : TriggerRadius;
                 var endSec = m.Detonating ? m.DetonateEndSec : world.NowSec + 10f;
                 var weight = m.Detonating ? 2f : 1.5f;
-                var spec = HazardSpec.Circle(m.OriginXZ, radius, world.NowSec, endSec, id: AidActivateRedMine + (uint)i, dangerWeight: weight);
+                var spec = HazardSpec.Circle(m.OriginXZ, radius, world.NowSec, endSec, id: AidActivateRedMine + (uint)i, dangerWeight: weight, actionId: m.Detonating ? AidDetonateRedMine : AidActivateRedMine);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -859,7 +859,7 @@ public sealed partial class CriticalengagementEncounterScript
             sink.SubmitHazard(HazardSpec.Circle(
                 predicted, Radius, world.NowSec, _nextHitSec,
                 HazardCertainty.SelfOwnedDynamic, _targetId != 0UL ? _targetId : world.Player.EntityId,
-                AidStart, dangerWeight: 2f, isTrailingWave: true));
+                AidStart, dangerWeight: 2f, isTrailingWave: true, actionId: AidStart));
         }
     }
 
@@ -967,7 +967,7 @@ public sealed partial class CriticalengagementEncounterScript
                     var origin = l.NextOriginXZ + (l.AdvanceXZ * step);
                     var hitAt = l.NextHitSec + (IntervalSec * step);
                     var id = _firstActionId + (uint)(i * 8 + step);
-                    var spec = HazardSpec.Rect(origin, l.ShapeFacingRad, _lengthYalms, _halfWidthYalms, world.NowSec, hitAt, id: id);
+                    var spec = HazardSpec.Rect(origin, l.ShapeFacingRad, _lengthYalms, _halfWidthYalms, world.NowSec, hitAt, id: id, actionId: _firstActionId);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -1431,7 +1431,7 @@ public sealed partial class CriticalengagementEncounterScript
                         TargetPartyMask = PartyBitMask.All8
                     });
                 }
-                var spec = HazardSpec.Cone(origin, facing, ConeRange, ConeHalfAngleRad, world.NowSec, c.EndSec, id: AidTasteOfBlood + (uint)i);
+                var spec = HazardSpec.Cone(origin, facing, ConeRange, ConeHalfAngleRad, world.NowSec, c.EndSec, id: AidTasteOfBlood + (uint)i, actionId: AidTasteOfBlood);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -1539,9 +1539,9 @@ public sealed partial class CriticalengagementEncounterScript
                 ref readonly var s = ref _seqs[i];
                 HazardSpec spec = s.Step switch
                 {
-                    0 => HazardSpec.Circle(s.CenterXZ, 10f, world.NowSec, s.NextHitSec, id: AidPulse1 + (uint)i),
-                    1 => HazardSpec.Donut(s.CenterXZ, 10f, 20f, world.NowSec, s.NextHitSec, id: AidPulse2 + (uint)i),
-                    _ => HazardSpec.Donut(s.CenterXZ, 20f, 30f, world.NowSec, s.NextHitSec, id: AidPulse3 + (uint)i)
+                    0 => HazardSpec.Circle(s.CenterXZ, 10f, world.NowSec, s.NextHitSec, id: AidPulse1 + (uint)i, actionId: AidPulse1),
+                    1 => HazardSpec.Donut(s.CenterXZ, 10f, 20f, world.NowSec, s.NextHitSec, id: AidPulse2 + (uint)i, actionId: AidPulse2),
+                    _ => HazardSpec.Donut(s.CenterXZ, 20f, 30f, world.NowSec, s.NextHitSec, id: AidPulse3 + (uint)i, actionId: AidPulse3)
                 };
                 sink.SubmitHazard(in spec);
             }
@@ -1697,7 +1697,7 @@ public sealed partial class CriticalengagementEncounterScript
                 ref readonly var s = ref _seqs[i];
                 var angVel = s.IncrementRad / StepIntervalSec;
                 var spec = HazardSpec.Cone(s.OriginXZ, s.FacingRad, ConeRange, ConeHalfAngleRad, world.NowSec, s.NextHitSec,
-                    id: AidStart + (uint)i, isRotating: true, angularVelocityRadPerSec: angVel, motionRefSec: world.NowSec);
+                    id: AidStart + (uint)i, isRotating: true, angularVelocityRadPerSec: angVel, motionRefSec: world.NowSec, actionId: AidStart);
                 sink.SubmitHazard(in spec);
             }
         }

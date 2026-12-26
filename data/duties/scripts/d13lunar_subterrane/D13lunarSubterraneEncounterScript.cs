@@ -86,8 +86,8 @@ public sealed class D13lunarSubterraneEncounterScript : MultiBossEncounterScript
                 if (!_warningActive || world.NowSec > _endSec + 0.1f)
                     return;
                 var start = MathF.Max(world.NowSec, _endSec - 0.35f);
-                var north = HazardSpec.Rect(new Vector2(0f, 37.5f), 0f, 2.5f, 19.5f, start, _endSec, backLengthYalms: 2.5f, id: 34813u);
-                var south = HazardSpec.Rect(new Vector2(0f, 82.5f), 0f, 2.5f, 19.5f, start, _endSec, backLengthYalms: 2.5f, id: 34814u);
+                var north = HazardSpec.Rect(new Vector2(0f, 37.5f), 0f, 2.5f, 19.5f, start, _endSec, backLengthYalms: 2.5f, id: 34813u, actionId: 34813u);
+                var south = HazardSpec.Rect(new Vector2(0f, 82.5f), 0f, 2.5f, 19.5f, start, _endSec, backLengthYalms: 2.5f, id: 34814u, actionId: 34814u);
                 sink.SubmitHazard(in north);
                 sink.SubmitHazard(in south);
             }
@@ -151,7 +151,7 @@ public sealed class D13lunarSubterraneEncounterScript : MultiBossEncounterScript
                     ref readonly var kb = ref _kbs[i];
                     var start = MathF.Max(world.NowSec, kb.EndSec - 0.35f);
                     var back = MathF.Max(0f, 20f - length);
-                    var h = HazardSpec.Rect(kb.OriginXZ, kb.FacingRad, length, 5f, start, kb.EndSec, backLengthYalms: back, id: 34819u + (uint)i);
+                    var h = HazardSpec.Rect(kb.OriginXZ, kb.FacingRad, length, 5f, start, kb.EndSec, backLengthYalms: back, id: 34819u + (uint)i, actionId: 34819u);
                     sink.SubmitHazard(in h);
                 }
 
@@ -239,7 +239,7 @@ public sealed class D13lunarSubterraneEncounterScript : MultiBossEncounterScript
                     {
                         for (var i = 0; i < 2; i++)
                         {
-                            var spec = HazardSpec.Rect(_aoes[i].OriginXZ, _aoes[i].FacingRad, 40f, 5f, MathF.Max(world.NowSec, kbEnd - 0.35f), kbEnd, id: 34820u + (uint)i);
+                            var spec = HazardSpec.Rect(_aoes[i].OriginXZ, _aoes[i].FacingRad, 40f, 5f, MathF.Max(world.NowSec, kbEnd - 0.35f), kbEnd, id: 34820u + (uint)i, actionId: 34820u);
                             sink.SubmitHazard(in spec);
                         }
                     }
@@ -253,7 +253,7 @@ public sealed class D13lunarSubterraneEncounterScript : MultiBossEncounterScript
                 {
                     ref readonly var a = ref _aoes[i];
                     var start = MathF.Max(world.NowSec, a.EndSec - 0.35f);
-                    var spec = HazardSpec.Rect(a.OriginXZ, a.FacingRad, 40f, 5f, start, a.EndSec, id: 34820u + (uint)i, dangerWeight: 3f);
+                    var spec = HazardSpec.Rect(a.OriginXZ, a.FacingRad, 40f, 5f, start, a.EndSec, id: 34820u + (uint)i, dangerWeight: 3f, actionId: 34820u);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -310,7 +310,7 @@ public sealed class D13lunarSubterraneEncounterScript : MultiBossEncounterScript
                 {
                     ref readonly var e = ref _entries[i];
                     var start = MathF.Max(world.NowSec, e.EndSec - 0.35f);
-                    var spec = HazardSpec.Rect(e.OriginXZ, e.FacingRad, e.Length, 4.5f, start, e.EndSec, id: 34817u + (uint)i, dangerWeight: i == 0 ? 3f : 1.5f);
+                    var spec = HazardSpec.Rect(e.OriginXZ, e.FacingRad, e.Length, 4.5f, start, e.EndSec, id: 34817u + (uint)i, dangerWeight: i == 0 ? 3f : 1.5f, actionId: 34817u);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -394,7 +394,7 @@ public sealed class D13lunarSubterraneEncounterScript : MultiBossEncounterScript
                 {
                     ref readonly var a = ref _aoes[i];
                     var start = MathF.Max(world.NowSec, a.EndSec - 0.35f);
-                    var spec = HazardSpec.Cross(a.OriginXZ, a.FacingRad, 40f, 4f, start, a.EndSec, id: 34789u + (uint)i);
+                    var spec = HazardSpec.Cross(a.OriginXZ, a.FacingRad, 40f, 4f, start, a.EndSec, id: 34789u + (uint)i, actionId: 34789u);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -469,7 +469,7 @@ public sealed class D13lunarSubterraneEncounterScript : MultiBossEncounterScript
             {
                 if (_donutActive && world.NowSec <= _endSec + 0.1f)
                 {
-                    var spec = HazardSpec.Donut(ArenaCenter, 20f, 23f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 35011u, dangerWeight: 3f);
+                    var spec = HazardSpec.Donut(ArenaCenter, 20f, 23f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 35011u, dangerWeight: 3f, actionId: 35011u);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -520,7 +520,7 @@ public sealed class D13lunarSubterraneEncounterScript : MultiBossEncounterScript
                     ref readonly var a = ref _aoes[i];
                     var start = MathF.Max(world.NowSec, a.EndSec - 0.35f);
                     var weight = _count > 16 ? 2.5f : 1.5f;
-                    var spec = HazardSpec.Circle(a.OriginXZ, 5f, start, a.EndSec, id: 34994u + (uint)i, dangerWeight: weight);
+                    var spec = HazardSpec.Circle(a.OriginXZ, 5f, start, a.EndSec, id: 34994u + (uint)i, dangerWeight: weight, actionId: 34994u);
                     sink.SubmitHazard(in spec);
                 }
             }

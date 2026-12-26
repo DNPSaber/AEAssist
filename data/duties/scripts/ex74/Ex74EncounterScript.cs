@@ -894,6 +894,9 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                 }
                 else if (_storedOverdraught == 2)
                 {
+                    var slots = default(SlotCandidateBuffer8);
+                    var slotCount = 0;
+                    GoalHintSpec singleGoal = default;
                     for (var i = 0; i < world.Party.Length; i++)
                     {
                         ref readonly var m = ref world.Party[i];
@@ -901,7 +904,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                             continue;
                         if (m.Role == JobRole.Tank || m.Role == JobRole.Healer)
                         {
-                            sink.SubmitGoal(new GoalHintSpec
+                            singleGoal = new GoalHintSpec
                             {
                                 Kind = GoalHintKind.StackOnAlly,
                                 TargetXZ = m.PosXZ,
@@ -911,8 +914,35 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                                 Weight = 3f,
                                 StartSec = _overdraughtStartSec,
                                 EndSec = _overdraughtEndSec
-                            });
+                            };
+                            if (slotCount < 8)
+                            {
+                                slots[slotCount] = new SlotCandidateSpec
+                                {
+                                    SlotIndex = (byte)slotCount,
+                                    AnchorXZ = m.PosXZ,
+                                    CoreRadiusYalms = 5f,
+                                    AllowedPositions = PartyPositionMask.All,
+                                    IsVitalSlot = false
+                                };
+                                slotCount++;
+                            }
                         }
+                    }
+                    if (slotCount == 1)
+                        sink.SubmitGoal(in singleGoal);
+                    else if (slotCount >= 2)
+                    {
+                        sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                        {
+                            RuleId = AidPlasmaSpread,
+                            StageIndex = 0,
+                            Mode = SlotAssignmentMode.PriorityQueue,
+                            SlotCount = (byte)slotCount,
+                            Slots = slots,
+                            ResolveAtSec = _overdraughtEndSec,
+                            AllowedPartyMask = PartyBitMask.All8
+                        });
                     }
                 }
             }
@@ -1156,12 +1186,15 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
 
             if (_stackActive)
             {
+                var slots = default(SlotCandidateBuffer8);
+                var slotCount = 0;
+                GoalHintSpec singleGoal = default;
                 for (var i = 0; i < world.Party.Length; i++)
                 {
                     ref readonly var m = ref world.Party[i];
                     if (m.IsAlive && m.Role == JobRole.Healer)
                     {
-                        sink.SubmitGoal(new GoalHintSpec
+                        singleGoal = new GoalHintSpec
                         {
                             Kind = GoalHintKind.StackOnAlly,
                             TargetXZ = m.PosXZ,
@@ -1171,8 +1204,35 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                             Weight = 3.5f,
                             StartSec = _ssStartSec,
                             EndSec = _ssEndSec
-                        });
+                        };
+                        if (slotCount < 8)
+                        {
+                            slots[slotCount] = new SlotCandidateSpec
+                            {
+                                SlotIndex = (byte)slotCount,
+                                AnchorXZ = m.PosXZ,
+                                CoreRadiusYalms = 6f,
+                                AllowedPositions = PartyPositionMask.All,
+                                IsVitalSlot = false
+                            };
+                            slotCount++;
+                        }
                     }
+                }
+                if (slotCount == 1)
+                    sink.SubmitGoal(in singleGoal);
+                else if (slotCount >= 2)
+                {
+                    sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                    {
+                        RuleId = 0xE7401u,
+                        StageIndex = 0,
+                        Mode = SlotAssignmentMode.PriorityQueue,
+                        SlotCount = (byte)slotCount,
+                        Slots = slots,
+                        ResolveAtSec = _ssEndSec,
+                        AllowedPartyMask = PartyBitMask.All8
+                    });
                 }
             }
 
@@ -1870,13 +1930,16 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
 
             if (_stackQueueCount > 0 && !_conductors.IsEmpty)
             {
+                var slots = default(SlotCandidateBuffer8);
+                var slotCount = 0;
+                GoalHintSpec singleGoal = default;
                 for (var i = 0; i < world.Party.Length; i++)
                 {
                     ref readonly var m = ref world.Party[i];
                     var slot = m.PartySlot >= 0 ? m.PartySlot : i;
                     if (!m.IsAlive || !_conductors.Has(slot))
                         continue;
-                    sink.SubmitGoal(new GoalHintSpec
+                    singleGoal = new GoalHintSpec
                     {
                         Kind = GoalHintKind.StackOnAlly,
                         TargetXZ = m.PosXZ,
@@ -1886,6 +1949,33 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                         Weight = 4f,
                         StartSec = _stackStartSec,
                         EndSec = _stackEndSec
+                    };
+                    if (slotCount < 8)
+                    {
+                        slots[slotCount] = new SlotCandidateSpec
+                        {
+                            SlotIndex = (byte)slotCount,
+                            AnchorXZ = m.PosXZ,
+                            CoreRadiusYalms = 13f,
+                            AllowedPositions = PartyPositionMask.All,
+                            IsVitalSlot = false
+                        };
+                        slotCount++;
+                    }
+                }
+                if (slotCount == 1)
+                    sink.SubmitGoal(in singleGoal);
+                else if (slotCount >= 2)
+                {
+                    sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                    {
+                        RuleId = AidHailOfThunder1,
+                        StageIndex = 0,
+                        Mode = SlotAssignmentMode.PriorityQueue,
+                        SlotCount = (byte)slotCount,
+                        Slots = slots,
+                        ResolveAtSec = _stackEndSec,
+                        AllowedPartyMask = PartyBitMask.All8
                     });
                 }
             }

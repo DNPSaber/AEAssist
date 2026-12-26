@@ -98,7 +98,7 @@ public sealed class D03bardamsMettleEncounterScript : MultiBossEncounterScript
             {
                 if (!_active)
                     return;
-                var spec = HazardSpec.Rect(_originXZ, _facingRad, 42.8f, 3f, _startSec, _endSec, id: AidFeatherSquall, dangerWeight: 2f);
+                var spec = HazardSpec.Rect(_originXZ, _facingRad, 42.8f, 3f, _startSec, _endSec, id: AidFeatherSquall, actionId: AidFeatherSquall, dangerWeight: 2f);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -218,7 +218,7 @@ public sealed class D03bardamsMettleEncounterScript : MultiBossEncounterScript
                 if (_targetId == world.Player.EntityId)
                 {
                     // Distance-falloff charge: keep targeted player >= 23y away from boss.
-                    var spec = HazardSpec.Circle(boss.PosXZ, MinDistance, _startSec, _endSec, id: AidRush, dangerWeight: 2f);
+                    var spec = HazardSpec.Circle(boss.PosXZ, MinDistance, _startSec, _endSec, id: AidRush, actionId: AidRush, dangerWeight: 2f);
                     sink.SubmitHazard(in spec);
                     return;
                 }
@@ -230,7 +230,7 @@ public sealed class D03bardamsMettleEncounterScript : MultiBossEncounterScript
                 if (len <= 0.1f)
                     return;
                 var facing = MechanicsMath.FacingFromDirection(delta);
-                var rect = HazardSpec.Rect(boss.PosXZ, facing, len, HalfWidth, _startSec, _endSec, id: AidRush, dangerWeight: 2f);
+                var rect = HazardSpec.Rect(boss.PosXZ, facing, len, HalfWidth, _startSec, _endSec, id: AidRush, actionId: AidRush, dangerWeight: 2f);
                 sink.SubmitHazard(in rect);
             }
         }
@@ -476,7 +476,7 @@ public sealed class D03bardamsMettleEncounterScript : MultiBossEncounterScript
                     var start = MathF.Max(world.NowSec, s.EndSec - 0.5f);
                     if (s.Step == 0)
                     {
-                        var cone = HazardSpec.Cone(s.OriginXZ, s.FacingRad, 6.5f, HalfAngleRad, start, s.EndSec, id: AidHeavyStrike1);
+                        var cone = HazardSpec.Cone(s.OriginXZ, s.FacingRad, 6.5f, HalfAngleRad, start, s.EndSec, id: AidHeavyStrike1, actionId: AidHeavyStrike1);
                         sink.SubmitHazard(in cone);
                     }
                     else
@@ -487,6 +487,7 @@ public sealed class D03bardamsMettleEncounterScript : MultiBossEncounterScript
                         var sector = new HazardSpec
                         {
                             Id = id,
+                            ActionId = id,
                             Shape = HazardShape.DonutSector,
                             Certainty = HazardCertainty.DeterministicStatic,
                             OriginXZ = s.OriginXZ,
@@ -585,17 +586,17 @@ public sealed class D03bardamsMettleEncounterScript : MultiBossEncounterScript
             {
                 if (_step == 0)
                 {
-                    var spec = HazardSpec.Circle(_seqOriginXZ, 10f, world.NowSec, _seqEndSec, id: AidTremblor1);
+                    var spec = HazardSpec.Circle(_seqOriginXZ, 10f, world.NowSec, _seqEndSec, id: AidTremblor1, actionId: AidTremblor1);
                     sink.SubmitHazard(in spec);
                 }
                 else if (_step == 1)
                 {
-                    var spec = HazardSpec.Donut(_seqOriginXZ, 10f, 20f, world.NowSec, _seqEndSec, id: AidTremblor2);
+                    var spec = HazardSpec.Donut(_seqOriginXZ, 10f, 20f, world.NowSec, _seqEndSec, id: AidTremblor2, actionId: AidTremblor2);
                     sink.SubmitHazard(in spec);
                 }
                 else if (_standaloneActive)
                 {
-                    var spec = HazardSpec.Donut(_standaloneOriginXZ, 10f, 20f, world.NowSec, _standaloneEndSec, id: AidTremblor2);
+                    var spec = HazardSpec.Donut(_standaloneOriginXZ, 10f, 20f, world.NowSec, _standaloneEndSec, id: AidTremblor2, actionId: AidTremblor2);
                     sink.SubmitHazard(in spec);
                 }
             }

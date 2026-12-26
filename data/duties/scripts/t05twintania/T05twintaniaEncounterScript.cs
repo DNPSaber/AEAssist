@@ -464,7 +464,7 @@ public sealed class T05twintaniaEncounterScript : EncounterModule, IEncounterScr
                 facing = delta.LengthSquared() > 0.01f ? MathF.Atan2(delta.X, delta.Y) : boss.FacingRad;
             }
 
-            sink.SubmitHazard(HazardSpec.Rect(boss.PosXZ, facing, 35f, 6f, _startSec, endSec, id: DivebombActionId, dangerWeight: 5f));
+            sink.SubmitHazard(HazardSpec.Rect(boss.PosXZ, facing, 35f, 6f, _startSec, endSec, id: DivebombActionId, dangerWeight: 5f, actionId: DivebombActionId));
         }
     }
 
@@ -707,7 +707,7 @@ public sealed class T05twintaniaEncounterScript : EncounterModule, IEncounterScr
         {
             for (var i = 0; i < _predictedCount; i++)
             {
-                sink.SubmitHazard(HazardSpec.Circle(_predicted[i], 2f, world.NowSec, _predictedEndSec, id: TwisterCastActionId ^ ((uint)i + 1u), dangerWeight: 6f));
+                sink.SubmitHazard(HazardSpec.Circle(_predicted[i], 2f, world.NowSec, _predictedEndSec, id: TwisterCastActionId ^ ((uint)i + 1u), dangerWeight: 6f, actionId: TwisterCastActionId));
             }
 
             for (var i = 0; i < world.Actors.Length; i++)
@@ -955,7 +955,7 @@ public sealed class T05twintaniaEncounterScript : EncounterModule, IEncounterScr
                         ownerEntityId: ally.EntityId,
                         id: LiquidHellBossActionId ^ ((uint)i + 1u),
                         dangerWeight: 2.5f,
-                        targetPartyMask: world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8));
+                        targetPartyMask: world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8, actionId: LiquidHellBossActionId));
                 }
             }
         }

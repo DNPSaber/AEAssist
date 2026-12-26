@@ -58,7 +58,7 @@ public sealed class DF1d11037EncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public D021VoidSoulcounterModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -66,7 +66,8 @@ public sealed class DF1d11037EncounterScript : MultiBossEncounterScript
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            // Unbounded reason: Multi-room dynamic arena: 3 separate custom polygons selected by primary.PosRot.X
+            b.BaseArena(ArenaBoundsSpec.Unbounded());
             b.SimpleAoe(912u, HazardShape.Cone, 7f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         }
 

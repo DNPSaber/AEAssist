@@ -60,7 +60,8 @@ public static class ObstacleProtectionHelper
         byte? excludeAnimState1 = null,
         byte? excludeAnimState2 = null,
         byte? excludeEventState = null,
-        float dangerWeight = 6f)
+        float dangerWeight = 6f,
+        uint actionId = 0u)
     {
         if (protectedDataIds.IsEmpty)
             return;
@@ -81,11 +82,14 @@ public static class ObstacleProtectionHelper
             var id = baseHazardId ^ unchecked((uint)actor.EntityId) ^ unchecked((uint)(actor.EntityId >> 32));
             sink.SubmitHazard(HazardSpec.Circle(
                 actor.PosXZ, rad, startSec, endSec,
-                HazardCertainty.DeterministicStatic, actor.EntityId, id, dangerWeight));
+                HazardCertainty.DeterministicStatic, actor.EntityId, id, dangerWeight, actionId: actionId));
         }
     }
 
-    /// <summary>为直线分摊（LineStack）玩家发射受保护障碍物后方的锥形排斥阴影（防止射穿岩石）。</summary>
+    /// <summary>
+    /// 为直线分摊（LineStack）玩家发射受保护障碍物后方的锥形排斥阴影（防止射穿岩石）。
+    /// 分摊类调用方应保持 <paramref name="actionId"/> 为 0，避免将保护锥写入可躲避伤害追踪表而破坏承伤豁免。
+    /// </summary>
     public static void EmitLineStackProtectionCones(
         in EncounterWorldView world,
         IMechanicSink sink,
@@ -101,7 +105,8 @@ public static class ObstacleProtectionHelper
         byte? excludeAnimState1 = null,
         byte? excludeAnimState2 = null,
         byte? excludeEventState = null,
-        float dangerWeight = 6f)
+        float dangerWeight = 6f,
+        uint actionId = 0u)
     {
         if (protectedDataIds.IsEmpty)
             return;
@@ -128,7 +133,7 @@ public static class ObstacleProtectionHelper
             var id = baseHazardId ^ unchecked((uint)actor.EntityId) ^ unchecked((uint)(actor.EntityId >> 32));
             sink.SubmitHazard(HazardSpec.Cone(
                 sourcePosXZ, angle, MathF.Max(maxRangeYalms, 20f), halfAngle, startSec, endSec,
-                HazardCertainty.DeterministicStatic, actor.EntityId, id, dangerWeight));
+                HazardCertainty.DeterministicStatic, actor.EntityId, id, dangerWeight, actionId: actionId));
         }
     }
 

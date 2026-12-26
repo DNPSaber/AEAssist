@@ -164,8 +164,8 @@ public sealed class Pilgrimstraverse1288EncounterScript : EncounterModule, IEnco
                 ref readonly var e = ref _aoes[i];
                 var weight = i == 0 && _aoeCount > 1 ? 2.5f : 1.5f;
                 var spec = e.IsCircle
-                    ? HazardSpec.Circle(e.OriginXZ, 30f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight)
-                    : HazardSpec.Rect(e.OriginXZ, e.FacingRad, e.Length, 2f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight);
+                    ? HazardSpec.Circle(e.OriginXZ, 30f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight, actionId: AidStaticShock)
+                    : HazardSpec.Rect(e.OriginXZ, e.FacingRad, e.Length, 2f, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight, actionId: AidStalkingStatic);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -297,7 +297,7 @@ public sealed class Pilgrimstraverse1288EncounterScript : EncounterModule, IEnco
             var doomed = world.HasStatus(world.Player.EntityId, SidShadowOfDeath);
             if (!doomed)
             {
-                sink.SubmitHazard(HazardSpec.Cone(_originXZ, _facingRad, 40f, MathF.PI * 0.5f, _startSec, _endSec, id: AidProfaneWaul, dangerWeight: 2.5f));
+                sink.SubmitHazard(HazardSpec.Cone(_originXZ, _facingRad, 40f, MathF.PI * 0.5f, _startSec, _endSec, id: AidProfaneWaul, actionId: AidProfaneWaul, dangerWeight: 2.5f));
                 return;
             }
 

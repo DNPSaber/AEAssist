@@ -144,9 +144,9 @@ public sealed class DW1d21245EncounterScript : MultiBossEncounterScript
                 var endSec = MathF.Max(_nextHitSec, world.NowSec + 0.25f);
                 var hazard = _step switch
                 {
-                    0 => HazardSpec.Circle(_centerXZ, 10f, world.NowSec, endSec, id: PlainPoundId),
-                    1 => HazardSpec.Donut(_centerXZ, 10f, 20f, world.NowSec, endSec, id: TremblorId),
-                    _ => HazardSpec.Donut(_centerXZ, 20f, 30f, world.NowSec, endSec, id: EarthquakeId)
+                    0 => HazardSpec.Circle(_centerXZ, 10f, world.NowSec, endSec, id: PlainPoundId, actionId: PlainPoundId),
+                    1 => HazardSpec.Donut(_centerXZ, 10f, 20f, world.NowSec, endSec, id: TremblorId, actionId: TremblorId),
+                    _ => HazardSpec.Donut(_centerXZ, 20f, 30f, world.NowSec, endSec, id: EarthquakeId, actionId: EarthquakeId)
                 };
                 sink.SubmitHazard(in hazard);
             }
@@ -269,13 +269,13 @@ public sealed class DW1d21245EncounterScript : MultiBossEncounterScript
                 var endSec = MathF.Max(_endSec, world.NowSec + 0.5f);
 
                 // Central flooded channel between SafeIslandNorth (Z <= -154) and SafeIslandSouth (Z >= -113.7).
-                var centerWater = HazardSpec.Rect(new Vector2(-179.2f, -153.5f), 0f, 39.5f, 30f, _startSec, endSec, id: ActionId);
+                var centerWater = HazardSpec.Rect(new Vector2(-179.2f, -153.5f), 0f, 39.5f, 30f, _startSec, endSec, id: ActionId, actionId: ActionId);
                 sink.SubmitHazard(in centerWater);
 
                 // Flanking water west/east of the two dry islands so players climb fully onto dry land.
-                var northWestWater = HazardSpec.Rect(new Vector2(-191.5f, -168f), 0f, 15f, 14f, _startSec, endSec, id: ActionId + 1u);
-                var southWestWater = HazardSpec.Rect(new Vector2(-196.5f, -114f), 0f, 18f, 8.5f, _startSec, endSec, id: ActionId + 2u);
-                var southEastWater = HazardSpec.Rect(new Vector2(-163.5f, -114f), 0f, 18f, 10f, _startSec, endSec, id: ActionId + 3u);
+                var northWestWater = HazardSpec.Rect(new Vector2(-191.5f, -168f), 0f, 15f, 14f, _startSec, endSec, id: ActionId + 1u, actionId: ActionId);
+                var southWestWater = HazardSpec.Rect(new Vector2(-196.5f, -114f), 0f, 18f, 8.5f, _startSec, endSec, id: ActionId + 2u, actionId: ActionId);
+                var southEastWater = HazardSpec.Rect(new Vector2(-163.5f, -114f), 0f, 18f, 10f, _startSec, endSec, id: ActionId + 3u, actionId: ActionId);
                 sink.SubmitHazard(in northWestWater);
                 sink.SubmitHazard(in southWestWater);
                 sink.SubmitHazard(in southEastWater);

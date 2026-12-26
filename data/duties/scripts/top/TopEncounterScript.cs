@@ -574,7 +574,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
 
         public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
-            if (tether.TetherId != TetherBlaster)
+            if (tether.TetherId != 0u && tether.TetherId != TetherBlaster)
                 return;
             RemoveTether(source.EntityId);
         }

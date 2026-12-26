@@ -18,7 +18,7 @@ public sealed class Ex8diamondweaponEncounterScript : EcsEncounterModule
     public override uint TerritoryId => MapTerritoryId;
 
     public Ex8diamondweaponEncounterScript()
-        : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+        : base(ArenaBoundsSpec.Unbounded())
     {
         RegisterComponents();
     }
@@ -26,7 +26,8 @@ public sealed class Ex8diamondweaponEncounterScript : EcsEncounterModule
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: Shadowbringers/Extreme/Ex8DiamondWeapon/Ex8DiamondWeapon.cs
-        b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+        // Unbounded reason: Disconnected 2-deck arena (BothShips): LeftDeck (80,100) 10x20, RightDeck (120,100) 10x20 with 20y void gap; single static ArenaBoundsSpec cannot exclude void gap
+        b.BaseArena(ArenaBoundsSpec.Unbounded());
         b.Oid(0x32DFu, 10, isBoss: true);
 
         // Existing verified SimpleAOEs and hints

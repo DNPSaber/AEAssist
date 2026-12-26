@@ -92,7 +92,7 @@ public sealed class DR2d11366EncounterScript : MultiBossEncounterScript
             {
                 if (!_active)
                     return;
-                var spec = HazardSpec.Cone(_originXZ, _facingRad, 14f, HalfAngleRad, _startSec, _endSec, id: AidTuskButt, dangerWeight: 2f);
+                var spec = HazardSpec.Cone(_originXZ, _facingRad, 14f, HalfAngleRad, _startSec, _endSec, id: AidTuskButt, actionId: AidTuskButt, dangerWeight: 2f);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -199,7 +199,7 @@ public sealed class DR2d11366EncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var c = ref _circles[i];
-                    var spec = HazardSpec.Circle(c.OriginXZ, 10f, c.StartSec, c.EndSec, id: c.ActionId ^ unchecked((uint)c.CasterId), dangerWeight: 1f);
+                    var spec = HazardSpec.Circle(c.OriginXZ, 10f, c.StartSec, c.EndSec, id: c.ActionId ^ unchecked((uint)c.CasterId), actionId: c.ActionId, dangerWeight: 1f);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -321,7 +321,7 @@ public sealed class DR2d11366EncounterScript : MultiBossEncounterScript
                 if (!_active)
                     return;
 
-                var gaolCircle = HazardSpec.Circle(_gaolPosXZ, 8f, world.NowSec, _gaolEndSec, id: AidWhirlingGaol, dangerWeight: 2f);
+                var gaolCircle = HazardSpec.Circle(_gaolPosXZ, 8f, world.NowSec, _gaolEndSec, id: AidWhirlingGaol, actionId: AidWhirlingGaol, dangerWeight: 2f);
                 sink.SubmitHazard(in gaolCircle);
 
                 var blockers = default(LineOfSightBlockerBuffer16);

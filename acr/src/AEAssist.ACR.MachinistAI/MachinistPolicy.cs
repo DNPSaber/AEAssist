@@ -93,6 +93,7 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
     private FrameSliceMemo<EntitySnapshot, int> _circleHitsMemo;
     private FrameSliceMemo<PartyMemberSnapshot, bool> _partyBufferMemo;
     private GcdForecastMemo _gcdForecastMemo;
+    private readonly MachinistNoSplashFrame _noSplash = new();
 
     internal ICombatTimeline? TimelineSource => timelineSource;
 
@@ -122,6 +123,8 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
     /// <summary>评估当前帧 GCD 动作并输出命中规则标识。</summary>
     internal ResolverResult Gcd(ICombatFrame frame, ICallbackContext? context, out string? ruleId)
     {
+        using var filtered = _noSplash.Bind(frame, context);
+        frame = filtered ?? frame;
         if (!_tracker.IsCountdownCancelled
             && !ChannelGuard.IsChannelingOrStarting(frame, ChannelGuard.MachinistFlamethrowerStatus, FlamethrowerKey)
             && frame.ExecutionWindow.PrePullOpenMs is not > 0
@@ -173,6 +176,8 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
     /// <summary>评估当前帧 oGCD 动作并输出命中规则标识。</summary>
     public ResolverResult Ogcd(ICombatFrame frame, IResolverContext? context, out string? ruleId)
     {
+        using var filtered = _noSplash.Bind(frame, context);
+        frame = filtered ?? frame;
         // 过热尾发会立即退热，按本次短 GCD 限制单插，待确认的能力技也占槽。
         var window = frame.ExecutionWindow;
         if (window.GcdDurationMs is > 0 and <= MachinistJobFacts.BlazingGcdMs
@@ -914,7 +919,10 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
     }
 
     internal static bool HasSelfStatus(ICombatFrame frame, uint status, long afterMs = 0) =>
-        FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, status) > afterMs;
+        // 禁止溅射期间不能消费的预备状态不应阻止野火和超荷。
+        !(frame is MachinistNoSplashFrame { BlocksCircle: true }
+            && status is MachinistJobFacts.FullMetalMachinist or MachinistJobFacts.ExcavatorReady)
+        && FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, status) > afterMs;
 
     internal static ResolverResult Self(ActionCatalogEntry entry) =>
         IntentBuild.Ogcd(entry.Key, target: ActionTarget.Self);

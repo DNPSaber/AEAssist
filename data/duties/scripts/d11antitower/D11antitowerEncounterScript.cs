@@ -198,7 +198,7 @@ public sealed class D11antitowerEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var c = ref _chirps[i];
-                    sink.SubmitHazard(HazardSpec.Circle(c.PosXZ, RadiusYalms, c.StartSec, c.EndSec, ownerEntityId: c.EntityId, id: c.HazardId));
+                    sink.SubmitHazard(HazardSpec.Circle(c.PosXZ, RadiusYalms, c.StartSec, c.EndSec, ownerEntityId: c.EntityId, id: c.HazardId, actionId: AidDiscordantHarmony));
                 }
             }
 
@@ -273,7 +273,7 @@ public sealed class D11antitowerEncounterScript : MultiBossEncounterScript
 
                 sink.SubmitHazard(HazardSpec.Cone(
                     _originXZ, _facingRad, RangeYalms, HalfAngleRad,
-                    _startSec, _endSec, id: AidOdiousCroak));
+                    _startSec, _endSec, id: AidOdiousCroak, actionId: AidOdiousCroak));
             }
         }
     }
@@ -455,7 +455,7 @@ public sealed class D11antitowerEncounterScript : MultiBossEncounterScript
                     sink.SubmitHazard(HazardSpec.Rect(
                         boss.PosXZ, facing, dist + ChargeHalfWidthYalms, ChargeHalfWidthYalms,
                         _startSec, _endSec, certainty: HazardCertainty.AllyOwnedDynamic,
-                        ownerEntityId: boss.EntityId, id: AidJounce, dangerWeight: 2f));
+                        ownerEntityId: boss.EntityId, id: AidJounce, actionId: AidJounce, dangerWeight: 2f));
                 }
             }
         }
@@ -704,7 +704,7 @@ public sealed class D11antitowerEncounterScript : MultiBossEncounterScript
                 {
                     sink.SubmitHazard(HazardSpec.Cone(
                         boss.PosXZ, facing, ConeRangeYalms, ConeHalfAngleRad,
-                        _startSec, _endSec, HazardCertainty.AllyOwnedDynamic, _targetId, AidTerrifyingGlance, dangerWeight: 2f));
+                        _startSec, _endSec, HazardCertainty.AllyOwnedDynamic, _targetId, AidTerrifyingGlance, dangerWeight: 2f, actionId: AidTerrifyingGlance));
                 }
 
                 var inCone = world.Player.EntityId == _targetId;

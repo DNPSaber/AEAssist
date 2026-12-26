@@ -173,7 +173,7 @@ public sealed class D09alzadaalsLegacyEncounterScript : MultiBossEncounterScript
                 {
                     sink.SubmitHazard(HazardSpec.Circle(
                         _activeSet[i], CircleRadius, _startSec, _activationSec,
-                        HazardCertainty.DeterministicStatic, 0UL, 0x093E0000u + (uint)i, dangerWeight: 2f));
+                        HazardCertainty.DeterministicStatic, 0UL, 0x093E0000u + (uint)i, dangerWeight: 2f, actionId: AidManaExplosion));
                 }
             }
         }
@@ -241,7 +241,7 @@ public sealed class D09alzadaalsLegacyEncounterScript : MultiBossEncounterScript
                     ref readonly var t = ref _traps[i];
                     sink.SubmitHazard(HazardSpec.Rect(
                         t.OriginXZ, t.FacingRad, 6f, 3f, t.StartSec, MathF.Max(t.EndSec, world.NowSec + 0.5f),
-                        id: t.HazardId, dangerWeight: 2f));
+                        id: t.HazardId, dangerWeight: 2f, actionId: AidTraps));
                 }
             }
         }
@@ -417,7 +417,7 @@ public sealed class D09alzadaalsLegacyEncounterScript : MultiBossEncounterScript
 
                 sink.SubmitHazard(HazardSpec.Circle(
                     ArenaCenterXZ, 6f, _startSec, MathF.Max(_endSec, world.NowSec + 1.0f),
-                    HazardCertainty.DeterministicStatic, 0UL, 0x092B0001u, dangerWeight: 2f));
+                    HazardCertainty.DeterministicStatic, 0UL, 0x092B0001u, dangerWeight: 2f, actionId: AidArticulatedBits));
             }
         }
 
@@ -658,7 +658,7 @@ public sealed class D09alzadaalsLegacyEncounterScript : MultiBossEncounterScript
                     ref readonly var c = ref _cones[i];
                     sink.SubmitHazard(HazardSpec.Cone(
                         ArenaCenterXZ, c.FacingRad, 30f, ConeHalfAngle, c.StartSec, c.EndSec,
-                        id: c.HazardId, dangerWeight: 2f));
+                        id: c.HazardId, dangerWeight: 2f, actionId: AidCannonReflection));
                 }
 
                 for (var i = 0; i < maxRects; i++)
@@ -666,7 +666,7 @@ public sealed class D09alzadaalsLegacyEncounterScript : MultiBossEncounterScript
                     ref readonly var r = ref _rects[i];
                     sink.SubmitHazard(HazardSpec.Rect(
                         r.OriginXZ, r.FacingRad, r.Length, 4f, r.StartSec, r.EndSec,
-                        id: r.HazardId, dangerWeight: 2f));
+                        id: r.HazardId, dangerWeight: 2f, actionId: AidAssaultCannonShort));
                 }
             }
 

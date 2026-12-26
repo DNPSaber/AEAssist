@@ -47,8 +47,9 @@ public sealed class D12aurumValeEncounterScript : MultiBossEncounterScript
 
     private sealed class D122CoincounterModule : EncounterModule
     {
+        // Source: data/duties/flows/1331.flow.json (boss_2_d122coincounter, DataId 19213)
         public D122CoincounterModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Circle(new Vector2(-150.779f, -140.829f), 20f))
         {
             RegisterComponents();
         }

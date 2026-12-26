@@ -1758,7 +1758,7 @@ public sealed class M9sEncounterScript : EcsEncounterModule
                 ref readonly var t = ref _towers[i];
                 var id = AidPlummet ^ unchecked((uint)t.CasterId);
 
-                if (world.Player.Role == JobRole.Tank)
+                if (world.Player.Role == JobRole.Tank && _count == 1)
                 {
                     sink.SubmitGoal(new GoalHintSpec
                     {
@@ -1772,7 +1772,7 @@ public sealed class M9sEncounterScript : EcsEncounterModule
                         IsMandatory = true
                     });
                 }
-                else
+                else if (world.Player.Role != JobRole.Tank)
                 {
                     var avoidMask = !nonTankMask.IsEmpty ? nonTankMask : PartyBitMask.All8;
                     var avoid = HazardSpec.Circle(t.PosXZ, 3f, t.StartSec, t.EndSec, targetPartyMask: avoidMask, id: id, dangerWeight: 2f, actionId: AidPlummet);
@@ -2308,9 +2308,9 @@ public sealed class M9sEncounterScript : EcsEncounterModule
                 }
             }
 
-            for (var i = 0; i < _towerCount; i++)
+            if (_towerCount == 1)
             {
-                ref readonly var t = ref _towers[i];
+                ref readonly var t = ref _towers[0];
                 sink.SubmitGoal(new GoalHintSpec
                 {
                     Kind = GoalHintKind.SoakDisk,
@@ -2321,6 +2321,36 @@ public sealed class M9sEncounterScript : EcsEncounterModule
                     StartSec = t.StartSec,
                     EndSec = t.EndSec,
                     IsMandatory = true
+                });
+            }
+            else if (_towerCount >= 2)
+            {
+                var slots = default(SlotCandidateBuffer8);
+                var n = _towerCount < 8 ? _towerCount : 8;
+                var resolveSec = _towers[0].EndSec;
+                for (var i = 0; i < n; i++)
+                {
+                    slots[i] = new SlotCandidateSpec
+                    {
+                        SlotIndex = (byte)i,
+                        AnchorXZ = _towers[i].PosXZ,
+                        CoreRadiusYalms = 4f,
+                        AllowedPositions = PartyPositionMask.All,
+                        ForbiddenPartyMask = ~allowedMask & PartyBitMask.All8,
+                        IsVitalSlot = true
+                    };
+                    if (_towers[i].EndSec < resolveSec)
+                        resolveSec = _towers[i].EndSec;
+                }
+                sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                {
+                    RuleId = AidBloodyBondage,
+                    StageIndex = 0,
+                    Mode = SlotAssignmentMode.PriorityQueue,
+                    SlotCount = (byte)n,
+                    Slots = slots,
+                    ResolveAtSec = resolveSec,
+                    AllowedPartyMask = allowedMask
                 });
             }
         }
@@ -2686,7 +2716,7 @@ public sealed class M9sEncounterScript : EcsEncounterModule
 
         public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
-            if (tether.TetherId != TetherChains && tether.TetherId != TetherChainsStretched)
+            if (tether.TetherId != 0u && tether.TetherId != TetherChains && tether.TetherId != TetherChainsStretched)
                 return;
             if (source.PartySlot >= 0 && source.PartySlot < _tetheredBatBySlot.Length)
                 _tetheredBatBySlot[source.PartySlot] = 0UL;

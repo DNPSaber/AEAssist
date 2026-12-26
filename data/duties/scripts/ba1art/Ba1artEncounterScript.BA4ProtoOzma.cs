@@ -191,23 +191,31 @@ public sealed partial class Ba1artEncounterScript
                 if (_count == 0)
                     return;
 
-                var deadline = _entries[0].EndSec + 1.0f;
+                var minEndSec = float.MaxValue;
+                for (var i = 0; i < _count; i++)
+                {
+                    if (_entries[i].EndSec >= world.NowSec - 0.1f && _entries[i].EndSec < minEndSec)
+                        minEndSec = _entries[i].EndSec;
+                }
+                if (minEndSec == float.MaxValue)
+                    return;
+                var deadline = minEndSec + 1.0f;
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var e = ref _entries[i];
-                    if (e.EndSec >= deadline)
-                        break;
+                    if (e.EndSec < world.NowSec - 0.1f || e.EndSec >= deadline)
+                        continue;
 
                     switch (e.Shape)
                     {
                         case OzmaTransitionShape.Circle:
-                            sink.SubmitHazard(HazardSpec.Circle(e.OriginXZ, 27f, e.StartSec, e.EndSec, id: e.Id, dangerWeight: 2.5f));
+                            sink.SubmitHazard(HazardSpec.Circle(e.OriginXZ, 27f, e.StartSec, e.EndSec, id: e.Id, dangerWeight: 2.5f, actionId: AidMourningStar));
                             break;
                         case OzmaTransitionShape.Donut:
-                            sink.SubmitHazard(HazardSpec.Donut(e.OriginXZ, 17.5f, 38.5f, e.StartSec, e.EndSec, id: e.Id, dangerWeight: 2.5f));
+                            sink.SubmitHazard(HazardSpec.Donut(e.OriginXZ, 17.5f, 38.5f, e.StartSec, e.EndSec, id: e.Id, dangerWeight: 2.5f, actionId: AidFlareStar));
                             break;
                         case OzmaTransitionShape.Rect:
-                            sink.SubmitHazard(HazardSpec.Rect(e.OriginXZ, e.FacingRad, 40.5f, 5.5f, e.StartSec, e.EndSec, id: e.Id, dangerWeight: 2.5f));
+                            sink.SubmitHazard(HazardSpec.Rect(e.OriginXZ, e.FacingRad, 40.5f, 5.5f, e.StartSec, e.EndSec, id: e.Id, dangerWeight: 2.5f, actionId: AidExecration));
                             break;
                     }
                 }
@@ -320,7 +328,7 @@ public sealed partial class Ba1artEncounterScript
                     sink.SubmitHazard(HazardSpec.Rect(
                         origin, facing, 40.5f, 2f, _baitStartSec, _baitEndSec,
                         certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: tid,
-                        id: 0xB4020000u + (uint)i, dangerWeight: 1.5f));
+                        id: 0xB4020000u + (uint)i, dangerWeight: 1.5f, actionId: AidAutoAttackCube));
                 }
             }
 
@@ -452,7 +460,7 @@ public sealed partial class Ba1artEncounterScript
                         continue;
                     sink.SubmitHazard(HazardSpec.Circle(
                         closestPos[i], 4f, world.NowSec, world.NowSec + 1.5f,
-                        HazardCertainty.AllyOwnedDynamic, closestIds[i], 0xB4030000u + (uint)i, dangerWeight: 1.5f));
+                        HazardCertainty.AllyOwnedDynamic, closestIds[i], 0xB4030000u + (uint)i, dangerWeight: 1.5f, actionId: AidAutoAttackPyramid));
                 }
             }
         }
@@ -720,7 +728,7 @@ public sealed partial class Ba1artEncounterScript
                 {
                     sink.SubmitHazard(HazardSpec.Donut(
                         world.PrimaryBoss.PosXZ, 21.5f, 80f, _startSec, _endSec,
-                        id: 0xB4040001u, dangerWeight: 2f));
+                        id: 0xB4040001u, dangerWeight: 2f, actionId: AidHoly));
                 }
             }
         }
@@ -1046,7 +1054,7 @@ public sealed partial class Ba1artEncounterScript
                     sink.SubmitHazard(HazardSpec.Circle(
                         target.PosXZ, 18f, s.StartSec, s.EndSec,
                         HazardCertainty.AllyOwnedDynamic, s.TargetId,
-                        IconMeteorBait ^ unchecked((uint)s.TargetId), dangerWeight: 2f));
+                        IconMeteorBait ^ unchecked((uint)s.TargetId), dangerWeight: 2f, actionId: AidMeteorImpact));
                 }
             }
 
