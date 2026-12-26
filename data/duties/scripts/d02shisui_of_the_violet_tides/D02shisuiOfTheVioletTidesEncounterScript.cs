@@ -98,9 +98,9 @@ public sealed class D02shisuiOfTheVioletTidesEncounterScript : MultiBossEncounte
                 if (_targetId == 0UL)
                     return;
                 if (_targetId == world.Player.EntityId)
-                    sink.SubmitHazard(HazardSpec.Circle(center, 17.5f, world.NowSec, _endSec, id: DigestActionId, dangerWeight: 2f));
+                    sink.SubmitHazard(HazardSpec.Circle(center, 17.5f, world.NowSec, _endSec, id: DigestActionId, dangerWeight: 2f, actionId: DigestActionId));
                 else if (world.TryFindActor(_targetId, out var target))
-                    sink.SubmitHazard(HazardSpec.Circle(target.PosXZ, 5f, world.NowSec, _endSec, id: DigestActionId + 1u));
+                    sink.SubmitHazard(HazardSpec.Circle(target.PosXZ, 5f, world.NowSec, _endSec, id: DigestActionId + 1u, actionId: DigestActionId));
             }
         }
 
@@ -152,7 +152,7 @@ public sealed class D02shisuiOfTheVioletTidesEncounterScript : MultiBossEncounte
                 if (_targetId == 0UL || _targetId == world.Player.EntityId)
                     return;
                 if (world.TryFindActor(_targetId, out var target))
-                    sink.SubmitHazard(HazardSpec.Circle(target.PosXZ, 3f, world.NowSec, _endSec, id: CastId));
+                    sink.SubmitHazard(HazardSpec.Circle(target.PosXZ, 3f, world.NowSec, _endSec, id: CastId, actionId: CastId));
             }
         }
     }
@@ -231,7 +231,7 @@ public sealed class D02shisuiOfTheVioletTidesEncounterScript : MultiBossEncounte
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
                 if (_active)
-                    sink.SubmitHazard(HazardSpec.Circle(_originXZ, 13f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: KickActionId));
+                    sink.SubmitHazard(HazardSpec.Circle(_originXZ, 13f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: KickActionId, actionId: KickActionId));
             }
         }
 
@@ -356,7 +356,7 @@ public sealed class D02shisuiOfTheVioletTidesEncounterScript : MultiBossEncounte
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
                 if (_targetId != 0UL && _targetId == world.Player.EntityId)
-                    sink.SubmitHazard(HazardSpec.Circle(center, 18f, world.NowSec, _endSec, id: 9431u, dangerWeight: 1.5f));
+                    sink.SubmitHazard(HazardSpec.Circle(center, 18f, world.NowSec, _endSec, id: 9431u, dangerWeight: 1.5f, actionId: 9431u));
             }
         }
 
@@ -438,7 +438,7 @@ public sealed class D02shisuiOfTheVioletTidesEncounterScript : MultiBossEncounte
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
                 if (_splashCount >= 10)
-                    sink.SubmitHazard(HazardSpec.Circle(_posXZ, 13f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: BlackTideActionId));
+                    sink.SubmitHazard(HazardSpec.Circle(_posXZ, 13f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: BlackTideActionId, actionId: BlackTideActionId));
             }
         }
     }

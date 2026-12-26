@@ -323,7 +323,7 @@ public sealed class D06amaurotEncounterScript : MultiBossEncounterScript
 
                 if (_apoActive)
                 {
-                    var spec = HazardSpec.Rect(_apoOriginXZ, _apoFacingRad, 76f, 10f, MathF.Max(world.NowSec, _apoEndSec - 0.8f), _apoEndSec, id: AidApokalypsisFirst, dangerWeight: 2f);
+                    var spec = HazardSpec.Rect(_apoOriginXZ, _apoFacingRad, 76f, 10f, MathF.Max(world.NowSec, _apoEndSec - 0.8f), _apoEndSec, id: AidApokalypsisFirst, actionId: AidApokalypsisFirst, dangerWeight: 2f);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -388,7 +388,7 @@ public sealed class D06amaurotEncounterScript : MultiBossEncounterScript
             {
                 if (!_active)
                     return;
-                var spec = HazardSpec.Rect(_originXZ, _facingRad, 60f, 3f, MathF.Max(world.NowSec, _endSec - 0.8f), _endSec, id: AidVisual, dangerWeight: 2f);
+                var spec = HazardSpec.Rect(_originXZ, _facingRad, 60f, 3f, MathF.Max(world.NowSec, _endSec - 0.8f), _endSec, id: AidVisual, actionId: AidVisual, dangerWeight: 2f);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -489,7 +489,7 @@ public sealed class D06amaurotEncounterScript : MultiBossEncounterScript
                     ref readonly var b = ref _beams[i];
                     if (!b.Risky)
                         continue;
-                    var spec = HazardSpec.Rect(b.OriginXZ, b.FacingRad, 60f, 3f, world.NowSec, b.EndSec, id: AidFirst ^ (uint)i, dangerWeight: 2f);
+                    var spec = HazardSpec.Rect(b.OriginXZ, b.FacingRad, 60f, 3f, world.NowSec, b.EndSec, id: AidFirst ^ (uint)i, dangerWeight: 2f, actionId: AidFirst);
                     sink.SubmitHazard(in spec);
                 }
             }

@@ -180,9 +180,9 @@ public sealed class DO3d11142EncounterScript : MultiBossEncounterScript
                     return;
                 var startSec = MathF.Max(world.NowSec, _endSec - 0.35f);
                 for (var i = 0; i < _coneCount; i++)
-                    sink.SubmitHazard(HazardSpec.Cone(center, _coneAngles[i], 22f, ConeHalfAngle, startSec, _endSec, id: ShadowFlowConeActionId + (uint)i));
+                    sink.SubmitHazard(HazardSpec.Cone(center, _coneAngles[i], 22f, ConeHalfAngle, startSec, _endSec, id: ShadowFlowConeActionId + (uint)i, actionId: ShadowFlowConeActionId));
                 for (var i = 0; i < _circleCount; i++)
-                    sink.SubmitHazard(HazardSpec.Circle(_circles[i], 6f, startSec, _endSec, id: 8034u + (uint)i));
+                    sink.SubmitHazard(HazardSpec.Circle(_circles[i], 6f, startSec, _endSec, id: 8034u + (uint)i, actionId: 8034u));
             }
         }
     }
@@ -268,7 +268,7 @@ public sealed class DO3d11142EncounterScript : MultiBossEncounterScript
                 if (_shrunk)
                     sink.SetArenaBounds(ArenaBoundsSpec.Circle(center, 15.957f));
                 if (_warningActive)
-                    sink.SubmitHazard(HazardSpec.Donut(center, 15.75f, 22f, MathF.Max(world.NowSec, _warningEndSec - 0.35f), _warningEndSec, id: VirginTearsActionId));
+                    sink.SubmitHazard(HazardSpec.Donut(center, 15.75f, 22f, MathF.Max(world.NowSec, _warningEndSec - 0.35f), _warningEndSec, id: VirginTearsActionId, actionId: VirginTearsActionId));
             }
         }
 
@@ -321,7 +321,7 @@ public sealed class DO3d11142EncounterScript : MultiBossEncounterScript
                     EndSec = _endSec,
                     TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8
                 });
-                sink.SubmitHazard(HazardSpec.Circle(center, 3f, world.NowSec, _endSec, id: AdvanceActionId, dangerWeight: 0.7f));
+                sink.SubmitHazard(HazardSpec.Circle(center, 3f, world.NowSec, _endSec, id: AdvanceActionId, dangerWeight: 0.7f, actionId: AdvanceActionId));
             }
         }
     }

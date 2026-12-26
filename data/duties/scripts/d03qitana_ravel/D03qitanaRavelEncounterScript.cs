@@ -90,7 +90,7 @@ public sealed class D03qitanaRavelEncounterScript : MultiBossEncounterScript
             {
                 if (!_active)
                     return;
-                var spec = HazardSpec.Rect(ArenaCenter, _facingRad, 60f, 20f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 15500u);
+                var spec = HazardSpec.Rect(ArenaCenter, _facingRad, 60f, 20f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 15500u, actionId: 15500u);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -187,7 +187,7 @@ public sealed class D03qitanaRavelEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var a = ref _aoes[i];
-                    var spec = HazardSpec.Cone(a.OriginXZ, a.FacingRad, 15f, halfAngle, MathF.Max(world.NowSec, a.EndSec - 0.35f), a.EndSec, id: 15512u + (uint)i);
+                    var spec = HazardSpec.Cone(a.OriginXZ, a.FacingRad, 15f, halfAngle, MathF.Max(world.NowSec, a.EndSec - 0.35f), a.EndSec, id: 15512u + (uint)i, actionId: 15512u);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -270,7 +270,8 @@ public sealed class D03qitanaRavelEncounterScript : MultiBossEncounterScript
                         _endSec,
                         backLengthYalms: 20f,
                         id: 15517u,
-                        targetPartyMask: world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8);
+                        targetPartyMask: world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                        actionId: 15517u);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -362,7 +363,7 @@ public sealed class D03qitanaRavelEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var a = ref _aoes[i];
-                    var spec = HazardSpec.Rect(a.OriginXZ, a.FacingRad, a.Length, 4f, MathF.Max(world.NowSec, a.EndSec - 0.35f), a.EndSec, id: 15918u + (uint)i);
+                    var spec = HazardSpec.Rect(a.OriginXZ, a.FacingRad, a.Length, 4f, MathF.Max(world.NowSec, a.EndSec - 0.35f), a.EndSec, id: 15918u + (uint)i, actionId: 15918u);
                     sink.SubmitHazard(in spec);
                 }
             }

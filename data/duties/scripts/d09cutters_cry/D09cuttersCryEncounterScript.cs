@@ -188,7 +188,7 @@ public sealed class D09cuttersCryEncounterScript : MultiBossEncounterScript
                     ref readonly var aoe = ref _aoes[i];
                     var endSec = MathF.Max(aoe.EndSec, world.NowSec + 0.2f);
                     var weight = i == 0 ? 1.5f : 1f;
-                    var hazard = HazardSpec.Circle(aoe.OriginXZ, aoe.RadiusYalms, world.NowSec, endSec, id: SandPillarId + (uint)i, dangerWeight: weight);
+                    var hazard = HazardSpec.Circle(aoe.OriginXZ, aoe.RadiusYalms, world.NowSec, endSec, id: SandPillarId + (uint)i, dangerWeight: weight, actionId: SandPillarId);
                     sink.SubmitHazard(in hazard);
                 }
             }
@@ -282,13 +282,13 @@ public sealed class D09cuttersCryEncounterScript : MultiBossEncounterScript
                     return;
 
                 var endSec = MathF.Max(_endSec, world.NowSec + 0.5f);
-                var orbHazard = HazardSpec.Circle(_orbPosXZ, 6f, world.NowSec, endSec, id: ResolveActionId);
+                var orbHazard = HazardSpec.Circle(_orbPosXZ, 6f, world.NowSec, endSec, id: ResolveActionId, actionId: ResolveActionId);
                 sink.SubmitHazard(in orbHazard);
 
                 if (_targetEntityId != 0UL && world.Player.EntityId == _targetEntityId)
                 {
                     // Match BMR SDCircle(s.Position, 10f) kite buffer for the targeted player.
-                    var kiteHazard = HazardSpec.Circle(_orbPosXZ, 10f, world.NowSec, endSec, id: ResolveActionId + 1u);
+                    var kiteHazard = HazardSpec.Circle(_orbPosXZ, 10f, world.NowSec, endSec, id: ResolveActionId + 1u, actionId: ResolveActionId);
                     sink.SubmitHazard(in kiteHazard);
                 }
             }

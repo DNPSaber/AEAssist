@@ -219,7 +219,7 @@ public sealed class CrucibleMaster1EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2004541u, dropActionId: 0u));
-            ActivatePersistentComponent(new VoidzoneComponent(this, 1f, entityDataId: 0u, dropActionId: 0u));
+            // Removed dead VoidzoneComponent(1f, entityDataId: 0u, dropActionId: 0u) no-op stub pending real BMR/Lumina ID.
             ActivatePersistentComponent(new TetherComponent(this, 57u, TetherMechanicKind.StretchTether, distanceYalms: 21f, durationSec: 8.1f));
         }
     }

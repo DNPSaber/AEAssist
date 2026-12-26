@@ -148,7 +148,7 @@ public sealed class Deepdungeon596EncounterScript : EncounterModule, IEncounterS
                 sink.SubmitHazard(HazardSpec.Cone(
                     boss.PosXZ, facing, Range, HalfAngleRad,
                     world.NowSec, world.NowSec + 1.5f,
-                    ownerEntityId: boss.EntityId, id: ScaldingActionId));
+                    ownerEntityId: boss.EntityId, id: ScaldingActionId, actionId: ScaldingActionId));
             }
             else
             {
@@ -225,7 +225,7 @@ public sealed class Deepdungeon596EncounterScript : EncounterModule, IEncounterS
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var a = ref _aoes[i];
-                sink.SubmitHazard(HazardSpec.Circle(a.OriginXZ, RadiusYalms, a.StartSec, a.EndSec, id: a.HazardId, dangerWeight: 1.5f));
+                sink.SubmitHazard(HazardSpec.Circle(a.OriginXZ, RadiusYalms, a.StartSec, a.EndSec, id: a.HazardId, dangerWeight: 1.5f, actionId: SelfDestructActionId));
             }
         }
     }

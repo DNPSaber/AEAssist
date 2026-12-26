@@ -80,7 +80,7 @@ public sealed class T04gauntletEncounterScript : EncounterModule, IEncounterScri
                     ownerEntityId: actor.EntityId,
                     id: actor.CastActionId ^ (uint)(actor.EntityId & 0xFFFFu),
                     dangerWeight: 4f,
-                    targetPartyMask: world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8));
+                    targetPartyMask: world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8, actionId: actor.CastActionId));
             }
         }
     }

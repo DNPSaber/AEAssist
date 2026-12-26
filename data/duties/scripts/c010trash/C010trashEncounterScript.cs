@@ -631,12 +631,12 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                     case 1:
                         sink.SubmitHazard(HazardSpec.Donut(
                             bossPos, 5f, 60f, _postAoeStartSec, _postAoeEndSec,
-                            ownerEntityId: world.PrimaryBoss.EntityId, id: AidSBracingDusterBoss, dangerWeight: 2f));
+                            ownerEntityId: world.PrimaryBoss.EntityId, id: AidSBracingDusterBoss, actionId: AidSBracingDusterBoss, dangerWeight: 2f));
                         break;
                     case 2:
                         sink.SubmitHazard(HazardSpec.Cross(
                             bossPos, bossFacing, 60f, 5f, _postAoeStartSec, _postAoeEndSec,
-                            ownerEntityId: world.PrimaryBoss.EntityId, id: AidSChillingDusterBoss, dangerWeight: 2f));
+                            ownerEntityId: world.PrimaryBoss.EntityId, id: AidSChillingDusterBoss, actionId: AidSChillingDusterBoss, dangerWeight: 2f));
                         break;
                     case 3:
                     {
@@ -646,7 +646,7 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                             var coneFacing = bossFacing + ((45f + (i * 90f)) * DegToRad);
                             sink.SubmitHazard(HazardSpec.Cone(
                                 bossPos, coneFacing, 60f, halfCone, _postAoeStartSec, _postAoeEndSec,
-                                ownerEntityId: world.PrimaryBoss.EntityId, id: AidSFizzlingDusterBoss + (uint)i, dangerWeight: 2f));
+                                ownerEntityId: world.PrimaryBoss.EntityId, id: AidSFizzlingDusterBoss + (uint)i, dangerWeight: 2f, actionId: AidSFizzlingDusterBoss));
                         }
 
                         // SoapsudStatic: 5y spread on every living player.
@@ -659,7 +659,7 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                             var id = AidSSoapsudStatic ^ unchecked((uint)m.EntityId) ^ unchecked((uint)(m.EntityId >> 32));
                             sink.SubmitHazard(HazardSpec.Circle(
                                 m.PosXZ, 5f, _postAoeStartSec, _postAoeEndSec,
-                                HazardCertainty.AllyOwnedDynamic, m.EntityId, id, dangerWeight: 2f));
+                                HazardCertainty.AllyOwnedDynamic, m.EntityId, id, dangerWeight: 2f, actionId: AidSSoapsudStatic));
                         }
                         break;
                     }
@@ -1104,7 +1104,7 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                         var id = AidSEchoOfTheFallen ^ unchecked((uint)tid) ^ unchecked((uint)(tid >> 32));
                         sink.SubmitHazard(HazardSpec.Circle(
                             target.PosXZ, 6f, world.NowSec, MathF.Max(world.NowSec + 0.2f, _spreadResolveSec),
-                            HazardCertainty.AllyOwnedDynamic, tid, id, dangerWeight: 2.5f));
+                            HazardCertainty.AllyOwnedDynamic, tid, id, dangerWeight: 2.5f, actionId: AidSEchoOfTheFallen));
                     }
                     return;
                 }
@@ -1117,7 +1117,7 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                     {
                         sink.SubmitHazard(HazardSpec.Circle(
                             stackTarget.PosXZ, 5f, world.NowSec, endSec,
-                            HazardCertainty.AllyOwnedDynamic, _thunderousId, AidSThunderousEcho, dangerWeight: 2.5f));
+                            HazardCertainty.AllyOwnedDynamic, _thunderousId, AidSThunderousEcho, dangerWeight: 2.5f, actionId: AidSThunderousEcho));
                     }
                     else if (selfId != _thunderousId)
                     {
@@ -1481,7 +1481,7 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                     var id = AidSExplosion ^ unchecked((uint)m.EntityId) ^ unchecked((uint)(m.EntityId >> 32));
                     sink.SubmitHazard(HazardSpec.Circle(
                         m.PosXZ, SpreadRadius, world.NowSec, spreadEnd,
-                        HazardCertainty.AllyOwnedDynamic, m.EntityId, id, dangerWeight: 2.5f));
+                        HazardCertainty.AllyOwnedDynamic, m.EntityId, id, dangerWeight: 2.5f, actionId: AidSExplosion));
                 }
 
                 // Non-spread players soak the active pair of towers (wave1: indices [2..], wave2: indices [0..1]).
@@ -1743,6 +1743,7 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                 public float FacingRad;
                 public float StartSec;
                 public float EndSec;
+                public uint ActionId;
             }
 
             private readonly SliceEntry[] _slices = new SliceEntry[MaxSlices];
@@ -1774,7 +1775,8 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                     OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
                     FacingRad = cast.RotationRad,
                     StartSec = nowSec,
-                    EndSec = endSec
+                    EndSec = endSec,
+                    ActionId = cast.ActionId
                 };
 
                 // Insert sorted by EndSec (zero-alloc insertion sort).
@@ -1821,7 +1823,7 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                     var id = AidSCastShadowAoe1 ^ unchecked((uint)s.CasterId) ^ (uint)(i * 131);
                     sink.SubmitHazard(HazardSpec.Cone(
                         s.OriginXZ, s.FacingRad, 65f, halfAngle, s.StartSec, s.EndSec,
-                        ownerEntityId: s.CasterId, id: id, dangerWeight: 2f));
+                        ownerEntityId: s.CasterId, id: id, dangerWeight: 2f, actionId: s.ActionId));
                 }
             }
 
@@ -1912,17 +1914,20 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                     return;
 
                 var startTime = world.NowSec - 5f;
-                var deadline = _mirrors[0].EndSec + 1f;
+                var minEndSec = _mirrors[0].EndSec;
+                for (var i = 1; i < _count; i++)
+                    if (_mirrors[i].EndSec < minEndSec) minEndSec = _mirrors[i].EndSec;
+                var deadline = minEndSec + 1f;
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var m = ref _mirrors[i];
                     if (m.EndSec < startTime || m.EndSec >= deadline)
-                        break;
+                        continue;
 
                     sink.SubmitHazard(HazardSpec.Rect(
                         m.OriginXZ, m.FacingRad, 100f, 5f,
                         startSec: MathF.Max(world.NowSec, m.EndSec - 4f), endSec: m.EndSec,
-                        id: AidSBlazingBenifice + (uint)i, dangerWeight: 2f));
+                        id: AidSBlazingBenifice + (uint)i, dangerWeight: 2f, actionId: AidSBlazingBenifice));
                 }
             }
 
@@ -2109,13 +2114,13 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                         sink.SubmitHazard(HazardSpec.Rect(
                             a.OriginXZ, a.FacingRad, 60f, 5f, backLengthYalms: 60f,
                             startSec: a.StartSec, endSec: a.EndSec,
-                            id: 3040100u + (uint)i, dangerWeight: 2f));
+                            id: 3040100u + (uint)i, dangerWeight: 2f, actionId: AidSBurn));
                     }
                     else
                     {
                         sink.SubmitHazard(HazardSpec.Circle(
                             a.OriginXZ, 12f, a.StartSec, a.EndSec,
-                            id: AidSBurn + (uint)i, dangerWeight: 2f));
+                            id: AidSBurn + (uint)i, dangerWeight: 2f, actionId: AidSBurn));
                     }
                 }
 
@@ -2332,7 +2337,7 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                         var id = AidSFiresteelStrikeAoe1 ^ unchecked((uint)tid) ^ unchecked((uint)(tid >> 32));
                         sink.SubmitHazard(HazardSpec.Circle(
                             m.PosXZ, 10f, world.NowSec, _phaseEndSec,
-                            HazardCertainty.AllyOwnedDynamic, tid, id, dangerWeight: 2.5f));
+                            HazardCertainty.AllyOwnedDynamic, tid, id, dangerWeight: 2.5f, actionId: AidSFiresteelStrikeAoe1));
                     }
                     return;
                 }
@@ -2389,7 +2394,7 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                 {
                     sink.SubmitHazard(HazardSpec.Rect(
                         bossPos, facing, 65f, 4f, world.NowSec, _phaseEndSec,
-                        ownerEntityId: world.PrimaryBoss.EntityId, id: AidSBlessedBeaconAoe1 + (uint)_numCleaves, dangerWeight: 2.5f));
+                        ownerEntityId: world.PrimaryBoss.EntityId, id: AidSBlessedBeaconAoe1 + (uint)_numCleaves, dangerWeight: 2.5f, actionId: AidSBlessedBeaconAoe1));
                 }
             }
 
@@ -2561,7 +2566,7 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                                 laserActor.PosXZ, segFacing, segLen, 0.8f, world.NowSec, endSec,
                                 ownerEntityId: l.EntityId,
                                 id: 239800u + (uint)i,
-                                dangerWeight: l.Order == -1 ? 5f : 2f));
+                                dangerWeight: l.Order == -1 ? 5f : 2f, actionId: AidSCrypticFlamesBreak));
                         }
                     }
                 }
@@ -2766,7 +2771,7 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                 sink.SubmitHazard(HazardSpec.Cone(
                     beacon.PosXZ, facing, 60f, halfAngle, world.NowSec, beacon.EndSec,
                     HazardCertainty.AllyOwnedDynamic, target.EntityId,
-                    AidSInfernWaveAoe + seq, dangerWeight: 2f));
+                    AidSInfernWaveAoe + seq, dangerWeight: 2f, actionId: AidSInfernWaveAoe));
             }
 
             private bool ContainsBeacon(ulong entityId)

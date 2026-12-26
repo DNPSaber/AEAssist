@@ -260,7 +260,7 @@ public sealed class D11heroesGauntletEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var c = ref _casts[i];
-                    var spec = HazardSpec.Circle(c.OriginXZ, RadiusYalms, MathF.Max(world.NowSec, c.EndSec - 0.5f), c.EndSec, ownerEntityId: c.CasterId, id: AidPainMire ^ (uint)i, dangerWeight: 1.5f);
+                    var spec = HazardSpec.Circle(c.OriginXZ, RadiusYalms, MathF.Max(world.NowSec, c.EndSec - 0.5f), c.EndSec, ownerEntityId: c.CasterId, id: AidPainMire ^ (uint)i, dangerWeight: 1.5f, actionId: AidPainMire);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -568,7 +568,7 @@ public sealed class D11heroesGauntletEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < DropRects.Length; i++)
                 {
                     var r = DropRects[i];
-                    var spec = HazardSpec.Rect(r.Center, 0f, r.HalfL, r.HalfW, startSec, _endSec, backLengthYalms: r.HalfL, id: 0x113A00u + (uint)i, dangerWeight: 3f);
+                    var spec = HazardSpec.Rect(r.Center, 0f, r.HalfL, r.HalfW, startSec, _endSec, backLengthYalms: r.HalfL, id: 0x113A00u + (uint)i, dangerWeight: 3f, actionId: AidBeastlyFury);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -928,7 +928,7 @@ public sealed class D11heroesGauntletEncounterScript : MultiBossEncounterScript
                 {
                     for (var i = 0; i < CraterCenters.Length; i++)
                     {
-                        var spec = HazardSpec.Circle(CraterCenters[i], 7.5f, _startSec, _endSec, id: 0x113B00u + (uint)i, dangerWeight: 2.5f);
+                        var spec = HazardSpec.Circle(CraterCenters[i], 7.5f, _startSec, _endSec, id: 0x113B00u + (uint)i, dangerWeight: 2.5f, actionId: AidWildRageKnockback);
                         sink.SubmitHazard(in spec);
                     }
                 }
@@ -1040,7 +1040,7 @@ public sealed class D11heroesGauntletEncounterScript : MultiBossEncounterScript
 
                 if (_count == 1)
                 {
-                    var inv = HazardSpec.Donut(_craters[0], CraterRadiusYalms, 60f, MathF.Max(world.NowSec, _endSec - 0.5f), _endSec, id: AidWildRampage, dangerWeight: 3f);
+                    var inv = HazardSpec.Donut(_craters[0], CraterRadiusYalms, 60f, MathF.Max(world.NowSec, _endSec - 0.5f), _endSec, id: AidWildRampage, actionId: AidWildRampage, dangerWeight: 3f);
                     sink.SubmitHazard(in inv);
                 }
             }

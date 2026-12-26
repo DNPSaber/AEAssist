@@ -130,7 +130,7 @@ public sealed class Eurekaorthos1104EncounterScript : EncounterModule, IEncounte
             {
                 ref readonly var e = ref _entries[i];
                 var weight = i == 0 && _count > 1 ? 2.5f : 1f;
-                sink.SubmitHazard(HazardSpec.Cone(e.OriginXZ, e.FacingRad, ConeRadius, ConeHalfAngleRad, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight));
+                sink.SubmitHazard(HazardSpec.Cone(e.OriginXZ, e.FacingRad, ConeRadius, ConeHalfAngleRad, e.StartSec, e.EndSec, id: e.HazardId, actionId: AidOctupleSwipe, dangerWeight: weight));
             }
         }
 
@@ -287,7 +287,7 @@ public sealed class Eurekaorthos1104EncounterScript : EncounterModule, IEncounte
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var e = ref _entries[i];
-                sink.SubmitHazard(HazardSpec.Circle(e.OriginXZ, Radius, e.StartSec, e.EndSec, id: e.HazardId));
+                sink.SubmitHazard(HazardSpec.Circle(e.OriginXZ, Radius, e.StartSec, e.EndSec, id: e.HazardId, actionId: AidShock));
             }
         }
     }

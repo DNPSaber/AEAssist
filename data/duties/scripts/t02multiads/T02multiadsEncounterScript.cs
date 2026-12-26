@@ -415,7 +415,8 @@ public sealed class T02multiadsEncounterScript : MultiBossEncounterScript
                 HazardCertainty.AllyOwnedDynamic,
                 holder.EntityId,
                 AllaganRotActionId,
-                dangerWeight: 5f));
+                dangerWeight: 5f,
+                actionId: AllaganRotActionId));
         }
 
         private bool ShouldPickUpRot(in EncounterWorldView world, float deadline)

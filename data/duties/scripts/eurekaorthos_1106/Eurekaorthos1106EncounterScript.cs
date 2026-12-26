@@ -103,7 +103,7 @@ public sealed class Eurekaorthos1106EncounterScript : EncounterModule, IEncounte
             if (!_warningActive)
                 return;
 
-            sink.SubmitHazard(HazardSpec.Circle(_originXZ, 5f, _startSec, _endSec, id: AidBarofield));
+            sink.SubmitHazard(HazardSpec.Circle(_originXZ, 5f, _startSec, _endSec, id: AidBarofield, actionId: AidBarofield));
         }
     }
 
@@ -130,7 +130,7 @@ public sealed class Eurekaorthos1106EncounterScript : EncounterModule, IEncounte
                 return;
 
             var facing = MechanicsMath.FacingBetween(boss.PosXZ, target.PosXZ);
-            sink.SubmitHazard(HazardSpec.Cone(boss.PosXZ, facing, 11f, MathF.PI * 0.25f, world.NowSec, world.NowSec + 0.5f, id: AidAutoAttack, dangerWeight: 1f));
+            sink.SubmitHazard(HazardSpec.Cone(boss.PosXZ, facing, 11f, MathF.PI * 0.25f, world.NowSec, world.NowSec + 0.5f, id: AidAutoAttack, actionId: AidAutoAttack, dangerWeight: 1f));
         }
     }
 
@@ -240,9 +240,9 @@ public sealed class Eurekaorthos1106EncounterScript : EncounterModule, IEncounte
                 ref readonly var e = ref _entries[i];
                 var spec = e.Kind switch
                 {
-                    EntryKind.Donut => HazardSpec.Donut(e.OriginXZ, 8f, 30f, e.StartSec, e.EndSec, id: e.HazardId),
-                    EntryKind.Cross => HazardSpec.Cross(e.OriginXZ, 0f, 20f, 2.5f, e.StartSec, e.EndSec, id: e.HazardId),
-                    _ => HazardSpec.Rect(e.OriginXZ, e.FacingRad, 43f, 2.5f, e.StartSec, e.EndSec, id: e.HazardId)
+                    EntryKind.Donut => HazardSpec.Donut(e.OriginXZ, 8f, 30f, e.StartSec, e.EndSec, id: e.HazardId, actionId: AidNerveGasRing),
+                    EntryKind.Cross => HazardSpec.Cross(e.OriginXZ, 0f, 20f, 2.5f, e.StartSec, e.EndSec, id: e.HazardId, actionId: AidNerveGasRing),
+                    _ => HazardSpec.Rect(e.OriginXZ, e.FacingRad, 43f, 2.5f, e.StartSec, e.EndSec, id: e.HazardId, actionId: AidAutoCannons)
                 };
                 sink.SubmitHazard(in spec);
             }

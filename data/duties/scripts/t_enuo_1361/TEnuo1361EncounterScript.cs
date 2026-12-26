@@ -116,7 +116,7 @@ public sealed class TEnuo1361EncounterScript : EcsEncounterModule
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidMeteorain, severity: 3, hintCode: "meteorain");
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidAlmagest, severity: 4, hintCode: "almagest");
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidMeltdownVisual, severity: 3, hintCode: "meltdown");
-        b.CombatHint(CombatHintKind.Raidwide, actionId: AidDeepFreezeVisual, severity: 3, hintCode: "deep_freeze");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidDeepFreezeHit, severity: 3, hintCode: "deep_freeze");
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidLightlessWorld, severity: 4, hintCode: "lightless_world");
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidVoidBigImpact, severity: 3, hintCode: "void_big_impact");
     }

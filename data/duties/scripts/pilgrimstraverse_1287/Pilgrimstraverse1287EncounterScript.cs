@@ -165,7 +165,7 @@ public sealed class Pilgrimstraverse1287EncounterScript : EncounterModule, IEnco
                 return;
 
             ref readonly var e = ref _entries[0];
-            sink.SubmitHazard(HazardSpec.Donut(e.OriginXZ, 3f, 20f, e.StartSec, e.EndSec, id: AidBrutalHalo ^ unchecked((uint)e.EntityId), dangerWeight: 2.5f));
+            sink.SubmitHazard(HazardSpec.Donut(e.OriginXZ, 3f, 20f, e.StartSec, e.EndSec, id: AidBrutalHalo ^ unchecked((uint)e.EntityId), actionId: AidBrutalHalo, dangerWeight: 2.5f));
         }
     }
 

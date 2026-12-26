@@ -151,9 +151,10 @@ public sealed class Eurekaorthos1103EncounterScript : EncounterModule, IEncounte
             {
                 ref readonly var item = ref _items[i];
                 var weight = i == 0 && _count > 1 ? 2.5f : 1f;
+                var actionId = item.IsDonut ? AidTheDragonsVoice1 : AidTheRamsVoice1;
                 var spec = item.IsDonut
-                    ? HazardSpec.Donut(item.OriginXZ, DonutInner, DonutOuter, item.StartSec, item.EndSec, id: item.HazardId, dangerWeight: weight)
-                    : HazardSpec.Circle(item.OriginXZ, CircleRadius, item.StartSec, item.EndSec, id: item.HazardId, dangerWeight: weight);
+                    ? HazardSpec.Donut(item.OriginXZ, DonutInner, DonutOuter, item.StartSec, item.EndSec, id: item.HazardId, dangerWeight: weight, actionId: actionId)
+                    : HazardSpec.Circle(item.OriginXZ, CircleRadius, item.StartSec, item.EndSec, id: item.HazardId, dangerWeight: weight, actionId: actionId);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -268,7 +269,7 @@ public sealed class Eurekaorthos1103EncounterScript : EncounterModule, IEncounte
                     TargetPartyMask = PartyBitMask.All8,
                     StartSec = world.NowSec,
                     EndSec = world.NowSec + 1.5f,
-                    DangerWeight = 2f
+                    DangerWeight = 2f, ActionId = AidChaoticChorus
                 });
             }
         }

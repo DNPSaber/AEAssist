@@ -417,7 +417,7 @@ public sealed class D12swallowsCompassEncounterScript : MultiBossEncounterScript
                     var id = AidFirst ^ (uint)(i + 1) ^ unchecked((uint)c.TargetId);
                     sink.SubmitHazard(HazardSpec.Circle(
                         c.LastPosXZ, Radius, world.NowSec, c.NextHitSec,
-                        HazardCertainty.AllyOwnedDynamic, c.TargetId, id, dangerWeight: 2f, isTrailingWave: true));
+                        HazardCertainty.AllyOwnedDynamic, c.TargetId, id, dangerWeight: 2f, isTrailingWave: true, actionId: AidFirst));
                 }
             }
 

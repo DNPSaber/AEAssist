@@ -185,7 +185,8 @@ public sealed partial class CriticalengagementEncounterScript
                         world.NowSec,
                         _entries[i].EndSec,
                         backLengthYalms: 12f,
-                        id: EventCastId + (uint)i));
+                        id: EventCastId + (uint)i,
+                        actionId: EventCastId));
                 }
             }
         }
@@ -318,7 +319,8 @@ public sealed partial class CriticalengagementEncounterScript
                             2.5f,
                             world.NowSec,
                             _trackingEndSec > world.NowSec ? _trackingEndSec : world.NowSec + 1.0f,
-                            id: CastEscort ^ (uint)(i * 17)));
+                            id: CastEscort ^ (uint)(i * 17),
+                            actionId: CastEscort));
                     }
                     else
                     {
@@ -340,7 +342,8 @@ public sealed partial class CriticalengagementEncounterScript
                                 _trackingEndSec > world.NowSec ? _trackingEndSec : world.NowSec + 1.0f,
                                 HazardCertainty.SelfOwnedDynamic,
                                 world.Player.EntityId,
-                                id: CastEscort ^ 0x100u ^ (uint)j));
+                                id: CastEscort ^ 0x100u ^ (uint)j,
+                                actionId: CastEscort));
                         }
                     }
                 }
@@ -354,7 +357,8 @@ public sealed partial class CriticalengagementEncounterScript
                         2.5f,
                         world.NowSec,
                         _lines[i].EndSec,
-                        id: HitEscort ^ (uint)(i * 31)));
+                        id: HitEscort ^ (uint)(i * 31),
+                        actionId: HitEscort));
                 }
             }
         }
@@ -423,7 +427,7 @@ public sealed partial class CriticalengagementEncounterScript
             {
                 if (!_active)
                     return;
-                sink.SubmitHazard(HazardSpec.Rect(_originXZ, _facingRad, 60f, 3f, world.NowSec, _endSec, id: CastBoss));
+                sink.SubmitHazard(HazardSpec.Rect(_originXZ, _facingRad, 60f, 3f, world.NowSec, _endSec, id: CastBoss, actionId: CastBoss));
             }
         }
 
@@ -595,8 +599,8 @@ public sealed partial class CriticalengagementEncounterScript
                     return;
                 ref readonly var first = ref _queue[0];
                 var hazard = first.IsDonut
-                    ? HazardSpec.Donut(first.OriginXZ, 10f, 30f, world.NowSec, first.EndSec, dangerWeight: _count > 1 ? 2.0f : 1.0f, id: CastDonut)
-                    : HazardSpec.Circle(first.OriginXZ, 10f, world.NowSec, first.EndSec, dangerWeight: _count > 1 ? 2.0f : 1.0f, id: CastCircle);
+                    ? HazardSpec.Donut(first.OriginXZ, 10f, 30f, world.NowSec, first.EndSec, dangerWeight: _count > 1 ? 2.0f : 1.0f, id: CastDonut, actionId: CastDonut)
+                    : HazardSpec.Circle(first.OriginXZ, 10f, world.NowSec, first.EndSec, dangerWeight: _count > 1 ? 2.0f : 1.0f, id: CastCircle, actionId: CastCircle);
                 sink.SubmitHazard(hazard);
             }
 
@@ -791,7 +795,8 @@ public sealed partial class CriticalengagementEncounterScript
                         backLengthYalms: 0f,
                         certainty: isSelf ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
                         ownerEntityId: target.EntityId,
-                        id: EventCastId ^ (uint)(i * 23)));
+                        id: EventCastId ^ (uint)(i * 23),
+                        actionId: EventCastId));
                 }
             }
         }
@@ -845,7 +850,8 @@ public sealed partial class CriticalengagementEncounterScript
                         6.6f,
                         world.NowSec,
                         _endSec,
-                        id: CastShardstrike ^ (uint)(c.EntityId & 0xFFFFUL)));
+                        id: CastShardstrike ^ (uint)(c.EntityId & 0xFFFFUL),
+                        actionId: CastShardstrike));
                 }
             }
         }
@@ -1103,7 +1109,8 @@ public sealed partial class CriticalengagementEncounterScript
                         HalfAngleRad,
                         world.NowSec,
                         _seqs[i].NextHitSec,
-                        id: CastFirst ^ (uint)(i * 19)));
+                        id: CastFirst ^ (uint)(i * 19),
+                        actionId: CastFirst));
                 }
             }
 
@@ -1231,7 +1238,8 @@ public sealed partial class CriticalengagementEncounterScript
                         2f,
                         world.NowSec,
                         _entries[i].EndSec,
-                        id: CastThermalGust ^ (uint)(i * 13)));
+                        id: CastThermalGust ^ (uint)(i * 13),
+                        actionId: CastThermalGust));
                 }
             }
         }
@@ -1309,7 +1317,8 @@ public sealed partial class CriticalengagementEncounterScript
                         6f,
                         world.NowSec,
                         _entries[i].EndSec,
-                        id: CastBracingWind ^ (uint)(i * 29)));
+                        id: CastBracingWind ^ (uint)(i * 29),
+                        actionId: CastBracingWind));
                     sink.SubmitKinematicsOverride(new KinematicsSpec
                     {
                         Kind = KinematicsKind.Knockback,
@@ -1637,7 +1646,8 @@ public sealed partial class CriticalengagementEncounterScript
                             0.7853982f,
                             world.NowSec,
                             _bombsEndSec,
-                            id: CastTimeBombHit ^ idx++));
+                            id: CastTimeBombHit ^ idx++,
+                            actionId: CastTimeBombHit));
                     }
                     return;
                 }
@@ -1653,7 +1663,8 @@ public sealed partial class CriticalengagementEncounterScript
                             10f,
                             world.NowSec,
                             _cyclones[i].EndSec,
-                            id: CastCrimsonCyclone ^ (uint)i));
+                            id: CastCrimsonCyclone ^ (uint)i,
+                            actionId: CastCrimsonCyclone));
                     }
                     return;
                 }
@@ -1671,7 +1682,8 @@ public sealed partial class CriticalengagementEncounterScript
                             world.NowSec,
                             _eruptionStartSec + _clocks[i].DelaySec,
                             backLengthYalms: 10f,
-                            id: CastTimeEruptionHit ^ (uint)i));
+                            id: CastTimeEruptionHit ^ (uint)i,
+                            actionId: CastTimeEruptionHit));
                     }
                 }
             }
@@ -1804,7 +1816,8 @@ public sealed partial class CriticalengagementEncounterScript
                         35f,
                         world.NowSec,
                         _orbs[i].EndSec,
-                        id: CastExplosion ^ (uint)i));
+                        id: CastExplosion ^ (uint)i,
+                        actionId: CastExplosion));
                 }
             }
         }
@@ -1912,9 +1925,9 @@ public sealed partial class CriticalengagementEncounterScript
                     ref readonly var a = ref _aoes[i];
                     var hazard = a.Shape switch
                     {
-                        ShadowShape.Pulse => HazardSpec.Donut(a.OriginXZ, 8f, 25f, world.NowSec, a.EndSec, id: CastPulse ^ (uint)i),
-                        ShadowShape.Storm => HazardSpec.Cone(a.OriginXZ, a.FacingRad, 36f, 1.134464f, world.NowSec, a.EndSec, id: CastStorm ^ (uint)i),
-                        _ => HazardSpec.Circle(a.OriginXZ, 20f, world.NowSec, a.EndSec, id: CastGust ^ (uint)i)
+                        ShadowShape.Pulse => HazardSpec.Donut(a.OriginXZ, 8f, 25f, world.NowSec, a.EndSec, id: CastPulse ^ (uint)i, actionId: CastPulse),
+                        ShadowShape.Storm => HazardSpec.Cone(a.OriginXZ, a.FacingRad, 36f, 1.134464f, world.NowSec, a.EndSec, id: CastStorm ^ (uint)i, actionId: CastStorm),
+                        _ => HazardSpec.Circle(a.OriginXZ, 20f, world.NowSec, a.EndSec, id: CastGust ^ (uint)i, actionId: CastGust)
                     };
                     sink.SubmitHazard(hazard);
                 }
@@ -2098,7 +2111,8 @@ public sealed partial class CriticalengagementEncounterScript
                         6f,
                         world.NowSec,
                         _aoes[i].EndSec,
-                        id: CastAppear ^ (uint)i));
+                        id: CastAppear ^ (uint)i,
+                        actionId: CastAppear));
                 }
             }
 
@@ -2178,7 +2192,8 @@ public sealed partial class CriticalengagementEncounterScript
                         world.NowSec,
                         _hammers[i].EndSec,
                         dangerWeight: i == 0 && _count > 1 ? 2.0f : 1.0f,
-                        id: CastHammerfall ^ (uint)i));
+                        id: CastHammerfall ^ (uint)i,
+                        actionId: CastHammerfall));
                 }
             }
         }
@@ -2293,8 +2308,8 @@ public sealed partial class CriticalengagementEncounterScript
                 {
                     ref readonly var e = ref _entries[i];
                     var hazard = e.IsDonut
-                        ? HazardSpec.Donut(e.OriginXZ, 4f, 10f, world.NowSec, e.EndSec, id: CastClap ^ (uint)i)
-                        : HazardSpec.Circle(e.OriginXZ, 4f, world.NowSec, e.EndSec, id: CastBolt ^ (uint)i);
+                        ? HazardSpec.Donut(e.OriginXZ, 4f, 10f, world.NowSec, e.EndSec, id: CastClap ^ (uint)i, actionId: CastClap)
+                        : HazardSpec.Circle(e.OriginXZ, 4f, world.NowSec, e.EndSec, id: CastBolt ^ (uint)i, actionId: CastBolt);
                     sink.SubmitHazard(hazard);
                 }
             }
@@ -2374,17 +2389,21 @@ public sealed partial class CriticalengagementEncounterScript
             {
                 if (_count == 0)
                     return;
-                var deadline = _entries[0].EndSec + 1.0f;
+                var minEndSec = _entries[0].EndSec;
+                for (var i = 1; i < _count; i++)
+                    if (_entries[i].EndSec < minEndSec) minEndSec = _entries[i].EndSec;
+                var deadline = minEndSec + 1.0f;
                 for (var i = 0; i < _count; i++)
                 {
                     if (_entries[i].EndSec >= deadline)
-                        break;
+                        continue;
                     sink.SubmitHazard(HazardSpec.Circle(
                         _entries[i].OriginXZ,
                         8f,
                         world.NowSec,
                         _entries[i].EndSec,
-                        id: CastBurn ^ (uint)i));
+                        id: CastBurn ^ (uint)i,
+                        actionId: CastBurn));
                 }
             }
 

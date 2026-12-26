@@ -168,7 +168,7 @@ public sealed class Eurekaorthos1102EncounterScript : EncounterModule, IEncounte
             if (!_active)
                 return;
 
-            sink.SubmitHazard(HazardSpec.Rect(_originXZ, _facingRad, RectLength, RectHalfWidth, _startSec, _endSec, id: AidTwistingDive));
+            sink.SubmitHazard(HazardSpec.Rect(_originXZ, _facingRad, RectLength, RectHalfWidth, _startSec, _endSec, id: AidTwistingDive, actionId: AidTwistingDive));
         }
     }
 
@@ -255,7 +255,7 @@ public sealed class Eurekaorthos1102EncounterScript : EncounterModule, IEncounte
 
                 var facing = MechanicsMath.FacingBetween(ArenaCenter, actor.PosXZ);
                 var hazardId = AidTurbine ^ unchecked((uint)actor.EntityId);
-                sink.SubmitHazard(HazardSpec.Cone(ArenaCenter, facing, 20f, ConeHalfAngleRad, _startSec, _endSec, id: hazardId, dangerWeight: 2f));
+                sink.SubmitHazard(HazardSpec.Cone(ArenaCenter, facing, 20f, ConeHalfAngleRad, _startSec, _endSec, id: hazardId, dangerWeight: 2f, actionId: AidTurbine));
             }
         }
     }

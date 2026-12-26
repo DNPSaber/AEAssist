@@ -207,7 +207,7 @@ public sealed class Pilgrimstraverse1282EncounterScript : EncounterModule, IEnco
             {
                 ref readonly var e = ref _entries[i];
                 var weight = i == 0 && _count > 1 ? 2.5f : 1f;
-                sink.SubmitHazard(HazardSpec.Circle(e.OriginXZ, Radius, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight));
+                sink.SubmitHazard(HazardSpec.Circle(e.OriginXZ, Radius, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight, actionId: AidBurst1));
             }
         }
     }
@@ -278,9 +278,9 @@ public sealed class Pilgrimstraverse1282EncounterScript : EncounterModule, IEnco
                 return;
 
             var id = IconBait ^ unchecked((uint)_targetId);
-            sink.SubmitHazard(HazardSpec.Circle(target.PosXZ, 6f, _startSec, _endSec, HazardCertainty.AllyOwnedDynamic, _targetId, id, dangerWeight: 2f));
-            sink.SubmitHazard(HazardSpec.Cross(target.PosXZ, 0f, 30f, 3f, _startSec, _endSec, HazardCertainty.AllyOwnedDynamic, _targetId, id ^ 1u, dangerWeight: 1.5f));
-            sink.SubmitHazard(HazardSpec.Cross(target.PosXZ, MathF.PI * 0.25f, 30f, 3f, _startSec, _endSec, HazardCertainty.AllyOwnedDynamic, _targetId, id ^ 2u, dangerWeight: 1.5f));
+            sink.SubmitHazard(HazardSpec.Circle(target.PosXZ, 6f, _startSec, _endSec, HazardCertainty.AllyOwnedDynamic, _targetId, id, dangerWeight: 2f, actionId: AidBareRootPlanting));
+            sink.SubmitHazard(HazardSpec.Cross(target.PosXZ, 0f, 30f, 3f, _startSec, _endSec, HazardCertainty.AllyOwnedDynamic, _targetId, id ^ 1u, dangerWeight: 1.5f, actionId: AidBareRootPlanting));
+            sink.SubmitHazard(HazardSpec.Cross(target.PosXZ, MathF.PI * 0.25f, 30f, 3f, _startSec, _endSec, HazardCertainty.AllyOwnedDynamic, _targetId, id ^ 2u, dangerWeight: 1.5f, actionId: AidBareRootPlanting));
         }
     }
 
@@ -365,8 +365,8 @@ public sealed class Pilgrimstraverse1282EncounterScript : EncounterModule, IEnco
                 return;
 
             var endSec = MathF.Max(_endSec, world.NowSec + 0.5f);
-            sink.SubmitHazard(HazardSpec.Cross(_originXZ, 0f, _length, HalfWidth, _startSec, endSec, id: AidWoodsEmbrace, dangerWeight: 2f));
-            sink.SubmitHazard(HazardSpec.Cross(_originXZ, MathF.PI * 0.25f, _length, HalfWidth, _startSec, endSec, id: AidWoodsEmbrace ^ 1u, dangerWeight: 2f));
+            sink.SubmitHazard(HazardSpec.Cross(_originXZ, 0f, _length, HalfWidth, _startSec, endSec, id: AidWoodsEmbrace, actionId: AidWoodsEmbrace, dangerWeight: 2f));
+            sink.SubmitHazard(HazardSpec.Cross(_originXZ, MathF.PI * 0.25f, _length, HalfWidth, _startSec, endSec, id: AidWoodsEmbrace ^ 1u, dangerWeight: 2f, actionId: AidWoodsEmbrace));
         }
     }
 }

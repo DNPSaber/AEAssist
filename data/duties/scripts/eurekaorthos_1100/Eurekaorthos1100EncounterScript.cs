@@ -41,7 +41,7 @@ public sealed class Eurekaorthos1100EncounterScript : EncounterModule, IEncounte
         private const float IntercardinalDistance = 22.627417f;
         private const float CardinalDistance = 22f;
         private const float DegToRad = MathF.PI / 180f;
-        private const int MaxEntries = 16;
+        private const int MaxEntries = 48;
 
         private static readonly Vector2 ArenaCenter = new(-300f, -300f);
         private static readonly Vector2 TopLeftSnap = new(-315f, -315f);
@@ -121,13 +121,16 @@ public sealed class Eurekaorthos1100EncounterScript : EncounterModule, IEncounte
             if (_count == 0)
                 return;
 
-            var deadline = _entries[0].EndSec + 1f;
+            var minEndSec = _entries[0].EndSec;
+            for (var i = 1; i < _count; i++)
+                if (_entries[i].EndSec < minEndSec) minEndSec = _entries[i].EndSec;
+            var deadline = minEndSec + 1f;
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var e = ref _entries[i];
                 if (e.EndSec >= deadline)
-                    break;
-                sink.SubmitHazard(HazardSpec.Cone(e.OriginXZ, e.FacingRad, ConeRadius, ConeHalfAngleRad, e.StartSec, e.EndSec, id: e.HazardId));
+                    continue;
+                sink.SubmitHazard(HazardSpec.Cone(e.OriginXZ, e.FacingRad, ConeRadius, ConeHalfAngleRad, e.StartSec, e.EndSec, id: e.HazardId, actionId: AidFlameBreath));
             }
         }
 

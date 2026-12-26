@@ -97,7 +97,7 @@ public sealed class D26snowcloakEncounterScript : MultiBossEncounterScript
                 if (_shrunk)
                     sink.SetArenaBounds(ArenaBoundsSpec.Circle(center, 12f));
                 if (_warningActive)
-                    sink.SubmitHazard(HazardSpec.Donut(center, 12f, 20f, MathF.Max(world.NowSec, _warningEndSec - 0.35f), _warningEndSec, id: TundraActionId));
+                    sink.SubmitHazard(HazardSpec.Donut(center, 12f, 20f, MathF.Max(world.NowSec, _warningEndSec - 0.35f), _warningEndSec, id: TundraActionId, actionId: TundraActionId));
             }
         }
 
@@ -392,7 +392,7 @@ public sealed class D26snowcloakEncounterScript : MultiBossEncounterScript
                     return;
                 var startSec = MathF.Max(world.NowSec, _endSec - 0.35f);
                 for (var i = 0; i < _count; i++)
-                    sink.SubmitHazard(HazardSpec.Circle(_positions[i], 8f, startSec, _endSec, id: PillarShatter2ActionId + (uint)i));
+                    sink.SubmitHazard(HazardSpec.Circle(_positions[i], 8f, startSec, _endSec, id: PillarShatter2ActionId + (uint)i, actionId: PillarShatter2ActionId));
             }
         }
     }

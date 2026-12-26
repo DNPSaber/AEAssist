@@ -123,7 +123,7 @@ public sealed class D15xelphatolEncounterScript : MultiBossEncounterScript
                     return;
 
                 var center = world.HasPrimaryBoss ? world.PrimaryBoss.PosXZ : _bossPosXZ;
-                sink.SubmitHazard(HazardSpec.Donut(center, innerRadiusYalms: 4f, outerRadiusYalms: 50f, _startSec, _endSec, id: AidHotBlast, dangerWeight: 2f));
+                sink.SubmitHazard(HazardSpec.Donut(center, innerRadiusYalms: 4f, outerRadiusYalms: 50f, _startSec, _endSec, id: AidHotBlast, actionId: AidHotBlast, dangerWeight: 2f));
                 sink.SubmitGoal(new GoalHintSpec
                 {
                     Kind = GoalHintKind.PointAnchor,
@@ -426,7 +426,7 @@ public sealed class D15xelphatolEncounterScript : MultiBossEncounterScript
                 if (boss.TargetId != 0UL && world.TryFindActor(boss.TargetId, out var tgt))
                     facing = MechanicsMath.FacingBetween(boss.PosXZ, tgt.PosXZ);
 
-                sink.SubmitHazard(HazardSpec.Cone(boss.PosXZ, facing, 10.98f, 1.0471976f, world.NowSec, world.NowSec + 1f, ownerEntityId: boss.EntityId, id: AidSwiftfeather));
+                sink.SubmitHazard(HazardSpec.Cone(boss.PosXZ, facing, 10.98f, 1.0471976f, world.NowSec, world.NowSec + 1f, ownerEntityId: boss.EntityId, id: AidSwiftfeather, actionId: AidSwiftfeather));
             }
         }
 
@@ -490,7 +490,7 @@ public sealed class D15xelphatolEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < 4; i++)
                 {
                     var interAngle = ((i * 90f) + 45f) * (MathF.PI / 180f);
-                    sink.SubmitHazard(HazardSpec.Cone(TrueArenaCenter, interAngle, 20.5f, BlockedGapHalfAngle, _startSec, _endSec, id: AidOnHigh ^ (uint)(10 + i)));
+                    sink.SubmitHazard(HazardSpec.Cone(TrueArenaCenter, interAngle, 20.5f, BlockedGapHalfAngle, _startSec, _endSec, id: AidOnHigh ^ (uint)(10 + i), actionId: AidOnHigh));
 
                     var cardAngle = (i * 90f) * (MathF.PI / 180f);
                     var cardDir = MechanicsMath.DirectionFromFacing(cardAngle);
@@ -515,7 +515,7 @@ public sealed class D15xelphatolEncounterScript : MultiBossEncounterScript
 
                     if (blockedByWhirlwind)
                     {
-                        sink.SubmitHazard(HazardSpec.Cone(TrueArenaCenter, cardAngle, 20.5f, SafeConeHalfAngle, _startSec, _endSec, id: AidOnHigh ^ (uint)(20 + i)));
+                        sink.SubmitHazard(HazardSpec.Cone(TrueArenaCenter, cardAngle, 20.5f, SafeConeHalfAngle, _startSec, _endSec, id: AidOnHigh ^ (uint)(20 + i), actionId: AidOnHigh));
                         continue;
                     }
 

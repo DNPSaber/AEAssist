@@ -404,8 +404,8 @@ public sealed class D09grandCosmosEncounterScript : MultiBossEncounterScript
                     if (!world.TryFindActor(_targets[i], out var t))
                         continue;
 
-                    var c = HazardSpec.Circle(t.PosXZ, 6f, world.NowSec, _endSec, HazardCertainty.AllyOwnedDynamic, t.EntityId, 18269u);
-                    var x = HazardSpec.Cross(t.PosXZ, MathF.PI * 0.5f, 10f, 2f, world.NowSec, _endSec, HazardCertainty.AllyOwnedDynamic, t.EntityId, 18269u + 1u);
+                    var c = HazardSpec.Circle(t.PosXZ, 6f, world.NowSec, _endSec, HazardCertainty.AllyOwnedDynamic, t.EntityId, 18269u, actionId: 18269u);
+                    var x = HazardSpec.Cross(t.PosXZ, MathF.PI * 0.5f, 10f, 2f, world.NowSec, _endSec, HazardCertainty.AllyOwnedDynamic, t.EntityId, 18269u + 1u, actionId: 18269u);
                     sink.SubmitHazard(in c);
                     sink.SubmitHazard(in x);
                 }
@@ -419,8 +419,8 @@ public sealed class D09grandCosmosEncounterScript : MultiBossEncounterScript
                         if (!IsFurnitureDataId(f.DataId, includeChandelier))
                             continue;
                         var r = f.HitboxRadius > 0.1f ? f.HitboxRadius : 1f;
-                        var fc = HazardSpec.Circle(f.PosXZ, 6f + r, world.NowSec, _endSec, certainty: HazardCertainty.DeterministicStatic, ownerEntityId: f.EntityId, id: 18269u + 10u);
-                        var fx = HazardSpec.Cross(f.PosXZ, MathF.PI * 0.5f, 10f + r, 2f + r, world.NowSec, _endSec, certainty: HazardCertainty.DeterministicStatic, ownerEntityId: f.EntityId, id: 18269u + 11u);
+                        var fc = HazardSpec.Circle(f.PosXZ, 6f + r, world.NowSec, _endSec, certainty: HazardCertainty.DeterministicStatic, ownerEntityId: f.EntityId, id: 18269u + 10u, actionId: 18269u);
+                        var fx = HazardSpec.Cross(f.PosXZ, MathF.PI * 0.5f, 10f + r, 2f + r, world.NowSec, _endSec, certainty: HazardCertainty.DeterministicStatic, ownerEntityId: f.EntityId, id: 18269u + 11u, actionId: 18269u);
                         sink.SubmitHazard(in fc);
                         sink.SubmitHazard(in fx);
                     }
@@ -485,14 +485,14 @@ public sealed class D09grandCosmosEncounterScript : MultiBossEncounterScript
                         world.NowSec + 1.5f,
                         certainty: t.EntityId == selfId ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
                         ownerEntityId: t.EntityId,
-                        id: 18271u + (uint)i);
+                        id: 18271u + (uint)i, actionId: 18271u);
                     sink.SubmitHazard(in rect);
 
                     if (t.EntityId != selfId)
                     {
                         var tRad = t.HitboxRadius > 0.1f ? t.HitboxRadius : 0.5f;
                         var coneOrigin = t.PosXZ - ((tRad + bossRadius) * dir);
-                        var cone = HazardSpec.Cone(coneOrigin, facing, 20f, MathF.PI * 0.25f, world.NowSec, world.NowSec + 1.5f, HazardCertainty.AllyOwnedDynamic, t.EntityId, 18273u + (uint)i);
+                        var cone = HazardSpec.Cone(coneOrigin, facing, 20f, MathF.PI * 0.25f, world.NowSec, world.NowSec + 1.5f, HazardCertainty.AllyOwnedDynamic, t.EntityId, 18273u + (uint)i, actionId: 18271u);
                         sink.SubmitHazard(in cone);
                     }
                     else
@@ -503,7 +503,7 @@ public sealed class D09grandCosmosEncounterScript : MultiBossEncounterScript
                             ref readonly var furn = ref world.Actors[f];
                             if (!IsFurnitureDataId(furn.DataId, includeChandelier))
                                 continue;
-                            var fc = HazardSpec.Circle(furn.PosXZ, 10f, world.NowSec, world.NowSec + 1.5f, id: 18273u + 10u);
+                            var fc = HazardSpec.Circle(furn.PosXZ, 10f, world.NowSec, world.NowSec + 1.5f, id: 18273u + 10u, actionId: 18271u);
                             sink.SubmitHazard(in fc);
                         }
                         for (var p = 0; p < world.Party.Length; p++)
@@ -511,7 +511,7 @@ public sealed class D09grandCosmosEncounterScript : MultiBossEncounterScript
                             ref readonly var ally = ref world.Party[p];
                             if (ally.EntityId == selfId || ally.IsDead)
                                 continue;
-                            var ac = HazardSpec.Circle(ally.PosXZ, 10f, world.NowSec, world.NowSec + 1.5f, HazardCertainty.AllyOwnedDynamic, ally.EntityId, 18273u + 20u);
+                            var ac = HazardSpec.Circle(ally.PosXZ, 10f, world.NowSec, world.NowSec + 1.5f, HazardCertainty.AllyOwnedDynamic, ally.EntityId, 18273u + 20u, actionId: 18271u);
                             sink.SubmitHazard(in ac);
                         }
                     }

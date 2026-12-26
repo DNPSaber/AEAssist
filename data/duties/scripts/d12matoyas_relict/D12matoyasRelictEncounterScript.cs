@@ -97,10 +97,11 @@ public sealed class D12matoyasRelictEncounterScript : MultiBossEncounterScript
                 };
                 var start = MathF.Max(world.NowSec, _nextEndSec - 0.35f);
                 var spec = inner <= 0.05f
-                    ? HazardSpec.Cone(_originXZ, _facingRad, outer, HalfAngle, start, _nextEndSec, id: 21646u)
+                    ? HazardSpec.Cone(_originXZ, _facingRad, outer, HalfAngle, start, _nextEndSec, id: 21646u, actionId: 21646u)
                     : new HazardSpec
                     {
                         Id = 21646u + (uint)_step,
+                        ActionId = 21646u + (uint)_step,
                         Shape = HazardShape.DonutSector,
                         Certainty = HazardCertainty.DeterministicStatic,
                         OriginXZ = _originXZ,
@@ -247,7 +248,7 @@ public sealed class D12matoyasRelictEncounterScript : MultiBossEncounterScript
                     {
                         var delta = tgt.PosXZ - src.PosXZ;
                         var facing = delta.LengthSquared() > 1e-4f ? MathF.Atan2(delta.X, delta.Y) : src.FacingRad;
-                        var spec = HazardSpec.Rect(src.PosXZ, facing, 60f, b.HalfWidth, MathF.Max(world.NowSec, b.EndSec - 0.35f), b.EndSec, certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: b.TargetId, id: 21636u + (uint)i);
+                        var spec = HazardSpec.Rect(src.PosXZ, facing, 60f, b.HalfWidth, MathF.Max(world.NowSec, b.EndSec - 0.35f), b.EndSec, certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: b.TargetId, id: 21636u + (uint)i, actionId: 21636u);
                         sink.SubmitHazard(in spec);
                     }
                 }
@@ -315,7 +316,7 @@ public sealed class D12matoyasRelictEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var a = ref _aoes[i];
-                    var spec = HazardSpec.Rect(a.OriginXZ, a.FacingRad, 60f, 5f, MathF.Max(world.NowSec, a.EndSec - 0.35f), a.EndSec, id: 22930u + (uint)i);
+                    var spec = HazardSpec.Rect(a.OriginXZ, a.FacingRad, 60f, 5f, MathF.Max(world.NowSec, a.EndSec - 0.35f), a.EndSec, id: 22930u + (uint)i, actionId: 22930u);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -420,7 +421,7 @@ public sealed class D12matoyasRelictEncounterScript : MultiBossEncounterScript
                     }
                     else
                     {
-                        var spec = HazardSpec.Circle(g.OriginXZ, 6f, MathF.Max(world.NowSec, g.EndSec - 0.35f), g.EndSec, id: 22926u + (uint)i);
+                        var spec = HazardSpec.Circle(g.OriginXZ, 6f, MathF.Max(world.NowSec, g.EndSec - 0.35f), g.EndSec, id: 22926u + (uint)i, actionId: 22926u);
                         sink.SubmitHazard(in spec);
                     }
                 }
@@ -738,7 +739,7 @@ public sealed class D12matoyasRelictEncounterScript : MultiBossEncounterScript
                 if (!_active)
                     return;
 
-                var westHazard = HazardSpec.Rect(new Vector2(-19.5f, 0f), MathF.PI * 0.5f, 10f, 20f, world.NowSec, world.NowSec + 1.5f, id: 22821u, dangerWeight: 3f);
+                var westHazard = HazardSpec.Rect(new Vector2(-19.5f, 0f), MathF.PI * 0.5f, 10f, 20f, world.NowSec, world.NowSec + 1.5f, id: 22821u, dangerWeight: 3f, actionId: 22821u);
                 sink.SubmitHazard(in westHazard);
                 sink.SubmitGoal(new GoalHintSpec
                 {

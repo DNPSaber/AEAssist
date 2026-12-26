@@ -374,7 +374,7 @@ public sealed partial class Criticalengagement1252EncounterScript
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var e = ref _entries[i];
-                sink.SubmitHazard(HazardSpec.Rect(e.OriginXZ, e.FacingRad, 50f, 2f, e.StartSec, e.EndSec, ownerEntityId: e.EntityId, id: 10100u + (uint)i));
+                sink.SubmitHazard(HazardSpec.Rect(e.OriginXZ, e.FacingRad, 50f, 2f, e.StartSec, e.EndSec, ownerEntityId: e.EntityId, id: 10100u + (uint)i, actionId: AidChocoBeak));
             }
         }
 
@@ -462,7 +462,7 @@ public sealed partial class Criticalengagement1252EncounterScript
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
             if (_showDonut)
-                sink.SubmitHazard(HazardSpec.Donut(Ce107Center, 25f, 30f, _startSec, _endSec, id: 10700u));
+                sink.SubmitHazard(HazardSpec.Donut(Ce107Center, 25f, 30f, _startSec, _endSec, id: 10700u, actionId: AidBoilOverVisual));
         }
     }
 
@@ -805,12 +805,15 @@ public sealed partial class Criticalengagement1252EncounterScript
         {
             if (_count == 0)
                 return;
-            var deadline = _aoes[0].EndSec + 1f;
+            var minEndSec = _aoes[0].EndSec;
+            for (var i = 1; i < _count; i++)
+                if (_aoes[i].EndSec < minEndSec) minEndSec = _aoes[i].EndSec;
+            var deadline = minEndSec + 1f;
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var a = ref _aoes[i];
                 if (a.EndSec >= deadline)
-                    break;
+                    continue;
                 sink.SubmitHazard(HazardSpec.Rect(a.OriginXZ, a.FacingRad, 60f, 3.5f, a.StartSec, a.EndSec, ownerEntityId: a.EntityId, id: 10500u + (uint)i));
             }
         }
@@ -892,7 +895,7 @@ public sealed partial class Criticalengagement1252EncounterScript
             for (var i = 0; i < limit; i++)
             {
                 ref readonly var a = ref _aoes[i];
-                sink.SubmitHazard(HazardSpec.Cone(a.OriginXZ, a.FacingRad, 50f, MathF.PI * 0.25f, a.StartSec, a.EndSec, id: 10520u + (uint)i));
+                sink.SubmitHazard(HazardSpec.Cone(a.OriginXZ, a.FacingRad, 50f, MathF.PI * 0.25f, a.StartSec, a.EndSec, id: 10520u + (uint)i, actionId: AidClawingShadow));
             }
         }
 
@@ -1003,7 +1006,7 @@ public sealed partial class Criticalengagement1252EncounterScript
             {
                 ref readonly var a = ref _aoes[i];
                 var weight = a.Risky ? 1f : 0.45f;
-                sink.SubmitHazard(HazardSpec.Cone(a.OriginXZ, a.FacingRad, 50f, MathF.PI * 0.25f, a.StartSec, a.EndSec, id: 10540u + (uint)i, dangerWeight: weight));
+                sink.SubmitHazard(HazardSpec.Cone(a.OriginXZ, a.FacingRad, 50f, MathF.PI * 0.25f, a.StartSec, a.EndSec, id: 10540u + (uint)i, dangerWeight: weight, actionId: AidRakingScratch));
             }
             // BMR AddAIHints: stay close to the middle while more than two cones remain.
             if (_count > 2)
@@ -1430,7 +1433,7 @@ public sealed partial class Criticalengagement1252EncounterScript
                 for (var i = 0; i < limit; i++)
                 {
                     ref readonly var a = ref _aoes[_numCasts + i];
-                    sink.SubmitHazard(HazardSpec.Circle(a.OriginXZ, 6f, a.StartSec, a.EndSec, id: 10220u + (uint)i));
+                    sink.SubmitHazard(HazardSpec.Circle(a.OriginXZ, 6f, a.StartSec, a.EndSec, id: 10220u + (uint)i, actionId: AidArcaneOrb));
                 }
             }
             // BMR AddAIHints: avoid center overlap zone during Arcane Orb sequence.
@@ -1599,7 +1602,7 @@ public sealed partial class Criticalengagement1252EncounterScript
             for (var i = 0; i < _count && i < 3; i++)
             {
                 ref readonly var a = ref _aoes[i];
-                sink.SubmitHazard(HazardSpec.Circle(a.OriginXZ, 15f, a.StartSec, a.EndSec, ownerEntityId: a.EntityId, id: 10900u + (uint)i, dangerWeight: i == 0 ? 1f : 0.7f));
+                sink.SubmitHazard(HazardSpec.Circle(a.OriginXZ, 15f, a.StartSec, a.EndSec, ownerEntityId: a.EntityId, id: 10900u + (uint)i, dangerWeight: i == 0 ? 1f : 0.7f, actionId: AidKnuckleCrusher));
             }
             if (_hasMidpoint && _numCasts < 2)
             {
@@ -1758,7 +1761,7 @@ public sealed partial class Criticalengagement1252EncounterScript
                     continue;
                 if (s.NextHitSec < firstHit)
                     firstHit = s.NextHitSec;
-                sink.SubmitHazard(HazardSpec.Cross(s.OriginXZ, s.RotationRad, 60f, 3f, world.NowSec, s.NextHitSec, id: 10920u + (uint)i));
+                sink.SubmitHazard(HazardSpec.Cross(s.OriginXZ, s.RotationRad, 60f, 3f, world.NowSec, s.NextHitSec, id: 10920u + (uint)i, actionId: AidSpinningSiegeRest));
             }
             if (_count == 4 && _hasMidpoint && _numCasts < 20 && firstHit < float.MaxValue)
             {
@@ -2092,7 +2095,7 @@ public sealed partial class Criticalengagement1252EncounterScript
             {
                 ref readonly var a = ref _aoes[_numCasts + i];
                 var weight = i == 0 && _numCasts < _maxCasts - 1 ? 1f : 0.6f;
-                sink.SubmitHazard(HazardSpec.Circle(a.OriginXZ, _radiusYalms, a.StartSec, a.EndSec, id: idBase + (uint)i, dangerWeight: weight));
+                sink.SubmitHazard(HazardSpec.Circle(a.OriginXZ, _radiusYalms, a.StartSec, a.EndSec, id: idBase + (uint)i, dangerWeight: weight, actionId: AidOpenWater));
             }
         }
     }
@@ -2173,7 +2176,7 @@ public sealed partial class Criticalengagement1252EncounterScript
             {
                 ref readonly var a = ref _aoes[i];
                 var weight = i == 0 ? 1f : 0.65f;
-                sink.SubmitHazard(HazardSpec.Circle(a.OriginXZ, 20f, a.StartSec, a.EndSec, id: 11140u + (uint)i, dangerWeight: weight));
+                sink.SubmitHazard(HazardSpec.Circle(a.OriginXZ, 20f, a.StartSec, a.EndSec, id: 11140u + (uint)i, dangerWeight: weight, actionId: AidTidalGuillotine1));
             }
         }
 
@@ -2283,7 +2286,7 @@ public sealed partial class Criticalengagement1252EncounterScript
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var a = ref _aoes[i];
-                sink.SubmitHazard(HazardSpec.Circle(a.OriginXZ, 13f, a.StartSec, a.EndSec, id: 11400u + (uint)i));
+                sink.SubmitHazard(HazardSpec.Circle(a.OriginXZ, 13f, a.StartSec, a.EndSec, id: 11400u + (uint)i, actionId: AidBrightPulse));
             }
         }
 
@@ -2373,7 +2376,7 @@ public sealed partial class Criticalengagement1252EncounterScript
                 ref readonly var a = ref _aoes[i];
                 if (!a.Resolved)
                     continue;
-                sink.SubmitHazard(HazardSpec.Rect(Ce114Center, a.FacingRad, 28f, 6f, a.StartSec, a.EndSec, ownerEntityId: a.TargetEntityId, id: 11420u + (uint)i));
+                sink.SubmitHazard(HazardSpec.Rect(Ce114Center, a.FacingRad, 28f, 6f, a.StartSec, a.EndSec, ownerEntityId: a.TargetEntityId, id: 11420u + (uint)i, actionId: AidAetherialRay));
             }
         }
 
@@ -2534,9 +2537,9 @@ public sealed partial class Criticalengagement1252EncounterScript
                     continue;
                 var weight = i == 0 && hasLater ? 1f : 0.7f;
                 if (a.IsCross)
-                    sink.SubmitHazard(HazardSpec.Cross(a.OriginXZ, a.FacingRad, 40f, 5f, a.StartSec, a.EndSec, ownerEntityId: a.EntityId, id: 10300u + (uint)i, dangerWeight: weight));
+                    sink.SubmitHazard(HazardSpec.Cross(a.OriginXZ, a.FacingRad, 40f, 5f, a.StartSec, a.EndSec, ownerEntityId: a.EntityId, id: 10300u + (uint)i, dangerWeight: weight, actionId: AidRockslide1));
                 else
-                    sink.SubmitHazard(HazardSpec.Circle(a.OriginXZ, 16f, a.StartSec, a.EndSec, ownerEntityId: a.EntityId, id: 10300u + (uint)i, dangerWeight: weight));
+                    sink.SubmitHazard(HazardSpec.Circle(a.OriginXZ, 16f, a.StartSec, a.EndSec, ownerEntityId: a.EntityId, id: 10300u + (uint)i, dangerWeight: weight, actionId: AidStoneSwell1));
             }
         }
 
@@ -3256,7 +3259,7 @@ public sealed partial class Criticalengagement1252EncounterScript
                 }
                 else
                 {
-                    sink.SubmitHazard(HazardSpec.Circle(pos, 7f, world.NowSec, endSec, id: 11520u + (uint)i));
+                    sink.SubmitHazard(HazardSpec.Circle(pos, 7f, world.NowSec, endSec, id: 11520u + (uint)i, actionId: AidResolve));
                 }
             }
 

@@ -167,7 +167,7 @@ public sealed class D13burnEncounterScript : MultiBossEncounterScript
                 if (dir.LengthSquared() <= 0.01f)
                     return;
                 var facing = MechanicsMath.FacingFromDirection(dir);
-                var rect = HazardSpec.Rect(bossPos, facing, Range, HalfWidth, _startSec, _endSec, id: AidHailfire, dangerWeight: 2f);
+                var rect = HazardSpec.Rect(bossPos, facing, Range, HalfWidth, _startSec, _endSec, id: AidHailfire, actionId: AidHailfire, dangerWeight: 2f);
                 sink.SubmitHazard(in rect);
             }
         }
@@ -291,7 +291,7 @@ public sealed class D13burnEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < _lineCount; i++)
                 {
                     ref readonly var l = ref _lines[i];
-                    var spec = HazardSpec.Rect(l.OriginXZ, l.FacingRad, 50f, l.HalfWidth, _startSec, _endSec, id: AidThrottle ^ (uint)i);
+                    var spec = HazardSpec.Rect(l.OriginXZ, l.FacingRad, 50f, l.HalfWidth, _startSec, _endSec, id: AidThrottle ^ (uint)i, actionId: AidThrottle);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -382,7 +382,7 @@ public sealed class D13burnEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var c = ref _crosses[i];
-                    var spec = HazardSpec.Cross(c.OriginXZ, c.FacingRad, 40f, 2.5f, MathF.Max(world.NowSec, c.EndSec - 0.8f), c.EndSec, id: AidFogPlumeCross ^ (uint)i);
+                    var spec = HazardSpec.Cross(c.OriginXZ, c.FacingRad, 40f, 2.5f, MathF.Max(world.NowSec, c.EndSec - 0.8f), c.EndSec, id: AidFogPlumeCross ^ (uint)i, actionId: AidFogPlumeCross);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -458,7 +458,7 @@ public sealed class D13burnEncounterScript : MultiBossEncounterScript
             {
                 if (!_active)
                     return;
-                var spec = HazardSpec.Circle(ArenaCenter, _radius, world.NowSec, _endSec, id: AidColdFog);
+                var spec = HazardSpec.Circle(ArenaCenter, _radius, world.NowSec, _endSec, id: AidColdFog, actionId: AidColdFog);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -509,7 +509,7 @@ public sealed class D13burnEncounterScript : MultiBossEncounterScript
             {
                 if (!_active)
                     return;
-                var spec = HazardSpec.Rect(_originXZ, _facingRad, 40f, 8f, _startSec, _endSec, id: AidCauterize, dangerWeight: 2f);
+                var spec = HazardSpec.Rect(_originXZ, _facingRad, 40f, 8f, _startSec, _endSec, id: AidCauterize, actionId: AidCauterize, dangerWeight: 2f);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -593,8 +593,8 @@ public sealed class D13burnEncounterScript : MultiBossEncounterScript
                     return;
                 var facing = MechanicsMath.FacingFromDirection(delta);
                 var spec = _isRect
-                    ? HazardSpec.Rect(bossPos, facing, _param1, _param2, _startSec, _endSec, id: _clearActionId, dangerWeight: 2f)
-                    : HazardSpec.Cone(bossPos, facing, _param1, _param2, _startSec, _endSec, id: _clearActionId, dangerWeight: 2f);
+                    ? HazardSpec.Rect(bossPos, facing, _param1, _param2, _startSec, _endSec, id: _clearActionId, dangerWeight: 2f, actionId: _clearActionId)
+                    : HazardSpec.Cone(bossPos, facing, _param1, _param2, _startSec, _endSec, id: _clearActionId, dangerWeight: 2f, actionId: _clearActionId);
                 sink.SubmitHazard(in spec);
             }
         }

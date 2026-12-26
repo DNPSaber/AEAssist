@@ -63,7 +63,7 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
     {
         private const uint OidArcaneSphere1 = 0x4181u;
         private const uint AidArcaneLightning = 39001u;
-        private const int MaxEntries = 16;
+        private const int MaxEntries = 32;
 
         private struct Entry
         {
@@ -241,7 +241,7 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
         // Verified in BossMod/Util/Angle.cs: AnglesCardinals[1] = -0.003 deg, AnglesIntercardinals[1] = 44.998 deg
         private const float CardinalRotRad = -0.003f * DegToRad;
         private const float IntercardinalRotRad = 44.998f * DegToRad;
-        private const int MaxEntries = 16;
+        private const int MaxEntries = 48;
 
         private struct Entry
         {
