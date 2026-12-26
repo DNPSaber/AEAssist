@@ -9,7 +9,7 @@
     <!-- 程序集名 = 包目录名：产物是 Output/<配置>/ACR/BeastmasterAI/BeastmasterAI.dll。 -->
     <AssemblyName>BeastmasterAI</AssemblyName>
     <OutputPath>$(AcrOutputDir)BeastmasterAI\</OutputPath>
-    <GenerateTimelineApiDocs>true</GenerateTimelineApiDocs>
+    <GenerateTimelineApiDocs>false</GenerateTimelineApiDocs>
   </PropertyGroup>
 
   <!-- 宿主契约与职业定义不复制进包目录；AEAssist4.ACR.Common 随包发布。 -->

@@ -435,7 +435,8 @@ public sealed partial class Criticalengagement1252EncounterScript
                 _donutStartSec,
                 MathF.Max(_donutEndSec, world.NowSec + 0.5f),
                 id: 0xF3010001u,
-                dangerWeight: 2f));
+                dangerWeight: 2f,
+                actionId: AidDeathwall));
         }
     }
 
@@ -827,9 +828,9 @@ public sealed partial class Criticalengagement1252EncounterScript
                 var end = MathF.Max(aoe.ActSec, world.NowSec + 0.1f);
                 var id = 0xF3020000u + (uint)i;
                 if (aoe.IsCross)
-                    sink.SubmitHazard(HazardSpec.Cross(aoe.OriginXZ, aoe.FacingRad, 60f, 8f, start, end, id: id, dangerWeight: weight));
+                    sink.SubmitHazard(HazardSpec.Cross(aoe.OriginXZ, aoe.FacingRad, 60f, 8f, start, end, id: id, dangerWeight: weight, actionId: AidImitationBlizzardCross));
                 else
-                    sink.SubmitHazard(HazardSpec.Circle(aoe.OriginXZ, 20f, start, end, id: id, dangerWeight: weight));
+                    sink.SubmitHazard(HazardSpec.Circle(aoe.OriginXZ, 20f, start, end, id: id, dangerWeight: weight, actionId: AidImitationBlizzardCircle));
             }
 
             if (foundSoak)
@@ -1357,7 +1358,8 @@ public sealed partial class Criticalengagement1252EncounterScript
                     b.Radius,
                     b.StartSec,
                     MathF.Max(b.EndSec, world.NowSec + 0.5f),
-                    id: 0xF3050000u + (uint)i));
+                    id: 0xF3050000u + (uint)i,
+                    actionId: AidBallOfIce));
             }
         }
 
@@ -1937,7 +1939,8 @@ public sealed partial class Criticalengagement1252EncounterScript
                     MathF.Max(world.NowSec, a.StartSec),
                     MathF.Max(a.EndSec, world.NowSec + 0.1f),
                     id: 0xF4010000u + (uint)i,
-                    dangerWeight: weight));
+                    dangerWeight: weight,
+                    actionId: AidFirst));
             }
         }
     }
@@ -2255,7 +2258,8 @@ public sealed partial class Criticalengagement1252EncounterScript
                 world.NowSec + 5f,
                 certainty: certainty,
                 ownerEntityId: _baitTargetId,
-                id: 0xF4020001u));
+                id: 0xF4020001u,
+                actionId: AidArcaneReaction));
 
             var isBerserker = world.HasStatus(world.Player.EntityId, SidPhantomBerserker);
             var targetIsBerserker = world.HasStatus(_baitTargetId, SidPhantomBerserker);
@@ -2557,7 +2561,7 @@ public sealed partial class Criticalengagement1252EncounterScript
             var end = MathF.Max(_endSec, start + 0.2f);
             if (_isLance)
             {
-                sink.SubmitHazard(HazardSpec.Donut(_originXZ, 10f, 32f, start, end, id: 0xF4030001u, dangerWeight: 2f));
+                sink.SubmitHazard(HazardSpec.Donut(_originXZ, 10f, 32f, start, end, id: 0xF4030001u, dangerWeight: 2f, actionId: AidLanceDonut));
                 for (var i = 0; i < 3; i++)
                 {
                     sink.SubmitHazard(HazardSpec.Rect(
@@ -2569,12 +2573,13 @@ public sealed partial class Criticalengagement1252EncounterScript
                         end,
                         backLengthYalms: 10f,
                         id: 0xF4030002u + (uint)i,
-                        dangerWeight: 2f));
+                        dangerWeight: 2f,
+                        actionId: AidLanceRect));
                 }
             }
             else
             {
-                sink.SubmitHazard(HazardSpec.Circle(_originXZ, 20f, start, end, id: 0xF4030010u, dangerWeight: 2f));
+                sink.SubmitHazard(HazardSpec.Circle(_originXZ, 20f, start, end, id: 0xF4030010u, dangerWeight: 2f, actionId: AidAxe1));
                 var safeCorner = Ftb34NearestOuterSquareCorner(world.Player.PosXZ, _originXZ, 20.5f);
                 sink.SubmitGoal(new GoalHintSpec
                 {
@@ -2735,7 +2740,7 @@ public sealed partial class Criticalengagement1252EncounterScript
 
     private sealed class Ftb4RuneAxeComponent : EncounterComponent
     {
-        private const int MaxEntries = 16;
+        private const int MaxEntries = 32;
         private const uint AidRuneAxe = 41551u;
         private const uint AidBigSpread = 41553u;
         private const uint AidSmallSpread = 41552u;
@@ -2951,7 +2956,8 @@ public sealed partial class Criticalengagement1252EncounterScript
                             world.NowSec,
                             MathF.Max(_small[i].ExpireSec, world.NowSec + 0.5f),
                             backLengthYalms: 5f,
-                            id: 0xF4040000u + (uint)i));
+                            id: 0xF4040000u + (uint)i,
+                            actionId: AidSmallSpread));
                     }
                 }
             }
@@ -2987,7 +2993,8 @@ public sealed partial class Criticalengagement1252EncounterScript
                             world.NowSec,
                             MathF.Max(_small[i].ExpireSec, world.NowSec + 0.5f),
                             backLengthYalms: 10f,
-                            id: 0xF4040100u + (uint)i));
+                            id: 0xF4040100u + (uint)i,
+                            actionId: AidBigSpread));
                     }
                 }
             }

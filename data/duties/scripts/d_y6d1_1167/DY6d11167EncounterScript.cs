@@ -139,7 +139,7 @@ public sealed class DY6d11167EncounterScript : MultiBossEncounterScript
                 {
                     ref readonly var a = ref _aoes[i];
                     var startSec = MathF.Max(world.NowSec, a.EndSec - 0.35f);
-                    var spec = HazardSpec.Rect(a.OriginXZ, a.FacingRad, 36f, 4f, startSec, a.EndSec, backLengthYalms: 36f, id: a.Id);
+                    var spec = HazardSpec.Rect(a.OriginXZ, a.FacingRad, 36f, 4f, startSec, a.EndSec, backLengthYalms: 36f, id: a.Id, actionId: AidCuttingWind);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -309,9 +309,9 @@ public sealed class DY6d11167EncounterScript : MultiBossEncounterScript
                     var weight = (_count > 2 && i < 2) ? 1.5f : 1f;
                     HazardSpec spec = a.Shape switch
                     {
-                        HazardShape.Rect => HazardSpec.Rect(a.OriginXZ, a.FacingRad, a.Param1, a.Param2, startSec, a.EndSec, id: a.Id, dangerWeight: weight),
-                        HazardShape.Donut => HazardSpec.Donut(a.OriginXZ, a.Param2, a.Param1, startSec, a.EndSec, id: a.Id, dangerWeight: weight),
-                        _ => HazardSpec.Circle(a.OriginXZ, a.Param1, startSec, a.EndSec, id: a.Id, dangerWeight: weight)
+                        HazardShape.Rect => HazardSpec.Rect(a.OriginXZ, a.FacingRad, a.Param1, a.Param2, startSec, a.EndSec, id: a.Id, dangerWeight: weight, actionId: a.ActionId),
+                        HazardShape.Donut => HazardSpec.Donut(a.OriginXZ, a.Param2, a.Param1, startSec, a.EndSec, id: a.Id, dangerWeight: weight, actionId: a.ActionId),
+                        _ => HazardSpec.Circle(a.OriginXZ, a.Param1, startSec, a.EndSec, id: a.Id, dangerWeight: weight, actionId: a.ActionId)
                     };
                     sink.SubmitHazard(in spec);
                 }
@@ -369,7 +369,7 @@ public sealed class DY6d11167EncounterScript : MultiBossEncounterScript
                 }
 
                 // Encourage the bait target to move toward the arena outer edge (matches BMR SDRect forbidden center).
-                var spec = HazardSpec.Rect(new Vector2(35f, -95f), 0f, 18f, 18f, world.NowSec, _endSec, backLengthYalms: 18f, id: 3651299u, dangerWeight: 0.75f);
+                var spec = HazardSpec.Rect(new Vector2(35f, -95f), 0f, 18f, 18f, world.NowSec, _endSec, backLengthYalms: 18f, id: 3651299u, dangerWeight: 0.75f, actionId: AidHydrowaveBait);
                 sink.SubmitHazard(in spec);
             }
         }

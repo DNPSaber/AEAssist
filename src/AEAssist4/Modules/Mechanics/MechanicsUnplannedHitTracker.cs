@@ -90,6 +90,8 @@ public sealed class MechanicsUnplannedHitTracker
     private const int RecentCastCapacity = 64;
     private const int RecentSpreadHitCapacity = 8;
     private const long SpreadOverlapWindowMs = 300L;
+    private const int RecentParentHitCapacity = 16;
+    private const long DelayedDebuffWindowMs = 1_500L;
     private const uint StatusCutsceneDownForTheCount = 2408u;
     private const int MaxLoggedHazards = 8;
     private const int MaxLoggedPlayerStatuses = 8;
@@ -99,6 +101,14 @@ public sealed class MechanicsUnplannedHitTracker
         public uint ActionId;
         public long ObservedAtMs;
         public ulong SourceEntityId;
+    }
+
+    private struct RecentParentHit
+    {
+        public long ObservedAtMs;
+        public ulong SourceEntityId;
+        public uint ActionId;
+        public bool WasExpected;
     }
 
     private struct SourceSeqEntry
@@ -134,7 +144,10 @@ public sealed class MechanicsUnplannedHitTracker
     private readonly SourceSeqEntry[] _sourceSeqs = new SourceSeqEntry[MaxSourceTracks];
     private readonly RecentCastEntry[] _recentCasts = new RecentCastEntry[RecentCastCapacity];
     private readonly RecentSpreadHit[] _recentSpreadHits = new RecentSpreadHit[RecentSpreadHitCapacity];
+    private readonly RecentParentHit[] _recentParentHits = new RecentParentHit[RecentParentHitCapacity];
     private int _recentSpreadHitWriteIndex;
+    private int _recentParentHitWriteIndex;
+    private int _recentParentHitCount;
     private int _recentCastWriteIndex;
     private int _recentCastCount;
     private int _writeIndex;
@@ -159,7 +172,10 @@ public sealed class MechanicsUnplannedHitTracker
         Array.Clear(_sourceSeqs);
         Array.Clear(_recentCasts);
         Array.Clear(_recentSpreadHits);
+        Array.Clear(_recentParentHits);
         _recentSpreadHitWriteIndex = 0;
+        _recentParentHitWriteIndex = 0;
+        _recentParentHitCount = 0;
         _recentCastWriteIndex = 0;
         _recentCastCount = 0;
     }
@@ -237,6 +253,8 @@ public sealed class MechanicsUnplannedHitTracker
                     continue;
                 }
 
+                var evTimeMs = ev.ObservedAtMs > 0L ? ev.ObservedAtMs : frame.Header.SampledAtMs;
+                RecordRecentParentHit(evTimeMs, ev.ActorObjectId, ev.ActionId, wasExpected: false);
                 RecordHit(
                     in frame,
                     ev.ActionId,
@@ -255,12 +273,19 @@ public sealed class MechanicsUnplannedHitTracker
                     continue;
                 }
 
+                var evTimeMs = ev.ObservedAtMs > 0L ? ev.ObservedAtMs : frame.Header.SampledAtMs;
+                var statusHint = TryFindCorrelatedParentHit(evTimeMs, ev.ActorObjectId, out var parentHit, out _)
+                    ? (parentHit.WasExpected ? null : $"{hint},followup_status_of_hit")
+                    : $"{hint},status_applied";
+                if (statusHint is null)
+                    continue;
+
                 RecordHit(
                     in frame,
                     ev.ActionId,
                     ev.ActorObjectId,
                     damage: 0L,
-                    $"{hint},status_applied");
+                    statusHint);
             }
         }
     }
@@ -409,22 +434,49 @@ public sealed class MechanicsUnplannedHitTracker
         var playerXZ = new Vector2(pos.X, pos.Z);
         var actionId = ev.ActionId;
         var sourceEntityId = ev.ActorObjectId;
+        var evTimeMs = ev.ObservedAtMs > 0L ? ev.ObservedAtMs : frame.Header.SampledAtMs;
+        var isStatusApplied = string.Equals(hitKind, "status_applied", StringComparison.Ordinal);
 
-        var coverage = ClassifyCoverage(in context, actionId, playerXZ, hasCastTelegraph, out var matchingHazardCount, out var nearestHazardSdf);
+        // 关联延迟附加的同源负面状态（如全屏伤害附加火伤 DoT、吃伤后 +0.6~1.5s 附带受伤加重），避免误计为独立 untracked_no_cast。
+        var isFollowupStatus = false;
+        uint parentActionId = 0u;
+        long parentDeltaMs = 0L;
+        if (isStatusApplied && TryFindCorrelatedParentHit(evTimeMs, sourceEntityId, out var parentHit, out parentDeltaMs))
+        {
+            if (parentHit.WasExpected)
+                return;
+            isFollowupStatus = true;
+            parentActionId = parentHit.ActionId;
+        }
+
+        string coverage;
+        int matchingHazardCount;
+        float nearestHazardSdf;
+        if (isFollowupStatus)
+        {
+            coverage = "followup_status_of_hit";
+            matchingHazardCount = 0;
+            nearestHazardSdf = float.PositiveInfinity;
+        }
+        else
+        {
+            coverage = ClassifyCoverage(in context, actionId, playerXZ, hasCastTelegraph, out matchingHazardCount, out nearestHazardSdf);
+        }
         var hitInsideHazard = string.Equals(coverage, "script_active_hit_inside", StringComparison.Ordinal)
             || string.Equals(coverage, "auto_active_hit_inside", StringComparison.Ordinal);
         // 已声明为全屏伤害（Raidwide）的技能在非危险区内部命中（如普通全屏或线性衰减核心外）属预期承伤，不记为意外受击；
         // 若命中时玩家仍处于该技能活跃危险核内部（*_hit_inside，如 44535 5y 十字高伤核），仍须照常记录防漏报。
-        if (!string.Equals(hitKind, "status_applied", StringComparison.Ordinal)
+        if (!isStatusApplied
             && ContainsActionId(context.KnownRaidwideActionIds, actionId)
             && !hitInsideHazard)
         {
+            RecordRecentParentHit(evTimeMs, sourceEntityId, actionId, wasExpected: true);
             return;
         }
 
         // 已声明的队友分散技能（SpreadFromIcon/SpreadFromCast）：单发自身点名分散属预期承伤不记误报；
         // 若同帧或 300ms 窗内命中 >=2 次（双圈重叠吃伤）或命中源为非自身队友点名，必须照常告警。
-        var isKnownSpread = !string.Equals(hitKind, "status_applied", StringComparison.Ordinal)
+        var isKnownSpread = !isStatusApplied
             && IsKnownPartySpreadAction(in context, in frame, actionId);
         if (isKnownSpread)
         {
@@ -436,17 +488,24 @@ public sealed class MechanicsUnplannedHitTracker
                 && !hitInsideHazard
                 && ev.TargetObjectId == frame.Player.ObjectId;
             if (isSingleSelfSpread)
+            {
+                RecordRecentParentHit(evTimeMs, sourceEntityId, actionId, wasExpected: true);
                 return;
+            }
         }
-        else if (!string.Equals(hitKind, "status_applied", StringComparison.Ordinal)
+        else if (!isStatusApplied
             && context.ExpectedSoakActive
             && !hitInsideHazard
             && ContainsActionId(context.EngineOwnedActionIds, actionId)
             && !ContainsActionId(context.RecentAvoidableHazardActionIds, actionId))
         {
             // 活跃或刚结算的脚本分摊/直线分摊/必踩塔承伤窗口内，脚本认领且未作为可躲避伤害危险提交的承伤属预期分摊。
+            RecordRecentParentHit(evTimeMs, sourceEntityId, actionId, wasExpected: true);
             return;
         }
+
+        if (!isStatusApplied)
+            RecordRecentParentHit(evTimeMs, sourceEntityId, actionId, wasExpected: false);
 
         _recent[_writeIndex] = new UnplannedHitRecord(
             frame.Header.SampledAtMs,
@@ -565,6 +624,11 @@ public sealed class MechanicsUnplannedHitTracker
 
         extra.Add(CombatLogField.Int("activeHazardCount", context.ActiveHazards.Length));
         extra.Add(CombatLogField.Int("matchingHazardCount", matchingHazardCount));
+        if (isFollowupStatus)
+        {
+            extra.Add(CombatLogField.Int("parentActionId", parentActionId));
+            extra.Add(CombatLogField.Int("parentDeltaMs", parentDeltaMs));
+        }
 
         var hazardItems = BuildHazardItems(in context, actionId, playerXZ);
         if (hazardItems is { Count: > 0 })
@@ -646,6 +710,50 @@ public sealed class MechanicsUnplannedHitTracker
             SourceEntityId = sourceEntityId
         };
         _recentSpreadHitWriteIndex = (_recentSpreadHitWriteIndex + 1) % _recentSpreadHits.Length;
+    }
+
+    private void RecordRecentParentHit(long observedAtMs, ulong sourceEntityId, uint actionId, bool wasExpected)
+    {
+        if (sourceEntityId == 0UL || actionId == 0u)
+            return;
+
+        _recentParentHits[_recentParentHitWriteIndex] = new RecentParentHit
+        {
+            ObservedAtMs = observedAtMs,
+            SourceEntityId = sourceEntityId,
+            ActionId = actionId,
+            WasExpected = wasExpected
+        };
+        _recentParentHitWriteIndex = (_recentParentHitWriteIndex + 1) % _recentParentHits.Length;
+        if (_recentParentHitCount < _recentParentHits.Length)
+            _recentParentHitCount++;
+    }
+
+    private bool TryFindCorrelatedParentHit(long observedAtMs, ulong sourceEntityId, out RecentParentHit parent, out long deltaMs)
+    {
+        parent = default;
+        deltaMs = 0L;
+        if (sourceEntityId == 0UL || _recentParentHitCount == 0)
+            return false;
+
+        var found = false;
+        var bestDelta = long.MaxValue;
+        for (var i = 0; i < _recentParentHitCount; i++)
+        {
+            ref readonly var entry = ref _recentParentHits[i];
+            if (entry.SourceEntityId != sourceEntityId)
+                continue;
+            var dt = observedAtMs - entry.ObservedAtMs;
+            if (dt >= 0L && dt <= DelayedDebuffWindowMs && dt < bestDelta)
+            {
+                bestDelta = dt;
+                parent = entry;
+                deltaMs = dt;
+                found = true;
+            }
+        }
+
+        return found;
     }
 
     private string ClassifyCoverage(

@@ -65,6 +65,7 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
             b.SimpleAoe(43802u, HazardShape.Rect, 40f, 32.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.Cleanse, statusId: 2104u, severity: 4, hintCode: "cleanse");
             b.CombatHint(CombatHintKind.TankBuster, actionId: 43799u, severity: 4, hintCode: "tankbuster");
+            b.CombatHint(CombatHintKind.Raidwide, actionId: 43797u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 43798u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 43807u, severity: 3, hintCode: "raidwide");
         }
@@ -136,10 +137,10 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                     return;
 
                 // Four edge strips representing the 21.5 -> 20.0 square border shrink.
-                var n = HazardSpec.Rect(new Vector2(270f, -8.75f), 0f, 0.75f, 21.5f, _warnStartSec, _warnEndSec, backLengthYalms: 0.75f, id: 4379801u);
-                var s = HazardSpec.Rect(new Vector2(270f, 32.75f), 0f, 0.75f, 21.5f, _warnStartSec, _warnEndSec, backLengthYalms: 0.75f, id: 4379802u);
-                var w = HazardSpec.Rect(new Vector2(249.25f, 12f), 0f, 20f, 0.75f, _warnStartSec, _warnEndSec, backLengthYalms: 20f, id: 4379803u);
-                var e = HazardSpec.Rect(new Vector2(290.75f, 12f), 0f, 20f, 0.75f, _warnStartSec, _warnEndSec, backLengthYalms: 20f, id: 4379804u);
+                var n = HazardSpec.Rect(new Vector2(270f, -8.75f), 0f, 0.75f, 21.5f, _warnStartSec, _warnEndSec, backLengthYalms: 0.75f, id: 4379801u, actionId: AidMedicineField);
+                var s = HazardSpec.Rect(new Vector2(270f, 32.75f), 0f, 0.75f, 21.5f, _warnStartSec, _warnEndSec, backLengthYalms: 0.75f, id: 4379802u, actionId: AidMedicineField);
+                var w = HazardSpec.Rect(new Vector2(249.25f, 12f), 0f, 20f, 0.75f, _warnStartSec, _warnEndSec, backLengthYalms: 20f, id: 4379803u, actionId: AidMedicineField);
+                var e = HazardSpec.Rect(new Vector2(290.75f, 12f), 0f, 20f, 0.75f, _warnStartSec, _warnEndSec, backLengthYalms: 20f, id: 4379804u, actionId: AidMedicineField);
                 sink.SubmitHazard(in n);
                 sink.SubmitHazard(in s);
                 sink.SubmitHazard(in w);
@@ -286,7 +287,7 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var sp = ref _spheres[i];
-                    var spec = HazardSpec.Circle(sp.PosXZ, sp.Radius, startSec, endSec, id: sp.Id, dangerWeight: weight);
+                    var spec = HazardSpec.Circle(sp.PosXZ, sp.Radius, startSec, endSec, id: sp.Id, dangerWeight: weight, actionId: AidSterileSphereSmall);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -387,12 +388,15 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
             {
                 Array.Clear(_assignedBossEntityId, 0, _assignedBossEntityId.Length);
                 Array.Clear(_assignedBossDataId, 0, _assignedBossDataId.Length);
+                Array.Clear(_assignedPlayerEntity, 0, _assignedPlayerEntity.Length);
                 _prisonCount = 0;
                 _hellmakerAoeCount = 0;
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink)
             {
+                sink.RegisterOwnedActionId(43581u);
+                sink.RegisterOwnedActionId(43582u);
                 sink.RegisterOwnedTetherId(TetherCellBlock);
                 sink.RegisterOwnedTetherId(TetherChains);
             }
@@ -625,7 +629,7 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                 if (_prisonCount > 0)
                 {
                     var playerPos = world.Player.PosXZ;
-                    var bestIdx = 0;
+                    var bestIdx = -1;
                     var bestDistSq = float.MaxValue;
                     for (var i = 0; i < _prisonCount; i++)
                     {
@@ -636,7 +640,9 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                             bestIdx = i;
                         }
                     }
-                    return ArenaBoundsSpec.Circle(_prisonCenters[bestIdx], 7.8f);
+                    // Guard against matching a teammate's cell spawned before the local player's cell (radius 7.8y; cells are >=17.5y apart).
+                    if (bestIdx >= 0 && bestDistSq <= 100f)
+                        return ArenaBoundsSpec.Circle(_prisonCenters[bestIdx], 7.8f);
                 }
 
                 return DefaultArenaBounds;
@@ -652,7 +658,7 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
             private const uint AidExecutionWheel = 43596u;
             private const uint AidFlayingFlail = 43592u;
             private const uint AidChoppingBlock = 43595u;
-            private const int MaxEntries = 16;
+            private const int MaxEntries = 64;
 
             private struct Entry
             {
@@ -687,7 +693,20 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
                 if (_count >= MaxEntries)
-                    return;
+                {
+                    for (var i = _count - 1; i >= 0; i--)
+                    {
+                        if (nowSec > _entries[i].EndSec + 0.5f)
+                        {
+                            var rem = _count - i - 1;
+                            if (rem > 0)
+                                Array.Copy(_entries, i + 1, _entries, i, rem);
+                            _count--;
+                        }
+                    }
+                    if (_count >= MaxEntries)
+                        return;
+                }
 
                 HazardShape shape;
                 float p1;
@@ -735,7 +754,7 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
             {
                 for (var i = 0; i < _count; i++)
                 {
-                    if (_entries[i].CasterId == caster.EntityId)
+                    if (_entries[i].CasterId == caster.EntityId && _entries[i].ActionId == cast.ActionId)
                     {
                         var rem = _count - i - 1;
                         if (rem > 0)
@@ -751,12 +770,21 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                 if (_count == 0)
                     return;
 
-                var deadline = _entries[0].EndSec + 2f;
+                var minEndSec = float.MaxValue;
+                for (var i = 0; i < _count; i++)
+                {
+                    if (_entries[i].EndSec >= world.NowSec - 0.1f && _entries[i].EndSec < minEndSec)
+                        minEndSec = _entries[i].EndSec;
+                }
+                if (minEndSec == float.MaxValue)
+                    return;
+
+                var deadline = minEndSec + 2f;
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var e = ref _entries[i];
-                    if (e.EndSec >= deadline)
-                        break;
+                    if (e.EndSec < world.NowSec - 0.1f || e.EndSec >= deadline)
+                        continue;
 
                     var id = e.ActionId ^ ((uint)(e.CasterId & 0xFFFFUL) << 8);
                     HazardSpec spec = e.Shape switch
@@ -990,17 +1018,39 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
+                var playerPos = world.Player.PosXZ;
+                const float maxRelevantDistSq = 256f;
+
                 for (var i = 0; i < _lineCount; i++)
                 {
                     ref readonly var l = ref _lines[i];
                     var steps = Math.Min(l.ExplosionsLeft, 12);
-                    for (var s = 0; s < steps; s++)
+                    if (steps <= 0)
+                        continue;
+
+                    var sweepEnd = l.NextPos + (l.Advance * (steps - 1));
+                    if ((l.NextPos - playerPos).LengthSquared() > maxRelevantDistSq &&
+                        (sweepEnd - playerPos).LengthSquared() > maxRelevantDistSq)
+                        continue;
+
+                    var advLen = l.Advance.Length();
+                    // Coalesce overlapping 2x2 sweep steps into at most 2 exact swept rects (near 0..3, lookahead 4..11).
+                    var nearSteps = Math.Min(steps, 4);
+                    var nearLen = 2f + ((nearSteps - 1) * advLen);
+                    var nearStart = MathF.Max(world.NowSec, l.NextHitSec - 0.35f);
+                    var nearEnd = l.NextHitSec + ((nearSteps - 1) * 0.2f);
+                    var nearSpec = HazardSpec.Rect(l.NextPos, l.RotationRad, nearLen, 2f, nearStart, nearEnd, id: l.Id ^ 1u, actionId: AidPealOfJudgment);
+                    sink.SubmitHazard(in nearSpec);
+
+                    if (steps > 4)
                     {
-                        var pos = l.NextPos + (l.Advance * s);
-                        var endSec = l.NextHitSec + (s * 0.2f);
-                        var startSec = MathF.Max(world.NowSec, endSec - 0.35f);
-                        var spec = HazardSpec.Rect(pos, l.RotationRad, 2f, 2f, startSec, endSec, id: l.Id ^ (uint)(s * 31), actionId: AidPealOfJudgment);
-                        sink.SubmitHazard(in spec);
+                        var farCount = steps - 4;
+                        var farOrigin = l.NextPos + (l.Advance * 4f);
+                        var farLen = 2f + ((farCount - 1) * advLen);
+                        var farStart = MathF.Max(world.NowSec, l.NextHitSec + 0.45f);
+                        var farEnd = l.NextHitSec + ((steps - 1) * 0.2f);
+                        var farSpec = HazardSpec.Rect(farOrigin, l.RotationRad, farLen, 2f, farStart, farEnd, id: l.Id ^ 2u, actionId: AidPealOfJudgment);
+                        sink.SubmitHazard(in farSpec);
                     }
                 }
 
@@ -1012,6 +1062,8 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                 {
                     ref readonly var actor = ref world.Actors[i];
                     if (actor.DataId != OidSwordOfJustice || !actor.IsAlive || !IsInsideArena(actor.PosXZ))
+                        continue;
+                    if ((actor.PosXZ - playerPos).LengthSquared() > maxRelevantDistSq)
                         continue;
 
                     var obs = HazardSpec.Rect(
@@ -1084,7 +1136,7 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
             private const uint AidBombardmentSmall = 43811u;
             private const uint AidBombardmentBig = 43812u;
             private const int MaxTerrors = 32;
-            private const int MaxAoes = 16;
+            private const int MaxAoes = 32;
 
             private struct TerrorInfo
             {
@@ -1094,6 +1146,9 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
 
             private struct BombAoe
             {
+                public ulong CasterId;
+                public uint ActionId;
+                public bool IsBig;
                 public Vector2 PosXZ;
                 public float Radius;
                 public float EndSec;
@@ -1104,6 +1159,7 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
             private int _terrorCount;
             private readonly BombAoe[] _aoes = new BombAoe[MaxAoes];
             private int _aoeCount;
+            private uint _nextId = 1u;
 
             public BombardmentComponent(EncounterModule module) : base(module) { }
 
@@ -1113,6 +1169,7 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
             {
                 _terrorCount = 0;
                 _aoeCount = 0;
+                _nextId = 1u;
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink)
@@ -1175,21 +1232,117 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                 var deg = MathF.Round(actor.FacingRad * (180f / MathF.PI));
                 var roundedRad = deg * (MathF.PI / 180f);
                 var loc = big ? pos + (MechanicsMath.DirectionFromFacing(roundedRad) * 3.5f) : pos;
-                var endSec = _aoeCount == 0 ? nowSec + 9.8f : _aoes[0].EndSec;
+                var endSec = _aoeCount == 0 ? nowSec + 9.9f : _aoes[0].EndSec;
+                var actionId = big ? AidBombardmentBig : AidBombardmentSmall;
                 _aoes[_aoeCount++] = new BombAoe
                 {
+                    CasterId = 0UL,
+                    ActionId = actionId,
+                    IsBig = big,
                     PosXZ = loc,
                     Radius = big ? 14f : 3f,
                     EndSec = endSec,
-                    Id = (big ? AidBombardmentBig : AidBombardmentSmall) ^ ((uint)_aoeCount * 2654435761u)
+                    Id = actionId ^ (_nextId++ * 2654435761u)
                 };
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != AidBombardmentSmall && cast.ActionId != AidBombardmentBig)
+                    return;
+
+                var isBig = cast.ActionId == AidBombardmentBig;
+                var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                var radius = isBig ? 14f : 3f;
+                var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 1.2f;
+
+                for (var i = 0; i < _aoeCount; i++)
+                {
+                    if (_aoes[i].CasterId == caster.EntityId)
+                    {
+                        _aoes[i].ActionId = cast.ActionId;
+                        _aoes[i].IsBig = isBig;
+                        _aoes[i].PosXZ = pos;
+                        _aoes[i].Radius = radius;
+                        _aoes[i].EndSec = endSec;
+                        return;
+                    }
+                }
+
+                var bestIdx = -1;
+                var bestDistSq = 4f;
+                for (var i = 0; i < _aoeCount; i++)
+                {
+                    if (_aoes[i].CasterId != 0UL || _aoes[i].IsBig != isBig)
+                        continue;
+                    var dSq = (_aoes[i].PosXZ - pos).LengthSquared();
+                    if (dSq <= bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        bestIdx = i;
+                    }
+                }
+
+                if (bestIdx >= 0)
+                {
+                    _aoes[bestIdx].CasterId = caster.EntityId;
+                    _aoes[bestIdx].ActionId = cast.ActionId;
+                    _aoes[bestIdx].PosXZ = pos;
+                    _aoes[bestIdx].Radius = radius;
+                    _aoes[bestIdx].EndSec = endSec;
+                    return;
+                }
+
+                if (_aoeCount >= MaxAoes)
+                    PruneExpired(nowSec);
+                if (_aoeCount < MaxAoes)
+                {
+                    _aoes[_aoeCount++] = new BombAoe
+                    {
+                        CasterId = caster.EntityId,
+                        ActionId = cast.ActionId,
+                        IsBig = isBig,
+                        PosXZ = pos,
+                        Radius = radius,
+                        EndSec = endSec,
+                        Id = cast.ActionId ^ (_nextId++ * 2654435761u)
+                    };
+                }
             }
 
             public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
-                if (cast.ActionId == AidBombardmentSmall)
-                    _aoeCount = 0;
+                if (cast.ActionId != AidBombardmentSmall && cast.ActionId != AidBombardmentBig)
+                    return;
+
+                for (var i = _aoeCount - 1; i >= 0; i--)
+                {
+                    if (_aoes[i].CasterId == caster.EntityId && _aoes[i].ActionId == cast.ActionId)
+                    {
+                        RemoveAoeAt(i);
+                        return;
+                    }
+                }
+
+                var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                var bestIdx = -1;
+                var bestDistSq = 4f;
+                for (var i = 0; i < _aoeCount; i++)
+                {
+                    if (_aoes[i].CasterId != 0UL || _aoes[i].ActionId != cast.ActionId)
+                        continue;
+                    var dSq = (_aoes[i].PosXZ - pos).LengthSquared();
+                    if (dSq <= bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        bestIdx = i;
+                    }
+                }
+                if (bestIdx >= 0)
+                    RemoveAoeAt(bestIdx);
             }
+
+            public override void Update(in EncounterWorldView world) => PruneExpired(world.NowSec);
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
@@ -1197,9 +1350,23 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                 {
                     ref readonly var a = ref _aoes[i];
                     var startSec = MathF.Max(world.NowSec, a.EndSec - 0.35f);
-                    var spec = HazardSpec.Circle(a.PosXZ, a.Radius, startSec, a.EndSec, id: a.Id);
+                    var spec = HazardSpec.Circle(a.PosXZ, a.Radius, startSec, a.EndSec, id: a.Id, actionId: a.ActionId);
                     sink.SubmitHazard(in spec);
                 }
+            }
+
+            private void PruneExpired(float nowSec)
+            {
+                for (var i = _aoeCount - 1; i >= 0; i--)
+                {
+                    if (nowSec > _aoes[i].EndSec + 1.5f)
+                        RemoveAoeAt(i);
+                }
+            }
+
+            private void RemoveAoeAt(int index)
+            {
+                _aoes[index] = _aoes[--_aoeCount];
             }
 
             private void RemoveTerror(ulong entityId)
@@ -1259,7 +1426,7 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                     return;
 
                 var startSec = MathF.Max(world.NowSec, _endSec - 0.35f);
-                var spec = HazardSpec.Rect(_originXZ, 0f, 40f, 10f, startSec, _endSec, id: AidTurmoil);
+                var spec = HazardSpec.Rect(_originXZ, 0f, 40f, 10f, startSec, _endSec, id: AidTurmoil, actionId: AidTurmoil);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -1316,7 +1483,7 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                 {
                     ref readonly var a = ref _aoes[i];
                     var startSec = MathF.Max(world.NowSec, a.EndSec - 0.35f);
-                    var spec = HazardSpec.Rect(a.OriginXZ, a.FacingRad, 60f, 10f, startSec, a.EndSec, id: a.Id);
+                    var spec = HazardSpec.Rect(a.OriginXZ, a.FacingRad, 60f, 10f, startSec, a.EndSec, id: a.Id, actionId: AidKeraunography);
                     sink.SubmitHazard(in spec);
                 }
             }

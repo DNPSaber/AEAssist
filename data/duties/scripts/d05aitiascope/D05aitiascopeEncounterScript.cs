@@ -54,7 +54,7 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
 
         private sealed class AglaeaShotComponent(EncounterModule module) : EncounterComponent(module)
         {
-            private const int MaxEntries = 16;
+            private const int MaxEntries = 32;
             private struct AoeEntry
             {
                 public ulong CasterId;
@@ -123,7 +123,7 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
                     {
                         ref readonly var e = ref _active[i];
                         var start = MathF.Max(world.NowSec, e.EndSec - 0.35f);
-                        var spec = HazardSpec.Rect(e.OriginXZ, e.FacingRad, 20f, 3f, start, e.EndSec, ownerEntityId: e.CasterId, id: 25670u);
+                        var spec = HazardSpec.Rect(e.OriginXZ, e.FacingRad, 20f, 3f, start, e.EndSec, ownerEntityId: e.CasterId, id: 25670u, actionId: 25670u);
                         sink.SubmitHazard(in spec);
                     }
                     return;
@@ -136,7 +136,7 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
                     {
                         if (world.TryFindActor(_pendingCasterIds[i], out var c))
                         {
-                            var spec = HazardSpec.Rect(c.PosXZ, c.FacingRad, 20f, 3f, start, _pendingActivationSec, ownerEntityId: c.EntityId, id: 25671u);
+                            var spec = HazardSpec.Rect(c.PosXZ, c.FacingRad, 20f, 3f, start, _pendingActivationSec, ownerEntityId: c.EntityId, id: 25671u, actionId: 25671u);
                             sink.SubmitHazard(in spec);
                         }
                     }
@@ -247,7 +247,7 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
 
                 if (_narrowed)
                 {
-                    var spec = HazardSpec.Rect(ArenaCenter, 0f, 19.5f, 6.5f, MathF.Max(world.NowSec, _safespotEndSec - 0.35f), _safespotEndSec, backLengthYalms: 19.5f, id: 25680u, dangerWeight: 2f);
+                    var spec = HazardSpec.Rect(ArenaCenter, 0f, 19.5f, 6.5f, MathF.Max(world.NowSec, _safespotEndSec - 0.35f), _safespotEndSec, backLengthYalms: 19.5f, id: 25680u, dangerWeight: 2f, actionId: 25680u);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -364,7 +364,7 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
                 var start = MathF.Max(world.NowSec, _endSec - 0.35f);
                 for (var i = 0; i < _count; i++)
                 {
-                    var spec = HazardSpec.Circle(_positions[i], 6f, start, _endSec, id: 25684u + (uint)i);
+                    var spec = HazardSpec.Circle(_positions[i], 6f, start, _endSec, id: 25684u + (uint)i, actionId: 25684u);
                     sink.SubmitHazard(in spec);
                 }
             }

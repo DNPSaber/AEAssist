@@ -91,6 +91,11 @@ public sealed class MockMemApiMovement : IMemApiMovement
     /// <summary>显式模拟用户按下手动移动键（抢占自动移动）。</summary>
     public bool SimulatedUserManualOverride { get; set; }
 
+    /// <summary>Game-controlled movement, independent of physical input.</summary>
+    public bool SimulatedMovementLock { get; set; }
+
+    public bool IsMovementLocked() => SimulatedMovementLock;
+
     /// <summary>累计合法跳跃调用次数。</summary>
     public int JumpCount { get; private set; }
 
@@ -418,6 +423,7 @@ public sealed class MockMemApiMovement : IMemApiMovement
 
     private void ResetMovementState()
     {
+        SimulatedMovementLock = false;
         _overrideActive = false;
         _desiredDirection = null;
         _desiredDestination = null;

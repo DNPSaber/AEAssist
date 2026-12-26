@@ -187,7 +187,7 @@ internal static class MachinistQueenPlanner
                 && state.DrillCharges == 0 && state.DrillNextChargeMs < int.MaxValue
                 ? (long)state.DrillNextChargeMs + MachinistJobFacts.DrillRecastMs
                 : DrillChargeCapMs(drill);
-            _canExcavate = state.Level >= MachinistJobFacts.ExcavatorLevel && !state.AoeDisabled;
+            _canExcavate = state.CanExcavate;
             _excavatorUntil = _canExcavate
                 ? FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, MachinistJobFacts.ExcavatorReady) ?? 0
                 : 0;

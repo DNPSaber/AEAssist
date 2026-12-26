@@ -119,7 +119,7 @@ public sealed class DG3d11145EncounterScript : MultiBossEncounterScript
                 {
                     ref readonly var l = ref _lines[i];
                     var weight = i == 0 && _count > 1 ? 2.0f : 1.0f;
-                    sink.SubmitHazard(HazardSpec.Rect(l.OriginXZ, l.FacingRad, 40.5f, 3f, MathF.Max(world.NowSec, l.EndSec - 0.35f), l.EndSec, id: HaywireTelegraphActionId + (uint)i, dangerWeight: weight));
+                    sink.SubmitHazard(HazardSpec.Rect(l.OriginXZ, l.FacingRad, 40.5f, 3f, MathF.Max(world.NowSec, l.EndSec - 0.35f), l.EndSec, id: HaywireTelegraphActionId + (uint)i, dangerWeight: weight, actionId: WildSpeedActionId));
                 }
             }
         }
@@ -372,7 +372,7 @@ public sealed class DG3d11145EncounterScript : MultiBossEncounterScript
                     var delta = target.PosXZ - caster.PosXZ;
                     if (delta.LengthSquared() < 0.01f)
                         continue;
-                    sink.SubmitHazard(HazardSpec.Rect(caster.PosXZ, MechanicsMath.FacingFromDirection(delta), 20f, 3f, world.NowSec, b.EndSec, id: HitActionId + (uint)i, dangerWeight: 1.5f));
+                    sink.SubmitHazard(HazardSpec.Rect(caster.PosXZ, MechanicsMath.FacingFromDirection(delta), 20f, 3f, world.NowSec, b.EndSec, id: HitActionId + (uint)i, dangerWeight: 1.5f, actionId: HitActionId));
                 }
             }
         }

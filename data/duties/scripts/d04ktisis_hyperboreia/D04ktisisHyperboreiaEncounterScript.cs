@@ -93,7 +93,7 @@ public sealed class D04ktisisHyperboreiaEncounterScript : MultiBossEncounterScri
             {
                 if (_donutActive && world.NowSec <= _endSec + 0.1f)
                 {
-                    var spec = HazardSpec.Donut(center, 20f, 22f, _startSec, _endSec, id: 25886u, dangerWeight: 3f);
+                    var spec = HazardSpec.Donut(center, 20f, 22f, _startSec, _endSec, id: 25886u, dangerWeight: 3f, actionId: 25886u);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -159,7 +159,7 @@ public sealed class D04ktisisHyperboreiaEncounterScript : MultiBossEncounterScri
                     certainty: selfOwned ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
                     ownerEntityId: _targetEntityId,
                     id: 25900u,
-                    dangerWeight: 2f);
+                    dangerWeight: 2f, actionId: 25900u);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -323,7 +323,7 @@ public sealed class D04ktisisHyperboreiaEncounterScript : MultiBossEncounterScri
                 {
                     ref readonly var e = ref _entries[i];
                     var start = MathF.Max(world.NowSec, e.EndSec - 0.35f);
-                    var spec = HazardSpec.Rect(e.OriginXZ, e.FacingRad, 40f, 2f, start, e.EndSec, ownerEntityId: e.CasterId, id: 25375u);
+                    var spec = HazardSpec.Rect(e.OriginXZ, e.FacingRad, 40f, 2f, start, e.EndSec, ownerEntityId: e.CasterId, id: 25375u, actionId: 25375u);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -390,7 +390,7 @@ public sealed class D04ktisisHyperboreiaEncounterScript : MultiBossEncounterScri
                 if (!_active)
                     return;
                 var start = MathF.Max(world.NowSec, _endSec - 0.35f);
-                var spec = HazardSpec.Rect(_originXZ, _facingRad, 50f, 25f, start, _endSec, id: 25177u, dangerWeight: 3f);
+                var spec = HazardSpec.Rect(_originXZ, _facingRad, 50f, 25f, start, _endSec, id: 25177u, dangerWeight: 3f, actionId: 25177u);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -498,6 +498,7 @@ public sealed class D04ktisisHyperboreiaEncounterScript : MultiBossEncounterScri
                 public Vector2 OriginXZ;
                 public float FacingRad;
                 public float EndSec;
+                public uint ActionId;
             }
 
             private readonly uint[] _buffs = new uint[4];
@@ -532,7 +533,7 @@ public sealed class D04ktisisHyperboreiaEncounterScript : MultiBossEncounterScri
                 var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                 var end = cast.EndSec > nowSec ? cast.EndSec : nowSec + 7f;
                 if (_aoeCount < _aoes.Length)
-                    _aoes[_aoeCount++] = new BreathAoe { OriginXZ = origin, FacingRad = cast.RotationRad, EndSec = end };
+                    _aoes[_aoeCount++] = new BreathAoe { OriginXZ = origin, FacingRad = cast.RotationRad, EndSec = end, ActionId = cast.ActionId };
 
                 if (_buffCount >= 2 && _aoeCount < _aoes.Length)
                 {
@@ -548,7 +549,8 @@ public sealed class D04ktisisHyperboreiaEncounterScript : MultiBossEncounterScri
                     {
                         OriginXZ = origin,
                         FacingRad = MechanicsMath.NormalizeSignedAngle(cast.RotationRad + offset),
-                        EndSec = end + 2.1f
+                        EndSec = end + 2.1f,
+                        ActionId = cast.ActionId
                     };
                 }
             }
@@ -584,7 +586,7 @@ public sealed class D04ktisisHyperboreiaEncounterScript : MultiBossEncounterScri
                     ref readonly var a = ref _aoes[i];
                     var start = MathF.Max(world.NowSec, a.EndSec - 0.35f);
                     var weight = i == 0 && _aoeCount > 1 ? 3f : 1.5f;
-                    var spec = HazardSpec.Cone(a.OriginXZ, a.FacingRad, 40f, HalfAngle, start, a.EndSec, id: 25734u + (uint)i, dangerWeight: weight);
+                    var spec = HazardSpec.Cone(a.OriginXZ, a.FacingRad, 40f, HalfAngle, start, a.EndSec, id: 25734u + (uint)i, dangerWeight: weight, actionId: a.ActionId);
                     sink.SubmitHazard(in spec);
                 }
             }

@@ -751,7 +751,8 @@ public sealed class TacticalActuationBridge
             landingToSec,
             _probeSafetyMargin,
             _probeSnapshotCushionSec,
-            isBlink: false);
+            isBlink: false,
+            allowStrictSurvivalProgress: true);
     }
 
     private bool ProbeIsDashSafe(Vector3 from, Vector3 to) =>
@@ -778,7 +779,8 @@ public sealed class TacticalActuationBridge
             landingToSec,
             _probeSafetyMargin,
             _probeSnapshotCushionSec,
-            isBlink: isBlink);
+            isBlink: isBlink,
+            allowStrictSurvivalProgress: true);
     }
 
     private bool HasUpcomingSprintReservation(in CombatFrame frame, string curStageId)

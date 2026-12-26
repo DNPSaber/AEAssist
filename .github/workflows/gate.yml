@@ -3,37 +3,41 @@
 # 仓库是单仓双根：宿主 `AEAssist4.sln` 与 ACR 半边 `acr/AEAssist.ACR.sln`。
 # 门禁按两半分成两个 job，与将来的两个仓一一对应：
 #
-#   * `host`——本体骨架：宿主构建、宿主套件。
+#   * `host`——本体骨架：宿主构建、宿主套件、Perf & GC gate。
 #     这一条里没有任何一步读 ACR 的源码或产物。
-#   * `acr`——职业内容：宿主构建（ACR 以 ProjectReference 依赖宿主工程；抽仓形态换成宿主
-#     编译产物）、ACR 构建、时间轴校验、ACR 套件、`verify-acr`、Benchmark。
-#     抽仓时这一整个 job 的步骤跟着 `acr/` 走。
+#   * `acr`——职业内容：直接构建 `acr/AEAssist.ACR.sln`（自动编其依赖的 13 个宿主工程，跳过 9 个宿主专属工程，
+#     且传 `-p:GenerateTimelineApiDocs=false`）、时间轴校验、ACR 套件、`verify-acr`、Benchmark。
 #
-# 本机等价物是 `tools/gate/gate-run.ps1 -Subset host|acr|all`（默认 all = 两个 job 的并集）。
+# 本机等价物是 `tools/gate/gate-run.ps1 -Subset host|acr|all|auto`（默认 all = 两个 job 的并集）。
 # 门禁命令的权威清单在 docs/combat-routine-release-baseline.md「发布门禁」；
 # 步骤清单、顺序与取舍只在那份文档的「CI」一节，本文件不抄。
 #
-# 本文件只写读 YAML 的人当场需要知道的东西。
-#
 # runner 前置：装过 XIVLauncherCN、%AppData%\XIVLauncherCN\addon\Hooks\dev\ 里有
 # Dalamud / Lumina / ImGui dev DLL 的 Windows x64 自建 runner（标签 dalamud-dev）。
-# 宿主与 ACR 的可执行工程（Simulator、Benchmarks、AcrTests、Timeline.Validator）都读那套
-# DLL；宿主从 Directory.Build.props 的 DalamudDevPath 取（可用 -p:DalamudDevPath=... 或 DALAMUD_HOME 覆盖）。
-# 由于当前仓库依赖本地 dev DLL 且无常驻自建 runner，已取消
-# push / pull_request 自动触发，仅保留 workflow_dispatch 手动触发；日常门禁统一在本地跑
-# `tools/gate/gate-run.ps1`（或 `.agents/scripts/verify.ps1 -Full`）。
+# 由于当前仓库依赖本地 dev DLL 且无常驻自建 runner，已取消 push / pull_request 自动触发，
+# 仅保留 workflow_dispatch 手动触发；日常门禁统一在本地跑 `tools/gate/gate-run.ps1`（或 `.agents/scripts/verify.ps1 -Full`）。
 #
 # 没进 CI 的两条：
-#   * 第 4 条三条模拟器命令：要起 OpenGL 窗口，判定是"stdout/stderr 为空 + 日志里找两行"，
-#     不是自动化 pass/fail 信号。无头等价在 Test ACR 步骤里（SimulatorBardScenarioTests /
-#     BardSmokeCheckTests），它们跑同一份 CombatRunCheck.Verify()。
-#   * 第 6 条 openspec validate：CLI 不是本仓库依赖，runner 上装不到可复现版本。
-#
+#   * 三条模拟器窗口命令：要起 OpenGL 窗口，无头等价在 Test ACR 步骤里。
+#   * openspec validate：CLI 不是本仓库依赖，runner 上装不到可复现版本。
 
 name: gate
 
 on:
   workflow_dispatch:
+    inputs:
+      subset:
+        description: Gate subset to run
+        type: choice
+        default: all
+        options:
+          - all
+          - host
+          - acr
+      rebuild:
+        description: Force clean -t:Rebuild (for clean-slate or warning-count baselines)
+        type: boolean
+        default: false
 
 # 同一个 ref 只留最新一次：门禁关心的是"当前这版代码过不过"。
 concurrency:
@@ -46,6 +50,7 @@ permissions:
 
 jobs:
   host:
+    if: ${{ (github.event.inputs.subset || 'all') != 'acr' }}
     # 标签 `dalamud-dev`：装过 XIVLauncherCN、dev DLL 就位、Windows x64 的自建 runner。
     runs-on: [self-hosted, windows, x64, dalamud-dev]
     # 自建 runner 上一个卡死的 job 会把整台机器占住，给它一个上界。
@@ -112,12 +117,17 @@ jobs:
         shell: powershell
         run: node tools/check-ui-copy.mjs
 
-      # 第 1 条：宿主整体构建。
+      # 第 1 条：宿主构建。默认增量构建（AEAS0001–0015 均为 Error 级别、生成器为 IIncrementalGenerator，
+      # 改动源码或分析器 DLL 都会触发 CoreCompile 重跑）；仅当 rebuild=true 时强制 `-t:Rebuild`（干净构建/警告基线）。
       - name: Build host
         shell: powershell
-        # `-t:Rebuild`：增量构建不会重跑源生成器/分析器，AEAS0010/0011 这类编译期约束
-        # 只改代码不改工程时会被跳过。门禁宁可慢也要让它们每次都真的跑。
-        run: dotnet build AEAssist4.sln -c Release -p:Platform=x64 -t:Rebuild
+        run: |
+          $buildArgs = @('build', 'AEAssist4.sln', '-c', 'Release', '-p:Platform=x64')
+          if ('${{ github.event.inputs.rebuild || 'false' }}' -eq 'true') {
+            $buildArgs += '-t:Rebuild'
+          }
+          & dotnet @buildArgs
+          exit $LASTEXITCODE
 
       # 第 1.5 条：插件打包输出目录布局与卫生门禁（核对扁平 AEAssist4.dll、清单、deps.json、图标，禁遗留 Core/ 与 Loader 产物及日志）。
       - name: Plugin output layout gate
@@ -159,25 +169,31 @@ jobs:
           }
           Write-Host 'Plugin output layout OK: Output/Release/AEAssist4'
 
-      # 第 3 条：宿主测试。**-p:Platform=x64 不能省**：bin/ 下同时有 bin/Release 与
-      # bin/x64/Release 两份产物，不加这个参数（尤其配 --no-build 时）会静默读到旧 DLL。
+      # 第 3 条：宿主测试。CombatRoutine.Tests 走分片 runner（与 tools/gate/gate-run.ps1 同口径）；
       # 下一步 Perf & GC gate 会单独跑 RuntimePerfGateTests，此处排除 gate=perf 避免重复执行。
       - name: Test host
         shell: powershell
         run: |
-          dotnet test test/AEAssist4.CombatRoutine.Tests -c Release -p:Platform=x64 --no-build --filter "gate!=perf"
+          $runnerArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '.agents/scripts/run-tests.ps1',
+            '-Dll', 'test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll',
+            '-Shards', '4', '-TraitNot', 'gate=perf')
+          & powershell @runnerArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet test test/AEAssist4.NativeLayout.Tests -c Release -p:Platform=x64 --no-build --filter "gate!=perf"
+          exit $LASTEXITCODE
 
-      # 宿主性能、零分配与 GC/ALC 回归门禁。
+      # 宿主性能、零分配与 GC/ALC 回归门禁（串行执行，防并发 GC 干扰）。
       - name: Perf & GC gate
         shell: powershell
         run: |
           dotnet test test/AEAssist4.CombatRoutine.Tests -c Release -p:Platform=x64 --no-build --filter FullyQualifiedName~RuntimePerfGateTests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet test test/AEAssist4.NativeLayout.Tests -c Release -p:Platform=x64 --no-build --filter "gate=perf"
+          exit $LASTEXITCODE
 
   acr:
-    # 与 host 同机同标签；两个 job 各自 checkout、各自构建，不共享工作区。
-    # 抽仓后本 job 的每一步都原样搬进 ACR 仓，只把"构建宿主"换成"取宿主 SDK 产物"。
+    if: ${{ (github.event.inputs.subset || 'all') != 'host' }}
+    # 与 host 同机同标签；直接构建 acr/AEAssist.ACR.sln，不再冗余构建 AEAssist4.sln。
     runs-on: [self-hosted, windows, x64, dalamud-dev]
     timeout-minutes: 30
     env:
@@ -189,11 +205,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
 
       # 校时点覆盖表与生成结果的一致性门禁（Python 3）。
       - name: Setup Python
@@ -234,17 +245,22 @@ jobs:
           }
           Write-Host "Dalamud dev directory OK: $dir ($((Get-ChildItem -File $dir | Measure-Object).Count) files)"
 
-      # 宿主先构建：ACR 半边对宿主工程全部 ProjectReference（抽仓形态换成宿主 SDK 产物）。
-      - name: Build host
-        shell: powershell
-        # `-t:Rebuild`：增量构建不会重跑源生成器/分析器，AEAS0010/0011 这类编译期约束
-        # 只改代码不改工程时会被跳过。门禁宁可慢也要让它们每次都真的跑。
-        run: dotnet build AEAssist4.sln -c Release -p:Platform=x64 -t:Rebuild
-
-      # 第 2 条：ACR 半边；包落点 Output/<配置>/ACR/<文件夹名>/<文件夹名>.dll，模拟器只从那里发现包。
+      # ACR 半边构建：直接构建 acr/AEAssist.ACR.sln，经 ProjectReference 自动编译所需宿主工程
+      # （跳过 9 个宿主专属工程，避免原双 Rebuild 造成 3 次宿主构建）。默认增量，仅 rebuild=true 时传 -t:Rebuild。
       - name: Build ACR
         shell: powershell
-        run: dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64 -t:Rebuild
+        run: |
+          $buildArgs = @('build', 'acr/AEAssist.ACR.sln', '-c', 'Release', '-p:Platform=x64', '-p:GenerateTimelineApiDocs=false')
+          if ('${{ github.event.inputs.rebuild || 'false' }}' -eq 'true') {
+            $buildArgs += '-t:Rebuild'
+          }
+          & dotnet @buildArgs
+          exit $LASTEXITCODE
+
+      # 单次批量导出 timeline-api.{json,md}（取代 23 个 ACR 工程各自的 Build 后触发；AcrTests 断言其存在）。
+      - name: Export timeline API docs
+        shell: powershell
+        run: dotnet exec Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll export-api --acr-dir Output/Release/ACR
 
       - name: Timeline sync overrides check
         shell: powershell
@@ -259,10 +275,7 @@ jobs:
         shell: powershell
         run: dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll --dir test/AEAssist4.Simulation/Schedules
 
-      # 第 3 条：ACR 测试（五职业端到端场景、生命周期、UI 接线、时间轴与模拟器场景）。
-      # 宿主对象走 ProjectReference（抽仓形态是宿主编译产物），与宿主测试无引用关系。
-      # 走分片 runner（与 tools/gate/gate-run.ps1 同一入口）：按类/方法起多个进程。
-      # 单进程 `dotnet test` 串行过慢，是 gate 超时（30 分钟）的主要来源。
+      # ACR 测试走分片 runner（与 tools/gate/gate-run.ps1 同一入口）：按类/方法起多个进程。
       - name: Test ACR
         shell: powershell
         run: |
@@ -276,11 +289,10 @@ jobs:
         shell: powershell
         run: dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll verify-acr --acr=BardAI --duration-sec=10
 
-      # 第 5 条：性能门禁。任一档 B/frame 超过"相对 +20% 或绝对 +0.05 B/frame"
-      # （两条同时满足才算超）即 exit 1；基线文件缺失也 exit 1。只比分配、不比耗时。
+      # 性能门禁：直接运行已编译 DLL，避免 dotnet run 触发多余 MSBuild 评估。
       - name: Benchmark gate
         shell: powershell
-        run: dotnet run --project acr/test/AEAssist4.CombatRoutine.Benchmarks -c Release -p:Platform=x64 --no-build -- --output artifacts/CombatRoutineBenchmarks
+        run: dotnet acr/test/AEAssist4.CombatRoutine.Benchmarks/bin/x64/Release/AEAssist4.CombatRoutine.Benchmarks.dll --output artifacts/CombatRoutineBenchmarks
 
       # benchmark 红了也要留下报告——那正是要看它的时刻。
       - name: Upload benchmark report

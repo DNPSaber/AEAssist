@@ -9,7 +9,7 @@
     <!-- 程序集名 = 包目录名：产物是 Output/<配置>/ACR/WarriorAI/WarriorAI.dll。 -->
     <AssemblyName>WarriorAI</AssemblyName>
     <OutputPath>$(AcrOutputDir)WarriorAI\</OutputPath>
-    <GenerateTimelineApiDocs>true</GenerateTimelineApiDocs>
+    <GenerateTimelineApiDocs>false</GenerateTimelineApiDocs>
   </PropertyGroup>
 
   <!-- 战士不装载规划内核；宿主对象与职业事实都不复制进包目录。 -->

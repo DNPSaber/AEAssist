@@ -1,11 +1,13 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
 using AEAssist4.Mechanics;
 using Dalamud.Game.Config;
 using Dalamud.Hooking;
 using Dalamud.Plugin.Services;
+using Dalamud.Utility.Signatures;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
@@ -27,7 +29,9 @@ internal sealed unsafe class MemApiMovement(
     IGameInteropProvider interop,
     IObjectTable objectTable,
     IGameConfig gameConfig,
-    IFramework? framework = null) : IMemApiMovement, IDisposable
+    IFramework? framework = null,
+    IDataManager? dataManager = null,
+    ICondition? condition = null) : IMemApiMovement, IDisposable
 {
     internal enum MovementBasis : byte { Unavailable, Character, Camera }
 
@@ -52,6 +56,18 @@ internal sealed unsafe class MemApiMovement(
         byte* a6,
         byte bAdditiveUnk);
 
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal delegate bool WalkInputEnabled(nint controller);
+
+    [Signature("E8 ?? ?? ?? ?? 84 C0 75 10 38 43 3C", Fallibility = Fallibility.Fallible)]
+    private nint InputEnabled1Address { get; set; }
+
+    [Signature("E8 ?? ?? ?? ?? 84 C0 75 03 88 47 3F", Fallibility = Fallibility.Fallible)]
+    private nint InputEnabled2Address { get; set; }
+
+    private readonly MovementControlLock _controlLock = new(dataManager, condition);
+    private WalkInputEnabled? _inputEnabled1;
+    private WalkInputEnabled? _inputEnabled2;
     private Hook<RmiWalkDelegate>? _rmiWalkHook;
     private bool _rmiWalkAttempted;
     private volatile bool _overrideActive;
@@ -76,6 +92,8 @@ internal sealed unsafe class MemApiMovement(
     private const int MovementStickAxisY = 4;
 
     public bool IsOverrideActive => _overrideActive;
+
+    public bool IsMovementLocked() => _controlLock.IsLocked(objectTable.LocalPlayer);
 
     public Vector3? DesiredDirection => _overrideActive ? _desiredDirection : null;
 
@@ -380,6 +398,17 @@ internal sealed unsafe class MemApiMovement(
         _rmiWalkAttempted = true;
         try
         {
+            interop.InitializeFromAttributes(this);
+            if (!NativeCaptureMemory.IsExecutable(InputEnabled1Address)
+                || !NativeCaptureMemory.IsExecutable(InputEnabled2Address)
+                || InputEnabled1Address == InputEnabled2Address)
+            {
+                CoreLogger.Warning("MemApiMovement disabled: walk input checks unavailable.");
+                return false;
+            }
+
+            _inputEnabled1 = Marshal.GetDelegateForFunctionPointer<WalkInputEnabled>(InputEnabled1Address);
+            _inputEnabled2 = Marshal.GetDelegateForFunctionPointer<WalkInputEnabled>(InputEnabled2Address);
             var hook = interop.HookFromSignature<RmiWalkDelegate>(RmiWalkSignature, OnRmiWalk);
             if (!NativeCaptureMemory.IsExecutable(hook.Address))
             {
@@ -412,27 +441,28 @@ internal sealed unsafe class MemApiMovement(
         hook.Original(self, sumLeft, sumForward, sumTurnLeft, haveBackwardOrStrafe, a6, bAdditiveUnk);
 
         if ((framework is not null && !framework.IsInFrameworkUpdateThread)
-            || !_overrideActive || bAdditiveUnk != 0 || sumLeft == null || sumForward == null || sumTurnLeft == null)
+            || !_overrideActive || bAdditiveUnk != 0)
             return;
 
-        // 仅在主移动结算通道（bAdditiveUnk == 0）注入移动，优先尊重原始手动输入。
-        // 与 IsGamepadMovementActive 统一死区口径（GamepadStickDeadzone），消除手柄微漂移在 (0.01, 0.18] 的 2.5Hz 抢占风暴。
-        var userInput = IsHookManualInputActive(*sumLeft, *sumForward, *sumTurnLeft);
-        _userManualInputInHook = userInput;
-        if (userInput)
+        // A skipped native input sample must never inherit an automated direction.
+        var player = objectTable.LocalPlayer;
+        if (player is null || sumLeft == null || sumForward == null || sumTurnLeft == null)
+        {
+            ClearOverrideState();
             return;
+        }
+
+        if (!CanOverrideWalkInput((nint)self, player.Address, _inputEnabled1, _inputEnabled2,
+                *sumLeft, *sumForward, *sumTurnLeft, out var manual))
+        {
+            ClearOverrideState();
+            _userManualInputInHook = manual;
+            return;
+        }
 
         Vector3? dir = _desiredDirection;
         if (_desiredDestination is { } dest)
         {
-            var player = objectTable.LocalPlayer;
-            if (player is null)
-            {
-                // Detour 内仅清状态，不在回调栈内调用 Stop() / Disable() 卸载自身 Hook。
-                ClearOverrideState();
-                return;
-            }
-
             var delta = new Vector3(dest.X - player.Position.X, 0f, dest.Z - player.Position.Z);
             if (delta.LengthSquared() <= _arrivalToleranceYalms * _arrivalToleranceYalms)
             {
@@ -446,12 +476,18 @@ internal sealed unsafe class MemApiMovement(
         }
 
         if (dir is not { } worldDir)
+        {
+            ClearOverrideState();
             return;
+        }
 
         var rawXZ = new Vector2(worldDir.X, worldDir.Z);
         var rawLenSq = rawXZ.LengthSquared();
         if (!float.IsFinite(rawLenSq) || rawLenSq < 1e-6f)
+        {
+            ClearOverrideState();
             return;
+        }
 
         var unitXZ = rawXZ / MathF.Sqrt(rawLenSq);
         var smoothedXZ = SmoothHorizontalDirection(_smoothedWorldDir, _hasSmoothedWorldDir, unitXZ, out _);
@@ -459,7 +495,10 @@ internal sealed unsafe class MemApiMovement(
         _hasSmoothedWorldDir = true;
 
         if (!TryComputeMovementInput(new Vector3(smoothedXZ.X, 0f, smoothedXZ.Y), out var left, out var forward))
+        {
+            ClearOverrideState();
             return;
+        }
 
         // 清零 haveBackwardOrStrafe 防止 Standard 模式将侧移/后退钳制为 2.4y/s 降速。
         *sumLeft = left;
@@ -467,6 +506,20 @@ internal sealed unsafe class MemApiMovement(
         *sumTurnLeft = 0f;
         if (haveBackwardOrStrafe != null)
             *haveBackwardOrStrafe = 0;
+    }
+
+    internal static bool CanOverrideWalkInput(
+        nint controller, nint player, WalkInputEnabled? first, WalkInputEnabled? second,
+        float left, float forward, float turn, out bool manual)
+    {
+        manual = false;
+        if (controller == 0 || player == 0 || first is null || second is null
+            || !float.IsFinite(left) || !float.IsFinite(forward) || !float.IsFinite(turn)
+            || !first(controller) || !second(controller))
+            return false;
+
+        manual = IsHookManualInputActive(left, forward, turn);
+        return !manual;
     }
 
     /// <summary>

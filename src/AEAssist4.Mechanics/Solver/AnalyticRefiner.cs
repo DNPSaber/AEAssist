@@ -410,8 +410,8 @@ internal static class AnalyticRefiner
         for (var s = 0; s <= steps; s++)
         {
             var t = s / (float)steps;
-            var p = Vector2.Lerp(a, b, t);
-            var evalSec = startTimeSec + ((endTimeSec - startTimeSec) * t);
+            var p = s == 0 ? a : (s == steps ? b : Vector2.Lerp(a, b, t));
+            var evalSec = s == 0 ? startTimeSec : (s == steps ? endTimeSec : startTimeSec + ((endTimeSec - startTimeSec) * t));
             if (enteredWalkable)
             {
                 if (!domain.ContainsWalkable(p, evalSec))
@@ -560,8 +560,8 @@ internal static class AnalyticRefiner
         for (var s = 0; s <= steps; s++)
         {
             var t = s / (float)steps;
-            var p = Vector2.Lerp(a, b, t);
-            var evalSec = startTimeSec + ((endTimeSec - startTimeSec) * t);
+            var p = s == 0 ? a : (s == steps ? b : Vector2.Lerp(a, b, t));
+            var evalSec = s == 0 ? startTimeSec : (s == steps ? endTimeSec : startTimeSec + ((endTimeSec - startTimeSec) * t));
             if (enteredWalkable)
             {
                 if (!domain.ContainsWalkable(p, evalSec))
@@ -658,8 +658,8 @@ internal static class AnalyticRefiner
         for (var s = 1; s <= steps; s++)
         {
             var t = s / (float)steps;
-            var p = Vector2.Lerp(a, b, t);
-            var evalSec = startTimeSec + ((endTimeSec - startTimeSec) * t);
+            var p = s == steps ? b : Vector2.Lerp(a, b, t);
+            var evalSec = s == steps ? endTimeSec : startTimeSec + ((endTimeSec - startTimeSec) * t);
             var stepOk = domain.ContainsWalkable(p, evalSec)
                 && (floorGrid is null || floorGrid.IsSegmentClearOfTerrain(lastGoodPt, p, isEffectiveUnbounded, allowExitStartBlocked: false));
             if (stepOk)

@@ -97,7 +97,7 @@ public sealed class D12aetherfontEncounterScript : MultiBossEncounterScript
         {
             private const uint AidResonant = 33339u;
             private const uint AidExplosive = 33340u;
-            private const int MaxEntries = 16;
+            private const int MaxEntries = 32;
 
             private struct FreqEntry
             {
@@ -184,7 +184,7 @@ public sealed class D12aetherfontEncounterScript : MultiBossEncounterScript
                     if (e.EndSec >= deadline)
                         break;
 
-                    sink.SubmitHazard(HazardSpec.Circle(e.PosXZ, e.Radius, world.NowSec, e.EndSec, id: AidResonant + (uint)i));
+                    sink.SubmitHazard(HazardSpec.Circle(e.PosXZ, e.Radius, world.NowSec, e.EndSec, id: AidResonant + (uint)i, actionId: e.Radius > 10f ? AidExplosive : AidResonant));
                 }
             }
 
@@ -337,7 +337,7 @@ public sealed class D12aetherfontEncounterScript : MultiBossEncounterScript
                 sink.SetArenaBounds(_shrunk ? SmallerArena : DefaultArena);
                 if (_warningActive)
                 {
-                    sink.SubmitHazard(HazardSpec.Donut(ArenaCenter, 10f, 15f, world.NowSec, _warningEndSec, id: AidBattleCry2 + 1u));
+                    sink.SubmitHazard(HazardSpec.Donut(ArenaCenter, 10f, 15f, world.NowSec, _warningEndSec, id: AidBattleCry2 + 1u, actionId: AidBattleCry2));
                 }
             }
         }
@@ -489,7 +489,7 @@ public sealed class D12aetherfontEncounterScript : MultiBossEncounterScript
                     ref readonly var e = ref _entries[i];
                     sink.SubmitHazard(HazardSpec.Rect(
                         e.StartXZ, e.FacingRad, e.LengthYalms, 2f, world.NowSec, e.EndSec,
-                        id: AidForkedFissures + (uint)i));
+                        id: AidForkedFissures + (uint)i, actionId: AidForkedFissures));
                 }
             }
         }

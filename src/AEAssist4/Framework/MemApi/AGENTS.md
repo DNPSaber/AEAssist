@@ -1,13 +1,13 @@
 # Framework / MemApi — Dalamud 访问适配层
 
-仅本目录可访问 Dalamud 数据、状态、对象、纹理、命令与 FFXIVClientStructs 内存，对外提供 `IMemApiXxx`。`MemApi/` 与 `MemApiInterface/` 共用 `AEAssist4.Framework.MemApi`，须按类型名核对业务层只依赖接口。
+仅本目录访问 Dalamud 与 FFXIVClientStructs，业务层只依赖 `IMemApiXxx`。`MemApi/` 与 `MemApiInterface/` 共用命名空间 `AEAssist4.Framework.MemApi`。
 
 ## 本目录顶层类型
 
 一文件一适配器；除 `MemApiTexture`、原生辅助类与检测器外均标 `[Service(typeof(IMemApiXxx))]`：
 
-- 适配器：`MemApiAction`（冷却/GCD/充能/连击/读条/射程/属性/速度）、`MemApiAura`（战斗/读图/占用）、`MemApiClient`（职业/死亡）、`MemApiCollision`（`BGCollisionModule.RaycastMaterialFilter` 只读射线探测，`(material & 0x2800) == 0x2000` 滤实体排液体，命中法线由三角面顶点叉积推导）、`MemApiCombat`（移动/身位/职能/Boss/假人）、`MemApiCombatEventCapture`（`ActorControl`/喊话/场地特效/时间轴同步/导演状态/单钩动作效果环形缓冲）、`MemApiCombatFrameSnapshotSource`（帧快照源，含 `SetTrustActiveSampling` 抑制脱战降频）、`MemApiCountdown`、`MemApiDamageVfx`（伤害特效）、`MemApiData`（技能/几何/状态/基础职业/爆发药表）、`MemApiDuty`（副本/天气/PvP）、`MemApiDutyControl`（亲信/辅助器/排退本/掷骰/战备）、`MemApiEventDialog`（只识别并回答由场景交互弹出的 `SelectYesno`）、`MemApiReturn`（使用返回并确认其弹窗）、`MemApiEnemyActionEffects`（全队 AoE 队列与 `ActionEffectHandler.Receive` 共享钩子）、`MemApiFieldMarkers`、`MemApiIcon`、`MemApiJobGauge`（22 量谱：21 个 `IJobGauges.Get<T>` + `Beastmaster` 原生 `JobGaugeManager` 读取）、`MemApiManualActions`（手动热栏拦截）、`MemApiMovement`（`RMIWalk` 按 `MoveMode` 投影，标准用角色、传统用相机、`SetFacing(radians)` 预锁向、`IsManualMovementActive()` 抢占；零 WASD 轮询/`/automove`/`SetPos`）、`MemApiNavigation`（Navex `Nav.*` / `Query.Ground.*` / `Plan.*` 纯算路 IPC，不绑定 `Move.*`，`AEAS0014` 白名单）、`MemApiNpcRepair`（按 `ENpcBase` 事件识别修理 NPC 并驱动修理窗口）、`MemApiTarget`（护盾/身位/切目标）、`MemApiTargetFacts`（`ITargetFacts`）、`MemApiTargetOutline`（描边与投影）、`MemApiTextures`/`MemApiTexture`、`MemApiWorldInteraction`（脱战宝箱/机关/NPC 交互）、`MemApiWorldProjection`、`MemApiStatus`（取消自身状态，走原生 `ExecuteStatusOff`）。
-- 内部辅助：`JobGaugeMapping`、`RecastAdvanceDetector`（含 `RecastGroupBaseline`）、`NativeBattleCast`、`NativeBattleStatuses`、`NativeCaptureMemory`、`NativeConfirmDialog`、`NativeDutyHelpers`、`NativeTargetMarkers`。
+- 适配器：`MemApiAction`（冷却/GCD/充能/连击/读条/射程/属性/速度）、`MemApiAura`（战斗/读图/占用）、`MemApiClient`（职业/死亡）、`MemApiCollision`（`BGCollisionModule.RaycastMaterialFilter` 只读射线探测，`(material & 0x2800) == 0x2000` 滤实体排液体，命中法线由三角面顶点叉积推导）、`MemApiCombat`（移动/身位/职能/Boss/假人）、`MemApiCombatEventCapture`（`ActorControl`/喊话/场地特效/时间轴同步/导演状态/单钩动作效果环形缓冲）、`MemApiCombatFrameSnapshotSource`（帧快照源，含 `SetTrustActiveSampling` 抑制脱战降频）、`MemApiCountdown`、`MemApiDamageVfx`（伤害特效）、`MemApiData`（技能/几何/状态/基础职业/爆发药表）、`MemApiDuty`（副本/天气/PvP）、`MemApiDutyControl`（亲信/辅助器/排退本/掷骰/战备）、`MemApiEventDialog`（只识别并回答由场景交互弹出的 `SelectYesno`）、`MemApiReturn`（使用返回并确认其弹窗）、`MemApiEnemyActionEffects`（全队 AoE 队列与 `ActionEffectHandler.Receive` 共享钩子）、`MemApiFieldMarkers`、`MemApiIcon`、`MemApiJobGauge`（22 量谱：21 个 `IJobGauges.Get<T>` + `Beastmaster` 原生 `JobGaugeManager` 读取）、`MemApiManualActions`（手动热栏拦截）、`MemApiMovement`（标准按角色、传统按相机、未知停用。`RMIWalk` 限主线程且须两项原生许可，`IsMovementLocked` 判受控，`IsManualMovementActive` 抢占，`SetFacing` 预锁向。禁 WASD 轮询/`/automove`/`SetPos`）、`MemApiNavigation`（Navex `Nav.*` / `Query.Ground.*` / `Plan.*` 纯算路 IPC，不绑定 `Move.*`，`AEAS0014` 白名单）、`MemApiNpcRepair`（按 `ENpcBase` 事件识别修理 NPC 并驱动修理窗口）、`MemApiTarget`（护盾/身位/切目标）、`MemApiTargetFacts`（`ITargetFacts`）、`MemApiTargetOutline`（描边与投影）、`MemApiTextures`/`MemApiTexture`、`MemApiWorldInteraction`（脱战宝箱/机关/NPC 交互）、`MemApiWorldProjection`、`MemApiStatus`（取消自身状态，走原生 `ExecuteStatusOff`）。
+- 内部辅助：`JobGaugeMapping`、`MovementControlLock`、`RecastAdvanceDetector`（含 `RecastGroupBaseline`）、`NativeBattleCast`、`NativeBattleStatuses`、`NativeCaptureMemory`、`NativeConfirmDialog`、`NativeDutyHelpers`、`NativeTargetMarkers`。
 
 只有 `MemApiAction` 实现 `IFrameworkUpdate`（优先级 3）：`AnimationLock`、技速/咏速及暴击/直击/信念最多落后一帧，属性取 `UIState.Instance()->PlayerState.Attributes`（`PlayerAttribute` 下标：CriticalHit 27 / DirectHitRate 22 / Determination 44 / SkillSpeed 45 / SpellSpeed 46），与 `ActionManager` 分开判空。`MemApiDuty` 中 `IPartyList.Length` 不含玩家自身。
 
@@ -21,7 +21,7 @@
 
 ## 读不到与 `Instance()` 保护
 
-真机窗口期原生地址可能为 0，模拟对象 `Address` 恒为 0；各接口按安全方向返回：
+原生地址可能为 0，模拟对象 `Address` 恒为 0。不可读时：
 - `GetRemainingGCDMs` → `600f`（private const `GcdUnreadableRemainingMs`：`500 < v < 780` 关双 lane）；`GetCooldownMs`/`GetNextChargeMs` → `+∞`；`GetGCDDurationMs` → `0f`；`IsMoving` → `null`；`IsTargetable` → `false`；`GetCurrentTerritoryId` → `IClientState.TerritoryType`。
 
 `Instance()` 脱进程抛 `InvalidOperationException`，解析不到返回 null；闸门与复唱经 `MemApiAction.ReadableInstance()` 吸收：

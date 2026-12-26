@@ -104,8 +104,8 @@ public sealed class D04malikahsWellEncounterScript : MultiBossEncounterScript
                 ref readonly var q = ref _queue[0];
                 var start = MathF.Max(world.NowSec, q.EndSec - 0.35f);
                 var spec = q.IsDonut
-                    ? HazardSpec.Donut(q.OriginXZ, 5f, 60f, start, q.EndSec, id: 15610u)
-                    : HazardSpec.Cross(q.OriginXZ, q.FacingRad, 60f, 5f, start, q.EndSec, id: 15609u);
+                    ? HazardSpec.Donut(q.OriginXZ, 5f, 60f, start, q.EndSec, id: 15610u, actionId: 15610u)
+                    : HazardSpec.Cross(q.OriginXZ, q.FacingRad, 60f, 5f, start, q.EndSec, id: 15609u, actionId: 15609u);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -218,7 +218,7 @@ public sealed class D04malikahsWellEncounterScript : MultiBossEncounterScript
                 if (!_active)
                     return;
                 var angVel = _increment / 1.1f;
-                var spec = HazardSpec.Cone(_originXZ, _rotation, 50f, MathF.PI / 6f, world.NowSec, _activationSec, id: 15599u, isRotating: true, angularVelocityRadPerSec: angVel, motionRefSec: world.NowSec);
+                var spec = HazardSpec.Cone(_originXZ, _rotation, 50f, MathF.PI / 6f, world.NowSec, _activationSec, id: 15599u, actionId: 15599u, isRotating: true, angularVelocityRadPerSec: angVel, motionRefSec: world.NowSec);
                 sink.SubmitHazard(in spec);
             }
 

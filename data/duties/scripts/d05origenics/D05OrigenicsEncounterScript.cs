@@ -108,6 +108,7 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
             {
                 public ulong CasterId;
                 public uint HazardId;
+                public uint ActionId;
                 public Vector2 PosXZ;
                 public float StartSec;
                 public float EndSec;
@@ -153,6 +154,7 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
                 {
                     CasterId = caster.EntityId,
                     HazardId = 0x051000u + _seq++,
+                    ActionId = cast.ActionId,
                     PosXZ = pos,
                     StartSec = MathF.Max(nowSec, endSec - 0.35f),
                     EndSec = endSec
@@ -197,7 +199,7 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
                     if (p.EndSec < earliestEnd) earliestEnd = p.EndSec;
                     sink.SubmitHazard(HazardSpec.Circle(
                         p.PosXZ, 6f, p.StartSec, p.EndSec,
-                        HazardCertainty.DeterministicStatic, p.CasterId, p.HazardId, dangerWeight: 2f));
+                        HazardCertainty.DeterministicStatic, p.CasterId, p.HazardId, dangerWeight: 2f, actionId: p.ActionId));
                 }
 
                 // Avoid the entire side receiving PodBurst (matches BMR SDRect half-room exclusion)
@@ -206,7 +208,7 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
                     var facing = _sideSignX > 0f ? MathF.PI * 0.5f : -MathF.PI * 0.5f;
                     sink.SubmitHazard(HazardSpec.Rect(
                         _arenaCenter, facing, 20f, 20f, 0f, earliestStart, earliestEnd,
-                        HazardCertainty.DeterministicStatic, 0UL, 0x051FFFu, dangerWeight: 1f));
+                        HazardCertainty.DeterministicStatic, 0UL, 0x051FFFu, dangerWeight: 1f, actionId: _pods[0].ActionId));
                 }
             }
 
@@ -232,6 +234,7 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
             private struct SweepEntry
             {
                 public uint HazardId;
+                public uint ActionId;
                 public Vector2 OriginXZ;
                 public float FacingRad;
                 public float HalfAngleRad;
@@ -265,14 +268,20 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
                 float halfAngle;
+                uint sweepActionId;
                 switch (cast.ActionId)
                 {
                     case AidRightTelegraph:
+                        halfAngle = 105f * (MathF.PI / 180f);
+                        sweepActionId = AidRightSweep;
+                        break;
                     case AidLeftTelegraph:
                         halfAngle = 105f * (MathF.PI / 180f);
+                        sweepActionId = AidLeftSweep;
                         break;
                     case AidRearTelegraph:
                         halfAngle = 45f * (MathF.PI / 180f);
+                        sweepActionId = AidRearSweep;
                         break;
                     default:
                         return;
@@ -286,6 +295,7 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
                 _queue[_count++] = new SweepEntry
                 {
                     HazardId = 0x051500u + _seq++,
+                    ActionId = sweepActionId,
                     OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
                     FacingRad = cast.RotationRad,
                     HalfAngleRad = halfAngle,
@@ -320,7 +330,7 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
                     var weight = i == 0 ? 4f : 1.5f;
                     sink.SubmitHazard(HazardSpec.Cone(
                         s.OriginXZ, s.FacingRad, 25f, s.HalfAngleRad, s.StartSec, s.EndSec,
-                        HazardCertainty.DeterministicStatic, 0UL, s.HazardId, dangerWeight: weight));
+                        HazardCertainty.DeterministicStatic, 0UL, s.HazardId, dangerWeight: weight, actionId: s.ActionId));
                 }
 
                 // Stay near boss center when follow-up sweep is queued

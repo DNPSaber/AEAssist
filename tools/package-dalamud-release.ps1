@@ -6,7 +6,8 @@ param(
     [string]$OutPluginMaster = "",
     [string]$RepoSlug = "",
     [string]$Version = "",
-    [switch]$IncludePdb
+    [switch]$IncludePdb,
+    [switch]$Force
 )
 
 Set-StrictMode -Version Latest
@@ -259,6 +260,7 @@ Copy-FilteredTree -SourceDir $DutiesSrcDir -DestDir (Join-Path $StageRoot "Dutie
 # 5. Final hygiene sweep on staged tree (remove stale files no longer in source + transient dirs/logs).
 Get-ChildItem -LiteralPath $StageRootFull -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
     $stageRel = $_.FullName.Substring($StageRootFull.Length).TrimStart('\', '/') -replace '\\', '/'
+    if ($stageRel -eq ".zip-stamp") { return }
     if (-not $ExpectedRelPaths.Contains($stageRel) -or $_.Extension -ieq ".log" -or $_.Name -like "*.tmp-*") {
         Remove-Item -LiteralPath $_.FullName -Force
     }
@@ -266,7 +268,36 @@ Get-ChildItem -LiteralPath $StageRootFull -Recurse -File -ErrorAction SilentlyCo
 Get-ChildItem -LiteralPath $StageRootFull -Recurse -Directory -Filter "Log" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
 Get-ChildItem -LiteralPath $StageRootFull -Recurse -Directory -Filter ".cache" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
 
-# 7. Create FLAT ZIP with POSIX forward-slash entry paths (cross-platform safe under Windows PowerShell 5.1).
+# 7. Compute content stamp and skip re-zipping when staged content and metadata are unchanged.
+$StageRootFull = (Resolve-Path -LiteralPath $StageRoot).Path.TrimEnd('\', '/')
+$StagedFiles = @(Get-ChildItem -LiteralPath $StageRootFull -Recurse -File | Where-Object { $_.Name -ne ".zip-stamp" } | Sort-Object FullName)
+$StampPath = Join-Path $StageRootFull ".zip-stamp"
+$Sha256 = [System.Security.Cryptography.SHA256]::Create()
+try {
+    $StampBuilder = New-Object System.Text.StringBuilder
+    [void]$StampBuilder.AppendLine("version=$ResolvedVersion")
+    [void]$StampBuilder.AppendLine("assemblyVersion=$ManifestAssemblyVersion")
+    [void]$StampBuilder.AppendLine("repoSlug=$EffectiveRepoSlug")
+    [void]$StampBuilder.AppendLine("includePdb=$IncludePdb")
+    foreach ($file in $StagedFiles) {
+        $entryPath = $file.FullName.Substring($StageRootFull.Length).TrimStart('\', '/') -replace '\\', '/'
+        [void]$StampBuilder.AppendLine("$entryPath|$($file.Length)|$($file.LastWriteTimeUtc.Ticks)")
+    }
+    $StampBytes = [System.Text.Encoding]::UTF8.GetBytes($StampBuilder.ToString())
+    $StampHash = ([System.BitConverter]::ToString($Sha256.ComputeHash($StampBytes)) -replace '-', '').ToLowerInvariant()
+} finally {
+    $Sha256.Dispose()
+}
+
+$ExistingStamp = if (Test-Path -LiteralPath $StampPath) { (Get-Content -LiteralPath $StampPath -Raw -Encoding UTF8).Trim() } else { "" }
+if (-not $Force -and $ExistingStamp -eq $StampHash -and (Test-Path -LiteralPath $EffectiveOutZip) -and (Test-Path -LiteralPath $EffectiveOutPluginMaster)) {
+    $CachedZipInfo = Get-Item -LiteralPath $EffectiveOutZip
+    Write-Host ("OK   Dalamud release unchanged (skipped re-zip) -> {0} ({1:N2} MB, {2} files, v{3})" -f `
+        $CachedZipInfo.FullName, ($CachedZipInfo.Length / 1MB), $StagedFiles.Count, $ResolvedVersion)
+    exit 0
+}
+
+# 8. Create FLAT ZIP with POSIX forward-slash entry paths (cross-platform safe under Windows PowerShell 5.1).
 $ZipDir = Split-Path -Parent $EffectiveOutZip
 if (-not [string]::IsNullOrWhiteSpace($ZipDir) -and -not (Test-Path -LiteralPath $ZipDir)) {
     New-Item -ItemType Directory -Force -Path $ZipDir | Out-Null
@@ -275,8 +306,6 @@ if (Test-Path -LiteralPath $EffectiveOutZip) {
     Remove-Item -LiteralPath $EffectiveOutZip -Force
 }
 
-$StageRootFull = (Resolve-Path -LiteralPath $StageRoot).Path.TrimEnd('\', '/')
-$StagedFiles = @(Get-ChildItem -LiteralPath $StageRootFull -Recurse -File | Sort-Object FullName)
 $Archive = [System.IO.Compression.ZipFile]::Open($EffectiveOutZip, [System.IO.Compression.ZipArchiveMode]::Create)
 try {
     foreach ($file in $StagedFiles) {
@@ -417,6 +446,7 @@ if ($null -ne $FirstEntry.PSObject.Properties['Changelog']) {
     throw "pluginmaster.json validation failed: Changelog field must be omitted."
 }
 
+[System.IO.File]::WriteAllText($StampPath, $StampHash + "`n", $Utf8NoBom)
 $ZipInfo = Get-Item -LiteralPath $EffectiveOutZip
 Write-Host ("OK   packaged Dalamud release -> {0} ({1:N2} MB, {2} files, {3} ACR packages, v{4} / AssemblyVersion {5})" -f `
     $ZipInfo.FullName, ($ZipInfo.Length / 1MB), $StagedFiles.Count, $AcrPackages.Count, $ResolvedVersion, $ManifestAssemblyVersion)

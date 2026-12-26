@@ -189,6 +189,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
         private struct CastEntry
         {
             public ulong CasterId;
+            public uint ActionId;
             public uint HazardId;
             public Vector2 OriginXZ;
             public float FacingRad;
@@ -257,6 +258,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
             var entry = new CastEntry
             {
                 CasterId = caster.EntityId,
+                ActionId = cast.ActionId,
                 HazardId = cast.ActionId ^ (_nextSeq++ * 2654435761u),
                 OriginXZ = origin,
                 FacingRad = cast.RotationRad,
@@ -309,10 +311,10 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
 
                 var spec = _shape switch
                 {
-                    HazardShape.Circle => HazardSpec.Circle(e.OriginXZ, _param1, e.StartSec, e.EndSec, ownerEntityId: e.CasterId, id: e.HazardId),
-                    HazardShape.Cone => HazardSpec.Cone(e.OriginXZ, e.FacingRad, _param1, _param2, e.StartSec, e.EndSec, ownerEntityId: e.CasterId, id: e.HazardId),
-                    HazardShape.Rect => HazardSpec.Rect(e.OriginXZ, e.FacingRad, _param1, _param2, e.StartSec, e.EndSec, ownerEntityId: e.CasterId, id: e.HazardId),
-                    _ => HazardSpec.Circle(e.OriginXZ, _param1, e.StartSec, e.EndSec, ownerEntityId: e.CasterId, id: e.HazardId)
+                    HazardShape.Circle => HazardSpec.Circle(e.OriginXZ, _param1, e.StartSec, e.EndSec, ownerEntityId: e.CasterId, id: e.HazardId, actionId: e.ActionId),
+                    HazardShape.Cone => HazardSpec.Cone(e.OriginXZ, e.FacingRad, _param1, _param2, e.StartSec, e.EndSec, ownerEntityId: e.CasterId, id: e.HazardId, actionId: e.ActionId),
+                    HazardShape.Rect => HazardSpec.Rect(e.OriginXZ, e.FacingRad, _param1, _param2, e.StartSec, e.EndSec, ownerEntityId: e.CasterId, id: e.HazardId, actionId: e.ActionId),
+                    _ => HazardSpec.Circle(e.OriginXZ, _param1, e.StartSec, e.EndSec, ownerEntityId: e.CasterId, id: e.HazardId, actionId: e.ActionId)
                 };
                 sink.SubmitHazard(in spec);
             }
@@ -344,6 +346,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
         private struct CastEntry
         {
             public ulong CasterId;
+            public uint ActionId;
             public uint HazardId;
             public Vector2 OriginXZ;
             public float FacingRad;
@@ -395,6 +398,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
             var entry = new CastEntry
             {
                 CasterId = caster.EntityId,
+                ActionId = cast.ActionId,
                 HazardId = cast.ActionId ^ (_nextSeq++ * 2654435761u),
                 OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
                 FacingRad = cast.RotationRad,
@@ -449,7 +453,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
                 verts[0] = e.OriginXZ;
                 verts[1] = e.OriginXZ + (MechanicsMath.DirectionFromFacing(e.FacingRad + _halfAngleRad) * _sideLength);
                 verts[2] = e.OriginXZ + (MechanicsMath.DirectionFromFacing(e.FacingRad - _halfAngleRad) * _sideLength);
-                var spec = HazardSpec.Polygon(verts, e.StartSec, e.EndSec, ownerEntityId: e.CasterId, id: e.HazardId);
+                var spec = HazardSpec.Polygon(verts, e.StartSec, e.EndSec, ownerEntityId: e.CasterId, id: e.HazardId, actionId: e.ActionId);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -561,8 +565,8 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
             var outer = _outerRadii[_currentIndex];
             var id = _actionIds[_currentIndex];
             var spec = inner > 0.05f
-                ? HazardSpec.Donut(_centerXZ, inner, outer, _startSec, _nextHitSec, id: id)
-                : HazardSpec.Circle(_centerXZ, outer, _startSec, _nextHitSec, id: id);
+                ? HazardSpec.Donut(_centerXZ, inner, outer, _startSec, _nextHitSec, id: id, actionId: id)
+                : HazardSpec.Circle(_centerXZ, outer, _startSec, _nextHitSec, id: id, actionId: id);
             sink.SubmitHazard(in spec);
         }
     }
@@ -623,7 +627,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
         {
             private const uint OidCatCollar = 0x48ADu;
             private const uint AidBaskingBeam = 43690u;
-            private const int MaxEntries = 16;
+            private const int MaxEntries = 32;
 
             private struct BeamEntry
             {
@@ -694,7 +698,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
                 {
                     ref readonly var e = ref _entries[i];
                     var id = AidBaskingBeam ^ unchecked((uint)e.EntityId);
-                    sink.SubmitHazard(HazardSpec.Rect(e.OriginXZ, e.FacingRad, 42f, 2.5f, e.StartSec, e.EndSec, ownerEntityId: e.EntityId, id: id));
+                    sink.SubmitHazard(HazardSpec.Rect(e.OriginXZ, e.FacingRad, 42f, 2.5f, e.StartSec, e.EndSec, ownerEntityId: e.EntityId, id: id, actionId: AidBaskingBeam));
                 }
             }
 
@@ -989,8 +993,8 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
                     return;
 
                 var spec = _isDonut
-                    ? HazardSpec.Donut(_originXZ, 5f, 40f, _startSec, _endSec, id: AidEyeOfTheThunderstorm)
-                    : HazardSpec.Circle(_originXZ, 13f, _startSec, _endSec, id: AidHundredStoneSwing);
+                    ? HazardSpec.Donut(_originXZ, 5f, 40f, _startSec, _endSec, id: AidEyeOfTheThunderstorm, actionId: AidEyeOfTheThunderstorm)
+                    : HazardSpec.Circle(_originXZ, 13f, _startSec, _endSec, id: AidHundredStoneSwing, actionId: AidHundredStoneSwing);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -1359,8 +1363,9 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var o = ref _orbs[i];
-                    var id = (o.Radius > 10f ? AidElectrify : AidShock) ^ unchecked((uint)o.EntityId);
-                    sink.SubmitHazard(HazardSpec.Circle(o.OriginXZ, o.Radius, o.StartSec, o.EndSec, ownerEntityId: o.EntityId, id: id));
+                    var actionId = o.Radius > 10f ? AidElectrify : AidShock;
+                    var id = actionId ^ unchecked((uint)o.EntityId);
+                    sink.SubmitHazard(HazardSpec.Circle(o.OriginXZ, o.Radius, o.StartSec, o.EndSec, ownerEntityId: o.EntityId, id: id, actionId: actionId));
                 }
             }
 
@@ -1512,7 +1517,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
                 {
                     ref readonly var p = ref _portals[i];
                     var id = AidPowerLine ^ unchecked((uint)p.EntityId);
-                    sink.SubmitHazard(HazardSpec.Rect(p.OriginXZ, p.FacingRad, 40f, 5f, p.StartSec, p.EndSec, ownerEntityId: p.EntityId, id: id));
+                    sink.SubmitHazard(HazardSpec.Rect(p.OriginXZ, p.FacingRad, 40f, 5f, p.StartSec, p.EndSec, ownerEntityId: p.EntityId, id: id, actionId: AidPowerLine));
                 }
             }
 
@@ -1674,7 +1679,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
                 {
                     ref readonly var m = ref _mines[i];
                     var id = AidElectromine ^ unchecked((uint)m.EntityId);
-                    sink.SubmitHazard(HazardSpec.Circle(m.OriginXZ, 5f, m.SpawnSec, world.NowSec + 60f, ownerEntityId: m.EntityId, id: id, dangerWeight: 3f));
+                    sink.SubmitHazard(HazardSpec.Circle(m.OriginXZ, 5f, m.SpawnSec, world.NowSec + 60f, ownerEntityId: m.EntityId, id: id, dangerWeight: 3f, actionId: AidElectromine));
                 }
             }
 
@@ -2059,7 +2064,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
                 if (isPull)
                 {
                     // ShockCircle radius 10 + 7 pull + 1 safety margin.
-                    sink.SubmitHazard(HazardSpec.Circle(_originXZ, 18f, _startSec, _endSec, id: _activeActionId ^ 0x50000000u, dangerWeight: 3f, targetPartyMask: mask));
+                    sink.SubmitHazard(HazardSpec.Circle(_originXZ, 18f, _startSec, _endSec, id: _activeActionId ^ 0x50000000u, dangerWeight: 3f, targetPartyMask: mask, actionId: _activeActionId));
                 }
             }
         }
@@ -2200,7 +2205,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < limit; i++)
                 {
                     ref readonly var e = ref _entries[i];
-                    sink.SubmitHazard(HazardSpec.Rect(e.OriginXZ, e.FacingRad, 10f, 20f, e.StartSec, e.EndSec, ownerEntityId: e.CasterId, id: e.HazardId, dangerWeight: 2f));
+                    sink.SubmitHazard(HazardSpec.Rect(e.OriginXZ, e.FacingRad, 10f, 20f, e.StartSec, e.EndSec, ownerEntityId: e.CasterId, id: e.HazardId, dangerWeight: 2f, actionId: e.ActionId));
                 }
             }
 
@@ -2224,6 +2229,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
             private struct CastEntry
             {
                 public ulong CasterId;
+                public uint ActionId;
                 public uint HazardId;
                 public Vector2 OriginXZ;
                 public float FacingRad;
@@ -2312,7 +2318,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
                     if (i > 1 && MathF.Abs(MechanicsMath.AngleDelta(e.FacingRad, rot0)) < 0.01f && MathF.Abs(MechanicsMath.AngleDelta(e.FacingRad, rot1)) < 0.01f)
                         break;
 
-                    sink.SubmitHazard(HazardSpec.Rect(e.OriginXZ, e.FacingRad, 10f, 20f, e.StartSec, e.EndSec, ownerEntityId: e.CasterId, id: e.HazardId));
+                    sink.SubmitHazard(HazardSpec.Rect(e.OriginXZ, e.FacingRad, 10f, 20f, e.StartSec, e.EndSec, ownerEntityId: e.CasterId, id: e.HazardId, actionId: AidQuietWorld));
                     emitted++;
                 }
             }
@@ -2336,6 +2342,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
             private struct CastEntry
             {
                 public ulong CasterId;
+                public uint ActionId;
                 public uint HazardId;
                 public Vector2 OriginXZ;
                 public float FacingRad;
@@ -2372,6 +2379,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
                 var entry = new CastEntry
                 {
                     CasterId = caster.EntityId,
+                    ActionId = cast.ActionId,
                     HazardId = cast.ActionId ^ (_nextSeq++ * 2654435761u),
                     OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
                     FacingRad = cast.RotationRad,
@@ -2428,7 +2436,7 @@ public sealed class VaultoneironEncounterScript : MultiBossEncounterScript
                     if (e.EndSec >= deadline)
                         break;
 
-                    sink.SubmitHazard(HazardSpec.Rect(e.OriginXZ, e.FacingRad, 10f, 5f, e.StartSec, e.EndSec, ownerEntityId: e.CasterId, id: e.HazardId, dangerWeight: dangerWeight));
+                    sink.SubmitHazard(HazardSpec.Rect(e.OriginXZ, e.FacingRad, 10f, 5f, e.StartSec, e.EndSec, ownerEntityId: e.CasterId, id: e.HazardId, dangerWeight: dangerWeight, actionId: e.ActionId));
                 }
             }
 

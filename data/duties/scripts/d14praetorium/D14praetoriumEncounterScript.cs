@@ -233,7 +233,7 @@ public sealed class D14praetoriumEncounterScript : MultiBossEncounterScript
             private const uint TerminusEstDataId = 0x3878u;
             private const uint TripleActionId = 28487u;
             private const uint QuintupleActionId = 28488u;
-            private const int MaxEntries = 16;
+            private const int MaxEntries = 32;
 
             private struct Entry
             {

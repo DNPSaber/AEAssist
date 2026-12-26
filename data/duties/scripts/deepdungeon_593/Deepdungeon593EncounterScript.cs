@@ -144,7 +144,7 @@ public sealed class Deepdungeon593EncounterScript : EncounterModule, IEncounterS
             var halfAngle = MathF.Asin(Math.Clamp(hazardRadius / dist, 0f, 1f));
             sink.SubmitHazard(HazardSpec.Cone(
                 bossPos, facing, 100f, halfAngle, _startSec, _endSec,
-                certainty: HazardCertainty.SelfOwnedDynamic, id: id, dangerWeight: 1.5f, targetPartyMask: targetMask));
+                certainty: HazardCertainty.SelfOwnedDynamic, id: id, dangerWeight: 1.5f, targetPartyMask: targetMask, actionId: ValfodrActionId));
         }
     }
 }

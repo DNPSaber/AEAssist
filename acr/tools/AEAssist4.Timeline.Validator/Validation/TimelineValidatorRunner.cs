@@ -152,8 +152,6 @@ public static class TimelineValidatorRunner
                 || requestedLevels.Contains(ValidationLevel.L4)
                 || requestedLevels.Contains(ValidationLevel.L5));
 
-        string? sharedCacheDir = null;
-        string? sharedEncounterCacheDir = null;
         CompiledTimelineScript? ownedCompiled = null;
         CompiledTimelineScript? ownedEncounterCompiled = null;
 
@@ -161,7 +159,7 @@ public static class TimelineValidatorRunner
         {
             if (needsScriptCompile)
             {
-                sharedCacheDir = Path.Combine(Path.GetTempPath(), "ae-val-cache-" + Guid.NewGuid().ToString("N"));
+                var sharedCacheDir = ResolvePersistentScriptCacheDirectory("job");
                 context = CompileAndExtractContext(context, sharedCacheDir, request.CompiledScriptOverride);
                 if (request.CompiledScriptOverride is null)
                     ownedCompiled = context.CompiledScript;
@@ -169,7 +167,7 @@ public static class TimelineValidatorRunner
 
             if (needsEncounterScriptCompile)
             {
-                sharedEncounterCacheDir = Path.Combine(Path.GetTempPath(), "ae-val-enc-cache-" + Guid.NewGuid().ToString("N"));
+                var sharedEncounterCacheDir = ResolvePersistentScriptCacheDirectory("encounter");
                 context = CompileAndExtractEncounterContext(context, sharedEncounterCacheDir);
                 ownedEncounterCompiled = context.CompiledEncounterScript;
             }
@@ -254,16 +252,6 @@ public static class TimelineValidatorRunner
         {
             ownedCompiled?.Dispose();
             ownedEncounterCompiled?.Dispose();
-            if (sharedCacheDir is not null && Directory.Exists(sharedCacheDir))
-            {
-                try { Directory.Delete(sharedCacheDir, recursive: true); }
-                catch { }
-            }
-            if (sharedEncounterCacheDir is not null && Directory.Exists(sharedEncounterCacheDir))
-            {
-                try { Directory.Delete(sharedEncounterCacheDir, recursive: true); }
-                catch { }
-            }
         }
 
         var errorCount = allFindings.Count(static f => f.Severity == ValidationSeverity.Error);
@@ -298,6 +286,25 @@ public static class TimelineValidatorRunner
         }
 
         return report;
+    }
+
+    /// <summary>解析跨 CLI 调用复用的持久化 Roslyn 脚本缓存目录（原子写盘 + SHA-256 提交标记，多进程与并发线程安全）。</summary>
+    internal static string ResolvePersistentScriptCacheDirectory(string kind)
+    {
+        var dir = AppContext.BaseDirectory;
+        for (var i = 0; i < 8 && !string.IsNullOrEmpty(dir); i++)
+        {
+            if (File.Exists(Path.Combine(dir, "AEAssist4.sln"))
+                || File.Exists(Path.Combine(dir, "acr", "AEAssist.ACR.sln")))
+            {
+                return Path.Combine(dir, "artifacts", "timeline-script-cache", kind);
+            }
+
+            var parent = Directory.GetParent(dir);
+            dir = parent?.FullName ?? string.Empty;
+        }
+
+        return Path.Combine(Path.GetTempPath(), "AEAssist4", "timeline-script-cache", kind);
     }
 
     /// <summary>编译一次脚本并提取 <see cref="TimelineCompiledJobPlan"/>，供跨级别共享。</summary>

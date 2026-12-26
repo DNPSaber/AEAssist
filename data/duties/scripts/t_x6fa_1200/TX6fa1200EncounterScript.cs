@@ -564,7 +564,7 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
             // Verified in BossMod/Util/Angle.cs: AnglesIntercardinals[0] = -45.003 deg, [2] = 134.999 deg
             private const float Intercardinal0Rad = -45.003f * DegToRad;
             private const float Intercardinal2Rad = 134.999f * DegToRad;
-            private const int MaxEntries = 16;
+            private const int MaxEntries = 32;
 
             private struct Entry
             {

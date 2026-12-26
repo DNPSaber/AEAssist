@@ -14,8 +14,9 @@
   </Target>
 
   <!-- 启用编译期时间轴 API 导出时，显式声明对 Timeline.Validator 的构建顺序依赖（不引用程序集、不复制产物），
-       保证 MSBuild 在并行构建 23 个 ACR 前先完成最新 Timeline.Validator 的编译，消除旧版 Contracts 错配与 MSB3026 文件锁竞态。 -->
-  <ItemGroup Condition="'$(UseHostProjectReferences)' == 'true' And '$(GenerateTimelineApiDocs)' == 'true' And '$(MSBuildProjectName)' != 'AEAssist4.Timeline.Validator' And Exists('$(MSBuildThisFileDirectory)tools\AEAssist4.Timeline.Validator\AEAssist4.Timeline.Validator.csproj')">
+       保证 MSBuild 在并行构建 ACR 前先完成最新 Timeline.Validator 的编译，消除旧版 Contracts 错配与 MSB3026 文件锁竞态。
+       作用域限定为特职 ACR 包（排除 BaseClassAI、ACR.Common、测试、基准与 Validator 本身）。 -->
+  <ItemGroup Condition="'$(UseHostProjectReferences)' == 'true' And '$(GenerateTimelineApiDocs)' == 'true' And $(MSBuildProjectName.StartsWith('AEAssist.ACR.')) And '$(MSBuildProjectName)' != 'AEAssist.ACR.BaseClassAI' And Exists('$(MSBuildThisFileDirectory)tools\AEAssist4.Timeline.Validator\AEAssist4.Timeline.Validator.csproj')">
     <ProjectReference Include="$(MSBuildThisFileDirectory)tools\AEAssist4.Timeline.Validator\AEAssist4.Timeline.Validator.csproj"
                       ReferenceOutputAssembly="false"
                       Private="false"

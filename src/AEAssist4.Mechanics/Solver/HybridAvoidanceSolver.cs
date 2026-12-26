@@ -35,12 +35,19 @@ public sealed class HybridAvoidanceSolver
     private const float EmergencyLargeJumpMarginYalms = 2.50f;
     private const float EmergencyMinCommitSec = 0.45f;
     private const float EmergencyHysteresisWindowSec = 1.25f;
+    private const float EmergencyKeepCommittedMaxLossSdf = 0.50f;
     private const float SafeTargetHysteresisBonusYalms = 0.90f;
     private const float SafeTargetHysteresisMatchRadiusYalms = 0.75f;
     private const float SafeTargetHysteresisFadeRadiusYalms = 3.0f;
     private const float SafeTargetHysteresisDirBonusYalms = 0.45f;
     private const float SafeTargetHysteresisReversalPenaltyYalms = 1.25f;
     private const float SafeTargetHysteresisWindowSec = 1.5f;
+    private const float SafeTargetMinCommitSec = 0.45f;
+    private const float SafeTargetLargeJumpDistanceYalms = 3.5f;
+    private const float SafeTargetLargeJumpMarginYalms = 2.0f;
+    private const float SafeTargetCrossTierMarginYalms = 1.6f;
+    private const float SafeTargetCommitOverrideCostYalms = 4.0f;
+    private const float SafeTargetSwitchResetRadiusYalms = 1.0f;
 
     private static float ComputeSafeTargetHysteresisBonus(
         Vector2 candidate,
@@ -84,6 +91,7 @@ public sealed class HybridAvoidanceSolver
     private bool _hasLastSafeTarget;
     private Vector2 _lastSafeTarget;
     private float _lastSafeTargetSec;
+    private float _lastSafeSwitchSec;
     private SolveTier _lastSafeTier;
 
     // 预分配 Wave 0 阶段降级过滤缓冲（零堆分配），避免多波联合无解时回退至盲目 Unavoidable。
@@ -105,6 +113,7 @@ public sealed class HybridAvoidanceSolver
         _hasLastSafeTarget = false;
         _lastSafeTarget = Vector2.Zero;
         _lastSafeTargetSec = 0f;
+        _lastSafeSwitchSec = 0f;
         _lastSafeTier = SolveTier.None;
         _hasLastEmergencyTarget = false;
         _lastEmergencyTarget = Vector2.Zero;
@@ -123,9 +132,12 @@ public sealed class HybridAvoidanceSolver
     {
         if (hasSafeTarget)
         {
+            var changed = !_hasLastSafeTarget || Vector2.Distance(_lastSafeTarget, safeTargetXZ) > SafeTargetSwitchResetRadiusYalms;
             _hasLastSafeTarget = true;
             _lastSafeTarget = safeTargetXZ;
             _lastSafeTargetSec = safeTargetSec;
+            if (changed)
+                _lastSafeSwitchSec = safeTargetSec;
         }
         if (hasEmergencyTarget)
         {
@@ -603,18 +615,24 @@ public sealed class HybridAvoidanceSolver
             }
 
             if (finalResult.PlanNeedsMove
-                && finalResult.Tier is SolveTier.L0Analytic or SolveTier.L1CoarseSipp or SolveTier.L2AnalyticRefined or SolveTier.Unavoidable
+                && finalResult.Tier is SolveTier.L0Analytic or SolveTier.L1CoarseSipp or SolveTier.L2AnalyticRefined
                 && finalResult.TargetMinHazardSdf >= 0f)
             {
+                var safeTargetChanged = !_hasLastSafeTarget
+                    || Vector2.Distance(_lastSafeTarget, finalResult.TargetPoint) > SafeTargetSwitchResetRadiusYalms
+                    || (_lastSafeTier != SolveTier.None && _lastSafeTier != finalResult.Tier);
                 _hasLastSafeTarget = true;
                 _lastSafeTarget = finalResult.TargetPoint;
                 _lastSafeTargetSec = nowSec;
                 _lastSafeTier = finalResult.Tier;
+                if (safeTargetChanged)
+                    _lastSafeSwitchSec = nowSec;
             }
             else if (!finalResult.PlanNeedsMove)
             {
                 _hasLastSafeTarget = false;
                 _lastSafeTier = SolveTier.None;
+                _lastSafeSwitchSec = 0f;
             }
         }
 
@@ -790,6 +808,138 @@ public sealed class HybridAvoidanceSolver
         LoadActiveHazards(workspace, hazards, nowSec, in traversalState);
         var stayMinSdf = EvaluateHorizonMinSdf(workspace, player.Position, nowSec, hardCfg.L0HorizonSafeSec, in hardCfg, out _);
         return stayMinSdf >= 0f;
+    }
+
+    /// <summary>
+    /// 安全优先的跨层（L0↔L2）与大跳（如月环近/远对侧）目标保持门控：
+    /// 仅当上一帧已承诺目标仍完全安全、可达、满足硬约束与截止死线、且未损失攻击距离/核心锚点时，
+    /// 才在最小承诺窗与切换阈值内抑制同等安全目标间的高频来回翻转（零堆分配）。
+    /// </summary>
+    private bool TryHoldPreviousSafeTarget(
+        SolverWorkspace workspace,
+        in WalkableDomain domain,
+        in SolverPlayerState player,
+        in GoalSpec goal,
+        in HardConstraintBuffer hardConstraints,
+        in CombatValueField combatValue,
+        bool useLayeredObjective,
+        in SolverConfig config,
+        in LatencyBudgetModel latencyBudget,
+        float nowSec,
+        float speed,
+        float earliestThreatSec,
+        float stage0RefEndSec,
+        bool enforceJointHorizon,
+        bool anyInStationAnchor,
+        bool anyWithinSlidecast,
+        float singleStepCap,
+        float maxRatchetCap,
+        Vector2 candTarget,
+        SolveTier candTier,
+        float candCost,
+        bool candHasWait,
+        out Vector2 heldPt,
+        out float heldDist,
+        out float heldSdf,
+        out float heldCtg,
+        out float heldCvCost)
+    {
+        heldPt = candTarget;
+        heldDist = 0f;
+        heldSdf = float.NegativeInfinity;
+        heldCtg = 0f;
+        heldCvCost = 0f;
+
+        if (!_hasLastSafeTarget || candHasWait)
+            return false;
+
+        var jumpDist = Vector2.Distance(candTarget, _lastSafeTarget);
+        var isCrossTier = _lastSafeTier is SolveTier.L0Analytic or SolveTier.L2AnalyticRefined
+            && candTier is SolveTier.L0Analytic or SolveTier.L2AnalyticRefined
+            && _lastSafeTier != candTier;
+        var isLargeJump = jumpDist > SafeTargetLargeJumpDistanceYalms;
+
+        // 仅在跨层切换或大跳时介入；同层小幅收敛（<= 1.0y 或 <= 3.5y）保持自由平滑。
+        if (!isLargeJump && (!isCrossTier || jumpDist <= SafeTargetSwitchResetRadiusYalms))
+            return false;
+
+        var prevClamped = domain.ClampWalkable(_lastSafeTarget, nowSec);
+        if (!domain.ContainsWalkable(prevClamped, nowSec))
+            return false;
+
+        heldDist = Vector2.Distance(player.Position, prevClamped);
+        if (heldDist <= MathF.Max(UnsafeMoveThresholdYalms, config.ArrivalDeadbandYalms))
+            return false;
+
+        var arrivePrevSec = nowSec + (heldDist / speed);
+        var staySafetyFloorSec = enforceJointHorizon
+            ? MathF.Max(config.L0MinDwellSec, (nowSec + config.L0HorizonSafeSec) - arrivePrevSec)
+            : config.L0MinDwellSec;
+        var evalHorizon = float.IsFinite(earliestThreatSec) && earliestThreatSec > arrivePrevSec
+            ? MathF.Max(staySafetyFloorSec, (earliestThreatSec - arrivePrevSec) + 0.1f)
+            : staySafetyFloorSec;
+
+        heldSdf = EvaluateHorizonMinSdf(workspace, prevClamped, arrivePrevSec, evalHorizon, config, out _);
+        if (float.IsNaN(heldSdf) || heldSdf < 0f)
+            return false;
+
+        var prevHardOk = useLayeredObjective
+            ? hardConstraints.IsAllSatisfiedAt(prevClamped, player.HasActiveStationAnchor, nowSec)
+            : goal.IsSatisfiedAt(prevClamped, player.HasActiveStationAnchor);
+        if (!prevHardOk)
+            return false;
+
+        if (!AnalyticRefiner.IsSegmentClear(workspace, in domain, player.Position, prevClamped, nowSec, arrivePrevSec, config, allowDelayedSnapshotEscape: true))
+            return false;
+
+        // 截止死线安全检查：若旧目标已来不及跑达而新候选来得及，立即零延迟切换。
+        var budgetSec = MathF.Max(config.SnapshotCushionSec, latencyBudget.ComputeExitMarginSec(willStopAtGoal: true));
+        var prevTravelSec = MathF.Max(0f, heldDist - config.ArrivalDeadbandYalms) / speed;
+        var prevSlack = float.IsFinite(earliestThreatSec)
+            ? earliestThreatSec - nowSec - prevTravelSec - budgetSec
+            : float.PositiveInfinity;
+        if (prevSlack < 0f)
+            return false;
+
+        // 绝不因稳定门控阻断对攻击距离或主锚点（如黑魔纹）的恢复。
+        if (combatValue.IsActive)
+        {
+            if (combatValue.HasCombatTarget
+                && !combatValue.IsWithinAttackRange(prevClamped)
+                && combatValue.IsWithinAttackRange(candTarget))
+            {
+                return false;
+            }
+            if (combatValue.DidLeavePrimarySelfAnchor(player.Position, prevClamped, nowSec)
+                && !combatValue.DidLeavePrimarySelfAnchor(player.Position, candTarget, nowSec))
+            {
+                return false;
+            }
+        }
+
+        heldCtg = workspace.ActiveFutureHazardCount > 0
+            ? MultiWaveLookahead.ComputeTwoStepCostToGo(workspace, in domain, prevClamped, arrivePrevSec, stage0RefEndSec, in combatValue, in config)
+            : 0f;
+        var prevHystBonus = ComputeSafeTargetHysteresisBonus(prevClamped, player.Position, _lastSafeTarget, useSafeHysteresis: true);
+        var prevCost = MultiWaveLookahead.EvaluateUnifiedCost(
+            prevClamped, player.Position, heldDist, waitDurationSec: 0f, heldSdf, heldCtg,
+            in goal, in hardConstraints, in combatValue, useLayeredObjective,
+            in domain, in player, in config, nowSec, anyInStationAnchor, anyWithinSlidecast, singleStepCap, maxRatchetCap,
+            hysteresisBonus: prevHystBonus, out heldCvCost);
+
+        var inMinCommitWindow = (nowSec - _lastSafeSwitchSec) >= 0f
+            && (nowSec - _lastSafeSwitchSec) < SafeTargetMinCommitSec;
+        var requiredMargin = inMinCommitWindow
+            ? SafeTargetCommitOverrideCostYalms
+            : MathF.Max(
+                isLargeJump ? SafeTargetLargeJumpMarginYalms : 0f,
+                isCrossTier ? SafeTargetCrossTierMarginYalms : 0f);
+
+        if (candCost < prevCost - requiredMargin)
+            return false;
+
+        heldPt = prevClamped;
+        return true;
     }
 
     private void SaveWorkspacePlanSnapshot(SolverWorkspace ws)
@@ -1208,13 +1358,16 @@ public sealed class HybridAvoidanceSolver
                         {
                             if (_lastSafeTier == SolveTier.L0Analytic)
                             {
-                                l2SwitchMargin = Vector2.Distance(finalPt, bestPt) > 0.50f ? 0.45f : 0.25f;
+                                var jumpDist = Vector2.Distance(finalPt, bestPt);
+                                l2SwitchMargin = jumpDist > SafeTargetLargeJumpDistanceYalms
+                                    ? SafeTargetLargeJumpMarginYalms
+                                    : (jumpDist > 0.50f ? SafeTargetCrossTierMarginYalms : 0.25f);
                             }
                             else if (_lastSafeTier == SolveTier.L2AnalyticRefined
-                                && Vector2.Distance(finalPt, _lastSafeTarget) <= 1.0f
-                                && Vector2.Distance(bestPt, _lastSafeTarget) > 1.0f)
+                                && Vector2.Distance(finalPt, _lastSafeTarget) <= SafeTargetSwitchResetRadiusYalms
+                                && Vector2.Distance(bestPt, _lastSafeTarget) > SafeTargetSwitchResetRadiusYalms)
                             {
-                                l2SwitchMargin = -0.25f;
+                                l2SwitchMargin = -SafeTargetCrossTierMarginYalms;
                             }
                         }
 
@@ -1232,6 +1385,49 @@ public sealed class HybridAvoidanceSolver
                             var l2Tier = alreadyMissedSnapshot && planNeedsMove
                                 ? SolveTier.Unavoidable
                                 : (!planNeedsMove && stayMinSdf >= 0f && stayWithinArena && goalSatisfiedAtSelf ? SolveTier.L0Stay : SolveTier.L2AnalyticRefined);
+                            if (alreadyMissedSnapshot
+                                && planNeedsMove
+                                && l2Tier == SolveTier.Unavoidable
+                                && TryHoldPreviousEmergencyTarget(
+                                    workspace, in domain, player.Position, finalPt, nowSec, earliestThreatSec, in config,
+                                    out var heldEmergPt, out var heldEmergDist, out var heldEmergSdf))
+                            {
+                                var heldArrRel = heldEmergDist / speed;
+                                workspace.SetSingleWaypoint(heldEmergPt, heldArrRel, heldArrRel, TrajectoryMoveMode.Run);
+                                var heldStoch = ComputeStochasticSummary(heldEmergPt, in player, speed, effectiveGcdSec, in config, branchRegions, activeBranchMask, resolvedBranchId, hasResolvedBranch);
+                                return BuildResult(
+                                    workspace, in domain, in player, in config, in latencyBudget, nowSec, speed,
+                                    planNeedsMove: true, target: heldEmergPt, nextWp: heldEmergPt, wpCount: 1,
+                                    hasWait: false, waitPt: heldEmergPt, waitDur: 0f,
+                                    deadlineSec: earliestThreatSec, goalDeadlineSec: goalDeadlineSec,
+                                    goalSatisfiedAtSelf: goalSatisfiedAtSelf, tier: SolveTier.Unavoidable, minSdf: heldEmergSdf, evaluated: evaluated,
+                                    expanded: expandedTotal, retries: retries, startUs: startUs, clock: computeClock, in heldStoch,
+                                    in hardConstraints, in combatValue, useLayeredObjective, usedAftermath: false, stage1CostToGo: 0f, combatValueCost: 0f);
+                            }
+                            if (useSafeHysteresis
+                                && !alreadyMissedSnapshot
+                                && planNeedsMove
+                                && l2Tier == SolveTier.L2AnalyticRefined
+                                && TryHoldPreviousSafeTarget(
+                                    workspace, in domain, in player, in goal, in hardConstraints, in combatValue, useLayeredObjective,
+                                    in config, in latencyBudget, nowSec, speed, earliestThreatSec, stage0RefEndSec,
+                                    enforceJointHorizon, anyInStationAnchor, anyWithinSlidecast, singleStepCap, maxRatchetCap,
+                                    candTarget: finalPt, candTier: l2Tier, candCost: l2Cost, candHasWait: hasWait,
+                                    out var heldPt, out var heldDist, out var heldSdf, out var heldCtg, out var heldCvCost))
+                            {
+                                var heldArrRel = heldDist / speed;
+                                workspace.SetSingleWaypoint(heldPt, heldArrRel, heldArrRel, TrajectoryMoveMode.Run);
+                                var heldStoch = ComputeStochasticSummary(heldPt, in player, speed, effectiveGcdSec, in config, branchRegions, activeBranchMask, resolvedBranchId, hasResolvedBranch);
+                                var heldTier = _lastSafeTier is SolveTier.L0Analytic or SolveTier.L2AnalyticRefined ? _lastSafeTier : SolveTier.L0Analytic;
+                                return BuildResult(
+                                    workspace, in domain, in player, in config, in latencyBudget, nowSec, speed,
+                                    planNeedsMove: true, target: heldPt, nextWp: heldPt, wpCount: 1,
+                                    hasWait: false, waitPt: heldPt, waitDur: 0f,
+                                    deadlineSec: earliestThreatSec, goalDeadlineSec: goalDeadlineSec,
+                                    goalSatisfiedAtSelf: goalSatisfiedAtSelf, tier: heldTier, minSdf: heldSdf, evaluated: evaluated,
+                                    expanded: expandedTotal, retries: retries, startUs: startUs, clock: computeClock, in heldStoch,
+                                    in hardConstraints, in combatValue, useLayeredObjective, usedAftermath: false, stage1CostToGo: heldCtg, combatValueCost: heldCvCost);
+                            }
                             var l2Stoch = ComputeStochasticSummary(finalPt, in player, speed, effectiveGcdSec, in config, branchRegions, activeBranchMask, resolvedBranchId, hasResolvedBranch);
                             return BuildResult(
                                 workspace, in domain, in player, in config, in latencyBudget, nowSec, speed,
@@ -1296,6 +1492,52 @@ public sealed class HybridAvoidanceSolver
                     in hardConstraints, in combatValue, useLayeredObjective, usedAftermath: true, stage1CostToGo: bestCtg, combatValueCost: bestCombatCost);
             }
 
+            var l0Tier = alreadyMissedSnapshot && planNeedsMove
+                ? SolveTier.Unavoidable
+                : (!planNeedsMove && stayMinSdf >= 0f && stayWithinArena && goalSatisfiedAtSelf ? SolveTier.L0Stay : SolveTier.L0Analytic);
+            if (alreadyMissedSnapshot
+                && planNeedsMove
+                && l0Tier == SolveTier.Unavoidable
+                && TryHoldPreviousEmergencyTarget(
+                    workspace, in domain, player.Position, bestPt, nowSec, earliestThreatSec, in config,
+                    out var heldEmergPt, out var heldEmergDist, out var heldEmergSdf))
+            {
+                var heldArrRel = heldEmergDist / speed;
+                workspace.SetSingleWaypoint(heldEmergPt, heldArrRel, heldArrRel, TrajectoryMoveMode.Run);
+                var heldStoch = ComputeStochasticSummary(heldEmergPt, in player, speed, effectiveGcdSec, in config, branchRegions, activeBranchMask, resolvedBranchId, hasResolvedBranch);
+                return BuildResult(
+                    workspace, in domain, in player, in config, in latencyBudget, nowSec, speed,
+                    planNeedsMove: true, target: heldEmergPt, nextWp: heldEmergPt, wpCount: 1,
+                    hasWait: false, waitPt: heldEmergPt, waitDur: 0f,
+                    deadlineSec: earliestThreatSec, goalDeadlineSec: goalDeadlineSec,
+                    goalSatisfiedAtSelf: goalSatisfiedAtSelf, tier: SolveTier.Unavoidable, minSdf: heldEmergSdf, evaluated: evaluated,
+                    expanded: expandedTotal, retries: retries, startUs: startUs, clock: computeClock, in heldStoch,
+                    in hardConstraints, in combatValue, useLayeredObjective, usedAftermath: false, stage1CostToGo: 0f, combatValueCost: 0f);
+            }
+            if (useSafeHysteresis
+                && !alreadyMissedSnapshot
+                && planNeedsMove
+                && l0Tier == SolveTier.L0Analytic
+                && TryHoldPreviousSafeTarget(
+                    workspace, in domain, in player, in goal, in hardConstraints, in combatValue, useLayeredObjective,
+                    in config, in latencyBudget, nowSec, speed, earliestThreatSec, stage0RefEndSec,
+                    enforceJointHorizon, anyInStationAnchor, anyWithinSlidecast, singleStepCap, maxRatchetCap,
+                    candTarget: bestPt, candTier: l0Tier, candCost: bestCost, candHasWait: false,
+                    out var heldPt, out var heldDist, out var heldSdf, out var heldCtg, out var heldCvCost))
+            {
+                var heldArrRel = heldDist / speed;
+                workspace.SetSingleWaypoint(heldPt, heldArrRel, heldArrRel, TrajectoryMoveMode.Run);
+                var heldStoch = ComputeStochasticSummary(heldPt, in player, speed, effectiveGcdSec, in config, branchRegions, activeBranchMask, resolvedBranchId, hasResolvedBranch);
+                var heldTier = _lastSafeTier is SolveTier.L0Analytic or SolveTier.L2AnalyticRefined ? _lastSafeTier : SolveTier.L0Analytic;
+                return BuildResult(
+                    workspace, in domain, in player, in config, in latencyBudget, nowSec, speed,
+                    planNeedsMove: true, target: heldPt, nextWp: heldPt, wpCount: 1,
+                    hasWait: false, waitPt: heldPt, waitDur: 0f,
+                    deadlineSec: earliestThreatSec, goalDeadlineSec: goalDeadlineSec,
+                    goalSatisfiedAtSelf: goalSatisfiedAtSelf, tier: heldTier, minSdf: heldSdf, evaluated: evaluated,
+                    expanded: expandedTotal, retries: retries, startUs: startUs, clock: computeClock, in heldStoch,
+                    in hardConstraints, in combatValue, useLayeredObjective, usedAftermath: false, stage1CostToGo: heldCtg, combatValueCost: heldCvCost);
+            }
             if (planNeedsMove)
             {
                 var arrRel = dist / speed;
@@ -1305,9 +1547,6 @@ public sealed class HybridAvoidanceSolver
             {
                 workspace.WaypointCount = 0;
             }
-            var l0Tier = alreadyMissedSnapshot && planNeedsMove
-                ? SolveTier.Unavoidable
-                : (!planNeedsMove && stayMinSdf >= 0f && stayWithinArena && goalSatisfiedAtSelf ? SolveTier.L0Stay : SolveTier.L0Analytic);
             return BuildResult(
                 workspace, in domain, in player, in config, in latencyBudget, nowSec, speed,
                 planNeedsMove: planNeedsMove, target: bestPt, nextWp: planNeedsMove ? bestPt : player.Position, wpCount: planNeedsMove ? 1 : 0,
@@ -2630,6 +2869,72 @@ public sealed class HybridAvoidanceSolver
     private static float ComputeEscapeMargin(in SolverConfig cfg) =>
         cfg.SafetyMarginYalms + MathF.Max(0f, cfg.ArrivalDeadbandYalms) + 0.10f;
 
+    /// <summary>
+    /// 已错失快照窗口（L0/L2 降级为 <see cref="SolveTier.Unavoidable"/>）时的应急方向承诺保护：
+    /// 防止因到达时刻晚于威胁结束时刻导致 <c>arriveSec &gt; EndSec</c> 的远端候选绕过 <see cref="ComputeEmergencyEscapePoint"/>
+    /// 迟滞并在对称场地间大跳翻转；若候选在 <c>evalSec</c> 下已真正安全（SDF &gt;= 0）则立即零延迟放行。
+    /// </summary>
+    private bool TryHoldPreviousEmergencyTarget(
+        SolverWorkspace ws,
+        in WalkableDomain domain,
+        Vector2 selfPos,
+        Vector2 candPt,
+        float nowSec,
+        float earliestThreatSec,
+        in SolverConfig cfg,
+        out Vector2 heldPt,
+        out float heldDist,
+        out float heldSdf)
+    {
+        heldPt = candPt;
+        heldDist = 0f;
+        heldSdf = float.NegativeInfinity;
+
+        if (!_hasLastEmergencyTarget || MathF.Abs(nowSec - _lastEmergencySec) > EmergencyHysteresisWindowSec)
+            return false;
+
+        var evalSec = float.IsFinite(earliestThreatSec) ? MathF.Max(nowSec, earliestThreatSec) : nowSec;
+        var committedClamped = domain.ClampWalkable(_lastEmergencyTarget, evalSec);
+        if (!domain.ContainsWalkable(committedClamped, evalSec)
+            || !AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, committedClamped, nowSec, evalSec))
+        {
+            return false;
+        }
+
+        var prevSdf = AnalyticRefiner.EvaluateMinSdf(ws, committedClamped, evalSec, cfg);
+        var selfSdf = AnalyticRefiner.EvaluateMinSdf(ws, selfPos, evalSec, cfg);
+        if (float.IsNaN(prevSdf) || prevSdf < (float.IsNaN(selfSdf) ? float.NegativeInfinity : selfSdf) - EmergencyKeepCommittedMaxLossSdf)
+            return false;
+
+        var candEvalSdf = AnalyticRefiner.EvaluateMinSdf(ws, candPt, evalSec, cfg);
+        if (float.IsNaN(candEvalSdf))
+            return false;
+
+        // 若新候选在当前判定时刻本身已真正安全（SDF >= 0），绝不阻塞升级。
+        if (candEvalSdf >= 0f && prevSdf < 0f)
+            return false;
+
+        var jumpDist = Vector2.Distance(candPt, committedClamped);
+        if (jumpDist <= 1.0f)
+            return false;
+
+        var inMinCommitWindow = (nowSec - _lastEmergencySwitchSec) >= 0f
+            && (nowSec - _lastEmergencySwitchSec) < EmergencyMinCommitSec;
+        var requiredMargin = jumpDist > EmergencyLargeJumpDistanceYalms
+            ? EmergencyLargeJumpMarginYalms
+            : EmergencyHysteresisMarginYalms;
+        if (!inMinCommitWindow && candEvalSdf >= prevSdf + requiredMargin)
+            return false;
+
+        heldDist = Vector2.Distance(selfPos, committedClamped);
+        if (heldDist <= UnsafeMoveThresholdYalms)
+            return false;
+
+        heldPt = committedClamped;
+        heldSdf = prevSdf;
+        return true;
+    }
+
     private Vector2 ComputeEmergencyEscapePoint(
         SolverWorkspace ws, in WalkableDomain domain, Vector2 selfPos, float nowSec, float earliestThreatSec, in SolverConfig cfg)
     {
@@ -2658,7 +2963,7 @@ public sealed class HybridAvoidanceSolver
             var prevSdf = committedValid
                 ? AnalyticRefiner.EvaluateMinSdf(ws, committedClamped, evalSec, cfg)
                 : float.NaN;
-            if (committedValid && !float.IsNaN(prevSdf) && prevSdf >= bestSdf - 0.15f)
+            if (committedValid && !float.IsNaN(prevSdf) && prevSdf >= bestSdf - EmergencyKeepCommittedMaxLossSdf)
             {
                 best = committedClamped;
                 bestSdf = prevSdf;

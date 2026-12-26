@@ -553,8 +553,8 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                     ref readonly var e = ref _entries[i];
                     var weight = (_count > 4 && i < 4) ? 1.5f : 1f;
                     var spec = e.Shape == HazardShape.Rect
-                        ? HazardSpec.Rect(e.OriginXZ, e.FacingRad, 46f, 2.5f, world.NowSec, e.EndSec, id: 33667u + (uint)i, dangerWeight: weight)
-                        : HazardSpec.Cone(e.OriginXZ, e.FacingRad, 70f, 22.5f * DegToRad, world.NowSec, e.EndSec, id: 33668u + (uint)i, dangerWeight: weight);
+                        ? HazardSpec.Rect(e.OriginXZ, e.FacingRad, 46f, 2.5f, world.NowSec, e.EndSec, id: 33667u + (uint)i, dangerWeight: weight, actionId: AidFireWaterTelegraph)
+                        : HazardSpec.Cone(e.OriginXZ, e.FacingRad, 70f, 22.5f * DegToRad, world.NowSec, e.EndSec, id: 33668u + (uint)i, dangerWeight: weight, actionId: AidEarthLightningTelegraph);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -806,7 +806,8 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                         dangerWeight: i == 0 ? 1.5f : 1f,
                         isRotating: true,
                         angularVelocityRadPerSec: angVel,
-                        motionRefSec: world.NowSec);
+                        motionRefSec: world.NowSec,
+                        actionId: i == 0 ? AidFirst : AidRest);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -866,7 +867,7 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                 if (!_active)
                     return;
 
-                var spec = HazardSpec.Donut(Module.CurrentBounds.CenterXZ, 5f, 60f, world.NowSec, _endSec, id: AidWhirl1);
+                var spec = HazardSpec.Donut(Module.CurrentBounds.CenterXZ, 5f, 60f, world.NowSec, _endSec, id: AidWhirl1, actionId: AidWhirl1);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -917,7 +918,7 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                         continue;
 
                     var facing = MechanicsMath.FacingFromDirection(dir);
-                    var cone = HazardSpec.Cone(_originXZ, facing, 20f, halfAngle, world.NowSec, _endSec, id: 336830u + idx++, dangerWeight: 1.5f);
+                    var cone = HazardSpec.Cone(_originXZ, facing, 20f, halfAngle, world.NowSec, _endSec, id: 336830u + idx++, dangerWeight: 1.5f, actionId: AidDriftingPetals);
                     sink.SubmitHazard(in cone);
                 }
             }
@@ -1353,7 +1354,8 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                         pos, line.FacingRad, _length, _halfWidth,
                         world.NowSec, end, backLengthYalms: _backLength,
                         id: _actionId + (uint)(i * 16 + s),
-                        dangerWeight: s == 0 ? 1.5f : 1f);
+                        dangerWeight: s == 0 ? 1.5f : 1f,
+                        actionId: _actionId);
                     sink.SubmitHazard(in rect);
                 }
             }
@@ -1587,7 +1589,8 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                         pos, line.FacingRad, 30f, 2.5f, world.NowSec, end,
                         backLengthYalms: 30f,
                         id: AidUpwellRest + (uint)(i * 4 + s),
-                        dangerWeight: s == 0 ? 1.5f : 1f);
+                        dangerWeight: s == 0 ? 1.5f : 1f,
+                        actionId: AidUpwellRest);
                     sink.SubmitHazard(in rect);
                 }
             }
@@ -2178,7 +2181,7 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var a = ref _aoes[i];
-                    var circle = HazardSpec.Circle(a.OriginXZ, a.Radius, world.NowSec, a.EndSec, id: 340360u + (uint)i);
+                    var circle = HazardSpec.Circle(a.OriginXZ, a.Radius, world.NowSec, a.EndSec, id: 340360u + (uint)i, actionId: a.Radius <= 8.5f ? AidShockSmall : AidShockLarge);
                     sink.SubmitHazard(in circle);
                 }
             }
@@ -2325,7 +2328,7 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
 
                 if (_dangerActive)
                 {
-                    var donut = HazardSpec.Donut(ShishioCenter, 20f, 28f, world.NowSec, _dangerEndSec, id: 337510u);
+                    var donut = HazardSpec.Donut(ShishioCenter, 20f, 28f, world.NowSec, _dangerEndSec, id: 337510u, actionId: 33751u);
                     sink.SubmitHazard(in donut);
                 }
             }
@@ -2560,7 +2563,7 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                     ref readonly var item = ref _items[i];
                     var rect = HazardSpec.Rect(
                         item.OriginXZ, item.FacingRad, 5f, 20f,
-                        world.NowSec, item.EndSec, backLengthYalms: 5f, id: AidLevinburst + (uint)i);
+                        world.NowSec, item.EndSec, backLengthYalms: 5f, id: AidLevinburst + (uint)i, actionId: AidLevinburst);
                     sink.SubmitHazard(in rect);
                 }
             }
@@ -2615,7 +2618,7 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                     if (actor.DataId != OidHauntingThrall || actor.IsDead)
                         continue;
 
-                    var circle = HazardSpec.Circle(actor.PosXZ, 6f, world.NowSec, world.NowSec + 1f, id: AidReishoRest + idx++);
+                    var circle = HazardSpec.Circle(actor.PosXZ, 6f, world.NowSec, world.NowSec + 1f, id: AidReishoRest + idx++, actionId: AidReishoRest);
                     sink.SubmitHazard(in circle);
                 }
             }
@@ -2703,7 +2706,7 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                 if (_yokiActive)
                 {
                     // YokiUzu hits within 23y; step into the quicksand edge zone beyond 23y to survive.
-                    var innerDanger = HazardSpec.Circle(_yokiOrigin, 23f, world.NowSec, _yokiEndSec, id: AidYokiUzu, dangerWeight: 2f);
+                    var innerDanger = HazardSpec.Circle(_yokiOrigin, 23f, world.NowSec, _yokiEndSec, id: AidYokiUzu, actionId: AidYokiUzu, dangerWeight: 2f);
                     sink.SubmitHazard(in innerDanger);
 
                     if (!hasSixFulms || status.RemainingSec <= 8f)
@@ -2723,7 +2726,7 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                 else if (_hasRect)
                 {
                     var endSec = hasSixFulms ? world.NowSec + MathF.Max(0.5f, status.RemainingSec) : world.NowSec + 10f;
-                    var quicksand = HazardSpec.Rect(_rectOrigin, _rectFacing, 30f, 20f, world.NowSec, endSec, id: 337690u, dangerWeight: 1f);
+                    var quicksand = HazardSpec.Rect(_rectOrigin, _rectFacing, 30f, 20f, world.NowSec, endSec, id: 337690u, dangerWeight: 1f, actionId: AidYokiUzu);
                     sink.SubmitHazard(in quicksand);
                 }
             }
@@ -2844,7 +2847,7 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                 sink.SetArenaBounds(ArenaBoundsSpec.Circle(EnenraCenter, _radius));
                 if (_dangerActive && _radius > 20f)
                 {
-                    var donut = HazardSpec.Donut(EnenraCenter, 20f, 21f, world.NowSec, _dangerEndSec, id: 328340u);
+                    var donut = HazardSpec.Donut(EnenraCenter, 20f, 21f, world.NowSec, _dangerEndSec, id: 328340u, actionId: 32834u);
                     sink.SubmitHazard(in donut);
                 }
             }
@@ -2989,7 +2992,7 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var item = ref _items[i];
-                    var rect = HazardSpec.Rect(item.OriginXZ, item.FacingRad, 50f, 25f, world.NowSec, item.EndSec, id: AidIntoTheFire + (uint)i);
+                    var rect = HazardSpec.Rect(item.OriginXZ, item.FacingRad, 50f, 25f, world.NowSec, item.EndSec, id: AidIntoTheFire + (uint)i, actionId: AidIntoTheFire);
                     sink.SubmitHazard(in rect);
                 }
             }

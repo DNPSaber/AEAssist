@@ -16,14 +16,14 @@
 
 ## 发布门禁
 
-仓库为单仓双根（宿主 `AEAssist4.sln`、ACR `acr/AEAssist.ACR.sln`），构建顺序**先宿主、后 ACR**，配置仅 `Debug` / `Release`，平台固定 `x64`。
+仓库为单仓双根（宿主 `AEAssist4.sln`、ACR `acr/AEAssist.ACR.sln`），构建顺序**先宿主、后 ACR**（或单独构建 `acr/AEAssist.ACR.sln`，其经 `ProjectReference` 自动编所需宿主工程），配置仅 `Debug` / `Release`，平台固定 `x64`。全部 `AEAS0001`–`0015` 分析器均为 `Error` 级别、源生成器均为 `IIncrementalGenerator`，日常门禁默认增量构建；`-t:Rebuild` 仅在 `-Tier full` 或干净构建/警告基线核对时启用。
 
 ```powershell
-# 1) 宿主整体重建（-t:Rebuild 确保分析器与源生成器全量运行）
-dotnet build AEAssist4.sln -c Release -p:Platform=x64 -t:Rebuild
+# 1) 宿主整体构建（增量；干净重建/警告基线加 -t:Rebuild）
+dotnet build AEAssist4.sln -c Release -p:Platform=x64
 
-# 2) ACR 半边重建（包输出到 Output/<配置>/ACR/<目录名>/）
-dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64 -t:Rebuild
+# 2) ACR 半边构建（包输出到 Output/<配置>/ACR/<目录名>/；常规校验加 -p:GenerateTimelineApiDocs=false）
+dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64 -p:GenerateTimelineApiDocs=false
 
 # 3) 宿主与 ACR 自动化测试（-p:Platform=x64 必填，使用 in-process runner）
 dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll -automated -noColor
@@ -68,23 +68,31 @@ openspec validate --all --strict
 
 ## CI
 
-PR 提交检查独立运行：`.github/workflows/commit-messages.yml` 在 GitHub 托管的 Ubuntu 上检查[提交规范](../CONTRIBUTING.md)并运行更新日志测试，无需 Dalamud。
+PR 检查独立运行：
+- `.github/workflows/commit-messages.yml` 在 GitHub 托管的 Ubuntu 上检查[提交规范](../CONTRIBUTING.md)并运行更新日志/工具测试，无需 Dalamud。
+- `.github/workflows/ui-copy.yml` 在本地化 JSON、`src/AEAssist4/**/*.cs` 或 `tools/check-ui-copy*.mjs` 变更时校验 UI 文案规范（`.githooks/pre-commit` 在本地同样覆盖增删了 `Loc(` / `Translate(` 的 `src/AEAssist4/**/*.cs` 改动）。
+- `.github/workflows/linux-headless.yml` 在 `pull_request`（跳过纯文档及无关工作流）下自动检测改动范围并按需构建/测试 `host` 与 `acr`；支持 `workflow_dispatch` 指定 `region` 与 `rebuild`。
 
-构建门禁流水线为 `.github/workflows/gate.yml`（仅支持 `workflow_dispatch` 手动触发，未配置 `push`/`pull_request` 自动触发；日常门禁在本地运行 `tools/gate/gate-run.ps1` 或 `.agents/scripts/verify.ps1 -Full`），拆分为 `host` 与 `acr` 两个独立 job，均运行在自建 runner `[self-hosted, windows, x64, dalamud-dev]`，所有 `run` 步骤显式指定 `shell: powershell`（Windows PowerShell 5.1）。
+构建门禁流水线为 `.github/workflows/gate.yml`（仅支持 `workflow_dispatch` 手动触发，提供 `subset: all|host|acr` 与 `rebuild: true|false` 输入；日常门禁在本地运行 `tools/gate/gate-run.ps1` 或 `.agents/scripts/verify.ps1 -Full`），拆分为 `host` 与 `acr` 两个独立 job，均运行在自建 runner `[self-hosted, windows, x64, dalamud-dev]`，所有 `run` 步骤显式指定 `shell: powershell`（Windows PowerShell 5.1）。
 
 | job | 步骤名 | 执行命令 / 口径 |
 |---|---|---|
 | `host` | `Verify Dalamud dev assemblies` | 检查 `%AppData%\XIVLauncherCN\addon\Hooks\dev`（或 `DALAMUD_HOME`）存在 `Dalamud.dll`、`Lumina.dll`、`Dalamud.Bindings.ImGui.dll` |
-| `host` | `Build host` | `dotnet build AEAssist4.sln -c Release -p:Platform=x64 -t:Rebuild` |
-| `host` | `Test host` | `dotnet test test/AEAssist4.CombatRoutine.Tests -c Release -p:Platform=x64 --no-build` |
-| `host` | `Perf & GC gate` | `dotnet test test/AEAssist4.CombatRoutine.Tests -c Release -p:Platform=x64 --no-build --filter FullyQualifiedName~RuntimePerfGateTests` |
+| `host` | `PowerShell AST gate` | `powershell -NoProfile -ExecutionPolicy Bypass -File tools/gate/check-powershell.ps1` |
+| `host` | `UI copy gate` | `node tools/check-ui-copy.mjs` |
+| `host` | `Build host` | `dotnet build AEAssist4.sln -c Release -p:Platform=x64`（`rebuild=true` 时加 `-t:Rebuild`） |
+| `host` | `Plugin output layout gate` | 核对扁平 `Output/Release/AEAssist4` 与 `artifacts/bin/DutyDataGen.Lumina/AEAssist4.DutyDataGen.Lumina.dll`，禁遗留 `Core/`、`AEAssist4.Loader.*` 与 `*.log` |
+| `host` | `Test host` | `run-tests.ps1 -Dll ...CombatRoutine.Tests.dll -Shards 4 -TraitNot gate=perf` + `dotnet test test/AEAssist4.NativeLayout.Tests -c Release -p:Platform=x64 --no-build --filter "gate!=perf"` |
+| `host` | `Perf & GC gate` | `dotnet test` 串行运行 `RuntimePerfGateTests` 与 `NativeLayout.Tests`（`gate=perf`） |
 | `acr` | `Verify Dalamud dev assemblies` | 同上 |
-| `acr` | `Build host` | `dotnet build AEAssist4.sln -c Release -p:Platform=x64 -t:Rebuild` |
-| `acr` | `Build ACR` | `dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64 -t:Rebuild` |
+| `acr` | `Build ACR` | `dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64 -p:GenerateTimelineApiDocs=false`（`rebuild=true` 时加 `-t:Rebuild`；不再冗余构建 `AEAssist4.sln`） |
+| `acr` | `Export timeline API docs` | `dotnet exec Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll export-api --acr-dir Output/Release/ACR`（单次批量导出，取代 23 次按工程触发） |
+| `acr` | `Timeline sync overrides check` | `python acr/config/timelines/tools/apply-sync-overrides.py --check` |
+| `acr` | `Timeline sync override tests` | `python acr/config/timelines/tools/test_apply_sync_overrides.py` |
 | `acr` | `Timeline schema verify` | `dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll --dir test/AEAssist4.Simulation/Schedules` |
-| `acr` | `Test ACR` | `dotnet test acr/test/AEAssist4.CombatRoutine.AcrTests -c Release -p:Platform=x64 --no-build` |
+| `acr` | `Test ACR` | `run-tests.ps1 -Dll acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll` |
 | `acr` | `Verify ACR` | `dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll verify-acr --acr=BardAI --duration-sec=10` |
-| `acr` | `Benchmark gate` | `dotnet run --project acr/test/AEAssist4.CombatRoutine.Benchmarks -c Release -p:Platform=x64 --no-build -- --output artifacts/CombatRoutineBenchmarks` |
+| `acr` | `Benchmark gate` | `dotnet acr/test/AEAssist4.CombatRoutine.Benchmarks/bin/x64/Release/AEAssist4.CombatRoutine.Benchmarks.dll --output artifacts/CombatRoutineBenchmarks` |
 | `acr` | `Upload benchmark report` | `if: always()` 上传 `artifacts/CombatRoutineBenchmarks` |
 
 未进 CI 的两项：
@@ -97,5 +105,6 @@ PR 提交检查独立运行：`.github/workflows/commit-messages.yml` 在 GitHub
 
 - 将 `$env:TEMP` / `$env:TMP` 重定向至 `.tmp\ae4test`。
 - 测试套件直接运行 xUnit v3 in-process runner（`dotnet bin/x64/Release/<工程>.dll -automated -noColor`），绕过 testhost 与沙箱 apphost 限制。
-- 通过 `-Subset host|acr|all`（默认 `all`）选择宿主、ACR 或全量；`-Tier quick|perf|std|full`（默认 `std`）分级：`quick` 仅构建与第一组并行验证（跳过 `Verify ACR`、`Perf & GC gate` 与 `Benchmark gate`）；`perf` 构建后直接运行 `Perf & GC gate` 与权威全量 `Benchmark gate`（`10000`/`100000` 帧），跳过全量单元测试与 `Verify ACR`；`std` 与 `full` 在 `quick` 基础上追加 `Verify ACR`、`Perf & GC gate` 与权威全量 `Benchmark gate`（`10000`/`100000` 帧）。
-- 构建完成后按依赖分组执行：`Timeline schema verify`、`Test ACR`、`Test host` 并行跑完后，再按 `-Tier` 依次执行 `Verify ACR`、`Perf & GC gate` 与 `Benchmark gate`（不包含 `--headless-smoke`，需单独执行）。
+- 支持 `-Subset host|acr|all|auto`（默认 `all`）：`-Subset acr` 跳过 `AEAssist4.sln` 与宿主布局门禁，直接构建 `acr/AEAssist.ACR.sln`；`-Subset auto` 按 `git diff`（可选 `-BaseRef`，默认 `HEAD` + 未跟踪文件）自动路由，纯文档/Markdown 仅跑适用轻量静态检查；非 `full` 档下，纯 `acr/config/timelines/**` 变更自动窄化为 `timeline-only`（仅跑 `Timeline.Validator --dir`、同步覆盖校验与 `*Baseline*,*Timeline*` 测试，跳过 23 职业 `CombatRunTests`、`LevelSyncMatrixTests`、`Verify ACR` 与 `Benchmark gate`），纯 `data/duties/**` 变更自动窄化为 `duty-data-only`（仅跑带缓存的 `DutyDataGen validate --duty <keys> --strict-warnings`）；`-Changed` 为 `-Subset auto -Incremental` 快捷开关。
+- 支持 `-Tier quick|perf|std|full`（默认 `std`）：`quick` 跳过 `Verify ACR`、`Perf & GC gate` 与 `Benchmark gate`；`perf` 跳过全量单元测试与 `Verify ACR`，直跑 `Perf & GC gate` 与权威全量 `Benchmark gate`；`std` 为日常提交全覆盖（默认增量构建）；`full` 默认加 `-t:Rebuild`。可用 `-Incremental` / `-Rebuild` / `-NoBuild` 显式覆盖构建模式。
+- 构建完成后按依赖分组执行：`Timeline schema verify`、`Timeline sync overrides`、`Timeline sync override tests`、`Test ACR`、`Verify ACR`（`std|full`）、`Test host` 与 `Test native layout` 并行跑完后，再按 `-Tier` 串行执行 `Perf & GC gate` 与 `Benchmark gate`（不包含 `--headless-smoke`，需单独执行）。

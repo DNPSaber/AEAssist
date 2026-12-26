@@ -49,9 +49,10 @@ public sealed class D01towerOfZotEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25240u, HazardShape.Cone, 40.5f, 1.571f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25237u, HazardShape.Donut, 60f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25239u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new MisdirectionComponent(this, 2652u));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Cleanse, ActionId = 0u, StatusId = 18u, Severity = 4, HintCode = "cleanse" },
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 25248u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
+                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 25248u, StatusId = 0u, HeadmarkerId = 198u, Severity = 4, HintCode = "tankbuster" },
             ]));
         }
     }
@@ -81,6 +82,7 @@ public sealed class D01towerOfZotEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SphereShatterComponent(this, 25252u, 10.8f, 20f, 7f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25256u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25251u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new MisdirectionComponent(this, 2652u));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 25257u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 25255u, StatusId = 0u, Severity = 3, HintCode = "manusya_stop" },
@@ -125,6 +127,7 @@ public sealed class D01towerOfZotEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25275u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25278u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25286u, HazardShape.Cone, 40.5f, 0.175f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new MisdirectionComponent(this, 2652u));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 25259u, StatusId = 0u, Severity = 2, HintCode = "delta_attack_visual" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 25273u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -147,7 +150,13 @@ public sealed class D01towerOfZotEncounterScript : MultiBossEncounterScript
             _numCasts = 0;
         }
 
-        public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(castId);
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(castId);
+            if (hit1 != 0u) sink.RegisterOwnedActionId(hit1);
+            if (hit2 != 0u) sink.RegisterOwnedActionId(hit2);
+            if (hit3 != 0u) sink.RegisterOwnedActionId(hit3);
+        }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
@@ -235,7 +244,7 @@ public sealed class D01towerOfZotEncounterScript : MultiBossEncounterScript
                 if (riskyLeadSec > 0f && s.EndSec - riskyLeadSec >= world.NowSec)
                     continue;
                 var start = MathF.Max(world.NowSec, s.EndSec - 0.35f);
-                var spec = HazardSpec.Circle(s.OriginXZ, 15f, start, s.EndSec, id: actionId + (uint)i);
+                var spec = HazardSpec.Circle(s.OriginXZ, 15f, start, s.EndSec, id: actionId + (uint)i, actionId: actionId);
                 sink.SubmitHazard(in spec);
             }
         }

@@ -557,7 +557,7 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
                 {
                     sink.SubmitHazard(HazardSpec.Cone(
                         boss.PosXZ, facing, RangeYalms, HalfAngleRad,
-                        world.NowSec, endSec, ownerEntityId: boss.EntityId, id: AidChthonicHush));
+                        world.NowSec, endSec, ownerEntityId: boss.EntityId, id: AidChthonicHush, actionId: AidChthonicHush));
                 }
                 else
                 {
@@ -1391,12 +1391,15 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
                 if (_count == 0)
                     return;
 
-                var deadline = _aoes[0].EndSec + 1.0f;
+                var minEndSec = _aoes[0].EndSec;
+                for (var i = 1; i < _count; i++)
+                    if (_aoes[i].EndSec < minEndSec) minEndSec = _aoes[i].EndSec;
+                var deadline = minEndSec + 1.0f;
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var a = ref _aoes[i];
                     if (a.EndSec >= deadline)
-                        break;
+                        continue;
 
                     if (a.IsDonut)
                         sink.SubmitHazard(HazardSpec.Donut(a.PosXZ, 5f, 40f, a.StartSec, a.EndSec, id: a.HazardId));

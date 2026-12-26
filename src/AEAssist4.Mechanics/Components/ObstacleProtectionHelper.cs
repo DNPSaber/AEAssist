@@ -60,7 +60,8 @@ public static class ObstacleProtectionHelper
         byte? excludeAnimState1 = null,
         byte? excludeAnimState2 = null,
         byte? excludeEventState = null,
-        float dangerWeight = 6f)
+        float dangerWeight = 6f,
+        uint actionId = 0u)
     {
         if (protectedDataIds.IsEmpty)
             return;
@@ -81,7 +82,7 @@ public static class ObstacleProtectionHelper
             var id = baseHazardId ^ unchecked((uint)actor.EntityId) ^ unchecked((uint)(actor.EntityId >> 32));
             sink.SubmitHazard(HazardSpec.Circle(
                 actor.PosXZ, rad, startSec, endSec,
-                HazardCertainty.DeterministicStatic, actor.EntityId, id, dangerWeight));
+                HazardCertainty.DeterministicStatic, actor.EntityId, id, dangerWeight, actionId: actionId));
         }
     }
 
@@ -101,7 +102,8 @@ public static class ObstacleProtectionHelper
         byte? excludeAnimState1 = null,
         byte? excludeAnimState2 = null,
         byte? excludeEventState = null,
-        float dangerWeight = 6f)
+        float dangerWeight = 6f,
+        uint actionId = 0u)
     {
         if (protectedDataIds.IsEmpty)
             return;
@@ -128,7 +130,7 @@ public static class ObstacleProtectionHelper
             var id = baseHazardId ^ unchecked((uint)actor.EntityId) ^ unchecked((uint)(actor.EntityId >> 32));
             sink.SubmitHazard(HazardSpec.Cone(
                 sourcePosXZ, angle, MathF.Max(maxRangeYalms, 20f), halfAngle, startSec, endSec,
-                HazardCertainty.DeterministicStatic, actor.EntityId, id, dangerWeight));
+                HazardCertainty.DeterministicStatic, actor.EntityId, id, dangerWeight, actionId: actionId));
         }
     }
 

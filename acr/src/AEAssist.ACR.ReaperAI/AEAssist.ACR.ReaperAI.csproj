@@ -9,7 +9,7 @@
     <!-- 程序集名 = 包目录名：产物是 Output/<配置>/ACR/ReaperAI/ReaperAI.dll。 -->
     <AssemblyName>ReaperAI</AssemblyName>
     <OutputPath>$(AcrOutputDir)ReaperAI\</OutputPath>
-    <GenerateTimelineApiDocs>true</GenerateTimelineApiDocs>
+    <GenerateTimelineApiDocs>false</GenerateTimelineApiDocs>
   </PropertyGroup>
 
   <!-- 宿主对象与职业事实都不复制进包目录（Private=false）。 -->

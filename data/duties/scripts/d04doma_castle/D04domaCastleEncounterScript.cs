@@ -211,7 +211,7 @@ public sealed class D04domaCastleEncounterScript : MultiBossEncounterScript
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
             if (_active)
-                sink.SubmitHazard(HazardSpec.Rect(_originXZ, _facingRad, 4.6f, 1f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: FirstActionId));
+                sink.SubmitHazard(HazardSpec.Rect(_originXZ, _facingRad, 4.6f, 1f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: FirstActionId, actionId: FirstActionId));
         }
     }
 
@@ -271,7 +271,7 @@ public sealed class D04domaCastleEncounterScript : MultiBossEncounterScript
             var delta = target.PosXZ - caster.PosXZ;
             if (delta.LengthSquared() < 0.01f)
                 return;
-            sink.SubmitHazard(HazardSpec.Rect(caster.PosXZ, MechanicsMath.FacingFromDirection(delta), 60.9f, 1f, world.NowSec, _endSec, id: FirstActionId, dangerWeight: 1.5f));
+            sink.SubmitHazard(HazardSpec.Rect(caster.PosXZ, MechanicsMath.FacingFromDirection(delta), 60.9f, 1f, world.NowSec, _endSec, id: FirstActionId, dangerWeight: 1.5f, actionId: FirstActionId));
         }
     }
 

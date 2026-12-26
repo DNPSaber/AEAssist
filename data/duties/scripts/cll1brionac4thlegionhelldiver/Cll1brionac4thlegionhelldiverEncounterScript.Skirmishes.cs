@@ -421,7 +421,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 HalfAngleRad,
                 world.NowSec,
                 _nextActivationSec,
-                id: CastActionId,
+                id: CastActionId, actionId: CastActionId,
                 isRotating: true,
                 angularVelocityRadPerSec: StepRad / IntervalSec,
                 motionRefSec: world.NowSec);
@@ -462,7 +462,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             if (!_active)
                 return;
 
-            var hazard = HazardSpec.Circle(_originXZ, 10f, world.NowSec, _activationSec, id: ActionId, dangerWeight: 2f);
+            var hazard = HazardSpec.Circle(_originXZ, 10f, world.NowSec, _activationSec, id: ActionId, actionId: ActionId, dangerWeight: 2f);
             sink.SubmitHazard(in hazard);
 
             // Damage extends out to 30y even outside the 10y lethal core.

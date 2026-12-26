@@ -1,7 +1,12 @@
 #!/bin/sh
-# 仅在暂存区涉及 UI 本地化文件或校验器时执行 check-ui-copy.mjs（及对应单测），避免影响无关提交。
+# 仅在暂存区涉及 UI 本地化文件、校验器或增删了 Loc(/Translate( 调用的宿主 C# 文件时执行 check-ui-copy.mjs（及对应单测），避免影响无关提交。
 staged=$(git diff --cached --name-only --diff-filter=ACMR)
-hit=$(printf '%s\n' "$staged" | grep -E '^(src/AEAssist4/Config/loc/.*\.json|src/AEAssist4\.Loader/Updater/loader-loc\.json|acr/src/[^/]+/loc/.*\.json|templates/.*/loc/.*\.json|tools/check-ui-copy(\.test)?\.mjs)$' || true)
+hit=$(printf '%s\n' "$staged" | grep -E '^(src/AEAssist4/Config/loc/.*\.json|acr/src/[^/]+/loc/.*\.json|templates/.*/loc/.*\.json|tools/check-ui-copy(\.test)?\.mjs)$' || true)
+if [ -z "$hit" ]; then
+    if git diff --cached -U0 --diff-filter=ACMR -- ':(glob)src/AEAssist4/**/*.cs' | grep -vE '^(---|\+\+\+) ' | grep -E '^[+-].*(Loc\(|Translate\()' >/dev/null 2>&1; then
+        hit="src/AEAssist4-cs-loc"
+    fi
+fi
 if [ -z "$hit" ]; then exit 0; fi
 runtime=node
 if ! command -v node >/dev/null 2>&1; then

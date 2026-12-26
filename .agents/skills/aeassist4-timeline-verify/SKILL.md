@@ -89,6 +89,7 @@ Additional `validate` flags:
 - `--file <path>`: single-file shorthand (`.encounter.json` routes to `--encounter`; other JSON files route to `--job`).
 - `--profile <name|path>`: optional built-in profile name or JSON path used by `L3` validation.
 - `--acr-dir <dir>`: explicit ACR root directory (required for `L5` or capability fallback when running outside a repo/root `ACR` folder).
+- `--fast`: fast L5 preview mode (runs only baseline + normal trajectory for quick inner-loop iteration; run full L5 without `--fast` for final acceptance).
 - `--json <report.json>`: writes the structured `ValidationReport` JSON.
 
 ### Deploy After Passing Validation

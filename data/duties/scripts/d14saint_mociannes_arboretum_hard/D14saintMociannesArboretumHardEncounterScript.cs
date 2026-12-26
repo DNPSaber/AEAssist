@@ -132,7 +132,7 @@ public sealed class D14saintMociannesArboretumHardEncounterScript : MultiBossEnc
                 sink.SubmitHazard(HazardSpec.Cone(
                     _originXZ, _facingRad, 40.5f, MathF.PI * 0.5f,
                     MathF.Max(world.NowSec, _endSec - 0.5f), _endSec,
-                    HazardCertainty.DeterministicStatic, _casterId, AidResolve, dangerWeight: 2f));
+                    HazardCertainty.DeterministicStatic, _casterId, AidResolve, dangerWeight: 2f, actionId: AidResolve));
             }
         }
     }
@@ -258,7 +258,8 @@ public sealed class D14saintMociannesArboretumHardEncounterScript : MultiBossEnc
                             certainty: HazardCertainty.DeterministicStatic,
                             ownerEntityId: r.CasterId,
                             id: AidRockslide ^ unchecked((uint)r.CasterId),
-                            dangerWeight: 2f));
+                            dangerWeight: 2f,
+                            actionId: AidRockslide));
                     }
                     return;
                 }
@@ -563,7 +564,7 @@ public sealed class D14saintMociannesArboretumHardEncounterScript : MultiBossEnc
                     sink.SubmitHazard(HazardSpec.Circle(
                         target.PosXZ, 6f, s.StartSec, s.EndSec,
                         HazardCertainty.AllyOwnedDynamic, s.TargetId,
-                        IconQuagmire ^ unchecked((uint)s.TargetId), dangerWeight: 2f));
+                        IconQuagmire ^ unchecked((uint)s.TargetId), dangerWeight: 2f, actionId: AidQuagmire1));
                 }
 
                 if (selfTargeted)
@@ -576,7 +577,7 @@ public sealed class D14saintMociannesArboretumHardEncounterScript : MultiBossEnc
                         sink.SubmitHazard(HazardSpec.Circle(
                             PlatformCenters[i], PlatformRadius, selfStart, selfEnd,
                             HazardCertainty.SelfOwnedDynamic, selfId,
-                            0x139000u + (uint)i, dangerWeight: 3f));
+                            0x139000u + (uint)i, dangerWeight: 3f, actionId: AidQuagmire1));
                     }
                 }
             }

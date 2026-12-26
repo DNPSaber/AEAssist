@@ -1,5 +1,7 @@
 {
   "ai.mch.section.combat": "战斗控制",
+  "ai.mch.no_splash": "禁止溅射",
+  "ai.mch.no_splash_hint": "自动循环只攻击当前目标。溅射或飞锯可能命中其他敌人时跳过该技能，范围内只有当前目标时正常使用。即使开启全局群攻也生效。",
   "ai.mch.section.burst": "爆发对齐",
   "ai.mch.overlay.controls_title": "AI 控制",
   "ai.mch.overlay.hotkeys_title": "AI 热键",

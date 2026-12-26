@@ -80,6 +80,7 @@ public sealed class D10anamnesisAnyderEncounterScript : MultiBossEncounterScript
                 public Vector2 OriginXZ;
                 public float EndSec;
                 public uint HazardId;
+                public uint ActionId;
             }
 
             private readonly TileEntry[] _aoes = new TileEntry[MaxAoes];
@@ -107,13 +108,13 @@ public sealed class D10anamnesisAnyderEncounterScript : MultiBossEncounterScript
                 var nowSec = mapEffect.ObservedAtSec;
                 if (mapEffect.State is 0x08000400u or 0x02000100u)
                 {
-                    AddPattern(XPattern, nowSec + PrimaryDelaySec);
-                    AddPattern(CrossPattern, nowSec + SecondaryDelaySec);
+                    AddPattern(XPattern, nowSec + PrimaryDelaySec, mapEffect.Index == 0x0D ? AidTerribleHammer : AidTerribleBlade);
+                    AddPattern(CrossPattern, nowSec + SecondaryDelaySec, mapEffect.Index == 0x0D ? AidTerribleHammer : AidTerribleBlade);
                 }
                 else if (mapEffect.State is 0x20001000u or 0x00800040u)
                 {
-                    AddPattern(CrossPattern, nowSec + PrimaryDelaySec);
-                    AddPattern(XPattern, nowSec + SecondaryDelaySec);
+                    AddPattern(CrossPattern, nowSec + PrimaryDelaySec, mapEffect.Index == 0x0D ? AidTerribleHammer : AidTerribleBlade);
+                    AddPattern(XPattern, nowSec + SecondaryDelaySec, mapEffect.Index == 0x0D ? AidTerribleHammer : AidTerribleBlade);
                 }
             }
 
@@ -134,12 +135,15 @@ public sealed class D10anamnesisAnyderEncounterScript : MultiBossEncounterScript
                 if (_count == 0)
                     return;
 
-                var deadline = _aoes[0].EndSec + 1f;
+                var minEndSec = _aoes[0].EndSec;
+                for (var i = 1; i < _count; i++)
+                    if (_aoes[i].EndSec < minEndSec) minEndSec = _aoes[i].EndSec;
+                var deadline = minEndSec + 1f;
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var aoe = ref _aoes[i];
                     if (aoe.EndSec >= deadline)
-                        break;
+                        continue;
 
                     var spec = HazardSpec.Rect(
                         aoe.OriginXZ,
@@ -150,12 +154,13 @@ public sealed class D10anamnesisAnyderEncounterScript : MultiBossEncounterScript
                         endSec: aoe.EndSec,
                         backLengthYalms: 5f,
                         id: aoe.HazardId,
-                        dangerWeight: 2f);
+                        dangerWeight: 2f,
+                        actionId: aoe.ActionId);
                     sink.SubmitHazard(in spec);
                 }
             }
 
-            private void AddPattern(Vector2[] pattern, float endSec)
+            private void AddPattern(Vector2[] pattern, float endSec, uint actionId)
             {
                 for (var i = 0; i < pattern.Length && _count < MaxAoes; i++)
                 {
@@ -163,7 +168,8 @@ public sealed class D10anamnesisAnyderEncounterScript : MultiBossEncounterScript
                     {
                         OriginXZ = pattern[i],
                         EndSec = endSec,
-                        HazardId = 0x102000u + (uint)_count
+                        HazardId = 0x102000u + (uint)_count,
+                        ActionId = actionId
                     };
                     _count++;
                 }
@@ -765,7 +771,7 @@ public sealed class D10anamnesisAnyderEncounterScript : MultiBossEncounterScript
                     ConeHalfAngleRad,
                     MathF.Max(world.NowSec, _endSec - 0.5f),
                     _endSec,
-                    id: AidReflection,
+                    id: AidReflection, actionId: AidReflection,
                     dangerWeight: 2f);
                 sink.SubmitHazard(in spec);
             }

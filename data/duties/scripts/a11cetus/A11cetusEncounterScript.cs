@@ -111,7 +111,7 @@ public sealed class A11cetusEncounterScript : MultiBossEncounterScript
                 var certainty = _targetId == world.Player.EntityId ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic;
                 sink.SubmitHazard(HazardSpec.Rect(
                     world.PrimaryBoss.PosXZ, facing, 50f, 10f, _startSec, _endSec,
-                    certainty: certainty, ownerEntityId: _targetId, id: Icon20 ^ HydrobombActionId, dangerWeight: 2.5f));
+                    certainty: certainty, ownerEntityId: _targetId, id: Icon20 ^ HydrobombActionId, dangerWeight: 2.5f, actionId: HydrobombActionId));
             }
         }
 
@@ -221,7 +221,7 @@ public sealed class A11cetusEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < _entryCount; i++)
                 {
                     ref readonly var e = ref _entries[i];
-                    sink.SubmitHazard(HazardSpec.Circle(e.PosXZ, 10f, e.StartSec, e.EndSec, id: HydrobombActionId ^ ((uint)i + 1u), dangerWeight: 3f));
+                    sink.SubmitHazard(HazardSpec.Circle(e.PosXZ, 10f, e.StartSec, e.EndSec, id: HydrobombActionId ^ ((uint)i + 1u), dangerWeight: 3f, actionId: HydrobombActionId));
                 }
             }
         }
@@ -408,7 +408,7 @@ public sealed class A11cetusEncounterScript : MultiBossEncounterScript
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
                 if (_active)
-                    sink.SubmitHazard(HazardSpec.Donut(_originXZ, 8f, 20f, _startSec, _endSec, id: CastActionId, dangerWeight: 3f));
+                    sink.SubmitHazard(HazardSpec.Donut(_originXZ, 8f, 20f, _startSec, _endSec, id: CastActionId, actionId: CastActionId, dangerWeight: 3f));
             }
         }
 
@@ -658,7 +658,7 @@ public sealed class A11cetusEncounterScript : MultiBossEncounterScript
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
                 if (_active)
-                    sink.SubmitHazard(HazardSpec.Cone(_originXZ, _facingRad, 25f, 0.7854f, _startSec, _endSec, id: CastActionId, dangerWeight: 3f));
+                    sink.SubmitHazard(HazardSpec.Cone(_originXZ, _facingRad, 25f, 0.7854f, _startSec, _endSec, id: CastActionId, actionId: CastActionId, dangerWeight: 3f));
             }
         }
 
@@ -704,7 +704,7 @@ public sealed class A11cetusEncounterScript : MultiBossEncounterScript
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
                 if (_active)
-                    sink.SubmitHazard(HazardSpec.Circle(_originXZ, 10f, _startSec, _endSec, id: DevourActionId, dangerWeight: 4f));
+                    sink.SubmitHazard(HazardSpec.Circle(_originXZ, 10f, _startSec, _endSec, id: DevourActionId, dangerWeight: 4f, actionId: DevourActionId));
             }
         }
 

@@ -183,7 +183,7 @@ public sealed class DS1d21041EncounterScript : MultiBossEncounterScript
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
                 if (_active)
-                    sink.SubmitHazard(HazardSpec.Circle(_posXZ, 10f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: TouchdownActionId));
+                    sink.SubmitHazard(HazardSpec.Circle(_posXZ, 10f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: TouchdownActionId, actionId: TouchdownActionId));
             }
         }
     }

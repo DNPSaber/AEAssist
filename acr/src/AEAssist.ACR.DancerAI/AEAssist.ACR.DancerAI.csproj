@@ -9,7 +9,7 @@
     <!-- 程序集名 = 包目录名：产物是 Output/<配置>/ACR/DancerAI/DancerAI.dll。 -->
     <AssemblyName>DancerAI</AssemblyName>
     <OutputPath>$(AcrOutputDir)DancerAI\</OutputPath>
-    <GenerateTimelineApiDocs>true</GenerateTimelineApiDocs>
+    <GenerateTimelineApiDocs>false</GenerateTimelineApiDocs>
   </PropertyGroup>
 
   <!-- 舞者不装载规划内核；宿主对象与职业事实都不复制进包目录。 -->

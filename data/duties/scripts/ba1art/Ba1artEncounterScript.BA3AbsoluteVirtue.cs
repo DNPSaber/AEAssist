@@ -187,7 +187,7 @@ public sealed partial class Ba1artEncounterScript
                     if (!c.Evaluated || !c.IsActiveHazard)
                         continue;
 
-                    sink.SubmitHazard(HazardSpec.Rect(c.OriginXZ, c.FacingRad, 30f, 50f, c.StartSec, c.EndSec, id: c.HazardId));
+                    sink.SubmitHazard(HazardSpec.Rect(c.OriginXZ, c.FacingRad, 30f, 50f, c.StartSec, c.EndSec, id: c.HazardId, actionId: c.ActionId));
                 }
             }
 

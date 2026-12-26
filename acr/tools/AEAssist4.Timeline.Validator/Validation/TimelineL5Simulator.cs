@@ -101,13 +101,12 @@ public static class TimelineL5Simulator
         }
 
         CompiledTimelineScript? standaloneCompiled = null;
-        string? standaloneCacheDir = null;
         var effectiveContext = context;
         try
         {
             if (publication?.JobPlan is null && !context.ScriptCompileAttempted && context.ResolvedScriptSources.Count > 0)
             {
-                standaloneCacheDir = Path.Combine(Path.GetTempPath(), "ae-l5-cache-" + Guid.NewGuid().ToString("N"));
+                var standaloneCacheDir = TimelineValidatorRunner.ResolvePersistentScriptCacheDirectory("job");
                 effectiveContext = TimelineValidatorRunner.CompileAndExtractContext(context, standaloneCacheDir, compiledOverride: null);
                 standaloneCompiled = effectiveContext.CompiledScript;
             }
@@ -315,11 +314,6 @@ public static class TimelineL5Simulator
         finally
         {
             standaloneCompiled?.Dispose();
-            if (standaloneCacheDir is not null && Directory.Exists(standaloneCacheDir))
-            {
-                try { Directory.Delete(standaloneCacheDir, recursive: true); }
-                catch { }
-            }
         }
     }
 
@@ -497,7 +491,11 @@ public static class TimelineL5Simulator
 
             var manager = App.Resolve<RotationManager>();
             manager.SetAcrRootDirectory(acrDir);
-            manager.ReloadAll();
+            // 仅装载目标 ACR 包目录，避免每条轨迹把全部 24 个 ACR 包都重载一遍；若目录无法唯一解析则回退全量重载。
+            if (!string.IsNullOrWhiteSpace(pkg.FolderPath) && Directory.Exists(pkg.FolderPath))
+                manager.ReloadAll([pkg.FolderPath]);
+            else
+                manager.ReloadAll();
 
             var rotationKey = $"{pkg.Identity.PackageId.Value}::{pkg.Identity.RotationId.Value}";
             if (!manager.SelectRotationByKey(rotationKey))

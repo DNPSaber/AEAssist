@@ -34,4 +34,7 @@ public interface IMemApiMovement
 
     /// <summary>仅经原生 <c>RMIWalk</c> 原始输入与 <c>InputManager</c> 检测玩家当前是否手动移动（用于抢占仲裁）。</summary>
     bool IsManualMovementActive();
+
+    /// <summary>True while the game owns movement or the live control state is unreadable.</summary>
+    bool IsMovementLocked() => false;
 }

@@ -365,7 +365,7 @@ public sealed partial class Criticalengagement1346EncounterScript : MultiBossEnc
                 {
                     ref readonly var a = ref lane[i];
                     var risky = (max == 4 && i < 2) || (max == 3 && i == 0) || (max == 2 && i < 2) || max == 1;
-                    var spec = HazardSpec.Rect(a.OriginXZ, a.FacingRad, 50f, a.Param1, nowSec, a.ActivationSec, id: a.Id + idBias, dangerWeight: risky ? 1.2f : 0.4f);
+                    var spec = HazardSpec.Rect(a.OriginXZ, a.FacingRad, 50f, a.Param1, nowSec, a.ActivationSec, id: a.Id + idBias, actionId: a.Id == StartId ? StartId : NextId, dangerWeight: risky ? 1.2f : 0.4f);
                     sink.SubmitHazard(in spec);
                 }
             }

@@ -9,7 +9,7 @@
     <!-- 程序集名 = 包目录名：产物是 Output/<配置>/ACR/BlackMageAI/BlackMageAI.dll。 -->
     <AssemblyName>BlackMageAI</AssemblyName>
     <OutputPath>$(AcrOutputDir)BlackMageAI\</OutputPath>
-    <GenerateTimelineApiDocs>true</GenerateTimelineApiDocs>
+    <GenerateTimelineApiDocs>false</GenerateTimelineApiDocs>
   </PropertyGroup>
 
   <ItemGroup>

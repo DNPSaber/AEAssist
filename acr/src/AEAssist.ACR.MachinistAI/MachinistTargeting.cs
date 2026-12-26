@@ -13,7 +13,8 @@ internal sealed class MachinistTargeting(MachinistPolicy policy)
 
     public AoeTargetingDecision Select(ICombatFrame frame, ICallbackContext context, AoeTargetingContext targets)
     {
-        if (!AoeTargetingHelper.CanEvaluateAoe(frame, in targets) || frame.Player.JobId != JobId.Machinist)
+        if (MachinistSettings.NoSplash(context)
+            || !AoeTargetingHelper.CanEvaluateAoe(frame, in targets) || frame.Player.JobId != JobId.Machinist)
             return default;
 
         if (frame.ExecutionWindow.GcdRemainingMs > PreferGcdWithinMs

@@ -8,6 +8,12 @@ on:
       - 'acr/docs/**'
       - 'acr/openspec/**'
       - '**.md'
+      - '.github/workflows/commit-messages.yml'
+      - '.github/workflows/ui-copy.yml'
+      - '.github/workflows/cleanup-releases.yml'
+      - '.github/workflows/issue-*.yml'
+      - '.github/workflows/notify-discord-release.yml'
+      - '.github/workflows/pr-review.yml'
   workflow_dispatch:
     inputs:
       region:
@@ -17,6 +23,10 @@ on:
         options:
           - cn
           - global
+      rebuild:
+        description: Force clean -t:Rebuild (for clean-slate or warning-count baselines)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,7 +47,68 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
+
+      - name: Detect changed scope
+        id: scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "pull_request" ] || [ -z "${{ github.base_ref }}" ]; then
+            echo "run_host=true" >> "$GITHUB_OUTPUT"
+            echo "run_acr=true" >> "$GITHUB_OUTPUT"
+            echo "Scope: run_host=true run_acr=true (non-PR trigger)"
+            exit 0
+          fi
+
+          diff_files="$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" || true)"
+          if [ -z "$diff_files" ]; then
+            echo "run_host=true" >> "$GITHUB_OUTPUT"
+            echo "run_acr=true" >> "$GITHUB_OUTPUT"
+            echo "Scope: run_host=true run_acr=true (empty diff fallback)"
+            exit 0
+          fi
+
+          run_host=false
+          run_acr=false
+          while IFS= read -r path; do
+            [ -z "$path" ] && continue
+            case "$path" in
+              docs/*|openspec/*|acr/docs/*|acr/openspec/*|*.md)
+                continue
+                ;;
+              Directory.Build.props|Directory.Build.targets|Directory.Packages.props|.editorconfig|global.json|NuGet.config|AEAssist4.sln|AEAssist4.Headless.slnf|acr/AEAssist.ACR.sln|acr/Directory.Build.props|acr/Directory.Build.targets|.github/workflows/linux-headless.yml)
+                run_host=true
+                run_acr=true
+                ;;
+              src/AEAssist4.Analyzers/*|src/AEAssist4.CombatRoutine.Contracts/*|src/AEAssist4.Jobs/*|test/AEAssist4.HostTestKit/*|test/AEAssist4.Simulator.Mocks/*|.agents/*)
+                run_host=true
+                run_acr=true
+                ;;
+              test/AEAssist4.Simulation/Schedules/*)
+                run_acr=true
+                ;;
+              test/AEAssist4.Simulation/*)
+                run_host=true
+                run_acr=true
+                ;;
+              acr/*|templates/ExternalAcr/*)
+                run_acr=true
+                ;;
+              src/AEAssist4/*|src/AEAssist4.ImGuiEx/*|src/AEAssist4.CombatReplay.Core/*|src/AEAssist4.Scripting/*|src/AEAssist4.Mechanics/*|src/AEAssist4.DutyFlow/*|test/AEAssist4.CombatRoutine.Tests/*|test/AEAssist4.NativeLayout.Tests/*|test/AEAssist4.Mechanics.Tests/*|test/AEAssist4.DutyFlow.Tests/*|test/AEAssist4.DutyDataGen.Tests/*|tools/AEAssist4.*|data/duties/*)
+                run_host=true
+                ;;
+              *)
+                run_host=true
+                run_acr=true
+                ;;
+            esac
+          done <<< "$diff_files"
+
+          echo "run_host=$run_host" >> "$GITHUB_OUTPUT"
+          echo "run_acr=$run_acr" >> "$GITHUB_OUTPUT"
+          echo "Scope: run_host=$run_host run_acr=$run_acr"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -50,6 +121,7 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Cache NuGet packages
+        if: steps.scope.outputs.run_host == 'true' || steps.scope.outputs.run_acr == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
@@ -58,9 +130,11 @@ jobs:
             nuget-linux-
 
       - name: Ensure 7z extractor
+        if: steps.scope.outputs.run_host == 'true' || steps.scope.outputs.run_acr == 'true'
         run: command -v 7z >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y --no-install-recommends p7zip-full)
 
       - name: Cache Dalamud dev assemblies
+        if: steps.scope.outputs.run_host == 'true' || steps.scope.outputs.run_acr == 'true'
         uses: actions/cache@v4
         with:
           path: artifacts/dalamud-dev
@@ -69,6 +143,7 @@ jobs:
             dalamud-dev-${{ inputs.region || 'cn' }}-
 
       - name: Bootstrap Dalamud dev assemblies
+        if: steps.scope.outputs.run_host == 'true' || steps.scope.outputs.run_acr == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -76,12 +151,29 @@ jobs:
           node tools/setup-dalamud-dev.mjs --check
 
       - name: Build host (headless)
-        run: dotnet build AEAssist4.Headless.slnf -c Debug -p:Platform=x64 -t:Rebuild
+        if: steps.scope.outputs.run_host == 'true'
+        run: |
+          extra=()
+          if [ "${{ github.event.inputs.rebuild || 'false' }}" = "true" ]; then
+            extra+=("-t:Rebuild")
+          fi
+          dotnet build AEAssist4.Headless.slnf -c Debug -p:Platform=x64 "${extra[@]}"
 
       - name: Build ACR
-        run: dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64
+        if: steps.scope.outputs.run_acr == 'true'
+        run: |
+          extra=()
+          if [ "${{ steps.scope.outputs.run_host }}" != "true" ] && [ "${{ github.event.inputs.rebuild || 'false' }}" = "true" ]; then
+            extra+=("-t:Rebuild")
+          fi
+          dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64 -p:GenerateTimelineApiDocs=false "${extra[@]}"
+
+      - name: Export timeline API docs
+        if: steps.scope.outputs.run_acr == 'true'
+        run: dotnet exec Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll export-api --acr-dir Output/Debug/ACR
 
       - name: Test host (sharded)
+        if: steps.scope.outputs.run_host == 'true'
         run: |
           dotnet test/AEAssist4.Mechanics.Tests/bin/x64/Debug/AEAssist4.Mechanics.Tests.dll -automated -noColor
           dotnet test/AEAssist4.DutyFlow.Tests/bin/x64/Debug/AEAssist4.DutyFlow.Tests.dll -automated -noColor
@@ -89,16 +181,19 @@ jobs:
           node .agents/scripts/run-tests.mjs --dll test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll --shards 2
 
       - name: Duty data validate
+        if: steps.scope.outputs.run_host == 'true'
         run: |
           test -f artifacts/bin/DutyDataGen.Lumina/AEAssist4.DutyDataGen.Lumina.dll
           dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate --data data/duties
 
       - name: Timeline schema verify and ACR smoke
+        if: steps.scope.outputs.run_acr == 'true'
         run: |
           dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll --dir test/AEAssist4.Simulation/Schedules
           dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll verify-acr --acr=BardAI --duration-sec=10
 
       - name: Test ACR (Scholar and Timeline)
+        if: steps.scope.outputs.run_acr == 'true'
         run: node .agents/scripts/run-tests.mjs --dll acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Debug/AEAssist4.CombatRoutine.AcrTests.dll --class "*Scholar*,*Timeline*" --trait-not suite=slow
 
       - name: Agent scripts smoke check

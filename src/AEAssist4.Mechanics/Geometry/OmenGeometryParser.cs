@@ -50,9 +50,13 @@ public static partial class OmenGeometryParser
     [GeneratedRegex(@"(?:sircle|sicle|circle|donut|don|dnt)_?(\d{1,3})_(\d{1,2})(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DonutUnderscoreRegex();
 
-    // 月环形式 4：gl_sircle_1005bf、er_sicle_1811t、gl_circle4006_o0g、m0611_don_1907x、model_don1409_o0x、gl_dnt_6005ar2、gl_donut3016_o0r1、m0820_d3010_01k1
-    [GeneratedRegex(@"(?:sircle|sicle|circle|donut|don|dnt|_d)_?(\d{2})(\d{2})(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    // 月环形式 4：gl_sircle_1005bf、er_sicle_1811t、gl_circle4006_o0g、m0611_don_1907x、model_don1409_o0x、gl_dnt_6005ar2、gl_donut3016_o0r1
+    [GeneratedRegex(@"(?:sircle|sicle|circle|donut|don|dnt)_?(\d{2})(\d{2})(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DonutCompactRegex();
+
+    // 月环简写形式（如 m0820_d3010_01k1）：禁止可选下划线并限定外径 >= 10 且内径 >= 3，避免把编号/日期片段误判为月环。
+    [GeneratedRegex(@"_d(\d{2})(\d{2})(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DonutShortDRegex();
 
     /// <summary>解析指定 <c>Omen.Path</c> 字符串并提取辅助几何参数；空串返回默认值。</summary>
     public static OmenGeometryInfo Parse(string? omenPath)
@@ -85,9 +89,10 @@ public static partial class OmenGeometryParser
         {
             if (!TryParseDonutRatio(DonutHmRegex(), omenPath, out donutInnerRatio)
                 && !TryParseDonutRatio(DonutMmRegex(), omenPath, out donutInnerRatio)
-                && !TryParseDonutRatio(DonutUnderscoreRegex(), omenPath, out donutInnerRatio))
+                && !TryParseDonutRatio(DonutUnderscoreRegex(), omenPath, out donutInnerRatio)
+                && !TryParseDonutRatio(DonutCompactRegex(), omenPath, out donutInnerRatio))
             {
-                TryParseDonutRatio(DonutCompactRegex(), omenPath, out donutInnerRatio);
+                TryParseDonutRatio(DonutShortDRegex(), omenPath, out donutInnerRatio, minOuter: 10, minInner: 3);
             }
         }
 
@@ -145,7 +150,7 @@ public static partial class OmenGeometryParser
         return true;
     }
 
-    private static bool TryParseDonutRatio(Regex regex, string path, out float innerRatio)
+    private static bool TryParseDonutRatio(Regex regex, string path, out float innerRatio, int minOuter = 2, int minInner = 1)
     {
         innerRatio = 0f;
 
@@ -155,7 +160,8 @@ public static partial class OmenGeometryParser
 
         if (!int.TryParse(m.Groups[1].ValueSpan, NumberStyles.Integer, CultureInfo.InvariantCulture, out var outer)
             || !int.TryParse(m.Groups[2].ValueSpan, NumberStyles.Integer, CultureInfo.InvariantCulture, out var inner)
-            || inner <= 0
+            || outer < minOuter
+            || inner < minInner
             || outer <= inner)
         {
             return false;

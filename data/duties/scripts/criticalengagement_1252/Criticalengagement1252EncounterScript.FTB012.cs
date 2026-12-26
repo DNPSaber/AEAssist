@@ -67,7 +67,7 @@ public sealed partial class Criticalengagement1252EncounterScript
         {
             if (!_active)
                 return;
-            sink.SubmitHazard(HazardSpec.Cone(_origin, _rot, 35f, MathF.PI / 3f, _startSec, _endSec, id: 432650u));
+            sink.SubmitHazard(HazardSpec.Cone(_origin, _rot, 35f, MathF.PI / 3f, _startSec, _endSec, id: 432650u, actionId: 43265u));
         }
     }
 
@@ -317,7 +317,7 @@ public sealed partial class Criticalengagement1252EncounterScript
                 _active = false;
                 return;
             }
-            sink.SubmitHazard(HazardSpec.Rect(_origin, _rot, 34f, 15f, _startSec, _endSec, backLengthYalms: 3f, id: 417260u));
+            sink.SubmitHazard(HazardSpec.Rect(_origin, _rot, 34f, 15f, _startSec, _endSec, backLengthYalms: 3f, id: 417260u, actionId: 41726u));
         }
     }
 
@@ -843,7 +843,7 @@ public sealed partial class Criticalengagement1252EncounterScript
         {
             if (!_active)
                 return;
-            sink.SubmitHazard(HazardSpec.Donut(Ftb2ArenaCenter, 30f, 40f, _startSec, _endSec, id: 424900u));
+            sink.SubmitHazard(HazardSpec.Donut(Ftb2ArenaCenter, 30f, 40f, _startSec, _endSec, id: 424900u, actionId: 42490u));
         }
     }
 
@@ -1153,7 +1153,7 @@ public sealed partial class Criticalengagement1252EncounterScript
             if (_playerTemp > 0)
             {
                 // Hot: stand inside blue (cold), outside red (hot)
-                sink.SubmitHazard(HazardSpec.Circle(_activeRed, 22f, _startSec, _endSec, id: 424630u));
+                sink.SubmitHazard(HazardSpec.Circle(_activeRed, 22f, _startSec, _endSec, id: 424630u, actionId: 42463u));
                 sink.SubmitGoal(new GoalHintSpec
                 {
                     Kind = GoalHintKind.SoakDisk,
@@ -1169,7 +1169,7 @@ public sealed partial class Criticalengagement1252EncounterScript
             else if (_playerTemp < 0)
             {
                 // Cold: stand inside red (hot), outside blue (cold)
-                sink.SubmitHazard(HazardSpec.Circle(_activeBlue, 22f, _startSec, _endSec, id: 424640u));
+                sink.SubmitHazard(HazardSpec.Circle(_activeBlue, 22f, _startSec, _endSec, id: 424640u, actionId: 42464u));
                 sink.SubmitGoal(new GoalHintSpec
                 {
                     Kind = GoalHintKind.SoakDisk,
@@ -1184,8 +1184,8 @@ public sealed partial class Criticalengagement1252EncounterScript
             }
             else
             {
-                sink.SubmitHazard(HazardSpec.Circle(_activeBlue, 22f, _startSec, _endSec, id: 424640u));
-                sink.SubmitHazard(HazardSpec.Circle(_activeRed, 22f, _startSec, _endSec, id: 424630u));
+                sink.SubmitHazard(HazardSpec.Circle(_activeBlue, 22f, _startSec, _endSec, id: 424640u, actionId: 42464u));
+                sink.SubmitHazard(HazardSpec.Circle(_activeRed, 22f, _startSec, _endSec, id: 424630u, actionId: 42463u));
             }
         }
     }
@@ -1269,7 +1269,7 @@ public sealed partial class Criticalengagement1252EncounterScript
                 var rot = OcAngleFromDir(delta);
                 if (_playerVulnerable)
                 {
-                    sink.SubmitHazard(HazardSpec.Rect(c.Start, rot, len, 5f, c.StartSec, c.EndSec, id: 424470u + (uint)i));
+                    sink.SubmitHazard(HazardSpec.Rect(c.Start, rot, len, 5f, c.StartSec, c.EndSec, id: 424470u + (uint)i, actionId: 42447u));
                 }
                 else
                 {
@@ -1591,9 +1591,9 @@ public sealed partial class Criticalengagement1252EncounterScript
                 }
 
                 if (hasHealer)
-                    sink.SubmitHazard(HazardSpec.Cone(tp, OcAngleFromDir(healerPos - tp), 60f, MathF.PI / 3f, _startSec, _endSec, id: 432720u + idx++));
+                    sink.SubmitHazard(HazardSpec.Cone(tp, OcAngleFromDir(healerPos - tp), 60f, MathF.PI / 3f, _startSec, _endSec, id: 432720u + idx++, actionId: 43272u));
                 if (hasDd)
-                    sink.SubmitHazard(HazardSpec.Cone(tp, OcAngleFromDir(ddPos - tp), 60f, MathF.PI / 3f, _startSec, _endSec, id: 432720u + idx++));
+                    sink.SubmitHazard(HazardSpec.Cone(tp, OcAngleFromDir(ddPos - tp), 60f, MathF.PI / 3f, _startSec, _endSec, id: 432720u + idx++, actionId: 43272u));
             }
         }
     }
@@ -1694,7 +1694,7 @@ public sealed partial class Criticalengagement1252EncounterScript
                 if (world.TryFindActor(id, out var target) && target.IsAlive)
                 {
                     sink.SubmitHazard(HazardSpec.Circle(target.PosXZ, 4f, _startSec, _endSec,
-                        HazardCertainty.AllyOwnedDynamic, ownerEntityId: target.EntityId, id: 424810u + idx++));
+                        HazardCertainty.AllyOwnedDynamic, ownerEntityId: target.EntityId, id: 424810u + idx++, actionId: 42481u));
                 }
             }
         }

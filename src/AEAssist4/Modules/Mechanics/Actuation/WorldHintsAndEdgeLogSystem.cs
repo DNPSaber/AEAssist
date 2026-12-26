@@ -31,6 +31,8 @@ internal static class WorldHintsAndEdgeLogSystem
     private const float SprintMoveSpeedYalmsPerSec = 7.8f;
     private const float MovePlanEdgeDistanceYalms = 0.5f;
     private const float DashSafetyProbeHorizonSec = 1.5f;
+    private const float MinSurvivalEscapeImprovementYalms = 1.5f;
+    private const float MaxTransitRegressionYalms = 0.1f;
 
     /// <summary>记录移动计划与上下文边沿日志（无日志会话时自动复位边沿缓存）。</summary>
     public static void LogMoveAndContextEdges(
@@ -344,7 +346,8 @@ internal static class WorldHintsAndEdgeLogSystem
                         dashLandingToSec,
                         safetyMarginYalms,
                         cushionSec,
-                        isBlink: false);
+                        isBlink: false,
+                        allowStrictSurvivalProgress: true);
                     var safeRaw = !safeResolved
                         || rawActiveHazards.IsEmpty
                         || IsSegmentSafeForTeleport(
@@ -357,7 +360,8 @@ internal static class WorldHintsAndEdgeLogSystem
                             dashLandingToSec,
                             safetyMarginYalms,
                             cushionSec,
-                            isBlink: false);
+                            isBlink: false,
+                            allowStrictSurvivalProgress: true);
                     isDashSafe = safeResolved && safeRaw;
                 }
 
@@ -382,7 +386,8 @@ internal static class WorldHintsAndEdgeLogSystem
                         dashLandingToSec,
                         safetyMarginYalms,
                         cushionSec,
-                        isBlink: false);
+                        isBlink: false,
+                        allowStrictSurvivalProgress: true);
                     var safeRaw = !safeResolved
                         || rawActiveHazards.IsEmpty
                         || IsSegmentSafeForTeleport(
@@ -395,7 +400,8 @@ internal static class WorldHintsAndEdgeLogSystem
                             dashLandingToSec,
                             safetyMarginYalms,
                             cushionSec,
-                            isBlink: false);
+                            isBlink: false,
+                            allowStrictSurvivalProgress: true);
                     isBackdashSafe = safeResolved && safeRaw;
                 }
             }
@@ -419,7 +425,8 @@ internal static class WorldHintsAndEdgeLogSystem
                     dashLandingToSec,
                     safetyMarginYalms,
                     cushionSec,
-                    isBlink: false);
+                    isBlink: false,
+                    allowStrictSurvivalProgress: true);
                 var safeRaw = !safeResolved
                     || rawActiveHazards.IsEmpty
                     || IsSegmentSafeForTeleport(
@@ -432,7 +439,8 @@ internal static class WorldHintsAndEdgeLogSystem
                         dashLandingToSec,
                         safetyMarginYalms,
                         cushionSec,
-                        isBlink: false);
+                        isBlink: false,
+                        allowStrictSurvivalProgress: true);
                 isFixedDashSafe = safeResolved && safeRaw;
             }
         }
@@ -524,7 +532,8 @@ internal static class WorldHintsAndEdgeLogSystem
         float landingToSec,
         float margin,
         float snapshotCushionSec = 0f,
-        bool isBlink = false)
+        bool isBlink = false,
+        bool allowStrictSurvivalProgress = false)
     {
         if (!IsLandingWalkable(in domain, endXZ, fromSec, isBlink) || !IsLandingWalkable(in domain, endXZ, landingToSec, isBlink))
             return false;
@@ -537,17 +546,19 @@ internal static class WorldHintsAndEdgeLogSystem
             if (!IsLandingWalkable(in domain, endXZ, tCheck, isBlink))
                 return false;
         }
-        if (EvaluateMinHazardSdfOverWindow(hazards, endXZ, fromSec, landingToSec, margin, snapshotCushionSec) < 0f)
-            return false;
-        if (!futureHazards.IsEmpty
-            && EvaluateMinHazardSdfOverWindow(futureHazards, endXZ, fromSec, landingToSec, margin, snapshotCushionSec) < 0f)
-        {
-            return false;
-        }
 
-        // 2. Blink 瞬移豁免中间段碰撞（仅校落点 5 门）；直线突进按实际短穿越时间窗校验中间点。
+        var landingHazardsSafe = EvaluateMinHazardSdfOverWindow(hazards, endXZ, fromSec, landingToSec, margin, snapshotCushionSec) >= 0f
+            && (futureHazards.IsEmpty
+                || EvaluateMinHazardSdfOverWindow(futureHazards, endXZ, fromSec, landingToSec, margin, snapshotCushionSec) >= 0f);
+        if (!landingHazardsSafe && !allowStrictSurvivalProgress)
+            return false;
+
+        // 2. Blink 瞬移豁免中间段碰撞（仅校落点与逃生单调改善）；直线突进按实际短穿越时间窗校验中间点。
         if (isBlink)
-            return true;
+        {
+            return landingHazardsSafe
+                || EvaluateStrictSurvivalEscapeLanding(hazards, futureHazards, startXZ, endXZ, fromSec, landingToSec, margin, snapshotCushionSec);
+        }
 
         var dist = Vector2.Distance(startXZ, endXZ);
         if (!float.IsFinite(dist))
@@ -558,6 +569,12 @@ internal static class WorldHintsAndEdgeLogSystem
         if (domain.FloorGrid is { HasData: true } floorGrid && !floorGrid.IsSegmentClearOfWalls(startXZ, endXZ))
             return false;
 
+        if (!landingHazardsSafe
+            && !EvaluateStrictSurvivalEscapeLanding(hazards, futureHazards, startXZ, endXZ, fromSec, landingToSec, margin, snapshotCushionSec))
+        {
+            return false;
+        }
+
         var steps = Math.Clamp((int)MathF.Ceiling(dist / 0.5f), 2, 64);
         for (var i = 0; i <= steps; i++)
         {
@@ -566,16 +583,134 @@ internal static class WorldHintsAndEdgeLogSystem
             var evalSec = fromSec + ((transitEndSec - fromSec) * t);
             if (!domain.ContainsWalkable(p, evalSec))
                 return false;
-            if (EvaluateMinHazardSdfOverWindow(hazards, p, fromSec, transitEndSec, margin, snapshotCushionSec) < 0f)
-                return false;
-            if (!futureHazards.IsEmpty
-                && EvaluateMinHazardSdfOverWindow(futureHazards, p, fromSec, transitEndSec, margin, snapshotCushionSec) < 0f)
+
+            if (landingHazardsSafe)
             {
-                return false;
+                if (EvaluateMinHazardSdfOverWindow(hazards, p, fromSec, transitEndSec, margin, snapshotCushionSec) < 0f)
+                    return false;
+                if (!futureHazards.IsEmpty
+                    && EvaluateMinHazardSdfOverWindow(futureHazards, p, fromSec, transitEndSec, margin, snapshotCushionSec) < 0f)
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                if (!AreTransitPointHazardsNonRegressing(hazards, startXZ, p, fromSec, transitEndSec, margin, snapshotCushionSec))
+                    return false;
+                if (!futureHazards.IsEmpty
+                    && !AreTransitPointHazardsNonRegressing(futureHazards, startXZ, p, fromSec, transitEndSec, margin, snapshotCushionSec))
+                {
+                    return false;
+                }
             }
         }
 
         return true;
+    }
+
+    private static bool EvaluateStrictSurvivalEscapeLanding(
+        ReadOnlySpan<HazardPrimitive> hazards,
+        ReadOnlySpan<HazardPrimitive> futureHazards,
+        Vector2 startXZ,
+        Vector2 endXZ,
+        float fromSec,
+        float toSec,
+        float margin,
+        float snapshotCushionSec)
+    {
+        var improvedAny = false;
+        if (!CheckStrictSurvivalEscapeSpan(hazards, startXZ, endXZ, fromSec, toSec, margin, snapshotCushionSec, ref improvedAny))
+            return false;
+        if (!futureHazards.IsEmpty
+            && !CheckStrictSurvivalEscapeSpan(futureHazards, startXZ, endXZ, fromSec, toSec, margin, snapshotCushionSec, ref improvedAny))
+        {
+            return false;
+        }
+        return improvedAny;
+    }
+
+    private static bool CheckStrictSurvivalEscapeSpan(
+        ReadOnlySpan<HazardPrimitive> hazards,
+        Vector2 startXZ,
+        Vector2 endXZ,
+        float fromSec,
+        float toSec,
+        float margin,
+        float snapshotCushionSec,
+        ref bool improvedAny)
+    {
+        var cushion = MathF.Max(0f, snapshotCushionSec);
+        for (var i = 0; i < hazards.Length; i++)
+        {
+            ref readonly var h = ref hazards[i];
+            if (h.Kind == HazardKind.KnockbackPreImage || h.DangerWeight <= 0f)
+                continue;
+            if (h.EndSec <= fromSec || (h.StartSec - cushion) > toSec)
+                continue;
+
+            var endSdf = EvaluateSingleHazardMinSdf(in h, endXZ, fromSec, toSec, margin);
+            if (float.IsNaN(endSdf) || float.IsNegativeInfinity(endSdf))
+                return false;
+            if (endSdf >= 0f)
+                continue;
+
+            var startSdf = EvaluateSingleHazardMinSdf(in h, startXZ, fromSec, toSec, margin);
+            if (float.IsNaN(startSdf) || startSdf >= 0f)
+                return false;
+            if (endSdf < startSdf + MinSurvivalEscapeImprovementYalms)
+                return false;
+
+            improvedAny = true;
+        }
+
+        return true;
+    }
+
+    private static bool AreTransitPointHazardsNonRegressing(
+        ReadOnlySpan<HazardPrimitive> hazards,
+        Vector2 startXZ,
+        Vector2 pointXZ,
+        float fromSec,
+        float toSec,
+        float margin,
+        float snapshotCushionSec)
+    {
+        var cushion = MathF.Max(0f, snapshotCushionSec);
+        for (var i = 0; i < hazards.Length; i++)
+        {
+            ref readonly var h = ref hazards[i];
+            if (h.Kind == HazardKind.KnockbackPreImage || h.DangerWeight <= 0f)
+                continue;
+            if (h.EndSec <= fromSec || (h.StartSec - cushion) > toSec)
+                continue;
+
+            var pointSdf = EvaluateSingleHazardMinSdf(in h, pointXZ, fromSec, toSec, margin);
+            if (float.IsNaN(pointSdf) || float.IsNegativeInfinity(pointSdf))
+                return false;
+            if (pointSdf >= 0f)
+                continue;
+
+            var startSdf = EvaluateSingleHazardMinSdf(in h, startXZ, fromSec, toSec, margin);
+            if (float.IsNaN(startSdf) || startSdf >= 0f || pointSdf < startSdf - MaxTransitRegressionYalms)
+                return false;
+        }
+
+        return true;
+    }
+
+    private static float EvaluateSingleHazardMinSdf(
+        in HazardPrimitive h,
+        Vector2 pointXZ,
+        float fromSec,
+        float toSec,
+        float margin)
+    {
+        var tStart = MathF.Max(fromSec, h.StartSec);
+        var tEnd = MathF.Min(toSec, h.EndSec);
+        return h.IsMovingOrRotating && tEnd > tStart + 1e-4f
+            ? EvaluateDynamicHazardMinSdf(in h, pointXZ, tStart, tEnd, margin, out _)
+            : h.SignedDistanceAt(pointXZ, tStart) - margin;
     }
 
     /// <summary>评估指定点在时间窗内的最小危险 SDF（显式跳过 <see cref="HazardKind.KnockbackPreImage"/>，修 P1 #6）。</summary>

@@ -100,7 +100,7 @@ public sealed class DR2d21066EncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     var weight = i == 0 && _count > 1 ? 2.0f : 1.0f;
-                    sink.SubmitHazard(HazardSpec.Circle(_positions[i], 6f, MathF.Max(world.NowSec, _ends[i] - 0.35f), _ends[i], id: BrightFlareActionId + (uint)i, dangerWeight: weight));
+                    sink.SubmitHazard(HazardSpec.Circle(_positions[i], 6f, MathF.Max(world.NowSec, _ends[i] - 0.35f), _ends[i], id: BrightFlareActionId + (uint)i, actionId: BrightFlareActionId, dangerWeight: weight));
                 }
             }
         }
@@ -188,7 +188,7 @@ public sealed class DR2d21066EncounterScript : MultiBossEncounterScript
                 {
                     ref readonly var r = ref _rects[i];
                     var weight = i == 0 && _count > 1 ? 2.0f : 1.0f;
-                    sink.SubmitHazard(HazardSpec.Rect(r.OriginXZ, r.FacingRad, r.Length, 3f, MathF.Max(world.NowSec, r.EndSec - 0.35f), r.EndSec, id: ShiningBladeActionId + (uint)i, dangerWeight: weight));
+                    sink.SubmitHazard(HazardSpec.Rect(r.OriginXZ, r.FacingRad, r.Length, 3f, MathF.Max(world.NowSec, r.EndSec - 0.35f), r.EndSec, id: ShiningBladeActionId + (uint)i, actionId: ShiningBladeActionId, dangerWeight: weight));
                 }
             }
 
@@ -248,6 +248,9 @@ public sealed class DR2d21066EncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 2003393u, dropActionId: 4140u));
             ActivatePersistentComponent(new CleaveComponent(this, 4133u, HazardShape.Cone, 6.5f, 0.785f));
             ActivatePersistentComponent(new CleaveComponent(this, 2188u, HazardShape.Cone, 10.2f, 0.785f));
+            ActivatePersistentComponent(new CombatHintsComponent(this, [
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 4135u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
+            ]));
         }
     }
 
@@ -264,6 +267,8 @@ public sealed class DR2d21066EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Heavensward/Dungeon/D04TheVault/D043SerCharibert.cs
+            // Pending verified Dawn/Dusk Knight entity DataIds (4154/4155 are uncast ActionEffects from fixed-position helper DataId 3365,
+            // shared with 4146/4148; knight entities are not present in 0048 frame.actors). Do not bind to 3365u.
             ActivatePersistentComponent(new VoidzoneComponent(this, 2f, entityDataId: 0u, dropActionId: 0u));
             ActivatePersistentComponent(new VoidzoneComponent(this, 2f, entityDataId: 0u, dropActionId: 0u));
             ActivatePersistentComponent(new HolyChainComponent(this));
@@ -272,6 +277,7 @@ public sealed class DR2d21066EncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, 4153u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 4149u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 4151u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
         }
 
@@ -281,7 +287,8 @@ public sealed class DR2d21066EncounterScript : MultiBossEncounterScript
             private const uint HolyChainTetherId = 9u;
             private const uint HolyChainPlayerTetherActionId = 4148u;
             private const float BreakDistanceYalms = 20f;
-            private const float DurationSec = 8f;
+            private const float StretchDeltaYalms = 13f;
+            private const float DurationSec = 15f;
             private const int MaxChains = 8;
 
             private struct ChainEntry
@@ -289,6 +296,7 @@ public sealed class DR2d21066EncounterScript : MultiBossEncounterScript
                 public ulong SourceId;
                 public ulong TargetId;
                 public float StartSec;
+                public float InitialDistanceYalms;
             }
 
             private readonly ChainEntry[] _chains = new ChainEntry[MaxChains];
@@ -321,7 +329,7 @@ public sealed class DR2d21066EncounterScript : MultiBossEncounterScript
                     }
                 }
                 if (_count < MaxChains)
-                    _chains[_count++] = new ChainEntry { SourceId = source.EntityId, TargetId = tether.TargetEntityId, StartSec = nowSec };
+                    _chains[_count++] = new ChainEntry { SourceId = source.EntityId, TargetId = tether.TargetEntityId, StartSec = nowSec, InitialDistanceYalms = -1f };
             }
 
             public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
@@ -358,9 +366,13 @@ public sealed class DR2d21066EncounterScript : MultiBossEncounterScript
                 var selfId = world.Player.EntityId;
                 for (var i = 0; i < _count; i++)
                 {
-                    ref readonly var c = ref _chains[i];
+                    ref var c = ref _chains[i];
                     if (!world.TryFindActor(c.SourceId, out var src) || !world.TryFindActor(c.TargetId, out var dst))
                         continue;
+
+                    if (c.InitialDistanceYalms < 0f)
+                        c.InitialDistanceYalms = Vector2.Distance(src.PosXZ, dst.PosXZ);
+                    var requiredDist = MathF.Max(BreakDistanceYalms, c.InitialDistanceYalms + StretchDeltaYalms);
 
                     sink.SubmitRadarMarker(new RadarMarkerSpec
                     {
@@ -381,7 +393,7 @@ public sealed class DR2d21066EncounterScript : MultiBossEncounterScript
                         Kind = CoupledBandKind.PairDistanceBand,
                         PartnerEntityId = partner.EntityId,
                         AnchorXZ = partner.PosXZ,
-                        MinDistanceYalms = BreakDistanceYalms,
+                        MinDistanceYalms = requiredDist,
                         StartSec = c.StartSec,
                         EndSec = c.StartSec + DurationSec,
                         Weight = 8f
@@ -390,7 +402,7 @@ public sealed class DR2d21066EncounterScript : MultiBossEncounterScript
                     {
                         Kind = GoalHintKind.StayOutside,
                         TargetXZ = partner.PosXZ,
-                        RadiusYalms = BreakDistanceYalms,
+                        RadiusYalms = requiredDist,
                         TargetEntityId = partner.EntityId,
                         TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
                         Weight = 8f,

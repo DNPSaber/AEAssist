@@ -468,16 +468,16 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                     if (len < 0.25f)
                         continue;
                     var facing = MathF.Atan2(delta.X, delta.Y);
-                    spec = HazardSpec.Rect(c.OriginXZ, facing, len, _param2, c.StartSec, c.EndSec, id: _actionId);
+                    spec = HazardSpec.Rect(c.OriginXZ, facing, len, _param2, c.StartSec, c.EndSec, id: _actionId, actionId: _actionId);
                 }
                 else
                 {
                     spec = _shape switch
                     {
-                        HazardShape.Circle => HazardSpec.Circle(c.OriginXZ, _param1, c.StartSec, c.EndSec, id: _actionId),
-                        HazardShape.Cone => HazardSpec.Cone(c.OriginXZ, c.FacingRad, _param1, _param2, c.StartSec, c.EndSec, id: _actionId),
-                        HazardShape.Rect => HazardSpec.Rect(c.OriginXZ, c.FacingRad, _param1, _param2, c.StartSec, c.EndSec, id: _actionId),
-                        _ => HazardSpec.Circle(c.OriginXZ, _param1, c.StartSec, c.EndSec, id: _actionId)
+                        HazardShape.Circle => HazardSpec.Circle(c.OriginXZ, _param1, c.StartSec, c.EndSec, id: _actionId, actionId: _actionId),
+                        HazardShape.Cone => HazardSpec.Cone(c.OriginXZ, c.FacingRad, _param1, _param2, c.StartSec, c.EndSec, id: _actionId, actionId: _actionId),
+                        HazardShape.Rect => HazardSpec.Rect(c.OriginXZ, c.FacingRad, _param1, _param2, c.StartSec, c.EndSec, id: _actionId, actionId: _actionId),
+                        _ => HazardSpec.Circle(c.OriginXZ, _param1, c.StartSec, c.EndSec, id: _actionId, actionId: _actionId)
                     };
                 }
                 sink.SubmitHazard(in spec);
@@ -565,7 +565,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var l = ref _lines[i];
-                var spec = HazardSpec.Rect(l.OriginXZ, l.FacingRad, 60f, 2.5f, l.StartSec, l.EndSec, id: FirstActionId);
+                var spec = HazardSpec.Rect(l.OriginXZ, l.FacingRad, 60f, 2.5f, l.StartSec, l.EndSec, id: FirstActionId, actionId: FirstActionId);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -680,8 +680,8 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             {
                 ref readonly var o = ref _active[i];
                 var spec = o.IsDonut
-                    ? HazardSpec.Donut(o.PosXZ, 5f, 20f, world.NowSec, o.ActivationSec, id: LightburstAid)
-                    : HazardSpec.Circle(o.PosXZ, 12f, world.NowSec, o.ActivationSec, id: ShadowBurstAid);
+                    ? HazardSpec.Donut(o.PosXZ, 5f, 20f, world.NowSec, o.ActivationSec, id: LightburstAid, actionId: LightburstAid)
+                    : HazardSpec.Circle(o.PosXZ, 12f, world.NowSec, o.ActivationSec, id: ShadowBurstAid, actionId: ShadowBurstAid);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -1199,7 +1199,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
         {
             if (_warning && !_shrunkActive)
             {
-                var spec = HazardSpec.Donut(_center, 25f, 30f, world.NowSec, _activationSec, id: HolyIvAid);
+                var spec = HazardSpec.Donut(_center, 25f, 30f, world.NowSec, _activationSec, id: HolyIvAid, actionId: HolyIvAid);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -1274,9 +1274,9 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 ref readonly var s = ref _seqs[i];
                 var spec = s.Step switch
                 {
-                    0 => HazardSpec.Circle(s.CenterXZ, 10f, world.NowSec, s.NextHitSec, id: S1),
-                    1 => HazardSpec.Donut(s.CenterXZ, 10f, 20f, world.NowSec, s.NextHitSec, id: S2),
-                    _ => HazardSpec.Donut(s.CenterXZ, 20f, 30f, world.NowSec, s.NextHitSec, id: S3)
+                    0 => HazardSpec.Circle(s.CenterXZ, 10f, world.NowSec, s.NextHitSec, id: S1, actionId: S1),
+                    1 => HazardSpec.Donut(s.CenterXZ, 10f, 20f, world.NowSec, s.NextHitSec, id: S2, actionId: S2),
+                    _ => HazardSpec.Donut(s.CenterXZ, 20f, 30f, world.NowSec, s.NextHitSec, id: S3, actionId: S3)
                 };
                 sink.SubmitHazard(in spec);
             }
@@ -1667,12 +1667,12 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             var isTop = CLL4DawonModule.IsTopLayer(world.Player.PositionYalms.Y);
             if (!isTop && _dawonWarning && !DawonShrunk)
             {
-                var spec = HazardSpec.Donut(_bottomCenter, 30f, 35f, world.NowSec, _dawonAct, id: MoltingPlumageAid);
+                var spec = HazardSpec.Donut(_bottomCenter, 30f, 35f, world.NowSec, _dawonAct, id: MoltingPlumageAid, actionId: MoltingPlumageAid);
                 sink.SubmitHazard(in spec);
             }
             else if (isTop && _lyonWarning && !LyonShrunk)
             {
-                var spec = HazardSpec.Donut(_topCenter, 20f, 25f, world.NowSec, _lyonAct, id: RagingWindsVisual1Aid);
+                var spec = HazardSpec.Donut(_topCenter, 20f, 25f, world.NowSec, _lyonAct, id: RagingWindsVisual1Aid, actionId: RagingWindsVisual1Aid);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -1753,10 +1753,10 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 ref readonly var c = ref _casts[i];
                 var spec = _shape switch
                 {
-                    HazardShape.Donut => HazardSpec.Donut(c.OriginXZ, _param2, _param1, c.StartSec, c.EndSec, id: _actionId),
-                    HazardShape.Cross => HazardSpec.Cross(c.OriginXZ, c.FacingRad, _param1, _param2, c.StartSec, c.EndSec, id: _actionId),
-                    HazardShape.Cone => HazardSpec.Cone(c.OriginXZ, c.FacingRad, _param1, _param2, c.StartSec, c.EndSec, id: _actionId),
-                    _ => HazardSpec.Circle(c.OriginXZ, _param1, c.StartSec, c.EndSec, id: _actionId)
+                    HazardShape.Donut => HazardSpec.Donut(c.OriginXZ, _param2, _param1, c.StartSec, c.EndSec, id: _actionId, actionId: _actionId),
+                    HazardShape.Cross => HazardSpec.Cross(c.OriginXZ, c.FacingRad, _param1, _param2, c.StartSec, c.EndSec, id: _actionId, actionId: _actionId),
+                    HazardShape.Cone => HazardSpec.Cone(c.OriginXZ, c.FacingRad, _param1, _param2, c.StartSec, c.EndSec, id: _actionId, actionId: _actionId),
+                    _ => HazardSpec.Circle(c.OriginXZ, _param1, c.StartSec, c.EndSec, id: _actionId, actionId: _actionId)
                 };
                 sink.SubmitHazard(in spec);
             }
@@ -1873,7 +1873,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
 
             if (_aoeActive)
             {
-                var spec = HazardSpec.Circle(_aoeOrigin, 5f, _aoeStart, _aoeEnd, id: WindsPeakAid);
+                var spec = HazardSpec.Circle(_aoeOrigin, 5f, _aoeStart, _aoeEnd, id: WindsPeakAid, actionId: WindsPeakAid);
                 sink.SubmitHazard(in spec);
             }
             if (_kbActive)
@@ -1960,9 +1960,9 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 return;
             var spec = _step switch
             {
-                0 => HazardSpec.Circle(_centerXZ, 10f, world.NowSec, _nextHitSec, id: P1),
-                1 => HazardSpec.Donut(_centerXZ, 10f, 20f, world.NowSec, _nextHitSec, id: P2),
-                _ => HazardSpec.Donut(_centerXZ, 20f, 30f, world.NowSec, _nextHitSec, id: P3)
+                0 => HazardSpec.Circle(_centerXZ, 10f, world.NowSec, _nextHitSec, id: P1, actionId: P1),
+                1 => HazardSpec.Donut(_centerXZ, 10f, 20f, world.NowSec, _nextHitSec, id: P2, actionId: P2),
+                _ => HazardSpec.Donut(_centerXZ, 20f, 30f, world.NowSec, _nextHitSec, id: P3, actionId: P3)
             };
             sink.SubmitHazard(in spec);
         }
@@ -2161,8 +2161,8 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 return;
             ref readonly var e = ref _entries[0];
             var spec = e.IsCross
-                ? HazardSpec.Cross(e.OriginXZ, e.FacingRad, 50f, 7f, world.NowSec, e.ActivationSec, id: FervidJumpAid)
-                : HazardSpec.Donut(e.OriginXZ, 12f, 60f, world.NowSec, e.ActivationSec, id: FrigidJumpAid);
+                ? HazardSpec.Cross(e.OriginXZ, e.FacingRad, 50f, 7f, world.NowSec, e.ActivationSec, id: FervidJumpAid, actionId: FervidJumpAid)
+                : HazardSpec.Donut(e.OriginXZ, 12f, 60f, world.NowSec, e.ActivationSec, id: FrigidJumpAid, actionId: FrigidJumpAid);
             sink.SubmitHazard(in spec);
         }
     }
@@ -2282,8 +2282,8 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             {
                 ref readonly var p = ref _plumes[i];
                 var spec = p.IsDonut
-                    ? HazardSpec.Donut(p.PosXZ, 3f, 12f, world.NowSec, p.ActivationSec, id: ExplosionAid)
-                    : HazardSpec.Circle(p.PosXZ, 10f, world.NowSec, p.ActivationSec, id: BurnAid);
+                    ? HazardSpec.Donut(p.PosXZ, 3f, 12f, world.NowSec, p.ActivationSec, id: ExplosionAid, actionId: ExplosionAid)
+                    : HazardSpec.Circle(p.PosXZ, 10f, world.NowSec, p.ActivationSec, id: BurnAid, actionId: BurnAid);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -2369,7 +2369,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 ref readonly var c = ref _casts[i];
                 if (c.ActivationSec >= deadline)
                     continue;
-                var spec = HazardSpec.Cone(c.OriginXZ, c.FacingRad, 20f, 1.5707963f, world.NowSec, c.ActivationSec, id: L1);
+                var spec = HazardSpec.Cone(c.OriginXZ, c.FacingRad, 20f, 1.5707963f, world.NowSec, c.ActivationSec, id: L1, actionId: L1);
                 sink.SubmitHazard(in spec);
             }
         }

@@ -9,7 +9,7 @@
     <!-- 程序集名 = 包目录名：产物是 Output/<配置>/ACR/NinjaAI/NinjaAI.dll。 -->
     <AssemblyName>NinjaAI</AssemblyName>
     <OutputPath>$(AcrOutputDir)NinjaAI\</OutputPath>
-    <GenerateTimelineApiDocs>true</GenerateTimelineApiDocs>
+    <GenerateTimelineApiDocs>false</GenerateTimelineApiDocs>
   </PropertyGroup>
 
   <!-- 忍者不装载规划内核；宿主对象与职业事实都不复制进包目录。 -->

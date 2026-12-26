@@ -9,6 +9,7 @@
     <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
     <Platform Condition="'$(Platform)' == ''">x64</Platform>
     <FastScope Condition="'$(FastScope)' == ''">all</FastScope>
+    <BuildReleaseTools Condition="'$(BuildReleaseTools)' == ''">false</BuildReleaseTools>
     <GenerateTimelineApiDocs Condition="'$(GenerateTimelineApiDocs)' == ''">false</GenerateTimelineApiDocs>
     <FastBuildProperties>Configuration=$(Configuration);Platform=$(Platform);GenerateTimelineApiDocs=$(GenerateTimelineApiDocs)</FastBuildProperties>
   </PropertyGroup>
@@ -18,7 +19,18 @@
                       Condition="'$(FastScope)' == 'all' Or '$(FastScope)' == 'host'" />
     <FastBuildProject Include="..\acr\src\AEAssist.ACR.*\AEAssist.ACR.*.csproj"
                       Condition="('$(FastScope)' == 'all' Or '$(FastScope)' == 'acr') And Exists('..\acr\src')" />
+    <FastBuildProject Include="..\acr\tools\AEAssist4.Timeline.Validator\AEAssist4.Timeline.Validator.csproj"
+                      Condition="'$(BuildReleaseTools)' == 'true'" />
+    <FastBuildProject Include="..\tools\AEAssist4.Studio\AEAssist4.Studio.csproj"
+                      Condition="'$(BuildReleaseTools)' == 'true'" />
   </ItemGroup>
+
+  <Target Name="Restore">
+    <MSBuild Projects="@(FastBuildProject)"
+             Targets="Restore"
+             BuildInParallel="true"
+             Properties="$(FastBuildProperties)" />
+  </Target>
 
   <Target Name="Build">
     <MSBuild Projects="@(FastBuildProject)"
@@ -30,7 +42,7 @@
   <Target Name="Clean">
     <MSBuild Projects="@(FastBuildProject)"
              Targets="Clean"
-             BuildInParallel="false"
+             BuildInParallel="true"
              Properties="$(FastBuildProperties)" />
   </Target>
 

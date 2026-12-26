@@ -107,7 +107,7 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
                 var start = MathF.Max(world.NowSec, _endSec - 0.35f);
                 for (var i = 0; i < _count; i++)
                 {
-                    var spec = HazardSpec.Donut(_centers[i], 5f, 15f, start, _endSec, id: 15630u + (uint)i);
+                    var spec = HazardSpec.Donut(_centers[i], 5f, 15f, start, _endSec, id: 15630u + (uint)i, actionId: 15630u);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -188,29 +188,29 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
                     case 16989u:
                         for (var i = 0; i < Diagonals.Length; i++)
                         {
-                            var r = HazardSpec.Rect(Diagonals[i], 0f, 5f, 5f, start, _endSec, backLengthYalms: 5f, id: 15623u + (uint)i);
+                            var r = HazardSpec.Rect(Diagonals[i], 0f, 5f, 5f, start, _endSec, backLengthYalms: 5f, id: 15623u + (uint)i, actionId: 15623u);
                             sink.SubmitHazard(in r);
                         }
                         break;
                     case 16987u:
                     {
-                        var r1 = HazardSpec.Rect(new Vector2(-250f, -50f), 0f, 5f, 5f, start, _endSec, backLengthYalms: 5f, id: 15623u);
-                        var r2 = HazardSpec.Rect(new Vector2(-230f, -50f), 0f, 5f, 5f, start, _endSec, backLengthYalms: 5f, id: 15624u);
+                        var r1 = HazardSpec.Rect(new Vector2(-250f, -50f), 0f, 5f, 5f, start, _endSec, backLengthYalms: 5f, id: 15623u, actionId: 15623u);
+                        var r2 = HazardSpec.Rect(new Vector2(-230f, -50f), 0f, 5f, 5f, start, _endSec, backLengthYalms: 5f, id: 15624u, actionId: 15624u);
                         sink.SubmitHazard(in r1);
                         sink.SubmitHazard(in r2);
                         break;
                     }
                     case 15622u:
                     {
-                        var r1 = HazardSpec.Rect(new Vector2(-240f, -60f), 0f, 5f, 5f, start, _endSec, backLengthYalms: 5f, id: 15623u);
-                        var r2 = HazardSpec.Rect(new Vector2(-240f, -40f), 0f, 5f, 5f, start, _endSec, backLengthYalms: 5f, id: 15624u);
+                        var r1 = HazardSpec.Rect(new Vector2(-240f, -60f), 0f, 5f, 5f, start, _endSec, backLengthYalms: 5f, id: 15623u, actionId: 15623u);
+                        var r2 = HazardSpec.Rect(new Vector2(-240f, -40f), 0f, 5f, 5f, start, _endSec, backLengthYalms: 5f, id: 15624u, actionId: 15624u);
                         sink.SubmitHazard(in r1);
                         sink.SubmitHazard(in r2);
                         break;
                     }
                     case 16988u:
                     {
-                        var x = HazardSpec.Cross(new Vector2(-240f, -50f), 0f, 15f, 5f, start, _endSec, id: 15623u);
+                        var x = HazardSpec.Cross(new Vector2(-240f, -50f), 0f, 15f, 5f, start, _endSec, id: 15623u, actionId: 15623u);
                         sink.SubmitHazard(in x);
                         break;
                     }
@@ -300,7 +300,7 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
             {
                 if (_donutActive && world.NowSec <= _endSec + 0.1f)
                 {
-                    var spec = HazardSpec.Donut(ArenaCenter, 14.5f, 30f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 15644u, dangerWeight: 2.5f);
+                    var spec = HazardSpec.Donut(ArenaCenter, 14.5f, 30f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 15644u, dangerWeight: 2.5f, actionId: 15644u);
                     sink.SubmitHazard(in spec);
                 }
                 if (_shifted)
@@ -390,7 +390,7 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
                 {
                     ref readonly var a = ref _aoes[i];
                     var start = MathF.Max(world.NowSec, a.EndSec - 0.35f);
-                    var spec = HazardSpec.Rect(a.OriginXZ, 0f, 40f, 2.5f, start, a.EndSec, id: 15655u + (uint)i, dangerWeight: i < 2 ? 2.5f : 1.5f);
+                    var spec = HazardSpec.Rect(a.OriginXZ, 0f, 40f, 2.5f, start, a.EndSec, id: 15655u + (uint)i, dangerWeight: i < 2 ? 2.5f : 1.5f, actionId: 15655u);
                     sink.SubmitHazard(in spec);
                 }
             }

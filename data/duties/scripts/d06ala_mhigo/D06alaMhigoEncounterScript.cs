@@ -75,7 +75,7 @@ public sealed class D06alaMhigoEncounterScript : MultiBossEncounterScript
                     if (actor.DataId != OidTarget || actor.EventState != 0)
                         continue;
 
-                    sink.SubmitHazard(HazardSpec.Circle(actor.PosXZ, 5f, world.NowSec, world.NowSec + 1.5f, ownerEntityId: actor.EntityId, id: 0x1BA50000u ^ unchecked((uint)actor.EntityId)));
+                    sink.SubmitHazard(HazardSpec.Circle(actor.PosXZ, 5f, world.NowSec, world.NowSec + 1.5f, ownerEntityId: actor.EntityId, id: 0x1BA50000u ^ unchecked((uint)actor.EntityId), actionId: AidTargetSearch));
                 }
             }
         }
@@ -167,7 +167,7 @@ public sealed class D06alaMhigoEncounterScript : MultiBossEncounterScript
                 {
                     ref readonly var l = ref _lasers[i];
                     var endSec = l.EndSec > world.NowSec ? l.EndSec : world.NowSec + 0.5f;
-                    sink.SubmitHazard(HazardSpec.Rect(l.OriginXZ, l.FacingRad, 20.5f, 5f, l.StartSec, endSec, id: AidTailLaserFrontFirst + (uint)i));
+                    sink.SubmitHazard(HazardSpec.Rect(l.OriginXZ, l.FacingRad, 20.5f, 5f, l.StartSec, endSec, id: AidTailLaserFrontFirst + (uint)i, actionId: AidTailLaserFrontFirst));
                 }
             }
         }
@@ -208,6 +208,9 @@ public sealed class D06alaMhigoEncounterScript : MultiBossEncounterScript
         private sealed class MindJackComponent : EncounterComponent
         {
             private const int MaxTethers = 8;
+            private const uint SidOutOfBody = 779u;
+            private const uint SidRestraint = 1055u;
+            private const float UnconfirmedTetherLifetimeSec = 20f;
 
             private struct TetherEntry
             {
@@ -215,11 +218,13 @@ public sealed class D06alaMhigoEncounterScript : MultiBossEncounterScript
                 public ulong TargetId;
                 public Vector2 SourcePosXZ;
                 public float StartSec;
-                public float EndSec;
+                public bool SawOutOfBody;
+                public bool Returning;
             }
 
             private readonly TetherEntry[] _tethers = new TetherEntry[MaxTethers];
             private int _count;
+            private bool _holdReturn;
 
             public MindJackComponent(EncounterModule module) : base(module) { }
 
@@ -227,6 +232,7 @@ public sealed class D06alaMhigoEncounterScript : MultiBossEncounterScript
             {
                 Array.Clear(_tethers, 0, _count);
                 _count = 0;
+                _holdReturn = false;
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink)
@@ -236,63 +242,102 @@ public sealed class D06alaMhigoEncounterScript : MultiBossEncounterScript
 
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
-                if (tether.TetherId != TetherMindJack || tether.TargetEntityId == 0UL)
+                if (tether.TetherId != TetherMindJack || tether.TargetEntityId == 0UL || source.EntityId == 0UL)
                     return;
 
-                for (var i = 0; i < _count; i++)
+                var index = 0;
+                while (index < _count && _tethers[index].TargetId != tether.TargetEntityId)
+                    index++;
+                if (index == MaxTethers)
+                    return;
+                if (index == _count)
+                    _count++;
+                _tethers[index] = new TetherEntry
                 {
-                    if (_tethers[i].TargetId == tether.TargetEntityId)
-                    {
-                        _tethers[i].SourceId = source.EntityId;
-                        _tethers[i].SourcePosXZ = source.PosXZ;
-                        _tethers[i].StartSec = nowSec;
-                        _tethers[i].EndSec = nowSec + 20f;
-                        return;
-                    }
-                }
-
-                if (_count < MaxTethers)
-                {
-                    _tethers[_count++] = new TetherEntry
-                    {
-                        SourceId = source.EntityId,
-                        TargetId = tether.TargetEntityId,
-                        SourcePosXZ = source.PosXZ,
-                        StartSec = nowSec,
-                        EndSec = nowSec + 20f
-                    };
-                }
+                    SourceId = source.EntityId,
+                    TargetId = tether.TargetEntityId,
+                    SourcePosXZ = source.PosXZ,
+                    StartSec = nowSec
+                };
             }
 
             public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
-                if (tether.TetherId != 0u && tether.TetherId != TetherMindJack)
+                if ((tether.TetherId != 0u && tether.TetherId != TetherMindJack)
+                    || (source.EntityId == 0UL && tether.TargetEntityId == 0UL))
                     return;
 
-                for (var i = _count - 1; i >= 0; i--)
+                for (var i = 0; i < _count; i++)
                 {
-                    if (tether.TargetEntityId != 0UL ? _tethers[i].TargetId == tether.TargetEntityId : _tethers[i].SourceId == source.EntityId)
-                        RemoveAt(i);
+                    ref var entry = ref _tethers[i];
+                    if ((source.EntityId == 0UL || entry.SourceId == source.EntityId)
+                        && (tether.TargetEntityId == 0UL || entry.TargetId == tether.TargetEntityId))
+                        entry.Returning = true;
                 }
+            }
+
+            public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
+            {
+                if (status.StatusId != SidOutOfBody)
+                    return;
+
+                for (var i = 0; i < _count; i++)
+                    if (_tethers[i].TargetId == actor.EntityId)
+                        _tethers[i].Returning = true;
             }
 
             public override void Update(in EncounterWorldView world)
             {
+                var selfId = world.Player.EntityId;
+                var outOfBody = world.HasStatus(selfId, SidOutOfBody);
+                var restrained = world.HasStatus(selfId, SidRestraint);
+                _holdReturn = restrained;
                 for (var i = _count - 1; i >= 0; i--)
                 {
-                    if (world.NowSec > _tethers[i].EndSec)
+                    ref var entry = ref _tethers[i];
+                    if (entry.TargetId != selfId || world.Player.IsDead)
                     {
                         RemoveAt(i);
                         continue;
                     }
 
-                    if (_tethers[i].SourceId != 0UL && world.TryFindActor(_tethers[i].SourceId, out var src))
-                        _tethers[i].SourcePosXZ = src.PosXZ;
+                    if (restrained || entry.Returning || (entry.SawOutOfBody && !outOfBody))
+                    {
+                        // Keep the stop across all updates between the break and the status change.
+                        _holdReturn = true;
+                        if (restrained || !outOfBody)
+                            RemoveAt(i);
+                        continue;
+                    }
+
+                    if (!outOfBody && world.NowSec - entry.StartSec >= UnconfirmedTetherLifetimeSec)
+                    {
+                        RemoveAt(i);
+                        continue;
+                    }
+
+                    entry.SawOutOfBody |= outOfBody;
+                    if (world.TryFindActor(entry.SourceId, out var src))
+                        entry.SourcePosXZ = src.PosXZ;
                 }
             }
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
+                if (_holdReturn)
+                {
+                    // Restraint has no reported duration. Renew only while observed.
+                    sink.SubmitKinematicsOverride(new KinematicsSpec
+                    {
+                        Kind = KinematicsKind.Acceleration,
+                        OriginXZ = world.Player.PosXZ,
+                        StartSec = world.NowSec,
+                        EndSec = world.NowSec + 0.5f,
+                        TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8
+                    });
+                    return;
+                }
+
                 var selfId = world.Player.EntityId;
                 for (var i = 0; i < _count; i++)
                 {
@@ -308,7 +353,7 @@ public sealed class D06alaMhigoEncounterScript : MultiBossEncounterScript
                         DeadbandYalms = 1f,
                         Weight = 10f,
                         StartSec = t.StartSec,
-                        EndSec = t.EndSec,
+                        EndSec = t.SawOutOfBody ? float.PositiveInfinity : t.StartSec + UnconfirmedTetherLifetimeSec,
                         IsMandatory = true
                     });
                     sink.SubmitRadarMarker(new RadarMarkerSpec
@@ -572,7 +617,7 @@ public sealed class D06alaMhigoEncounterScript : MultiBossEncounterScript
                 if (boss.TargetId != 0UL && world.TryFindActor(boss.TargetId, out var tgt))
                     facing = MechanicsMath.FacingBetween(boss.PosXZ, tgt.PosXZ);
 
-                sink.SubmitHazard(HazardSpec.Cone(boss.PosXZ, facing, 9.96f, 1.0471976f, _startSec, _endSec, ownerEntityId: boss.EntityId, id: AidUnmovingTroikaFirst));
+                sink.SubmitHazard(HazardSpec.Cone(boss.PosXZ, facing, 9.96f, 1.0471976f, _startSec, _endSec, ownerEntityId: boss.EntityId, id: AidUnmovingTroikaFirst, actionId: AidUnmovingTroikaFirst));
             }
         }
 
@@ -653,7 +698,7 @@ public sealed class D06alaMhigoEncounterScript : MultiBossEncounterScript
                             continue;
 
                         var facing = MechanicsMath.FacingBetween(src.PosXZ, member.PosXZ);
-                        sink.SubmitHazard(HazardSpec.Rect(src.PosXZ, facing, 40.5f, 3f, c.StartSec, c.EndSec, certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: src.EntityId, id: AidArtOfTheSwordVisual1 ^ unchecked((uint)member.EntityId) ^ unchecked((uint)(i * 17))));
+                        sink.SubmitHazard(HazardSpec.Rect(src.PosXZ, facing, 40.5f, 3f, c.StartSec, c.EndSec, certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: src.EntityId, id: AidArtOfTheSwordVisual1 ^ unchecked((uint)member.EntityId) ^ unchecked((uint)(i * 17)), actionId: AidArtOfTheSwordVisual1));
                     }
                 }
             }
@@ -802,7 +847,7 @@ public sealed class D06alaMhigoEncounterScript : MultiBossEncounterScript
                         continue;
 
                     var facing = MechanicsMath.FacingBetween(src.PosXZ, tgt.PosXZ);
-                    sink.SubmitHazard(HazardSpec.Cone(src.PosXZ, facing, 40.96f, ConeHalfAngle, b.StartSec, b.EndSec, certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: src.EntityId, id: AidLightlessSpark ^ unchecked((uint)b.TargetId)));
+                    sink.SubmitHazard(HazardSpec.Cone(src.PosXZ, facing, 40.96f, ConeHalfAngle, b.StartSec, b.EndSec, certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: src.EntityId, id: AidLightlessSpark ^ unchecked((uint)b.TargetId), actionId: AidLightlessSpark));
                 }
             }
 

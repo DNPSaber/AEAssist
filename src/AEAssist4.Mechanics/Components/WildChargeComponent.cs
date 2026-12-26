@@ -80,10 +80,11 @@ public sealed class WildChargeComponent : EncounterComponent
             return;
         _active = true;
         // Headmarker 事件的 ActorObjectId 常是被点名队员而非 Boss，置 0 交由 Emit 回退 PrimaryBoss。
-        var isPartyLike = actor.PartySlot >= 0
-            || actor.IsPlayer
-            || actor.IsNpcBuddy
-            || actor.Category == CombatEntityCategory.PartyMember;
+        var isPartyLike = !actor.IsHostile
+            && (actor.PartySlot >= 0
+                || actor.IsPlayer
+                || actor.IsNpcBuddy
+                || actor.Category == CombatEntityCategory.PartyMember);
         _sourceId = actor.EntityId == targetEntityId || isPartyLike ? 0UL : actor.EntityId;
         _targetId = targetEntityId;
         _startSec = nowSec;

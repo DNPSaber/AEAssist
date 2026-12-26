@@ -999,9 +999,10 @@ public sealed partial class CombatRoutineService
                         CombatLog.Field("actionId", actual),
                         CombatLog.Field("targetId", target.ObjectId));
                 }
+                // 凝视/强制移动退出帧的朝向抑制属于临时关窗等待，返回 WindowUnavailable 以按 Info 记录而非误报 ActionUnavailable 告警。
                 if (recordDiagnostics)
-                    _probe.ObserveBlocked(ContractErrorCode.ActionUnavailable, intent, actual, target, frame, rangeCheck, ProbeRotationSettings);
-                return ContractErrorCode.ActionUnavailable;
+                    _probe.ObserveBlocked(ContractErrorCode.WindowUnavailable, intent, actual, target, frame, rangeCheck, ProbeRotationSettings);
+                return ContractErrorCode.WindowUnavailable;
             }
             if (rangeCheck == Framework.MemApi.ActionRangeCheck.Ok
                 && IsMovementActionHeldByWorldHints(in frame, actual))

@@ -31,6 +31,8 @@ param(
     [switch]$Fast,
     # 关掉「只改某个职业定义/职业策略包就只跑该职业测试」的收窄，跑 ACR 全量。
     [switch]$AllTests,
+    # 透传给 run-tests.ps1 的分片数（0 = 自动）。
+    [int]$Shards = 0,
     [int]$MaxLines = 25
 )
 
@@ -44,7 +46,7 @@ $swAll = [Diagnostics.Stopwatch]::StartNew()
 
 if ($Full) {
     $tier = if ($Configuration -eq 'Release') { 'std' } else { 'quick' }
-    Write-Host "full gate -> tools/gate/gate-run.ps1 -Tier $tier -Subset all (Release, Rebuild)"
+    Write-Host "full gate -> tools/gate/gate-run.ps1 -Tier $tier -Subset all (Release)"
     & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools\gate\gate-run.ps1') -Tier $tier -Subset all 2>&1 |
         Select-Object -Last 30
     exit $LASTEXITCODE
@@ -75,9 +77,12 @@ function Closure([string]$p) {
 }
 
 $tests = [ordered]@{
-    host   = Join-Path $root 'test\AEAssist4.CombatRoutine.Tests\AEAssist4.CombatRoutine.Tests.csproj'
-    native = Join-Path $root 'test\AEAssist4.NativeLayout.Tests\AEAssist4.NativeLayout.Tests.csproj'
-    acr    = Join-Path $root 'acr\test\AEAssist4.CombatRoutine.AcrTests\AEAssist4.CombatRoutine.AcrTests.csproj'
+    host        = Join-Path $root 'test\AEAssist4.CombatRoutine.Tests\AEAssist4.CombatRoutine.Tests.csproj'
+    native      = Join-Path $root 'test\AEAssist4.NativeLayout.Tests\AEAssist4.NativeLayout.Tests.csproj'
+    acr         = Join-Path $root 'acr\test\AEAssist4.CombatRoutine.AcrTests\AEAssist4.CombatRoutine.AcrTests.csproj'
+    mechanics   = Join-Path $root 'test\AEAssist4.Mechanics.Tests\AEAssist4.Mechanics.Tests.csproj'
+    dutyflow    = Join-Path $root 'test\AEAssist4.DutyFlow.Tests\AEAssist4.DutyFlow.Tests.csproj'
+    dutydatagen = Join-Path $root 'test\AEAssist4.DutyDataGen.Tests\AEAssist4.DutyDataGen.Tests.csproj'
 }
 $closure = @{}
 foreach ($k in $tests.Keys) { $closure[$k] = Closure $tests[$k] }
@@ -121,7 +126,7 @@ if ($Project.Count -gt 0) {
 }
 
 $runTests = New-Object System.Collections.Generic.List[string]
-if ($global -or $Scope -eq 'all') { $runTests.AddRange([string[]]@('host', 'native', 'acr')) }
+if ($global -or $Scope -eq 'all') { $runTests.AddRange([string[]]@('host', 'native', 'acr', 'mechanics', 'dutyflow', 'dutydatagen')) }
 elseif ($Scope -eq 'host') {
     $runTests.Add('host')
     if (-not $Class -and -not $Method) { $runTests.Add('native') }
@@ -133,6 +138,40 @@ else {
             if ($closure[$k].Contains($p)) { if (-not $runTests.Contains($k)) { $runTests.Add($k) }; break }
         }
     }
+}
+
+# ── 非 csproj 数据改动探测（data/duties/** 与 acr/config/timelines/**） ────
+$changedDutyFiles = @($changedFiles | Where-Object { $_ -like 'data/duties/*' -and $_ -notmatch '\.md$' })
+$dutyKeys = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+$dutyValidateAll = $false
+foreach ($df in $changedDutyFiles) {
+    if ($df -match '^data/duties/scripts/([^/]+)/') { [void]$dutyKeys.Add($Matches[1]) }
+    elseif ($df -match '^data/duties/(?:strategies|waymarks)/([^/]+?)(?:\.(?:strategies|waymarks))?\.json$') { [void]$dutyKeys.Add($Matches[1]) }
+    else { $dutyValidateAll = $true }
+}
+$changedTimelineFiles = @($changedFiles | Where-Object { $_ -like 'acr/config/timelines/*' -and $_ -notmatch '\.md$' })
+$timelineSyncTouched = @($changedTimelineFiles | Where-Object { $_ -like 'acr/config/timelines/tools/*' -or $_ -match 'sync-overrides' }).Count -gt 0
+
+# ── 窄范围自动收窄（Mechanics / DutyFlow / DutyDataGen；-AllTests 或显式 -Scope 关闭） ─
+$mechanicsOnly = $false
+$dutyFlowOnly = $false
+$dutyDataGenOnly = $false
+if (-not $AllTests -and -not $Class -and -not $global -and $Scope -eq 'auto' -and $changedProj.Count -gt 0) {
+    $allMech = $true
+    $allFlow = $true
+    $allDataGen = $true
+    foreach ($p in $changedProj) {
+        $rel = Rel $p
+        if ($rel -notin @('src/AEAssist4.Mechanics/AEAssist4.Mechanics.csproj', 'test/AEAssist4.Mechanics.Tests/AEAssist4.Mechanics.Tests.csproj')) { $allMech = $false }
+        if ($rel -notin @('src/AEAssist4.DutyFlow/AEAssist4.DutyFlow.csproj', 'test/AEAssist4.DutyFlow.Tests/AEAssist4.DutyFlow.Tests.csproj')) { $allFlow = $false }
+        if ($rel -notin @('tools/AEAssist4.DutyDataGen/AEAssist4.DutyDataGen.csproj', 'test/AEAssist4.DutyDataGen.Tests/AEAssist4.DutyDataGen.Tests.csproj')) { $allDataGen = $false }
+    }
+    $mechanicsOnly = $allMech
+    $dutyFlowOnly = $allFlow
+    $dutyDataGenOnly = $allDataGen
+    if ($mechanicsOnly -and -not $runTests.Contains('mechanics')) { $runTests.Add('mechanics') }
+    if ($dutyFlowOnly -and -not $runTests.Contains('dutyflow')) { $runTests.Add('dutyflow') }
+    if ($dutyDataGenOnly -and -not $runTests.Contains('dutydatagen')) { $runTests.Add('dutydatagen') }
 }
 
 $knownJobs = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
@@ -193,16 +232,36 @@ if (-not $AllTests -and -not $Class -and -not $global -and $changedProj.Count -g
 }
 
 $buildList = New-Object System.Collections.Generic.List[string]
-if ($NoTest -and $changedProj.Count -gt 0 -and -not $global -and $Scope -eq 'auto') {
-    # 只构建：直接构建改动工程本身，不必拉上覆盖它的测试工程。
-    foreach ($p in $changedProj) { $buildList.Add($p) }
+if ($NoTest) {
     $runTests.Clear()
-}
-foreach ($k in $runTests) { $buildList.Add($tests[$k]) }
-foreach ($p in $changedProj) {
-    $covered = $false
-    foreach ($k in $runTests) { if ($closure[$k].Contains($p)) { $covered = $true; break } }
-    if (-not $covered -and -not $buildList.Contains($p)) { $buildList.Add($p) }
+    foreach ($p in $changedProj) {
+        if (-not $buildList.Contains($p)) { $buildList.Add($p) }
+    }
+    if ($buildList.Count -eq 0) {
+        if ($global -or $Scope -eq 'host' -or $Scope -eq 'all') {
+            $hostProj = Join-Path $root 'src\AEAssist4\AEAssist4.csproj'
+            if (Test-Path $hostProj) { $buildList.Add($hostProj) }
+        }
+        if ($global -or $Scope -eq 'acr' -or $Scope -eq 'all') {
+            foreach ($p in $allProj) {
+                if ((Rel $p) -match '^acr/src/AEAssist\.ACR\.[^/]+/[^/]+\.csproj$' -and -not $buildList.Contains($p)) {
+                    $buildList.Add($p)
+                }
+            }
+        }
+    }
+} else {
+    foreach ($k in $runTests) { $buildList.Add($tests[$k]) }
+    foreach ($p in $changedProj) {
+        $covered = $false
+        foreach ($k in $runTests) { if ($closure[$k].Contains($p)) { $covered = $true; break } }
+        if (-not $covered -and -not $buildList.Contains($p)) { $buildList.Add($p) }
+    }
+    $dutyDataGenDll = Join-Path $root 'Output\Tools\DutyDataGen\AEAssist4.DutyDataGen.dll'
+    $dutyDataGenProj = Join-Path $root 'tools\AEAssist4.DutyDataGen\AEAssist4.DutyDataGen.csproj'
+    if ($changedDutyFiles.Count -gt 0 -and -not (Test-Path -LiteralPath $dutyDataGenDll) -and (Test-Path -LiteralPath $dutyDataGenProj) -and -not $buildList.Contains($dutyDataGenProj)) {
+        $buildList.Add($dutyDataGenProj)
+    }
 }
 
 # ── UI 文案校验（改到任一 loc JSON 或校验器，或 -Scope all 时立即检查） ──────
@@ -218,33 +277,123 @@ if ($runUiCopy) {
     Write-Host ($uiCopyOut | Select-Object -Last 1)
 }
 
-if ($buildList.Count -eq 0) {
+if ($buildList.Count -eq 0 -and $changedDutyFiles.Count -eq 0 -and $changedTimelineFiles.Count -eq 0) {
     Write-Host 'verify: no C# project affected by current changes (docs/config only). Nothing to build.'
     Write-Host 'hint : -Scope host|acr|all or -Project <dir> to force.'
     exit 0
 }
 
 Write-Host ("verify: config={0} build=[{1}] test=[{2}]" -f $Configuration,
-    (($buildList | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) }) -join ', '),
-    $(if ($NoTest) { 'skipped' } else { $runTests -join ', ' }))
+    $(if ($buildList.Count -gt 0) { ($buildList | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) }) -join ', ' } else { 'none' }),
+    $(if ($NoTest) { 'skipped' } else { ($runTests -join ', ') }))
 
-# ── 构建 ───────────────────────────────────────────────────────────────────
-$needsRestore = $global
-if (-not $needsRestore) {
-    foreach ($f in $changedFiles) {
-        if ($f -match '(\.csproj|Directory\.Build\.(props|targets)|Directory\.Packages\.props|global\.json|NuGet\.config)$') {
-            $needsRestore = $true; break
+function Invoke-DataChecks {
+    $checkFailed = $false
+    if ($changedDutyFiles.Count -gt 0) {
+        $dutyDll = Join-Path $root 'Output\Tools\DutyDataGen\AEAssist4.DutyDataGen.dll'
+        $validateArgs = @($dutyDll, 'validate', '--data', 'data/duties', '--strict-warnings')
+        if (-not $dutyValidateAll -and $dutyKeys.Count -gt 0) {
+            $validateArgs += @('--duty', ((@($dutyKeys) | Sort-Object) -join ','))
+        }
+        $cmdLine = 'dotnet ' + ($validateArgs -join ' ')
+        if ($NoTest) {
+            Write-Host "note : data/duties changed; skipped validation (-NoTest). Run: $cmdLine"
+        } elseif (-not (Test-Path -LiteralPath $dutyDll)) {
+            Write-Host "note : DutyDataGen.dll not found; run: $cmdLine"
+        } else {
+            $swD = [Diagnostics.Stopwatch]::StartNew()
+            $ErrorActionPreference = 'Continue'
+            $dOut = @(& dotnet @validateArgs 2>&1 | ForEach-Object { [string]$_ })
+            $dCode = $LASTEXITCODE
+            $ErrorActionPreference = 'Stop'
+            Write-Host ("check {0,-48} {1} {2,4}s" -f 'DutyDataGen validate (cached)', $(if ($dCode -eq 0) { 'ok  ' } else { 'FAIL' }), [int]$swD.Elapsed.TotalSeconds)
+            if ($dCode -ne 0) {
+                $checkFailed = $true
+                $dOut | Select-Object -Last $MaxLines | ForEach-Object { Write-Host "  $_" }
+            }
         }
     }
+    if ($changedTimelineFiles.Count -gt 0) {
+        $valDll = Join-Path $root 'Output\Tools\Timeline.Validator\AEAssist4.Timeline.Validator.dll'
+        if ($NoTest) {
+            Write-Host 'note : acr/config/timelines changed; skipped checks (-NoTest).'
+        } else {
+            if (Test-Path -LiteralPath $valDll) {
+                $swT = [Diagnostics.Stopwatch]::StartNew()
+                $ErrorActionPreference = 'Continue'
+                $tOut = @(& dotnet $valDll --dir 'test/AEAssist4.Simulation/Schedules' 2>&1 | ForEach-Object { [string]$_ })
+                $tCode = $LASTEXITCODE
+                $ErrorActionPreference = 'Stop'
+                Write-Host ("check {0,-48} {1} {2,4}s" -f 'Timeline.Validator --dir Schedules', $(if ($tCode -eq 0) { 'ok  ' } else { 'FAIL' }), [int]$swT.Elapsed.TotalSeconds)
+                if ($tCode -ne 0) {
+                    $checkFailed = $true
+                    $tOut | Select-Object -Last $MaxLines | ForEach-Object { Write-Host "  $_" }
+                }
+            } else {
+                Write-Host 'note : Timeline.Validator.dll not built; build acr/tools/AEAssist4.Timeline.Validator to run schema check.'
+            }
+            if ($timelineSyncTouched) {
+                $pyCmd = if (Get-Command python -ErrorAction SilentlyContinue) { 'python' } elseif (Get-Command python3 -ErrorAction SilentlyContinue) { 'python3' } else { $null }
+                if ($pyCmd) {
+                    $swS = [Diagnostics.Stopwatch]::StartNew()
+                    $ErrorActionPreference = 'Continue'
+                    $sOut = @(& $pyCmd 'acr/config/timelines/tools/apply-sync-overrides.py' '--check' 2>&1 | ForEach-Object { [string]$_ })
+                    $sCode = $LASTEXITCODE
+                    $ErrorActionPreference = 'Stop'
+                    Write-Host ("check {0,-48} {1} {2,4}s" -f 'apply-sync-overrides.py --check', $(if ($sCode -eq 0) { 'ok  ' } else { 'FAIL' }), [int]$swS.Elapsed.TotalSeconds)
+                    if ($sCode -ne 0) {
+                        $checkFailed = $true
+                        $sOut | Select-Object -Last $MaxLines | ForEach-Object { Write-Host "  $_" }
+                    }
+                } else {
+                    Write-Host 'note : python not found; skipped apply-sync-overrides.py --check.'
+                }
+            }
+        }
+        Write-Host 'hint : single-pair L5 simulation -> dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll validate --fast --level=all --encounter <enc> --job <job>'
+    }
+    return $checkFailed
 }
+
+if ($buildList.Count -eq 0) {
+    $dataFailed = Invoke-DataChecks
+    Write-Host ("verify: {0} in {1}s" -f $(if ($dataFailed) { 'FAILED' } else { 'all green' }), [int]$swAll.Elapsed.TotalSeconds)
+    exit $(if ($dataFailed) { 1 } else { 0 })
+}
+
+# ── 构建（按工程判定 restore；多工程走单一并行 traversal 图） ───────────────
+function Test-ProjectNeedsRestore([string]$projPath) {
+    if ($global) { return $true }
+    $assetsPath = Join-Path (Split-Path $projPath -Parent) 'obj\project.assets.json'
+    if (-not (Test-Path -LiteralPath $assetsPath)) { return $true }
+    $assetsTime = (Get-Item -LiteralPath $assetsPath).LastWriteTimeUtc
+    foreach ($dep in (Closure $projPath)) {
+        if (-not (Test-Path -LiteralPath $dep)) { return $true }
+        if ((Get-Item -LiteralPath $dep).LastWriteTimeUtc -gt $assetsTime) { return $true }
+        $depAssets = Join-Path (Split-Path $dep -Parent) 'obj\project.assets.json'
+        if (-not (Test-Path -LiteralPath $depAssets)) { return $true }
+        if ((Get-Item -LiteralPath $depAssets).LastWriteTimeUtc -lt (Get-Item -LiteralPath $dep).LastWriteTimeUtc) { return $true }
+    }
+    return $false
+}
+
+function Escape-XmlAttr([string]$value) {
+    return $value.Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;').Replace('"', '&quot;')
+}
+
 $failed = $false
+$staleProjects = New-Object System.Collections.Generic.List[string]
 foreach ($p in $buildList) {
+    if (Test-ProjectNeedsRestore $p) { $staleProjects.Add($p) }
+}
+
+if ($buildList.Count -eq 1) {
+    $p = $buildList[0]
     $name = [IO.Path]::GetFileNameWithoutExtension($p)
     $log = Join-Path $logDir "$stamp-build-$name.log"
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    $buildArgs = @('build', $p, '-c', $Configuration, '-p:Platform=x64', '-nologo', '-v:q', '-clp:NoSummary', "-flp:logfile=$log;verbosity=normal")
-    $assetsPath = Join-Path (Split-Path $p -Parent) 'obj\project.assets.json'
-    $useNoRestore = (-not $needsRestore) -and (Test-Path $assetsPath)
+    $buildArgs = @('build', $p, '-c', $Configuration, '-p:Platform=x64', '-p:GenerateTimelineApiDocs=false', '-nologo', '-v:q', '-clp:NoSummary', "-flp:logfile=$log;verbosity=normal")
+    $useNoRestore = ($staleProjects.Count -eq 0)
     if ($useNoRestore) { $buildArgs += '--no-restore' }
     $out = & dotnet @buildArgs 2>&1
     $code = $LASTEXITCODE
@@ -263,11 +412,76 @@ foreach ($p in $buildList) {
         if ($errs.Count -gt $MaxLines) { Write-Host "  ... $($errs.Count - $MaxLines) more" }
         if (-not $errs.Count) { $out | Select-Object -Last 10 | ForEach-Object { Write-Host "  $_" } }
         Write-Host "  log: $(Rel $log)"
-        break
+    }
+} else {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $log = Join-Path $logDir "$stamp-build-graph.log"
+    $tempProj = Join-Path $logDir "$stamp-verify-traversal.proj"
+    $itemsXml = ($buildList | ForEach-Object { "    <VerifyProject Include=""$(Escape-XmlAttr $_)"" />" }) -join "`r`n"
+    $projXml = @"
+<Project DefaultTargets="Build">
+  <ItemGroup>
+$itemsXml
+  </ItemGroup>
+  <Target Name="Restore">
+    <MSBuild Projects="@(VerifyProject)" Targets="Restore" BuildInParallel="true" Properties="Configuration=$Configuration;Platform=x64;GenerateTimelineApiDocs=false" />
+  </Target>
+  <Target Name="Build">
+    <MSBuild Projects="@(VerifyProject)" Targets="Build" BuildInParallel="true" Properties="Configuration=$Configuration;Platform=x64;GenerateTimelineApiDocs=false" />
+  </Target>
+</Project>
+"@
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [IO.File]::WriteAllText($tempProj, $projXml, $utf8NoBom)
+    try {
+        foreach ($sp in $staleProjects) {
+            $spName = [IO.Path]::GetFileNameWithoutExtension($sp)
+            $rOut = & dotnet restore $sp -p:Platform=x64 -nologo -v:q 2>&1
+            if ($LASTEXITCODE -ne 0) {
+                $failed = $true
+                Write-Host ("restore {0,-46} FAIL" -f $spName)
+                $rOut | Select-Object -Last 10 | ForEach-Object { Write-Host "  $_" }
+                break
+            }
+        }
+        if (-not $failed) {
+            $msbuildArgs = @('msbuild', $tempProj, '-t:Build', '-m', '-nologo', '-v:q', '-clp:NoSummary', "-flp:logfile=$log;verbosity=normal")
+            $out = & dotnet @msbuildArgs 2>&1
+            $code = $LASTEXITCODE
+            if ($code -ne 0 -and $staleProjects.Count -eq 0 -and (($out -join "`n") -match 'NETSDK1004')) {
+                Write-Host 'note : assets missing/stale (NETSDK1004), restoring traversal graph and retrying'
+                & dotnet msbuild $tempProj -t:Restore -m -nologo -v:q | Out-Null
+                $out = & dotnet @msbuildArgs 2>&1
+                $code = $LASTEXITCODE
+            }
+            $errs = @($out | Where-Object { $_ -match ': error ' } | ForEach-Object { ($_ -replace '\s+\[[^\]]+\.csproj[^\]]*\]$', '').Trim() } | Sort-Object -Unique)
+            $label = "graph($($buildList.Count) projects)"
+            Write-Host ("build {0,-48} {1} {2,4}s{3}" -f $label, $(if ($code -eq 0) { 'ok  ' } else { 'FAIL' }), [int]$sw.Elapsed.TotalSeconds,
+                $(if ($errs.Count) { "  errors=$($errs.Count)" } else { '' }))
+            if ($code -ne 0) {
+                $failed = $true
+                $errs | Select-Object -First $MaxLines | ForEach-Object { Write-Host "  $(($_ -replace [regex]::Escape($root + '\'), ''))" }
+                if ($errs.Count -gt $MaxLines) { Write-Host "  ... $($errs.Count - $MaxLines) more" }
+                if (-not $errs.Count) { $out | Select-Object -Last 10 | ForEach-Object { Write-Host "  $_" } }
+                Write-Host "  log: $(Rel $log)"
+            }
+        }
+    } finally {
+        if (Test-Path -LiteralPath $tempProj) { Remove-Item -LiteralPath $tempProj -Force -ErrorAction SilentlyContinue }
     }
 }
-if ($failed -or $NoTest -or $runTests.Count -eq 0) {
+if ($failed -or $NoTest) {
+    if (-not $failed -and ($changedDutyFiles.Count -gt 0 -or $changedTimelineFiles.Count -gt 0)) {
+        [void](Invoke-DataChecks)
+    }
     Write-Host ("verify: {0} in {1}s" -f $(if ($failed) { 'BUILD FAILED' } else { 'build ok' }), [int]$swAll.Elapsed.TotalSeconds)
+    exit $(if ($failed) { 1 } else { 0 })
+}
+if ($changedDutyFiles.Count -gt 0 -or $changedTimelineFiles.Count -gt 0) {
+    if (Invoke-DataChecks) { $failed = $true }
+}
+if ($runTests.Count -eq 0) {
+    Write-Host ("verify: {0} in {1}s" -f $(if ($failed) { 'FAILED' } else { 'all green' }), [int]$swAll.Elapsed.TotalSeconds)
     exit $(if ($failed) { 1 } else { 0 })
 }
 
@@ -283,6 +497,37 @@ try {
 }
 
 foreach ($k in $runTests) {
+    if ($k -eq 'acr') {
+        $acrOutDir = Join-Path $root "Output\$Configuration\ACR"
+        $validatorDll = Join-Path $root 'Output\Tools\Timeline.Validator\AEAssist4.Timeline.Validator.dll'
+        if ((Test-Path -LiteralPath $acrOutDir) -and (Test-Path -LiteralPath $validatorDll)) {
+            $acrDirs = if ($jobHint) {
+                @(Get-Item -LiteralPath (Join-Path $acrOutDir "${jobHint}AI") -ErrorAction SilentlyContinue)
+            } else {
+                @(Get-ChildItem -LiteralPath $acrOutDir -Directory -Filter '*AI' -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Name -ne 'BaseClassAI' })
+            }
+            $missingApiDocs = @($acrDirs | Where-Object {
+                $dllPath = Join-Path $_.FullName "$($_.Name).dll"
+                (Test-Path -LiteralPath $dllPath) -and (
+                    -not (Test-Path -LiteralPath (Join-Path $_.FullName 'timeline-api.json')) -or
+                    -not (Test-Path -LiteralPath (Join-Path $_.FullName 'timeline-api.md'))
+                )
+            })
+            if ($missingApiDocs.Count -gt 0) {
+                $exportArgs = @('exec', $validatorDll, 'export-api', '--acr-dir', $acrOutDir)
+                if ($jobHint -and $missingApiDocs.Count -eq 1) {
+                    $exportArgs += @('--acr', $missingApiDocs[0].Name)
+                }
+                & dotnet @exportArgs | Out-Null
+                if ($LASTEXITCODE -eq 0) {
+                    Write-Host ("note : generated missing timeline-api docs ({0} ACR dir(s)) via single export-api pass" -f $missingApiDocs.Count)
+                } else {
+                    Write-Host "note : export-api exited $LASTEXITCODE (continuing to tests)"
+                }
+            }
+        }
+    }
     $proj = $tests[$k]
     $name = [IO.Path]::GetFileNameWithoutExtension($proj)
     # 用 `dotnet <dll>` 而不是 apphost exe：agent 沙箱里直接启 exe 会报 0xC0000142（DLL 初始化失败）。
@@ -290,12 +535,23 @@ foreach ($k in $runTests) {
     $log = Join-Path $logDir "$stamp-test-$name.log"
     $runner = Join-Path $PSScriptRoot 'run-tests.ps1'
     $runnerArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $runner, '-Dll', $dll)
+    if ($Shards -gt 0) { $runnerArgs += @('-Shards', "$Shards") }
+    if ($Configuration -eq 'Release') { $runnerArgs += '-NoTimingUpdate' }
     if ($Class) { $runnerArgs += @('-Class', $Class) }
     if ($Method) { $runnerArgs += @('-Method', $Method) }
     if ($k -eq 'host' -and $hostOnlyJobs -and $jobHint -and -not $Class) {
         $hostJobClasses = '*JobCatalogTests,*JobFactsBoundaryTests,*JobGaugeMappingTests,*JobSimulationHooksTests,*GameFactsSnapshotTests'
         $runnerArgs += @('-Class', $hostJobClasses)
         Write-Host ("note : narrowed host suite to {0} (only src/AEAssist4.Jobs/{1}/ changed; -AllTests to override)" -f $hostJobClasses, $jobHint)
+    } elseif ($k -eq 'host' -and $mechanicsOnly -and $Fast -and -not $Class) {
+        $runnerArgs += @('-Class', '*Mechanics*')
+        Write-Host 'note : narrowed host suite to *Mechanics* (only AEAssist4.Mechanics changed with -Fast; drop -Fast or pass -AllTests for full host suite)'
+    } elseif ($k -eq 'host' -and $dutyFlowOnly -and $Fast -and -not $Class) {
+        $runnerArgs += @('-Class', '*DutyFlow*')
+        Write-Host 'note : narrowed host suite to *DutyFlow* (only AEAssist4.DutyFlow changed with -Fast; drop -Fast or pass -AllTests for full host suite)'
+    }
+    if ($k -eq 'dutydatagen' -and $dutyDataGenOnly) {
+        Write-Host 'note : DutyDataGen-only change -> running dutydatagen suite'
     }
     if ($k -eq 'acr' -and $jobHint -and -not $Class) {
         $runnerArgs += @('-Class', "*$jobHint*Tests")

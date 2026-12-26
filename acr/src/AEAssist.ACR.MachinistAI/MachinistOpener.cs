@@ -12,6 +12,7 @@ internal sealed class MachinistOpener(MachinistPolicy policy)
     // 攻略约提前五秒整备；为五秒状态留出半秒，避免归零边界先过期再命中。
     private const long ReassembleLeadMs = MachinistJobFacts.ReassembleDurationMs - 500;
     private const long PotionLeadMs = 1_500;
+    private readonly MachinistNoSplashFrame _noSplash = new();
 
     public PlanDefinition Build() => PlanDefinition.Create("machinist-countdown", PlanKind.Opener, PlanActivationPolicy.Countdown)
         .WithSteps([
@@ -23,6 +24,8 @@ internal sealed class MachinistOpener(MachinistPolicy policy)
 
     private PlanStepResult Advance(ICombatFrame frame, IPlanContext context)
     {
+        using var filtered = _noSplash.Bind(frame, context);
+        frame = filtered ?? frame;
         // 队友已经开怪时立即交回常规循环，不等残留倒计时，也不追补预拉动作。
         if (frame.Encounter.InCombat == true || FrameQuery.IsCurrentTargetInCombat(frame))
             return PlanStepResult.Complete;

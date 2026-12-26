@@ -280,7 +280,7 @@ public sealed class D12MistwakeEncounterScript : MultiBossEncounterScript
                     ref readonly var c = ref _clouds[i];
                     sink.SubmitHazard(HazardSpec.Circle(
                         c.PosXZ, 9f, c.StartSec, c.EndSec,
-                        HazardCertainty.DeterministicStatic, c.EntityId, c.HazardId, dangerWeight: 2f));
+                        HazardCertainty.DeterministicStatic, c.EntityId, c.HazardId, dangerWeight: 2f, actionId: AidBurst));
                 }
             }
 
@@ -432,7 +432,7 @@ public sealed class D12MistwakeEncounterScript : MultiBossEncounterScript
                 {
                     sink.SubmitHazard(HazardSpec.Donut(
                         ArenaCenterXZ, 20f, 30f, _warnStartSec, _warnEndSec,
-                        HazardCertainty.DeterministicStatic, 0UL, 0x123001u, dangerWeight: 2f));
+                        HazardCertainty.DeterministicStatic, 0UL, 0x123001u, dangerWeight: 2f, actionId: AidThunderspark));
                 }
             }
         }
@@ -488,7 +488,7 @@ public sealed class D12MistwakeEncounterScript : MultiBossEncounterScript
                     return;
                 sink.SubmitHazard(HazardSpec.Rect(
                     _posXZ, _facingRad, 50f, 5f, 0f, _startSec, _endSec,
-                    HazardCertainty.DeterministicStatic, _actorId, 0x123100u, dangerWeight: 2f));
+                    HazardCertainty.DeterministicStatic, _actorId, 0x123100u, dangerWeight: 2f, actionId: AidStormSurge));
             }
         }
     }

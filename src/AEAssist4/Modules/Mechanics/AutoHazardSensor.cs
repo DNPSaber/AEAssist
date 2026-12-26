@@ -152,7 +152,8 @@ public sealed class AutoHazardSensor
         ReadOnlySpan<uint> engineOwnedHeadmarkerIds = default,
         ReadOnlySpan<uint> engineOwnedTetherIds = default,
         ulong activeStackGoalTargetId = 0UL,
-        ReadOnlySpan<ulong> activeScriptHazardOwnerIds = default)
+        ReadOnlySpan<ulong> activeScriptHazardOwnerIds = default,
+        ReadOnlySpan<ulong> activeTankBusterTargetIds = default)
     {
         if (destination.IsEmpty)
             return 0;
@@ -251,8 +252,8 @@ public sealed class AutoHazardSensor
         //    and headmarkers whose target entity is already owned by an active script goal/hazard).
         if (!suppressAllGeneric)
         {
-            if (activeStackGoalTargetId != 0UL || !activeScriptHazardOwnerIds.IsEmpty)
-                PruneScriptClaimedHeadmarkers(activeStackGoalTargetId, activeScriptHazardOwnerIds);
+            if (activeStackGoalTargetId != 0UL || !activeScriptHazardOwnerIds.IsEmpty || !activeTankBusterTargetIds.IsEmpty)
+                PruneScriptClaimedHeadmarkers(activeStackGoalTargetId, activeScriptHazardOwnerIds, activeTankBusterTargetIds);
 
             for (var i = 0; i < _activeEventHazardCount && written < destination.Length; i++)
             {
@@ -396,7 +397,10 @@ public sealed class AutoHazardSensor
                     var targetId = ev.TargetObjectId ?? 0UL;
                     if (ev.ActorObjectId == 0 || targetId == 0)
                         break;
-                    if ((!IsPartyObject(ev.ActorObjectId, party) && !IsPartyObject(targetId, party))
+                    var sourceIsParty = IsPartyObject(ev.ActorObjectId, party);
+                    var targetIsParty = IsPartyObject(targetId, party);
+                    // 跳过 NPC-NPC 预告连线与小队成员间连线（如跳跃预告/配对/锁链），避免误生成穿场 4y 伤害墙。
+                    if (sourceIsParty == targetIsParty
                         || (playerId != 0UL && (ev.ActorObjectId == playerId || targetId == playerId)))
                     {
                         break;
@@ -624,10 +628,13 @@ public sealed class AutoHazardSensor
     }
 
     /// <summary>
-    /// 移除目标实体已被当前帧脚本分摊目标或脚本危险归属认领的通用头顶标点，
+    /// 移除目标实体已被当前帧脚本分摊目标、脚本危险归属或活跃 TankBuster 目标认领的通用头顶标点，
     /// 同时消除重复/冲突禁区并避免脚本读条结束后残留头标幽灵复活。
     /// </summary>
-    private void PruneScriptClaimedHeadmarkers(ulong activeStackGoalTargetId, ReadOnlySpan<ulong> activeScriptHazardOwnerIds)
+    private void PruneScriptClaimedHeadmarkers(
+        ulong activeStackGoalTargetId,
+        ReadOnlySpan<ulong> activeScriptHazardOwnerIds,
+        ReadOnlySpan<ulong> activeTankBusterTargetIds)
     {
         var write = 0;
         for (var i = 0; i < _activeEventHazardCount; i++)
@@ -636,7 +643,8 @@ public sealed class AutoHazardSensor
             var claimed = ev.EventKind == CombatEventKind.Headmarker
                 && ev.TargetEntityId != 0UL
                 && ((activeStackGoalTargetId != 0UL && ev.TargetEntityId == activeStackGoalTargetId)
-                    || IsOwnedEntityId(ev.TargetEntityId, activeScriptHazardOwnerIds));
+                    || IsOwnedEntityId(ev.TargetEntityId, activeScriptHazardOwnerIds)
+                    || IsOwnedEntityId(ev.TargetEntityId, activeTankBusterTargetIds));
             if (claimed)
                 continue;
             if (write != i)
@@ -1090,8 +1098,8 @@ public sealed class AutoHazardSensor
 
             var targetIsParty = IsPartyObject(ev.TargetEntityId, party);
             var sourceIsParty = IsPartyObject(ev.SourceEntityId, party);
-            // 敌对/机关非小队实体间的连线属于机制预告或连结标识，并非物理 4y 伤害墙，跳过以免生成穿场硬障。
-            if (!targetIsParty && !sourceIsParty)
+            // 仅将敌对/机关与小队成员间的连线物化为避让胶囊；NPC-NPC 及小队成员间预告连线不构成物理 4y 伤害墙。
+            if (sourceIsParty == targetIsParty)
                 return false;
             var tetherOwner = targetIsParty ? ev.TargetEntityId : ev.SourceEntityId;
             hazard = HazardPrimitive.CreateCapsule(a, b, ev.RadiusOrHalfWidth, ev.StartSec, ev.EndSec, HazardCertainty.AllyOwnedDynamic, ownerEntityId: tetherOwner, id: ev.Id);

@@ -85,7 +85,7 @@ public sealed class DD2d31109EncounterScript : MultiBossEncounterScript
             {
                 if (!_active || !world.HasPrimaryBoss)
                     return;
-                sink.SubmitHazard(HazardSpec.Circle(world.PrimaryBoss.PosXZ, 12.5f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: SpinActionId));
+                sink.SubmitHazard(HazardSpec.Circle(world.PrimaryBoss.PosXZ, 12.5f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: SpinActionId, actionId: SpinActionId));
             }
         }
     }
@@ -355,7 +355,7 @@ public sealed class DD2d31109EncounterScript : MultiBossEncounterScript
             {
                 if (_targetId == 0UL || _targetId != world.Player.EntityId)
                     return;
-                sink.SubmitHazard(HazardSpec.Circle(center, 22.5f, world.NowSec, _endSec, id: BaitActionId, dangerWeight: 2f));
+                sink.SubmitHazard(HazardSpec.Circle(center, 22.5f, world.NowSec, _endSec, id: BaitActionId, dangerWeight: 2f, actionId: BaitActionId));
             }
         }
 
@@ -411,7 +411,7 @@ public sealed class DD2d31109EncounterScript : MultiBossEncounterScript
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
                 for (var i = 0; i < _count; i++)
-                    sink.SubmitHazard(HazardSpec.Circle(_positions[i], 8f, MathF.Max(world.NowSec, _ends[i] - 0.35f), _ends[i], id: VoidSparkActionId + (uint)i));
+                    sink.SubmitHazard(HazardSpec.Circle(_positions[i], 8f, MathF.Max(world.NowSec, _ends[i] - 0.35f), _ends[i], id: VoidSparkActionId + (uint)i, actionId: VoidSparkActionId));
             }
         }
     }

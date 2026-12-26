@@ -105,7 +105,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 startSec: _startSec,
                 endSec: _endSec,
                 id: BlindsideBarrageAoeActionId,
-                dangerWeight: 2f);
+                dangerWeight: 2f, actionId: BlindsideBarrageAoeActionId);
             sink.SubmitHazard(in spec);
         }
     }
@@ -203,7 +203,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 startSec: _startSec,
                 endSec: _endSec,
                 id: WindVisualActionId,
-                dangerWeight: 3f);
+                dangerWeight: 3f, actionId: WindVisualActionId);
             sink.SubmitHazard(in hazard);
         }
     }
@@ -319,7 +319,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 startSec: _startSec,
                 endSec: _endSec,
                 id: HellpounceActionId,
-                dangerWeight: 2f);
+                dangerWeight: 2f, actionId: HellpounceActionId);
             sink.SubmitHazard(in spec);
         }
 
@@ -434,8 +434,8 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
 
             ref readonly var first = ref _entries[0];
             var spec = first.InnerRadius > 0.1f
-                ? HazardSpec.Donut(first.OriginXZ, first.InnerRadius, first.OuterRadius, first.StartSec, first.EndSec, id: first.ActionId)
-                : HazardSpec.Circle(first.OriginXZ, first.OuterRadius, first.StartSec, first.EndSec, id: first.ActionId);
+                ? HazardSpec.Donut(first.OriginXZ, first.InnerRadius, first.OuterRadius, first.StartSec, first.EndSec, id: first.ActionId, actionId: first.ActionId)
+                : HazardSpec.Circle(first.OriginXZ, first.OuterRadius, first.StartSec, first.EndSec, id: first.ActionId, actionId: first.ActionId);
             sink.SubmitHazard(in spec);
         }
 
@@ -758,7 +758,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                     startSec: c.StartSec,
                     endSec: c.EndSec,
                     ownerEntityId: c.CasterId,
-                    id: CoffinNailsActionId + (uint)i);
+                    id: CoffinNailsActionId + (uint)i, actionId: CoffinNailsActionId);
                 sink.SubmitHazard(in spec);
             }
 
@@ -1103,7 +1103,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 var idx = _numCasts + offset;
                 ref readonly var m = ref _meteors[idx];
                 var weight = idx < urgentLimit && idx < 26 ? 2f : 1f;
-                var spec = HazardSpec.Circle(m.OriginXZ, RadiusYalms, m.StartSec, m.EndSec, id: FirstActionId + (uint)idx, dangerWeight: weight);
+                var spec = HazardSpec.Circle(m.OriginXZ, RadiusYalms, m.StartSec, m.EndSec, id: FirstActionId + (uint)idx, dangerWeight: weight, actionId: FirstActionId);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -1479,7 +1479,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                     }
                     else
                     {
-                        var spec = HazardSpec.Circle(c.OriginXZ, 10f, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: ActionId + (uint)i);
+                        var spec = HazardSpec.Circle(c.OriginXZ, 10f, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: ActionId + (uint)i, actionId: ActionId);
                         sink.SubmitHazard(in spec);
                         sink.SubmitPriorityTarget(new PriorityTargetSpec
                         {
@@ -1497,7 +1497,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var c = ref _casts[i];
-                var spec = HazardSpec.Circle(c.OriginXZ, 10f, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: ActionId + (uint)i);
+                var spec = HazardSpec.Circle(c.OriginXZ, 10f, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: ActionId + (uint)i, actionId: ActionId);
                 sink.SubmitHazard(in spec);
                 sink.SubmitPriorityTarget(new PriorityTargetSpec
                 {
@@ -1626,9 +1626,9 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 ref readonly var s = ref _sequences[i];
                 var spec = s.Step switch
                 {
-                    0 => HazardSpec.Donut(s.OriginXZ, 11f, 18f, s.StartSec, s.NextHitSec, id: Step1ActionId + (uint)i),
-                    1 => HazardSpec.Donut(s.OriginXZ, 5f, 12f, s.StartSec, s.NextHitSec, id: Step2ActionId + (uint)i),
-                    _ => HazardSpec.Circle(s.OriginXZ, 6f, s.StartSec, s.NextHitSec, id: Step3ActionId + (uint)i)
+                    0 => HazardSpec.Donut(s.OriginXZ, 11f, 18f, s.StartSec, s.NextHitSec, id: Step1ActionId + (uint)i, actionId: Step1ActionId),
+                    1 => HazardSpec.Donut(s.OriginXZ, 5f, 12f, s.StartSec, s.NextHitSec, id: Step2ActionId + (uint)i, actionId: Step2ActionId),
+                    _ => HazardSpec.Circle(s.OriginXZ, 6f, s.StartSec, s.NextHitSec, id: Step3ActionId + (uint)i, actionId: Step3ActionId)
                 };
                 sink.SubmitHazard(in spec);
             }
@@ -1752,7 +1752,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             {
                 for (var i = 0; i < _count; i++)
                 {
-                    var spec = HazardSpec.Circle(_positions[i], 8f, world.NowSec, _spawnTimes[i] + 12f, id: LightningRodActionId + (uint)i, dangerWeight: 4f);
+                    var spec = HazardSpec.Circle(_positions[i], 8f, world.NowSec, _spawnTimes[i] + 12f, id: LightningRodActionId + (uint)i, dangerWeight: 4f, actionId: LightningRodActionId);
                     sink.SubmitHazard(in spec);
                 }
                 return;
@@ -1943,7 +1943,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             for (var i = 0; i < _aoeCount; i++)
             {
                 ref readonly var a = ref _aoes[i];
-                var spec = HazardSpec.Rect(a.OriginXZ, a.FacingRad, 50f, 12.5f, a.StartSec, a.EndSec, id: ReactionActionId + (uint)i, dangerWeight: 2f);
+                var spec = HazardSpec.Rect(a.OriginXZ, a.FacingRad, 50f, 12.5f, a.StartSec, a.EndSec, id: ReactionActionId + (uint)i, dangerWeight: 2f, actionId: ReactionActionId);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -2091,7 +2091,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                     if (bit.DataId != MagitekBitDataId)
                         continue;
 
-                    var spec = HazardSpec.Rect(bit.PosXZ, bit.FacingRad, 100f, 3f, world.NowSec, _t1, ownerEntityId: bit.EntityId, id: RefractedLaserActionId + seq++);
+                    var spec = HazardSpec.Rect(bit.PosXZ, bit.FacingRad, 100f, 3f, world.NowSec, _t1, ownerEntityId: bit.EntityId, id: RefractedLaserActionId + seq++, actionId: RefractedLaserActionId);
                     sink.SubmitHazard(in spec);
                 }
                 return;
@@ -2114,13 +2114,13 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 {
                     var endAt = isFirstWave ? _t1 : _t3;
                     var weight = isFirstWave ? 2f : 1f;
-                    var spec = HazardSpec.Rect(bit.PosXZ, rot, 100f, 3f, world.NowSec, endAt, ownerEntityId: bit.EntityId, id: RefractedLaserActionId + idx++, dangerWeight: weight);
+                    var spec = HazardSpec.Rect(bit.PosXZ, rot, 100f, 3f, world.NowSec, endAt, ownerEntityId: bit.EntityId, id: RefractedLaserActionId + idx++, dangerWeight: weight, actionId: RefractedLaserActionId);
                     sink.SubmitHazard(in spec);
                 }
                 else if (_numCasts < 9 && (AnglesAlmostEqual(rot, _startRotationRad + HalfPi, DegToRad) || AnglesAlmostEqual(rot, _startRotationRad - HalfPi, DegToRad)))
                 {
                     var weight = isFirstWave ? 1f : 2f;
-                    var spec = HazardSpec.Rect(bit.PosXZ, rot, 100f, 3f, world.NowSec, _t2, ownerEntityId: bit.EntityId, id: RefractedLaserActionId + idx++, dangerWeight: weight);
+                    var spec = HazardSpec.Rect(bit.PosXZ, rot, 100f, 3f, world.NowSec, _t2, ownerEntityId: bit.EntityId, id: RefractedLaserActionId + idx++, dangerWeight: weight, actionId: RefractedLaserActionId);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -2219,7 +2219,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             if (!_donutActive)
                 return;
 
-            var spec = HazardSpec.Donut(CE32RiseOfTheRobotsModule.ArenaCenter, 25f, 30f, _startSec, _endSec, id: BootCampModeActionId, dangerWeight: 2f);
+            var spec = HazardSpec.Donut(CE32RiseOfTheRobotsModule.ArenaCenter, 25f, 30f, _startSec, _endSec, id: BootCampModeActionId, dangerWeight: 2f, actionId: BootCampModeActionId);
             sink.SubmitHazard(in spec);
         }
     }
@@ -2545,7 +2545,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 {
                     if (!isMatch)
                     {
-                        var spec = HazardSpec.Circle(towerPos, 5f, world.NowSec, _endSec, id: _activeActionId + j, dangerWeight: 3f);
+                        var spec = HazardSpec.Circle(towerPos, 5f, world.NowSec, _endSec, id: _activeActionId + j, dangerWeight: 3f, actionId: _activeActionId);
                         sink.SubmitHazard(in spec);
                     }
                 }
@@ -2849,7 +2849,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             for (var i = 0; i < _aoeCount; i++)
             {
                 ref readonly var a = ref _aoes[i];
-                var spec = HazardSpec.Cone(a.OriginXZ, a.FacingRad, 45f, HalfAngleRad, a.StartSec, a.EndSec, id: ThunderboltActionId + (uint)i);
+                var spec = HazardSpec.Cone(a.OriginXZ, a.FacingRad, 45f, HalfAngleRad, a.StartSec, a.EndSec, id: ThunderboltActionId + (uint)i, actionId: ThunderboltActionId);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -2986,7 +2986,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             if (!_donutActive)
                 return;
 
-            var spec = HazardSpec.Donut(CE34TrampledUnderHoofModule.ArenaCenter, 20f, 25f, _startSec, _endSec, id: BullHornActionId, dangerWeight: 2f);
+            var spec = HazardSpec.Donut(CE34TrampledUnderHoofModule.ArenaCenter, 20f, 25f, _startSec, _endSec, id: BullHornActionId, dangerWeight: 2f, actionId: BullHornActionId);
             sink.SubmitHazard(in spec);
         }
     }
@@ -3070,7 +3070,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var e = ref _eyes[i];
-                var spec = HazardSpec.Circle(e.OriginXZ, 6f, e.StartSec, e.EndSec, id: GlimmerActionId + (uint)i);
+                var spec = HazardSpec.Circle(e.OriginXZ, 6f, e.StartSec, e.EndSec, id: GlimmerActionId + (uint)i, actionId: GlimmerActionId);
                 sink.SubmitHazard(in spec);
             }
         }

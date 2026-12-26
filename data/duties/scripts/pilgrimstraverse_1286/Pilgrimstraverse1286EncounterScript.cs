@@ -86,7 +86,7 @@ public sealed class Pilgrimstraverse1286EncounterScript : EncounterModule, IEnco
             if (!_active)
                 return;
 
-            sink.SubmitHazard(HazardSpec.Cone(_originXZ, _facingRad, 60f, ConeHalfAngleRad, _startSec, _endSec, id: AidSpineshot));
+            sink.SubmitHazard(HazardSpec.Cone(_originXZ, _facingRad, 60f, ConeHalfAngleRad, _startSec, _endSec, id: AidSpineshot, actionId: AidSpineshot));
             sink.SubmitHazard(HazardSpec.Cone(_originXZ, _facingRad + MathF.PI, 60f, ConeHalfAngleRad, _startSec, _endSec, id: AidSpineshot ^ 1u));
         }
     }
@@ -444,6 +444,7 @@ public sealed class Pilgrimstraverse1286EncounterScript : EncounterModule, IEnco
                 sink.SubmitHazard(HazardSpec.Cone(
                     _seqs[i].OriginXZ, _seqs[i].FacingRad, 60f, ConeHalfAngleRad,
                     world.NowSec, _seqs[i].NextHitSec, id: AidSpinningNeedles ^ (uint)i,
+                    actionId: AidSpinningNeedles,
                     dangerWeight: 2f, isRotating: true, angularVelocityRadPerSec: angVel, motionRefSec: world.NowSec));
             }
 
