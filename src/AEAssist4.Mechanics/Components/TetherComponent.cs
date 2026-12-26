@@ -25,6 +25,8 @@ public sealed class TetherComponent : EncounterComponent
         public ulong SourceId;
         public ulong TargetId;
         public float StartSec;
+        public float InitialDistanceYalms;
+        public bool HasInitialDistance;
     }
 
     private readonly TetherEntry[] _tethers = new TetherEntry[MaxTethers];
@@ -37,7 +39,10 @@ public sealed class TetherComponent : EncounterComponent
         TetherMechanicKind kind,
         float distanceYalms = 20f,
         float durationSec = 8f,
-        bool tanksOnlyIntercept = true)
+        bool tanksOnlyIntercept = true,
+        uint actionId = 0u,
+        float relativeBreakDeltaYalms = 12f,
+        bool useRelativeBreakDistance = false)
         : base(module)
     {
         TetherId = tetherId;
@@ -45,6 +50,9 @@ public sealed class TetherComponent : EncounterComponent
         DistanceYalms = MathF.Max(2f, distanceYalms);
         DurationSec = MathF.Max(1f, durationSec);
         TanksOnlyIntercept = tanksOnlyIntercept;
+        ActionId = actionId;
+        RelativeBreakDeltaYalms = MathF.Max(0f, relativeBreakDeltaYalms);
+        UseRelativeBreakDistance = useRelativeBreakDistance;
     }
 
     /// <summary>连线 ID。</summary>
@@ -57,6 +65,12 @@ public sealed class TetherComponent : EncounterComponent
     public float DurationSec { get; }
     /// <summary>是否仅坦克需拦截连线。</summary>
     public bool TanksOnlyIntercept { get; }
+    /// <summary>关联伤害技能 ActionId（可选，用于归属注册）。</summary>
+    public uint ActionId { get; }
+    /// <summary>锁链模式下相对初始连线间距的最小拉断增量（雅尔姆）。</summary>
+    public float RelativeBreakDeltaYalms { get; }
+    /// <summary>锁链模式下是否始终按初始间距 + <see cref="RelativeBreakDeltaYalms"/> 计算拉断距离。</summary>
+    public bool UseRelativeBreakDistance { get; }
     /// <summary>当前活跃连线数。</summary>
     public int TetherCount => _count;
 
@@ -72,6 +86,8 @@ public sealed class TetherComponent : EncounterComponent
     {
         if (TetherId != 0u)
             sink.RegisterOwnedTetherId(TetherId);
+        if (ActionId != 0u)
+            sink.RegisterOwnedActionId(ActionId);
     }
 
     /// <inheritdoc />
@@ -112,7 +128,18 @@ public sealed class TetherComponent : EncounterComponent
         for (var i = _count - 1; i >= 0; i--)
         {
             if (world.NowSec > _tethers[i].StartSec + DurationSec)
+            {
                 RemoveAt(i);
+                continue;
+            }
+
+            if (Kind == TetherMechanicKind.Chains && !_tethers[i].HasInitialDistance
+                && world.TryFindActor(_tethers[i].SourceId, out var src)
+                && world.TryFindActor(_tethers[i].TargetId, out var dst))
+            {
+                _tethers[i].InitialDistanceYalms = Vector2.Distance(src.PosXZ, dst.PosXZ);
+                _tethers[i].HasInitialDistance = true;
+            }
         }
     }
 
@@ -122,9 +149,14 @@ public sealed class TetherComponent : EncounterComponent
         var selfId = world.Player.EntityId;
         for (var i = 0; i < _count; i++)
         {
-            ref readonly var t = ref _tethers[i];
+            ref var t = ref _tethers[i];
             if (!world.TryFindActor(t.SourceId, out var src) || !world.TryFindActor(t.TargetId, out var dst))
                 continue;
+            if (Kind == TetherMechanicKind.Chains && !t.HasInitialDistance)
+            {
+                t.InitialDistanceYalms = Vector2.Distance(src.PosXZ, dst.PosXZ);
+                t.HasInitialDistance = true;
+            }
 
             sink.SubmitRadarMarker(new RadarMarkerSpec
             {
@@ -160,13 +192,14 @@ public sealed class TetherComponent : EncounterComponent
                 continue;
 
             var partner = selfId == t.SourceId ? dst : src;
+            var requiredDist = ResolveDistance(in t);
             sink.SubmitCoupledBand(new CoupledBandSpec
             {
                 RuleId = 8600u ^ TetherId,
                 Kind = CoupledBandKind.PairDistanceBand,
                 PartnerEntityId = partner.EntityId,
                 AnchorXZ = partner.PosXZ,
-                MinDistanceYalms = DistanceYalms,
+                MinDistanceYalms = requiredDist,
                 StartSec = t.StartSec,
                 EndSec = t.StartSec + DurationSec,
                 Weight = 8f
@@ -175,7 +208,7 @@ public sealed class TetherComponent : EncounterComponent
             {
                 Kind = GoalHintKind.StayOutside,
                 TargetXZ = partner.PosXZ,
-                RadiusYalms = DistanceYalms,
+                RadiusYalms = requiredDist,
                 TargetEntityId = partner.EntityId,
                 TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
                 Weight = 8f,
@@ -184,6 +217,18 @@ public sealed class TetherComponent : EncounterComponent
                 IsMandatory = true
             });
         }
+    }
+
+    private float ResolveDistance(in TetherEntry entry)
+    {
+        if (Kind != TetherMechanicKind.Chains || !entry.HasInitialDistance)
+            return DistanceYalms;
+        if (UseRelativeBreakDistance)
+            return MathF.Max(2f, entry.InitialDistanceYalms + RelativeBreakDeltaYalms);
+        // 锁链建链初始间距已不小于阈值时补充相对增量，避免 L0Stay 站死不拉断。
+        if (RelativeBreakDeltaYalms > 0f && entry.InitialDistanceYalms >= DistanceYalms)
+            return entry.InitialDistanceYalms + RelativeBreakDeltaYalms;
+        return DistanceYalms;
     }
 
     private void RemoveAt(int index)

@@ -16,6 +16,7 @@ public sealed class ChasingAoeComponent : EncounterComponent
 
     private struct Chaser
     {
+        public ulong SourceId;
         public ulong TargetId;
         public Vector2 LastPosXZ;
         public Vector2 VelocityXZ;
@@ -35,14 +36,18 @@ public sealed class ChasingAoeComponent : EncounterComponent
         float radiusYalms,
         float intervalSec = 1.2f,
         int numHits = 4,
-        uint iconId = 0u)
+        uint iconId = 0u,
+        uint tetherId = 0u,
+        float initialDelaySec = 0f)
         : base(module)
     {
         FirstActionId = firstActionId;
         RepeatActionId = repeatActionId;
         IconId = iconId;
+        TetherId = tetherId;
         RadiusYalms = MathF.Max(0.5f, radiusYalms);
         IntervalSec = MathF.Max(0.2f, intervalSec);
+        InitialDelaySec = initialDelaySec > 0f ? initialDelaySec : 0f;
         NumHits = Math.Clamp(numHits, 1, 16);
     }
 
@@ -52,6 +57,10 @@ public sealed class ChasingAoeComponent : EncounterComponent
     public uint RepeatActionId { get; }
     /// <summary>可选头顶标点 ID。</summary>
     public uint IconId { get; }
+    /// <summary>可选连线触发 ID。</summary>
+    public uint TetherId { get; }
+    /// <summary>连线首次激活延迟（秒，0 表示复用 <see cref="IntervalSec"/>）。</summary>
+    public float InitialDelaySec { get; }
     /// <summary>单跳半径。</summary>
     public float RadiusYalms { get; }
     /// <summary>追踪间隔秒数。</summary>
@@ -75,6 +84,8 @@ public sealed class ChasingAoeComponent : EncounterComponent
             sink.RegisterOwnedActionId(RepeatActionId);
         if (IconId != 0u)
             sink.RegisterOwnedHeadmarkerId(IconId);
+        if (TetherId != 0u)
+            sink.RegisterOwnedTetherId(TetherId);
     }
 
     /// <inheritdoc />
@@ -86,6 +97,64 @@ public sealed class ChasingAoeComponent : EncounterComponent
     }
 
     /// <inheritdoc />
+    public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
+    {
+        if (TetherId == 0u || tether.TetherId != TetherId || source.EntityId == 0UL)
+            return;
+
+        // 复用同源活跃槽位（含波次间被 OnUntethered 清空 TargetId 的槽位），避免二段连线回退至 InitialDelaySec。
+        for (var i = 0; i < _count; i++)
+        {
+            if (_chasers[i].SourceId != source.EntityId)
+                continue;
+            _chasers[i].TargetId = tether.TargetEntityId;
+            _chasers[i].HitsRemaining = NumHits;
+            _chasers[i].NextHitSec = nowSec + IntervalSec;
+            if (!_chasers[i].HasPos)
+            {
+                _chasers[i].LastPosXZ = source.PosXZ;
+                _chasers[i].HasPos = true;
+            }
+            return;
+        }
+
+        if (_count >= MaxChasers)
+            return;
+
+        var firstDelay = InitialDelaySec > 0f ? InitialDelaySec : IntervalSec;
+        _chasers[_count++] = new Chaser
+        {
+            SourceId = source.EntityId,
+            TargetId = tether.TargetEntityId,
+            LastPosXZ = source.PosXZ,
+            HasPos = true,
+            NextHitSec = nowSec + firstDelay,
+            HitsRemaining = NumHits
+        };
+    }
+
+    /// <inheritdoc />
+    public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
+    {
+        if (TetherId == 0u || (tether.TetherId != 0u && tether.TetherId != TetherId))
+            return;
+
+        // 仅在显式匹配 TetherId 时解除目标绑定并保留活跃追踪槽位，防止波次间断线或 TetherBroken(0) 误清进度。
+        if (tether.TetherId != TetherId)
+            return;
+
+        for (var i = 0; i < _count; i++)
+        {
+            if (_chasers[i].SourceId != source.EntityId)
+                continue;
+            if (tether.TargetEntityId != 0UL && _chasers[i].TargetId != tether.TargetEntityId)
+                continue;
+            _chasers[i].TargetId = 0UL;
+            _chasers[i].VelocityXZ = Vector2.Zero;
+        }
+    }
+
+    /// <inheritdoc />
     public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
         if (cast.ActionId != FirstActionId && (RepeatActionId == 0u || cast.ActionId != RepeatActionId))
@@ -94,7 +163,8 @@ public sealed class ChasingAoeComponent : EncounterComponent
         var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
         for (var i = _count - 1; i >= 0; i--)
         {
-            if (_chasers[i].TargetId != cast.TargetEntityId && Vector2.DistanceSquared(_chasers[i].LastPosXZ, pos) > 9f)
+            var matchBySource = _chasers[i].SourceId != 0UL && _chasers[i].SourceId == caster.EntityId;
+            if (!matchBySource && _chasers[i].TargetId != cast.TargetEntityId && Vector2.DistanceSquared(_chasers[i].LastPosXZ, pos) > 9f)
                 continue;
             _chasers[i].LastPosXZ = pos;
             _chasers[i].HasPos = true;
@@ -152,8 +222,9 @@ public sealed class ChasingAoeComponent : EncounterComponent
             if (c.HitsRemaining <= 0)
                 continue;
 
-            var id = FirstActionId ^ unchecked((uint)c.TargetId);
-            var certainty = c.TargetId == selfId ? HazardCertainty.DeterministicStatic : HazardCertainty.AllyOwnedDynamic;
+            var ownerKey = c.SourceId != 0UL ? c.SourceId : c.TargetId;
+            var id = FirstActionId ^ unchecked((uint)ownerKey);
+            var certainty = c.TargetId == selfId || c.TargetId == 0UL ? HazardCertainty.DeterministicStatic : HazardCertainty.AllyOwnedDynamic;
             if (c.NextHitSec > world.NowSec)
             {
                 var currentStartSec = MathF.Max(world.NowSec, c.NextHitSec - preSnapshot);

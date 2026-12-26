@@ -1,4 +1,5 @@
 using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
 
 namespace AEAssist4.Mechanics;
 
@@ -82,11 +83,22 @@ public sealed class LineStackComponent : EncounterComponent
     {
         if (IconId == 0u || iconId != IconId || targetEntityId == 0UL)
             return;
+        // 同一目标已由咏唱绑定的施法者保持不变；新头标事件清除残留旧 _sourceId 且绝不把被点名队员记为施法者。
+        var preserveSource = _active && _sourceId != 0UL && _targetId == targetEntityId;
         _active = true;
+        if (!preserveSource)
+            _sourceId = actor.EntityId == targetEntityId || IsPartyLikeActor(in actor) ? 0UL : actor.EntityId;
         _targetId = targetEntityId;
         _startSec = nowSec;
         _endSec = nowSec + DurationSec;
     }
+
+    private static bool IsPartyLikeActor(in EncounterActor actor) =>
+        !actor.IsHostile
+        && (actor.PartySlot >= 0
+            || actor.IsPlayer
+            || actor.IsNpcBuddy
+            || actor.Category == CombatEntityCategory.PartyMember);
 
     /// <inheritdoc />
     public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -158,7 +170,8 @@ public sealed class LineStackComponent : EncounterComponent
                 ObstacleProtectionHelper.EmitLineStackProtectionCones(
                     in world, sink, sourcePos, _protectObstacleDataIds, HalfWidthYalms, LengthYalms * 2f,
                     _startSec, _endSec, (ResolveActionId != 0u ? ResolveActionId : IconId) ^ 0x53000000u,
-                    _skipCoveredByActionIds, _skipCoveringRadiusYalms);
+                    _skipCoveredByActionIds, _skipCoveringRadiusYalms,
+                    actionId: ResolveActionId != 0u ? ResolveActionId : CastActionId);
             }
             return;
         }

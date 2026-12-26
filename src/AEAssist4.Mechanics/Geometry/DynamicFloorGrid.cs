@@ -372,9 +372,8 @@ public sealed class DynamicFloorGrid
 
             _cells[idx] = state;
             _hasConnectivity = false;
-            _connectivityUnbounded = false;
-            _openFrontierCellCount = 0;
-            _isUnboundedPerimeterClosed = false;
+            // 保留上一轮无界前沿掩码与封闭标记直至 RecomputeConnectivity 重算，
+            // 防止渐进扫描期间距 Blocked >= 2 格的悬崖背面 Unknown 格短暂恢复放行。
             _hasData = _walkableCellCount > 0 || _blockedCellCount > 0 || HasAnyWall();
         }
 
@@ -445,9 +444,8 @@ public sealed class DynamicFloorGrid
         if (_walls[idx1] != prev1 || _walls[idx2] != prev2)
         {
             _hasConnectivity = false;
-            _connectivityUnbounded = false;
-            _openFrontierCellCount = 0;
-            _isUnboundedPerimeterClosed = false;
+            // 保留上一轮无界前沿掩码与封闭标记直至 RecomputeConnectivity 重算，
+            // 避免变更空气墙后悬崖背面 Unknown 格出现短暂放行窗口。
         }
         return true;
     }
@@ -835,7 +833,7 @@ public sealed class DynamicFloorGrid
     private bool IsUnknownCellAllowedInUnbounded(int gx, int gz)
     {
         var idx = (gz * GridSide) + gx;
-        if (_hasConnectivity && _connectivityUnbounded)
+        if (_connectivityUnbounded)
         {
             if (_isUnboundedPerimeterClosed || _openUnknownReachable[idx] == 0)
                 return false;

@@ -241,7 +241,8 @@ public sealed class SpreadFromCastComponent : EncounterComponent
                 ObstacleProtectionHelper.EmitCircleProtectionZones(
                     in world, sink, _protectObstacleDataIds, RadiusYalms,
                     protectStart, selfEnd, ActionId ^ 0x51000000u,
-                    _skipCoveredByActionIds, _skipCoveringRadiusYalms);
+                    _skipCoveredByActionIds, _skipCoveringRadiusYalms,
+                    actionId: ActionId);
             }
         }
     }

@@ -11,12 +11,22 @@ public sealed class BaitAwayComponent : EncounterComponent
 
     private const float SnapshotWindowSec = 0.35f;
 
+    [Flags]
+    private enum BaitTriggerKind : byte
+    {
+        None = 0,
+        Cast = 1,
+        Icon = 2,
+        Tether = 4
+    }
+
     private struct BaitEntry
     {
         public ulong SourceId;
         public ulong TargetId;
         public float StartSec;
         public float EndSec;
+        public BaitTriggerKind TriggerMask;
     }
 
     private readonly BaitEntry[] _baits = new BaitEntry[MaxBaits];
@@ -97,7 +107,7 @@ public sealed class BaitAwayComponent : EncounterComponent
         if (ActionId == 0u || cast.ActionId != ActionId)
             return;
         var tgt = cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.CastTargetId;
-        AddBait(caster.EntityId, tgt, nowSec, cast.EndSec > nowSec ? cast.EndSec : nowSec + DefaultDurationSec);
+        AddBait(caster.EntityId, tgt, nowSec, cast.EndSec > nowSec ? cast.EndSec : nowSec + DefaultDurationSec, BaitTriggerKind.Cast);
     }
 
     /// <inheritdoc />
@@ -122,7 +132,7 @@ public sealed class BaitAwayComponent : EncounterComponent
         var sourceId = IconSourceDataId != 0u || actor.EntityId == targetEntityId || IsPartyLikeActor(in actor)
             ? 0UL
             : actor.EntityId;
-        AddBait(sourceId, targetEntityId, nowSec, nowSec + DefaultDurationSec);
+        AddBait(sourceId, targetEntityId, nowSec, nowSec + DefaultDurationSec, BaitTriggerKind.Icon);
     }
 
     /// <inheritdoc />
@@ -131,13 +141,24 @@ public sealed class BaitAwayComponent : EncounterComponent
         if (ActionId == 0u || cast.ActionId != ActionId)
             return;
 
-        // 结算事件可能指向被波及的队员，按施法者清除引导。
+        // 结算事件可能指向被波及的队员：已绑定施法者按施法者清除；未绑定施法者时按目标精确清除，防止错峰双目标引导被首击全清。
         for (var i = _count - 1; i >= 0; i--)
         {
             var sourceId = _baits[i].SourceId;
-            var matches = IconSourceDataId != 0u
-                ? (sourceId == 0UL ? caster.DataId == IconSourceDataId : sourceId == caster.EntityId)
-                : (sourceId == 0UL || sourceId == caster.EntityId);
+            bool matches;
+            if (sourceId != 0UL)
+            {
+                matches = sourceId == caster.EntityId;
+            }
+            else if (IconSourceDataId != 0u)
+            {
+                matches = caster.DataId == IconSourceDataId
+                    && (cast.TargetEntityId == 0UL || cast.TargetEntityId == _baits[i].TargetId);
+            }
+            else
+            {
+                matches = cast.TargetEntityId != 0UL && cast.TargetEntityId == _baits[i].TargetId;
+            }
             if (matches)
                 RemoveAt(i);
         }
@@ -151,9 +172,9 @@ public sealed class BaitAwayComponent : EncounterComponent
 
         // 处理「队员 → Boss」反向连线，保证引导原点在敌方、目标在队员。
         if (IsPartyLikeActor(in source) && tether.TargetEntityId != 0UL)
-            AddBait(tether.TargetEntityId, source.EntityId, nowSec, nowSec + DefaultDurationSec);
+            AddBait(tether.TargetEntityId, source.EntityId, nowSec, nowSec + DefaultDurationSec, BaitTriggerKind.Tether);
         else
-            AddBait(source.EntityId, tether.TargetEntityId, nowSec, nowSec + DefaultDurationSec);
+            AddBait(source.EntityId, tether.TargetEntityId, nowSec, nowSec + DefaultDurationSec, BaitTriggerKind.Tether);
     }
 
     /// <inheritdoc />
@@ -163,7 +184,15 @@ public sealed class BaitAwayComponent : EncounterComponent
             return;
         for (var i = _count - 1; i >= 0; i--)
         {
-            if (_baits[i].SourceId == source.EntityId || _baits[i].TargetId == source.EntityId)
+            // 仅清除连线触发的引导，防止 TetherBroken(TetherId=0) 跨源误清头标/咏唱引导。
+            if ((_baits[i].TriggerMask & BaitTriggerKind.Tether) == 0)
+                continue;
+
+            var directMatch = _baits[i].SourceId == source.EntityId
+                && (tether.TargetEntityId == 0UL || _baits[i].TargetId == tether.TargetEntityId);
+            var reverseMatch = _baits[i].TargetId == source.EntityId
+                && (tether.TargetEntityId == 0UL || _baits[i].SourceId == tether.TargetEntityId);
+            if (directMatch || reverseMatch)
                 RemoveAt(i);
         }
     }
@@ -239,7 +268,8 @@ public sealed class BaitAwayComponent : EncounterComponent
                     ObstacleProtectionHelper.EmitCircleProtectionZones(
                         in world, sink, _protectObstacleDataIds, Param1,
                         startSec, b.EndSec, (ActionId != 0u ? ActionId : IconId) ^ 0x54000000u,
-                        _skipCoveredByActionIds, _skipCoveringRadiusYalms);
+                        _skipCoveredByActionIds, _skipCoveringRadiusYalms,
+                        actionId: ActionId);
                 }
                 continue;
             }
@@ -288,41 +318,71 @@ public sealed class BaitAwayComponent : EncounterComponent
                 }
 
                 var facing = MechanicsMath.FacingBetween(src.PosXZ, target.PosXZ);
+                var directionalId = id ^ unchecked((uint)src.EntityId);
                 var spec = Shape == HazardShape.Rect
-                    ? HazardSpec.Rect(src.PosXZ, facing, Param1, Param2, startSec, b.EndSec, certainty: certainty, ownerEntityId: b.TargetId, id: id, actionId: ActionId)
-                    : HazardSpec.Cone(src.PosXZ, facing, Param1, Param2, startSec, b.EndSec, certainty: certainty, ownerEntityId: b.TargetId, id: id, actionId: ActionId);
+                    ? HazardSpec.Rect(src.PosXZ, facing, Param1, Param2, startSec, b.EndSec, certainty: certainty, ownerEntityId: b.TargetId, id: directionalId, actionId: ActionId)
+                    : HazardSpec.Cone(src.PosXZ, facing, Param1, Param2, startSec, b.EndSec, certainty: certainty, ownerEntityId: b.TargetId, id: directionalId, actionId: ActionId);
                 sink.SubmitHazard(in spec);
             }
         }
     }
 
     private static bool IsPartyLikeActor(in EncounterActor actor) =>
-        actor.PartySlot >= 0
-        || actor.IsPlayer
-        || actor.IsNpcBuddy
-        || actor.Category == CombatEntityCategory.PartyMember;
+        !actor.IsHostile
+        && (actor.PartySlot >= 0
+            || actor.IsPlayer
+            || actor.IsNpcBuddy
+            || actor.Category == CombatEntityCategory.PartyMember);
 
-    private void AddBait(ulong sourceId, ulong targetId, float startSec, float endSec)
+    private void AddBait(ulong sourceId, ulong targetId, float startSec, float endSec, BaitTriggerKind triggerKind)
     {
         if (targetId == 0UL)
             return;
 
-        // 同目标去重，避免 Icon + Cast 双触发产生两条重叠引导。
+        // 按 (SourceId, TargetId) 去重，保留不同敌方实体同时点名同一队员的多条引导；
+        // 兼容未绑定 sourceId==0 与 Icon/Cast 合并，以及连线 stub 反向纠偏。
         for (var i = 0; i < _count; i++)
         {
-            if (_baits[i].TargetId != targetId)
-                continue;
+            var existingSource = _baits[i].SourceId;
+            var existingTarget = _baits[i].TargetId;
 
-            if (sourceId != 0UL)
+            if (existingTarget == targetId
+                && (existingSource == sourceId
+                    || (sourceId != 0UL && existingSource == 0UL)
+                    || (sourceId == 0UL && existingSource != 0UL)))
+            {
+                if (sourceId != 0UL)
+                    _baits[i].SourceId = sourceId;
+                if (endSec > _baits[i].EndSec)
+                    _baits[i].EndSec = endSec;
+                _baits[i].TriggerMask |= triggerKind;
+                return;
+            }
+
+            if (triggerKind == BaitTriggerKind.Tether
+                && sourceId != 0UL
+                && existingSource == targetId
+                && existingTarget == sourceId)
+            {
                 _baits[i].SourceId = sourceId;
-            if (endSec > _baits[i].EndSec)
-                _baits[i].EndSec = endSec;
-            return;
+                _baits[i].TargetId = targetId;
+                if (endSec > _baits[i].EndSec)
+                    _baits[i].EndSec = endSec;
+                _baits[i].TriggerMask |= triggerKind;
+                return;
+            }
         }
 
         if (_count >= MaxBaits)
             return;
-        _baits[_count++] = new BaitEntry { SourceId = sourceId, TargetId = targetId, StartSec = startSec, EndSec = endSec };
+        _baits[_count++] = new BaitEntry
+        {
+            SourceId = sourceId,
+            TargetId = targetId,
+            StartSec = startSec,
+            EndSec = endSec,
+            TriggerMask = triggerKind
+        };
     }
 
     private void RemoveAt(int index)

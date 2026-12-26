@@ -79,17 +79,32 @@ public sealed class SharedTankbusterComponent : EncounterComponent
         if (IconId == 0u || iconId != IconId || targetEntityId == 0UL)
             return;
         _active = true;
-        _sourceId = actor.EntityId;
+        // Headmarker 的 actor 常为被点名坦克自身，绝不把被点名队员记为死刑施法者。
+        _sourceId = actor.EntityId == targetEntityId || IsPartyLikeActor(in actor) ? 0UL : actor.EntityId;
         _targetId = targetEntityId;
         _startSec = nowSec;
         _endSec = nowSec + DefaultDurationSec;
     }
 
+    private static bool IsPartyLikeActor(in EncounterActor actor) =>
+        !actor.IsHostile
+        && (actor.PartySlot >= 0
+            || actor.IsPlayer
+            || actor.IsNpcBuddy
+            || actor.Category == CombatEntityCategory.PartyMember);
+
     /// <inheritdoc />
     public override void Update(in EncounterWorldView world)
     {
-        if (_active && world.NowSec > _endSec + 0.15f)
+        if (!_active)
+            return;
+        if (world.NowSec > _endSec + 0.15f)
+        {
             _active = false;
+            return;
+        }
+        if (_sourceId == 0UL && world.HasPrimaryBoss && world.PrimaryBoss.IsAlive && world.PrimaryBoss.EntityId != _targetId)
+            _sourceId = world.PrimaryBoss.EntityId;
     }
 
     /// <inheritdoc />

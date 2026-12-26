@@ -236,17 +236,29 @@ public sealed class Chains : EncounterComponent
         public ulong SourceEntityId;
         public ulong TargetEntityId;
         public float CreatedAtSec;
+        public float InitialDistanceYalms;
+        public bool HasInitialDistance;
     }
 
     private readonly ChainEntry[] _chains = new ChainEntry[MaxChains];
     private int _count;
 
     /// <summary>构造锁链拉断组件。</summary>
-    public Chains(EncounterModule module, uint tetherId, float breakDistanceYalms = 20f, float durationSec = 8f) : base(module)
+    public Chains(
+        EncounterModule module,
+        uint tetherId,
+        float breakDistanceYalms = 20f,
+        float durationSec = 15f,
+        uint actionId = 0u,
+        float relativeBreakDeltaYalms = 12f,
+        bool useRelativeBreakDistance = false) : base(module)
     {
         TetherId = tetherId;
         BreakDistanceYalms = MathF.Max(2f, breakDistanceYalms);
         DurationSec = MathF.Max(1f, durationSec);
+        ActionId = actionId;
+        RelativeBreakDeltaYalms = MathF.Max(0f, relativeBreakDeltaYalms);
+        UseRelativeBreakDistance = useRelativeBreakDistance;
     }
 
     /// <summary>锁链连线 ID。</summary>
@@ -255,6 +267,12 @@ public sealed class Chains : EncounterComponent
     public float BreakDistanceYalms { get; }
     /// <summary>持续秒数。</summary>
     public float DurationSec { get; }
+    /// <summary>关联伤害技能 ActionId（可选，用于归属注册）。</summary>
+    public uint ActionId { get; }
+    /// <summary>相对初始连线间距的最小拉断增量（雅尔姆）。</summary>
+    public float RelativeBreakDeltaYalms { get; }
+    /// <summary>是否始终按初始间距 + <see cref="RelativeBreakDeltaYalms"/> 计算拉断距离。</summary>
+    public bool UseRelativeBreakDistance { get; }
 
     /// <inheritdoc />
     public override void Reset() { Array.Clear(_chains, 0, _count); _count = 0; }
@@ -264,6 +282,8 @@ public sealed class Chains : EncounterComponent
     {
         if (TetherId != 0u)
             sink.RegisterOwnedTetherId(TetherId);
+        if (ActionId != 0u)
+            sink.RegisterOwnedActionId(ActionId);
     }
 
     /// <inheritdoc />
@@ -300,7 +320,12 @@ public sealed class Chains : EncounterComponent
         for (var i = _count - 1; i >= 0; i--)
         {
             if (world.NowSec > _chains[i].CreatedAtSec + DurationSec)
+            {
                 RemoveAt(i);
+                continue;
+            }
+
+            CaptureInitialDistance(ref _chains[i], in world);
         }
     }
 
@@ -310,9 +335,16 @@ public sealed class Chains : EncounterComponent
         var selfId = world.Player.EntityId;
         for (var i = 0; i < _count; i++)
         {
-            ref readonly var c = ref _chains[i];
+            ref var c = ref _chains[i];
             if (!world.TryFindActor(c.SourceEntityId, out var src) || !world.TryFindActor(c.TargetEntityId, out var dst))
                 continue;
+            if (!c.HasInitialDistance)
+            {
+                c.InitialDistanceYalms = Vector2.Distance(src.PosXZ, dst.PosXZ);
+                c.HasInitialDistance = true;
+            }
+
+            var breakDistance = ResolveBreakDistance(in c);
             sink.SubmitRadarMarker(new RadarMarkerSpec { Id = (uint)(7200 + i), Kind = RadarMarkerKind.LineLink, PosXZ = src.PosXZ, SecondaryXZ = dst.PosXZ, Label = "CHAIN" });
             if (selfId != c.SourceEntityId && selfId != c.TargetEntityId) continue;
             var partner = selfId == c.SourceEntityId ? dst : src;
@@ -320,17 +352,40 @@ public sealed class Chains : EncounterComponent
             {
                 RuleId = 7200u ^ TetherId, Kind = CoupledBandKind.PairDistanceBand,
                 PartnerEntityId = partner.EntityId, AnchorXZ = partner.PosXZ,
-                MinDistanceYalms = BreakDistanceYalms, StartSec = c.CreatedAtSec,
+                MinDistanceYalms = breakDistance, StartSec = c.CreatedAtSec,
                 EndSec = c.CreatedAtSec + DurationSec, Weight = 8f
             });
             sink.SubmitGoal(new GoalHintSpec
             {
-                Kind = GoalHintKind.StayOutside, TargetXZ = partner.PosXZ, RadiusYalms = BreakDistanceYalms,
+                Kind = GoalHintKind.StayOutside, TargetXZ = partner.PosXZ, RadiusYalms = breakDistance,
                 TargetEntityId = partner.EntityId,
                 TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
                 Weight = 8f, StartSec = c.CreatedAtSec, EndSec = c.CreatedAtSec + DurationSec, IsMandatory = true
             });
         }
+    }
+
+    private static void CaptureInitialDistance(ref ChainEntry entry, in EncounterWorldView world)
+    {
+        if (entry.HasInitialDistance)
+            return;
+        if (world.TryFindActor(entry.SourceEntityId, out var src) && world.TryFindActor(entry.TargetEntityId, out var dst))
+        {
+            entry.InitialDistanceYalms = Vector2.Distance(src.PosXZ, dst.PosXZ);
+            entry.HasInitialDistance = true;
+        }
+    }
+
+    private float ResolveBreakDistance(in ChainEntry entry)
+    {
+        if (!entry.HasInitialDistance)
+            return BreakDistanceYalms;
+        if (UseRelativeBreakDistance)
+            return MathF.Max(2f, entry.InitialDistanceYalms + RelativeBreakDeltaYalms);
+        // 默认兼容绝对拉断距；当建链初始间距已不小于阈值时补充相对增量，避免 L0Stay 站死不拉断。
+        if (RelativeBreakDeltaYalms > 0f && entry.InitialDistanceYalms >= BreakDistanceYalms)
+            return entry.InitialDistanceYalms + RelativeBreakDeltaYalms;
+        return BreakDistanceYalms;
     }
 
     private void RemoveAt(int index)
