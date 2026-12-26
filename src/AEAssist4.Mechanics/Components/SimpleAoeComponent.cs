@@ -23,6 +23,7 @@ public sealed class SimpleAoeComponent : EncounterComponent
     public const int MaxActiveCasts = 32;
 
     private const int MaxFutureSteps = 2;
+    private const float DelayedEventCastStaleTimeoutSec = 6.0f;
 
     private struct ActiveCast
     {
@@ -185,9 +186,41 @@ public sealed class SimpleAoeComponent : EncounterComponent
         if (cast.ActionId != ActionId || _clearOnEventCastActionId != 0u || _delayAfterCastSec > 0f)
             return;
 
+        RemoveCastsByCaster(caster.EntityId);
+    }
+
+    /// <inheritdoc />
+    public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (IsGateAction(cast.ActionId) && _gateActiveCount > 0)
+            _gateActiveCount--;
+
+        if (cast.ActionId != ActionId)
+            return;
+
+        RemoveCastsByCaster(caster.EntityId);
+    }
+
+    /// <inheritdoc />
+    public override void OnActorDeath(in EncounterActor actor, float nowSec) => RemoveNonDelayedCastsByCaster(actor.EntityId);
+
+    /// <inheritdoc />
+    public override void OnActorDestroyed(in EncounterActor actor, float nowSec) => RemoveNonDelayedCastsByCaster(actor.EntityId);
+
+    private void RemoveCastsByCaster(ulong casterId)
+    {
         for (var i = _count - 1; i >= 0; i--)
         {
-            if (!_casts[i].IsDelayedQueueItem && _casts[i].CasterId == caster.EntityId)
+            if (_casts[i].CasterId == casterId)
+                RemoveAt(i);
+        }
+    }
+
+    private void RemoveNonDelayedCastsByCaster(ulong casterId)
+    {
+        for (var i = _count - 1; i >= 0; i--)
+        {
+            if (!_casts[i].IsDelayedQueueItem && _casts[i].CasterId == casterId)
                 RemoveAt(i);
         }
     }
@@ -226,7 +259,21 @@ public sealed class SimpleAoeComponent : EncounterComponent
                 }
             }
 
-            if (world.NowSec > c.EndSec + 0.15f && (!c.IsDelayedQueueItem || _clearOnEventCastActionId == 0u) && !stillCastingSame)
+            if (!c.IsDelayedQueueItem && hasLiveCaster && actor.IsDead)
+            {
+                RemoveAt(i);
+                continue;
+            }
+
+            if (c.IsDelayedQueueItem && _clearOnEventCastActionId != 0u)
+            {
+                if (world.NowSec > MathF.Max(c.EndSec, c.ActivateAtSec) + DelayedEventCastStaleTimeoutSec && !stillCastingSame)
+                {
+                    RemoveAt(i);
+                    continue;
+                }
+            }
+            else if (world.NowSec > c.EndSec + 0.15f && !stillCastingSame)
             {
                 RemoveAt(i);
                 continue;

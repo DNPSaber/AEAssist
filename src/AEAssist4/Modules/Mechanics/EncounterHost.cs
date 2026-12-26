@@ -347,13 +347,17 @@ public sealed class EncounterHost : IDisposable
     /// <summary>Resets per-run state atomically on wipe or combat end (without unloading duty assets).</summary>
     public void ResetRun() => ResetRun(preserveStage: false);
 
-    /// <summary>重置单局状态；<paramref name="preserveStage"/> 为 true 时保留多阶段副本当前阶段。</summary>
+    /// <summary>重置单局状态；<paramref name="preserveStage"/> 为 true 时保留多阶段副本已完成阶段与单模块状态机阶段，同时清空全部活跃组件与 ECS 瞬态危险以对齐时钟纪元。</summary>
     public void ResetRun(bool preserveStage)
     {
         _runState.ResetRun();
         _worldTracker.Reset();
         if (!preserveStage)
             _activeScriptResult?.Script?.ResetRun();
+        else if (_activeScriptResult?.Script is MultiBossEncounterScript multi)
+            multi.ResetActiveStageState();
+        else if (_activeScriptResult?.Script is EncounterModule module)
+            module.ResetTransientCombatState();
         _lastActiveModule = null;
     }
 

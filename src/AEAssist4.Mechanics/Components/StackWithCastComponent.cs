@@ -7,6 +7,7 @@ namespace AEAssist4.Mechanics;
 public sealed class StackWithCastComponent : EncounterComponent
 {
     private bool _active;
+    private ulong _casterId;
     private ulong _targetId;
     private float _startSec;
     private float _endSec;
@@ -60,6 +61,7 @@ public sealed class StackWithCastComponent : EncounterComponent
     public override void Reset()
     {
         _active = false;
+        _casterId = 0UL;
         _targetId = 0UL;
         _remainingRepeats = 0;
     }
@@ -81,10 +83,47 @@ public sealed class StackWithCastComponent : EncounterComponent
         if (cast.ActionId != ActionId)
             return;
         _active = true;
+        _casterId = caster.EntityId;
         _targetId = cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.CastTargetId;
         _startSec = nowSec;
         _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + DefaultDurationSec;
         _remainingRepeats = RepeatCount;
+    }
+
+    /// <inheritdoc />
+    public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (_active
+            && cast.ActionId == ActionId
+            && _remainingRepeats == RepeatCount
+            && (_casterId == 0UL || caster.EntityId == _casterId))
+        {
+            _active = false;
+            _casterId = 0UL;
+            _targetId = 0UL;
+        }
+    }
+
+    /// <inheritdoc />
+    public override void OnActorDeath(in EncounterActor actor, float nowSec)
+    {
+        if (_active && ((_casterId != 0UL && _casterId == actor.EntityId) || _targetId == actor.EntityId))
+        {
+            _active = false;
+            _casterId = 0UL;
+            _targetId = 0UL;
+        }
+    }
+
+    /// <inheritdoc />
+    public override void OnActorDestroyed(in EncounterActor actor, float nowSec)
+    {
+        if (_active && ((_casterId != 0UL && _casterId == actor.EntityId) || _targetId == actor.EntityId))
+        {
+            _active = false;
+            _casterId = 0UL;
+            _targetId = 0UL;
+        }
     }
 
     /// <inheritdoc />

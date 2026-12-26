@@ -273,6 +273,15 @@ public abstract class EncounterModule
         OnInitializeComponents();
     }
 
+    /// <summary>清空全部活跃组件的瞬态危险与运行缓冲（保留当前状态机阶段，供非团灭脱战同步时钟纪元）。</summary>
+    public virtual void ResetTransientCombatState()
+    {
+        for (var i = 0; i < _persistentCount; i++)
+            _persistentComponents[i].Reset();
+        for (var i = 0; i < _stageCount; i++)
+            _stageComponents[i].Reset();
+    }
+
     /// <summary>每帧推进状态机与全部激活组件（零堆分配）。</summary>
     public virtual void Update(in EncounterWorldView world)
     {
@@ -485,6 +494,14 @@ public abstract class EncounterModule
         OnEcsDispatch(new MechEvent { Kind = MechEventKind.CastFinished, TimeSec = nowSec, SourceEntityId = caster.EntityId, TargetEntityId = cast.TargetEntityId, Id = cast.ActionId, PosXZ = cast.LocationXZ, HasPos = cast.HasLocation, FacingRad = cast.RotationRad });
         for (var i = 0; i < _persistentCount; i++) _persistentComponents[i].OnCastFinished(in caster, in cast, nowSec);
         for (var i = 0; i < _stageCount; i++) _stageComponents[i].OnCastFinished(in caster, in cast, nowSec);
+    }
+
+    /// <summary>派发咏唱打断/取消事件。</summary>
+    public void DispatchCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        OnEcsDispatch(new MechEvent { Kind = MechEventKind.CastInterrupted, TimeSec = nowSec, SourceEntityId = caster.EntityId, TargetEntityId = cast.TargetEntityId, Id = cast.ActionId, PosXZ = cast.LocationXZ, HasPos = cast.HasLocation, FacingRad = cast.RotationRad });
+        for (var i = 0; i < _persistentCount; i++) _persistentComponents[i].OnCastCancelled(in caster, in cast, nowSec);
+        for (var i = 0; i < _stageCount; i++) _stageComponents[i].OnCastCancelled(in caster, in cast, nowSec);
     }
 
     /// <summary>派发战果结算事件。</summary>

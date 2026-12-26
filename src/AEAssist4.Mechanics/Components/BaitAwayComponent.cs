@@ -123,6 +123,33 @@ public sealed class BaitAwayComponent : EncounterComponent
     }
 
     /// <inheritdoc />
+    public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (ActionId == 0u || cast.ActionId != ActionId)
+            return;
+        for (var i = _count - 1; i >= 0; i--)
+        {
+            if ((_baits[i].TriggerMask & BaitTriggerKind.Cast) != 0 && _baits[i].SourceId == caster.EntityId)
+                RemoveAt(i);
+        }
+    }
+
+    /// <inheritdoc />
+    public override void OnActorDeath(in EncounterActor actor, float nowSec) => RemoveByActor(actor.EntityId);
+
+    /// <inheritdoc />
+    public override void OnActorDestroyed(in EncounterActor actor, float nowSec) => RemoveByActor(actor.EntityId);
+
+    private void RemoveByActor(ulong actorId)
+    {
+        for (var i = _count - 1; i >= 0; i--)
+        {
+            if (_baits[i].SourceId == actorId || _baits[i].TargetId == actorId)
+                RemoveAt(i);
+        }
+    }
+
+    /// <inheritdoc />
     public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
     {
         if (IconId == 0u || iconId != IconId || targetEntityId == 0UL)

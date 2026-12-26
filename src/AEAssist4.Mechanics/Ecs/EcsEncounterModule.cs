@@ -69,6 +69,17 @@ public abstract class EcsEncounterModule : EncounterModule, IEcsEncounterScript
     }
 
     /// <inheritdoc />
+    public override void ResetTransientCombatState()
+    {
+        _mechWorld.ResetRun();
+        _pendingEventCount = 0;
+        base.ResetTransientCombatState();
+        _mechWorld.EffectiveArenaBounds = DefaultBounds;
+        ArenaCompositionSystem.Run(_mechWorld, _blueprint);
+        CurrentBounds = _mechWorld.EffectiveArenaBounds;
+    }
+
+    /// <inheritdoc />
     public override void Update(in EncounterWorldView world)
     {
         _mechWorld.NowSec = world.NowSec;

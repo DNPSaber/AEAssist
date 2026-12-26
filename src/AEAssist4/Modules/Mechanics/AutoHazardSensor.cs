@@ -167,17 +167,18 @@ public sealed class AutoHazardSensor
             && engineOwnedActionIds.IsEmpty
             && engineOwnedHeadmarkerIds.IsEmpty
             && engineOwnedTetherIds.IsEmpty;
+        var allowGenericEventHazards = frame.Player.InCombat != false;
         if (!suppressAllGeneric)
         {
-            IngestEvents(frame.Events.Events.Span, nowSec, playerId, party, engineOwnedActionIds, engineOwnedHeadmarkerIds, engineOwnedTetherIds);
+            IngestEvents(frame.Events.Events.Span, nowSec, playerId, party, engineOwnedActionIds, engineOwnedHeadmarkerIds, engineOwnedTetherIds, allowGenericEventHazards);
             if (_eventCapture is not null)
             {
                 var peeked = _eventCapture.CopyPendingEvents(_captureScratch, out _);
                 if (peeked > 0)
-                    IngestEvents(_captureScratch.AsSpan(0, peeked), nowSec, playerId, party, engineOwnedActionIds, engineOwnedHeadmarkerIds, engineOwnedTetherIds);
+                    IngestEvents(_captureScratch.AsSpan(0, peeked), nowSec, playerId, party, engineOwnedActionIds, engineOwnedHeadmarkerIds, engineOwnedTetherIds, allowGenericEventHazards);
             }
 
-            PruneExpiredEvents(nowSec);
+            PruneExpiredEvents(nowSec, playerId, in playerSnapshot, entities, party);
         }
         else if (_activeEventHazardCount > 0 || _stackCarrierCount > 0)
         {
@@ -228,7 +229,7 @@ public sealed class AutoHazardSensor
         }
 
         // 1b. 对刚结束咏唱且尚未被 ActionEffect 确认的自动读条施加穿尾延迟余量，防近战提前踩入服务端延迟快照。
-        PromoteFinishedLiveCastsToTrailing(nowSec, engineOwnedActionIds);
+        PromoteFinishedLiveCastsToTrailing(nowSec, entities, engineOwnedActionIds);
         for (var i = _trailingCastCount - 1; i >= 0; i--)
         {
             if (nowSec >= _trailingCasts[i].ExpireAtSec || IsEngineOwnedActionId(_trailingCasts[i].ActionId, engineOwnedActionIds))
@@ -327,7 +328,8 @@ public sealed class AutoHazardSensor
         ReadOnlySpan<PartyMemberSnapshot> party,
         ReadOnlySpan<uint> engineOwnedActionIds,
         ReadOnlySpan<uint> engineOwnedHeadmarkerIds,
-        ReadOnlySpan<uint> engineOwnedTetherIds)
+        ReadOnlySpan<uint> engineOwnedTetherIds,
+        bool allowGenericEventHazards)
     {
         for (var i = 0; i < events.Length; i++)
         {
@@ -347,6 +349,10 @@ public sealed class AutoHazardSensor
                 RemoveTrailingCast(ev.ActorObjectId, ev.ActionId);
                 continue;
             }
+
+            // 明确脱战时不从通用头标/连线/MapEffect 新建临时 AoE 禁区（序号游标与清除事件仍正常推进）。
+            if (!allowGenericEventHazards)
+                continue;
 
             if (ev.Kind == CombatEventKind.Headmarker)
             {
@@ -495,7 +501,7 @@ public sealed class AutoHazardSensor
         }
     }
 
-    private void PromoteFinishedLiveCastsToTrailing(float nowSec, ReadOnlySpan<uint> engineOwnedActionIds)
+    private void PromoteFinishedLiveCastsToTrailing(float nowSec, ReadOnlySpan<EntitySnapshot> entities, ReadOnlySpan<uint> engineOwnedActionIds)
     {
         var trailingMarginSec = LatencyBudgetModel.Default.ComputeTrailingReentryMarginSec(confirmedByActionEffect: false);
         for (var i = _liveCastCount - 1; i >= 0; i--)
@@ -511,7 +517,8 @@ public sealed class AutoHazardSensor
 
             if (trailingMarginSec <= 0f
                 || finished.LastRemainingSec > TrailingArmMaxRemainingSec
-                || IsEngineOwnedActionId(finished.ActionId, engineOwnedActionIds))
+                || IsEngineOwnedActionId(finished.ActionId, engineOwnedActionIds)
+                || IsEntityDead(finished.CasterId, entities))
             {
                 continue;
             }
@@ -683,9 +690,9 @@ public sealed class AutoHazardSensor
         _eventHazards[oldestIndex] = hazard;
     }
 
-    private void RemoveTrackedTethers(ulong sourceEntityId, uint tetherId)
+    private void RemoveTrackedTethers(ulong entityId, uint tetherId)
     {
-        if (sourceEntityId == 0UL)
+        if (entityId == 0UL)
             return;
 
         var i = 0;
@@ -693,7 +700,7 @@ public sealed class AutoHazardSensor
         {
             ref readonly var h = ref _eventHazards[i];
             if (h.EventKind == CombatEventKind.Tether
-                && h.SourceEntityId == sourceEntityId
+                && (h.SourceEntityId == entityId || h.TargetEntityId == entityId)
                 && (tetherId == 0u || h.ActionId == tetherId))
             {
                 _activeEventHazardCount--;
@@ -706,12 +713,26 @@ public sealed class AutoHazardSensor
         }
     }
 
-    private void PruneExpiredEvents(float nowSec)
+    private void PruneExpiredEvents(
+        float nowSec,
+        ulong playerId,
+        in PlayerSnapshot player,
+        ReadOnlySpan<EntitySnapshot> entities,
+        ReadOnlySpan<PartyMemberSnapshot> party)
     {
         var i = 0;
         while (i < _activeEventHazardCount)
         {
-            if (_eventHazards[i].EndSec <= nowSec)
+            ref readonly var h = ref _eventHazards[i];
+            var deadOwner = h.EventKind switch
+            {
+                CombatEventKind.Headmarker => IsEntityDead(h.TargetEntityId, playerId, in player, entities, party),
+                CombatEventKind.Tether => IsEntityDead(h.SourceEntityId, playerId, in player, entities, party)
+                    || IsEntityDead(h.TargetEntityId, playerId, in player, entities, party),
+                _ => false
+            };
+
+            if (h.EndSec <= nowSec || deadOwner)
             {
                 _activeEventHazardCount--;
                 _eventHazards[i] = _eventHazards[_activeEventHazardCount];
@@ -1090,6 +1111,11 @@ public sealed class AutoHazardSensor
         {
             if (playerId != 0UL && (ev.TargetEntityId == playerId || ev.SourceEntityId == playerId))
                 return false;
+            if (IsEntityDead(ev.SourceEntityId, playerId, in player, entities, party)
+                || IsEntityDead(ev.TargetEntityId, playerId, in player, entities, party))
+            {
+                return false;
+            }
             if (!TryResolveEntityPos(ev.SourceEntityId, playerId, entities, party, in player, out var a)
                 || !TryResolveEntityPos(ev.TargetEntityId, playerId, entities, party, in player, out var b))
             {
@@ -1106,9 +1132,13 @@ public sealed class AutoHazardSensor
             return true;
         }
 
-        // 自身头顶标点（如分散点名）随自身移动，不可当作阻挡自身的静态障碍。
-        if (ev.EventKind == CombatEventKind.Headmarker && playerId != 0UL && ev.TargetEntityId == playerId)
+        // 自身头顶标点（如分散点名）随自身移动，不可当作阻挡自身的静态障碍；目标死亡则立即跳过。
+        if (ev.EventKind == CombatEventKind.Headmarker
+            && ((playerId != 0UL && ev.TargetEntityId == playerId)
+                || IsEntityDead(ev.TargetEntityId, playerId, in player, entities, party)))
+        {
             return false;
+        }
 
         Vector2 origin;
         if (ev.HasFixedOrigin)
@@ -1187,6 +1217,48 @@ public sealed class AutoHazardSensor
         }
 
         posXZ = Vector2.Zero;
+        return false;
+    }
+
+    private static bool IsEntityDead(ulong objectId, ReadOnlySpan<EntitySnapshot> entities)
+    {
+        if (objectId == 0UL)
+            return false;
+
+        for (var i = 0; i < entities.Length; i++)
+        {
+            if (entities[i].ObjectId == objectId)
+                return entities[i].IsDead == true;
+        }
+
+        return false;
+    }
+
+    private static bool IsEntityDead(
+        ulong objectId,
+        ulong playerId,
+        in PlayerSnapshot player,
+        ReadOnlySpan<EntitySnapshot> entities,
+        ReadOnlySpan<PartyMemberSnapshot> party)
+    {
+        if (objectId == 0UL)
+            return false;
+
+        if (playerId != 0UL && objectId == playerId)
+            return player.IsDead == true;
+
+        for (var i = 0; i < entities.Length; i++)
+        {
+            if (entities[i].ObjectId == objectId)
+                return entities[i].IsDead == true;
+        }
+
+        for (var i = 0; i < party.Length; i++)
+        {
+            if (party[i].ObjectId == objectId)
+                return party[i].IsDead == true;
+        }
+
         return false;
     }
 

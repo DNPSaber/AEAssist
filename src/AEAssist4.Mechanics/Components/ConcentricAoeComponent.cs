@@ -14,6 +14,8 @@ public sealed class ConcentricAoeComponent : EncounterComponent
     private readonly float _intervalSec;
     private readonly bool _reverseOrder;
     private int _currentIndex = -1;
+    private ulong _casterId;
+    private bool _hasAdvanced;
     private Vector2 _centerXZ;
     private float _nextHitSec;
 
@@ -38,7 +40,12 @@ public sealed class ConcentricAoeComponent : EncounterComponent
     public int CurrentStepIndex => _currentIndex;
 
     /// <inheritdoc />
-    public override void Reset() => _currentIndex = -1;
+    public override void Reset()
+    {
+        _currentIndex = -1;
+        _casterId = 0UL;
+        _hasAdvanced = false;
+    }
 
     /// <inheritdoc />
     public override void RegisterOwnedIds(IMechanicSink sink)
@@ -55,9 +62,25 @@ public sealed class ConcentricAoeComponent : EncounterComponent
     {
         if (_actionIds.Length == 0 || cast.ActionId != _actionIds[0])
             return;
+        _casterId = caster.EntityId;
+        _hasAdvanced = false;
         _centerXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
         _currentIndex = _reverseOrder ? _actionIds.Length - 1 : 0;
         _nextHitSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f;
+    }
+
+    /// <inheritdoc />
+    public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (_currentIndex >= 0
+            && !_hasAdvanced
+            && _actionIds.Length > 0
+            && cast.ActionId == _actionIds[0]
+            && (_casterId == 0UL || caster.EntityId == _casterId))
+        {
+            _currentIndex = -1;
+            _casterId = 0UL;
+        }
     }
 
     /// <inheritdoc />
@@ -68,11 +91,27 @@ public sealed class ConcentricAoeComponent : EncounterComponent
         if (cast.ActionId != _actionIds[_currentIndex])
             return;
 
+        _hasAdvanced = true;
         _currentIndex += _reverseOrder ? -1 : 1;
         if (_currentIndex < 0 || _currentIndex >= _actionIds.Length)
+        {
             _currentIndex = -1;
+            _casterId = 0UL;
+            _hasAdvanced = false;
+        }
         else
             _nextHitSec = nowSec + _intervalSec;
+    }
+
+    /// <inheritdoc />
+    public override void Update(in EncounterWorldView world)
+    {
+        if (_currentIndex >= 0 && world.NowSec > _nextHitSec + (_intervalSec * 2f))
+        {
+            _currentIndex = -1;
+            _casterId = 0UL;
+            _hasAdvanced = false;
+        }
     }
 
     /// <inheritdoc />

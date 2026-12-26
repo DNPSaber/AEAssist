@@ -164,6 +164,13 @@ public abstract class MultiBossEncounterScript : IEncounterScript
         _activeIndex = -1;
     }
 
+    /// <summary>仅重置当前活跃阶段的瞬态危险与组件状态，保留已完成阶段位掩码与阶段索引（供非团灭脱战时同步时钟纪元）。</summary>
+    public void ResetActiveStageState()
+    {
+        if (ActiveBossModule is { } active)
+            active.ResetTransientCombatState();
+    }
+
     /// <inheritdoc />
     public virtual void ApplyStrategy(DutyStrategySelection? selection)
     {
