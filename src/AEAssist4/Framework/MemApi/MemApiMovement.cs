@@ -2,6 +2,8 @@ using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
+using AEAssist4.Mechanics;
+using Dalamud.Game.Config;
 using Dalamud.Hooking;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
@@ -15,7 +17,7 @@ namespace AEAssist4.Framework.MemApi;
 
 /// <summary>
 /// 角色原生 <c>RMIWalk</c> 移动结算 Hook 适配器（严禁 SetPos 瞬移、无 WASD 轮询、无 <c>/automove</c> 兜底；
-/// 默认不激活、不启用 Hook，显式启用后经相机投影写入 <c>sumLeft/sumForward</c> 并清零 <c>haveBackwardOrStrafe</c>，
+/// 默认不激活、不启用 Hook，启用后按游戏移动模式投影到 <c>sumLeft/sumForward</c> 并清零 <c>haveBackwardOrStrafe</c>，
 /// 外部 <see cref="Stop"/> 时禁用 Hook，不在 Detour 栈内自禁）。
 /// </summary>
 [Service(typeof(IMemApiMovement))]
@@ -24,8 +26,11 @@ namespace AEAssist4.Framework.MemApi;
 internal sealed unsafe class MemApiMovement(
     IGameInteropProvider interop,
     IObjectTable objectTable,
+    IGameConfig gameConfig,
     IFramework? framework = null) : IMemApiMovement, IDisposable
 {
+    internal enum MovementBasis : byte { Unavailable, Character, Camera }
+
     // FFXIV 角色基础移动速度常量（雅尔姆/秒）。
     private const float BaseRunSpeedYalms = 6.0f;
     private const float WalkSpeedYalms = 2.4f;
@@ -50,6 +55,7 @@ internal sealed unsafe class MemApiMovement(
     private Hook<RmiWalkDelegate>? _rmiWalkHook;
     private bool _rmiWalkAttempted;
     private volatile bool _overrideActive;
+    private MovementBasis _movementBasis;
     private volatile bool _userManualInputInHook;
     private Vector3? _desiredDirection;
     private Vector3? _desiredDestination;
@@ -345,6 +351,14 @@ internal sealed unsafe class MemApiMovement(
 
     private void ActivateMovementControl()
     {
+        // UiControl 随键鼠/手柄配置切换。在框架线程发出移动请求时读取，避免在原生回调中查询配置。
+        _movementBasis = ReadMovementBasis(gameConfig);
+        if (_movementBasis == MovementBasis.Unavailable)
+        {
+            Stop();
+            return;
+        }
+
         if (!EnsureRmiWalkHook())
         {
             ClearOverrideState();
@@ -444,10 +458,9 @@ internal sealed unsafe class MemApiMovement(
         _smoothedWorldDir = smoothedXZ;
         _hasSmoothedWorldDir = true;
 
-        if (!TryComputeCameraRelativeInput(new Vector3(smoothedXZ.X, 0f, smoothedXZ.Y), out var left, out var forward))
+        if (!TryComputeMovementInput(new Vector3(smoothedXZ.X, 0f, smoothedXZ.Y), out var left, out var forward))
             return;
 
-        // 无论 Standard/Legacy 模式均按相机水平前/左轴精确投影世界方向，避免盲目 SetRotation + forward=1；
         // 清零 haveBackwardOrStrafe 防止 Standard 模式将侧移/后退钳制为 2.4y/s 降速。
         *sumLeft = left;
         *sumForward = forward;
@@ -507,14 +520,45 @@ internal sealed unsafe class MemApiMovement(
             || MathF.Abs(sumTurnLeft) > threshold;
     }
 
-    private bool TryComputeCameraRelativeInput(Vector3 worldDir, out float sumLeft, out float sumForward)
+    internal static MovementBasis ReadMovementBasis(IGameConfig config)
+    {
+        try
+        {
+            if (config.TryGet(UiControlOption.MoveMode, out uint mode))
+            {
+                return mode switch
+                {
+                    0 => MovementBasis.Character, // 标准
+                    1 => MovementBasis.Camera,    // 传统
+                    _ => MovementBasis.Unavailable,
+                };
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // 读图或卸载时配置可能暂不可用。下次请求重新读取，不沿用旧模式。
+        }
+
+        return MovementBasis.Unavailable;
+    }
+
+    private bool TryComputeMovementInput(Vector3 worldDir, out float sumLeft, out float sumForward)
     {
         sumLeft = 0f;
         sumForward = 0f;
 
         try
         {
-            if (Control.StaticAddressPointers.pInstance == null)
+            // 标准模式按角色当前朝向解释轴值，施法自动面向等操作会改变该朝向。
+            // 每次结算时读取，避免强制转身干扰凝视或玩家操作。
+            if (_movementBasis == MovementBasis.Character)
+            {
+                var player = objectTable.LocalPlayer;
+                return player is not null && TryProjectWorldDirectionToCharacter(
+                    player.Rotation, worldDir, out sumLeft, out sumForward);
+            }
+
+            if (_movementBasis != MovementBasis.Camera || Control.StaticAddressPointers.pInstance == null)
                 return false;
             var cameraManager = CameraManager.Instance();
             var camera = cameraManager != null ? cameraManager->GetActiveCamera() : null;
@@ -530,6 +574,14 @@ internal sealed unsafe class MemApiMovement(
         }
     }
 
+    internal static bool TryProjectWorldDirectionToCharacter(
+        float rotation, Vector3 worldDir, out float sumLeft, out float sumForward)
+    {
+        sumLeft = sumForward = 0f;
+        return float.IsFinite(rotation) && TryProjectToAxes(
+            MechanicsMath.DirectionFromFacing(rotation), worldDir, out sumLeft, out sumForward);
+    }
+
     /// <summary>
     /// 经相机视图矩阵水平右轴 <c>(M11, M31)</c> 构造正交水平前/左基底并投影世界方向，
     /// 在近垂直俯视角（前向量水平分量趋零）下依然保持数值稳定；仅在右轴退化时回退前向列。
@@ -543,14 +595,12 @@ internal sealed unsafe class MemApiMovement(
         sumLeft = 0f;
         sumForward = 0f;
 
-        Vector2 camLeft;
         Vector2 camForward;
         var camRight = new Vector2(view.M11, view.M31);
         var rightLenSq = camRight.LengthSquared();
         if (float.IsFinite(rightLenSq) && rightLenSq >= 1e-6f)
         {
             camRight /= MathF.Sqrt(rightLenSq);
-            camLeft = -camRight;
             // FFXIV 右手系 (+X 东, +Y 上, +Z 南)：Up(0,1,0) × Right(rx,0,rz) = (rz, 0, -rx)。
             camForward = new Vector2(camRight.Y, -camRight.X);
         }
@@ -561,17 +611,24 @@ internal sealed unsafe class MemApiMovement(
             if (!float.IsFinite(fwdLenSq) || fwdLenSq < 1e-6f)
                 return false;
             camForward /= MathF.Sqrt(fwdLenSq);
-            camLeft = new Vector2(camForward.Y, -camForward.X);
         }
 
+        return TryProjectToAxes(camForward, worldDir, out sumLeft, out sumForward);
+    }
+
+    private static bool TryProjectToAxes(
+        Vector2 forward, Vector3 worldDir, out float sumLeft, out float sumForward)
+    {
+        sumLeft = sumForward = 0f;
         var target = new Vector2(worldDir.X, worldDir.Z);
         var lenSq = target.LengthSquared();
         if (!float.IsFinite(lenSq) || lenSq < 1e-6f)
             return false;
         target /= MathF.Sqrt(lenSq);
 
-        sumForward = Math.Clamp(Vector2.Dot(target, camForward), -1f, 1f);
-        sumLeft = Math.Clamp(Vector2.Dot(target, camLeft), -1f, 1f);
+        var left = new Vector2(forward.Y, -forward.X);
+        sumForward = Math.Clamp(Vector2.Dot(target, forward), -1f, 1f);
+        sumLeft = Math.Clamp(Vector2.Dot(target, left), -1f, 1f);
         return true;
     }
 }

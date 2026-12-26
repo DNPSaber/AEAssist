@@ -208,7 +208,7 @@ public sealed class MovementSmoothAndRecoveryTests
     {
         var interop = DispatchProxyStub.Create<IGameInteropProvider>((_, _) => throw new NotSupportedException());
         var objectTable = DispatchProxyStub.Create<IObjectTable>((_, _) => DispatchProxyStub.Default(typeof(object)));
-        using var movement = new MemApiMovement(interop, objectTable);
+        using var movement = new MemApiMovement(interop, objectTable, new MockGameConfig().Service);
 
         Assert.False(movement.IsManualMovementActive());
     }

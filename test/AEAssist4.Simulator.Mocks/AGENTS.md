@@ -6,7 +6,7 @@
 
 - 装配：`SimulatorEnvironment` (`EnvironmentMember`/`AdapterVerdict`/`AdapterLedgerEntry`/`NarrowPortBinding`/`FrameworkUpdateSuppression`), `MockDalamudHost`
 - 对象视图 (`WorldGameObject.cs`)：`WorldGameObject`, `WorldCharacter`, `WorldBattleChara`, `WorldPlayerCharacter`, `WorldPartyMember`, `WorldObjects`, `WorldObjectFacts`, `WorldObjectReader`, `WorldCustomizeData`
-- Dalamud：`MockBuddyList`, `MockChatGui`, `MockClientState`, `MockCommandManager`, `MockCondition`, `MockDataManager`, `MockDebouncer`, `MockDtrBar`, `MockDutyState`, `MockFramework`, `MockGameInteropProvider`, `MockJobGauges`, `MockKeyState`, `MockManifest`, `MockObjectTable`, `MockPartyList`, `MockPlayerState`, `MockPluginInterface` (`MockSanitizer`), `MockPluginLog`, `MockTargetManager`, `MockTextureProvider`, `MockToastGui`, `MockUiBuilder`, `MockWindowHost`
+- Dalamud：`MockBuddyList`, `MockChatGui`, `MockClientState`, `MockCommandManager`, `MockCondition`, `MockDataManager`, `MockDebouncer`, `MockDtrBar`, `MockDutyState`, `MockFramework`, `MockGameConfig`, `MockGameInteropProvider`, `MockJobGauges`, `MockKeyState`, `MockManifest`, `MockObjectTable`, `MockPartyList`, `MockPlayerState`, `MockPluginInterface` (`MockSanitizer`), `MockPluginLog`, `MockTargetManager`, `MockTextureProvider`, `MockToastGui`, `MockUiBuilder`, `MockWindowHost`
 - MemApi：`MockMemApiAction`, `MockMemApiCollision`, `MockMemApiCombat`, `MockMemApiCombatEventCapture`, `MockMemApiData`, `MockMemApiDuty`, `MockMemApiDutyControl`, `MockMemApiEventDialog`, `MockMemApiFieldMarkers`, `MockMemApiIcon`, `MockMemApiJobGauge`, `MockMemApiManualActions`, `MockMemApiMovement`, `MockMemApiNavigation`, `MockMemApiNpcRepair`, `MockMemApiReturn`, `MockMemApiWorldInteraction`, `MockTargetFacts`
 
 ## 环境面与替换边界
@@ -21,6 +21,7 @@
   - 无替身：`IMemApiTargetOutline` (`Address==0` 跳过), `IMemApiEnemyActionEffects`/`IMemApiDamageVfx`/`IMemApiCountdown`/`IMemApiStatus`（`Address==0` 返回 false）。
   - `IMemApiWorldProjection` 使用生产实现，模拟角色的 `Address == 0`，因此返回 false 并跳过原生相机读取。
 - `IKeyState` 由 `MockDalamudHost.MockKeyState` 单例替换。
+- `IGameConfig` 由 `MockDalamudHost.MockGameConfig` 提供；`MoveMode` 可设为 0、1 或 null（读取失败）。
 
 ## 约定与失败模式
 

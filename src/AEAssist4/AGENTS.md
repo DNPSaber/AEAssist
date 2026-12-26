@@ -1,13 +1,13 @@
 # AEAssist4 — 插件主工程（Core）
 
-`AEAssist4` 直接实现 `IDalamudPlugin`（`Plugin.cs`），经 `DalamudPackager` 生成 `AEAssist4.json` 与 `AEAssist4.deps.json` 并输出至 `Output/<Config>/AEAssist4/`。线上由 `Plugin` 构造注入 20 个 Dalamud 服务并转发至 `CoreEntry.Initialize`；离线模拟器与测试走 `CoreEntry.Initialize(IServiceCollection, overrides)` 重载。
+`AEAssist4` 直接实现 `IDalamudPlugin`（`Plugin.cs`），经 `DalamudPackager` 生成 `AEAssist4.json` 与 `AEAssist4.deps.json` 并输出至 `Output/<Config>/AEAssist4/`。线上由 `Plugin` 构造注入 21 个 Dalamud 服务并转发至 `CoreEntry.Initialize`；离线模拟器与测试走 `CoreEntry.Initialize(IServiceCollection, overrides)` 重载。
 
 ## 本目录顶层类型
 
-- `Plugin` — `IDalamudPlugin` 入口：构造注入 20 个 Dalamud 服务（不标 `[PluginService]`），委托 `CoreEntry.Initialize` 启动并在 `Dispose` 释放。
+- `Plugin` — `IDalamudPlugin` 入口：构造注入 21 个 Dalamud 服务（不标 `[PluginService]`），委托 `CoreEntry.Initialize` 启动并在 `Dispose` 释放。
 - `App` — 全局静态门面：`Resolve<T>()` / `GetServices<T>()` / `Loc()`，缓存 `IServiceProvider`、`BaseDirectory`、`CoreDirectory`、`ResourcesDirectory`、`LogDirectory`，持有唯一的 `IFramework.Update` 订阅点。
 - `CoreEntry` — 装配模块、Debug RPC、`HostCommandService`、`UiFontHandles`（同步 `UiGlass`/`UiMouse`）、`HostWindowSwitchboard`、窗口与浮层，挂接 `App.Shutdown`；由 `RuntimePathLayout` 解析目录与 `ACR/`/`TimelineSkills/`/`Timelines/`/`Duties/`/`Tools/`/`Log/`（开发落 `Output/<Cfg>/`；生产随包只读，持久化默认 `pluginConfigs/AEAssist4/`，支持 `DataRootOverride`）。加载后不自动打开 `MainWindow`。
-- `IDalamudHost` — 宿主服务袋（含 `IGameInteropProvider`、`IDutyState` 等）。
+- `IDalamudHost` — 宿主服务袋（含 `IGameInteropProvider`、`IDutyState`、`IGameConfig` 等）。
 - `DalamudServiceHost` — `IDalamudHost` 实现；`UiBuilder` 由 `IDalamudPluginInterface` 派生，构造参数比 `IDalamudHost` 属性少 1 个，数量与顺序与 `Plugin` 构造及 `CoreEntry.Initialize` 逐位一致。
 - `AssemblyInfo.cs` — 仅声明 `InternalsVisibleTo`（`AEAssist4.CombatRoutine.Tests`、`AEAssist4.CombatRoutine.Benchmarks`、`AEAssist4.Simulator`），无顶层类型。
 

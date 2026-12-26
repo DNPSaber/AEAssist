@@ -1273,6 +1273,7 @@ public static class EvalBardCommand
         public ICondition Condition => inner.Condition;
         public IDutyState DutyState => inner.DutyState;
         public IDtrBar DtrBar => inner.DtrBar;
+        public IGameConfig GameConfig => inner.GameConfig;
         public IChatGui ChatGui => inner.ChatGui;
         public IToastGui ToastGui => inner.ToastGui;
         public IBuddyList BuddyList => inner.BuddyList;

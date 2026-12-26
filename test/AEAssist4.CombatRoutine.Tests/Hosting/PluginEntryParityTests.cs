@@ -1,8 +1,13 @@
 using System.Reflection;
+using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Lifecycle;
+using AEAssist4.Simulation;
+using AEAssist4.Simulator.Mocks;
+using Dalamud.Game.Config;
 using Dalamud.Interface;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests;
@@ -30,7 +35,8 @@ public sealed class PluginEntryParityTests
         IKeyState keyState,
         IGameInteropProvider gameInteropProvider,
         IDutyState dutyState,
-        IDtrBar dtrBar);
+        IDtrBar dtrBar,
+        IGameConfig gameConfig);
 
     [Fact]
     public void PluginImplementsIDalamudPluginWithConstructorMatchingIDalamudHost()
@@ -49,6 +55,29 @@ public sealed class PluginEntryParityTests
             .ToArray();
 
         Assert.Equal(hostPropertyTypes, ctorParamTypes);
+    }
+
+    [Fact]
+    public void GameConfigResolvesFromTheHostAndReadsTheActiveMoveMode()
+    {
+        using var host = new MockDalamudHost(new SimulatedCombatWorld());
+        var services = new ServiceCollection();
+        services.AddSingleton<IDalamudHost>(host);
+        ServiceRegistrar.Register(services);
+        using var provider = services.BuildServiceProvider();
+        var config = provider.GetRequiredService<IGameConfig>();
+        Assert.Same(host.GameConfig, config);
+
+        Assert.False(config.TryGet(UiControlOption.MoveMode, out uint moveMode));
+        Assert.Equal(0u, moveMode);
+
+        host.MockGameConfig.MoveMode = 0u;
+        Assert.True(config.TryGet(UiControlOption.MoveMode, out moveMode));
+        Assert.Equal(0u, moveMode);
+
+        host.MockGameConfig.MoveMode = 1u;
+        Assert.True(config.TryGet(UiControlOption.MoveMode, out moveMode));
+        Assert.Equal(1u, moveMode);
     }
 
     [Fact]
