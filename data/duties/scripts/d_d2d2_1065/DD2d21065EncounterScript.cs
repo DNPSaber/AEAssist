@@ -97,16 +97,28 @@ public sealed class DD2d21065EncounterScript : MultiBossEncounterScript
             {
                 if (!_active || !world.TryFindActor(_casterId, out var caster))
                     return;
+                var selfId = world.Player.EntityId;
                 for (var i = 0; i < world.Party.Length; i++)
                 {
                     ref readonly var member = ref world.Party[i];
-                    if (member.IsDead)
+                    if (member.IsDead || member.EntityId == selfId)
                         continue;
                     var delta = member.PosXZ - caster.PosXZ;
                     if (delta.LengthSquared() < 0.01f)
                         continue;
                     var facing = MechanicsMath.FacingFromDirection(delta);
-                    sink.SubmitHazard(HazardSpec.Rect(caster.PosXZ, facing, 64.9f, 2.5f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: HitActionId + (uint)i, dangerWeight: 1.5f));
+                    sink.SubmitHazard(HazardSpec.Rect(
+                        caster.PosXZ,
+                        facing,
+                        64.9f,
+                        2.5f,
+                        MathF.Max(world.NowSec, _endSec - 0.35f),
+                        _endSec,
+                        certainty: HazardCertainty.AllyOwnedDynamic,
+                        ownerEntityId: member.EntityId,
+                        id: HitActionId + (uint)i,
+                        dangerWeight: 1.5f,
+                        actionId: HitActionId));
                 }
             }
         }
@@ -246,7 +258,7 @@ public sealed class DD2d21065EncounterScript : MultiBossEncounterScript
                 if (_shrunk)
                     sink.SetArenaBounds(ArenaBoundsSpec.Circle(center, 19.9f));
                 if (_warningActive)
-                    sink.SubmitHazard(HazardSpec.Donut(center, 19.9f, 27f, MathF.Max(world.NowSec, _warningEndSec - 0.35f), _warningEndSec, id: FumesActionId));
+                    sink.SubmitHazard(HazardSpec.Donut(center, 19.9f, 27f, MathF.Max(world.NowSec, _warningEndSec - 0.35f), _warningEndSec, id: FumesActionId, actionId: FumesActionId));
             }
         }
 
@@ -283,7 +295,7 @@ public sealed class DD2d21065EncounterScript : MultiBossEncounterScript
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
                 if (_active)
-                    sink.SubmitHazard(HazardSpec.Donut(center, 9f, 27f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: BodySlamActionId, dangerWeight: 2f));
+                    sink.SubmitHazard(HazardSpec.Donut(center, 9f, 27f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: BodySlamActionId, dangerWeight: 2f, actionId: BodySlamActionId));
             }
         }
     }
@@ -328,12 +340,14 @@ public sealed class DD2d21065EncounterScript : MultiBossEncounterScript
             private ulong _chainTargetId;
             private bool _casting;
             private bool _chained;
+            private float _expireSec;
 
             public override void Reset()
             {
                 _chainTargetId = 0UL;
                 _casting = false;
                 _chained = false;
+                _expireSec = 0f;
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(SableWeaveActionId);
@@ -344,6 +358,8 @@ public sealed class DD2d21065EncounterScript : MultiBossEncounterScript
                 {
                     _chainTargetId = cast.TargetEntityId;
                     _casting = true;
+                    var end = cast.EndSec > nowSec ? cast.EndSec : nowSec + 8f;
+                    _expireSec = MathF.Max(_expireSec, end + 2f);
                 }
             }
 
@@ -353,10 +369,38 @@ public sealed class DD2d21065EncounterScript : MultiBossEncounterScript
                     _casting = false;
             }
 
+            public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
+            {
+                if (status.StatusId != FettersStatusId)
+                    return;
+                _chainTargetId = actor.EntityId;
+                _chained = true;
+                _expireSec = MathF.Max(_expireSec, nowSec + 10f);
+            }
+
+            public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
+            {
+                if (status.StatusId == FettersStatusId && actor.EntityId == _chainTargetId)
+                {
+                    _chained = false;
+                    _casting = false;
+                    _chainTargetId = 0UL;
+                    _expireSec = 0f;
+                }
+            }
+
             public override void Update(in EncounterWorldView world)
             {
                 if (_chainTargetId == 0UL)
                     return;
+                if (world.NowSec > _expireSec)
+                {
+                    _chained = false;
+                    _casting = false;
+                    _chainTargetId = 0UL;
+                    _expireSec = 0f;
+                    return;
+                }
                 var hasFetters = world.HasStatus(_chainTargetId, FettersStatusId);
                 if (hasFetters)
                     _chained = true;
@@ -364,12 +408,16 @@ public sealed class DD2d21065EncounterScript : MultiBossEncounterScript
                 {
                     _chained = false;
                     _chainTargetId = 0UL;
+                    _expireSec = 0f;
                 }
             }
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (_chainTargetId != 0UL && _chained)
+                if (_chainTargetId == 0UL || (!_casting && !_chained))
+                    return;
+
+                if (_chained)
                 {
                     sink.SubmitCombatHint(new CombatHintSpec
                     {
@@ -388,7 +436,15 @@ public sealed class DD2d21065EncounterScript : MultiBossEncounterScript
                     if (fetter.DataId != SablePriceDataId || fetter.IsDead)
                         continue;
                     var safeRad = fetter.HitboxRadius + 3f;
-                    sink.SubmitHazard(HazardSpec.Donut(fetter.PosXZ, safeRad, 40f, world.NowSec, world.NowSec + 1f, id: SablePriceDataId, dangerWeight: 1.5f));
+                    sink.SubmitHazard(HazardSpec.Donut(
+                        fetter.PosXZ,
+                        safeRad,
+                        40f,
+                        world.NowSec,
+                        world.NowSec + 1f,
+                        id: SablePriceDataId,
+                        dangerWeight: 1.5f,
+                        actionId: SableWeaveActionId));
                     break;
                 }
             }

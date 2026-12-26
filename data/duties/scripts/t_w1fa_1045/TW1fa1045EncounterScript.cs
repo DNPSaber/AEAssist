@@ -32,7 +32,10 @@ public sealed class TW1fa1045EncounterScript : EncounterModule, IEncounterScript
         ActivatePersistentComponent(new NailEnrageHintComponent(this));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 734u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 733u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-        ActivatePersistentComponent(new CleaveComponent(this, 453u, HazardShape.Cone, 16f, 1.047f));
+        ActivatePersistentComponent(new CleaveComponent(this, 453u, HazardShape.Cone, 16f, 1.047f, activeOnlyDuringCast: true));
+        ActivatePersistentComponent(new CombatHintsComponent(this, [
+            new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 454u, StatusId = 0u, Severity = 3, HintCode = "vulcan_burst" },
+        ]));
     }
 
     /// <summary>Emits a soft raidwide/enrage hint countdown when the Infernal Nail becomes targetable.</summary>

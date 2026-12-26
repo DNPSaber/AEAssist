@@ -203,13 +203,27 @@ public sealed class SpreadFromIconComponent : EncounterComponent
             });
         }
 
-        if (selfTargeted && _protectObstacleDataIds.Length > 0)
+        if (selfTargeted)
         {
-            var protectStart = MathF.Max(world.NowSec, selfEnd - SnapshotWindowSec);
-            ObstacleProtectionHelper.EmitCircleProtectionZones(
-                in world, sink, _protectObstacleDataIds, RadiusYalms,
-                protectStart, selfEnd, IconId ^ 0x52000000u,
-                _skipCoveredByActionIds, _skipCoveringRadiusYalms);
+            sink.SubmitCombatHint(new CombatHintSpec
+            {
+                Kind = CombatHintKind.PersonalDamage,
+                TargetEntityId = selfId,
+                TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.Empty,
+                ActionOrStatusId = ClearActionId != 0u ? ClearActionId : IconId,
+                TriggerAtSec = MathF.Max(world.NowSec, selfEnd),
+                Severity = 3,
+                HintCode = "spread_self"
+            });
+
+            if (_protectObstacleDataIds.Length > 0)
+            {
+                var protectStart = MathF.Max(world.NowSec, selfEnd - SnapshotWindowSec);
+                ObstacleProtectionHelper.EmitCircleProtectionZones(
+                    in world, sink, _protectObstacleDataIds, RadiusYalms,
+                    protectStart, selfEnd, IconId ^ 0x52000000u,
+                    _skipCoveredByActionIds, _skipCoveringRadiusYalms);
+            }
         }
     }
 

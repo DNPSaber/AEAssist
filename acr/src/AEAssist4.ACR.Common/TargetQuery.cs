@@ -125,4 +125,15 @@ public static class TargetQuery
     /// </summary>
     public static bool IsBossOrHighEndTarget(ICombatFrame frame, EntitySnapshot? target) =>
         target is { } t && IsBossOrHighEndTarget(frame, in t);
+
+    /// <summary>
+    /// 统一判定目标是否为即将阵亡的非首领普通小怪（排除首领、木桩、玩家角色及血量未知目标），
+    /// 覆盖高难/团本/四人本首领战内刷新的残血小怪（不局限于 <see cref="DungeonTrashQuery.IsDungeonTrash"/>）。
+    /// </summary>
+    public static bool IsDyingNonBossTarget(in EntitySnapshot target, int maxHpPercent = 10) =>
+        target.IsBoss != true
+        && target.IsDummy != true
+        && target.IsPlayerCharacter != true
+        && FrameQuery.HpPercent(target) is { } hp
+        && hp <= maxHpPercent;
 }

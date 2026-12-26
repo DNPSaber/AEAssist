@@ -12,6 +12,9 @@ public sealed class SpreadFromCastComponent : EncounterComponent
     /// <summary>最大并发分散点名数量。</summary>
     public const int MaxSpreads = 8;
 
+    /// <summary>FFXIV 玩家默认碰撞体半径补偿（CastType=2 目标中心圆按双方中心距 &lt;= effectRange + 0.5y 判定）。</summary>
+    public const float PlayerHitboxClearanceYalms = 0.5f;
+
     private const float SnapshotWindowSec = 0.35f;
     private const float EnterLeadSpeedYalmsPerSec = 0.90f;
     private const float ExitLeadSpeedYalmsPerSec = 0.45f;
@@ -48,7 +51,8 @@ public sealed class SpreadFromCastComponent : EncounterComponent
         uint[]? protectObstacleDataIds = null,
         uint[]? skipCoveredByActionIds = null,
         float skipCoveringRadiusYalms = 5f,
-        float defaultDurationSec = 5f)
+        float defaultDurationSec = 5f,
+        bool includePlayerHitbox = true)
         : base(module)
     {
         ActionId = actionId;
@@ -58,12 +62,15 @@ public sealed class SpreadFromCastComponent : EncounterComponent
         _skipCoveredByActionIds = skipCoveredByActionIds ?? [];
         _skipCoveringRadiusYalms = skipCoveringRadiusYalms;
         DefaultDurationSec = MathF.Max(0.5f, defaultDurationSec);
+        IncludePlayerHitbox = includePlayerHitbox;
     }
 
     /// <summary>分散技能 ActionId。</summary>
     public uint ActionId { get; }
     /// <summary>分散半径。</summary>
     public float RadiusYalms { get; }
+    /// <summary>是否为队友分散圈计入玩家 0.5y 碰撞体半径补偿。</summary>
+    public bool IncludePlayerHitbox { get; }
     /// <summary>须抑制的关联头顶标点 ID。</summary>
     public uint SuppressHeadmarkerId { get; }
     /// <summary>默认持续秒数。</summary>
@@ -148,6 +155,7 @@ public sealed class SpreadFromCastComponent : EncounterComponent
         var selfTargeted = false;
         var selfEnd = 0f;
         var arenaBounds = world.Arena.ToArenaBounds();
+        var effectiveAllyRadius = IncludePlayerHitbox ? RadiusYalms + PlayerHitboxClearanceYalms : RadiusYalms;
 
         for (var i = 0; i < _count; i++)
         {
@@ -174,7 +182,7 @@ public sealed class SpreadFromCastComponent : EncounterComponent
                 var remainingSec = MathF.Max(0f, s.EndSec - world.NowSec);
                 var leadSec = Math.Clamp(remainingSec, 0.15f, MaxLeadHorizonSec);
                 var rawLead = s.VelocityXZ * leadSec;
-                var maxLead = MathF.Min(RadiusYalms * 0.50f, MaxLeadDistanceYalms);
+                var maxLead = MathF.Min(effectiveAllyRadius * 0.50f, MaxLeadDistanceYalms);
                 var rawLeadLen = rawLead.Length();
                 var clampedLead = rawLeadLen > maxLead && rawLeadLen > 1e-4f
                     ? (rawLead / rawLeadLen) * maxLead
@@ -193,7 +201,7 @@ public sealed class SpreadFromCastComponent : EncounterComponent
                         Certainty = HazardCertainty.DeterministicStatic,
                         OriginXZ = target.PosXZ,
                         SecondaryXZ = predictedPos,
-                        Param1 = RadiusYalms,
+                        Param1 = effectiveAllyRadius,
                         OwnerEntityId = s.TargetId,
                         TargetPartyMask = PartyBitMask.All8,
                         StartSec = startSec,
@@ -207,20 +215,34 @@ public sealed class SpreadFromCastComponent : EncounterComponent
 
             // 静止队友分散圈作为确定性圆形排除区立即送入求解器，避免 SRD TrustOwner 延后与遮蔽其他队友圈。
             sink.SubmitHazard(HazardSpec.Circle(
-                target.PosXZ, RadiusYalms, startSec, s.EndSec,
+                target.PosXZ, effectiveAllyRadius, startSec, s.EndSec,
                 HazardCertainty.DeterministicStatic, s.TargetId, id, dangerWeight: 2f, actionId: ActionId) with
             {
                 SuppressSpatialPreemptionJitter = true
             });
         }
 
-        if (selfTargeted && _protectObstacleDataIds.Length > 0)
+        if (selfTargeted)
         {
-            var protectStart = MathF.Max(world.NowSec, selfEnd - SnapshotWindowSec);
-            ObstacleProtectionHelper.EmitCircleProtectionZones(
-                in world, sink, _protectObstacleDataIds, RadiusYalms,
-                protectStart, selfEnd, ActionId ^ 0x51000000u,
-                _skipCoveredByActionIds, _skipCoveringRadiusYalms);
+            sink.SubmitCombatHint(new CombatHintSpec
+            {
+                Kind = CombatHintKind.PersonalDamage,
+                TargetEntityId = selfId,
+                TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.Empty,
+                ActionOrStatusId = ActionId,
+                TriggerAtSec = MathF.Max(world.NowSec, selfEnd),
+                Severity = 3,
+                HintCode = "spread_self"
+            });
+
+            if (_protectObstacleDataIds.Length > 0)
+            {
+                var protectStart = MathF.Max(world.NowSec, selfEnd - SnapshotWindowSec);
+                ObstacleProtectionHelper.EmitCircleProtectionZones(
+                    in world, sink, _protectObstacleDataIds, RadiusYalms,
+                    protectStart, selfEnd, ActionId ^ 0x51000000u,
+                    _skipCoveredByActionIds, _skipCoveringRadiusYalms);
+            }
         }
     }
 

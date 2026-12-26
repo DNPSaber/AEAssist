@@ -290,6 +290,299 @@ public sealed class GlobalTrueNorthPlannerTests
     }
 
     [Fact]
+    public void RecentlyUsedTrueNorthPreservesCommittedFlagAndTightLastWeaveTriggersWeaveNow()
+    {
+        var singleRear = MeleePositionalPlan.FromSingleSide(BossId, JobActionPositional.Rear, etaMs: 880, missedPotency: 50);
+
+        // 1. 真北刚提交但状态尚未回包（RecentlyUsedTrueNorth=true）：必须保持 TrueNorthActiveOrCommitted=true，防 RTT 空档走位反扑。
+        var rttPending = GlobalTrueNorthPlanner.Evaluate(new GlobalTrueNorthPlannerInput
+        {
+            TargetObjectId = BossId,
+            AutoTrueNorthEnabled = true,
+            TrueNorthCharges = 1,
+            TrueNorthBuffActive = false,
+            RecentlyUsedTrueNorth = true,
+            GcdRemainingMs = 880,
+            WeaveWindowMs = 950,
+            EstimatedLatencyMs = 50,
+            RemainingWeaveCapacity = 1,
+            PlayerCurrentSide = JobActionPositional.Front,
+            SafeSectorsNowMask = PositionalSectorMask.Front,
+            SafeSectorsAtNextPosMask = PositionalSectorMask.Front,
+            TimeToReachRequiredMs = -1,
+            TimeToReachAlternateMs = -1,
+            MechanicsNextLockInMs = -1,
+            Plan = singleRear,
+            TimelineGuidance = TimelinePositionalGuidanceSnapshot.Empty
+        });
+        Assert.True(rttPending.TrueNorthActiveOrCommitted);
+        Assert.Equal(TrueNorthDirectiveMode.None, rttPending.TrueNorthDirective);
+
+        // 2. 复现 T995 09:21：处于末段插槽窗（880ms <= 950ms）且步行耗时 420ms + 400ms 安全垫 + 50ms RTT + 150ms 末窗护栏 = 1020ms >= 880ms，
+        //    不得误报 HoldMechanicsWillArrive，必须果断触发 WeaveNow！
+        var tightWalk = GlobalTrueNorthPlanner.Evaluate(new GlobalTrueNorthPlannerInput
+        {
+            TargetObjectId = BossId,
+            AutoTrueNorthEnabled = true,
+            TrueNorthCharges = 2,
+            GcdRemainingMs = 880,
+            WeaveWindowMs = 950,
+            EstimatedLatencyMs = 50,
+            RemainingWeaveCapacity = 1,
+            PlayerCurrentSide = JobActionPositional.Flank,
+            IsActivelyMovingToPositional = true,
+            SafeSectorsNowMask = PositionalSectorMask.All,
+            SafeSectorsAtNextPosMask = PositionalSectorMask.All,
+            TimeToReachRequiredMs = 420,
+            TimeToReachAlternateMs = -1,
+            MechanicsNextLockInMs = -1,
+            Plan = singleRear,
+            TimelineGuidance = TimelinePositionalGuidanceSnapshot.Empty
+        });
+        Assert.Equal(TrueNorthDirectiveMode.WeaveNow, tightWalk.TrueNorthDirective);
+        Assert.True(tightWalk.TrueNorthActiveOrCommitted);
+    }
+
+    [Fact]
+    public void PhysicallyUnreachableWalkCommitsTrueNorthEarlyAndStep1CongestedLockEmitsEarlyWeaveNow()
+    {
+        // 1. 距落点 1800ms，但步行需 2400ms（物理不可达）：立即标记 TrueNorthActiveOrCommitted 停止无效预走，并等待末段插槽交真北。
+        var farRear = MeleePositionalPlan.FromSingleSide(BossId, JobActionPositional.Rear, etaMs: 1_800, missedPotency: 50);
+        var unreachableWalk = GlobalTrueNorthPlanner.Evaluate(new GlobalTrueNorthPlannerInput
+        {
+            TargetObjectId = BossId,
+            AutoTrueNorthEnabled = true,
+            TrueNorthCharges = 2,
+            GcdRemainingMs = 1_800,
+            WeaveWindowMs = 950,
+            EstimatedLatencyMs = 50,
+            RemainingWeaveCapacity = 1,
+            PlayerCurrentSide = JobActionPositional.Front,
+            IsActivelyMovingToPositional = true,
+            SafeSectorsNowMask = PositionalSectorMask.All,
+            SafeSectorsAtNextPosMask = PositionalSectorMask.All,
+            TimeToReachRequiredMs = 2_400,
+            TimeToReachAlternateMs = -1,
+            MechanicsNextLockInMs = -1,
+            Plan = farRear,
+            TimelineGuidance = TimelinePositionalGuidanceSnapshot.Empty
+        });
+        Assert.True(unreachableWalk.TrueNorthActiveOrCommitted);
+        Assert.Equal(TrueNorthDirectiveMode.WeaveNow, unreachableWalk.TrueNorthDirective);
+
+        // 2. Step[0]=非身位填充/读条，Step[1]=爆发插槽拥挤且受锁背面 -> 在 Step[0] 窗口即下发 EarlyWeaveNow 提前开真北！
+        ReadOnlySpan<MeleePositionalStep> step1Congested =
+        [
+            new MeleePositionalStep(300, JobActionPositional.None, 0),
+            new MeleePositionalStep(
+                2_450,
+                JobActionPositional.Rear,
+                50,
+                flags: MeleePositionalStepFlags.AllowsTrueNorth | MeleePositionalStepFlags.BurstCritical | MeleePositionalStepFlags.WeaveCongested)
+        ];
+        var step1Plan = MeleePositionalPlan.Create(BossId, 10_000, MeleePositionalPlanFlags.BurstWeaveCongested, step1Congested);
+        var step1Fb = GlobalTrueNorthPlanner.Evaluate(new GlobalTrueNorthPlannerInput
+        {
+            TargetObjectId = BossId,
+            AutoTrueNorthEnabled = true,
+            TrueNorthCharges = 2,
+            GcdRemainingMs = 1_200,
+            WeaveWindowMs = 950,
+            EstimatedLatencyMs = 50,
+            RemainingWeaveCapacity = 1,
+            PlayerCurrentSide = JobActionPositional.Front,
+            SafeSectorsNowMask = PositionalSectorMask.Front,
+            SafeSectorsAtNextPosMask = PositionalSectorMask.Front,
+            TimeToReachRequiredMs = 0,
+            TimeToReachAlternateMs = -1,
+            MechanicsNextLockInMs = 1_500,
+            MechanicsNextLockDurationMs = 3_000,
+            MechanicsLockReason = PositionalLockReason.FutureHazard,
+            HasHorizonFeedback = true,
+            SafeSectorsAtHorizonMask = PositionalSectorMask.Front,
+            MechanicsHorizonRecommendedSide = JobActionPositional.Rear,
+            StepSafeMask = 0b0000_0001,
+            HorizonPositionalEtaMs = 2_450,
+            TimeToReachHorizonRequiredMs = -1,
+            TimeToReachHorizonAlternateMs = -1,
+            Plan = step1Plan,
+            TimelineGuidance = TimelinePositionalGuidanceSnapshot.Empty
+        });
+        Assert.Equal(TrueNorthDirectiveMode.EarlyWeaveNow, step1Fb.TrueNorthDirective);
+        Assert.True(step1Fb.TrueNorthActiveOrCommitted);
+        Assert.Equal((ushort)2_450, step1Fb.HorizonPositionalEtaMs);
+        Assert.Equal(JobActionPositional.Rear, step1Fb.HorizonRecommendedSide);
+    }
+
+    [Fact]
+    public void EarlyWeaveAnchorsTenSecondHorizonAtActivationTime_AndHandlesStepSafeMaskZeroAcrossMeleeJobs()
+    {
+        // 1. 蝰蛇 3.0s 盘蛇早插：Step[0]=无身位(300ms)，Step[1]=侧面(2800ms, 50p, 拥挤)，Step[2]=背面(5800ms, 50p)，Step[3]=侧面(10500ms, 60p)。
+        //    t=0 开出的 10s 真北仅覆盖到 9500ms，绝不可把 10500ms 的 Step[3] 计入打包威力（100p < 140p 远期锁窗 -> HoldReservedForUpcomingLock）！
+        ReadOnlySpan<MeleePositionalStep> vprSteps =
+        [
+            new MeleePositionalStep(300, JobActionPositional.None, 0),
+            new MeleePositionalStep(2_800, JobActionPositional.Flank, 50, flags: MeleePositionalStepFlags.AllowsTrueNorth | MeleePositionalStepFlags.WeaveCongested),
+            new MeleePositionalStep(5_800, JobActionPositional.Rear, 50, flags: MeleePositionalStepFlags.AllowsTrueNorth),
+            new MeleePositionalStep(10_500, JobActionPositional.Flank, 60, flags: MeleePositionalStepFlags.AllowsTrueNorth)
+        ];
+        var vprPlan = MeleePositionalPlan.Create(BossId, 10_000, MeleePositionalPlanFlags.BurstWeaveCongested, vprSteps);
+        ReadOnlySpan<TimelinePositionalLockWindow> vprFutureLock =
+        [
+            new TimelinePositionalLockWindow(startPhaseOffsetMs: 25_000, durationMs: 6_000, mode: PositionalLockMode.FrontOnly, requiredCharges: 1, potencyWeight: 140)
+        ];
+        var vprGuidance = TimelinePositionalGuidanceSnapshot.Create(
+            TimelineTrueNorthPolicy.Default, 0L, false, 1L, vprFutureLock, ReadOnlySpan<TimelineTrueNorthReservation>.Empty);
+
+        var vprFb = GlobalTrueNorthPlanner.Evaluate(new GlobalTrueNorthPlannerInput
+        {
+            TargetObjectId = BossId,
+            AutoTrueNorthEnabled = true,
+            TrueNorthCharges = 1,
+            NextChargeRemainingMs = 35_000,
+            PhaseElapsedMs = 0,
+            CombatElapsedMs = 0,
+            GcdRemainingMs = 1_500,
+            WeaveWindowMs = 950,
+            RemainingWeaveCapacity = 1,
+            PlayerCurrentSide = JobActionPositional.Front,
+            SafeSectorsNowMask = PositionalSectorMask.Front,
+            SafeSectorsAtNextPosMask = PositionalSectorMask.Front,
+            HasHorizonFeedback = true,
+            SafeSectorsAtHorizonMask = PositionalSectorMask.Front,
+            StepSafeMask = 0b0000_0001,
+            HorizonPositionalEtaMs = 2_800,
+            TimeToReachHorizonRequiredMs = -1,
+            TimeToReachHorizonAlternateMs = -1,
+            MechanicsNextLockInMs = -1,
+            Plan = vprPlan,
+            TimelineGuidance = vprGuidance
+        });
+        Assert.Equal(TrueNorthDirectiveMode.HoldReservedForUpcomingLock, vprFb.TrueNorthDirective);
+
+        // 2. 龙骑双背连发（樱花 40p + 山境酷刑 40p = 80p）且全步受封（StepSafeMask == 0，HasHorizonFeedback == true）：
+        //    不得把 StepSafeMask == 0 误作未填充哨兵，必须计入两步总计 80p >= 75p 后续锁窗 -> 消费真北！
+        ReadOnlySpan<MeleePositionalStep> drgSteps =
+        [
+            new MeleePositionalStep(400, JobActionPositional.Rear, 40, flags: MeleePositionalStepFlags.AllowsTrueNorth | MeleePositionalStepFlags.Committed),
+            new MeleePositionalStep(2_900, JobActionPositional.Rear, 40, flags: MeleePositionalStepFlags.AllowsTrueNorth | MeleePositionalStepFlags.Committed)
+        ];
+        var drgPlan = MeleePositionalPlan.Create(BossId, 10_000, MeleePositionalPlanFlags.None, drgSteps);
+        ReadOnlySpan<TimelinePositionalLockWindow> drgFutureLock =
+        [
+            new TimelinePositionalLockWindow(startPhaseOffsetMs: 25_000, durationMs: 5_000, mode: PositionalLockMode.FrontOnly, requiredCharges: 1, potencyWeight: 75)
+        ];
+        var drgGuidance = TimelinePositionalGuidanceSnapshot.Create(
+            TimelineTrueNorthPolicy.Default, 0L, false, 1L, drgFutureLock, ReadOnlySpan<TimelineTrueNorthReservation>.Empty);
+
+        var drgFb = GlobalTrueNorthPlanner.Evaluate(new GlobalTrueNorthPlannerInput
+        {
+            TargetObjectId = BossId,
+            AutoTrueNorthEnabled = true,
+            TrueNorthCharges = 1,
+            NextChargeRemainingMs = 35_000,
+            PhaseElapsedMs = 0,
+            CombatElapsedMs = 0,
+            GcdRemainingMs = 400,
+            WeaveWindowMs = 950,
+            RemainingWeaveCapacity = 1,
+            PlayerCurrentSide = JobActionPositional.Front,
+            SafeSectorsNowMask = PositionalSectorMask.Front,
+            SafeSectorsAtNextPosMask = PositionalSectorMask.All, // Step[0] 仅靠 StepSafeMask=0 判定受封
+            HasHorizonFeedback = true,
+            SafeSectorsAtHorizonMask = PositionalSectorMask.Front,
+            StepSafeMask = 0,
+            TimeToReachRequiredMs = -1,
+            TimeToReachAlternateMs = -1,
+            MechanicsNextLockInMs = -1,
+            Plan = drgPlan,
+            TimelineGuidance = drgGuidance
+        });
+        Assert.Equal(TrueNorthDirectiveMode.WeaveNow, drgFb.TrueNorthDirective);
+
+        // 3. 武僧 1.94s GCD 双猛豹打包（Step[0] 400ms 侧 60p + Step[3] 6220ms 背 60p = 120p <= 9500ms，胜过 110p 远期锁窗）。
+        ReadOnlySpan<MeleePositionalStep> mnkSteps =
+        [
+            new MeleePositionalStep(400, JobActionPositional.Flank, 60, flags: MeleePositionalStepFlags.AllowsTrueNorth),
+            new MeleePositionalStep(2_340, JobActionPositional.None, 0),
+            new MeleePositionalStep(4_280, JobActionPositional.None, 0),
+            new MeleePositionalStep(6_220, JobActionPositional.Rear, 60, flags: MeleePositionalStepFlags.AllowsTrueNorth)
+        ];
+        var mnkPlan = MeleePositionalPlan.Create(BossId, 10_000, MeleePositionalPlanFlags.None, mnkSteps);
+        ReadOnlySpan<TimelinePositionalLockWindow> mnkFutureLock =
+        [
+            new TimelinePositionalLockWindow(startPhaseOffsetMs: 25_000, durationMs: 5_000, mode: PositionalLockMode.FrontOnly, requiredCharges: 1, potencyWeight: 110)
+        ];
+        var mnkGuidance = TimelinePositionalGuidanceSnapshot.Create(
+            TimelineTrueNorthPolicy.Default, 0L, false, 1L, mnkFutureLock, ReadOnlySpan<TimelineTrueNorthReservation>.Empty);
+
+        var mnkFb = GlobalTrueNorthPlanner.Evaluate(new GlobalTrueNorthPlannerInput
+        {
+            TargetObjectId = BossId,
+            AutoTrueNorthEnabled = true,
+            TrueNorthCharges = 1,
+            NextChargeRemainingMs = 35_000,
+            PhaseElapsedMs = 0,
+            CombatElapsedMs = 0,
+            GcdRemainingMs = 400,
+            WeaveWindowMs = 850,
+            RemainingWeaveCapacity = 1,
+            PlayerCurrentSide = JobActionPositional.Front,
+            SafeSectorsNowMask = PositionalSectorMask.Front,
+            SafeSectorsAtNextPosMask = PositionalSectorMask.Front,
+            HasHorizonFeedback = true,
+            SafeSectorsAtHorizonMask = PositionalSectorMask.Front,
+            StepSafeMask = 0,
+            TimeToReachRequiredMs = -1,
+            TimeToReachAlternateMs = -1,
+            MechanicsNextLockInMs = -1,
+            Plan = mnkPlan,
+            TimelineGuidance = mnkGuidance
+        });
+        Assert.Equal(TrueNorthDirectiveMode.WeaveNow, mnkFb.TrueNorthDirective);
+    }
+
+    [Fact]
+    public void ComplementaryAlternatingPair_FlipsStep0ToAltWhenStep1IsUnsafeInStepSafeMask()
+    {
+        // 钐镰客无强化 2 层妖异之镰/处刑人：Step[0]=背(0损备选侧), Step[1]=侧；Step[0] 两侧安全，但 Step[1] 侧面将在 2.5s 后被封锁！
+        ReadOnlySpan<MeleePositionalStep> rprPair =
+        [
+            new MeleePositionalStep(1_200, JobActionPositional.Rear, 60, alternateSide: JobActionPositional.Flank, alternatePenaltyPotency: 0),
+            new MeleePositionalStep(3_700, JobActionPositional.Flank, 60)
+        ];
+        var plan = MeleePositionalPlan.Create(BossId, 10_000, MeleePositionalPlanFlags.HasReorderableCombo, rprPair);
+
+        var fb = GlobalTrueNorthPlanner.Evaluate(new GlobalTrueNorthPlannerInput
+        {
+            TargetObjectId = BossId,
+            AutoTrueNorthEnabled = true,
+            TrueNorthCharges = 2,
+            GcdRemainingMs = 1_200,
+            WeaveWindowMs = 950,
+            EstimatedLatencyMs = 50,
+            RemainingWeaveCapacity = 1,
+            PlayerCurrentSide = JobActionPositional.Rear,
+            SafeSectorsNowMask = PositionalSectorMask.All,
+            SafeSectorsAtNextPosMask = PositionalSectorMask.All,
+            HasHorizonFeedback = true,
+            SafeSectorsAtHorizonMask = PositionalSectorMask.All,
+            StepSafeMask = 0b0000_0001, // Step[0] 安全，Step[1] 侧面不安全！
+            TimeToReachRequiredMs = 0,
+            TimeToReachAlternateMs = 300, // 300 + 400 + 50 = 750 < 1200 可达
+            MechanicsNextLockInMs = 3_000,
+            MechanicsNextLockDurationMs = 2_000,
+            Plan = plan,
+            TimelineGuidance = TimelinePositionalGuidanceSnapshot.Empty
+        });
+
+        Assert.True(fb.CanReorderSafely);
+        Assert.Equal(JobActionPositional.Flank, fb.RecommendedSide);
+        Assert.Equal(JobActionPositional.Flank, fb.EffectiveDesiredSide);
+        Assert.Equal(TrueNorthDirectiveMode.None, fb.TrueNorthDirective);
+    }
+
+    [Fact]
     public void WallBossAndEncounterJsonLocksAndTagFallbacksDriveGlobalPlanner()
     {
         const string json = """

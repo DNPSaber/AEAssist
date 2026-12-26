@@ -157,7 +157,8 @@ public sealed class D01holminsterEncounterScript : MultiBossEncounterScript
                         _baits[i].EndSec,
                         certainty: t.EntityId == selfId ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
                         ownerEntityId: t.EntityId,
-                        id: 15830u + (uint)i);
+                        id: 15830u + (uint)i,
+                        actionId: 15830u);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -332,7 +333,7 @@ public sealed class D01holminsterEncounterScript : MultiBossEncounterScript
                     if (world.Actors[i].DataId == 0x2895u && !world.Actors[i].IsDead)
                         return;
                 }
-                var spec = HazardSpec.Cone(_originXZ, _facingRad, 24f, MathF.PI / 3f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 15848u, dangerWeight: 2.5f);
+                var spec = HazardSpec.Cone(_originXZ, _facingRad, 24f, MathF.PI / 3f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 15848u, dangerWeight: 2.5f, actionId: 15848u);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -380,7 +381,7 @@ public sealed class D01holminsterEncounterScript : MultiBossEncounterScript
                 _inner.Emit(in world, sink);
                 if (_targetId == world.Player.EntityId)
                 {
-                    var spec = HazardSpec.Circle(ArenaCenter, 18.5f, world.NowSec, _endSec, id: 16790u, targetPartyMask: world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8);
+                    var spec = HazardSpec.Circle(ArenaCenter, 18.5f, world.NowSec, _endSec, id: 16790u, targetPartyMask: world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8, actionId: 16790u);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -436,7 +437,7 @@ public sealed class D01holminsterEncounterScript : MultiBossEncounterScript
                 if (!_active)
                     return;
                 var angVel = -(MathF.PI * 0.25f) / 2f;
-                var spec = HazardSpec.Cone(_originXZ, _facingRad, 25f, MathF.PI / 3f, world.NowSec, _nextEndSec, id: 15841u, isRotating: true, angularVelocityRadPerSec: angVel, motionRefSec: world.NowSec);
+                var spec = HazardSpec.Cone(_originXZ, _facingRad, 25f, MathF.PI / 3f, world.NowSec, _nextEndSec, id: 15841u, isRotating: true, angularVelocityRadPerSec: angVel, motionRefSec: world.NowSec, actionId: 15841u);
                 sink.SubmitHazard(in spec);
             }
         }

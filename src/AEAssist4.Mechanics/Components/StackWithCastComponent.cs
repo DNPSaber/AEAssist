@@ -117,9 +117,32 @@ public sealed class StackWithCastComponent : EncounterComponent
     /// <inheritdoc />
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
-        if (!_active || _targetId == 0UL || _targetId == world.Player.EntityId)
+        if (!_active || _targetId == 0UL)
             return;
-        if (!world.TryFindActor(_targetId, out var target) || target.IsDead)
+        var isSelfTarget = _targetId == world.Player.EntityId;
+        EncounterActor target = default;
+        if (isSelfTarget)
+        {
+            if (world.Player.IsDead)
+                return;
+        }
+        else if (!world.TryFindActor(_targetId, out target) || target.IsDead)
+        {
+            return;
+        }
+
+        sink.SubmitCombatHint(new CombatHintSpec
+        {
+            Kind = CombatHintKind.PersonalDamage,
+            TargetEntityId = _targetId,
+            TargetPartyMask = PartyBitMask.All8,
+            ActionOrStatusId = ActionId,
+            TriggerAtSec = MathF.Max(world.NowSec, _endSec),
+            Severity = 3,
+            HintCode = "stack_soak"
+        });
+
+        if (isSelfTarget)
             return;
 
         var goalRadius = MathF.Max(1f, RadiusYalms * 0.8f);

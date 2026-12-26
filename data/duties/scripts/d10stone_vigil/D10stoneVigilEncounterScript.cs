@@ -61,7 +61,7 @@ public sealed class D10stoneVigilEncounterScript : MultiBossEncounterScript
     private sealed class D102KoshcheiModule : EncounterModule
     {
         public D102KoshcheiModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Rect(new Vector2(44f, -80f), 13.5f, 10.5f))
         {
             RegisterComponents();
         }
@@ -103,12 +103,17 @@ public sealed class D10stoneVigilEncounterScript : MultiBossEncounterScript
 
             public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
-                if (cast.ActionId != TyphoonActionId || caster.PosXZ.X >= 56f)
+                if (cast.ActionId != TyphoonActionId || caster.PosXZ.X < MinX - 1f || caster.PosXZ.X > 58f)
                     return;
 
                 var idx = FindLineIndex(caster.PosXZ.Y);
                 if (idx < 0)
-                    return;
+                {
+                    idx = AllocateLine(caster.PosXZ, nowSec);
+                    if (idx < 0)
+                        return;
+                    _lines[idx].Remaining = 17;
+                }
 
                 ref var line = ref _lines[idx];
                 if (line.Remaining <= 4)
@@ -129,14 +134,7 @@ public sealed class D10stoneVigilEncounterScript : MultiBossEncounterScript
                         continue;
                     if (FindLineIndex(actor.PosXZ.Y) >= 0)
                         continue;
-                    for (var s = 0; s < _lines.Length; s++)
-                    {
-                        if (!_lines[s].Active)
-                        {
-                            _lines[s] = new Line { Active = true, NextPosXZ = actor.PosXZ, NextSec = world.NowSec, Remaining = 4 };
-                            break;
-                        }
-                    }
+                    AllocateLine(actor.PosXZ, world.NowSec);
                 }
 
                 for (var i = 0; i < _lines.Length; i++)
@@ -160,9 +158,22 @@ public sealed class D10stoneVigilEncounterScript : MultiBossEncounterScript
                         var endSec = MathF.Max(world.NowSec + 0.1f, line.NextSec + StepSec * k);
                         var startSec = MathF.Max(world.NowSec, endSec - 0.35f);
                         var weight = k == 0 ? 1.5f : 0.8f;
-                        sink.SubmitHazard(HazardSpec.Circle(pos, 3f, startSec, endSec, id: TyphoonActionId + (uint)(i * 16 + k), dangerWeight: weight));
+                        sink.SubmitHazard(HazardSpec.Circle(pos, 3f, startSec, endSec, id: TyphoonActionId + (uint)(i * 16 + k), dangerWeight: weight, actionId: TyphoonActionId));
                     }
                 }
+            }
+
+            private int AllocateLine(Vector2 posXZ, float nowSec)
+            {
+                for (var s = 0; s < _lines.Length; s++)
+                {
+                    if (!_lines[s].Active)
+                    {
+                        _lines[s] = new Line { Active = true, NextPosXZ = posXZ, NextSec = nowSec, Remaining = 4 };
+                        return s;
+                    }
+                }
+                return -1;
             }
 
             private int FindLineIndex(float z)
@@ -238,7 +249,7 @@ public sealed class D10stoneVigilEncounterScript : MultiBossEncounterScript
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
                 if (_active)
-                    sink.SubmitHazard(HazardSpec.Circle(center, 5f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: TouchdownActionId));
+                    sink.SubmitHazard(HazardSpec.Circle(center, 5f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: TouchdownActionId, actionId: TouchdownActionId));
             }
         }
     }

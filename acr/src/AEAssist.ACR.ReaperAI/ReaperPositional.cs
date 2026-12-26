@@ -38,7 +38,7 @@ internal static class ReaperPositional
         long debounceMs = DefaultTrueNorthDebounceMs) =>
         MeleePositionalQuery.CanWeaveTrueNorth(frame, in trueNorthAction, in target, downtimeInMs, lateWeaveWindowMs, debounceMs);
 
-    /// <inheritdoc cref="MeleePositionalQuery.ShouldWeaveTrueNorth"/>
+    /// <inheritdoc cref="MeleePositionalQuery.ShouldWeaveTrueNorth(ICombatFrame, in ActionCatalogEntry, in EntitySnapshot, byte, in MeleePositionalFeedback, long, long?, long)"/>
     public static bool ShouldWeaveTrueNorth(
         ICombatFrame frame,
         in ActionCatalogEntry trueNorthAction,
@@ -50,4 +50,17 @@ internal static class ReaperPositional
         long debounceMs = DefaultTrueNorthDebounceMs) =>
         MeleePositionalQuery.ShouldWeaveTrueNorth(
             frame, in trueNorthAction, in target, requiredPositional, in feedback, downtimeInMs, lateWeaveWindowMs, debounceMs);
+
+    /// <inheritdoc cref="MeleePositionalQuery.ShouldWeaveTrueNorth(ICombatFrame, in ActionCatalogEntry, in EntitySnapshot, in MeleePositionalPlan, in MeleePositionalFeedback, long, long?, long)"/>
+    public static bool ShouldWeaveTrueNorth(
+        ICombatFrame frame,
+        in ActionCatalogEntry trueNorthAction,
+        in EntitySnapshot target,
+        in MeleePositionalPlan plan,
+        in MeleePositionalFeedback feedback,
+        long downtimeInMs = long.MaxValue,
+        long? lateWeaveWindowMs = null,
+        long debounceMs = DefaultTrueNorthDebounceMs) =>
+        MeleePositionalQuery.ShouldWeaveTrueNorth(
+            frame, in trueNorthAction, in target, in plan, in feedback, downtimeInMs, lateWeaveWindowMs, debounceMs);
 }

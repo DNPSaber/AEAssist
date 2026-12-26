@@ -328,6 +328,45 @@ public sealed partial class CombatLogSession
             reason is null ? CombatLogField.Null("reason") : CombatLogField.Str("reason", reason));
     }
 
+    /// <summary>记录近战身位与全局真北协同边沿决策事件（<c>trust.positional.plan</c>）。</summary>
+    public void WriteTrustPositionalPlan(
+        byte effectiveDesiredSide,
+        byte recommendedSide,
+        byte horizonRecommendedSide,
+        string directive,
+        string lockReason,
+        int timeToReachRequiredMs,
+        bool canReorderSafely,
+        bool trueNorthCommitted,
+        bool isCalmSteer,
+        byte safeSectorsNowMask,
+        byte safeSectorsHorizonMask,
+        byte stepSafeMask,
+        string? src = null)
+    {
+        if (!_isFightActive || Volatile.Read(ref _writer) is null)
+            return;
+
+        Write(
+            CombatLogLevel.Info,
+            CombatLogCategory.Trust,
+            "trust.positional.plan",
+            src ?? "Trust",
+            directive,
+            CombatLogField.Int("side", effectiveDesiredSide),
+            CombatLogField.Int("recSide", recommendedSide),
+            CombatLogField.Int("horizonSide", horizonRecommendedSide),
+            CombatLogField.Str("tnDir", directive),
+            CombatLogField.Str("lock", lockReason),
+            CombatLogField.Int("reachMs", timeToReachRequiredMs),
+            CombatLogField.Bool("reorder", canReorderSafely),
+            CombatLogField.Bool("tnCommitted", trueNorthCommitted),
+            CombatLogField.Bool("calmSteer", isCalmSteer),
+            CombatLogField.Int("safeNow", safeSectorsNowMask),
+            CombatLogField.Int("safeHorizon", safeSectorsHorizonMask),
+            CombatLogField.Int("stepMask", stepSafeMask));
+    }
+
     /// <summary>记录 Trust 未规划受击保底事件（<c>trust.hit.unplanned</c>），用于战后自动归类与补洞。</summary>
     public void WriteTrustHitUnplanned(
         uint actionId,

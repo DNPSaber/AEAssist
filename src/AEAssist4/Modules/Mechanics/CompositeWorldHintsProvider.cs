@@ -216,14 +216,27 @@ public sealed class CompositeWorldHintsProvider : IWorldHintsProvider
 
     /// <inheritdoc />
     public bool IsDashSafe(in CombatFrame frame, Vector3 from, Vector3 to)
+        => IsDashSafe(in frame, from, to, isBlink: false);
+
+    /// <summary>Evaluates whether a slide-dash or blink segment is safe under the active hints source.</summary>
+    public bool IsDashSafe(in CombatFrame frame, Vector3 from, Vector3 to, bool isBlink)
     {
         if (frame.Encounter.IsPvp == true)
             return true;
 
         if (_mechanicsChannel.IsMechanicsSolverActive)
-            return _mechanicsChannel.IsDashSafe(in frame, from, to);
+            return _mechanicsChannel.IsDashSafe(in frame, from, to, isBlink);
 
         return _fallbackProvider?.IsDashSafe(in frame, from, to) ?? true;
+    }
+
+    /// <summary>Resolves target-dash landing coordinates with wall-boss outer-boundary clamping when mechanics solver is active.</summary>
+    internal Vector3 ResolveTargetDashDestination(Vector3 playerPos, Vector3 targetPos, float targetHitboxRadius)
+    {
+        if (_mechanicsChannel.IsMechanicsSolverActive)
+            return _mechanicsChannel.ResolveTargetDashDestination(playerPos, targetPos, targetHitboxRadius);
+
+        return MovementActionCatalog.ComputeTargetDashDestination(playerPos, targetPos, targetHitboxRadius);
     }
 
     /// <inheritdoc />

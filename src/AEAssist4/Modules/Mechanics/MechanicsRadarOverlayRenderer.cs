@@ -174,6 +174,21 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
                 safeDpi);
         }
 
+        if (!snapshot.LearnedDeathwall.IsUnbounded && snapshot.LearnedDeathwall.TryComputeAabb(out var lMin, out var lMax))
+        {
+            var center = (lMin + lMax) * 0.5f;
+            var halfExtent = ((lMax - lMin) * 0.5f) + new Vector2(1.5f, 1.5f);
+            return RadarCanvasTransform.FitBounds(
+                canvasMinScreen,
+                logicalSize,
+                center,
+                halfExtent,
+                orientation,
+                cameraAzimuthRadians,
+                zoomScale,
+                safeDpi);
+        }
+
         return RadarCanvasTransform.FitBounds(
             canvasMinScreen,
             logicalSize,
@@ -244,6 +259,13 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
         {
             var arenaFillCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.11f, 0.14f, 0.20f, 0.36f));
             DrawRadarBoundsDeck(drawList, in transform, snapshot.Arena, arenaFillCol, arenaOutlineCol);
+        }
+
+        if (!snapshot.LearnedDeathwall.IsUnbounded)
+        {
+            var learnedFillCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.95f, 0.42f, 0.18f, 0.08f));
+            var learnedOutlineCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.98f, 0.48f, 0.20f, 0.90f));
+            DrawRadarBoundsDeck(drawList, in transform, snapshot.LearnedDeathwall, learnedFillCol, learnedOutlineCol);
         }
 
         if (radarSettings?.ShowCorridorWalls != false && snapshot.DynamicBlockedCellCount > 0)

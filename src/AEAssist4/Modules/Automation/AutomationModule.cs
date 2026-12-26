@@ -3,6 +3,7 @@ using AEAssist4.Config;
 using AEAssist4.Framework.Automation;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
+using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
@@ -144,6 +145,19 @@ internal sealed class AutomationModule : IModule
 
         _occultHeaderCard.Draw();
 
+        if (SettingSearch.Seeking && SettingSearch.CategoryKey is { } category)
+        {
+            foreach (var job in _phantomJobStates)
+            {
+                if (job.NameKey != category && !job.ActionKeys.Contains(category))
+                    continue;
+                job.Expanded = true;
+                if (!JobMatchesQuery(job, _searchQuery.Trim()))
+                    _searchQuery = string.Empty;
+                break;
+            }
+        }
+
         EnsureVisiblePhantomJobs(currentRowId);
 
         ImTextureID? phantomJobAtlas = _icons is not null
@@ -172,7 +186,7 @@ internal sealed class AutomationModule : IModule
     {
         var settings = _activeSettings!;
         var autoUse = settings.AutoUseOccultCrescentActions;
-        if (ConfigCheckbox.Draw(App.Loc("automation.occult_crescent.enabled"), ref autoUse)) // 自动使用辅助技能
+        if (ConfigCheckbox.Draw(SettingSearch.Label("automation.occult_crescent.enabled"), ref autoUse)) // 自动使用辅助技能
         {
             settings.AutoUseOccultCrescentActions = autoUse;
             _changed = true;
@@ -382,6 +396,7 @@ internal sealed class AutomationModule : IModule
 
             var name = _data.GetActionName(action.Id);
             var label = string.IsNullOrWhiteSpace(name) ? state.ActionFallbackLabels[i] : name;
+            SettingSearch.Mark(state.ActionKeys[i]);
             var isActionEnabled = settings.IsActionEnabled(action.Id);
             if (ConfigCheckbox.Draw(label, ref isActionEnabled))
             {
@@ -411,7 +426,7 @@ internal sealed class AutomationModule : IModule
                 using (UiLayout.Indent())
                 using (UiLayout.Disabled(!settings.IsActionEnabled(action.Id)))
                 {
-                    _changed |= DrawConditions(settings, action);
+                    _changed |= DrawConditions(settings, action, state.ActionKeys[i]);
                 }
             }
         }
@@ -433,6 +448,8 @@ internal sealed class AutomationModule : IModule
             {
                 var state = _variantStates[i];
                 var action = state.Action;
+                if (SettingSearch.Seeking && (SettingSearch.IsTarget(state.ActionKey) || SettingSearch.CategoryKey == state.ActionKey))
+                    state.Expanded = true;
                 var name = _data.GetActionName(action.ActionId);
                 var label = string.IsNullOrWhiteSpace(name) ? state.FallbackLabel : name;
                 var enabled = settings.IsVariantActionEnabled(action.SettingsId);
@@ -462,7 +479,7 @@ internal sealed class AutomationModule : IModule
     {
         var settings = _activeSettings!;
         var autoUse = settings.AutoUseVariantActions;
-        if (ConfigCheckbox.Draw(App.Loc("automation.variant_dungeon.enabled"), ref autoUse)) // 自动使用多变技能
+        if (ConfigCheckbox.Draw(SettingSearch.Label("automation.variant_dungeon.enabled"), ref autoUse)) // 自动使用多变技能
         {
             settings.AutoUseVariantActions = autoUse;
             _changed = true;
@@ -515,6 +532,7 @@ internal sealed class AutomationModule : IModule
         var action = state.Action;
         using var actionId = ImRaii.PushId((int)action.ActionId);
         var enabled = settings.IsVariantActionEnabled(action.SettingsId);
+        SettingSearch.Mark(state.ActionKey);
         if (ConfigCheckbox.Draw(state.EnableCheckboxLabel, ref enabled))
         {
             if (enabled)
@@ -540,7 +558,7 @@ internal sealed class AutomationModule : IModule
         {
             case VariantActionKind.Cure:
                 var allowParty = settings.VariantCureAllowParty;
-                if (ConfigCheckbox.Draw(App.Loc("automation.variant_dungeon.cure_party"), ref allowParty)) // 可治疗队友
+                if (ConfigCheckbox.Draw(SettingSearch.Label("automation.variant_dungeon.cure_party"), ref allowParty)) // 可治疗队友
                 {
                     settings.VariantCureAllowParty = allowParty;
                     changed = true;
@@ -557,17 +575,18 @@ internal sealed class AutomationModule : IModule
                 break;
             case VariantActionKind.Raise:
                 var allowHardcast = settings.VariantRaiseAllowHardcast;
-                if (ConfigCheckbox.Draw(App.Loc("automation.variant_dungeon.raise_hardcast"), ref allowHardcast)) // 允许硬读条复活
+                if (ConfigCheckbox.Draw(SettingSearch.Label("automation.variant_dungeon.raise_hardcast"), ref allowHardcast)) // 允许硬读条复活
                 {
                     settings.VariantRaiseAllowHardcast = allowHardcast;
                     changed = true;
                 }
                 var useSwiftcast = settings.VariantRaiseUseSwiftcast;
-                if (ConfigCheckbox.Draw(App.Loc("automation.variant_dungeon.raise_swiftcast"), ref useSwiftcast)) // 使用即刻复活
+                if (ConfigCheckbox.Draw(SettingSearch.Label("automation.variant_dungeon.raise_swiftcast"), ref useSwiftcast)) // 使用即刻复活
                 {
                     settings.VariantRaiseUseSwiftcast = useSwiftcast;
                     changed = true;
                 }
+                SettingSearch.Mark("automation.variant_dungeon.raise_limited");
                 var useLimitedRaise = settings.VariantRaiseUseLimitedRaiseII;
                 if (ConfigCheckbox.Draw(_variantRaiseLimitedLabel, ref useLimitedRaise))
                 {
@@ -580,7 +599,7 @@ internal sealed class AutomationModule : IModule
                 break;
             case VariantActionKind.Rampart:
                 var useOnAoe = settings.VariantRampartUseOnAoe;
-                if (ConfigCheckbox.Draw(App.Loc("automation.variant_dungeon.rampart_aoe"), ref useOnAoe)) // 收到来袭 AOE / 死刑提示时使用
+                if (ConfigCheckbox.Draw(SettingSearch.Label("automation.variant_dungeon.rampart_aoe"), ref useOnAoe)) // 收到来袭 AOE / 死刑提示时使用
                 {
                     settings.VariantRampartUseOnAoe = useOnAoe;
                     changed = true;
@@ -654,7 +673,7 @@ internal sealed class AutomationModule : IModule
     private static bool DrawVariantSlider(string labelKey, ref int value, int min, int max)
     {
         using (UiLayout.WithItemWidth(SliderWidth))
-            return UiInput.SliderInt(App.Loc(labelKey), ref value, min, max);
+            return UiInput.SliderInt(SettingSearch.Label(labelKey), ref value, min, max);
     }
 
     private bool JobMatchesQuery(PhantomJobUiState state, string query)
@@ -707,7 +726,7 @@ internal sealed class AutomationModule : IModule
     public void OnSelected() { }
     public void OnDeselected() { }
 
-    private static bool DrawConditions(DutyActionSettings settings, PhantomAction action)
+    private static bool DrawConditions(DutyActionSettings settings, PhantomAction action, string actionKey)
     {
         var changed = false;
         var policy = action.Policy(settings);
@@ -715,7 +734,10 @@ internal sealed class AutomationModule : IModule
         foreach (var option in action.Options)
         {
             var value = policy[option.Key];
-            if (!DrawOption(option, ref value))
+            var key = OptionLabelKey(option.Key);
+            if (SettingSearch.CategoryKey == actionKey && SettingSearch.Target is { } target && target.EndsWith(key, StringComparison.Ordinal))
+                SettingSearch.Mark(target);
+            if (!DrawOption(App.Loc(key), option, ref value))
                 continue;
             if (value == option.Default)
             {
@@ -736,9 +758,8 @@ internal sealed class AutomationModule : IModule
         return changed;
     }
 
-    private static bool DrawOption(PhantomOptionDefinition option, ref int value)
+    private static bool DrawOption(string label, PhantomOptionDefinition option, ref int value)
     {
-        var label = OptionLabel(option.Key);
         if (option.Min == 0 && option.Max == 1)
         {
             var enabled = value != 0;
@@ -755,13 +776,13 @@ internal sealed class AutomationModule : IModule
         return updated;
     }
 
-    private static string OptionLabel(PhantomActionOption option) => option switch
+    internal static string OptionLabelKey(PhantomActionOption option) => option switch
     {
-        HpAtMost => App.Loc("automation.phantom_options.hp_at_most"), // HP 不高于（%）
-        MpAtMost => App.Loc("automation.phantom_options.mp_at_most"), // MP 不高于（%）
-        SelfOnly => App.Loc("automation.phantom_options.self_only"), // 只对自己施放
-        OnlyInstant => App.Loc("automation.phantom_options.only_instant"), // 仅在瞬发时使用
-        OnlyBoss => App.Loc("automation.phantom_options.only_boss"), // 只对首领使用
+        HpAtMost => "automation.phantom_options.hp_at_most", // HP 不高于（%）
+        MpAtMost => "automation.phantom_options.mp_at_most", // MP 不高于（%）
+        SelfOnly => "automation.phantom_options.self_only", // 只对自己施放
+        OnlyInstant => "automation.phantom_options.only_instant", // 仅在瞬发时使用
+        OnlyBoss => "automation.phantom_options.only_boss", // 只对首领使用
         _ => throw new ArgumentOutOfRangeException(nameof(option))
     };
 
@@ -770,6 +791,7 @@ internal sealed class AutomationModule : IModule
         public readonly PhantomJob Job;
         public readonly string CardId;
         public readonly string NameKey;
+        public readonly string[] ActionKeys;
         public readonly string[] ActionFallbackLabels;
         public readonly Action DrawBody;
 
@@ -785,9 +807,13 @@ internal sealed class AutomationModule : IModule
             Job = job;
             CardId = $"##phantom-job-{job.RowId}";
             NameKey = $"automation.phantom_job.{job.RowId}";
+            ActionKeys = new string[job.Actions.Length];
             ActionFallbackLabels = new string[job.Actions.Length];
             for (var i = 0; i < job.Actions.Length; i++)
+            {
+                ActionKeys[i] = ModuleSearchItems.ActionKey(job.Actions[i].Id);
                 ActionFallbackLabels[i] = $"#{job.Actions[i].Id}";
+            }
             DrawBody = () => owner.DrawPhantomJobBody(this);
         }
     }
@@ -796,6 +822,7 @@ internal sealed class AutomationModule : IModule
     {
         public readonly VariantActionInfo Action;
         public readonly string CardId;
+        public readonly string ActionKey;
         public readonly string FallbackLabel;
         public readonly Action DrawBody;
 
@@ -809,6 +836,7 @@ internal sealed class AutomationModule : IModule
         {
             Action = action;
             CardId = $"##variant-{action.ActionId}";
+            ActionKey = ModuleSearchItems.ActionKey(action.ActionId);
             FallbackLabel = $"#{action.ActionId}";
             DrawBody = () => owner.DrawVariantCardBody(this);
         }

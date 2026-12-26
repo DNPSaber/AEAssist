@@ -231,6 +231,9 @@ public sealed record ReplayTimelineEvent
     /// <summary>附加数值（层数 / 天气 ID / 可选中开关等）。</summary>
     public uint AuxValue { get; init; }
 
+    /// <summary>状态附加参数（如 Status.Param，用于方向或点名子状态）。</summary>
+    public ushort ExtraParam { get; init; }
+
     /// <summary>事件效果 X 坐标（可选）。</summary>
     public float? X { get; init; }
 

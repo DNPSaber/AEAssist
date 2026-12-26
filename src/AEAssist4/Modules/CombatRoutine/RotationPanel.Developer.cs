@@ -1,8 +1,10 @@
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Framework.Log;
+using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
+using Dalamud.Bindings.ImGui;
 
 namespace AEAssist4.CombatRoutine;
 
@@ -26,6 +28,8 @@ internal sealed partial class RotationPanel
 
         // ── ACR 信息与重载 ──
         var reloadRequested = false;
+        if (SettingSearch.Seeking && SettingSearch.IsTarget("combat.reload_acr"))
+            ImGui.SetNextItemOpen(true);
         UiLayout.TreeNode(App.Loc("combat.dev_acr_info"), () => // ACR 信息
         {
             UiText.Label(App.Loc("combat.acr_root", snapshot.AcrRootDirectory)); // ACR 目录：{0}
@@ -87,6 +91,7 @@ internal sealed partial class RotationPanel
                     _rotationManager.Reload(_reloadFolderName);
                     reloadRequested = true;
                 }
+                SettingSearch.MarkLastItem("combat.reload_acr");
             });
 
             UiLayout.SameLine(DrawReloadFolderInput);
@@ -123,8 +128,10 @@ internal sealed partial class RotationPanel
             _configuration.CombatRoutine.AuthoringDiagnosticsExpanded = value;
             SaveConfiguration();
         });
+        SettingSearch.MarkLastItem("combat.authoring_diagnostics_enabled");
 
-        UiLayout.SameLine(() => ConfigCheckbox.Draw(App.Loc("combat.verbose_log"), _configuration.CombatRoutine.VerboseLog, value => // 详细日志（含 Debug 级）
+        UiLayout.SameLine();
+        ConfigCheckbox.Draw(App.Loc("combat.verbose_log"), _configuration.CombatRoutine.VerboseLog, value => // 详细日志（含 Debug 级）
         {
             _configuration.CombatRoutine.VerboseLog = value;
             SaveConfiguration();
@@ -133,7 +140,8 @@ internal sealed partial class RotationPanel
             else
                 CoreLogger.ResetMinimumLevel();
             CoreLogger.Info($"ACR verbose log: {(value ? "on" : "off")}");
-        }));
+        });
+        SettingSearch.MarkLastItem("combat.verbose_log");
 
         DrawCombatLogToolsRow();
 

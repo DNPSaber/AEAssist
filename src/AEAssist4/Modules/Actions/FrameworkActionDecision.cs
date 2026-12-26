@@ -127,15 +127,18 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
     public FrameworkActionChoice? SelectDeferredUtility(in CombatFrame frame, bool canUseOgcd)
         => !canUseOgcd ? null : SelectSecondWind(frame) ?? SelectBloodbath(frame) ?? SelectLucidDreaming(frame) ?? SelectPeloton(frame);
 
+    private const float TrueNorthApproachWeaveMaxDistanceYalms = 8.0f;
+
     public FrameworkActionChoice? SelectTrueNorth(in CombatFrame frame, byte desiredPositional,
-        Func<uint, bool>? hasSubmittedAction = null, bool emergencyWindow = false, bool allowEarlyWeave = false)
+        Func<uint, bool>? hasSubmittedAction = null, bool emergencyWindow = false, bool allowEarlyWeave = false,
+        bool trustPlannerDirective = false)
     {
         if (!settings.AutoTrueNorth
             || frame.Header.SampledAtMs < _trueNorthRetryAtMs
             || frame.Encounter.InCombat != true
             || frame.Encounter.IsPvp == true
             || frame.Player is not { Role: JobRole.MeleeDps, IsDead: false, Level: >= JobActionPositional.TrueNorthLevel }
-            || desiredPositional is not (JobActionPositional.Rear or JobActionPositional.Flank))
+            || (!trustPlannerDirective && desiredPositional is not (JobActionPositional.Rear or JobActionPositional.Flank)))
         {
             return null;
         }
@@ -150,8 +153,10 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
             return null;
         }
 
+        // 真北为自身增益无施法距离限制；规划器已下发 WeaveNow/EarlyWeaveNow 时允许在 8y 趋近距离内提前穿插（对齐 ACR 侧 CanWeaveSelfBuffTrueNorthInRange）。
+        var maxDistance = trustPlannerDirective ? TrueNorthApproachWeaveMaxDistanceYalms : JobRangeFacts.MeleeAttackRange;
         if (FrameQuery.HitboxDistanceYalms(frame.Player, target) is not { } distance
-            || distance > JobRangeFacts.MeleeAttackRange)
+            || distance > maxDistance)
         {
             return null;
         }
@@ -181,9 +186,11 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
         }
 
         var worldHints = frame.WorldHints;
-        var needsTrueNorth = emergencyWindow
-            ? JobActionPositional.NeedsTrueNorth(frame.Player, in target, desiredPositional)
-            : JobActionPositional.NeedsTrueNorth(frame.Player, in target, desiredPositional, in worldHints, Math.Max(0L, gcdRemainingMs));
+        // 规划器已明确下发 WeaveNow/EarlyWeaveNow 时信任其落点/未来锁定判定（避免玩家当前暂处背面但落点时刻被未来 AoE 封锁或 Step[0] 非身位时被瞬时扇区校验拦截）。
+        var needsTrueNorth = trustPlannerDirective
+            || (emergencyWindow
+                ? JobActionPositional.NeedsTrueNorth(frame.Player, in target, desiredPositional)
+                : JobActionPositional.NeedsTrueNorth(frame.Player, in target, desiredPositional, in worldHints, Math.Max(0L, gcdRemainingMs)));
         if (FrameQuery.Status(in frame, frame.Player.ObjectId, JobActionPositional.TrueNorthStatusId) is { RemainingMs: null or > 0 }
             || hasSubmittedAction?.Invoke(JobActionPositional.TrueNorthActionId) == true
             || IsRecentActiveTrueNorth(in frame)

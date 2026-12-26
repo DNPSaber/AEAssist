@@ -55,6 +55,9 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, 36676u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 36666u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new DelayedCastHintComponent(this, 36711u, 36712u, 2.2f, CombatHintKind.Raidwide, 3, "raidwide"));
+            ActivatePersistentComponent(new CombatHintsComponent(this, [
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36690u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
+            ]));
         }
 
         /// <summary>Matches BMR RaidwideCastDelay by holding hint until the delayed hit EventCast.</summary>
@@ -272,19 +275,21 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                         id: e.HazardId, dangerWeight: i == 0 ? 3f : 0.8f));
                 }
 
-                // Stay near the X=100 center line for Stonecarver + Impact2 knockback.
+                // Stay near the X=100 center line only while Impact2 knockback is active so Stonecarver cleaves never fight a mandatory anchor.
+                if (!_kb2.IsKbActive)
+                    return;
+
                 var anchorZ = Math.Clamp(world.Player.PosXZ.Y, ArenaCenterXZ.Y - 18f, ArenaCenterXZ.Y + 18f);
-                var endSec = _kb2.IsKbActive ? _kb2.EndSec : _entries[0].EndSec;
                 sink.SubmitGoal(new GoalHintSpec
                 {
                     Kind = GoalHintKind.PointAnchor,
                     TargetXZ = new Vector2(ArenaCenterXZ.X, anchorZ),
-                    RadiusYalms = 1.5f,
+                    RadiusYalms = 3.5f,
                     TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
-                    Weight = 5f,
+                    Weight = 3f,
                     StartSec = world.NowSec,
-                    EndSec = endSec,
-                    IsMandatory = true
+                    EndSec = _kb2.EndSec,
+                    IsMandatory = false
                 });
             }
 
@@ -507,6 +512,7 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36727u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36739u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 38185u, StatusId = 0u, Severity = 2, HintCode = "trouble_bubbles_visual" },
             ]));
         }
 

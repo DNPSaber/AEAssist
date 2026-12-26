@@ -2,6 +2,7 @@ using System.Globalization;
 using AEAssist4.Config;
 using AEAssist4.Framework.Localization;
 using AEAssist4.Framework.Modules;
+using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
@@ -67,6 +68,10 @@ internal sealed class MechanicsModule : IModule
     /// <inheritdoc />
     public ModuleInfo Info { get; } = new("mechanics", "module.mechanics", ModuleOrder.Mechanics); // 机制避险
 
+    private int _activeTab;
+
+    public void SelectTab(int tab) => _activeTab = Math.Clamp(tab, 0, _tabLabels.Length - 1);
+
     /// <inheritdoc />
     public void DrawContent()
     {
@@ -77,12 +82,12 @@ internal sealed class MechanicsModule : IModule
         _tabLabels[0] = _localization.Translate("mechanics.tab_general"); // 避险与引导
         _tabLabels[1] = _localization.Translate("mechanics.tab_debug"); // 调试与诊断
 
-        var activeTab = SegmentedTabs.Draw("##mechanics-tabs", _tabLabels);
+        SegmentedTabs.Draw("##mechanics-tabs", _tabLabels, ref _activeTab);
         // 切页签时下面的内容淡入并滑到位。
-        using var page = UiLayout.PageEnter("##mechanics-page", activeTab);
+        using var page = UiLayout.PageEnter("##mechanics-page", _activeTab);
         UiLayout.Spacer();
 
-        if (activeTab == 0)
+        if (_activeTab == 0)
         {
             _coreCard.Draw();
             _visualsCard.Draw();
@@ -128,7 +133,7 @@ internal sealed class MechanicsModule : IModule
         UiLayout.Divider();
 
         var enabled = settings.Enabled;
-        if (ConfigCheckbox.Draw(_localization.Translate("mechanics.enabled"), ref enabled)) // 启用机制避险
+        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.enabled"), ref enabled)) // 启用机制避险
         {
             settings.Enabled = enabled;
             _changed = true;
@@ -171,7 +176,7 @@ internal sealed class MechanicsModule : IModule
             UiText.Label(_localization.Translate("mechanics.section_actions")); // 行动与交互
 
         var controlMovement = settings.ControlMovement;
-        if (ConfigCheckbox.Draw(_localization.Translate("mechanics.control_movement"), ref controlMovement)) // 允许控制移动
+        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.control_movement"), ref controlMovement)) // 允许控制移动
         {
             settings.ControlMovement = controlMovement;
             _changed = true;
@@ -179,7 +184,7 @@ internal sealed class MechanicsModule : IModule
         UiTooltip.ForLast(_localization.Translate("mechanics.control_movement_hint")); // 允许在危险或强制朝向机制时自动接管角色移动；关闭时退回纯视觉辅助。
 
         var autoSprint = settings.AutoSprintEnabled;
-        if (ConfigCheckbox.Draw(_localization.Translate("mechanics.auto_sprint"), ref autoSprint)) // 危险窗口自动冲刺
+        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.auto_sprint"), ref autoSprint)) // 危险窗口自动冲刺
         {
             settings.AutoSprintEnabled = autoSprint;
             _changed = true;
@@ -187,7 +192,7 @@ internal sealed class MechanicsModule : IModule
         UiTooltip.ForLast(_localization.Translate("mechanics.auto_sprint_hint")); // 检测到常规移速来不及离开危险区时自动触发冲刺。
 
         var autoApproach = settings.AutoApproachTargetInCombat;
-        if (ConfigCheckbox.Draw(_localization.Translate("mechanics.auto_approach_target"), ref autoApproach)) // 超出射程自动贴近
+        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.auto_approach_target"), ref autoApproach)) // 超出射程自动贴近
         {
             settings.AutoApproachTargetInCombat = autoApproach;
             _changed = true;
@@ -195,7 +200,7 @@ internal sealed class MechanicsModule : IModule
         UiTooltip.ForLast(_localization.Translate("mechanics.auto_approach_target_hint")); // 战斗中无危险且超出攻击距离时自动走入目标攻击圈（读条、静止与背对期间跳过）。
 
         var enableChoreography = settings.EnableTimelineChoreography;
-        if (ConfigCheckbox.Draw(_localization.Translate("mechanics.enable_timeline_choreography"), ref enableChoreography)) // 按时间轴攻略提前站位
+        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.enable_timeline_choreography"), ref enableChoreography)) // 按时间轴攻略提前站位
         {
             settings.EnableTimelineChoreography = enableChoreography;
             _changed = true;
@@ -203,7 +208,7 @@ internal sealed class MechanicsModule : IModule
         UiTooltip.ForLast(_localization.Translate("mechanics.enable_timeline_choreography_hint")); // 高难副本中结合阶段时间轴与所选攻略，利用瞬发与滑步窗口提前移向机制点位。
 
         var autoInteract = settings.AutoInteractInCombat;
-        if (ConfigCheckbox.Draw(_localization.Translate("mechanics.auto_interact_in_combat"), ref autoInteract)) // 战斗中自动交互机制物件
+        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.auto_interact_in_combat"), ref autoInteract)) // 战斗中自动交互机制物件
         {
             settings.AutoInteractInCombat = autoInteract;
             _changed = true;
@@ -211,7 +216,7 @@ internal sealed class MechanicsModule : IModule
         UiTooltip.ForLast(_localization.Translate("mechanics.auto_interact_in_combat_hint")); // 靠近副本机制机关或气泡时自动发起交互，并保留原战斗目标。
 
         var autoDutyActions = settings.AutoUseMechanicDutyActions;
-        if (ConfigCheckbox.Draw(_localization.Translate("mechanics.auto_use_mechanic_duty_actions"), ref autoDutyActions)) // 自动使用机制副本特殊技能
+        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.auto_use_mechanic_duty_actions"), ref autoDutyActions)) // 自动使用机制副本特殊技能
         {
             settings.AutoUseMechanicDutyActions = autoDutyActions;
             _changed = true;
@@ -226,7 +231,7 @@ internal sealed class MechanicsModule : IModule
         var extraClearance = settings.Coop.ExtraSafetyClearanceYalms;
         using (UiLayout.WithItemWidth(ClearanceSliderWidth))
         {
-            if (UiInput.SliderFloat(_localization.Translate("mechanics.extra_safety_clearance"), ref extraClearance, 0f, 3.0f, "%.1f y")) // 危险边缘额外距离
+            if (UiInput.SliderFloat(SettingSearch.Label("mechanics.extra_safety_clearance"), ref extraClearance, 0f, 3.0f, "%.1f y")) // 危险边缘额外距离
             {
                 settings.Coop.ExtraSafetyClearanceYalms = MathF.Round(extraClearance * 10f) * 0.1f;
                 _changed = true;
@@ -235,7 +240,7 @@ internal sealed class MechanicsModule : IModule
         UiTooltip.ForLast(_localization.Translate("mechanics.extra_safety_clearance_hint")); // 躲避时在危险区边缘外额外留出的距离（雅尔姆），空间紧张时自动缩小距离（0 最小边距）。
 
         var asyncEnabled = settings.AsyncSolverEnabled;
-        if (ConfigCheckbox.Draw(_localization.Translate("mechanics.async_solver"), ref asyncEnabled)) // 启用后台异步求解
+        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.async_solver"), ref asyncEnabled)) // 启用后台异步求解
         {
             settings.AsyncSolverEnabled = asyncEnabled;
             _changed = true;
@@ -265,7 +270,7 @@ internal sealed class MechanicsModule : IModule
             UiText.Label(_localization.Translate("mechanics.section_radar_2d")); // 2D 战术雷达
 
         var radarEnabled = settings.Radar.Enabled;
-        if (ConfigCheckbox.Draw(_localization.Translate("mechanics.radar_enabled"), ref radarEnabled)) // 显示 2D 战术雷达
+        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.radar_enabled"), ref radarEnabled)) // 显示 2D 战术雷达
         {
             settings.Radar.Enabled = radarEnabled;
             _changed = true;
@@ -281,6 +286,7 @@ internal sealed class MechanicsModule : IModule
                 settings.Radar.Orientation = cameraUp ? RadarOrientationMode.CameraUp : RadarOrientationMode.NorthUp;
                 _changed = true;
             }
+            SettingSearch.MarkLastItem("mechanics.radar_camera_up");
             UiTooltip.ForLast(_localization.Translate("mechanics.radar_camera_up_hint")); // 雷达随游戏镜头朝向旋转（前方朝上）；关闭时固定正北朝上。
 
             var bossRingsLabel = _localization.Translate("mechanics.radar_show_boss_hitbox_rings"); // 显示首领判定圈
@@ -292,6 +298,7 @@ internal sealed class MechanicsModule : IModule
                 settings.Radar.ShowBossHitboxRings = showBossRings;
                 _changed = true;
             }
+            SettingSearch.MarkLastItem("mechanics.radar_show_boss_hitbox_rings");
             UiTooltip.ForLast(_localization.Translate("mechanics.radar_show_boss_hitbox_rings_hint")); // 在 2D 战术雷达上显示首领与精英目标的判定范围圈。
         }
 
@@ -302,7 +309,7 @@ internal sealed class MechanicsModule : IModule
             UiText.Label(_localization.Translate("mechanics.section_scene_3d")); // 3D 场景与穿越引导
 
         var sceneEnabled = settings.Radar.ShowWorld3DOverlay;
-        if (ConfigCheckbox.Draw(_localization.Translate("mechanics.scene_guide_enabled"), ref sceneEnabled)) // 显示 3D 场景辅助线
+        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.scene_guide_enabled"), ref sceneEnabled)) // 显示 3D 场景辅助线
         {
             settings.Radar.ShowWorld3DOverlay = sceneEnabled;
             _changed = true;
@@ -313,7 +320,7 @@ internal sealed class MechanicsModule : IModule
         using (UiLayout.Disabled(!settings.Radar.ShowWorld3DOverlay))
         {
             var showFuture = settings.Radar.ShowFuturePathSegments;
-            if (ConfigCheckbox.Draw(_localization.Translate("mechanics.scene_guide_future_segments"), ref showFuture)) // 预告后续多段虚线路径
+            if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.scene_guide_future_segments"), ref showFuture)) // 预告后续多段虚线路径
             {
                 settings.Radar.ShowFuturePathSegments = showFuture;
                 _changed = true;
@@ -321,7 +328,7 @@ internal sealed class MechanicsModule : IModule
             UiTooltip.ForLast(_localization.Translate("mechanics.scene_guide_future_segments_hint")); // 提前以虚线标出下一阶段的连段走位路径与次级安全点。
 
             var showKbChevrons = settings.Radar.ShowKnockbackChevrons;
-            if (ConfigCheckbox.Draw(_localization.Translate("mechanics.scene_guide_knockback_chevrons"), ref showKbChevrons)) // 显示 3D 击退落点箭头
+            if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.scene_guide_knockback_chevrons"), ref showKbChevrons)) // 显示 3D 击退落点箭头
             {
                 settings.Radar.ShowKnockbackChevrons = showKbChevrons;
                 _changed = true;
@@ -330,7 +337,7 @@ internal sealed class MechanicsModule : IModule
         }
 
         var showTraversalGuides = settings.Radar.ShowTraversalGuides;
-        if (ConfigCheckbox.Draw(_localization.Translate("mechanics.show_traversal_guides"), ref showTraversalGuides)) // 显示立体穿越与交互引导
+        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.show_traversal_guides"), ref showTraversalGuides)) // 显示立体穿越与交互引导
         {
             settings.Radar.ShowTraversalGuides = showTraversalGuides;
             _changed = true;
@@ -352,28 +359,28 @@ internal sealed class MechanicsModule : IModule
         UiLayout.Spacer();
 
         var showSippPath = settings.Debug.ShowSippPath;
-        if (ConfigCheckbox.Draw(_localization.Translate("mechanics.debug_sipp_path"), ref showSippPath)) // SIPP 路径点与等待点
+        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.debug_sipp_path"), ref showSippPath)) // SIPP 路径点与等待点
         {
             settings.Debug.ShowSippPath = showSippPath;
             _changed = true;
         }
 
         var showHazardLabels = settings.Debug.ShowHazardLabels;
-        if (ConfigCheckbox.Draw(_localization.Translate("mechanics.debug_hazard_labels"), ref showHazardLabels)) // 危险 ID 与剩余倒计时
+        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.debug_hazard_labels"), ref showHazardLabels)) // 危险 ID 与剩余倒计时
         {
             settings.Debug.ShowHazardLabels = showHazardLabels;
             _changed = true;
         }
 
         var showSlotAnchors = settings.Debug.ShowSlotAnchors;
-        if (ConfigCheckbox.Draw(_localization.Translate("mechanics.debug_slot_anchors"), ref showSlotAnchors)) // 组合槽位锚点与绑定线
+        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.debug_slot_anchors"), ref showSlotAnchors)) // 组合槽位锚点与绑定线
         {
             settings.Debug.ShowSlotAnchors = showSlotAnchors;
             _changed = true;
         }
 
         var showCorridor = settings.Debug.ShowCorridorCells;
-        if (ConfigCheckbox.Draw(_localization.Translate("mechanics.debug_corridor_cells"), ref showCorridor)) // 走廊粗格中心点
+        if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.debug_corridor_cells"), ref showCorridor)) // 走廊粗格中心点
         {
             settings.Debug.ShowCorridorCells = showCorridor;
             _changed = true;

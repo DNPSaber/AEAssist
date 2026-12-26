@@ -270,11 +270,16 @@ public sealed class D04malikahsWellEncounterScript : MultiBossEncounterScript
         private sealed class RightRoundComponent(EncounterModule module) : EncounterComponent(module)
         {
             private bool _active;
+            private bool _hadLocation;
             private Vector2 _startXZ;
             private Vector2 _endXZ;
             private float _endSec;
 
-            public override void Reset() => _active = false;
+            public override void Reset()
+            {
+                _active = false;
+                _hadLocation = false;
+            }
 
             public override void RegisterOwnedIds(IMechanicSink sink)
             {
@@ -286,19 +291,46 @@ public sealed class D04malikahsWellEncounterScript : MultiBossEncounterScript
             {
                 if (cast.ActionId != 15591u)
                     return;
+                _hadLocation = cast.HasLocation;
                 var loc = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                 var delta = caster.PosXZ - loc;
                 var len = MathF.Min(10f, delta.Length());
                 var dir = delta.LengthSquared() > 1e-4f ? Vector2.Normalize(delta) : MechanicsMath.DirectionFromFacing(cast.RotationRad + MathF.PI);
                 _startXZ = loc;
                 _endXZ = loc + (dir * len);
-                _endSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 2.5f) + 0.9f;
+                // 15592 resolves ~1.20s after 15591 begincast end (~0.90s after EventCast).
+                _endSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 2.2f) + 1.25f;
                 _active = true;
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != 15591u || !_active)
+                    return;
+                _endSec = MathF.Max(_endSec, nowSec + 1.25f);
+                if (!_hadLocation && cast.HasLocation)
+                {
+                    var loc = cast.LocationXZ;
+                    var delta = caster.PosXZ - loc;
+                    var len = MathF.Min(10f, delta.Length());
+                    var dir = delta.LengthSquared() > 1e-4f ? Vector2.Normalize(delta) : MechanicsMath.DirectionFromFacing(cast.RotationRad + MathF.PI);
+                    _startXZ = loc;
+                    _endXZ = loc + (dir * len);
+                    _hadLocation = true;
+                }
             }
 
             public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
-                if (cast.ActionId == 15592u)
+                if (cast.ActionId == 15591u && _active)
+                    _endSec = MathF.Max(_endSec, nowSec + 0.95f);
+                else if (cast.ActionId == 15592u)
+                    _active = false;
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                if (_active && world.NowSec > _endSec + 0.5f)
                     _active = false;
             }
 
@@ -306,15 +338,17 @@ public sealed class D04malikahsWellEncounterScript : MultiBossEncounterScript
             {
                 if (!_active)
                     return;
+                // Wait until 15594 Falling Rocks clear (~1.1s before 15592) so exit paths are not crowded out.
                 var spec = new HazardSpec
                 {
                     Id = 15592u,
+                    ActionId = 15592u,
                     Shape = HazardShape.Capsule,
                     Certainty = HazardCertainty.DeterministicStatic,
                     OriginXZ = _startXZ,
                     SecondaryXZ = _endXZ,
                     Param1 = 9f,
-                    StartSec = MathF.Max(world.NowSec, _endSec - 0.35f),
+                    StartSec = MathF.Max(world.NowSec, _endSec - 1.1f),
                     EndSec = _endSec,
                     DangerWeight = 2f,
                     TargetPartyMask = PartyBitMask.All8

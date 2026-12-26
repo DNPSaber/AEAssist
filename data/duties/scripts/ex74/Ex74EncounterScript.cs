@@ -837,7 +837,8 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     _blastpipeStartSec,
                     _blastpipeEndSec,
                     id: AidBlastpipe,
-                    dangerWeight: 2.5f));
+                    dangerWeight: 2.5f,
+                    actionId: AidBlastpipe));
             }
 
             for (var i = 0; i < MaxBeams; i++)
@@ -853,7 +854,8 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     b.StartSec,
                     b.EndSec,
                     id: AidPlasmaBeam1 + (uint)i,
-                    dangerWeight: 2.0f));
+                    dangerWeight: 2.0f,
+                    actionId: AidPlasmaBeam1));
             }
 
             if (_storedOverdraught != 0)
@@ -886,7 +888,8 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                             _overdraughtEndSec,
                             certainty: isSelf ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
                             ownerEntityId: m.EntityId,
-                            id: AidPlasmaSpread + (uint)i));
+                            id: AidPlasmaSpread + (uint)i,
+                            actionId: AidPlasmaSpread));
                     }
                 }
                 else if (_storedOverdraught == 2)
@@ -1137,7 +1140,8 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     certainty: _rayTargetId == world.Player.EntityId ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
                     ownerEntityId: _rayTargetId,
                     id: AidAetherialRay,
-                    dangerWeight: 2.5f));
+                    dangerWeight: 2.5f,
+                    actionId: AidAetherialRay));
                 sink.SubmitCombatHint(new CombatHintSpec
                 {
                     Kind = CombatHintKind.TankBuster,
@@ -1187,7 +1191,8 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                         _ssEndSec,
                         certainty: isSelf ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
                         ownerEntityId: m.EntityId,
-                        id: AidAetherochar + (uint)i));
+                        id: AidAetherochar + (uint)i,
+                        actionId: AidAetherochar));
                 }
             }
         }
@@ -1491,7 +1496,8 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     _derailStartSec,
                     _derailEndSec,
                     id: AidDerail1,
-                    dangerWeight: 2.5f));
+                    dangerWeight: 2.5f,
+                    actionId: AidDerail1));
             }
 
             // Towers (DerailmentSiege)
@@ -1544,7 +1550,8 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     p.StartSec,
                     p.EndSec,
                     id: AidThirdRail + (uint)i,
-                    dangerWeight: 2.0f));
+                    dangerWeight: 2.0f,
+                    actionId: AidThirdRail));
             }
 
             if (_thirdRailBaitActive)
@@ -1584,7 +1591,8 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                             _breath0StartSec,
                             _breath0EndSec,
                             id: AidHeadlight + 1u,
-                            dangerWeight: 2.5f));
+                            dangerWeight: 2.5f,
+                            actionId: AidHeadlight));
                     }
                     if (_arena.PortalCount >= 2)
                     {
@@ -1594,7 +1602,8 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                             _breath0StartSec,
                             _breath0EndSec,
                             id: AidHeadlight + 2u,
-                            dangerWeight: 2.5f));
+                            dangerWeight: 2.5f,
+                            actionId: AidHeadlight));
                     }
                     if (playerHigh)
                     {
@@ -1644,7 +1653,8 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     pl.EndSec,
                     certainty: isSelf ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
                     ownerEntityId: pl.TargetId,
-                    id: AidPlummet + (uint)i));
+                    id: AidPlummet + (uint)i,
+                    actionId: AidPlummet));
             }
         }
 
@@ -1652,12 +1662,12 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
         {
             if (_arena.Car == 4u)
             {
-                sink.SubmitHazard(HazardSpec.Rect(new Vector2(107.5f, 245f), 0f, 10f, 2.5f, startSec, endSec, id: AidHeadlight + 10u, dangerWeight: 3f));
-                sink.SubmitHazard(HazardSpec.Rect(new Vector2(92.5f, 250f), 0f, 14.5f, 2.5f, startSec, endSec, id: AidHeadlight + 11u, dangerWeight: 3f));
+                sink.SubmitHazard(HazardSpec.Rect(new Vector2(107.5f, 245f), 0f, 10f, 2.5f, startSec, endSec, id: AidHeadlight + 10u, dangerWeight: 3f, actionId: AidHeadlight));
+                sink.SubmitHazard(HazardSpec.Rect(new Vector2(92.5f, 250f), 0f, 14.5f, 2.5f, startSec, endSec, id: AidHeadlight + 11u, dangerWeight: 3f, actionId: AidHeadlight));
             }
             else if (_arena.Car == 6u)
             {
-                sink.SubmitHazard(HazardSpec.Rect(new Vector2(92.5f, 345f), 0f, 19.5f, 2.5f, startSec, endSec, id: AidHeadlight + 12u, dangerWeight: 3f));
+                sink.SubmitHazard(HazardSpec.Rect(new Vector2(92.5f, 345f), 0f, 19.5f, 2.5f, startSec, endSec, id: AidHeadlight + 12u, dangerWeight: 3f, actionId: AidHeadlight));
             }
         }
 
@@ -1854,7 +1864,8 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     _aoeStartSec,
                     _aoeEndSec,
                     id: AidHailOfThunder1,
-                    dangerWeight: 2.5f));
+                    dangerWeight: 2.5f,
+                    actionId: AidHailOfThunder1));
             }
 
             if (_stackQueueCount > 0 && !_conductors.IsEmpty)
@@ -1995,7 +2006,8 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     e.StartSec,
                     e.EndSec,
                     id: e.ActionId + (uint)i,
-                    dangerWeight: 2.0f));
+                    dangerWeight: 2.0f,
+                    actionId: e.ActionId));
             }
         }
     }

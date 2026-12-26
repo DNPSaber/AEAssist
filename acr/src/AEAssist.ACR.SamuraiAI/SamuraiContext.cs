@@ -53,7 +53,12 @@ internal readonly ref struct SamuraiContext
     public EntitySnapshot? Target => HasTarget ? _target : null;
     public bool Forecast => EvalMode != GcdEvalMode.Execute;
     public bool InCombat => Frame.Encounter.InCombat == true;
+    public long IaijutsuCastMs => Level >= EnhancedIaijutsuLevel ? 1_300L : 1_800L;
     public bool Moving => EvalMode != GcdEvalMode.ForecastUnconstrained && FrameQuery.CannotHardcast(Frame);
+    public bool CannotCastIaijutsu => EvalMode != GcdEvalMode.ForecastUnconstrained
+        && HardcastGuard.CannotHardcast(Frame, IaijutsuCastMs, Policy.TrackerSnapshot.LastCastCancelledAtMs, SamuraiTracker.CastCancelGraceMs);
+    public bool CannotCastOgi => EvalMode != GcdEvalMode.ForecastUnconstrained
+        && HardcastGuard.CannotHardcast(Frame, 1_300L, Policy.TrackerSnapshot.LastCastCancelledAtMs, SamuraiTracker.CastCancelGraceMs);
     public ActionTarget Hostile => HasTarget ? ActionTarget.ForObjectId(_target.ObjectId) : default;
     public float? Distance => HasTarget ? FrameQuery.HitboxDistanceYalms(Frame.Player, _target) : null;
     public bool WithinMelee => Distance is <= MeleeRange;
@@ -270,6 +275,11 @@ internal readonly ref struct SamuraiContext
 
     public bool AutoDamageDashEnabled =>
         SettingQuery.ReadBoolOrDefault(CallbackContext, SamuraiSettings.AutoDamageDash, true);
+
+    public bool AutoThirdEyeForKenkiEnabled =>
+        SettingQuery.ReadBoolOrDefault(CallbackContext, SamuraiSettings.AutoThirdEyeForKenki, true);
+
+    public bool IsDyingNonBossTarget => HasTarget && TargetQuery.IsDyingNonBossTarget(in _target);
 
     public bool AllowUnenhancedEnpi
     {

@@ -137,7 +137,7 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
                 if (!_warningActive)
                     return;
 
-                EmitRectBorderFrame(sink, _center, 20f, 20f, 17f, 17f, _warningStartSec, _warningEndSec, 0xD0410100u);
+                EmitRectBorderFrame(sink, _center, 20f, 20f, 17f, 17f, _warningStartSec, _warningEndSec, 0xD0410100u, AidElectrowave);
             }
         }
 
@@ -155,6 +155,7 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
             private struct Entry
             {
                 public uint HazardId;
+                public uint ActionId;
                 public Vector2 OriginXZ;
                 public float FacingRad;
                 public float Length;
@@ -223,6 +224,7 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
                 _entries[_count++] = new Entry
                 {
                     HazardId = cast.ActionId ^ (_seq++ * 2654435761u),
+                    ActionId = cast.ActionId,
                     OriginXZ = origin,
                     FacingRad = cast.RotationRad,
                     Length = length,
@@ -276,7 +278,7 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
                     ref readonly var e = ref _entries[i];
                     sink.SubmitHazard(HazardSpec.Rect(
                         e.OriginXZ, e.FacingRad, e.Length, e.HalfWidth, e.StartSec, e.EndSec,
-                        id: e.HazardId, dangerWeight: i == 0 ? 2f : 1f));
+                        id: e.HazardId, dangerWeight: i == 0 ? 2f : 1f, actionId: e.ActionId));
                 }
             }
 
@@ -304,6 +306,7 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
             private struct Entry
             {
                 public uint HazardId;
+                public uint ActionId;
                 public HazardShape Shape;
                 public float OuterRadius;
                 public float InnerRadius;
@@ -367,11 +370,11 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
                 {
                     var activation = castEnd + 1.8f + (i * 0.3f);
                     var angle = MechanicsMath.NormalizeSignedAngle(initialAngle - (i * A120));
-                    Enqueue(HazardShape.DonutSector, 17f, 11f, angle, nowSec, activation);
+                    Enqueue(AidRapidRotaryDonutSmall, HazardShape.DonutSector, 17f, 11f, angle, nowSec, activation);
                     if (isBig)
-                        Enqueue(HazardShape.DonutSector, 28f, 17f, angle, nowSec, activation);
+                        Enqueue(AidRapidRotaryDonutBig, HazardShape.DonutSector, 28f, 17f, angle, nowSec, activation);
                     else
-                        Enqueue(HazardShape.Cone, 14f, A60, angle, nowSec, activation);
+                        Enqueue(AidRapidRotaryCone, HazardShape.Cone, 14f, A60, angle, nowSec, activation);
                 }
             }
 
@@ -384,6 +387,14 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
                     || cast.ActionId == AidRapidRotaryDonutBig
                     || cast.ActionId == AidRapidRotaryDonutSmall)
                 {
+                    for (var i = 0; i < _count; i++)
+                    {
+                        if (_entries[i].ActionId == cast.ActionId)
+                        {
+                            RemoveAt(i);
+                            return;
+                        }
+                    }
                     RemoveAt(0);
                 }
             }
@@ -408,6 +419,7 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
                         sink.SubmitHazard(new HazardSpec
                         {
                             Id = e.HazardId,
+                            ActionId = e.ActionId,
                             Shape = HazardShape.DonutSector,
                             Certainty = HazardCertainty.DeterministicStatic,
                             OriginXZ = _center,
@@ -425,18 +437,19 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
                     {
                         sink.SubmitHazard(HazardSpec.Cone(
                             _center, e.FacingRad, e.OuterRadius, e.InnerRadius, e.StartSec, e.EndSec,
-                            id: e.HazardId, dangerWeight: weight));
+                            id: e.HazardId, dangerWeight: weight, actionId: e.ActionId));
                     }
                 }
             }
 
-            private void Enqueue(HazardShape shape, float outerOrRadius, float innerOrHalfAngle, float facing, float startSec, float endSec)
+            private void Enqueue(uint actionId, HazardShape shape, float outerOrRadius, float innerOrHalfAngle, float facing, float startSec, float endSec)
             {
                 if (_count >= _entries.Length)
                     return;
                 _entries[_count++] = new Entry
                 {
                     HazardId = 0xD0410200u ^ (_seq++ * 2654435761u),
+                    ActionId = actionId,
                     Shape = shape,
                     OuterRadius = outerOrRadius,
                     InnerRadius = innerOrHalfAngle,
@@ -636,7 +649,7 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
             {
                 if (_warningActive)
                 {
-                    EmitRectBorderFrame(sink, _center, 14.5f, 22.5f, 12f, 20f, _warningStartSec, _warningEndSec, 0xD0420100u);
+                    EmitRectBorderFrame(sink, _center, 14.5f, 22.5f, 12f, 20f, _warningStartSec, _warningEndSec, 0xD0420100u, AidElectrowave);
                 }
 
                 if (_activePattern == 0 || (!_fencesPending && !_fencesSolid))
@@ -672,7 +685,7 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
                     var facing = MechanicsMath.FacingFromDirection(delta);
                     sink.SubmitHazard(HazardSpec.Rect(
                         mid, facing, halfLen, FenceRadius, startSec, endSec, backLengthYalms: halfLen,
-                        id: 0xD0420200u + (uint)i, dangerWeight: weight));
+                        id: 0xD0420200u + (uint)i, dangerWeight: weight, actionId: AidElectrowave));
                 }
 
                 for (var i = 0; i < circles.Length; i++)
@@ -680,7 +693,7 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
                     var pos = CirclePositions[circles[i]];
                     sink.SubmitHazard(HazardSpec.Circle(
                         pos, FenceRadius, startSec, endSec,
-                        id: 0xD0420300u + (uint)i, dangerWeight: weight));
+                        id: 0xD0420300u + (uint)i, dangerWeight: weight, actionId: AidElectrowave));
                 }
             }
 
@@ -785,7 +798,8 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
                         dangerWeight: i < 2 ? 2.5f : 1f,
                         isRotating: i == 0,
                         angularVelocityRadPerSec: i == 0 ? angVel : 0f,
-                        motionRefSec: world.NowSec));
+                        motionRefSec: world.NowSec,
+                        actionId: i == 0 ? AidFirst : AidRest));
                 }
             }
         }
@@ -997,6 +1011,7 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, 36590u, HazardShape.Rect, 20f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 36574u, HazardShape.Rect, 20f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 36575u, HazardShape.Rect, 20f, 20f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 39240u, HazardShape.Rect, 20f, 20f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 36597u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36596u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -1047,7 +1062,7 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
             {
                 if (!_warningActive)
                     return;
-                sink.SubmitHazard(HazardSpec.Donut(_center, 17f, 20f, _warningStartSec, _warningEndSec, id: 0xD0430100u));
+                sink.SubmitHazard(HazardSpec.Donut(_center, 17f, 20f, _warningStartSec, _warningEndSec, id: 0xD0430100u, actionId: AidElectrothermia));
             }
         }
 
@@ -1056,11 +1071,13 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
             private const uint AidForeguardCone = 36592u;
             private const uint AidRearguardCone = 36593u;
             private const uint AidBurst2 = 36591u;
+            private const uint AidBurst2Repeat = 39241u;
             private const float DegToRad = MathF.PI / 180f;
 
             private struct Entry
             {
                 public uint HazardId;
+                public uint ActionId;
                 public bool IsCone;
                 public Vector2 OriginXZ;
                 public float FacingRad;
@@ -1068,7 +1085,7 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
                 public float EndSec;
             }
 
-            private readonly Entry[] _entries = new Entry[8];
+            private readonly Entry[] _entries = new Entry[12];
             private int _count;
             private uint _seq = 1u;
 
@@ -1086,6 +1103,7 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
                 sink.RegisterOwnedActionId(AidForeguardCone);
                 sink.RegisterOwnedActionId(AidRearguardCone);
                 sink.RegisterOwnedActionId(AidBurst2);
+                sink.RegisterOwnedActionId(AidBurst2Repeat);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1093,7 +1111,7 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
                 bool isCone;
                 if (cast.ActionId == AidForeguardCone || cast.ActionId == AidRearguardCone)
                     isCone = true;
-                else if (cast.ActionId == AidBurst2)
+                else if (cast.ActionId == AidBurst2 || cast.ActionId == AidBurst2Repeat)
                     isCone = false;
                 else
                     return;
@@ -1106,6 +1124,7 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
                 _entries[_count++] = new Entry
                 {
                     HazardId = cast.ActionId ^ (_seq++ * 2654435761u),
+                    ActionId = cast.ActionId,
                     IsCone = isCone,
                     OriginXZ = origin,
                     FacingRad = cast.RotationRad,
@@ -1131,8 +1150,18 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
             {
                 if (_count == 0)
                     return;
-                if (cast.ActionId == AidForeguardCone || cast.ActionId == AidRearguardCone || cast.ActionId == AidBurst2)
+                if (cast.ActionId == AidForeguardCone || cast.ActionId == AidRearguardCone || cast.ActionId == AidBurst2 || cast.ActionId == AidBurst2Repeat)
+                {
+                    for (var i = 0; i < _count; i++)
+                    {
+                        if (_entries[i].ActionId == cast.ActionId)
+                        {
+                            RemoveAt(i);
+                            return;
+                        }
+                    }
                     RemoveAt(0);
+                }
             }
 
             public override void Update(in EncounterWorldView world)
@@ -1164,13 +1193,14 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
                 {
                     sink.SubmitHazard(HazardSpec.Cone(
                         e.OriginXZ, e.FacingRad, 20f, MathF.PI * 0.5f, e.StartSec, e.EndSec,
-                        id: e.HazardId, dangerWeight: weight));
+                        id: e.HazardId, dangerWeight: weight, actionId: e.ActionId));
                 }
                 else
                 {
+                    // Arena diameter is 39y (r=19.5y); halfWidth 20f matches 36575 (full 40y width) instead of overly wide 40f halfWidth.
                     sink.SubmitHazard(HazardSpec.Rect(
-                        e.OriginXZ, e.FacingRad, 20f, 40f, e.StartSec, e.EndSec,
-                        id: e.HazardId, dangerWeight: weight));
+                        e.OriginXZ, e.FacingRad, 20f, 20f, e.StartSec, e.EndSec,
+                        id: e.HazardId, dangerWeight: weight, actionId: e.ActionId));
                 }
             }
 
@@ -1261,21 +1291,22 @@ public sealed class D04vanguardEncounterScript : MultiBossEncounterScript
         float innerHalfL,
         float startSec,
         float endSec,
-        uint baseId)
+        uint baseId,
+        uint actionId)
     {
         var stripW = (outerHalfW - innerHalfW) * 0.5f;
         var stripL = (outerHalfL - innerHalfL) * 0.5f;
         if (stripL > 0.05f)
         {
             // North & South border strips
-            sink.SubmitHazard(HazardSpec.Rect(new Vector2(center.X, center.Y - innerHalfL - stripL), 0f, stripL, outerHalfW, startSec, endSec, backLengthYalms: stripL, id: baseId));
-            sink.SubmitHazard(HazardSpec.Rect(new Vector2(center.X, center.Y + innerHalfL + stripL), 0f, stripL, outerHalfW, startSec, endSec, backLengthYalms: stripL, id: baseId + 1u));
+            sink.SubmitHazard(HazardSpec.Rect(new Vector2(center.X, center.Y - innerHalfL - stripL), 0f, stripL, outerHalfW, startSec, endSec, backLengthYalms: stripL, id: baseId, actionId: actionId));
+            sink.SubmitHazard(HazardSpec.Rect(new Vector2(center.X, center.Y + innerHalfL + stripL), 0f, stripL, outerHalfW, startSec, endSec, backLengthYalms: stripL, id: baseId + 1u, actionId: actionId));
         }
         if (stripW > 0.05f)
         {
             // West & East border strips
-            sink.SubmitHazard(HazardSpec.Rect(new Vector2(center.X - innerHalfW - stripW, center.Y), 0f, innerHalfL, stripW, startSec, endSec, backLengthYalms: innerHalfL, id: baseId + 2u));
-            sink.SubmitHazard(HazardSpec.Rect(new Vector2(center.X + innerHalfW + stripW, center.Y), 0f, innerHalfL, stripW, startSec, endSec, backLengthYalms: innerHalfL, id: baseId + 3u));
+            sink.SubmitHazard(HazardSpec.Rect(new Vector2(center.X - innerHalfW - stripW, center.Y), 0f, innerHalfL, stripW, startSec, endSec, backLengthYalms: innerHalfL, id: baseId + 2u, actionId: actionId));
+            sink.SubmitHazard(HazardSpec.Rect(new Vector2(center.X + innerHalfW + stripW, center.Y), 0f, innerHalfL, stripW, startSec, endSec, backLengthYalms: innerHalfL, id: baseId + 3u, actionId: actionId));
         }
     }
 }

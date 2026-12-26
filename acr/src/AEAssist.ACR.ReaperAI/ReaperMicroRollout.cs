@@ -189,7 +189,7 @@ internal static class ReaperMicroRollout
             inBurst: ctx.InBurst,
             withinMelee: ctx.WithinMelee,
             withinRanged: ctx.WithinRanged,
-            moving: ctx.Moving,
+            moving: ctx.CannotCastCommunio,
             hasExecutioner: ctx.HasExecutioner,
             hasSoulReaver: ctx.HasSoulReaver,
             hasIdealHost: ctx.HasIdealHost,
@@ -300,6 +300,14 @@ internal static class ReaperMicroRollout
             return state.EnshroudedRemainingMs > (long)state.LemureShroud * ReapingGcdMs + EnshroudHarpeSafeMarginMs
                 && state.FightRemainingMs > 4L * state.GcdMs
                 && state.DowntimeInMs > 4L * state.GcdMs;
+        }
+
+        // 8y 以上脱离扇形时仅在剩余附体时间足以打完“1 发勾刃 GCD + 1.3s 团契读条”时才用勾刃填充，
+        // 避免末段勾刃锁死 2.5s GCD 导致 1100 威力团契（及后续完人）来不及收尾而过期。
+        if (state.Level >= CommunioLevel
+            && state.EnshroudedRemainingMs <= state.GcdMs + 2_200)
+        {
+            return false;
         }
 
         return true;

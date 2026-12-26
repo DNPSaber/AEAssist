@@ -68,9 +68,11 @@ public readonly record struct MicroMovementRequest(
             TargetPoint3D: new Vector3(result.NextWaypoint.X, playerY, result.NextWaypoint.Y),
             FallbackDirection3D: Vector3.Zero,
             LockedFacingRad: lockedFacingRad,
-            AllowMoveWhileCasting: !isTurretMode || result.MovePermittedNow,
+            AllowMoveWhileCasting: result.MovePermittedNow || (!isTurretMode && result.NeedsMove),
             IsTurretMode: isTurretMode,
-            AllowEmergencyBreak: !isTurretMode || result.Regime == CasterMovementRegime.EmergencyBreak || result.MustInterruptCast,
+            AllowEmergencyBreak: result.Regime == CasterMovementRegime.EmergencyBreak
+                || result.MustInterruptCast
+                || result.Tier == SolveTier.Unavoidable,
             NeedStopBeforeNextCast: needStopBeforeNextCast,
             StopFlushMarginMs: stopFlushMarginMs,
             PlannedNextCastMs: plannedNextCastMs,

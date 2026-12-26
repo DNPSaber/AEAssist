@@ -17,8 +17,8 @@ public sealed class MeleePositionalContractsTests
     public void ValueStructSizesMatchNaturalAlignedAbiBudget()
     {
         Assert.Equal(12, Unsafe.SizeOf<MeleePositionalStep>());
-        Assert.Equal(48, Unsafe.SizeOf<MeleePositionalStepBuffer4>());
-        Assert.Equal(64, Unsafe.SizeOf<MeleePositionalPlan>());
+        Assert.Equal(96, Unsafe.SizeOf<MeleePositionalStepBuffer8>());
+        Assert.Equal(112, Unsafe.SizeOf<MeleePositionalPlan>());
         Assert.Equal(40, Unsafe.SizeOf<MeleePositionalFeedback>());
         Assert.Equal(24, Unsafe.SizeOf<TimelinePositionalLockWindow>());
         Assert.Equal(16, Unsafe.SizeOf<TimelineTrueNorthReservation>());
@@ -114,5 +114,37 @@ public sealed class MeleePositionalContractsTests
         Assert.Equal(45_000, JobActionPositional.TrueNorthRechargeMs);
         Assert.Equal(10_000, JobActionPositional.TrueNorthDurationMs);
         Assert.Equal(2, JobActionPositional.TrueNorthMaxCharges);
+    }
+
+    [Fact]
+    public void WorldHintsIncomingDamageAndFeedbackHorizonHelpersBehaveConsistently()
+    {
+        var raidOnly = new WorldHints { IsAvailable = true, NextRaidwideInMs = 2_400 };
+        Assert.Equal(2_400L, raidOnly.NextGuaranteedSelfDamageInMs);
+
+        var personalOnly = new WorldHints { IsAvailable = true, NextPersonalDamageInMs = 1_800 };
+        Assert.Equal(1_800L, personalOnly.NextGuaranteedSelfDamageInMs);
+
+        var both = new WorldHints { IsAvailable = true, NextRaidwideInMs = 3_100, NextPersonalDamageInMs = 1_500, NextTankBusterInMs = 4_000 };
+        Assert.Equal(1_500L, both.NextGuaranteedSelfDamageInMs);
+        Assert.Equal(4_000L, both.NextTankBusterInMs);
+
+        var fb = new MeleePositionalFeedback
+        {
+            Flags = MeleePositionalFeedbackFlags.IsAvailable,
+            SafeSectorsAtHorizonMask = PositionalSectorMask.LeftFlank,
+            HorizonRecommendedSide = JobActionPositional.Flank,
+            StepSafeMask = 0b0010_0101,
+            HorizonPositionalEtaMs = 4_300
+        };
+        Assert.True(fb.IsSideSafeAtHorizon(JobActionPositional.Flank));
+        Assert.False(fb.IsSideSafeAtHorizon(JobActionPositional.Rear));
+        Assert.True(fb.IsStepSafe(0));
+        Assert.False(fb.IsStepSafe(1));
+        Assert.True(fb.IsStepSafe(2));
+        Assert.True(fb.IsStepSafe(5));
+        Assert.False(fb.IsStepSafe(7));
+        Assert.False(fb.IsStepSafe(8));
+        Assert.Equal(4_300, fb.HorizonPositionalEtaMs);
     }
 }

@@ -87,8 +87,9 @@ public static class TacticalTransitionPlanner
         {
             var corridor = input.ArenaSummary.HasCorridorPatch && input.CorridorPatch.HasAnchor ? input.CorridorPatch : null;
             var floorGrid = input.ArenaSummary.HasFloorGrid && input.FloorGrid.HasData ? input.FloorGrid : null;
-            domain = corridor is not null || floorGrid is not null
-                ? new WalkableDomain(input.ArenaSummary.Arena, corridor, floorGrid)
+            var learned = input.ArenaSummary.LearnedDeathwall;
+            domain = corridor is not null || floorGrid is not null || !learned.IsUnbounded
+                ? new WalkableDomain(input.ArenaSummary.Arena, corridor, floorGrid, learned)
                 : WalkableDomain.FromArena(input.ArenaSummary.Arena);
             return input.TraversalState.CurrentIslandId;
         }
@@ -168,7 +169,10 @@ public static class TacticalTransitionPlanner
             return matchedIsland.IslandId;
         }
 
-        domain = WalkableDomain.FromArena(input.ArenaSummary.Arena);
+        var fallbackLearned = input.ArenaSummary.LearnedDeathwall;
+        domain = !fallbackLearned.IsUnbounded
+            ? new WalkableDomain(input.ArenaSummary.Arena, null, null, fallbackLearned)
+            : WalkableDomain.FromArena(input.ArenaSummary.Arena);
         return HazardStateCondition.AnyIsland;
     }
 
@@ -1385,7 +1389,10 @@ public static class TacticalTransitionPlanner
                     return WalkableDomain.FromArena(macroWs.IslandBoundsCache[i]);
             }
         }
-        return WalkableDomain.FromArena(input.ArenaSummary.Arena);
+        var fallbackLearned = input.ArenaSummary.LearnedDeathwall;
+        return !fallbackLearned.IsUnbounded
+            ? new WalkableDomain(input.ArenaSummary.Arena, null, null, fallbackLearned)
+            : WalkableDomain.FromArena(input.ArenaSummary.Arena);
     }
 
     private static bool TryGetIslandSpec(TacticalInputSlot input, int islandCount, byte islandId, out PlatformIslandSpec spec)

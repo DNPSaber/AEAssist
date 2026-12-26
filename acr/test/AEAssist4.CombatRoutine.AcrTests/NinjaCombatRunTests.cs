@@ -473,7 +473,7 @@ public sealed class NinjaCombatRunTests
     [Theory]
     [InlineData(5, false, "feint")]
     [InlineData(15, false, "shade-shift")]
-    [InlineData(5, true, null)]
+    [InlineData(5, true, "shade-shift")]
     public void MitigationPrefersFeintInRangeAndFallsBackToShadeShift(float distance, bool feintCovered, string? expected)
     {
         InRotation(World(), (_, loaded) =>

@@ -255,6 +255,7 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
                 if (_warningActive)
                 {
                     var warnEnd = MathF.Max(_warnEndSec, world.NowSec + 0.25f);
+                    var warnStart = MathF.Max(world.NowSec, warnEnd - 0.35f);
                     // Four rotated strips covering outer diamond half-extent 10..40 (incl. P2 cutscene spawn outside 20x20).
                     for (var i = 0; i < 4; i++)
                     {
@@ -262,7 +263,7 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
                         var normal = MechanicsMath.DirectionFromFacing(rotRad);
                         var center = ArenaCenterXZ + normal * 25f;
                         sink.SubmitHazard(HazardSpec.Rect(
-                            center, rotRad, 15f, 40f, _warnStartSec, warnEnd, backLengthYalms: 15f,
+                            center, rotRad, 15f, 40f, warnStart, warnEnd, backLengthYalms: 15f,
                             id: 0x120100u + (uint)i, dangerWeight: 2f, actionId: AidDawnOfAnAge));
                     }
 
@@ -714,9 +715,32 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (!_active || _targetId == 0UL || _targetId == world.Player.EntityId || !world.HasPrimaryBoss)
+                if (!_active || _targetId == 0UL || !world.HasPrimaryBoss)
                     return;
-                if (!world.TryFindActor(_targetId, out var target) || target.IsDead)
+                var isSelfTarget = _targetId == world.Player.EntityId;
+                EncounterActor target = default;
+                if (isSelfTarget)
+                {
+                    if (world.Player.IsDead)
+                        return;
+                }
+                else if (!world.TryFindActor(_targetId, out target) || target.IsDead)
+                {
+                    return;
+                }
+
+                sink.SubmitCombatHint(new CombatHintSpec
+                {
+                    Kind = CombatHintKind.PersonalDamage,
+                    TargetEntityId = _targetId,
+                    TargetPartyMask = PartyBitMask.All8,
+                    ActionOrStatusId = AidResolve,
+                    TriggerAtSec = MathF.Max(world.NowSec + 0.1f, _endSec),
+                    Severity = 4,
+                    HintCode = "dutys_edge_stack"
+                });
+
+                if (isSelfTarget)
                     return;
 
                 var srcPos = world.PrimaryBoss.PosXZ;

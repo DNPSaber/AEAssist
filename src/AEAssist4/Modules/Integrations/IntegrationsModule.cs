@@ -5,6 +5,7 @@ using AEAssist4.Config;
 using AEAssist4.Framework.Localization;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
+using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
@@ -56,6 +57,7 @@ internal sealed class IntegrationsModule : IModule
     private string? _cachedMovementLanguage;
     private uint[] _cachedMovementActionIds = [];
     private string[] _cachedMovementLabels = [];
+    private string[] _cachedMovementKeys = [];
     private bool _hasCachedBmrStatus;
     private string? _cachedBmrLang;
     private BossModStatusSnapshot _cachedBmrStatus;
@@ -100,6 +102,10 @@ internal sealed class IntegrationsModule : IModule
 
     public void OnDeselected() { }
 
+    private int _activeTab;
+
+    public void SelectTab(int tab) => _activeTab = Math.Clamp(tab, 0, _tabLabels.Length - 1);
+
     public void DrawContent()
     {
         _changed = false;
@@ -109,12 +115,12 @@ internal sealed class IntegrationsModule : IModule
         _tabLabels[0] = App.Loc("integrations.tab_bmr"); // BossModReborn
         _tabLabels[1] = App.Loc("integrations.tab_ipc"); // IPC 与外部接口
 
-        var activeTab = SegmentedTabs.Draw("##integrations-tabs", _tabLabels);
+        SegmentedTabs.Draw("##integrations-tabs", _tabLabels, ref _activeTab);
         // 切页签时下面的内容淡入并滑到位。
-        using var page = UiLayout.PageEnter("##integrations-page", activeTab);
+        using var page = UiLayout.PageEnter("##integrations-page", _activeTab);
         UiLayout.Spacer();
 
-        if (activeTab == 0)
+        if (_activeTab == 0)
         {
             _currentBmrStatus = _combatRoutine?.BossModStatus ?? default;
             _bmrConfigCard.Draw();
@@ -174,7 +180,7 @@ internal sealed class IntegrationsModule : IModule
         UiLayout.Divider();
 
         var bmrEnabled = settings.BossModIntegrationEnabled;
-        if (ConfigCheckbox.Draw(App.Loc("actions.bmr_enabled"), ref bmrEnabled)) // 启用 BossModReborn 实时联动
+        if (ConfigCheckbox.Draw(SettingSearch.Label("actions.bmr_enabled"), ref bmrEnabled)) // 启用 BossModReborn 实时联动
         {
             settings.BossModIntegrationEnabled = bmrEnabled;
             _changed = true;
@@ -185,7 +191,7 @@ internal sealed class IntegrationsModule : IModule
         using (UiLayout.Disabled(!settings.BossModIntegrationEnabled))
         {
             var presetPositionalBridge = settings.BossModPresetPositionalBridge;
-            if (ConfigCheckbox.Draw(App.Loc("integrations.bmr_preset_positional"), ref presetPositionalBridge)) // 通过 BossModReborn 预设驱动自动身位
+            if (ConfigCheckbox.Draw(SettingSearch.Label("integrations.bmr_preset_positional"), ref presetPositionalBridge)) // 通过 BossModReborn 预设驱动自动身位
             {
                 settings.BossModPresetPositionalBridge = presetPositionalBridge;
                 _changed = true;
@@ -253,7 +259,7 @@ internal sealed class IntegrationsModule : IModule
             var raidwideLead = settings.EffectiveBossModRaidwideLeadSeconds;
             using (UiLayout.WithItemWidth(ControlWidth))
             {
-                if (UiInput.SliderFloat(App.Loc("actions.bmr_raidwide_lead"), ref raidwideLead,
+                if (UiInput.SliderFloat(SettingSearch.Label("actions.bmr_raidwide_lead"), ref raidwideLead,
                     CombatRoutineSettings.MinimumBossModLeadSeconds, CombatRoutineSettings.MaximumBossModLeadSeconds, "%.1f s")) // 团伤预测提前窗（秒）
                 {
                     settings.BossModRaidwideLeadSeconds = Math.Clamp(
@@ -266,7 +272,7 @@ internal sealed class IntegrationsModule : IModule
             var tankbusterLead = settings.EffectiveBossModTankbusterLeadSeconds;
             using (UiLayout.WithItemWidth(ControlWidth))
             {
-                if (UiInput.SliderFloat(App.Loc("actions.bmr_tankbuster_lead"), ref tankbusterLead,
+                if (UiInput.SliderFloat(SettingSearch.Label("actions.bmr_tankbuster_lead"), ref tankbusterLead,
                     CombatRoutineSettings.MinimumBossModLeadSeconds, CombatRoutineSettings.MaximumBossModLeadSeconds, "%.1f s")) // 死刑预测提前窗（秒）
                 {
                     settings.BossModTankbusterLeadSeconds = Math.Clamp(
@@ -279,7 +285,7 @@ internal sealed class IntegrationsModule : IModule
             var knockbackLead = settings.EffectiveBossModKnockbackLeadSeconds;
             using (UiLayout.WithItemWidth(ControlWidth))
             {
-                if (UiInput.SliderFloat(App.Loc("actions.bmr_knockback_lead"), ref knockbackLead,
+                if (UiInput.SliderFloat(SettingSearch.Label("actions.bmr_knockback_lead"), ref knockbackLead,
                     CombatRoutineSettings.MinimumBossModLeadSeconds, CombatRoutineSettings.MaximumBossModLeadSeconds, "%.1f s")) // 防击退预测提前窗（秒）
                 {
                     settings.BossModKnockbackLeadSeconds = Math.Clamp(
@@ -290,7 +296,7 @@ internal sealed class IntegrationsModule : IModule
             UiTooltip.ForLast(App.Loc("actions.bmr_knockback_lead_hint")); // 防击退预测提前窗说明
 
             var manualDashSafety = settings.BossModManualDashSafety;
-            if (ConfigCheckbox.Draw(App.Loc("actions.bmr_manual_dash_safety"), ref manualDashSafety)) // 手动位移安全拦截
+            if (ConfigCheckbox.Draw(SettingSearch.Label("actions.bmr_manual_dash_safety"), ref manualDashSafety)) // 手动位移安全拦截
             {
                 settings.BossModManualDashSafety = manualDashSafety;
                 _changed = true;
@@ -298,7 +304,7 @@ internal sealed class IntegrationsModule : IModule
             UiTooltip.ForLast(App.Loc("actions.bmr_manual_dash_safety_hint")); // 手动位移安全拦截说明
 
             UiLayout.Spacer();
-            UiText.Label(App.Loc("actions.bmr_skip_dash_safety_section")); // 跳过 BossModReborn 位移安全检查（当前职业）
+            UiText.Label(SettingSearch.Label("actions.bmr_skip_dash_safety_section")); // 跳过 BossModReborn 位移安全检查（当前职业）
             using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
                 UiText.Wrapped(App.Loc("actions.bmr_skip_dash_safety_hint")); // 跳过 BossModReborn 位移安全检查说明
 
@@ -310,6 +316,7 @@ internal sealed class IntegrationsModule : IModule
                     for (var i = 0; i < _cachedMovementActionIds.Length; i++)
                     {
                         var actionId = _cachedMovementActionIds[i];
+                        SettingSearch.Mark(_cachedMovementKeys[i]);
                         var skipped = settings.IsDashSafetySkipped(actionId);
                         if (ConfigCheckbox.Draw(_cachedMovementLabels[i], ref skipped)
                             && settings.SetDashSafetySkipped(actionId, skipped))
@@ -484,15 +491,18 @@ internal sealed class IntegrationsModule : IModule
         {
             _cachedMovementActionIds = [];
             _cachedMovementLabels = [];
+            _cachedMovementKeys = [];
             return;
         }
 
         var ids = new uint[specs.Length];
         var labels = new string[specs.Length];
+        var keys = new string[specs.Length];
         for (var i = 0; i < specs.Length; i++)
         {
             var id = specs[i].ActionId;
             ids[i] = id;
+            keys[i] = ModuleSearchItems.ActionKey(id);
             var name = _data.GetActionName(id);
             labels[i] = !string.IsNullOrWhiteSpace(name)
                 ? $"{name}##integrations-bmr-skip-dash-{id}"
@@ -500,6 +510,7 @@ internal sealed class IntegrationsModule : IModule
         }
         _cachedMovementActionIds = ids;
         _cachedMovementLabels = labels;
+        _cachedMovementKeys = keys;
     }
 
     private static string FormatOptionalBool(bool? value, string yes, string no, string unknown) => value switch

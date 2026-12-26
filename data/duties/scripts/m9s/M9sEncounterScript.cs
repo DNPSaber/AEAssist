@@ -381,8 +381,8 @@ public sealed class M9sEncounterScript : EcsEncounterModule
 
             var start = _warningStartSec > 0f ? _warningStartSec : world.NowSec;
             var end = world.NowSec + 5f;
-            var left = HazardSpec.Rect(new Vector2(85f, 100f), 0f, 20f, 5f, start, end, backLengthYalms: 20f, id: 0x0F0001u, dangerWeight: 2f);
-            var right = HazardSpec.Rect(new Vector2(115f, 100f), 0f, 20f, 5f, start, end, backLengthYalms: 20f, id: 0x0F0002u, dangerWeight: 2f);
+            var left = HazardSpec.Rect(new Vector2(85f, 100f), 0f, 20f, 5f, start, end, backLengthYalms: 20f, id: 0x0F0001u, dangerWeight: 2f, actionId: AidSadisticScreech);
+            var right = HazardSpec.Rect(new Vector2(115f, 100f), 0f, 20f, 5f, start, end, backLengthYalms: 20f, id: 0x0F0002u, dangerWeight: 2f, actionId: AidSadisticScreech);
             sink.SubmitHazard(in left);
             sink.SubmitHazard(in right);
         }
@@ -492,7 +492,8 @@ public sealed class M9sEncounterScript : EcsEncounterModule
                     HazardCertainty.AllyOwnedDynamic,
                     b.TargetId,
                     id,
-                    dangerWeight: 2.5f);
+                    dangerWeight: 2.5f,
+                    actionId: b.ActionId);
                 sink.SubmitHazard(in hazard);
             }
         }
@@ -699,7 +700,7 @@ public sealed class M9sEncounterScript : EcsEncounterModule
 
                 var start = MathF.Max(world.NowSec, v.ActivationSec - 0.5f);
                 var id = AidBlastBeatVampette ^ unchecked((uint)v.EntityId);
-                var hazard = HazardSpec.Circle(v.EndPos, BlastRadius, start, v.ActivationSec, ownerEntityId: v.EntityId, id: id, dangerWeight: 2f);
+                var hazard = HazardSpec.Circle(v.EndPos, BlastRadius, start, v.ActivationSec, ownerEntityId: v.EntityId, id: id, dangerWeight: 2f, actionId: AidBlastBeatVampette);
                 sink.SubmitHazard(in hazard);
 
                 if (futureEmitted < 2 && v.ActivationSec > earliest + 0.5f)
@@ -860,7 +861,8 @@ public sealed class M9sEncounterScript : EcsEncounterModule
                     HazardCertainty.AllyOwnedDynamic,
                     s.TargetId,
                     id,
-                    dangerWeight: 2f);
+                    dangerWeight: 2f,
+                    actionId: AidBlastBeatPlayer);
                 sink.SubmitHazard(in hazard);
             }
         }
@@ -1068,7 +1070,7 @@ public sealed class M9sEncounterScript : EcsEncounterModule
             {
                 ref readonly var c = ref _casts[i];
                 var id = c.ActionId ^ unchecked((uint)c.CasterId);
-                var hazard = HazardSpec.Rect(c.OriginXZ, c.FacingRad, c.Length, 2.5f, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: id, dangerWeight: i < 2 ? 2f : 1f);
+                var hazard = HazardSpec.Rect(c.OriginXZ, c.FacingRad, c.Length, 2.5f, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: id, dangerWeight: i < 2 ? 2f : 1f, actionId: c.ActionId);
                 if (i < 2)
                     sink.SubmitHazard(in hazard);
                 else
@@ -1195,7 +1197,7 @@ public sealed class M9sEncounterScript : EcsEncounterModule
             var isMelee = world.Player.Role == JobRole.Tank || world.Player.Role == JobRole.MeleeDps;
             ref readonly var first = ref _casts[0];
             var firstId = first.ActionId ^ unchecked((uint)first.CasterId);
-            var firstHazard = HazardSpec.Cone(first.OriginXZ, first.FacingRad, first.Radius, HalfAngle, first.StartSec, first.EndSec, ownerEntityId: first.CasterId, id: firstId, dangerWeight: 2.5f);
+            var firstHazard = HazardSpec.Cone(first.OriginXZ, first.FacingRad, first.Radius, HalfAngle, first.StartSec, first.EndSec, ownerEntityId: first.CasterId, id: firstId, dangerWeight: 2.5f, actionId: first.ActionId);
 
             if (_arena.Active && isMelee && first.EndSec - 2.5f > world.NowSec)
                 sink.SubmitFutureHazard(in firstHazard);
@@ -1206,7 +1208,7 @@ public sealed class M9sEncounterScript : EcsEncounterModule
             {
                 ref readonly var second = ref _casts[1];
                 var secondId = second.ActionId ^ unchecked((uint)second.CasterId);
-                var secondHazard = HazardSpec.Cone(second.OriginXZ, second.FacingRad, second.Radius, HalfAngle, second.StartSec, second.EndSec, ownerEntityId: second.CasterId, id: secondId, dangerWeight: 1.5f);
+                var secondHazard = HazardSpec.Cone(second.OriginXZ, second.FacingRad, second.Radius, HalfAngle, second.StartSec, second.EndSec, ownerEntityId: second.CasterId, id: secondId, dangerWeight: 1.5f, actionId: second.ActionId);
                 sink.SubmitFutureHazard(in secondHazard);
             }
         }
@@ -1312,7 +1314,7 @@ public sealed class M9sEncounterScript : EcsEncounterModule
             {
                 ref readonly var c = ref _casts[i];
                 var id = AidAetherlettingCone ^ unchecked((uint)c.CasterId);
-                var hazard = HazardSpec.Cone(c.OriginXZ, c.FacingRad, 40f, HalfAngle, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: id, dangerWeight: i < 2 ? 2.5f : 1f);
+                var hazard = HazardSpec.Cone(c.OriginXZ, c.FacingRad, 40f, HalfAngle, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: id, dangerWeight: i < 2 ? 2.5f : 1f, actionId: AidAetherlettingCone);
                 if (i < 2)
                     sink.SubmitHazard(in hazard);
                 else
@@ -1471,7 +1473,8 @@ public sealed class M9sEncounterScript : EcsEncounterModule
                     HazardCertainty.AllyOwnedDynamic,
                     s.TargetId,
                     id,
-                    dangerWeight: 2f);
+                    dangerWeight: 2f,
+                    actionId: AidAetherlettingPuddle);
                 sink.SubmitHazard(in hazard);
             }
 
@@ -1613,7 +1616,7 @@ public sealed class M9sEncounterScript : EcsEncounterModule
             {
                 ref readonly var c = ref _casts[i];
                 var id = AidAetherlettingCross ^ unchecked((uint)c.CasterId);
-                var hazard = HazardSpec.Cross(c.OriginXZ, c.FacingRad, 40f, 5f, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: id, dangerWeight: i < 2 ? 2.5f : 1f);
+                var hazard = HazardSpec.Cross(c.OriginXZ, c.FacingRad, 40f, 5f, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: id, dangerWeight: i < 2 ? 2.5f : 1f, actionId: AidAetherlettingCross);
                 if (i < 2)
                     sink.SubmitHazard(in hazard);
                 else
@@ -1772,7 +1775,7 @@ public sealed class M9sEncounterScript : EcsEncounterModule
                 else
                 {
                     var avoidMask = !nonTankMask.IsEmpty ? nonTankMask : PartyBitMask.All8;
-                    var avoid = HazardSpec.Circle(t.PosXZ, 3f, t.StartSec, t.EndSec, targetPartyMask: avoidMask, id: id, dangerWeight: 2f);
+                    var avoid = HazardSpec.Circle(t.PosXZ, 3f, t.StartSec, t.EndSec, targetPartyMask: avoidMask, id: id, dangerWeight: 2f, actionId: AidPlummet);
                     sink.SubmitHazard(in avoid);
                 }
             }
@@ -1800,6 +1803,7 @@ public sealed class M9sEncounterScript : EcsEncounterModule
         private Vector2 _doornailPos;
         private float _growStartSec;
         private bool _hasGrowStart;
+        private float _voidzoneEndSec;
 
         public ElectrocutionComponent(EncounterModule module) : base(module) { }
 
@@ -1815,6 +1819,7 @@ public sealed class M9sEncounterScript : EcsEncounterModule
             _doornailPos = Vector2.Zero;
             _growStartSec = 0f;
             _hasGrowStart = false;
+            _voidzoneEndSec = 0f;
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -1842,6 +1847,7 @@ public sealed class M9sEncounterScript : EcsEncounterModule
             _casting = false;
             _doornailPos = caster.PosXZ;
             _showVoidzone = true;
+            _voidzoneEndSec = nowSec + 40f;
         }
 
         public override void OnMapEffect(in MapEffectEvent mapEffect)
@@ -1858,6 +1864,7 @@ public sealed class M9sEncounterScript : EcsEncounterModule
                 _showVoidzone = false;
                 _voidzoneActive = false;
                 _hasGrowStart = false;
+                _voidzoneEndSec = 0f;
             }
         }
 
@@ -1868,6 +1875,7 @@ public sealed class M9sEncounterScript : EcsEncounterModule
             {
                 _growStartSec = nowSec;
                 _hasGrowStart = true;
+                _voidzoneEndSec = nowSec + 20f;
             }
         }
 
@@ -1875,13 +1883,25 @@ public sealed class M9sEncounterScript : EcsEncounterModule
         {
             if (_casting && world.NowSec > _castEndSec + 0.25f)
                 _casting = false;
+            if (_showVoidzone || _voidzoneActive)
+            {
+                if (_voidzoneEndSec <= 0f)
+                    _voidzoneEndSec = world.NowSec + 40f;
+                else if (world.NowSec > _voidzoneEndSec)
+                {
+                    _showVoidzone = false;
+                    _voidzoneActive = false;
+                    _hasGrowStart = false;
+                    _voidzoneEndSec = 0f;
+                }
+            }
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
             if (_casting)
             {
-                var castHazard = HazardSpec.Circle(_castPos, 3f, _castStartSec, _castEndSec, ownerEntityId: _casterId, id: AidElectrocution, dangerWeight: 2f);
+                var castHazard = HazardSpec.Circle(_castPos, 3f, _castStartSec, _castEndSec, ownerEntityId: _casterId, id: AidElectrocution, dangerWeight: 2f, actionId: AidElectrocution);
                 sink.SubmitHazard(in castHazard);
             }
 
@@ -1896,7 +1916,7 @@ public sealed class M9sEncounterScript : EcsEncounterModule
                     radius = MathF.Min(10f, 3f + elapsed * 0.5f);
             }
 
-            var voidzone = HazardSpec.Circle(_doornailPos, radius, world.NowSec, world.NowSec + 1f, id: AidElectrocution ^ 0xE1ECu, dangerWeight: 2f);
+            var voidzone = HazardSpec.Circle(_doornailPos, radius, world.NowSec, world.NowSec + 1f, id: 0x90E1ECu, dangerWeight: 2f, actionId: AidElectrocution);
             sink.SubmitHazard(in voidzone);
         }
     }
@@ -1955,7 +1975,7 @@ public sealed class M9sEncounterScript : EcsEncounterModule
                 if (!world.TryFindActor(_smallIds[i], out var actor) || actor.IsDead)
                     continue;
                 var id = AidGravegrazerSmall ^ unchecked((uint)actor.EntityId);
-                var hazard = HazardSpec.Rect(actor.PosXZ, actor.FacingRad, 10f, 2.5f, world.NowSec, end, ownerEntityId: actor.EntityId, id: id, dangerWeight: 2f);
+                var hazard = HazardSpec.Rect(actor.PosXZ, actor.FacingRad, 10f, 2.5f, world.NowSec, end, ownerEntityId: actor.EntityId, id: id, dangerWeight: 2f, actionId: AidGravegrazerSmall);
                 sink.SubmitHazard(in hazard);
             }
 
@@ -1964,7 +1984,7 @@ public sealed class M9sEncounterScript : EcsEncounterModule
                 if (!world.TryFindActor(_bigIds[i], out var actor) || actor.IsDead)
                     continue;
                 var id = AidGravegrazerBig ^ unchecked((uint)actor.EntityId);
-                var hazard = HazardSpec.Rect(actor.PosXZ, actor.FacingRad, 20f, 2.5f, world.NowSec, end, ownerEntityId: actor.EntityId, id: id, dangerWeight: 2f);
+                var hazard = HazardSpec.Rect(actor.PosXZ, actor.FacingRad, 20f, 2.5f, world.NowSec, end, ownerEntityId: actor.EntityId, id: id, dangerWeight: 2f, actionId: AidGravegrazerBig);
                 sink.SubmitHazard(in hazard);
             }
         }
@@ -2281,7 +2301,7 @@ public sealed class M9sEncounterScript : EcsEncounterModule
                     for (var i = 0; i < _towerCount; i++)
                     {
                         ref readonly var t = ref _towers[i];
-                        var avoid = HazardSpec.Circle(t.PosXZ, 4f, t.StartSec, t.EndSec, targetPartyMask: PartyBitMask.FromSlot(world.PlayerSlot), id: AidBloodyBondage ^ unchecked((uint)t.CasterId), dangerWeight: 2f);
+                        var avoid = HazardSpec.Circle(t.PosXZ, 4f, t.StartSec, t.EndSec, targetPartyMask: PartyBitMask.FromSlot(world.PlayerSlot), id: AidBloodyBondage ^ unchecked((uint)t.CasterId), dangerWeight: 2f, actionId: AidBloodyBondage);
                         sink.SubmitHazard(in avoid);
                     }
                     return;
@@ -2376,7 +2396,8 @@ public sealed class M9sEncounterScript : EcsEncounterModule
                     HazardCertainty.AllyOwnedDynamic,
                     b.SourceId,
                     id,
-                    dangerWeight: 2f);
+                    dangerWeight: 2f,
+                    actionId: b.ActionId);
                 sink.SubmitHazard(in hazard);
             }
         }
@@ -2535,18 +2556,31 @@ public sealed class M9sEncounterScript : EcsEncounterModule
             }
         }
 
+        public override void Update(in EncounterWorldView world)
+        {
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (world.NowSec > _cones[i].EndSec + 1.0f)
+                {
+                    _count--;
+                    _cones[i] = _cones[_count];
+                }
+            }
+        }
+
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var c = ref _cones[i];
-                var id = AidSanguineScratchFirst ^ (uint)(i + 1);
-                var hazard = HazardSpec.Cone(c.OriginXZ, c.FacingRad, 40f, HalfAngle, c.StartSec, c.EndSec, id: id, dangerWeight: 2.5f);
+                var id = 0x905900u + (uint)i;
+                var actionId = _numCasts < 8 ? AidSanguineScratchFirst : AidSanguineScratchRest;
+                var hazard = HazardSpec.Cone(c.OriginXZ, c.FacingRad, 40f, HalfAngle, c.StartSec, c.EndSec, id: id, dangerWeight: 2.5f, actionId: actionId);
                 sink.SubmitHazard(in hazard);
 
                 if (i < 2)
                 {
-                    var next = HazardSpec.Cone(c.OriginXZ, c.FacingRad + StepRad, 40f, HalfAngle, c.EndSec, c.EndSec + 2.4f, id: AidSanguineScratchRest ^ (uint)(i + 1), dangerWeight: 1f);
+                    var next = HazardSpec.Cone(c.OriginXZ, c.FacingRad + StepRad, 40f, HalfAngle, c.EndSec, c.EndSec + 2.4f, id: 0x905940u + (uint)i, dangerWeight: 1f, actionId: AidSanguineScratchRest);
                     sink.SubmitFutureHazard(in next);
                 }
             }
@@ -2689,8 +2723,8 @@ public sealed class M9sEncounterScript : EcsEncounterModule
                 ref readonly var b = ref _blasts[i];
                 var id = (b.IsDonut ? AidBreakwingBeat1 : AidBreakdownDrop1) ^ unchecked((uint)b.BatId);
                 var hazard = b.IsDonut
-                    ? HazardSpec.Donut(b.OriginXZ, 4f, 15f, b.StartSec, b.EndSec, ownerEntityId: b.BatId, id: id, dangerWeight: 2.5f)
-                    : HazardSpec.Circle(b.OriginXZ, 7f, b.StartSec, b.EndSec, ownerEntityId: b.BatId, id: id, dangerWeight: 2.5f);
+                    ? HazardSpec.Donut(b.OriginXZ, 4f, 15f, b.StartSec, b.EndSec, ownerEntityId: b.BatId, id: id, dangerWeight: 2.5f, actionId: AidBreakwingBeat1)
+                    : HazardSpec.Circle(b.OriginXZ, 7f, b.StartSec, b.EndSec, ownerEntityId: b.BatId, id: id, dangerWeight: 2.5f, actionId: AidBreakdownDrop1);
                 sink.SubmitHazard(in hazard);
             }
 

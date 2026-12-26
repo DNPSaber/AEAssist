@@ -228,7 +228,11 @@ public sealed class DutyFlowOverlayRenderer : IUiOverlayRenderer
 
     private static void DrawNodeProgressBar(string overlayText, float fraction, Vector4 fillColor, float scale)
     {
-        var width = MathF.Max(ProgressMinWidth * scale, ImGui.GetContentRegionAvail().X);
+        var smallSize = UiFont.SmallSize;
+        var textSize = UiFont.Measure(overlayText, smallSize);
+        // Using the auto-sized window's available width would add drag padding every frame.
+        var desiredWidth = MathF.Max(ProgressMinWidth * scale, textSize.X + 12f * scale);
+        var width = MathF.Min(desiredWidth, MathF.Max(1f, ImGui.GetMainViewport().WorkSize.X - 2f * PanelPadX * scale));
         var height = MathF.Max(ProgressHeight * scale, ImGui.GetTextLineHeight() + 4f * scale);
         var min = ImGui.GetCursorScreenPos();
         var max = min + new Vector2(width, height);
@@ -244,8 +248,6 @@ public sealed class DutyFlowOverlayRenderer : IUiOverlayRenderer
         }
         drawList.AddRect(min, max, ImGui.GetColorU32(UiColors.ProgressBorder), rounding);
 
-        var smallSize = UiFont.SmallSize;
-        var textSize = UiFont.Measure(overlayText, smallSize);
         var textPos = new Vector2(
             MathF.Max(min.X + 6f * scale, min.X + (width - textSize.X) * 0.5f),
             min.Y + (height - textSize.Y) * 0.5f);

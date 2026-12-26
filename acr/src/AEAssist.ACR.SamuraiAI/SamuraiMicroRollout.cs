@@ -359,12 +359,23 @@ internal static class SamuraiMicroRollout
             && (state.RaidBurstRemainingMs > ProcMarginMs || !expectedSoon);
     }
 
-    /// <summary>推演离开近战位时是否允许释放必杀剑·晓天（防溢出、爆发尾窗或离战追击均可放行）。</summary>
+    /// <summary>推演离开近战位时是否允许释放必杀剑·晓天（即将走回近战圈且非防溢出/尾窗倾泻时暂缓突进，避免空耗剑气）。</summary>
     public static bool ShouldAllowGyotenOutOfMelee(
         in SamuraiMiniState state,
         bool hasTimelineBurst,
         bool mustDumpForCap,
-        bool burstTailDump) => true;
+        bool burstTailDump,
+        bool approachingMeleeSoon = false)
+    {
+        if (mustDumpForCap || burstTailDump)
+            return true;
+
+        if (approachingMeleeSoon)
+            return false;
+
+        _ = hasTimelineBurst;
+        return true;
+    }
 
     /// <summary>推演 8y 内脱离近战但可命中奥义斩浪时，是否立即打出高威力奥义波切替代低威力燕飞。</summary>
     public static bool ShouldUseOgiDuringDisengage(in SamuraiMiniState state) =>

@@ -12,7 +12,7 @@ internal static class WalkAndFacingArbiterSystem
 {
     private const float EmergencyArrivalToleranceYalms = 0.08f;
 
-    /// <summary>计算单帧微移动与朝向锁定请求。</summary>
+    /// <summary>计算单帧微移动与朝向锁定请求（无状态兼容重载）。</summary>
     public static MicroMovementRequest BuildMicroRequest(
         in PerceptionFrameSnapshot perception,
         in CombatObjectiveFrameOutput objective,
@@ -31,6 +31,49 @@ internal static class WalkAndFacingArbiterSystem
         bool holdPositionForPreFacing,
         float? effectiveLockedFacingRad,
         float safetyMarginYalms)
+    {
+        var preferredDir = Vector2.Zero;
+        return BuildMicroRequest(
+            in perception,
+            in objective,
+            in solveOut,
+            in domain,
+            activeHazards,
+            forbiddenArcs,
+            in latencyBudget,
+            in gate,
+            in actuationOut,
+            controlMove,
+            takeoverActive,
+            hasActiveHazardOrBranch,
+            hasActiveBranchMask,
+            mobilityRequestedPreFacing,
+            holdPositionForPreFacing,
+            effectiveLockedFacingRad,
+            safetyMarginYalms,
+            ref preferredDir);
+    }
+
+    /// <summary>计算单帧微移动与朝向锁定请求（支持持久化冻结防冻移动方向）。</summary>
+    public static MicroMovementRequest BuildMicroRequest(
+        in PerceptionFrameSnapshot perception,
+        in CombatObjectiveFrameOutput objective,
+        in TacticalSolveFrameOutput solveOut,
+        in WalkableDomain domain,
+        ReadOnlySpan<HazardPrimitive> activeHazards,
+        ReadOnlySpan<ForbiddenFacingArc> forbiddenArcs,
+        in LatencyBudgetModel latencyBudget,
+        in GuardGateOutput gate,
+        in MechanicsActuationOutput actuationOut,
+        bool controlMove,
+        bool takeoverActive,
+        bool hasActiveHazardOrBranch,
+        bool hasActiveBranchMask,
+        bool mobilityRequestedPreFacing,
+        bool holdPositionForPreFacing,
+        float? effectiveLockedFacingRad,
+        float safetyMarginYalms,
+        ref Vector2 preferredDir)
     {
         if (!controlMove)
             return MicroMovementRequest.None;
@@ -104,15 +147,20 @@ internal static class WalkAndFacingArbiterSystem
                 PreferFacingOverMove: preferFacingOverMove);
         }
 
+        var mustYieldFreezingMove = result.NeedsMove && !isNonHazardApproachOrDrift;
         if (gate.EffectiveSpecialMode == WorldSpecialMode.Freezing
-            && !result.NeedsMove
+            && !mustYieldFreezingMove
             && StopAndGuardGateSystem.TryPickContinuousMoveTarget(
                 in domain,
                 activeHazards,
                 playerXZ,
                 nowSec,
                 safetyMarginYalms,
-                out var freezeMoveTarget))
+                ref preferredDir,
+                out var freezeMoveTarget,
+                hasCombatTarget: objective.EffectiveCombatValue.IsActive && objective.EffectiveCombatValue.HasCombatTarget,
+                combatTargetXZ: objective.EffectiveCombatValue.TargetPositionXZ,
+                combatMaxRangeYalms: objective.EffectiveCombatValue.EffectiveMaxAttackRangeYalms))
         {
             return new MicroMovementRequest(
                 IsActive: true,
@@ -121,7 +169,7 @@ internal static class WalkAndFacingArbiterSystem
                 LockedFacingRad: effectiveLockedFacingRad,
                 AllowMoveWhileCasting: true,
                 IsTurretMode: objective.IsTurretMode,
-                AllowEmergencyBreak: false,
+                AllowEmergencyBreak: true,
                 HoldPosition: false,
                 PreferFacingOverMove: preferFacingOverMove);
         }
@@ -167,7 +215,7 @@ internal static class WalkAndFacingArbiterSystem
             var emergencyTol = (isHardDanger || needsTightMeleeArrival) && willMoveThisFrame
                 ? EmergencyArrivalToleranceYalms
                 : (float?)null;
-            return MicroMovementRequest.FromSolverResult(
+            var microRequest = MicroMovementRequest.FromSolverResult(
                 in result,
                 playerPos3D.Y,
                 hasActiveHazard: !isNonHazardApproachOrDrift,
@@ -179,6 +227,11 @@ internal static class WalkAndFacingArbiterSystem
                 holdPosition: !willMoveThisFrame && (hasActiveHazardOrBranch || objective.GoalIsMandatory || effectiveLockedFacingRad.HasValue),
                 arrivalToleranceYalms: emergencyTol,
                 preferFacingOverMove: preferFacingOverMove);
+            // 移动打断类引导/定身态（如天地人/默想）在面对真实危险区/强制目标时必须放行打破引导求生，
+            // 仅对无危险平静身位/贴近/软漂移保持冻结。
+            if (objective.IsMovementCancellingChannelActive && !isNonHazardApproachOrDrift && willMoveThisFrame)
+                microRequest = microRequest with { AllowEmergencyBreak = true };
+            return microRequest;
         }
 
         if (!isNonHazardApproachOrDrift

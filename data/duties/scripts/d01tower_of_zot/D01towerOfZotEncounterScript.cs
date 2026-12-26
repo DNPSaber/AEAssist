@@ -126,6 +126,7 @@ public sealed class D01towerOfZotEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25278u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25286u, HazardShape.Cone, 40.5f, 0.175f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 25259u, StatusId = 0u, Severity = 2, HintCode = "delta_attack_visual" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 25273u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Cleanse, ActionId = 0u, StatusId = 18u, Severity = 4, HintCode = "cleanse" },
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 25290u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },

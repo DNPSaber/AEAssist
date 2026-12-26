@@ -95,7 +95,28 @@ public readonly ref struct GlobalTrueNorthPlannerInput
     /// <summary>机制可行性评估建议的优先身位分支（0=无, 1=背, 2=侧）。</summary>
     public byte MechanicsRecommendedSide { get; init; }
 
-    /// <summary>ACR 发布的 4 步前瞻身位计划（或由 1 字节事实适配的 1 步计划）。</summary>
+    /// <summary>机制可行性评估是否填充了多步前瞻视界字段（为 false 时保持 1 步兼容默认行为）。</summary>
+    public bool HasHorizonFeedback { get; init; }
+
+    /// <summary>下一个实际身位落点（<see cref="HorizonPositionalEtaMs"/>）处各身位扇区安全可达掩码。</summary>
+    public PositionalSectorMask SafeSectorsAtHorizonMask { get; init; }
+
+    /// <summary>前瞻视界内推荐的后续身位分支（0=无, 1=背, 2=侧）。</summary>
+    public byte MechanicsHorizonRecommendedSide { get; init; }
+
+    /// <summary>前瞻身位计划 Steps[0..7] 各自安全可达的 8 位位掩码。</summary>
+    public byte StepSafeMask { get; init; }
+
+    /// <summary>下一个实际身位落点预计相对毫秒。</summary>
+    public ushort HorizonPositionalEtaMs { get; init; }
+
+    /// <summary>抵达首个前瞻身位步骤主身位所需估算毫秒（-1 表示不可达，0 表示已到位）。</summary>
+    public int TimeToReachHorizonRequiredMs { get; init; }
+
+    /// <summary>抵达首个前瞻身位步骤备选身位所需估算毫秒（-1 表示不可达或无备选）。</summary>
+    public int TimeToReachHorizonAlternateMs { get; init; }
+
+    /// <summary>ACR 发布的 8 步前瞻身位计划（或由 1 字节事实适配的 1 步计划）。</summary>
     public MeleePositionalPlan Plan { get; init; }
 
     /// <summary>时间轴真北引导通道的当帧快照。</summary>
@@ -122,8 +143,11 @@ public static class GlobalTrueNorthPlanner
     /// <summary>触发真北保留视界重置的最小停手转场时长（毫秒，45s 必回满 1 层）。</summary>
     public const int IntermissionResetMs = JobActionPositional.TrueNorthRechargeMs;
 
-    /// <summary>走位防竞态保护缓冲（毫秒）：机制抵达时间须早于落点至少 250ms + RTT 才暂缓真北。</summary>
-    public const int WalkArrivalSafetyPadMs = 250;
+    /// <summary>走位防竞态保护缓冲（毫秒）：机制抵达时间须早于落点至少 400ms + RTT 才暂缓真北（含起步转向与位置同步延迟）。</summary>
+    public const int WalkArrivalSafetyPadMs = 400;
+
+    /// <summary>进入末段干净穿插窗口后额外保留的防卡 GCD 安全余量（毫秒），防止 HoldMechanicsWillArrive 拖过末段插槽触发紧急卡 GCD 真北。</summary>
+    public const int LastWeaveSlotExtraGuardMs = 150;
 
     /// <summary>10s 真北单层可稳定覆盖的后续身位打包跨度（毫秒）。</summary>
     public const int MultiGcdPackingSpanMs = 9_500;
@@ -204,14 +228,15 @@ public static class GlobalTrueNorthPlanner
                 nearestLockDurationMs);
         }
 
-        // 3. 真北 Buff 已激活：跳过额外规划，标记已覆盖以便机制不再重复走位。
-        if (input.TrueNorthBuffActive)
+        // 3. 真北 Buff 已激活或刚提交在途防抖窗内：立即标记已覆盖，防止 RTT 期间机制恢复无效绕身位走位。
+        if (input.TrueNorthBuffActive || input.RecentlyUsedTrueNorth)
         {
             return BuildFeedback(
                 in input,
                 baseFlags | MeleePositionalFeedbackFlags.TrueNorthActiveOrCommitted,
                 lockReason,
                 recommendedSide: JobActionPositional.None,
+                horizonRecommendedSide: ResolveHorizonRecommendedSide(in input, JobActionPositional.None),
                 directive: TrueNorthDirectiveMode.None,
                 reservedCharges: 0,
                 effectiveDesiredSide: effectiveDesiredSide,
@@ -219,22 +244,36 @@ public static class GlobalTrueNorthPlanner
                 nearestLockDurationMs);
         }
 
-        // 4. 当前步无身位要求：仍发布安全扇区、预站位状态与后续锁窗信息。
+        var rttMs = Math.Max(0, input.EstimatedLatencyMs);
+        var weaveWindow = input.WeaveWindowMs > 0 ? input.WeaveWindowMs : (int)JobActionPositional.DefaultTrueNorthWeaveWindowMs;
+
+        // 4. 当前步无身位要求：发布多步前瞻安全扇区、分支推荐；若 Step[1] 处于爆发拥挤且已确认锁定，允许提前 1 拍下发 EarlyWeaveNow。
         if (!primary.HasPositional)
         {
+            var horizonRec = ResolveHorizonRecommendedSide(in input, JobActionPositional.None);
+            var step1EarlyDirective = TryEvaluateStep1EarlyWeave(
+                in input,
+                in plan,
+                currentTimelineLockMode,
+                demands[..demandCount],
+                rttMs,
+                out var step1Reserved);
+            var nonPosFlags = step1EarlyDirective == TrueNorthDirectiveMode.EarlyWeaveNow
+                ? (baseFlags | MeleePositionalFeedbackFlags.TrueNorthActiveOrCommitted)
+                : baseFlags;
             return BuildFeedback(
                 in input,
-                baseFlags,
+                nonPosFlags,
                 lockReason,
                 recommendedSide: JobActionPositional.None,
-                directive: TrueNorthDirectiveMode.None,
-                reservedCharges: 0,
+                horizonRecommendedSide: horizonRec,
+                directive: step1EarlyDirective,
+                reservedCharges: step1Reserved,
                 effectiveDesiredSide: JobActionPositional.None,
                 nearestLockInMs,
                 nearestLockDurationMs);
         }
 
-        var rttMs = Math.Max(0, input.EstimatedLatencyMs);
         var requiredSide = primary.RequiredSide;
         var requiredBlockedByTimeline = IsSideLockedByMode(currentTimelineLockMode, requiredSide);
         var requiredSafeAtLanding = !requiredBlockedByTimeline
@@ -243,10 +282,13 @@ public static class GlobalTrueNorthPlanner
         var alreadySatisfiedAndSafe = input.PlayerCurrentSide == requiredSide
             && requiredSafeAtLanding
             && input.TimeToReachRequiredMs == 0;
+        var primaryEtaMs = Math.Max(0, primary.EtaMs);
+        var inLastWeaveWindow = primaryEtaMs <= Math.Max(weaveWindow, 900);
+        var effectiveWalkPadMs = WalkArrivalSafetyPadMs + rttMs + (inLastWeaveWindow ? LastWeaveSlotExtraGuardMs : 0);
         var walkWillArriveInTime = requiredSafeAtLanding
             && !input.IsPlayerCastingOutsideSlidecast
             && input.TimeToReachRequiredMs >= 0
-            && (input.TimeToReachRequiredMs + WalkArrivalSafetyPadMs + rttMs) < Math.Max(0, primary.EtaMs);
+            && (input.TimeToReachRequiredMs + effectiveWalkPadMs) < primaryEtaMs;
 
         // 5. 安全重排优先（零真北消耗）：主身位受阻/走不到，或备选零损更近且安全。
         if (primary.HasAlternate)
@@ -272,8 +314,19 @@ public static class GlobalTrueNorthPlanner
                 && (input.MechanicsRecommendedSide == altSide
                     || (input.TimeToReachAlternateMs >= 0
                         && (input.TimeToReachRequiredMs < 0 || input.TimeToReachAlternateMs + 150 < input.TimeToReachRequiredMs)));
+            // 互补双拍交替身位（如钐镰客无强化 2 层妖异/处刑人、武士明镜、蝰蛇盘蛇）：
+            // 若 Step[1] 为对立身位且前瞻 StepSafeMask 明确显示其落点不安全，而当前 Step[0] 零损备选安全可达，
+            // 优先在 Step[0] 先打备选侧，将 Step[1] 翻转为安全侧以零真北保住两拍身位。
+            var step1ComplementaryBlocked = input.HasHorizonFeedback
+                && primary.AlternatePenaltyPotency == 0
+                && altReachable
+                && plan.TryGetStep(1, out var step1Pair)
+                && step1Pair.HasPositional
+                && step1Pair.RequiredSide == altSide
+                && (input.StepSafeMask & (1 << 1)) == 0
+                && !IsSideLockedByMode(currentTimelineLockMode, requiredSide);
 
-            if (preferAltForSafety || preferAltZeroLoss)
+            if (preferAltForSafety || preferAltZeroLoss || step1ComplementaryBlocked)
             {
                 recommendedSide = altSide;
                 effectiveDesiredSide = altSide;
@@ -327,10 +380,16 @@ public static class GlobalTrueNorthPlanner
             ? 0
             : Math.Clamp(input.NextChargeRemainingMs, 0, JobActionPositional.TrueNorthRechargeMs);
 
+        var weaveCongested = primary.IsWeaveCongested || plan.BurstWeaveCongested;
+        // 按真北实际预计触发时刻（早插/已进末段窗为 t=0，否则为进入末段插槽窗时）锚定 10s 增益覆盖终点，避免早插虚增覆盖时长。
+        var tnActivationDelayMs = weaveCongested || input.GcdRemainingMs <= weaveWindow
+            ? 0
+            : Math.Max(0, primaryEtaMs - weaveWindow);
+
         EvaluateEdfFeasibility(
             charges,
             nextRecMs,
-            primaryEtaMs: Math.Max(0, primary.EtaMs),
+            activationDelayMs: tnActivationDelayMs,
             demands[..demandCount],
             out var allFutureFeasible,
             out var jeopardizedPotency,
@@ -353,7 +412,7 @@ public static class GlobalTrueNorthPlanner
                 nearestLockDurationMs);
         }
 
-        var potencyNow = ComputePackedPotencyNow(in plan, requiredSide, in input, currentTimelineLockMode);
+        var potencyNow = ComputePackedPotencyNow(in plan, requiredSide, in input, currentTimelineLockMode, activationDelayMs: tnActivationDelayMs);
         var policy = input.TimelineGuidance.Policy;
         var shouldSpend = policy switch
         {
@@ -377,9 +436,12 @@ public static class GlobalTrueNorthPlanner
                 nearestLockDurationMs);
         }
 
+        var walkPhysicallyUnreachable = !walkWillArriveInTime
+            && (input.TimeToReachRequiredMs < 0
+                || !requiredSafeAtLanding
+                || (input.TimeToReachRequiredMs + WalkArrivalSafetyPadMs + rttMs >= primaryEtaMs));
         var lockIsCertain = requiredBlockedByTimeline
-            || input.TimeToReachRequiredMs < 0
-            || !requiredSafeAtLanding
+            || walkPhysicallyUnreachable
             || lockReason is PositionalLockReason.ActiveHazard
                 or PositionalLockReason.FutureHazard
                 or PositionalLockReason.HardConstraintSlot
@@ -388,15 +450,15 @@ public static class GlobalTrueNorthPlanner
                 or PositionalLockReason.Gaze
                 or PositionalLockReason.Knockback
                 or PositionalLockReason.Timeline;
-        var weaveCongested = primary.IsWeaveCongested || plan.BurstWeaveCongested;
         var directive = lockIsCertain && weaveCongested
             ? TrueNorthDirectiveMode.EarlyWeaveNow
             : TrueNorthDirectiveMode.WeaveNow;
 
-        // 当真北指令已进入当前可穿插窗口（EarlyWeaveNow 或已入末段插槽窗），同步置位 TrueNorthActiveOrCommitted，
-        // 让机制模块立即停止无意义绕身位，彻底消除走位与真北互博。
-        var weaveWindow = input.WeaveWindowMs > 0 ? input.WeaveWindowMs : (int)JobActionPositional.DefaultTrueNorthWeaveWindowMs;
+        // 当真北指令已进入当前可穿插窗口（EarlyWeaveNow / 末段插槽窗），或已确认步行在落点前物理不可达且落点前仍具备可穿插时机时，
+        // 立即置位 TrueNorthActiveOrCommitted，终止无意义的提前跨 Boss 折返跑，彻底消除走位与真北互博。
+        var canWeaveBeforeLanding = input.RemainingWeaveCapacity >= 1 || primaryEtaMs > weaveWindow;
         var readyToCommitNow = directive == TrueNorthDirectiveMode.EarlyWeaveNow
+            || (walkPhysicallyUnreachable && canWeaveBeforeLanding)
             || (input.GcdRemainingMs <= weaveWindow && input.RemainingWeaveCapacity >= 1);
         if (readyToCommitNow)
             baseFlags |= MeleePositionalFeedbackFlags.TrueNorthActiveOrCommitted;
@@ -406,6 +468,7 @@ public static class GlobalTrueNorthPlanner
             baseFlags,
             lockReason,
             recommendedSide: JobActionPositional.None,
+            horizonRecommendedSide: ResolveHorizonRecommendedSide(in input, JobActionPositional.None),
             directive,
             reservedCharges: 0,
             effectiveDesiredSide,
@@ -413,11 +476,121 @@ public static class GlobalTrueNorthPlanner
             nearestLockDurationMs);
     }
 
+    private static TrueNorthDirectiveMode TryEvaluateStep1EarlyWeave(
+        in GlobalTrueNorthPlannerInput input,
+        in MeleePositionalPlan plan,
+        PositionalLockMode? currentTimelineLockMode,
+        ReadOnlySpan<LockDemand> sortedDemands,
+        int rttMs,
+        out byte reservedCharges)
+    {
+        reservedCharges = 0;
+        if (!input.AutoTrueNorthEnabled
+            || input.RemainingWeaveCapacity < 1
+            || !plan.TryGetStep(1, out var step1)
+            || !step1.HasPositional
+            || !step1.AllowsTrueNorth)
+        {
+            return TrueNorthDirectiveMode.None;
+        }
+
+        var weaveCongested = step1.IsWeaveCongested || plan.BurstWeaveCongested;
+        if (!weaveCongested)
+            return TrueNorthDirectiveMode.None;
+
+        var step1EtaMs = Math.Max(0, step1.EtaMs);
+        if (step1EtaMs > MultiGcdPackingSpanMs - 1_000)
+            return TrueNorthDirectiveMode.None;
+
+        var step1Side = step1.RequiredSide;
+        var blockedByTimeline = IsSideLockedByMode(currentTimelineLockMode, step1Side);
+        var blockedByHorizon = input.HasHorizonFeedback
+            && ((input.SafeSectorsAtHorizonMask != PositionalSectorMask.None && !input.SafeSectorsAtHorizonMask.ContainsSide(step1Side))
+                || (input.StepSafeMask & (1 << 1)) == 0
+                || input.TimeToReachHorizonRequiredMs < 0
+                || (input.TimeToReachHorizonRequiredMs > 0 && input.TimeToReachHorizonRequiredMs + WalkArrivalSafetyPadMs + rttMs >= step1EtaMs));
+        if (!blockedByTimeline && !blockedByHorizon)
+            return TrueNorthDirectiveMode.None;
+
+        if (step1.HasAlternate
+            && step1.AlternatePenaltyPotency < step1.MissedPotency
+            && !IsSideLockedByMode(currentTimelineLockMode, step1.AlternateSide)
+            && input.HasHorizonFeedback
+            && input.SafeSectorsAtHorizonMask.ContainsSide(step1.AlternateSide))
+        {
+            return TrueNorthDirectiveMode.None;
+        }
+
+        var charges = Math.Clamp(input.TrueNorthCharges, 0, JobActionPositional.TrueNorthMaxCharges);
+        if (charges <= 0)
+            return TrueNorthDirectiveMode.None;
+
+        var nextRecMs = charges >= JobActionPositional.TrueNorthMaxCharges
+            ? 0
+            : Math.Clamp(input.NextChargeRemainingMs, 0, JobActionPositional.TrueNorthRechargeMs);
+        EvaluateEdfFeasibility(
+            charges,
+            nextRecMs,
+            activationDelayMs: 0,
+            sortedDemands,
+            out var allFutureFeasible,
+            out var jeopardizedPotency,
+            out reservedCharges);
+
+        var potencyNow = ComputePackedPotencyNow(in plan, step1Side, in input, currentTimelineLockMode, startStepIndex: 1, activationDelayMs: 0);
+        var shouldSpend = input.TimelineGuidance.Policy switch
+        {
+            TimelineTrueNorthPolicy.Greedy => allFutureFeasible || (potencyNow * 4 >= jeopardizedPotency * 3),
+            TimelineTrueNorthPolicy.Conserve => (allFutureFeasible && (charges >= 2 || potencyNow >= DefaultFallbackLockPotency))
+                || (!allFutureFeasible && potencyNow > jeopardizedPotency),
+            _ => allFutureFeasible || potencyNow >= jeopardizedPotency,
+        };
+
+        if (!shouldSpend)
+        {
+            reservedCharges = Math.Max((byte)1, reservedCharges);
+            return TrueNorthDirectiveMode.HoldReservedForUpcomingLock;
+        }
+
+        reservedCharges = 0;
+        return TrueNorthDirectiveMode.EarlyWeaveNow;
+    }
+
+    private static byte ResolveHorizonRecommendedSide(in GlobalTrueNorthPlannerInput input, byte fallbackSide)
+    {
+        if (input.HasHorizonFeedback && JobActionPositional.IsPositionalSide(input.MechanicsHorizonRecommendedSide))
+            return input.MechanicsHorizonRecommendedSide;
+        return fallbackSide;
+    }
+
     private static MeleePositionalFeedback BuildFeedback(
         in GlobalTrueNorthPlannerInput input,
         MeleePositionalFeedbackFlags flags,
         PositionalLockReason lockReason,
         byte recommendedSide,
+        TrueNorthDirectiveMode directive,
+        byte reservedCharges,
+        byte effectiveDesiredSide,
+        int nearestLockInMs,
+        int nearestLockDurationMs) =>
+        BuildFeedback(
+            in input,
+            flags,
+            lockReason,
+            recommendedSide,
+            ResolveHorizonRecommendedSide(in input, recommendedSide),
+            directive,
+            reservedCharges,
+            effectiveDesiredSide,
+            nearestLockInMs,
+            nearestLockDurationMs);
+
+    private static MeleePositionalFeedback BuildFeedback(
+        in GlobalTrueNorthPlannerInput input,
+        MeleePositionalFeedbackFlags flags,
+        PositionalLockReason lockReason,
+        byte recommendedSide,
+        byte horizonRecommendedSide,
         TrueNorthDirectiveMode directive,
         byte reservedCharges,
         byte effectiveDesiredSide,
@@ -432,8 +605,14 @@ public static class GlobalTrueNorthPlanner
         Flags = flags,
         SafeSectorsNowMask = input.SafeSectorsNowMask,
         SafeSectorsAtNextPosMask = input.SafeSectorsAtNextPosMask,
+        SafeSectorsAtHorizonMask = input.HasHorizonFeedback ? input.SafeSectorsAtHorizonMask : input.SafeSectorsAtNextPosMask,
         LockReason = lockReason,
         RecommendedSide = recommendedSide,
+        HorizonRecommendedSide = horizonRecommendedSide,
+        StepSafeMask = input.StepSafeMask,
+        HorizonPositionalEtaMs = input.HasHorizonFeedback
+            ? input.HorizonPositionalEtaMs
+            : (ushort)Math.Clamp(Math.Max(0, input.Plan.Primary.EtaMs), 0, ushort.MaxValue),
         TrueNorthDirective = directive,
         ReservedTrueNorthCharges = reservedCharges,
         EffectiveDesiredSide = effectiveDesiredSide,
@@ -799,7 +978,7 @@ public static class GlobalTrueNorthPlanner
     private static void EvaluateEdfFeasibility(
         int currentCharges,
         int nextChargeRemMs,
-        int primaryEtaMs,
+        int activationDelayMs,
         ReadOnlySpan<LockDemand> sortedDemands,
         out bool allFutureFeasible,
         out ushort jeopardizedPotency,
@@ -820,12 +999,12 @@ public static class GlobalTrueNorthPlanner
             return;
         }
 
-        // 模拟「现在立刻消耗 1 层真北」后的充能轨迹。
+        // 模拟「按预期触发时刻消耗 1 层真北」后的充能轨迹。
         var simCharges = currentCharges - 1;
         var simNextChargeAtMs = currentCharges >= JobActionPositional.TrueNorthMaxCharges
             ? JobActionPositional.TrueNorthRechargeMs
             : Math.Max(0, nextChargeRemMs);
-        var currentBuffCoversUntilMs = primaryEtaMs + MultiGcdPackingSpanMs;
+        var currentBuffCoversUntilMs = Math.Max(0, activationDelayMs) + MultiGcdPackingSpanMs;
         var simClockMs = 0;
 
         for (var i = 0; i < sortedDemands.Length; i++)
@@ -904,24 +1083,27 @@ public static class GlobalTrueNorthPlanner
         in MeleePositionalPlan plan,
         byte primarySide,
         in GlobalTrueNorthPlannerInput input,
-        PositionalLockMode? currentTimelineLockMode)
+        PositionalLockMode? currentTimelineLockMode,
+        int startStepIndex = 0,
+        int activationDelayMs = 0)
     {
         var total = 0;
         var count = Math.Min((int)plan.Count, MeleePositionalPlan.MaxSteps);
-        if (count <= 0)
+        if (count <= startStepIndex)
             return 0;
 
-        var primary = plan.GetStep(0);
-        var packEndMs = Math.Max(0, primary.EtaMs) + MultiGcdPackingSpanMs;
-        total += primary.MissedPotency > 0 ? primary.MissedPotency : 50;
+        var first = plan.GetStep(startStepIndex);
+        var packEndMs = Math.Max(0, activationDelayMs) + MultiGcdPackingSpanMs;
+        total += first.MissedPotency > 0 ? first.MissedPotency : 50;
 
-        for (var i = 1; i < count; i++)
+        for (var i = startStepIndex + 1; i < count; i++)
         {
             var step = plan.GetStep(i);
             if (!step.HasPositional || !step.AllowsTrueNorth || step.EtaMs > packEndMs)
                 continue;
 
             var sideBlocked = IsSideLockedByMode(currentTimelineLockMode, step.RequiredSide)
+                || (input.HasHorizonFeedback && (input.StepSafeMask & (1 << i)) == 0)
                 || (input.SafeSectorsAtNextPosMask != PositionalSectorMask.None
                     && !input.SafeSectorsAtNextPosMask.ContainsSide(step.RequiredSide));
             var requiresSwitch = step.RequiredSide != primarySide;

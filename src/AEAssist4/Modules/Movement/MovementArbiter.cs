@@ -103,6 +103,10 @@ public sealed class MovementArbiter
     private float _stopFlushTimedOutUntilSec = float.NegativeInfinity;
     private bool _inCastHoldLastFrame;
     private float _castHoldAccumulatedSec;
+    private bool _channelFreezeActive;
+    private long _channelFreezeAtMs = long.MinValue;
+    private bool _pendingCastFreezeActive;
+    private long _pendingCastFreezeAtMs = long.MinValue;
     private float _lastCastHoldTickSec = float.NegativeInfinity;
     private float _arrivalDeadbandYalms = DefaultArrivalDeadbandYalms;
     private float _userOverrideHysteresisSec = DefaultUserOverrideHysteresisSec;
@@ -141,6 +145,34 @@ public sealed class MovementArbiter
 
     /// <summary>当前是否处于跳板滞空/跨区转场安全锁期间。</summary>
     public bool IsInTransitLockout { get; private set; }
+
+    /// <summary>同步战斗调度器本帧观测到的移动打断类引导/定身态（如天地人/默想）冻结信号。</summary>
+    internal void SetChannelFreeze(long nowMs, bool active)
+    {
+        _channelFreezeActive = active;
+        _channelFreezeAtMs = active ? nowMs : long.MinValue;
+    }
+
+    /// <summary>判断当帧是否处于战斗调度器标记的引导/定身非危险移动冻结窗内（含 250ms 防粘滞超时）。</summary>
+    internal bool IsChannelFreezeActive(long nowMs) =>
+        _channelFreezeActive
+        && _channelFreezeAtMs != long.MinValue
+        && nowMs >= _channelFreezeAtMs
+        && (nowMs - _channelFreezeAtMs) <= 250L;
+
+    /// <summary>同步战斗调度器本帧刚提交的原生排队硬读条冻结信号。</summary>
+    internal void SetPendingQueuedCastFreeze(long nowMs, bool active)
+    {
+        _pendingCastFreezeActive = active;
+        _pendingCastFreezeAtMs = active ? nowMs : long.MinValue;
+    }
+
+    /// <summary>判断当帧是否处于战斗调度器标记的排队硬读条非紧急移动冻结窗内（含 250ms 防粘滞超时）。</summary>
+    internal bool IsPendingQueuedCastFreezeActive(long nowMs) =>
+        _pendingCastFreezeActive
+        && _pendingCastFreezeAtMs != long.MinValue
+        && nowMs >= _pendingCastFreezeAtMs
+        && (nowMs - _pendingCastFreezeAtMs) <= 250L;
 
     /// <summary>最近一次滞空/转场落地稳定完成时的单调时间戳（毫秒；未发生过时为 0）。</summary>
     public long LastTransitLandedAtMs { get; private set; }
@@ -214,6 +246,10 @@ public sealed class MovementArbiter
         IsInTransitLockout = false;
         LastTransitLandedAtMs = 0L;
         TransitLockoutRemainingSec = 0f;
+        _channelFreezeActive = false;
+        _channelFreezeAtMs = long.MinValue;
+        _pendingCastFreezeActive = false;
+        _pendingCastFreezeAtMs = long.MinValue;
     }
 
     /// <summary>
@@ -308,7 +344,8 @@ public sealed class MovementArbiter
         bool isAirborneOrTransit = false,
         float transitLockRemainingSec = 0f,
         long lastTransitLandedAtMs = 0L,
-        in ExternalFacingRequest externalFacing = default)
+        in ExternalFacingRequest externalFacing = default,
+        bool isChannelFreezeActive = false)
     {
         IsStopFlushActive = false;
         WasMacroDrivingMovement = false;
@@ -406,6 +443,7 @@ public sealed class MovementArbiter
                 nowSec,
                 holdAfterClearSec,
                 isCastingOutsideSlidecast,
+                isChannelFreezeActive,
                 gcdRemainingMs,
                 in externalFacing);
         }
@@ -492,7 +530,7 @@ public sealed class MovementArbiter
                 playerPos3D,
                 in combatPositioning,
                 nowSec,
-                isCastingOutsideSlidecast,
+                isCastingOutsideSlidecast || isChannelFreezeActive,
                 gcdRemainingMs,
                 needStopBeforeNextCast,
                 stopFlushMarginMs,
@@ -506,7 +544,7 @@ public sealed class MovementArbiter
             ReleaseCombatNavexTarget();
             _owner = MovementOwner.MacroNavex;
 
-            if (isCastingOutsideSlidecast)
+            if (isCastingOutsideSlidecast || isChannelFreezeActive)
             {
                 _macroController.PollPendingPlanOnly(playerPos3D, nowSec);
                 _movement.Stop();
@@ -888,6 +926,7 @@ public sealed class MovementArbiter
         float nowSec,
         float holdAfterClearSec,
         bool isCastingOutsideSlidecast,
+        bool isChannelFreezeActive,
         float gcdRemainingMs,
         in ExternalFacingRequest externalFacing)
     {
@@ -942,7 +981,8 @@ public sealed class MovementArbiter
 
         if (!micro.IsActive
             || !micro.AllowMoveWhileCasting
-            || (micro.IsTurretMode && isCastingOutsideSlidecast && !micro.AllowEmergencyBreak))
+            || (isCastingOutsideSlidecast && !micro.AllowEmergencyBreak)
+            || (isChannelFreezeActive && !micro.HasActiveHazard && !micro.AllowEmergencyBreak))
         {
             _movement.Stop();
             if (!facingApplied && hasExternalFacing)

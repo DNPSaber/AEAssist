@@ -1009,6 +1009,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                 _damageMarkers?.Reset();
                 NotifyFrameConsumersUnavailable(monotonicMs);
                 FaceAwayController.ClearRequest();
+                _movementArbiter?.SetChannelFreeze(monotonicMs, active: false);
+                _movementArbiter?.SetPendingQueuedCastFreeze(monotonicMs, active: false);
                 _worldHintsProvider.Reset();
                 _hotbarPresses.Reset();
                 ResetQueuedGcdTracking();
@@ -1278,6 +1280,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             && _execution.TryGetPendingQueuedHardcast(schedulerNowMs, out pendingCastTotalMs, out pendingCastRemainingMs);
         var hasRecentMobilityAction = executionEnabled && !IsPaused && !IsStopped
             && _execution.HasRecentMobilitySubmission(schedulerNowMs);
+        var hasRecentChannelAction = executionEnabled && !IsPaused && !IsStopped
+            && _execution.HasRecentChannelSubmission(schedulerNowMs);
         foreach (var consumer in _frameConsumers)
         {
             if (consumer is MechanicsCoordinator mechanicsCoordinator)
@@ -1287,7 +1291,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                     hasPendingQueuedHardcast,
                     pendingCastTotalMs,
                     pendingCastRemainingMs,
-                    hasRecentMobilityAction);
+                    hasRecentMobilityAction,
+                    hasRecentChannelAction);
             }
             consumer.OnCombatFrame(in frame, IsPaused, IsStopped);
         }
@@ -1601,6 +1606,14 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         if (FaceAwayController.IsActiveAt(in frame, faceAwayAllowed) && !state.SuppressTargetFacingActions)
             state = state with { SuppressTargetFacingActions = true };
         _execution.ExecuteFrame(in frame, state, this, _rotation?.Rotation, executionEnabled, effectivePaused);
+        var postExecNowMs = frame.Header.SampledAtMs;
+        var freezeForChannel = executionEnabled && !IsStopped
+            && (SprintJobGuardrails.HasActiveMovementCancellingChannel(in frame)
+                || _execution.HasRecentChannelSubmission(postExecNowMs));
+        var freezeForPendingCast = executionEnabled && !IsPaused && !IsStopped
+            && _execution.TryGetPendingQueuedHardcast(postExecNowMs, out _, out _);
+        _movementArbiter?.SetChannelFreeze(postExecNowMs, freezeForChannel);
+        _movementArbiter?.SetPendingQueuedCastFreeze(postExecNowMs, freezeForPendingCast);
         // 宿主动作「背对」在调度器提交动作之后发布外部锁向意图（或无仲裁器时直写朝向）；占用/不可选中期间禁写，暂停/停手仍保持已有租约。
         FaceAwayController.Tick(in frame, faceAwayAllowed);
         if (!executionEnabled || effectivePaused || IsStopped)

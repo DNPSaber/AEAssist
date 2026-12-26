@@ -327,13 +327,14 @@ public sealed class FflogsCombatReplayRunner
                         var targetKeyObj = tgtObjId ?? srcObjId;
                         var dur = te.DurationMs is > 0L and var sd ? sd : 15_000L;
                         var stacks = (byte)Math.Clamp(te.AuxValue > 0u ? te.AuxValue : 1u, 1u, 255u);
+                        var extraParam = te.ExtraParam != 0 ? te.ExtraParam : (ushort)(te.AuxValue & 0xFFFFu);
                         activeStatuses[(targetKeyObj, te.ActionId)] = new ActiveStatusRecord(
                             targetKeyObj,
                             te.ActionId,
                             srcObjId,
                             te.AtMs + dur,
                             stacks,
-                            (ushort)(te.AuxValue & 0xFFFFu));
+                            extraParam);
 
                         frameEventsBuf.Add(new CombatEvent(
                             CombatEventKind.StatusApplied,

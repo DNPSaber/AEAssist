@@ -610,6 +610,53 @@ public readonly struct ArenaBoundsSpec
         };
     }
 
+    /// <summary>零堆分配比较两份场地边界规约在几何上是否完全等价（含顶点与多挖空洞缓冲）。</summary>
+    public bool GeometricallyEquals(in ArenaBoundsSpec other)
+    {
+        if (Shape != other.Shape
+            || CenterXZ != other.CenterXZ
+            || HalfWidthOrRadius != other.HalfWidthOrRadius
+            || HalfLength != other.HalfLength
+            || RotationRad != other.RotationRad
+            || PlayerEdgeInsetYalms != other.PlayerEdgeInsetYalms
+            || VertexCount != other.VertexCount
+            || CutoutCenterXZ != other.CutoutCenterXZ
+            || CutoutRadiusOrHalfWidth != other.CutoutRadiusOrHalfWidth
+            || CutoutHalfLength != other.CutoutHalfLength
+            || CutoutCount != other.CutoutCount)
+        {
+            return false;
+        }
+
+        var vc = Math.Min(VertexCount, (byte)8);
+        var vA = Vertices;
+        var vB = other.Vertices;
+        for (var i = 0; i < vc; i++)
+        {
+            if (vA[i] != vB[i])
+                return false;
+        }
+
+        var cc = Math.Min(CutoutCount, (byte)MaxCutouts);
+        var cA = Cutouts;
+        var cB = other.Cutouts;
+        for (var i = 0; i < cc; i++)
+        {
+            var a = cA[i];
+            var b = cB[i];
+            if (a.CenterXZ != b.CenterXZ
+                || a.Radius != b.Radius
+                || a.HalfLength != b.HalfLength
+                || a.RotationRad != b.RotationRad
+                || a.IsRect != b.IsRect)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>转换为几何求解器 <see cref="ArenaBounds"/>。</summary>
     public ArenaBounds ToArenaBounds()
     {

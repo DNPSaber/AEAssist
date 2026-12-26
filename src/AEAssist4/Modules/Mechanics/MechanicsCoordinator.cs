@@ -24,7 +24,11 @@ public enum MechanicsTakeoverReason : byte
     /// <summary>Un-immunized imminent knockback pre-positioning window.</summary>
     KnockbackPrePosition = 4,
     /// <summary>Gaze or forced-march facing lock active.</summary>
-    FacingLock = 5
+    FacingLock = 5,
+    /// <summary>Calm-frame melee positional micro-steering without active hazards.</summary>
+    PositionalSteer = 6,
+    /// <summary>Non-hazard combat attack-ring walk approach.</summary>
+    CombatApproach = 7
 }
 
 /// <summary>Read-only diagnostic entry for a single combinatorial slot solver stage.</summary>
@@ -65,6 +69,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
 
     private MobilityLease _mobilityLease;
     private bool _hasManualMobilityLeaseOverride;
+    private Vector2 _freezingPreferredDir;
     private bool _wasActive;
     private bool _wasControllingMovement;
     private bool _disposed;
@@ -196,6 +201,9 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
     /// <summary>最近一帧宿主与机制协同产出的近战身位可行性与真北规划反馈。</summary>
     public MeleePositionalFeedback LastMeleePositionalFeedback => _objectiveBuilder.LastMeleePositionalFeedback;
 
+    /// <summary>最近一帧本地玩家是否处于移动即打断的引导/定身态（如忍者天地人、武士默想）。</summary>
+    internal bool LastChannelFreezeActive => _objectiveBuilder.LastChannelFreezeActive;
+
     /// <summary>最近一帧映射的可用离散位移能力缓冲。</summary>
     public MobilityOptionBuffer LastMobilityOptions => _objectiveBuilder.LastMobilityOptions;
 
@@ -313,7 +321,10 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
 
         var controlMove = settings.Enabled && settings.ControlMovement;
         if (_wasControllingMovement && !controlMove)
+        {
+            _freezingPreferredDir = Vector2.Zero;
             _actuationBridge.HandleControlMovementDisabled();
+        }
         _wasControllingMovement = controlMove;
         _wasActive = true;
 
@@ -321,6 +332,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         var perception = _perception.EnsurePerceivedForFrame(in frame);
         if (perception.DidResetRun)
         {
+            _freezingPreferredDir = Vector2.Zero;
             _objectiveBuilder.Reset();
             _plannerRuntime.ResetTransientAndInvalidateEpoch(resetUnplannedHits: true);
             _actuationBridge.ResetTransient();
@@ -332,6 +344,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
 
         if (!perception.IsFrameExecutable)
         {
+            _freezingPreferredDir = Vector2.Zero;
             _objectiveBuilder.ClearFrameTransient();
             _plannerRuntime.ResetTransientAndInvalidateEpoch(resetUnplannedHits: false);
             _actuationBridge.ClearForUnavailableFrame(resetActuationCoordinator: false);
@@ -370,7 +383,8 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             in solveOut,
             controlMove,
             isCombatPaused,
-            isCombatStopped);
+            isCombatStopped,
+            ref _freezingPreferredDir);
 
         // 5. 吃伤观测与双缓冲雷达/3D 引导快照发布。
         _plannerRuntime.RecordAndVisualize(
@@ -390,6 +404,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
     /// <inheritdoc />
     public void OnFrameUnavailable()
     {
+        _freezingPreferredDir = Vector2.Zero;
         _perception.OnFrameUnavailable();
         _objectiveBuilder.ClearFrameTransient();
         _plannerRuntime.ResetTransientAndInvalidateEpoch(resetUnplannedHits: true);
@@ -422,6 +437,7 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         _wasControllingMovement = false;
         _mobilityLease = default;
         _hasManualMobilityLeaseOverride = false;
+        _freezingPreferredDir = Vector2.Zero;
         _perception.DeactivateAndRelease();
         _objectiveBuilder.Reset();
         _actuationBridge.DeactivateAndRelease();

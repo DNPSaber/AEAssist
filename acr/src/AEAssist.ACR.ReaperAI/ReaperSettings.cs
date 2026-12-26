@@ -9,6 +9,7 @@ internal static class ReaperSettings
 {
     public const string AutoEnshroud = "auto-enshroud";
     public const string AutoRangedFiller = MobilitySettingKeys.AutoRangedFiller;
+    public const string AutoArcaneCrest = "auto-arcane-crest";
 
     public const string BurstMode = "burst-mode";
     public const string BurstModeAuto = "auto";
@@ -47,6 +48,8 @@ internal static class ReaperSettings
     public const string MutAutoEnshroudOff = "mut.auto_enshroud.off";
     private const string MutAutoRangedFillerOn = "mut.auto_ranged_filler.on";
     private const string MutAutoRangedFillerOff = "mut.auto_ranged_filler.off";
+    private const string MutAutoArcaneCrestOn = "mut.auto_arcane_crest.on";
+    private const string MutAutoArcaneCrestOff = "mut.auto_arcane_crest.off";
     public const string MutBurstAuto = "mut.burst_mode.auto";
     public const string MutBurstDouble = "mut.burst_mode.double";
     public const string MutBurstTriple = "mut.burst_mode.triple";
@@ -81,6 +84,15 @@ internal static class ReaperSettings
                 defaultValue: true,
                 sectionKey: "ai.rpr.section.combat", // 战斗控制
                 descriptionKey: "ai.rpr.auto_ranged_filler_hint",
+                includeInOverlay: true,
+                defaultHidden: true)
+            .AddToggle(
+                AutoArcaneCrest,
+                "ai.rpr.auto_arcane_crest", // 自动神秘纹护盾
+                "ai.rpr.short.auto_arcane_crest", // 神秘纹
+                defaultValue: true,
+                sectionKey: "ai.rpr.section.combat", // 战斗控制
+                descriptionKey: "ai.rpr.auto_arcane_crest_hint",
                 includeInOverlay: true,
                 defaultHidden: true)
             .AddSelectSetting(
@@ -186,6 +198,12 @@ internal static class ReaperSettings
                 AutoRangedFiller,
                 "Enable automatic hardcast Harpe fallback when disengaged",
                 "Disable automatic hardcast Harpe fallback")
+            .AddBoolMutations(
+                MutAutoArcaneCrestOn,
+                MutAutoArcaneCrestOff,
+                AutoArcaneCrest,
+                "Enable automatic Arcane Crest before guaranteed hits for barrier and party HoT",
+                "Disable automatic Arcane Crest before guaranteed hits")
             .AddMutation(MutBurstAuto, BurstMode, SettingValue.FromOptionKey(BurstModeAuto), "Auto double Enshroud (0-6) and triple Enshroud on 2-8 potion windows")
             .AddMutation(MutBurstDouble, BurstMode, SettingValue.FromOptionKey(BurstModeDouble), "Always hold 50 Shroud for double Enshroud")
             .AddMutation(MutBurstTriple, BurstMode, SettingValue.FromOptionKey(BurstModeTriple), "Pool 100 Shroud for triple Enshroud in next burst")

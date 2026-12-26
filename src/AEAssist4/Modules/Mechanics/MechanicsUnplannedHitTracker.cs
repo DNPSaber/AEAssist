@@ -225,8 +225,8 @@ public sealed class MechanicsUnplannedHitTracker
                 var hasCastTelegraph = HasObservedCast(ev.ActorObjectId, ev.ActionId);
                 if (ev.AuxiliaryValue == 0u)
                 {
-                    // 仅记录有咏唱预告的敌方零数值机制命中（如石化等纯状态机制）；忽略普通零值事件与队友治疗/辅助读条。
-                    if (!hasCastTelegraph || ev.ActorObjectId == playerId || IsPartyEntity(ev.ActorObjectId, in frame))
+                    // 仅记录有咏唱预告的敌方零数值机制命中（如石化等纯状态机制）；忽略普通零值事件与队友/友方宠物治疗或辅助读条。
+                    if (!hasCastTelegraph || IsPartyOrFriendlyOwnedEntity(ev.ActorObjectId, in frame))
                         continue;
                 }
                 else if (!hasCastTelegraph && IsBasicAutoAttack(ev.ActionId))
@@ -243,8 +243,14 @@ public sealed class MechanicsUnplannedHitTracker
             }
             else if (ev.Kind == CombatEventKind.StatusApplied)
             {
-                if (ev.ActionId == 0u || ev.ActionId == StatusCutsceneDownForTheCount || ev.ActorObjectId == 0UL || ev.ActorObjectId == playerId || IsPartyEntity(ev.ActorObjectId, in frame))
+                if (ev.ActionId == 0u
+                    || ev.ActionId == StatusCutsceneDownForTheCount
+                    || ev.ActorObjectId == 0UL
+                    || IsPartyOrFriendlyOwnedEntity(ev.ActorObjectId, in frame)
+                    || IsBeneficialStatus(ev.ActionId))
+                {
                     continue;
+                }
 
                 RecordHit(
                     in frame,
@@ -294,7 +300,7 @@ public sealed class MechanicsUnplannedHitTracker
                 var hasCastTelegraph = HasObservedCast(ev.ActorObjectId, ev.ActionId);
                 if (ev.AuxiliaryValue == 0u)
                 {
-                    if (!hasCastTelegraph || ev.ActorObjectId == playerId || IsPartyEntity(ev.ActorObjectId, in frame))
+                    if (!hasCastTelegraph || IsPartyOrFriendlyOwnedEntity(ev.ActorObjectId, in frame))
                         continue;
                 }
                 else if (!hasCastTelegraph && IsBasicAutoAttack(ev.ActionId))
@@ -311,8 +317,14 @@ public sealed class MechanicsUnplannedHitTracker
             }
             else if (ev.Kind == CombatEventKind.StatusApplied)
             {
-                if (ev.ActionId == 0u || ev.ActionId == StatusCutsceneDownForTheCount || ev.ActorObjectId == 0UL || ev.ActorObjectId == playerId || IsPartyEntity(ev.ActorObjectId, in frame))
+                if (ev.ActionId == 0u
+                    || ev.ActionId == StatusCutsceneDownForTheCount
+                    || ev.ActorObjectId == 0UL
+                    || IsPartyOrFriendlyOwnedEntity(ev.ActorObjectId, in frame)
+                    || IsBeneficialStatus(ev.ActionId))
+                {
                     continue;
+                }
 
                 var hasCastTelegraph = HasObservedCast(ev.ActorObjectId, ev.ActionId);
                 RecordHitForensic(in frame, in context, in ev, "status_applied", 0L, hasCastTelegraph, $"{baseHint},status_applied", sameFrameSpreadHits: 1);
@@ -1038,6 +1050,28 @@ public sealed class MechanicsUnplannedHitTracker
 
         return false;
     }
+
+    private static bool IsPartyOrFriendlyOwnedEntity(ulong objectId, in CombatFrame frame)
+    {
+        if (objectId == 0UL)
+            return false;
+        if (objectId == frame.Player.ObjectId || IsPartyEntity(objectId, in frame))
+            return true;
+        if (TryFindEntity(in frame, objectId, out var src))
+        {
+            if (src.Category == CombatEntityCategory.PartyMember)
+                return true;
+            if (src.OwnerObjectId is > 0UL and var ownerId
+                && (ownerId == frame.Player.ObjectId || IsPartyEntity(ownerId, in frame)))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool IsBeneficialStatus(uint statusId) =>
+        _data is not null && statusId != 0u && _data.GetStatusCategory(statusId) == 1;
 
     private static bool IsPartyEntity(ulong objectId, in CombatFrame frame)
     {

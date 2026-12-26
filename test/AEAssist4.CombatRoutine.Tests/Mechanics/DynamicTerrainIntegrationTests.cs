@@ -811,4 +811,201 @@ public sealed class DynamicTerrainIntegrationTests : IDisposable
         Assert.True(rig.Grid.HasConnectivity);
         Assert.NotEqual(hashBefore, rig.Grid.TopologyHash);
     }
+
+    private sealed class MutableMicrosClock : MechanicsIComputeClock
+    {
+        public long ElapsedMicroseconds { get; set; } = 1_000_000L;
+    }
+
+    private sealed class BudgetCountingCollision(
+        MutableMicrosClock clock,
+        long microsPerFloorProbe,
+        long microsPerBarrierProbe = 50L) : IMemApiCollision
+    {
+        public bool IsAvailable { get; set; } = true;
+        public int FloorProbes { get; private set; }
+        public int BarrierProbes { get; private set; }
+        public int TotalProbes => FloorProbes + BarrierProbes;
+        public Func<Vector2, bool>? HasFloorAt { get; set; }
+
+        public bool TryRaycast(Vector3 origin, Vector3 direction, float maxDistance, out CollisionRaycastHit hit)
+        {
+            hit = default;
+            return false;
+        }
+
+        public bool TryProbeFloor(
+            Vector2 worldXZ,
+            float referenceY,
+            out CollisionRaycastHit hit,
+            float probeUpYalms = 1.5f,
+            float maxDropYalms = 4.0f,
+            float minNormalY = 0.7f)
+        {
+            FloorProbes++;
+            clock.ElapsedMicroseconds += microsPerFloorProbe;
+            var ok = HasFloorAt?.Invoke(worldXZ) ?? true;
+            if (!ok)
+            {
+                hit = default;
+                return false;
+            }
+            hit = new CollisionRaycastHit(new Vector3(worldXZ.X, 0f, worldXZ.Y), Vector3.UnitY, probeUpYalms, 1UL);
+            return true;
+        }
+
+        public bool TryProbeHorizontalBarrier(
+            Vector2 fromXZ,
+            Vector2 toXZ,
+            float referenceY,
+            out CollisionRaycastHit hit,
+            float waistHeightYalms = 0.9f)
+        {
+            BarrierProbes++;
+            clock.ElapsedMicroseconds += microsPerBarrierProbe;
+            hit = default;
+            return false;
+        }
+    }
+
+    [Fact]
+    public void DynamicFloorSampler_AdvancingClock_EnforcesMicrosecondFrameBudgetCutoff()
+    {
+        var clock = new MutableMicrosClock();
+        var collision = new BudgetCountingCollision(clock, microsPerFloorProbe: 50L);
+        var grid = new DynamicFloorGrid();
+        var sampler = new DynamicFloorSampler(collision, grid, clock);
+        var arena = ArenaBounds.CreateRect(Vector2.Zero, halfWidthYalms: 15f, halfLengthYalms: 15f);
+        var playerPos = new Vector3(0f, 0f, 0f);
+        var frame = BuildFrame(1_000L, playerPos);
+
+        // 每条射线耗时 50µs，350µs 预算应在 7 条射线处立即截断，远低于 180 条上限。
+        sampler.UpdateFrame(in frame, in arena, playerPos, 1.0f, "budget_duty", "p1", false, false);
+
+        Assert.InRange(sampler.LastFrameStats.RaysIssued, 1, 8);
+        Assert.True(sampler.LastFrameStats.RaysIssued < DynamicFloorSampler.DefaultMaxRaysPerFrame);
+        Assert.Equal(sampler.LastFrameStats.RaysIssued, collision.FloorProbes);
+    }
+
+    [Fact]
+    public void DynamicFloorSampler_MultiFrameInitialScan_KeepsTopologyHashStableOnIntermediateFrames()
+    {
+        using var rig = new TestRig();
+        var arena = ArenaBounds.CreateRect(Vector2.Zero, halfWidthYalms: 15f, halfLengthYalms: 15f);
+        rig.Collision.SetArenaFloor(arena, floorY: 0f);
+        var playerPos = new Vector3(0f, 0f, 0f);
+
+        // 首帧引导：HasData 与 HasConnectivity 立即生效。
+        rig.Clock.ElapsedMs = 1_000L;
+        var f0 = BuildFrame(rig.Clock.ElapsedMs, playerPos);
+        rig.Sampler.UpdateFrame(in f0, in arena, playerPos, rig.Clock.ElapsedMs / 1000f, "scan_duty", "p1", false, false);
+        Assert.True(rig.Grid.HasData);
+        Assert.True(rig.Grid.HasConnectivity);
+        Assert.False(rig.Grid.HasCompletedInitialScan);
+        var bootstrapHash = rig.Grid.TopologyHash;
+        Assert.NotEqual(0UL, bootstrapHash);
+
+        var intermediateFramesObserved = 0;
+        for (var i = 1; i < 32; i++)
+        {
+            rig.Clock.ElapsedMs = 1_000L + (i * 16L);
+            var frame = BuildFrame(rig.Clock.ElapsedMs, playerPos);
+            rig.Sampler.UpdateFrame(in frame, in arena, playerPos, rig.Clock.ElapsedMs / 1000f, "scan_duty", "p1", false, false);
+            if (!rig.Grid.HasCompletedInitialScan)
+            {
+                Assert.True(rig.Sampler.LastFrameStats.RaysIssued > 0);
+                Assert.Equal(bootstrapHash, rig.Grid.TopologyHash);
+                intermediateFramesObserved++;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        Assert.True(intermediateFramesObserved >= 2);
+        Assert.True(rig.Grid.HasCompletedInitialScan);
+        Assert.NotEqual(bootstrapHash, rig.Grid.TopologyHash);
+    }
+
+    [Fact]
+    public void DynamicFloorSampler_MidWaveMapEffectAndDelayedVerify_CoalesceWithoutInterruptingBarrierPass()
+    {
+        var clock = new MutableMicrosClock();
+        var holeActive = false;
+        var collision = new BudgetCountingCollision(clock, microsPerFloorProbe: 1L, microsPerBarrierProbe: 1L)
+        {
+            HasFloorAt = xz => !holeActive || !(MathF.Abs(xz.X - 2f) <= 2f && MathF.Abs(xz.Y) <= 2f)
+        };
+        var grid = new DynamicFloorGrid();
+        var sampler = new DynamicFloorSampler(collision, grid, clock);
+        var arena = ArenaBounds.CreateRect(Vector2.Zero, halfWidthYalms: 6f, halfLengthYalms: 6f);
+        var playerPos = new Vector3(-4f, 0f, 0f);
+
+        // 第 1 帧：完成地板探测并进入空气墙探测阶段（wave 仍在推进中）。
+        var f1 = BuildFrame(1_000L, playerPos);
+        sampler.UpdateFrame(in f1, in arena, playerPos, 1.0f, "coalesce_duty", "p1", false, false);
+        Assert.False(grid.HasCompletedInitialScan);
+        Assert.True(collision.BarrierProbes > 0);
+        var floorProbesAfterFrame1 = collision.FloorProbes;
+
+        // 第 2 帧：波次进行中同时挖洞并投递 MapEffect——不得打断当前空气墙阶段或重入地板队列。
+        holeActive = true;
+        var mapEv = new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00020001u, 1_050L, 0, 700UL, AuxiliaryValue: 1u);
+        var f2 = BuildFrame(1_050L, playerPos, events: [mapEv]);
+        sampler.UpdateFrame(in f2, in arena, playerPos, 1.05f, "coalesce_duty", "p1", false, false);
+        Assert.Equal(floorProbesAfterFrame1, collision.FloorProbes);
+
+        // 第 3 帧：若仍在空气墙阶段且时间推进超 +0.25s，延迟二次校验也必须延后至波次结束。
+        var f3 = BuildFrame(1_400L, playerPos);
+        sampler.UpdateFrame(in f3, in arena, playerPos, 1.40f, "coalesce_duty", "p1", false, false);
+
+        // 持续推进直至合并后的重采样波次完成并回到稳态零射线。
+        var sawPendingHoleResample = false;
+        for (var i = 0; i < 30; i++)
+        {
+            var ms = 1_450L + (i * 50L);
+            var frame = BuildFrame(ms, playerPos);
+            sampler.UpdateFrame(in frame, in arena, playerPos, ms / 1000f, "coalesce_duty", "p1", false, false);
+            if (grid.GetCellState(new Vector2(2f, 0f)) == DynamicFloorCellState.Blocked)
+                sawPendingHoleResample = true;
+            if (sawPendingHoleResample && grid.HasCompletedInitialScan && sampler.LastFrameStats.RaysIssued == 0)
+                break;
+        }
+
+        Assert.True(sawPendingHoleResample);
+        Assert.Equal(DynamicFloorCellState.Blocked, grid.GetCellState(new Vector2(2f, 0f)));
+        Assert.Equal(0, sampler.LastFrameStats.RaysIssued);
+    }
+
+    [Fact]
+    public void EncounterPerceptionPipeline_OutOfCombatNonDutyFrame_IssuesZeroRaycastsAndStaysDormant()
+    {
+        using var rig = new TestRig();
+        rig.Collision.SetArenaFloor(ArenaBounds.CreateRect(Vector2.Zero, 20f, 20f), floorY: 0f);
+        var playerPos = new Vector3(0f, 0f, 0f);
+
+        for (var i = 0; i < 10; i++)
+        {
+            rig.Clock.ElapsedMs = 1_000L + (i * 50L);
+            var frame = BuildFrame(rig.Clock.ElapsedMs, playerPos, inCombat: false) with
+            {
+                Encounter = new EncounterSnapshot
+                {
+                    TerritoryId = 128u,
+                    DutyState = DutyState.None,
+                    InCombat = false,
+                    IsPvp = false
+                }
+            };
+            var snap = rig.Perception.EnsurePerceivedForFrame(in frame);
+            Assert.True(snap.IsFrameExecutable);
+            Assert.Null(snap.Domain.FloorGrid);
+        }
+
+        Assert.Equal(0, rig.Collision.RaycastCount);
+        Assert.False(rig.Grid.HasAnchor);
+        Assert.False(rig.Grid.HasData);
+        Assert.Equal(0, rig.Sampler.LastFrameStats.RaysIssued);
+    }
 }

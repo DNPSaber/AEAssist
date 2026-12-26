@@ -10,6 +10,7 @@ internal static class SamuraiSettings
     public const string HoldGyotenWhileMoving = "hold-gyoten-moving";
     public const string AutoRangedFiller = MobilitySettingKeys.AutoRangedFiller;
     public const string AutoDamageDash = MobilitySettingKeys.AutoDamageDash;
+    public const string AutoThirdEyeForKenki = "auto-third-eye-kenki";
     public const string TrashHiganbanaHpMultiple = "trash-higanbana-hp-multiple";
 
     public const int DefaultTrashHiganbanaHpMultiple = 5;
@@ -26,6 +27,8 @@ internal static class SamuraiSettings
     private const string MutAutoRangedFillerOff = "mut.auto_ranged_filler.off";
     private const string MutAutoDamageDashOn = "mut.auto_damage_dash.on";
     private const string MutAutoDamageDashOff = "mut.auto_damage_dash.off";
+    private const string MutAutoThirdEyeForKenkiOn = "mut.auto_third_eye_kenki.on";
+    private const string MutAutoThirdEyeForKenkiOff = "mut.auto_third_eye_kenki.off";
 
     public const string PresetHighEnd = "preset.high_end";
     public const string PresetDungeon = "preset.dungeon";
@@ -64,6 +67,15 @@ internal static class SamuraiSettings
                 defaultValue: true,
                 sectionKey: "ai.sam.section.combat", // 战斗控制
                 descriptionKey: "ai.sam.auto_damage_dash_hint",
+                includeInOverlay: true,
+                defaultHidden: true)
+            .AddToggle(
+                AutoThirdEyeForKenki,
+                "ai.sam.auto_third_eye_kenki", // 自动心眼 / 天眼通赚剑气
+                "ai.sam.short.auto_third_eye_kenki", // 天眼剑气
+                defaultValue: true,
+                sectionKey: "ai.sam.section.combat", // 战斗控制
+                descriptionKey: "ai.sam.auto_third_eye_kenki_hint",
                 includeInOverlay: true,
                 defaultHidden: true)
             .AddToggleSetting(
@@ -105,6 +117,12 @@ internal static class SamuraiSettings
                 AutoDamageDash,
                 "Enable automatic Hissatsu: Gyoten gap-closer",
                 "Disable automatic Hissatsu: Gyoten gap-closer")
+            .AddBoolMutations(
+                MutAutoThirdEyeForKenkiOn,
+                MutAutoThirdEyeForKenkiOff,
+                AutoThirdEyeForKenki,
+                "Enable automatic Third Eye / Tengentsu before guaranteed AoE hits for +10 Kenki",
+                "Disable automatic Third Eye / Tengentsu for Kenki")
             .AddPreset(
                 PresetHighEnd,
                 MutHoldGyotenMovingOn)

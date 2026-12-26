@@ -167,7 +167,8 @@ internal static class CoarseSippPlanner
         out int expandedNodes,
         float earliestThreatSec = float.PositiveInfinity,
         bool hasPrevTarget = false,
-        Vector2 prevTarget = default)
+        Vector2 prevTarget = default,
+        bool enforceJointHorizon = false)
     {
         var emptyHard = HardConstraintBuffer.Empty;
         var inactiveValue = CombatValueField.None;
@@ -194,7 +195,8 @@ internal static class CoarseSippPlanner
         out int expandedNodes,
         float earliestThreatSec = float.PositiveInfinity,
         bool hasPrevTarget = false,
-        Vector2 prevTarget = default)
+        Vector2 prevTarget = default,
+        bool enforceJointHorizon = false)
     {
         ws.BeginSippSearch();
         goalNodeIndex = -1;
@@ -241,49 +243,66 @@ internal static class CoarseSippPlanner
 
             // 终止判定：当前格已满足目标且在整个威胁与驻留视界内安全（避免把即将命中的起点格或邻格误判安全）。
             var arrivalAbsSec = nowSec + cur.ArrivalTimeSec;
-            var evalHorizonSec = float.IsFinite(earliestThreatSec) && earliestThreatSec > arrivalAbsSec
-                ? MathF.Max(cfg.TerminalDwellSec, (earliestThreatSec - arrivalAbsSec) + 0.1f)
+            var horizonFloorSec = enforceJointHorizon
+                ? MathF.Max(MathF.Max(0.1f, cfg.TerminalDwellSec), (nowSec + cfg.L0HorizonSafeSec) - arrivalAbsSec)
                 : MathF.Max(0.1f, cfg.TerminalDwellSec);
+            var evalHorizonSec = float.IsFinite(earliestThreatSec) && earliestThreatSec > arrivalAbsSec
+                ? MathF.Max(horizonFloorSec, (earliestThreatSec - arrivalAbsSec) + 0.1f)
+                : horizonFloorSec;
             var minSdf = EvaluateCellHorizonSafety(ws, curCenter, arrivalAbsSec, evalHorizonSec, cfg);
             var requiredDwellSec = MathF.Min(cfg.TerminalDwellSec, 0.5f);
+            if (enforceJointHorizon && nowSec + cfg.L0HorizonSafeSec > arrivalAbsSec)
+                requiredDwellSec = MathF.Max(requiredDwellSec, (nowSec + cfg.L0HorizonSafeSec) - arrivalAbsSec);
             if (float.IsFinite(earliestThreatSec) && earliestThreatSec > arrivalAbsSec)
                 requiredDwellSec = MathF.Max(requiredDwellSec, (earliestThreatSec - arrivalAbsSec) + 0.1f);
             var dwellOk = cur.IntervalId != 255 && (curEnd - cur.ArrivalTimeSec) >= requiredDwellSec && minSdf >= 0f;
 
             // Stage 0 避险不变量：若存在迫使离场的未来最早威胁（earliestThreatSec > nowSec），
-            // 合法的 Stage 0 安全落点必须在 earliestThreatSec 之前抵达，禁止“先出圈躲完再回踩旧 AoE”以低成本误赢竞价。
+            // 合法的 Stage 0 安全落点必须在 earliestThreatSec 之前抵达，硬拒绝晚到目标。
             var arrivedAfterEarliestThreat = float.IsFinite(earliestThreatSec)
                 && earliestThreatSec > nowSec + 0.05f
                 && arrivalAbsSec > earliestThreatSec + 0.05f;
-            var lateArrivalPenalty = arrivedAfterEarliestThreat ? 200f : 0f;
 
             var hysteresisRadius = MathF.Max(0.75f, ws.GridResolution * 0.8f);
             var hysteresisBonus = hasPrevTarget && Vector2.Distance(curCenter, prevTarget) <= hysteresisRadius ? 0.35f : 0f;
-            if (dwellOk && ws.Cells[cur.CellIndex].IsWalkable)
+            if (!arrivedAfterEarliestThreat && dwellOk && ws.Cells[cur.CellIndex].IsWalkable)
             {
-                var ctg = ws.ActiveFutureHazardCount > 0
-                    ? MultiWaveLookahead.ComputeTwoStepCostToGo(ws, in domain, curCenter, arrivalAbsSec, stage0RefEndSec, in combatValue, in cfg)
-                    : 0f;
                 var goalSatisfied = useLayeredObjective
                     ? hardConstraints.IsAllSatisfiedAt(curCenter, inActiveStationAnchor, arrivalAbsSec)
                     : (goal.Kind == GoalKind.None || goal.IsSatisfiedAt(curCenter, inActiveStationAnchor));
-                var fullySatisfied = !arrivedAfterEarliestThreat
-                    && goalSatisfied
+                var fullySatisfied = goalSatisfied
                     && (!combatValue.IsActive || combatValue.IsWithinAttackRange(curCenter));
 
-                float score;
-                if (useLayeredObjective || combatValue.IsActive)
+                var hardPen = useLayeredObjective || combatValue.IsActive
+                    ? hardConstraints.EvaluatePenalty(curCenter, inActiveStationAnchor, arrivalAbsSec)
+                    : 0f;
+                var baseScore = useLayeredObjective || combatValue.IsActive
+                    ? hardPen + (combatValue.IsActive
+                        ? combatValue.EvaluateCost(curCenter, startPos, minSdf, stage1CostToGo: 0f, pathLengthOverrideYalms: cur.GCost)
+                        : cur.GCost) - hysteresisBonus
+                    : cur.GCost + goal.EvaluateCost(curCenter, startPos, minSdf, extraPenalty: 0f) + (goalSatisfied ? 0f : 2f) - hysteresisBonus;
+
+                var score = baseScore;
+                // 已验证 CombatValueField.EvaluateCost 与 GoalSpec.EvaluateCost 对 ctg >= 0 单调非减；
+                // 若乐观下界（ctg = 0）已无法超越当前最优解，直接跳过昂贵的双步前瞻计算。
+                if (ws.ActiveFutureHazardCount > 0 && !(bestGoalNode >= 0 && baseScore >= bestGoalScore))
                 {
-                    var hardPen = hardConstraints.EvaluatePenalty(curCenter, inActiveStationAnchor, arrivalAbsSec);
-                    var cvCost = combatValue.IsActive
-                        ? combatValue.EvaluateCost(curCenter, startPos, minSdf, ctg, pathLengthOverrideYalms: cur.GCost)
-                        : cur.GCost + (MultiWaveLookahead.DefaultStage1CostToGoWeight * ctg);
-                    score = hardPen + cvCost + lateArrivalPenalty - hysteresisBonus;
-                }
-                else
-                {
-                    var ctgPenalty = ctg > 0f ? MultiWaveLookahead.DefaultStage1CostToGoWeight * ctg : 0f;
-                    score = cur.GCost + goal.EvaluateCost(curCenter, startPos, minSdf, ctgPenalty) + (goalSatisfied ? 0f : 2f) + lateArrivalPenalty - hysteresisBonus;
+                    var ctg = MultiWaveLookahead.ComputeTwoStepCostToGo(ws, in domain, curCenter, arrivalAbsSec, stage0RefEndSec, in combatValue, in cfg);
+                    if (ctg > 0f && float.IsFinite(ctg))
+                    {
+                        if (useLayeredObjective || combatValue.IsActive)
+                        {
+                            var cvCost = combatValue.IsActive
+                                ? combatValue.EvaluateCost(curCenter, startPos, minSdf, ctg, pathLengthOverrideYalms: cur.GCost)
+                                : cur.GCost + (MultiWaveLookahead.DefaultStage1CostToGoWeight * ctg);
+                            score = hardPen + cvCost - hysteresisBonus;
+                        }
+                        else
+                        {
+                            var ctgPenalty = MultiWaveLookahead.DefaultStage1CostToGoWeight * ctg;
+                            score = cur.GCost + goal.EvaluateCost(curCenter, startPos, minSdf, ctgPenalty) + (goalSatisfied ? 0f : 2f) - hysteresisBonus;
+                        }
+                    }
                 }
 
                 if (score < bestGoalScore)
@@ -390,13 +409,24 @@ internal static class CoarseSippPlanner
                     continue;
                 }
 
+                // 当前处于危险格（IntervalId == 255）时禁止原地等待危险结算后再出发，必须立即向安全邻格移动。
                 var maxDepart = cur.IntervalId == 255
-                    ? MathF.Max(curEnd, cur.ArrivalTimeSec + moveSec + 0.25f)
+                    ? cur.ArrivalTimeSec + 0.05f
                     : curEnd;
                 for (byte iv = 0; iv < intervalCount; iv++)
                 {
                     var safeIv = GetInterval(ws, nextCell, iv);
-                    var earliestDepart = MathF.Max(cur.ArrivalTimeSec, safeIv.StartSec - moveSec);
+                    // 当前处于安全格（IntervalId != 255）时：
+                    // - 若当前格安全区间足够等待至 safeIv.StartSec（safeIv.StartSec <= maxDepart），须等到 safeIv.StartSec 再出发，
+                    //   避免提前跨入仍在结算的危险边界（Armadillo 15592 / Demon Tome 3989）；
+                    // - 若当前格在 safeIv.StartSec 前就会失效（紧凑交替机制，如 m8s/m5s/m4s 38378），
+                    //   保留 safeIv.StartSec - moveSec 以衔接逃生，不被整条剪枝；
+                    // - 自身已身处危险格（IntervalId == 255）脱困时同样保留 safeIv.StartSec - moveSec。
+                    var earliestDepart = cur.IntervalId == 255
+                        ? MathF.Max(cur.ArrivalTimeSec, safeIv.StartSec - moveSec)
+                        : (safeIv.StartSec <= maxDepart
+                            ? MathF.Max(cur.ArrivalTimeSec, safeIv.StartSec)
+                            : MathF.Max(cur.ArrivalTimeSec, safeIv.StartSec - moveSec));
                     if (earliestDepart > maxDepart)
                         continue;
 

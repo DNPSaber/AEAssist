@@ -353,13 +353,13 @@ public sealed class M6sEncounterScript : EcsEncounterModule
             {
                 sink.SubmitHazard(HazardSpec.Circle(
                     world.Party[closestIdx].PosXZ, 4f, start, _activationSec,
-                    HazardCertainty.AllyOwnedDynamic, world.Party[closestIdx].EntityId, 0x61000001u, dangerWeight: 3f));
+                    HazardCertainty.AllyOwnedDynamic, world.Party[closestIdx].EntityId, 0x61000001u, dangerWeight: 3f, actionId: _warmClose ? AidColorRiot2 : AidColorRiot1));
             }
             if (furthestIdx >= 0 && furthestIdx != closestIdx && world.Party[furthestIdx].EntityId != world.Player.EntityId)
             {
                 sink.SubmitHazard(HazardSpec.Circle(
                     world.Party[furthestIdx].PosXZ, 4f, start, _activationSec,
-                    HazardCertainty.AllyOwnedDynamic, world.Party[furthestIdx].EntityId, 0x61000002u, dangerWeight: 3f));
+                    HazardCertainty.AllyOwnedDynamic, world.Party[furthestIdx].EntityId, 0x61000002u, dangerWeight: 3f, actionId: _warmClose ? AidColorRiot2 : AidColorRiot1));
             }
         }
     }
@@ -577,6 +577,7 @@ public sealed class M6sEncounterScript : EcsEncounterModule
             public float Param2;
             public float StartSec;
             public float EndSec;
+            public uint ActionId;
         }
 
         private readonly Entry[] _entries = new Entry[16];
@@ -605,7 +606,7 @@ public sealed class M6sEncounterScript : EcsEncounterModule
             switch (source.DataId)
             {
                 case OidPaintBomb:
-                    _entries[_count++] = new Entry { Shape = HazardShape.Circle, OriginXZ = source.PosXZ, Param1 = 15f, StartSec = nowSec, EndSec = nowSec + 13.1f };
+                    _entries[_count++] = new Entry { Shape = HazardShape.Circle, OriginXZ = source.PosXZ, Param1 = 15f, StartSec = nowSec, EndSec = nowSec + 13.1f, ActionId = AidBurst1 };
                     break;
                 case OidHeavenBomb:
                     _entries[_count++] = new Entry
@@ -614,7 +615,8 @@ public sealed class M6sEncounterScript : EcsEncounterModule
                         OriginXZ = source.PosXZ + (16f * MechanicsMath.DirectionFromFacing(source.FacingRad)),
                         Param1 = 15f,
                         StartSec = nowSec,
-                        EndSec = nowSec + 13.1f
+                        EndSec = nowSec + 13.1f,
+                        ActionId = AidBurst1
                     };
                     break;
                 case OidSweetShot:
@@ -626,7 +628,8 @@ public sealed class M6sEncounterScript : EcsEncounterModule
                         Param1 = 60f,
                         Param2 = 3.5f,
                         StartSec = nowSec,
-                        EndSec = nowSec + 7.2f
+                        EndSec = nowSec + 7.2f,
+                        ActionId = AidRush
                     };
                     break;
                 case OidMouthwateringMorbol:
@@ -638,11 +641,12 @@ public sealed class M6sEncounterScript : EcsEncounterModule
                         Param1 = 50f,
                         Param2 = 50f * DegToRad,
                         StartSec = nowSec,
-                        EndSec = nowSec + 13.1f
+                        EndSec = nowSec + 13.1f,
+                        ActionId = AidBadBreath
                     };
                     break;
                 case OidCandiedSuccubus:
-                    _entries[_count++] = new Entry { Shape = HazardShape.Circle, OriginXZ = source.PosXZ, Param1 = 30f, StartSec = nowSec, EndSec = nowSec + 13.1f };
+                    _entries[_count++] = new Entry { Shape = HazardShape.Circle, OriginXZ = source.PosXZ, Param1 = 30f, StartSec = nowSec, EndSec = nowSec + 13.1f, ActionId = AidDarkMist };
                     break;
             }
         }
@@ -672,11 +676,11 @@ public sealed class M6sEncounterScript : EcsEncounterModule
                 ref readonly var e = ref _entries[i];
                 var id = 0x62000000u | (uint)i;
                 if (e.Shape == HazardShape.Circle)
-                    sink.SubmitHazard(HazardSpec.Circle(e.OriginXZ, e.Param1, e.StartSec, e.EndSec, id: id, dangerWeight: 2f));
+                    sink.SubmitHazard(HazardSpec.Circle(e.OriginXZ, e.Param1, e.StartSec, e.EndSec, id: id, dangerWeight: 2f, actionId: e.ActionId));
                 else if (e.Shape == HazardShape.Cone)
-                    sink.SubmitHazard(HazardSpec.Cone(e.OriginXZ, e.FacingRad, e.Param1, e.Param2, e.StartSec, e.EndSec, id: id, dangerWeight: 2f));
+                    sink.SubmitHazard(HazardSpec.Cone(e.OriginXZ, e.FacingRad, e.Param1, e.Param2, e.StartSec, e.EndSec, id: id, dangerWeight: 2f, actionId: e.ActionId));
                 else if (e.Shape == HazardShape.Rect)
-                    sink.SubmitHazard(HazardSpec.Rect(e.OriginXZ, e.FacingRad, e.Param1, e.Param2, e.StartSec, e.EndSec, id: id, dangerWeight: 2f));
+                    sink.SubmitHazard(HazardSpec.Rect(e.OriginXZ, e.FacingRad, e.Param1, e.Param2, e.StartSec, e.EndSec, id: id, dangerWeight: 2f, actionId: e.ActionId));
             }
         }
     }
@@ -755,7 +759,7 @@ public sealed class M6sEncounterScript : EcsEncounterModule
                         continue;
                     sink.SubmitHazard(HazardSpec.Circle(
                         p.PosXZ, 4f, start, _spreadEndSec,
-                        HazardCertainty.AllyOwnedDynamic, p.EntityId, 0x63000000u | (uint)i, dangerWeight: 2f));
+                        HazardCertainty.AllyOwnedDynamic, p.EntityId, 0x63000000u | (uint)i, dangerWeight: 2f, actionId: AidStickyMousse));
                 }
             }
             else if (_stackTargetId != 0UL && world.TryFindActor(_stackTargetId, out var stackTarget) && !stackTarget.IsDead)
@@ -899,7 +903,7 @@ public sealed class M6sEncounterScript : EcsEncounterModule
                 {
                     sink.SubmitHazard(HazardSpec.Circle(
                         member.PosXZ, 15f, now, _heatingExpire[s],
-                        HazardCertainty.AllyOwnedDynamic, member.EntityId, 0x64000000u | (uint)s, dangerWeight: 2.5f));
+                        HazardCertainty.AllyOwnedDynamic, member.EntityId, 0x64000000u | (uint)s, dangerWeight: 2.5f, actionId: AidBrulee));
                 }
             }
 
@@ -1051,7 +1055,7 @@ public sealed class M6sEncounterScript : EcsEncounterModule
             {
                 sink.SubmitHazard(HazardSpec.Circle(
                     _centerXZ, 23f, world.NowSec, _activationSec,
-                    id: 0x65000001u, dangerWeight: 1.5f));
+                    id: 0x65000001u, dangerWeight: 1.5f, actionId: 0u));
             }
         }
     }
@@ -1385,7 +1389,7 @@ public sealed class M6sEncounterScript : EcsEncounterModule
                     sink.SubmitHazard(HazardSpec.Rect(
                         c.CenterXZ, c.RotationRad, c.HalfLength, c.Radius,
                         start, _warningEndSec, backLengthYalms: c.HalfLength,
-                        id: 0x66000000u | (uint)i, dangerWeight: 2f));
+                        id: 0x66000000u | (uint)i, dangerWeight: 2f, actionId: 0u));
                 }
             }
 
@@ -1398,7 +1402,7 @@ public sealed class M6sEncounterScript : EcsEncounterModule
                     sink.SubmitHazard(HazardSpec.Rect(
                         c.CenterXZ, c.RotationRad, c.HalfLength, c.Radius,
                         start, _warningEndSec, backLengthYalms: c.HalfLength,
-                        id: 0x66000100u | (uint)i, dangerWeight: 2f));
+                        id: 0x66000100u | (uint)i, dangerWeight: 2f, actionId: 0u));
                 }
             }
         }
@@ -1552,7 +1556,7 @@ public sealed class M6sEncounterScript : EcsEncounterModule
             {
                 sink.SubmitHazard(HazardSpec.Circle(
                     _cloudOriginXZ, 21f, MathF.Max(world.NowSec, _cloudEndSec - 10.6f), _cloudEndSec,
-                    id: 0x67000001u, dangerWeight: 2.5f));
+                    id: 0x67000001u, dangerWeight: 2.5f, actionId: AidHighlightning));
             }
 
             if (!_stormTargets.IsEmpty)
@@ -1607,7 +1611,7 @@ public sealed class M6sEncounterScript : EcsEncounterModule
                         continue;
                     sink.SubmitHazard(HazardSpec.Circle(
                         p.PosXZ, 6f, start, _tasteEndSec,
-                        HazardCertainty.AllyOwnedDynamic, p.EntityId, 0x67000100u | (uint)i, dangerWeight: 2f));
+                        HazardCertainty.AllyOwnedDynamic, p.EntityId, 0x67000100u | (uint)i, dangerWeight: 2f, actionId: AidTasteOfThunderSpread));
                 }
             }
         }
@@ -1888,7 +1892,7 @@ public sealed class M6sEncounterScript : EcsEncounterModule
                     sink.SubmitHazard(HazardSpec.Cone(
                         bossPos, facing, 60f, halfCone,
                         start, _moussacreEndSec,
-                        HazardCertainty.AllyOwnedDynamic, p.EntityId, 0x68000000u | (uint)i, dangerWeight: 2f));
+                        HazardCertainty.AllyOwnedDynamic, p.EntityId, 0x68000000u | (uint)i, dangerWeight: 2f, actionId: AidMoussacre));
                 }
             }
         }

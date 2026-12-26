@@ -208,7 +208,9 @@ public enum CombatHintKind : byte
     /// <summary>死刑单体/分摊预警。</summary>
     TankBuster = 7,
     /// <summary>治疗检测预警（如满血/死宣奶满）。</summary>
-    HealCheck = 8
+    HealCheck = 8,
+    /// <summary>自身必吃伤害预警（如自身点名分散或必承伤分摊，仅驱动个人防御/资源增益技能，不触发团队减伤）。</summary>
+    PersonalDamage = 9
 }
 
 /// <summary>战斗协同提示规约（纯值类型）。</summary>

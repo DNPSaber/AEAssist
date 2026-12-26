@@ -295,6 +295,7 @@ internal static class NinjaGcdRules
         var needSuiton = !ctx.Frame.BurstDisabled
             && !ctx.TrashDyingSave
             && !ctx.Pack.IsDungeonTrash
+            && !ctx.IsDyingNonBossTarget
             && ctx.Level >= JinLevel
             && ctx.ShadowWalker == 0
             && !NinjaPolicy.HasStatus(ctx.Frame, HideStatus)
@@ -671,11 +672,21 @@ internal static class NinjaGcdRules
             return true;
         }
 
-        if (ctx.AutoDamageDashEnabled
+        // 已紧贴近战圈外且正快速入圈时，不强行交 800ms 突进锁位，稍候入圈打爪/牙无位移版。
+        var closeApproachWait = ctx.ApproachingMeleeSoon
+            && ctx.Distance is <= MeleeRange + 1.5f
+            && ctx.RaijuRemaining > ctx.GcdMs
+            && !ctx.DumpBeforeFightEnd
+            && !ctx.DowntimeSoon;
+
+        if (!ctx.WithinMeleeRange
+            && !closeApproachWait
+            && ctx.AutoDamageDashEnabled
             && !ctx.Frame.IsProactiveAttack
             && ctx.Frame.WorldHints.IsDashSafe != false
             && ctx.Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement
             && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance)
+            && !PendingEffectQuery.WasActionRecentlyRejected(ctx.Frame, ForkedRaiju.Key, 500)
             && NinjaPolicy.ReadyOnTarget(ctx.Frame, ForkedRaiju, ctx.Target, ctx.Distance is <= RangedReach, ctx.Forecast))
         {
             result = IntentBuild.Gcd(ForkedRaiju.Key, ctx.Hostile);
@@ -688,8 +699,14 @@ internal static class NinjaGcdRules
 
     private static ActionCatalogEntry? PickCombo(in NinjaGcdContext ctx)
     {
-        var allowAreaComboContinue = ctx.SelfHits >= 2
-            || (ctx.SelfHits > 0 && ctx.WithinMeleeRange && ctx.Target is { } enemy && !TargetQuery.IsBossOrHighEndTarget(ctx.Frame, in enemy));
+        // 月影雷兽牙被危险区/开关拦截时，低目标数下禁止误打血花/八卦清空 700 威力雷兽预备（改为后续飞刀保 GCD）。
+        var protectRaijuFromAoeWipe = ctx.RaijuStacks > 0
+            && ctx.SelfHits < 5
+            && ctx.RaijuRemaining > ctx.GcdMs;
+
+        var allowAreaComboContinue = !protectRaijuFromAoeWipe
+            && (ctx.SelfHits >= 2
+                || (ctx.SelfHits > 0 && ctx.WithinMeleeRange && ctx.Target is { } enemy && !TargetQuery.IsBossOrHighEndTarget(ctx.Frame, in enemy)));
         if (allowAreaComboContinue && ctx.Level >= HakkeMujinsatsuLevel && ctx.Combo == DeathBlossom.CanonicalId
             && NinjaPolicy.Ready(ctx.Frame, HakkeMujinsatsu, ctx.Forecast))
         {
@@ -698,7 +715,8 @@ internal static class NinjaGcdRules
 
         // 94 级单体连击强化后，三目标无土遁时仍以单体为优。够不到单体时仅在 2+ 目标且非临近入圈时保留范围输出。
         var areaThreshold = ctx.Level >= MeleeComboMasteryLevel && !NinjaPolicy.HasStatus(ctx.Frame, DotonStatus) ? 4 : 3;
-        var preferAreaCombo = !ctx.Frame.AoeDisabled && ctx.Level >= DeathBlossomLevel
+        var preferAreaCombo = !protectRaijuFromAoeWipe
+            && !ctx.Frame.AoeDisabled && ctx.Level >= DeathBlossomLevel
             && (ctx.SelfHits >= areaThreshold
                 || (ctx.SelfHits >= 2 && !ctx.ApproachingMeleeSoon
                     && !NinjaPolicy.CanReach(ctx.Frame, SpinningEdge, ctx.Target, ctx.WithinMeleeRange)));

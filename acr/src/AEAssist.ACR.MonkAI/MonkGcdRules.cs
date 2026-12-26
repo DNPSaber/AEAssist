@@ -117,6 +117,7 @@ internal static class MonkGcdRules
                 && (!holdThunderclapMoving || frame.Player.IsMoving != true)
                 && frame.WorldHints.IsDashSafe != false
                 && frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement
+                && !PendingEffectQuery.WasActionRecentlyRejected(frame, Thunderclap.Key, 500)
                 && distance is > MeleeRange and <= ThunderclapRange
                 && MonkPolicy.ReadyOnTarget(frame, Thunderclap, target, distance is <= ThunderclapRange))
             {
@@ -520,6 +521,9 @@ internal static class MonkGcdRules
         var hasCoeurl = MonkPolicy.HasBeastChakra(in gauge, MonkBeastChakra.Coeurl);
 
         // 太阳震脚下若猛豹对应身位当前被机制封锁且仍有无身位魔猿/盗龙待补，先补无身位身形，为机制留出 1–2 个 GCD 走位免真北。
+        var expectedCoeurlSide = ctx.Level >= DemolishLevel && gauge.CoeurlFury == 0
+            ? JobActionPositional.Rear
+            : JobActionPositional.Flank;
         var deferCoeurlForSafety = !ctx.UseAoeCombo
             && !hasCoeurl
             && (!hasOpo || !hasRaptor)
@@ -527,10 +531,10 @@ internal static class MonkGcdRules
             && ctx.Frame.WorldHints.MeleePositional is { IsAvailable: true } pbFeedback
             && (pbFeedback.TargetObjectId == 0 || pbFeedback.TargetObjectId == pbTarget.ObjectId)
             && !pbFeedback.IsWallOrGeometricallyOmni
-            && pbFeedback.SafeSectorsNowMask != PositionalSectorMask.None
-            && !pbFeedback.IsSideSafeNow(ctx.Level >= DemolishLevel && gauge.CoeurlFury == 0
-                ? JobActionPositional.Rear
-                : JobActionPositional.Flank);
+            && ((pbFeedback.SafeSectorsNowMask != PositionalSectorMask.None && !pbFeedback.IsSideSafeNow(expectedCoeurlSide))
+                || (pbFeedback.SafeSectorsNowMask == PositionalSectorMask.None
+                    && pbFeedback.SafeSectorsAtHorizonMask != PositionalSectorMask.None
+                    && !pbFeedback.IsSideSafeAtHorizon(expectedCoeurlSide)));
 
         if (!ctx.UseAoeCombo)
         {
@@ -588,7 +592,7 @@ internal static class MonkGcdRules
                     return burstRap;
                 }
 
-                if (!hasCoeurl && gauge.CoeurlFury > 0
+                if (!hasCoeurl && !deferCoeurlForSafety && gauge.CoeurlFury > 0
                     && PickCoeurlSingle(ctx.Frame, ctx.Level, in gauge, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) is { } burstCoe)
                 {
                     return burstCoe;
@@ -600,7 +604,7 @@ internal static class MonkGcdRules
                     return burstRapGen;
                 }
 
-                if (!hasCoeurl
+                if (!hasCoeurl && !deferCoeurlForSafety
                     && PickCoeurlSingle(ctx.Frame, ctx.Level, in gauge, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) is { } burstCoeGen)
                 {
                     return burstCoeGen;

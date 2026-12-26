@@ -104,6 +104,7 @@ public sealed class MechanicsCoreUpgradesTests
         var spec = new LineOfSightShelterSpec
         {
             Id = 27836u,
+            ActionId = 37836u,
             Mode = LineOfSightMode.Rect,
             OriginXZ = new Vector2(0f, -20f),
             FacingRad = 0f, // +Z direction
@@ -115,6 +116,8 @@ public sealed class MechanicsCoreUpgradesTests
             BlockersImpassable = true,
             BlockerCount = 1
         };
+        Assert.Equal(27836u, spec.Id);
+        Assert.Equal(37836u, spec.ActionId);
         var blockers = default(LineOfSightBlockerBuffer16);
         blockers[0] = new LineOfSightBlocker(new Vector2(5f, 0f), 2.5f);
         spec = spec with { Blockers = blockers };
@@ -501,5 +504,119 @@ public sealed class MechanicsCoreUpgradesTests
         Assert.Contains(9999u, sink.OwnedActionIds);
         Assert.Equal(KinematicsKind.Freezing, Assert.Single(sink.Kinematics).Kind);
         Assert.Equal(CombatHintKind.HealCheck, Assert.Single(sink.CombatHints).Kind);
+    }
+
+    [Fact]
+    public void RadialLineOfSightWithOriginInsideBlockerRadiusStillProtectsBehindBlocker()
+    {
+        var origin = new Vector2(84.76f, 99.78f);
+        var blockerCenter = new Vector2(86.19f, 100.08f);
+        const float blockerRadius = 2.88f; // dist(origin, blockerCenter) ~ 1.46 < 2.88
+
+        var blockers = default(LineOfSightBlockerBuffer16);
+        blockers[0] = new LineOfSightBlocker(blockerCenter, blockerRadius);
+        var hazard = new LineOfSightShelterSpec
+        {
+            Id = 18482u,
+            ActionId = 18482u,
+            Mode = LineOfSightMode.Radial,
+            OriginXZ = origin,
+            MaxRangeYalms = 50f,
+            StartSec = 0f,
+            EndSec = 6f,
+            SafeInsideHitbox = false,
+            BlockersImpassable = true,
+            DangerWeight = 8f,
+            BlockerCount = 1,
+            Blockers = blockers
+        }.ToHazardPrimitive();
+
+        // Point directly behind blocker outside its impassable collision radius is safe.
+        var behind = new Vector2(92.0f, 101.2f);
+        Assert.True(hazard.SignedDistance(behind) > 0f);
+        // Point off to the side is unsafe.
+        Assert.True(hazard.SignedDistance(new Vector2(100.0f, 88.0f)) < 0f);
+
+        Span<Vector2> features = stackalloc Vector2[8];
+        var featCount = hazard.EmitAnalyticalFeaturePoints(new Vector2(98f, 95f), 0.3f, features);
+        Assert.True(featCount > 0);
+        var anySafeFeature = false;
+        for (var i = 0; i < featCount; i++)
+        {
+            if (hazard.SignedDistance(features[i]) > 0f)
+                anySafeFeature = true;
+        }
+        Assert.True(anySafeFeature);
+
+        var arena = ArenaBounds.CreateCircle(new Vector2(100f, 100f), 20f);
+        var domain = WalkableDomain.FromArena(arena);
+        var solver = new HybridAvoidanceSolver();
+        var ws = new SolverWorkspace();
+        var player = SolverPlayerState.Standing(new Vector2(98f, 95f), 6.0f);
+        ReadOnlySpan<HazardPrimitive> hazards = [hazard];
+
+        var res = solver.Solve(ws, in domain, hazards, GoalSpec.None(), in player, 0f, SolverConfig.Default);
+        Assert.True(res.NeedsMove);
+        Assert.True(hazard.SignedDistance(res.TargetPoint) > 0f);
+    }
+
+    [Fact]
+    public void WallBackedHalfArenaConeEscapesToOuterArc()
+    {
+        var arena = ArenaBounds.CreateRect(new Vector2(100f, 100f), 20f, 15f);
+        var domain = WalkableDomain.FromArena(arena);
+        var cone = HazardSpec.Cone(new Vector2(100f, 85f), 0f, 24.8f, MathF.PI * 0.5f, 0f, 7f, id: 70401u, dangerWeight: 4.5f, actionId: 36812u)
+            .ToPrimitive();
+
+        var solver = new HybridAvoidanceSolver();
+        var ws = new SolverWorkspace();
+        var player = SolverPlayerState.Standing(new Vector2(98.5f, 85.5f), 6.0f);
+        ReadOnlySpan<HazardPrimitive> hazards = [cone];
+
+        var res = solver.Solve(ws, in domain, hazards, GoalSpec.None(), in player, 0f, SolverConfig.Default);
+        Assert.True(res.NeedsMove);
+        Assert.True(res.TargetMinHazardSdf > 0f);
+        Assert.True(Vector2.Distance(res.TargetPoint, new Vector2(100f, 85f)) > 24.8f);
+
+        var delayedCone = HazardSpec.Cone(new Vector2(100f, 85f), 0f, 24.8f, MathF.PI * 0.5f, 5.0f, 5.5f, id: 70401u, dangerWeight: 4.5f, actionId: 36812u)
+            .ToPrimitive();
+        ReadOnlySpan<HazardPrimitive> delayedHazards = [delayedCone];
+        var resDelayed = solver.Solve(ws, in domain, delayedHazards, GoalSpec.None(), in player, 0f, SolverConfig.Default);
+        Assert.True(resDelayed.NeedsMove);
+        Assert.NotEqual(SolveTier.Unavoidable, resDelayed.Tier);
+        Assert.True(resDelayed.TargetMinHazardSdf > 0f);
+        Assert.True(Vector2.Distance(resDelayed.TargetPoint, new Vector2(100f, 85f)) > 24.8f);
+    }
+
+    [Fact]
+    public void OffArenaDonutAndCentralCircleEscapesViaPairwiseIntersection()
+    {
+        var arena = ArenaBounds.CreateCircle(new Vector2(100f, 100f), 20f);
+        var domain = WalkableDomain.FromArena(arena);
+        var donutCenter = new Vector2(71.7f, 128.3f);
+        var bossCenter = new Vector2(100f, 100f);
+        var donut = HazardSpec.Donut(donutCenter, 40f, 80f, 0f, 7f, id: 49978u, dangerWeight: 2.0f, actionId: 49978u).ToPrimitive();
+        var circle = HazardSpec.Circle(bossCenter, 12f, 0f, 7f, id: 49979u, dangerWeight: 2.0f, actionId: 49979u).ToPrimitive();
+
+        var solver = new HybridAvoidanceSolver();
+        var ws = new SolverWorkspace();
+        var player = SolverPlayerState.Standing(new Vector2(107.5f, 91.9f), 6.0f);
+        ReadOnlySpan<HazardPrimitive> hazards = [donut, circle];
+
+        var res = solver.Solve(ws, in domain, hazards, GoalSpec.None(), in player, 0f, SolverConfig.Default);
+        Assert.True(res.NeedsMove);
+        Assert.True(res.TargetMinHazardSdf > 0f);
+        Assert.True(Vector2.Distance(res.TargetPoint, donutCenter) < 40f);
+        Assert.True(Vector2.Distance(res.TargetPoint, bossCenter) > 12f);
+
+        var delayedDonut = HazardSpec.Donut(donutCenter, 40f, 80f, 5.0f, 5.5f, id: 49978u, dangerWeight: 2.0f, actionId: 49978u).ToPrimitive();
+        var delayedCircle = HazardSpec.Circle(bossCenter, 12f, 5.0f, 5.5f, id: 49979u, dangerWeight: 2.0f, actionId: 49979u).ToPrimitive();
+        ReadOnlySpan<HazardPrimitive> delayedHazards = [delayedDonut, delayedCircle];
+        var resDelayed = solver.Solve(ws, in domain, delayedHazards, GoalSpec.None(), in player, 0f, SolverConfig.Default);
+        Assert.True(resDelayed.NeedsMove);
+        Assert.NotEqual(SolveTier.Unavoidable, resDelayed.Tier);
+        Assert.True(resDelayed.TargetMinHazardSdf > 0f);
+        Assert.True(Vector2.Distance(resDelayed.TargetPoint, donutCenter) < 40f);
+        Assert.True(Vector2.Distance(resDelayed.TargetPoint, bossCenter) > 12f);
     }
 }

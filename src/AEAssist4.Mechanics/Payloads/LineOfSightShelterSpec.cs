@@ -47,6 +47,9 @@ public readonly struct LineOfSightShelterSpec
     /// <summary>稳定原语标识。</summary>
     public uint Id { get; init; }
 
+    /// <summary>关联的技能 ActionId（非零时优先用于宿主元数据归因与自动感知抑制）。</summary>
+    public uint ActionId { get; init; }
+
     /// <summary>阴影模式（径向或矩形）。</summary>
     public LineOfSightMode Mode { get; init; }
 

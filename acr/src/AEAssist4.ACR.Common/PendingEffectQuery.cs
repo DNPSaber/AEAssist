@@ -92,4 +92,34 @@ public static class PendingEffectQuery
         long debounceMs,
         ulong? targetObjectId = null) =>
         debounceMs >= 0 && FrameQuery.HasRecentActiveAction(in frame, key, debounceMs, targetObjectId);
+
+    /// <summary>
+    /// 检查指定动作在最近 <paramref name="windowMs"/> 毫秒内是否刚被宿主或游戏拒绝/超时（零堆分配），
+    /// 供突进、跳跃与位移技能退避，防止单次拦截后高频重试饿死同车道低优先级动作。
+    /// </summary>
+    public static bool WasActionRecentlyRejected(
+        ICombatFrame frame,
+        ActionCatalogKey key,
+        long windowMs = 500)
+    {
+        if (windowMs < 0)
+            return false;
+
+        var entries = frame.ExecutionHistory.Entries.Span;
+        if (entries.IsEmpty)
+            return false;
+
+        var sinceMs = frame.Header.SampledAtMs - windowMs;
+        for (var i = entries.Length - 1; i >= 0; i--)
+        {
+            ref readonly var entry = ref entries[i];
+            if (entry.OccurredAtMs < sinceMs)
+                break;
+            if (entry.ActionKey != key)
+                continue;
+            return entry.State is ExecutionHistoryState.Rejected or ExecutionHistoryState.TimedOut;
+        }
+
+        return false;
+    }
 }

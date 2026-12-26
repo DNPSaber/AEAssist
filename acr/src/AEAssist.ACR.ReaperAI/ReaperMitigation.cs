@@ -10,28 +10,32 @@ internal static class ReaperMitigation
 {
     public static MitigationAction? Select(ICombatFrame frame, ICallbackContext context, MitigationRequest request)
     {
-        if (!RoutineGuard.TryActiveLevel(frame, JobId.Reaper, MinLevel, MaxLevel, out var level))
-            return null;
-
-        if (level >= FeintLevel
-            && MeleeMitigationQuery.TrySelectFeint(frame, in request, in Feint, FeintRange, FeintStatus, out var feintAction))
+        if (!RoutineGuard.TryActiveLevel(frame, JobId.Reaper, MinLevel, MaxLevel, out var level)
+            || !RangedMitigationQuery.TryTimeToImpactMs(frame, request, out var remaining)
+            || remaining <= MeleeMitigationQuery.MitigationApplicationMs)
         {
-            return feintAction;
+            return null;
         }
 
         var self = frame.Player.ObjectId;
-        if (RangedMitigationQuery.TargetsLocalPlayer(frame, in request)
-            && RangedMitigationQuery.TryTimeToImpactMs(frame, request, out var remaining)
-            && remaining > MeleeMitigationQuery.MitigationApplicationMs
-            && level >= ArcaneCrestLevel
+        var canUseArcaneCrest = level >= ArcaneCrestLevel
+            && RangedMitigationQuery.TargetsLocalPlayer(frame, in request)
             && remaining <= ArcaneCrestDurationMs
             && !RangedMitigationQuery.IsStatusCoveringImpact(frame, self, CrestOfTimeBorrowedStatus, remaining)
             && !RangedMitigationQuery.IsStatusCoveringImpact(frame, self, CrestOfTimeBorrowedAltStatus, remaining)
             && !PendingEffectQuery.IsActionOnDebounce(frame, ArcaneCrest.Key, 1_500)
-            && ReaperPolicy.Ready(frame, ArcaneCrest))
+            && ReaperPolicy.Ready(frame, ArcaneCrest);
+        var feintPreparation = canUseArcaneCrest
+            && MitigationTiming.CanFollowUp(frame.ExecutionWindow, remaining);
+
+        if (level >= FeintLevel
+            && MeleeMitigationQuery.TrySelectFeint(frame, in request, in Feint, FeintRange, FeintStatus, out var feintAction, isPreparation: feintPreparation))
         {
-            return new(ArcaneCrest.Key, ActionTarget.Self);
+            return feintAction;
         }
+
+        if (canUseArcaneCrest)
+            return new(ArcaneCrest.Key, ActionTarget.Self);
 
         return null;
     }

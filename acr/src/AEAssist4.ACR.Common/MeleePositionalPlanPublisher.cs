@@ -4,7 +4,7 @@ namespace AEAssist4.ACR.Common;
 
 /// <summary>
 /// 近战前瞻身位计划发布器：延迟解析宿主 <see cref="IMeleePositionalPlanChannel"/>（未注册时安全空降级），
-/// 在每帧 <c>OnUpdate</c> 零堆分配发布 4 步 <see cref="MeleePositionalPlan"/> 并在退场/停用时清空。
+/// 在每帧 <c>OnUpdate</c> 零堆分配发布 8 步 <see cref="MeleePositionalPlan"/> 并在退场/停用时清空。
 /// </summary>
 public sealed class MeleePositionalPlanPublisher
 {
@@ -40,7 +40,7 @@ public sealed class MeleePositionalPlanPublisher
         _resolved = false;
     }
 
-    /// <summary>向宿主通道发布本帧最新 4 步近战身位计划；通道不可用时零开销空操作。</summary>
+    /// <summary>向宿主通道发布本帧最新 8 步近战身位计划；通道不可用时零开销空操作。</summary>
     public void Publish(in MeleePositionalPlan plan)
     {
         var channel = ResolveChannel();

@@ -249,10 +249,10 @@ goto done
 rem =====================================================================
 rem  Full mode ("full" / "smoke"): complete solutions, smoke, and zips
 rem =====================================================================
+rem Always allow incremental NuGet restore in full mode so newly added ProjectReferences/PackageReferences
+rem in any project (not just sentinel projects) do not fail against stale obj\project.assets.json.
 set "HOST_RESTORE_ARG="
-if "%DO_CLEAN%"=="0" if "%FORCE_RESTORE%"=="0" if exist "src\AEAssist4\obj\project.assets.json" if exist "test\AEAssist4.CombatRoutine.Tests\obj\project.assets.json" set "HOST_RESTORE_ARG=--no-restore"
 set "ACR_RESTORE_ARG="
-if "%DO_CLEAN%"=="0" if "%FORCE_RESTORE%"=="0" if exist "acr\src\AEAssist.ACR.BardAI\obj\project.assets.json" if exist "acr\tools\AEAssist4.Timeline.Validator\obj\project.assets.json" set "ACR_RESTORE_ARG=--no-restore"
 set "REBUILD_ARG="
 if "%DO_REBUILD%"=="1" if "%DO_CLEAN%"=="0" set "REBUILD_ARG=--no-incremental"
 

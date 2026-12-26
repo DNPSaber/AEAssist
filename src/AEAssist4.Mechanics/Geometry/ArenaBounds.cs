@@ -737,6 +737,48 @@ public readonly struct ArenaBounds : IWalkableDomain
             return false;
         }
 
+        if (hole.Kind == ArenaBoundsKind.Rect)
+        {
+            var effW = MathF.Max(0f, hole.Param1 + expandMargin);
+            var effL = MathF.Max(0f, hole.Param2 + expandMargin);
+            hole.ToRectLocal(origin, out var of, out var os);
+            var (sin, cos) = MathF.SinCos(hole.RotationRadians);
+            var df = (dirUnit.X * sin) + (dirUnit.Y * cos);
+            var ds = (dirUnit.X * cos) - (dirUnit.Y * sin);
+
+            var tMin = 0f;
+            var tMax = maxDistance;
+            if (!ClipSlab(of, df, -effL, effL, ref tMin, ref tMax)
+                || !ClipSlab(os, ds, -effW, effW, ref tMin, ref tMax)
+                || tMax < 0f)
+            {
+                hitDistance = 0f;
+                return false;
+            }
+
+            var tEnd = MathF.Min(tMax, maxDistance);
+            if (tMin == 0f && -hole.SignedDistanceInside(origin, applyPlayerInset: false, extraMargin: 0f) <= expandMargin)
+            {
+                hitDistance = 0f;
+                return true;
+            }
+
+            var tRectWalk = tMin;
+            for (var step = 0; step < 16 && tRectWalk <= tEnd; step++)
+            {
+                var distOutside = -hole.SignedDistanceInside(origin + (dirUnit * tRectWalk), applyPlayerInset: false, extraMargin: 0f) - expandMargin;
+                if (distOutside <= 1e-3f)
+                {
+                    hitDistance = tRectWalk;
+                    return true;
+                }
+                tRectWalk += MathF.Max(distOutside, 0.005f);
+            }
+
+            hitDistance = 0f;
+            return false;
+        }
+
         var tWalk = 0f;
         for (var step = 0; step < 128 && tWalk <= maxDistance; step++)
         {

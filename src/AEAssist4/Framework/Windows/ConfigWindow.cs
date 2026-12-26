@@ -119,7 +119,7 @@ internal sealed class ConfigWindow
         UiText.Wrapped(App.Loc("config.probe_hint")); // 将每帧战斗状态（WORLD 行）写入日志，仅排障时开启（默认关闭）。
 
         var probeEnabled = _configuration.Probe.Enabled;
-        if (ConfigCheckbox.Draw(App.Loc("config.probe_enabled"), ref probeEnabled)) // 记录世界探针日志
+        if (ConfigCheckbox.Draw(SettingSearch.Label("config.probe_enabled"), ref probeEnabled)) // 记录世界探针日志
         {
             _configuration.Probe.Enabled = probeEnabled;
             _configuration.Save(_pluginInterface);
@@ -136,7 +136,7 @@ internal sealed class ConfigWindow
         UiText.Wrapped(_localization.Translate("config.waymark_peers_hint")); // 默认关闭。仅副本脱战时可用，关闭后既不发起也不应答他人查询；结果仅显示在本地聊天栏。
 
         var discoveryEnabled = settings.Enabled;
-        if (ConfigCheckbox.Draw(_localization.Translate("config.waymark_peers_enabled"), ref discoveryEnabled)) // 启用查询与自动应答
+        if (ConfigCheckbox.Draw(SettingSearch.Label("config.waymark_peers_enabled"), ref discoveryEnabled)) // 启用查询与自动应答
         {
             settings.Enabled = discoveryEnabled;
             _configuration.Save(_pluginInterface);
@@ -145,7 +145,7 @@ internal sealed class ConfigWindow
         using (UiLayout.Disabled(!settings.Enabled))
         {
             var autoQuery = settings.AutoQueryOnDutyStart;
-            if (ConfigCheckbox.Draw(_localization.Translate("config.waymark_peers_auto_query_on_duty_start"), ref autoQuery)) // 进本限制圈解除时自动查询
+            if (ConfigCheckbox.Draw(SettingSearch.Label("config.waymark_peers_auto_query_on_duty_start"), ref autoQuery)) // 进本限制圈解除时自动查询
             {
                 settings.AutoQueryOnDutyStart = autoQuery;
                 _configuration.Save(_pluginInterface);
@@ -247,7 +247,7 @@ internal sealed class ConfigWindow
         UiLayout.Spacer();
         UiLayout.Width(320f, () =>
         {
-            _ = UiInput.Text(App.Loc("config.storage_override_label") + "##DataRootOverride", ref _dataRootInput, 512); // 自定义数据根目录
+            _ = UiInput.Text(SettingSearch.Label("config.storage_override_label") + "##DataRootOverride", ref _dataRootInput, 512); // 自定义数据根目录
         });
         UiTooltip.ForLast(App.Loc("config.storage_override_hint")); // 留空使用默认 pluginConfigs/AEAssist4/；填入绝对路径后重载插件生效。
 
@@ -420,7 +420,7 @@ internal sealed class ConfigWindow
         UiText.Wrapped(App.Loc("config.debug_rpc_hint")); // 在本地开启只读调试接口供排障用（默认关闭；端口与令牌见日志目录 debug-rpc.json）。
 
         var rpcEnabled = _configuration.DebugRpc.Enabled;
-        if (ConfigCheckbox.Draw(App.Loc("config.debug_rpc_enabled"), ref rpcEnabled)) // 启用调试接口
+        if (ConfigCheckbox.Draw(SettingSearch.Label("config.debug_rpc_enabled"), ref rpcEnabled)) // 启用调试接口
         {
             _configuration.DebugRpc.Enabled = rpcEnabled;
             _configuration.Save(_pluginInterface);

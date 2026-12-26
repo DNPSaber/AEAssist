@@ -177,6 +177,40 @@ public static partial class CombatLog
         session.WriteTrustSprintPlan(decision, distanceYalms, timeToImpactSec, hasSprintReady, reason, src);
     }
 
+    /// <summary>记录近战身位与全局真北协同边沿决策事件（<c>trust.positional.plan</c>）。</summary>
+    public static void TrustPositionalPlan(
+        byte effectiveDesiredSide,
+        byte recommendedSide,
+        byte horizonRecommendedSide,
+        string directive,
+        string lockReason,
+        int timeToReachRequiredMs,
+        bool canReorderSafely,
+        bool trueNorthCommitted,
+        bool isCalmSteer,
+        byte safeSectorsNowMask,
+        byte safeSectorsHorizonMask,
+        byte stepSafeMask,
+        string? src = null)
+    {
+        if (_current is not { IsFightActive: true } session)
+            return;
+        session.WriteTrustPositionalPlan(
+            effectiveDesiredSide,
+            recommendedSide,
+            horizonRecommendedSide,
+            directive,
+            lockReason,
+            timeToReachRequiredMs,
+            canReorderSafely,
+            trueNorthCommitted,
+            isCalmSteer,
+            safeSectorsNowMask,
+            safeSectorsHorizonMask,
+            stepSafeMask,
+            src);
+    }
+
     /// <summary>记录 Trust 未规划受击保底事件（<c>trust.hit.unplanned</c>）。</summary>
     public static void TrustHitUnplanned(
         uint actionId,

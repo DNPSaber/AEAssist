@@ -264,6 +264,8 @@ public readonly struct TacticalArenaSummary
     public bool HasCorridorPatch { get; init; }
     /// <summary>是否有动态地面物理拓扑网格。</summary>
     public bool HasFloorGrid { get; init; }
+    /// <summary>运行时在线学习的逻辑即死边界（默认 Unbounded）。</summary>
+    public ArenaBounds LearnedDeathwall { get; init; }
 }
 
 /// <summary>轨迹采样结果。</summary>
@@ -449,6 +451,14 @@ public sealed class TacticalInputSlot
     public ulong CachedFloorTopologyVersion = ulong.MaxValue;
     /// <summary>本槽已缓存的动态地面完整 64 位拓扑指纹。</summary>
     public ulong CachedFloorTopologyHash;
+    /// <summary>本槽已缓存的走廊滚动位图版本号（哨兵值 int.MinValue 表示失效/待拷贝）。</summary>
+    public int CachedCorridorPatchVersion = int.MinValue;
+    /// <summary>调用方是否已预计算完整与核心抢占边沿哈希。</summary>
+    public bool HasPrecomputedEdgeHash;
+    /// <summary>预计算的完整抢占边沿哈希（含动态地面拓扑指纹）。</summary>
+    public ulong PrecomputedEdgeHash;
+    /// <summary>预计算的核心抢占边沿哈希（不含动态地面拓扑指纹）。</summary>
+    public ulong PrecomputedCoreEdgeHash;
     /// <summary>静止/热病时间窗。</summary>
     public StillnessWindowSpec StillnessWindow;
     /// <summary>队友位姿缓冲。</summary>
@@ -509,18 +519,29 @@ public sealed class TacticalInputSlot
     /// 不包含逐帧漂移的 <c>EndSec</c> 与未赋值前可能不同的 <c>Epoch</c>，
     /// 供 <see cref="AsyncTacticalComputeHost"/> 判断是否发生真实拓扑边沿变化。
     /// </summary>
-    public ulong ComputePreemptionEdgeHash()
+    public ulong ComputePreemptionEdgeHash(bool includeFloorGrid = true)
     {
         const ulong basis = 14695981039346656037UL;
         const ulong prime = 1099511628211UL;
         var h = basis;
 
-        // 1. 完整场地几何摘要（含中心、尺寸、旋转、凸多边形顶点、所有洞几何、走廊补丁标志与动态地面拓扑指纹）。
+        // 1. 完整场地几何摘要（含中心、尺寸、旋转、凸多边形顶点、所有洞几何、走廊补丁标志与可选动态地面拓扑指纹）。
         var arena = ArenaSummary.Arena;
         h = (h ^ (ulong)arena.Kind) * prime;
         h = (h ^ (ArenaSummary.HasCorridorPatch ? 1UL : 0UL)) * prime;
-        h = (h ^ (ArenaSummary.HasFloorGrid ? 1UL : 0UL)) * prime;
-        h = (h ^ (ArenaSummary.HasFloorGrid ? FloorGrid.TopologyHash : 0UL)) * prime;
+        if (includeFloorGrid)
+        {
+            h = (h ^ (ArenaSummary.HasFloorGrid ? 1UL : 0UL)) * prime;
+            h = (h ^ (ArenaSummary.HasFloorGrid ? FloorGrid.TopologyHash : 0UL)) * prime;
+        }
+        var learned = ArenaSummary.LearnedDeathwall;
+        h = (h ^ (ulong)learned.Kind) * prime;
+        if (!learned.IsUnbounded)
+        {
+            h = (h ^ PackQuantized2(learned.Center.X, learned.Center.Y, 2f)) * prime;
+            h = (h ^ PackQuantized2(learned.Param1, learned.Param2, 2f)) * prime;
+            h = (h ^ Quantize(learned.RotationRadians, 5f)) * prime;
+        }
         if (!arena.IsUnbounded)
         {
             h = (h ^ PackQuantized2(arena.Center.X, arena.Center.Y, 2f)) * prime;
@@ -778,8 +799,8 @@ public sealed class TacticalInputSlot
         }
     }
 
-    /// <summary>清空本槽字段与计数（不释放预分配数组）。</summary>
-    public void Clear()
+    /// <summary>清空本槽每帧字段与计数，但保留 <see cref="FloorGrid"/>、<see cref="CorridorPatch"/> 及其版本缓存供增量复用。</summary>
+    public void ClearForReuse()
     {
         Epoch = 0; Generation = 0; CancelGeneration = 0; InputSampledAtMs = 0; NowSec = 0f;
         TriggerPriority = ComputeTriggerPriority.P2Periodic;
@@ -790,17 +811,31 @@ public sealed class TacticalInputSlot
         EffectiveGcdSec = 2.5f; ValueZones = SpatialValueZoneSet.Empty;
         CurrentCastTotalSec = 0f; NextCastDurationSec = null; StopFlushMarginSec = 0f;
         Goal = GoalSpec.None(); HardConstraints = HardConstraintBuffer.Empty; CombatValue = CombatValueField.None; MobilityOptions = MobilityOptionBuffer.Empty; GoalDeadlineSec = float.PositiveInfinity; LatencyBudget = LatencyBudgetModel.Default; SolverConfig = SolverConfig.Default;
-        ArenaSummary = new TacticalArenaSummary { Arena = ArenaBounds.CreateUnbounded() };
-        CorridorPatch.Reset();
-        FloorGrid.Reset();
-        CachedFloorTopologyVersion = ulong.MaxValue;
-        CachedFloorTopologyHash = 0UL;
+        ArenaSummary = new TacticalArenaSummary
+        {
+            Arena = ArenaBounds.CreateUnbounded(),
+            LearnedDeathwall = ArenaBounds.CreateUnbounded()
+        };
+        HasPrecomputedEdgeHash = false;
+        PrecomputedEdgeHash = 0UL;
+        PrecomputedCoreEdgeHash = 0UL;
         StillnessWindow = default;
         AllyCount = 0; HazardCount = 0; FutureHazardCount = 0; NextStageSlotCount = 0; ForbiddenArcCount = 0;
         BranchRegions = default; ActiveBranchMask = 0; HasResolvedBranch = false; ResolvedBranchId = 0;
         HasCommittedTarget = false; CommittedTargetXZ = Vector2.Zero; CommittedTargetTimestampSec = 0f;
         HasCommittedEmergencyTarget = false; CommittedEmergencyTargetXZ = Vector2.Zero; CommittedEmergencyTimestampSec = 0f;
         PlatformIslandCount = 0; AffordanceCount = 0; TraversalState = default;
+    }
+
+    /// <summary>清空本槽全部字段、拓扑网格与版本缓存（不释放预分配数组）。</summary>
+    public void Clear()
+    {
+        ClearForReuse();
+        CorridorPatch.Reset();
+        FloorGrid.Reset();
+        CachedFloorTopologyVersion = ulong.MaxValue;
+        CachedFloorTopologyHash = 0UL;
+        CachedCorridorPatchVersion = int.MinValue;
     }
 
     /// <summary>转换为单帧 <see cref="SolverPlayerState"/>。</summary>

@@ -36,6 +36,8 @@ public sealed class DynamicFloorSampler
     public const float UnboundedReanchorDistYalms = 12.0f;
 
     private const float ArenaReanchorDeltaYalms = 1.0f;
+    private const float ElevationProbeIntervalSec = 0.15f;
+    private const float MidWaveConnectivityIntervalSec = 0.20f;
     private const int MapEffectRingCapacity = 16;
     private const int UnboundedResampleBorderCells = 2;
     private const byte BarrierPosXQueuedBit = 1 << 0;
@@ -49,6 +51,7 @@ public sealed class DynamicFloorSampler
 
     private readonly ushort[] _probeQueue = new ushort[DynamicFloorGrid.CellCount];
     private readonly byte[] _probeQueued = new byte[DynamicFloorGrid.CellCount];
+    private readonly byte[] _resampleDilationScratch = new byte[DynamicFloorGrid.CellCount];
     private readonly ushort[] _barrierQueue = new ushort[DynamicFloorGrid.CellCount * 2];
     private readonly byte[] _barrierEdgeState = new byte[DynamicFloorGrid.CellCount];
     private readonly DynamicFloorCellState[] _diffBeforeCells = new DynamicFloorCellState[DynamicFloorGrid.CellCount];
@@ -63,6 +66,7 @@ public sealed class DynamicFloorSampler
 
     private bool _hasReferenceY;
     private float _referenceY;
+    private float _lastElevationProbeSec = float.NegativeInfinity;
     private bool _anchoredToBoundedArena;
     private Vector2 _lastBoundedCenterXZ;
 
@@ -70,8 +74,11 @@ public sealed class DynamicFloorSampler
     private float _delayedVerifyScheduledAtSec;
     private float _delayedVerifyAtSec;
     private bool _waveInProgress;
+    private bool _pendingResampleAfterWave;
     private bool _emitDiffOnWaveComplete;
     private bool _diffSnapshotArmed;
+    private bool _hasStateFlipSinceConnectivity;
+    private float _lastConnectivitySec = float.NegativeInfinity;
     private bool _hadUnboundedFrontierShift;
     private bool _unboundedSeedPending;
     private bool _unboundedSeedTried3x3;
@@ -107,14 +114,18 @@ public sealed class DynamicFloorSampler
         _recentMapEffectWriteIdx = 0;
         _hasReferenceY = false;
         _referenceY = 0f;
+        _lastElevationProbeSec = float.NegativeInfinity;
         _anchoredToBoundedArena = false;
         _lastBoundedCenterXZ = Vector2.Zero;
         _delayedVerifyPending = false;
         _delayedVerifyScheduledAtSec = 0f;
         _delayedVerifyAtSec = 0f;
         _waveInProgress = false;
+        _pendingResampleAfterWave = false;
         _emitDiffOnWaveComplete = false;
         _diffSnapshotArmed = false;
+        _hasStateFlipSinceConnectivity = false;
+        _lastConnectivitySec = float.NegativeInfinity;
         _hadUnboundedFrontierShift = false;
         _unboundedSeedPending = false;
         _unboundedSeedTried3x3 = false;
@@ -146,21 +157,32 @@ public sealed class DynamicFloorSampler
         if (!float.IsFinite(playerPos3D.X) || !float.IsFinite(playerPos3D.Y) || !float.IsFinite(playerPos3D.Z))
             return;
 
+        // 从帧首（早期退出之后）即起算微秒预算，将高度探针、锚点平移与队列装配开销一并计入 MaxFrameBudgetUs。
+        var startUs = _computeClock?.ElapsedMicroseconds ?? 0L;
+
         if (didResetRun)
             Reset();
 
         var playerXZ = new Vector2(playerPos3D.X, playerPos3D.Z);
 
-        // 垂直高度突变超阈值时先探测脚下地面：滞空（击退/跳板/跳跃）期间不以空中 Y 重置网格，仅真实落地到新高度平面后重置。
+        // 垂直高度突变超阈值时先节流探测脚下地面：滞空（击退/跳板/跳跃）期间不以空中 Y 重置网格，仅真实落地到新高度平面后重置。
         if (_hasReferenceY && MathF.Abs(playerPos3D.Y - _referenceY) > ElevationResetDeltaYalms)
         {
-            if (_collision.TryProbeFloor(playerXZ, playerPos3D.Y, out var groundedHit, probeUpYalms: 1.5f, maxDropYalms: 2.0f)
-                && MathF.Abs(groundedHit.Point.Y - _referenceY) > ElevationResetDeltaYalms)
+            if (nowSec - _lastElevationProbeSec >= ElevationProbeIntervalSec || nowSec < _lastElevationProbeSec)
             {
-                Reset();
-                _hasReferenceY = true;
-                _referenceY = groundedHit.Point.Y;
+                _lastElevationProbeSec = nowSec;
+                if (_collision.TryProbeFloor(playerXZ, playerPos3D.Y, out var groundedHit, probeUpYalms: 1.5f, maxDropYalms: 2.0f)
+                    && MathF.Abs(groundedHit.Point.Y - _referenceY) > ElevationResetDeltaYalms)
+                {
+                    Reset();
+                    _hasReferenceY = true;
+                    _referenceY = groundedHit.Point.Y;
+                }
             }
+        }
+        else
+        {
+            _lastElevationProbeSec = float.NegativeInfinity;
         }
 
         if (!_hasReferenceY)
@@ -188,6 +210,7 @@ public sealed class DynamicFloorSampler
                 _emitDiffOnWaveComplete = false;
                 _delayedVerifyPending = false;
                 _delayedVerifyScheduledAtSec = 0f;
+                _pendingResampleAfterWave = false;
                 _unboundedSeedPending = false;
                 _unboundedSeedTried3x3 = false;
                 _recentMapEffectCount = 0;
@@ -224,6 +247,7 @@ public sealed class DynamicFloorSampler
                 _emitDiffOnWaveComplete = false;
                 _delayedVerifyPending = false;
                 _delayedVerifyScheduledAtSec = 0f;
+                _pendingResampleAfterWave = false;
                 _recentMapEffectCount = 0;
                 _recentMapEffectWriteIdx = 0;
                 _anchoredToBoundedArena = false;
@@ -250,23 +274,31 @@ public sealed class DynamicFloorSampler
             }
         }
 
-        // 检测本帧 MapEffect / LegacyMapEffect 地形变化事件。
+        // 检测本帧 MapEffect / LegacyMapEffect 地形变化事件（波次进行中仅合并排期，严禁中断重置空气墙进度）。
         var hasMapEffect = CollectMapEffects(frame.Events.Events.Span);
         if (hasMapEffect)
         {
             ArmDiffSnapshotIfNeeded();
-            ResetBarrierCheckedFlags();
-            EnqueueResampleWave(in arena, playerXZ);
+            _emitDiffOnWaveComplete = true;
             _delayedVerifyPending = true;
             _delayedVerifyScheduledAtSec = nowSec;
             _delayedVerifyAtSec = nowSec + DelayedMapEffectVerifySec;
-            _emitDiffOnWaveComplete = true;
-            startedNewWave = _probeQueueCount > 0;
+            if (!_waveInProgress)
+            {
+                ResetBarrierCheckedFlags();
+                EnqueueResampleWave(in arena, playerXZ);
+                startedNewWave = startedNewWave || _probeQueueCount > 0;
+            }
+            else
+            {
+                _pendingResampleAfterWave = true;
+            }
         }
         else if (stageChanged)
         {
             ResetBarrierCheckedFlags();
             EnqueueResampleWave(in arena, playerXZ);
+            _pendingResampleAfterWave = false;
             startedNewWave = startedNewWave || _probeQueueCount > 0;
         }
 
@@ -277,15 +309,32 @@ public sealed class DynamicFloorSampler
             _delayedVerifyAtSec = nowSec + DelayedMapEffectVerifySec;
         }
 
-        // 预约二次校验波次到期（兼容动画延迟开关碰撞体）。
+        // 预约二次校验波次到期（兼容动画延迟开关碰撞体；波次进行中延后至波次结束执行）。
         if (_delayedVerifyPending && nowSec >= _delayedVerifyAtSec)
         {
             _delayedVerifyPending = false;
             ArmDiffSnapshotIfNeeded();
+            _emitDiffOnWaveComplete = true;
+            if (_waveInProgress)
+            {
+                _pendingResampleAfterWave = true;
+            }
+            else
+            {
+                ResetBarrierCheckedFlags();
+                EnqueueResampleWave(in arena, playerXZ);
+                startedNewWave = startedNewWave || _probeQueueCount > 0;
+            }
+        }
+
+        if (!_waveInProgress && _pendingResampleAfterWave && !startedNewWave)
+        {
+            _pendingResampleAfterWave = false;
+            ArmDiffSnapshotIfNeeded();
+            _emitDiffOnWaveComplete = true;
             ResetBarrierCheckedFlags();
             EnqueueResampleWave(in arena, playerXZ);
-            _emitDiffOnWaveComplete = true;
-            startedNewWave = startedNewWave || _probeQueueCount > 0;
+            startedNewWave = _probeQueueCount > 0;
         }
 
         if (startedNewWave)
@@ -295,14 +344,18 @@ public sealed class DynamicFloorSampler
         if (_probeQueueCount == 0 && _barrierQueueCount == 0)
         {
             if (forceConnectivityRecompute)
+            {
                 _grid.RecomputeConnectivity(playerXZ, arena.IsUnbounded);
+                _hasStateFlipSinceConnectivity = false;
+                _lastConnectivitySec = nowSec;
+            }
             return;
         }
 
         var raysIssued = 0;
         var cellsUpdated = 0;
         var barriersUpdated = 0;
-        var startUs = _computeClock?.ElapsedMicroseconds ?? 0L;
+        var hadDataBeforeProbes = _grid.HasData;
         var isUnbounded = arena.IsUnbounded;
 
         while (_probeQueueCount > 0 && raysIssued < DefaultMaxRaysPerFrame)
@@ -323,6 +376,9 @@ public sealed class DynamicFloorSampler
 
             if (prevState != nextState || (hasFloor && MathF.Abs(_grid.GetFloorY(gx, gz) - nextY) > 0.05f))
             {
+                if (prevState != DynamicFloorCellState.Unknown && prevState != nextState)
+                    _hasStateFlipSinceConnectivity = true;
+
                 _grid.SetCellState(gx, gz, nextState, nextY);
                 cellsUpdated++;
             }
@@ -383,7 +439,11 @@ public sealed class DynamicFloorSampler
                 out _);
             _grid.SetBarrierBetween(gx, gz, nx, nz, blocked);
             if (blocked != wasBlocked)
+            {
                 barriersUpdated++;
+                if (_grid.HasCompletedInitialScan)
+                    _hasStateFlipSinceConnectivity = true;
+            }
         }
 
         // 若本帧末尾地板队列已空但初始无界 5 格全未命中，扩大 3×3 种子重试（不提前结束波次）。
@@ -394,8 +454,17 @@ public sealed class DynamicFloorSampler
         }
 
         var waveFinished = _probeQueueCount == 0 && _barrierQueueCount == 0;
-        if (cellsUpdated > 0 || barriersUpdated > 0 || forceConnectivityRecompute || (waveFinished && _waveInProgress))
+        var shouldRecomputeConnectivity = forceConnectivityRecompute
+            || (waveFinished && (_waveInProgress || cellsUpdated > 0 || barriersUpdated > 0))
+            || (!hadDataBeforeProbes && (cellsUpdated > 0 || barriersUpdated > 0))
+            || (_hasStateFlipSinceConnectivity
+                && (nowSec - _lastConnectivitySec >= MidWaveConnectivityIntervalSec || nowSec < _lastConnectivitySec));
+        if (shouldRecomputeConnectivity)
+        {
             _grid.RecomputeConnectivity(playerXZ, isUnbounded);
+            _hasStateFlipSinceConnectivity = false;
+            _lastConnectivitySec = nowSec;
+        }
 
         var diffEmitted = false;
         var disappearedCells = 0;
@@ -419,8 +488,8 @@ public sealed class DynamicFloorSampler
                         out restoredCells);
                 }
 
-                // 若仍有预约二次校验，则将当前状态刷新为二次校验基线，避免重复上报相同差分。
-                if (_delayedVerifyPending)
+                // 若仍有预约二次校验或待执行重采样波次，刷新当前基线并保留事件上下文，避免重复上报或丢失 diff。
+                if (_delayedVerifyPending || _pendingResampleAfterWave)
                 {
                     SnapshotBeforeCells();
                 }
@@ -686,8 +755,9 @@ public sealed class DynamicFloorSampler
             return;
         }
 
-        // 无界场地：重采样全部已知格及其外扩 2 格边界。
+        // 无界场地：两遍可分离 1D 膨胀（X 轴写入临时缓冲，再按 Z 轴入队）以重采样全部已知格及其外扩 2 格边界。
         var raw = _grid.RawCells;
+        Array.Clear(_resampleDilationScratch);
         var enqueuedAny = false;
         for (var gz = 0; gz < DynamicFloorGrid.GridSide; gz++)
         {
@@ -700,18 +770,31 @@ public sealed class DynamicFloorSampler
                 enqueuedAny = true;
                 var x0 = Math.Max(0, gx - UnboundedResampleBorderCells);
                 var x1 = Math.Min(DynamicFloorGrid.GridSide - 1, gx + UnboundedResampleBorderCells);
-                var z0 = Math.Max(0, gz - UnboundedResampleBorderCells);
-                var z1 = Math.Min(DynamicFloorGrid.GridSide - 1, gz + UnboundedResampleBorderCells);
-                for (var nz = z0; nz <= z1; nz++)
-                {
-                    for (var nx = x0; nx <= x1; nx++)
-                        EnqueueCell(nx, nz);
-                }
+                for (var nx = x0; nx <= x1; nx++)
+                    _resampleDilationScratch[row + nx] = 1;
             }
         }
 
         if (!enqueuedAny)
+        {
             EnqueueUnboundedSeed(playerXZ);
+            return;
+        }
+
+        for (var gz = 0; gz < DynamicFloorGrid.GridSide; gz++)
+        {
+            var row = gz * DynamicFloorGrid.GridSide;
+            var z0 = Math.Max(0, gz - UnboundedResampleBorderCells);
+            var z1 = Math.Min(DynamicFloorGrid.GridSide - 1, gz + UnboundedResampleBorderCells);
+            for (var gx = 0; gx < DynamicFloorGrid.GridSide; gx++)
+            {
+                if (_resampleDilationScratch[row + gx] == 0)
+                    continue;
+
+                for (var nz = z0; nz <= z1; nz++)
+                    EnqueueCell(gx, nz);
+            }
+        }
     }
 
     private static Vector2 ComputeBoundedAnchorCenter(in ArenaBounds arena, Vector2 playerXZ, out bool isOversized)

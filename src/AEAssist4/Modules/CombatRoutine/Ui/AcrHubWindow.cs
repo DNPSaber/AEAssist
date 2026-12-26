@@ -36,6 +36,7 @@ internal sealed class AcrHubWindow
     private readonly CustomUiTabContext _customUiTabContext;
     private readonly AcrPanelContext _inlinePanelContext;
     private int _selectedNavIndex = DefaultNavIndex;
+    private bool _searchInHub;
     private UiDangerButtonState _resetDefaultsState;
     private bool _hotkeyPageSeen;
     private int _lastHotkeyPageFrame = -1;
@@ -182,6 +183,18 @@ internal sealed class AcrHubWindow
     public void Draw(IRotationUiSession session, LoadedRotation? rotation, Func<OverlayLayout, bool> applyLayout)
     {
         var layout = session.OverlayLayout;
+        var search = SettingSearch.Target;
+        if (SettingSearch.Seeking && search?.StartsWith("hub:", StringComparison.Ordinal) == true)
+        {
+            if (!layout.HubOpen)
+            {
+                layout = OverlayLayoutEdit.SetHubOpen(layout, true);
+                if (!applyLayout(layout))
+                    return;
+            }
+            _selectedNavIndex = search == CombatSearchItems.HubPresets ? 3 : PanelsNavIndex;
+            ImGui.SetNextWindowFocus();
+        }
         if (!layout.HubOpen)
             return;
 
@@ -229,10 +242,18 @@ internal sealed class AcrHubWindow
                         DrawSettingsPage(session);
                         break;
                     case 2:
-                        DrawCustomPanelsPage(session, rotation, applyLayout);
+                        _searchInHub = search?.StartsWith("hub:", StringComparison.Ordinal) == true;
+                        try
+                        {
+                            DrawCustomPanelsPage(session, rotation, applyLayout);
+                        }
+                        finally
+                        {
+                            _searchInHub = false;
+                        }
                         break;
                     case 3:
-                        DrawStylePage(session, applyLayout);
+                        DrawStylePage(session, applyLayout, inHub: true);
                         break;
                     default:
                         if (entry.PanelKey is not null && rotation is not null)
@@ -241,6 +262,7 @@ internal sealed class AcrHubWindow
                             DrawLegacyCustomTab(session, rotation, entry.CustomTabKey);
                         break;
                 }
+                SettingSearch.FinishContent(hub: true);
             });
     }
 
@@ -427,6 +449,13 @@ internal sealed class AcrHubWindow
         Func<OverlayLayout, bool> applyLayout)
     {
         var title = OverlayItemHelper.ResolvePaneDisplayTitle(session, pane.PaneKey);
+        string PaneLabel(string key)
+        {
+            if (_searchInHub)
+                CombatSearchItems.MarkPane(pane.PaneKey, key);
+            return App.Loc(key);
+        }
+
         new Card
         {
             Id = $"hub-pane-{session.Owner.Rotation.RotationId.Value}-{pane.PaneKey}",
@@ -434,24 +463,24 @@ internal sealed class AcrHubWindow
             ContentsAction = () =>
             {
                 var visible = pane.Visible;
-                if (SettingRow.Toggle($"vis-{pane.PaneKey}", App.Loc("combat.overlay_visible"), visible, out var nextVis)) // 显示
+                if (SettingRow.Toggle($"vis-{pane.PaneKey}", PaneLabel("combat.overlay_visible"), visible, out var nextVis)) // 显示
                     applyLayout(OverlayLayoutEdit.Update(session.OverlayLayout, pane.PaneKey, p => p with { Visible = nextVis }));
 
                 var locked = pane.Locked;
-                if (SettingRow.Toggle($"lock-{pane.PaneKey}", App.Loc("combat.overlay_locked"), locked, out var nextLock)) // 锁定
+                if (SettingRow.Toggle($"lock-{pane.PaneKey}", PaneLabel("combat.overlay_locked"), locked, out var nextLock)) // 锁定
                     applyLayout(OverlayLayoutEdit.Update(session.OverlayLayout, pane.PaneKey, p => p with { Locked = nextLock }));
 
                 var perRow = pane.PerRow;
-                if (SettingRow.SliderInt($"row-{pane.PaneKey}", App.Loc("combat.overlay_per_row"), ref perRow, OverlayLayoutLimits.MinPerRow, OverlayLayoutLimits.MaxPerRow)) // 每行个数
+                if (SettingRow.SliderInt($"row-{pane.PaneKey}", PaneLabel("combat.overlay_per_row"), ref perRow, OverlayLayoutLimits.MinPerRow, OverlayLayoutLimits.MaxPerRow)) // 每行个数
                     applyLayout(OverlayLayoutEdit.Update(session.OverlayLayout, pane.PaneKey, p => p with { PerRow = perRow }));
 
                 var paneAlpha = (float)pane.Alpha;
-                if (SettingRow.SliderFloat($"alpha-{pane.PaneKey}", App.Loc("combat.overlay_alpha"), ref paneAlpha, (float)OverlayLayoutLimits.MinAlpha, (float)OverlayLayoutLimits.MaxAlpha, "%.2f")) // 背景不透明度
+                if (SettingRow.SliderFloat($"alpha-{pane.PaneKey}", PaneLabel("combat.overlay_alpha"), ref paneAlpha, (float)OverlayLayoutLimits.MinAlpha, (float)OverlayLayoutLimits.MaxAlpha, "%.2f")) // 背景不透明度
                     applyLayout(OverlayLayoutEdit.Update(session.OverlayLayout, pane.PaneKey, p => p with { Alpha = paneAlpha }));
 
                 var x = pane.X;
                 var y = pane.Y;
-                SettingRow.Custom($"pos-{pane.PaneKey}", App.Loc("combat.overlay_position_label"), 260f, () => // 浮层坐标
+                SettingRow.Custom($"pos-{pane.PaneKey}", PaneLabel("combat.overlay_position_label"), 260f, () => // 浮层坐标
                 {
                     ImGui.SetNextItemWidth(76f * ImGuiHelpers.GlobalScale);
                     if (UiInput.DragFloat("##x", ref x, 1f, format: "%.0f"))
@@ -476,6 +505,8 @@ internal sealed class AcrHubWindow
                 for (var index = 0; index < pane.Order.Count; index++)
                 {
                     var key = pane.Order[index];
+                    if (_searchInHub && kind == OverlayPaneKind.Hotkeys)
+                        CombatSearchItems.MarkDynamic("hub:hotkey:", key);
                     using var itemScope = ImRaii.PushId($"item-{pane.PaneKey}-{key}");
                     var shown = !OverlayItemHelper.ContainsKey(pane.Hidden, key);
                     var label = OverlayItemHelper.OverlayItemLabel(session, key, _data);
@@ -572,6 +603,8 @@ internal sealed class AcrHubWindow
         EnsureCustomJobActions(session, rotation);
         var filtered = GetFilteredCustomActions();
 
+        if (_searchInHub)
+            SettingSearch.Mark("hub:combat.custom_hotkey_add_section");
         UiText.Label(App.Loc("combat.custom_hotkey_add_section")); // 添加自定义热键
         UiSearchInput.Draw(
             "##custom-hk-search",
@@ -598,6 +631,8 @@ internal sealed class AcrHubWindow
             ? FormatActionOptionPreview(chosen)
             : App.Loc("combat.custom_hotkey_empty"); // 当前职业暂无匹配技能
 
+        if (_searchInHub)
+            SettingSearch.Mark("hub:combat.custom_hotkey_action");
         UiLayout.Width(240f, () =>
         {
             UiSelect.Combo($"{App.Loc("combat.custom_hotkey_action")}##custom-hk-action", actionPreview, () => // 技能
@@ -618,6 +653,8 @@ internal sealed class AcrHubWindow
             });
         });
 
+        if (_searchInHub)
+            SettingSearch.Mark("hub:combat.custom_hotkey_target");
         DrawTargetCombo(
             $"{App.Loc("combat.custom_hotkey_target")}##custom-hk-target", // 释放对象
             _selectedCustomTargetKind,
@@ -731,12 +768,16 @@ internal sealed class AcrHubWindow
 
     private void DrawHotkeyBindingRow(IRotationUiSession session, RotationHotkey hotkey, IReadOnlyDictionary<string, IReadOnlyList<string>> conflictPeers)
     {
+        var target = _searchInHub ? CombatSearchItems.MatchDynamic("hub:hotkey:", hotkey.Key) : null;
+        var start = target is not null ? ImGui.GetCursorScreenPos() : default;
         using var scope = ImRaii.PushId($"orphan-hk-{hotkey.Key}");
         var label = CustomHotkeyDefinition.IsCustomKey(hotkey.Key)
             ? OverlayItemHelper.OverlayItemLabel(session, hotkey.Key, _data)
             : App.Loc(hotkey.LabelKey); // 热键标签（由 ACR 声明）
         UiText.Label(label);
         UiLayout.SameLine(() => DrawInlineHotkeyControls(session, hotkey, conflictPeers));
+        if (target is not null)
+            SettingSearch.Mark(target, start, ImGui.GetCursorScreenPos().Y - start.Y - ImGui.GetStyle().ItemSpacing.Y);
         if (CustomHotkeyDefinition.IsCustomKey(hotkey.Key) && OverlayItemHelper.FindCustomHotkey(session, hotkey.Key) is { } custom)
             DrawCustomHotkeyEditRow(session, custom);
     }
@@ -964,7 +1005,7 @@ internal sealed class AcrHubWindow
         ImGui.SetCursorScreenPos(origin + new Vector2(0f, totalSize.Y));
     }
 
-    private void DrawStylePage(IRotationUiSession session, Func<OverlayLayout, bool> applyLayout)
+    private void DrawStylePage(IRotationUiSession session, Func<OverlayLayout, bool> applyLayout, bool inHub = false)
     {
         // 顶部明确标注浮窗位置与外观为全部 ACR 全局共用，修改后立即生效。
         new Card
@@ -986,6 +1027,8 @@ internal sealed class AcrHubWindow
             Label = App.Loc("combat.hub_style_theme_section"), // 主题与配色
             ContentsAction = () =>
             {
+                if (inHub)
+                    SettingSearch.Mark(CombatSearchItems.HubPresets);
                 UiText.Disabled(App.Loc("combat.hub_style_presets")); // 主题色预设
                 var presets = OverlayItemHelper.AccentPresets;
                 for (var i = 0; i < presets.Length; i++)

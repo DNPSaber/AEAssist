@@ -36,6 +36,7 @@ internal static class DragoonOgcdRules
         new("drg.ogcd.life-surge", LifeSurgeBuff),
         new("drg.ogcd.starcross", StarcrossBurst),
         new("drg.ogcd.wyrmwind-overcap", WyrmwindThrustOvercap),
+        new("drg.ogcd.true-north-early", EarlyAutoTrueNorth),
         new("drg.ogcd.stardiver", StardiverBurst),
         new("drg.ogcd.jump", HighJump),
         new("drg.ogcd.nastrond", NastrondBurst),
@@ -43,6 +44,7 @@ internal static class DragoonOgcdRules
         new("drg.ogcd.dragonfire-dive", DragonfireDiveBurst),
         new("drg.ogcd.rise-of-the-dragon", RiseOfTheDragonBurst),
         new("drg.ogcd.mirage-dive", MirageDiveProc),
+        new("drg.ogcd.true-north", AutoTrueNorth),
     ];
 
     private static readonly PriorityPhase<DragoonOgcdContext>[] Phases =
@@ -80,15 +82,15 @@ internal static class DragoonOgcdRules
     private static bool HasUrgentProc(in DragoonOgcdContext ctx) =>
         ctx.StarcrossLeft is > 0 and <= UrgentProcMs
         || ctx.NastrondLeft is > 0 and <= UrgentProcMs
-        || (ctx.AutoDamageDashEnabled && ctx.DashSafe && ctx.Level >= StardiverLevel && ctx.LifeLeft is > 0 and <= UrgentProcMs
-            && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance))
+        || (ctx.CanGapCloseDive && ctx.Level >= StardiverLevel && ctx.LifeLeft is > 0 and <= UrgentProcMs
+            && !PendingEffectQuery.WasActionRecentlyRejected(ctx.Frame, Stardiver.Key))
         || ctx.DragonsFlightLeft is > 0 and <= UrgentProcMs
         || ctx.DiveReadyLeft is > 0 and <= UrgentProcMs;
 
     private static bool CanEvaluateBurstBuffs(in DragoonOgcdContext ctx) =>
         !ctx.Frame.BurstDisabled && !ctx.OpenerWaitingPowerSurge && !ctx.DowntimeBurstHold;
 
-    // 1. 临期预备与即将过期的苍天龙血坠星冲抢救（防止过期）。
+    // 1. 临期预备与即将过期的苍天龙血坠星冲抢救（防止过期；拒发退避与脚下危险/远离读条护栏仍生效，避免饿死下游能力技或撞 AoE）。
     private static ResolverResult UrgentProcs(in DragoonOgcdContext ctx)
     {
         if (ctx.StarcrossLeft is > 0 and <= UrgentProcMs && ctx.LifeLeft > 0
@@ -96,8 +98,8 @@ internal static class DragoonOgcdRules
             return HostileOgcd(Starcross, in ctx.Target);
         if (ctx.NastrondLeft is > 0 and <= UrgentProcMs && ReadyOnTarget(ctx.Frame, Nastrond, in ctx.Target, ctx.Distance, DragonLineLength, ctx.Native))
             return HostileOgcd(Nastrond, in ctx.Target);
-        if (ctx.AutoDamageDashEnabled && ctx.DashSafe && ctx.Level >= StardiverLevel && ctx.LifeLeft > 0 && ctx.LifeLeft <= UrgentProcMs
-            && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance)
+        if (ctx.CanGapCloseDive && ctx.Level >= StardiverLevel && ctx.LifeLeft > 0 && ctx.LifeLeft <= UrgentProcMs
+            && !PendingEffectQuery.WasActionRecentlyRejected(ctx.Frame, Stardiver.Key)
             && ReadyOnTarget(ctx.Frame, Stardiver, in ctx.Target, ctx.Distance, DiveRange, ctx.Native))
             return HostileOgcd(Stardiver, in ctx.Target);
         if (ctx.DragonsFlightLeft is > 0 and <= UrgentProcMs && ReadyOnTarget(ctx.Frame, RiseOfTheDragon, in ctx.Target, ctx.Distance, DiveRange, ctx.Native))
@@ -115,7 +117,8 @@ internal static class DragoonOgcdRules
         var prePotLeadMs = postOpener ? 2L * GcdDuration(ctx.Frame) : 2_500L;
         if (ctx.Frame.AutoPotionEnabled
             && !ctx.HoldLongTrashBurst
-            && !ctx.OpenerWaitingPowerSurge
+            && !ctx.IsDyingSingleNonBossAdd
+            && !ctx.WaitingForPowerSurge
             && !ctx.LitanyBurstHold
             && !ctx.DowntimeBurstHold
             && !ctx.StardiverSingleWeaveBusy
@@ -133,7 +136,8 @@ internal static class DragoonOgcdRules
     private static ResolverResult LanceChargeBurst(in DragoonOgcdContext ctx)
     {
         if (ctx.Level >= LanceChargeLevel && !ctx.Frame.BurstDisabled && !ctx.HoldShortTrashBurst
-            && !ctx.OpenerWaitingPowerSurge && !ctx.ShortBurstHold && !ctx.DowntimeBurstHold && !ctx.WaitForLitany
+            && !ctx.IsDyingSingleNonBossAdd
+            && !ctx.WaitingForPowerSurge && !ctx.ShortBurstHold && !ctx.DowntimeBurstHold && !ctx.WaitForLitany
             && !ctx.StardiverWeaveBlocked
             && ctx.FightRemainingMs > 6_000
             && Ready(ctx.Frame, LanceCharge))
@@ -142,11 +146,13 @@ internal static class DragoonOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 4. 战斗连祷 (120s)。
+    // 4. 战斗连祷 (120s)：停手/复活复工若队友团辅已在身则先交连祷惠及全队，否则先补龙枪再开。
     private static ResolverResult BattleLitanyBurst(in DragoonOgcdContext ctx)
     {
         if (ctx.Level >= BattleLitanyLevel && !ctx.Frame.BurstDisabled && !ctx.HoldLongTrashBurst
-            && !ctx.OpenerWaitingPowerSurge && !ctx.OpenerEarlyForLitany
+            && !ctx.IsDyingSingleNonBossAdd
+            && !ctx.OpenerWaitingPowerSurge && (!ctx.WaitingForPowerSurge || ctx.RaidBuffLeft > 0)
+            && !ctx.OpenerEarlyForLitany
             && !ctx.LitanyBurstHold && !ctx.DowntimeBurstHold && !ctx.HasPartyLitany
             && !ctx.StardiverWeaveBlocked
             && ctx.FightRemainingMs > 8_000
@@ -160,7 +166,8 @@ internal static class DragoonOgcdRules
     private static ResolverResult GeirskogulBurst(in DragoonOgcdContext ctx)
     {
         if (ctx.Level >= GeirskogulLevel && !ctx.Frame.BurstDisabled && !ctx.HoldShortTrashBurst
-            && !ctx.OpenerWaitingPowerSurge && !ctx.WaitForLanceCharge && !ctx.WaitForLitany
+            && !ctx.IsDyingSingleNonBossAdd
+            && !ctx.WaitingForPowerSurge && !ctx.WaitForLanceCharge && !ctx.WaitForLitany
             && !ctx.BattleLitanyImminent && !ctx.DowntimeBurstHold
             && !ctx.StardiverWeaveBlocked
             && ctx.FightRemainingMs > 6_000
@@ -170,17 +177,20 @@ internal static class DragoonOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 6. 龙剑按下一发战技的射程判断，直线群攻不要求贴身；88+ 双充能保留至爆发窗且防近上限溢出，四人本小怪留 1 层给 Boss。
+    // 6. 龙剑按下一发战技的射程判断，直线群攻不要求贴身；88+ 双充能保留至爆发窗且防近上限溢出，四人本小怪与残血非首领小怪留层。
     private static ResolverResult LifeSurgeBuff(in DragoonOgcdContext ctx)
     {
         var lifeSurgeState = FrameQuery.Action(ctx.Frame, LifeSurge.Key);
+        var nearCap = NearChargeCap(lifeSurgeState, 3 * GcdDuration(ctx.Frame));
         var lifeSurgeAllowedInTrash = !ctx.TrashSave
             || (!ctx.IsDyingPack
                 && (ctx.Level < EnhancedLifeSurgeLevel
                     || (lifeSurgeState?.MaximumCharges ?? 1) < 2
-                    || NearChargeCap(lifeSurgeState, 3 * GcdDuration(ctx.Frame))));
-        if (ctx.Level >= LifeSurgeLevel && ctx.LifeSurgeLeft == 0 && !ctx.OpenerWaitingPowerSurge
+                    || nearCap));
+        var holdForDyingNonBoss = ctx.IsDyingSingleNonBossAdd && !nearCap;
+        if (ctx.Level >= LifeSurgeLevel && ctx.LifeSurgeLeft == 0 && !ctx.WaitingForPowerSurge
             && !ctx.StardiverSingleWeaveBusy
+            && !holdForDyingNonBoss
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, LifeSurge.Key, 1_500)
             && lifeSurgeAllowedInTrash
             && !ShouldHoldLifeSurgeForBurst(in ctx, lifeSurgeState)
@@ -218,7 +228,7 @@ internal static class DragoonOgcdRules
 
         var nextGrantsFocus = ctx.ComboAction is DrakesbaneId or CoerthanTormentId
             || (ctx.ComboAction == 0 && Remaining(ctx.Frame, DraconianFireStatus) > 0);
-        if (ctx.HoldShortTrashBurst && !nextGrantsFocus)
+        if ((ctx.HoldShortTrashBurst || ctx.WaitingForPowerSurge) && !nextGrantsFocus)
             return ResolverResult.NoDecision;
 
         var mini = DragoonMicroRollout.FromOgcdContext(in ctx, lifeSurgeState: null);
@@ -259,15 +269,16 @@ internal static class DragoonOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 10. 坠星冲（高动画锁单插；保留 <= 6s 龙血临期抢救，终战抢救收紧至 <= 4.5s 避免末段 12s 双插顶 GCD）。
+    // 10. 坠星冲（高动画锁单插；保留 <= 6s 龙血临期跳过 clean-weave，但始终尊重移动暂缓/脚下安全/远离读条与拒发退避）。
     private static ResolverResult StardiverBurst(in DragoonOgcdContext ctx)
     {
         var stardiverUrgent = ctx.LifeLeft <= 6_000
             || ctx.FightRemainingMs <= UrgentProcMs
             || (ctx.DowntimeInMs is > 0 and <= UrgentProcMs);
-        if (ctx.AutoDamageDashEnabled && ctx.DashSafe && ctx.Level >= StardiverLevel && ctx.LifeLeft > 0
-            && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance)
-            && (stardiverUrgent || (!ctx.WaitForCoreBuffs && !ctx.HoldJumpMoving && IsStardiverCleanWeave(in ctx)))
+        if (ctx.CanGapCloseDive && ctx.Level >= StardiverLevel && ctx.LifeLeft > 0
+            && (!ctx.HoldJumpMoving || ctx.FightEnding)
+            && !PendingEffectQuery.WasActionRecentlyRejected(ctx.Frame, Stardiver.Key)
+            && (stardiverUrgent || (!ctx.WaitForCoreBuffs && IsStardiverCleanWeave(in ctx)))
             && ReadyOnTarget(ctx.Frame, Stardiver, in ctx.Target, ctx.Distance, DiveRange, ctx.Native))
             return HostileOgcd(Stardiver, in ctx.Target);
 
@@ -278,11 +289,12 @@ internal static class DragoonOgcdRules
     private static ResolverResult DragonfireDiveBurst(in DragoonOgcdContext ctx)
     {
         var raidSoon = ctx.BurstClock.ExpectedInMs is > 0 and <= 15_000;
-        // 龙炎冲是长冷却突进爆发：四人本非 Boss 小怪阶段一律不使用，留待首领战。
-        if (ctx.AutoDamageDashEnabled && ctx.DashSafe && ctx.Level >= DragonfireDiveLevel && !ctx.Frame.BurstDisabled && !ctx.Pack.IsDungeonTrash
+        // 龙炎冲是长冷却突进爆发：四人本非 Boss 小怪与残血非首领小怪一律保留。
+        if (ctx.CanGapCloseDive && ctx.Level >= DragonfireDiveLevel && !ctx.Frame.BurstDisabled && !ctx.Pack.IsDungeonTrash
             && !ctx.HoldLongTrashBurst
-            && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance)
-            && !ctx.OpenerWaitingPowerSurge && !ctx.LitanyBurstHold && !ctx.DowntimeBurstHold
+            && !ctx.IsDyingSingleNonBossAdd
+            && !PendingEffectQuery.WasActionRecentlyRejected(ctx.Frame, DragonfireDive.Key)
+            && !ctx.WaitingForPowerSurge && !ctx.LitanyBurstHold && !ctx.DowntimeBurstHold
             && !ctx.WaitForCoreBuffs && !ctx.StardiverSingleWeaveBusy
             && (!ctx.HoldJumpMoving || ctx.FightEnding || ctx.DowntimeImminent)
             && (ctx.InHighBuff || ctx.FightEnding || (!raidSoon && ctx.BattleLitanyCd > 15_000 && ctx.LanceChargeCd > 15_000))
@@ -297,7 +309,7 @@ internal static class DragoonOgcdRules
     {
         if (ctx.Level >= RiseOfTheDragonLevel && ctx.DragonsFlightLeft > 0
             && !ctx.StardiverSingleWeaveBusy
-            && (ctx.DragonsFlightLeft <= 8_000 || ctx.FightEnding || ctx.DowntimeImminent || (!ctx.WaitForCoreBuffs && ctx.InHighBuff))
+            && (ctx.DragonsFlightLeft <= 8_000 || ctx.FightEnding || ctx.DowntimeImminent || (!ctx.WaitingForPowerSurge && !ctx.WaitForCoreBuffs && ctx.InHighBuff))
             && ReadyOnTarget(ctx.Frame, RiseOfTheDragon, in ctx.Target, ctx.Distance, DiveRange, ctx.Native))
             return HostileOgcd(RiseOfTheDragon, in ctx.Target);
 
@@ -322,7 +334,9 @@ internal static class DragoonOgcdRules
                 || (ctx.BattleLitanyWaitUntilReadyMs is > 0 and var blMs && blMs <= holdHorizonMs && ctx.BattleLitanyLeft == 0 && !ctx.LitanyBurstHold && !ctx.HasPartyLitany && !ctx.HoldLongTrashBurst)
                 || (ctx.Level >= GeirskogulLevel && !ctx.HoldShortTrashBurst && ctx.LifeLeft == 0 && ctx.GeirskogulCd is > 0 and var gCd && gCd <= holdHorizonMs)
                 || (ctx.BurstClock.ExpectedInMs is > 0 and var expMs && expMs <= raidHoldHorizonMs && ctx.RaidBuffLeft == 0));
-        if (ctx.Level >= JumpLevel && !ctx.OpenerWaitingPowerSurge && !holdJumpForBurst && !ctx.StardiverSingleWeaveBusy
+        if (ctx.Level >= JumpLevel && !ctx.WaitingForPowerSurge && !holdJumpForBurst && !ctx.StardiverSingleWeaveBusy
+            && (!ctx.PositionUnsafe || ctx.FightEnding)
+            && !PendingEffectQuery.WasActionRecentlyRejected(ctx.Frame, Jump.Key)
             && (ctx.Level < MirageDiveLevel || ctx.DiveReadyLeft == 0)
             && (!ctx.HoldJumpMoving || ctx.FightEnding || ctx.DowntimeImminent)
             && (ctx.DowntimeInMs == long.MaxValue || ctx.DowntimeInMs > 800)
@@ -346,9 +360,58 @@ internal static class DragoonOgcdRules
                 || (ctx.BattleLitanyWaitUntilReadyMs is > 0 and <= 3_500 && ctx.BattleLitanyLeft == 0 && !ctx.LitanyBurstHold && !ctx.HasPartyLitany && !ctx.HoldLongTrashBurst)
                 || ctx.WaitForCoreBuffs);
         if (ctx.Level >= MirageDiveLevel && ctx.DiveReadyLeft > 0 && !holdMirageForBurst
+            && (!ctx.WaitingForPowerSurge || ctx.DiveReadyLeft <= 6_000)
             && !ctx.StardiverSingleWeaveBusy
             && ReadyOnTarget(ctx.Frame, MirageDive, in ctx.Target, ctx.Distance, DiveRange, ctx.Native))
             return HostileOgcd(MirageDive, in ctx.Target);
+
+        return ResolverResult.NoDecision;
+    }
+
+    // 7c. 爆发拥挤提前真北：仅当宿主全局真北规划器确认身位锁窗并下发 EarlyWeaveNow 时，抢在坠星冲与常规高密能力技前穿插真北。
+    private static ResolverResult EarlyAutoTrueNorth(in DragoonOgcdContext ctx)
+    {
+        if (ctx.StardiverSingleWeaveBusy
+            || !MeleePositionalQuery.IsEarlyWeaveTrueNorthRequested(ctx.Frame, in ctx.Target, ctx.Frame.WorldHints.MeleePositional))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        return EvaluateTrueNorthCore(in ctx);
+    }
+
+    // 15. 自动真北：目标非全向、下一发真实 GCD 需要背/侧身位（樱花怒放/山境酷刑/龙牙龙爪），
+    //     遵循宿主全局真北协同指令与 8y 趋近放行，无反馈时回退末段插槽几何判定。
+    private static ResolverResult AutoTrueNorth(in DragoonOgcdContext ctx) =>
+        ctx.StardiverSingleWeaveBusy ? ResolverResult.NoDecision : EvaluateTrueNorthCore(in ctx);
+
+    private static ResolverResult EvaluateTrueNorthCore(in DragoonOgcdContext ctx)
+    {
+        if (ctx.Level < TrueNorthLevel)
+            return ResolverResult.NoDecision;
+
+        var feedback = ctx.Frame.WorldHints.MeleePositional;
+        if (!MeleePositionalQuery.CanWeaveSelfBuffTrueNorthInRange(
+            ctx.WithinMelee,
+            ctx.Distance,
+            ctx.ApproachingMeleeSoon,
+            in feedback,
+            ctx.Target.ObjectId))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        var plan = ctx.Policy.EvaluatePositionalPlan(ctx.Frame, ctx.Context);
+        if (MeleePositionalQuery.ShouldWeaveTrueNorth(
+            ctx.Frame,
+            in TrueNorth,
+            in ctx.Target,
+            in plan,
+            in feedback,
+            downtimeInMs: ctx.DowntimeInMs))
+        {
+            return SelfOgcd(TrueNorth);
+        }
 
         return ResolverResult.NoDecision;
     }

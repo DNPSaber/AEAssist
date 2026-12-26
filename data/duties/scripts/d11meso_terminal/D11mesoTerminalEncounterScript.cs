@@ -761,9 +761,9 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                     var id = e.ActionId ^ ((uint)(e.CasterId & 0xFFFFUL) << 8);
                     HazardSpec spec = e.Shape switch
                     {
-                        HazardShape.Rect => HazardSpec.Rect(e.OriginXZ, e.FacingRad, e.Param1, e.Param2, e.StartSec, e.EndSec, id: id),
-                        HazardShape.Donut => HazardSpec.Donut(e.OriginXZ, e.Param2, e.Param1, e.StartSec, e.EndSec, id: id),
-                        _ => HazardSpec.Circle(e.OriginXZ, e.Param1, e.StartSec, e.EndSec, id: id)
+                        HazardShape.Rect => HazardSpec.Rect(e.OriginXZ, e.FacingRad, e.Param1, e.Param2, e.StartSec, e.EndSec, id: id, actionId: e.ActionId),
+                        HazardShape.Donut => HazardSpec.Donut(e.OriginXZ, e.Param2, e.Param1, e.StartSec, e.EndSec, id: id, actionId: e.ActionId),
+                        _ => HazardSpec.Circle(e.OriginXZ, e.Param1, e.StartSec, e.EndSec, id: id, actionId: e.ActionId)
                     };
                     sink.SubmitHazard(in spec);
                 }
@@ -857,6 +857,10 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
             private const uint OidBloodyHeadsman = 0x4890u;
             private const uint AidPealOfJudgment = 43594u;
             private const int MaxLines = 16;
+            private const float LineTtlGraceSec = 2.5f;
+            private const float SpawnActiveWindowSec = 6.5f;
+            private const float CastActivityGraceSec = 2.0f;
+            private static readonly Vector2 ArenaCenterXZ = new(60f, -258f);
 
             private struct Line
             {
@@ -871,6 +875,7 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
             private readonly Line[] _lines = new Line[MaxLines];
             private int _lineCount;
             private uint _nextId = 1u;
+            private float _activeUntilSec;
 
             public PealOfJudgmentComponent(EncounterModule module) : base(module) { }
 
@@ -880,6 +885,7 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
             {
                 _lineCount = 0;
                 _nextId = 1u;
+                _activeUntilSec = 0f;
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(AidPealOfJudgment);
@@ -889,6 +895,10 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                 if (actor.DataId != OidSwordOfJustice || _lineCount >= MaxLines)
                     return;
 
+                if (!IsInsideArena(actor.PosXZ))
+                    return;
+
+                _activeUntilSec = MathF.Max(_activeUntilSec, nowSec + SpawnActiveWindowSec);
                 var dir = MechanicsMath.DirectionFromFacing(actor.FacingRad);
                 _lines[_lineCount++] = new Line
                 {
@@ -946,6 +956,7 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                 if (cast.ActionId != AidPealOfJudgment)
                     return;
 
+                _activeUntilSec = MathF.Max(_activeUntilSec, nowSec + CastActivityGraceSec);
                 var pos = caster.PosXZ;
                 for (var i = 0; i < _lineCount; i++)
                 {
@@ -965,6 +976,18 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                 }
             }
 
+            public override void Update(in EncounterWorldView world)
+            {
+                for (var i = _lineCount - 1; i >= 0; i--)
+                {
+                    if (world.NowSec > _lines[i].NextHitSec + LineTtlGraceSec)
+                        RemoveLineAt(i);
+                }
+
+                if (_lineCount == 0 && world.NowSec > _activeUntilSec)
+                    _activeUntilSec = 0f;
+            }
+
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
                 for (var i = 0; i < _lineCount; i++)
@@ -976,16 +999,19 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                         var pos = l.NextPos + (l.Advance * s);
                         var endSec = l.NextHitSec + (s * 0.2f);
                         var startSec = MathF.Max(world.NowSec, endSec - 0.35f);
-                        var spec = HazardSpec.Rect(pos, l.RotationRad, 2f, 2f, startSec, endSec, id: l.Id ^ (uint)(s * 31));
+                        var spec = HazardSpec.Rect(pos, l.RotationRad, 2f, 2f, startSec, endSec, id: l.Id ^ (uint)(s * 31), actionId: AidPealOfJudgment);
                         sink.SubmitHazard(in spec);
                     }
                 }
 
-                // Emit alive SwordOfJustice bodies as solid obstacle rects (matching BMR TemporaryObstacles).
+                // Only emit SwordOfJustice obstacle rects while the mechanic is actively firing and within arena bounds.
+                if (_lineCount == 0 && world.NowSec > _activeUntilSec)
+                    return;
+
                 for (var i = 0; i < world.Actors.Length; i++)
                 {
                     ref readonly var actor = ref world.Actors[i];
-                    if (actor.DataId != OidSwordOfJustice || !actor.IsAlive)
+                    if (actor.DataId != OidSwordOfJustice || !actor.IsAlive || !IsInsideArena(actor.PosXZ))
                         continue;
 
                     var obs = HazardSpec.Rect(
@@ -996,10 +1022,14 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                         world.NowSec,
                         world.NowSec + 1.0f,
                         id: 43594000u ^ (uint)(actor.EntityId & 0xFFFFUL),
-                        dangerWeight: 2f);
+                        dangerWeight: 2f,
+                        actionId: AidPealOfJudgment);
                     sink.SubmitHazard(in obs);
                 }
             }
+
+            private static bool IsInsideArena(Vector2 posXZ) =>
+                MathF.Abs(posXZ.X - ArenaCenterXZ.X) <= 32f && MathF.Abs(posXZ.Y - ArenaCenterXZ.Y) <= 25f;
 
             private void RemoveLineAt(int index)
             {

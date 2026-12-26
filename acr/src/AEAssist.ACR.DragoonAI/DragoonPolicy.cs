@@ -168,14 +168,14 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
     }
 
     /// <summary>
-    /// 构建忽略近战 3 码射程约束的 4 步前瞻龙骑士身位计划（零堆分配）：
+    /// 构建忽略近战 3 码射程约束的 8 步前瞻龙骑士身位计划（零堆分配）：
     /// 沿 5 段双循环精确展开樱花怒放(背)→山境酷刑(背)与苍穹刺→龙牙龙爪(侧)，供机制预站位与宿主全局真北规划器协同。
     /// </summary>
     internal MeleePositionalPlan EvaluatePositionalPlan(ICombatFrame frame, ICallbackContext? context)
     {
         _ = context;
         if (!MeleePositionalQuery.CanEvaluateForPlan(frame, out var target, out var trueNorthActive, RangedReach)
-            || !TryState(frame, out var level, out _)
+            || !TryState(frame, out var level, out var gauge)
             || level < ChaosThrustLevel)
         {
             return MeleePositionalPlan.None;
@@ -194,7 +194,13 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
         if (!frame.AoeDisabled && level >= DoomSpikeLevel && LineHits(frame, in target, null) >= 3)
             return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, ReadOnlySpan<MeleePositionalStep>.Empty);
 
-        var burstCongested = HasStatus(frame, LanceChargeStatus) || HasStatus(frame, BattleLitanyStatus);
+        var burstCongested = HasStatus(frame, LanceChargeStatus)
+            || HasStatus(frame, BattleLitanyStatus)
+            || gauge.IsLifeOfTheDragonActive
+            || HasStatus(frame, StarcrossReadyStatus)
+            || HasStatus(frame, NastrondReadyStatus)
+            || HasStatus(frame, DragonsFlightStatus)
+            || HasStatus(frame, DiveReadyStatus);
         if (burstCongested)
             planFlags |= MeleePositionalPlanFlags.BurstWeaveCongested;
 
@@ -208,15 +214,27 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
         var saveBurst = !frame.DungeonSaveBurstDisabled;
         var simCombo = frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0u;
 
+        var dotStatusId = level >= ChaoticSpringLevel ? ChaoticSpringStatus : ChaosThrustStatus;
+        var simPowerSurgeMs = Remaining(frame, PowerSurgeStatus);
+        var simDotMs = FrameQuery.OwnedStatusRemaining(frame, target.ObjectId, dotStatusId) ?? 0;
+        var dotBlacklisted = _timeline.IsDotBlacklisted(target.DataId);
+        var dyingNonBoss = TargetQuery.IsDyingNonBossTarget(in target, maxHpPercent: 15);
+        var pack = MeasureTrashCached(frame, in target);
+        var dyingTrash = pack.IsDungeonTrash && saveBurst && pack.IsDyingPack();
+
         Span<MeleePositionalStep> steps = stackalloc MeleePositionalStep[MeleePositionalPlan.MaxSteps];
         var count = 0;
 
         for (var i = 0; i < MeleePositionalPlan.MaxSteps; i++)
         {
             var stepEta = etaMs + i * gcdMs;
+            var elapsedStepMs = i == 0 ? etaMs : gcdMs;
+            simPowerSurgeMs = Math.Max(0, simPowerSurgeMs - elapsedStepMs);
+            simDotMs = Math.Max(0, simDotMs - elapsedStepMs);
+
             var posFlags = MeleePositionalStepFlags.Committed | MeleePositionalStepFlags.AllowsTrueNorth;
             if (burstCongested)
-                posFlags |= MeleePositionalStepFlags.WeaveCongested;
+                posFlags |= MeleePositionalStepFlags.WeaveCongested | MeleePositionalStepFlags.BurstCritical;
 
             if (simCombo is FangAndClawId or WheelingThrustId && level >= DrakesbaneLevel)
             {
@@ -242,14 +260,35 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
             {
                 steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.Rear, 40, 0, 0, posFlags);
                 simCombo = ChaosThrustId;
+                simDotMs = ChaosDotDurationMs;
             }
             else if (simCombo is TrueThrustId or RaidenThrustId)
             {
                 steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
-                var takeDisembowel = ShouldTakeDisembowelBranch(
-                    frame, in target, level, gcdMs, nowMs + i * gcdMs, fightRemainingMs, downtimeInMs,
-                    saveBurst, allowSecondaryDot: false, forecast: true);
-                simCombo = takeDisembowel ? DisembowelId : VorpalThrustId;
+                var stepFightRem = fightRemainingMs == long.MaxValue ? long.MaxValue : Math.Max(0, fightRemainingMs - stepEta);
+                var stepDowntime = downtimeInMs == long.MaxValue ? long.MaxValue : Math.Max(0, downtimeInMs - stepEta);
+                var stepNowMs = nowMs + stepEta;
+                var takeDisembowel = ShouldTakeSimulatedDisembowelBranch(
+                    level,
+                    gcdMs,
+                    simPowerSurgeMs,
+                    simDotMs,
+                    target.DataId,
+                    dotBlacklisted,
+                    dyingTrash,
+                    dyingNonBoss,
+                    stepNowMs,
+                    stepFightRem,
+                    stepDowntime);
+                if (takeDisembowel)
+                {
+                    simCombo = DisembowelId;
+                    simPowerSurgeMs = PowerSurgeDurationMs;
+                }
+                else
+                {
+                    simCombo = VorpalThrustId;
+                }
             }
             else
             {
@@ -259,6 +298,42 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
         }
 
         return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, steps[..count]);
+    }
+
+    private bool ShouldTakeSimulatedDisembowelBranch(
+        byte level,
+        long gcdMs,
+        long powerSurgeLeft,
+        long dotRemaining,
+        uint targetDataId,
+        bool dotBlacklisted,
+        bool dyingTrash,
+        bool dyingNonBoss,
+        long nowMs,
+        long fightRemainingMs,
+        long downtimeInMs)
+    {
+        if (level < DisembowelLevel || dyingTrash)
+            return false;
+
+        var powerSurgeCoversFight = fightRemainingMs != long.MaxValue && powerSurgeLeft >= fightRemainingMs;
+        if (level < ChaosThrustLevel)
+            return !powerSurgeCoversFight && powerSurgeLeft <= 4 * gcdMs;
+
+        var effectivePsRefreshMs = dyingNonBoss ? 5_000L : PowerSurgeRefreshThresholdMs;
+        if (!powerSurgeCoversFight && powerSurgeLeft <= effectivePsRefreshMs)
+            return true;
+
+        if (fightRemainingMs > DotBreakEvenThresholdMs && powerSurgeLeft <= 20_000
+            && (downtimeInMs is > 0 and <= 6_000 || AllTargetsUntargetableSoon(nowMs, 6_000)))
+            return true;
+
+        if (dyingNonBoss || fightRemainingMs < DotBreakEvenThresholdMs || downtimeInMs < DotBreakEvenThresholdMs)
+            return false;
+
+        return !dotBlacklisted
+            && !IsTargetUntargetableSoon(targetDataId, nowMs, DotBreakEvenThresholdMs)
+            && dotRemaining <= DotRefreshThresholdMs;
     }
 
     internal ResolverResult ForecastGcd(
@@ -436,12 +511,14 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
         if (pack.IsDungeonTrash && saveBurst && pack.IsDyingPack())
             return false;
 
+        var dyingNonBoss = TargetQuery.IsDyingNonBossTarget(in target, maxHpPercent: 15);
         var powerSurgeLeft = Remaining(frame, PowerSurgeStatus);
         var powerSurgeCoversFight = fightRemainingMs != long.MaxValue && powerSurgeLeft >= fightRemainingMs;
         if (level < ChaosThrustLevel)
             return !powerSurgeCoversFight && powerSurgeLeft <= 4 * gcdMs;
 
-        if (!powerSurgeCoversFight && powerSurgeLeft <= PowerSurgeRefreshThresholdMs)
+        var effectivePsRefreshMs = dyingNonBoss ? 5_000L : PowerSurgeRefreshThresholdMs;
+        if (!powerSurgeCoversFight && powerSurgeLeft <= effectivePsRefreshMs)
             return true;
 
         if (fightRemainingMs > DotBreakEvenThresholdMs && powerSurgeLeft <= 20_000
@@ -452,7 +529,8 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
             return false;
 
         var dotStatusId = level >= ChaoticSpringLevel ? ChaoticSpringStatus : ChaosThrustStatus;
-        if (!_timeline.IsDotBlacklisted(target.DataId)
+        if (!dyingNonBoss
+            && !_timeline.IsDotBlacklisted(target.DataId)
             && !IsTargetUntargetableSoon(target.DataId, nowMs, DotBreakEvenThresholdMs))
         {
             var dotRemaining = FrameQuery.OwnedStatusRemaining(frame, target.ObjectId, dotStatusId) ?? 0;

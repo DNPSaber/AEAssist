@@ -824,11 +824,12 @@ public readonly struct HazardPrimitive
             {
                 var toB = b.CenterXZ - Origin;
                 var distB = toB.Length();
-                if (distB <= b.RadiusYalms + 1e-3f)
+                if (distB <= 0.15f)
                     continue;
 
+                var effectiveRadius = MathF.Min(b.RadiusYalms, distB * 0.45f);
                 var angleToB = MechanicsMath.FacingFromDirection(toB);
-                var halfAngle = MathF.Asin(Math.Clamp(b.RadiusYalms / distB, 0f, 1f));
+                var halfAngle = MathF.Asin(Math.Clamp(effectiveRadius / distB, 0f, 0.95f));
                 var innerR = LoSSafeInsideHitbox ? MathF.Max(0f, distB - b.RadiusYalms) : (distB + 0.1f);
                 var outerR = MathF.Max(innerR + 0.1f, maxRange + 0.1f);
                 var shadowSector = new AoeDonutSector(o3, angleToB, innerR, outerR, halfAngle);
@@ -892,7 +893,7 @@ public readonly struct HazardPrimitive
             {
                 var toB = b.CenterXZ - Origin;
                 var dB = toB.Length();
-                if (dB <= b.RadiusYalms + 1e-3f)
+                if (dB <= 0.15f)
                     continue;
                 dir = toB / dB;
             }

@@ -9,6 +9,14 @@ public static class EncounterSignalSynthesizer
 {
     // 对齐 data/duties/scripts/ucob/UcobEncounterScript.cs
     private const uint UcobNeurolinkEventObjDataId = 0x1E88FFu;
+    private static readonly Dictionary<uint, long> UcobVoidzoneTtlMs = new()
+    {
+        [0x1E88FEu] = 40_000L, // LiquidHell
+        [0x1E91C1u] = 20_000L, // Hypernova
+        [0x1E91D4u] = 15_000L, // Salvation
+        [0x1EA7E5u] = 35_000L, // BahamutMoon
+        [0x1E9663u] = 20_000L, // EarthShaker
+    };
 
     // 对齐 data/duties/scripts/tea/TeaEncounterScript.cs
     private const uint TeaIconLimitCutBase = 0x4Fu;
@@ -16,6 +24,14 @@ public static class EncounterSignalSynthesizer
     // 对齐 data/duties/scripts/dsw2/Dsw2EncounterScript.cs
     private const uint Dsw2SidPrey = 0x0B7Eu;
     private const uint Dsw2IconPrey = 0x004Au;
+    private static readonly Dictionary<uint, long> Dsw2VoidzoneTtlMs = new()
+    {
+        [0x1EB686u] = 35_000L, // Fire
+        [0x1EB682u] = 35_000L, // Ice
+        [0x1E8910u] = 12_000L, // Twister
+        [0x1EB684u] = 25_000L, // LiquidHeaven
+        [0x1EB683u] = 30_000L, // AkhMorn
+    };
 
     // 对齐 data/duties/scripts/top/TopEncounterScript.cs
     private const uint TopAidRunMiOmegaVersion = 32789u;
@@ -64,6 +80,7 @@ public static class EncounterSignalSynthesizer
         {
             case "ucob":
                 SynthesizeUcob(timeline, addedActors, addedEvents, ref nextSeq, Count);
+                SynthesizeVoidzoneDespawns(timeline, UcobVoidzoneTtlMs, addedEvents, ref nextSeq, Count, "ucob-voidzone-ttl-despawn");
                 if (addedActors.Count > 0)
                     active.Add("ucob-neurolink-eventobj-synth");
                 // UcobEncounterScript 监听真实 NpcYell 6492..6508，FFLogs 不含三段台词原文，诚实留空。
@@ -91,6 +108,7 @@ public static class EncounterSignalSynthesizer
             case "dsw1":
             case "dsw2":
                 SynthesizeDsw2(timeline, addedEvents, ref nextSeq, Count);
+                SynthesizeVoidzoneDespawns(timeline, Dsw2VoidzoneTtlMs, addedEvents, ref nextSeq, Count, "dsw2-voidzone-ttl-despawn");
                 if (addedEvents.Count > 0)
                     active.Add("dsw2-prey-headmarker-synth");
                 active.Add("dsw2-mortal-vow-status-tracking");
@@ -264,6 +282,78 @@ public static class EncounterSignalSynthesizer
                 });
                 count("tea-limitcut-marker", 1);
             }
+        }
+    }
+
+    /// <summary>
+    /// 仅为 FFLogs L2 回放中缺少 <c>EventState == 7</c> / <c>EventObjDespawn</c> 的地面持续区合成合理 TTL 销毁事件。
+    /// 调用方已保证 <c>CombatLogV1</c>（L1）提前返回，不改写真机日志语义。
+    /// </summary>
+    private static void SynthesizeVoidzoneDespawns(
+        ReplayFightTimeline timeline,
+        IReadOnlyDictionary<uint, long> ttlByDataId,
+        List<ReplayTimelineEvent> addedEvents,
+        ref int nextSeq,
+        Action<string, int> count,
+        string category)
+    {
+        if (timeline.Actors.Count == 0 || timeline.DurationMs <= 0L)
+            return;
+
+        HashSet<long>? alreadyDespawned = null;
+        for (var i = 0; i < timeline.Events.Count; i++)
+        {
+            var ev = timeline.Events[i];
+            if (ev.Kind == ReplayTimelineEventKind.EventObjDespawn)
+                (alreadyDespawned ??= []).Add(ev.SourceActorId);
+        }
+
+        Dictionary<long, long>? earliestEventMs = null;
+        for (var i = 0; i < timeline.Actors.Count; i++)
+        {
+            var actor = timeline.Actors[i];
+            if (!ttlByDataId.TryGetValue(actor.DataId, out var ttlMs) || ttlMs <= 0L)
+                continue;
+            if (actor.DespawnAtMs.HasValue || (alreadyDespawned is not null && alreadyDespawned.Contains(actor.ActorId)))
+                continue;
+
+            var spawnAtMs = actor.SpawnAtMs;
+            if (spawnAtMs <= 0L)
+            {
+                if (actor.Waypoints.Count > 0)
+                    spawnAtMs = actor.Waypoints[0].AtMs;
+                else
+                {
+                    if (earliestEventMs is null)
+                    {
+                        earliestEventMs = new Dictionary<long, long>();
+                        for (var ei = 0; ei < timeline.Events.Count; ei++)
+                        {
+                            var ev = timeline.Events[ei];
+                            if (!earliestEventMs.TryGetValue(ev.SourceActorId, out var cur) || ev.AtMs < cur)
+                                earliestEventMs[ev.SourceActorId] = ev.AtMs;
+                        }
+                    }
+
+                    if (!earliestEventMs.TryGetValue(actor.ActorId, out spawnAtMs))
+                        continue;
+                }
+            }
+
+            var despawnAtMs = spawnAtMs + ttlMs;
+            if (despawnAtMs >= timeline.DurationMs)
+                continue;
+
+            addedEvents.Add(new ReplayTimelineEvent
+            {
+                Sequence = nextSeq++,
+                AtMs = despawnAtMs,
+                Kind = ReplayTimelineEventKind.EventObjDespawn,
+                SourceActorId = actor.ActorId,
+                SourceDataId = actor.DataId,
+                Label = "synth:voidzone-ttl-despawn",
+            });
+            count(category, 1);
         }
     }
 

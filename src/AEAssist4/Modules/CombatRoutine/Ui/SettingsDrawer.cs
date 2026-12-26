@@ -371,8 +371,8 @@ internal sealed class SettingsDrawer
         _search = search;
         _onlyModified = onlyModified;
 
-        var rows = DrawGroup(session, session.Definition.Controls, settings: false, App.Loc("combat.hub_controls_group"), scale); // 控制开关
-        rows += DrawGroup(session, session.Definition.Settings, settings: true, App.Loc("combat.hub_settings_group"), scale); // 高级设置
+        var rows = DrawGroup(session, session.Definition.Controls, settings: false, App.Loc("combat.hub_controls_group"), scale, embedded: true); // 控制开关
+        rows += DrawGroup(session, session.Definition.Settings, settings: true, App.Loc("combat.hub_settings_group"), scale, embedded: true); // 高级设置
 
         search = _search;
         onlyModified = _onlyModified;
@@ -382,7 +382,8 @@ internal sealed class SettingsDrawer
     }
 
     // 画一组设置（公开控件或私有设置），按分段出小标题；返回实际画出的行数。分段里没有命中的行时连标题也不画。
-    private int DrawGroup(IRotationUiSession session, IReadOnlyList<UiControl> definitions, bool settings, string fallbackTitle, float scale)
+    private int DrawGroup(IRotationUiSession session, IReadOnlyList<UiControl> definitions, bool settings, string fallbackTitle, float scale,
+        bool embedded = false)
     {
         if (definitions.Count == 0)
             return 0;
@@ -415,7 +416,8 @@ internal sealed class SettingsDrawer
                     UiText.Disabled(title);
                 }
 
-                DrawRow(session, definition, settings, label, description, modified, read, scale);
+                var target = embedded ? CombatSearchItems.MatchDynamic("acr:", definition.Key) : null;
+                DrawRow(session, definition, settings, label, description, modified, read, scale, target);
                 rows++;
             }
         }
@@ -424,7 +426,7 @@ internal sealed class SettingsDrawer
     }
 
     private void DrawRow(IRotationUiSession session, UiControl definition, bool settings, string label, string? description,
-        bool modified, in SettingRead read, float scale)
+        bool modified, in SettingRead read, float scale, string? target)
     {
         using var id = ImRaii.PushId(definition.Key);
         var drawList = ImGui.GetWindowDrawList();
@@ -476,6 +478,8 @@ internal sealed class SettingsDrawer
         var rowId = ImGui.GetID("##row");
         var rowHover = UiAnim.Toggle(rowId, ImGui.IsWindowHovered(ImGuiHoveredFlags.AllowWhenBlockedByActiveItem) && ImGui.IsMouseHoveringRect(min, max));
         drawList.AddRectFilled(min, max, ImGui.GetColorU32(UiColors.Mix(UiColors.IslandRow, UiColors.IslandTileHovered, rowHover * 0.55f)), RowRadius * scale);
+        if (target is not null)
+            SettingSearch.Mark(target, min, rowHeight);
         var modT = UiAnim.EaseOutCubic(UiAnim.Toggle(rowId ^ 0x9E3779B9u, modified, UiAnim.EnterSeconds));
         if (modT > 0f)
         {

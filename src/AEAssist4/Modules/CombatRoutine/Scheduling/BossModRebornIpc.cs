@@ -474,6 +474,16 @@ internal sealed class BossModRebornIpc : IDisposable
                 tankBusterPlayersMask = Read(ref _predictedDamagePlayers, "BossMod.Hints.PredictedDamagePlayers", ChannelPredictedDamagePlayers) ?? 0UL;
             }
         }
+        var nextRaidwideInMs = RemainingFromImpact(raidwide, now);
+        var nextTankBusterInMs = RemainingFromImpact(tankBuster, now);
+        if (nextRaidwideInMs.HasValue || nextTankBusterInMs.HasValue)
+        {
+            worldHints = worldHints with
+            {
+                NextRaidwideInMs = nextRaidwideInMs,
+                NextTankBusterInMs = nextTankBusterInMs
+            };
+        }
         var activeHints = new BossModFrameHints(
             raidwide, holdCasts, tankBuster, maxCastTimeMs, forceCancelCast, suppressActions, knockback,
             worldHints, shouldCleanseMask, tankBusterPlayersMask, suppressTargetFacingActions, forbiddenDirNextInMs, hasActiveModule);

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using AEAssist4.DutyDataGen.Bmr;
+using AEAssist4.DutyDataGen.Deathwall;
 using AEAssist4.Mechanics;
 
 namespace AEAssist4.DutyDataGen;
@@ -31,6 +32,8 @@ public static class Program
             return BmrAuditCommand.Run(args);
         if (command == "diff-facts")
             return Ae4FactDiffCommand.Run(args);
+        if (command == "mine-deathwall")
+            return DeathwallMineCommand.Run(args);
 
         try
         {
@@ -259,5 +262,6 @@ public static class Program
         BmrAuditCommand.PrintUsage();
         Ae4FactDiffCommand.PrintUsage();
         RecordingCommand.PrintUsage();
+        DeathwallMineCommand.PrintUsage();
     }
 }

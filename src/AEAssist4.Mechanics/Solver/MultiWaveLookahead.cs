@@ -441,6 +441,71 @@ internal static class MultiWaveLookahead
             }
         }
 
+        // 4. 若单一/交替投影无法同时逃离多重叠未来威胁（如 4x 十字），在有界场地内补充同心环采样以给出朝向安全象限的真实距离梯度。
+        if (!found && !domain.Arena.IsUnbounded)
+        {
+            var arena = domain.Arena;
+            var rawRadius = arena.Kind == ArenaBoundsKind.Circle
+                ? arena.Param1
+                : MathF.Max(arena.Param1, arena.Param2);
+            var effectiveR = Math.Clamp(rawRadius - arena.PlayerEdgeInsetYalms - 0.25f, 2.0f, 40.0f);
+            Span<float> ringScales = [0.45f, 0.80f];
+
+            // 先评估场地中心
+            var centerCand = domain.ClampWalkable(arena.Center, waveStartSec);
+            if (domain.ContainsWalkable(centerCand, waveStartSec))
+            {
+                var sdf = EvaluateFutureWaveMinSdf(ws, centerCand, waveStartSec, waveEndSec, margin, out _);
+                if (!float.IsNaN(sdf) && sdf >= 0f)
+                {
+                    var d = Vector2.Distance(startPos, centerCand);
+                    var uptimeBias = 0f;
+                    if (combatValue.IsActive && combatValue.HasCombatTarget && !combatValue.IsWithinAttackRange(centerCand))
+                    {
+                        var excess = MathF.Max(0f, Vector2.Distance(centerCand, combatValue.TargetPositionXZ) - combatValue.EffectiveMaxAttackRangeYalms);
+                        uptimeBias = 2.0f + (excess * 0.5f);
+                    }
+                    var score = d + uptimeBias;
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        bestEscapePos = centerCand;
+                        found = true;
+                    }
+                }
+            }
+
+            for (var ri = 0; ri < ringScales.Length; ri++)
+            {
+                var r = effectiveR * ringScales[ri];
+                for (var k = 0; k < 8; k++)
+                {
+                    var ang = k * (MathF.PI * 0.25f);
+                    var c = domain.ClampWalkable(arena.Center + (MechanicsMath.DirectionFromFacing(ang) * r), waveStartSec);
+                    if (!domain.ContainsWalkable(c, waveStartSec))
+                        continue;
+                    var sdf = EvaluateFutureWaveMinSdf(ws, c, waveStartSec, waveEndSec, margin, out _);
+                    if (float.IsNaN(sdf) || sdf < 0f)
+                        continue;
+
+                    var d = Vector2.Distance(startPos, c);
+                    var uptimeBias = 0f;
+                    if (combatValue.IsActive && combatValue.HasCombatTarget && !combatValue.IsWithinAttackRange(c))
+                    {
+                        var excess = MathF.Max(0f, Vector2.Distance(c, combatValue.TargetPositionXZ) - combatValue.EffectiveMaxAttackRangeYalms);
+                        uptimeBias = 2.0f + (excess * 0.5f);
+                    }
+                    var score = d + uptimeBias;
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        bestEscapePos = c;
+                        found = true;
+                    }
+                }
+            }
+        }
+
         if (!found)
             return 16.0f + MathF.Min(10.0f, MathF.Max(0f, -worstSdf));
 

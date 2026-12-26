@@ -27,10 +27,24 @@ public sealed class HostMechanicsWiringTests
         public long ElapsedMicroseconds { get; set; }
     }
 
-    private sealed class StubGeometryData(params (uint Id, ActionGeometryInfo Info)[] entries) : IMemApiData
+    private sealed class StubGeometryData : IMemApiData
     {
-        private readonly Dictionary<uint, ActionGeometryInfo> _map = entries.ToDictionary(e => e.Id, e => e.Info);
+        private readonly Dictionary<uint, ActionGeometryInfo> _map;
+        private readonly Dictionary<uint, byte> _statusCategories;
+
+        public StubGeometryData(params (uint Id, ActionGeometryInfo Info)[] entries)
+            : this(entries, [])
+        {
+        }
+
+        public StubGeometryData((uint Id, ActionGeometryInfo Info)[] entries, (uint StatusId, byte Category)[] statusCategories)
+        {
+            _map = entries.ToDictionary(e => e.Id, e => e.Info);
+            _statusCategories = statusCategories.ToDictionary(s => s.StatusId, s => s.Category);
+        }
+
         public string? GetActionName(uint id) => null;
+        public byte? GetStatusCategory(uint statusId) => _statusCategories.TryGetValue(statusId, out var cat) ? cat : null;
         public bool TryGetActionText(uint id, out string name, out string description, out string macro)
         {
             name = string.Empty;
@@ -454,5 +468,177 @@ public sealed class HostMechanicsWiringTests
         };
         tracker.ObserveFrame(in fStatusOnly, playerThoughtSafe: false, "tier=Unavoidable", isUnavoidable: true);
         Assert.Equal(3, tracker.TotalHitCount);
+    }
+
+    [Fact]
+    public void UnplannedHitTrackerIgnoresFriendlyPetBuffsButStillCatchesUntargetableHostileHelpers()
+    {
+        const ulong petId = 1073771960UL;
+        const ulong helperId = 1073772009UL;
+        var data = new StubGeometryData(
+            entries:
+            [
+                (16867u, new ActionGeometryInfo(CastType: 1, EffectRange: 0, XAxisModifier: 0, Range: 30, TargetArea: false, OmenId: 0)),
+                (15822u, new ActionGeometryInfo(CastType: 11, EffectRange: 40, XAxisModifier: 6, Range: 0, TargetArea: false, OmenId: 188))
+            ],
+            statusCategories:
+            [
+                (687u, (byte)1),  // Beneficial buff (Damage Up)
+                (1789u, (byte)2)  // Detrimental debuff (Vulnerability Up)
+            ]);
+        var tracker = new MechanicsUnplannedHitTracker(data);
+
+        var player = new PlayerSnapshot(LocalPlayerId, JobId.BlackMage, 71, new Vector3(-23f, 0f, 237f), 0f, 18_436u, 18_436u, 10_000u, 10_000u, InCombat: true);
+        var party = new PartyMemberSnapshot[]
+        {
+            new(1, LocalPlayerId, JobId.BlackMage, 71, 18_436u, 18_436u, 10_000u, 10_000u, false),
+            new(2, AllyId, JobId.Scholar, 71, 14_273u, 14_273u, 10_000u, 10_000u, false)
+        };
+        var entities = new EntitySnapshot[]
+        {
+            // Friendly pet owned by Scholar party member.
+            new(petId, 10184u, CombatEntityCategory.Friendly, new Vector3(-20f, 0f, 234f), 0.675f, 0f, false, false, null, null,
+                IsTargetable: false, IsHostile: false, IsDead: false, InCombat: true, 100u, 100u, 0u, 0u, null)
+            {
+                OwnerObjectId = AllyId
+            },
+            // Untargetable boss helper NPC (Category is Friendly in live game snapshots, OwnerObjectId is null).
+            new(helperId, 10390u, CombatEntityCategory.Friendly, new Vector3(-26f, 0f, 235f), 1.1f, 0f, false, false, null, null,
+                IsTargetable: false, IsHostile: false, IsDead: false, InCombat: true, 100u, 100u, 0u, 0u, null)
+        };
+
+        // 1. Party pet buff cast (16867 aux=0) + beneficial status (687 Category=1) must be ignored in both overloads.
+        var fPet = new CombatFrame
+        {
+            Header = new CombatFrameHeader(1_000L, 837u, 1UL),
+            Player = player,
+            Party = party,
+            Entities = entities,
+            Events = new CombatEventBatch(984L, 1_000L, new EventLoss(EventLossKind.Complete, null), new CombatEvent[]
+            {
+                new(CombatEventKind.CastStarted, petId, 16867u, 900L, 1, 1),
+                new(CombatEventKind.ActionEffect, petId, 16867u, 1_000L, 1, 2, TargetObjectId: LocalPlayerId, AuxiliaryValue: 0u),
+                new(CombatEventKind.StatusApplied, petId, 687u, 1_000L, 1, 3, TargetObjectId: LocalPlayerId, AuxiliaryValue: 1u)
+            })
+        };
+        tracker.ObserveFrame(in fPet, playerThoughtSafe: true, "tier=L0Stay");
+        Assert.Equal(0, tracker.TotalHitCount);
+
+        var forensicCtx = new UnplannedHitContext
+        {
+            MechanicHint = "tier=L0Stay",
+            PlayerThoughtSafe = true,
+            SolverTier = SolveTier.L0Stay,
+            NeedsMove = false,
+            ControlMovement = true
+        };
+        var fPetForensic = fPet with
+        {
+            Header = new CombatFrameHeader(1_100L, 837u, 1UL),
+            Events = new CombatEventBatch(1_084L, 1_100L, new EventLoss(EventLossKind.Complete, null), new CombatEvent[]
+            {
+                new(CombatEventKind.ActionEffect, petId, 16867u, 1_100L, 1, 4, TargetObjectId: LocalPlayerId, AuxiliaryValue: 0u),
+                new(CombatEventKind.StatusApplied, petId, 687u, 1_100L, 1, 5, TargetObjectId: LocalPlayerId, AuxiliaryValue: 1u)
+            })
+        };
+        tracker.ObserveFrame(in fPetForensic, in forensicCtx);
+        Assert.Equal(0, tracker.TotalHitCount);
+
+        // 2. Untargetable boss helper (10390) damage (15822) + detrimental status (1789 Category=2) must BOTH still be recorded.
+        var fHelper = fPet with
+        {
+            Header = new CombatFrameHeader(2_000L, 837u, 1UL),
+            Events = new CombatEventBatch(1_984L, 2_000L, new EventLoss(EventLossKind.Complete, null), new CombatEvent[]
+            {
+                new(CombatEventKind.CastStarted, helperId, 15822u, 1_500L, 1, 6),
+                new(CombatEventKind.ActionEffect, helperId, 15822u, 2_000L, 1, 7, TargetObjectId: LocalPlayerId, AuxiliaryValue: 20_478u),
+                new(CombatEventKind.StatusApplied, helperId, 1789u, 2_050L, 1, 8, TargetObjectId: LocalPlayerId, AuxiliaryValue: 2u)
+            })
+        };
+        tracker.ObserveFrame(in fHelper, in forensicCtx);
+        Assert.Equal(2, tracker.TotalHitCount);
+    }
+
+    [Fact]
+    public void BuildHintsContextRecommendsSafeTeleportAllyWhenWalkIsUnavoidableWithShortEmergencyTarget()
+    {
+        var config = new Configuration();
+        using var host = new EncounterHost(config);
+        var sensor = new AutoHazardSensor(new StubGeometryData());
+        var perceptionPipe = new EncounterPerceptionPipeline(config, host, sensor);
+
+        var playerPos = new Vector2(-23.431f, 237.624f);
+        var safeAllyPos = new Vector2(-9.506f, 257.130f);
+        var arena = ArenaBounds.CreateCircle(new Vector2(-15f, 240f), 25f, playerEdgeInsetYalms: 0.5f);
+        var domain = WalkableDomain.FromArena(arena);
+
+        var frame = new CombatFrame
+        {
+            Header = new CombatFrameHeader(10_000L, 837u, 1UL),
+            Player = new PlayerSnapshot(LocalPlayerId, JobId.BlackMage, 71, new Vector3(playerPos.X, 0f, playerPos.Y), 0f, 18_436u, 18_436u, 10_000u, 10_000u, InCombat: true),
+            Party = new PartyMemberSnapshot[]
+            {
+                new(1, LocalPlayerId, JobId.BlackMage, 71, 18_436u, 18_436u, 10_000u, 10_000u, false) { PositionYalms = new Vector3(playerPos.X, 0f, playerPos.Y), IsTargetable = true },
+                new(2, AllyId, JobId.Scholar, 71, 14_273u, 14_273u, 10_000u, 10_000u, false) { PositionYalms = new Vector3(safeAllyPos.X, 0f, safeAllyPos.Y), IsTargetable = true }
+            }
+        };
+
+        ReadOnlySpan<HazardPrimitive> hazards =
+        [
+            HazardPrimitive.CreateCross(new Vector2(-26.017f, 234.974f), 0f, 40f, 3f, startSec: 10.04f, endSec: 10.39f, id: 15822u)
+        ];
+
+        var perception = new PerceptionFrameSnapshot
+        {
+            IsActive = true,
+            IsFrameExecutable = true,
+            InCombat = true,
+            ControlMovement = true,
+            HasEncounterEngine = true,
+            NowSec = 10.0f,
+            NowMs = 10_000L,
+            SafetyMarginYalms = 0.25f,
+            PlayerPos3D = new Vector3(playerPos.X, 0f, playerPos.Y),
+            PlayerXZ = playerPos,
+            Arena = arena,
+            Domain = domain
+        };
+        var objective = new CombatObjectiveFrameOutput
+        {
+            IsTurretMode = true,
+            MoveSpeedYalmsPerSec = 7.8f,
+            MergedHazardCount = hazards.Length
+        };
+        var solveOut = new TacticalSolveFrameOutput
+        {
+            Domain = domain,
+            Result = new SolverResult
+            {
+                Tier = SolveTier.Unavoidable,
+                UrgencyTier = GuideUrgencyTier.Unavoidable,
+                Regime = CasterMovementRegime.EmergencyBreak,
+                NeedsMove = true,
+                PlanNeedsMove = true,
+                TargetPoint = new Vector2(-23.480f, 237.593f),
+                NextWaypoint = new Vector2(-23.480f, 237.593f),
+                RequiredMoveDistanceYalms = 0.058f,
+                EarliestThreatSec = 10.04f,
+                TimeUntilMandatoryMoveSec = 0f,
+                SlackToDeadlineSec = -0.40f
+            }
+        };
+        var sink = new EncounterMechanicSink();
+        var gate = new GuardGateOutput();
+        var solverCfg = SolverConfig.CasterTurret;
+
+        var hints = WorldHintsAndEdgeLogSystem.BuildHintsContext(
+            in frame, perceptionPipe, in perception, in objective, in solveOut, sink,
+            hazards, hazards, ReadOnlySpan<HazardPrimitive>.Empty, in gate, in solverCfg,
+            safetyMarginYalms: 0.25f, takeoverActive: true, isNonHazardApproachOrDrift: false,
+            stationDisplacedDurationMs: 0, knockbackLeadMs: 3000L, raidwideLeadMs: 5000L, tankBusterLeadMs: 5000L);
+
+        Assert.Equal(AllyId, hints.RecommendedTeleportAllyObjectId);
+        Assert.True(hints.IsTeleportLandingSafe);
+        Assert.True(hints.TeleportGainYalms >= 8.0f, $"Expected rescue gain >= 8.0y, got {hints.TeleportGainYalms:F2}.");
     }
 }

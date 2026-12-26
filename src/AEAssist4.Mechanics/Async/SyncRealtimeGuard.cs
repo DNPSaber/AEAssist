@@ -141,6 +141,23 @@ public sealed class SyncRealtimeGuard
         _hasActivePlan = false; _hasPendingPlan = false;
     }
 
+    /// <summary>
+    /// 直接采纳同步回退或冷启动求解产出的有效轨迹方案作为当前活跃轨迹，
+    /// 消除同步回退与后台异步旧计划之间 20ms 级高频目标往返跳变（零堆分配）。
+    /// </summary>
+    public bool AdoptSyncPlan(CommittedTrajectoryPlan syncPlan, ulong currentEpoch)
+    {
+        ArgumentNullException.ThrowIfNull(syncPlan);
+        if (!syncPlan.IsValid || syncPlan.WasPreempted || syncPlan.Epoch != currentEpoch)
+            return false;
+
+        _activePlan.CopyFrom(syncPlan);
+        _hasActivePlan = true;
+        _pendingPlan.Clear();
+        _hasPendingPlan = false;
+        return true;
+    }
+
     /// <summary>登记候选轨迹。</summary>
     public bool StageCandidatePlan(CommittedTrajectoryPlan candidate, ulong currentEpoch)
     {
@@ -337,7 +354,18 @@ public sealed class SyncRealtimeGuard
                 ImminentHazardHorizonSec,
                 effectiveCushionSec,
                 in traversalState);
-        if (selfUnsafe || stationaryDelayedThreat || planTargetCompromised)
+        // 若已提交的计划携带生存必选的离散位移救援且落点安全，不得因原地/保底步行终点仍在即发危险内而误熔断丢弃位移计划。
+        var mobilityRescueActive = _activePlan.PlannedMobility.HasAction
+            && _activePlan.PlannedMobility.IsSurvivalMandatory
+            && IsPositionSafeForCompletion(
+                frameHazards,
+                _activePlan.PlannedMobility.LandingPosXZ,
+                MathF.Max(input.NowSec, _activePlan.PlannedMobility.ExecuteAtSec),
+                effectiveSafetyMargin,
+                ImminentHazardHorizonSec,
+                effectiveCushionSec,
+                in traversalState);
+        if (!mobilityRescueActive && (selfUnsafe || stationaryDelayedThreat || planTargetCompromised))
             return BuildReflex(in input, frameHazards, RealtimeGuardReason.ImminentHazardReflexFallback, gazeActive, gazeFacing, input.TurretModeEnabled);
 
         var lookaheadTargetXZ = sample.SegmentEndXZ;
@@ -540,6 +568,22 @@ public sealed class SyncRealtimeGuard
         // 快速路径：与时间插值点严格在刚性 0.25y 容差内。
         if (Vector2.Distance(selfPosXZ, pendingSample.PositionXZ) <= MaxLateCommitSpliceErrorYalms)
             return true;
+
+        // 携带生存必选离散位移救援且落点安全时，允许在最大追踪偏差内直接接管，避免保底步行中点/等待段处于即发危险内触发 LateCommitMismatch 丢弃救命位移。
+        if (pending.PlannedMobility.HasAction
+            && pending.PlannedMobility.IsSurvivalMandatory
+            && Vector2.Distance(selfPosXZ, pendingSample.PositionXZ) <= MaxTrackingDeviationYalms
+            && IsPositionSafeForCompletion(
+                frameHazards,
+                pending.PlannedMobility.LandingPosXZ,
+                MathF.Max(nowSec, pending.PlannedMobility.ExecuteAtSec),
+                budget.SpatialMarginYalms,
+                ImminentHazardHorizonSec,
+                budget.ComputeExitMarginSec(true),
+                in traversalState))
+        {
+            return true;
+        }
 
         // 放宽刚性点距误杀：对于可跑动首段，校验点到首段折线的垂距与直达可行性。
         var stage0Count = pending.GetStage0SegmentCount();

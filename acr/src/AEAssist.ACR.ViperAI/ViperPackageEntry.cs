@@ -48,6 +48,7 @@ public sealed class ViperPackageEntry : IRoutinePackage, ICombatRoutinePackageHo
             .Ui(ViperSettings.Ui)
             .StandalonePanels(debugPanel)
             .AoeTargeting(targeting.Select)
+            .ManagesAutoTrueNorth()
             .Facts(new RotationFactDeclaration("melee.desired_positional", RotationFactKind.Int64))
             .Command(ViperCommands.CommandMitPartyFeint, ViperCommands.MitPartyFeint, ViperCommands.SpecMitPartyFeint)
             .Command(ViperCommands.CommandUtilTrueNorth, ViperCommands.UtilTrueNorth, ViperCommands.SpecUtilTrueNorth)

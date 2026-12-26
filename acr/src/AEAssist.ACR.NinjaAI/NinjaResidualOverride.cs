@@ -551,11 +551,13 @@ internal static class NinjaResidualOverride
             case 9:
                 if (ctx.Level >= RaijuLevel
                     && ctx.RaijuStacks > 0
+                    && !ctx.WithinMeleeRange
                     && ctx.AutoDamageDashEnabled
                     && !ctx.Frame.IsProactiveAttack
                     && ctx.Frame.WorldHints.IsDashSafe != false
                     && ctx.Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement
                     && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance)
+                    && !PendingEffectQuery.WasActionRecentlyRejected(ctx.Frame, ForkedRaiju.Key, 500)
                     && NinjaPolicy.ReadyOnTarget(ctx.Frame, ForkedRaiju, ctx.Target, ctx.Distance is <= RangedReach, ctx.Forecast))
                 {
                     result = IntentBuild.Gcd(ForkedRaiju.Key, ctx.Hostile);
@@ -636,9 +638,9 @@ internal static class NinjaResidualOverride
             case 105:
                 if (ctx.BurstAllowed
                     && !ctx.HoldLongTrashBurst
+                    && !(ctx.IsDyingNonBossTarget && !ctx.DumpBeforeFightEnd)
                     && ctx.Level >= TenChiJinLevel
-                    && ctx.Frame.Player.IsMoving != true
-                    && (!ctx.Pack.IsDungeonTrash || NinjaPolicy.IsSettledForDoton(ctx.Frame, ctx.Motion))
+                    && ctx.CanSafelyTenChiJin
                     && !NinjaPolicy.HasStatus(ctx.Frame, KassatsuStatus)
                     && !NinjaPolicy.IsKassatsuPending(ctx.Frame)
                     && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, TenChiJin.Key, NinjaPolicy.TransitionGraceMs)

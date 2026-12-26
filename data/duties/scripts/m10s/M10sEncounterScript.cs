@@ -519,7 +519,7 @@ public sealed class M10sEncounterScript : EcsEncounterModule
                 return;
             sink.SubmitHazard(HazardSpec.Donut(
                 ArenaCenterXZ, ArenaCircleRadiusYalms, 30f, _donutStartSec, _donutEndSec,
-                HazardCertainty.DeterministicStatic, 0UL, 0x01200010u, dangerWeight: 5f));
+                HazardCertainty.DeterministicStatic, 0UL, 0x01200010u, dangerWeight: 5f, actionId: AidBailout1));
         }
     }
 
@@ -585,27 +585,27 @@ public sealed class M10sEncounterScript : EcsEncounterModule
                     case OidPuddleFlameFloater:
                         sink.SubmitHazard(HazardSpec.Rect(
                             p.PosXZ, p.FacingRad, 60f, 4f, startSec, endSec, 0f,
-                            HazardCertainty.DeterministicStatic, p.EntityId, OidPuddleFlameFloater, dangerWeight: 2.5f));
+                            HazardCertainty.DeterministicStatic, p.EntityId, OidPuddleFlameFloater, dangerWeight: 2.5f, actionId: AidFlameFloater1));
                         break;
                     case OidPuddleAlleyOopInferno:
                         sink.SubmitHazard(HazardSpec.Circle(
                             p.PosXZ, 5f, startSec, endSec,
-                            HazardCertainty.DeterministicStatic, p.EntityId, OidPuddleAlleyOopInferno, dangerWeight: 2.5f));
+                            HazardCertainty.DeterministicStatic, p.EntityId, OidPuddleAlleyOopInferno, dangerWeight: 2.5f, actionId: AidAlleyOopInferno));
                         break;
                     case OidPuddlePyrorotation:
                         sink.SubmitHazard(HazardSpec.Circle(
                             p.PosXZ, 6f, startSec, endSec,
-                            HazardCertainty.DeterministicStatic, p.EntityId, OidPuddlePyrorotation, dangerWeight: 2.5f));
+                            HazardCertainty.DeterministicStatic, p.EntityId, OidPuddlePyrorotation, dangerWeight: 2.5f, actionId: AidPyrotation));
                         break;
                     case OidPuddleCutbackBlaze:
                         sink.SubmitHazard(HazardSpec.Cone(
                             p.PosXZ, p.FacingRad, 60f, Deg165Rad, startSec, endSec,
-                            HazardCertainty.DeterministicStatic, p.EntityId, OidPuddleCutbackBlaze, dangerWeight: 2.5f));
+                            HazardCertainty.DeterministicStatic, p.EntityId, OidPuddleCutbackBlaze, dangerWeight: 2.5f, actionId: AidCutbackBlaze));
                         break;
                     case OidPuddleInsaneAirCone:
                         sink.SubmitHazard(HazardSpec.Cone(
                             p.PosXZ, p.FacingRad, 60f, Deg22_5Rad, startSec, endSec,
-                            HazardCertainty.DeterministicStatic, p.EntityId, OidPuddleInsaneAirCone, dangerWeight: 2.5f));
+                            HazardCertainty.DeterministicStatic, p.EntityId, OidPuddleInsaneAirCone, dangerWeight: 2.5f, actionId: AidInsaneAirRed));
                         break;
                 }
             }
@@ -751,7 +751,7 @@ public sealed class M10sEncounterScript : EcsEncounterModule
             {
                 sink.SubmitHazard(HazardSpec.Rect(
                     _splitOriginXZ, _splitFacingRad, 60f, 4f, _splitStartSec, _splitEndSec, 0f,
-                    HazardCertainty.DeterministicStatic, _splitCasterId, AidFlameFloaterSplit, dangerWeight: 3f));
+                    HazardCertainty.DeterministicStatic, _splitCasterId, AidFlameFloaterSplit, dangerWeight: 3f, actionId: AidFlameFloaterSplit));
             }
 
             if (!_active || _voidSpawned >= 4 || _numCasts >= 4)
@@ -804,7 +804,7 @@ public sealed class M10sEncounterScript : EcsEncounterModule
             sink.SubmitHazard(HazardSpec.Rect(
                 originXZ, facing, 60f, 4f, world.NowSec, MathF.Max(world.NowSec + 0.5f, _endSec), 0f,
                 HazardCertainty.AllyOwnedDynamic, baiterId, AidFlameFloater1 + (uint)order,
-                dangerWeight: 2.5f, targetPartyMask: targetMask));
+                dangerWeight: 2.5f, targetPartyMask: targetMask, actionId: AidFlameFloater1 + (uint)order));
         }
     }
 
@@ -894,7 +894,7 @@ public sealed class M10sEncounterScript : EcsEncounterModule
             var facing = MechanicsMath.FacingBetween(source.PosXZ, target.PosXZ);
             sink.SubmitHazard(HazardSpec.Cone(
                 source.PosXZ, facing, 60f, Deg165Rad, _startSec, _endSec,
-                HazardCertainty.AllyOwnedDynamic, source.EntityId, AidCutbackBlaze, dangerWeight: 2.5f));
+                HazardCertainty.AllyOwnedDynamic, source.EntityId, AidCutbackBlaze, dangerWeight: 2.5f, actionId: AidCutbackBlaze));
         }
     }
 
@@ -1018,7 +1018,7 @@ public sealed class M10sEncounterScript : EcsEncounterModule
                 sink.SubmitHazard(HazardSpec.Circle(
                     target.PosXZ, 6f, world.NowSec, hitEnd,
                     HazardCertainty.AllyOwnedDynamic, _targetId, AidHotAerial1 + (uint)Math.Clamp(_hits, 0, 3),
-                    dangerWeight: 2.5f));
+                    dangerWeight: 2.5f, actionId: AidHotAerial1 + (uint)Math.Clamp(_hits, 0, 3)));
             }
             else
             {
@@ -1241,7 +1241,7 @@ public sealed class M10sEncounterScript : EcsEncounterModule
                     sink.SubmitHazard(HazardSpec.Circle(
                         m.PosXZ, 5f, _startSec, _endSec,
                         HazardCertainty.AllyOwnedDynamic, m.EntityId, AidAwesomeSplash,
-                        dangerWeight: 2.5f, targetPartyMask: PartyBitMask.All8));
+                        dangerWeight: 2.5f, targetPartyMask: PartyBitMask.All8, actionId: AidAwesomeSplash));
                 }
             }
         }
@@ -1380,22 +1380,22 @@ public sealed class M10sEncounterScript : EcsEncounterModule
                         sink.SubmitHazard(HazardSpec.Cone(
                             source.PosXZ, facing, 60f, Deg15Rad, _baitStartSec, _baitEndSec,
                             HazardCertainty.AllyOwnedDynamic, m.EntityId, actionId,
-                            dangerWeight: 2.5f, targetPartyMask: mask));
+                            dangerWeight: 2.5f, targetPartyMask: mask, actionId: actionId));
 
                         if (_isReverse)
                         {
                             sink.SubmitFutureHazard(HazardSpec.Cone(
                                 source.PosXZ, facing + Deg22_5Rad, 60f, Deg7_5Rad, _baitEndSec, _baitEndSec + FollowupDelaySec,
-                                HazardCertainty.AllyOwnedDynamic, m.EntityId, AidReverseAlleyOop2, dangerWeight: 2f));
+                                HazardCertainty.AllyOwnedDynamic, m.EntityId, AidReverseAlleyOop2, dangerWeight: 2f, actionId: AidReverseAlleyOop2));
                             sink.SubmitFutureHazard(HazardSpec.Cone(
                                 source.PosXZ, facing - Deg22_5Rad, 60f, Deg7_5Rad, _baitEndSec, _baitEndSec + FollowupDelaySec,
-                                HazardCertainty.AllyOwnedDynamic, m.EntityId, AidReverseAlleyOop2, dangerWeight: 2f));
+                                HazardCertainty.AllyOwnedDynamic, m.EntityId, AidReverseAlleyOop2, dangerWeight: 2f, actionId: AidReverseAlleyOop2));
                         }
                         else
                         {
                             sink.SubmitFutureHazard(HazardSpec.Cone(
                                 source.PosXZ, facing, 60f, Deg15Rad, _baitEndSec, _baitEndSec + FollowupDelaySec,
-                                HazardCertainty.AllyOwnedDynamic, m.EntityId, AidAlleyOopDoubleDip2, dangerWeight: 2f));
+                                HazardCertainty.AllyOwnedDynamic, m.EntityId, AidAlleyOopDoubleDip2, dangerWeight: 2f, actionId: AidAlleyOopDoubleDip2));
                         }
                     }
                 }
@@ -1406,7 +1406,7 @@ public sealed class M10sEncounterScript : EcsEncounterModule
                 ref readonly var c = ref _afterCones[i];
                 sink.SubmitHazard(HazardSpec.Cone(
                     c.OriginXZ, c.FacingRad, 60f, c.HalfAngleRad, c.StartSec, c.EndSec,
-                    HazardCertainty.DeterministicStatic, 0UL, c.ActionId, dangerWeight: 3f));
+                    HazardCertainty.DeterministicStatic, 0UL, c.ActionId, dangerWeight: 3f, actionId: c.ActionId));
             }
         }
 
@@ -1547,7 +1547,7 @@ public sealed class M10sEncounterScript : EcsEncounterModule
             {
                 sink.SubmitHazard(HazardSpec.Circle(
                     target.PosXZ, 6f, _startSec, _endSec,
-                    HazardCertainty.AllyOwnedDynamic, _baitTargetId, AidDeepImpact, dangerWeight: 4f));
+                    HazardCertainty.AllyOwnedDynamic, _baitTargetId, AidDeepImpact, dangerWeight: 4f, actionId: AidDeepImpact));
             }
         }
     }
@@ -1649,7 +1649,7 @@ public sealed class M10sEncounterScript : EcsEncounterModule
                 return;
             sink.SubmitHazard(HazardSpec.Cone(
                 _originXZ, _facingRad, 60f, Deg60Rad, _startSec, _endSec,
-                HazardCertainty.DeterministicStatic, _sourceId, AidDeepVarial, dangerWeight: 3.5f));
+                HazardCertainty.DeterministicStatic, _sourceId, AidDeepVarial, dangerWeight: 3.5f, actionId: AidDeepVarial));
         }
     }
 
@@ -1821,7 +1821,7 @@ public sealed class M10sEncounterScript : EcsEncounterModule
                     {
                         sink.SubmitHazard(HazardSpec.Circle(
                             t.PosXZ, 6f, startSec, endSec,
-                            HazardCertainty.AllyOwnedDynamic, t.EntityId, actionId, dangerWeight: 3.5f));
+                            HazardCertainty.AllyOwnedDynamic, t.EntityId, actionId, dangerWeight: 3.5f, actionId: actionId));
                     }
                 }
                 else if (entry.Kind == MechKind.Stack)
@@ -1862,7 +1862,7 @@ public sealed class M10sEncounterScript : EcsEncounterModule
                         sink.SubmitHazard(HazardSpec.Cone(
                             entry.PosXZ, facing, 60f, Deg22_5Rad, startSec, endSec,
                             HazardCertainty.AllyOwnedDynamic, t.EntityId, actionId,
-                            dangerWeight: 2.5f, targetPartyMask: mask));
+                            dangerWeight: 2.5f, targetPartyMask: mask, actionId: actionId));
                     }
                 }
             }
@@ -2129,7 +2129,7 @@ public sealed class M10sEncounterScript : EcsEncounterModule
                 sink.SubmitHazard(HazardSpec.Rect(
                     source.PosXZ, facing, 60f, 4f, b.StartSec, b.EndSec, 0f,
                     HazardCertainty.AllyOwnedDynamic, b.TargetId, b.IsRed ? AidXtremeWaveRed : AidXtremeWaveBlue,
-                    dangerWeight: 3f));
+                    dangerWeight: 3f, actionId: b.IsRed ? AidXtremeWaveRed : AidXtremeWaveBlue));
             }
         }
 

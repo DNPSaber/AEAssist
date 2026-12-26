@@ -1,4 +1,5 @@
 using System.Numerics;
+using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Modules;
@@ -15,8 +16,10 @@ public sealed class MechanicsWorldHintsChannel
 {
     private Func<Vector3, bool>? _positionSafeProbe;
     private Func<Vector3, Vector3, bool>? _dashSafeProbe;
+    private Func<Vector3, Vector3, bool>? _blinkDashSafeProbe;
     private Func<Vector3, Vector3, bool>? _guardDashSafeProbe;
     private Func<Vector3, bool>? _guardPositionSafeProbe;
+    private Func<Vector3, Vector3, float, Vector3>? _targetDashDestinationResolver;
     private readonly PriorityTargetSpec[] _forbiddenTargets = new PriorityTargetSpec[EncounterMechanicSink.MaxForbiddenTargets];
     private int _forbiddenTargetCount;
 
@@ -109,12 +112,25 @@ public sealed class MechanicsWorldHintsChannel
         Func<Vector3, bool>? positionSafeProbe,
         Func<Vector3, Vector3, bool>? dashSafeProbe,
         Func<Vector3, bool>? guardPositionSafeProbe = null,
-        Func<Vector3, Vector3, bool>? guardDashSafeProbe = null)
+        Func<Vector3, Vector3, bool>? guardDashSafeProbe = null,
+        Func<Vector3, Vector3, bool>? blinkDashSafeProbe = null,
+        Func<Vector3, Vector3, float, Vector3>? targetDashDestinationResolver = null)
     {
         _positionSafeProbe = positionSafeProbe;
         _dashSafeProbe = dashSafeProbe;
         _guardPositionSafeProbe = guardPositionSafeProbe;
         _guardDashSafeProbe = guardDashSafeProbe;
+        _blinkDashSafeProbe = blinkDashSafeProbe;
+        _targetDashDestinationResolver = targetDashDestinationResolver;
+    }
+
+    /// <summary>Resolves target-dash landing coordinates with wall-boss outer-boundary clamping when available.</summary>
+    public Vector3 ResolveTargetDashDestination(Vector3 playerPos, Vector3 targetPos, float targetHitboxRadius)
+    {
+        if (IsMechanicsSolverActive && _targetDashDestinationResolver is { } resolver)
+            return resolver(playerPos, targetPos, targetHitboxRadius);
+
+        return MovementActionCatalog.ComputeTargetDashDestination(playerPos, targetPos, targetHitboxRadius);
     }
 
     /// <summary>Evaluates whether a landing position is safe across both solver and guard hazards.</summary>
@@ -134,12 +150,30 @@ public sealed class MechanicsWorldHintsChannel
 
     /// <summary>Evaluates whether a dash segment is safe across both solver and guard hazards.</summary>
     public bool IsDashSafe(in CombatFrame frame, Vector3 from, Vector3 to)
+        => IsDashSafe(in frame, from, to, isBlink: false);
+
+    /// <summary>Evaluates whether a slide-dash or blink segment is safe across both solver and guard hazards.</summary>
+    public bool IsDashSafe(in CombatFrame frame, Vector3 from, Vector3 to, bool isBlink)
     {
         if (!IsMechanicsSolverActive || frame.Encounter.IsPvp == true)
             return true;
 
         if (LatestOutput.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement)
             return false;
+
+        if (isBlink)
+        {
+            if (_guardPositionSafeProbe is { } guardPosProbe && !guardPosProbe(to))
+                return false;
+
+            if (_blinkDashSafeProbe is { } blinkProbe)
+                return blinkProbe(from, to);
+
+            if (_positionSafeProbe is { } posProbe)
+                return posProbe(to);
+
+            return LatestOutput.WorldHints.IsDashSafe ?? true;
+        }
 
         // P0 fix: check guard hazards in addition to solver hazards so dashes never clip imminent guard AOEs.
         if (_guardDashSafeProbe is { } guardProbe && !guardProbe(from, to))
@@ -162,7 +196,9 @@ public sealed class MechanicsWorldHintsChannel
         _forbiddenTargetCount = 0;
         _positionSafeProbe = null;
         _dashSafeProbe = null;
+        _blinkDashSafeProbe = null;
         _guardPositionSafeProbe = null;
         _guardDashSafeProbe = null;
+        _targetDashDestinationResolver = null;
     }
 }

@@ -128,7 +128,30 @@ public sealed class LineStackComponent : EncounterComponent
         else
             return;
 
-        if (_targetId == world.Player.EntityId)
+        var isSelfTarget = _targetId == world.Player.EntityId;
+        EncounterActor target = default;
+        if (isSelfTarget)
+        {
+            if (world.Player.IsDead)
+                return;
+        }
+        else if (!world.TryFindActor(_targetId, out target) || target.IsDead)
+        {
+            return;
+        }
+
+        sink.SubmitCombatHint(new CombatHintSpec
+        {
+            Kind = CombatHintKind.PersonalDamage,
+            TargetEntityId = _targetId,
+            TargetPartyMask = PartyBitMask.All8,
+            ActionOrStatusId = ResolveActionId != 0u ? ResolveActionId : (CastActionId != 0u ? CastActionId : IconId),
+            TriggerAtSec = MathF.Max(world.NowSec, _endSec),
+            Severity = 3,
+            HintCode = "line_stack_soak"
+        });
+
+        if (isSelfTarget)
         {
             if (_protectObstacleDataIds.Length > 0)
             {
@@ -139,9 +162,6 @@ public sealed class LineStackComponent : EncounterComponent
             }
             return;
         }
-
-        if (!world.TryFindActor(_targetId, out var target) || target.IsDead)
-            return;
 
         sink.SubmitGoal(new GoalHintSpec
         {

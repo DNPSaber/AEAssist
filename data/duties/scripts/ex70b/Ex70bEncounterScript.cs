@@ -251,10 +251,10 @@ public sealed class Ex70bEncounterScript : EcsEncounterModule
                 // Exact outer border outside the 10y rotated square using 4 outer rects.
                 var u = MechanicsMath.DirectionFromFacing(QuarterPi);
                 var v = MechanicsMath.DirectionFromFacing(-QuarterPi);
-                sink.SubmitHazard(HazardSpec.Rect(BaseArenaCenterXZ + u * 20f, QuarterPi, 10f, 30f, _shrinkStartSec, _shrinkEndSec, backLengthYalms: 10f, id: 72001u, dangerWeight: 2.5f));
-                sink.SubmitHazard(HazardSpec.Rect(BaseArenaCenterXZ - u * 20f, QuarterPi, 10f, 30f, _shrinkStartSec, _shrinkEndSec, backLengthYalms: 10f, id: 72002u, dangerWeight: 2.5f));
-                sink.SubmitHazard(HazardSpec.Rect(BaseArenaCenterXZ + v * 20f, -QuarterPi, 10f, 30f, _shrinkStartSec, _shrinkEndSec, backLengthYalms: 10f, id: 72003u, dangerWeight: 2.5f));
-                sink.SubmitHazard(HazardSpec.Rect(BaseArenaCenterXZ - v * 20f, -QuarterPi, 10f, 30f, _shrinkStartSec, _shrinkEndSec, backLengthYalms: 10f, id: 72004u, dangerWeight: 2.5f));
+                sink.SubmitHazard(HazardSpec.Rect(BaseArenaCenterXZ + u * 20f, QuarterPi, 10f, 30f, _shrinkStartSec, _shrinkEndSec, backLengthYalms: 10f, id: 72001u, dangerWeight: 2.5f, actionId: 37783u));
+                sink.SubmitHazard(HazardSpec.Rect(BaseArenaCenterXZ - u * 20f, QuarterPi, 10f, 30f, _shrinkStartSec, _shrinkEndSec, backLengthYalms: 10f, id: 72002u, dangerWeight: 2.5f, actionId: 37783u));
+                sink.SubmitHazard(HazardSpec.Rect(BaseArenaCenterXZ + v * 20f, -QuarterPi, 10f, 30f, _shrinkStartSec, _shrinkEndSec, backLengthYalms: 10f, id: 72003u, dangerWeight: 2.5f, actionId: 37783u));
+                sink.SubmitHazard(HazardSpec.Rect(BaseArenaCenterXZ - v * 20f, -QuarterPi, 10f, 30f, _shrinkStartSec, _shrinkEndSec, backLengthYalms: 10f, id: 72004u, dangerWeight: 2.5f, actionId: 37783u));
             }
 
             if (_dualPlatformActive)
@@ -418,7 +418,7 @@ public sealed class Ex70bEncounterScript : EcsEncounterModule
                 ref readonly var e = ref _entries[i];
                 sink.SubmitHazard(HazardSpec.Rect(
                     e.OriginXZ, e.FacingRad, e.Length, e.HalfWidth, e.StartSec, e.EndSec,
-                    backLengthYalms: e.BackLength, id: e.Id, dangerWeight: 2.5f));
+                    backLengthYalms: e.BackLength, id: e.Id, dangerWeight: 2.5f, actionId: e.IsHalfFull ? 37790u : 37760u));
             }
         }
 
@@ -612,13 +612,13 @@ public sealed class Ex70bEncounterScript : EcsEncounterModule
                 {
                     sink.SubmitHazard(HazardSpec.Rect(
                         f.OriginXZ, f.FacingRad, 10f, 5f, f.StartSec, f.EndSec,
-                        backLengthYalms: 0f, id: f.Id, dangerWeight: 2.5f));
+                        backLengthYalms: 0f, id: f.Id, dangerWeight: 2.5f, actionId: 37780u));
                 }
                 else
                 {
                     sink.SubmitHazard(HazardSpec.Rect(
                         f.OriginXZ, f.FacingRad, 5f, 2.5f, f.StartSec, f.EndSec,
-                        backLengthYalms: 0f, id: f.Id, dangerWeight: 2.2f));
+                        backLengthYalms: 0f, id: f.Id, dangerWeight: 2.2f, actionId: 37786u));
                 }
             }
 
@@ -655,13 +655,13 @@ public sealed class Ex70bEncounterScript : EcsEncounterModule
                 sink.SubmitHazard(HazardSpec.Rect(
                     cellCenter, QuarterPi, 2.5f, 2.5f, t.StartSec, t.EndSec,
                     backLengthYalms: 2.5f, certainty: HazardCertainty.AllyOwnedDynamic,
-                    ownerEntityId: t.EntityId, id: idBase++, dangerWeight: 2.0f));
+                    ownerEntityId: t.EntityId, id: idBase++, dangerWeight: 2.0f, actionId: 37769u));
                 if (hasMirror)
                 {
                     sink.SubmitHazard(HazardSpec.Rect(
                         cellCenter + platformOffset, QuarterPi, 2.5f, 2.5f, t.StartSec, t.EndSec,
                         backLengthYalms: 2.5f, certainty: HazardCertainty.AllyOwnedDynamic,
-                        ownerEntityId: t.EntityId, id: idBase++, dangerWeight: 2.0f));
+                        ownerEntityId: t.EntityId, id: idBase++, dangerWeight: 2.0f, actionId: 37769u));
                 }
             }
         }
@@ -866,7 +866,7 @@ public sealed class Ex70bEncounterScript : EcsEncounterModule
                 var halfWidth = l.Kind == LaneKind.Wide ? 7.5f : 2.5f;
                 sink.SubmitHazard(HazardSpec.Rect(
                     l.OriginXZ, l.FacingRad, 10f, halfWidth, l.StartSec, l.EndSec,
-                    backLengthYalms: 10f, id: l.Id, dangerWeight: 2.5f));
+                    backLengthYalms: 10f, id: l.Id, dangerWeight: 2.5f, actionId: l.Kind == LaneKind.Wide ? 37763u : (l.Kind == LaneKind.Knockback ? 37766u : 37789u)));
 
                 if (l.Kind == LaneKind.Knockback)
                 {
@@ -1090,7 +1090,7 @@ public sealed class Ex70bEncounterScript : EcsEncounterModule
                     continue;
 
                 sink.SubmitHazard(HazardSpec.Circle(
-                    a.PosXZ, 4f, world.NowSec, world.NowSec + 1.0f, id: idBase++, dangerWeight: 2.2f));
+                    a.PosXZ, 4f, world.NowSec, world.NowSec + 1.0f, id: idBase++, dangerWeight: 2.2f, actionId: 37777u));
                 if (Vector2.DistanceSquared(selfPos, a.PosXZ) <= 16f)
                 {
                     sink.SubmitKinematicsOverride(new KinematicsSpec
@@ -1288,8 +1288,8 @@ public sealed class Ex70bEncounterScript : EcsEncounterModule
                 {
                     var pos = lineCenter + j * ortho;
                     var spec = line.IsDonut
-                        ? HazardSpec.Donut(pos, 3f, 8f, startSec, endSec, id: id++, dangerWeight: 2.2f)
-                        : HazardSpec.Circle(pos, 4f, startSec, endSec, id: id++, dangerWeight: 2.2f);
+                        ? HazardSpec.Donut(pos, 3f, 8f, startSec, endSec, id: id++, dangerWeight: 2.2f, actionId: 37771u)
+                        : HazardSpec.Circle(pos, 4f, startSec, endSec, id: id++, dangerWeight: 2.2f, actionId: 37772u);
                     if (isFuture)
                         sink.SubmitFutureHazard(in spec);
                     else

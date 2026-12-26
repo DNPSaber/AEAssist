@@ -387,7 +387,7 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
             if (!_active)
                 return;
             var startSec = MathF.Max(world.NowSec, _endSec - 0.35f);
-            sink.SubmitHazard(HazardSpec.Rect(_posXZ, CrossRotRad, 60f, 12.5f, startSec, _endSec, id: 0x119560u, dangerWeight: 2f));
+            sink.SubmitHazard(HazardSpec.Rect(_posXZ, CrossRotRad, 60f, 12.5f, startSec, _endSec, id: 0x119560u, dangerWeight: 2f, actionId: AidNorthernCross1));
         }
     }
 
@@ -483,8 +483,9 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
                     {
                         var leftPos = ArenaCenterXZ + new Vector2(-5f - 10f * x, -10f + 10f * z);
                         var rightPos = ArenaCenterXZ + new Vector2(5f + 10f * x, -10f + 10f * z);
-                        sink.SubmitHazard(HazardSpec.Rect(leftPos, 0f, 5f, 5f, startSec, _endSec, backLengthYalms: 5f, id: tileId++, dangerWeight: 2f));
-                        sink.SubmitHazard(HazardSpec.Rect(rightPos, 0f, 5f, 5f, startSec, _endSec, backLengthYalms: 5f, id: tileId++, dangerWeight: 2f));
+                        var tileActionId = _requireLevitate ? AidThunderousBreath : AidBlightedBolt1;
+                        sink.SubmitHazard(HazardSpec.Rect(leftPos, 0f, 5f, 5f, startSec, _endSec, backLengthYalms: 5f, id: tileId++, dangerWeight: 2f, actionId: tileActionId));
+                        sink.SubmitHazard(HazardSpec.Rect(rightPos, 0f, 5f, 5f, startSec, _endSec, backLengthYalms: 5f, id: tileId++, dangerWeight: 2f, actionId: tileActionId));
                     }
                 }
             }
@@ -502,7 +503,7 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
                         sink.SubmitHazard(HazardSpec.Circle(
                             p.PosXZ, 3f, startSec, _endSec,
                             HazardCertainty.AllyOwnedDynamic, p.EntityId,
-                            0x1195A0u ^ unchecked((uint)p.EntityId), dangerWeight: 2f));
+                            0x1195A0u ^ unchecked((uint)p.EntityId), dangerWeight: 2f, actionId: AidBlightedBolt2));
                     }
                 }
             }
@@ -575,17 +576,21 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
                 EndSec = _endSec,
                 TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8
             });
-            sink.SubmitGoal(new GoalHintSpec
+            // Avoid emitting a PointAnchor while Freezing is imminent/active so it does not fight continuous movement.
+            if (world.NowSec < _endSec - 2.0f)
             {
-                Kind = GoalHintKind.PointAnchor,
-                TargetXZ = ArenaCenterXZ,
-                RadiusYalms = 10f,
-                TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
-                Weight = 3f,
-                StartSec = _startSec,
-                EndSec = _endSec,
-                IsMandatory = false
-            });
+                sink.SubmitGoal(new GoalHintSpec
+                {
+                    Kind = GoalHintKind.PointAnchor,
+                    TargetXZ = ArenaCenterXZ,
+                    RadiusYalms = 10f,
+                    TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                    Weight = 3f,
+                    StartSec = _startSec,
+                    EndSec = _endSec - 2.0f,
+                    IsMandatory = false
+                });
+            }
         }
     }
 
@@ -759,7 +764,7 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var t = ref _towers[i];
-                    sink.SubmitHazard(HazardSpec.Circle(t.PosXZ, 6f, world.NowSec, t.EndSec, id: 0x1195C0u + (uint)i, dangerWeight: 5f));
+                    sink.SubmitHazard(HazardSpec.Circle(t.PosXZ, 6f, world.NowSec, t.EndSec, id: 0x1195C0u + (uint)i, dangerWeight: 5f, actionId: AidTower));
                 }
                 return;
             }

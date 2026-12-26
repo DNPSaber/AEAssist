@@ -730,7 +730,7 @@ public sealed class Un5EncounterScript : EcsEncounterModule
             {
                 sink.SubmitHazard(HazardSpec.Circle(
                     _iciclePos[i], 6f, _icicleStart[i], now + 4f,
-                    HazardCertainty.DeterministicStatic, id: (uint)(AidIcicleImpact + i)));
+                    HazardCertainty.DeterministicStatic, id: (uint)(AidIcicleImpact + i), actionId: AidIcicleImpact));
             }
 
             // Levinbolt P1 and P3 spread circles on all party members.
@@ -747,7 +747,7 @@ public sealed class Un5EncounterScript : EcsEncounterModule
                     sink.SubmitHazard(HazardSpec.Circle(
                         m.PosXZ, 5f, now, end,
                         isSelf ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
-                        m.EntityId, idBase + (uint)i));
+                        m.EntityId, idBase + (uint)i, actionId: idBase));
                 }
             }
 
@@ -832,7 +832,7 @@ public sealed class Un5EncounterScript : EcsEncounterModule
                 var pos = a.PosXZ;
                 if (_waterAvoidEnd > 0f)
                 {
-                    sink.SubmitHazard(HazardSpec.Circle(pos, 6f, now, _waterAvoidEnd, id: (uint)(OidWaterPuddle + (uint)i)));
+                    sink.SubmitHazard(HazardSpec.Circle(pos, 6f, now, _waterAvoidEnd, id: (uint)(OidWaterPuddle + (uint)i), actionId: OidWaterPuddle));
                 }
                 else
                 {
@@ -1159,12 +1159,12 @@ public sealed class Un5EncounterScript : EcsEncounterModule
                     sink.SubmitHazard(HazardSpec.Circle(
                         m.PosXZ, 4f, now, _akhRhaiBaitEnd,
                         isSelf ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
-                        m.EntityId, AidAkhRhai + (uint)i));
+                        m.EntityId, AidAkhRhai + (uint)i, actionId: AidAkhRhai));
                 }
             }
             for (var i = 0; i < _akhRhaiCount; i++)
             {
-                sink.SubmitHazard(HazardSpec.Circle(_akhRhaiPos[i], 4f, now, _akhRhaiEnd[i], id: AidAkhRhai2 + (uint)i));
+                sink.SubmitHazard(HazardSpec.Circle(_akhRhaiPos[i], 4f, now, _akhRhaiEnd[i], id: AidAkhRhai2 + (uint)i, actionId: AidAkhRhai2));
             }
 
             // Earth Breath cones from boss toward Earthshaker icon targets.
@@ -1205,7 +1205,7 @@ public sealed class Un5EncounterScript : EcsEncounterModule
                     }
                     else
                     {
-                        sink.SubmitHazard(HazardSpec.Rect(tile, 0f, 10f, 10f, now, _tailSnapshotEnd, backLengthYalms: 10f, id: IconTailMarker));
+                        sink.SubmitHazard(HazardSpec.Rect(tile, 0f, 10f, 10f, now, _tailSnapshotEnd, backLengthYalms: 10f, id: IconTailMarker, actionId: AidTailSlap1));
                     }
                 }
             }
@@ -1267,7 +1267,7 @@ public sealed class Un5EncounterScript : EcsEncounterModule
             sink.SubmitHazard(HazardSpec.Cone(
                 bossPos, facing, 80f, ThirtyDegRad, now, _earthshakerEnd,
                 isSelf ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
-                targetId, AidEarthBreathAoe + idx));
+                targetId, AidEarthBreathAoe + idx, actionId: AidEarthBreathAoe));
         }
     }
 
@@ -1431,7 +1431,7 @@ public sealed class Un5EncounterScript : EcsEncounterModule
                     sink.SubmitHazard(HazardSpec.Circle(
                         t.PosXZ, 5f, now, _cocoonEnd[i],
                         isSelf ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
-                        t.EntityId, IconCocoonSpread + (uint)i));
+                        t.EntityId, IconCocoonSpread + (uint)i, actionId: AidAtomicRay));
                 }
             }
 
@@ -1484,7 +1484,7 @@ public sealed class Un5EncounterScript : EcsEncounterModule
                         ref readonly var a = ref world.Actors[i];
                         if (a.DataId == OidDoomPuddle && a.EventState != 7)
                         {
-                            sink.SubmitHazard(HazardSpec.Circle(world.PrimaryBoss.PosXZ, 14f, now, now + 2f, id: OidDoomPuddle));
+                            sink.SubmitHazard(HazardSpec.Circle(world.PrimaryBoss.PosXZ, 14f, now, now + 2f, id: OidDoomPuddle, actionId: AidWormwail));
                             break;
                         }
                     }

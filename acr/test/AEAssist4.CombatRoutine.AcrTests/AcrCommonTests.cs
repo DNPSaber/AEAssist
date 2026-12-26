@@ -2080,4 +2080,91 @@ public sealed class AcrCommonTests
         Assert.Equal(0L, degraded.RemainingMs);
         Assert.Null(degraded.ExpectedInMs);
     }
+
+    [Fact]
+    public void SharedMeleeHelpersHandleRejectionBackoffDyingAddHardcastCancelAndIncomingHits()
+    {
+        var baseFrame = BaseFrame() with
+        {
+            Header = new(5_000, 1, 1),
+            Encounter = BaseEncounter(isPvp: false, isSynced: false, syncedLevel: null) with { InCombat = true },
+        };
+
+        // 1. PendingEffectQuery.WasActionRecentlyRejected：窗口内 Rejected 返回 true，超时或 Confirmed 返回 false。
+        var gyotenKey = SamuraiActions.Gyoten.Key;
+        var rejectedEntry = new ExecutionHistoryEntry(
+            Sequence: 1,
+            AttemptId: new AttemptId(1, 1),
+            RequestId: null,
+            ActionKey: gyotenKey,
+            ActualId: SamuraiActions.Gyoten.CanonicalId,
+            ActorObjectId: PlayerId,
+            TargetObjectId: TargetId,
+            TargetLocationYalms: null,
+            OccurredAtMs: 4_700,
+            State: ExecutionHistoryState.Rejected,
+            Evidence: ExecutionEvidenceKind.HostCancellation);
+        var rejectedFrame = baseFrame with { ExecutionHistory = new ExecutionHistory(new[] { rejectedEntry }) };
+        Assert.True(PendingEffectQuery.WasActionRecentlyRejected(rejectedFrame, gyotenKey, 500));
+        Assert.False(PendingEffectQuery.WasActionRecentlyRejected(rejectedFrame with { Header = new(5_300, 1, 1) }, gyotenKey, 500));
+        var confirmedFrame = baseFrame with
+        {
+            ExecutionHistory = new ExecutionHistory(new[] { rejectedEntry with { State = ExecutionHistoryState.Confirmed } })
+        };
+        Assert.False(PendingEffectQuery.WasActionRecentlyRejected(confirmedFrame, gyotenKey, 500));
+
+        // 2. TargetQuery.IsDyingNonBossTarget：非首领/非木桩/非玩家且血量 <= 10% 返回 true。
+        var dyingAdd = HostileEntity(TargetId, new(0, 0, 2)) with { CurrentHp = 80_000, MaxHp = 1_000_000, IsBoss = false, IsDummy = false, IsPlayerCharacter = false };
+        Assert.True(TargetQuery.IsDyingNonBossTarget(in dyingAdd));
+        Assert.False(TargetQuery.IsDyingNonBossTarget(dyingAdd with { IsBoss = true }));
+        Assert.False(TargetQuery.IsDyingNonBossTarget(dyingAdd with { IsDummy = true }));
+        Assert.False(TargetQuery.IsDyingNonBossTarget(dyingAdd with { CurrentHp = 500_000 }));
+
+        // 3. HardcastGuard + CastCancelTracker：校验 MaxCastTimeMs 与断条后移动压力防抖（默认未 Reset 结构安全）。
+        var tracker = default(CastCancelTracker);
+        Assert.Equal(long.MinValue, tracker.LastCastCancelledAtMs);
+        var tightCastFrame = baseFrame with
+        {
+            WorldHints = new WorldHints { IsAvailable = true, MaxCastTimeMs = 900 }
+        };
+        Assert.True(HardcastGuard.CannotHardcast(tightCastFrame, 1_300));
+        Assert.False(HardcastGuard.CannotHardcast(tightCastFrame with { WorldHints = new WorldHints { IsAvailable = true, MaxCastTimeMs = 1_500 } }, 1_300));
+
+        var cancelEvent = new CombatEvent(CombatEventKind.CastCancelled, PlayerId, ReaperJobFacts.CommunioId, 5_000, 0, 1);
+        var cancelFrame = baseFrame with
+        {
+            Events = new CombatEventBatch(4_900, 5_000, new EventLoss(EventLossKind.Complete, null), new[] { cancelEvent })
+        };
+        tracker.Observe(cancelFrame, [ReaperJobFacts.CommunioId]);
+        Assert.Equal(5_000, tracker.LastCastCancelledAtMs);
+
+        var movePressureFrame = baseFrame with
+        {
+            Header = new(5_200, 1, 1),
+            WorldHints = new WorldHints { IsAvailable = true, IsPositionSafe = false, MaxCastTimeMs = 2_000 }
+        };
+        Assert.True(HardcastGuard.CannotHardcast(movePressureFrame, 1_300, tracker.LastCastCancelledAtMs));
+        Assert.False(HardcastGuard.CannotHardcast(movePressureFrame with { Header = new(5_600, 1, 1) }, 1_300, tracker.LastCastCancelledAtMs));
+
+        // 4. MeleeMitigationQuery.TryGetGuaranteedIncomingHitMs & TrySelectFeint(isPreparation)。
+        var raidwideFrame = baseFrame with
+        {
+            WorldHints = new WorldHints { IsAvailable = true, NextRaidwideInMs = 2_000 }
+        };
+        Assert.True(MeleeMitigationQuery.TryGetGuaranteedIncomingHitMs(raidwideFrame, null, 5_000, 450, 4_400, out var ttiMs));
+        Assert.Equal(2_000, ttiMs);
+        Assert.False(MeleeMitigationQuery.TryGetGuaranteedIncomingHitMs(raidwideFrame, null, 5_000, 450, 1_500, out _));
+
+        var feintFrame = baseFrame with
+        {
+            Entities = new[] { HostileEntity(TargetId, new(0, 0, 2)) },
+            EnemyList = new EnemyListSnapshot(Availability.Available, new[] { new EnemyListEntry(TargetId, 100) }),
+            ActionStates = new[] { ReadyState(ReaperActions.Feint, ReaperActions.Feint.CanonicalId) },
+        };
+        var req = new MitigationRequest(TargetId, 100, 7_500);
+        Assert.True(MeleeMitigationQuery.TrySelectFeint(feintFrame, in req, in ReaperActions.Feint, ReaperJobFacts.FeintRange, ReaperJobFacts.FeintStatus, out var feintNormal));
+        Assert.False(feintNormal.IsPreparation);
+        Assert.True(MeleeMitigationQuery.TrySelectFeint(feintFrame, in req, in ReaperActions.Feint, ReaperJobFacts.FeintRange, ReaperJobFacts.FeintStatus, out var feintPrep, isPreparation: true));
+        Assert.True(feintPrep.IsPreparation);
+    }
 }

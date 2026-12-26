@@ -474,7 +474,7 @@ public sealed class MonkCombatRunTests
     [InlineData(3f, false, false, "feint")]
     [InlineData(15f, false, false, "riddle-of-earth")]
     [InlineData(15f, true, false, "mantra")]
-    [InlineData(3f, false, true, null)]
+    [InlineData(3f, false, true, "riddle-of-earth")]
     public void PartyMitigationSelectsFeintRiddleOfEarthAndMantra(
         float distance,
         bool roeOnCd,

@@ -17,14 +17,21 @@ internal enum MudraGoal : byte
     Suiton = 7
 }
 
-/// <summary>忍者跨帧追踪器只读快照：携带当前结印意图、上次倒计时剩余毫秒数、进战基准与自身爆发节拍（零堆分配）。</summary>
+/// <summary>忍者跨帧追踪器只读快照：携带当前结印意图、上次倒计时剩余毫秒数、进战基准、自身爆发节拍与天地人早断时间戳（零堆分配）。</summary>
 internal readonly record struct NinjaTrackerSnapshot(
     MudraGoal MudraGoal,
     long? LastPrePullCountdownMs,
     long CombatStartSampledAtMs,
     SelfBurstCadenceSnapshot BurstCadence,
-    MeleeEngagementSnapshot MeleeEngagement)
+    MeleeEngagementSnapshot MeleeEngagement,
+    long LastTcjEarlyCancelledAtMs = long.MinValue)
 {
+    /// <summary>判断天地人是否在指定防抖窗内发生过提前中断。</summary>
+    public bool WasTcjCancelledRecently(ICombatFrame frame, long graceMs) =>
+        LastTcjEarlyCancelledAtMs != long.MinValue
+        && frame.Header.SampledAtMs >= LastTcjEarlyCancelledAtMs
+        && frame.Header.SampledAtMs - LastTcjEarlyCancelledAtMs <= graceMs;
+
     /// <summary>计算当前时间轴参考时刻（毫秒）；无战斗经过时长时回退本地进战采样差。</summary>
     public long TimelineNowMs(ICombatFrame frame)
     {
@@ -39,12 +46,13 @@ internal readonly record struct NinjaTrackerSnapshot(
 }
 
 /// <summary>
-/// 忍者跨帧运行态追踪器：维护倒计时水遁预备、倒计时取消清理、结印意图与自身爆发节拍，
+/// 忍者跨帧运行态追踪器：维护倒计时水遁预备、倒计时取消清理、结印意图、天地人早断防抖与自身爆发节拍，
 /// 向纯求值阶段提供只读快照 <see cref="NinjaTrackerSnapshot"/>。
 /// </summary>
 internal sealed class NinjaTracker
 {
     internal const long CountdownCancelThresholdMs = 1_000;
+    internal const long TcjCancelGraceMs = 2_000;
 
     private bool _hasObservedSession;
     private uint _territoryId;
@@ -56,6 +64,9 @@ internal sealed class NinjaTracker
     private MeleeEngagementTracker _meleeEngagement;
     private MudraGoal _mudraGoal;
     private long? _lastPrePullCountdownMs;
+    private bool _wasInTenChiJin;
+    private long _tcjStartedAtMs = long.MinValue;
+    private long _lastTcjEarlyCancelledAtMs = long.MinValue;
 
     /// <summary>重置所有跨帧追踪状态。</summary>
     public void Reset()
@@ -70,9 +81,12 @@ internal sealed class NinjaTracker
         _meleeEngagement.Reset();
         _mudraGoal = MudraGoal.None;
         _lastPrePullCountdownMs = null;
+        _wasInTenChiJin = false;
+        _tcjStartedAtMs = long.MinValue;
+        _lastTcjEarlyCancelledAtMs = long.MinValue;
     }
 
-    /// <summary>按帧观测战斗状态、自身爆发节拍、倒计时进度与倒计时取消事件，并清理过期结印意图。</summary>
+    /// <summary>按帧观测战斗状态、自身爆发节拍、天地人提前中断与倒计时进度，并清理过期结印意图。</summary>
     public void Observe(ICombatFrame frame, EntitySnapshot? target = null)
     {
         if (_hasObservedSession
@@ -98,6 +112,33 @@ internal sealed class NinjaTracker
         if (inCombat)
         {
             _lastPrePullCountdownMs = null;
+            if (frame.Player.IsDead == true)
+            {
+                _wasInTenChiJin = false;
+                _tcjStartedAtMs = long.MinValue;
+                _lastTcjEarlyCancelledAtMs = long.MinValue;
+            }
+            else
+            {
+                var hasTcj = NinjaPolicy.HasStatus(frame, TenChiJinStatus);
+                if (hasTcj)
+                {
+                    if (!_wasInTenChiJin)
+                        _tcjStartedAtMs = frame.Header.SampledAtMs;
+                    _wasInTenChiJin = true;
+                }
+                else if (_wasInTenChiJin)
+                {
+                    _wasInTenChiJin = false;
+                    var elapsedMs = _tcjStartedAtMs != long.MinValue
+                        ? frame.Header.SampledAtMs - _tcjStartedAtMs
+                        : long.MaxValue;
+                    if (elapsedMs < 5_500 && !NinjaPolicy.WasTcjCompletedNormally(frame, _tcjStartedAtMs))
+                        _lastTcjEarlyCancelledAtMs = frame.Header.SampledAtMs;
+                    _tcjStartedAtMs = long.MinValue;
+                }
+            }
+
             var resolvedTarget = target ?? (frame.CurrentTarget.ObjectId is { } tid && FrameQuery.TryFindEntity(frame, tid, out var ct)
                 ? ct
                 : (EntitySnapshot?)null);
@@ -106,6 +147,9 @@ internal sealed class NinjaTracker
             return;
         }
 
+        _wasInTenChiJin = false;
+        _tcjStartedAtMs = long.MinValue;
+        _lastTcjEarlyCancelledAtMs = long.MinValue;
         _meleeEngagement.Observe(frame, null, MeleeRange);
         _burstCadence.ObserveOwnBurst(frame, false);
 
@@ -141,7 +185,7 @@ internal sealed class NinjaTracker
 
     /// <summary>采集当前帧只读追踪器快照（纯函数，不修改内部状态）。</summary>
     public NinjaTrackerSnapshot CaptureSnapshot() =>
-        new(_mudraGoal, _lastPrePullCountdownMs, _combatStartSampledAtMs, _burstCadence.Snapshot, _meleeEngagement.Snapshot);
+        new(_mudraGoal, _lastPrePullCountdownMs, _combatStartSampledAtMs, _burstCadence.Snapshot, _meleeEngagement.Snapshot, _lastTcjEarlyCancelledAtMs);
 
     /// <summary>在 GCD 规则求值外部根据最终决策提交或清理结印意图。</summary>
     public void CommitGcdDecision(ICombatFrame frame, in ResolverResult result, MudraGoal startedGoal)

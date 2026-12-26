@@ -1,4 +1,5 @@
 using AEAssist4.CombatRoutine.Repository;
+using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Primitives;
 using Dalamud.Bindings.ImGui;
@@ -73,17 +74,17 @@ internal sealed partial class RotationPanel
 
     private void DrawAddRepositoryForm()
     {
-        UiText.Label(App.Loc("combat.repo_add_title")); // 添加外部 ACR 仓库
+        UiText.Label(SettingSearch.Label("combat.repo_add_title")); // 添加外部 ACR 仓库
 
         UiLayout.Width(360f, () =>
         {
-            _ = UiInput.Text(App.Loc("combat.repo_url_label") + "##ExternalAcrRepoUrl", ref _repoUrlInput, 512); // 仓库地址
+            _ = UiInput.Text(SettingSearch.Label("combat.repo_url_label") + "##ExternalAcrRepoUrl", ref _repoUrlInput, 512); // 仓库地址
         });
         UiTooltip.ForLast(App.Loc("combat.repo_url_hint")); // 支持 GitHub、Gitee 仓库地址或直链 acr-repo.json
 
         UiLayout.Width(240f, () =>
         {
-            _ = UiInput.Text(App.Loc("combat.repo_name_label") + "##ExternalAcrRepoLabel", ref _repoLabelInput, 64); // 备注名（可选）
+            _ = UiInput.Text(SettingSearch.Label("combat.repo_name_label") + "##ExternalAcrRepoLabel", ref _repoLabelInput, 64); // 备注名（可选）
         });
 
         if (ScaledButton.Draw(App.Loc("combat.repo_add_btn"))) // 添加并探查

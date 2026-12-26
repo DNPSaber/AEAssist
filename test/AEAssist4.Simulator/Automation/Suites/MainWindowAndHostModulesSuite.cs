@@ -1137,21 +1137,38 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
 
                 // 验证副本内精简浮岛状态卡可见并截图
                 const string DutyFlowOverlayWin = "###ae4_dutyflow_overlay";
+                var service = App.Resolve<DutyFlowService>();
                 var savedShowOverlay = dutyFlow.ShowInDutyOverlay;
                 var savedOverlayEncounter = session.World.Encounter;
                 try
                 {
                     dutyFlow.ShowInDutyOverlay = true;
-                    session.World.SetEncounter(default(EncounterSnapshot) with { InCombat = false, IsPvp = false, DutyState = DutyState.InProgress, TerritoryId = 1040u });
+                    session.World.SetHeader(1040u, 1);
+                    session.World.SetEncounter(default(EncounterSnapshot) with { DutyState = DutyState.InProgress, IsDutyStarted = true, TerritoryId = 1040u });
                     session.StepFrame(6);
-                    var ovWin = session.RequireWindow(DutyFlowOverlayWin);
-                    Require(ovWin.Visible, "DutyFlow overlay should be visible inside duty when ShowInDutyOverlay is enabled");
-                    session.ArrangeWindow(DutyFlowOverlayWin, 980f, 180f, ovWin.Size.X, ovWin.Size.Y);
-                    session.StepFrame(4);
+                    Require(session.RequireWindow(DutyFlowOverlayWin).Visible, "DutyFlow overlay should be visible inside duty when ShowInDutyOverlay is enabled");
+                    session.ArrangeWindow(DutyFlowOverlayWin, 980f, 180f);
+                    service.StartCycle();
+                    session.AdvanceWorld(1, 50);
+                    Require(service.GetDebugSnapshot().FlowSnapshot.TotalNodes > 0, "DutyFlow overlay needs an active progress bar");
+                    session.StepFrame(6);
+                    var width = session.RequireWindow(DutyFlowOverlayWin).Size.X;
+                    for (var frame = 1; frame <= 60; frame++)
+                    {
+                        session.StepFrame();
+                        var overlay = session.RequireWindow(DutyFlowOverlayWin);
+                        Require(overlay.Visible && overlay.Size.X == width,
+                            $"DutyFlow overlay width changed from {width} to {overlay.Size.X} at frame {frame}");
+                    }
                     session.CaptureWindow(DutyFlowOverlayWin, "05d_dutyflow_overlay.png");
+                    dutyFlow.ShowInDutyOverlay = false;
+                    session.StepFrame(2);
+                    Require(session.TryFindWindow(DutyFlowOverlayWin)?.Visible != true, "DutyFlow overlay should close when disabled");
                 }
                 finally
                 {
+                    service.StopCycle();
+                    dutyFlow.Enabled = initialDutyFlowEnabled;
                     dutyFlow.ShowInDutyOverlay = savedShowOverlay;
                     session.World.SetEncounter(savedOverlayEncounter);
                     session.StepFrame(2);
@@ -1461,6 +1478,8 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             session.Locate(MainWin, UiWidgetRole.Selectable, label: App.Loc("module.home")).Click();
             session.StepFrame(4);
         });
+
+        GlobalSearchSuite.Run(session);
     }
 
     private static void ExpectFullyVisible(UiLocator locator)

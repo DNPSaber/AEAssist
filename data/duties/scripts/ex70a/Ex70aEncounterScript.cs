@@ -441,10 +441,10 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
                     var rightCenter = ArenaCenterXZ + new Vector2(5f + 10f * x, -10f + 10f * z);
                     sink.SubmitHazard(HazardSpec.Rect(
                         leftCenter, 0f, 5f, 5f, world.NowSec, world.NowSec + 1.0f,
-                        backLengthYalms: 5f, id: idBase++, dangerWeight: 2.5f));
+                        backLengthYalms: 5f, id: idBase++, dangerWeight: 2.5f, actionId: 36840u));
                     sink.SubmitHazard(HazardSpec.Rect(
                         rightCenter, 0f, 5f, 5f, world.NowSec, world.NowSec + 1.0f,
-                        backLengthYalms: 5f, id: idBase++, dangerWeight: 2.5f));
+                        backLengthYalms: 5f, id: idBase++, dangerWeight: 2.5f, actionId: 36840u));
                 }
             }
         }
@@ -480,6 +480,8 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
         private int _spikeCount;
         private readonly BoulderEntry[] _boulders = new BoulderEntry[MaxBoulders];
         private int _boulderCount;
+        private Vector2 _lastRealBoulderOrigin;
+        private float _lastRealBoulderStartSec = -1000f;
         private Vector2 _lastBossPosXZ = ArenaCenterXZ;
         private float _lastNowSec;
         private uint _nextSeq = 1u;
@@ -490,6 +492,8 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
         {
             _spikeCount = 0;
             _boulderCount = 0;
+            _lastRealBoulderOrigin = Vector2.Zero;
+            _lastRealBoulderStartSec = -1000f;
             _lastBossPosXZ = ArenaCenterXZ;
             _nextSeq = 1u;
         }
@@ -562,29 +566,114 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
                         return;
                     }
                 }
+                if (_spikeCount < MaxSpikes)
+                {
+                    _spikes[_spikeCount++] = new SpikeEntry
+                    {
+                        ShapeIdx = shapeIdx,
+                        OriginXZ = origin,
+                        StartSec = nowSec,
+                        EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 1.7f,
+                        Id = 70200u + (_nextSeq++ & 0x7Fu)
+                    };
+                }
             }
             else if (cast.ActionId == 39261u)
             {
                 var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                var castEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + 1.5f;
+                var updated = false;
                 for (var i = 0; i < _boulderCount; i++)
                 {
-                    if (_boulders[i].EntityId == caster.EntityId || Vector2.DistanceSquared(_boulders[i].OriginXZ, origin) < 4f)
+                    if (_boulders[i].EntityId == caster.EntityId || Vector2.DistanceSquared(_boulders[i].OriginXZ, origin) < 6.25f)
                     {
+                        _boulders[i].EntityId = caster.EntityId;
                         _boulders[i].OriginXZ = origin;
-                        _boulders[i].EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 1.5f;
-                        return;
+                        _boulders[i].EndSec = castEnd;
+                        updated = true;
+                        break;
                     }
                 }
-                if (_boulderCount < MaxBoulders)
+                if (!updated && _boulderCount < MaxBoulders)
                 {
                     _boulders[_boulderCount++] = new BoulderEntry
                     {
                         EntityId = caster.EntityId,
                         OriginXZ = origin,
                         StartSec = nowSec,
-                        EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 1.5f,
+                        EndSec = castEnd,
                         Id = 70350u + (_nextSeq++ & 0x7Fu)
                     };
+                }
+
+                var dt = nowSec - _lastRealBoulderStartSec;
+                if (dt >= 0.8f && dt <= 1.8f)
+                {
+                    var step = origin - _lastRealBoulderOrigin;
+                    var stepLen = step.Length();
+                    if (stepLen >= 4.0f && stepLen <= 6.0f)
+                    {
+                        for (var k = 1; k <= 2; k++)
+                        {
+                            var predPos = origin + step * k;
+                            if (predPos.X < 80f || predPos.X > 120f || predPos.Y < 85f || predPos.Y > 115f)
+                                break;
+                            var exists = false;
+                            for (var i = 0; i < _boulderCount; i++)
+                            {
+                                if (Vector2.DistanceSquared(_boulders[i].OriginXZ, predPos) < 6.25f)
+                                {
+                                    exists = true;
+                                    break;
+                                }
+                            }
+                            if (!exists && _boulderCount < MaxBoulders)
+                            {
+                                _boulders[_boulderCount++] = new BoulderEntry
+                                {
+                                    EntityId = 0UL,
+                                    OriginXZ = predPos,
+                                    StartSec = nowSec,
+                                    EndSec = castEnd + 1.2f * k,
+                                    Id = 70350u + (_nextSeq++ & 0x7Fu)
+                                };
+                            }
+                        }
+                    }
+                }
+                _lastRealBoulderOrigin = origin;
+                _lastRealBoulderStartSec = nowSec;
+            }
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is >= 36853u and <= 36857u)
+            {
+                var shapeIdx = (byte)(cast.ActionId - 36853u);
+                var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                for (var i = 0; i < _spikeCount; i++)
+                {
+                    if (_spikes[i].ShapeIdx == shapeIdx
+                        && (Vector2.DistanceSquared(_spikes[i].OriginXZ, origin) < 9f || _spikes[i].EndSec <= nowSec + 0.15f))
+                    {
+                        RemoveSpikeAt(i);
+                        return;
+                    }
+                }
+            }
+            else if (cast.ActionId == 39261u)
+            {
+                var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                for (var i = 0; i < _boulderCount; i++)
+                {
+                    if (_boulders[i].EntityId == caster.EntityId
+                        || Vector2.DistanceSquared(_boulders[i].OriginXZ, origin) < 4f
+                        || _boulders[i].EndSec <= nowSec + 0.15f)
+                    {
+                        RemoveBoulderAt(i);
+                        return;
+                    }
                 }
             }
         }
@@ -593,13 +682,64 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
         {
             if (cast.ActionId is >= 36853u and <= 36857u)
             {
-                if (_spikeCount > 0)
-                    RemoveSpikeAt(0);
+                if (_spikeCount <= 0)
+                    return;
+                var shapeIdx = (byte)(cast.ActionId - 36853u);
+                var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                var remIdx = -1;
+                var bestDistSq = 9f;
+                for (var i = 0; i < _spikeCount; i++)
+                {
+                    if (_spikes[i].ShapeIdx != shapeIdx)
+                        continue;
+                    var dSq = Vector2.DistanceSquared(_spikes[i].OriginXZ, origin);
+                    if (dSq < bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        remIdx = i;
+                    }
+                }
+                if (remIdx < 0)
+                {
+                    for (var i = 0; i < _spikeCount; i++)
+                    {
+                        if (_spikes[i].ShapeIdx == shapeIdx)
+                        {
+                            remIdx = i;
+                            break;
+                        }
+                    }
+                }
+                RemoveSpikeAt(remIdx >= 0 ? remIdx : 0);
             }
             else if (cast.ActionId == 39261u)
             {
-                if (_boulderCount > 0)
-                    RemoveBoulderAt(0);
+                if (_boulderCount <= 0)
+                    return;
+                var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                var remIdx = -1;
+                for (var i = 0; i < _boulderCount; i++)
+                {
+                    if (_boulders[i].EntityId == caster.EntityId)
+                    {
+                        remIdx = i;
+                        break;
+                    }
+                }
+                if (remIdx < 0)
+                {
+                    var bestDistSq = 4f;
+                    for (var i = 0; i < _boulderCount; i++)
+                    {
+                        var dSq = Vector2.DistanceSquared(_boulders[i].OriginXZ, origin);
+                        if (dSq < bestDistSq)
+                        {
+                            bestDistSq = dSq;
+                            remIdx = i;
+                        }
+                    }
+                }
+                RemoveBoulderAt(remIdx >= 0 ? remIdx : 0);
             }
         }
 
@@ -611,47 +751,95 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
 
             for (var i = _spikeCount - 1; i >= 0; i--)
             {
-                if (world.NowSec > _spikes[i].EndSec + 1.0f)
+                if (world.NowSec > _spikes[i].EndSec + 0.05f)
                     RemoveSpikeAt(i);
             }
             for (var i = _boulderCount - 1; i >= 0; i--)
             {
-                if (world.NowSec > _boulders[i].EndSec + 1.0f)
+                if (world.NowSec > _boulders[i].EndSec + 0.05f)
                     RemoveBoulderAt(i);
             }
+            SortSpikes();
+            SortBoulders();
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
-            var spikeEmit = _spikeCount > 3 ? 3 : _spikeCount;
-            for (var i = 0; i < spikeEmit; i++)
+            if (_spikeCount > 0)
             {
-                var spec = BuildSpikeHazard(in _spikes[i]);
-                if (i == 0)
-                    sink.SubmitHazard(in spec);
-                else
-                    sink.SubmitFutureHazard(in spec);
+                var earliestSpike = _spikes[0].EndSec;
+                var spikeEmit = _spikeCount > 4 ? 4 : _spikeCount;
+                for (var i = 0; i < spikeEmit; i++)
+                {
+                    ref readonly var s = ref _spikes[i];
+                    // Expose adjacent overlapping 1.2s spike waves together so the solver avoids stepping into the next ring.
+                    var isCurrentSpike = s.EndSec <= earliestSpike + 1.3f;
+                    if (!isCurrentSpike && s.EndSec > earliestSpike + 2.6f)
+                        continue;
+                    var startSec = MathF.Max(world.NowSec, s.EndSec - (isCurrentSpike ? 2.6f : 1.4f));
+                    var spec = BuildSpikeHazard(in s, startSec, isCurrentSpike ? 4.0f : 2.0f);
+                    if (isCurrentSpike)
+                        sink.SubmitHazard(in spec);
+                    else
+                        sink.SubmitFutureHazard(in spec);
+                }
             }
 
-            var boulderEmit = _boulderCount > 3 ? 3 : _boulderCount;
-            for (var i = 0; i < boulderEmit; i++)
+            if (_boulderCount > 0)
             {
-                ref readonly var b = ref _boulders[i];
-                var spec = HazardSpec.Circle(b.OriginXZ, 13f, b.StartSec, b.EndSec, id: b.Id, dangerWeight: 2.0f);
-                if (i == 0)
-                    sink.SubmitHazard(in spec);
-                else
-                    sink.SubmitFutureHazard(in spec);
+                var earliestBoulder = _boulders[0].EndSec;
+                var boulderEmit = _boulderCount > 4 ? 4 : _boulderCount;
+                for (var i = 0; i < boulderEmit; i++)
+                {
+                    ref readonly var b = ref _boulders[i];
+                    var startSec = MathF.Max(world.NowSec, b.EndSec - 4.2f);
+                    var isCurrentBoulder = b.EndSec <= earliestBoulder + 2.6f;
+                    var spec = HazardSpec.Circle(b.OriginXZ, 13f, startSec, b.EndSec, id: b.Id, dangerWeight: isCurrentBoulder ? 4.0f : 2.0f, actionId: 39261u);
+                    if (isCurrentBoulder)
+                        sink.SubmitHazard(in spec);
+                    else
+                        sink.SubmitFutureHazard(in spec);
+                }
             }
         }
 
-        private static HazardSpec BuildSpikeHazard(in SpikeEntry s) => s.ShapeIdx switch
+        private void SortSpikes()
         {
-            0 => HazardSpec.Donut(s.OriginXZ, 20f, 25f, s.StartSec, s.EndSec, id: s.Id, dangerWeight: 2.0f),
-            1 => HazardSpec.Donut(s.OriginXZ, 25f, 30f, s.StartSec, s.EndSec, id: s.Id, dangerWeight: 2.0f),
-            2 => HazardSpec.Donut(s.OriginXZ, 30f, 35f, s.StartSec, s.EndSec, id: s.Id, dangerWeight: 2.0f),
-            3 => HazardSpec.Donut(s.OriginXZ, 35f, 40f, s.StartSec, s.EndSec, id: s.Id, dangerWeight: 2.0f),
-            _ => HazardSpec.Rect(s.OriginXZ, 0f, 40f, 2.5f, s.StartSec, s.EndSec, backLengthYalms: 0f, id: s.Id, dangerWeight: 2.0f)
+            for (var i = 1; i < _spikeCount; i++)
+            {
+                var key = _spikes[i];
+                var j = i - 1;
+                while (j >= 0 && _spikes[j].EndSec > key.EndSec)
+                {
+                    _spikes[j + 1] = _spikes[j];
+                    j--;
+                }
+                _spikes[j + 1] = key;
+            }
+        }
+
+        private void SortBoulders()
+        {
+            for (var i = 1; i < _boulderCount; i++)
+            {
+                var key = _boulders[i];
+                var j = i - 1;
+                while (j >= 0 && _boulders[j].EndSec > key.EndSec)
+                {
+                    _boulders[j + 1] = _boulders[j];
+                    j--;
+                }
+                _boulders[j + 1] = key;
+            }
+        }
+
+        private static HazardSpec BuildSpikeHazard(in SpikeEntry s, float startSec, float dangerWeight) => s.ShapeIdx switch
+        {
+            0 => HazardSpec.Donut(s.OriginXZ, 20f, 25f, startSec, s.EndSec, id: s.Id, dangerWeight: dangerWeight, actionId: 36853u + s.ShapeIdx),
+            1 => HazardSpec.Donut(s.OriginXZ, 25f, 30f, startSec, s.EndSec, id: s.Id, dangerWeight: dangerWeight, actionId: 36853u + s.ShapeIdx),
+            2 => HazardSpec.Donut(s.OriginXZ, 30f, 35f, startSec, s.EndSec, id: s.Id, dangerWeight: dangerWeight, actionId: 36853u + s.ShapeIdx),
+            3 => HazardSpec.Donut(s.OriginXZ, 35f, 40f, startSec, s.EndSec, id: s.Id, dangerWeight: dangerWeight, actionId: 36853u + s.ShapeIdx),
+            _ => HazardSpec.Rect(s.OriginXZ, 0f, 40f, 2.5f, startSec, s.EndSec, backLengthYalms: 0f, id: s.Id, dangerWeight: dangerWeight, actionId: 36853u + s.ShapeIdx)
         };
 
         private void RemoveSpikeAt(int idx)
@@ -865,14 +1053,15 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
             {
                 var hazard = _stanceActionId switch
                 {
-                    36808u => HazardSpec.Cone(_stanceOriginXZ, _stanceFacingRad, 50f, 40f * DegToRad, _stanceStartSec, _stanceEndSec, id: 70400u, dangerWeight: 2.5f),
-                    36812u => HazardSpec.Cone(_stanceOriginXZ, _stanceFacingRad, 24f, 90f * DegToRad, _stanceStartSec, _stanceEndSec, id: 70401u, dangerWeight: 2.5f),
-                    _ => HazardSpec.Donut(_stanceOriginXZ, 8f, 30f, _stanceStartSec, _stanceEndSec, id: 70402u, dangerWeight: 2.5f)
+                    36808u => HazardSpec.Cone(_stanceOriginXZ, _stanceFacingRad, 50f, 40f * DegToRad, _stanceStartSec, _stanceEndSec, id: 70400u, dangerWeight: 4.5f, actionId: 36808u),
+                    36812u => HazardSpec.Cone(_stanceOriginXZ, _stanceFacingRad, 24.8f, 90f * DegToRad, _stanceStartSec, _stanceEndSec, id: 70401u, dangerWeight: 4.5f, actionId: 36812u),
+                    _ => HazardSpec.Donut(_stanceOriginXZ, 8f, 30f, _stanceStartSec, _stanceEndSec, id: 70402u, dangerWeight: 4.5f, actionId: _stanceActionId)
                 };
                 sink.SubmitHazard(in hazard);
             }
 
-            if (_charringActive && world.NowSec >= _stanceEndSec - 1.0f)
+            // Wait until the stance cleave/donut finishes before pulling players toward support stacks.
+            if (_charringActive && !_stanceActive)
             {
                 var selfIsSupport = world.Player.Role is JobRole.Tank or JobRole.Healer;
                 if (selfIsSupport)
@@ -886,7 +1075,7 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
                         {
                             sink.SubmitHazard(HazardSpec.Circle(
                                 m.PosXZ, 4f, _charringStartSec, _charringEndSec,
-                                HazardCertainty.AllyOwnedDynamic, m.EntityId, 70410u + (uint)i, dangerWeight: 1.5f));
+                                HazardCertainty.AllyOwnedDynamic, m.EntityId, 70410u + (uint)i, dangerWeight: 1.5f, actionId: 36816u));
                         }
                     }
                 }
@@ -930,13 +1119,13 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
             for (var i = 0; i < _crossCount; i++)
             {
                 ref readonly var c = ref _crosses[i];
-                sink.SubmitHazard(HazardSpec.Cross(c.OriginXZ, c.FacingRad, 40f, 2.5f, c.StartSec, c.EndSec, id: c.Id, dangerWeight: 2.2f));
+                sink.SubmitHazard(HazardSpec.Cross(c.OriginXZ, c.FacingRad, 40f, 2.5f, c.StartSec, c.EndSec, id: c.Id, dangerWeight: 2.2f, actionId: 36814u));
             }
 
             for (var i = 0; i < _puddleCount; i++)
             {
                 ref readonly var p = ref _puddles[i];
-                sink.SubmitHazard(HazardSpec.Circle(p.OriginXZ, 6f, p.StartSec, p.EndSec, id: p.Id, dangerWeight: 2.0f));
+                sink.SubmitHazard(HazardSpec.Circle(p.OriginXZ, 6f, p.StartSec, p.EndSec, id: p.Id, dangerWeight: 2.0f, actionId: 36815u));
             }
         }
 
@@ -1130,19 +1319,19 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
             if (_volcanoActive)
             {
                 sink.SubmitHazard(HazardSpec.Circle(
-                    _volcanoOriginXZ, 20f, _volcanoStartSec, _volcanoEndSec, id: 70660u, dangerWeight: 2.5f));
+                    _volcanoOriginXZ, 20f, _volcanoStartSec, _volcanoEndSec, id: 70660u, dangerWeight: 2.5f, actionId: 36837u));
             }
             for (var i = 0; i < _puddleCount; i++)
             {
                 ref readonly var p = ref _puddles[i];
                 sink.SubmitHazard(HazardSpec.Circle(
-                    p.OriginXZ, 2f, p.StartSec, p.EndSec, id: p.Id, dangerWeight: 1.8f));
+                    p.OriginXZ, 2f, p.StartSec, p.EndSec, id: p.Id, dangerWeight: 1.8f, actionId: 36836u));
             }
             if (_crossActive && !_stanceCataclysm.HasActiveChillingCataclysm)
             {
                 sink.SubmitHazard(HazardSpec.Rect(
                     _crossOriginXZ, _crossFacingRad, 60f, 12.5f, _crossStartSec, _crossEndSec,
-                    backLengthYalms: 0f, id: 70670u, dangerWeight: 2.5f));
+                    backLengthYalms: 0f, id: 70670u, dangerWeight: 2.5f, actionId: 36827u));
             }
         }
 
@@ -1282,7 +1471,7 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
             {
                 sink.SubmitHazard(HazardSpec.Cone(
                     _posXZ, _facingRad, 40f, 165f * DegToRad, _startSec, _coneEndSec,
-                    id: 70700u, dangerWeight: 2.5f));
+                    id: 70700u, dangerWeight: 2.5f, actionId: 36890u));
             }
         }
     }
@@ -1505,7 +1694,7 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
                         {
                             sink.SubmitHazard(HazardSpec.Circle(
                                 target.PosXZ, 16f, e.StartSec, e.EndSec,
-                                HazardCertainty.AllyOwnedDynamic, e.TargetEntityId, e.Id, dangerWeight: 2.5f));
+                                HazardCertainty.AllyOwnedDynamic, e.TargetEntityId, e.Id, dangerWeight: 2.5f, actionId: 36842u));
                         }
                         break;
                     case EntryKind.Spread5:
@@ -1513,7 +1702,7 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
                         {
                             sink.SubmitHazard(HazardSpec.Circle(
                                 target.PosXZ, 5f, e.StartSec, e.EndSec,
-                                HazardCertainty.AllyOwnedDynamic, e.TargetEntityId, e.Id, dangerWeight: 2.0f));
+                                HazardCertainty.AllyOwnedDynamic, e.TargetEntityId, e.Id, dangerWeight: 2.0f, actionId: 36845u));
                         }
                         break;
                     case EntryKind.ThunderSpread8:
@@ -1521,7 +1710,7 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
                         {
                             sink.SubmitHazard(HazardSpec.Circle(
                                 target.PosXZ, 8f, e.StartSec, e.EndSec,
-                                HazardCertainty.AllyOwnedDynamic, e.TargetEntityId, e.Id, dangerWeight: 2.0f));
+                                HazardCertainty.AllyOwnedDynamic, e.TargetEntityId, e.Id, dangerWeight: 2.0f, actionId: 36846u));
                         }
                         break;
                     case EntryKind.FireStack3Hit:
@@ -1864,7 +2053,7 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
             for (var i = 0; i < _featherCount && emitted < 2; i++)
             {
                 ref readonly var f = ref _feathers[i];
-                var spec = HazardSpec.Circle(f.OriginXZ, 20f, f.StartSec, f.EndSec, id: f.Id, dangerWeight: 1.5f);
+                var spec = HazardSpec.Circle(f.OriginXZ, 20f, f.StartSec, f.EndSec, id: f.Id, dangerWeight: 1.5f, actionId: 36831u);
                 if (emitted == 0)
                     sink.SubmitHazard(in spec);
                 else
@@ -1892,7 +2081,7 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
                         if (hasDead || _blightedCount < 6)
                         {
                             sink.SubmitHazard(HazardSpec.Circle(
-                                feather.PosXZ, 8f, b.StartSec, b.EndSec, id: b.Id, dangerWeight: 2.2f));
+                                feather.PosXZ, 8f, b.StartSec, b.EndSec, id: b.Id, dangerWeight: 2.2f, actionId: 36833u));
                         }
                         else
                         {
@@ -1913,7 +2102,7 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
             {
                 sink.SubmitHazard(HazardSpec.Cone(
                     _breathOriginXZ, _breathFacingRad, 50f, 67.5f * DegToRad, _breathStartSec, _breathEndSec,
-                    id: 70950u, dangerWeight: 2.5f));
+                    id: 70950u, dangerWeight: 2.5f, actionId: 36895u));
             }
 
             for (var i = 0; i < _lineCount; i++)
@@ -1921,7 +2110,7 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
                 ref readonly var l = ref _lines[i];
                 sink.SubmitHazard(HazardSpec.Rect(
                     l.OriginXZ, l.FacingRad, 50f, 2.5f, l.StartSec, l.EndSec,
-                    backLengthYalms: 0f, id: l.Id, dangerWeight: 2.2f));
+                    backLengthYalms: 0f, id: l.Id, dangerWeight: 2.2f, actionId: 36835u));
             }
         }
 
@@ -2128,7 +2317,7 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
             for (var i = 0; i < _puddleCount; i++)
             {
                 ref readonly var p = ref _puddles[i];
-                sink.SubmitHazard(HazardSpec.Circle(p.OriginXZ, 6f, p.StartSec, p.EndSec, id: p.Id, dangerWeight: 2.0f));
+                sink.SubmitHazard(HazardSpec.Circle(p.OriginXZ, 6f, p.StartSec, p.EndSec, id: p.Id, dangerWeight: 2.0f, actionId: 36863u));
             }
         }
     }
@@ -2308,7 +2497,7 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
             {
                 sink.SubmitHazard(HazardSpec.Cone(
                     _echoOriginXZ, _echoFacingRad, 40f, 10f * DegToRad, _echoStartSec, _echoEndSec,
-                    id: 71100u, dangerWeight: 2.0f));
+                    id: 71100u, dangerWeight: 2.0f, actionId: 36870u));
             }
         }
     }

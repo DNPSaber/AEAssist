@@ -56,9 +56,23 @@ public sealed class RollingWalkablePatch : IWalkableDomain
     private int _hullCount;
     private float _hullExpandRadius = 1.5f;
     private int _softObstacleHead;
+    private bool _hasNavexSupport = true;
+
+    /// <summary>内容变更递增版本号（供异步输入槽跳过重复全量拷贝）。</summary>
+    public int Version { get; private set; }
 
     /// <summary>是否处于 Navex 接入模式。</summary>
-    public bool HasNavexSupport { get; set; } = true;
+    public bool HasNavexSupport
+    {
+        get => _hasNavexSupport;
+        set
+        {
+            if (_hasNavexSupport == value)
+                return;
+            _hasNavexSupport = value;
+            Version++;
+        }
+    }
     /// <summary>当前生效的会话纪元。</summary>
     public ulong SessionEpoch => _sessionEpoch;
     /// <summary>当前锚点记录的垂直高度 Y（未记录时为 0）。</summary>
@@ -88,6 +102,7 @@ public sealed class RollingWalkablePatch : IWalkableDomain
         _hullCount = 0;
         Array.Clear(_softObstacles);
         _softObstacleHead = 0;
+        Version++;
     }
 
     /// <summary>原地拷贝另一份局部可行走位图（零堆分配，供异步求解输入槽跨线程快照复用）。</summary>
@@ -112,7 +127,8 @@ public sealed class RollingWalkablePatch : IWalkableDomain
         _hullCount = source._hullCount;
         _hullExpandRadius = source._hullExpandRadius;
         _softObstacleHead = source._softObstacleHead;
-        HasNavexSupport = source.HasNavexSupport;
+        _hasNavexSupport = source._hasNavexSupport;
+        Version++;
     }
 
     /// <summary>更新滚动锚点；纪元变化时整块清零。</summary>
@@ -138,14 +154,23 @@ public sealed class RollingWalkablePatch : IWalkableDomain
             && _hasAnchorElevation
             && MathF.Abs(elevationY - _anchorElevationY) > FloorElevationResetThresholdYalms;
         var invalidated = epochInvalidated || elevationInvalidated;
+        var changed = false;
         if (invalidated)
+        {
             Reset();
+            changed = true;
+        }
 
-        _sessionEpoch = sessionEpoch;
-        if (hasElevationY)
+        if (_sessionEpoch != sessionEpoch)
+        {
+            _sessionEpoch = sessionEpoch;
+            changed = true;
+        }
+        if (hasElevationY && (!_hasAnchorElevation || _anchorElevationY != elevationY))
         {
             _anchorElevationY = elevationY;
             _hasAnchorElevation = true;
+            changed = true;
         }
 
         var desiredX = (int)MathF.Floor(playerPos.X / CellSizeYalms) - (GridSide / 2);
@@ -155,13 +180,18 @@ public sealed class RollingWalkablePatch : IWalkableDomain
             _anchorCellX = desiredX;
             _anchorCellZ = desiredZ;
             _hasAnchor = true;
+            Version++;
             return invalidated;
         }
 
         var shiftX = desiredX - _anchorCellX;
         var shiftZ = desiredZ - _anchorCellZ;
         if (shiftX == 0 && shiftZ == 0)
+        {
+            if (changed)
+                Version++;
             return invalidated;
+        }
 
         Span<WalkableCellState> scratch = stackalloc WalkableCellState[CellCount];
         scratch.Clear();
@@ -180,6 +210,7 @@ public sealed class RollingWalkablePatch : IWalkableDomain
         scratch.CopyTo(_cells);
         _anchorCellX = desiredX;
         _anchorCellZ = desiredZ;
+        Version++;
         return invalidated;
     }
 
@@ -189,11 +220,18 @@ public sealed class RollingWalkablePatch : IWalkableDomain
         if (!_hasAnchor || waypoints.Length == 0)
             return 0;
         if (waypoints.Length == 1)
-            return StampCapsule(waypoints[0], waypoints[0], capsuleRadiusYalms);
+        {
+            var single = StampCapsule(waypoints[0], waypoints[0], capsuleRadiusYalms);
+            if (single > 0)
+                Version++;
+            return single;
+        }
 
         var marked = 0;
         for (var i = 0; i < waypoints.Length - 1; i++)
             marked += StampCapsule(waypoints[i], waypoints[i + 1], capsuleRadiusYalms);
+        if (marked > 0)
+            Version++;
         return marked;
     }
 
@@ -269,6 +307,7 @@ public sealed class RollingWalkablePatch : IWalkableDomain
         _footprintHead = (_footprintHead + 1) % FootprintCapacity;
         if (_footprintCount < FootprintCapacity)
             _footprintCount++;
+        Version++;
     }
 
     /// <summary>降级模式下基于实体位置更新保守凸包。</summary>
@@ -279,6 +318,7 @@ public sealed class RollingWalkablePatch : IWalkableDomain
         if (n == 0)
         {
             _hullCount = 0;
+            Version++;
             return 0;
         }
 
@@ -308,6 +348,7 @@ public sealed class RollingWalkablePatch : IWalkableDomain
             for (var i = 0; i < unique; i++)
                 _hullVertices[i] = _hullWork[i];
             _hullCount = unique;
+            Version++;
             return _hullCount;
         }
 
@@ -326,6 +367,7 @@ public sealed class RollingWalkablePatch : IWalkableDomain
             _hullVertices[k++] = _hullWork[i];
         }
         _hullCount = Math.Max(0, k - 1);
+        Version++;
         return _hullCount;
     }
 
@@ -337,6 +379,7 @@ public sealed class RollingWalkablePatch : IWalkableDomain
             return;
         _softObstacles[_softObstacleHead] = new SoftBlockedDirection(originPos, blockedDir / len, nowSec + MathF.Max(0.1f, durationSec));
         _softObstacleHead = (_softObstacleHead + 1) % SoftObstacleCapacity;
+        Version++;
     }
 
     /// <summary>判断某次移动是否命中未过期的受阻方向软障碍。</summary>
@@ -488,7 +531,11 @@ public sealed class RollingWalkablePatch : IWalkableDomain
     {
         if (!TryWorldToCell(worldPos, out var gx, out var gz))
             return false;
-        _cells[(gz * GridSide) + gx] = state;
+        var idx = (gz * GridSide) + gx;
+        if (_cells[idx] == state)
+            return true;
+        _cells[idx] = state;
+        Version++;
         return true;
     }
 
@@ -599,15 +646,20 @@ public sealed class RollingWalkablePatch : IWalkableDomain
     private readonly record struct SoftBlockedDirection(Vector2 Origin, Vector2 DirUnit, float ExpireSec);
 }
 
-/// <summary>组合可行走域值类型（场地边界 + 可选走廊滚动位图 + 可选动态地面拓扑网格）。</summary>
+/// <summary>组合可行走域值类型（场地边界 + 可选走廊滚动位图 + 可选动态地面拓扑网格 + 可选运行时学习即死边界）。</summary>
 public readonly struct WalkableDomain : IWalkableDomain
 {
     /// <summary>创建组合可行走域。</summary>
-    public WalkableDomain(ArenaBounds arena, RollingWalkablePatch? corridorPatch = null, DynamicFloorGrid? floorGrid = null)
+    public WalkableDomain(
+        ArenaBounds arena,
+        RollingWalkablePatch? corridorPatch = null,
+        DynamicFloorGrid? floorGrid = null,
+        ArenaBounds learnedDeathwall = default)
     {
         Arena = arena;
         CorridorPatch = corridorPatch;
         FloorGrid = floorGrid;
+        LearnedDeathwall = learnedDeathwall;
     }
 
     /// <summary>Boss 场地边界。</summary>
@@ -616,6 +668,8 @@ public readonly struct WalkableDomain : IWalkableDomain
     public RollingWalkablePatch? CorridorPatch { get; }
     /// <summary>可选动态地面物理拓扑网格。</summary>
     public DynamicFloorGrid? FloorGrid { get; }
+    /// <summary>可选运行时在线学习的逻辑即死边界（默认 Unbounded）。</summary>
+    public ArenaBounds LearnedDeathwall { get; }
 
     /// <summary>从固定场地快速构造。</summary>
     public static WalkableDomain FromArena(ArenaBounds arena) => new(arena, null, null);
@@ -623,37 +677,49 @@ public readonly struct WalkableDomain : IWalkableDomain
     public static WalkableDomain FromCorridor(RollingWalkablePatch patch) => new(ArenaBounds.CreateUnbounded(), patch, null);
 
     /// <inheritdoc />
-    public bool ContainsWalkable(Vector2 point, float nowSec, float extraMargin = 0f) =>
-        (Arena.IsUnbounded || Arena.ContainsPlayer(point, extraMargin)) &&
-        (CorridorPatch is null || CorridorPatch.ContainsWalkable(point, nowSec, extraMargin)) &&
-        (FloorGrid is not { HasData: true } || FloorGrid.ContainsReachableWalkable(point, Arena.IsUnbounded, extraMargin));
+    public bool ContainsWalkable(Vector2 point, float nowSec, float extraMargin = 0f)
+    {
+        var effectiveUnbounded = Arena.IsUnbounded && LearnedDeathwall.IsUnbounded;
+        return (Arena.IsUnbounded || Arena.ContainsPlayer(point, extraMargin)) &&
+               (LearnedDeathwall.IsUnbounded || LearnedDeathwall.ContainsPlayer(point, extraMargin)) &&
+               (CorridorPatch is null || CorridorPatch.ContainsWalkable(point, nowSec, extraMargin)) &&
+               (FloorGrid is not { HasData: true } || FloorGrid.ContainsReachableWalkable(point, effectiveUnbounded, extraMargin));
+    }
 
-    /// <summary>校验瞬移落点物理地面可行性（交集为场地边界、走廊补丁与动态地面物理层，忽略步行连通性）。</summary>
-    public bool ContainsLandingFloor(Vector2 point, float nowSec, float extraMargin = 0f) =>
-        (Arena.IsUnbounded || Arena.ContainsPlayer(point, extraMargin)) &&
-        (CorridorPatch is null || CorridorPatch.ContainsWalkable(point, nowSec, extraMargin)) &&
-        (FloorGrid is not { HasData: true } || FloorGrid.ContainsPhysicalFloor(point, Arena.IsUnbounded, extraMargin));
+    /// <summary>校验瞬移落点物理地面可行性（交集为场地边界、学习即死边界、走廊补丁与动态地面物理层，忽略步行连通性）。</summary>
+    public bool ContainsLandingFloor(Vector2 point, float nowSec, float extraMargin = 0f)
+    {
+        var effectiveUnbounded = Arena.IsUnbounded && LearnedDeathwall.IsUnbounded;
+        return (Arena.IsUnbounded || Arena.ContainsPlayer(point, extraMargin)) &&
+               (LearnedDeathwall.IsUnbounded || LearnedDeathwall.ContainsPlayer(point, extraMargin)) &&
+               (CorridorPatch is null || CorridorPatch.ContainsWalkable(point, nowSec, extraMargin)) &&
+               (FloorGrid is not { HasData: true } || FloorGrid.ContainsPhysicalFloor(point, effectiveUnbounded, extraMargin));
+    }
 
     /// <summary>严格校验地面滑步/冲刺落点（同时满足已证实物理地面与步行连通，无界模式下绝不盲冲入 Unknown 虚空）。</summary>
-    public bool ContainsConfirmedSlideLanding(Vector2 point, float nowSec, float extraMargin = 0f) =>
-        (Arena.IsUnbounded || Arena.ContainsPlayer(point, extraMargin)) &&
-        (CorridorPatch is null || CorridorPatch.ContainsWalkable(point, nowSec, extraMargin)) &&
-        (FloorGrid is not { HasData: true }
-            || (FloorGrid.ContainsConfirmedPhysicalFloor(point, Arena.IsUnbounded, extraMargin)
-                && FloorGrid.ContainsReachableWalkable(point, Arena.IsUnbounded, extraMargin)));
+    public bool ContainsConfirmedSlideLanding(Vector2 point, float nowSec, float extraMargin = 0f)
+    {
+        var effectiveUnbounded = Arena.IsUnbounded && LearnedDeathwall.IsUnbounded;
+        return (Arena.IsUnbounded || Arena.ContainsPlayer(point, extraMargin)) &&
+               (LearnedDeathwall.IsUnbounded || LearnedDeathwall.ContainsPlayer(point, extraMargin)) &&
+               (CorridorPatch is null || CorridorPatch.ContainsWalkable(point, nowSec, extraMargin)) &&
+               (FloorGrid is not { HasData: true }
+                   || FloorGrid.ContainsConfirmedReachableWalkable(point, effectiveUnbounded, extraMargin));
+    }
 
     /// <summary>乐观判断粗格是否与可行走域相交。</summary>
     public bool CellIntersectsWalkable(Vector2 cellCenter, float cellRadius, float nowSec)
     {
         if (!Arena.IsUnbounded)
         {
-            if (Arena.Kind == ArenaBoundsKind.Circle)
-            {
-                var maxR = MathF.Max(0f, Arena.Param1 - Arena.PlayerEdgeInsetYalms) + cellRadius;
-                if (Vector2.DistanceSquared(cellCenter, Arena.Center) > maxR * maxR)
-                    return false;
-            }
-            else if (Arena.SignedDistanceInside(cellCenter, applyPlayerInset: true) < -cellRadius)
+            var arena = Arena;
+            if (!CellIntersectsBounds(in arena, cellCenter, cellRadius))
+                return false;
+        }
+        if (!LearnedDeathwall.IsUnbounded)
+        {
+            var learned = LearnedDeathwall;
+            if (!CellIntersectsBounds(in learned, cellCenter, cellRadius))
                 return false;
         }
         if (CorridorPatch is not null)
@@ -664,9 +730,20 @@ public readonly struct WalkableDomain : IWalkableDomain
             if (state == WalkableCellState.Unknown && !CorridorPatch.HasNavexSupport)
                 return CorridorPatch.ContainsWalkable(cellCenter, nowSec);
         }
-        if (FloorGrid is { HasData: true } && !FloorGrid.CellIntersectsReachableWalkable(cellCenter, cellRadius, Arena.IsUnbounded))
+        var effectiveUnbounded = Arena.IsUnbounded && LearnedDeathwall.IsUnbounded;
+        if (FloorGrid is { HasData: true } && !FloorGrid.CellIntersectsReachableWalkable(cellCenter, cellRadius, effectiveUnbounded))
             return false;
         return true;
+    }
+
+    private static bool CellIntersectsBounds(in ArenaBounds bounds, Vector2 cellCenter, float cellRadius)
+    {
+        if (bounds.Kind == ArenaBoundsKind.Circle)
+        {
+            var maxR = MathF.Max(0f, bounds.Param1 - bounds.PlayerEdgeInsetYalms) + cellRadius;
+            return Vector2.DistanceSquared(cellCenter, bounds.Center) <= maxR * maxR;
+        }
+        return bounds.SignedDistanceInside(cellCenter, applyPlayerInset: true) >= -cellRadius;
     }
 
     /// <summary>判断某次移动是否命中走廊受阻方向软障碍。</summary>
@@ -677,12 +754,15 @@ public readonly struct WalkableDomain : IWalkableDomain
     public Vector2 ClampWalkable(Vector2 point, float nowSec, float extraMargin = 0f)
     {
         var p = !Arena.IsUnbounded ? Arena.ClampInside(point, applyPlayerInset: true, extraMargin: extraMargin) : point;
+        if (!LearnedDeathwall.IsUnbounded)
+            p = LearnedDeathwall.ClampInside(p, applyPlayerInset: true, extraMargin: extraMargin);
         if (CorridorPatch is not null && !CorridorPatch.ContainsWalkable(p, nowSec, extraMargin))
             p = CorridorPatch.ClampWalkable(p, nowSec, extraMargin);
-        if (FloorGrid is { HasData: true } && !FloorGrid.ContainsReachableWalkable(p, Arena.IsUnbounded, extraMargin))
+        var effectiveUnbounded = Arena.IsUnbounded && LearnedDeathwall.IsUnbounded;
+        if (FloorGrid is { HasData: true } && !FloorGrid.ContainsReachableWalkable(p, effectiveUnbounded, extraMargin))
         {
-            var arena = Arena;
-            p = FloorGrid.ClampReachableWalkable(p, in arena, extraMargin);
+            var effectiveArena = Arena.IsUnbounded && !LearnedDeathwall.IsUnbounded ? LearnedDeathwall : Arena;
+            p = FloorGrid.ClampReachableWalkable(p, in effectiveArena, extraMargin);
         }
         return p;
     }
@@ -691,6 +771,8 @@ public readonly struct WalkableDomain : IWalkableDomain
     public void GetSearchAabb(Vector2 fallbackCenter, float fallbackHalfExtent, out Vector2 min, out Vector2 max)
     {
         if (!Arena.IsUnbounded && Arena.TryComputeAabb(out min, out max))
+            return;
+        if (!LearnedDeathwall.IsUnbounded && LearnedDeathwall.TryComputeAabb(out min, out max))
             return;
         if (FloorGrid is { HasData: true } && FloorGrid.TryGetReachableAabb(out min, out max))
             return;

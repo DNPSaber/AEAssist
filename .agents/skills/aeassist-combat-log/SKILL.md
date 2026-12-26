@@ -85,6 +85,8 @@ node tools/combat-log-analyzer.mjs query <target> --fight 1 --ev "job.*,req.*,sc
 
 ### 4. Mechanics Avoidance / Solver / Caster Movement Bugs (`--focus trust`)
 
+Deep solver/guard/mobility/tracker root-cause triage and coordinate-replay regression verification: see [aeassist-mechanics-triage](../aeassist-mechanics-triage/SKILL.md).
+
 Correlate `cat="trust"` events with `enc.event` and scheduler cast/utility events (`sched.cast.cancel`, `sched.cast.block`, `sched.submit.ok` for `mechanics.sprint` / `mechanics.mobility`):
 
 ```powershell

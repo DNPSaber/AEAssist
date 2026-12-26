@@ -102,8 +102,9 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
         {
             var corridor = input.ArenaSummary.HasCorridorPatch && input.CorridorPatch.HasAnchor ? input.CorridorPatch : null;
             var floorGrid = input.ArenaSummary.HasFloorGrid && input.FloorGrid.HasData ? input.FloorGrid : null;
-            domain = corridor is not null || floorGrid is not null
-                ? new WalkableDomain(input.ArenaSummary.Arena, corridor, floorGrid)
+            var learned = input.ArenaSummary.LearnedDeathwall;
+            domain = corridor is not null || floorGrid is not null || !learned.IsUnbounded
+                ? new WalkableDomain(input.ArenaSummary.Arena, corridor, floorGrid, learned)
                 : WalkableDomain.FromArena(input.ArenaSummary.Arena);
         }
         else
@@ -349,6 +350,18 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
                     maxWaypointsToEmit: CommittedTrajectoryPlan.MaxSegments,
                     out prevPt,
                     out curSec);
+            }
+        }
+
+        // 确保携带离散位移计划（如 TargetAlly 以太步救命或 AnchorReturn）的短距轨迹不会因 EndSec 过短在下一帧被护栏提前过期清除。
+        if (res.PlannedMobility.HasAction && segCount > 0)
+        {
+            var minMobilityEndSec = MathF.Max(startSec + 0.5f, res.PlannedMobility.ExecuteAtSec + 0.5f);
+            if (output.Segments[segCount - 1].DepartAtSec < minMobilityEndSec)
+            {
+                output.Segments[segCount - 1] = output.Segments[segCount - 1] with { DepartAtSec = minMobilityEndSec };
+                if (curSec < minMobilityEndSec)
+                    curSec = minMobilityEndSec;
             }
         }
 

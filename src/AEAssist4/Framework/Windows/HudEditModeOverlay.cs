@@ -104,6 +104,7 @@ internal sealed class HudEditModeOverlay : IUiOverlayRenderer
             var snapOn = _service.SnapToGrid;
             if (IslandButton.Draw("##hud-edit-snap", App.Loc("hud_edit.snap_grid"), IslandButtonKind.Check, UiColors.Accent(), isOn: snapOn, rowHeight: rowH)) // 网格吸附
                 _service.SnapToGrid = !snapOn;
+            SettingSearch.MarkLastItem("hud_edit.snap_grid");
 
             ImGui.SameLine(0f, 8f * scale);
             if (IslandButton.Draw("##hud-edit-reset", App.Loc("hud_edit.reset_all"), IslandButtonKind.Bordered, UiColors.Accent(), rowHeight: rowH)) // 重置全部位置

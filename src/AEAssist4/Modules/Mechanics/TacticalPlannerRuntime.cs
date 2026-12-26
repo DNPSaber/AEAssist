@@ -233,7 +233,7 @@ public sealed class TacticalPlannerRuntime : IDisposable
                 if (blockedVec.LengthSquared() > 1e-4f)
                     _patchSampler.RecordBlockedDirection(playerXZ, blockedVec, nowSec);
 
-                domain = new WalkableDomain(arena, _patchSampler.Patch, perception.Domain.FloorGrid);
+                domain = new WalkableDomain(arena, _patchSampler.Patch, perception.Domain.FloorGrid, perception.LearnedDeathwall);
                 perceptionPipeline.UpdateLastDomain(in domain);
                 _solveDispatcher.ResetTransientAndInvalidateEpoch();
                 result = _solveDispatcher.SolveFrame(
@@ -397,6 +397,7 @@ public sealed class TacticalPlannerRuntime : IDisposable
                 objective.Choreography,
                 perception.PlayerPos3D,
                 in arena,
+                perception.LearnedDeathwall,
                 perception.Domain.FloorGrid,
                 rawHazards,
                 activeHazards,
@@ -407,7 +408,8 @@ public sealed class TacticalPlannerRuntime : IDisposable
                 perception.NowSec,
                 perception.SafetyMarginYalms,
                 controlMove,
-                perception.HasEncounterEngine);
+                perception.HasEncounterEngine,
+                populateBlockedTiles: settings.Radar.Enabled);
         }
         else
         {
@@ -506,6 +508,11 @@ public sealed class TacticalPlannerRuntime : IDisposable
     {
         _futureHazardCount = 0;
         _hasRadarSnapshot = false;
+        for (var i = 0; i < _radarBuffers.Length; i++)
+        {
+            _radarBuffers[i].DynamicBlockedCellCount = 0;
+            _radarBuffers[i].CachedDynamicFloorTopologyVersion = -1;
+        }
         LastPlayerThoughtSafe = true;
         LastEffectiveExtraClearanceYalms = 0f;
         _unplannedHits.Reset();
@@ -530,6 +537,7 @@ public sealed class TacticalPlannerRuntime : IDisposable
         in PhaseChoreographyEvaluation choreography,
         Vector3 playerPos3D,
         in ArenaBounds arena,
+        in ArenaBounds learnedDeathwall,
         DynamicFloorGrid? floorGrid,
         ReadOnlySpan<HazardPrimitive> rawHazards,
         ReadOnlySpan<HazardPrimitive> resolvedHazards,
@@ -540,17 +548,19 @@ public sealed class TacticalPlannerRuntime : IDisposable
         float nowSec,
         float safetyMargin,
         bool controlMove,
-        bool hasEncounterEngine)
+        bool hasEncounterEngine,
+        bool populateBlockedTiles)
     {
         var playerXZ = new Vector2(playerPos3D.X, playerPos3D.Z);
         var writeIdx = 1 - _readRadarIndex;
         var snap = _radarBuffers[writeIdx];
-        snap.Clear();
+        snap.ClearForReuse();
         snap.NowSec = nowSec;
         snap.SelfPosition = playerXZ;
         snap.SelfY = playerPos3D.Y;
         snap.SelfFacingRad = frame.Player.FacingRadians ?? 0f;
         snap.Arena = arena;
+        snap.LearnedDeathwall = learnedDeathwall;
         snap.NeedsMove = result.NeedsMove;
         snap.PlanNeedsMove = result.PlanNeedsMove;
         snap.MovePermittedNow = result.MovePermittedNow;
@@ -685,10 +695,17 @@ public sealed class TacticalPlannerRuntime : IDisposable
         }
 
         snap.EntityCount = ec;
-        if (floorGrid is { HasData: true })
+        if (!populateBlockedTiles || floorGrid is not { HasData: true })
+        {
+            snap.DynamicBlockedCellCount = 0;
+            snap.DynamicFloorCellSizeYalms = DynamicFloorGrid.CellSizeYalms;
+            snap.CachedDynamicFloorTopologyVersion = -1;
+        }
+        else if ((long)snap.CachedDynamicFloorTopologyVersion != floorGrid.TopologyVersion)
         {
             snap.DynamicBlockedCellCount = floorGrid.CopyBlockedCellCenters(snap.DynamicBlockedCells);
             snap.DynamicFloorCellSizeYalms = DynamicFloorGrid.CellSizeYalms;
+            snap.CachedDynamicFloorTopologyVersion = unchecked((int)floorGrid.TopologyVersion);
         }
         _readRadarIndex = writeIdx;
         _hasRadarSnapshot = true;

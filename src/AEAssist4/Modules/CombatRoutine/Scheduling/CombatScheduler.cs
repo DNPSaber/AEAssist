@@ -87,6 +87,7 @@ public sealed class CombatScheduler
     private long _pendingQueuedCastStartsAtMs;
     private long _pendingQueuedCastExpiresAtMs = long.MinValue;
     private long _lastAnyMobilitySubmittedAtMs = long.MinValue;
+    private long _lastChannelActionSubmittedAtMs = long.MinValue;
     // 结算上下文：逐帧更新后由 OnAttemptTransition 读取；detach 场景下 _settleFrame 为 null。
     private long _settleAtMs;
     private IRotationCallbackHost? _settleRotation;
@@ -205,6 +206,12 @@ public sealed class CombatScheduler
         _lastAnyMobilitySubmittedAtMs != long.MinValue
         && nowMs >= _lastAnyMobilitySubmittedAtMs
         && (nowMs - _lastAnyMobilitySubmittedAtMs) <= windowMs;
+
+    /// <summary>查询调度器近期是否提交过移动即打断的引导/定身技（如忍者天地人、武士默想），供机制/运动在状态落地前冻结非紧急走位。</summary>
+    internal bool HasRecentChannelSubmission(long nowMs, long windowMs = SprintJobGuardrails.MovementCancellingChannelSubmitGraceMs) =>
+        _lastChannelActionSubmittedAtMs != long.MinValue
+        && nowMs >= _lastChannelActionSubmittedAtMs
+        && (nowMs - _lastChannelActionSubmittedAtMs) <= windowMs;
 
     /// <summary>Updates pre-cast stop-flush handshake state from movement arbitration (zero allocation).</summary>
     public void SetStopFlushState(
@@ -1070,13 +1077,20 @@ public sealed class CombatScheduler
             castGate: castGate);
         if (stopFrame)
             return new(null, DecisionSource.None, null, true);
-        if (intent is not null)
+        if (intent is { } resolvedIntent)
         {
-            if (deferredPlanIntent is { } deferredPlan && intent.Value.Lane != ActionLane.Gcd)
+            if (deferredPlanIntent is { } deferredPlan && resolvedIntent.Lane != ActionLane.Gcd)
                 return new(deferredPlan, DecisionSource.Plan, null, false);
-            if (!playable && countdownRunning && !IsPrePullAllowed(intent.Value, LastWindow))
+            if (!playable && countdownRunning && !IsPrePullAllowed(resolvedIntent, LastWindow))
                 return default;
-            return new(intent, outOfCombat ? DecisionSource.Pull : DecisionSource.Resolver, null, false);
+            // 未声明 ManagesAutoTrueNorth() 的近战 ACR 在全局真北规划器已明确下发 WeaveNow/EarlyWeaveNow 时，
+            // 允许宿主真北在当前 oGCD 插槽先于常规 ACR 能力技出手，避免爆发拥挤/双插追击技饿死真北（仍严格让位于 GCD/强制/手动/减伤/防击退）。
+            if (!outOfCombat
+                && !countdownRunning
+                && resolvedIntent.Lane == ActionLane.Ogcd
+                && TryPlannerDirectedTrueNorthBeforeOgcd(in packageFrame, in hostState, rotation, in resolvedIntent, out var plannerTrueNorth))
+                return plannerTrueNorth;
+            return new(resolvedIntent, outOfCombat ? DecisionSource.Pull : DecisionSource.Resolver, null, false);
         }
         // resolver 链没给出动作：把刚才给 GCD 让位的那一步交出去。这一帧它只是排在 GCD 后面，没有被丢掉。
         if (deferredPlanIntent is { } deferred)
@@ -1092,6 +1106,57 @@ public sealed class CombatScheduler
             return afterRotation;
 
         return default;
+    }
+
+    private bool TryPlannerDirectedTrueNorthBeforeOgcd(in CombatFrame packageFrame, in ExecutionHostState hostState,
+        IRotationCallbackHost? rotation, in ActionIntent resolvedOgcd, out FrameDecision decision)
+    {
+        decision = default;
+        if (rotation is null || rotation.ManagesAutoTrueNorth || _plan.State == PlanState.Active || _frameworkActionDecision is null)
+            return false;
+
+        if (!LastWindow.CanSubmitOgcd || !ExecutionWindowGates.AllowsFrameworkOgcd(LastWindow, hostState))
+            return false;
+
+        var posFeedback = packageFrame.WorldHints.MeleePositional;
+        if (!posFeedback.IsAvailable
+            || posFeedback.TrueNorthDirective is not (TrueNorthDirectiveMode.EarlyWeaveNow or TrueNorthDirectiveMode.WeaveNow))
+        {
+            return false;
+        }
+
+        if (FrameQuery.Action(packageFrame, resolvedOgcd.ActionKey)?.CanonicalId == JobActionPositional.TrueNorthActionId)
+            return false;
+
+        var gcdRemMs = Math.Max(0L, packageFrame.ExecutionWindow.GcdRemainingMs ?? 0L);
+        if (!ShouldAllowAfterRotationTrueNorth(
+                in posFeedback,
+                normalAllowed: true,
+                emergencyAllowed: false,
+                gcdRemMs,
+                out var allowEarlyWeave,
+                out var trustPlannerDirective,
+                out var feedbackSideOverride))
+        {
+            return false;
+        }
+
+        var effectiveAcrSide = feedbackSideOverride ?? rotation.TryReadDesiredPositional();
+        var desiredPositional = MeleePositionalAdvisor.Evaluate(
+            in packageFrame,
+            resolvedGcdActionId: 0,
+            acrForecastPositional: effectiveAcrSide);
+        if (_frameworkActionDecision.SelectTrueNorth(
+                in packageFrame,
+                desiredPositional,
+                _hasSubmittedAction,
+                emergencyWindow: false,
+                allowEarlyWeave: allowEarlyWeave,
+                trustPlannerDirective: trustPlannerDirective) is not { } choice)
+            return false;
+
+        decision = PrepareFrameworkAction(in packageFrame, choice);
+        return decision.Intent is not null;
     }
 
     private bool TryAfterRotationTrueNorth(in CombatFrame packageFrame, in ExecutionHostState hostState,
@@ -1111,22 +1176,22 @@ public sealed class CombatScheduler
             return false;
 
         var posFeedback = packageFrame.WorldHints.MeleePositional;
-        var allowEarlyWeave = false;
-        if (posFeedback.IsAvailable)
+        var gcdRemMs = Math.Max(0L, packageFrame.ExecutionWindow.GcdRemainingMs ?? 0L);
+        if (!ShouldAllowAfterRotationTrueNorth(
+                in posFeedback,
+                normalAllowed,
+                emergencyAllowed,
+                gcdRemMs,
+                out var allowEarlyWeave,
+                out var trustPlannerDirective,
+                out var feedbackSideOverride))
         {
-            var directive = posFeedback.TrueNorthDirective;
-            if (directive is TrueNorthDirectiveMode.SuppressDowntimeOrOmni or TrueNorthDirectiveMode.HoldReservedForUpcomingLock)
-                return false;
-            if ((directive == TrueNorthDirectiveMode.HoldMechanicsWillArrive || posFeedback.CanReorderSafely) && !emergencyAllowed)
-                return false;
-            if (directive == TrueNorthDirectiveMode.EarlyWeaveNow && normalAllowed)
-                allowEarlyWeave = true;
+            return false;
         }
 
-        // 必须传 resolvedGcdActionId: 0，避免拿上一发已打出的 GCD 误判下一发身位。
-        var effectiveAcrSide = posFeedback.IsAvailable && JobActionPositional.IsPositionalSide(posFeedback.EffectiveDesiredSide)
-            ? posFeedback.EffectiveDesiredSide
-            : rotation.TryReadDesiredPositional();
+        // 必须传 resolvedGcdActionId: 0，避免拿上一发已打出的 GCD 误判下一发身位；
+        // Step[0] 为非身位但规划器已对 Step[1] 下发 EarlyWeaveNow 时，通过 trustPlannerDirective 信任规划器指令执行穿插。
+        var effectiveAcrSide = feedbackSideOverride ?? rotation.TryReadDesiredPositional();
         var desiredPositional = MeleePositionalAdvisor.Evaluate(
             in packageFrame,
             resolvedGcdActionId: 0,
@@ -1136,11 +1201,70 @@ public sealed class CombatScheduler
                 desiredPositional,
                 _hasSubmittedAction,
                 emergencyWindow: emergencyAllowed,
-                allowEarlyWeave: allowEarlyWeave) is not { } choice)
+                allowEarlyWeave: allowEarlyWeave,
+                trustPlannerDirective: trustPlannerDirective) is not { } choice)
             return false;
 
         decision = PrepareFrameworkAction(in packageFrame, choice);
         return decision.Intent is not null;
+    }
+
+    /// <summary>
+    /// 校验宿主后置自动真北门控：
+    /// 1) 无论常规还是紧急窗，绝不绕过 <see cref="MeleePositionalFeedback.CanReorderSafely"/>；
+    /// 2) 仅当步行到达确实失败时允许紧急窗覆写 <see cref="TrueNorthDirectiveMode.HoldMechanicsWillArrive"/>；
+    /// 3) 当规划器下发 <see cref="TrueNorthDirectiveMode.EarlyWeaveNow"/>（仅常规窗）或 <see cref="TrueNorthDirectiveMode.WeaveNow"/> 时置位 <paramref name="trustPlannerDirective"/>，
+    ///    确保 <c>Step[0]=None → Step[1]=Positional</c> 且前瞻无安全备选时宿主侧仍能完整闭环开出真北，同时禁止非身位 <c>Step[0]</c> 触发紧急卡 GCD。
+    /// </summary>
+    internal static bool ShouldAllowAfterRotationTrueNorth(
+        in MeleePositionalFeedback posFeedback,
+        bool normalAllowed,
+        bool emergencyAllowed,
+        long gcdRemainingMs,
+        out bool allowEarlyWeave,
+        out bool trustPlannerDirective,
+        out byte? feedbackSideOverride)
+    {
+        allowEarlyWeave = false;
+        trustPlannerDirective = false;
+        feedbackSideOverride = null;
+        if (!posFeedback.IsAvailable)
+            return true;
+
+        var directive = posFeedback.TrueNorthDirective;
+        if (directive is TrueNorthDirectiveMode.SuppressDowntimeOrOmni or TrueNorthDirectiveMode.HoldReservedForUpcomingLock)
+            return false;
+        if (posFeedback.CanReorderSafely)
+            return false;
+        if (directive == TrueNorthDirectiveMode.HoldMechanicsWillArrive)
+        {
+            var walkTrulyFailed = emergencyAllowed
+                && (posFeedback.TimeToReachRequiredMs < 0
+                    || posFeedback.TimeToReachRequiredMs + 150L >= gcdRemainingMs);
+            if (!walkTrulyFailed)
+                return false;
+        }
+
+        var hasPrimarySide = JobActionPositional.IsPositionalSide(posFeedback.EffectiveDesiredSide);
+        if (directive == TrueNorthDirectiveMode.EarlyWeaveNow && !hasPrimarySide && !normalAllowed)
+            return false;
+
+        if (directive == TrueNorthDirectiveMode.EarlyWeaveNow && normalAllowed)
+        {
+            allowEarlyWeave = true;
+            trustPlannerDirective = true;
+        }
+        else if (directive == TrueNorthDirectiveMode.WeaveNow)
+        {
+            trustPlannerDirective = true;
+        }
+
+        if (hasPrimarySide)
+            feedbackSideOverride = posFeedback.EffectiveDesiredSide;
+        else if (allowEarlyWeave && JobActionPositional.IsPositionalSide(posFeedback.HorizonRecommendedSide))
+            feedbackSideOverride = posFeedback.HorizonRecommendedSide;
+
+        return true;
     }
 
     private bool TryAfterRotationDuty(in CombatFrame packageFrame, in ExecutionHostState hostState,
@@ -2105,6 +2229,8 @@ public sealed class CombatScheduler
         }
         if (JobMobilityProfile.TryGetAbility(frozen.ActualId, out _))
             _lastAnyMobilitySubmittedAtMs = state.NowMs;
+        if (SprintJobGuardrails.IsMovementCancellingChannelActionId(frozen.ActualId))
+            _lastChannelActionSubmittedAtMs = state.NowMs;
         var expiresAt = state.NowMs + AttemptWindowMs(intent.Kind) + resolvedCastTimeMs;
         var attempt = new ActionAttempt(id, state.ActorId, intent.ActionKey, intent.Kind, frozen.ActualId, intent.Lane, targetObjectId, (long)maxBoundary, expiresAt, ActionAttemptState.Submitted, state.GcdCycle, intent.Source)
         {

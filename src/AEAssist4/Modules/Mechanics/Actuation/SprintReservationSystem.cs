@@ -16,6 +16,8 @@ internal static class SprintReservationSystem
     private const float MultiWavePreOpenDistanceYalms = 14.0f;
     private const float MultiWavePreOpenHorizonSec = 10.0f;
     private const float UptimeSprintMinDistanceYalms = 6.0f;
+    private const float UptimeSprintReleaseDistanceYalms = 4.5f;
+    private const float UnavoidableSurvivalSprintMinDistanceYalms = 2.0f;
     private const long UptimeSprintNoTtiSustainMs = 100L;
     private const float CasterUptimeSprintMinDistanceYalms = 12.0f;
     private const float CasterUptimeMaxRemainingThreatSec = 8.0f;
@@ -51,6 +53,7 @@ internal static class SprintReservationSystem
         bool suppressUptimeSprint = false)
     {
         SprintScheduleRequest sprintReq = default;
+        var wasActiveUptimeSprint = state.HasActiveSchedule && state.PrevPriority == SprintSchedulePriority.UptimeOptimization;
         var hasCandidate = sprintAllowed
             && TryBuildSprintScheduleRequest(
                 in frame,
@@ -64,7 +67,8 @@ internal static class SprintReservationSystem
                 inCombat,
                 isTurretMode,
                 hasTimelineOrStrategySprintReserve,
-                out sprintReq)
+                out sprintReq,
+                wasActiveUptimeSprint)
             && !(sprintReq.Priority == SprintSchedulePriority.UptimeOptimization
                 && (suppressUptimeSprint
                     || isDelayingMobility
@@ -75,7 +79,7 @@ internal static class SprintReservationSystem
 
         var uptimeNeedsSustain = hasCandidate
             && sprintReq.Priority == SprintSchedulePriority.UptimeOptimization
-            && (!float.IsFinite(result.TimeUntilMandatoryMoveSec) || result.TimeUntilMandatoryMoveSec < 0f);
+            && !wasActiveUptimeSprint;
         if (uptimeNeedsSustain)
         {
             if (state.UptimeCandidateSinceMs <= 0L)
@@ -158,7 +162,8 @@ internal static class SprintReservationSystem
         bool inCombat,
         bool isTurretMode,
         bool hasTimelineOrStrategySprintReserve,
-        out SprintScheduleRequest request)
+        out SprintScheduleRequest request,
+        bool wasActiveUptimeSprint = false)
     {
         request = default;
 
@@ -174,7 +179,10 @@ internal static class SprintReservationSystem
             && float.IsFinite(remainingToThreatSec)
             && (result.RequiredMoveDistanceYalms / NormalMoveSpeedYalmsPerSec) > remainingToThreatSec + 0.10f
             && (result.RequiredMoveDistanceYalms / SprintMoveSpeedYalmsPerSec) <= remainingToThreatSec + 0.60f;
-        var isSurvivalSprint = (result.WantSprint
+        var effectiveResultWantSprint = result.WantSprint
+            && !(result.UrgencyTier == GuideUrgencyTier.Unavoidable
+                && result.RequiredMoveDistanceYalms < UnavoidableSurvivalSprintMinDistanceYalms);
+        var isSurvivalSprint = (effectiveResultWantSprint
             && (result.UrgencyTier is GuideUrgencyTier.SprintRequired or GuideUrgencyTier.Unavoidable
                 || result.MustInterruptCast
                 || result.Regime == CasterMovementRegime.EmergencyBreak
@@ -259,9 +267,9 @@ internal static class SprintReservationSystem
 
         var isMultiWavePreOpen = multiWaveRequiresSprint
             || (multiWaveCount >= 2 && multiWaveTotalDist >= MultiWavePreOpenDistanceYalms);
-        if (sinkWantSprint || result.WantSprint || isMultiWavePreOpen)
+        if (sinkWantSprint || effectiveResultWantSprint || isMultiWavePreOpen)
         {
-            var preOpenLeadOffsetMs = (!sinkWantSprint && !result.WantSprint && float.IsFinite(earliestWaveDelaySec) && earliestWaveDelaySec > 4.0f)
+            var preOpenLeadOffsetMs = (!sinkWantSprint && !effectiveResultWantSprint && float.IsFinite(earliestWaveDelaySec) && earliestWaveDelaySec > 4.0f)
                 ? (long)Math.Clamp((earliestWaveDelaySec - 2.0f) * 1000f, 0f, 6_000f)
                 : 0L;
             var earliestMs = nowMs + preOpenLeadOffsetMs;
@@ -279,7 +287,8 @@ internal static class SprintReservationSystem
             return true;
         }
 
-        if (!inCombat || hasTimelineOrStrategySprintReserve || !result.PlanNeedsMove || result.RequiredMoveDistanceYalms < UptimeSprintMinDistanceYalms)
+        var uptimeMinDistance = wasActiveUptimeSprint ? UptimeSprintReleaseDistanceYalms : UptimeSprintMinDistanceYalms;
+        if (!inCombat || hasTimelineOrStrategySprintReserve || !result.PlanNeedsMove || result.RequiredMoveDistanceYalms < uptimeMinDistance)
             return false;
 
         var role = frame.Player.Role ?? PartyPositionResolver.InferRole(frame.Player.JobId, frame.Player.Role);

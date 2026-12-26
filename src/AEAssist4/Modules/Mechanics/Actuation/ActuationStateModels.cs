@@ -166,11 +166,30 @@ internal struct TrustLogEdgeState
     public bool PrevNeedsMove;
     /// <summary>上一帧移动目标点。</summary>
     public Vector2 PrevTargetXZ;
+    /// <summary>是否已记录过近战身位与真北规划边沿日志。</summary>
+    public bool HasLoggedPositional;
+    /// <summary>上一帧生效目标身位。</summary>
+    public byte PrevPosSide;
+    /// <summary>上一帧推荐身位分支。</summary>
+    public byte PrevPosRecSide;
+    /// <summary>上一帧前瞻视界推荐身位分支。</summary>
+    public byte PrevPosHorizonSide;
+    /// <summary>上一帧真北指令模式。</summary>
+    public TrueNorthDirectiveMode PrevPosDirective;
+    /// <summary>上一帧身位受限原因。</summary>
+    public PositionalLockReason PrevPosLockReason;
+    /// <summary>上一帧是否允许无损重排。</summary>
+    public bool PrevPosCanReorder;
+    /// <summary>上一帧真北是否已激活或承诺。</summary>
+    public bool PrevPosTnCommitted;
+    /// <summary>上一帧是否处于平静帧身位微调。</summary>
+    public bool PrevPosCalmSteer;
 
     /// <summary>复位上下文边沿缓存。</summary>
     public void ResetContextEdge()
     {
         HasLoggedContext = false;
+        HasLoggedPositional = false;
         LastSession = null;
         LastFile = null;
     }

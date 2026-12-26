@@ -573,7 +573,7 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                         HazardCertainty.AllyOwnedDynamic,
                         0UL,
                         AidQuadrupleCrossingProtean,
-                        dangerWeight: 0.9f));
+                        dangerWeight: 0.9f, actionId: AidQuadrupleCrossingProtean));
                 }
             }
 
@@ -593,7 +593,7 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                         HazardCertainty.DeterministicStatic,
                         0UL,
                         AidQuadrupleCrossingAoe,
-                        dangerWeight: 1f));
+                        dangerWeight: 1f, actionId: AidQuadrupleCrossingAoe));
                 }
 
                 var futureMax = Math.Min(8, _aoeCount);
@@ -610,7 +610,7 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                         HazardCertainty.DeterministicStatic,
                         0UL,
                         AidQuadrupleCrossingAoe,
-                        dangerWeight: 0.7f));
+                        dangerWeight: 0.7f, actionId: AidQuadrupleCrossingAoe));
                 }
             }
         }
@@ -628,6 +628,7 @@ public sealed class M1sEncounterScript : EcsEncounterModule
             public float StartSec;
             public float EndSec;
             public uint ActionId;
+            public bool IsPredicted;
         }
 
         private const float CleaveRadius = 100f;
@@ -722,6 +723,32 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                         ActionId = cast.ActionId
                     });
                     break;
+                case AidOneTwoPawShadeAoeRFirst:
+                case AidOneTwoPawShadeAoeLSecond:
+                case AidOneTwoPawShadeAoeLFirst:
+                case AidOneTwoPawShadeAoeRSecond:
+                    UpsertCleave(_shade, ref _shadeCount, new CleaveEntry
+                    {
+                        OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
+                        FacingRad = cast.RotationRad,
+                        StartSec = nowSec,
+                        EndSec = cast.EndSec,
+                        ActionId = cast.ActionId
+                    });
+                    break;
+                case AidLeapingOneTwoPawShadeAoeRFirst:
+                case AidLeapingOneTwoPawShadeAoeLSecond:
+                case AidLeapingOneTwoPawShadeAoeLFirst:
+                case AidLeapingOneTwoPawShadeAoeRSecond:
+                    UpsertCleave(_leap, ref _leapCount, new CleaveEntry
+                    {
+                        OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
+                        FacingRad = cast.RotationRad,
+                        StartSec = nowSec,
+                        EndSec = cast.EndSec,
+                        ActionId = cast.ActionId
+                    });
+                    break;
                 case AidLeapingOneTwoPawBossLRL:
                     SetLeapParams(MathF.PI * 0.5f, -MathF.PI * 0.5f, caster.PosXZ, cast.RotationRad, cast.EndSec + 1.8f, nowSec, cast.ActionId);
                     break;
@@ -750,7 +777,8 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                     FacingRad = source.FacingRad + _shadeFirstDirRad,
                     StartSec = nowSec,
                     EndSec = nowSec + 20.3f,
-                    ActionId = AidOneTwoPawShadeAoeRFirst
+                    ActionId = AidOneTwoPawShadeAoeRFirst,
+                    IsPredicted = true
                 });
                 InsertSorted(_shade, ref _shadeCount, new CleaveEntry
                 {
@@ -758,7 +786,8 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                     FacingRad = source.FacingRad - _shadeFirstDirRad,
                     StartSec = nowSec,
                     EndSec = nowSec + 23.3f,
-                    ActionId = AidOneTwoPawShadeAoeLSecond
+                    ActionId = AidOneTwoPawShadeAoeLSecond,
+                    IsPredicted = true
                 });
             }
 
@@ -777,7 +806,8 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                         FacingRad = source.FacingRad + _leapFirstDirRad,
                         StartSec = nowSec,
                         EndSec = nowSec + 16f,
-                        ActionId = AidLeapingOneTwoPawShadeAoeRFirst
+                        ActionId = AidLeapingOneTwoPawShadeAoeRFirst,
+                        IsPredicted = true
                     });
                     InsertSorted(_leap, ref _leapCount, new CleaveEntry
                     {
@@ -785,7 +815,8 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                         FacingRad = source.FacingRad - _leapFirstDirRad,
                         StartSec = nowSec,
                         EndSec = nowSec + 18f,
-                        ActionId = AidLeapingOneTwoPawShadeAoeLSecond
+                        ActionId = AidLeapingOneTwoPawShadeAoeLSecond,
+                        IsPredicted = true
                     });
                 }
             }
@@ -879,11 +910,42 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                 HazardCertainty.DeterministicStatic,
                 0UL,
                 entry.ActionId,
-                dangerWeight: isFuture ? 0.6f : 1f);
+                dangerWeight: isFuture ? 0.6f : 1f, actionId: entry.ActionId);
             if (isFuture)
                 sink.SubmitFutureHazard(in spec);
             else
                 sink.SubmitHazard(in spec);
+        }
+
+        private static void UpsertCleave(CleaveEntry[] arr, ref int count, in CleaveEntry entry)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                if (!arr[i].IsPredicted)
+                    continue;
+                if (Vector2.DistanceSquared(arr[i].OriginXZ, entry.OriginXZ) > 9f)
+                    continue;
+                var diff = MathF.Abs(arr[i].FacingRad - entry.FacingRad) % (MathF.PI * 2f);
+                if (diff > MathF.PI)
+                    diff = MathF.PI * 2f - diff;
+                if (diff < 0.5f)
+                {
+                    arr[i] = entry;
+                    for (var a = 1; a < count; a++)
+                    {
+                        var key = arr[a];
+                        var b = a - 1;
+                        while (b >= 0 && arr[b].EndSec > key.EndSec)
+                        {
+                            arr[b + 1] = arr[b];
+                            b--;
+                        }
+                        arr[b + 1] = key;
+                    }
+                    return;
+                }
+            }
+            InsertSorted(arr, ref count, in entry);
         }
 
         private static void InsertSorted(CleaveEntry[] arr, ref int count, in CleaveEntry entry)
@@ -921,6 +983,7 @@ public sealed class M1sEncounterScript : EcsEncounterModule
             public float StartSec;
             public float EndSec;
             public uint ActionId;
+            public bool IsPredicted;
         }
 
         public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
@@ -987,6 +1050,19 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                 _numCasts++;
         }
 
+        public override void Update(in EncounterWorldView world)
+        {
+            var write = 0;
+            for (var i = 0; i < _count; i++)
+            {
+                if (world.NowSec <= _tiles[i].EndSec + 0.5f)
+                    _tiles[write++] = _tiles[i];
+            }
+            for (var i = write; i < _count; i++)
+                _tiles[i] = default;
+            _count = write;
+        }
+
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
             if (_enrage)
@@ -1012,15 +1088,16 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                 var spec = HazardSpec.Rect(
                     t.OriginXZ,
                     t.FacingRad,
-                    lengthYalms: 10f,
+                    lengthYalms: 5f,
                     halfWidthYalms: 5f,
                     startSec: t.StartSec,
                     endSec: t.EndSec,
-                    backLengthYalms: 0f,
+                    backLengthYalms: 5f,
                     certainty: HazardCertainty.DeterministicStatic,
                     ownerEntityId: 0UL,
                     id: t.ActionId,
-                    dangerWeight: i < countDanger ? 1f : 0.6f);
+                    dangerWeight: i < countDanger ? 1f : 0.6f,
+                    actionId: t.ActionId);
                 if (i < countDanger)
                     sink.SubmitHazard(in spec);
                 else
@@ -1174,7 +1251,7 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                                 certainty: HazardCertainty.AllyOwnedDynamic,
                                 ownerEntityId: 0UL,
                                 id: AidElevateAndEviscerateImpactKnockback,
-                                dangerWeight: 0.4f));
+                                dangerWeight: 0.4f, actionId: AidElevateAndEviscerateImpactKnockback));
                         }
                     }
                 }
@@ -1191,7 +1268,7 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                         certainty: HazardCertainty.DeterministicStatic,
                         ownerEntityId: 0UL,
                         id: AidElevateAndEviscerateShockwave,
-                        dangerWeight: 1f));
+                        dangerWeight: 1f, actionId: AidElevateAndEviscerateShockwave));
 
                     if (_currentKbDist == 0f)
                     {
@@ -1206,7 +1283,7 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                             certainty: HazardCertainty.DeterministicStatic,
                             ownerEntityId: 0UL,
                             id: AidElevateAndEviscerateImpactHit,
-                            dangerWeight: 1f));
+                            dangerWeight: 1f, actionId: AidElevateAndEviscerateImpactHit));
                     }
                     else if (IsInsideDefaultArena(_cachedLandingXZ))
                     {
@@ -1221,7 +1298,7 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                             certainty: HazardCertainty.AllyOwnedDynamic,
                             ownerEntityId: 0UL,
                             id: AidElevateAndEviscerateImpactKnockback,
-                            dangerWeight: 0.9f));
+                            dangerWeight: 0.9f, actionId: AidElevateAndEviscerateImpactKnockback));
                     }
                 }
             }
@@ -1239,7 +1316,7 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                     certainty: HazardCertainty.DeterministicStatic,
                     ownerEntityId: 0UL,
                     id: AidElevateAndEviscerateImpactHit,
-                    dangerWeight: 1f));
+                    dangerWeight: 1f, actionId: AidElevateAndEviscerateImpactHit));
             }
         }
 
@@ -1330,7 +1407,7 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                     HazardCertainty.AllyOwnedDynamic,
                     src.EntityId,
                     AidSplinteringNailsAoe,
-                    dangerWeight: 0.85f));
+                    dangerWeight: 0.85f, actionId: AidSplinteringNailsAoe));
             }
         }
 
@@ -1445,7 +1522,7 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                     HazardCertainty.AllyOwnedDynamic,
                     world.PrimaryBoss.EntityId,
                     AidRainingCatsTether,
-                    dangerWeight: 1f));
+                    dangerWeight: 1f, actionId: AidRainingCatsTether));
             }
 
             if (_activationSec <= world.NowSec)
@@ -1496,7 +1573,7 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                     party[closestIdx].EntityId,
                     AidRainingCatsStack,
                     dangerWeight: 0.6f,
-                    targetPartyMask: allowed));
+                    targetPartyMask: allowed, actionId: AidRainingCatsStack));
             }
             if (farthestIdx >= 0 && farthestIdx != closestIdx)
             {
@@ -1509,7 +1586,7 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                     party[farthestIdx].EntityId,
                     AidRainingCatsStack,
                     dangerWeight: 0.6f,
-                    targetPartyMask: allowed));
+                    targetPartyMask: allowed, actionId: AidRainingCatsStack));
             }
         }
     }
@@ -1529,6 +1606,7 @@ public sealed class M1sEncounterScript : EcsEncounterModule
             public float StartSec;
             public float EndSec;
             public uint ActionId;
+            public bool IsPredicted;
         }
 
         public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
@@ -1652,7 +1730,7 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                         certainty: HazardCertainty.DeterministicStatic,
                         ownerEntityId: 0UL,
                         id: e.ActionId,
-                        dangerWeight: i < 2 ? 1f : 0.6f)
+                        dangerWeight: i < 2 ? 1f : 0.6f, actionId: e.ActionId)
                     : HazardSpec.Circle(
                         e.OriginXZ,
                         e.LengthOrRadius,
@@ -1661,7 +1739,7 @@ public sealed class M1sEncounterScript : EcsEncounterModule
                         HazardCertainty.DeterministicStatic,
                         0UL,
                         e.ActionId,
-                        dangerWeight: i < 2 ? 1f : 0.6f);
+                        dangerWeight: i < 2 ? 1f : 0.6f, actionId: e.ActionId);
                 if (i < 2)
                     sink.SubmitHazard(in spec);
                 else

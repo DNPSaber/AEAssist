@@ -140,6 +140,9 @@ public sealed class RadarRenderSnapshot
     /// <summary>动态物理阻断格边长（雅尔姆）。</summary>
     public float DynamicFloorCellSizeYalms { get; set; } = DynamicFloorGrid.CellSizeYalms;
 
+    /// <summary>与 <see cref="DynamicBlockedCells"/> 对应的缓存拓扑版本号（-1 表示未缓存或已失效）。</summary>
+    public int CachedDynamicFloorTopologyVersion { get; set; } = -1;
+
     /// <summary>当前可执行阶段是否包含活跃非平面过渡动作（供 3D 场景与 2D 雷达在原地特殊技能/交互时仍保持渲染）。</summary>
     public bool HasActiveTransitionAction { get; set; }
 
@@ -163,6 +166,9 @@ public sealed class RadarRenderSnapshot
 
     /// <summary>Active arena bounds (Unbounded in corridors).</summary>
     public ArenaBounds Arena { get; set; } = ArenaBounds.CreateUnbounded();
+
+    /// <summary>Runtime-learned logical deathwall boundary (Unbounded when none learned).</summary>
+    public ArenaBounds LearnedDeathwall { get; set; } = ArenaBounds.CreateUnbounded();
 
     /// <summary>Whether the solver wants to move this frame.</summary>
     public bool NeedsMove { get; set; }
@@ -255,7 +261,12 @@ public sealed class RadarRenderSnapshot
     public string ActiveDutyKey { get; set; } = string.Empty;
 
     /// <summary>Resets transient counts before filling.</summary>
-    public void Clear()
+    public void Clear() => ClearCore(preserveDynamicFloorCache: false);
+
+    /// <summary>清空本帧瞬态字段但保留动态地面阻断格缓存（供双缓冲按拓扑版本增量复用）。</summary>
+    public void ClearForReuse() => ClearCore(preserveDynamicFloorCache: true);
+
+    private void ClearCore(bool preserveDynamicFloorCache)
     {
         HazardCount = 0;
         EntityCount = 0;
@@ -265,8 +276,12 @@ public sealed class RadarRenderSnapshot
         SippCorridorCount = 0;
         TrajectorySegmentCount = 0;
         IslandCount = 0;
-        DynamicBlockedCellCount = 0;
-        DynamicFloorCellSizeYalms = DynamicFloorGrid.CellSizeYalms;
+        if (!preserveDynamicFloorCache)
+        {
+            DynamicBlockedCellCount = 0;
+            DynamicFloorCellSizeYalms = DynamicFloorGrid.CellSizeYalms;
+            CachedDynamicFloorTopologyVersion = -1;
+        }
         HasActiveTransitionAction = false;
         ActiveTransitionSegment = default;
         NeedsMove = false;
@@ -299,6 +314,7 @@ public sealed class RadarRenderSnapshot
         ChoreographyToleranceYalms = 0f;
         ActiveDutyKey = string.Empty;
         Arena = ArenaBounds.CreateUnbounded();
+        LearnedDeathwall = ArenaBounds.CreateUnbounded();
     }
 }
 

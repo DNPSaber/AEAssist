@@ -298,6 +298,53 @@ public static class ReplayInputLoader
 
         var facingScale = DetectFacingScale(sortedFflogs);
         var fightHasPlayerDamageEvents = false;
+        var instanceActorIds = new Dictionary<(long BaseId, long Instance), long>();
+        var nextInstanceActorId = -1_000_000L;
+
+        long ResolveEffectiveActorId(long baseId, long? rawInstance)
+        {
+            var inst = rawInstance ?? 0L;
+            if (inst <= 1L)
+                return baseId;
+
+            if (!actorBuilders.TryGetValue(baseId, out var baseBuilder))
+                return baseId;
+
+            if (baseBuilder.Kind == ReplayEntityKind.Player)
+                return baseId;
+
+            var key = (baseId, inst);
+            if (instanceActorIds.TryGetValue(key, out var existingId))
+                return existingId;
+
+            while (actorBuilders.ContainsKey(nextInstanceActorId) && nextInstanceActorId > long.MinValue)
+                nextInstanceActorId--;
+            var syntheticId = nextInstanceActorId;
+            if (nextInstanceActorId > long.MinValue)
+                nextInstanceActorId--;
+
+            actorBuilders[syntheticId] = new ActorTrackBuilder
+            {
+                ActorId = syntheticId,
+                ObjectId = objectIds.Next(baseBuilder.Kind),
+                DataId = baseBuilder.DataId,
+                Name = $"{baseBuilder.Name} #{inst}",
+                Kind = baseBuilder.Kind,
+                JobId = baseBuilder.JobId,
+                Role = baseBuilder.Role,
+                PartyPosition = PartyPosition.None,
+                HitboxRadiusYalms = baseBuilder.HitboxRadiusYalms,
+                MaxHp = baseBuilder.MaxHp,
+                InitialTargetable = baseBuilder.InitialTargetable,
+                SpawnAtMs = 0L,
+            };
+            instanceActorIds[key] = syntheticId;
+
+            if (friendlyExcludedActorIds.Contains(baseId))
+                friendlyExcludedActorIds.Add(syntheticId);
+
+            return syntheticId;
+        }
 
         for (var i = 0; i < sortedFflogs.Count; i++)
         {
@@ -306,12 +353,20 @@ public static class ReplayInputLoader
             if (atMs > maxEventMs)
                 maxEventMs = atMs;
 
+            var effSourceId = e.SourceId is { } rawSrcId ? ResolveEffectiveActorId(rawSrcId, e.SourceInstance) : (long?)null;
+            var effTargetId = e.TargetId is { } rawTgtId ? ResolveEffectiveActorId(rawTgtId, e.TargetInstance) : (long?)null;
+
+            if (effSourceId is { } obsSrcId && actorBuilders.TryGetValue(obsSrcId, out var obsSrc))
+                obsSrc.RecordObserved(atMs);
+            if (effTargetId is { } obsTgtId && actorBuilders.TryGetValue(obsTgtId, out var obsTgt))
+                obsTgt.RecordObserved(atMs);
+
             // 更新来源/目标血量与位置轨迹点。
             var scaledX = SanitizeFiniteScaled(e.ResolvedX, coordScale);
             var scaledZ = SanitizeFiniteScaled(e.ResolvedPlaneZ, coordScale);
             var facingRad = NormalizeFacing(e.ResolvedFacing, facingScale);
 
-            if (e.SourceId is { } srcId && actorBuilders.TryGetValue(srcId, out var srcBuilder))
+            if (effSourceId is { } srcId && actorBuilders.TryGetValue(srcId, out var srcBuilder))
             {
                 if (e.ResolvedSourceMaxHp is > 0 and var srcMaxHp)
                     srcBuilder.MaxHp = (uint)Math.Min(uint.MaxValue, srcMaxHp);
@@ -327,7 +382,7 @@ public static class ReplayInputLoader
                 }
             }
 
-            if (e.TargetId is { } tgtId && actorBuilders.TryGetValue(tgtId, out var tgtBuilder))
+            if (effTargetId is { } tgtId && actorBuilders.TryGetValue(tgtId, out var tgtBuilder))
             {
                 if (e.ResolvedTargetMaxHp is > 0 and var tgtMaxHp)
                     tgtBuilder.MaxHp = (uint)Math.Min(uint.MaxValue, tgtMaxHp);
@@ -360,13 +415,13 @@ public static class ReplayInputLoader
                     Sequence = ++seq,
                     AtMs = atMs,
                     Kind = ReplayTimelineEventKind.WeatherChanged,
-                    SourceActorId = e.SourceId ?? 0L,
+                    SourceActorId = effSourceId ?? 0L,
                     AuxValue = weather,
                 }, e));
                 continue;
             }
 
-            var srcDataId = e.SourceId is { } sId && actorBuilders.TryGetValue(sId, out var sb) ? sb.DataId : 0u;
+            var srcDataId = effSourceId is { } sId && actorBuilders.TryGetValue(sId, out var sb) ? sb.DataId : 0u;
             var isBeginCast = EqualsIgnoreCase(typeSpan, "begincast");
             var isCast = EqualsIgnoreCase(typeSpan, "cast");
             var isDamage = EqualsIgnoreCase(typeSpan, "damage");
@@ -375,13 +430,13 @@ public static class ReplayInputLoader
             var isApplyBuff = EqualsIgnoreCase(typeSpan, "applybuff") || EqualsIgnoreCase(typeSpan, "applybuffstack");
             if (isBeginCast || isCast || isDamage)
             {
-                if (e.SourceId is { } caSrcId && actorBuilders.TryGetValue(caSrcId, out var caSrc))
+                if (effSourceId is { } caSrcId && actorBuilders.TryGetValue(caSrcId, out var caSrc))
                     caSrc.RecordCombatAction(atMs);
-                if (e.TargetId is { } caTgtId && actorBuilders.TryGetValue(caTgtId, out var caTgt))
+                if (effTargetId is { } caTgtId && actorBuilders.TryGetValue(caTgtId, out var caTgt))
                     caTgt.RecordCombatAction(atMs);
             }
 
-            if (e.SourceId is { } relSrcId && e.TargetId is { } relTgtId
+            if (effSourceId is { } relSrcId && effTargetId is { } relTgtId
                 && actorBuilders.TryGetValue(relSrcId, out var relSrc)
                 && actorBuilders.TryGetValue(relTgtId, out var relTgt))
             {
@@ -417,15 +472,15 @@ public static class ReplayInputLoader
 
             if (isBeginCast)
             {
-                if (e.ResolvedAbilityId != 0u && !(e.SourceId is { } bcSrc && friendlyExcludedActorIds.Contains(bcSrc)))
+                if (e.ResolvedAbilityId != 0u && !(effSourceId is { } bcSrc && friendlyExcludedActorIds.Contains(bcSrc)))
                 {
                     timelineEvents.Add(WithHp(new ReplayTimelineEvent
                     {
                         Sequence = ++seq,
                         AtMs = atMs,
                         Kind = ReplayTimelineEventKind.CastStarted,
-                        SourceActorId = e.SourceId ?? 0L,
-                        TargetActorId = e.TargetId,
+                        SourceActorId = effSourceId ?? 0L,
+                        TargetActorId = effTargetId,
                         SourceDataId = srcDataId,
                         ActionId = e.ResolvedAbilityId,
                         X = scaledX,
@@ -438,15 +493,15 @@ public static class ReplayInputLoader
             }
             else if (isCast)
             {
-                if (e.ResolvedAbilityId != 0u && !(e.SourceId is { } cSrc && friendlyExcludedActorIds.Contains(cSrc)))
+                if (e.ResolvedAbilityId != 0u && !(effSourceId is { } cSrc && friendlyExcludedActorIds.Contains(cSrc)))
                 {
                     timelineEvents.Add(WithHp(new ReplayTimelineEvent
                     {
                         Sequence = ++seq,
                         AtMs = atMs,
                         Kind = ReplayTimelineEventKind.ActionEffect,
-                        SourceActorId = e.SourceId ?? 0L,
-                        TargetActorId = e.TargetId,
+                        SourceActorId = effSourceId ?? 0L,
+                        TargetActorId = effTargetId,
                         SourceDataId = srcDataId,
                         ActionId = e.ResolvedAbilityId,
                         AuxValue = e.ResolvedExtraAbilityId,
@@ -469,11 +524,11 @@ public static class ReplayInputLoader
                         Sequence = ++seq,
                         AtMs = atMs,
                         Kind = ReplayTimelineEventKind.StatusApplied,
-                        SourceActorId = e.SourceId ?? 0L,
-                        TargetActorId = e.TargetId ?? e.SourceId,
+                        SourceActorId = effSourceId ?? 0L,
+                        TargetActorId = effTargetId ?? effSourceId,
                         SourceDataId = srcDataId,
-                        ActionId = e.ResolvedAbilityId,
-                        AuxValue = 1u,
+                        ActionId = NormalizeFflogsStatusId(e.ResolvedAbilityId),
+                        AuxValue = e.Stack is > 0 ? e.Stack.Value : 1u,
                         DurationMs = e.Duration is > 0 ? e.Duration : 15_000L,
                         Label = e.ResolvedAbilityName,
                     }, e));
@@ -488,10 +543,10 @@ public static class ReplayInputLoader
                         Sequence = ++seq,
                         AtMs = atMs,
                         Kind = ReplayTimelineEventKind.StatusRemoved,
-                        SourceActorId = e.SourceId ?? 0L,
-                        TargetActorId = e.TargetId ?? e.SourceId,
+                        SourceActorId = effSourceId ?? 0L,
+                        TargetActorId = effTargetId ?? effSourceId,
                         SourceDataId = srcDataId,
-                        ActionId = e.ResolvedAbilityId,
+                        ActionId = NormalizeFflogsStatusId(e.ResolvedAbilityId),
                         Label = e.ResolvedAbilityName,
                     }, e));
                 }
@@ -505,8 +560,8 @@ public static class ReplayInputLoader
                         Sequence = ++seq,
                         AtMs = atMs,
                         Kind = ReplayTimelineEventKind.Damage,
-                        SourceActorId = e.SourceId ?? 0L,
-                        TargetActorId = e.TargetId,
+                        SourceActorId = effSourceId ?? 0L,
+                        TargetActorId = effTargetId,
                         SourceDataId = srcDataId,
                         ActionId = e.ResolvedAbilityId,
                         Amount = e.Amount ?? 0L,
@@ -518,7 +573,7 @@ public static class ReplayInputLoader
             }
             else if (EqualsIgnoreCase(typeSpan, "death"))
             {
-                if (e.TargetId is { } deadId && actorBuilders.TryGetValue(deadId, out var deadActor))
+                if (effTargetId is { } deadId && actorBuilders.TryGetValue(deadId, out var deadActor))
                     deadActor.DeathAtMs ??= atMs;
 
                 timelineEvents.Add(WithHp(new ReplayTimelineEvent
@@ -526,8 +581,8 @@ public static class ReplayInputLoader
                     Sequence = ++seq,
                     AtMs = atMs,
                     Kind = ReplayTimelineEventKind.Death,
-                    SourceActorId = e.SourceId ?? 0L,
-                    TargetActorId = e.TargetId ?? e.SourceId,
+                    SourceActorId = effSourceId ?? 0L,
+                    TargetActorId = effTargetId ?? effSourceId,
                     SourceDataId = srcDataId,
                     ActionId = e.ResolvedAbilityId,
                 }, e));
@@ -535,7 +590,7 @@ public static class ReplayInputLoader
             else if (EqualsIgnoreCase(typeSpan, "targetabilityupdate"))
             {
                 var isTargetable = (e.Targetable ?? 1L) != 0L;
-                if (e.TargetId is { } targId && actorBuilders.TryGetValue(targId, out var targActor))
+                if (effTargetId is { } targId && actorBuilders.TryGetValue(targId, out var targActor))
                 {
                     targActor.RecordTargetabilityUpdate(atMs, isTargetable);
                     if (targActor.TryGetLatestWaypointAtOrBefore(atMs, out var prevWp))
@@ -547,8 +602,8 @@ public static class ReplayInputLoader
                     Sequence = ++seq,
                     AtMs = atMs,
                     Kind = ReplayTimelineEventKind.TargetabilityChanged,
-                    SourceActorId = e.SourceId ?? 0L,
-                    TargetActorId = e.TargetId,
+                    SourceActorId = effSourceId ?? 0L,
+                    TargetActorId = effTargetId,
                     AuxValue = isTargetable ? 1u : 0u,
                 }, e));
             }
@@ -559,8 +614,8 @@ public static class ReplayInputLoader
                     Sequence = ++seq,
                     AtMs = atMs,
                     Kind = ReplayTimelineEventKind.Tether,
-                    SourceActorId = e.SourceId ?? 0L,
-                    TargetActorId = e.TargetId,
+                    SourceActorId = effSourceId ?? 0L,
+                    TargetActorId = effTargetId,
                     SourceDataId = srcDataId,
                     ActionId = e.ResolvedAbilityId,
                     AuxValue = e.ResolvedExtraAbilityId,
@@ -643,6 +698,11 @@ public static class ReplayInputLoader
                     srcMoved.LastTargetable));
             }
 
+            if (actorBuilders.TryGetValue(ae.SourceActorId, out var augSrc))
+                augSrc.RecordObserved(atMs);
+            if (ae.TargetActorId is { } augTgtId && actorBuilders.TryGetValue(augTgtId, out var augTgt))
+                augTgt.RecordObserved(atMs);
+
             if (TryParseTimelineEventKind(kindSpan) is not { } parsedKind)
                 continue;
 
@@ -698,6 +758,7 @@ public static class ReplayInputLoader
             .ThenBy(b => b.ActorId)
             .Select(b =>
             {
+                b.ApplyDeferredSpawn();
                 b.ApplyDeferredTargetability();
                 if (b.Kind == ReplayEntityKind.Helper)
                 {
@@ -770,6 +831,10 @@ public static class ReplayInputLoader
         string? dutyName = null;
         long durationMs = 0L;
         byte initialWeatherId = 1;
+        JobId startJobId = default;
+        PartyPosition startPartyPos = PartyPosition.None;
+        long? firstRealPlayerHitTargetId = null;
+        long? firstAnyHitTargetId = null;
         var seq = 0;
         var isFirstLine = true;
 
@@ -848,6 +913,12 @@ public static class ReplayInputLoader
                             encounterId = (int)Math.Clamp(rawEncounterId, int.MinValue, int.MaxValue);
                             moduleKeyHint = GetString(d, "moduleKey") ?? moduleKeyHint;
                             dutyName = GetString(d, "dutyName") ?? dutyName;
+                            var parsedStartJob = ParseJobId(GetString(d, "jobId"));
+                            if (parsedStartJob != default)
+                                startJobId = parsedStartJob;
+                            var parsedStartPos = ParsePartyPosition(GetString(d, "partyPosition") ?? GetString(d, "partyPos"));
+                            if (parsedStartPos != PartyPosition.None)
+                                startPartyPos = parsedStartPos;
                             var declaredDur = GetInt64(d, "durationMs", 0L);
                             if (declaredDur > durationMs)
                                 durationMs = declaredDur;
@@ -869,11 +940,16 @@ public static class ReplayInputLoader
                     case "enc.target_seen":
                         if (hasD)
                         {
-                            var actorId = GetInt64(d, "actorId", 0L);
+                            var actorId = GetActorId(d, "actorId", 0L);
+                            var rawObjectId = GetUInt64(d, "objectId", 0UL);
                             var dataId = GetUInt32(d, "dataId", 0u);
                             if (actorId == 0L)
                             {
-                                if (dataId != 0u)
+                                if (rawObjectId != 0UL)
+                                {
+                                    actorId = unchecked((long)rawObjectId);
+                                }
+                                else if (dataId != 0u)
                                 {
                                     actorId = dataId;
                                 }
@@ -889,30 +965,31 @@ public static class ReplayInputLoader
 
                             var entityKindStr = GetString(d, "entityKind");
                             var parsedKind = string.IsNullOrWhiteSpace(entityKindStr)
-                                ? ReplayEntityKind.Boss
+                                ? (GetBool(d, "isBoss", false) ? ReplayEntityKind.Boss : ReplayEntityKind.Helper)
                                 : TryParseEntityKind(entityKindStr);
                             if (parsedKind is not { } kind)
                                 break;
 
-                            var partyPos = ParsePartyPosition(GetString(d, "partyPos"));
+                            var partyPos = ParsePartyPosition(GetString(d, "partyPos") ?? GetString(d, "partyPosition"));
                             var jobId = ParseJobId(GetString(d, "jobId"));
                             var role = kind == ReplayEntityKind.Player ? ResolveJobRole(jobId) : JobRole.None;
                             var spawnAt = Math.Max(0L, GetInt64(d, "spawnAtMs", atMs));
                             var despawnAt = GetNullableInt64(d, "despawnAtMs");
-                            var rawHitbox = GetNullableFloat(d, "hitboxRadius");
+                            var rawHitbox = GetNullableFloat(d, "hitboxRadius") ?? GetNullableFloat(d, "hitbox");
                             var hitbox = rawHitbox is > 0f ? rawHitbox.Value : (kind == ReplayEntityKind.Boss ? 4.0f : (kind == ReplayEntityKind.EventObj ? 1.5f : 0.5f));
                             var rawMaxHp = GetUInt32(d, "maxHp", 0u);
                             var maxHp = rawMaxHp > 0u ? rawMaxHp : (kind == ReplayEntityKind.Player ? 100_000u : 10_000_000u);
                             var isTargetable = GetBool(d, "isTargetable", kind is ReplayEntityKind.Player or ReplayEntityKind.Boss);
+                            var rawName = GetString(d, "name");
 
                             if (!actorBuilders.TryGetValue(actorId, out var builder))
                             {
                                 builder = new ActorTrackBuilder
                                 {
                                     ActorId = actorId,
-                                    ObjectId = GetUInt64(d, "objectId", objectIds.Next(kind)),
+                                    ObjectId = rawObjectId != 0UL ? rawObjectId : objectIds.Next(kind),
                                     DataId = dataId,
-                                    Name = GetString(d, "name") ?? $"Entity_{actorId}",
+                                    Name = rawName ?? $"Entity_{actorId}",
                                     Kind = kind,
                                     JobId = jobId,
                                     Role = role,
@@ -934,6 +1011,14 @@ public static class ReplayInputLoader
                             }
                             else
                             {
+                                if (builder.IsLazyStub)
+                                {
+                                    builder.Kind = kind;
+                                    if (!string.IsNullOrWhiteSpace(rawName))
+                                        builder.Name = rawName!;
+                                    builder.InitialTargetable = isTargetable;
+                                    builder.IsLazyStub = false;
+                                }
                                 if (builder.DataId == 0u && dataId != 0u)
                                     builder.DataId = dataId;
                                 if (spawnAt < builder.SpawnAtMs)
@@ -960,11 +1045,12 @@ public static class ReplayInputLoader
                             var z = GetNullableFloat(d, "z");
                             if (x.HasValue && z.HasValue)
                             {
+                                var facing = GetNullableFloat(d, "facing") ?? GetNullableFloat(d, "rot") ?? 0f;
                                 builder.AddWaypoint(new ReplayActorWaypoint(
                                     spawnAt,
                                     x.Value,
                                     z.Value,
-                                    GetFloat(d, "facing", 0f),
+                                    facing,
                                     isTargetable));
                             }
                         }
@@ -992,7 +1078,7 @@ public static class ReplayInputLoader
                                 if (item.ValueKind != JsonValueKind.Object)
                                     continue;
 
-                                var aId = GetInt64(item, "id", 0L);
+                                var aId = GetActorId(item, "id", 0L);
                                 if (aId == 0L)
                                     continue;
 
@@ -1001,15 +1087,85 @@ public static class ReplayInputLoader
                                 if (!ax.HasValue || !az.HasValue)
                                     continue;
 
+                                var itemKindStr = GetString(item, "kind");
+                                var itemKind = string.IsNullOrWhiteSpace(itemKindStr) ? null : TryParseEntityKind(itemKindStr);
+                                var itemDataId = GetUInt32(item, "dataId", 0u);
+                                var itemHitbox = GetNullableFloat(item, "hitbox") ?? GetNullableFloat(item, "hitboxRadius");
+                                var itemJobId = ParseJobId(GetString(item, "jobId"));
+                                var itemPartyPos = ParsePartyPosition(GetString(item, "pos") ?? GetString(item, "partyPos"));
+                                var itemName = GetString(item, "name");
+                                var itemMaxHp = GetUInt32(item, "maxHp", 0u);
+                                var itemHp = GetNullableInt64(item, "hp");
+
                                 if (actorBuilders.TryGetValue(aId, out var ab))
                                 {
+                                    if (ab.IsLazyStub && itemKind is { } resolvedKind)
+                                    {
+                                        ab.Kind = resolvedKind;
+                                        if (!string.IsNullOrWhiteSpace(itemName))
+                                            ab.Name = itemName!;
+                                        ab.InitialTargetable = GetBool(item, "tgt", resolvedKind is ReplayEntityKind.Player or ReplayEntityKind.Boss);
+                                        ab.IsLazyStub = false;
+                                    }
+                                    if (ab.DataId == 0u && itemDataId != 0u)
+                                        ab.DataId = itemDataId;
+                                    if (itemHitbox is > 0f)
+                                        ab.HitboxRadiusYalms = itemHitbox.Value;
+                                    if (ab.JobId == default && itemJobId != default)
+                                    {
+                                        ab.JobId = itemJobId;
+                                        if (ab.Kind == ReplayEntityKind.Player)
+                                            ab.Role = ResolveJobRole(itemJobId);
+                                    }
+                                    if (ab.PartyPosition == PartyPosition.None && itemPartyPos != PartyPosition.None)
+                                        ab.PartyPosition = itemPartyPos;
+                                    if (itemMaxHp > ab.MaxHp)
+                                        ab.MaxHp = itemMaxHp;
+
                                     ab.AddWaypoint(new ReplayActorWaypoint(
                                         atMs,
                                         ax.Value,
                                         az.Value,
                                         GetFloat(item, "f", ab.LastFacing),
                                         GetBool(item, "tgt", ab.LastTargetable),
-                                        GetNullableInt64(item, "hp")));
+                                        itemHp));
+                                }
+                                else if (itemKind is { } newKind)
+                                {
+                                    var defaultHitbox = newKind == ReplayEntityKind.Boss ? 4.0f : (newKind == ReplayEntityKind.EventObj ? 1.5f : 0.5f);
+                                    var defaultMaxHp = newKind == ReplayEntityKind.Player ? 100_000u : 10_000_000u;
+                                    var tgt = GetBool(item, "tgt", newKind is ReplayEntityKind.Player or ReplayEntityKind.Boss);
+                                    var created = new ActorTrackBuilder
+                                    {
+                                        ActorId = aId,
+                                        ObjectId = unchecked((ulong)aId),
+                                        DataId = itemDataId,
+                                        Name = string.IsNullOrWhiteSpace(itemName) ? $"Entity_{aId}" : itemName!,
+                                        Kind = newKind,
+                                        JobId = itemJobId,
+                                        Role = newKind == ReplayEntityKind.Player ? ResolveJobRole(itemJobId) : JobRole.None,
+                                        PartyPosition = itemPartyPos,
+                                        HitboxRadiusYalms = itemHitbox is > 0f ? itemHitbox.Value : defaultHitbox,
+                                        MaxHp = itemMaxHp > 0u ? itemMaxHp : defaultMaxHp,
+                                        InitialTargetable = tgt,
+                                        SpawnAtMs = atMs,
+                                        PresentAtStart = atMs <= 0,
+                                    };
+                                    actorBuilders[aId] = created;
+
+                                    if (pendingWaypoints.Remove(aId, out var buffered))
+                                    {
+                                        for (var w = 0; w < buffered.Count; w++)
+                                            created.AddWaypoint(buffered[w]);
+                                    }
+
+                                    created.AddWaypoint(new ReplayActorWaypoint(
+                                        atMs,
+                                        ax.Value,
+                                        az.Value,
+                                        GetFloat(item, "f", 0f),
+                                        tgt,
+                                        itemHp));
                                 }
                                 else
                                 {
@@ -1024,7 +1180,7 @@ public static class ReplayInputLoader
                                         az.Value,
                                         GetFloat(item, "f", 0f),
                                         GetBool(item, "tgt", true),
-                                        GetNullableInt64(item, "hp")));
+                                        itemHp));
                                 }
                             }
                         }
@@ -1060,25 +1216,204 @@ public static class ReplayInputLoader
                                 break;
 
                             var srcActorId = d.TryGetProperty("actorId", out _)
-                                ? GetInt64(d, "actorId", 0L)
-                                : GetInt64(d, "sourceActorId", 0L);
+                                ? GetActorId(d, "actorId", 0L)
+                                : GetActorId(d, "sourceActorId", 0L);
                             var tgtActorId = d.TryGetProperty("targetId", out _)
-                                ? GetNullableInt64(d, "targetId")
-                                : GetNullableInt64(d, "targetActorId");
+                                ? GetNullableActorId(d, "targetId")
+                                : GetNullableActorId(d, "targetActorId");
                             var srcDataId = GetUInt32(d, "sourceDataId", 0u);
+                            if (srcDataId == 0u)
+                                srcDataId = GetUInt32(d, "actorDataId", 0u);
                             var actionId = GetUInt32(d, "actionId", 0u);
                             var auxVal = d.TryGetProperty("aux", out _)
                                 ? GetUInt32(d, "aux", 0u)
                                 : GetUInt32(d, "auxValue", 0u);
-                            var ex = GetNullableFloat(d, "x");
-                            var ez = GetNullableFloat(d, "z");
-                            var ef = GetNullableFloat(d, "facing");
+                            var extraParam = (ushort)Math.Min(ushort.MaxValue, GetUInt32(d, "extraParam", 0u));
+
+                            if (parsedKind == ReplayTimelineEventKind.StatusApplied
+                                && d.TryGetProperty("stacks", out var stacksProp)
+                                && stacksProp.ValueKind != JsonValueKind.Null)
+                            {
+                                auxVal = GetUInt32(d, "stacks", auxVal);
+                            }
+
+                            var castDurationMs = GetNullableInt64(d, "castDurationMs")
+                                ?? GetNullableInt64(d, "castTotalMs")
+                                ?? GetNullableInt64(d, "castRemMs");
+
+                            var actorX = GetNullableFloat(d, "actorX");
+                            var actorZ = GetNullableFloat(d, "actorZ");
+                            var actorRot = GetNullableFloat(d, "actorRot");
+                            var effX = GetNullableFloat(d, "effectX");
+                            var effZ = GetNullableFloat(d, "effectZ");
+                            var hasNonZeroEffect = effX.HasValue && effZ.HasValue && (effX.Value != 0f || effZ.Value != 0f);
+
+                            float? ex = GetNullableFloat(d, "x");
+                            float? ez = GetNullableFloat(d, "z");
+                            float? ef = GetNullableFloat(d, "facing");
+
+                            if (parsedKind == ReplayTimelineEventKind.CastStarted)
+                            {
+                                var castX = GetNullableFloat(d, "castX");
+                                var castZ = GetNullableFloat(d, "castZ");
+                                var castRot = GetNullableFloat(d, "castRot");
+                                if (!ex.HasValue || !ez.HasValue)
+                                {
+                                    if (castX.HasValue && castZ.HasValue)
+                                    {
+                                        ex = castX;
+                                        ez = castZ;
+                                    }
+                                    else if (hasNonZeroEffect)
+                                    {
+                                        ex = effX;
+                                        ez = effZ;
+                                    }
+                                    else if (actorX.HasValue && actorZ.HasValue)
+                                    {
+                                        ex = actorX;
+                                        ez = actorZ;
+                                    }
+                                }
+                                ef ??= castRot ?? actorRot;
+                            }
+                            else if (parsedKind == ReplayTimelineEventKind.ActionEffect)
+                            {
+                                if (!ex.HasValue || !ez.HasValue)
+                                {
+                                    if (hasNonZeroEffect)
+                                    {
+                                        ex = effX;
+                                        ez = effZ;
+                                    }
+                                    else if (actorX.HasValue && actorZ.HasValue)
+                                    {
+                                        ex = actorX;
+                                        ez = actorZ;
+                                    }
+                                }
+                                ef ??= actorRot;
+                            }
+                            else
+                            {
+                                if (!ex.HasValue || !ez.HasValue)
+                                {
+                                    if (actorX.HasValue && actorZ.HasValue)
+                                    {
+                                        ex = actorX;
+                                        ez = actorZ;
+                                    }
+                                }
+                                ef ??= actorRot;
+                            }
+
+                            var sourceHp = GetNullableInt64(d, "sourceHp") ?? GetNullableInt64(d, "sourceHitPoints");
+                            var targetHp = GetNullableInt64(d, "targetHp") ?? GetNullableInt64(d, "targetHitPoints");
+
+                            // 真实 combat-log-v1 未必含 frame.actors，按事件现场懒创建缺失施法者并补录轨迹点。
+                            if (srcActorId != 0L)
+                            {
+                                var hasActorHitbox = d.TryGetProperty("actorHitbox", out _);
+                                var actorHitbox = hasActorHitbox ? GetNullableFloat(d, "actorHitbox") : null;
+                                var hasActorTargetable = d.TryGetProperty("actorTargetable", out _);
+                                var actorTargetable = hasActorTargetable && GetBool(d, "actorTargetable", false);
+
+                                if (!actorBuilders.TryGetValue(srcActorId, out var srcBuilder))
+                                {
+                                    srcBuilder = new ActorTrackBuilder
+                                    {
+                                        ActorId = srcActorId,
+                                        ObjectId = unchecked((ulong)srcActorId),
+                                        DataId = srcDataId,
+                                        Name = $"Entity_{srcActorId}",
+                                        Kind = ReplayEntityKind.Helper,
+                                        HitboxRadiusYalms = actorHitbox is > 0f ? actorHitbox.Value : 0.5f,
+                                        MaxHp = 10_000_000u,
+                                        InitialTargetable = actorTargetable,
+                                        SpawnAtMs = atMs,
+                                        PresentAtStart = atMs <= 0,
+                                        IsLazyStub = true,
+                                    };
+                                    actorBuilders[srcActorId] = srcBuilder;
+
+                                    if (pendingWaypoints.Remove(srcActorId, out var buffered))
+                                    {
+                                        for (var w = 0; w < buffered.Count; w++)
+                                            srcBuilder.AddWaypoint(buffered[w]);
+                                    }
+                                }
+                                else
+                                {
+                                    if (srcBuilder.DataId == 0u && srcDataId != 0u)
+                                        srcBuilder.DataId = srcDataId;
+                                    if (actorHitbox is > 0f && (srcBuilder.IsLazyStub || srcBuilder.HitboxRadiusYalms <= 0f))
+                                        srcBuilder.HitboxRadiusYalms = actorHitbox.Value;
+                                }
+
+                                if (actorX.HasValue && actorZ.HasValue)
+                                {
+                                    srcBuilder.AddWaypoint(new ReplayActorWaypoint(
+                                        atMs,
+                                        actorX.Value,
+                                        actorZ.Value,
+                                        actorRot ?? srcBuilder.LastFacing,
+                                        hasActorTargetable ? actorTargetable : srcBuilder.LastTargetable,
+                                        sourceHp));
+                                }
+                            }
+
+                            var targetX = GetNullableFloat(d, "targetX");
+                            var targetZ = GetNullableFloat(d, "targetZ");
+                            if (GetBool(d, "hitsPlayer", false) && tgtActorId is { } hpTgt && hpTgt != 0L)
+                            {
+                                var hpObjId = unchecked((ulong)hpTgt);
+                                if (hpObjId is >= 0x1000_0000UL and < 0x2000_0000UL)
+                                    firstRealPlayerHitTargetId ??= hpTgt;
+                                firstAnyHitTargetId ??= hpTgt;
+                            }
+                            if (tgtActorId is { } wpTgtId && wpTgtId != 0L && targetX.HasValue && targetZ.HasValue)
+                            {
+                                var targetRot = GetNullableFloat(d, "targetRot");
+                                if (actorBuilders.TryGetValue(wpTgtId, out var tgtBuilder))
+                                {
+                                    tgtBuilder.AddWaypoint(new ReplayActorWaypoint(
+                                        atMs,
+                                        targetX.Value,
+                                        targetZ.Value,
+                                        targetRot ?? tgtBuilder.LastFacing,
+                                        tgtBuilder.LastTargetable,
+                                        targetHp));
+                                }
+                                else
+                                {
+                                    if (!pendingWaypoints.TryGetValue(wpTgtId, out var tgtList))
+                                    {
+                                        tgtList = [];
+                                        pendingWaypoints[wpTgtId] = tgtList;
+                                    }
+                                    tgtList.Add(new ReplayActorWaypoint(
+                                        atMs,
+                                        targetX.Value,
+                                        targetZ.Value,
+                                        targetRot ?? 0f,
+                                        true,
+                                        targetHp));
+                                }
+                            }
 
                             if (parsedKind == ReplayTimelineEventKind.Death
                                 && tgtActorId is { } deadId
                                 && actorBuilders.TryGetValue(deadId, out var deadBuilder))
                             {
                                 deadBuilder.DeathAtMs ??= atMs;
+                            }
+
+                            var mapEffectIndex = (byte)Math.Min(255u, GetUInt32(d, "mapEffectIndex", 0u));
+                            var mapEffectState = GetUInt32(d, "mapEffectState", 0u);
+                            if (parsedKind == ReplayTimelineEventKind.MapEffect && mapEffectIndex == 0 && mapEffectState == 0u)
+                            {
+                                mapEffectIndex = (byte)Math.Min(255u, auxVal);
+                                mapEffectState = actionId;
                             }
 
                             events.Add(new ReplayTimelineEvent
@@ -1091,18 +1426,19 @@ public static class ReplayInputLoader
                                 SourceDataId = srcDataId,
                                 ActionId = actionId,
                                 AuxValue = auxVal,
+                                ExtraParam = extraParam,
                                 X = ex,
                                 Z = ez,
                                 FacingRad = ef,
-                                CastDurationMs = GetNullableInt64(d, "castDurationMs"),
+                                CastDurationMs = castDurationMs,
                                 DurationMs = GetNullableInt64(d, "durationMs"),
-                                MapEffectIndex = (byte)Math.Min(255u, GetUInt32(d, "mapEffectIndex", 0u)),
-                                MapEffectState = GetUInt32(d, "mapEffectState", 0u),
+                                MapEffectIndex = mapEffectIndex,
+                                MapEffectState = mapEffectState,
                                 IsUnavoidable = GetBool(d, "isUnavoidable", false),
                                 Amount = GetInt64(d, "amount", 0L),
-                                SourceHp = GetNullableInt64(d, "sourceHp") ?? GetNullableInt64(d, "sourceHitPoints"),
+                                SourceHp = sourceHp,
                                 SourceMaxHp = GetNullableInt64(d, "sourceMaxHp") ?? GetNullableInt64(d, "sourceMaxHitPoints"),
-                                TargetHp = GetNullableInt64(d, "targetHp") ?? GetNullableInt64(d, "targetHitPoints"),
+                                TargetHp = targetHp,
                                 TargetMaxHp = GetNullableInt64(d, "targetMaxHp") ?? GetNullableInt64(d, "targetMaxHitPoints"),
                                 Label = GetString(d, "label"),
                             });
@@ -1117,6 +1453,104 @@ public static class ReplayInputLoader
             var cmp = a.AtMs.CompareTo(b.AtMs);
             return cmp != 0 ? cmp : a.Sequence.CompareTo(b.Sequence);
         });
+
+        var hasPlayerActor = false;
+        foreach (var b in actorBuilders.Values)
+        {
+            if (b.Kind == ReplayEntityKind.Player)
+            {
+                hasPlayerActor = true;
+                break;
+            }
+        }
+
+        // 兼容旧版真机 combat-log-v1（含 combat.start jobId/partyPosition 或 hitsPlayer，但无 frame.actors / 小队 target_seen）。
+        if (!hasPlayerActor
+            && (startJobId != default
+                || startPartyPos != PartyPosition.None
+                || firstRealPlayerHitTargetId.HasValue
+                || firstAnyHitTargetId.HasValue))
+        {
+            var fallbackActorId = firstRealPlayerHitTargetId ?? firstAnyHitTargetId ?? 1L;
+            var fallbackPos = startPartyPos != PartyPosition.None ? startPartyPos : PartyPosition.D1;
+            var fallbackJob = startJobId != default ? startJobId : DefaultJobForPosition(fallbackPos);
+
+            if (actorBuilders.TryGetValue(fallbackActorId, out var existingFallback) && !existingFallback.IsLazyStub)
+            {
+                fallbackActorId = 1L;
+                while (actorBuilders.ContainsKey(fallbackActorId) && fallbackActorId < long.MaxValue)
+                    fallbackActorId++;
+            }
+
+            if (actorBuilders.TryGetValue(fallbackActorId, out var lazyFallback))
+            {
+                lazyFallback.Kind = ReplayEntityKind.Player;
+                lazyFallback.Name = "LocalPlayer";
+                lazyFallback.JobId = fallbackJob;
+                lazyFallback.Role = ResolveJobRole(fallbackJob);
+                lazyFallback.PartyPosition = fallbackPos;
+                lazyFallback.HitboxRadiusYalms = 0.5f;
+                lazyFallback.MaxHp = 100_000u;
+                lazyFallback.InitialTargetable = true;
+                lazyFallback.PresentAtStart = true;
+                lazyFallback.IsLazyStub = false;
+            }
+            else
+            {
+                var fallbackObjId = fallbackActorId > 0L
+                    ? unchecked((ulong)fallbackActorId)
+                    : objectIds.Next(ReplayEntityKind.Player);
+                var fallbackBuilder = new ActorTrackBuilder
+                {
+                    ActorId = fallbackActorId,
+                    ObjectId = fallbackObjId,
+                    DataId = 0u,
+                    Name = "LocalPlayer",
+                    Kind = ReplayEntityKind.Player,
+                    JobId = fallbackJob,
+                    Role = ResolveJobRole(fallbackJob),
+                    PartyPosition = fallbackPos,
+                    HitboxRadiusYalms = 0.5f,
+                    MaxHp = 100_000u,
+                    InitialTargetable = true,
+                    SpawnAtMs = 0L,
+                    PresentAtStart = true,
+                };
+
+                if (pendingWaypoints.Remove(fallbackActorId, out var bufferedPlayerWps) && bufferedPlayerWps.Count > 0)
+                {
+                    for (var w = 0; w < bufferedPlayerWps.Count; w++)
+                        fallbackBuilder.AddWaypoint(bufferedPlayerWps[w]);
+                }
+                else
+                {
+                    ReplayActorWaypoint? seedWp = null;
+                    foreach (var b in actorBuilders.Values)
+                    {
+                        if (b.Kind == ReplayEntityKind.Boss && b.Waypoints.Count > 0)
+                        {
+                            seedWp = b.Waypoints[0];
+                            break;
+                        }
+                    }
+                    if (seedWp is null)
+                    {
+                        foreach (var b in actorBuilders.Values)
+                        {
+                            if (b.Waypoints.Count > 0)
+                            {
+                                seedWp = b.Waypoints[0];
+                                break;
+                            }
+                        }
+                    }
+                    if (seedWp is { } wp)
+                        fallbackBuilder.AddWaypoint(new ReplayActorWaypoint(0L, wp.X, wp.Z, wp.FacingRad, true));
+                }
+
+                actorBuilders[fallbackActorId] = fallbackBuilder;
+            }
+        }
 
         var tracks = actorBuilders.Values
             .OrderBy(b => b.Kind)
@@ -1283,12 +1717,21 @@ public static class ReplayInputLoader
         return 1.0f;
     }
 
+    /// <summary>归一化 FFLogs 状态 ID（去除 <c>+1,000,000</c> 偏移）。</summary>
+    internal static uint NormalizeFflogsStatusId(uint rawId) => rawId >= 1_000_000u ? rawId - 1_000_000u : rawId;
+
+    private static float WrapSignedPi(float rad)
+    {
+        var wrapped = MathF.IEEERemainder(rad, MathF.Tau);
+        return float.IsFinite(wrapped) ? wrapped : 0f;
+    }
+
     private static float? NormalizeFacing(float? raw, float facingScale)
     {
         if (!raw.HasValue || !float.IsFinite(raw.Value))
             return null;
 
-        return raw.Value * facingScale;
+        return WrapSignedPi(MathF.PI * 0.5f - (raw.Value * facingScale));
     }
 
     private static Dictionary<long, PartyPosition> AssignPartyPositions(
@@ -1382,12 +1825,43 @@ public static class ReplayInputLoader
 
     private static uint ResolveTerritoryFromEncounterId(int encounterId) => encounterId switch
     {
-        1060 or 280 or 1073 => 733u, // UCOB (6.x/7.x FFLogs v2 & CFC)
-        1061 or 1074 => 777u,        // UWU
-        1062 or 1075 => 887u,        // TEA
-        1065 or 1076 => 968u,        // DSR / DSW2
-        1068 or 1077 => 1122u,       // TOP
-        1079 => 1238u,               // FRU
+        // Ultimates (verified via cn.fflogs.com worldData.zones & gameZone.id)
+        1039 or 1047 or 1060 or 1073 or 280 => 733u, // UCOB
+        1042 or 1048 or 1061 or 1074 => 777u,         // UWU
+        1050 or 1062 or 1075 => 887u,                 // TEA
+        1065 or 1076 => 968u,                         // DSR / DSW2
+        1068 or 1077 => 1122u,                        // TOP
+        1079 => 1238u,                                // FRU
+        1085 => 1363u,                                // DMAD
+
+        // 7.x Savage (m1s-m12s)
+        93 => 1226u,  // m1s
+        94 => 1228u,  // m2s
+        95 => 1230u,  // m3s
+        96 => 1232u,  // m4s
+        97 => 1257u,  // m5s
+        98 => 1259u,  // m6s
+        99 => 1261u,  // m7s
+        100 => 1263u, // m8s
+        101 => 1321u, // m9s
+        102 => 1323u, // m10s
+        103 => 1325u, // m11s
+        104 or 105 => 1327u, // m12s P1 / P2
+
+        // 7.x Extreme
+        1071 => 1196u, // ex70a
+        1072 => 1201u, // ex70b
+        1078 => 1243u, // ex71
+        1080 => 1271u, // ex72
+        1081 => 1296u, // ex73
+        1082 => 1306u, // ex_mh
+        1083 => 1308u, // ex74
+        1084 => 1362u, // ex75
+
+        // Other 7.x high-end
+        2061 => 1241u, // ch01 Chaotic
+        4548 => 1311u, // q1 Eminent Grief
+        3013 => 1372u, // un5 Unreal Shinryu
         _ => 0u,
     };
 
@@ -1433,6 +1907,52 @@ public static class ReplayInputLoader
 
     private static string? GetString(JsonElement obj, string prop) =>
         obj.TryGetProperty(prop, out var el) && el.ValueKind == JsonValueKind.String ? el.GetString() : null;
+
+    private static long GetActorId(JsonElement obj, string prop, long fallback)
+    {
+        if (!obj.TryGetProperty(prop, out var el) || el.ValueKind == JsonValueKind.Null)
+            return fallback;
+        if (el.ValueKind == JsonValueKind.Number)
+        {
+            if (el.TryGetInt64(out var v))
+                return v;
+            if (el.TryGetUInt64(out var uv))
+                return unchecked((long)uv);
+            return fallback;
+        }
+        if (el.ValueKind == JsonValueKind.String)
+        {
+            var s = el.GetString();
+            if (long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var sv))
+                return sv;
+            if (ulong.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var suv))
+                return unchecked((long)suv);
+        }
+        return fallback;
+    }
+
+    private static long? GetNullableActorId(JsonElement obj, string prop)
+    {
+        if (!obj.TryGetProperty(prop, out var el) || el.ValueKind == JsonValueKind.Null)
+            return null;
+        if (el.ValueKind == JsonValueKind.Number)
+        {
+            if (el.TryGetInt64(out var v))
+                return v;
+            if (el.TryGetUInt64(out var uv))
+                return unchecked((long)uv);
+            return null;
+        }
+        if (el.ValueKind == JsonValueKind.String)
+        {
+            var s = el.GetString();
+            if (long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var sv))
+                return sv;
+            if (ulong.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var suv))
+                return unchecked((long)suv);
+        }
+        return null;
+    }
 
     private static long GetInt64(JsonElement obj, string prop, long fallback)
     {
@@ -1532,8 +2052,9 @@ public static class ReplayInputLoader
         public long ActorId { get; init; }
         public ulong ObjectId { get; init; }
         public uint DataId { get; set; }
-        public string Name { get; init; } = string.Empty;
-        public ReplayEntityKind Kind { get; init; }
+        public string Name { get; set; } = string.Empty;
+        public ReplayEntityKind Kind { get; set; }
+        public bool IsLazyStub { get; set; }
         public JobId JobId { get; set; }
         public JobRole Role { get; set; }
         public PartyPosition PartyPosition { get; set; }
@@ -1554,14 +2075,25 @@ public static class ReplayInputLoader
         public long? FirstTargetabilityUpdateMs { get; private set; }
         public bool FirstTargetabilityUpdateValue { get; private set; }
         public long? FirstCombatActionMs { get; private set; }
+        public long? FirstObservedMs { get; private set; }
+        public long? LastObservedMs { get; private set; }
         private bool? _lastTargetable;
         private long _lastWaypointAtMs = long.MinValue;
         public float LastFacing { get; private set; }
         public bool LastTargetable { get => _lastTargetable ?? InitialTargetable; set => _lastTargetable = value; }
         public List<ReplayActorWaypoint> Waypoints { get; } = [];
 
+        public void RecordObserved(long atMs)
+        {
+            if (!FirstObservedMs.HasValue || atMs < FirstObservedMs.Value)
+                FirstObservedMs = atMs;
+            if (!LastObservedMs.HasValue || atMs > LastObservedMs.Value)
+                LastObservedMs = atMs;
+        }
+
         public void RecordTargetabilityUpdate(long atMs, bool isTargetable)
         {
+            RecordObserved(atMs);
             if (FirstTargetabilityUpdateMs.HasValue)
                 return;
             FirstTargetabilityUpdateMs = atMs;
@@ -1570,8 +2102,28 @@ public static class ReplayInputLoader
 
         public void RecordCombatAction(long atMs)
         {
+            RecordObserved(atMs);
             if (!FirstCombatActionMs.HasValue || atMs < FirstCombatActionMs.Value)
                 FirstCombatActionMs = atMs;
+        }
+
+        /// <summary>
+        /// 对于未标记为开场存在的 Helper/EventObj，若首次观测时间晚于 2s，
+        /// 则将 SpawnAtMs 推迟到首次观测前 1s，避免未生成实体在 t=0 停留在 (0,0)。
+        /// </summary>
+        public void ApplyDeferredSpawn()
+        {
+            if (Kind is not (ReplayEntityKind.Helper or ReplayEntityKind.EventObj)
+                || PresentAtStart
+                || HasExplicitAugmentTargetability
+                || SpawnAtMs > 0L
+                || FirstObservedMs is not { } firstObsMs
+                || firstObsMs <= 2_000L)
+            {
+                return;
+            }
+
+            SpawnAtMs = Math.Max(0L, firstObsMs - 1_000L);
         }
 
         public bool TryGetLatestWaypointAtOrBefore(long atMs, out ReplayActorWaypoint result)
@@ -1632,6 +2184,7 @@ public static class ReplayInputLoader
 
         public void AddWaypoint(ReplayActorWaypoint wp)
         {
+            RecordObserved(wp.AtMs);
             if (wp.AtMs >= _lastWaypointAtMs)
             {
                 _lastWaypointAtMs = wp.AtMs;

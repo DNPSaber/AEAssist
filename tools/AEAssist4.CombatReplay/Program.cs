@@ -93,7 +93,31 @@ public static class Program
             return FailUsage("Missing --report <url|code:fightId> or --encounter <id>.");
         }
 
-        var bundle = await client.FetchFightBundleAsync(fightRef, creds, cacheDir, forceRefresh: force).ConfigureAwait(false);
+        var outFile = args.GetValueOrDefault("out-file");
+        long? windowStartMs = null;
+        if (args.TryGetValue("start-ms", out var startMsStr) && !string.IsNullOrWhiteSpace(startMsStr))
+        {
+            if (!long.TryParse(startMsStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedStart))
+                return FailUsage($"Invalid --start-ms value '{startMsStr}'.");
+            windowStartMs = parsedStart;
+        }
+
+        long? windowEndMs = null;
+        if (args.TryGetValue("end-ms", out var endMsStr) && !string.IsNullOrWhiteSpace(endMsStr))
+        {
+            if (!long.TryParse(endMsStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedEnd))
+                return FailUsage($"Invalid --end-ms value '{endMsStr}'.");
+            windowEndMs = parsedEnd;
+        }
+
+        var bundle = await client.FetchFightBundleAsync(
+            fightRef,
+            creds,
+            cacheDir,
+            forceRefresh: force,
+            windowStartMs: windowStartMs,
+            windowEndMs: windowEndMs,
+            explicitOutFile: outFile).ConfigureAwait(false);
         Console.WriteLine(
             $"FETCH OK realm={fightRef.Realm} code={bundle.ReportCode} fight={bundle.FightId} " +
             $"enc={bundle.EncounterId} kill={bundle.Kill} durMs={bundle.DurationMs} actors={bundle.Actors.Count} events={bundle.Events.Count}");
@@ -557,7 +581,7 @@ public static class Program
                 ? AdjudicationMode.StrictWipeOnFatal
                 : AdjudicationMode.ContinueAndPenalize,
             MaxSimDurationMs = args.TryGetValue("max-ms", out var maxMsStr) && long.TryParse(maxMsStr, out var maxMs) ? maxMs : 0L,
-            CaptureFrameTrace = args.ContainsKey("out-report"),
+            CaptureFrameTrace = args.ContainsKey("out-report") && !args.ContainsKey("no-trace"),
         };
 
         var runner = new TriEngineReplayRunner();
@@ -1095,10 +1119,10 @@ public static class Program
             Usage: AEAssist4.CombatReplay <command> [options]
 
             Commands:
-              fetch                 --report <url|code:fightId> | --encounter <id> [--realm cn|global] [--out-dir <dir>] [--force]
+              fetch                 --report <url|code:fightId> | --encounter <id> [--realm cn|global] [--out-dir <dir>] [--out-file <path>] [--start-ms <ms>] [--end-ms <ms>] [--force]
               fetch-cohort          --encounter <id> [--encounter-key <slug>] [--realm cn|global] [--count >=20] [--train-ratio 0.70] [--max-per-report 2] [--require-zero-death-role <role>] [--out-dir <dir>] [--manifest <path>] [--credentials <path>] [--resume] [--force]
               mine-turret-analysis  --cohort <cohort.json> --split train --encounter <slug> --encounter-timeline <path> --out <turret-analysis.json> [--job <JobId>] [--bucket-ms 1000] [--no-waymarks]
-              tri-replay            --fflogs <path> | --combat-log <path> [--encounter <key>] [--job <JobId>] [--strategy <id>] [--lumina-sqpack <path>] [--mobility-policy conservative|aggressive|disabled] [--dutyflow-approach] [--no-combat-approach] [--no-choreography] [--no-waymarks] [--high-fidelity] [--acr-dir <dir>] [--out-report <path>] [--out-four-axis <path>] [--print-four-axis]
+              tri-replay            --fflogs <path> | --combat-log <path> [--encounter <key>] [--job <JobId>] [--strategy <id>] [--lumina-sqpack <path>] [--mobility-policy conservative|aggressive|disabled] [--dutyflow-approach] [--no-combat-approach] [--no-choreography] [--no-waymarks] [--high-fidelity] [--acr-dir <dir>] [--out-report <path>] [--no-trace] [--out-four-axis <path>] [--print-four-axis]
               matrix                (--fflogs <path> | --cohort <cohort.json>) [--mode standard|train-holdout|cv] [--folds 5] [--encounter <key>] [--strategies game8,cn-pug,naur] [--lumina-sqpack <path>] [--mobility-policy conservative|aggressive|disabled] [--dutyflow-approach] [--no-combat-approach] [--no-choreography] [--expand-perspectives] [--with-perturbations] [--high-fidelity] [--workers <N>] [--worker-single] [--out <path>]
               waymarks              --encounter <key> [--strategy <id>]
               replay                --fflogs <path> [--augment <path>] [--module <key>] [--pos D1] [--strategy game8] [--lumina-sqpack <path>] [--out-report <path>] [--out-log <path>] [--out-trace <path>] [--out-four-axis <path>] [--print-four-axis]

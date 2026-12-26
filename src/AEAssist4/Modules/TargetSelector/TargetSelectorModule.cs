@@ -2,6 +2,7 @@ using AEAssist4.Config;
 using AEAssist4.Framework.Localization;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
+using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
@@ -160,7 +161,7 @@ internal sealed class TargetSelectorModule : IModule
         UiLayout.Divider();
 
         var enabled = settings.Enabled;
-        if (ConfigCheckbox.Draw(App.Loc("target_selector.enabled"), ref enabled)) // 自动选择敌人
+        if (ConfigCheckbox.Draw(SettingSearch.Label("target_selector.enabled"), ref enabled)) // 自动选择敌人
         {
             settings.Enabled = enabled;
             _changed = true;
@@ -186,7 +187,7 @@ internal sealed class TargetSelectorModule : IModule
                 UiText.Label(App.Loc("target_selector.section_filters")); // 目标筛选
 
             var prioritizeAttackMarkers = settings.PrioritizeAttackMarkers;
-            if (ConfigCheckbox.Draw(App.Loc("target_selector.prioritize_attack_markers"), ref prioritizeAttackMarkers)) // 优先选中攻击标记目标
+            if (ConfigCheckbox.Draw(SettingSearch.Label("target_selector.prioritize_attack_markers"), ref prioritizeAttackMarkers)) // 优先选中攻击标记目标
             {
                 settings.PrioritizeAttackMarkers = prioritizeAttackMarkers;
                 _changed = true;
@@ -194,7 +195,7 @@ internal sealed class TargetSelectorModule : IModule
             UiTooltip.ForLast(App.Loc("target_selector.prioritize_attack_markers_hint")); // 优先选中攻击标记目标说明
 
             var excludeIgnoreMarkers = settings.ExcludeIgnoreMarkedTargets;
-            if (ConfigCheckbox.Draw(App.Loc("target_selector.exclude_ignore_markers"), ref excludeIgnoreMarkers)) // 排除带禁止标记的目标
+            if (ConfigCheckbox.Draw(SettingSearch.Label("target_selector.exclude_ignore_markers"), ref excludeIgnoreMarkers)) // 排除带禁止标记的目标
             {
                 settings.ExcludeIgnoreMarkedTargets = excludeIgnoreMarkers;
                 _changed = true;
@@ -202,7 +203,7 @@ internal sealed class TargetSelectorModule : IModule
             UiTooltip.ForLast(App.Loc("target_selector.exclude_ignore_markers_hint")); // 排除带禁止标记的目标说明
 
             var excludeTrainingDummies = settings.ExcludeTrainingDummies;
-            if (ConfigCheckbox.Draw(App.Loc("target_selector.exclude_training_dummies"), ref excludeTrainingDummies)) // 排除训练假人
+            if (ConfigCheckbox.Draw(SettingSearch.Label("target_selector.exclude_training_dummies"), ref excludeTrainingDummies)) // 排除训练假人
             {
                 settings.ExcludeTrainingDummies = excludeTrainingDummies;
                 _changed = true;
@@ -210,7 +211,7 @@ internal sealed class TargetSelectorModule : IModule
             UiTooltip.ForLast(App.Loc("target_selector.exclude_training_dummies_hint")); // 排除训练假人说明
 
             var allowUnengaged = settings.AllowUnengagedInDeepDungeon;
-            if (ConfigCheckbox.Draw(App.Loc("target_selector.deep_dungeon_unengaged"), ref allowUnengaged)) // 深层迷宫允许选择未进战敌人
+            if (ConfigCheckbox.Draw(SettingSearch.Label("target_selector.deep_dungeon_unengaged"), ref allowUnengaged)) // 深层迷宫允许选择未进战敌人
             {
                 settings.AllowUnengagedInDeepDungeon = allowUnengaged;
                 _changed = true;
@@ -225,7 +226,7 @@ internal sealed class TargetSelectorModule : IModule
                 UiText.Label(App.Loc("target_selector.section_behavior")); // 切换与保护
 
             var keepCurrentTarget = settings.KeepCurrentTarget;
-            if (ConfigCheckbox.Draw(App.Loc("target_selector.keep_current_target"), ref keepCurrentTarget)) // 当前有目标时不切换
+            if (ConfigCheckbox.Draw(SettingSearch.Label("target_selector.keep_current_target"), ref keepCurrentTarget)) // 当前有目标时不切换
             {
                 settings.KeepCurrentTarget = keepCurrentTarget;
                 _changed = true;
@@ -233,7 +234,7 @@ internal sealed class TargetSelectorModule : IModule
             UiTooltip.ForLast(App.Loc("target_selector.keep_current_target_hint")); // 当前有目标时不切换说明
 
             var disableOnDeath = settings.DisableOnDeath;
-            if (ConfigCheckbox.Draw(App.Loc("target_selector.disable_on_death"), ref disableOnDeath)) // 死亡时自动关闭
+            if (ConfigCheckbox.Draw(SettingSearch.Label("target_selector.disable_on_death"), ref disableOnDeath)) // 死亡时自动关闭
             {
                 settings.DisableOnDeath = disableOnDeath;
                 _changed = true;
@@ -255,7 +256,7 @@ internal sealed class TargetSelectorModule : IModule
         using (UiLayout.Disabled(!settings.Enabled))
         using (UiLayout.WithItemWidth(PriorityComboWidth))
         {
-            UiSelect.Combo(App.Loc("target_selector.priority"), Label(settings.Priority), _drawPriorityOptions); // 固定选敌优先级
+            UiSelect.Combo(SettingSearch.Label("target_selector.priority"), Label(settings.Priority), _drawPriorityOptions); // 固定选敌优先级
             UiTooltip.ForLast(App.Loc("target_selector.priority_hint")); // 仅用于普通副本排序说明
         }
     }

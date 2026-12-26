@@ -1,7 +1,11 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine;
+using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Localization;
+using AEAssist4.Framework.MemApi;
+using AEAssist4.ImGuiEx.Automation;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Effects;
 using AEAssist4.ImGuiEx.Layout;
@@ -14,55 +18,73 @@ using Dalamud.Interface.Utility.Raii;
 namespace AEAssist4.Framework.Windows;
 
 /// <summary>
-/// 全局设置搜索覆盖层（Ctrl+K）：检索全部宿主模块、子页签、高频设置项与当前 ACR 动态控件，选中即直达对应页面。
+/// 全局设置搜索覆盖层（Ctrl+K）：检索全部宿主模块、子页签、设置项与当前 ACR 动态控件，按中英文名定位。
 /// </summary>
 [Service]
 internal sealed class GlobalSearchOverlay
 {
     private const string WindowId = "###aeassist-global-search";
     private const float PanelWidth = 520f;
-    private const int MaxResults = 16;
 
     private readonly IRotationUiService? _uiService;
-    private readonly List<SearchEntry> _results = new(MaxResults);
+    private readonly ICombatRoutineService? _combat;
+    private readonly IMemApiClient? _client;
+    private readonly ILocalization _localization;
+    private readonly List<SettingSearchEntry> _results = [];
+    private SettingSearchCatalog? _catalog;
+    private SearchContext _context;
+    private string? _previousQuery;
+    private bool _scrollToSelection;
     private string _query = string.Empty;
     private bool _open;
     private bool _focusInput;
     private int _selectedIndex;
 
-    public readonly record struct SearchEntry(
-        string Title,
-        string Category,
-        string ModuleId,
-        int? SubTab = null,
-        string? AcrSearchTerm = null);
+    private readonly record struct SearchContext(
+        PackageSessionKey? Session, RotationIdentity? Rotation, long Hotkeys, JobId? Job, bool HideHub,
+        IReadOnlyList<TimelineOptionDefinition>? Options, bool HasTimelineSelector, string Language);
 
-    private static readonly (string TitleKey, string CategoryKey, string Keywords, string ModuleId, int? SubTab)[] StaticItems =
+    private static readonly (string TitleKey, string CategoryKey, string Keywords, string ModuleId, int SubTab)[] Pages =
     [
-        ("module.home", "nav.group_workspace", "home status ready check dashboard", "home", null),
+        ("module.home", "nav.group_workspace", "home status ready check dashboard", "home", 0),
         ("module.combat", "nav.group_combat", "combat acr rotation timeline opener policy", "combat", 0),
+        ("combat.tab_overview", "module.combat", "", "combat", 0),
         ("combat.tab_current_acr", "module.combat", "acr settings control hotkey style", "combat", 1),
         ("combat.tab_repositories", "module.combat", "repo repository timeline github gitee", "combat", 2),
         ("combat.tab_dev", "module.combat", "dev developer reload debug trace", "combat", 3),
-        ("module.actions", "nav.group_combat", "potion burst sprint raise interrupt stance arms length", "actions", null),
+        ("module.actions", "nav.group_combat", "potion burst sprint raise interrupt stance arms length", "actions", 0),
         ("module.target_selector", "nav.group_combat", "target selector enemy priority duty scene", "targetselector", 0),
+        ("target_selector.tab_settings", "module.target_selector", "", "targetselector", 0),
         ("target_selector.tab_duty_rules", "module.target_selector", "duty rule special target", "targetselector", 1),
         ("target_selector.tab_scenes", "module.target_selector", "fate hunt deep dungeon dummy", "targetselector", 2),
         ("module.mechanics", "nav.group_duty", "mechanics radar hazard dodge 2d 3d", "mechanics", 0),
+        ("mechanics.tab_general", "module.mechanics", "", "mechanics", 0),
+        ("mechanics.tab_debug", "module.mechanics", "", "mechanics", 1),
         ("module.dutyflow", "nav.group_duty", "dutyflow auto duty flow navex record", "dutyflow", 0),
+        ("dutyflow.tab_general", "module.dutyflow", "", "dutyflow", 0),
+        ("dutyflow.tab_debug", "module.dutyflow", "", "dutyflow", 1),
         ("module.automation", "nav.group_duty", "automation occult crescent variant dungeon phantom", "automation", 0),
+        ("automation.occult_crescent", "module.automation", "", "automation", 0),
         ("automation.variant_dungeon", "module.automation", "variant cure raise rampart spirit dart", "automation", 1),
         ("module.interface", "nav.group_system", "interface ui language glass blur dock icon", "interface", 0),
+        ("interface.tab_general", "module.interface", "", "interface", 0),
         ("interface.tab_overlay", "module.interface", "overlay capsule hud tank support style color", "interface", 1),
         ("interface.tab_positional", "module.interface", "melee positional range circle gibbon", "interface", 2),
         ("module.integrations", "nav.group_system", "integrations bmr bossmod ipc", "integrations", 0),
+        ("integrations.tab_bmr", "module.integrations", "", "integrations", 0),
+        ("integrations.tab_ipc", "module.integrations", "", "integrations", 1),
+        ("module.system", "nav.group_system", "", "system", 0),
         ("system.tab_diagnostics", "module.system", "system config debug rpc probe waymark peer log pack directory", "system", 0),
         ("system.tab_online_data", "module.system", "online data aoe tank buster invincible no casting vfx", "system", 1),
     ];
 
-    public GlobalSearchOverlay(IRotationUiService? uiService = null)
+    public GlobalSearchOverlay(ILocalization localization, IRotationUiService? uiService = null,
+        ICombatRoutineService? combat = null, IMemApiClient? client = null)
     {
+        _localization = localization;
         _uiService = uiService;
+        _combat = combat;
+        _client = client;
     }
 
     public bool IsOpen => _open;
@@ -79,6 +101,10 @@ internal sealed class GlobalSearchOverlay
         _open = false;
         _query = string.Empty;
         _focusInput = false;
+        _catalog = null;
+        _context = default;
+        _previousQuery = null;
+        _results.Clear();
     }
 
     public void Toggle()
@@ -89,24 +115,8 @@ internal sealed class GlobalSearchOverlay
             Open();
     }
 
-    /// <summary>纯函数：按关键字匹配静态条目列表。</summary>
-    public static int MatchScore(string query, string title, string category, string keywords)
-    {
-        if (string.IsNullOrWhiteSpace(query))
-            return 1;
-
-        var trimmed = query.Trim();
-        if (title.Contains(trimmed, StringComparison.OrdinalIgnoreCase))
-            return 100;
-        if (category.Contains(trimmed, StringComparison.OrdinalIgnoreCase))
-            return 60;
-        if (keywords.Contains(trimmed, StringComparison.OrdinalIgnoreCase))
-            return 40;
-        return 0;
-    }
-
     /// <summary>绘制全局搜索弹窗；命中并确认时调用 <paramref name="onNavigate"/>。</summary>
-    public void Draw(Action<string, int?, string?> onNavigate)
+    public void Draw(Action<SettingSearchEntry> onNavigate)
     {
         if (!_open)
             return;
@@ -137,25 +147,30 @@ internal sealed class GlobalSearchOverlay
         using (IslandPanel.Begin(style))
         {
             var closeSide = IslandButton.IconSide * scale;
-            IslandSearchBox.Draw("##global-search-input", App.Loc("global_search.placeholder"), ref _query, ImGui.GetContentRegionAvail().X - closeSide - 8f * scale, focus: _focusInput); // 搜索模块、设置项或 ACR 选项…
+            IslandSearchBox.Draw("##global-search-input", App.Loc("global_search.placeholder"), ref _query, ImGui.GetContentRegionAvail().X - closeSide - 8f * scale, maxLength: 512, focus: _focusInput); // 搜索模块、设置项或 ACR 选项…
             _focusInput = false;
             ImGui.SameLine();
             if (IslandButton.Icon("##global-search-close", IslandGlyph.Close, filled: false, App.Loc("combat.drawer_close"))) // 关闭
+            {
                 Close();
+                return;
+            }
 
-            RebuildResults();
+            RefreshResults();
 
             if (_results.Count > 0)
             {
+                var previousIndex = _selectedIndex;
                 if (ImGui.IsKeyPressed(ImGuiKey.DownArrow))
                     _selectedIndex = (_selectedIndex + 1) % _results.Count;
                 if (ImGui.IsKeyPressed(ImGuiKey.UpArrow))
                     _selectedIndex = (_selectedIndex - 1 + _results.Count) % _results.Count;
+                _scrollToSelection |= previousIndex != _selectedIndex;
                 if (ImGui.IsKeyPressed(ImGuiKey.Enter))
                 {
                     var chosen = _results[Math.Clamp(_selectedIndex, 0, _results.Count - 1)];
                     Close();
-                    onNavigate(chosen.ModuleId, chosen.SubTab, chosen.AcrSearchTerm);
+                    onNavigate(chosen);
                     return;
                 }
             }
@@ -180,59 +195,56 @@ internal sealed class GlobalSearchOverlay
                     if (DrawResultRow(entry, isSelected, scale))
                     {
                         Close();
-                        onNavigate(entry.ModuleId, entry.SubTab, entry.AcrSearchTerm);
+                        onNavigate(entry);
                         return;
+                    }
+                    if (isSelected && _scrollToSelection)
+                    {
+                        ImGui.SetScrollHereY(i == 0 ? 0f : 0.5f);
+                        _scrollToSelection = false;
                     }
                 }
             }
         }
     }
 
-    private void RebuildResults()
+    private void RefreshResults()
     {
-        _results.Clear();
-        var scored = new List<(int Score, SearchEntry Entry)>(StaticItems.Length);
-        for (var i = 0; i < StaticItems.Length; i++)
+        var session = _uiService?.Current;
+        var context = new SearchContext(session?.SessionKey, session?.Owner.Rotation, session?.CustomHotkeysVersion ?? 0, _client?.CurrentJob,
+            CombatSearchItems.HideHub(_combat, session), _combat?.ActiveTimelineOptions,
+            CombatSearchItems.HasTimelineSelector(_combat), _localization.CurrentLanguage);
+        if (_catalog is null || _context != context)
         {
-            var item = StaticItems[i];
-            var title = App.Loc(item.TitleKey);
-            var category = App.Loc(item.CategoryKey);
-            var score = MatchScore(_query, title, category, item.Keywords);
-            if (score > 0)
-                scored.Add((score, new SearchEntry(title, category, item.ModuleId, item.SubTab)));
+            _context = context;
+            _catalog = new SettingSearchCatalog(_localization, App.GetService<IMemApiData>(), _client);
+            foreach (var page in Pages)
+                _catalog.AddPage(page.ModuleId, page.SubTab, page.CategoryKey, page.TitleKey, page.Keywords);
+            _catalog.RegisterSettings(_combat, session);
+            _previousQuery = null;
         }
 
-        if (_uiService?.Current is { } session && !string.IsNullOrWhiteSpace(_query))
-        {
-            var acrCategory = App.Loc("combat.tab_current_acr"); // 当前 ACR
-            AddDynamicControls(session.Definition.Controls, acrCategory, scored);
-            AddDynamicControls(session.Definition.Settings, acrCategory, scored);
-        }
+        if (_previousQuery == _query)
+            return;
 
-        scored.Sort(static (a, b) => b.Score.CompareTo(a.Score));
-        var limit = Math.Min(MaxResults, scored.Count);
-        for (var i = 0; i < limit; i++)
-            _results.Add(scored[i].Entry);
-
-        _selectedIndex = _results.Count > 0 ? Math.Clamp(_selectedIndex, 0, _results.Count - 1) : 0;
+        _catalog.Find(_query, _results);
+        _previousQuery = _query;
+        _selectedIndex = 0;
+        _scrollToSelection = true;
     }
 
-    private void AddDynamicControls(IReadOnlyList<AEAssist4.CombatRoutine.Contracts.UiControl> defs, string category, List<(int Score, SearchEntry Entry)> scored)
+    private static bool DrawResultRow(SettingSearchEntry entry, bool selected, float scale)
     {
-        for (var i = 0; i < defs.Count; i++)
-        {
-            var def = defs[i];
-            var label = AcrComponentRenderer.LocalizeLabel(def.LabelKey);
-            var score = MatchScore(_query, label, category, def.Key);
-            if (score > 0)
-                scored.Add((score + 5, new SearchEntry(label, category, "combat", 1, label)));
-        }
-    }
-
-    private static bool DrawResultRow(SearchEntry entry, bool selected, float scale)
-    {
-        var size = new Vector2(MathF.Max(1f, ImGui.GetContentRegionAvail().X), 34f * scale);
+        var width = MathF.Max(1f, ImGui.GetContentRegionAvail().X);
+        var catSize = ImGui.CalcTextSize(entry.Category);
+        var stacked = ImGui.CalcTextSize(entry.Title).X + catSize.X + 32f * scale > width;
+        var lineHeight = ImGui.GetTextLineHeight();
+        var size = new Vector2(width, MathF.Max(34f * scale, (stacked ? 2f : 1f) * lineHeight + 10f * scale));
         var pressed = ImGui.InvisibleButton("##res", size);
+        if (UiAutomationProbe.Enabled)
+            UiAutomationProbe.RecordLastItem(UiWidgetRole.Selectable, entry.Title + "##res", valueText: entry.Category);
+        if (!ImGui.IsItemVisible())
+            return pressed;
         var min = ImGui.GetItemRectMin();
         var max = ImGui.GetItemRectMax();
         var hovered = ImGui.IsItemHovered();
@@ -246,10 +258,11 @@ internal sealed class GlobalSearchOverlay
             drawList.AddRectFilled(min, max, ImGui.GetColorU32(fill), 8f * scale);
         }
 
-        var textY = min.Y + (size.Y - ImGui.GetTextLineHeight()) * 0.5f;
+        var textY = min.Y + (size.Y - (stacked ? 2f : 1f) * lineHeight) * 0.5f;
+        using var clip = new ClipRectScope(drawList, min, max);
         UiFont.Text(drawList, new Vector2(min.X + 10f * scale, textY), ImGui.GetColorU32(UiColors.IslandText), entry.Title);
-        var catSize = ImGui.CalcTextSize(entry.Category);
-        UiFont.Text(drawList, new Vector2(max.X - 10f * scale - catSize.X, textY), ImGui.GetColorU32(UiColors.IslandGrip), entry.Category);
+        var categoryPos = stacked ? new Vector2(min.X + 10f * scale, textY + lineHeight) : new Vector2(max.X - 10f * scale - catSize.X, textY);
+        UiFont.Text(drawList, categoryPos, ImGui.GetColorU32(UiColors.IslandGrip), entry.Category);
         return pressed;
     }
 }

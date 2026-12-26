@@ -484,7 +484,7 @@ internal sealed class M4sHintsAndTransitionComponent : EncounterComponent
             }
             sink.SubmitHazard(HazardSpec.Rect(
                 origin, facing, 60f, 2.5f, _joltStartSec, _joltEndSec,
-                id: _joltHits == 0 ? M4sAid.WickedJolt : M4sAid.WickedJoltSecond, dangerWeight: 4f));
+                id: _joltHits == 0 ? M4sAid.WickedJolt : M4sAid.WickedJoltSecond, dangerWeight: 4f, actionId: _joltHits == 0 ? M4sAid.WickedJolt : M4sAid.WickedJoltSecond));
         }
 
         if (_cannonboltKbActive)
@@ -593,7 +593,7 @@ internal sealed class ElectrayComponent : EncounterComponent
             ref readonly var r = ref _rays[i];
             sink.SubmitHazard(HazardSpec.Rect(
                 r.OriginXZ, r.FacingRad, 40f, 2.5f, r.StartSec, r.EndSec,
-                ownerEntityId: r.ActorId, id: M4sAid.Electray, dangerWeight: 2f));
+                ownerEntityId: r.ActorId, id: M4sAid.Electray, dangerWeight: 2f, actionId: M4sAid.Electray));
         }
     }
 }
@@ -723,8 +723,8 @@ internal sealed class ElectrifyingWitchHuntComponent : EncounterComponent
         if (_burstActive)
         {
             sink.SubmitHazard(HazardSpec.Rect(
-                _burstOrigin, _burstFacing, 40f, 8f, _burstStart, _burstEnd,
-                id: M4sAid.ElectrifyingWitchHuntBurst, dangerWeight: 3f));
+                _burstOrigin, _burstFacing, 40f, 4f, _burstStart, _burstEnd,
+                id: M4sAid.ElectrifyingWitchHuntBurst, dangerWeight: 3f, actionId: M4sAid.ElectrifyingWitchHuntBurst));
         }
 
         var party = world.Party;
@@ -737,7 +737,7 @@ internal sealed class ElectrifyingWitchHuntComponent : EncounterComponent
                     continue;
                 sink.SubmitHazard(HazardSpec.Circle(
                     m.PosXZ, 6f, _spreadStart, _spreadEnd,
-                    HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.ElectrifyingWitchHuntAoe, dangerWeight: 2f));
+                    HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.ElectrifyingWitchHuntAoe, dangerWeight: 2f, actionId: M4sAid.ElectrifyingWitchHuntAoe));
             }
         }
 
@@ -776,7 +776,7 @@ internal sealed class ElectrifyingWitchHuntComponent : EncounterComponent
                 continue;
             sink.SubmitHazard(HazardSpec.Circle(
                 m.PosXZ, 6f, _baitStart, _baitEnd,
-                HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.ElectrifyingWitchHuntBait, dangerWeight: 2f));
+                HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.ElectrifyingWitchHuntBait, dangerWeight: 2f, actionId: M4sAid.ElectrifyingWitchHuntBait));
         }
 
         for (var i = 0; i < party.Length; i++)
@@ -797,7 +797,7 @@ internal sealed class ElectrifyingWitchHuntComponent : EncounterComponent
             {
                 sink.SubmitHazard(HazardSpec.Circle(
                     m.PosXZ, 5f, _baitStart, _baitEnd,
-                    HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.ForkedLightning, dangerWeight: 2f));
+                    HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.ForkedLightning, dangerWeight: 2f, actionId: M4sAid.ForkedLightning));
             }
         }
     }
@@ -851,6 +851,27 @@ internal sealed class WideningNarrowingWitchHuntComponent : EncounterComponent
 
     public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
+        if (cast.ActionId is M4sAid.LightningVortexAoe or M4sAid.ThunderingAoe)
+        {
+            if (_stepCount > 0)
+            {
+                _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                var expectDonut = cast.ActionId == M4sAid.ThunderingAoe;
+                if (_steps[0].IsDonut == expectDonut)
+                {
+                    _steps[0].StartSec = nowSec;
+                    _steps[0].EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 1.0f;
+                    for (var i = 1; i < _stepCount; i++)
+                    {
+                        _steps[i].StartSec = _steps[i - 1].EndSec;
+                        if (_steps[i].EndSec < _steps[i].StartSec + 1.0f)
+                            _steps[i].EndSec = _steps[i].StartSec + 3.55f;
+                    }
+                }
+            }
+            return;
+        }
+
         if (cast.ActionId is not (M4sAid.WideningWitchHunt or M4sAid.NarrowingWitchHunt))
             return;
 
@@ -864,8 +885,8 @@ internal sealed class WideningNarrowingWitchHuntComponent : EncounterComponent
             _steps[i] = new StepAoe
             {
                 IsDonut = isDonut,
-                StartSec = i == 0 ? nowSec : baseEnd + 1.1f + (i - 1) * 3.5f,
-                EndSec = baseEnd + 1.1f + i * 3.5f,
+                StartSec = i == 0 ? nowSec : baseEnd + 1.1f + (i - 1) * 3.55f,
+                EndSec = baseEnd + 1.1f + i * 3.55f,
                 Id = isDonut ? M4sAid.ThunderingAoe : M4sAid.LightningVortexAoe
             };
         }
@@ -918,7 +939,7 @@ internal sealed class WideningNarrowingWitchHuntComponent : EncounterComponent
 
     public override void Update(in EncounterWorldView world)
     {
-        if (_stepCount > 0 && world.NowSec > _steps[0].EndSec + 1.5f)
+        if (_stepCount > 0 && world.NowSec > _steps[0].EndSec + 0.5f)
         {
             for (var i = 1; i < _stepCount; i++)
                 _steps[i - 1] = _steps[i];
@@ -937,8 +958,8 @@ internal sealed class WideningNarrowingWitchHuntComponent : EncounterComponent
         {
             ref readonly var cur = ref _steps[0];
             var curSpec = cur.IsDonut
-                ? HazardSpec.Donut(_originXZ, 10f, 60f, cur.StartSec, cur.EndSec, id: cur.Id, dangerWeight: 3f)
-                : HazardSpec.Circle(_originXZ, 10f, cur.StartSec, cur.EndSec, id: cur.Id, dangerWeight: 3f);
+                ? HazardSpec.Donut(_originXZ, 10f, 60f, cur.StartSec, cur.EndSec, id: cur.Id, dangerWeight: 3f, actionId: cur.Id)
+                : HazardSpec.Circle(_originXZ, 10f, cur.StartSec, cur.EndSec, id: cur.Id, dangerWeight: 3f, actionId: cur.Id);
             sink.SubmitHazard(in curSpec);
 
             var futureCount = _stepCount - 1;
@@ -947,8 +968,8 @@ internal sealed class WideningNarrowingWitchHuntComponent : EncounterComponent
             {
                 ref readonly var fut = ref _steps[i];
                 var futSpec = fut.IsDonut
-                    ? HazardSpec.Donut(_originXZ, 10f, 60f, fut.StartSec, fut.EndSec, id: fut.Id, dangerWeight: 3f)
-                    : HazardSpec.Circle(_originXZ, 10f, fut.StartSec, fut.EndSec, id: fut.Id, dangerWeight: 3f);
+                    ? HazardSpec.Donut(_originXZ, 10f, 60f, fut.StartSec, fut.EndSec, id: fut.Id, dangerWeight: 3f, actionId: fut.Id)
+                    : HazardSpec.Circle(_originXZ, 10f, fut.StartSec, fut.EndSec, id: fut.Id, dangerWeight: 3f, actionId: fut.Id);
                 sink.SubmitFutureHazard(in futSpec);
             }
         }
@@ -1000,7 +1021,7 @@ internal sealed class WideningNarrowingWitchHuntComponent : EncounterComponent
                 continue;
             sink.SubmitHazard(HazardSpec.Circle(
                 m.PosXZ, 6f, world.NowSec, _baitEndSec,
-                HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.WitchHuntAoe, dangerWeight: 2f));
+                HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.WitchHuntAoe, dangerWeight: 2f, actionId: M4sAid.WitchHuntAoe));
         }
     }
 }
@@ -1243,16 +1264,16 @@ internal sealed class ElectropeEdgeComponent : EncounterComponent
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
         if (_crossActive)
-            sink.SubmitHazard(HazardSpec.Cross(_crossOrigin, QuarterPi, 60f, 2.5f, _crossStart, _crossEnd, id: M4sAid.ElectropeEdgeWitchgleamAoe, dangerWeight: 2f));
+            sink.SubmitHazard(HazardSpec.Cross(_crossOrigin, QuarterPi, 60f, 2.5f, _crossStart, _crossEnd, id: M4sAid.ElectropeEdgeWitchgleamAoe, dangerWeight: 2f, actionId: M4sAid.ElectropeEdgeWitchgleamAoe));
 
         for (var i = 0; i < _sparkCount; i++)
         {
             ref readonly var sp = ref _sparks[i];
-            sink.SubmitHazard(HazardSpec.Rect(sp.OriginXZ, sp.FacingRad, sp.Length, sp.HalfWidth, sp.StartSec, sp.EndSec, sp.BackLength, id: sp.Id, dangerWeight: 3f));
+            sink.SubmitHazard(HazardSpec.Rect(sp.OriginXZ, sp.FacingRad, sp.Length, sp.HalfWidth, sp.StartSec, sp.EndSec, sp.BackLength, id: sp.Id, dangerWeight: 3f, actionId: sp.Id));
         }
 
         if (_sidewiseActive)
-            sink.SubmitHazard(HazardSpec.Cone(_sidewiseOrigin, _sidewiseFacing, 60f, HalfPi, _sidewiseStart, _sidewiseEnd, id: _sidewiseId, dangerWeight: 3f));
+            sink.SubmitHazard(HazardSpec.Cone(_sidewiseOrigin, _sidewiseFacing, 60f, HalfPi, _sidewiseStart, _sidewiseEnd, id: _sidewiseId, dangerWeight: 3f, actionId: _sidewiseId));
 
         if (_starMode != 0)
         {
@@ -1265,7 +1286,7 @@ internal sealed class ElectropeEdgeComponent : EncounterComponent
                     continue;
                 sink.SubmitHazard(HazardSpec.Circle(
                     m.PosXZ, 6f, _starStart, _starEnd,
-                    HazardCertainty.AllyOwnedDynamic, m.EntityId, aid, dangerWeight: 2f));
+                    HazardCertainty.AllyOwnedDynamic, m.EntityId, aid, dangerWeight: 2f, actionId: aid));
             }
         }
 
@@ -1280,7 +1301,7 @@ internal sealed class ElectropeEdgeComponent : EncounterComponent
                 var facing = MechanicsMath.FacingBetween(_cageGleamOrigin, m.PosXZ);
                 sink.SubmitHazard(HazardSpec.Rect(
                     _cageGleamOrigin, facing, 60f, 2.5f, _cageGleamStart, _cageGleamEnd,
-                    ownerEntityId: m.EntityId, id: M4sAid.LightningCageWitchgleamAoe, dangerWeight: 2f));
+                    ownerEntityId: m.EntityId, id: M4sAid.LightningCageWitchgleamAoe, dangerWeight: 2f, actionId: M4sAid.LightningCageWitchgleamAoe));
             }
         }
 
@@ -1292,7 +1313,7 @@ internal sealed class ElectropeEdgeComponent : EncounterComponent
                 {
                     sink.SubmitHazard(HazardSpec.Rect(
                         CellCenter(bit), 0f, 4f, 4f, _cageStart, _cageEnd, backLengthYalms: 4f,
-                        id: M4sAid.LightningCageAoe, dangerWeight: 3f));
+                        id: M4sAid.LightningCageAoe, dangerWeight: 3f, actionId: M4sAid.LightningCageAoe));
                 }
             }
 
@@ -1688,17 +1709,17 @@ internal sealed class IonClusterComponent : EncounterComponent
         {
             sink.SubmitHazard(HazardSpec.Rect(
                 _stampedeOrigin, _stampedeFacing, 40f, 15f, _stampedeStart, _stampedeEnd,
-                id: M4sAid.StampedingThunderAoe, dangerWeight: 4f));
+                id: M4sAid.StampedingThunderAoe, dangerWeight: 4f, actionId: M4sAid.StampedingThunderAoe));
         }
 
         var myIdx = GetPlayerIndex(world.Player.EntityId);
         var myPolarity = myIdx >= 0 ? _polarity[myIdx] : 0;
 
         if (_posActive && myPolarity == 1)
-            sink.SubmitHazard(HazardSpec.Rect(_posOrigin, _posFacing, 40f, 5f, _posStart, _posEnd, id: M4sAid.PositronStream, dangerWeight: 4f));
+            sink.SubmitHazard(HazardSpec.Rect(_posOrigin, _posFacing, 40f, 5f, _posStart, _posEnd, id: M4sAid.PositronStream, dangerWeight: 4f, actionId: M4sAid.PositronStream));
 
         if (_negActive && myPolarity == 2)
-            sink.SubmitHazard(HazardSpec.Rect(_negOrigin, _negFacing, 40f, 5f, _negStart, _negEnd, id: M4sAid.NegatronStream, dangerWeight: 4f));
+            sink.SubmitHazard(HazardSpec.Rect(_negOrigin, _negFacing, 40f, 5f, _negStart, _negEnd, id: M4sAid.NegatronStream, dangerWeight: 4f, actionId: M4sAid.NegatronStream));
 
         if (_currentEndSec <= world.NowSec)
             return;
@@ -1716,12 +1737,12 @@ internal sealed class IonClusterComponent : EncounterComponent
             if (st == M4sSid.SpinningConductor)
             {
                 if (m.EntityId != world.Player.EntityId)
-                    sink.SubmitHazard(HazardSpec.Circle(m.PosXZ, 2f, world.NowSec, _currentEndSec, HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.SpinningCurrent, dangerWeight: 2f));
+                    sink.SubmitHazard(HazardSpec.Circle(m.PosXZ, 2f, world.NowSec, _currentEndSec, HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.SpinningCurrent, dangerWeight: 2f, actionId: M4sAid.SpinningCurrent));
             }
             else if (st == M4sSid.RoundhouseConductor)
             {
                 if (m.EntityId != world.Player.EntityId)
-                    sink.SubmitHazard(HazardSpec.Donut(m.PosXZ, 10f, 25f, world.NowSec, _currentEndSec, HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.RoundhouseCurrent, dangerWeight: 2f));
+                    sink.SubmitHazard(HazardSpec.Donut(m.PosXZ, 10f, 25f, world.NowSec, _currentEndSec, HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.RoundhouseCurrent, dangerWeight: 2f, actionId: M4sAid.RoundhouseCurrent));
             }
             else if (st is M4sSid.RemoteCurrent or M4sSid.ProximateCurrent)
             {
@@ -1743,7 +1764,7 @@ internal sealed class IonClusterComponent : EncounterComponent
                     var facing = MechanicsMath.FacingBetween(m.PosXZ, party[bestIdx].PosXZ);
                     sink.SubmitHazard(HazardSpec.Cone(
                         m.PosXZ, facing, 50f, 12.5f * (MathF.PI / 180f), world.NowSec, _currentEndSec,
-                        HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.AxeCurrent, dangerWeight: 2f));
+                        HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.AxeCurrent, dangerWeight: 2f, actionId: M4sAid.AxeCurrent));
                 }
             }
         }
@@ -1889,7 +1910,7 @@ internal sealed class ElectropeTransplantComponent : EncounterComponent
             {
                 sink.SubmitHazard(HazardSpec.Cone(
                     _fieldOrigin, _fieldDir + i * QuarterPi, ConeRange, ConeHalfAngleRad,
-                    start, _fieldEndSec, id: M4sAid.FulminousField, dangerWeight: 3f));
+                    start, _fieldEndSec, id: M4sAid.FulminousField, dangerWeight: 3f, actionId: M4sAid.FulminousField));
             }
         }
 
@@ -1902,7 +1923,7 @@ internal sealed class ElectropeTransplantComponent : EncounterComponent
                 if (m.IsDead || m.EntityId == world.Player.EntityId) continue;
                 sink.SubmitHazard(HazardSpec.Circle(
                     m.PosXZ, 6f, _spreadStart, _spreadEnd,
-                    HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.ConductionPoint, dangerWeight: 2f));
+                    HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.ConductionPoint, dangerWeight: 2f, actionId: M4sAid.ConductionPoint));
             }
         }
 
@@ -1914,7 +1935,7 @@ internal sealed class ElectropeTransplantComponent : EncounterComponent
                 var facing = MechanicsMath.FacingBetween(_chargeOrigin, target.PosXZ);
                 sink.SubmitHazard(HazardSpec.Rect(
                     _chargeOrigin, facing, 40f, 5f, world.NowSec, _chargeEnd,
-                    ownerEntityId: target.EntityId, id: M4sAid.ForkedFissures, dangerWeight: 2f));
+                    ownerEntityId: target.EntityId, id: M4sAid.ForkedFissures, dangerWeight: 2f, actionId: M4sAid.ForkedFissures));
             }
         }
     }
@@ -2032,7 +2053,7 @@ internal sealed class MustardBombComponent : EncounterComponent
                 if (m.IsDead || m.EntityId == world.Player.EntityId) continue;
                 sink.SubmitHazard(HazardSpec.Circle(
                     m.PosXZ, 6f, _startSec, _endSec,
-                    HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.KindlingCauldron, dangerWeight: 2f));
+                    HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.KindlingCauldron, dangerWeight: 2f, actionId: M4sAid.KindlingCauldron));
             }
         }
         else if (_mech == MechNisi)
@@ -2044,7 +2065,7 @@ internal sealed class MustardBombComponent : EncounterComponent
                 if (!world.TryFindActor(id, out var m) || m.IsDead) continue;
                 sink.SubmitHazard(HazardSpec.Circle(
                     m.PosXZ, 6f, world.NowSec, _endSec,
-                    HazardCertainty.AllyOwnedDynamic, id, M4sAid.MustardBombSecond, dangerWeight: 2f));
+                    HazardCertainty.AllyOwnedDynamic, id, M4sAid.MustardBombSecond, dangerWeight: 2f, actionId: M4sAid.MustardBombSecond));
             }
         }
     }
@@ -2171,7 +2192,7 @@ internal sealed class AetherialConversionComponent : EncounterComponent
         var origin = new Vector2(M4sEncounterScript.P2CenterXZ.X + offsetX, M4sEncounterScript.P2CenterXZ.Y);
         if (_mech == MechAoe)
         {
-            sink.SubmitHazard(HazardSpec.Circle(origin, 18f, _startSec, _endSec, id: M4sAid.TailThrust, dangerWeight: 3f));
+            sink.SubmitHazard(HazardSpec.Circle(origin, 18f, _startSec, _endSec, id: M4sAid.TailThrust, dangerWeight: 3f, actionId: M4sAid.TailThrust));
         }
         else if (_mech == MechKb)
         {
@@ -2282,14 +2303,14 @@ internal sealed class TwilightSabbathComponent : EncounterComponent
             ref readonly var c = ref _cones[i];
             sink.SubmitHazard(HazardSpec.Cone(
                 c.OriginXZ, c.FacingRad, 60f, HalfPi, c.StartSec, c.EndSec,
-                id: M4sAid.TwilightSabbathSidewiseSparkR, dangerWeight: 3f));
+                id: M4sAid.TwilightSabbathSidewiseSparkR, dangerWeight: 3f, actionId: M4sAid.TwilightSabbathSidewiseSparkR));
         }
         for (var i = 2; i < _count && i < 4; i++)
         {
             ref readonly var c = ref _cones[i];
             sink.SubmitFutureHazard(HazardSpec.Cone(
                 c.OriginXZ, c.FacingRad, 60f, HalfPi, c.StartSec, c.EndSec,
-                id: M4sAid.TwilightSabbathSidewiseSparkL, dangerWeight: 3f));
+                id: M4sAid.TwilightSabbathSidewiseSparkL, dangerWeight: 3f, actionId: M4sAid.TwilightSabbathSidewiseSparkL));
         }
     }
 
@@ -2453,8 +2474,8 @@ internal sealed class MidnightSabbathComponent : EncounterComponent
         {
             ref readonly var a = ref _aoes[i];
             var spec = a.IsDonut
-                ? HazardSpec.Donut(a.OriginXZ, 5f, 15f, a.StartSec, a.EndSec, id: M4sAid.MidnightSabbathThundering, dangerWeight: 3f)
-                : HazardSpec.Rect(a.OriginXZ, a.FacingRad, 40f, 5f, a.StartSec, a.EndSec, id: M4sAid.MidnightSabbathWickedCannon, dangerWeight: 3f);
+                ? HazardSpec.Donut(a.OriginXZ, 5f, 15f, a.StartSec, a.EndSec, id: M4sAid.MidnightSabbathThundering, dangerWeight: 3f, actionId: M4sAid.MidnightSabbathThundering)
+                : HazardSpec.Rect(a.OriginXZ, a.FacingRad, 40f, 5f, a.StartSec, a.EndSec, id: M4sAid.MidnightSabbathWickedCannon, dangerWeight: 3f, actionId: M4sAid.MidnightSabbathWickedCannon);
             sink.SubmitHazard(in spec);
         }
 
@@ -2488,14 +2509,14 @@ internal sealed class MidnightSabbathComponent : EncounterComponent
                 {
                     sink.SubmitHazard(HazardSpec.Circle(
                         m.PosXZ, 5f, _burstStart, _burstEnd,
-                        HazardCertainty.AllyOwnedDynamic, m.EntityId, aid, dangerWeight: 2f));
+                        HazardCertainty.AllyOwnedDynamic, m.EntityId, aid, dangerWeight: 2f, actionId: aid));
                 }
             }
             else if (_burstMode == 2)
             {
                 sink.SubmitHazard(HazardSpec.Circle(
                     m.PosXZ, 5f, _burstStart, _burstEnd,
-                    HazardCertainty.AllyOwnedDynamic, m.EntityId, aid, dangerWeight: 2f));
+                    HazardCertainty.AllyOwnedDynamic, m.EntityId, aid, dangerWeight: 2f, actionId: aid));
             }
         }
     }
@@ -2610,7 +2631,7 @@ internal sealed class FlameSlashAndChainLightningComponent : EncounterComponent
         {
             sink.SubmitHazard(HazardSpec.Rect(
                 _slashOrigin, _slashFacing, 40f, 10f, _slashStart, _slashEnd,
-                id: M4sAid.FlameSlashAoe, dangerWeight: 4f));
+                id: M4sAid.FlameSlashAoe, dangerWeight: 4f, actionId: M4sAid.FlameSlashAoe));
         }
 
         var show = _chainCount < 6 ? _chainCount : 6;
@@ -2618,7 +2639,7 @@ internal sealed class FlameSlashAndChainLightningComponent : EncounterComponent
         {
             sink.SubmitHazard(HazardSpec.Circle(
                 _chainPos[i], 7f, world.NowSec, world.NowSec + 2.7f,
-                id: i == 0 ? M4sAid.ChainLightningAoeFirst : M4sAid.ChainLightningAoeRest, dangerWeight: 3f));
+                id: i == 0 ? M4sAid.ChainLightningAoeFirst : M4sAid.ChainLightningAoeRest, dangerWeight: 3f, actionId: i == 0 ? M4sAid.ChainLightningAoeFirst : M4sAid.ChainLightningAoeRest));
         }
     }
 }
@@ -2809,7 +2830,7 @@ internal sealed class SunriseSabbathComponent : EncounterComponent
                     _cannonPos[i], facing, 40f, 6f, world.NowSec, _cannonEndSec,
                     ownerEntityId: _cannonIds[i],
                     id: _cannonPositron[i] ? M4sAid.SunriseSabbathPositronStream1 : M4sAid.SunriseSabbathNegatronStream1,
-                    dangerWeight: 3f));
+                    dangerWeight: 3f, actionId: _cannonPositron[i] ? M4sAid.SunriseSabbathPositronStream1 : M4sAid.SunriseSabbathNegatronStream1));
             }
 
             if (myOrder == baitOrder && _cannonPositron[i] == myPositron)
@@ -2942,10 +2963,10 @@ internal sealed class SwordQuiverComponent : EncounterComponent
         });
 
         var c = M4sEncounterScript.P2CenterXZ;
-        sink.SubmitHazard(HazardSpec.Rect(c, -0.003f * DegToRad, 30f, 6f, _startSec, _endSec, backLengthYalms: 30f, id: M4sAid.SwordQuiverBurst, dangerWeight: 3f));
-        sink.SubmitHazard(HazardSpec.Rect(c, 117.998f * DegToRad, 30f, 6f, _startSec, _endSec, backLengthYalms: 30f, id: M4sAid.SwordQuiverBurst, dangerWeight: 3f));
-        sink.SubmitHazard(HazardSpec.Rect(c, -118.003f * DegToRad, 30f, 6f, _startSec, _endSec, backLengthYalms: 30f, id: M4sAid.SwordQuiverBurst, dangerWeight: 3f));
-        sink.SubmitHazard(HazardSpec.Rect(new Vector2(c.X, c.Y + _zOffset), 89.999f * DegToRad, 30f, 6f, _startSec, _endSec, backLengthYalms: 30f, id: M4sAid.SwordQuiverBurst, dangerWeight: 3f));
+        sink.SubmitHazard(HazardSpec.Rect(c, -0.003f * DegToRad, 30f, 6f, _startSec, _endSec, backLengthYalms: 30f, id: M4sAid.SwordQuiverBurst, dangerWeight: 3f, actionId: M4sAid.SwordQuiverBurst));
+        sink.SubmitHazard(HazardSpec.Rect(c, 117.998f * DegToRad, 30f, 6f, _startSec, _endSec, backLengthYalms: 30f, id: M4sAid.SwordQuiverBurst, dangerWeight: 3f, actionId: M4sAid.SwordQuiverBurst));
+        sink.SubmitHazard(HazardSpec.Rect(c, -118.003f * DegToRad, 30f, 6f, _startSec, _endSec, backLengthYalms: 30f, id: M4sAid.SwordQuiverBurst, dangerWeight: 3f, actionId: M4sAid.SwordQuiverBurst));
+        sink.SubmitHazard(HazardSpec.Rect(new Vector2(c.X, c.Y + _zOffset), 89.999f * DegToRad, 30f, 6f, _startSec, _endSec, backLengthYalms: 30f, id: M4sAid.SwordQuiverBurst, dangerWeight: 3f, actionId: M4sAid.SwordQuiverBurst));
 
         var playerIsSupport = M4sHelpers.IsSupport(world.Player.Role);
         var party = world.Party;
@@ -2958,7 +2979,7 @@ internal sealed class SwordQuiverComponent : EncounterComponent
                 var facing = MechanicsMath.FacingBetween(c, m.PosXZ);
                 sink.SubmitHazard(HazardSpec.Cone(
                     c, facing, 40f, 30f * DegToRad, _startSec, _endSec,
-                    HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.SwordQuiverLaceration, dangerWeight: 2f));
+                    HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.SwordQuiverLaceration, dangerWeight: 2f, actionId: M4sAid.SwordQuiverLaceration));
             }
         }
     }

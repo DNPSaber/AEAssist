@@ -294,7 +294,10 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
             ResetCombatPositioningLogState();
         }
 
-        var isCastingOutsideSlidecast = IsCastingOutsideSlidecast(player);
+        var isCastingOutsideSlidecast = IsCastingOutsideSlidecast(player)
+            || _arbiter.IsPendingQueuedCastFreezeActive(nowMs);
+        var isChannelFreezeActive = (_mechanicsCoordinator?.LastChannelFreezeActive == true)
+            || _arbiter.IsChannelFreezeActive(nowMs);
         var gcdRemainingMs = _actions?.GetRemainingGCDMs() ?? float.PositiveInfinity;
         var needStopBeforeNextCast = false;
         var stopFlushMarginMs = MovementArbiter.DefaultStopFlushMarginMs;
@@ -328,7 +331,8 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
             isAirborneOrTransit: _isInTransitLockout,
             transitLockRemainingSec: transitLockRemainingSec,
             lastTransitLandedAtMs: _lastTransitLandedAtMs,
-            externalFacing: in externalFacing);
+            externalFacing: in externalFacing,
+            isChannelFreezeActive: isChannelFreezeActive);
 
         // 仅在机制避险实际启用且非转场锁定时采样走廊可行走位图；有界首领场地内无宏观/战斗寻路时跳过走廊探测，避免浪费 Navex IPC。
         var shouldSampleCorridor = !_isInTransitLockout

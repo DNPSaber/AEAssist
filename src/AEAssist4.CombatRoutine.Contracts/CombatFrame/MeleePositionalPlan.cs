@@ -102,16 +102,16 @@ public readonly record struct MeleePositionalStep
 }
 
 /// <summary>
-/// 固定容量为 4 的近战身位步骤内联数组缓冲区（48 字节，零堆分配）。
+/// 固定容量为 8 的近战身位步骤内联数组缓冲区（96 字节，零堆分配）。
 /// </summary>
 [InlineArray(MeleePositionalPlan.MaxSteps)]
 [StructLayout(LayoutKind.Sequential)]
-public struct MeleePositionalStepBuffer4 : IEquatable<MeleePositionalStepBuffer4>
+public struct MeleePositionalStepBuffer8 : IEquatable<MeleePositionalStepBuffer8>
 {
     private MeleePositionalStep _element0;
 
     /// <summary>按元素比较两个缓冲区（零堆分配，避免 InlineArray 内建 Equals 抛 NotSupportedException）。</summary>
-    public readonly bool Equals(MeleePositionalStepBuffer4 other)
+    public readonly bool Equals(MeleePositionalStepBuffer8 other)
     {
         for (var i = 0; i < MeleePositionalPlan.MaxSteps; i++)
         {
@@ -122,7 +122,7 @@ public struct MeleePositionalStepBuffer4 : IEquatable<MeleePositionalStepBuffer4
     }
 
     /// <inheritdoc />
-    public readonly override bool Equals(object? obj) => obj is MeleePositionalStepBuffer4 other && Equals(other);
+    public readonly override bool Equals(object? obj) => obj is MeleePositionalStepBuffer8 other && Equals(other);
 
     /// <inheritdoc />
     public readonly override int GetHashCode()
@@ -134,10 +134,10 @@ public struct MeleePositionalStepBuffer4 : IEquatable<MeleePositionalStepBuffer4
     }
 
     /// <summary>相等比较运算符。</summary>
-    public static bool operator ==(MeleePositionalStepBuffer4 left, MeleePositionalStepBuffer4 right) => left.Equals(right);
+    public static bool operator ==(MeleePositionalStepBuffer8 left, MeleePositionalStepBuffer8 right) => left.Equals(right);
 
     /// <summary>不等比较运算符。</summary>
-    public static bool operator !=(MeleePositionalStepBuffer4 left, MeleePositionalStepBuffer4 right) => !left.Equals(right);
+    public static bool operator !=(MeleePositionalStepBuffer8 left, MeleePositionalStepBuffer8 right) => !left.Equals(right);
 }
 
 /// <summary>近战身位前瞻计划整体语义标志位掩码。</summary>
@@ -157,13 +157,13 @@ public enum MeleePositionalPlanFlags : byte
 }
 
 /// <summary>
-/// 近战职业 ACR 向宿主发布的最多 4 步前瞻身位计划（严格 64 字节，自然对齐，零堆分配）。
+/// 近战职业 ACR 向宿主发布的最多 8 步前瞻身位计划（严格 112 字节，自然对齐，零堆分配）。
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 public readonly struct MeleePositionalPlan : IEquatable<MeleePositionalPlan>
 {
-    /// <summary>内联前瞻身位步骤最大容量。</summary>
-    public const int MaxSteps = 4;
+    /// <summary>内联前瞻身位步骤最大容量（覆盖完整 10s 真北窗口与多波循环）。</summary>
+    public const int MaxSteps = 8;
 
     // Offset 0..7 (8 B)
     /// <summary>身位计划绑定的目标实体 ObjectId（0 表示无目标或全局降级）。</summary>
@@ -174,7 +174,7 @@ public readonly struct MeleePositionalPlan : IEquatable<MeleePositionalPlan>
     public int PublishedAtMs { get; init; }
 
     // Offset 12 (1 B)
-    /// <summary>有效身位步骤数量（0..4）。</summary>
+    /// <summary>有效身位步骤数量（0..8）。</summary>
     public byte Count { get; init; }
 
     // Offset 13 (1 B)
@@ -182,12 +182,12 @@ public readonly struct MeleePositionalPlan : IEquatable<MeleePositionalPlan>
     public MeleePositionalPlanFlags Flags { get; init; }
 
     // Offset 14..15 (2 B)
-    /// <summary>显式对齐保留字段，确保内联数组起始于 16 字节对齐边界且总长严格 64 字节。</summary>
+    /// <summary>显式对齐保留字段，确保内联数组起始于 16 字节对齐边界且总长严格 112 字节。</summary>
     public ushort Reserved { get; init; }
 
-    // Offset 16..63 (48 B)
-    /// <summary>内联身位前瞻步骤缓冲区（最多 4 步，每步 12 字节）。</summary>
-    public MeleePositionalStepBuffer4 Steps { get; init; }
+    // Offset 16..111 (96 B)
+    /// <summary>内联身位前瞻步骤缓冲区（最多 8 步，每步 12 字节）。</summary>
+    public MeleePositionalStepBuffer8 Steps { get; init; }
 
     /// <summary>空计划默认值（无目标、零步骤）。</summary>
     public static MeleePositionalPlan None => default;
@@ -225,7 +225,7 @@ public readonly struct MeleePositionalPlan : IEquatable<MeleePositionalPlan>
     /// <summary>计划是否来自忽略近战射程约束的前瞻模拟。</summary>
     public bool RangeUnconstrainedForecast => (Flags & MeleePositionalPlanFlags.RangeUnconstrainedForecast) != 0;
 
-    /// <summary>按索引读取身位步骤（0..3，越界抛异常，零堆分配）。</summary>
+    /// <summary>按索引读取身位步骤（0..7，越界抛异常，零堆分配）。</summary>
     public MeleePositionalStep GetStep(int index)
     {
         if ((uint)index >= MaxSteps)
@@ -247,7 +247,7 @@ public readonly struct MeleePositionalPlan : IEquatable<MeleePositionalPlan>
         return true;
     }
 
-    /// <summary>使用最多 4 个前瞻步骤构造 <see cref="MeleePositionalPlan"/>（零堆分配）。</summary>
+    /// <summary>使用最多 8 个前瞻步骤构造 <see cref="MeleePositionalPlan"/>（零堆分配）。</summary>
     public static MeleePositionalPlan Create(
         ulong targetObjectId,
         int publishedAtMs,
@@ -255,7 +255,7 @@ public readonly struct MeleePositionalPlan : IEquatable<MeleePositionalPlan>
         ReadOnlySpan<MeleePositionalStep> steps)
     {
         var count = Math.Min(steps.Length, MaxSteps);
-        MeleePositionalStepBuffer4 buffer = default;
+        MeleePositionalStepBuffer8 buffer = default;
         for (var i = 0; i < count; i++)
             buffer[i] = steps[i];
 
@@ -292,7 +292,7 @@ public readonly struct MeleePositionalPlan : IEquatable<MeleePositionalPlan>
             };
         }
 
-        MeleePositionalStepBuffer4 buffer = default;
+        MeleePositionalStepBuffer8 buffer = default;
         buffer[0] = new MeleePositionalStep(etaMs, requiredSide, missedPotency, 0, 0, stepFlags);
         return new MeleePositionalPlan
         {

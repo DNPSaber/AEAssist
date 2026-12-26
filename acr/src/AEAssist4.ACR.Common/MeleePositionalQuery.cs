@@ -43,7 +43,7 @@ public static class MeleePositionalQuery
 
     /// <summary>
     /// 校验当前帧是否满足发布多步 <see cref="MeleePositionalPlan"/> 的前提：
-    /// 允许真北状态已激活（此时仍发布后续 4 步计划并置 <see cref="MeleePositionalPlanFlags.TrueNorthBuffActive"/>，
+    /// 允许真北状态已激活（此时仍发布后续 8 步计划并置 <see cref="MeleePositionalPlanFlags.TrueNorthBuffActive"/>，
     /// 供全局真北规划器与机制协同推演真北 10s 之后的身位）。
     /// </summary>
     public static bool CanEvaluateForPlan(
@@ -160,6 +160,106 @@ public static class MeleePositionalQuery
         return false;
     }
 
+    /// <summary>
+    /// 面向非身位起手分支（如武士刃风→阵风/士风、蝰蛇钢牙→疾速/猛袭牙）的前瞻安全分支推荐（零堆分配）：
+    /// 优先采纳宿主 8 步前瞻发布的 <see cref="MeleePositionalFeedback.HorizonRecommendedSide"/> 与 <see cref="MeleePositionalFeedback.SafeSectorsAtHorizonMask"/>，
+    /// 未提供视界字段时回退 <see cref="TryGetRecommendedSide(ICombatFrame, in EntitySnapshot, byte, byte, out byte)"/>。
+    /// </summary>
+    public static bool TryGetHorizonRecommendedSide(
+        ICombatFrame frame,
+        in EntitySnapshot target,
+        byte preferredSide,
+        byte alternateSide,
+        out byte chosenSide)
+    {
+        var feedback = frame.WorldHints.MeleePositional;
+        if (TryGetHorizonRecommendedSide(in feedback, target.ObjectId, preferredSide, alternateSide, out chosenSide))
+            return true;
+
+        return TryGetRecommendedSide(frame, in target, preferredSide, alternateSide, out chosenSide);
+    }
+
+    /// <summary>
+    /// 仅依据 <see cref="MeleePositionalFeedback"/> 前瞻视界字段（<see cref="MeleePositionalFeedback.HorizonRecommendedSide"/> /
+    /// <see cref="MeleePositionalFeedback.SafeSectorsAtHorizonMask"/>）决策分支重排方向；缺失时回退单步推荐。
+    /// </summary>
+    public static bool TryGetHorizonRecommendedSide(
+        in MeleePositionalFeedback feedback,
+        ulong targetObjectId,
+        byte preferredSide,
+        byte alternateSide,
+        out byte chosenSide)
+    {
+        chosenSide = JobActionPositional.None;
+        if (!JobActionPositional.IsPositionalSide(preferredSide)
+            || !JobActionPositional.IsPositionalSide(alternateSide)
+            || preferredSide == alternateSide
+            || !feedback.IsAvailable
+            || (feedback.TargetObjectId != 0 && feedback.TargetObjectId != targetObjectId)
+            || feedback.IsWallOrGeometricallyOmni)
+        {
+            return false;
+        }
+
+        if (feedback.HorizonRecommendedSide == alternateSide)
+        {
+            chosenSide = alternateSide;
+            return true;
+        }
+
+        if (feedback.HorizonRecommendedSide == preferredSide)
+        {
+            chosenSide = preferredSide;
+            return true;
+        }
+
+        if (feedback.SafeSectorsAtHorizonMask != PositionalSectorMask.None)
+        {
+            var preferredSafe = feedback.IsSideSafeAtHorizon(preferredSide);
+            var alternateSafe = feedback.IsSideSafeAtHorizon(alternateSide);
+            if (!preferredSafe && alternateSafe)
+            {
+                chosenSide = alternateSide;
+                return true;
+            }
+
+            if (preferredSafe && !alternateSafe)
+            {
+                chosenSide = preferredSide;
+                return true;
+            }
+        }
+
+        return TryGetRecommendedSide(in feedback, targetObjectId, preferredSide, alternateSide, out chosenSide);
+    }
+
+    /// <summary>
+    /// 判断自身增益技能“真北”在当前与目标的距离及贴近状态下是否允许穿插：
+    /// 近战圈内直接放行；脱离近战但在 8 码内正在走回近战圈、或宿主规划器明确下发 <see cref="TrueNorthDirectiveMode.WeaveNow"/> /
+    /// <see cref="TrueNorthDirectiveMode.EarlyWeaveNow"/> 时同样放行，避免躲完月环/钢铁走回途中错失真北窗口。
+    /// </summary>
+    public static bool CanWeaveSelfBuffTrueNorthInRange(
+        bool withinMelee,
+        float? distanceYalms,
+        bool approachingMeleeSoon,
+        in MeleePositionalFeedback feedback,
+        ulong targetObjectId,
+        float maxApproachRangeYalms = 8.0f)
+    {
+        if (withinMelee)
+            return true;
+
+        if (distanceYalms is not { } dist || !float.IsFinite(dist) || dist > maxApproachRangeYalms)
+            return false;
+
+        if (approachingMeleeSoon)
+            return true;
+
+        return feedback.IsAvailable
+            && (feedback.TargetObjectId == 0 || feedback.TargetObjectId == targetObjectId)
+            && feedback.TrueNorthDirective is TrueNorthDirectiveMode.WeaveNow or TrueNorthDirectiveMode.EarlyWeaveNow;
+    }
+
     /// <summary>判断宿主全局真北规划器是否对当前目标下发了爆发期提前穿插指令（<see cref="TrueNorthDirectiveMode.EarlyWeaveNow"/>）。</summary>
     public static bool IsEarlyWeaveTrueNorthRequested(
         ICombatFrame frame,
@@ -169,6 +269,96 @@ public static class MeleePositionalQuery
         && feedback.IsAvailable
         && (feedback.TargetObjectId == 0 || feedback.TargetObjectId == target.ObjectId)
         && feedback.TrueNorthDirective == TrueNorthDirectiveMode.EarlyWeaveNow;
+
+    /// <summary>
+    /// 基于完整 8 步 <see cref="MeleePositionalPlan"/> 的统一真北释放裁决（零堆分配）：
+    /// 支持在 <see cref="TrueNorthDirectiveMode.EarlyWeaveNow"/> 且 <c>Step[0]</c> 无身位、<c>Step[1]</c> 为允许真北的身位技时提前一拍穿插真北；
+    /// 并将 <see cref="MeleePositionalFeedback.CanReorderSafely"/> 严格限定于 <c>Step[0]</c> 具备备选身位分支时，防止后续步可重排误抑制已锁定首拍的真北。
+    /// </summary>
+    public static bool ShouldWeaveTrueNorth(
+        ICombatFrame frame,
+        in ActionCatalogEntry trueNorthAction,
+        in EntitySnapshot target,
+        in MeleePositionalPlan plan,
+        in MeleePositionalFeedback feedback,
+        long downtimeInMs = long.MaxValue,
+        long? lateWeaveWindowMs = null,
+        long debounceMs = DefaultTrueNorthDebounceMs)
+    {
+        if (plan.TrueNorthBuffActive || !plan.HasSteps)
+            return false;
+
+        var primary = plan.Primary;
+        var feedbackApplies = feedback.IsAvailable
+            && (feedback.TargetObjectId == 0 || feedback.TargetObjectId == target.ObjectId);
+
+        if (feedbackApplies && feedback.TrueNorthDirective == TrueNorthDirectiveMode.EarlyWeaveNow)
+        {
+            var hasEarlyTarget = (primary.HasPositional && primary.AllowsTrueNorth)
+                || (!primary.HasPositional
+                    && plan.TryGetStep(1, out var nextStep)
+                    && nextStep.HasPositional
+                    && nextStep.AllowsTrueNorth);
+            if (!hasEarlyTarget)
+                return false;
+
+            return CanWeaveTrueNorthForDirective(
+                frame,
+                in trueNorthAction,
+                in target,
+                in feedback,
+                downtimeInMs,
+                lateWeaveWindowMs,
+                debounceMs);
+        }
+
+        if (!primary.HasPositional || !primary.AllowsTrueNorth)
+            return false;
+
+        if (feedbackApplies)
+        {
+            if (feedback.IsWallOrGeometricallyOmni
+                || feedback.TrueNorthDirective is TrueNorthDirectiveMode.HoldMechanicsWillArrive
+                    or TrueNorthDirectiveMode.HoldReservedForUpcomingLock
+                    or TrueNorthDirectiveMode.SuppressDowntimeOrOmni)
+            {
+                return false;
+            }
+
+            if (feedback.TrueNorthDirective == TrueNorthDirectiveMode.WeaveNow)
+            {
+                return CanWeaveTrueNorth(
+                    frame,
+                    in trueNorthAction,
+                    in target,
+                    downtimeInMs,
+                    lateWeaveWindowMs,
+                    debounceMs);
+            }
+
+            if (feedback.CanReorderSafely && primary.HasAlternate)
+                return false;
+
+            if (!CanWeaveTrueNorth(frame, in trueNorthAction, in target, downtimeInMs, lateWeaveWindowMs, debounceMs))
+                return false;
+
+            var effectiveSide = JobActionPositional.IsPositionalSide(feedback.EffectiveDesiredSide)
+                ? feedback.EffectiveDesiredSide
+                : primary.RequiredSide;
+            return NeedsTrueNorth(frame, in target, effectiveSide);
+        }
+
+        var standaloneSide = primary.RequiredSide;
+        if (primary.HasAlternate
+            && primary.AlternatePenaltyPotency == 0
+            && EvaluatePlayerSector(frame.Player, in target) == primary.AlternateSide)
+        {
+            standaloneSide = primary.AlternateSide;
+        }
+
+        return CanWeaveTrueNorth(frame, in trueNorthAction, in target, downtimeInMs, lateWeaveWindowMs, debounceMs)
+            && NeedsTrueNorth(frame, in target, standaloneSide);
+    }
 
     /// <summary>
     /// 面向全局真北协同指令的统一真北释放裁决（零堆分配）：

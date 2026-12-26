@@ -71,6 +71,7 @@ internal readonly ref struct NinjaGcdContext(
     public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
     public DungeonPackMetrics Pack => Target is { } trashTarget ? Policy.MeasureTrashCached(Frame, trashTarget) : default;
     public bool TrashDyingSave => Pack.IsDungeonTrash && SaveBurst && Pack.IsDyingPack();
+    public bool IsDyingNonBossTarget => Target is { } dyingTarget && TargetQuery.IsDyingNonBossTarget(in dyingTarget);
     public bool DotonStationaryOk =>
         Frame.Player.IsMoving != true
         && (!Pack.IsDungeonTrash || (NinjaPolicy.IsSettledForDoton(Frame, Motion) && !Pack.IsDyingPack()));
@@ -170,6 +171,8 @@ internal readonly ref struct NinjaOgcdContext(
     public float? Distance => Target is { } enemy ? FrameQuery.HitboxDistanceYalms(Frame.Player, enemy) : null;
     public bool WithinMeleeRange => Distance is <= MeleeRange;
     public bool MeleeReachable => NinjaPolicy.CanReach(Frame, SpinningEdge, Target, WithinMeleeRange);
+    public bool ApproachingMeleeSoon => Target is { } enemy
+        && Tracker.MeleeEngagement.IsApproachingMeleeSoon(in enemy, Distance, MeleeRange);
 
     public int SelfHits => Policy.GetSelfHitsCached(Frame);
     public bool HasNearbyHostile => Policy.GetNearbyHostilesCached(Frame) > 0;
@@ -216,8 +219,44 @@ internal readonly ref struct NinjaOgcdContext(
         && FightRemainingMs == long.MaxValue
         && Target is { IsDummy: not true } boss
         && FrameQuery.HpPercent(boss) is <= 5;
+    private const int TenChiJinSafeDwellMs = 3_200;
+
     public bool HoldLongTrashBurst => (TrashSave && !Pack.HasHealthyPack()) || BossNearlyDead;
     public bool HoldShortTrashBurst => (TrashSave && Pack.IsDyingPack()) || BossNearlyDead;
+    public bool IsDyingNonBossTarget => Target is { } dyingTarget && TargetQuery.IsDyingNonBossTarget(in dyingTarget);
+
+    /// <summary>校验当前帧是否满足天地人 3 秒定身安全驻留前提（防走位/机制/冻结打断与早断防抖）。</summary>
+    public bool CanSafelyTenChiJin
+    {
+        get
+        {
+            if (Frame.Player.IsMoving == true)
+                return false;
+            if (Pack.IsDungeonTrash && !NinjaPolicy.IsSettledForDoton(Frame, Motion))
+                return false;
+
+            var hints = Frame.WorldHints;
+            if (hints.IsAvailable)
+            {
+                if (hints.IsPositionSafe == false
+                    || hints.ImminentSpecialMode == WorldSpecialMode.Freezing
+                    || (hints.MaxCastTimeMs is >= 0 and var maxCastMs && maxCastMs < TenChiJinSafeDwellMs)
+                    || (hints.CasterMobility.ExpectedSafeDwellAtCurrentMs is < 0 or (> 0 and < TenChiJinSafeDwellMs))
+                    || HardcastGuard.HasActiveMovePressure(Frame, TenChiJinSafeDwellMs))
+                {
+                    return false;
+                }
+            }
+
+            if (Tracker.WasTcjCancelledRecently(Frame, NinjaTracker.TcjCancelGraceMs)
+                && (!hints.IsAvailable || HardcastGuard.HasActiveMovePressure(Frame, TenChiJinSafeDwellMs)))
+            {
+                return false;
+            }
+
+            return true;
+        }
+    }
 
     public NinjaMiniState BuildMiniState() =>
         NinjaMicroRollout.FromOgcdContext(in this, FrameQuery.Action(Frame, Ten.Key));

@@ -216,7 +216,7 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
     }
 
     /// <summary>
-    /// 构建忽略近战 3 码射程约束的 4 步前瞻忍者身位计划（零堆分配）：
+    /// 构建忽略近战 3 码射程约束的 8 步前瞻忍者身位计划（零堆分配）：
     /// 覆盖旋风刃（背 60p）、强甲破点突（侧 60p）、92 级前攻其不备（背 100p）以及风缠 1–3 层可无损重排分支。
     /// </summary>
     internal MeleePositionalPlan EvaluatePositionalPlan(
@@ -257,7 +257,9 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
         var etaMs = MeleePositionalQuery.NextGcdEtaMs(frame);
         var kazematoi = frame.JobGauge?.Ninja?.Kazematoi ?? 0;
         var combo = frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0u;
-        var mudraActive = HasStatus(frame, MudraStatus) || HasStatus(frame, TenChiJinStatus);
+        var tcjActive = HasStatus(frame, TenChiJinStatus) || IsTenChiJinPending(frame);
+        var mudraActive = IsMudraActiveOrPending(frame);
+        var mudraOrTcjLocked = tcjActive || mudraActive;
         var fightRemainingMs = timeline?.FightRemainingMs(timelineNowMs) ?? long.MaxValue;
 
         Span<MeleePositionalStep> steps = stackalloc MeleePositionalStep[MeleePositionalPlan.MaxSteps];
@@ -265,7 +267,7 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
 
         // 92 级前攻其不备（Trick Attack）具有背面 100 威力身位惩罚；当水遁已就位且攻其不备即将开启时优先标记背面。
         var trickAttackImminent = level is >= TrickAttackLevel and < KunaisBaneLevel
-            && !mudraActive
+            && !mudraOrTcjLocked
             && (HasStatus(frame, ShadowWalkerStatus) || HasStatus(frame, HideStatus))
             && FrameQuery.Action(frame, TrickAttack.Key) is { IsUnlocked: true, CooldownRemainingMs: <= 2_200 };
         if (trickAttackImminent)
@@ -274,9 +276,9 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
             steps[count++] = new MeleePositionalStep(etaMs, JobActionPositional.Rear, 100, 0, 0, taFlags);
         }
 
-        // 近战可达且非结印锁定时，先与受限前瞻对齐首拍。
+        // 近战可达且非结印/天地人锁定时，先与受限前瞻对齐首拍。
         var constrainedPrimaryId = 0u;
-        if (withinMelee && !mudraActive && count == 0)
+        if (withinMelee && !mudraOrTcjLocked && count == 0)
         {
             var predicted = ForecastGcd(frame, context, timeline, motion, GcdEvalMode.ForecastConstrained, out _);
             if (predicted.Outcome == ResolverOutcome.Execute
@@ -287,15 +289,67 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
             }
         }
 
+        // 推演当前未完成的天地人（每步 1.0s）与结印剩余步数，期间禁止输出身位避免机制侧走位打断天地人/结印。
+        var simTcjSteps = 0;
+        if (tcjActive)
+        {
+            if (HasStatus(frame, TenChiJinStatus))
+            {
+                var tcjSeals = PredictTenChiJinSeals(frame, out var tcjFinished);
+                simTcjSteps = tcjFinished ? 0 : tcjSeals == 0 ? 3 : tcjSeals is >= 1 and <= 3 ? 2 : 1;
+            }
+            else
+            {
+                simTcjSteps = 3;
+            }
+        }
+
+        var simActiveMudraMs = 0;
+        if (!tcjActive && mudraActive)
+        {
+            var mudraSeals = PredictMudraSeals(frame, out _, out _, out var hasPendingNinjutsu);
+            if (!hasPendingNinjutsu)
+            {
+                simActiveMudraMs = mudraSeals == 0 ? 2_500
+                    : mudraSeals is >= 1 and <= 3 ? 2_000
+                    : 1_500;
+            }
+        }
+
+        var simKassatsu = !mudraOrTcjLocked && (HasStatus(frame, KassatsuStatus) || IsKassatsuPending(frame));
+        var simRaiju = (int)ReadRaiju(frame).Stacks;
+        var kamaitachiRem = Remaining(frame, PhantomKamaitachiReadyStatus);
+        var simKamaitachi = kamaitachiRem > 0
+            && (inBurst
+                || kamaitachiRem <= 2L * gcdMs + ProcMarginMs
+                || EffectiveDowntimeInMs(frame, timeline, timelineNowMs) <= 2L * gcdMs
+                || fightRemainingMs <= 4L * gcdMs);
+
         var simCombo = combo;
         var simKazematoi = (int)kazematoi;
         var startSlot = count;
+        var accumEta = etaMs;
         for (var i = startSlot; i < MeleePositionalPlan.MaxSteps; i++)
         {
-            var stepEta = etaMs + (i - startSlot) * gcdMs;
             var baseFlags = MeleePositionalStepFlags.AllowsTrueNorth;
             if (inBurst)
                 baseFlags |= MeleePositionalStepFlags.WeaveCongested;
+
+            if (simTcjSteps > 0)
+            {
+                steps[count++] = new MeleePositionalStep(accumEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                accumEta += (int)TcjGcdRecastMs;
+                simTcjSteps--;
+                continue;
+            }
+
+            if (simActiveMudraMs > 0)
+            {
+                steps[count++] = new MeleePositionalStep(accumEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                accumEta += simActiveMudraMs;
+                simActiveMudraMs = 0;
+                continue;
+            }
 
             if (i == 0 && constrainedPrimaryId != 0u)
             {
@@ -315,18 +369,71 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
                     var altSide = canReorder ? JobActionPositional.OppositePositionalSide(canonicalPos) : JobActionPositional.None;
                     if (canReorder)
                         planFlags |= MeleePositionalPlanFlags.HasReorderableCombo;
-                    steps[count++] = new MeleePositionalStep(stepEta, canonicalPos, 60, altSide, 0, baseFlags | MeleePositionalStepFlags.Committed);
+                    steps[count++] = new MeleePositionalStep(accumEta, canonicalPos, 60, altSide, 0, baseFlags | MeleePositionalStepFlags.Committed);
                     simKazematoi = canonicalPos == JobActionPositional.Flank ? Math.Min(KazematoiCap, simKazematoi + 2) : Math.Max(0, simKazematoi - 1);
                     simCombo = 0;
+                    accumEta += gcdMs;
                     continue;
                 }
 
-                if (simCombo == GustSlash.CanonicalId)
+                // 无身位首拍：仅真实基础连击起手/二段才推进 simCombo，结印/雷兽/镰鼬均保留当前连击进度，避免把双刃旋误推进为绝风触发虚假身位。
+                steps[count++] = new MeleePositionalStep(accumEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                if (constrainedPrimaryId == SpinningEdge.CanonicalId)
                 {
-                    // 忍术/雷兽/残影镰鼬等高优无身位战技插在绝风终结之前：Slot[0] 为无身位，保留连击供 Slot[1] 预站位。
-                    steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
-                    continue;
+                    simCombo = SpinningEdge.CanonicalId;
+                    accumEta += gcdMs;
                 }
+                else if (constrainedPrimaryId == GustSlash.CanonicalId)
+                {
+                    simCombo = GustSlash.CanonicalId;
+                    accumEta += gcdMs;
+                }
+                else if (constrainedPrimaryId is 2259 or 18805 or 2261 or 18806 or 2263 or 18807)
+                {
+                    // 起印：2 印忍术约 2.5s（0.5+0.5+1.5），生杀予夺时清掉模拟生杀标志。
+                    accumEta += 2_500;
+                    simKassatsu = false;
+                }
+                else if (constrainedPrimaryId == FleetingRaiju.CanonicalId || constrainedPrimaryId == ForkedRaiju.CanonicalId)
+                {
+                    if (simRaiju > 0)
+                        simRaiju--;
+                    accumEta += gcdMs;
+                }
+                else if (constrainedPrimaryId == PhantomKamaitachi.CanonicalId)
+                {
+                    simKamaitachi = false;
+                    accumEta += gcdMs;
+                }
+                else
+                {
+                    accumEta += gcdMs;
+                }
+                continue;
+            }
+
+            if (simKassatsu)
+            {
+                steps[count++] = new MeleePositionalStep(accumEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                accumEta += 2_500;
+                simKassatsu = false;
+                continue;
+            }
+
+            if (simRaiju > 0)
+            {
+                steps[count++] = new MeleePositionalStep(accumEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                accumEta += gcdMs;
+                simRaiju--;
+                continue;
+            }
+
+            if (simKamaitachi)
+            {
+                steps[count++] = new MeleePositionalStep(accumEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                accumEta += gcdMs;
+                simKamaitachi = false;
+                continue;
             }
 
             if (simCombo == GustSlash.CanonicalId && level >= AeolianEdgeLevel)
@@ -340,19 +447,22 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
                 var altSide = canReorder ? JobActionPositional.OppositePositionalSide(defaultSide) : JobActionPositional.None;
                 if (canReorder)
                     planFlags |= MeleePositionalPlanFlags.HasReorderableCombo;
-                steps[count++] = new MeleePositionalStep(stepEta, defaultSide, 60, altSide, 0, baseFlags | MeleePositionalStepFlags.Committed);
+                steps[count++] = new MeleePositionalStep(accumEta, defaultSide, 60, altSide, 0, baseFlags | MeleePositionalStepFlags.Committed);
                 simKazematoi = defaultSide == JobActionPositional.Flank ? Math.Min(KazematoiCap, simKazematoi + 2) : Math.Max(0, simKazematoi - 1);
                 simCombo = 0;
+                accumEta += gcdMs;
             }
             else if (simCombo == SpinningEdge.CanonicalId && level >= GustSlashLevel)
             {
-                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                steps[count++] = new MeleePositionalStep(accumEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
                 simCombo = GustSlash.CanonicalId;
+                accumEta += gcdMs;
             }
             else
             {
-                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                steps[count++] = new MeleePositionalStep(accumEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
                 simCombo = SpinningEdge.CanonicalId;
+                accumEta += gcdMs;
             }
         }
 
@@ -772,6 +882,31 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
     internal static bool IsKassatsuPending(ICombatFrame frame) =>
         !HasStatus(frame, KassatsuStatus)
         && PendingEffectQuery.IsTransitionPending(frame, Kassatsu.Key, TransitionGraceMs, KassatsuFollowUpIds);
+
+    /// <summary>检查自天地人开启以来是否已提交/确认终结技（水遁/土遁/风遁），用于区分正常收尾与走位早断。</summary>
+    internal static bool WasTcjCompletedNormally(ICombatFrame frame, long tcjStartedAtMs)
+    {
+        var entries = frame.ExecutionHistory.Entries.Span;
+        if (entries.IsEmpty)
+            return false;
+
+        var sinceMs = tcjStartedAtMs != long.MinValue
+            ? tcjStartedAtMs - 500
+            : frame.Header.SampledAtMs - 6_500;
+        for (var i = entries.Length - 1; i >= 0; i--)
+        {
+            ref readonly var entry = ref entries[i];
+            if (entry.OccurredAtMs < sinceMs)
+                break;
+            if (entry.State is ExecutionHistoryState.Submitted or ExecutionHistoryState.Confirmed
+                && TryGetTcjStepKind(in entry) == 3)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     internal static int PendingSubmittedNinkiCost(ICombatFrame frame)
     {

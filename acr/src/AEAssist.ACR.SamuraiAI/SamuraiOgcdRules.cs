@@ -12,6 +12,11 @@ internal static class SamuraiOgcdRules
 {
     private const long ProcMarginMs = 250;
     private const byte KenkiOvercapThreshold = 90;
+    private const long ThirdEyeMinLeadMs = 450;
+    private const long ThirdEyeMaxLeadMs = 3_400;
+    private const long ThirdEyeUrgentLeadMs = 1_800;
+    private const long ThirdEyeKenkiPreDumpLeadMs = 4_200;
+    private const long ThirdEyeDebounceMs = 1_500;
 
     internal static readonly PriorityRule<SamuraiContext>[] OffensiveOgcdRules =
     [
@@ -25,6 +30,7 @@ internal static class SamuraiOgcdRules
         new("sam.ogcd.shoha", ShohaMeditation),
         new("sam.ogcd.true-north", AutoTrueNorth),
         new("sam.ogcd.hagakure", HagakureConvert),
+        new("sam.ogcd.third-eye-kenki", OffensiveThirdEyeKenki),
         new("sam.ogcd.shinten-kyuten", ShintenOrKyuten),
         new("sam.ogcd.gyoten", GyotenGapClose),
     ];
@@ -33,6 +39,7 @@ internal static class SamuraiOgcdRules
     [
         PriorityPhase<SamuraiContext>.Rule("sam.ogcd.channel-guard", ChannelGuardRule),
         PriorityPhase<SamuraiContext>.Rule("sam.ogcd.personal-defense", PersonalDefense),
+        PriorityPhase<SamuraiContext>.Rule("sam.ogcd.third-eye-urgent", UrgentOffensiveThirdEye),
         PriorityPhase<SamuraiContext>.Rule(
             "sam.ogcd.residual-override",
             SamuraiResidualOverride.EvaluateOgcd,
@@ -83,6 +90,7 @@ internal static class SamuraiOgcdRules
 
         if (hp <= 35 && ctx.Level >= ThirdEyeLevel
             && !HasStatus(ctx.Frame, ThirdEyeStatus) && !HasStatus(ctx.Frame, TengentsuStatus)
+            && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, ThirdEye.Key, ThirdEyeDebounceMs)
             && Ready(ctx.Frame, ThirdEye))
         {
             return SelfOgcd(ThirdEye);
@@ -90,6 +98,76 @@ internal static class SamuraiOgcdRules
 
         return ResolverResult.NoDecision;
     }
+
+    // 0c. 临门或脱目标（如转场全屏 AoE）主动心眼/天眼通赚剑气：独立于自动减伤开关，保证必吃伤害前最后插槽不漏开。
+    private static ResolverResult UrgentOffensiveThirdEye(in SamuraiContext ctx)
+    {
+        if (!CanUseOffensiveThirdEyeBase(in ctx)
+            || !TryGetGuaranteedIncomingHitMs(in ctx, ThirdEyeMaxLeadMs, out var ttiMs))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        if (ctx.HasTargetOrUptime && ttiMs > ThirdEyeUrgentLeadMs)
+            return ResolverResult.NoDecision;
+
+        return ShouldPopThirdEyeForKenki(in ctx, ttiMs)
+            ? SelfOgcd(ThirdEye)
+            : ResolverResult.NoDecision;
+    }
+
+    // 8.5. 常规主动心眼/天眼通赚剑气（+10 剑气，15s CD，独立于自动减伤开关）：
+    //      放在爆发核心能力技之后、震天之前；若剑气 >= 95 且距判定 > 1.8s，让震天先泄 25 剑气再开天眼避免溢出。
+    private static ResolverResult OffensiveThirdEyeKenki(in SamuraiContext ctx)
+    {
+        if (!CanUseOffensiveThirdEyeBase(in ctx)
+            || !TryGetGuaranteedIncomingHitMs(in ctx, ThirdEyeMaxLeadMs, out var ttiMs))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        if (ctx.EffectiveKenki >= KenkiCap - 5
+            && ttiMs > ThirdEyeUrgentLeadMs
+            && ReadyOnTarget(ctx.Frame, Shinten, ctx.Target, ctx.WithinMelee))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        return ShouldPopThirdEyeForKenki(in ctx, ttiMs)
+            ? SelfOgcd(ThirdEye)
+            : ResolverResult.NoDecision;
+    }
+
+    private static bool CanUseOffensiveThirdEyeBase(in SamuraiContext ctx) =>
+        ctx.AutoThirdEyeForKenkiEnabled
+        && ctx.Level >= ThirdEyeLevel
+        && !HasStatus(ctx.Frame, ThirdEyeStatus)
+        && !HasStatus(ctx.Frame, TengentsuStatus)
+        && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, ThirdEye.Key, ThirdEyeDebounceMs)
+        && Ready(ctx.Frame, ThirdEye);
+
+    private static bool ShouldPopThirdEyeForKenki(in SamuraiContext ctx, long ttiMs)
+    {
+        if (ctx.EffectiveKenki <= KenkiCap - 10)
+            return true;
+
+        if (ctx.Level >= TengentsuLevel && (FrameQuery.HpPercent(ctx.Frame.Player) ?? 100) <= 90)
+            return true;
+
+        return ctx.EffectiveKenki <= KenkiCap - 5 && ttiMs <= ThirdEyeUrgentLeadMs;
+    }
+
+    /// <summary>
+    /// 聚合三层必吃伤害信号（零堆分配），委托 <see cref="MeleeMitigationQuery.TryGetGuaranteedIncomingHitMs"/>。
+    /// </summary>
+    internal static bool TryGetGuaranteedIncomingHitMs(in SamuraiContext ctx, long maxLeadMs, out long timeToImpactMs) =>
+        MeleeMitigationQuery.TryGetGuaranteedIncomingHitMs(
+            ctx.Frame,
+            ctx.Timeline,
+            ctx.TimelineNowMs,
+            ThirdEyeMinLeadMs,
+            maxLeadMs,
+            out timeToImpactMs);
 
     // 1. 意气冲天：剑气 <= 50 且非禁止爆发时优先开启，生成奥义斩浪与残心预备（残血小怪保留）。
     //    起手前 5 秒或低剑气（<= 35）时不因临近团辅而空转 120s 冷却；终战残血有残心时放宽至 > 1.5s。
@@ -101,8 +179,14 @@ internal static class SamuraiOgcdRules
         var burst = ctx.BurstClock;
         var timelineForbidsIkishoten = burst.IsTimelineForbidden
             && burst.NextTimelineBurstInMs > 10_000;
+        var openerApproachUptime = ctx.HasTarget
+            && !ctx.HasFugetsu
+            && !ctx.HasFuka
+            && ctx.SenCount == 0
+            && ctx.TimelineNowMs < 5_000
+            && (ctx.ApproachingMeleeSoon || ctx.Distance is <= 10f);
         var minFightRemaining = ctx.Level >= ZanshinLevel || ctx.EffectiveKenki < ShintenCost ? 1_500L : 2L * ctx.GcdMs;
-        if (!ctx.Frame.BurstDisabled && !ctx.PackDying && ctx.HasUptime && ctx.EffectiveKenki <= KenkiCap - IkishotenKenkiGain
+        if (!ctx.Frame.BurstDisabled && !ctx.PackDying && (ctx.HasUptime || openerApproachUptime) && ctx.EffectiveKenki <= KenkiCap - IkishotenKenkiGain
             && ctx.FightRemainingMs > minFightRemaining && ctx.DowntimeInMs > 5_000
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Ikishoten.Key, KenkiGuardMs)
             && Ready(ctx.Frame, Ikishoten)
@@ -165,8 +249,13 @@ internal static class SamuraiOgcdRules
 
         var lastCombo = ctx.Frame.Player.Combo is { RemainingMs: > 0 } activeCombo ? activeCombo.LastActionId : 0;
         var midBranchCombo = lastCombo == Jinpu.CanonicalId || lastCombo == Shifu.CanonicalId;
+        var starterCombo = lastCombo == Hakaze.CanonicalId
+            || lastCombo == GyofuId
+            || lastCombo == Fuga.CanonicalId
+            || lastCombo == Fuko.CanonicalId;
         var mini = ctx.BuildMiniState();
-        var nearMeikyoCap = SamuraiMicroRollout.ComputeMeikyoTimeToCapMs(in mini) <= 3 * ctx.GcdMs
+        var timeToCapMs = SamuraiMicroRollout.ComputeMeikyoTimeToCapMs(in mini);
+        var nearMeikyoCap = timeToCapMs <= 3 * ctx.GcdMs
             || mini.MeikyoMaxCharges <= 1;
         var waitForHiganbana = !nearMeikyoCap
             && !ctx.SkipTrashHiganbana
@@ -185,9 +274,24 @@ internal static class SamuraiOgcdRules
             ctx.ExpectedSoon,
             ctx.Timeline.HasBurstWindows);
         var senAllowed = ctx.SenCount < 3 || endgameTendo;
+        // 避免明镜止水顶掉已起手的刃风/晓风/风光连击，仅在终战天道、真实团辅/时间轴爆发窗、起手无双 buff 或充能即将溢层时放行。
+        var inPartyOrTimelineBurst = ctx.BurstClock.ActiveRaidBuffRemainingMs > ProcMarginMs
+            || ctx.BurstClock.IsTimelineAllowed;
+        var comboBlocksMeikyo = midBranchCombo
+            || (starterCombo
+                && !inPartyOrTimelineBurst
+                && timeToCapMs > ctx.GcdMs
+                && !(!ctx.HasFugetsu && !ctx.HasFuka && ctx.SenCount == 0 && ctx.TimelineNowMs < 6_000));
+        var openerApproachUptime = ctx.HasTarget
+            && !ctx.HasFugetsu
+            && !ctx.HasFuka
+            && ctx.SenCount == 0
+            && ctx.TimelineNowMs < 5_000
+            && (ctx.ApproachingMeleeSoon || ctx.Distance is <= 10f);
 
-        if (!ctx.Frame.BurstDisabled && ctx.HasUptime && !ctx.HasMeikyo && !ctx.IsMeikyoPending && !ctx.HasTendo
-            && (!midBranchCombo || endgameTendo)
+        if (!ctx.Frame.BurstDisabled && (ctx.HasUptime || openerApproachUptime) && !ctx.HasMeikyo && !ctx.IsMeikyoPending && !ctx.HasTendo
+            && (!comboBlocksMeikyo || endgameTendo)
+            && !(ctx.IsDyingNonBossTarget && !nearMeikyoCap)
             && senAllowed && ctx.FightRemainingMs > (endgameTendo ? 1_300L : 2 * ctx.GcdMs) && ctx.DowntimeInMs > 4_000
             && !waitForHiganbana
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, MeikyoShisui.Key, MeikyoGraceMs)
@@ -261,6 +365,7 @@ internal static class SamuraiOgcdRules
             && (ctx.ExpectedSoon
                 || (burst.ExpectedWithin(14_000) && burst.CanCarry(zanshinRemaining, 2L * ctx.GcdMs)));
         if (ctx.HasZanshinReady && ctx.EffectiveKenki >= ZanshinCost
+            && (ctx.HasFugetsu || ctx.DumpBeforeFightEnd || ctx.DowntimeSoon || zanshinRemaining <= 4_000)
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Zanshin.Key, KenkiGuardMs)
             && ReadyOnTarget(ctx.Frame, Zanshin, ctx.Target, ctx.Distance is <= ConeRadius)
             && !holdZanshinForBurst)
@@ -285,6 +390,7 @@ internal static class SamuraiOgcdRules
             && !HasStatus(ctx.Frame, OgiNamikiriReadyStatus)
             && (ctx.ExpectedSoon || (burst.ExpectedInMs is { } shohaExp && shohaExp < ctx.FightRemainingMs && shohaExp <= 12_000));
         if (ctx.Meditation >= MeditationCap
+            && (ctx.HasFugetsu || ctx.DumpBeforeFightEnd || ctx.DowntimeSoon || ctx.SenCount >= 2 || HasStatus(ctx.Frame, OgiNamikiriReadyStatus))
             && ReadyOnTarget(ctx.Frame, Shoha, ctx.Target, ctx.Distance is <= LineLength)
             && !holdShohaForBurst)
         {
@@ -321,25 +427,31 @@ internal static class SamuraiOgcdRules
 
     private static ResolverResult EvaluateAutoTrueNorthCore(in SamuraiContext ctx, in EntitySnapshot target)
     {
-        var lastCombo = ctx.Frame.Player.Combo is { RemainingMs: > 0 } activeCombo ? activeCombo.LastActionId : 0;
-        var midBranchCombo = lastCombo == Jinpu.CanonicalId || lastCombo == Shifu.CanonicalId;
+        if (ctx.Level < TrueNorthLevel)
+            return ResolverResult.NoDecision;
 
-        if (ctx.MeleeReach
-            && ctx.Level >= TrueNorthLevel
-            && (((ctx.HasMeikyo || ctx.IsMeikyoPending) && ctx.SenCount < 3) || midBranchCombo))
+        var feedback = ctx.Frame.WorldHints.MeleePositional;
+        if (!MeleePositionalQuery.CanWeaveSelfBuffTrueNorthInRange(
+            ctx.MeleeReach,
+            ctx.Distance,
+            ctx.ApproachingMeleeSoon,
+            in feedback,
+            target.ObjectId))
         {
-            var requiredSide = ctx.Policy.EvaluateDesiredPositional(ctx.Frame, ctx.CallbackContext);
-            if (MeleePositionalQuery.ShouldWeaveTrueNorth(
-                ctx.Frame,
-                in TrueNorth,
-                in target,
-                requiredSide,
-                ctx.Frame.WorldHints.MeleePositional,
-                downtimeInMs: ctx.DowntimeInMs,
-                debounceMs: TrueNorthDebounceMs))
-            {
-                return SelfOgcd(TrueNorth);
-            }
+            return ResolverResult.NoDecision;
+        }
+
+        var plan = ctx.Policy.EvaluatePositionalPlan(ctx.Frame, ctx.CallbackContext);
+        if (MeleePositionalQuery.ShouldWeaveTrueNorth(
+            ctx.Frame,
+            in TrueNorth,
+            in target,
+            in plan,
+            in feedback,
+            downtimeInMs: ctx.DowntimeInMs,
+            debounceMs: TrueNorthDebounceMs))
+        {
+            return SelfOgcd(TrueNorth);
         }
 
         return ResolverResult.NoDecision;
@@ -371,6 +483,15 @@ internal static class SamuraiOgcdRules
         var mini = ctx.BuildMiniState();
         var reserve = ComputeKenkiReserve(in ctx);
         var mustDumpForCap = SamuraiMicroRollout.WillKenkiOvercap(in mini, ctx.Level, ctx.ExpectedSoon, KenkiOvercapThreshold);
+        // 必吃伤害在即且即将开启心眼/天眼通赚 +10 剑气：剑气 >= 95 时提前用震天/九天泄气防溢出。
+        if (!mustDumpForCap
+            && ctx.EffectiveKenki >= KenkiCap - 5
+            && ctx.EffectiveKenki >= ShintenCost + reserve
+            && CanUseOffensiveThirdEyeBase(in ctx)
+            && TryGetGuaranteedIncomingHitMs(in ctx, ThirdEyeKenkiPreDumpLeadMs, out _))
+        {
+            mustDumpForCap = true;
+        }
         var burst = ctx.BurstClock;
         var soloCasualOwnBurst = ctx.InOwnBurst
             && !RaidBuffQuery.HasPartyBuffer(ctx.Frame)
@@ -383,6 +504,7 @@ internal static class SamuraiOgcdRules
         var spendInMedicated = HasStatus(ctx.Frame, BurstPotionGuard.MedicatedStatusId)
             && !burst.ExpectedWithin(15_000);
         var spendInBurst = (!soloHighEndPreOpenerHold
+                && (ctx.HasFugetsu || ctx.DumpBeforeFightEnd || ctx.DowntimeSoon)
                 && (burst.RemainingMs > ProcMarginMs || spendInMedicated || soloCasualOwnBurst || ctx.DumpBeforeFightEnd || ctx.DowntimeSoon))
             && ctx.EffectiveKenki >= ShintenCost + reserve;
 
@@ -413,6 +535,15 @@ internal static class SamuraiOgcdRules
         var mini = ctx.BuildMiniState();
         var reserve = ComputeKenkiReserve(in ctx);
         var mustDumpForCap = SamuraiMicroRollout.WillKenkiOvercap(in mini, ctx.Level, ctx.ExpectedSoon, KenkiOvercapThreshold);
+        // 必吃伤害在即且即将开启心眼/天眼通赚 +10 剑气：剑气 >= 95 时提前用震天/九天泄气防溢出。
+        if (!mustDumpForCap
+            && ctx.EffectiveKenki >= KenkiCap - 5
+            && ctx.EffectiveKenki >= ShintenCost + reserve
+            && CanUseOffensiveThirdEyeBase(in ctx)
+            && TryGetGuaranteedIncomingHitMs(in ctx, ThirdEyeKenkiPreDumpLeadMs, out _))
+        {
+            mustDumpForCap = true;
+        }
 
         var holdGyotenMoving = ctx.Frame.Player.IsMoving == true
             && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SamuraiSettings.HoldGyotenWhileMoving, true);
@@ -420,14 +551,28 @@ internal static class SamuraiOgcdRules
             || ctx.DowntimeSoon
             || ctx.Frame.ExecutionWindow.RemainingWeaveCapacity >= 2
             || ctx.Frame.ExecutionWindow.GcdRemainingMs is null or 0 or >= 850;
-        var burstRemainingMs = ctx.BurstClock.RemainingMs;
-        var gyotenBurstTailDump = (burstRemainingMs > ProcMarginMs && burstRemainingMs <= ctx.GcdMs)
-            || ctx.DumpBeforeFightEnd
-            || ctx.DowntimeSoon;
+        var burst = ctx.BurstClock;
+        var activePartyOrTimelineRem = burst.IsTimelineAllowed
+            ? Math.Max(burst.ActiveRaidBuffRemainingMs, burst.TimelineWindowRemainingMs)
+            : burst.ActiveRaidBuffRemainingMs;
+        var activeRaidBuffTail = activePartyOrTimelineRem > ProcMarginMs
+            && activePartyOrTimelineRem <= ctx.GcdMs;
+        var medicatedTail = Remaining(ctx.Frame, BurstPotionGuard.MedicatedStatusId) is > ProcMarginMs and var medRem
+            && medRem <= ctx.GcdMs;
+        // 近战位内晓天与震天同为 10 威力/剑气，仅在终战或真实团辅/爆发药末窗且剑气不足震天时泄出，
+        // 避免无增伤自爆发或停手前在近战位强行突进打乱身位或触发危险区拦截。
+        var meleeBurstTailDump = ctx.DumpBeforeFightEnd
+            || ((activeRaidBuffTail || medicatedTail)
+                && ctx.EffectiveKenki - reserve < ShintenCost);
         var gyotenGapClose = !ctx.MeleeReach && !ctx.PackDying && ctx.HasFugetsu
             && (ctx.CircleHits <= 1 || ctx.Distance is > CircleRadius || ctx.Frame.AoeDisabled)
-            && SamuraiMicroRollout.ShouldAllowGyotenOutOfMelee(in mini, ctx.Timeline.HasBurstWindows, mustDumpForCap, gyotenBurstTailDump);
-        // 目标读条中不主动从近战外突进（读不到 IsCasting 时按旧行为放行）；近战位内的爆发尾窗倾泻不受影响。
+            && SamuraiMicroRollout.ShouldAllowGyotenOutOfMelee(
+                in mini,
+                ctx.Timeline.HasBurstWindows,
+                mustDumpForCap,
+                meleeBurstTailDump,
+                ctx.ApproachingMeleeSoon);
+        // 目标读条中不主动从近战外突进（读不到 IsCasting 时按旧行为放行）；近战位内的真实团辅/终战尾窗倾泻不受影响。
         var targetCalm = ctx.Target is not { IsCasting: true };
 
         if (!holdGyotenMoving
@@ -436,10 +581,11 @@ internal static class SamuraiOgcdRules
             && ctx.Frame.WorldHints.IsDashSafe != false
             && ctx.Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement
             && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance)
+            && !PendingEffectQuery.WasActionRecentlyRejected(ctx.Frame, Gyoten.Key, 500)
             && gyotenWeaveSafe
             && ctx.EffectiveKenki >= GyotenCost + reserve
             && (ctx.MeleeReach || targetCalm)
-            && (gyotenBurstTailDump || gyotenGapClose || (!ctx.MeleeReach && mustDumpForCap))
+            && (meleeBurstTailDump || gyotenGapClose || (!ctx.MeleeReach && mustDumpForCap))
             && ReadyOnTarget(ctx.Frame, Gyoten, ctx.Target, ctx.Distance is <= GyotenRange))
         {
             return IntentBuild.Ogcd(Gyoten.Key, target: ctx.Hostile);

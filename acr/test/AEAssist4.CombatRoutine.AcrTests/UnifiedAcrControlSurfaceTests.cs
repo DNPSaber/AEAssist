@@ -37,8 +37,8 @@ public sealed class UnifiedAcrControlSurfaceTests
     [InlineData("MonkAI", "MonkAI.dll", JobId.Monk, new[] { "mit.party.feint", "mit.party.mantra", "mit.self.riddle_of_earth", "util.true_north", "util.anti_kb" }, new string[0])]
     [InlineData("DragoonAI", "DragoonAI.dll", JobId.Dragoon, new[] { "mit.party.feint", "util.true_north", "util.anti_kb" }, new[] { "auto-ranged-filler", "auto-damage-dash" })]
     [InlineData("NinjaAI", "NinjaAI.dll", JobId.Ninja, new[] { "mit.party.feint", "mit.self.shade_shift", "util.true_north", "util.anti_kb" }, new[] { "auto-ranged-filler", "auto-damage-dash" })]
-    [InlineData("SamuraiAI", "SamuraiAI.dll", JobId.Samurai, new[] { "mit.party.feint", "mit.self.tengentsu", "util.true_north", "util.anti_kb" }, new[] { "auto-ranged-filler", "auto-damage-dash" })]
-    [InlineData("ReaperAI", "ReaperAI.dll", JobId.Reaper, new[] { "mit.party.feint", "mit.self.arcane_crest", "util.true_north", "util.anti_kb" }, new[] { "auto-enshroud", "auto-ranged-filler" })]
+    [InlineData("SamuraiAI", "SamuraiAI.dll", JobId.Samurai, new[] { "mit.party.feint", "mit.self.tengentsu", "util.true_north", "util.anti_kb" }, new[] { "auto-ranged-filler", "auto-damage-dash", "auto-third-eye-kenki" })]
+    [InlineData("ReaperAI", "ReaperAI.dll", JobId.Reaper, new[] { "mit.party.feint", "mit.self.arcane_crest", "util.true_north", "util.anti_kb" }, new[] { "auto-enshroud", "auto-ranged-filler", "auto-arcane-crest" })]
     [InlineData("ViperAI", "ViperAI.dll", JobId.Viper, new[] { "mit.party.feint", "util.true_north", "util.anti_kb" }, new[] { "auto-ranged-filler" })]
     public void AllTwentyThreeAcrsRegisterStandardizedControlCommandsAndExportManifest(
         string folder,

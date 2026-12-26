@@ -14,7 +14,7 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
     internal const long MeikyoGraceMs = 1_500;
     internal const long TrueNorthDebounceMs = 1_500;
     internal const long KenkiGuardMs = 1_500;
-    private const long HiganbanaRefreshMs = 5_000;
+    internal const long HiganbanaRefreshMs = 5_000;
     private const long HiganbanaBurstRefreshMs = 8_000;
     private const long HiganbanaMedicatedBurstRefreshMs = 10_000;
     internal const long HiganbanaMinHorizonMs = 24_000;
@@ -135,8 +135,8 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
     }
 
     /// <summary>
-    /// 构建忽略近战 3 码射程约束的 4 步前瞻近战身位计划（零堆分配）：
-    /// 覆盖阵风→月光、士风→花车、明镜止水连续月光/花车（含明镜刚按下尚未落地的在途窗口）以及可无损重排分支。
+    /// 构建忽略近战 3 码射程约束的 8 步前瞻近战身位计划（零堆分配）：
+    /// 覆盖阵风→月光、士风→花车、明镜止水连续月光/花车（含明镜在途与即将开启预测）以及可无损重排分支。
     /// </summary>
     public MeleePositionalPlan EvaluatePositionalPlan(ICombatFrame frame, ICallbackContext? context)
     {
@@ -166,11 +166,25 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
         var hasMeikyo = HasStatus(frame, MeikyoShisuiStatus);
         var isMeikyoPending = !hasMeikyo
             && PendingEffectQuery.IsTransitionPending(frame, MeikyoShisui.Key, MeikyoGraceMs, MeikyoFinisherIds);
+        var meikyoState = level >= MeikyoShisuiLevel ? FrameQuery.Action(frame, MeikyoShisui.Key) : null;
+        var meikyoCharges = meikyoState?.CurrentCharges ?? 0;
+        var meikyoMaxCharges = meikyoState?.MaximumCharges ?? (byte)(level >= EnhancedMeikyoShisuiLevel ? 2 : 1);
+        var meikyoImminentAfterReset = !hasMeikyo
+            && !isMeikyoPending
+            && !frame.BurstDisabled
+            && level >= MeikyoShisuiLevel
+            && meikyoCharges >= 1
+            && (meikyoCharges >= meikyoMaxCharges
+                || (meikyoState?.NextChargeRemainingMs is > 0 and <= 7_500)
+                || HasStatus(frame, OgiNamikiriReadyStatus)
+                || HasStatus(frame, ZanshinReadyStatus)
+                || FrameQuery.RecentlyUsedAction(frame, Ikishoten.Key, 15_000));
         var meikyoStacks = hasMeikyo
             ? Math.Max(1, StatusQuery.OwnedStacks(frame, frame.Player.ObjectId, MeikyoShisuiStatus))
             : isMeikyoPending ? 3 : 0;
 
         var burstCongested = meikyoStacks > 0
+            || meikyoImminentAfterReset
             || HasStatus(frame, TendoStatus)
             || HasStatus(frame, OgiNamikiriReadyStatus)
             || HasStatus(frame, ZanshinReadyStatus)
@@ -215,6 +229,13 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
         for (var i = 0; i < MeleePositionalPlan.MaxSteps; i++)
         {
             var stepEta = etaMs + i * gcdMs;
+            if (i > 0)
+            {
+                if (fugetsuMs > 0)
+                    fugetsuMs = Math.Max(0, fugetsuMs - gcdMs);
+                if (fukaMs > 0)
+                    fukaMs = Math.Max(0, fukaMs - gcdMs);
+            }
             var baseStepFlags = MeleePositionalStepFlags.AllowsTrueNorth;
             if (castBeforeNext)
                 baseStepFlags |= MeleePositionalStepFlags.CastBeforeGcd;
@@ -264,6 +285,11 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
             {
                 steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
                 kaeshi = SamuraiKaeshi.None;
+                if (meikyoStacks == 0 && meikyoImminentAfterReset && lastCombo == 0 && BitOperations.PopCount((uint)sen) < 3)
+                {
+                    meikyoStacks = 3;
+                    meikyoImminentAfterReset = false;
+                }
                 continue;
             }
 
@@ -272,6 +298,11 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
                 steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
                 kaeshiSetsugekkaReady = false;
                 kaeshi = SamuraiKaeshi.None;
+                if (meikyoStacks == 0 && meikyoImminentAfterReset && lastCombo == 0 && BitOperations.PopCount((uint)sen) < 3)
+                {
+                    meikyoStacks = 3;
+                    meikyoImminentAfterReset = false;
+                }
                 continue;
             }
 
@@ -280,7 +311,6 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
                 steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
                 ogiReady = false;
                 kaeshi = SamuraiKaeshi.Namikiri;
-                castBeforeNext = true;
                 continue;
             }
 
@@ -290,7 +320,7 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
                 steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
                 sen = SamuraiSen.None;
                 kaeshiSetsugekkaReady = level >= TsubameGaeshiLevel;
-                castBeforeNext = true;
+                castBeforeNext = !kaeshiSetsugekkaReady;
                 continue;
             }
 
@@ -300,6 +330,11 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
                 sen = SamuraiSen.None;
                 hasHiganbana = true;
                 castBeforeNext = true;
+                if (meikyoStacks == 0 && meikyoImminentAfterReset && lastCombo == 0)
+                {
+                    meikyoStacks = 3;
+                    meikyoImminentAfterReset = false;
+                }
                 continue;
             }
 

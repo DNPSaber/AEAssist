@@ -281,7 +281,7 @@ public sealed class MeleePositionalCoDesignTests
         loaded.Frozen.Update?.Invoke(dodgeFrame, lifecycle);
         Assert.True(planChannel.Current.RangeUnconstrainedForecast);
         Assert.True(planChannel.Current.HasReorderableCombo);
-        Assert.Equal(2, planChannel.Current.Count);
+        Assert.True(planChannel.Current.Count >= 2);
         Assert.Equal(JobActionPositional.OppositePositionalSide(planChannel.Current.GetStep(0).RequiredSide), planChannel.Current.GetStep(1).RequiredSide);
 
         // 2. 玩家位于背面，但机制反馈推荐安全侧面（如背面半场刀）：自动选处刑人绞决（侧）而非处刑人缢杀（背）。
@@ -937,8 +937,9 @@ public sealed class MeleePositionalCoDesignTests
                 rpr.Frozen.Update?.Invoke(frame, lifecycle);
 
                 var plan = rprChannel.Current;
-                Assert.Equal(arrivedFlank ? JobActionPositional.Flank : JobActionPositional.Rear, plan.Primary.RequiredSide);
-                Assert.Equal(arrivedFlank ? JobActionPositional.Rear : JobActionPositional.Flank, plan.Primary.AlternateSide);
+                // Auto 模式下计划通道固定发布规范化主身位（Rear）与无损备选（Flank），跨 135° 角线后仍不翻转以彻底杜绝 60Hz 振荡。
+                Assert.Equal(JobActionPositional.Rear, plan.Primary.RequiredSide);
+                Assert.Equal(JobActionPositional.Flank, plan.Primary.AlternateSide);
 
                 rprFeedback = EvaluatePlanner(
                     in plan,
@@ -946,11 +947,11 @@ public sealed class MeleePositionalCoDesignTests
                     playerSide: playerSide,
                     safeNow: PositionalSectorMask.Flank,
                     safeNext: PositionalSectorMask.Flank,
-                    timeToReachRequiredMs: arrivedFlank ? 0 : -1,
-                    timeToReachAlternateMs: arrivedFlank ? -1 : 300,
+                    timeToReachRequiredMs: -1,
+                    timeToReachAlternateMs: arrivedFlank ? 0 : 300,
                     gcdRemainingMs: 1_200);
 
-                Assert.Equal(!arrivedFlank, rprFeedback.CanReorderSafely);
+                Assert.True(rprFeedback.CanReorderSafely);
                 Assert.Equal(JobActionPositional.Flank, rprFeedback.RecommendedSide);
                 Assert.Equal(JobActionPositional.Flank, rprFeedback.EffectiveDesiredSide);
 
@@ -987,8 +988,8 @@ public sealed class MeleePositionalCoDesignTests
                 rpr.Frozen.Update?.Invoke(frame, lifecycle);
 
                 var plan = rprChannel.Current;
-                Assert.Equal(JobActionPositional.Flank, plan.Primary.RequiredSide);
-                Assert.Equal(JobActionPositional.Rear, plan.Primary.AlternateSide);
+                Assert.Equal(JobActionPositional.Rear, plan.Primary.RequiredSide);
+                Assert.Equal(JobActionPositional.Flank, plan.Primary.AlternateSide);
 
                 rprBothSafeFeedback = EvaluatePlanner(
                     in plan,
@@ -996,11 +997,11 @@ public sealed class MeleePositionalCoDesignTests
                     playerSide: JobActionPositional.Flank,
                     safeNow: PositionalSectorMask.All,
                     safeNext: PositionalSectorMask.All,
-                    timeToReachRequiredMs: 0,
-                    timeToReachAlternateMs: 700,
+                    timeToReachRequiredMs: 700,
+                    timeToReachAlternateMs: 0,
                     gcdRemainingMs: 650);
 
-                Assert.False(rprBothSafeFeedback.CanReorderSafely);
+                Assert.True(rprBothSafeFeedback.CanReorderSafely);
                 Assert.Equal(JobActionPositional.Flank, rprBothSafeFeedback.RecommendedSide);
                 Assert.Equal(JobActionPositional.Flank, rprBothSafeFeedback.EffectiveDesiredSide);
 
@@ -1073,6 +1074,459 @@ public sealed class MeleePositionalCoDesignTests
             gcdRemainingMs: 650);
         Assert.True(TargetQuery.TryAttackTarget(frontFrame, out var frontTarget, out _));
         Assert.True(MeleePositionalQuery.ShouldWeaveTrueNorth(frontFrame, in SamuraiActions.TrueNorth, in frontTarget, JobActionPositional.Rear, in effectiveFlankFeedback));
+    }
+
+    [Fact]
+    public void EightStepPositionalPlansCoverSamuraiDragoonMonkAndViperLongHorizon()
+    {
+        var lifecycle = new LifecycleContext(1, default);
+
+        // 1. 武士：燕回返雪月花 + 明镜止水即将就绪时，Step[0]=None(燕回返) 后直接预测明镜身位步（月光/花车），
+        //    且常规连击路径可填充超过 4 步的长视野（最高 8 步）。
+        var samChannel = new StubPositionalPlanChannel();
+        using (var sam = LoadAcr("SamuraiAI", "SamuraiAI.dll", samChannel))
+        {
+            sam.Frozen.Enter?.Invoke(lifecycle);
+            var kaeshiGauge = new JobGaugePayload(JobGaugeKind.Samurai, 1, null)
+            {
+                Samurai = new SamuraiGauge(20, 0, SamuraiSen.None, SamuraiKaeshi.Setsugekka),
+            };
+            StatusSnapshot[] samBuffs =
+            [
+                new(PlayerId, SamuraiJobFacts.FugetsuStatus, PlayerId, 25_000, 1),
+                new(PlayerId, SamuraiJobFacts.FukaStatus, PlayerId, 25_000, 1),
+                new(BossId, SamuraiJobFacts.HiganbanaStatus, PlayerId, 45_000, 1),
+            ];
+            var kaeshiFrame = BuildFrame(
+                JobId.Samurai, sam.Frozen.ActionCatalog, kaeshiGauge,
+                playerPos: new Vector3(0f, 0f, -2.5f),
+                statuses: samBuffs);
+            sam.Frozen.Update?.Invoke(kaeshiFrame, lifecycle);
+
+            var kaeshiPlan = samChannel.Current;
+            Assert.True(kaeshiPlan.Count >= 3, $"Expected >=3 steps with Kaeshi+imminent Meikyo, got {kaeshiPlan.Count}.");
+            Assert.Equal(JobActionPositional.None, kaeshiPlan.GetStep(0).RequiredSide);
+            Assert.True(
+                kaeshiPlan.GetStep(1).RequiredSide is JobActionPositional.Rear or JobActionPositional.Flank,
+                "Expected predicted post-Kaeshi Meikyo positional in Step[1].");
+
+            // 常规连击：验证前瞻步数突破旧 4 步上限，可规划 6~8 步（覆盖两轮以上连击）。
+            var normalGauge = new JobGaugePayload(JobGaugeKind.Samurai, 1, null)
+            {
+                Samurai = new SamuraiGauge(20, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            };
+            var normalFrame = BuildFrame(
+                JobId.Samurai, sam.Frozen.ActionCatalog, normalGauge,
+                playerPos: new Vector3(0f, 0f, -2.5f),
+                statuses: samBuffs,
+                disabledActions: [SamuraiActions.MeikyoShisui.Key, SamuraiActions.Ikishoten.Key, SamuraiActions.KaeshiSetsugekka.Key, SamuraiActions.TendoKaeshiSetsugekka.Key, SamuraiActions.KaeshiGoken.Key, SamuraiActions.TendoKaeshiGoken.Key, SamuraiActions.KaeshiNamikiri.Key, SamuraiActions.OgiNamikiri.Key]);
+            sam.Frozen.Update?.Invoke(normalFrame, lifecycle);
+            Assert.True(samChannel.Current.Count >= 6, $"Expected >=6 steps in Samurai normal combo plan, got {samChannel.Current.Count}.");
+        }
+
+        // 2. 龙骑士：8 步计划覆盖完整 5-GCD 樱花循环（背+背）并平滑切入第二轮直刺循环（侧 龙牙龙爪）。
+        var drgChannel = new StubPositionalPlanChannel();
+        using (var drg = LoadAcr("DragoonAI", "DragoonAI.dll", drgChannel))
+        {
+            drg.Frozen.Enter?.Invoke(lifecycle);
+            var drgGauge = new JobGaugePayload(JobGaugeKind.Dragoon, 1, null)
+            {
+                Dragoon = new DragoonGauge(0, 0, false, 0),
+            };
+            var drgFrame = BuildFrame(
+                JobId.Dragoon, drg.Frozen.ActionCatalog, drgGauge,
+                playerPos: new Vector3(0f, 0f, -2.5f),
+                combo: new ComboSnapshot(DragoonActions.TrueThrust.CanonicalId, 20_000),
+                statuses: [new(PlayerId, DragoonJobFacts.PowerSurgeStatus, PlayerId, 25_000, 1)]);
+            drg.Frozen.Update?.Invoke(drgFrame, lifecycle);
+
+            var drgPlan = drgChannel.Current;
+            Assert.Equal(8, drgPlan.Count);
+            var hasRear = false;
+            var hasFlank = false;
+            for (var i = 0; i < drgPlan.Count; i++)
+            {
+                var side = drgPlan.GetStep(i).RequiredSide;
+                if (side == JobActionPositional.Rear) hasRear = true;
+                if (side == JobActionPositional.Flank) hasFlank = true;
+            }
+            Assert.True(hasRear, "Expected Dragoon 8-step plan to include Rear (Chaotic Spring / Wheeling Thrust).");
+            Assert.True(hasFlank, "Expected Dragoon 8-step plan to transition into 2nd loop Flank (Fang and Claw).");
+        }
+
+        // 3. 武僧：震脚最后 1 层 -> 必杀技(None) -> 必杀后魔猿->盗龙->猛豹(侧/背) 在 8 步计划内完整延续。
+        var mnkChannel = new StubPositionalPlanChannel();
+        using (var mnk = LoadAcr("MonkAI", "MonkAI.dll", mnkChannel))
+        {
+            mnk.Frozen.Enter?.Invoke(lifecycle);
+            var mnkGauge = new JobGaugePayload(JobGaugeKind.Monk, 1, null)
+            {
+                Monk = new MonkGauge(
+                    0,
+                    MonkBeastChakra.OpoOpo,
+                    MonkBeastChakra.Raptor,
+                    MonkBeastChakra.None,
+                    MonkNadi.None,
+                    0,
+                    0,
+                    1,
+                    2),
+            };
+            var mnkFrame = BuildFrame(
+                JobId.Monk, mnk.Frozen.ActionCatalog, mnkGauge,
+                playerPos: new Vector3(2.5f, 0f, 0f),
+                statuses: [new(PlayerId, MonkJobFacts.PerfectBalanceStatus, PlayerId, 15_000, 1)]);
+            mnk.Frozen.Update?.Invoke(mnkFrame, lifecycle);
+
+            var mnkPlan = mnkChannel.Current;
+            Assert.True(mnkPlan.Count >= 5, $"Expected >=5 steps continuing past PB+Blitz, got {mnkPlan.Count}.");
+            Assert.Equal(JobActionPositional.None, mnkPlan.GetStep(1).RequiredSide); // Masterful Blitz
+            var hasPostBlitzCoeurl = false;
+            for (var i = 2; i < mnkPlan.Count; i++)
+            {
+                if (mnkPlan.GetStep(i).RequiredSide is JobActionPositional.Flank or JobActionPositional.Rear)
+                {
+                    hasPostBlitzCoeurl = true;
+                    break;
+                }
+            }
+            Assert.True(hasPostBlitzCoeurl, "Expected Monk 8-step plan to predict post-Blitz Coeurl positional.");
+        }
+
+        // 4. 蝰蛇剑士：常规连击 8 步前瞻可覆盖两轮以上连击终结（背/侧）。
+        var vprChannel = new StubPositionalPlanChannel();
+        using (var vpr = LoadAcr("ViperAI", "ViperAI.dll", vprChannel))
+        {
+            vpr.Frozen.Enter?.Invoke(lifecycle);
+            var vprGauge = new JobGaugePayload(JobGaugeKind.Viper, 1, null)
+            {
+                Viper = new ViperGauge(0, 0, 0, ViperDreadCombo.None, 0),
+            };
+            var vprFrame = BuildFrame(
+                JobId.Viper, vpr.Frozen.ActionCatalog, vprGauge,
+                playerPos: new Vector3(0f, 0f, -2.5f),
+                statuses:
+                [
+                    new(PlayerId, ViperJobFacts.HuntersInstinctStatus, PlayerId, 30_000, 1),
+                    new(PlayerId, ViperJobFacts.SwiftscaledStatus, PlayerId, 30_000, 1),
+                ],
+                disabledActions: [ViperActions.Vicewinder.Key, ViperActions.SerpentsIre.Key, ViperActions.Reawaken.Key]);
+            vpr.Frozen.Update?.Invoke(vprFrame, lifecycle);
+
+            Assert.True(vprChannel.Current.Count >= 6, $"Expected >=6 steps in Viper 8-step plan, got {vprChannel.Current.Count}.");
+        }
+    }
+
+    [Fact]
+    public void HorizonRecommendedSideGuidesComboBranchSelectionOnSamuraiAndViper()
+    {
+        var lifecycle = new LifecycleContext(1, default);
+
+        // 1. 武士刃风二段（风月/风花均健康且无月/花闪）：根据 HorizonRecommendedSide 选择阵风(月光背)或士风(花车侧)。
+        using (var sam = LoadAcr("SamuraiAI", "SamuraiAI.dll"))
+        {
+            sam.Frozen.Enter?.Invoke(lifecycle);
+            var samGauge = new JobGaugePayload(JobGaugeKind.Samurai, 1, null)
+            {
+                Samurai = new SamuraiGauge(20, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            };
+            StatusSnapshot[] samBuffs =
+            [
+                new(PlayerId, SamuraiJobFacts.FugetsuStatus, PlayerId, 30_000, 1),
+                new(PlayerId, SamuraiJobFacts.FukaStatus, PlayerId, 30_000, 1),
+                new(BossId, SamuraiJobFacts.HiganbanaStatus, PlayerId, 45_000, 1),
+            ];
+            ActionCatalogKey[] noFinishers =
+            [
+                SamuraiActions.KaeshiSetsugekka.Key, SamuraiActions.TendoKaeshiSetsugekka.Key,
+                SamuraiActions.KaeshiGoken.Key, SamuraiActions.TendoKaeshiGoken.Key,
+                SamuraiActions.KaeshiNamikiri.Key, SamuraiActions.OgiNamikiri.Key,
+            ];
+
+            var horizonFlank = new MeleePositionalFeedback
+            {
+                TargetObjectId = BossId,
+                Flags = MeleePositionalFeedbackFlags.IsAvailable,
+                SafeSectorsNowMask = PositionalSectorMask.All,
+                SafeSectorsAtNextPosMask = PositionalSectorMask.All,
+                SafeSectorsAtHorizonMask = PositionalSectorMask.Flank,
+                HorizonRecommendedSide = JobActionPositional.Flank,
+                HorizonPositionalEtaMs = 4_500,
+            };
+            var samFlankFrame = BuildFrame(
+                JobId.Samurai, sam.Frozen.ActionCatalog, samGauge,
+                playerPos: new Vector3(0f, 0f, -2.5f),
+                combo: new ComboSnapshot(SamuraiActions.Hakaze.CanonicalId, 20_000),
+                statuses: samBuffs,
+                disabledActions: noFinishers,
+                feedback: horizonFlank);
+            var samFlankGcd = EvaluateLane(sam.Frozen, ResolverLane.Gcd, samFlankFrame);
+            Assert.Equal(ResolverOutcome.Execute, samFlankGcd.Outcome);
+            Assert.Equal(SamuraiActions.Shifu.Key, samFlankGcd.Intent.ActionKey);
+
+            var horizonRear = horizonFlank with
+            {
+                SafeSectorsAtHorizonMask = PositionalSectorMask.Rear,
+                HorizonRecommendedSide = JobActionPositional.Rear,
+            };
+            var samRearFrame = samFlankFrame with
+            {
+                WorldHints = samFlankFrame.WorldHints with { IsAvailable = true, MeleePositional = horizonRear },
+            };
+            var samRearGcd = EvaluateLane(sam.Frozen, ResolverLane.Gcd, samRearFrame);
+            Assert.Equal(ResolverOutcome.Execute, samRearGcd.Outcome);
+            Assert.Equal(SamuraiActions.Jinpu.Key, samRearGcd.Intent.ActionKey);
+        }
+
+        // 2. 蝰蛇剑士钢牙二段（双 Buff 均健康）：根据 HorizonRecommendedSide 选择飞蛇(背终结)或猛袭(侧终结)。
+        using (var vpr = LoadAcr("ViperAI", "ViperAI.dll"))
+        {
+            vpr.Frozen.Enter?.Invoke(lifecycle);
+            var vprGauge = new JobGaugePayload(JobGaugeKind.Viper, 1, null)
+            {
+                Viper = new ViperGauge(0, 0, 0, ViperDreadCombo.None, 0),
+            };
+            StatusSnapshot[] vprBuffs =
+            [
+                new(PlayerId, ViperJobFacts.HuntersInstinctStatus, PlayerId, 30_000, 1),
+                new(PlayerId, ViperJobFacts.SwiftscaledStatus, PlayerId, 30_000, 1),
+            ];
+            ActionCatalogKey[] vprCoreOnly =
+            [
+                ViperActions.Vicewinder.Key, ViperActions.SerpentsIre.Key, ViperActions.Reawaken.Key,
+                ViperActions.HuntersCoil.Key, ViperActions.SwiftskinsCoil.Key,
+            ];
+
+            var horizonRear = new MeleePositionalFeedback
+            {
+                TargetObjectId = BossId,
+                Flags = MeleePositionalFeedbackFlags.IsAvailable,
+                SafeSectorsNowMask = PositionalSectorMask.All,
+                SafeSectorsAtNextPosMask = PositionalSectorMask.All,
+                SafeSectorsAtHorizonMask = PositionalSectorMask.Rear,
+                HorizonRecommendedSide = JobActionPositional.Rear,
+                HorizonPositionalEtaMs = 4_000,
+            };
+            var vprRearFrame = BuildFrame(
+                JobId.Viper, vpr.Frozen.ActionCatalog, vprGauge,
+                playerPos: new Vector3(2.5f, 0f, 0f),
+                combo: new ComboSnapshot(ViperActions.SteelFangs.CanonicalId, 20_000),
+                statuses: vprBuffs,
+                disabledActions: vprCoreOnly,
+                feedback: horizonRear);
+            var vprRearGcd = EvaluateLane(vpr.Frozen, ResolverLane.Gcd, vprRearFrame);
+            Assert.Equal(ResolverOutcome.Execute, vprRearGcd.Outcome);
+            Assert.Equal(ViperActions.SwiftskinsSting.Key, vprRearGcd.Intent.ActionKey);
+
+            var horizonFlank = horizonRear with
+            {
+                SafeSectorsAtHorizonMask = PositionalSectorMask.Flank,
+                HorizonRecommendedSide = JobActionPositional.Flank,
+            };
+            var vprFlankFrame = vprRearFrame with
+            {
+                WorldHints = vprRearFrame.WorldHints with { IsAvailable = true, MeleePositional = horizonFlank },
+            };
+            var vprFlankGcd = EvaluateLane(vpr.Frozen, ResolverLane.Gcd, vprFlankFrame);
+            Assert.Equal(ResolverOutcome.Execute, vprFlankGcd.Outcome);
+            Assert.Equal(ViperActions.HuntersSting.Key, vprFlankGcd.Intent.ActionKey);
+        }
+    }
+
+    [Fact]
+    public void PlanAwareTrueNorthHonorsEarlyWeaveApproachRangeAndStrictPrimaryReorderScope()
+    {
+        var gauge = new JobGaugePayload(JobGaugeKind.Samurai, 1, null)
+        {
+            Samurai = new SamuraiGauge(20, 0, SamuraiSen.None, SamuraiKaeshi.None),
+        };
+
+        // 1. Step[0]=None -> Step[1]=Rear(月光)，指令 EarlyWeaveNow：允许在无身位 GCD 前一插槽提前穿插真北。
+        var earlyWeavePlan = MeleePositionalPlan.Create(
+            BossId,
+            2_500,
+            MeleePositionalPlanFlags.None,
+            [
+                new MeleePositionalStep(etaMs: 500, requiredSide: JobActionPositional.None, missedPotency: 0, flags: MeleePositionalStepFlags.None),
+                new MeleePositionalStep(etaMs: 3_000, requiredSide: JobActionPositional.Rear, missedPotency: 50, flags: MeleePositionalStepFlags.AllowsTrueNorth),
+            ]);
+        var earlyFeedback = MakeFeedback(directive: TrueNorthDirectiveMode.EarlyWeaveNow, safeNow: PositionalSectorMask.Front, safeNext: PositionalSectorMask.Front);
+        var frontOgcdFrame = BuildFrame(
+            JobId.Samurai, SamuraiActions.Catalog, gauge,
+            playerPos: new Vector3(0f, 0f, 2.5f),
+            canSubmitGcd: false,
+            canSubmitOgcd: true,
+            gcdRemainingMs: 650,
+            feedback: earlyFeedback);
+        Assert.True(TargetQuery.TryAttackTarget(frontOgcdFrame, out var meleeTarget, out _));
+        Assert.True(MeleePositionalQuery.ShouldWeaveTrueNorth(
+            frontOgcdFrame, in SamuraiActions.TrueNorth, in meleeTarget, in earlyWeavePlan, in earlyFeedback));
+
+        // 2. 自身 Buff 真北进场预开距离放宽至 8y：6y 跑位进场途中允许提前开真北，12y 远距离不乱烧。
+        var committedRearPlan = MeleePositionalPlan.Create(
+            BossId,
+            2_500,
+            MeleePositionalPlanFlags.None,
+            [
+                new MeleePositionalStep(etaMs: 500, requiredSide: JobActionPositional.Rear, missedPotency: 50, flags: MeleePositionalStepFlags.AllowsTrueNorth | MeleePositionalStepFlags.Committed),
+            ]);
+        var weaveNowFeedback = MakeFeedback(directive: TrueNorthDirectiveMode.WeaveNow, safeNow: PositionalSectorMask.Front, safeNext: PositionalSectorMask.Front);
+        var noDirectiveFeedback = MakeFeedback(directive: TrueNorthDirectiveMode.None, safeNow: PositionalSectorMask.All, safeNext: PositionalSectorMask.All);
+        Assert.True(MeleePositionalQuery.CanWeaveSelfBuffTrueNorthInRange(
+            withinMelee: false, distanceYalms: 6.0f, approachingMeleeSoon: true, in noDirectiveFeedback, BossId));
+        Assert.True(MeleePositionalQuery.CanWeaveSelfBuffTrueNorthInRange(
+            withinMelee: false, distanceYalms: 6.0f, approachingMeleeSoon: false, in weaveNowFeedback, BossId));
+        Assert.False(MeleePositionalQuery.CanWeaveSelfBuffTrueNorthInRange(
+            withinMelee: false, distanceYalms: 6.0f, approachingMeleeSoon: false, in noDirectiveFeedback, BossId));
+        Assert.False(MeleePositionalQuery.CanWeaveSelfBuffTrueNorthInRange(
+            withinMelee: false, distanceYalms: 12.0f, approachingMeleeSoon: true, in weaveNowFeedback, BossId));
+
+        // 3. CanReorderSafely 仅在 Step[0].HasAlternate 时抑制真北；已锁死无备选的 Step[0]（如阵风->月光）即便反馈携带 CanReorderSafely 也不得误吞真北。
+        var staleReorderFeedback = MakeFeedback(
+            directive: TrueNorthDirectiveMode.None,
+            recommendedSide: JobActionPositional.Flank,
+            canReorder: true,
+            safeNow: PositionalSectorMask.Flank,
+            safeNext: PositionalSectorMask.Flank);
+        var flankFrame = BuildFrame(
+            JobId.Samurai, SamuraiActions.Catalog, gauge,
+            playerPos: new Vector3(2.5f, 0f, 0f), // Flank, while committed Step[0] requires Rear with NO AlternateSide
+            canSubmitGcd: false,
+            canSubmitOgcd: true,
+            gcdRemainingMs: 650,
+            feedback: staleReorderFeedback);
+        Assert.True(TargetQuery.TryAttackTarget(flankFrame, out var flankTarget, out _));
+        Assert.True(MeleePositionalQuery.ShouldWeaveTrueNorth(
+            flankFrame, in SamuraiActions.TrueNorth, in flankTarget, in committedRearPlan, in staleReorderFeedback));
+    }
+
+    [Fact]
+    public void DragoonManagesTrueNorthAndAgesEightStepTimersAndReaperModelsEnshroudAndSoulSlicePlan()
+    {
+        // 1. 龙骑士：声明 ManagesAutoTrueNorth()；贯通刺/长枪连击起点的 8 步计划按步衰减龙枪与樱花 DoT，
+        //    正确在 Step[1] 预测龙牙龙爪(侧)并在 Step[5]/Step[6] 预测樱花(背)/山境(背)，且在苍天龙血爆发期响应 EarlyWeaveNow。
+        var drgChannel = new StubPositionalPlanChannel();
+        using (var drg = LoadAcr("DragoonAI", "DragoonAI.dll", drgChannel))
+        {
+            Assert.True(drg.Frozen.ManagesAutoTrueNorth);
+            var lifecycle = new LifecycleContext(1, default);
+            drg.Frozen.Enter?.Invoke(lifecycle);
+            var lifeGauge = new JobGaugePayload(JobGaugeKind.Dragoon, 1, null)
+            {
+                Dragoon = new DragoonGauge(0, 0, true, 15_000),
+            };
+            StatusSnapshot[] drgStatuses =
+            [
+                new(PlayerId, DragoonJobFacts.PowerSurgeStatus, PlayerId, 19_000, 1),
+                new(BossId, DragoonJobFacts.ChaoticSpringStatus, PlayerId, 14_000, 1),
+            ];
+            var drgFrame = BuildFrame(
+                JobId.Dragoon, drg.Frozen.ActionCatalog, lifeGauge,
+                playerPos: new Vector3(0f, 0f, 2.5f),
+                combo: new ComboSnapshot(DragoonJobFacts.LanceBarrageId, 20_000),
+                statuses: drgStatuses);
+            drg.Frozen.Update?.Invoke(drgFrame, lifecycle);
+
+            var drgPlan = drgChannel.Current;
+            Assert.Equal(MeleePositionalPlan.MaxSteps, drgPlan.Count);
+            Assert.True(drgPlan.BurstWeaveCongested);
+            Assert.Equal(JobActionPositional.Flank, drgPlan.GetStep(1).RequiredSide);
+            Assert.True(drgPlan.GetStep(1).IsBurstCritical);
+            Assert.Equal(JobActionPositional.Rear, drgPlan.GetStep(5).RequiredSide);
+            Assert.Equal(JobActionPositional.Rear, drgPlan.GetStep(6).RequiredSide);
+
+            // 爆发拥挤 + EarlyWeaveNow：即便坠星冲与高跳均就绪，真北仍抢先于坠星冲穿插（防 1.5s 单插饿死真北）。
+            ActionCatalogKey[] drgPreRulesOnCd =
+            [
+                DragoonActions.BattleLitany.Key, DragoonActions.LanceCharge.Key,
+                DragoonActions.Geirskogul.Key, DragoonActions.LifeSurge.Key,
+                DragoonActions.Starcross.Key, DragoonActions.WyrmwindThrust.Key,
+                DragoonActions.Potion.Key,
+            ];
+            var drgEarlyFrame = BuildFrame(
+                JobId.Dragoon, drg.Frozen.ActionCatalog, lifeGauge,
+                playerPos: new Vector3(0f, 0f, 2.5f), // Front
+                combo: new ComboSnapshot(DragoonJobFacts.SpiralBlowId, 20_000),
+                statuses: drgStatuses,
+                disabledActions: drgPreRulesOnCd,
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                gcdRemainingMs: 1_800,
+                feedback: MakeFeedback(directive: TrueNorthDirectiveMode.EarlyWeaveNow));
+            var drgEarlyOgcd = EvaluateLane(drg.Frozen, ResolverLane.Ogcd, drgEarlyFrame);
+            Assert.Equal(ResolverOutcome.Execute, drgEarlyOgcd.Outcome);
+            Assert.Equal(DragoonActions.TrueNorth.Key, drgEarlyOgcd.Intent.ActionKey);
+        }
+
+        // 2. 钐镰客：夜游魂附体末段（1.5s 收割 -> 1.3s 团契 CastBeforeGcd -> 处刑人/妖异身位）、
+        //    灵魂 0 + 灵魂切割就绪前瞻，以及本 GCD 即将穿插暴食时 Step[0] 直接落位（消除错位 1 GCD）。
+        var rprChannel = new StubPositionalPlanChannel();
+        using (var rpr = LoadAcr("ReaperAI", "ReaperAI.dll", rprChannel))
+        {
+            var lifecycle = new LifecycleContext(1, default);
+            rpr.Frozen.Enter?.Invoke(lifecycle);
+
+            var enshroudGauge = new JobGaugePayload(JobGaugeKind.Reaper, 1, null)
+            {
+                Reaper = new ReaperGauge(50, 0, 0, 2, 10_000),
+            };
+            StatusSnapshot[] enshroudStatuses =
+            [
+                new(BossId, ReaperJobFacts.DeathsDesignStatus, PlayerId, 25_000, 1),
+                new(PlayerId, ReaperJobFacts.EnshroudedStatus, PlayerId, 10_000, 1),
+                new(PlayerId, ReaperJobFacts.EnhancedGallowsStatus, PlayerId, 25_000, 1),
+            ];
+            var enshroudFrame = BuildFrame(
+                JobId.Reaper, rpr.Frozen.ActionCatalog, enshroudGauge,
+                playerPos: new Vector3(0f, 0f, -2.5f),
+                statuses: enshroudStatuses);
+            rpr.Frozen.Update?.Invoke(enshroudFrame, lifecycle);
+            var enshroudPlan = rprChannel.Current;
+            Assert.True(enshroudPlan.Count >= 3);
+            Assert.Equal(JobActionPositional.None, enshroudPlan.GetStep(0).RequiredSide);
+            Assert.Equal(JobActionPositional.None, enshroudPlan.GetStep(1).RequiredSide);
+            Assert.Equal(1_500, enshroudPlan.GetStep(1).EtaMs);
+            Assert.Equal(JobActionPositional.Rear, enshroudPlan.GetStep(2).RequiredSide);
+            Assert.Equal(4_000, enshroudPlan.GetStep(2).EtaMs);
+            Assert.True(enshroudPlan.GetStep(2).HasCastBeforeGcd);
+
+            var zeroSoulGauge = new JobGaugePayload(JobGaugeKind.Reaper, 1, null)
+            {
+                Reaper = new ReaperGauge(0, 0, 0, 0, 0),
+            };
+            var soulSliceFrame = BuildFrame(
+                JobId.Reaper, rpr.Frozen.ActionCatalog, zeroSoulGauge,
+                playerPos: new Vector3(0f, 0f, -2.5f),
+                statuses:
+                [
+                    new(BossId, ReaperJobFacts.DeathsDesignStatus, PlayerId, 25_000, 1),
+                    new(PlayerId, ReaperJobFacts.EnhancedGallowsStatus, PlayerId, 25_000, 1),
+                ]);
+            rpr.Frozen.Update?.Invoke(soulSliceFrame, lifecycle);
+            Assert.True(rprChannel.Current.Count >= 2);
+            Assert.Equal(JobActionPositional.None, rprChannel.Current.GetStep(0).RequiredSide);
+            Assert.Equal(JobActionPositional.Rear, rprChannel.Current.GetStep(1).RequiredSide);
+
+            var midGcdSoul50Gauge = new JobGaugePayload(JobGaugeKind.Reaper, 1, null)
+            {
+                Reaper = new ReaperGauge(50, 0, 0, 0, 0),
+            };
+            var midGcdWeaveFrame = BuildFrame(
+                JobId.Reaper, rpr.Frozen.ActionCatalog, midGcdSoul50Gauge,
+                playerPos: new Vector3(0f, 0f, -2.5f),
+                statuses:
+                [
+                    new(BossId, ReaperJobFacts.DeathsDesignStatus, PlayerId, 25_000, 1),
+                    new(PlayerId, ReaperJobFacts.EnhancedGallowsStatus, PlayerId, 25_000, 1),
+                ],
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                gcdRemainingMs: 1_800);
+            rpr.Frozen.Update?.Invoke(midGcdWeaveFrame, lifecycle);
+            Assert.True(rprChannel.Current.Count >= 2);
+            Assert.Equal(JobActionPositional.Rear, rprChannel.Current.GetStep(0).RequiredSide);
+            Assert.Equal(JobActionPositional.Flank, rprChannel.Current.GetStep(1).RequiredSide);
+        }
     }
 
     private static MeleePositionalFeedback EvaluatePlanner(

@@ -46,6 +46,7 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
     private long _epoch = 1;
     private long _submissionGeneration;
     private long _lastPreemptionEdgeHash;
+    private long _lastCorePreemptionEdgeHash;
     private long _lastP0CancelGen;
     private int _p0InFlight;
     private float _estimatedSolveLatencyMs;
@@ -142,7 +143,7 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
     public TacticalInputSlot BeginSubmit()
     {
         var slot = _inputChannel.AcquireWriteSlot();
-        slot.Clear();
+        slot.ClearForReuse();
         return slot;
     }
 
@@ -157,22 +158,33 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
         var epoch = (ulong)Volatile.Read(ref _epoch);
         slot.Epoch = epoch;
 
-        // 修复 P0 活锁：仅在边沿指纹变化时触发取消抢占；在途 P0 等待期间禁止每帧重复 AdvanceGeneration！
-        var edgeHash = unchecked((long)slot.ComputePreemptionEdgeHash());
-        var prevEdgeHash = Volatile.Read(ref _lastPreemptionEdgeHash);
-        var isTopologyEdge = edgeHash != prevEdgeHash;
+        // 修复 P0 活锁：仅在核心边沿指纹变化时抢占在途 P0 求解；仅动态地面拓扑变化时不打断在途 P0。
+        var fullEdgeHash = slot.HasPrecomputedEdgeHash
+            ? unchecked((long)slot.PrecomputedEdgeHash)
+            : unchecked((long)slot.ComputePreemptionEdgeHash(includeFloorGrid: true));
+        var coreEdgeHash = slot.HasPrecomputedEdgeHash
+            ? unchecked((long)slot.PrecomputedCoreEdgeHash)
+            : unchecked((long)slot.ComputePreemptionEdgeHash(includeFloorGrid: false));
+        var prevFullEdgeHash = Volatile.Read(ref _lastPreemptionEdgeHash);
+        var prevCoreEdgeHash = Volatile.Read(ref _lastCorePreemptionEdgeHash);
+        var isFullTopologyEdge = fullEdgeHash != prevFullEdgeHash;
+        var isCoreTopologyEdge = coreEdgeHash != prevCoreEdgeHash;
+        var p0InFlight = Volatile.Read(ref _p0InFlight) != 0;
 
         long cancelGen;
-        if (priority == ComputeTriggerPriority.P0Critical && (isTopologyEdge || Volatile.Read(ref _p0InFlight) == 0))
+        if (priority == ComputeTriggerPriority.P0Critical && (isCoreTopologyEdge || !p0InFlight))
         {
-            Volatile.Write(ref _lastPreemptionEdgeHash, edgeHash);
+            Volatile.Write(ref _lastPreemptionEdgeHash, fullEdgeHash);
+            Volatile.Write(ref _lastCorePreemptionEdgeHash, coreEdgeHash);
             cancelGen = _cancellation.AdvanceGeneration();
             Volatile.Write(ref _lastP0CancelGen, cancelGen);
             Volatile.Write(ref _p0InFlight, 1);
         }
-        else if (isTopologyEdge)
+        else if (isFullTopologyEdge)
         {
-            Volatile.Write(ref _lastPreemptionEdgeHash, edgeHash);
+            Volatile.Write(ref _lastPreemptionEdgeHash, fullEdgeHash);
+            if (isCoreTopologyEdge)
+                Volatile.Write(ref _lastCorePreemptionEdgeHash, coreEdgeHash);
             cancelGen = _cancellation.CurrentGeneration;
         }
         else
@@ -194,9 +206,12 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
             var raw = slot.IsCasting && !slot.SlidecastWindowActive
                 ? slot.SelfPositionXZ
                 : slot.SelfPositionXZ + (slot.SelfVelocityXZ * estSec);
-            slot.ExtrapolatedSelfXZ = slot.ArenaSummary.Arena.IsUnbounded
+            var clamped = slot.ArenaSummary.Arena.IsUnbounded
                 ? raw
                 : slot.ArenaSummary.Arena.ClampInside(raw, applyPlayerInset: true);
+            if (!slot.ArenaSummary.LearnedDeathwall.IsUnbounded)
+                clamped = slot.ArenaSummary.LearnedDeathwall.ClampInside(clamped, applyPlayerInset: true);
+            slot.ExtrapolatedSelfXZ = clamped;
         }
 
         _inputChannel.PublishWriteSlot();
@@ -235,6 +250,7 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
     {
         Interlocked.Increment(ref _epoch);
         Volatile.Write(ref _lastPreemptionEdgeHash, 0L);
+        Volatile.Write(ref _lastCorePreemptionEdgeHash, 0L);
         Volatile.Write(ref _lastP0CancelGen, 0L);
         Volatile.Write(ref _p0InFlight, 0);
         _cancellation.AdvanceGeneration();

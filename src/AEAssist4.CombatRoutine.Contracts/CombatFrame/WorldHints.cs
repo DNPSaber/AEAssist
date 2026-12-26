@@ -145,6 +145,15 @@ public readonly record struct WorldHints
     /// <summary>距离下次通用减伤窗口提示的剩余毫秒；无减伤提示时为 null。</summary>
     public long? NextMitigationInMs { get; init; }
 
+    /// <summary>距离下次全屏 AoE/团伤判定的剩余毫秒（独立于自动减伤开关，无提示或来源不可用时为 null）。</summary>
+    public long? NextRaidwideInMs { get; init; }
+
+    /// <summary>距离下次死刑/坦克死刑判定的剩余毫秒（无提示或来源不可用时为 null）。</summary>
+    public long? NextTankBusterInMs { get; init; }
+
+    /// <summary>距离下次必然命中本地玩家的个人/分摊/点名伤害判定的剩余毫秒（无提示或来源不可用时为 null）。</summary>
+    public long? NextPersonalDamageInMs { get; init; }
+
     /// <summary>需要重点抬血/满血解死宣的小队成员槽位位掩码（bit i 对应槽位 i，0 表示无特定点名）。</summary>
     public ulong HealCheckPlayersMask { get; init; }
 
@@ -189,4 +198,13 @@ public readonly record struct WorldHints
 
     /// <summary>当前帧是否存在待响应的抬血检定提示或点名掩码。</summary>
     public bool HasPendingHealCheck => NextHealCheckInMs is >= 0 || HealCheckPlayersMask != 0UL;
+
+    /// <summary>距离下次必然命中本地玩家的伤害（全屏团伤与必吃个人/分摊/点名伤害的较早值）剩余毫秒；未知时为 null。</summary>
+    public long? NextGuaranteedSelfDamageInMs => (NextRaidwideInMs, NextPersonalDamageInMs) switch
+    {
+        ({ } r, { } p) => Math.Min(r, p),
+        ({ } r, null) => r,
+        (null, { } p) => p,
+        _ => null
+    };
 }

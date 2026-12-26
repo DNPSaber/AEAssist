@@ -69,13 +69,13 @@ internal static class ReaperGcdRules
         PriorityChain.EvaluatePhases<ReaperGcdContext>(Phases, in ctx, out matchedRuleId);
 
     // 1. 夜游魂化身窗口：优先完成 4 发收割 + 团契，断档时仅在足够安全的前提下补死亡烙印；
-    //    消耗技不可达或移动暂缓团契时，禁止穿透到普通战技以免破坏夜游魂附体。
+    //    消耗技不可达或移动/剩余可读条窗不足暂缓团契时，禁止穿透到普通战技以免破坏夜游魂附体。
     private static ResolverResult GcdEnshrouded(in ReaperGcdContext ctx)
     {
         if (!ctx.Enshrouded)
             return ResolverResult.NoDecision;
 
-        if (!ctx.PackDying && ctx.DdRemaining == 0 && !ctx.RecentlyAppliedDd && ctx.FightRemainingMs > 4_000
+        if (!ctx.PackDying && !ctx.IsDyingSingleNonBossAdd && ctx.DdRemaining == 0 && !ctx.RecentlyAppliedDd && ctx.FightRemainingMs > 4_000
             && ctx.Gauge.EnshroudedRemainingMs >= 7_000 && ctx.Gauge.LemureShroud >= 2
             && PickDeathsDesign(in ctx) is { } enshroudDd)
         {
@@ -86,7 +86,7 @@ internal static class ReaperGcdRules
         var communioFinishWindowMs = ctx.GcdLeadMs + 1_350;
         var canFinishCommunioCast = ctx.FightRemainingMs >= communioFinishWindowMs
             && (ctx.DowntimeInMs <= 0 || ctx.DowntimeInMs >= communioFinishWindowMs)
-            && !(ctx.Moving && ctx.Gauge.EnshroudedRemainingMs <= 1_800);
+            && !(ctx.CannotCastCommunio && ctx.Gauge.EnshroudedRemainingMs <= 1_800);
         var hasPerfectioOcculta = ctx.Level >= PerfectioLevel && ctx.HasPerfectioOcculta;
         var delayUrgentForOblatio = ctx.Gauge.LemureShroud >= 2
             && ReaperPolicy.HasStatus(ctx.Frame, OblatioStatus)
@@ -102,7 +102,7 @@ internal static class ReaperGcdRules
         if (ctx.Level >= CommunioLevel
             && canFinishCommunioCast
             && (ctx.Gauge.LemureShroud == 1 || communioUrgent)
-            && !ctx.Moving
+            && !ctx.CannotCastCommunio
             && ReaperPolicy.PickReplacement(ctx.Frame, Communio, Communio, ctx.Native, ctx.Forecast) is { } communio
             && ReaperPolicy.CanReach(ctx.Frame, communio, ctx.Target, ctx.WithinRanged))
         {
@@ -157,6 +157,16 @@ internal static class ReaperGcdRules
                 return ReaperPolicy.GcdIntent(fallbackGrim, ctx.Hostile);
             }
         }
+
+        // 夜游魂附体脱离近战与扇形且剩余时间已不足“2.5s 远程填充 GCD + 1.3s 团契读条”时，
+        // 禁止再用勾刃/强化勾刃/收获月锁死 GCD，留出空窗确保临期团契准时读完。
+        var reserveWindowForCommunio = ctx.Level >= CommunioLevel
+            && canFinishCommunioCast
+            && !ctx.CannotCastCommunio
+            && ctx.WithinRanged
+            && ctx.Gauge.EnshroudedRemainingMs <= ctx.GcdMs + 2_200;
+        if (reserveWindowForCommunio)
+            return ResolverResult.NoDecision;
 
         var allowEnshroudHarpe = !reserveLastStackForCommunio
             && ReaperMicroRollout.ShouldUseHarpeInEnshroudAtRange(in mini, ctx.Distance, Math.Max(ctx.ConeHits, ctx.CircleHits), ctx.Frame.AoeDisabled);
@@ -272,7 +282,7 @@ internal static class ReaperGcdRules
             return ResolverResult.NoDecision;
 
         if (ctx.PerfectioLeft > ctx.NextGcdMs
-            && (ctx.DdRemaining > ctx.GcdLeadMs + 200 || ctx.RecentlyAppliedDd || ctx.PackDying || ctx.FightRemainingMs <= 4_000
+            && (ctx.DdRemaining > ctx.GcdLeadMs + 200 || ctx.RecentlyAppliedDd || ctx.PackDying || ctx.IsDyingSingleNonBossAdd || ctx.FightRemainingMs <= 4_000
                 || ctx.PerfectioLeft <= UrgentProcMs
                 || PickDeathsDesign(in ctx) is null)
             && ReaperPolicy.PickReplacement(ctx.Frame, Perfectio, Communio, ctx.Native, ctx.Forecast) is { } perfectio
@@ -302,7 +312,7 @@ internal static class ReaperGcdRules
             || ctx.HasSoulsow;
         var effectiveHorizonMs = Math.Min(ctx.FightRemainingMs, ctx.DowntimeInMs);
         var minHorizonForDd = hasHighValueFollowup ? 4_500 : 10_000;
-        if (!ctx.PackDying && !ctx.RecentlyAppliedDd && ctx.DdRemaining <= refreshMs
+        if (!ctx.PackDying && !ctx.IsDyingSingleNonBossAdd && !ctx.RecentlyAppliedDd && ctx.DdRemaining <= refreshMs
             && ctx.DdRemaining < effectiveHorizonMs && effectiveHorizonMs > minHorizonForDd
             && (hasHighValueFollowup || !ReaperMicroRollout.ShouldSkipDeathsDesignForEndWindow(in mini))
             && PickDeathsDesign(in ctx) is { } urgentDd)
@@ -353,7 +363,7 @@ internal static class ReaperGcdRules
         var burstApproach = !ctx.Frame.BurstDisabled
             && !ctx.DowntimeBurstHold
             && plan.TimeToNextBurstMs <= 6_500;
-        if (!ctx.PackDying && !ctx.RecentlyAppliedDd && ctx.DdRemaining < ctx.FightRemainingMs && ctx.FightRemainingMs > 8_000
+        if (!ctx.PackDying && !ctx.IsDyingSingleNonBossAdd && !ctx.RecentlyAppliedDd && ctx.DdRemaining < ctx.FightRemainingMs && ctx.FightRemainingMs > 8_000
             && ctx.DowntimeInMs > 12_000
             && ((burstApproach && ctx.DdRemaining <= preBurstDdThreshold)
                 || (ctx.Level >= EnshroudLevel && (ctx.Gauge.Shroud >= ShroudCost || ReaperPolicy.HasStatus(ctx.Frame, IdealHostStatus)) && ctx.DdRemaining <= 12_000)
@@ -477,8 +487,17 @@ internal static class ReaperGcdRules
         var poolSoulCharge = !ctx.Frame.BurstDisabled && !dumpWindow && hasUpcomingBurst
             && !ctx.InBurst && !needSoulForPreBurstShroud && plan.TimeToNextBurstMs <= 15_000 && !nearCap && !gluttonyNeedsSoul;
         var saveTrashSoulCharge = ctx.SaveTrashBurst && soulAction is { MaximumCharges: > 1 } && !nearCap;
+        // 停手复工后若勾刃 2 段连击（WaxingSlice -> 600p InfernalSlice）将在下发 GCD 前过期，且灵魂切割未近满层溢出，先收尾连击避免白损 180 威力。
+        var preserveExpiringWaxingCombo = ctx.WithinMelee
+            && !useSoulScythe
+            && !nearCap
+            && !gluttonyNeedsSoul
+            && ctx.Level >= InfernalSliceLevel
+            && ctx.Gauge.Soul <= SoulCap - ComboSoulGain
+            && ctx.Frame.Player.Combo is { RemainingMs: > 0 and var comboRem, LastActionId: WaxingSliceId }
+            && comboRem <= ctx.GcdMs + 300;
 
-        if (!poolSoulCharge && !saveTrashSoulCharge)
+        if (!poolSoulCharge && !saveTrashSoulCharge && !preserveExpiringWaxingCombo)
         {
             if (useSoulScythe && ReaperPolicy.Ready(ctx.Frame, SoulScythe, forecast: ctx.Forecast))
                 return ReaperPolicy.SelfGcd(SoulScythe);

@@ -94,7 +94,7 @@ public sealed class D02towerOfBabilEncounterScript : MultiBossEncounterScript
             {
                 if (_donutActive && world.NowSec <= _endSec + 0.1f)
                 {
-                    var spec = HazardSpec.Donut(ArenaCenter, 15f, 19.5f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 25159u, dangerWeight: 3f);
+                    var spec = HazardSpec.Donut(ArenaCenter, 15f, 19.5f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 25159u, dangerWeight: 3f, actionId: 25159u);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -250,16 +250,27 @@ public sealed class D02towerOfBabilEncounterScript : MultiBossEncounterScript
             private enum Mechanic : byte { None, Downpour, Chakram }
             private static readonly Vector2 ToadSquare = new(213f, 306f);
             private static readonly Vector2 MiniSquare = new(229f, 306f);
+            private const uint AidChakram = 25331u;
+            private const uint AidDownpour = 25333u;
             private const uint SidMinimum = 2504u;
             private const uint SidBreathless = 2672u;
+            private const float FallbackTimeoutSec = 12f;
 
             private Mechanic _mech;
             private bool _avoidSquares;
+            private float _expireSec;
 
             public override void Reset()
             {
                 _mech = Mechanic.None;
                 _avoidSquares = false;
+                _expireSec = 0f;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidChakram);
+                sink.RegisterOwnedActionId(AidDownpour);
             }
 
             public override void OnMapEffect(in MapEffectEvent mapEffect)
@@ -268,21 +279,38 @@ public sealed class D02towerOfBabilEncounterScript : MultiBossEncounterScript
                 {
                     _mech = Mechanic.None;
                     _avoidSquares = false;
+                    _expireSec = 0f;
                 }
             }
 
             public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
-                if (cast.ActionId == 25333u)
+                if (cast.ActionId == AidDownpour)
+                {
                     _mech = Mechanic.Downpour;
-                else if (cast.ActionId == 25331u)
+                    _expireSec = nowSec + FallbackTimeoutSec;
+                }
+                else if (cast.ActionId == AidChakram)
+                {
                     _mech = Mechanic.Chakram;
+                    _expireSec = nowSec + FallbackTimeoutSec;
+                }
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
                 if (cast.ActionId == 25338u && _mech != Mechanic.None)
                     _avoidSquares = true;
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                if (_mech != Mechanic.None && world.NowSec > _expireSec)
+                {
+                    _mech = Mechanic.None;
+                    _avoidSquares = false;
+                    _expireSec = 0f;
+                }
             }
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
@@ -311,10 +339,10 @@ public sealed class D02towerOfBabilEncounterScript : MultiBossEncounterScript
                     }
                     else
                     {
-                        var h = HazardSpec.Rect(ToadSquare, 0f, 4f, 4f, world.NowSec, world.NowSec + 1.5f, backLengthYalms: 4f, id: 25333u);
+                        var h = HazardSpec.Rect(ToadSquare, 0f, 4f, 4f, world.NowSec, world.NowSec + 1.5f, backLengthYalms: 4f, id: AidDownpour, actionId: AidDownpour);
                         sink.SubmitHazard(in h);
                     }
-                    var miniH = HazardSpec.Rect(MiniSquare, 0f, 4f, 4f, world.NowSec, world.NowSec + 1.5f, backLengthYalms: 4f, id: 25331u);
+                    var miniH = HazardSpec.Rect(MiniSquare, 0f, 4f, 4f, world.NowSec, world.NowSec + 1.5f, backLengthYalms: 4f, id: AidChakram, actionId: AidChakram);
                     sink.SubmitHazard(in miniH);
                 }
                 else
@@ -335,10 +363,10 @@ public sealed class D02towerOfBabilEncounterScript : MultiBossEncounterScript
                     }
                     else
                     {
-                        var h = HazardSpec.Rect(MiniSquare, 0f, 4f, 4f, world.NowSec, world.NowSec + 1.5f, backLengthYalms: 4f, id: 25331u);
+                        var h = HazardSpec.Rect(MiniSquare, 0f, 4f, 4f, world.NowSec, world.NowSec + 1.5f, backLengthYalms: 4f, id: AidChakram, actionId: AidChakram);
                         sink.SubmitHazard(in h);
                     }
-                    var toadH = HazardSpec.Rect(ToadSquare, 0f, 4f, 4f, world.NowSec, world.NowSec + 1.5f, backLengthYalms: 4f, id: 25333u);
+                    var toadH = HazardSpec.Rect(ToadSquare, 0f, 4f, 4f, world.NowSec, world.NowSec + 1.5f, backLengthYalms: 4f, id: AidDownpour, actionId: AidDownpour);
                     sink.SubmitHazard(in toadH);
                 }
             }
@@ -370,7 +398,7 @@ public sealed class D02towerOfBabilEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, 24168u, HazardShape.Rect, 60f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new TetherComponent(this, 17u, TetherMechanicKind.StretchTether, distanceYalms: 33f, durationSec: 7.9f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25343u, HazardShape.Rect, 20f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new VoidzoneComponent(this, 1f, entityDataId: 13311u, dropActionId: 0u));
+            ActivatePersistentComponent(new UpperArenaVoidzoneComponent(this));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 25344u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 25359u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -392,15 +420,85 @@ public sealed class D02towerOfBabilEncounterScript : MultiBossEncounterScript
             }
         }
 
+        private sealed class UpperArenaVoidzoneComponent(EncounterModule module) : EncounterComponent(module)
+        {
+            private const float LowerArenaZThreshold = -300f;
+            private readonly VoidzoneComponent _inner = new(module, 1f, entityDataId: 13311u, dropActionId: 0u);
+            private bool _inLowerArena;
+
+            public override void Reset()
+            {
+                _inLowerArena = false;
+                _inner.Reset();
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink) => _inner.RegisterOwnedIds(sink);
+
+            public override void OnMapEffect(in MapEffectEvent mapEffect)
+            {
+                if (mapEffect.Index != 0x03)
+                    return;
+                if (mapEffect.State == 0x00020001u)
+                {
+                    _inLowerArena = true;
+                    _inner.Reset();
+                }
+                else if (mapEffect.State == 0x00080004u)
+                {
+                    _inLowerArena = false;
+                }
+            }
+
+            public override void OnActorCreated(in EncounterActor actor, float nowSec)
+            {
+                if (!_inLowerArena && actor.PosXZ.Y >= LowerArenaZThreshold)
+                    _inner.OnActorCreated(in actor, nowSec);
+            }
+
+            public override void OnActorDestroyed(in EncounterActor actor, float nowSec) => _inner.OnActorDestroyed(in actor, nowSec);
+            public override void OnActorEState(in EncounterActor actor, ushort state, float nowSec) => _inner.OnActorEState(in actor, state, nowSec);
+            public override void OnActorEventStateChanged(in EncounterActor actor, byte oldState, byte newState, float nowSec) => _inner.OnActorEventStateChanged(in actor, oldState, newState, nowSec);
+            public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec) => _inner.OnEventCast(in caster, in cast, nowSec);
+
+            public override void Update(in EncounterWorldView world)
+            {
+                var nowInLower = world.Arena.CenterXZ.Y < LowerArenaZThreshold
+                    || world.Player.PosXZ.Y < LowerArenaZThreshold
+                    || (world.HasPrimaryBoss && world.PrimaryBoss.PosXZ.Y < LowerArenaZThreshold);
+                if (nowInLower)
+                {
+                    if (!_inLowerArena)
+                    {
+                        _inLowerArena = true;
+                        _inner.Reset();
+                    }
+                    return;
+                }
+                if (_inLowerArena)
+                    _inLowerArena = false;
+                _inner.Update(in world);
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (_inLowerArena)
+                    return;
+                _inner.Emit(in world, sink);
+            }
+        }
+
         private sealed class BoundlessPainComponent(EncounterModule module) : EncounterComponent(module)
         {
+            private const float FallbackTimeoutSec = 18f;
             private bool _active;
             private int _numCasts;
+            private float _expireSec;
 
             public override void Reset()
             {
                 _active = false;
                 _numCasts = 0;
+                _expireSec = 0f;
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink)
@@ -416,6 +514,7 @@ public sealed class D02towerOfBabilEncounterScript : MultiBossEncounterScript
                 {
                     _active = true;
                     _numCasts = 0;
+                    _expireSec = nowSec + FallbackTimeoutSec;
                 }
                 else if (cast.ActionId is 25348u or 25349u && _active)
                 {
@@ -423,7 +522,18 @@ public sealed class D02towerOfBabilEncounterScript : MultiBossEncounterScript
                     {
                         _active = false;
                         _numCasts = 0;
+                        _expireSec = 0f;
                     }
+                }
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                if (_active && world.NowSec > _expireSec)
+                {
+                    _active = false;
+                    _numCasts = 0;
+                    _expireSec = 0f;
                 }
             }
 
@@ -432,8 +542,8 @@ public sealed class D02towerOfBabilEncounterScript : MultiBossEncounterScript
                 if (!_active)
                     return;
                 var center = world.Arena.CenterXZ;
-                var c = HazardSpec.Circle(center, 18f, world.NowSec, world.NowSec + 1.5f, id: 25348u, dangerWeight: 2.5f);
-                var r = HazardSpec.Rect(center, 0f, 20f, 20f, world.NowSec, world.NowSec + 1.5f, id: 25349u, dangerWeight: 1.5f);
+                var c = HazardSpec.Circle(center, 18f, world.NowSec, world.NowSec + 1.5f, id: 25348u, dangerWeight: 2.5f, actionId: 25348u);
+                var r = HazardSpec.Rect(center, 0f, 20f, 20f, world.NowSec, world.NowSec + 1.5f, id: 25349u, dangerWeight: 1.5f, actionId: 25349u);
                 sink.SubmitHazard(in c);
                 sink.SubmitHazard(in r);
             }

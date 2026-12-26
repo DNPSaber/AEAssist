@@ -379,10 +379,16 @@ public sealed class DY6d11167EncounterScript : MultiBossEncounterScript
             private const uint AidResurface = 36494u;
             private const uint AidInhale = 36496u;
             private const float HalfAngleRad = 30f * (MathF.PI / 180f);
+            private const float PulseWindowAfterCastSec = 5.8f;
+            private const float LeadBeforeCastEndSec = 1.5f;
+            private const float PulseDedupeSec = 0.4f;
 
             private bool _active;
             private float _facingRad;
+            private float _castEndSec;
             private float _endSec;
+            private float _timeoutSec;
+            private float _lastInhaleCastSec = -10f;
             private int _numCasts;
 
             public InhaleComponent(EncounterModule module) : base(module) { }
@@ -392,6 +398,10 @@ public sealed class DY6d11167EncounterScript : MultiBossEncounterScript
             public override void Reset()
             {
                 _active = false;
+                _castEndSec = 0f;
+                _endSec = 0f;
+                _timeoutSec = 0f;
+                _lastInhaleCastSec = -10f;
                 _numCasts = 0;
             }
 
@@ -401,9 +411,13 @@ public sealed class DY6d11167EncounterScript : MultiBossEncounterScript
             {
                 if (cast.ActionId == AidResurface)
                 {
+                    var castEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + 4.7f;
                     _active = true;
                     _facingRad = cast.RotationRad;
-                    _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f;
+                    _castEndSec = castEnd;
+                    _endSec = castEnd + PulseWindowAfterCastSec;
+                    _timeoutSec = _endSec + 1.0f;
+                    _lastInhaleCastSec = -10f;
                     _numCasts = 0;
                 }
             }
@@ -412,6 +426,10 @@ public sealed class DY6d11167EncounterScript : MultiBossEncounterScript
             {
                 if (cast.ActionId == AidInhale && _active)
                 {
+                    if (nowSec - _lastInhaleCastSec < PulseDedupeSec)
+                        return;
+
+                    _lastInhaleCastSec = nowSec;
                     if (++_numCasts >= 6)
                     {
                         _active = false;
@@ -420,13 +438,23 @@ public sealed class DY6d11167EncounterScript : MultiBossEncounterScript
                 }
             }
 
+            public override void Update(in EncounterWorldView world)
+            {
+                if (_active && world.NowSec > _timeoutSec)
+                {
+                    _active = false;
+                    _numCasts = 0;
+                }
+            }
+
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (!_active)
+                if (!_active || world.NowSec < _castEndSec - LeadBeforeCastEndSec)
                     return;
 
-                var startSec = MathF.Max(world.NowSec, _endSec - 0.35f);
-                var spec = HazardSpec.Cone(new Vector2(15f, -95f), _facingRad, 100f, HalfAngleRad, startSec, _endSec, id: AidInhale);
+                var endSec = MathF.Max(_endSec, world.NowSec + 0.25f);
+                var startSec = MathF.Max(world.NowSec, _castEndSec - 0.35f);
+                var spec = HazardSpec.Cone(new Vector2(15f, -95f), _facingRad, 100f, HalfAngleRad, startSec, endSec, id: AidInhale, actionId: AidInhale);
                 sink.SubmitHazard(in spec);
             }
         }

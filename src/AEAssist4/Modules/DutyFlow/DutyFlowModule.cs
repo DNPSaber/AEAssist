@@ -8,6 +8,7 @@ using AEAssist4.Framework.Localization;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
 using AEAssist4.Framework.Services;
+using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
@@ -168,6 +169,10 @@ internal sealed class DutyFlowModule : IModule
     /// <inheritdoc />
     public ModuleInfo Info { get; } = new("dutyflow", "module.dutyflow", ModuleOrder.DutyFlow); // 副本流程
 
+    private int _activeTab;
+
+    public void SelectTab(int tab) => _activeTab = Math.Clamp(tab, 0, _tabLabels.Length - 1);
+
     /// <inheritdoc />
     public void DrawContent()
     {
@@ -184,12 +189,12 @@ internal sealed class DutyFlowModule : IModule
         _tabLabels[0] = App.Loc("dutyflow.tab_general"); // 运行与配置
         _tabLabels[1] = App.Loc("dutyflow.tab_debug"); // 录制与调试
 
-        var activeTab = SegmentedTabs.Draw("##dutyflow-tabs", _tabLabels);
+        SegmentedTabs.Draw("##dutyflow-tabs", _tabLabels, ref _activeTab);
         // 切页签时下面的内容淡入并滑到位。
-        using var page = UiLayout.PageEnter("##dutyflow-page", activeTab);
+        using var page = UiLayout.PageEnter("##dutyflow-page", _activeTab);
         UiLayout.Spacer();
 
-        if (activeTab == 0)
+        if (_activeTab == 0)
         {
             _coreCard.Draw();
             _planCard.Draw();
@@ -292,7 +297,7 @@ internal sealed class DutyFlowModule : IModule
         // 主开关
         using (UiLayout.Disabled(!navexAvailable && !enabled))
         {
-            if (ConfigCheckbox.Draw(App.Loc("dutyflow.enabled"), ref enabled)) // 启用自动副本流程
+            if (ConfigCheckbox.Draw(SettingSearch.Label("dutyflow.enabled"), ref enabled)) // 启用自动副本流程
             {
                 if (enabled)
                 {
@@ -440,15 +445,18 @@ internal sealed class DutyFlowModule : IModule
 
         using (UiLayout.Disabled(enabled && !isPaused))
         {
+            SettingSearch.Mark("dutyflow.section_duty");
             using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
                 UiText.Label(_cachedDutySectionLabel); // 副本选择
             UiLayout.SameLine();
             StatusBadge.Info(GetCachedDutyPreview(runPlan, lang));
 
+            SettingSearch.Mark("dutyflow.entry_mode");
             using (UiLayout.WithItemWidth(FormComboWidth))
                 UiSelect.Combo(_cachedEntryModeLabel, EntryModeLabel(runPlan.EntryMode), _drawEntryModeOptions); // 入口方式
 
             // 常驻「自动按等级匹配」快捷行
+            SettingSearch.Mark("dutyflow.target_auto");
             var isAuto = runPlan.SelectionMode == DutySelectionMode.AutoByLevel;
             if (UiSelect.Selectable(_cachedAutoRowLabel, isAuto))
             {
@@ -467,9 +475,11 @@ internal sealed class DutyFlowModule : IModule
             IslandSearchBox.Draw("##df-duty-search", _cachedSearchHint, ref _dutySearchQuery, searchWidth);
 
             ConfigCheckbox.Draw(_cachedFilterFlowLabel, ref _filterOnlyWithFlow);
+            SettingSearch.MarkLastItem("dutyflow.filter_with_flow");
             if (CanPlaceNextCheckboxOnSameLine(_cachedFilterModeLabel))
                 UiLayout.SameLine();
             ConfigCheckbox.Draw(_cachedFilterModeLabel, ref _filterMatchEntryMode);
+            SettingSearch.MarkLastItem("dutyflow.filter_match_mode");
 
             // 仅在数据源、筛选条件、搜索词或语言变更时重建缓存列表
             byte? filterExpansion = _selectedExpansionTabIndex > 0 ? (byte)(_selectedExpansionTabIndex - 1) : null;
@@ -504,7 +514,7 @@ internal sealed class DutyFlowModule : IModule
             var runCount = runPlan.TargetRunCount;
             using (UiLayout.WithItemWidth(RunCountInputWidth))
             {
-                if (UiInput.DigitsInt(App.Loc("dutyflow.run_count"), ref runCount, 0, DutyRunPlan.MaxTargetRunCount)) // 运行次数（0 = 无限）
+                if (UiInput.DigitsInt(SettingSearch.Label("dutyflow.run_count"), ref runCount, 0, DutyRunPlan.MaxTargetRunCount)) // 运行次数（0 = 无限）
                 {
                     runPlan.TargetRunCount = runCount;
                     _changed = true;
@@ -512,7 +522,7 @@ internal sealed class DutyFlowModule : IModule
             }
 
             using (UiLayout.WithItemWidth(FormComboWidth))
-                UiSelect.Combo(App.Loc("dutyflow.food"), FoodPreview(runPlan.FoodItemId), _drawFoodOptions); // 排本前自动吃食物
+                UiSelect.Combo(SettingSearch.Label("dutyflow.food"), FoodPreview(runPlan.FoodItemId), _drawFoodOptions); // 排本前自动吃食物
             UiTooltip.ForLast(App.Loc("dutyflow.food_hint")); // 进食增益剩余不足 5 分钟时，在排本前吃所选食物（只列出背包里有的，优先 HQ）。
         }
 
@@ -536,7 +546,7 @@ internal sealed class DutyFlowModule : IModule
         UiLayout.Divider();
 
         var showOverlay = settings.ShowInDutyOverlay;
-        if (ConfigCheckbox.Draw(App.Loc("dutyflow.show_overlay"), ref showOverlay)) // 显示副本内精简浮层
+        if (ConfigCheckbox.Draw(SettingSearch.Label("dutyflow.show_overlay"), ref showOverlay)) // 显示副本内精简浮层
         {
             settings.ShowInDutyOverlay = showOverlay;
             _changed = true;
@@ -544,7 +554,7 @@ internal sealed class DutyFlowModule : IModule
         UiTooltip.ForLast(App.Loc("dutyflow.show_overlay_hint")); // 在副本内或运行期间显示紧凑的浮岛状态卡，可快速暂停、中止或重载流程。
 
         var showWaypoints3D = settings.ShowWaypoints3D;
-        if (ConfigCheckbox.Draw(App.Loc("dutyflow.show_waypoints_3d"), ref showWaypoints3D)) // 显示 3D 路点可视化
+        if (ConfigCheckbox.Draw(SettingSearch.Label("dutyflow.show_waypoints_3d"), ref showWaypoints3D)) // 显示 3D 路点可视化
         {
             settings.ShowWaypoints3D = showWaypoints3D;
             _changed = true;
@@ -649,7 +659,7 @@ internal sealed class DutyFlowModule : IModule
         UiLayout.Divider();
 
         using (UiLayout.WithItemWidth(ResumeComboWidth))
-            UiSelect.Combo(App.Loc("dutyflow.debug.resume_mode"), ResumeModeLabel(_selectedResumeMode), _drawResumeModeOptions); // 续接模式
+            UiSelect.Combo(SettingSearch.Label("dutyflow.debug.resume_mode"), ResumeModeLabel(_selectedResumeMode), _drawResumeModeOptions); // 续接模式
 
         var nodes = _service.GetActiveOrTargetNodes();
         if (nodes.Count > 0)
@@ -658,7 +668,7 @@ internal sealed class DutyFlowModule : IModule
             var previewNode = nodes[_selectedManualNodeIndex];
             var previewText = $"[{_selectedManualNodeIndex}] {previewNode.Id} ({previewNode.Kind})";
             using (UiLayout.WithItemWidth(ManualNodeComboWidth))
-                UiSelect.Combo(App.Loc("dutyflow.debug.manual_node"), previewText, _drawManualNodeOptions); // 指定恢复节点
+                UiSelect.Combo(SettingSearch.Label("dutyflow.debug.manual_node"), previewText, _drawManualNodeOptions); // 指定恢复节点
 
             var jumpLabel = App.Loc("dutyflow.debug.jump_node"); // 跳转执行
             var jumpW = IslandButton.Measure(jumpLabel, IslandButtonKind.Bordered).X + ImGui.GetStyle().ItemSpacing.X;
@@ -676,6 +686,7 @@ internal sealed class DutyFlowModule : IModule
         {
             using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
                 UiText.Wrapped(App.Loc("dutyflow.no_nodes_hint")); // 当前未加载副本流程，进本或选择具体副本后可指定节点跳转。
+            SettingSearch.MarkLastItem("dutyflow.debug.manual_node");
         }
 
         if (_service.LastReloadResult is { ErrorCount: > 0 } reloadErr)

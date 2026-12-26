@@ -122,7 +122,8 @@ public sealed class AutoHazardSensor
             ReadOnlySpan<uint>.Empty);
 
     /// <summary>
-    /// 采集当前活跃危险原语及其成对元数据（零堆分配），支持按技能 ID、头标 ID 与连线 ID 分别抑制。
+    /// 采集当前活跃危险原语及其成对元数据（零堆分配），支持按技能 ID、头标 ID、连线 ID
+    /// 以及脚本已认领分摊目标/危险归属实体进行精确去重抑制。
     /// </summary>
     public int SenseHazards(
         in CombatFrame frame,
@@ -133,7 +134,9 @@ public sealed class AutoHazardSensor
         IReadOnlySet<uint>? onlineAoeActions = null,
         ReadOnlySpan<uint> engineOwnedActionIds = default,
         ReadOnlySpan<uint> engineOwnedHeadmarkerIds = default,
-        ReadOnlySpan<uint> engineOwnedTetherIds = default)
+        ReadOnlySpan<uint> engineOwnedTetherIds = default,
+        ulong activeStackGoalTargetId = 0UL,
+        ReadOnlySpan<ulong> activeScriptHazardOwnerIds = default)
     {
         if (destination.IsEmpty)
             return 0;
@@ -228,16 +231,24 @@ public sealed class AutoHazardSensor
             destination[written++] = tc.Hazard with { StartSec = nowSec, EndSec = tc.ExpireAtSec };
         }
 
-        // 2. Append generic event hazards (skipping engine-owned IDs in per-ID mode).
+        // 2. Append generic event hazards (skipping engine-owned IDs, universal stack markers,
+        //    and headmarkers whose target entity is already owned by an active script goal/hazard).
         if (!suppressAllGeneric)
         {
+            if (activeStackGoalTargetId != 0UL || !activeScriptHazardOwnerIds.IsEmpty)
+                PruneScriptClaimedHeadmarkers(activeStackGoalTargetId, activeScriptHazardOwnerIds);
+
             for (var i = 0; i < _activeEventHazardCount && written < destination.Length; i++)
             {
                 ref readonly var ev = ref _eventHazards[i];
                 if (ev.EventKind == CombatEventKind.Headmarker)
                 {
-                    if (ev.ActionId != 0u && IsEngineOwnedActionId(ev.ActionId, engineOwnedHeadmarkerIds))
+                    if (ev.ActionId != 0u
+                        && (IsKnownPartyStackHeadmarker(ev.ActionId)
+                            || IsEngineOwnedActionId(ev.ActionId, engineOwnedHeadmarkerIds)))
+                    {
                         continue;
+                    }
                 }
                 else if (ev.EventKind == CombatEventKind.Tether)
                 {
@@ -322,8 +333,12 @@ public sealed class AutoHazardSensor
 
             if (ev.Kind == CombatEventKind.Headmarker)
             {
-                if (ev.ActionId != 0u && IsEngineOwnedActionId(ev.ActionId, engineOwnedHeadmarkerIds))
+                if (ev.ActionId != 0u
+                    && (IsKnownPartyStackHeadmarker(ev.ActionId)
+                        || IsEngineOwnedActionId(ev.ActionId, engineOwnedHeadmarkerIds)))
+                {
                     continue;
+                }
             }
             else if (ev.Kind == CombatEventKind.Tether)
             {
@@ -513,6 +528,50 @@ public sealed class AutoHazardSensor
                 return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// 识别 FFXIV 通用全员分摊头顶标点（绝不可被通用传感转换为避让禁区）：
+    /// 62 = 经典四向分摊、161 = 标准单段分摊、305 = 多段连击分摊。
+    /// </summary>
+    private static bool IsKnownPartyStackHeadmarker(uint headmarkerId) =>
+        headmarkerId is 62u or 161u or 305u;
+
+    private static bool IsOwnedEntityId(ulong entityId, ReadOnlySpan<ulong> ownedIds)
+    {
+        if (entityId == 0UL || ownedIds.IsEmpty)
+            return false;
+        for (var i = 0; i < ownedIds.Length; i++)
+        {
+            if (ownedIds[i] == entityId)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// 移除目标实体已被当前帧脚本分摊目标或脚本危险归属认领的通用头顶标点，
+    /// 同时消除重复/冲突禁区并避免脚本读条结束后残留头标幽灵复活。
+    /// </summary>
+    private void PruneScriptClaimedHeadmarkers(ulong activeStackGoalTargetId, ReadOnlySpan<ulong> activeScriptHazardOwnerIds)
+    {
+        var write = 0;
+        for (var i = 0; i < _activeEventHazardCount; i++)
+        {
+            ref readonly var ev = ref _eventHazards[i];
+            var claimed = ev.EventKind == CombatEventKind.Headmarker
+                && ev.TargetEntityId != 0UL
+                && ((activeStackGoalTargetId != 0UL && ev.TargetEntityId == activeStackGoalTargetId)
+                    || IsOwnedEntityId(ev.TargetEntityId, activeScriptHazardOwnerIds));
+            if (claimed)
+                continue;
+            if (write != i)
+                _eventHazards[write] = ev;
+            write++;
+        }
+        if (write < _activeEventHazardCount)
+            Array.Clear(_eventHazards, write, _activeEventHazardCount - write);
+        _activeEventHazardCount = write;
     }
 
     private void UpsertEventHazard(in TrackedEventHazard hazard)

@@ -79,6 +79,7 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
     private readonly uint[] _engineOwnedTetherIds = new uint[MaxEngineOwnedActionIds];
     private const int MaxKnownSpreadActionIds = 16;
     private const int MaxRecentAvoidableHazardActionIds = 64;
+    private const int MaxActiveScriptHazardOwners = 32;
     private readonly uint[] _knownRaidwideActionIds = new uint[MaxKnownRaidwideActionIds];
     private readonly float[] _knownRaidwideExpirySec = new float[MaxKnownRaidwideActionIds];
     private readonly uint[] _knownSpreadActionIds = new uint[MaxKnownSpreadActionIds];
@@ -86,6 +87,7 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
     private readonly float[] _knownSpreadExpirySec = new float[MaxKnownSpreadActionIds];
     private readonly uint[] _recentAvoidableHazardActionIds = new uint[MaxRecentAvoidableHazardActionIds];
     private readonly float[] _recentAvoidableHazardExpirySec = new float[MaxRecentAvoidableHazardActionIds];
+    private readonly ulong[] _activeScriptHazardOwnerIds = new ulong[MaxActiveScriptHazardOwners];
     private float _expectedSoakExpirySec = float.NegativeInfinity;
     private readonly PlatformIslandSpec[] _platformIslands = new PlatformIslandSpec[MaxPlatformIslands];
     private readonly AffordanceSpec[] _affordances = new AffordanceSpec[MaxAffordances];
@@ -113,6 +115,7 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
     private int _knownRaidwideCount;
     private int _knownSpreadCount;
     private int _recentAvoidableHazardCount;
+    private int _activeScriptHazardOwnerCount;
     private int _platformIslandCount;
     private int _affordanceCount;
     private int _stateBindingCount;
@@ -197,6 +200,12 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
     /// <summary>当前或刚结算完是否处于脚本声明的分摊/直线分摊/必踩塔目标承伤窗口内。</summary>
     public bool IsExpectedSoakActive(float nowSec) => nowSec <= _expectedSoakExpirySec;
 
+    /// <summary>当前帧脚本已提交危险的归属实体 ID 切片（零堆分配，供自动传感抑制重复头标避让圈）。</summary>
+    public ReadOnlySpan<ulong> ActiveScriptHazardOwnerIds => _activeScriptHazardOwnerIds.AsSpan(0, _activeScriptHazardOwnerCount);
+
+    /// <summary>当前帧脚本已声明的分摊/直线分摊目标实体 ID（0 表示无活跃分摊目标，供自动传感抑制冲突头标避让圈）。</summary>
+    public ulong ActiveStackGoalTargetId { get; private set; }
+
     /// <summary>当前帧提交的离散平台岛屿集合（零堆分配）。</summary>
     public ReadOnlySpan<PlatformIslandSpec> PlatformIslands => _platformIslands.AsSpan(0, _platformIslandCount);
 
@@ -259,6 +268,9 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
 
     /// <summary>Seconds until the next raidwide impact.</summary>
     public float? NextRaidwideInSec { get; private set; }
+
+    /// <summary>距离下次自身必吃伤害（自身点名分散/必承伤分摊）的剩余秒数（无预警时为 null）。</summary>
+    public float? NextPersonalDamageInSec { get; private set; }
 
     /// <summary>Seconds until the next tank buster impact.</summary>
     public float? NextTankBusterInSec { get; private set; }
@@ -334,6 +346,9 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
     /// <summary>本帧发射的任意禁止朝向弧段集合（零堆分配）。</summary>
     public ReadOnlySpan<ForbiddenFacingArc> ForbiddenFacingArcs => _forbiddenFacingArcs.AsSpan(0, _forbiddenFacingArcCount);
 
+    private bool _hasCachedArenaBounds;
+    private ArenaBoundsSpec _cachedArenaBoundsSpec;
+    private ArenaBounds _cachedArenaBounds = ArenaBounds.CreateUnbounded();
     private float _nowSec;
     private float _timeOffsetSec;
 
@@ -380,7 +395,8 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
         }
 
         _hazards[_hazardCount] = prim;
-        _hazardMeta[_hazardCount] = new HazardMetadata(MatchRegisteredActionId(spec.Id), spec.Id, _activeSource);
+        var actionId = spec.ActionId != 0u ? spec.ActionId : MatchRegisteredActionId(spec.Id);
+        _hazardMeta[_hazardCount] = new HazardMetadata(actionId, spec.Id, _activeSource);
         _hazardCount++;
     }
 
@@ -607,6 +623,8 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
         _engineOwnedActionIdCount = 0;
         _engineOwnedHeadmarkerIdCount = 0;
         _engineOwnedTetherIdCount = 0;
+        _activeScriptHazardOwnerCount = 0;
+        ActiveStackGoalTargetId = 0UL;
         _platformIslandCount = 0;
         _affordanceCount = 0;
         _stateBindingCount = 0;
@@ -632,6 +650,7 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
         ForbiddenDirectionsActive = false;
         WantSprint = false;
         NextRaidwideInSec = null;
+        NextPersonalDamageInSec = null;
         NextTankBusterInSec = null;
         NextKnockbackInSec = null;
         NextTankSwapInSec = null;
@@ -684,6 +703,8 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
         var actionId = hazard.ActionId != 0u ? hazard.ActionId : MatchRegisteredActionId(hazard.Id);
         _hazardMeta[_hazardCount] = new HazardMetadata(actionId, hazard.Id, _activeSource);
         _hazardCount++;
+        if (hazard.OwnerEntityId != 0UL)
+            AddActiveScriptHazardOwner(hazard.OwnerEntityId);
         if (actionId != 0u && hazard.DangerWeight > 0f)
             RecordRecentAvoidableHazard(actionId, MathF.Max(hazard.EndSec, _nowSec) + 2.0f);
         if (actionId != 0u
@@ -718,7 +739,17 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
     public void SetArenaBounds(in ArenaBoundsSpec bounds)
     {
         HasArenaBounds = true;
-        ArenaBounds = bounds.ToArenaBounds();
+        if (_hasCachedArenaBounds && _cachedArenaBoundsSpec.GeometricallyEquals(in bounds))
+        {
+            ArenaBounds = _cachedArenaBounds;
+            return;
+        }
+
+        var built = bounds.ToArenaBounds();
+        _cachedArenaBoundsSpec = bounds;
+        _cachedArenaBounds = built;
+        _hasCachedArenaBounds = true;
+        ArenaBounds = built;
     }
 
     /// <inheritdoc />
@@ -750,6 +781,8 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
         if (goal.Kind is GoalHintKind.StackOnAlly or GoalHintKind.LineStack
             || (goal.Kind == GoalHintKind.SoakDisk && goal.IsMandatory))
         {
+            if (goal.Kind is GoalHintKind.StackOnAlly or GoalHintKind.LineStack && goal.TargetEntityId != 0UL)
+                ActiveStackGoalTargetId = goal.TargetEntityId;
             var soakEnd = float.IsFinite(GoalDeadlineSec) ? MathF.Max(GoalDeadlineSec, _nowSec) : _nowSec;
             var expiry = soakEnd + 1.0f;
             if (expiry > _expectedSoakExpirySec)
@@ -1267,7 +1300,30 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
             case CombatHintKind.Mitigation:
                 NextMitigationInSec = MinPositive(NextMitigationInSec, triggerAtSec - _nowSec);
                 break;
+            case CombatHintKind.PersonalDamage:
+                NextPersonalDamageInSec = MinPositive(NextPersonalDamageInSec, triggerAtSec - _nowSec);
+                if (hint.TargetPartyMask.Bits == PartyBitMask.All8.Bits)
+                {
+                    if (hint.TargetEntityId != 0UL && ActiveStackGoalTargetId == 0UL)
+                        ActiveStackGoalTargetId = hint.TargetEntityId;
+                    var soakExpiry = MathF.Max(triggerAtSec, _nowSec) + 1.0f;
+                    if (soakExpiry > _expectedSoakExpirySec)
+                        _expectedSoakExpirySec = soakExpiry;
+                }
+                break;
         }
+    }
+
+    private void AddActiveScriptHazardOwner(ulong ownerEntityId)
+    {
+        for (var i = 0; i < _activeScriptHazardOwnerCount; i++)
+        {
+            if (_activeScriptHazardOwnerIds[i] == ownerEntityId)
+                return;
+        }
+
+        if (_activeScriptHazardOwnerCount < MaxActiveScriptHazardOwners)
+            _activeScriptHazardOwnerIds[_activeScriptHazardOwnerCount++] = ownerEntityId;
     }
 
     private void RecordKnownRaidwide(uint actionId, float expirySec)

@@ -22,6 +22,7 @@
 | 设置面板 | 循环 / 热键 / 外观 / 日志四页；支持搜索、已修改标记与单项恢复；左下角提供主窗口与宿主设置开关 | `Modules/CombatRoutine/Ui/SettingsDrawer.cs`、`SettingRows.cs` |
 | 热键面板、开关面板 | 战斗浮层：44 像素热键格与 4×2 紧凑胶囊开关 | `Modules/CombatRoutine/Ui/RotationOverlayRenderer.cs` |
 | 主窗口 | 首页与战斗循环页共用「运行 / 暂停 / 停止 / 主动攻击」胶囊栏（与状态胶囊同步）；左导航（含「界面」模块）+ 右内容；宿主设置、[更新日志](github-release-and-custom-repo.md#版本号与主窗口更新日志)与关于页均为内嵌页 | `Framework/Windows/MainWindow.cs`、`ConfigWindow.cs`、`ReleaseNotesPage.cs`、`AboutPage.cs`、`Modules/Interface/InterfaceModule.cs` |
+| 全局搜索 | 主窗口左栏或 Ctrl+K。按中英文名称查找模块、页签、宿主设置与当前职业选项。点击或按回车可展开分组、滚动并短暂高亮目标，不会自动开启上级功能。自定义名称和时间轴参数按提供的名称与键名匹配。 | `Framework/Windows/GlobalSearchOverlay.cs`、`SettingSearchCatalog.cs`、`SettingSearch.cs` |
 | 近战身位提示器 | 在「界面 → 身位与辅助」启用并编辑样式，默认关闭。背后提示一个区域，侧面提示左右两个区域。箭头表示需要调整，勾号表示角度正确。真北生效或目标无需身位时隐藏。 | `Modules/CombatRoutine/Ui/MeleePositionalOverlay.cs`、`Modules/Interface/InterfaceModule.cs` |
 | 坦克支援减热键栏 | 四坦统一的宿主级独立浮层：竖排 7 格对应小队 2–8 号位，骑士在栏头切换干预/保护（保护施放成功后自动切回），键位与位置四坦共享；默认关闭，在「界面 → 浮层与胶囊」启用。 | `Modules/TankSupportBar/TankSupportBarOverlay.cs`、`Modules/Interface/InterfaceModule.cs`、`Config/TankSupportBarSettings.cs` |
 | ACR 总览 | 更新日志、设置、热键、样式与独立面板；设置面板内嵌其页签 | `Modules/CombatRoutine/Ui/AcrHubWindow.cs` |

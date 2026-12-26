@@ -23,11 +23,13 @@ internal static class ViperOgcdRules
         PriorityPhase<ViperContext>.Rule("vpr.ogcd.serpent-followup", SerpentFollowup),
         PriorityPhase<ViperContext>.Rule("vpr.ogcd.uncoiled-twin", UncoiledTwin, CanEvaluateUncoiledTwin),
         PriorityPhase<ViperContext>.Table(CanEvaluateNonReawaken, TwinFollowupRules),
+        PriorityPhase<ViperContext>.Rule("vpr.ogcd.true-north-early", OgcdEarlyTrueNorth, CanEvaluateEarlyTrueNorth),
         PriorityPhase<ViperContext>.Rule(
             "vpr.ogcd.residual-override",
             ViperResidualOverride.EvaluateOgcd,
             static (in ViperContext ctx) => ViperResidualOverride.IsActive && IsResidualOgcdEnabled(in ctx)),
         PriorityPhase<ViperContext>.Rule("vpr.ogcd.serpents-ire", SerpentsIreBurst, CanEvaluateSerpentsIre),
+        PriorityPhase<ViperContext>.Rule("vpr.ogcd.true-north", OgcdTrueNorth, CanEvaluateNonReawaken),
         PriorityPhase<ViperContext>.Rule("vpr.ogcd.potion", BurstPotion),
     ];
 
@@ -66,6 +68,12 @@ internal static class ViperOgcdRules
 
     private static bool CanEvaluateNonReawaken(in ViperContext ctx) =>
         !ctx.InReawakenWindow;
+
+    // 强碎灵蛇空插槽与祖灵大蛇牙（无传承追击）可安全承接宿主全局真北规划器下发的 EarlyWeaveNow，绝不挤占强制追击。
+    private static bool CanEvaluateEarlyTrueNorth(in ViperContext ctx) =>
+        ctx.HasTarget
+        && (!ctx.InReawakenWindow
+            || (ctx.Gauge.AnguineTribute == 1 && ctx.Gauge.SerpentCombo == ViperSerpentCombo.None));
 
     // 祖灵降临首拍后（AnguineTribute == MaxTribute 且无传承追击）存在完整 1.87s 单插槽，允许顺手织入蛇灵气避免 11.2s 冷却漂移。
     private static bool CanEvaluateSerpentsIre(in ViperContext ctx) =>
@@ -165,6 +173,18 @@ internal static class ViperOgcdRules
         return ResolverResult.NoDecision;
     }
 
+    // 4b. 爆发/双盘蛇拥挤提前真北：仅当宿主全局真北规划器确认身位锁窗并下发 EarlyWeaveNow 时抢先穿插（严格位于强制追击之后）。
+    private static ResolverResult OgcdEarlyTrueNorth(in ViperContext ctx)
+    {
+        if (!ctx.HasTarget
+            || !MeleePositionalQuery.IsEarlyWeaveTrueNorthRequested(ctx.Frame, in ctx.Target, ctx.Frame.WorldHints.MeleePositional))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        return EvaluateTrueNorthCore(in ctx);
+    }
+
     // 5. 蛇灵气（120s 爆发开关与时间轴对齐）。
     private static ResolverResult SerpentsIreBurst(in ViperContext ctx)
     {
@@ -173,6 +193,7 @@ internal static class ViperOgcdRules
 
         if (!ctx.Frame.BurstDisabled
             && !ctx.PackDying
+            && !(ctx.IsDyingNonBossTarget && ctx.AoeHits <= 1 && !ctx.DumpBeforeFightEnd)
             && ctx.Level >= SerpentsIreLevel
             && !ctx.TimelineBurstHold
             && !ctx.DowntimeBurstHold
@@ -185,6 +206,42 @@ internal static class ViperOgcdRules
             && ctx.IreWindowReady)
         {
             return SelfOgcd(SerpentsIre);
+        }
+
+        return ResolverResult.NoDecision;
+    }
+
+    // 5b. 自动真北（遵循宿主全局真北协同指令与 8 码趋近预开窗，无反馈时回退末段插槽几何判定）。
+    private static ResolverResult OgcdTrueNorth(in ViperContext ctx) =>
+        EvaluateTrueNorthCore(in ctx);
+
+    private static ResolverResult EvaluateTrueNorthCore(in ViperContext ctx)
+    {
+        if (!ctx.HasTarget || ctx.Level < TrueNorthLevel)
+            return ResolverResult.NoDecision;
+
+        var target = ctx.Target;
+        var feedback = ctx.Frame.WorldHints.MeleePositional;
+        if (!MeleePositionalQuery.CanWeaveSelfBuffTrueNorthInRange(
+            ctx.MeleeReach,
+            ctx.Distance,
+            ctx.ApproachingMeleeSoon,
+            in feedback,
+            target.ObjectId))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        var plan = ctx.Policy.EvaluatePositionalPlan(ctx.Frame, ctx.CallbackContext);
+        if (MeleePositionalQuery.ShouldWeaveTrueNorth(
+            ctx.Frame,
+            in TrueNorth,
+            in target,
+            in plan,
+            in feedback,
+            downtimeInMs: ctx.DowntimeInMs))
+        {
+            return SelfOgcd(TrueNorth);
         }
 
         return ResolverResult.NoDecision;

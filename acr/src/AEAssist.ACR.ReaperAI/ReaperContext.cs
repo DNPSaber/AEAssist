@@ -32,11 +32,15 @@ internal readonly ref struct ReaperGcdContext(
     public bool WithinMelee => ReaperPolicy.CanReach(Frame, Slice, Target, Distance is <= MeleeRange);
     public bool WithinRanged => Distance is <= RangedRange;
     public bool Moving => EvalMode != GcdEvalMode.ForecastUnconstrained && FrameQuery.CannotHardcast(Frame);
+    public bool CannotCastCommunio => EvalMode != GcdEvalMode.ForecastUnconstrained
+        && HardcastGuard.CannotHardcast(Frame, 1_300L, Policy.TrackerSnapshot.LastCastCancelledAtMs);
 
     public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
     public DungeonPackMetrics Pack => Policy.MeasureTrashCached(Frame, in Target);
     public bool SaveTrashBurst => Pack.IsDungeonTrash && SaveBurst;
     public bool PackDying => SaveTrashBurst && Pack.IsDyingPack();
+    public bool IsDyingNonBossTarget => TargetQuery.IsDyingNonBossTarget(in Target);
+    public bool IsDyingSingleNonBossAdd => IsDyingNonBossTarget && CircleHits <= 1 && ConeHits <= 1;
 
     public int CircleHits => Frame.AoeDisabled
         ? 0
@@ -105,8 +109,7 @@ internal readonly ref struct ReaperGcdContext(
     {
         get
         {
-            if (FrameQuery.CannotHardcast(Frame)
-                || Frame.WorldHints.MaxCastTimeMs is < 1_300
+            if (HardcastGuard.CannotHardcast(Frame, 1_300L, Policy.TrackerSnapshot.LastCastCancelledAtMs)
                 || Policy.Motion.MovedRecently(Frame, 150))
             {
                 return false;
@@ -206,10 +209,17 @@ internal readonly ref struct ReaperOgcdContext(
     public float? Distance => FrameQuery.HitboxDistanceYalms(Frame.Player, Target);
     public bool WithinMelee => ReaperPolicy.CanReach(Frame, Slice, Target, Distance is <= MeleeRange);
     public bool WithinRanged => Distance is <= RangedRange;
+    public bool ApproachingMeleeSoon =>
+        Policy.TrackerSnapshot.MeleeEngagement.IsApproachingMeleeSoon(in Target, Distance, MeleeRange);
 
     public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
     public DungeonPackMetrics Pack => Policy.MeasureTrashCached(Frame, in Target);
     public bool PackDying => Pack.IsDungeonTrash && SaveBurst && Pack.IsDyingPack();
+    public bool IsDyingNonBossTarget => TargetQuery.IsDyingNonBossTarget(in Target);
+    public bool IsDyingSingleNonBossAdd => IsDyingNonBossTarget && CircleHits <= 1 && ConeHits <= 1;
+    public bool AutoArcaneCrestEnabled =>
+        SettingQuery.ReadBoolOrDefault(Context, ReaperSettings.AutoArcaneCrest, true);
+    public long GcdRemainingMs => Math.Max(0L, Frame.ExecutionWindow.GcdRemainingMs ?? 0L);
 
     public int CircleHits => Frame.AoeDisabled
         ? 0

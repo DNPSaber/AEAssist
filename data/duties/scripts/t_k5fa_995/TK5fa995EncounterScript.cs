@@ -35,12 +35,14 @@ public sealed class TK5fa995EncounterScript : EncounterModule, IEncounterScript
         ActivatePersistentComponent(new ParhelicCircleComponent(this));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 26060u, HazardShape.Rect, 45f, 15f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 40f, 0.785f, actionId: 26069u, iconId: 0u, tetherId: 0u, isTankBuster: true));
-        ActivatePersistentComponent(new SpreadFromCastComponent(this, 27738u, 5f));
-        ActivatePersistentComponent(new StackWithCastComponent(this, 27737u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
+        ActivatePersistentComponent(new SpreadFromCastComponent(this, 27738u, 5f, suppressHeadmarkerId: 96u));
+        ActivatePersistentComponent(new StackWithCastComponent(this, 27737u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, suppressHeadmarkerId: 161u));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 26063u, HazardShape.Rect, 45f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 26062u, HazardShape.Rect, 20f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: true));
-        ActivatePersistentComponent(new SharedTankbusterComponent(this, 4f, actionId: 26070u, iconId: 0u));
+        ActivatePersistentComponent(new SharedTankbusterComponent(this, 4f, actionId: 26070u, iconId: 259u));
         ActivatePersistentComponent(new CombatHintsComponent(this, [
+            new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 26069u, StatusId = 0u, HeadmarkerId = 218u, Severity = 4, HintCode = "tankbuster" },
+            new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 26060u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 26064u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 26072u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 26071u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -90,13 +92,24 @@ public sealed class TK5fa995EncounterScript : EncounterModule, IEncounterScript
 
     private sealed class WeaponTrackerComponent(EncounterModule module) : EncounterComponent(module)
     {
+        private const uint OidHydaelyn = 0x34EAu;
+        private const uint SidWeaponSwitch = 2273u;
+        private const uint SidMantleSword = 2876u;
+        private const uint SidMantleMage = 2877u;
+        private const uint SidMantleDancer = 2878u;
+
         private enum ShapeKind : byte { None, Circle, Donut, Cross }
         private ShapeKind _shape;
         private Vector2 _originXZ;
         private float _facingRad;
         private float _endSec;
+        private float _timeoutSec;
 
-        public override void Reset() => _shape = ShapeKind.None;
+        public override void Reset()
+        {
+            _shape = ShapeKind.None;
+            _timeoutSec = 0f;
+        }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
         {
@@ -107,28 +120,82 @@ public sealed class TK5fa995EncounterScript : EncounterModule, IEncounterScript
 
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
         {
-            if (status.StatusId != 2273u)
+            if (status.StatusId == SidWeaponSwitch)
+            {
+                if (actor.DataId != 0u && actor.DataId != OidHydaelyn)
+                    return;
+                if (status.ExtraParam == 0x1B4)
+                    _shape = ShapeKind.Circle;
+                else if (status.ExtraParam == 0x1B5)
+                    _shape = ShapeKind.Donut;
+                else
+                    return;
+
+                _originXZ = Module.CurrentBounds.CenterXZ;
+                _facingRad = 0f;
+                _endSec = nowSec + 6.0f;
+                _timeoutSec = _endSec + 2.5f;
                 return;
-            if (status.ExtraParam == 0x1B4)
-                _shape = ShapeKind.Circle;
-            else if (status.ExtraParam == 0x1B5)
-                _shape = ShapeKind.Donut;
-            else
+            }
+
+            // Explicit stance buffs (2876/2877/2878) fire strictly on Hydaelyn (0x34EA) ~2.4s after 2273;
+            // guard by OidHydaelyn so Echoes (0x34EB) applying 2876 on pull never false-trigger Cross.
+            if (actor.DataId != OidHydaelyn)
                 return;
 
-            _originXZ = Module.CurrentBounds.CenterXZ;
-            _facingRad = 0f;
-            _endSec = nowSec + 6f;
+            if (status.StatusId == SidMantleSword)
+            {
+                _shape = ShapeKind.Cross;
+                _originXZ = actor.PosXZ;
+                _facingRad = actor.FacingRad;
+                _endSec = nowSec + 5.0f;
+                _timeoutSec = _endSec + 2.5f;
+            }
+            else if (status.StatusId == SidMantleMage)
+            {
+                _shape = ShapeKind.Circle;
+                _originXZ = Module.CurrentBounds.CenterXZ;
+                _facingRad = 0f;
+                _endSec = nowSec + 4.2f;
+                _timeoutSec = _endSec + 2.5f;
+            }
+            else if (status.StatusId == SidMantleDancer)
+            {
+                _shape = ShapeKind.Donut;
+                _originXZ = Module.CurrentBounds.CenterXZ;
+                _facingRad = 0f;
+                _endSec = nowSec + 4.2f;
+                _timeoutSec = _endSec + 2.5f;
+            }
         }
 
         public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
         {
-            if (status.StatusId != 2273u)
+            if (status.StatusId != SidWeaponSwitch)
+                return;
+            if (actor.DataId != 0u && actor.DataId != OidHydaelyn)
                 return;
             _shape = ShapeKind.Cross;
             _originXZ = actor.PosXZ;
             _facingRad = actor.FacingRad;
             _endSec = nowSec + 6.9f;
+            _timeoutSec = _endSec + 2.5f;
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is not (26255u or 26055u or 26056u))
+                return;
+            _shape = cast.ActionId switch
+            {
+                26055u => ShapeKind.Circle,
+                26056u => ShapeKind.Donut,
+                _ => ShapeKind.Cross
+            };
+            _originXZ = cast.HasLocation ? cast.LocationXZ : (cast.ActionId == 26255u ? caster.PosXZ : Module.CurrentBounds.CenterXZ);
+            _facingRad = cast.ActionId == 26255u ? cast.RotationRad : 0f;
+            _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 0.5f;
+            _timeoutSec = _endSec + 2.5f;
         }
 
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -137,16 +204,23 @@ public sealed class TK5fa995EncounterScript : EncounterModule, IEncounterScript
                 _shape = ShapeKind.None;
         }
 
+        public override void Update(in EncounterWorldView world)
+        {
+            if (_shape != ShapeKind.None && world.NowSec > _timeoutSec)
+                _shape = ShapeKind.None;
+        }
+
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
             if (_shape == ShapeKind.None)
                 return;
-            var start = MathF.Max(world.NowSec, _endSec - 0.35f);
+            var endSec = MathF.Max(_endSec, world.NowSec + 0.25f);
+            var start = MathF.Max(world.NowSec, endSec - 0.35f);
             var spec = _shape switch
             {
-                ShapeKind.Circle => HazardSpec.Circle(_originXZ, 10f, start, _endSec, id: 26055u),
-                ShapeKind.Donut => HazardSpec.Donut(_originXZ, 5f, 40f, start, _endSec, id: 26056u),
-                _ => HazardSpec.Cross(_originXZ, _facingRad, 40f, 5f, start, _endSec, id: 26255u)
+                ShapeKind.Circle => HazardSpec.Circle(_originXZ, 10f, start, endSec, id: 26055u, actionId: 26055u),
+                ShapeKind.Donut => HazardSpec.Donut(_originXZ, 5f, 40f, start, endSec, id: 26056u, actionId: 26056u),
+                _ => HazardSpec.Cross(_originXZ, _facingRad, 40f, 5f, start, endSec, id: 26255u, actionId: 26255u)
             };
             sink.SubmitHazard(in spec);
         }
@@ -154,48 +228,112 @@ public sealed class TK5fa995EncounterScript : EncounterModule, IEncounterScript
 
     private sealed class LightwaveComponent(EncounterModule module) : EncounterComponent(module)
     {
-        private readonly ulong[] _waves = new ulong[8];
+        private const float WaveSpeedYalmsPerSec = 3.08f;
+        private const float ActiveIdleTimeoutSec = 1.5f;
+
+        private struct WaveEntry
+        {
+            public ulong EntityId;
+            public float LastCastSec;
+            public uint HazardId;
+        }
+
+        private readonly WaveEntry[] _waves = new WaveEntry[8];
         private int _count;
 
-        public override void Reset() => _count = 0;
+        public override void Reset()
+        {
+            Array.Clear(_waves, 0, _count);
+            _count = 0;
+        }
 
         public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(26058u);
 
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
-            if (cast.ActionId != 26058u)
+            if (cast.ActionId != 26058u || caster.EntityId == 0UL)
                 return;
             for (var i = 0; i < _count; i++)
             {
-                if (_waves[i] == caster.EntityId)
+                if (_waves[i].EntityId == caster.EntityId)
+                {
+                    _waves[i].LastCastSec = nowSec;
                     return;
+                }
             }
             if (_count < _waves.Length)
-                _waves[_count++] = caster.EntityId;
+            {
+                var hazardId = 0x26058000u ^ unchecked((uint)caster.EntityId) ^ unchecked((uint)(caster.EntityId >> 32));
+                if (hazardId == 0u)
+                    hazardId = 0x26058001u;
+                _waves[_count++] = new WaveEntry
+                {
+                    EntityId = caster.EntityId,
+                    LastCastSec = nowSec,
+                    HazardId = hazardId
+                };
+            }
         }
 
         public override void OnActorDestroyed(in EncounterActor actor, float nowSec)
         {
             for (var i = _count - 1; i >= 0; i--)
             {
-                if (_waves[i] == actor.EntityId)
-                {
-                    var rem = _count - i - 1;
-                    if (rem > 0) Array.Copy(_waves, i + 1, _waves, i, rem);
-                    _count--;
-                }
+                if (_waves[i].EntityId == actor.EntityId)
+                    RemoveAt(i);
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (world.NowSec - _waves[i].LastCastSec > ActiveIdleTimeoutSec)
+                    RemoveAt(i);
             }
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
+            var center = Module.CurrentBounds.CenterXZ;
             for (var i = 0; i < _count; i++)
             {
-                if (!world.TryFindActor(_waves[i], out var w) || w.IsDead)
+                ref readonly var entry = ref _waves[i];
+                if (!world.TryFindActor(entry.EntityId, out var w) || w.IsDead)
                     continue;
-                var spec = HazardSpec.Rect(w.PosXZ, w.FacingRad, 16f, 8f, world.NowSec, world.NowSec + 1.1f, backLengthYalms: 12f, ownerEntityId: w.EntityId, id: 26058u + (uint)i);
-                sink.SubmitHazard(in spec);
+
+                var dir = MechanicsMath.DirectionFromFacing(w.FacingRad);
+                var progressAlong = Vector2.Dot(w.PosXZ - center, dir);
+                if (progressAlong > 32.5f)
+                    continue;
+
+                var movingSpec = HazardSpec.Rect(
+                    w.PosXZ, w.FacingRad, 16f, 8f, world.NowSec, world.NowSec + 1.1f,
+                    backLengthYalms: 12f, ownerEntityId: w.EntityId, id: entry.HazardId, actionId: 26058u) with
+                {
+                    IsMovingOrRotating = true,
+                    MotionRefSec = world.NowSec,
+                    LinearVelocity = dir * WaveSpeedYalmsPerSec
+                };
+                sink.SubmitHazard(in movingSpec);
+
+                if (progressAlong <= 15f)
+                {
+                    var laneOrigin = w.PosXZ + (dir * 16f);
+                    var futureSpec = HazardSpec.Rect(
+                        laneOrigin, w.FacingRad, 28f, 8f, world.NowSec + 0.5f, world.NowSec + 6.5f,
+                        backLengthYalms: 0f, ownerEntityId: w.EntityId, id: entry.HazardId ^ 0x10000000u, actionId: 26058u);
+                    sink.SubmitFutureHazard(in futureSpec);
+                }
             }
+        }
+
+        private void RemoveAt(int index)
+        {
+            var rem = _count - index - 1;
+            if (rem > 0)
+                Array.Copy(_waves, index + 1, _waves, index, rem);
+            _waves[--_count] = default;
         }
     }
 
@@ -235,19 +373,60 @@ public sealed class TK5fa995EncounterScript : EncounterModule, IEncounterScript
                     _targetId = 0UL;
                     _numCasts = 0;
                 }
+                else
+                {
+                    _endSec = nowSec + 1.1f;
+                }
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            if (_targetId != 0UL && world.NowSec > _endSec + 3.0f)
+            {
+                _targetId = 0UL;
+                _numCasts = 0;
             }
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
-            if (_targetId == 0UL || !world.TryFindActor(_targetId, out var t))
+            if (_targetId == 0UL)
                 return;
+
+            var isSelfTarget = _targetId == world.Player.EntityId;
+            EncounterActor target = default;
+            if (isSelfTarget)
+            {
+                if (world.Player.IsDead)
+                    return;
+            }
+            else if (!world.TryFindActor(_targetId, out target) || target.IsDead)
+            {
+                return;
+            }
+
+            var triggerAtSec = MathF.Max(world.NowSec + 0.1f, _endSec);
+            sink.SubmitCombatHint(new CombatHintSpec
+            {
+                Kind = CombatHintKind.PersonalDamage,
+                TargetEntityId = _targetId,
+                TargetPartyMask = PartyBitMask.All8,
+                ActionOrStatusId = 26065u,
+                TriggerAtSec = triggerAtSec,
+                Severity = 4,
+                HintCode = "echoes_stack"
+            });
+
+            if (isSelfTarget)
+                return;
+
             sink.SubmitGoal(new GoalHintSpec
             {
                 Kind = GoalHintKind.StackOnAlly,
-                TargetXZ = t.PosXZ,
+                TargetXZ = target.PosXZ,
                 RadiusYalms = 5.5f,
-                TargetEntityId = t.EntityId,
+                TargetEntityId = target.EntityId,
                 TargetPartyMask = PartyBitMask.All8,
                 Weight = 5f,
                 StartSec = world.NowSec,
@@ -307,12 +486,19 @@ public sealed class TK5fa995EncounterScript : EncounterModule, IEncounterScript
                 _count = 0;
         }
 
+        public override void Update(in EncounterWorldView world)
+        {
+            if (_count > 0 && world.NowSec > _endSec + 2.0f)
+                _count = 0;
+        }
+
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
-            var start = MathF.Max(world.NowSec, _endSec - 0.35f);
+            var endSec = MathF.Max(_endSec, world.NowSec + 0.25f);
+            var start = MathF.Max(world.NowSec, endSec - 0.35f);
             for (var i = 0; i < _count; i++)
             {
-                var spec = HazardSpec.Circle(_centers[i], 6f, start, _endSec, id: 26061u + (uint)i);
+                var spec = HazardSpec.Circle(_centers[i], 6f, start, endSec, id: 0x26061000u + (uint)i, actionId: 26061u);
                 sink.SubmitHazard(in spec);
             }
         }

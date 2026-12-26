@@ -18,14 +18,15 @@ internal static class AnalyticRefiner
         out bool failedNarrowGap,
         out int failFromCell,
         out int failToCell,
-        float earliestThreatSec = float.PositiveInfinity)
+        float earliestThreatSec = float.PositiveInfinity,
+        float minHorizonEndSec = float.NegativeInfinity)
     {
         var emptyHard = HardConstraintBuffer.Empty;
         var inactiveValue = CombatValueField.None;
         return RefineCorridor(
             ws, in domain, startPos, in goal, in emptyHard, in inactiveValue,
             useLayeredObjective: false, inActiveStationAnchor: goal.IsInActiveStationAnchor,
-            speed, nowSec, in cfg, out failedNarrowGap, out failFromCell, out failToCell, earliestThreatSec);
+            speed, nowSec, in cfg, out failedNarrowGap, out failFromCell, out failToCell, earliestThreatSec, minHorizonEndSec);
     }
 
     public static int RefineCorridor(
@@ -43,7 +44,8 @@ internal static class AnalyticRefiner
         out bool failedNarrowGap,
         out int failFromCell,
         out int failToCell,
-        float earliestThreatSec = float.PositiveInfinity)
+        float earliestThreatSec = float.PositiveInfinity,
+        float minHorizonEndSec = float.NegativeInfinity)
     {
         failedNarrowGap = false;
         failFromCell = -1;
@@ -53,6 +55,7 @@ internal static class AnalyticRefiner
         if (len <= 0)
             return 0;
 
+        var effSpeed = speed > 0.1f ? speed : cfg.DefaultPlayerSpeedYalmsPerSec;
         var wpCount = 0;
         var anchor = startPos;
         var anchorTime = 0f;
@@ -70,13 +73,16 @@ internal static class AnalyticRefiner
             var pt = isOutsideRecoveryIntermediate ? cellCenter : domain.ClampWalkable(cellCenter, nowSec + relT);
             // 中间走廊格保留 SIPP 格心做拉直，避免梯度精修把拐点拉入障碍边沿；仅终点格做解析精修。
             var candidate = isLast
-                ? RefinePoint(ws, in domain, pt, startPos, in goal, in hardConstraints, in combatValue, useLayeredObjective, inActiveStationAnchor, nowSec + relT, cfg, earliestThreatSec)
+                ? RefinePoint(ws, in domain, pt, startPos, in goal, in hardConstraints, in combatValue, useLayeredObjective, inActiveStationAnchor, nowSec + relT, cfg, earliestThreatSec, minHorizonEndSec)
                 : pt;
 
             // 若 SIPP 在上一格插入了等待窗口，不得跨等待点做直线拉直，须先落位等待点再从 departT 出发校验。
             if (departT > ws.CorridorArrivalTimes[i - 1] + 0.05f)
             {
+                // 仅当等待至 departT 后仍能在剩余时间 (relT - departT) 内以实际移速抵达 candidate 时，才允许把等待点拉回 anchor。
+                var anchorToCandTravelSec = Vector2.Distance(anchor, candidate) / effSpeed;
                 var canWaitAtAnchor = hasLastClear
+                    && anchorToCandTravelSec <= MathF.Max(0f, relT - departT) + 0.05f
                     && domain.ContainsWalkable(anchor, nowSec + anchorTime)
                     && domain.ContainsWalkable(anchor, nowSec + departT)
                     && EvaluateMinSdfWithDynamicSweep(ws, anchor, nowSec + anchorTime, nowSec + departT, cfg) >= 0f
@@ -197,14 +203,13 @@ internal static class AnalyticRefiner
             var lastCell = ws.CorridorCells[len - 1];
             var lastCenter = CoarseSippPlanner.GetCellCenter(ws, lastCell);
             var lastRelT = ws.CorridorArrivalTimes[len - 1];
-            ws.Waypoints[wpCount] = RefinePoint(ws, in domain, lastCenter, startPos, in goal, in hardConstraints, in combatValue, useLayeredObjective, inActiveStationAnchor, nowSec + lastRelT, cfg, earliestThreatSec);
+            ws.Waypoints[wpCount] = RefinePoint(ws, in domain, lastCenter, startPos, in goal, in hardConstraints, in combatValue, useLayeredObjective, inActiveStationAnchor, nowSec + lastRelT, cfg, earliestThreatSec, minHorizonEndSec);
             ws.WaypointArriveTimes[wpCount] = lastRelT;
             ws.WaypointDepartTimes[wpCount] = lastRelT;
             ws.WaypointModes[wpCount] = TrajectoryMoveMode.Run;
             wpCount++;
         }
 
-        _ = speed;
         ws.WaypointCount = wpCount;
         return wpCount;
     }
@@ -217,14 +222,15 @@ internal static class AnalyticRefiner
         in GoalSpec goal,
         float evalTimeSec,
         in SolverConfig cfg,
-        float earliestThreatSec = float.PositiveInfinity)
+        float earliestThreatSec = float.PositiveInfinity,
+        float minHorizonEndSec = float.NegativeInfinity)
     {
         var emptyHard = HardConstraintBuffer.Empty;
         var inactiveValue = CombatValueField.None;
         return RefinePoint(
             ws, in domain, seed, selfPos, in goal, in emptyHard, in inactiveValue,
             useLayeredObjective: false, inActiveStationAnchor: goal.IsInActiveStationAnchor,
-            evalTimeSec, in cfg, earliestThreatSec);
+            evalTimeSec, in cfg, earliestThreatSec, minHorizonEndSec);
     }
 
     public static Vector2 RefinePoint(
@@ -239,12 +245,15 @@ internal static class AnalyticRefiner
         bool inActiveStationAnchor,
         float evalTimeSec,
         in SolverConfig cfg,
-        float earliestThreatSec = float.PositiveInfinity)
+        float earliestThreatSec = float.PositiveInfinity,
+        float minHorizonEndSec = float.NegativeInfinity)
     {
         var p = domain.ClampWalkable(seed, evalTimeSec);
-        var horizonEndSec = float.IsFinite(earliestThreatSec) && earliestThreatSec > evalTimeSec
-            ? MathF.Max(evalTimeSec + MathF.Max(0.1f, cfg.TerminalDwellSec), earliestThreatSec + 0.1f)
-            : evalTimeSec + MathF.Max(0.1f, cfg.TerminalDwellSec);
+        var horizonEndSec = evalTimeSec + MathF.Max(0.1f, cfg.TerminalDwellSec);
+        if (float.IsFinite(earliestThreatSec) && earliestThreatSec > evalTimeSec)
+            horizonEndSec = MathF.Max(horizonEndSec, earliestThreatSec + 0.1f);
+        if (float.IsFinite(minHorizonEndSec) && minHorizonEndSec > horizonEndSec)
+            horizonEndSec = minHorizonEndSec;
         var deadbandPad = MathF.Max(0f, cfg.ArrivalDeadbandYalms);
         var selfInHazard = ws.ActiveHazardCount > 0
             && EvaluateMinSdfWithDynamicSweep(ws, selfPos, evalTimeSec, horizonEndSec, cfg) < 0f;
@@ -324,7 +333,8 @@ internal static class AnalyticRefiner
         float endTimeSec,
         in SolverConfig cfg,
         bool requireEndWalkable = true,
-        bool allowDelayedSnapshotEscape = false)
+        bool allowDelayedSnapshotEscape = false,
+        bool allowNonMonotonicFiniteExit = false)
     {
         const float ClearThreshold = -0.01f;
         var dist = Vector2.Distance(a, b);
@@ -348,6 +358,7 @@ internal static class AnalyticRefiner
         // 2. 途中才跨入快照缓冲窗（allowDelayedSnapshotEscape）：须持续单调远离且在真实快照 StartSec 前彻底脱出。
         var startOccupiedMask = 0UL;
         var delayedOccupiedMask = 0UL;
+        var finiteExitAllowedMask = 0UL;
         Span<float> startOccSdf = stackalloc float[64];
         Span<float> prevOccSdf = stackalloc float[64];
         for (var i = 0; i < hazardCount; i++)
@@ -373,8 +384,24 @@ internal static class AnalyticRefiner
                 startOccupiedMask |= bit;
                 if (activatesMidWalk)
                     delayedOccupiedMask |= bit;
+                if (allowNonMonotonicFiniteExit
+                    && (h.EndSec - h.StartSec) <= 15.0f
+                    && endTimeSec < h.EndSec - 1e-4f
+                    && (h.SignedDistanceAt(b, endTimeSec) - cfg.SafetyMarginYalms) >= ClearThreshold)
+                {
+                    finiteExitAllowedMask |= bit;
+                }
                 startOccSdf[i] = sdf0;
                 prevOccSdf[i] = sdf0;
+            }
+            else if (activeAtStart && h.EndSec > startTimeSec && h.EndSec < endTimeSec && endTimeSec > startTimeSec + 1e-4f)
+            {
+                // 防止均匀采样步长（约 0.35y / 58ms）跳过即将结束的活跃危险区，导致提前跨入其安全边距（如剩 50ms 的 AoE）。
+                var tEnd = (h.EndSec - startTimeSec) / (endTimeSec - startTimeSec);
+                var pAtEnd = Vector2.Lerp(a, b, tEnd);
+                var sdfAtEnd = h.SignedDistanceAt(pAtEnd, h.EndSec - 1e-4f) - cfg.SafetyMarginYalms;
+                if (sdfAtEnd < ClearThreshold)
+                    return false;
             }
         }
 
@@ -445,7 +472,7 @@ internal static class AnalyticRefiner
                         ? MathF.Max(evalSec, h.StartSec - cfg.SnapshotCushionSec)
                         : evalSec;
                     var sdfDelayed = h.SignedDistanceAt(p, delayCheckSec) - cfg.SafetyMarginYalms;
-                    if (s > 0 && sdfDelayed < prevOccSdf[i] - 0.02f)
+                    if (s > 0 && (finiteExitAllowedMask & bit) == 0UL && sdfDelayed < prevOccSdf[i] - 0.02f)
                         return false;
                     prevOccSdf[i] = sdfDelayed;
                     if (sdfDelayed >= ClearThreshold)
@@ -472,7 +499,7 @@ internal static class AnalyticRefiner
                 else
                 {
                     // 逃离已踩中的危险时须保持 SDF 单调不恶化；一旦脱出则立即清除位标志，禁止再次折返踩入。
-                    if (s > 0 && sdf < prevOccSdf[i] - 0.02f)
+                    if (s > 0 && (finiteExitAllowedMask & bit) == 0UL && sdf < prevOccSdf[i] - 0.02f)
                         return false;
                     prevOccSdf[i] = sdf;
                     if (sdf >= ClearThreshold)

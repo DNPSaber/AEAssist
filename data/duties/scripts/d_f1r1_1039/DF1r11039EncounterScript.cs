@@ -30,6 +30,7 @@ public sealed class DF1r11039EncounterScript : EcsEncounterModule
         b.SimpleAoe(701u, HazardShape.Rect, 18f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.CombatHint(CombatHintKind.Raidwide, actionId: 702u, severity: 2, hintCode: "deadly_thrust_voidzone");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 698u, severity: 2, hintCode: "sticky_web_pod");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: 697u, severity: 2, hintCode: "silkscreen");
     }
 
     protected override void OnInitializeComponents()

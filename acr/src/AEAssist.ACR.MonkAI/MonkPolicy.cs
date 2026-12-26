@@ -19,6 +19,7 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
     internal const long ChakraDebounceMs = 1_500;
     internal const long RangedChakraStallDebounceMs = 3_000;
     internal const byte ChakraHardOvercapThreshold = 9;
+    internal const float EarthsReplyRadius = 15f;
 
     internal static long RiddleOfWindAlignHorizon(long gcdMs) => 3L * gcdMs;
 
@@ -225,8 +226,8 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
     }
 
     /// <summary>
-    /// 构建忽略近战 3 码射程约束的 4 步前瞻武僧身位计划（零堆分配）：
-    /// 覆盖猛豹身形（破碎拳背 / 崩拳·猛豹掌侧）、太阳震脚身形顺序以及 1 层猛豹功力时的可重排备选身位。
+    /// 构建忽略近战 3 码射程约束的 8 步前瞻武僧身位计划（零堆分配）：
+    /// 覆盖猛豹身形（破碎拳背 / 崩拳·猛豹掌侧）、太阳震脚身形顺序与震脚后必杀技→下轮猛豹续接，以及 1 层猛豹功力时的可重排备选身位。
     /// </summary>
     internal MeleePositionalPlan EvaluatePositionalPlan(ICombatFrame frame, ICallbackContext? context)
     {
@@ -289,10 +290,47 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
             var tracker = _tracker.Snapshot;
             var solarOpen = tracker.IsSolarNadiOpen(in gauge);
             var lunarOpen = tracker.IsLunarNadiOpen(in gauge);
-            var wantDistinct = !solarOpen && lunarOpen;
+            var timelineNowMs = tracker.TimelineNowMs(frame);
+            var fightRemainingMs = _timeline.FightRemainingMs(timelineNowMs);
+            var preferDoubleLunarOpener = lunarOpen
+                && !solarOpen
+                && frame.Encounter.IsDungeon != true
+                && (RaidBuffQuery.HasPartyBuffer(frame) || _timeline.HasBurstWindows)
+                && fightRemainingMs > 125_000;
+            if (preferDoubleLunarOpener)
+            {
+                var burst = ReadBurstWindow(frame, target, timelineNowMs, in tracker, level, ReadRaidBuffRemainingCached(frame, target.ObjectId));
+                var ownSince = tracker.BurstCadence.SinceLastOwnBurstMs(frame);
+                preferDoubleLunarOpener = burst.OwnBurstCount <= 1
+                    && (ownSince is null || ownSince <= 15L * gcdMs)
+                    && (_timeline.LastAllowedBurstStartMs(timelineNowMs) is not { } tlBurstStart
+                        || timelineNowMs - tlBurstStart <= 15L * gcdMs);
+            }
+
+            var wantDistinct = level >= MasterfulBlitzLevel
+                && MonkOpenerBlitzPlan.WantDistinct(
+                    MonkSettings.ReadOpenerBlitzPattern(context),
+                    lunarOpen,
+                    solarOpen,
+                    tracker.OpenerBlitzCount,
+                    preferDoubleLunarOpener);
+            var twoDistinctNeedsThird = !wantDistinct
+                && !solarOpen
+                && gauge.BeastChakra1 != MonkBeastChakra.None
+                && gauge.BeastChakra2 != MonkBeastChakra.None
+                && gauge.BeastChakra1 != gauge.BeastChakra2;
+            if (twoDistinctNeedsThird)
+                wantDistinct = true;
+            var sameChakraIsCoeurl = !wantDistinct
+                && gauge.BeastChakra1 == MonkBeastChakra.Coeurl
+                && (gauge.BeastChakra2 == MonkBeastChakra.None || gauge.BeastChakra2 == MonkBeastChakra.Coeurl);
+
             var hasCoeurl = HasBeastChakra(in gauge, MonkBeastChakra.Coeurl);
             var hasOpo = HasBeastChakra(in gauge, MonkBeastChakra.OpoOpo);
             var hasRaptor = HasBeastChakra(in gauge, MonkBeastChakra.Raptor);
+            var opoFury = (int)gauge.OpoOpoFury;
+            var raptorFury = (int)gauge.RaptorFury;
+            var rofActive = HasStatus(frame, RiddleOfFireStatus);
 
             for (var i = 0; i < MeleePositionalPlan.MaxSteps; i++)
             {
@@ -307,19 +345,44 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
 
                 if (pbStacks > 0)
                 {
-                    var pickCoeurlNow = false;
+                    var chosenChakra = MonkBeastChakra.OpoOpo;
                     if (i == 0 && constrainedPrimaryId != 0u)
                     {
                         var primarySide = JobActionPositional.Of(constrainedPrimaryId);
                         if (primarySide is JobActionPositional.Rear or JobActionPositional.Flank)
-                            pickCoeurlNow = true;
+                            chosenChakra = MonkBeastChakra.Coeurl;
+                        else if (constrainedPrimaryId is TrueStrikeId or RisingRaptorId or TwinSnakesId)
+                            chosenChakra = MonkBeastChakra.Raptor;
+                        else
+                            chosenChakra = MonkBeastChakra.OpoOpo;
                     }
-                    else if (wantDistinct && !hasCoeurl && (hasOpo && hasRaptor || (!burstCongested && coeurlFury == 0)))
+                    else if (sameChakraIsCoeurl)
                     {
-                        pickCoeurlNow = true;
+                        chosenChakra = MonkBeastChakra.Coeurl;
+                    }
+                    else if (wantDistinct)
+                    {
+                        if (!rofActive)
+                        {
+                            if (!hasOpo && opoFury == 0) chosenChakra = MonkBeastChakra.OpoOpo;
+                            else if (!hasRaptor && raptorFury == 0) chosenChakra = MonkBeastChakra.Raptor;
+                            else if (!hasCoeurl && coeurlFury == 0) chosenChakra = MonkBeastChakra.Coeurl;
+                            else if (!hasCoeurl) chosenChakra = MonkBeastChakra.Coeurl;
+                            else if (!hasRaptor) chosenChakra = MonkBeastChakra.Raptor;
+                            else chosenChakra = MonkBeastChakra.OpoOpo;
+                        }
+                        else
+                        {
+                            if (!hasOpo && opoFury > 0) chosenChakra = MonkBeastChakra.OpoOpo;
+                            else if (!hasRaptor && raptorFury > 0) chosenChakra = MonkBeastChakra.Raptor;
+                            else if (!hasCoeurl && coeurlFury > 0) chosenChakra = MonkBeastChakra.Coeurl;
+                            else if (!hasRaptor) chosenChakra = MonkBeastChakra.Raptor;
+                            else if (!hasCoeurl) chosenChakra = MonkBeastChakra.Coeurl;
+                            else chosenChakra = MonkBeastChakra.OpoOpo;
+                        }
                     }
 
-                    if (pickCoeurlNow)
+                    if (chosenChakra == MonkBeastChakra.Coeurl)
                     {
                         var side = level >= DemolishLevel && coeurlFury == 0 ? JobActionPositional.Rear : JobActionPositional.Flank;
                         var canReorder = level >= DemolishLevel && coeurlFury == 1;
@@ -337,8 +400,16 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
                     else
                     {
                         steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
-                        if (!hasOpo) hasOpo = true;
-                        else if (!hasRaptor) hasRaptor = true;
+                        if (chosenChakra == MonkBeastChakra.Raptor)
+                        {
+                            hasRaptor = true;
+                            raptorFury = raptorFury == 0 ? 1 : 0;
+                        }
+                        else
+                        {
+                            hasOpo = true;
+                            opoFury = opoFury == 0 ? 1 : 0;
+                        }
                     }
 
                     pbStacks--;
@@ -347,7 +418,27 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
                     continue;
                 }
 
-                steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                // 震脚与必杀技结束后继续沿常规魔猿→盗龙→猛豹推进剩余 8 步视界。
+                if (form == 2)
+                {
+                    var defaultSide = level >= DemolishLevel && coeurlFury == 0 ? JobActionPositional.Rear : JobActionPositional.Flank;
+                    var canReorder = level >= DemolishLevel && coeurlFury == 1;
+                    var altSide = canReorder ? JobActionPositional.Rear : JobActionPositional.None;
+                    ushort altPen = canReorder ? (ushort)40 : (ushort)0;
+                    if (canReorder)
+                        planFlags |= MeleePositionalPlanFlags.HasReorderableCombo;
+                    var sFlags = MeleePositionalStepFlags.Committed | MeleePositionalStepFlags.AllowsTrueNorth;
+                    if (burstCongested)
+                        sFlags |= MeleePositionalStepFlags.WeaveCongested;
+                    steps[count++] = new MeleePositionalStep(stepEta, defaultSide, 60, altSide, altPen, sFlags);
+                    coeurlFury = defaultSide == JobActionPositional.Rear ? 2 : Math.Max(0, coeurlFury - 1);
+                    form = 0;
+                }
+                else
+                {
+                    steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
+                    form++;
+                }
             }
 
             return MeleePositionalPlan.Create(target.ObjectId, publishedAtMs, planFlags, steps[..count]);
@@ -370,14 +461,20 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
                 if (primarySide == JobActionPositional.None)
                 {
                     steps[count++] = new MeleePositionalStep(stepEta, JobActionPositional.None, 0, 0, 0, MeleePositionalStepFlags.None);
-                    if (constrainedPrimaryId == MasterfulBlitz.CanonicalId)
+                    if (constrainedPrimaryId is MasterfulBlitzId or ElixirFieldId or ElixirBurstId
+                        or FlintStrikeId or RisingPhoenixId or CelestialRevolutionId
+                        or TornadoKickId or PhantomRushId)
                     {
                         blitzReady = false;
                         form = 0;
                     }
-                    else if (constrainedPrimaryId != FiresReply.CanonicalId
-                        && constrainedPrimaryId != WindsReply.CanonicalId
-                        && constrainedPrimaryId != SixSidedStar.CanonicalId
+                    else if (constrainedPrimaryId == FiresReplyId)
+                    {
+                        // 乾坤斗气弹清除当前身形并赋予无相身形，下一步回到魔猿（避免残余猛豹身形触发虚假提前真北）。
+                        form = 0;
+                    }
+                    else if (constrainedPrimaryId != WindsReplyId
+                        && constrainedPrimaryId != SixSidedStarId
                         && form < 2)
                     {
                         form++;
@@ -653,7 +750,7 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
                 && FrameQuery.HpPercent(member) is { } hp
                 && hp <= threshold
                 && frame.Player.PositionYalms is { } origin
-                && new AoeCircle(origin, CircleRadius).Contains(member))
+                && new AoeCircle(origin, EarthsReplyRadius).Contains(member))
             {
                 return true;
             }

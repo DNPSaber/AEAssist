@@ -335,7 +335,7 @@ public sealed class Q1EncounterScript : EcsEncounterModule
                     shape = HazardShape.Circle;
                     p1 = 3f;
                     p2 = 0f;
-                    useCastLoc = false;
+                    useCastLoc = true;
                     break;
                 case Aid.BladeOfFirstLight1:
                 case Aid.BladeOfFirstLight2:
@@ -398,9 +398,10 @@ public sealed class Q1EncounterScript : EcsEncounterModule
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var e = ref _entries[i];
+                var weight = e.ActionId == Aid.BoundsOfSin ? 4.0f : 1.0f;
                 var hazard = e.Shape == HazardShape.Rect
-                    ? HazardSpec.Rect(e.OriginXZ, e.FacingRad, e.Param1, e.Param2, e.StartSec, e.EndSec, id: e.HazardId)
-                    : HazardSpec.Circle(e.OriginXZ, e.Param1, e.StartSec, e.EndSec, id: e.HazardId);
+                    ? HazardSpec.Rect(e.OriginXZ, e.FacingRad, e.Param1, e.Param2, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight, actionId: e.ActionId)
+                    : HazardSpec.Circle(e.OriginXZ, e.Param1, e.StartSec, e.EndSec, id: e.HazardId, dangerWeight: weight, actionId: e.ActionId);
                 sink.SubmitHazard(in hazard);
             }
         }
@@ -601,7 +602,8 @@ public sealed class Q1EncounterScript : EcsEncounterModule
                     world.NowSec,
                     line.NextExplosionSec,
                     id: 0x21000u + line.LineId,
-                    isTrailingWave: true);
+                    isTrailingWave: true,
+                    actionId: Aid.ScourgingBlazeFirst);
                 sink.SubmitHazard(in current);
 
                 var futureMax = Math.Min(2, line.ExplosionsLeft - 1);
@@ -615,7 +617,8 @@ public sealed class Q1EncounterScript : EcsEncounterModule
                         fStart,
                         fEnd,
                         id: 0x22000u + line.LineId * 4u + (uint)f,
-                        isTrailingWave: true);
+                        isTrailingWave: true,
+                        actionId: Aid.ScourgingBlazeRest);
                     sink.SubmitFutureHazard(in future);
                 }
             }
@@ -776,8 +779,8 @@ public sealed class Q1EncounterScript : EcsEncounterModule
             if (!_active)
                 return;
             var hazard = _isCircle
-                ? HazardSpec.Circle(ArenaCenterXZ, 8f, _startSec, _endSec, id: 0x30001u)
-                : HazardSpec.Donut(ArenaCenterXZ, 8f, 30f, _startSec, _endSec, id: 0x30002u);
+                ? HazardSpec.Circle(ArenaCenterXZ, 8f, _startSec, _endSec, id: 0x30001u, actionId: Aid.BoundsOfSinEndCircle)
+                : HazardSpec.Donut(ArenaCenterXZ, 8f, 30f, _startSec, _endSec, id: 0x30002u, actionId: Aid.BoundsOfSinEndDonut);
             sink.SubmitHazard(in hazard);
         }
 
@@ -1102,7 +1105,7 @@ public sealed class Q1EncounterScript : EcsEncounterModule
         {
             for (var i = 0; i < puddles.Length; i++)
             {
-                var h = HazardSpec.Circle(puddles[i], radii[i], startSec, endSec, id: idBase + (uint)i, targetPartyMask: mask);
+                var h = HazardSpec.Circle(puddles[i], radii[i], startSec, endSec, id: idBase + (uint)i, targetPartyMask: mask, actionId: Aid.DrainAether1);
                 sink.SubmitHazard(in h);
             }
         }
@@ -1468,7 +1471,19 @@ public sealed class Q1EncounterScript : EcsEncounterModule
             if (cast.ActionId != Aid.SearingChains || _count == 0)
                 return;
 
-            // Remove oldest bait on resolution; position matching is unavailable without world view here.
+            // Match by target entity ID so duplicate or out-of-order 44144 resolutions do not drop active crosses early.
+            if (cast.TargetEntityId != 0UL)
+            {
+                for (var i = 0; i < _count; i++)
+                {
+                    if (_baits[i].TargetId == cast.TargetEntityId)
+                    {
+                        RemoveAt(i);
+                        return;
+                    }
+                }
+                return;
+            }
             RemoveAt(0);
         }
 
@@ -1507,7 +1522,9 @@ public sealed class Q1EncounterScript : EcsEncounterModule
                     selfAffected = true;
                     continue;
                 }
-                var cross = HazardSpec.Cross(target.PosXZ, 0f, 50f, 3f, b.StartSec, b.EndSec, HazardCertainty.AllyOwnedDynamic, target.EntityId, id: 0x60000u + (uint)i);
+                // Gate cross warning to 1.8s before snapshot so moving allies do not cause 5.6s of arena-wide oscillation.
+                var startSec = MathF.Max(world.NowSec, b.EndSec - 1.8f);
+                var cross = HazardSpec.Cross(target.PosXZ, 0f, 50f, 3f, startSec, b.EndSec, HazardCertainty.AllyOwnedDynamic, target.EntityId, id: 0x60000u + (uint)i, dangerWeight: 3.5f, actionId: Aid.SearingChains);
                 sink.SubmitHazard(in cross);
             }
 
@@ -1778,7 +1795,8 @@ public sealed class Q1EncounterScript : EcsEncounterModule
                         _spreadEndSec,
                         HazardCertainty.AllyOwnedDynamic,
                         member.EntityId,
-                        id: 0x80000u + (uint)i);
+                        id: 0x80000u + (uint)i,
+                        actionId: Aid.ShacklesOfGreaterSanctity);
                     sink.SubmitHazard(in spread);
                 }
             }
@@ -1805,7 +1823,8 @@ public sealed class Q1EncounterScript : EcsEncounterModule
                         healer.EntityId,
                         id: 0x81001u,
                         dangerWeight: 0.4f,
-                        targetPartyMask: selfMask);
+                        targetPartyMask: selfMask,
+                        actionId: Aid.ShacklesOfGreaterSanctity);
                     sink.SubmitHazard(in avoid);
                 }
             }
@@ -2122,7 +2141,7 @@ public sealed class Q1EncounterScript : EcsEncounterModule
                 });
 
                 var radius = 4f * (MathF.Max(0.5f, actor.HitboxRadius) / 2.6f);
-                var aura = HazardSpec.Circle(actor.PosXZ, radius, world.NowSec, world.NowSec + 1f, id: 0xA1000u + auraIdx++);
+                var aura = HazardSpec.Circle(actor.PosXZ, radius, world.NowSec, world.NowSec + 1f, id: 0xA1000u + auraIdx++, actionId: Oid.Flameborn);
                 sink.SubmitHazard(in aura);
             }
         }
@@ -2255,7 +2274,7 @@ public sealed class Q1EncounterScript : EcsEncounterModule
             else if (world.Player.EntityId != _bearerId && !isImmune && _stacks < 10)
             {
                 var selfMask = selfSlot >= 0 ? PartyBitMask.FromSlot(selfSlot) : PartyBitMask.All8;
-                var avoid = HazardSpec.Circle(bearer.PosXZ, 4f, world.NowSec, world.NowSec + 1f, HazardCertainty.AllyOwnedDynamic, bearer.EntityId, id: 0xB0001u, dangerWeight: 0.5f, targetPartyMask: selfMask);
+                var avoid = HazardSpec.Circle(bearer.PosXZ, 4f, world.NowSec, world.NowSec + 1f, HazardCertainty.AllyOwnedDynamic, bearer.EntityId, id: 0xB0001u, dangerWeight: 0.5f, targetPartyMask: selfMask, actionId: Aid.CrimeAndPunishmentVisual);
                 sink.SubmitHazard(in avoid);
             }
         }

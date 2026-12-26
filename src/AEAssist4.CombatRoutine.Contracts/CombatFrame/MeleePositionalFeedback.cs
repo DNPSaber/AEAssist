@@ -164,7 +164,23 @@ public readonly record struct MeleePositionalFeedback
     /// <summary>宿主最终采纳并向机制/浮层/IPC 广播的有效期望身位（0=无, 1=背, 2=侧）。</summary>
     public byte EffectiveDesiredSide { get; init; }
 
-    // Tail padding 33..39 (7 B, natural 8-byte struct alignment -> 40 B total)
+    // Offset 33 (1 B)
+    /// <summary>下一个实际身位落点（<see cref="HorizonPositionalEtaMs"/>）处各身位扇区的预测安全可达掩码（含落点驻留安全窗）。</summary>
+    public PositionalSectorMask SafeSectorsAtHorizonMask { get; init; }
+
+    // Offset 34 (1 B)
+    /// <summary>前瞻视界内（含 Step[0] 为非身位起手分支时）推荐优先选择的后续身位分支（0=无建议, 1=背, 2=侧）。</summary>
+    public byte HorizonRecommendedSide { get; init; }
+
+    // Offset 35 (1 B)
+    /// <summary>前瞻身位计划 Steps[0..7] 各自在落点时刻安全可达的 8 位位掩码（bit i 置 1 表示第 i 步安全可达）。</summary>
+    public byte StepSafeMask { get; init; }
+
+    // Offset 36..37 (2 B)
+    /// <summary><see cref="SafeSectorsAtHorizonMask"/> 对应的下一个实际身位落点预计毫秒（钳位至 <see cref="ushort.MaxValue"/>）。</summary>
+    public ushort HorizonPositionalEtaMs { get; init; }
+
+    // Tail padding 38..39 (2 B, natural 8-byte struct alignment -> 40 B total)
 
     /// <summary>空反馈默认值（<see cref="IsAvailable"/> 为 false，消费方安全降级）。</summary>
     public static MeleePositionalFeedback None => default;
@@ -195,4 +211,10 @@ public readonly record struct MeleePositionalFeedback
 
     /// <summary>判断给定单字节身位在下一身位落点时刻是否预测安全可达。</summary>
     public bool IsSideSafeAtNextPos(byte side) => SafeSectorsAtNextPosMask.ContainsSide(side);
+
+    /// <summary>判断给定单字节身位在下一个实际身位前瞻落点时刻是否预测安全可达。</summary>
+    public bool IsSideSafeAtHorizon(byte side) => SafeSectorsAtHorizonMask.ContainsSide(side);
+
+    /// <summary>判断前瞻计划第 <paramref name="index"/> 步（0..7）在落点时刻是否预测安全可达。</summary>
+    public bool IsStepSafe(int index) => (uint)index < MeleePositionalPlan.MaxSteps && (StepSafeMask & (1 << index)) != 0;
 }

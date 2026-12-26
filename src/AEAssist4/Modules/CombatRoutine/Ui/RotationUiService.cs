@@ -330,6 +330,11 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
     private long _lastGateObservedMs;
 
     public IRotationUiSession? Current => _current;
+    internal bool DisableInPvp => _configuration.DisableInPvp;
+
+    internal static IReadOnlyList<StandalonePanelDescriptor> GetStandalonePanels(IRotationUiSession ui)
+        => ui is Session active ? active.StandalonePanels : [];
+
     public HotkeyGateDiagnosisSnapshot LastGateDiagnosis => new(_gateSequence, _lastGateReason, _lastGateChord, _lastGateObservedMs);
     public IRotationUiSession CreateSession(RotationIdentity identity, PackageSessionKey sessionKey, string directory, RotationUi definition, IReadOnlySet<string> commands, ActionCatalog? catalog = null, IReadOnlyList<StandalonePanelDescriptor>? standalonePanels = null) => new Session(identity, sessionKey, directory, definition, commands, catalog ?? ActionCatalog.Empty, standalonePanels ?? [], this);
     public void SetCurrent(IRotationUiSession? session)
@@ -454,6 +459,7 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
         public RotationUi Definition { get; }
         public ActionCatalog Catalog { get; }
         public IReadOnlyList<OverlayPane> Panes => _effectivePanes;
+        internal IReadOnlyList<StandalonePanelDescriptor> StandalonePanels => _standalonePanels;
         public IReadOnlyList<CustomHotkeyDefinition> CustomHotkeys => _customHotkeys;
         public IReadOnlyList<RotationHotkey> AllHotkeys => _allHotkeys;
         public long CustomHotkeysVersion => _customHotkeysVersion;

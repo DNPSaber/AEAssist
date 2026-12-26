@@ -3209,6 +3209,236 @@ public sealed class ReaperCombatRunTests
         Assert.NotEqual("communio", communioFallback.Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void CommunioHardcastGuardsDdProtectionProactiveArcaneCrestAndFeintFollowUpWork()
+    {
+        var frozen = FreezeReaperRotation();
+        var lifecycle = new LifecycleContext(1, default);
+        var ctx = new ResolverContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:reaper-gcd"];
+        var ogcd = frozen.ResolverHandlers["Ogcd:reaper-ogcd"];
+
+        // 1. WorldHints.MaxCastTimeMs = 900ms < 1300ms 团契读条：禁止起手团契；附体临期（<=2.5s）直接倾泻瞬发收割防夜游魂过期。
+        var tightCastCommunio = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 1, 2_000),
+            isBoss: true,
+            statuses:
+            [
+                new(1, EnshroudedStatus, 1, 2_000, 1),
+                new(Enemy, DeathsDesignStatus, 1, 20_000, 1),
+            ]) with
+        {
+            WorldHints = new WorldHints { IsAvailable = true, MaxCastTimeMs = 900 }
+        };
+        frozen.Update?.Invoke(tightCastCommunio, lifecycle);
+        var urgentReaping = gcd(tightCastCommunio, ctx);
+        Assert.Equal(ResolverOutcome.Execute, urgentReaping.Outcome);
+        Assert.NotEqual("communio", urgentReaping.Intent.ActionKey.Value);
+
+        // 2. 团契刚被 CastCancelled 且存在移动压力（IsPositionSafe == false）：450ms 内防抖不复读团契。
+        var cancelEvent = new CombatEvent(CombatEventKind.CastCancelled, 1, CommunioId, 5_000, 0, 1);
+        var cancelFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 1, 8_000),
+            isBoss: true,
+            statuses:
+            [
+                new(1, EnshroudedStatus, 1, 8_000, 1),
+                new(Enemy, DeathsDesignStatus, 1, 20_000, 1),
+            ]) with
+        {
+            Header = new(5_000, 1, 1),
+            Events = new CombatEventBatch(4_900, 5_000, new EventLoss(EventLossKind.Complete, null), new[] { cancelEvent }),
+            WorldHints = new WorldHints { IsAvailable = true, IsPositionSafe = false, MaxCastTimeMs = 2_000 }
+        };
+        frozen.Update?.Invoke(cancelFrame, lifecycle);
+        var debouncedCommunio = gcd(cancelFrame with { Header = new(5_200, 1, 1) }, ctx);
+        Assert.NotEqual("communio", debouncedCommunio.Outcome == ResolverOutcome.Execute ? debouncedCommunio.Intent.ActionKey.Value : string.Empty);
+
+        // 3. 停手 5s 播魂种同样受 MaxCastTimeMs < 5000ms 约束。
+        var shortCastSoulsowBase = BuildReaperFrame(frozen.ActionCatalog, new ReaperGauge(0, 0, 0, 0, 0), inCombat: true, moving: false);
+        var shortCastSoulsow = shortCastSoulsowBase with
+        {
+            CurrentTarget = default,
+            Entities = shortCastSoulsowBase.Entities.ToArray()
+                .Select(e => e.ObjectId == Enemy ? e with { IsTargetable = false } : e)
+                .ToArray(),
+            WorldHints = new WorldHints { IsAvailable = true, MaxCastTimeMs = 3_000 }
+        };
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(shortCastSoulsow, ctx).Outcome);
+
+        // 4. 死亡烙印剩余 1200ms < GcdRemainingMs(1800)：暂缓隐匿挥割，防止锁定妖异之镰后绞决/缢杀裸吃断烙印。
+        var shortDdBloodStalk = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(50, 0, 0, 0, 0),
+            isBoss: true,
+            statuses: [new(Enemy, DeathsDesignStatus, 1, 1_200, 1)],
+            actionOverride: s => s.CanonicalId is ArcaneCircleId or GluttonyId or EnshroudId or TrueNorthId or ArcaneCrestId
+                || s.ActionKey.Value == "potion"
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 60_000 }
+                : s) with
+        {
+            ExecutionWindow = BuildReaperFrame(frozen.ActionCatalog, new ReaperGauge(50, 0, 0, 0, 0)).ExecutionWindow with
+            {
+                GcdRemainingMs = 1_800,
+                CanSubmitGcd = false,
+                CanSubmitOgcd = true,
+                RemainingWeaveCapacity = 2,
+            }
+        };
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(shortDdBloodStalk, ctx).Outcome);
+
+        // 5. 夜游魂 >= 2 层切目标/断烙印且剩余 >= 7s：先补死亡之影再继续收割；且 3 层断烙印时暂缓祭牲等烙印落地。
+        var enshroudTwoStackNoDd = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 2, 8_000),
+            isBoss: true,
+            statuses: [new(1, EnshroudedStatus, 1, 8_000, 1)]);
+        var recoverDd = gcd(enshroudTwoStackNoDd, ctx);
+        Assert.Equal(ResolverOutcome.Execute, recoverDd.Outcome);
+        Assert.Equal("shadow-of-death", recoverDd.Intent.ActionKey.Value);
+
+        var sacrificiumNoDd = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 3, 10_000),
+            isBoss: true,
+            statuses:
+            [
+                new(1, EnshroudedStatus, 1, 10_000, 1),
+                new(1, AEAssist4.Jobs.Reaper.ReaperJobFacts.OblatioStatus, 1, 10_000, 1),
+            ],
+            actionOverride: s => s.CanonicalId == ArcaneCircleId
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 60_000 }
+                : s);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(sacrificiumNoDd, ctx).Outcome);
+
+        // 6. 团本残血单目标非首领小怪（8% HP）：不挂死亡之影，且濒临过期的 WaxingSlice 连击（2000ms）优先于非满层灵魂切割完成 InfernalSlice。
+        var dyingRaidAdd = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(50, 0, 0, 0, 0),
+            inBossBattle: true,
+            isBoss: false,
+            isDummy: false,
+            targetHp: 8_000,
+            targetMaxHp: 100_000,
+            actionOverride: s => s.CanonicalId is ArcaneCircleId or EnshroudId or BloodStalkId or TrueNorthId or ArcaneCrestId
+                || s.ActionKey.Value == "potion"
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 60_000 }
+                : s);
+        var dyingAddGcd = gcd(dyingRaidAdd, ctx);
+        Assert.Equal(ResolverOutcome.Execute, dyingAddGcd.Outcome);
+        Assert.NotEqual("shadow-of-death", dyingAddGcd.Intent.ActionKey.Value);
+        var dyingAddGluttonyFrame = dyingRaidAdd with
+        {
+            Statuses = new[] { new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 20_000, 1) }
+        };
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(dyingAddGluttonyFrame, ctx).Outcome);
+
+        var expiringWaxing = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(20, 0, 0, 0, 0),
+            isBoss: true,
+            statuses: [new(Enemy, DeathsDesignStatus, 1, 25_000, 1)],
+            actionOverride: s => s.CanonicalId == SoulSliceId
+                ? s with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = 20_000 }
+                : s.CanonicalId == GluttonyId
+                    ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 }
+                    : s) with
+        {
+            Player = BuildReaperFrame(frozen.ActionCatalog, new ReaperGauge(20, 0, 0, 0, 0)).Player with
+            {
+                Combo = new ComboSnapshot(WaxingSliceId, 2_000)
+            }
+        };
+        var finishInfernal = gcd(expiringWaxing, ctx);
+        Assert.Equal(ResolverOutcome.Execute, finishInfernal.Outcome);
+        Assert.Equal("infernal-slice", finishInfernal.Intent.ActionKey.Value);
+
+        // 7. 牵制与神秘纹同时就绪且余量充足（2500ms）：Mitigation 返回 Feint 时置 IsPreparation=true 防止遮蔽神秘纹。
+        var mitFrame = BuildReaperFrame(frozen.ActionCatalog, new ReaperGauge(0, 0, 0, 0, 0), isBoss: true) with
+        {
+            Header = new(5_000, 1, 1),
+            ExecutionWindow = BuildReaperFrame(frozen.ActionCatalog, new ReaperGauge(0, 0, 0, 0, 0)).ExecutionWindow with
+            {
+                GcdRemainingMs = 1_500,
+                RemainingWeaveCapacity = 2,
+                WeaveLockBudgetMs = 600,
+                EstimatedLatencyMs = 50,
+                SafetyMarginMs = 50,
+            }
+        };
+        var feintMit = frozen.Mitigation!(mitFrame, ctx, new MitigationRequest(Enemy, 1_000, 7_500));
+        Assert.NotNull(feintMit);
+        Assert.Equal("feint", feintMit.Value.ActionKey.Value);
+        Assert.True(feintMit.Value.IsPreparation);
+
+        // 8. 主动神秘纹（独立于 AutoMitigationEnabled）：全屏 AoE 前自动穿插，受 auto-arcane-crest 开关控制，且无目标停手全屏同样生效。
+        var proactiveCrestFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            isBoss: true,
+            statuses: [new(Enemy, DeathsDesignStatus, 1, 25_000, 1)],
+            actionOverride: s => s.CanonicalId == ArcaneCrestId
+                ? s
+                : s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 60_000 }) with
+        {
+            AutoMitigationEnabled = false,
+            WorldHints = new WorldHints { IsAvailable = true, NextRaidwideInMs = 2_500 }
+        };
+        var proactiveCrest = ogcd(proactiveCrestFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, proactiveCrest.Outcome);
+        Assert.Equal("arcane-crest", proactiveCrest.Intent.ActionKey.Value);
+
+        var crestDisabledCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["auto-arcane-crest"] = SettingValue.FromBool(false)
+        });
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(proactiveCrestFrame, crestDisabledCtx).Outcome);
+
+        var downtimeCrestFrame = proactiveCrestFrame with
+        {
+            CurrentTarget = default,
+            Entities = proactiveCrestFrame.Entities.ToArray()
+                .Select(e => e.ObjectId == Enemy ? e with { IsTargetable = false } : e)
+                .ToArray()
+        };
+        var downtimeCrest = ogcd(downtimeCrestFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, downtimeCrest.Outcome);
+        Assert.Equal("arcane-crest", downtimeCrest.Intent.ActionKey.Value);
+
+        // 9. 夜游魂附体期间：不穿插主动神秘纹（避免挤占 1.5s 单插窗）；远距离圈剩余 <= 4.7s 时禁止勾刃锁死末段团契窗。
+        var enshroudCrestFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 3, 12_000),
+            isBoss: true,
+            statuses:
+            [
+                new(1, EnshroudedStatus, 1, 12_000, 1),
+                new(Enemy, DeathsDesignStatus, 1, 25_000, 1),
+            ],
+            actionOverride: s => s.CanonicalId == ArcaneCrestId
+                ? s
+                : s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 60_000 }) with
+        {
+            AutoMitigationEnabled = false,
+            WorldHints = new WorldHints { IsAvailable = true, NextRaidwideInMs = 2_500 }
+        };
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(enshroudCrestFrame, ctx).Outcome);
+
+        var enshroudFarExpiring = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 2, 3_500),
+            distance: 16f,
+            isBoss: true,
+            statuses:
+            [
+                new(1, EnshroudedStatus, 1, 3_500, 1),
+                new(Enemy, DeathsDesignStatus, 1, 25_000, 1),
+            ]);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(enshroudFarExpiring, ctx).Outcome);
+    }
+
     private static SimulatedCombatWorld World(byte level = 100, int enemies = 1, float distance = 2.5f)
     {
         var pack = JobCatalog.For(JobId.Reaper)!;

@@ -31,6 +31,10 @@ internal static class MonkOgcdRules
             "mnk.ogcd.personal-defense",
             OgcdPersonalDefense),
         PriorityPhase<MonkOgcdContext>.Rule(
+            "mnk.ogcd.true-north-approach",
+            OgcdApproachTrueNorth,
+            guard: static (in MonkOgcdContext ctx) => !ctx.HasUptime && !ctx.IsDowntimeQueueBlocked),
+        PriorityPhase<MonkOgcdContext>.Rule(
             "mnk.ogcd.howling-fist-ranged",
             OgcdHowlingFistRanged,
             guard: static (in MonkOgcdContext ctx) => !ctx.HasUptime),
@@ -345,6 +349,7 @@ internal static class MonkOgcdRules
                 ? ctx.RofCd <= preBurstLeadMs
                 : ctx.RofCd == 0);
         var pbAllowedInTrash = !ctx.BossNearlyDead
+            && !(ctx.IsDyingNonBossTarget && !nearCap && !ctx.FightEnding)
             && (!ctx.TrashSave
                 || (!ctx.Pack.IsDyingPack()
                     && ((pbState?.MaximumCharges ?? 1) < 2 || nearCap)));
@@ -353,6 +358,10 @@ internal static class MonkOgcdRules
 
         return ResolverResult.NoDecision;
     }
+
+    // 1a. 脱离近战但在 8 码趋近范围或规划器下发指令时允许提前穿插自身增益真北（不受 HasUptime 阶段门控阻断）。
+    private static ResolverResult OgcdApproachTrueNorth(in MonkOgcdContext ctx) =>
+        ctx.Target is { } target ? EvaluateTrueNorthCore(in ctx, in target) : ResolverResult.NoDecision;
 
     // 3a. 爆发拥挤提前真北：仅当宿主全局真北规划器确认身位锁窗并下发 EarlyWeaveNow 时抢先穿插。
     private static ResolverResult OgcdEarlyTrueNorth(in MonkOgcdContext ctx)
@@ -372,20 +381,31 @@ internal static class MonkOgcdRules
 
     private static ResolverResult EvaluateTrueNorthCore(in MonkOgcdContext ctx, in EntitySnapshot target)
     {
-        if (ctx.MeleeReachable && ctx.Level >= TrueNorthLevel)
+        if (ctx.Level < TrueNorthLevel)
+            return ResolverResult.NoDecision;
+
+        var feedback = ctx.Frame.WorldHints.MeleePositional;
+        if (!MeleePositionalQuery.CanWeaveSelfBuffTrueNorthInRange(
+            ctx.MeleeReachable,
+            ctx.Distance,
+            ctx.ApproachingMeleeSoon,
+            in feedback,
+            target.ObjectId))
         {
-            var requiredSide = ctx.Policy.EvaluateDesiredPositional(ctx.Frame, ctx.Context);
-            if (MeleePositionalQuery.ShouldWeaveTrueNorth(
-                ctx.Frame,
-                in TrueNorth,
-                in target,
-                requiredSide,
-                ctx.Frame.WorldHints.MeleePositional,
-                downtimeInMs: ctx.DowntimeInMs,
-                debounceMs: MonkPolicy.TrueNorthDebounceMs))
-            {
-                return MonkPolicy.SelfOgcd(TrueNorth);
-            }
+            return ResolverResult.NoDecision;
+        }
+
+        var plan = ctx.Policy.EvaluatePositionalPlan(ctx.Frame, ctx.Context);
+        if (MeleePositionalQuery.ShouldWeaveTrueNorth(
+            ctx.Frame,
+            in TrueNorth,
+            in target,
+            in plan,
+            in feedback,
+            downtimeInMs: ctx.DowntimeInMs,
+            debounceMs: MonkPolicy.TrueNorthDebounceMs))
+        {
+            return MonkPolicy.SelfOgcd(TrueNorth);
         }
 
         return ResolverResult.NoDecision;

@@ -333,6 +333,180 @@ public sealed class MeleePositionalMechanicsTests
     }
 
     [Fact]
+    public void CombatValueFieldCanonicalCornerRadiusPreventsChordShrinkageDriftAndProvidesStayHysteresis()
+    {
+        var field = CombatValueField.CreateMelee(
+            targetPosXZ: Vector2.Zero,
+            targetHitboxRadiusYalms: 2.0f,
+            targetFacingRad: 0f,
+            desiredPositional: PositionalSide.Rear,
+            meleeReachYalms: 3.0f,
+            preferredCornerSign: -1);
+
+        Span<Vector2> candA = stackalloc Vector2[24];
+        Span<Vector2> candB = stackalloc Vector2[24];
+        // 沿弦行进时的两个不同半径采样点：候选主身位角点必须保持固定 Boss 相对半径，绝不随当前站位向内收缩漂移。
+        var posA = new Vector2(4.5f, -1.6f); // r ≈ 4.78
+        var posB = new Vector2(3.3f, -2.3f); // r ≈ 4.02
+        var countA = field.EmitValueCandidates(posA, candA);
+        var countB = field.EmitValueCandidates(posB, candB);
+        Assert.True(countA >= 2 && countB >= 2);
+        // cand[0] 为玩家当前方向投影点，cand[1] 为主身位固定规范半径角点。
+        Assert.True(Vector2.Distance(candA[1], candB[1]) < 1e-4f,
+            $"Expected canonical Rear corner to stay fixed across chord positions, got A={candA[1]} vs B={candB[1]}.");
+        Assert.True(field.IsWithinPositionalSector(candA[1]));
+        Assert.True(field.IsWithinAttackRange(candA[1]));
+
+        // 140°（位于背面 135° 交界线内侧 5°）：处于 3° 合法保持带内，但未达到 7.5° 目标内缩线，验证双滞回带防边界抖动。
+        var angle140 = 140f * (MathF.PI / 180f);
+        var pt140 = new Vector2(MathF.Sin(angle140) * 3.5f, MathF.Cos(angle140) * 3.5f);
+        Assert.True(field.IsWithinLegalPositionalSector(pt140));
+        Assert.False(field.IsWithinPositionalSector(pt140));
+    }
+
+    [Fact]
+    public void FeasibilityEvaluatorSeamPairedCornerPrefersWingWithSafeNextStepFlank()
+    {
+        var arena = ArenaBounds.CreateCircle(Vector2.Zero, 20f);
+        var domain = WalkableDomain.FromArena(arena);
+
+        // Step[0]=背面 @1.2s，Step[1]=侧面 @3.4s；未来危险在 T+3.1s..3.8s 封锁右翼侧面 (-X)，左翼 (+X) 对背+侧全程安全。
+        ReadOnlySpan<HazardPrimitive> future =
+        [
+            HazardPrimitive.CreateCircle(new Vector2(-4.5f, -1.0f), radiusYalms: 3.2f, startSec: 13.1f, endSec: 13.8f, id: 401u)
+        ];
+        Span<MeleePositionalStep> steps =
+        [
+            new MeleePositionalStep(1200, JobActionPositional.Rear, 50),
+            new MeleePositionalStep(3400, JobActionPositional.Flank, 50)
+        ];
+        var plan = MeleePositionalPlan.Create(1UL, 10_000, MeleePositionalPlanFlags.None, steps);
+
+        var res = MeleePositionalFeasibilityEvaluator.Evaluate(
+            in domain,
+            ReadOnlySpan<HazardPrimitive>.Empty,
+            future,
+            HardConstraintBuffer.Empty,
+            bossPosXZ: Vector2.Zero,
+            bossFacingRad: 0f,
+            combinedHitboxYalms: 2.0f,
+            meleeReachYalms: 3.0f,
+            playerPosXZ: new Vector2(-2.2f, -3.2f), // 距右翼更近，但右翼 Step[1] 侧面会被封锁
+            moveSpeedYps: 6.0f,
+            nowSec: 10.0f,
+            safetyMarginYalms: 0.25f,
+            snapshotCushionSec: 0.45f,
+            bossIsOmnidirectional: false,
+            in plan,
+            preferredCornerSign: 0);
+
+        Assert.Equal(-1, res.BestCornerSign);
+    }
+
+    [Fact]
+    public void FeasibilityEvaluatorMultiStepHorizonDetectsPostLandingDwellHazardAndRecommendsAlternate()
+    {
+        var arena = ArenaBounds.CreateRect(Vector2.Zero, 15f, 15f);
+        var domain = WalkableDomain.FromArena(arena);
+
+        // Step[0]=刃风(无), Step[1]=阵风(无), Step[2]=月光(背@4.4s，可无损重排侧), Step[3..7]=后续连段。
+        // 背面半场刀在 T+4.75s..5.50s 落点（仅晚于月光 0.35s < PostLandingDwellSec 0.65s），必须判定月光背面不安全并推荐侧面。
+        ReadOnlySpan<HazardPrimitive> future =
+        [
+            HazardPrimitive.CreateRect(new Vector2(0f, -7.25f), 0f, 7.75f, 15f, 7.75f, startSec: 14.75f, endSec: 15.50f, id: 402u)
+        ];
+        Span<MeleePositionalStep> steps =
+        [
+            new MeleePositionalStep(200, JobActionPositional.None, 0),
+            new MeleePositionalStep(2300, JobActionPositional.None, 0),
+            new MeleePositionalStep(4400, JobActionPositional.Rear, 50, JobActionPositional.Flank, 0),
+            new MeleePositionalStep(6500, JobActionPositional.None, 0),
+            new MeleePositionalStep(8600, JobActionPositional.Flank, 50),
+            new MeleePositionalStep(10700, JobActionPositional.Rear, 50),
+            new MeleePositionalStep(12800, JobActionPositional.None, 0),
+            new MeleePositionalStep(14900, JobActionPositional.Flank, 50)
+        ];
+        var plan = MeleePositionalPlan.Create(1UL, 10_000, MeleePositionalPlanFlags.HasReorderableCombo, steps);
+
+        var res = MeleePositionalFeasibilityEvaluator.Evaluate(
+            in domain,
+            ReadOnlySpan<HazardPrimitive>.Empty,
+            future,
+            HardConstraintBuffer.Empty,
+            bossPosXZ: Vector2.Zero,
+            bossFacingRad: 0f,
+            combinedHitboxYalms: 2.0f,
+            meleeReachYalms: 3.0f,
+            playerPosXZ: new Vector2(3.5f, 1.5f),
+            moveSpeedYps: 6.0f,
+            nowSec: 10.0f,
+            safetyMarginYalms: 0.25f,
+            snapshotCushionSec: 0.45f,
+            bossIsOmnidirectional: false,
+            in plan);
+
+        Assert.Equal(2, res.HorizonNextPosStepIndex);
+        Assert.Equal((ushort)4400, res.HorizonPositionalEtaMs);
+        Assert.False(res.SafeSectorsAtHorizonMask.ContainsSide(JobActionPositional.Rear));
+        Assert.True(res.SafeSectorsAtHorizonMask.ContainsSide(JobActionPositional.Flank));
+        Assert.Equal(JobActionPositional.Flank, res.HorizonRecommendedSide);
+        Assert.True((res.StepSafeMask & (1 << 0)) != 0);
+        Assert.True((res.StepSafeMask & (1 << 2)) == 0);
+    }
+
+    [Fact]
+    public void FeasibilityEvaluatorDoesNotFabricateAlternateForCommittedHorizonStepWhenLaterStepIsReorderable()
+    {
+        var arena = ArenaBounds.CreateRect(Vector2.Zero, 15f, 15f);
+        var domain = WalkableDomain.FromArena(arena);
+
+        // 计划级标记 HasReorderableCombo（来自远期 Step[5]），但最早的身位步 Step[1] 是不可重排的纯背面步骤（HasAlternate=false）。
+        // 当 Step[1] 落点时刻背面被封锁、侧面安全时，绝不可为 Step[1] 伪造 0 惩罚侧面备选并误导预站位！
+        ReadOnlySpan<HazardPrimitive> future =
+        [
+            HazardPrimitive.CreateRect(new Vector2(0f, -7.25f), 0f, 7.75f, 15f, 7.75f, startSec: 12.1f, endSec: 13.0f, id: 403u)
+        ];
+        Span<MeleePositionalStep> steps =
+        [
+            new MeleePositionalStep(300, JobActionPositional.None, 0),
+            new MeleePositionalStep(
+                2300,
+                JobActionPositional.Rear,
+                50,
+                alternateSide: JobActionPositional.None,
+                alternatePenaltyPotency: 0,
+                flags: MeleePositionalStepFlags.Committed | MeleePositionalStepFlags.AllowsTrueNorth),
+            new MeleePositionalStep(4400, JobActionPositional.None, 0),
+            new MeleePositionalStep(6500, JobActionPositional.None, 0),
+            new MeleePositionalStep(8600, JobActionPositional.None, 0),
+            new MeleePositionalStep(10700, JobActionPositional.Rear, 50, JobActionPositional.Flank, 0)
+        ];
+        var plan = MeleePositionalPlan.Create(1UL, 10_000, MeleePositionalPlanFlags.HasReorderableCombo, steps);
+
+        var res = MeleePositionalFeasibilityEvaluator.Evaluate(
+            in domain,
+            ReadOnlySpan<HazardPrimitive>.Empty,
+            future,
+            HardConstraintBuffer.Empty,
+            bossPosXZ: Vector2.Zero,
+            bossFacingRad: 0f,
+            combinedHitboxYalms: 2.0f,
+            meleeReachYalms: 3.0f,
+            playerPosXZ: new Vector2(3.5f, 1.5f),
+            moveSpeedYps: 6.0f,
+            nowSec: 10.0f,
+            safetyMarginYalms: 0.25f,
+            snapshotCushionSec: 0.45f,
+            bossIsOmnidirectional: false,
+            in plan);
+
+        Assert.Equal(1, res.HorizonNextPosStepIndex);
+        Assert.Equal(-1, res.TimeToReachHorizonRequiredMs);
+        Assert.Equal(-1, res.TimeToReachHorizonAlternateMs);
+        Assert.Equal(JobActionPositional.None, res.HorizonRecommendedSide);
+    }
+
+    [Fact]
     public void FeasibilityEvaluatorZeroHeapAllocation()
     {
         var arena = ArenaBounds.CreateCircle(Vector2.Zero, 20f);
@@ -349,7 +523,13 @@ public sealed class MeleePositionalMechanicsTests
         Span<MeleePositionalStep> steps =
         [
             new MeleePositionalStep(1200, JobActionPositional.Rear, 50, JobActionPositional.Flank, 0),
-            new MeleePositionalStep(3700, JobActionPositional.Flank, 50)
+            new MeleePositionalStep(3350, JobActionPositional.None, 0),
+            new MeleePositionalStep(5500, JobActionPositional.Flank, 50),
+            new MeleePositionalStep(7650, JobActionPositional.None, 0),
+            new MeleePositionalStep(9800, JobActionPositional.Rear, 50),
+            new MeleePositionalStep(11950, JobActionPositional.None, 0),
+            new MeleePositionalStep(14100, JobActionPositional.Flank, 50),
+            new MeleePositionalStep(16250, JobActionPositional.Rear, 50)
         ];
         var plan = MeleePositionalPlan.Create(1UL, 10_000, MeleePositionalPlanFlags.HasReorderableCombo, steps);
 
@@ -369,10 +549,225 @@ public sealed class MeleePositionalMechanicsTests
                 in domain, active, future, in hard,
                 Vector2.Zero, 0f, 3.0f, 3.0f, new Vector2(3.5f, -1.0f), 6.0f,
                 10.0f, 0.25f, 0.45f, false, in plan, preferredCornerSign: -1);
-            acc += r.TimeToReachRequiredMs + r.BestCornerSign;
+            acc += r.TimeToReachRequiredMs + r.BestCornerSign + r.StepSafeMask;
         }
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.Equal(0L, allocated);
         Assert.True(acc != int.MinValue);
+    }
+
+    [Fact]
+    public void CrossMeleeCadence_Monk1940MsDoubleCoeurlAndDragoonRearRearPair_EvaluateStepSafeMaskAccurately()
+    {
+        var arena = ArenaBounds.CreateCircle(Vector2.Zero, 20f);
+        var domain = WalkableDomain.FromArena(arena);
+
+        // 未来背面半场刀在 T+4.8s..7.0s 封锁背面：
+        // 1. 武僧 1.94s GCD（Step[0] 侧面 400ms 安全，Step[3] 背面 6220ms 落入封锁窗 -> StepSafeMask 位 0=1、位 3=0）。
+        ReadOnlySpan<HazardPrimitive> rearWave =
+        [
+            HazardPrimitive.CreateRect(new Vector2(0f, -8f), 0f, 8f, 15f, 8f, startSec: 14.8f, endSec: 17.0f, id: 801u)
+        ];
+        ReadOnlySpan<MeleePositionalStep> mnkSteps =
+        [
+            new MeleePositionalStep(400, JobActionPositional.Flank, 60),
+            new MeleePositionalStep(2_340, JobActionPositional.None, 0),
+            new MeleePositionalStep(4_280, JobActionPositional.None, 0),
+            new MeleePositionalStep(6_220, JobActionPositional.Rear, 60)
+        ];
+        var mnkPlan = MeleePositionalPlan.Create(1UL, 10_000, MeleePositionalPlanFlags.None, mnkSteps);
+        var mnkRes = MeleePositionalFeasibilityEvaluator.Evaluate(
+            in domain,
+            ReadOnlySpan<HazardPrimitive>.Empty,
+            rearWave,
+            HardConstraintBuffer.Empty,
+            bossPosXZ: Vector2.Zero,
+            bossFacingRad: 0f,
+            combinedHitboxYalms: 3.0f,
+            meleeReachYalms: 3.0f,
+            playerPosXZ: new Vector2(4.0f, -1.0f),
+            moveSpeedYps: 6.0f,
+            nowSec: 10.0f,
+            safetyMarginYalms: 0.25f,
+            snapshotCushionSec: 0.45f,
+            bossIsOmnidirectional: false,
+            in mnkPlan);
+
+        Assert.True((mnkRes.StepSafeMask & (1 << 0)) != 0, "Monk Step[0] Flank at T+0.4s should be safe.");
+        Assert.True((mnkRes.StepSafeMask & (1 << 3)) == 0, "Monk Step[3] Rear at T+6.22s should be blocked by rear wave.");
+
+        // 2. 龙骑 5 段循环双背（Step[0] 樱花 2.5s 安全，Step[1] 山境酷刑 5.0s 落入背面封锁窗 -> StepSafeMask 位 0=1、位 1=0）。
+        ReadOnlySpan<MeleePositionalStep> drgSteps =
+        [
+            new MeleePositionalStep(2_500, JobActionPositional.Rear, 40, flags: MeleePositionalStepFlags.Committed | MeleePositionalStepFlags.AllowsTrueNorth),
+            new MeleePositionalStep(5_000, JobActionPositional.Rear, 40, flags: MeleePositionalStepFlags.Committed | MeleePositionalStepFlags.AllowsTrueNorth),
+            new MeleePositionalStep(7_500, JobActionPositional.None, 0)
+        ];
+        var drgPlan = MeleePositionalPlan.Create(1UL, 10_000, MeleePositionalPlanFlags.None, drgSteps);
+        var drgRes = MeleePositionalFeasibilityEvaluator.Evaluate(
+            in domain,
+            ReadOnlySpan<HazardPrimitive>.Empty,
+            rearWave,
+            HardConstraintBuffer.Empty,
+            bossPosXZ: Vector2.Zero,
+            bossFacingRad: 0f,
+            combinedHitboxYalms: 3.0f,
+            meleeReachYalms: 3.0f,
+            playerPosXZ: new Vector2(3.5f, -3.5f),
+            moveSpeedYps: 6.0f,
+            nowSec: 10.0f,
+            safetyMarginYalms: 0.25f,
+            snapshotCushionSec: 0.45f,
+            bossIsOmnidirectional: false,
+            in drgPlan);
+
+        Assert.True((drgRes.StepSafeMask & (1 << 0)) != 0, "Dragoon Step[0] Rear at T+2.5s should be safe.");
+        Assert.True((drgRes.StepSafeMask & (1 << 1)) == 0, "Dragoon Step[1] Rear at T+5.0s should be blocked by rear wave.");
+    }
+
+    [Fact]
+    public void NonTurretSolver_SlackNegativeDeadlineBreached_UpgradesToEmergencyBreak()
+    {
+        var arena = ArenaBounds.CreateCircle(Vector2.Zero, 20f);
+        var domain = WalkableDomain.FromArena(arena);
+        var solver = new HybridAvoidanceSolver();
+        var ws = new SolverWorkspace();
+        var cfg = SolverConfig.Default;
+
+        // 非站桩模式下（如近战未读条/引导态/排队硬读条首帧），面对可直达但宽裕时间 slackSec < 0 的紧迫硬目标（如 8.5y 远、1.4s 后判定的踩塔）：
+        // 求解路径可达（Tier != Unavoidable），但 slackSec < 0 必须升级 EmergencyBreak，绝不因 PlannedInstant 被仲裁器误锁死。
+        var player = SolverPlayerState.Standing(new Vector2(0f, 3f), 6.0f);
+        var tightTower = new HardConstraintBuffer();
+        var tightGoal = GoalSpec.CreateSoakDisk(new Vector2(0f, 12.5f), effectiveRadiusYalms: 1.0f, soakWeight: 12f) with { DeadlineSec = 11.4f };
+        tightTower.TryAddGoal(in tightGoal, HardConstraintPriority.Critical, id: 1u);
+        var urgentRes = solver.Solve(ws, in domain, ReadOnlySpan<HazardPrimitive>.Empty, in tightTower, CombatValueField.None, in player, nowSec: 10.0f, in cfg);
+        Assert.True(urgentRes.NeedsMove);
+        Assert.NotEqual(SolveTier.Unavoidable, urgentRes.Tier);
+        Assert.True(urgentRes.SlackToDeadlineSec < 0f, $"Expected negative slack for tight 1.4s tower soak, got {urgentRes.SlackToDeadlineSec:F2}s.");
+        Assert.Equal(CasterMovementRegime.EmergencyBreak, urgentRes.Regime);
+
+        // 对比宽裕危险区（slackSec > 0）：仍保持 PlannedInstant，不误触发紧急打断。
+        solver.ResetHysteresis();
+        ReadOnlySpan<HazardPrimitive> ampleHazards =
+        [
+            HazardPrimitive.CreateCircle(new Vector2(0f, 3f), 4.0f, startSec: 13.0f, endSec: 13.5f, id: 902u)
+        ];
+        var ampleRes = solver.Solve(ws, in domain, ampleHazards, HardConstraintBuffer.Empty, CombatValueField.None, in player, nowSec: 10.0f, in cfg);
+        Assert.True(ampleRes.NeedsMove);
+        Assert.True(ampleRes.SlackToDeadlineSec > 0f);
+        Assert.Equal(CasterMovementRegime.PlannedInstant, ampleRes.Regime);
+    }
+
+    [Fact]
+    public void FeasibilityEvaluatorCornerHysteresisHoldsPreferredCornerAndReportsFeasibility()
+    {
+        var arena = ArenaBounds.CreateCircle(Vector2.Zero, 20f);
+        var domain = WalkableDomain.FromArena(arena);
+        var plan = MeleePositionalPlan.FromSingleSide(
+            targetObjectId: 1UL,
+            requiredSide: JobActionPositional.Rear,
+            etaMs: 1200,
+            missedPotency: 50);
+
+        // 玩家略偏右翼（-X 方向 0.30y），距右翼背面角点仅略近于左翼；双方均可安全站位时应受加强后的拐角迟滞保护维持左翼（-1）。
+        var bothFeasible = MeleePositionalFeasibilityEvaluator.Evaluate(
+            in domain,
+            ReadOnlySpan<HazardPrimitive>.Empty,
+            ReadOnlySpan<HazardPrimitive>.Empty,
+            HardConstraintBuffer.Empty,
+            bossPosXZ: Vector2.Zero,
+            bossFacingRad: 0f,
+            combinedHitboxYalms: 2.0f,
+            meleeReachYalms: 3.0f,
+            playerPosXZ: new Vector2(-0.30f, -3.5f),
+            moveSpeedYps: 6.0f,
+            nowSec: 10.0f,
+            safetyMarginYalms: 0.25f,
+            snapshotCushionSec: 0.45f,
+            bossIsOmnidirectional: false,
+            in plan,
+            preferredCornerSign: -1);
+
+        Assert.True(bothFeasible.LeftCornerFeasible);
+        Assert.True(bothFeasible.RightCornerFeasible);
+        Assert.Equal(-1, bothFeasible.BestCornerSign);
+
+        // 左翼背面角点 (+X, -Z) 被危险圆完全封锁时，即使偏好左翼也必须立即切向右翼（+1）。
+        ReadOnlySpan<HazardPrimitive> blockLeft =
+        [
+            HazardPrimitive.CreateCircle(new Vector2(2.2f, -3.0f), radiusYalms: 3.2f, startSec: 10.0f, endSec: 13.0f, id: 910u)
+        ];
+        var leftBlocked = MeleePositionalFeasibilityEvaluator.Evaluate(
+            in domain,
+            blockLeft,
+            ReadOnlySpan<HazardPrimitive>.Empty,
+            HardConstraintBuffer.Empty,
+            bossPosXZ: Vector2.Zero,
+            bossFacingRad: 0f,
+            combinedHitboxYalms: 2.0f,
+            meleeReachYalms: 3.0f,
+            playerPosXZ: new Vector2(-0.30f, -3.5f),
+            moveSpeedYps: 6.0f,
+            nowSec: 10.0f,
+            safetyMarginYalms: 0.25f,
+            snapshotCushionSec: 0.45f,
+            bossIsOmnidirectional: false,
+            in plan,
+            preferredCornerSign: -1);
+
+        Assert.False(leftBlocked.LeftCornerFeasible);
+        Assert.True(leftBlocked.RightCornerFeasible);
+        Assert.Equal(1, leftBlocked.BestCornerSign);
+    }
+
+    [Fact]
+    public void HybridAvoidanceSolver_ReversalHysteresisHoldsChosenSideUnderBossHeadingJitter()
+    {
+        var arena = ArenaBounds.CreateCircle(Vector2.Zero, 20f);
+        var domain = WalkableDomain.FromArena(arena);
+        var solver = new HybridAvoidanceSolver();
+        var ws = new SolverWorkspace();
+        var cfg = SolverConfig.Default;
+
+        // 首帧站在 Boss 背面正中 180° (0, -3.5)，偏好左翼 (-1) 要求侧面，求解器选择向 +X 左翼移动。
+        var self = SolverPlayerState.Standing(new Vector2(0f, -3.5f), 6.0f);
+        var fieldLeft = CombatValueField.CreateMelee(
+            Vector2.Zero, targetHitboxRadiusYalms: 2.0f, targetFacingRad: 0f,
+            desiredPositional: PositionalSide.Flank, preferredCornerSign: -1);
+        var first = solver.Solve(ws, in domain, ReadOnlySpan<HazardPrimitive>.Empty, HardConstraintBuffer.Empty, in fieldLeft, in self, nowSec: 0f, in cfg);
+        Assert.True(first.NeedsMove);
+        Assert.True(first.TargetPoint.X > 0f);
+
+        // 次帧 Boss 朝向轻微右抖 (-6°)，且偏好仍未翻转（由宿主 700ms 驻留锁保持）时，求解器必须继续留在 +X 左翼而不反向折返。
+        var jittered = CombatValueField.CreateMelee(
+            Vector2.Zero, targetHitboxRadiusYalms: 2.0f, targetFacingRad: -0.105f,
+            desiredPositional: PositionalSide.Flank, preferredCornerSign: -1);
+        var second = solver.Solve(ws, in domain, ReadOnlySpan<HazardPrimitive>.Empty, HardConstraintBuffer.Empty, in jittered, in self, nowSec: 0.1f, in cfg);
+        Assert.True(second.TargetPoint.X > 0f,
+            $"Expected reversal hysteresis to keep target on +X left flank under -6 deg facing jitter, got {second.TargetPoint}.");
+    }
+
+    [Fact]
+    public void HybridAvoidanceSolver_CalmLegalStayBandSuppressesSubDeadbandMicroChasing()
+    {
+        var arena = ArenaBounds.CreateCircle(Vector2.Zero, 20f);
+        var domain = WalkableDomain.FromArena(arena);
+        var solver = new HybridAvoidanceSolver();
+        var ws = new SolverWorkspace();
+        var cfg = SolverConfig.Default;
+
+        // 站在 140° 背面（合法 3° 保持带内，距 144.7° 目标角点约 0.28y <= ArrivalDeadbandYalms 0.35y）不应收紧到 0.08y 反复微追。
+        var angle140 = 140f * (MathF.PI / 180f);
+        var pt140 = new Vector2(MathF.Sin(angle140) * 3.0f, MathF.Cos(angle140) * 3.0f);
+        var field = CombatValueField.CreateMelee(
+            Vector2.Zero, targetHitboxRadiusYalms: 2.0f, targetFacingRad: 0f,
+            desiredPositional: PositionalSide.Rear, preferredCornerSign: -1);
+        Assert.True(field.IsWithinLegalPositionalSector(pt140));
+        Assert.False(field.IsWithinPositionalSector(pt140));
+
+        var cfgWithDeadband = cfg with { ArrivalDeadbandYalms = 0.35f };
+        var res140 = solver.Solve(ws, in domain, ReadOnlySpan<HazardPrimitive>.Empty, HardConstraintBuffer.Empty, in field, SolverPlayerState.Standing(pt140, 6.0f), nowSec: 0f, in cfgWithDeadband);
+        Assert.False(res140.PlanNeedsMove,
+            $"Expected calm stay inside 3-deg legal band within arrival deadband, got move to {res140.TargetPoint}.");
     }
 }

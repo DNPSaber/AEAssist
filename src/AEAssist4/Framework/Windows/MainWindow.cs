@@ -32,7 +32,7 @@ internal sealed class MainWindow : Window
     private readonly GlobalSearchOverlay? _globalSearch;
     private readonly ICombatRoutineService? _combatRoutine;
     private readonly Configuration? _configuration;
-    private readonly Action<string, int?, string?> _navigateAction;
+    private readonly Action<SettingSearchEntry> _navigateAction;
     private enum ActiveView { Module, ReleaseNotesRecent, ReleaseNotesHistory, Settings, About }
     private ActiveView _activeView;
     private readonly string _versionText;
@@ -78,6 +78,7 @@ internal sealed class MainWindow : Window
     /// <summary>导航到指定模块与可选子页签（供首页卡片、全局搜索、设置抽屉复用）。</summary>
     public void NavigateTo(string moduleId, int? subTab = null, string? acrSearchTerm = null)
     {
+        SettingSearch.Clear();
         IsOpen = true;
         _activeView = ActiveView.Module;
         _openedForSettings = false;
@@ -98,12 +99,27 @@ internal sealed class MainWindow : Window
             target.SelectTab(targetTab);
         else if (_moduleManager.SelectedModule is Interface.InterfaceModule iface && subTab is { } ifaceTab)
             iface.SelectTab(ifaceTab);
+        else if (_moduleManager.SelectedModule is Mechanics.MechanicsModule mechanics && subTab is { } mechanicsTab)
+            mechanics.SelectTab(mechanicsTab);
+        else if (_moduleManager.SelectedModule is DutyFlow.DutyFlowModule duty && subTab is { } dutyTab)
+            duty.SelectTab(dutyTab);
+        else if (_moduleManager.SelectedModule is Integrations.IntegrationsModule integrations && subTab is { } integrationsTab)
+            integrations.SelectTab(integrationsTab);
+    }
+
+    internal void NavigateToResult(SettingSearchEntry entry)
+    {
+        NavigateTo(entry.ModuleId, entry.Tab);
+        SettingSearch.Start(entry);
+        if (entry.Target == "hud_edit.snap_grid")
+            App.GetService<HudEditModeService>()?.Enter();
     }
 
     public override void OnClose()
     {
         _activeView = ActiveView.Module;
         _openedForSettings = false;
+        SettingSearch.Clear();
         _globalSearch?.Close();
     }
 
@@ -130,7 +146,7 @@ internal sealed class MainWindow : Window
         _globalSearch = globalSearch;
         _combatRoutine = combatRoutine;
         _configuration = configuration;
-        _navigateAction = NavigateTo;
+        _navigateAction = NavigateToResult;
 
         // 标题栏只留关闭按钮：三条杠菜单对主界面没有用，还容易和关闭按钮点混。
         AllowPinning = false;
@@ -176,6 +192,7 @@ internal sealed class MainWindow : Window
 
         if (_activeView == ActiveView.Module && _releaseNotes.Pending)
             _activeView = ActiveView.ReleaseNotesRecent;
+        SettingSearch.BeginFrame();
         NavRailLayout.Draw("##main-nav", RailLogicalWidth, DrawLeftPanel, DrawRightPanel);
         UiWindow.ClampCurrentWindowToViewport();
         LastPosition = ImGui.GetWindowPos();
@@ -227,6 +244,7 @@ internal sealed class MainWindow : Window
                     StatusDotForModule(module.Info.Id),
                     role: UiWidgetRole.Selectable))
             {
+                SettingSearch.Clear();
                 _moduleManager.SelectModule(i);
                 _activeView = ActiveView.Module;
                 _openedForSettings = false;
@@ -256,6 +274,8 @@ internal sealed class MainWindow : Window
         IslandButton.DrawGlyphIcon(drawList, new Vector2(min.X + 14f * scale, (min.Y + max.Y) * 0.5f), 12f * scale, IslandGlyph.Search, ImGui.GetColorU32(UiColors.IslandGrip));
         var textY = min.Y + (height - ImGui.GetTextLineHeight()) * 0.5f;
         var prompt = App.Loc("global_search.trigger"); // 搜索…
+        if (UiAutomationProbe.Enabled)
+            UiAutomationProbe.RecordLastItem(UiWidgetRole.Button, prompt + "##main-global-search");
         UiFont.Text(drawList, new Vector2(min.X + 26f * scale, textY), ImGui.GetColorU32(UiColors.IslandGrip), prompt);
 
         const string Shortcut = "Ctrl+K";
@@ -398,6 +418,7 @@ internal sealed class MainWindow : Window
                 break;
             default:
                 _moduleManager.SelectedModule?.DrawContent();
+                SettingSearch.FinishContent();
                 break;
         }
     }

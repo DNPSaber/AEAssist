@@ -45,6 +45,7 @@ public static partial class Program
                 "sync-localized-names" => RunSyncLocalizedNames(ParseStrictOptions(args, ["data", "game-cn", "game-global", "csv-dir"], ["allow-mismatch"])),
                 "extract-flows" => RunExtractFlows(ParseStrictOptions(args, ["game", "data", "skip-territories", "report"], [])),
                 "extract-terrain" => TerrainExtractor.Run(ParseStrictOptions(args, ["game", "territory", "out", "data"], [])),
+                "extract-deathwall-prior" => DeathwallPriorExtractor.Run(ParseStrictOptions(args, ["game", "territory", "out", "data", "max-sgb-depth"], [])),
                 "import-trust" => TrustImporter.Run(ParseStrictOptions(args, ["game", "data", "trust-dir", "audit", "report"], [])),
                 _ => UnknownCommand(cmd)
             };
@@ -1696,6 +1697,7 @@ public static partial class Program
         Console.WriteLine("  sync-localized-names --data <data/duties> [--game-cn <cn-dir>] [--game-global <global-dir>] [--csv-dir <csv-dir>] [--allow-mismatch]");
         Console.WriteLine("  extract-flows --game <ffxiv-game-dir> --data <data/duties> [--skip-territories 1040] [--report <json>]");
         Console.WriteLine("  extract-terrain --game <ffxiv-game-dir> --territory <territoryId> [--out <path.json>] [--data <data/duties>]");
+        Console.WriteLine("  extract-deathwall-prior --game <ffxiv-game-dir> --territory <id[,id...]> [--out <path.json>] [--data <data/duties>] [--max-sgb-depth <0..8>]");
         Console.WriteLine("  import-trust --game <ffxiv-game-dir> --data <data/duties> --trust-dir <dir> --audit <json> [--report <json>]");
     }
 

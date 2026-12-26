@@ -104,7 +104,7 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                 {
                     sink.SubmitHazard(HazardSpec.Donut(
                         ArenaCenterXZ, 20f, 23f, _warnStartSec, _warnEndSec,
-                        HazardCertainty.DeterministicStatic, 0UL, 0x021001u, dangerWeight: 2f));
+                        HazardCertainty.DeterministicStatic, 0UL, 0x021001u, dangerWeight: 2f, actionId: AidFrostingFracas));
                 }
             }
         }
@@ -164,6 +164,8 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                 if (_count >= MaxEntries)
                     return;
 
+                // 36270/36272 resolve ~3.3s after their 11.7s cast bar completes (updated precisely on tether 272 when available).
+                var castEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + 11.7f;
                 _entries[_count++] = new AoeEntry
                 {
                     ActorId = caster.EntityId,
@@ -171,7 +173,7 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                     IsRect = isRect,
                     PosXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
                     RotRad = cast.RotationRad,
-                    EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 12f
+                    EndSec = castEnd + 3.3f
                 };
             }
 
@@ -227,7 +229,7 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (_tetherCount == 0 || _count == 0)
+                if (_count == 0)
                     return;
 
                 var isTutorial = _tutorial < 2;
@@ -236,9 +238,10 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                 {
                     ref readonly var e = ref _entries[i];
                     var startSec = MathF.Max(world.NowSec, e.EndSec - 0.35f);
+                    var actionId = e.IsRect ? AidIceScream : AidFrozenSwirl;
                     var spec = e.IsRect
-                        ? HazardSpec.Rect(e.PosXZ, e.RotRad, 20f, 10f, startSec, e.EndSec, ownerEntityId: e.ActorId, id: e.HazardId, dangerWeight: 2f)
-                        : HazardSpec.Circle(e.PosXZ, 15f, startSec, e.EndSec, ownerEntityId: e.ActorId, id: e.HazardId, dangerWeight: 2f);
+                        ? HazardSpec.Rect(e.PosXZ, e.RotRad, 20f, 10f, startSec, e.EndSec, ownerEntityId: e.ActorId, id: e.HazardId, dangerWeight: 2f, actionId: actionId)
+                        : HazardSpec.Circle(e.PosXZ, 15f, startSec, e.EndSec, ownerEntityId: e.ActorId, id: e.HazardId, dangerWeight: 2f, actionId: actionId);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -691,6 +694,7 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36320u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36307u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36310u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36314u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 39074u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36375u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -1127,6 +1131,7 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
             private Vector2 _originXZ;
             private float _startSec;
             private float _endSec;
+            private int _lockedAngleIdx = -1;
 
             private static readonly float[] AnglesWeWe =
             [
@@ -1153,6 +1158,7 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
             {
                 _active = false;
                 _pattern = WindPattern.None;
+                _lockedAngleIdx = -1;
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(AidWindswrath2);
@@ -1171,18 +1177,25 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                 _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                 _startSec = nowSec;
                 _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 15f;
+                _lockedAngleIdx = -1;
             }
 
             public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
                 if (cast.ActionId == AidWindswrath2)
+                {
                     _active = false;
+                    _lockedAngleIdx = -1;
+                }
             }
 
             public override void Update(in EncounterWorldView world)
             {
                 if (_active && world.NowSec > _endSec + 0.2f)
+                {
                     _active = false;
+                    _lockedAngleIdx = -1;
+                }
             }
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
@@ -1208,20 +1221,25 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                 if (_endSec - world.NowSec <= 3f && _pattern != WindPattern.None)
                 {
                     var angles = _pattern == WindPattern.WEWE ? AnglesWeWe : AnglesEwEw;
-                    var selfPos = world.Player.PosXZ;
-                    var bestPos = _originXZ;
-                    var bestDistSq = float.MaxValue;
-                    for (var i = 0; i < angles.Length; i++)
+                    if (_lockedAngleIdx < 0 || _lockedAngleIdx >= angles.Length)
                     {
-                        var dir = MechanicsMath.DirectionFromFacing(angles[i]);
-                        var cand = _originXZ + dir * 3.5f;
-                        var dSq = Vector2.DistanceSquared(selfPos, cand);
-                        if (dSq < bestDistSq)
+                        var selfPos = world.Player.PosXZ;
+                        var bestIdx = 0;
+                        var bestDistSq = float.MaxValue;
+                        for (var i = 0; i < angles.Length; i++)
                         {
-                            bestDistSq = dSq;
-                            bestPos = cand;
+                            var dir = MechanicsMath.DirectionFromFacing(angles[i]);
+                            var cand = _originXZ + dir * 3.5f;
+                            var dSq = Vector2.DistanceSquared(selfPos, cand);
+                            if (dSq < bestDistSq)
+                            {
+                                bestDistSq = dSq;
+                                bestIdx = i;
+                            }
                         }
+                        _lockedAngleIdx = bestIdx;
                     }
+                    var bestPos = _originXZ + MechanicsMath.DirectionFromFacing(angles[_lockedAngleIdx]) * 3.5f;
                     sink.SubmitGoal(new GoalHintSpec
                     {
                         Kind = GoalHintKind.PointAnchor,

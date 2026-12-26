@@ -538,6 +538,7 @@ internal static class MonkResidualOverride
                     && g.BlitzRemainingMs <= 0
                     && !MonkPolicy.IsPerfectBalanceRecentlyUsed(ctx.Frame)
                     && !ctx.BossNearlyDead
+                    && !ctx.IsDyingNonBossTarget
                     && MonkPolicy.Ready(ctx.Frame, MonkActions.PerfectBalance))
                 {
                     result = MonkPolicy.SelfOgcd(MonkActions.PerfectBalance);

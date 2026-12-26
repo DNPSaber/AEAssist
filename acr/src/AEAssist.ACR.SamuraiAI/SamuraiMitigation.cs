@@ -11,28 +11,32 @@ internal static class SamuraiMitigation
     public static MitigationAction? Select(ICombatFrame frame, ICallbackContext context, MitigationRequest request)
     {
         if (ChannelGuard.IsChannelingOrStarting(frame, ChannelGuard.SamuraiMeditateStatus, Meditate.Key)
-            || !SamuraiPolicy.TryLevel(frame, out var level))
-            return null;
-
-        if (level >= FeintLevel
-            && MeleeMitigationQuery.TrySelectFeint(frame, in request, in Feint, FeintRange, FeintStatus, out var feintAction))
+            || !SamuraiPolicy.TryLevel(frame, out var level)
+            || !RangedMitigationQuery.TryTimeToImpactMs(frame, request, out var remaining)
+            || remaining <= MeleeMitigationQuery.MitigationApplicationMs)
         {
-            return feintAction;
+            return null;
         }
 
         var self = frame.Player.ObjectId;
-        if (RangedMitigationQuery.TargetsLocalPlayer(frame, in request)
-            && RangedMitigationQuery.TryTimeToImpactMs(frame, request, out var remaining)
-            && remaining > MeleeMitigationQuery.MitigationApplicationMs
-            && level >= ThirdEyeLevel
+        var canUseThirdEye = level >= ThirdEyeLevel
+            && RangedMitigationQuery.TargetsLocalPlayer(frame, in request)
             && remaining <= ThirdEyeDurationMs
             && !RangedMitigationQuery.IsStatusCoveringImpact(frame, self, ThirdEyeStatus, remaining)
             && !RangedMitigationQuery.IsStatusCoveringImpact(frame, self, TengentsuStatus, remaining)
             && !PendingEffectQuery.IsActionOnDebounce(frame, ThirdEye.Key, 1_500)
-            && SamuraiPolicy.Ready(frame, ThirdEye))
+            && SamuraiPolicy.Ready(frame, ThirdEye);
+        var feintPreparation = canUseThirdEye
+            && MitigationTiming.CanFollowUp(frame.ExecutionWindow, remaining);
+
+        if (level >= FeintLevel
+            && MeleeMitigationQuery.TrySelectFeint(frame, in request, in Feint, FeintRange, FeintStatus, out var feintAction, isPreparation: feintPreparation))
         {
-            return new(ThirdEye.Key, ActionTarget.Self);
+            return feintAction;
         }
+
+        if (canUseThirdEye)
+            return new(ThirdEye.Key, ActionTarget.Self);
 
         return null;
     }

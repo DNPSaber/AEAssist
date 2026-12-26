@@ -6,6 +6,7 @@ using AEAssist4.Framework.Di;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.OnlineData;
 using AEAssist4.Framework.Services;
+using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
@@ -57,6 +58,7 @@ internal sealed class OnlineDataModule(OnlineDataCenter dataCenter, EnemyAoeReco
     private UiToastState _recordingsCopyToast;
 
     private Card? _contentCard;
+    private int _activeTab;
 
     public void DrawContent()
     {
@@ -65,17 +67,18 @@ internal sealed class OnlineDataModule(OnlineDataCenter dataCenter, EnemyAoeReco
         _topTabLabels[1] = App.Loc("online_data.statuses"); // 状态
         _topTabLabels[2] = App.Loc("online_data.damage_vfx"); // 伤害标记
         _topTabLabels[3] = App.Loc("online_data.recordings"); // 本地记录
-        SegmentedTabs.Draw("##online-data-tabs", _topTabLabels);
+        if (SettingSearch.Seeking && SettingSearch.IsTarget("online_data.record_enemy_aoes"))
+            _activeTab = 3;
+        SegmentedTabs.Draw("##online-data-tabs", _topTabLabels, ref _activeTab);
         UiLayout.Spacer();
         _contentCard.Draw();
     }
 
     private void DrawBody()
     {
-        var activeTab = SegmentedTabs.ActiveIndex("##online-data-tabs", _topTabLabels.Length);
         // 切页签时下面的内容淡入并滑到位。
-        using var page = UiLayout.PageEnter("##online-data-page", activeTab);
-        switch (activeTab)
+        using var page = UiLayout.PageEnter("##online-data-page", _activeTab);
+        switch (_activeTab)
         {
             case 0:
                 DrawActions();
@@ -308,7 +311,7 @@ internal sealed class OnlineDataModule(OnlineDataCenter dataCenter, EnemyAoeReco
     private void DrawRecordings()
     {
         var recordEnemyAoes = configuration.RecordEnemyAoes;
-        if (ConfigCheckbox.Draw(App.Loc("online_data.record_enemy_aoes"), ref recordEnemyAoes)) // 记录敌方AoE
+        if (ConfigCheckbox.Draw(SettingSearch.Label("online_data.record_enemy_aoes"), ref recordEnemyAoes)) // 记录敌方AoE
         {
             configuration.RecordEnemyAoes = recordEnemyAoes;
             configuration.Save(pluginInterface);

@@ -38,15 +38,45 @@ public sealed class TR1fa1047EncounterScript : EncounterModule, IEncounterScript
         ActivatePersistentComponent(new EyeOfTheStormComponent(this));
     }
 
-    /// <summary>Keep distance from monoliths when Garuda is not casting to avoid clipping them with Friction.</summary>
+    /// <summary>Keep distance from monoliths briefly during the Friction protection window (never perpetual hard circles).</summary>
     private sealed class FrictionMonolithProtectionComponent(EncounterModule module) : EncounterComponent(module)
     {
+        private const uint FrictionAltActionId = 656u;
+        private const uint FrictionActionId = 658u;
         private const uint MonolithDataId = 0xEDu;
         private const float ProtectionRadius = 5f;
+        private const float ProtectionWindowSec = 4f;
+        private float _protectionUntilSec;
+
+        public override void Reset() => _protectionUntilSec = 0f;
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(FrictionAltActionId);
+            sink.RegisterOwnedActionId(FrictionActionId);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is FrictionActionId or FrictionAltActionId)
+                _protectionUntilSec = MathF.Max(_protectionUntilSec, (cast.EndSec > nowSec ? cast.EndSec : nowSec + ProtectionWindowSec) + 0.5f);
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is FrictionActionId or FrictionAltActionId)
+                _protectionUntilSec = MathF.Max(_protectionUntilSec, nowSec + ProtectionWindowSec);
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            if (_protectionUntilSec > 0f && world.NowSec > _protectionUntilSec)
+                _protectionUntilSec = 0f;
+        }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
-            if (world.HasPrimaryBoss && world.PrimaryBoss.IsCasting)
+            if (_protectionUntilSec <= 0f || world.NowSec > _protectionUntilSec)
                 return;
 
             for (var i = 0; i < world.Actors.Length; i++)
@@ -54,8 +84,17 @@ public sealed class TR1fa1047EncounterScript : EncounterModule, IEncounterScript
                 ref readonly var actor = ref world.Actors[i];
                 if (actor.DataId != MonolithDataId || actor.IsDead)
                     continue;
-                var id = 656u ^ unchecked((uint)actor.EntityId);
-                sink.SubmitHazard(HazardSpec.Circle(actor.PosXZ, ProtectionRadius, world.NowSec, world.NowSec + 1.0f, HazardCertainty.DeterministicStatic, actor.EntityId, id, 1.5f));
+                var id = FrictionActionId ^ unchecked((uint)actor.EntityId);
+                sink.SubmitHazard(HazardSpec.Circle(
+                    actor.PosXZ,
+                    ProtectionRadius,
+                    world.NowSec,
+                    _protectionUntilSec,
+                    HazardCertainty.DeterministicStatic,
+                    actor.EntityId,
+                    id,
+                    dangerWeight: 1.5f,
+                    actionId: FrictionActionId));
             }
         }
     }
@@ -102,7 +141,16 @@ public sealed class TR1fa1047EncounterScript : EncounterModule, IEncounterScript
                     ? world.NowSec + actor.CastRemainingSec
                     : world.NowSec + 3.0f;
                 var id = EyeOfTheStormActionId ^ unchecked((uint)actor.EntityId);
-                sink.SubmitHazard(HazardSpec.Donut(actor.PosXZ, 12f, 25f, MathF.Max(world.NowSec, endSec - 0.35f), endSec, HazardCertainty.DeterministicStatic, actor.EntityId, id));
+                sink.SubmitHazard(HazardSpec.Donut(
+                    actor.PosXZ,
+                    12f,
+                    25f,
+                    MathF.Max(world.NowSec, endSec - 0.35f),
+                    endSec,
+                    HazardCertainty.DeterministicStatic,
+                    actor.EntityId,
+                    id,
+                    actionId: EyeOfTheStormActionId));
             }
         }
     }

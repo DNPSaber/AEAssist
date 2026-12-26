@@ -15,37 +15,43 @@ internal static class MonkMitigation
         if (!RoutineGuard.TryActiveLevel(frame, JobId.Monk, MinLevel, MaxLevel, out var level))
             return null;
 
-        var feintPending = PendingEffectQuery.IsActionOnDebounce(frame, Feint.Key, 1_500, request.CasterObjectId);
-        if (level >= FeintLevel
-            && !feintPending
-            && MeleeMitigationQuery.TrySelectFeint(frame, in request, in Feint, FeintRange, FeintStatus, out var feintAction))
-        {
-            return feintAction;
-        }
-
-        var self = frame.Player.ObjectId;
-        var riddlePending = PendingEffectQuery.IsActionOnDebounce(frame, RiddleOfEarth.Key, 1_500);
-        if (feintPending
-            || !RangedMitigationQuery.TryTimeToImpactMs(frame, request, out var remaining)
-            || remaining <= MeleeMitigationQuery.MitigationApplicationMs
-            || RangedMitigationQuery.IsStatusCoveringImpact(frame, request.CasterObjectId, FeintStatus, remaining)
-            || RangedMitigationQuery.IsStatusCoveringImpact(frame, self, RiddleOfEarthStatus, remaining)
-            || RangedMitigationQuery.IsStatusCoveringImpact(frame, self, MantraStatus, remaining))
+        if (!RangedMitigationQuery.TryTimeToImpactMs(frame, request, out var remaining)
+            || remaining <= MeleeMitigationQuery.MitigationApplicationMs)
         {
             return null;
         }
 
-        if (RangedMitigationQuery.TargetsLocalPlayer(frame, in request)
+        var self = frame.Player.ObjectId;
+        var riddlePending = PendingEffectQuery.IsActionOnDebounce(frame, RiddleOfEarth.Key, 1_500);
+        var canRiddleOfEarth = RangedMitigationQuery.TargetsLocalPlayer(frame, in request)
             && level >= RiddleOfEarthLevel
+            && remaining <= RiddleOfEarthDurationMs
             && !riddlePending
-            && ActionReadyQuery.IsReady(frame, RiddleOfEarth))
+            && !RangedMitigationQuery.IsStatusCoveringImpact(frame, self, RiddleOfEarthStatus, remaining)
+            && ActionReadyQuery.IsReady(frame, RiddleOfEarth);
+
+        if (level >= FeintLevel
+            && MeleeMitigationQuery.TrySelectFeint(
+                frame,
+                in request,
+                in Feint,
+                FeintRange,
+                FeintStatus,
+                out var feintAction,
+                isPreparation: canRiddleOfEarth))
         {
-            return new(RiddleOfEarth.Key, ActionTarget.Self);
+            return feintAction;
         }
+
+        // 队友或上一波团伤残留的牵制、以及无减伤效果的真言均不得阻断金刚极意（20% 个人减伤 + 金刚周天群疗）。
+        if (canRiddleOfEarth)
+            return new(RiddleOfEarth.Key, ActionTarget.Self);
 
         if (!riddlePending
             && level >= MantraLevel
             && remaining <= MantraLeadMs
+            && !RangedMitigationQuery.IsStatusCoveringImpact(frame, self, RiddleOfEarthStatus, remaining)
+            && !RangedMitigationQuery.IsStatusCoveringImpact(frame, self, MantraStatus, remaining)
             && !PendingEffectQuery.IsActionOnDebounce(frame, Mantra.Key, 1_500)
             && ActionReadyQuery.IsReady(frame, Mantra)
             && HasNearbyAlly(frame))

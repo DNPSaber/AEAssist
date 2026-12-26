@@ -121,6 +121,44 @@ public static class UiScroll
         var firstVertex = window.IsNull || window.DrawList.IsNull ? 0 : window.DrawList.VtxBuffer.Size;
         return new Region(id, firstVertex);
     }
+    // 被裁掉的子卡片不会执行内容回调，定位时让它们参与下一帧的布局计算。
+    public static void MeasureClippedChildren() => MeasureClippedChildren(ImGuiP.GetCurrentWindow());
+
+    private static void MeasureClippedChildren(ImGuiWindowPtr window)
+    {
+        if (window.IsNull)
+            return;
+
+        ref var children = ref window.DC.ChildWindows;
+        for (var i = 0; i < children.Size; i++)
+        {
+            var child = children[i];
+            if (child.IsNull || !child.Active)
+                continue;
+            if (child.SkipItems)
+                child.HiddenFramesCannotSkipItems = 2;
+            else
+                MeasureClippedChildren(child);
+        }
+    }
+
+    // 卡片内的控件需要同时带动外层内容区，逐层扣除即将产生的滚动量。
+    public static void Reveal(float screenY)
+    {
+        var window = ImGuiP.GetCurrentWindow();
+        while (!window.IsNull && (window.Flags & ImGuiWindowFlags.ChildWindow) != 0)
+        {
+            if ((window.Flags & ImGuiWindowFlags.NoScrollbar) == 0 && window.ScrollMax.Y > 0)
+            {
+                var center = (window.InnerRect.Min.Y + window.InnerRect.Max.Y) * 0.5f;
+                var scroll = Math.Clamp(window.Scroll.Y + screenY - center, 0f, window.ScrollMax.Y);
+                ImGuiP.SetScrollY(window, scroll);
+                screenY -= scroll - window.Scroll.Y;
+            }
+            window = window.ParentWindow;
+        }
+    }
+
     private static void End(uint id, int firstVertex)
     {
         var max = ImGui.GetScrollMaxY();

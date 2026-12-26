@@ -1102,21 +1102,59 @@ public sealed partial class CombatRoutineService
             if (frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement)
                 return false;
 
+            var isBlink = !MovementActionCatalog.RequiresSegmentPathSafety(actual);
             switch (spec.Kind)
             {
                 case MovementActionKind.TargetDash:
                     if (frame.Player.PositionYalms is { } playerPos)
                     {
-                        var targetPos = liveTarget?.PositionYalms
+                        EntitySnapshot? resolvedEntity = liveTarget;
+                        if (resolvedEntity is null
+                            && target.Kind == ResolvedActionTargetKind.ObjectId
+                            && FrameQuery.TryFindEntity(in frame, target.ObjectId, out var foundEntity))
+                        {
+                            resolvedEntity = foundEntity;
+                        }
+
+                        if (resolvedEntity?.PositionYalms is { } resolvedPos)
+                        {
+                            var hitbox = resolvedEntity.Value.HitboxRadiusYalms ?? 0f;
+                            var dest = trustProvider.ResolveTargetDashDestination(playerPos, resolvedPos, hitbox);
+                            return trustProvider.IsDashSafe(in frame, playerPos, dest, isBlink);
+                        }
+                    }
+                    return true;
+
+                case MovementActionKind.BackdashFromTarget:
+                    if (frame.Player.PositionYalms is { } backPlayerPos)
+                    {
+                        var enemyPos = liveTarget?.PositionYalms
                             ?? (target.Kind == ResolvedActionTargetKind.ObjectId && FrameQuery.TryFindEntity(in frame, target.ObjectId, out var e)
                                 ? e.PositionYalms
                                 : null);
-                        if (targetPos is { } resolvedPos)
+                        if (enemyPos is { } resolvedEnemyPos)
                         {
-                            var hitbox = liveTarget?.HitboxRadiusYalms ?? 0f;
-                            var dest = MovementActionCatalog.ComputeTargetDashDestination(playerPos, resolvedPos, hitbox);
-                            return trustProvider.IsDashSafe(in frame, playerPos, dest);
+                            var dest = MovementActionCatalog.ComputeBackdashFromTargetDestination(
+                                backPlayerPos,
+                                resolvedEnemyPos,
+                                spec.RangeYalms,
+                                frame.Player.FacingRadians ?? 0f);
+                            return trustProvider.IsDashSafe(in frame, backPlayerPos, dest, isBlink);
                         }
+                    }
+                    return true;
+
+                case MovementActionKind.FixedDash:
+                    if (frame.Player.PositionYalms is { } fixedPlayerPos
+                        && frame.Player.FacingRadians is { } facing
+                        && float.IsFinite(facing))
+                    {
+                        var dest = MovementActionCatalog.ComputeFixedDashDestination(
+                            fixedPlayerPos,
+                            facing,
+                            spec.RangeYalms,
+                            spec.Backwards);
+                        return trustProvider.IsDashSafe(in frame, fixedPlayerPos, dest, isBlink);
                     }
                     return true;
 
@@ -1126,7 +1164,7 @@ public sealed partial class CombatRoutineService
                         if (!trustProvider.IsPositionSafe(in frame, objPos))
                             return false;
                         return frame.Player.PositionYalms is not { } objPlayerPos
-                            || trustProvider.IsDashSafe(in frame, objPlayerPos, objPos);
+                            || trustProvider.IsDashSafe(in frame, objPlayerPos, objPos, isBlink);
                     }
                     // 机制求解器活跃时无法确认黑魔纹/锚点实体位置必须 fail-closed，避免盲跳入危险。
                     return false;
@@ -1134,7 +1172,7 @@ public sealed partial class CombatRoutineService
                 case MovementActionKind.GroundTeleport:
                     return target.Kind != ResolvedActionTargetKind.Location
                         || frame.Player.PositionYalms is not { } groundPlayerPos
-                        || trustProvider.IsDashSafe(in frame, groundPlayerPos, target.Location);
+                        || trustProvider.IsDashSafe(in frame, groundPlayerPos, target.Location, isBlink);
 
                 default:
                     return true;

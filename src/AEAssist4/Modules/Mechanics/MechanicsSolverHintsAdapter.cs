@@ -34,6 +34,9 @@ public readonly struct MechanicsSolverHintsContext
     /// <summary>Tank buster warning lead time in milliseconds.</summary>
     public long TankBusterLeadMs { get; init; }
 
+    /// <summary>距离下次必然命中本地玩家的个人/分摊/点名伤害判定的剩余秒数（无提示时为 null）。</summary>
+    public float? NextPersonalDamageInSec { get; init; }
+
     /// <summary>Bitmask of party slots requiring Esuna/cleanse.</summary>
     public byte ShouldCleanseMask { get; init; }
 
@@ -226,6 +229,16 @@ public static class MechanicsSolverHintsAdapter
             maxCastTimeMs = null;
         }
 
+        // 若脚下站位已不安全且无显式移动死线，或将在 4.0s 内被当前/前瞻危险覆盖（例如 L0Stay 尚无需移动但短时后必移），
+        // 收紧 MaxCastTimeMs 以防近战短读条（居合术/奥义斩浪/团契 1.3s）与忍者天地人（3.2s 定身）刚起手即被强制打断。
+        if (!result.MustInterruptCast)
+        {
+            if (context.ExpectedSafeDwellAtCurrentMs < 0 && !maxCastTimeMs.HasValue)
+                maxCastTimeMs = 0L;
+            else if (context.ExpectedSafeDwellAtCurrentMs is > 0 and <= 4_000)
+                maxCastTimeMs = MinNullable(maxCastTimeMs, context.ExpectedSafeDwellAtCurrentMs);
+        }
+
         var forceCancelCast = result.MustInterruptCast;
         var immediateMoveRequired = result.NeedsMove
             && float.IsFinite(result.TimeUntilMandatoryMoveSec)
@@ -258,6 +271,9 @@ public static class MechanicsSolverHintsAdapter
         var nextDispelInMs = ToRelativeMs(context.NextDispelInSec);
         var nextHealCheckInMs = ToRelativeMs(context.NextHealCheckInSec);
         var nextMitigationInMs = ToRelativeMs(context.NextMitigationInSec);
+        var nextRaidwideInMs = ToRelativeMs(context.NextRaidwideInSec);
+        var nextTankBusterInMs = ToRelativeMs(context.NextTankBusterInSec);
+        var nextPersonalDamageInMs = ToRelativeMs(context.NextPersonalDamageInSec);
         var directionalParryActive = nextDirectionalParryInMs is >= 0;
 
         var isPositionSafe = context.CurrentPositionSafeOverride
@@ -381,6 +397,9 @@ public static class MechanicsSolverHintsAdapter
             NextDispelInMs = nextDispelInMs,
             NextHealCheckInMs = nextHealCheckInMs,
             NextMitigationInMs = nextMitigationInMs,
+            NextRaidwideInMs = nextRaidwideInMs,
+            NextTankBusterInMs = nextTankBusterInMs,
+            NextPersonalDamageInMs = nextPersonalDamageInMs,
             HealCheckPlayersMask = context.HealCheckPlayersMask,
             ImminentSpecialMode = context.ImminentSpecialMode,
             ForbiddenDirectionsActive = context.ForbiddenDirectionsActive,

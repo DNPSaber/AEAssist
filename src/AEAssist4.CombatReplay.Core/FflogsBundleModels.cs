@@ -139,6 +139,10 @@ public sealed record FflogsEncounterEvent
     [JsonPropertyName("duration")]
     public long? Duration { get; init; }
 
+    /// <summary>可选状态层数（部分 applybuff/applydebuff/stack 事件携带）。</summary>
+    [JsonPropertyName("stack")]
+    public uint? Stack { get; init; }
+
     /// <summary>来源当前血量。</summary>
     [JsonPropertyName("sourceHitPoints")]
     public long? SourceHitPoints { get; init; }
