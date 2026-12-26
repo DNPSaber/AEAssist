@@ -1,5 +1,7 @@
 {
   "ai.mch.section.combat": "Combat Controls",
+  "ai.mch.no_splash": "No Splash",
+  "ai.mch.no_splash_hint": "Keep the automatic rotation on a single target. Use splash attacks and Chain Saw only when they can hit the current target alone, even if global AoE is on.",
   "ai.mch.section.burst": "Burst Alignment",
   "ai.mch.overlay.controls_title": "AI Controls",
   "ai.mch.overlay.hotkeys_title": "AI Hotkeys",

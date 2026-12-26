@@ -10,7 +10,8 @@ internal static class MachinistBarrelPlanner
     public static bool ShouldDelay(in MachinistContext ctx, long minUptimeMs)
     {
         var stopMs = ctx.NextDowntimeInMs;
-        if (ctx.Level < MachinistJobFacts.FullMetalFieldLevel || stopMs >= MachinistJobFacts.ReadyDurationMs
+        if (ctx.CircleBlocked || ctx.Level < MachinistJobFacts.FullMetalFieldLevel
+            || stopMs >= MachinistJobFacts.ReadyDurationMs
             || stopMs != ctx.UptimeRemainingMs || ctx.DowntimeEndInMs(stopMs) is not { } resumeMs)
             return false;
 
@@ -75,8 +76,8 @@ internal static class MachinistBarrelPlanner
         var gcd = ctx.NextNormalGcdDurationMs;
         var at = firstMs + (Math.Max(0, readyMs - firstMs) + gcd - 1) / gcd * gcd;
         // 飞锯会产生掘地预备，独立超荷要等掘地消耗后才有机会插入。
-        if (tool == MachinistActions.ChainSaw && ctx.Level >= MachinistJobFacts.ExcavatorLevel
-            && !ctx.Frame.AoeDisabled && FrameQuery.Action(ctx.Frame, MachinistActions.Excavator.Key)?.IsUnlocked == true)
+        if (tool == MachinistActions.ChainSaw && ctx.CanPlanExcavator
+            && FrameQuery.Action(ctx.Frame, MachinistActions.Excavator.Key)?.IsUnlocked == true)
             at += gcd;
         return at;
     }
