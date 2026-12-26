@@ -34,8 +34,10 @@ public sealed class DelubrumreginaesavageEncounterScript : MultiBossEncounterScr
         public override string DutyKey => Key;
         public override uint TerritoryId => MapTerritoryId;
 
+        private static readonly ArenaBoundsSpec BmrArena = ArenaBoundsSpec.CustomMultiDiff(new Vector2(82f, 138f), 29.5f, 0f, [ArenaCutout.Rect(new Vector2(82f, 108.233f), 20f, 1.25f), ArenaCutout.Rect(new Vector2(82f, 167.738f), 20f, 1.25f)]);
+
         public DRS3DahuModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(BmrArena)
         {
             RegisterComponents();
         }
@@ -43,7 +45,7 @@ public sealed class DelubrumreginaesavageEncounterScript : MultiBossEncounterScr
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/Foray/DelubrumReginaeSavage/DRS3Dahu/DRS3.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(BmrArena);
             b.Oid(0x30A8u, 10, isBoss: true);
 
             // Existing verified SimpleAOEs
@@ -151,7 +153,7 @@ public sealed class DelubrumreginaesavageEncounterScript : MultiBossEncounterScr
         public override uint TerritoryId => MapTerritoryId;
 
         public DRS5PhantomModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Rect(new Vector2(202f, -374f), 23.5f, 29.5f))
         {
             RegisterComponents();
         }
@@ -159,7 +161,7 @@ public sealed class DelubrumreginaesavageEncounterScript : MultiBossEncounterScr
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/Foray/DelubrumReginaeSavage/DRS5Phantom/DRS5.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(202f, -374f), 23.5f, 29.5f));
             b.Oid(0x30AEu, 10, isBoss: true);
 
             // Malediction of Agony raidwide
@@ -245,8 +247,10 @@ public sealed class DelubrumreginaesavageEncounterScript : MultiBossEncounterScr
         public override string DutyKey => Key;
         public override uint TerritoryId => MapTerritoryId;
 
+        private static readonly ArenaBoundsSpec BmrArena = ArenaBoundsSpec.CustomMultiDiff(new Vector2(0f, 278f), 30f, 0f, [ArenaCutout.Rect(new Vector2(0f, 248f), 7.5f, 0.75f), ArenaCutout.Rect(new Vector2(0f, 307.85f), 7.5f, 0.75f)]);
+
         public DRS1TrinitySeekerModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(BmrArena)
         {
             RegisterComponents();
         }
@@ -254,7 +258,7 @@ public sealed class DelubrumreginaesavageEncounterScript : MultiBossEncounterScr
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/Foray/DelubrumReginaeSavage/DRS1TrinitySeeker/DRS1.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(BmrArena);
             b.Oid(0x3135u, 10, isBoss: true);
 
             // Existing verified SimpleAOEs
@@ -301,7 +305,7 @@ public sealed class DelubrumreginaesavageEncounterScript : MultiBossEncounterScr
             // BalefulOnslaught tankbusters & IronImpact line stack
             ActivatePersistentComponent(new SharedTankbusterComponent(this, 10f, actionId: 23253u, iconId: 0u));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 10f, 0.785f, actionId: 23254u, iconId: 0u, tetherId: 0u, isTankBuster: true));
-            ActivatePersistentComponent(new LineStackComponent(this, 0u, 23250u, lengthYalms: 50f, halfWidthYalms: 4f, durationSec: 5f));
+            ActivatePersistentComponent(new LineStackComponent(this, 0u, 23250u, lengthYalms: 50f, halfWidthYalms: 4f, durationSec: 5f, castActionId: 23250u));
         }
     }
 
@@ -310,8 +314,10 @@ public sealed class DelubrumreginaesavageEncounterScript : MultiBossEncounterScr
         public override string DutyKey => Key;
         public override uint TerritoryId => MapTerritoryId;
 
+        private static readonly ArenaBoundsSpec BmrArena = ArenaBoundsSpec.CustomMultiDiff(new Vector2(244f, -162f), 29.5f, 0f, [ArenaCutout.Rect(new Vector2(244f, -132.145f), 20f, 1.25f), ArenaCutout.Rect(new Vector2(244f, -192.063f), 20f, 1.25f)]);
+
         public DRS4QueensGuardModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(BmrArena)
         {
             RegisterComponents();
         }
@@ -319,7 +325,7 @@ public sealed class DelubrumreginaesavageEncounterScript : MultiBossEncounterScr
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/Foray/DelubrumReginaeSavage/DRS4QueensGuard/DRS4.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(BmrArena);
             b.Oid(0x30C3u, 10, isBoss: true);
 
             // Existing verified SimpleAOEs
@@ -391,7 +397,7 @@ public sealed class DelubrumreginaesavageEncounterScript : MultiBossEncounterScr
         public override uint TerritoryId => MapTerritoryId;
 
         public DRS6TrinityAvowedModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Rect(new Vector2(-272f, -82f), 29.5f, 29.5f))
         {
             RegisterComponents();
         }
@@ -399,7 +405,7 @@ public sealed class DelubrumreginaesavageEncounterScript : MultiBossEncounterScr
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/Foray/DelubrumReginaeSavage/DRS6TrinityAvowed/DRS6.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(-272f, -82f), 29.5f, 29.5f));
             b.Oid(0x30DCu, 10, isBoss: true);
 
             // Existing verified SimpleAOE
@@ -444,7 +450,7 @@ public sealed class DelubrumreginaesavageEncounterScript : MultiBossEncounterScr
         public override uint TerritoryId => MapTerritoryId;
 
         public DRS8QueenModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Rect(new Vector2(-272f, -415f), 29.5f, 29.5f))
         {
             RegisterComponents();
         }
@@ -452,7 +458,7 @@ public sealed class DelubrumreginaesavageEncounterScript : MultiBossEncounterScr
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Shadowbringers/Foray/DelubrumReginaeSavage/DRS8Queen/DRS8.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(-272f, -415f), 29.5f, 29.5f));
             b.Oid(0x3114u, 10, isBoss: true);
 
             // Existing verified SimpleAOEs

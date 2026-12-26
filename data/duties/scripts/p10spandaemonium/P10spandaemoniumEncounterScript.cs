@@ -16,7 +16,7 @@ public sealed class P10spandaemoniumEncounterScript : EcsEncounterModule
     public override uint TerritoryId => MapTerritoryId;
 
     public P10spandaemoniumEncounterScript()
-        : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+        : base(ArenaBoundsSpec.Unbounded())
     {
         RegisterComponents();
     }
@@ -24,7 +24,8 @@ public sealed class P10spandaemoniumEncounterScript : EcsEncounterModule
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: Endwalker/Savage/P10SPandaemonium/P10SPandaemonium.cs
-        b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+        // Unbounded reason: Disconnected 3-platform arena: main (100,100) 13x15, W (75,85) 4x15, E (125,85) 4x15 with dynamic bridges; single static ArenaBoundsSpec cannot exclude void gaps
+        b.BaseArena(ArenaBoundsSpec.Unbounded());
         b.Oid(0x3F1Du, 10, isBoss: true);
         b.SimpleAoe(33447u, HazardShape.Donut, 40f, 12f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(33446u, HazardShape.Circle, 36f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);

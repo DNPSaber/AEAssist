@@ -473,7 +473,7 @@ public sealed class CrucibleMaster2EncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public LaudaTheSpellcleaverModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Rect(new Vector2(520f, -420f), 10f, 20f))
         {
             RegisterComponents();
         }
@@ -481,7 +481,7 @@ public sealed class CrucibleMaster2EncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Global/CrucibleOfTheUnbroken/05SecondMasterBoard/LaudaTheSpellcleaver.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(520f, -420f), 10f, 20f));
             b.Oid(0x4D1Eu, 10, isBoss: true);
             b.SimpleAoe(49457u, HazardShape.Cross, 15f, 5f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(49460u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);

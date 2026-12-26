@@ -182,7 +182,7 @@ public sealed class A20trash1EncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public A20Trash2Module()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Circle(new Vector2(0f, -192f), 37f))
         {
             RegisterComponents();
         }
@@ -190,7 +190,7 @@ public sealed class A20trash1EncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: RealmReborn/Alliance/A20Trash/A20Trash2.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, -192f), 37f));
             b.Oid(0xBCEu, 10, isBoss: true);
             b.Oid(0xBD6u, 10, isBoss: true);
             b.SimpleAoe(1725u, HazardShape.Rect, 7.5f, 4f, 0f, AoeOriginSource.SourceActor, isCharge: false);

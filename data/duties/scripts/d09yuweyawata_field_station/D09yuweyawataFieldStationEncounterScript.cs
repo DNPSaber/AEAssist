@@ -31,7 +31,7 @@ public sealed class D09yuweyawataFieldStationEncounterScript : MultiBossEncounte
     private sealed class D90ForestBatModule : EncounterModule
     {
         public D90ForestBatModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -49,7 +49,7 @@ public sealed class D09yuweyawataFieldStationEncounterScript : MultiBossEncounte
     private sealed class D90ForestWoolbackModule : EncounterModule
     {
         public D90ForestWoolbackModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -318,7 +318,7 @@ public sealed class D09yuweyawataFieldStationEncounterScript : MultiBossEncounte
     private sealed class D90RottenResearcherModule : EncounterModule
     {
         public D90RottenResearcherModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -334,7 +334,7 @@ public sealed class D09yuweyawataFieldStationEncounterScript : MultiBossEncounte
     private sealed class D90StationSpecterModule : EncounterModule
     {
         public D90StationSpecterModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -729,7 +729,7 @@ public sealed class D09yuweyawataFieldStationEncounterScript : MultiBossEncounte
     private sealed class D90SprightlyPhoebadModule : EncounterModule
     {
         public D90SprightlyPhoebadModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }
@@ -747,7 +747,7 @@ public sealed class D09yuweyawataFieldStationEncounterScript : MultiBossEncounte
     private sealed class D90SprightlyClayGolemModule : EncounterModule
     {
         public D90SprightlyClayGolemModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }

@@ -272,7 +272,7 @@ public sealed class A11cetusEncounterScript : MultiBossEncounterScript
 
             public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
-                if (tether.TetherId != Tether3)
+                if (tether.TetherId != 0u && tether.TetherId != Tether3)
                     return;
                 for (var i = _count - 1; i >= 0; i--)
                 {
@@ -456,7 +456,7 @@ public sealed class A11cetusEncounterScript : MultiBossEncounterScript
 
             public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
-                if (tether.TetherId != Tether44)
+                if (tether.TetherId != 0u && tether.TetherId != Tether44)
                     return;
                 for (var i = _count - 1; i >= 0; i--)
                 {
@@ -851,9 +851,9 @@ public sealed class A11cetusEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                for (var i = 0; i < _count; i++)
+                if (_count == 1)
                 {
-                    ref readonly var t = ref _towers[i];
+                    ref readonly var t = ref _towers[0];
                     sink.SubmitGoal(new GoalHintSpec
                     {
                         Kind = GoalHintKind.SoakDisk,
@@ -865,6 +865,35 @@ public sealed class A11cetusEncounterScript : MultiBossEncounterScript
                         EndSec = t.ActivationSec,
                         IsMandatory = true,
                         TargetPartyMask = PartyBitMask.All8
+                    });
+                }
+                else if (_count >= 2)
+                {
+                    var slots = default(SlotCandidateBuffer8);
+                    var n = _count < 8 ? _count : 8;
+                    var resolveSec = _towers[0].ActivationSec;
+                    for (var i = 0; i < n; i++)
+                    {
+                        slots[i] = new SlotCandidateSpec
+                        {
+                            SlotIndex = (byte)i,
+                            AnchorXZ = _towers[i].PosXZ,
+                            CoreRadiusYalms = 3.5f,
+                            AllowedPositions = PartyPositionMask.All,
+                            IsVitalSlot = true
+                        };
+                        if (_towers[i].ActivationSec < resolveSec)
+                            resolveSec = _towers[i].ActivationSec;
+                    }
+                    sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                    {
+                        RuleId = CorruptionActionId,
+                        StageIndex = 0,
+                        Mode = SlotAssignmentMode.PriorityQueue,
+                        SlotCount = (byte)n,
+                        Slots = slots,
+                        ResolveAtSec = resolveSec,
+                        AllowedPartyMask = PartyBitMask.All8
                     });
                 }
             }
@@ -1068,7 +1097,7 @@ public sealed class A11cetusEncounterScript : MultiBossEncounterScript
 
             public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
-                if (tether.TetherId != Tether2)
+                if (tether.TetherId != 0u && tether.TetherId != Tether2)
                     return;
                 for (var i = _count - 1; i >= 0; i--)
                 {

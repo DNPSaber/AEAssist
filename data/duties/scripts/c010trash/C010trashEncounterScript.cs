@@ -1914,14 +1914,19 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                     return;
 
                 var startTime = world.NowSec - 5f;
-                var minEndSec = _mirrors[0].EndSec;
-                for (var i = 1; i < _count; i++)
-                    if (_mirrors[i].EndSec < minEndSec) minEndSec = _mirrors[i].EndSec;
+                var minEndSec = float.MaxValue;
+                for (var i = 0; i < _count; i++)
+                {
+                    if (_mirrors[i].EndSec >= world.NowSec - 0.1f && _mirrors[i].EndSec < minEndSec)
+                        minEndSec = _mirrors[i].EndSec;
+                }
+                if (minEndSec == float.MaxValue)
+                    return;
                 var deadline = minEndSec + 1f;
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var m = ref _mirrors[i];
-                    if (m.EndSec < startTime || m.EndSec >= deadline)
+                    if (m.EndSec < startTime || m.EndSec < world.NowSec - 0.1f || m.EndSec >= deadline)
                         continue;
 
                     sink.SubmitHazard(HazardSpec.Rect(

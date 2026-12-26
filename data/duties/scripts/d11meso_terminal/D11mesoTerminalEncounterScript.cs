@@ -452,7 +452,7 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
 
             public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
-                if (tether.TetherId == TetherChains)
+                if (tether.TetherId == 0u || tether.TetherId == TetherChains)
                     ClearAssignmentByEntity(tether.TargetEntityId);
             }
 
@@ -1232,7 +1232,15 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                 var deg = MathF.Round(actor.FacingRad * (180f / MathF.PI));
                 var roundedRad = deg * (MathF.PI / 180f);
                 var loc = big ? pos + (MechanicsMath.DirectionFromFacing(roundedRad) * 3.5f) : pos;
-                var endSec = _aoeCount == 0 ? nowSec + 9.9f : _aoes[0].EndSec;
+                var endSec = nowSec + 9.9f;
+                for (var i = 0; i < _aoeCount; i++)
+                {
+                    if (_aoes[i].CasterId == 0UL && _aoes[i].EndSec > nowSec + 0.5f)
+                    {
+                        endSec = _aoes[i].EndSec;
+                        break;
+                    }
+                }
                 var actionId = big ? AidBombardmentBig : AidBombardmentSmall;
                 _aoes[_aoeCount++] = new BombAoe
                 {
@@ -1447,12 +1455,17 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
 
             private readonly RectAoe[] _aoes = new RectAoe[MaxAoes];
             private int _count;
+            private uint _nextId = 1u;
 
             public KeraunographyComponent(EncounterModule module) : base(module) { }
 
             public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
 
-            public override void Reset() => _count = 0;
+            public override void Reset()
+            {
+                _count = 0;
+                _nextId = 1u;
+            }
 
             public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(AidKeraunography);
 
@@ -1466,7 +1479,7 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
                         OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
                         FacingRad = cast.RotationRad,
                         EndSec = endSec,
-                        Id = AidKeraunography ^ ((uint)_count * 2654435761u)
+                        Id = AidKeraunography ^ (_nextId++ * 2654435761u)
                     };
                 }
             }

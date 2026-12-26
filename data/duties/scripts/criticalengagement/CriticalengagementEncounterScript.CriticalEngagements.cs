@@ -2389,13 +2389,18 @@ public sealed partial class CriticalengagementEncounterScript
             {
                 if (_count == 0)
                     return;
-                var minEndSec = _entries[0].EndSec;
-                for (var i = 1; i < _count; i++)
-                    if (_entries[i].EndSec < minEndSec) minEndSec = _entries[i].EndSec;
+                var minEndSec = float.MaxValue;
+                for (var i = 0; i < _count; i++)
+                {
+                    if (_entries[i].EndSec >= world.NowSec - 0.1f && _entries[i].EndSec < minEndSec)
+                        minEndSec = _entries[i].EndSec;
+                }
+                if (minEndSec == float.MaxValue)
+                    return;
                 var deadline = minEndSec + 1.0f;
                 for (var i = 0; i < _count; i++)
                 {
-                    if (_entries[i].EndSec >= deadline)
+                    if (_entries[i].EndSec < world.NowSec - 0.1f || _entries[i].EndSec >= deadline)
                         continue;
                     sink.SubmitHazard(HazardSpec.Circle(
                         _entries[i].OriginXZ,

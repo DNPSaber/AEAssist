@@ -339,6 +339,9 @@ internal static class BmrEcsScriptEmitter
 
     private static string FormatArenaBounds(BmrArenaSpec arena)
     {
+        if (!arena.ArenaResolved && !arena.IsSimpleBossModule)
+            return "ArenaBoundsSpec.Unbounded()";
+
         var cx = F(arena.CenterXZ.X);
         var cz = F(arena.CenterXZ.Y);
         var center = $"new Vector2({cx}, {cz})";

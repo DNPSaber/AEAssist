@@ -91,7 +91,7 @@ public sealed class DO3d11142EncounterScript : MultiBossEncounterScript
 
             public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
-                if (tether.TetherId == TetherId && tether.TargetEntityId == _targetId)
+                if ((tether.TetherId == 0u || tether.TetherId == TetherId) && tether.TargetEntityId == _targetId)
                     _targetId = 0UL;
             }
 

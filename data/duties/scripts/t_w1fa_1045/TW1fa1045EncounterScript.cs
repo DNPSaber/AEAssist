@@ -16,7 +16,8 @@ public sealed class TW1fa1045EncounterScript : EncounterModule, IEncounterScript
     public uint TerritoryId => MapTerritoryId;
 
     public TW1fa1045EncounterScript()
-        : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+        // Source: data/duties/flows/1045.flow.json (boss_1, DataId 207)
+        : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 19.5f))
     {
         RegisterComponents();
     }

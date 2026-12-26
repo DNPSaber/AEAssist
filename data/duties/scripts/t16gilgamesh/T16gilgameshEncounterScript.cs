@@ -16,7 +16,7 @@ public sealed class T16gilgameshEncounterScript : EcsEncounterModule
     public override uint TerritoryId => MapTerritoryId;
 
     public T16gilgameshEncounterScript()
-        : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+        : base(ArenaBoundsSpec.Unbounded())
     {
         RegisterComponents();
     }
@@ -24,7 +24,8 @@ public sealed class T16gilgameshEncounterScript : EcsEncounterModule
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: RealmReborn/Trial/T16Gilgamesh/T16Gilgamesh.cs
-        b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f));
+        // Unbounded reason: Multi-room dynamic arena: FirstRoom (-50,0) r=18.5 vs SecondRoom (126,0) r=20 selected by primary.PosRot.X
+        b.BaseArena(ArenaBoundsSpec.Unbounded());
         b.Oid(0xB07u, 10, isBoss: true);
         b.SimpleAoe(2119u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(2117u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);

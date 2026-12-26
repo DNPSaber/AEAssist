@@ -107,8 +107,9 @@ public sealed class D01sastashaEncounterScript : MultiBossEncounterScript
 
     private sealed class D012CaptainMadisonModule : EncounterModule
     {
+        // Source: data/duties/flows/1036.flow.json (boss_2_d012captain_madison, DataId 413)
         public D012CaptainMadisonModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Circle(new Vector2(-39.113f, 125.326f), 20f))
         {
             RegisterComponents();
         }
@@ -126,7 +127,7 @@ public sealed class D01sastashaEncounterScript : MultiBossEncounterScript
     private sealed class D012CaptainMadisonSecondModule : EncounterModule
     {
         public D012CaptainMadisonSecondModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }

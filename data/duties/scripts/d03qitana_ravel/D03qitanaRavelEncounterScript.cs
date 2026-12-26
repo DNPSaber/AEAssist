@@ -281,7 +281,7 @@ public sealed class D03qitanaRavelEncounterScript : MultiBossEncounterScript
     private sealed class D030RonkanDreamerModule : EncounterModule
     {
         public D030RonkanDreamerModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+            : base(ArenaBoundsSpec.Unbounded())
         {
             RegisterComponents();
         }

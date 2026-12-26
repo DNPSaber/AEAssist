@@ -629,7 +629,7 @@ public sealed class D12swallowsCompassEncounterScript : MultiBossEncounterScript
 
             public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
-                if (source.EntityId == _sourceId && tether.TetherId == TetherTheLongEnd)
+                if (source.EntityId == _sourceId && (tether.TetherId == 0u || tether.TetherId == TetherTheLongEnd))
                     _active = false;
             }
 

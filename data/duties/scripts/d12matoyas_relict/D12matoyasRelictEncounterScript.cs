@@ -168,7 +168,7 @@ public sealed class D12matoyasRelictEncounterScript : MultiBossEncounterScript
 
             public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
-                if (tether.TetherId != 7u)
+                if (tether.TetherId != 0u && tether.TetherId != 7u)
                     return;
                 for (var i = _baitCount - 1; i >= 0; i--)
                 {

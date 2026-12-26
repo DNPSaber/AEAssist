@@ -1160,6 +1160,9 @@ public sealed class C01amtEncounterScript : MultiBossEncounterScript
 
                 if (_hasSpot)
                 {
+                    var slots = default(SlotCandidateBuffer8);
+                    var slotCount = 0;
+                    GoalHintSpec singleGoal = default;
                     for (var i = 0; i < world.Party.Length; i++)
                     {
                         var m = world.Party[i];
@@ -1168,16 +1171,45 @@ public sealed class C01amtEncounterScript : MultiBossEncounterScript
                         var slot = m.PartySlot >= 0 ? m.PartySlot : i;
                         if ((uint)slot >= 8u || _assignedTile[slot] < 0)
                             continue;
-                        sink.SubmitGoal(new GoalHintSpec
+                        var anchor = GridToWorld(_assignedTile[slot]);
+                        singleGoal = new GoalHintSpec
                         {
                             Kind = GoalHintKind.PointAnchor,
-                            TargetXZ = GridToWorld(_assignedTile[slot]),
+                            TargetXZ = anchor,
                             RadiusYalms = 4f,
                             TargetPartyMask = PartyBitMask.FromSlot(slot),
                             Weight = 1.5f,
                             StartSec = now,
                             EndSec = now + 8f,
                             IsMandatory = false
+                        };
+                        if (slotCount < 8)
+                        {
+                            slots[slotCount] = new SlotCandidateSpec
+                            {
+                                SlotIndex = (byte)slotCount,
+                                AnchorXZ = anchor,
+                                CoreRadiusYalms = 4f,
+                                AllowedPositions = PartyPositionMask.All,
+                                ForbiddenPartyMask = ~PartyBitMask.FromSlot(slot) & PartyBitMask.All8,
+                                IsVitalSlot = false
+                            };
+                            slotCount++;
+                        }
+                    }
+                    if (slotCount == 1)
+                        sink.SubmitGoal(in singleGoal);
+                    else if (slotCount >= 2)
+                    {
+                        sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                        {
+                            RuleId = 13402u,
+                            StageIndex = 0,
+                            Mode = SlotAssignmentMode.PriorityQueue,
+                            SlotCount = (byte)slotCount,
+                            Slots = slots,
+                            ResolveAtSec = now + 8f,
+                            AllowedPartyMask = PartyBitMask.All8
                         });
                     }
                 }
@@ -1202,6 +1234,9 @@ public sealed class C01amtEncounterScript : MultiBossEncounterScript
                 if (!_stackMask.IsEmpty)
                 {
                     var all = AllAlivePartyMask(in world);
+                    var slots = default(SlotCandidateBuffer8);
+                    var slotCount = 0;
+                    GoalHintSpec singleGoal = default;
                     for (var i = 0; i < world.Party.Length; i++)
                     {
                         var m = world.Party[i];
@@ -1210,7 +1245,7 @@ public sealed class C01amtEncounterScript : MultiBossEncounterScript
                         var slot = m.PartySlot >= 0 ? m.PartySlot : i;
                         if (!_stackMask.Has(slot) || _stackEndSec[slot] < now - 0.5f)
                             continue;
-                        sink.SubmitGoal(new GoalHintSpec
+                        singleGoal = new GoalHintSpec
                         {
                             Kind = GoalHintKind.StackOnAlly,
                             TargetXZ = m.PosXZ,
@@ -1221,6 +1256,33 @@ public sealed class C01amtEncounterScript : MultiBossEncounterScript
                             StartSec = now,
                             EndSec = _stackEndSec[slot],
                             IsMandatory = false
+                        };
+                        if (slotCount < 8)
+                        {
+                            slots[slotCount] = new SlotCandidateSpec
+                            {
+                                SlotIndex = (byte)slotCount,
+                                AnchorXZ = m.PosXZ,
+                                CoreRadiusYalms = 15f,
+                                AllowedPositions = PartyPositionMask.All,
+                                IsVitalSlot = false
+                            };
+                            slotCount++;
+                        }
+                    }
+                    if (slotCount == 1)
+                        sink.SubmitGoal(in singleGoal);
+                    else if (slotCount >= 2)
+                    {
+                        sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                        {
+                            RuleId = 13411u,
+                            StageIndex = 0,
+                            Mode = SlotAssignmentMode.PriorityQueue,
+                            SlotCount = (byte)slotCount,
+                            Slots = slots,
+                            ResolveAtSec = singleGoal.EndSec,
+                            AllowedPartyMask = all
                         });
                     }
                 }
@@ -2413,11 +2475,14 @@ public sealed class C01amtEncounterScript : MultiBossEncounterScript
             {
                 var now = world.NowSec;
                 var all = AllAlivePartyMask(in world);
+                var slots = default(SlotCandidateBuffer8);
+                var slotCount = 0;
+                GoalHintSpec singleGoal = default;
                 for (var i = 0; i < _count; i++)
                 {
                     if (_endSec[i] < now - 0.5f || !world.TryFindActor(_targets[i], out var tgt))
                         continue;
-                    sink.SubmitGoal(new GoalHintSpec
+                    singleGoal = new GoalHintSpec
                     {
                         Kind = GoalHintKind.StackOnAlly,
                         TargetXZ = tgt.PosXZ,
@@ -2428,8 +2493,35 @@ public sealed class C01amtEncounterScript : MultiBossEncounterScript
                         StartSec = now,
                         EndSec = _endSec[i],
                         IsMandatory = true
-                    });
+                    };
+                    if (slotCount < 8)
+                    {
+                        slots[slotCount] = new SlotCandidateSpec
+                        {
+                            SlotIndex = (byte)slotCount,
+                            AnchorXZ = tgt.PosXZ,
+                            CoreRadiusYalms = radius,
+                            AllowedPositions = PartyPositionMask.All,
+                            IsVitalSlot = true
+                        };
+                        slotCount++;
+                    }
                     sink.SubmitRadarMarker(new RadarMarkerSpec { Id = baseId + (uint)i, Kind = RadarMarkerKind.CircleRing, PosXZ = tgt.PosXZ, RadiusYalms = radius, ExpiresAtSec = _endSec[i] });
+                }
+                if (slotCount == 1)
+                    sink.SubmitGoal(in singleGoal);
+                else if (slotCount >= 2)
+                {
+                    sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                    {
+                        RuleId = baseId,
+                        StageIndex = 0,
+                        Mode = SlotAssignmentMode.PriorityQueue,
+                        SlotCount = (byte)slotCount,
+                        Slots = slots,
+                        ResolveAtSec = singleGoal.EndSec,
+                        AllowedPartyMask = all
+                    });
                 }
             }
         }
@@ -2851,7 +2943,7 @@ public sealed class C01amtEncounterScript : MultiBossEncounterScript
 
             public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
-                if (tether.TetherId is not (TetherFar or TetherNear or TetherSafe))
+                if (tether.TetherId != 0u && tether.TetherId is not (TetherFar or TetherNear or TetherSafe))
                     return;
                 for (var i = _count - 1; i >= 0; i--)
                 {
@@ -3153,7 +3245,7 @@ public sealed class C01amtEncounterScript : MultiBossEncounterScript
 
             public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
-                if (SideFromTether(tether.TetherId) != SideMask.None && (uint)source.PartySlot < 8u)
+                if ((tether.TetherId == 0u || SideFromTether(tether.TetherId) != SideMask.None) && (uint)source.PartySlot < 8u)
                 {
                     _tetherSides[source.PartySlot] = SideMask.None;
                     _tetherMask = _tetherMask.Without(source.PartySlot);

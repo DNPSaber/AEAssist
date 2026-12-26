@@ -905,7 +905,7 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
 
             public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
-                if (tether.TetherId != TetherFireflight || _count >= MaxEntries || source.DataId != OidHelper4A75)
+                if ((tether.TetherId != 0u && tether.TetherId != TetherFireflight) || _count >= MaxEntries || source.DataId != OidHelper4A75)
                     return;
 
                 if (_firstActivationSec <= 0f)
