@@ -113,7 +113,7 @@ public sealed class ArenaPhysicsValidator
 
         var cellState = floorGrid.GetCellState(playerXZ);
         var signedInside = arena.SignedDistanceInside(playerXZ, applyPlayerInset: false);
-        var arenaKind = arena.Kind.ToString();
+        var arenaKind = arena.Kind;
 
         // 1. 脚本判界外，但玩家脚下物理地面为实心 Walkable。
         var isOutsideButSolid = signedInside < -OutsideMarginYalms && cellState == DynamicFloorCellState.Walkable;
@@ -190,7 +190,7 @@ public sealed class ArenaPhysicsValidator
         Vector2 playerXZ,
         float signedInside,
         int insideBlockedCells,
-        string arenaKind)
+        ArenaBoundsKind arenaKind)
     {
         if (!active)
         {
@@ -227,9 +227,19 @@ public sealed class ArenaPhysicsValidator
             playerXZ.Y,
             signedInside,
             insideBlockedCells,
-            arenaKind,
+            FormatArenaKind(arenaKind),
             src: nameof(ArenaPhysicsValidator));
     }
+
+    private static string FormatArenaKind(ArenaBoundsKind kind) => kind switch
+    {
+        ArenaBoundsKind.Unbounded => nameof(ArenaBoundsKind.Unbounded),
+        ArenaBoundsKind.Circle => nameof(ArenaBoundsKind.Circle),
+        ArenaBoundsKind.Rect => nameof(ArenaBoundsKind.Rect),
+        ArenaBoundsKind.ConvexPolygon => nameof(ArenaBoundsKind.ConvexPolygon),
+        ArenaBoundsKind.Composite => nameof(ArenaBoundsKind.Composite),
+        _ => kind.ToString(),
+    };
 
     private (int Count, bool HasConnectedTriple) GetOrCountInsideBlockedCells(
         in ArenaBounds arena,

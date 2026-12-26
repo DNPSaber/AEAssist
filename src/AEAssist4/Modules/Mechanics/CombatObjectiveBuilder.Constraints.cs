@@ -1,0 +1,604 @@
+using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Framework.Log;
+using AEAssist4.Framework.MemApi;
+using AEAssist4.Movement;
+
+namespace AEAssist4.Mechanics;
+
+/// <summary>
+/// <see cref="CombatObjectiveBuilder"/> 的凝视弧段、组合槽位分配、非平面遍历快照与危险点查询分部。
+/// </summary>
+public sealed partial class CombatObjectiveBuilder
+{
+    /// <summary>构造凝视禁止朝向弧段集合（零堆分配）。</summary>
+    internal static int BuildGazeForbiddenArcs(
+        ReadOnlySpan<KinematicsSpec> gazes,
+        Vector2 playerXZ,
+        Span<ForbiddenFacingArc> dest)
+    {
+        var count = 0;
+        for (var i = 0; i < gazes.Length && count < dest.Length; i++)
+        {
+            ref readonly var gaze = ref gazes[i];
+            var toOrigin = gaze.OriginXZ - playerXZ;
+            var angleToOrigin = toOrigin.LengthSquared() > 1e-6f
+                ? MathF.Atan2(toOrigin.X, toOrigin.Y)
+                : (float.IsFinite(gaze.DirectionRad) ? gaze.DirectionRad : 0f);
+            var invertLookAt = gaze.ExtraParam != 0;
+            var centerAngle = invertLookAt
+                ? MechanicsMath.WrapAngleRad(angleToOrigin + MathF.PI)
+                : MechanicsMath.WrapAngleRad(angleToOrigin);
+            var halfAngle = invertLookAt
+                ? InvertGazeForbiddenHalfAngleRad
+                : DefaultGazeForbiddenHalfAngleRad;
+            dest[count++] = new ForbiddenFacingArc
+            {
+                CenterAngleRad = centerAngle,
+                HalfAngleRad = halfAngle,
+                ActivateAtSec = gaze.EndSec,
+                ExpireAtSec = gaze.EndSec + 0.25f,
+                IsReturnStun = false
+            };
+        }
+
+        return count;
+    }
+
+    /// <summary>评估多阶段组合槽位并输出主目标与后续阶段前瞻锚点（零堆分配）。</summary>
+    internal bool EvaluateSlotsForSpecs(
+        ReadOnlySpan<SlotAssignmentSpec> specs,
+        in CombatFrame frame,
+        in PartyRosterSnapshot partyRoster,
+        AllyKinematicsTracker allyKinematics,
+        Vector2 playerXZ,
+        float nowSec,
+        bool selfIsCasting,
+        bool selfHasActiveStationAnchor,
+        Vector2 selfStationCenterXZ,
+        float selfStationRadiusYalms,
+        out GoalSpec slotGoal,
+        out bool slotGoalMandatory,
+        out float slotGoalDeadlineSec,
+        Span<Vector2> nextStageAnchors,
+        Span<float> nextStageDeadlines,
+        out int nextStageSlotCount)
+    {
+        slotGoal = GoalSpec.None();
+        slotGoalMandatory = false;
+        slotGoalDeadlineSec = float.PositiveInfinity;
+        nextStageSlotCount = 0;
+        if (specs.IsEmpty)
+        {
+            _slotDebugCount = 0;
+            return false;
+        }
+
+        var memberCount = FillSlotMembers(
+            in frame,
+            in partyRoster,
+            allyKinematics,
+            playerXZ,
+            selfIsCasting,
+            selfHasActiveStationAnchor,
+            selfStationCenterXZ,
+            selfStationRadiusYalms,
+            _slotMembers);
+        var strategyRuntime = _encounterHost.ActiveStrategyRuntime;
+        var specCount = Math.Min(specs.Length, _slotDebugEntries.Length);
+        Span<int> sortedOrder = stackalloc int[specCount];
+        for (var i = 0; i < specCount; i++)
+            sortedOrder[i] = i;
+
+        for (var i = 1; i < specCount; i++)
+        {
+            var keyIdx = sortedOrder[i];
+            ref readonly var keyRule = ref specs[keyIdx];
+            var keyResolve = keyRule.ResolveAtSec > 0f && float.IsFinite(keyRule.ResolveAtSec)
+                ? keyRule.ResolveAtSec
+                : float.PositiveInfinity;
+            var j = i - 1;
+            while (j >= 0)
+            {
+                ref readonly var prevRule = ref specs[sortedOrder[j]];
+                var prevResolve = prevRule.ResolveAtSec > 0f && float.IsFinite(prevRule.ResolveAtSec)
+                    ? prevRule.ResolveAtSec
+                    : float.PositiveInfinity;
+                if (prevResolve < keyResolve || (prevResolve == keyResolve && prevRule.StageIndex <= keyRule.StageIndex))
+                    break;
+                sortedOrder[j + 1] = sortedOrder[j];
+                j--;
+            }
+            sortedOrder[j + 1] = keyIdx;
+        }
+
+        var hasSlotGoal = false;
+        var written = 0;
+        var nextCap = Math.Min(nextStageAnchors.Length, nextStageDeadlines.Length);
+        for (var ord = 0; ord < specCount && written < _slotDebugEntries.Length; ord++)
+        {
+            ref readonly var rule = ref specs[sortedOrder[ord]];
+            var sr = _slotSolver.Solve(in rule, strategyRuntime, _slotMembers.AsSpan(0, memberCount), nowSec);
+            _slotSolver.TryGetStageDebugState(sr.StageIndex, nowSec, out _, out _, out _, out _, out _, out var tabuMask);
+            _slotDebugEntries[written++] = new SlotDebugEntry(
+                sr.StageIndex,
+                rule.RuleId,
+                sr.SelfSlotIndex,
+                sr.StandardSelfSlotIndex,
+                sr.GatePhase,
+                sr.RebindReason,
+                sr.IsSelfLocked,
+                sr.TotalSelfRebinds,
+                tabuMask,
+                sr.SelfAnchorXZ);
+
+            if ((uint)sr.SelfSlotIndex < rule.SlotCount)
+            {
+                var resolveAt = rule.ResolveAtSec > 0f && float.IsFinite(rule.ResolveAtSec)
+                    ? rule.ResolveAtSec
+                    : float.PositiveInfinity;
+
+                if (!hasSlotGoal)
+                {
+                    var assignedSlot = rule.Slots[sr.SelfSlotIndex];
+                    var isVital = assignedSlot.IsVitalSlot;
+                    var deadband = MathF.Max(0.35f, assignedSlot.CoreRadiusYalms);
+                    var weight = sr.IsSelfLocked ? 6.0f : (isVital ? 4.0f : 2.5f);
+                    slotGoal = GoalSpec.CreatePointAnchor(sr.SelfAnchorXZ, deadband, anchorWeight: weight, requiresExactOccupancy: isVital) with
+                    {
+                        DeadlineSec = float.IsFinite(resolveAt) ? resolveAt : 0f
+                    };
+                    slotGoalMandatory = isVital;
+                    slotGoalDeadlineSec = resolveAt;
+                    hasSlotGoal = true;
+                }
+                else if (float.IsFinite(resolveAt) && resolveAt > nowSec && nextStageSlotCount < nextCap)
+                {
+                    var insertIdx = nextStageSlotCount;
+                    while (insertIdx > 0 && nextStageDeadlines[insertIdx - 1] > resolveAt)
+                    {
+                        nextStageAnchors[insertIdx] = nextStageAnchors[insertIdx - 1];
+                        nextStageDeadlines[insertIdx] = nextStageDeadlines[insertIdx - 1];
+                        insertIdx--;
+                    }
+                    nextStageAnchors[insertIdx] = sr.SelfAnchorXZ;
+                    nextStageDeadlines[insertIdx] = resolveAt;
+                    nextStageSlotCount++;
+                }
+            }
+
+            if (sr.RebindReason == SlotRebindReason.InitialAssignment)
+            {
+                CombatLog.TrustSlotAssign(
+                    rule.RuleId.ToString(),
+                    sr.SelfSlotIndex,
+                    partyRoster.SelfPosition != PartyPosition.None
+                        ? partyRoster.SelfPosition.ToString()
+                        : frame.Player.PartyPosition.ToString(),
+                    rule.AllowedPartyMask.Bits,
+                    sr.RebindReason.ToString(),
+                    src: nameof(MechanicsCoordinator));
+            }
+            else if (sr.DidRebindSelf)
+            {
+                CombatLog.TrustSlotRebind(
+                    rule.RuleId.ToString(),
+                    sr.StandardSelfSlotIndex,
+                    sr.SelfSlotIndex,
+                    sr.RebindReason.ToString(),
+                    partyRoster.SelfPosition != PartyPosition.None
+                        ? partyRoster.SelfPosition.ToString()
+                        : frame.Player.PartyPosition.ToString(),
+                    src: nameof(MechanicsCoordinator));
+            }
+        }
+
+        _slotDebugCount = written;
+        return hasSlotGoal;
+    }
+
+    internal static int FillSlotMembers(
+        in CombatFrame frame,
+        in PartyRosterSnapshot partyRoster,
+        AllyKinematicsTracker allyKinematics,
+        Vector2 playerXZ,
+        bool selfIsCasting,
+        bool selfHasActiveStationAnchor,
+        Vector2 selfStationCenterXZ,
+        float selfStationRadiusYalms,
+        Span<SlotMemberState> dest)
+    {
+        var count = 0;
+        var selfSlotIndex = EncounterPerceptionPipeline.ResolveLocalPlayerPartySlot(in frame);
+        if (count < dest.Length)
+        {
+            var selfPos = partyRoster.SelfPosition != PartyPosition.None
+                ? partyRoster.SelfPosition
+                : frame.Player.PartyPosition;
+            dest[count++] = new SlotMemberState
+            {
+                EntityId = frame.Player.ObjectId,
+                PartySlotIndex = selfSlotIndex,
+                PartyPosition = selfPos,
+                Role = frame.Player.Role ?? PartyPositionResolver.InferRole(frame.Player.JobId, frame.Player.Role),
+                PositionXZ = playerXZ,
+                IsAlive = frame.Player.IsDead != true,
+                MoveSpeedYalmsPerSec = NormalMoveSpeedYalmsPerSec,
+                IsSelf = true,
+                IsCasting = selfIsCasting,
+                HasActiveStationAnchor = selfHasActiveStationAnchor,
+                ActiveStationCenterXZ = selfStationCenterXZ,
+                ActiveStationRadiusYalms = selfStationRadiusYalms
+            };
+        }
+
+        var party = frame.Party.Span;
+        var partySlot = 0;
+        for (var i = 0; i < party.Length && count < dest.Length; i++)
+        {
+            ref readonly var p = ref party[i];
+            if (p.ObjectId == 0UL)
+                continue;
+
+            var memberSlot = partySlot++;
+            if (p.ObjectId == frame.Player.ObjectId)
+                continue;
+            var pos = p.PositionYalms is { } pp ? new Vector2(pp.X, pp.Z) : Vector2.Zero;
+            var partyPos = partyRoster.GetPosition(p.ObjectId);
+            if (partyPos == PartyPosition.None)
+                partyPos = p.ResolvedPartyPosition;
+            var vel = Vector2.Zero;
+            if (allyKinematics.TryGetKinematics(p.ObjectId, out var kin) && kin.HasValidVelocity && !kin.IsIncapacitated)
+                vel = kin.Velocity;
+            dest[count++] = new SlotMemberState
+            {
+                EntityId = p.ObjectId,
+                PartySlotIndex = memberSlot < 8 ? memberSlot : count - 1,
+                PartyPosition = partyPos,
+                Role = p.Role ?? PartyPositionResolver.InferRole(p.JobId, p.Role),
+                PositionXZ = pos,
+                VelocityXZ = vel,
+                IsAlive = p.IsDead != true,
+                MoveSpeedYalmsPerSec = NormalMoveSpeedYalmsPerSec,
+                IsSelf = false,
+                IsCasting = p.IsCasting == true
+            };
+        }
+
+        return count;
+    }
+
+    /// <summary>向后兼容动态安全余量收敛估算辅助方法（零堆分配）。</summary>
+    internal static float ComputeDynamicExtraSafetyClearance(
+        in GoalSpec goal,
+        Vector2 playerXZ,
+        ReadOnlySpan<HazardPrimitive> activeHazards,
+        float nowSec,
+        float hardMarginYalms,
+        float configuredExtraYalms,
+        bool isTurretMode,
+        bool isCasting,
+        bool hasActiveStationAnchor,
+        bool targetInAttackRing)
+    {
+        var configured = float.IsFinite(configuredExtraYalms) ? MathF.Max(0f, configuredExtraYalms) : 0f;
+        if (configured <= 1e-3f || activeHazards.IsEmpty)
+            return configured;
+
+        var hardMargin = float.IsFinite(hardMarginYalms) ? MathF.Max(0.10f, hardMarginYalms) : 0.25f;
+        var playerMinSdf = EvaluateMinHazardSdfAtTime(activeHazards, playerXZ, nowSec);
+
+        if (goal.Kind is GoalKind.MeleeTargetRing or GoalKind.PositionalSector)
+        {
+            var ringR = MathF.Max(goal.MinRangeYalms, goal.MaxRangeYalms - 0.15f);
+            var bestRingSdf = float.NegativeInfinity;
+            var bestPositionalSdf = float.NegativeInfinity;
+            var hasPositionalTarget = goal.Kind == GoalKind.PositionalSector && goal.DesiredPositional != PositionalSide.Any;
+
+            for (var i = 0; i < 8; i++)
+            {
+                var angle = i * (MathF.PI * 0.25f);
+                var pt = goal.TargetPosition + (new Vector2(MathF.Sin(angle), MathF.Cos(angle)) * ringR);
+                var sdf = EvaluateMinHazardSdfAtTime(activeHazards, pt, nowSec);
+                if (sdf > bestRingSdf)
+                    bestRingSdf = sdf;
+                if (hasPositionalTarget && goal.ComputePositionalPenalty(pt) <= 0.05f && sdf > bestPositionalSdf)
+                    bestPositionalSdf = sdf;
+            }
+
+            if (bestRingSdf < hardMargin)
+                return 0f;
+
+            var effectiveSdf = hasPositionalTarget && bestPositionalSdf >= hardMargin
+                ? MathF.Min(bestRingSdf, bestPositionalSdf)
+                : bestRingSdf;
+            var ringPreservingExtra = Math.Clamp(effectiveSdf - hardMargin - 0.10f, 0f, configured);
+
+            if (targetInAttackRing && playerMinSdf < hardMargin + configured)
+            {
+                var distToTarget = Vector2.Distance(playerXZ, goal.TargetPosition);
+                var radialHeadroom = MathF.Max(0f, goal.MaxRangeYalms - distToTarget - 0.15f);
+                return MathF.Min(ringPreservingExtra, radialHeadroom);
+            }
+
+            return ringPreservingExtra;
+        }
+
+        if (goal.Kind == GoalKind.RangedCircle && targetInAttackRing)
+        {
+            if (isTurretMode)
+            {
+                if (isCasting || hasActiveStationAnchor || playerMinSdf < hardMargin + configured)
+                    return 0f;
+
+                var distToTarget = Vector2.Distance(playerXZ, goal.TargetPosition);
+                var radialHeadroom = MathF.Max(0f, goal.MaxRangeYalms - distToTarget - 0.25f);
+                return Math.Clamp(radialHeadroom, 0f, configured);
+            }
+
+            var rangedDist = Vector2.Distance(playerXZ, goal.TargetPosition);
+            if (rangedDist + configured > goal.MaxRangeYalms)
+                return Math.Clamp(goal.MaxRangeYalms - rangedDist - 0.15f, 0f, configured);
+        }
+
+        return configured;
+    }
+
+    private TraversalStateSnapshot BuildTraversalStateSnapshot(
+        in CombatFrame frame,
+        Vector3 playerPos3D,
+        float nowSec,
+        ReadOnlySpan<TraversalStateBinding> stateBindings,
+        ReadOnlySpan<PlatformIslandSpec> platformIslands)
+    {
+        var snapshot = TraversalStateSnapshot.Default;
+        snapshot.ElevationY = playerPos3D.Y;
+
+        var playerId = frame.Player.ObjectId;
+        if (playerId != 0UL && !stateBindings.IsEmpty)
+        {
+            var statuses = frame.Statuses.Span;
+            var activeMask = TraversalStateMask.None;
+            for (var i = 0; i < statuses.Length; i++)
+            {
+                ref readonly var st = ref statuses[i];
+                if (st.TargetObjectId != playerId)
+                    continue;
+
+                for (var b = 0; b < stateBindings.Length; b++)
+                {
+                    if (stateBindings[b].StatusId != st.StatusId)
+                        continue;
+
+                    var mask = stateBindings[b].State;
+                    activeMask |= mask;
+                    var absExpiry = st.RemainingMs is { } remMs && remMs > 0L
+                        ? nowSec + (remMs / 1000f)
+                        : 0f;
+                    var bits = (byte)mask;
+                    for (var bit = 0; bit < 8; bit++)
+                    {
+                        if ((bits & (1 << bit)) != 0)
+                        {
+                            var existing = snapshot.GetStateExpirySec(bit);
+                            if (existing <= 0f || absExpiry <= 0f || absExpiry > existing)
+                                snapshot.SetStateExpirySec(bit, absExpiry);
+                        }
+                    }
+                }
+            }
+
+            snapshot.ActiveMask = activeMask;
+        }
+
+        if (!platformIslands.IsEmpty)
+        {
+            var playerXZ = new Vector2(playerPos3D.X, playerPos3D.Z);
+            var matchedIsland = TraversalStateSnapshot.AnyIsland;
+            var bestElevationDiff = float.PositiveInfinity;
+            for (var i = 0; i < platformIslands.Length; i++)
+            {
+                ref readonly var island = ref platformIslands[i];
+                var dy = MathF.Abs(playerPos3D.Y - island.ElevationY);
+                if (dy > island.EffectiveElevationToleranceY)
+                    continue;
+
+                var bounds = island.Bounds.ToArenaBounds();
+                if (!bounds.IsUnbounded && !bounds.ContainsPlayer(playerXZ))
+                    continue;
+
+                if (dy < bestElevationDiff)
+                {
+                    bestElevationDiff = dy;
+                    matchedIsland = island.IslandId;
+                }
+            }
+
+            snapshot.CurrentIslandId = matchedIsland;
+        }
+
+        var locoFlags = _auras?.ReadLocomotionFlags() ?? PlayerLocomotionFlags.None;
+        var flagAirborne = locoFlags.HasSpecialJumping() || (locoFlags & PlayerLocomotionFlags.IsBetweenAreas) != 0;
+        var arbiterLocked = _movementArbiter?.IsInTransitLockout == true;
+        snapshot.IsAirborneOrLocked = flagAirborne || arbiterLocked;
+        snapshot.AirborneLockRemainingSec = arbiterLocked
+            ? _movementArbiter!.TransitLockoutRemainingSec
+            : (flagAirborne ? 0.40f : 0f);
+
+        if (_actions is not null)
+        {
+            Span<DutyActionSlotSnapshot> dutySlots = stackalloc DutyActionSlotSnapshot[2];
+            var count = _actions.ReadDutyActions(dutySlots);
+            if (count > 0)
+                snapshot.DutyAction0 = ToDutyActionSlotState(in dutySlots[0]);
+            if (count > 1)
+                snapshot.DutyAction1 = ToDutyActionSlotState(in dutySlots[1]);
+        }
+
+        return snapshot;
+    }
+
+    private static DutyActionSlotState ToDutyActionSlotState(in DutyActionSlotSnapshot raw) => new()
+    {
+        ActionId = raw.ActionId,
+        AdjustedActionId = raw.AdjustedActionId,
+        IsActive = raw.IsActive,
+        CurrentCharges = raw.CurrentCharges,
+        MaxCharges = raw.MaxCharges,
+        CooldownRemainingSec = raw.CooldownRemainingMs > 0f && float.IsFinite(raw.CooldownRemainingMs)
+            ? raw.CooldownRemainingMs / 1000f
+            : 0f,
+        CastTimeSec = raw.CastTimeMs > 0f && float.IsFinite(raw.CastTimeMs)
+            ? raw.CastTimeMs / 1000f
+            : 0f,
+        IsGcd = raw.IsGcd,
+        IsTargetArea = raw.IsTargetArea,
+        RangeYalms = raw.RangeYalms
+    };
+
+    private static bool TryResolvePreLockForcedMarchFacing(
+        ReadOnlySpan<KinematicsSpec> forcedMarches,
+        int localPlayerSlot,
+        float nowSec,
+        in LatencyBudgetModel budget,
+        out float lockedFacingRad)
+    {
+        lockedFacingRad = 0f;
+        var preLockSec = budget.ComputeFacingPreLockSec(isReturnStun: false);
+        var earliestEnd = float.PositiveInfinity;
+        var found = false;
+        for (var i = 0; i < forcedMarches.Length; i++)
+        {
+            ref readonly var fm = ref forcedMarches[i];
+            if (!float.IsFinite(fm.DirectionRad))
+                continue;
+            if (!fm.TargetPartyMask.IsEmpty && !fm.TargetPartyMask.Has(localPlayerSlot))
+                continue;
+
+            var untimed = fm.EndSec <= 0f || !float.IsFinite(fm.EndSec);
+            if (!untimed && (nowSec < fm.EndSec - preLockSec || nowSec > fm.EndSec + 0.25f))
+                continue;
+
+            var sortKey = untimed ? nowSec : fm.EndSec;
+            if (!found || sortKey < earliestEnd)
+            {
+                found = true;
+                earliestEnd = sortKey;
+                lockedFacingRad = fm.DirectionRad;
+            }
+        }
+
+        return found;
+    }
+
+    private static bool TryResolvePreLockTemporalAnchorFacing(
+        ReadOnlySpan<TemporalAnchorSpec> anchors,
+        float nowSec,
+        in LatencyBudgetModel budget,
+        out float lockedFacingRad)
+    {
+        lockedFacingRad = 0f;
+        var preLockSec = budget.ComputeFacingPreLockSec(isReturnStun: true);
+        var earliestDeadline = float.PositiveInfinity;
+        var found = false;
+        for (var i = 0; i < anchors.Length; i++)
+        {
+            ref readonly var anchor = ref anchors[i];
+            if (!anchor.HasFacingLock || !float.IsFinite(anchor.LockFacingRad))
+                continue;
+
+            var deadline = anchor.FreezeBeforeSec > 0f && float.IsFinite(anchor.FreezeBeforeSec)
+                ? anchor.FreezeBeforeSec
+                : anchor.ReturnAtSec;
+            var untimed = deadline <= 0f || !float.IsFinite(deadline);
+            if (!untimed && (nowSec < deadline - preLockSec || nowSec > deadline + 0.25f))
+                continue;
+
+            var sortKey = untimed ? nowSec : deadline;
+            if (!found || sortKey < earliestDeadline)
+            {
+                found = true;
+                earliestDeadline = sortKey;
+                lockedFacingRad = anchor.LockFacingRad;
+            }
+        }
+
+        return found;
+    }
+
+    private static bool HasAnyAttackableHostile(ReadOnlySpan<EntitySnapshot> entities)
+    {
+        for (var i = 0; i < entities.Length; i++)
+        {
+            ref readonly var e = ref entities[i];
+            if (e.IsHostile == true && e.IsTargetable == true && e.IsDead == false)
+                return true;
+        }
+
+        return false;
+    }
+
+    internal static bool IsPointInsideAnyHazard(
+        ReadOnlySpan<HazardPrimitive> hazards,
+        Vector2 pointXZ,
+        float nowSec,
+        float margin,
+        float horizonSec = 0f,
+        float snapshotCushionSec = 0f)
+    {
+        var toSec = nowSec + MathF.Max(0f, horizonSec);
+        for (var i = 0; i < hazards.Length; i++)
+        {
+            ref readonly var h = ref hazards[i];
+            if (h.EndSec <= nowSec || h.DangerWeight <= 0f)
+                continue;
+
+            if (horizonSec > 0f)
+            {
+                if (h.StartSec - snapshotCushionSec > toSec)
+                    continue;
+                var winStart = MathF.Max(nowSec, h.StartSec);
+                var winEnd = MathF.Min(toSec, h.EndSec);
+                if (h.IsMovingOrRotating && winEnd > winStart + 1e-4f)
+                {
+                    var dt = winEnd - winStart;
+                    var steps = Math.Clamp((int)MathF.Ceiling(dt * 4f), 4, 16);
+                    for (var s = 0; s <= steps; s++)
+                    {
+                        var t = winStart + (dt * (s / (float)steps));
+                        var sdf = h.SignedDistanceAt(pointXZ, t);
+                        if (float.IsNaN(sdf) || sdf < margin)
+                            return true;
+                    }
+                    continue;
+                }
+
+                var evalSec = MathF.Max(nowSec, MathF.Min(h.StartSec, toSec));
+                if (h.SignedDistanceAt(pointXZ, evalSec) < margin)
+                    return true;
+            }
+            else if (h.SignedDistanceAt(pointXZ, nowSec) < margin)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal static float EvaluateMinHazardSdfAtTime(ReadOnlySpan<HazardPrimitive> hazards, Vector2 pointXZ, float nowSec)
+    {
+        var minSdf = float.PositiveInfinity;
+        for (var i = 0; i < hazards.Length; i++)
+        {
+            ref readonly var h = ref hazards[i];
+            if (h.EndSec <= nowSec || h.DangerWeight <= 0f)
+                continue;
+            var sdf = h.SignedDistanceAt(pointXZ, nowSec);
+            if (sdf < minSdf)
+                minSdf = sdf;
+        }
+
+        return minSdf;
+    }
+}

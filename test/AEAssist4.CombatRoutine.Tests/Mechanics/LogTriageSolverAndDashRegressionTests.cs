@@ -243,7 +243,8 @@ public sealed class LogTriageSolverAndDashRegressionTests
             IsMoving: false,
             IsCasting: true,
             CastActionId: 25237u,
-            CastRemainingMs: 1_200L,
+            // 1800ms 读条剩余：扣除 CastSettlementWindowSec(0.35s) + snapshotCushionSec(0.45s) + 滑步耗时(~0.14s) 后仍余 ~0.86s（可步行 5.1y > 4.4y）。
+            CastRemainingMs: 1_800L,
             IsTargetable: false,
             IsHostile: true,
             IsDead: false,
@@ -283,9 +284,26 @@ public sealed class LogTriageSolverAndDashRegressionTests
         bridge.Execute(in frame, pipeline, in perception, builder, in objective, runtime, in solve, true, false, false);
 
         Assert.True(hints.IsMechanicsSolverActive);
-        // T952 F8 实况：玩家在月环内 (-8.1y)，向跑向安全区的队友位移 (-4.4y) 必须放行。
+        // T952 F8 实况：玩家在月环内 (-8.1y)，向跑向安全区的队友位移 (-4.4y) 且快照死线前可步行逃出时必须放行。
         Assert.True(hints.IsDashSafe(in frame, player3D, ally3D, isBlink: false));
         // 从安全中心冲入月环必须继续拦截。
         Assert.False(hints.IsDashSafe(in frame, new Vector3(donutCenter.X, 0f, donutCenter.Y), ally3D, isBlink: false));
+
+        // 若读条仅剩 1200ms，扣除结算窗/缓冲/滑步后仅余 ~0.26s（无法在死线前步行逃出 4.4y），必须拦截。
+        var imminentCaster = caster with { CastRemainingMs = 1_200L };
+        var imminentFrame = frame with
+        {
+            Header = new CombatFrameHeader(88_500L, 952u, 2UL),
+            Entities = new[] { imminentCaster }
+        };
+        var imminentPerception = pipeline.EnsurePerceivedForFrame(in imminentFrame) with
+        {
+            Arena = arena,
+            Domain = WalkableDomain.FromArena(arena)
+        };
+        var imminentObjective = builder.Build(in imminentFrame, pipeline, in imminentPerception, false, false, true, default);
+        var imminentSolve = runtime.Solve(in imminentFrame, pipeline, in imminentPerception, builder, in imminentObjective);
+        bridge.Execute(in imminentFrame, pipeline, in imminentPerception, builder, in imminentObjective, runtime, in imminentSolve, true, false, false);
+        Assert.False(hints.IsDashSafe(in imminentFrame, player3D, ally3D, isBlink: false));
     }
 }

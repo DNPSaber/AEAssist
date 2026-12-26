@@ -236,6 +236,7 @@ public sealed class EncounterHost : IDisposable
         _activeStrategies = DutyStrategyCatalog.Empty;
         _activeWaymarks = null;
         _activeStrategyRuntime = DutyStrategyRuntime.Default;
+        _activeDefaultArenaSpec = null;
         _lastEncounterTimeOffsetSec = 0f;
         return report;
     }
@@ -559,6 +560,15 @@ public sealed class EncounterHost : IDisposable
             }
             catch (Exception ex)
             {
+                lock (_scriptSwapLock)
+                {
+                    if (_prewarmGeneration == generation)
+                    {
+                        Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Failed);
+                        Volatile.Write(ref _lastScriptError, ex.Message);
+                        Volatile.Write(ref _prewarmingTerritoryId, 0u);
+                    }
+                }
                 CoreLogger.Warning($"Encounter script prewarm failed for '{dutyKey}': {ex.Message}");
             }
         });

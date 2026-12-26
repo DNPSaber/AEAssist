@@ -341,7 +341,6 @@ public sealed class TacticalActuationBridge
             && nowMs < _mobilityState.LocalDedupUntilMs;
         var mobilityHandlingMoveNow = _mobilityState.LastRequest.HasValue
             || _mobilityState.IsAwaitingPreFacing
-            || result.PlannedMobility.HasAction
             || inMobilityPostSubmitSlide;
 
         // 移动接管仲裁。
