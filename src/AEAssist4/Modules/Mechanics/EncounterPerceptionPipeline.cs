@@ -570,7 +570,8 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
             engineOwnedHeadmarkerIds: _sink.EngineOwnedHeadmarkerIds,
             engineOwnedTetherIds: _sink.EngineOwnedTetherIds,
             activeStackGoalTargetId: _sink.ActiveStackGoalTargetId,
-            activeScriptHazardOwnerIds: _sink.ActiveScriptHazardOwnerIds);
+            activeScriptHazardOwnerIds: _sink.ActiveScriptHazardOwnerIds,
+            activeTankBusterTargetIds: _sink.ActiveTankBusterTargetIds);
 
         // 3. 合并副本引擎威胁与自动传感威胁。
         var baseCount = 0;
@@ -794,8 +795,9 @@ public sealed class EncounterPerceptionPipeline : IPreTargetFrameConsumer, IMech
         };
     }
 
-    internal const float UnboundedAutoRaidwideMinRadiusYalms = 24f;
-    internal const float UnboundedAutoRaidwideEdgeEscapeReachYalms = 8f;
+    // 仅过滤半径 >= 30y 且玩家距边缘 > 12y（常规移动与疾跑难以逃出）的无界自动大圆，恢复 24y~29y 可躲避大圈感知。
+    internal const float UnboundedAutoRaidwideMinRadiusYalms = 30f;
+    internal const float UnboundedAutoRaidwideEdgeEscapeReachYalms = 12f;
 
     /// <summary>判定是否为覆盖整张有限场地的不可规避自动传感圆形全屏 AoE（绝不过滤脚本声明危险）。</summary>
     internal static bool IsUnavoidableFullArenaAutoCircle(

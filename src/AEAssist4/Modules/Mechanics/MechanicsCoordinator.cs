@@ -2,6 +2,7 @@ using System.Numerics;
 using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
+using AEAssist4.Framework.Log;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
 using AEAssist4.ImGuiEx.Controls;
@@ -72,6 +73,9 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
     private Vector2 _freezingPreferredDir;
     private bool _wasActive;
     private bool _wasControllingMovement;
+    private CombatLogSession? _lastInactiveLogSession;
+    private string? _lastInactiveLogFile;
+    private byte _lastLoggedInactiveSignature;
     private bool _disposed;
 
     /// <summary>构造瘦机制避险协调门面（DI 与直接单元测试共用同一入口，零破坏兼容）。</summary>
@@ -312,11 +316,21 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
 
         var settings = _configuration.Mechanics;
         var active = settings.ComputeIsEffectivelyActive();
-        if (!active || frame.Encounter.IsPvp == true)
+        var isPvp = frame.Encounter.IsPvp == true;
+        if (!active || isPvp)
         {
-            if (_wasActive)
+            var wasActive = _wasActive;
+            if (wasActive)
                 DeactivateAndRelease();
+            MaybeLogInactiveState(in frame, settings, isPvp, wasActive);
             return;
+        }
+
+        if (!_wasActive)
+        {
+            _lastInactiveLogSession = null;
+            _lastInactiveLogFile = null;
+            _lastLoggedInactiveSignature = 0;
         }
 
         var controlMove = settings.Enabled && settings.ControlMovement;
@@ -425,6 +439,9 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             return;
 
         _disposed = true;
+        _lastInactiveLogSession = null;
+        _lastInactiveLogFile = null;
+        _lastLoggedInactiveSignature = 0;
         DeactivateAndRelease();
         _encounterHost.Dispose();
         if (_ownsPlannerRuntime)
@@ -442,6 +459,62 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         _objectiveBuilder.Reset();
         _actuationBridge.DeactivateAndRelease();
         _plannerRuntime.StopAndRelease();
+    }
+
+    /// <summary>在机制避险未激活或处于 PvP 跳过时，按战斗日志文件与开关状态变化单次记录原因，避免每帧刷屏。</summary>
+    private void MaybeLogInactiveState(
+        in CombatFrame frame,
+        MechanicsSettings settings,
+        bool isPvp,
+        bool wasActive)
+    {
+        var radarOn = settings.Radar?.Enabled == true;
+        var sceneOn = settings.Radar?.ShowWorld3DOverlay == true;
+        var signature = (byte)(0x20
+            | (settings.Enabled ? 0x01 : 0)
+            | (settings.ControlMovement ? 0x02 : 0)
+            | (radarOn ? 0x04 : 0)
+            | (sceneOn ? 0x08 : 0)
+            | (isPvp ? 0x10 : 0));
+
+        var session = CombatLog.Current;
+        var hasActiveFight = session is { IsFightActive: true };
+        var activeFile = hasActiveFight ? session!.ActiveFilePath : null;
+
+        var changedForFight = hasActiveFight
+            && (!ReferenceEquals(session, _lastInactiveLogSession)
+                || !string.Equals(activeFile, _lastInactiveLogFile, StringComparison.Ordinal)
+                || signature != _lastLoggedInactiveSignature);
+        var transitionOff = wasActive && signature != _lastLoggedInactiveSignature;
+        if (!changedForFight && !transitionOff)
+            return;
+
+        _lastInactiveLogSession = hasActiveFight ? session : null;
+        _lastInactiveLogFile = activeFile;
+        _lastLoggedInactiveSignature = signature;
+
+        var reason = isPvp
+            ? "pvp"
+            : !settings.Enabled
+                ? "disabled"
+                : "no_output_channel";
+
+        CoreLogger.Info($"Mechanics inactive: reason={reason} enabled={settings.Enabled} controlMove={settings.ControlMovement} radar={radarOn} world3d={sceneOn} pvp={isPvp} wasActive={wasActive} territory={frame.Encounter.TerritoryId ?? 0u}");
+
+        if (hasActiveFight)
+        {
+            var encounterInfo = _encounterHost.GetDebugInfo();
+            CombatLog.TrustContext(
+                encounterInfo.DutyKey,
+                $"Inactive:{reason}",
+                activeModule: null,
+                stageId: null,
+                controlMovement: settings.Enabled && settings.ControlMovement,
+                bossEngaged: false,
+                arenaGateAllows: false,
+                arenaFields: null,
+                src: nameof(MechanicsCoordinator));
+        }
     }
 
     #region Backward-Compatible Internal Forwarding Helpers for Regression Tests

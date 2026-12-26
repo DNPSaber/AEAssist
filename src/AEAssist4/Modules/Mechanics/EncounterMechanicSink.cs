@@ -42,6 +42,9 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
     /// <summary>Maximum engine-owned action IDs tracked for per-ID Layer A suppression.</summary>
     public const int MaxEngineOwnedActionIds = 256;
     private const int MaxKnownRaidwideActionIds = 64;
+    private const float KnownRaidwideGraceSec = 4.0f;
+    private const int MaxActiveTankBusterTargets = 8;
+    private const float TankBusterTargetGraceSec = 1.5f;
     private const int MaxCoupledBands = 8;
     private const int MaxCloneProjections = 8;
     private const int MaxDebuffWaves = 8;
@@ -88,6 +91,8 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
     private readonly uint[] _recentAvoidableHazardActionIds = new uint[MaxRecentAvoidableHazardActionIds];
     private readonly float[] _recentAvoidableHazardExpirySec = new float[MaxRecentAvoidableHazardActionIds];
     private readonly ulong[] _activeScriptHazardOwnerIds = new ulong[MaxActiveScriptHazardOwners];
+    private readonly ulong[] _activeTankBusterTargetIds = new ulong[MaxActiveTankBusterTargets];
+    private readonly float[] _activeTankBusterExpirySec = new float[MaxActiveTankBusterTargets];
     private float _expectedSoakExpirySec = float.NegativeInfinity;
     private readonly PlatformIslandSpec[] _platformIslands = new PlatformIslandSpec[MaxPlatformIslands];
     private readonly AffordanceSpec[] _affordances = new AffordanceSpec[MaxAffordances];
@@ -116,6 +121,7 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
     private int _knownSpreadCount;
     private int _recentAvoidableHazardCount;
     private int _activeScriptHazardOwnerCount;
+    private int _activeTankBusterTargetCount;
     private int _platformIslandCount;
     private int _affordanceCount;
     private int _stateBindingCount;
@@ -202,6 +208,9 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
 
     /// <summary>当前帧脚本已提交危险的归属实体 ID 切片（零堆分配，供自动传感抑制重复头标避让圈）。</summary>
     public ReadOnlySpan<ulong> ActiveScriptHazardOwnerIds => _activeScriptHazardOwnerIds.AsSpan(0, _activeScriptHazardOwnerCount);
+
+    /// <summary>当前活跃或刚结算的脚本 TankBuster 目标实体 ID 切片（零堆分配，供自动传感抑制未注册的死刑头标假 5y 圆）。</summary>
+    public ReadOnlySpan<ulong> ActiveTankBusterTargetIds => _activeTankBusterTargetIds.AsSpan(0, _activeTankBusterTargetCount);
 
     /// <summary>当前帧脚本已声明的分摊/直线分摊目标实体 ID（0 表示无活跃分摊目标，供自动传感抑制冲突头标避让圈）。</summary>
     public ulong ActiveStackGoalTargetId { get; private set; }
@@ -556,6 +565,7 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
             _knownRaidwideCount = 0;
             _knownSpreadCount = 0;
             _recentAvoidableHazardCount = 0;
+            _activeTankBusterTargetCount = 0;
             _expectedSoakExpirySec = float.NegativeInfinity;
         }
         else
@@ -601,6 +611,20 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
                 }
 
                 a++;
+            }
+
+            var tb = 0;
+            while (tb < _activeTankBusterTargetCount)
+            {
+                if (_activeTankBusterExpirySec[tb] < nowSec)
+                {
+                    _activeTankBusterTargetCount--;
+                    _activeTankBusterTargetIds[tb] = _activeTankBusterTargetIds[_activeTankBusterTargetCount];
+                    _activeTankBusterExpirySec[tb] = _activeTankBusterExpirySec[_activeTankBusterTargetCount];
+                    continue;
+                }
+
+                tb++;
             }
         }
 
@@ -1271,11 +1295,13 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
             case CombatHintKind.Raidwide:
                 NextRaidwideInSec = MinPositive(NextRaidwideInSec, triggerAtSec - _nowSec);
                 if (hint.ActionOrStatusId != 0u)
-                    RecordKnownRaidwide(hint.ActionOrStatusId, MathF.Max(triggerAtSec, _nowSec) + 2.0f);
+                    RecordKnownRaidwide(hint.ActionOrStatusId, MathF.Max(triggerAtSec, _nowSec) + KnownRaidwideGraceSec);
                 break;
             case CombatHintKind.TankBuster:
                 NextTankBusterInSec = MinPositive(NextTankBusterInSec, triggerAtSec - _nowSec);
                 TankBusterPlayersMask |= (byte)(hint.TargetPartyMask.Bits & 0xFFu);
+                if (hint.TargetEntityId != 0UL)
+                    RecordActiveTankBusterTarget(hint.TargetEntityId, MathF.Max(triggerAtSec, _nowSec) + TankBusterTargetGraceSec);
                 break;
             case CombatHintKind.Cleanse:
                 ShouldCleanseMask |= (byte)(hint.TargetPartyMask.Bits & 0xFFu);
@@ -1326,10 +1352,45 @@ public sealed class EncounterMechanicSink : IMechanicSink, IMechanicPriorityTarg
             _activeScriptHazardOwnerIds[_activeScriptHazardOwnerCount++] = ownerEntityId;
     }
 
+    private void RecordActiveTankBusterTarget(ulong targetEntityId, float expirySec)
+    {
+        if (!float.IsFinite(expirySec))
+            expirySec = _nowSec + TankBusterTargetGraceSec;
+
+        var earliestIdx = 0;
+        var earliestExpiry = float.PositiveInfinity;
+        for (var i = 0; i < _activeTankBusterTargetCount; i++)
+        {
+            if (_activeTankBusterTargetIds[i] == targetEntityId)
+            {
+                if (expirySec > _activeTankBusterExpirySec[i])
+                    _activeTankBusterExpirySec[i] = expirySec;
+                return;
+            }
+
+            if (_activeTankBusterExpirySec[i] < earliestExpiry)
+            {
+                earliestExpiry = _activeTankBusterExpirySec[i];
+                earliestIdx = i;
+            }
+        }
+
+        if (_activeTankBusterTargetCount < MaxActiveTankBusterTargets)
+        {
+            _activeTankBusterTargetIds[_activeTankBusterTargetCount] = targetEntityId;
+            _activeTankBusterExpirySec[_activeTankBusterTargetCount] = expirySec;
+            _activeTankBusterTargetCount++;
+            return;
+        }
+
+        _activeTankBusterTargetIds[earliestIdx] = targetEntityId;
+        _activeTankBusterExpirySec[earliestIdx] = expirySec;
+    }
+
     private void RecordKnownRaidwide(uint actionId, float expirySec)
     {
         if (!float.IsFinite(expirySec))
-            expirySec = _nowSec + 2.0f;
+            expirySec = _nowSec + KnownRaidwideGraceSec;
 
         var earliestIdx = 0;
         var earliestExpiry = float.PositiveInfinity;
