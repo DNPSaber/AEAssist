@@ -261,6 +261,12 @@ public sealed class Gaze : EncounterComponent
     }
 
     /// <inheritdoc />
+    public override void Update(in EncounterWorldView world)
+    {
+        if (_active && world.NowSec > _endSec + 0.1f) _active = false;
+    }
+
+    /// <inheritdoc />
     public override void RegisterOwnedIds(IMechanicSink sink)
     {
         if (ActionId != 0u)

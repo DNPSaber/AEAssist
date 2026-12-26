@@ -594,12 +594,12 @@ public sealed class MobilityEdgePlannerTests
         Assert.False(resBlocked.PlannedMobility.HasAction,
             $"Delayed Re-engage must NOT dash into overlapping Stage +1 futureHazard (1.6..2.6s), got ExecuteAtSec={resBlocked.PlannedMobility.ExecuteAtSec:F2}s -> {resBlocked.PlannedMobility.LandingPosXZ}.");
 
-        // 2. 若 futureHazard 远晚于驻留窗（如 t=6.0..7.0s），不应误杀正常延迟返场。
+        // 2. 若 futureHazard 远晚于非生存驻留视界（landSec≈1.85s + L0HorizonSafeSec=6.0s -> 7.85s，如 t=9.0..10.0s），不应误杀正常延迟返场。
         solver.ResetHysteresis();
-        var farFuture = HazardPrimitive.CreateCircle(Vector2.Zero, radiusYalms: 8.0f, startSec: 6.0f, endSec: 7.0f, id: 711u);
+        var farFuture = HazardPrimitive.CreateCircle(Vector2.Zero, radiusYalms: 8.0f, startSec: 9.0f, endSec: 10.0f, id: 711u);
         ReadOnlySpan<HazardPrimitive> farFutureSpan = [farFuture];
         var resAllowed = solver.Solve(ws, in domain, active, HardConstraintBuffer.Empty, in combatBoss, in playerOutside, nowSec: 0f, in cfg, farFutureSpan, in bossReEngageOpts);
-        Assert.True(resAllowed.PlannedMobility.HasAction, "Far-future wave (t=6..7s) should not block valid post-Chariot Re-engage.");
+        Assert.True(resAllowed.PlannedMobility.HasAction, "Far-future wave (t=9..10s) should not block valid post-Chariot Re-engage.");
         Assert.Equal(PlannedMobilityEdgeKind.ReEngage, resAllowed.PlannedMobility.EdgeKind);
 
         // 3. 延迟 SlideDash 飞行线段在 [dashStartSec, landSec] 穿越当时生效的 futureHazard 墙体时必须被拒（即使落点安全）。

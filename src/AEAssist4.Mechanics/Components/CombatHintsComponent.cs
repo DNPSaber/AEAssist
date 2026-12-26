@@ -120,7 +120,21 @@ public sealed class CombatHintsComponent : EncounterComponent
     {
         for (var i = _count - 1; i >= 0; i--)
         {
-            if (world.NowSec > _active[i].TriggerAtSec + 0.5f)
+            ref var h = ref _active[i];
+            // CastStarted 事件可能比实体 IsCasting 快照早 1 帧到达，补齐实时剩余咏唱时间避免沿用 4s 回退值截断。
+            if (h.SourceEntityId != 0UL
+                && h.Id != 0u
+                && h.Kind is CombatHintKind.Raidwide or CombatHintKind.TankBuster or CombatHintKind.Interrupt or CombatHintKind.HealCheck
+                && world.TryFindActor(h.SourceEntityId, out var src)
+                && src.IsCasting
+                && src.CastActionId == h.Id
+                && src.CastRemainingSec > 0.05f)
+            {
+                h.TriggerAtSec = world.NowSec + src.CastRemainingSec;
+                continue;
+            }
+
+            if (world.NowSec > h.TriggerAtSec + 0.5f)
                 RemoveAt(i);
         }
     }

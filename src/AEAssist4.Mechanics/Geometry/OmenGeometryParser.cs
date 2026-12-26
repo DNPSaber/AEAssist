@@ -23,7 +23,7 @@ public static partial class OmenGeometryParser
     private static partial Regex FanDonutOhmRegex();
 
     // 扇形月环形式 2：m0943_fan90_14_9_t1、m0943_fan57_19_14_t1
-    [GeneratedRegex(@"(?:fan|fin)_?(\d{2,3})r?_(\d{1,3})_(\d{1,3})(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:fan|fin)_?(\d{2,3})r?_(\d{1,3})_([1-9]\d{0,2})(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FanDonutUnderscoreRegex();
 
     // 扇形月环形式 3：gl_fan270_1005af、gl_fan180_4010c、gl_fan90r_1005_x1、m0055_fan240r_2620_e1
@@ -46,8 +46,8 @@ public static partial class OmenGeometryParser
     [GeneratedRegex(@"donuts?_?(\d+)m(\d+)m", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DonutMmRegex();
 
-    // 月环形式 3：m0830_donut50_7_dark_01k1、m0830_donut9_2_dark_01k1
-    [GeneratedRegex(@"(?:sircle|sicle|circle|donut|don|dnt)_?(\d{1,3})_(\d{1,2})(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    // 月环形式 3：m0830_donut50_7_dark_01k1、m0830_donut9_2_dark_01k1（拒绝前导零变体后缀 _01）
+    [GeneratedRegex(@"(?:sircle|sicle|circle|donut|don|dnt)_?(\d{1,3})_([1-9]\d?)(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DonutUnderscoreRegex();
 
     // 月环形式 4：gl_sircle_1005bf、er_sicle_1811t、gl_circle4006_o0g、m0611_don_1907x、model_don1409_o0x、gl_dnt_6005ar2、gl_donut3016_o0r1
@@ -84,8 +84,8 @@ public static partial class OmenGeometryParser
                 coneHalfAngleRad = triHalfRad;
         }
 
-        // 若未从扇形月环解析出内外径比，则依次尝试四类月环命名模式。
-        if (donutInnerRatio <= 0f)
+        // 仅在未命中扇形/三角形角度且未解析出内外径比时，尝试纯月环命名模式（防止纯扇形后缀误判为月环）。
+        if (donutInnerRatio <= 0f && coneHalfAngleRad <= 0f)
         {
             if (!TryParseDonutRatio(DonutHmRegex(), omenPath, out donutInnerRatio)
                 && !TryParseDonutRatio(DonutMmRegex(), omenPath, out donutInnerRatio)
@@ -103,71 +103,75 @@ public static partial class OmenGeometryParser
             HasOmenPath: true);
     }
 
-    private static bool TryParseFanDonut(Regex regex, string path, out float halfAngleRad, out float innerRatio)
+    private static bool TryParseFanDonut(Regex regex, string path, out float halfAngleRad, out float innerRatio, int minOuter = 2)
     {
         halfAngleRad = 0f;
         innerRatio = 0f;
 
-        var m = regex.Match(path);
-        if (!m.Success)
-            return false;
-
-        if (!int.TryParse(m.Groups[1].ValueSpan, NumberStyles.Integer, CultureInfo.InvariantCulture, out var deg)
-            || deg is < 10 or > 360)
+        for (var m = regex.Match(path); m.Success; m = m.NextMatch())
         {
-            return false;
+            if (!int.TryParse(m.Groups[1].ValueSpan, NumberStyles.Integer, CultureInfo.InvariantCulture, out var deg)
+                || deg is < 10 or > 360)
+            {
+                continue;
+            }
+
+            if (!int.TryParse(m.Groups[2].ValueSpan, NumberStyles.Integer, CultureInfo.InvariantCulture, out var outer)
+                || !int.TryParse(m.Groups[3].ValueSpan, NumberStyles.Integer, CultureInfo.InvariantCulture, out var inner)
+                || outer < minOuter
+                || inner <= 0
+                || outer <= inner)
+            {
+                continue;
+            }
+
+            halfAngleRad = deg * 0.5f * DegToRad;
+            innerRatio = inner / (float)outer;
+            return true;
         }
 
-        if (!int.TryParse(m.Groups[2].ValueSpan, NumberStyles.Integer, CultureInfo.InvariantCulture, out var outer)
-            || !int.TryParse(m.Groups[3].ValueSpan, NumberStyles.Integer, CultureInfo.InvariantCulture, out var inner)
-            || inner <= 0
-            || outer <= inner)
-        {
-            return false;
-        }
-
-        halfAngleRad = deg * 0.5f * DegToRad;
-        innerRatio = inner / (float)outer;
-        return true;
+        return false;
     }
 
     private static bool TryParseAngle(Regex regex, string path, int minDeg, int maxDeg, out float halfAngleRad)
     {
         halfAngleRad = 0f;
 
-        var m = regex.Match(path);
-        if (!m.Success)
-            return false;
-
-        if (!int.TryParse(m.Groups[1].ValueSpan, NumberStyles.Integer, CultureInfo.InvariantCulture, out var deg)
-            || deg < minDeg
-            || deg > maxDeg)
+        for (var m = regex.Match(path); m.Success; m = m.NextMatch())
         {
-            return false;
+            if (!int.TryParse(m.Groups[1].ValueSpan, NumberStyles.Integer, CultureInfo.InvariantCulture, out var deg)
+                || deg < minDeg
+                || deg > maxDeg)
+            {
+                continue;
+            }
+
+            halfAngleRad = deg * 0.5f * DegToRad;
+            return true;
         }
 
-        halfAngleRad = deg * 0.5f * DegToRad;
-        return true;
+        return false;
     }
 
     private static bool TryParseDonutRatio(Regex regex, string path, out float innerRatio, int minOuter = 2, int minInner = 1)
     {
         innerRatio = 0f;
 
-        var m = regex.Match(path);
-        if (!m.Success)
-            return false;
-
-        if (!int.TryParse(m.Groups[1].ValueSpan, NumberStyles.Integer, CultureInfo.InvariantCulture, out var outer)
-            || !int.TryParse(m.Groups[2].ValueSpan, NumberStyles.Integer, CultureInfo.InvariantCulture, out var inner)
-            || outer < minOuter
-            || inner < minInner
-            || outer <= inner)
+        for (var m = regex.Match(path); m.Success; m = m.NextMatch())
         {
-            return false;
+            if (!int.TryParse(m.Groups[1].ValueSpan, NumberStyles.Integer, CultureInfo.InvariantCulture, out var outer)
+                || !int.TryParse(m.Groups[2].ValueSpan, NumberStyles.Integer, CultureInfo.InvariantCulture, out var inner)
+                || outer < minOuter
+                || inner < minInner
+                || outer <= inner)
+            {
+                continue;
+            }
+
+            innerRatio = inner / (float)outer;
+            return true;
         }
 
-        innerRatio = inner / (float)outer;
-        return true;
+        return false;
     }
 }

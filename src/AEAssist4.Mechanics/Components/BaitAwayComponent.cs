@@ -10,6 +10,7 @@ public sealed class BaitAwayComponent : EncounterComponent
     public const int MaxBaits = 8;
 
     private const float SnapshotWindowSec = 0.35f;
+    private const float SimultaneousCastClearWindowSec = 0.6f;
 
     [Flags]
     private enum BaitTriggerKind : byte
@@ -168,23 +169,27 @@ public sealed class BaitAwayComponent : EncounterComponent
         if (ActionId == 0u || cast.ActionId != ActionId)
             return;
 
-        // 结算事件可能指向被波及的队员：已绑定施法者按施法者清除；未绑定施法者时按目标精确清除，防止错峰双目标引导被首击全清。
+        // 结算事件可能指向被波及的队员：即使 60Hz Update 已提前绑定 SourceId，也仅清除精确目标与近同步（<=0.6s）条目，保留错峰后续目标。
         for (var i = _count - 1; i >= 0; i--)
         {
             var sourceId = _baits[i].SourceId;
+            var nearSimultaneous = _baits[i].EndSec <= nowSec + SimultaneousCastClearWindowSec;
+            var targetMatches = cast.TargetEntityId == 0UL
+                ? nearSimultaneous
+                : (_baits[i].TargetId == cast.TargetEntityId || nearSimultaneous);
+
             bool matches;
             if (sourceId != 0UL)
             {
-                matches = sourceId == caster.EntityId;
+                matches = sourceId == caster.EntityId && targetMatches;
             }
             else if (IconSourceDataId != 0u)
             {
-                matches = caster.DataId == IconSourceDataId
-                    && (cast.TargetEntityId == 0UL || cast.TargetEntityId == _baits[i].TargetId);
+                matches = caster.DataId == IconSourceDataId && targetMatches;
             }
             else
             {
-                matches = cast.TargetEntityId != 0UL && cast.TargetEntityId == _baits[i].TargetId;
+                matches = targetMatches;
             }
             if (matches)
                 RemoveAt(i);
@@ -270,9 +275,18 @@ public sealed class BaitAwayComponent : EncounterComponent
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
         var selfId = world.Player.EntityId;
+        var primaryTriggerId = ActionId != 0u ? ActionId : (IconId != 0u ? IconId : TetherId);
         for (var i = 0; i < _count; i++)
         {
             ref readonly var b = ref _baits[i];
+            if (b.SourceId != 0UL
+                && b.SourceId != b.TargetId
+                && world.TryFindActor(b.SourceId, out var boundSrc)
+                && boundSrc.IsDead)
+            {
+                continue;
+            }
+
             if (IsTankBuster)
             {
                 sink.SubmitCombatHint(new CombatHintSpec
@@ -280,7 +294,7 @@ public sealed class BaitAwayComponent : EncounterComponent
                     Kind = CombatHintKind.TankBuster,
                     SourceEntityId = b.SourceId,
                     TargetEntityId = b.TargetId,
-                    ActionOrStatusId = ActionId != 0u ? ActionId : IconId,
+                    ActionOrStatusId = primaryTriggerId,
                     TriggerAtSec = b.EndSec,
                     Severity = 4,
                     HintCode = "bait_tankbuster"
@@ -294,7 +308,7 @@ public sealed class BaitAwayComponent : EncounterComponent
                 {
                     ObstacleProtectionHelper.EmitCircleProtectionZones(
                         in world, sink, _protectObstacleDataIds, Param1,
-                        startSec, b.EndSec, (ActionId != 0u ? ActionId : IconId) ^ 0x54000000u,
+                        startSec, b.EndSec, primaryTriggerId ^ 0x54000000u,
                         _skipCoveredByActionIds, _skipCoveringRadiusYalms,
                         actionId: ActionId);
                 }
@@ -304,7 +318,7 @@ public sealed class BaitAwayComponent : EncounterComponent
             if (!world.TryFindActor(b.TargetId, out var target) || target.IsDead)
                 continue;
 
-            var id = (ActionId != 0u ? ActionId : IconId) ^ unchecked((uint)b.TargetId);
+            var id = primaryTriggerId ^ unchecked((uint)b.TargetId);
             // 局部圆形死刑引导由非坦克成员主动提前远离；定向扇形/直线死刑引导在坦克跑位拉向期间会大幅扫场，保持 AllyOwnedDynamic 交由 SRD 评估。
             var certainty = IsTankBuster && Shape == HazardShape.Circle
                 ? HazardCertainty.DeterministicStatic
@@ -319,11 +333,12 @@ public sealed class BaitAwayComponent : EncounterComponent
             {
                 EncounterActor src = default;
                 var hasSrc = false;
-                if (b.SourceId != 0UL
-                    && b.SourceId != b.TargetId
-                    && world.TryFindActor(b.SourceId, out var foundSrc)
-                    && (IconSourceDataId == 0u || (!foundSrc.IsDead && foundSrc.DataId == IconSourceDataId)))
+                if (b.SourceId != 0UL && b.SourceId != b.TargetId)
                 {
+                    if (!world.TryFindActor(b.SourceId, out var foundSrc) || foundSrc.IsDead)
+                        continue;
+                    if (IconSourceDataId != 0u && foundSrc.DataId != IconSourceDataId)
+                        continue;
                     src = foundSrc;
                     hasSrc = true;
                 }
@@ -380,7 +395,9 @@ public sealed class BaitAwayComponent : EncounterComponent
             {
                 if (sourceId != 0UL)
                     _baits[i].SourceId = sourceId;
-                if (endSec > _baits[i].EndSec)
+                var mergingCastOntoIconOnly = triggerKind == BaitTriggerKind.Cast
+                    && _baits[i].TriggerMask == BaitTriggerKind.Icon;
+                if (mergingCastOntoIconOnly || endSec > _baits[i].EndSec)
                     _baits[i].EndSec = endSec;
                 _baits[i].TriggerMask |= triggerKind;
                 return;

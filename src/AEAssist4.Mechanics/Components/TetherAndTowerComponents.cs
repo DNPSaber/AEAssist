@@ -250,7 +250,7 @@ public sealed class Chains : EncounterComponent
         float breakDistanceYalms = 20f,
         float durationSec = 15f,
         uint actionId = 0u,
-        float relativeBreakDeltaYalms = 12f,
+        float relativeBreakDeltaYalms = 0f,
         bool useRelativeBreakDistance = false) : base(module)
     {
         TetherId = tetherId;
@@ -295,6 +295,8 @@ public sealed class Chains : EncounterComponent
             if (_chains[i].SourceEntityId == source.EntityId && _chains[i].TargetEntityId == tether.TargetEntityId)
             {
                 _chains[i].CreatedAtSec = nowSec;
+                _chains[i].InitialDistanceYalms = 0f;
+                _chains[i].HasInitialDistance = false;
                 return;
             }
         }
@@ -308,8 +310,11 @@ public sealed class Chains : EncounterComponent
         if (tether.TetherId != 0u && tether.TetherId != TetherId) return;
         for (var i = _count - 1; i >= 0; i--)
         {
-            if (_chains[i].SourceEntityId != source.EntityId) continue;
-            if (tether.TargetEntityId != 0UL && _chains[i].TargetEntityId != tether.TargetEntityId) continue;
+            var directMatch = _chains[i].SourceEntityId == source.EntityId
+                && (tether.TargetEntityId == 0UL || _chains[i].TargetEntityId == tether.TargetEntityId);
+            var reverseMatch = _chains[i].TargetEntityId == source.EntityId
+                && (tether.TargetEntityId == 0UL || _chains[i].SourceEntityId == tether.TargetEntityId);
+            if (!directMatch && !reverseMatch) continue;
             RemoveAt(i);
         }
     }
@@ -336,7 +341,8 @@ public sealed class Chains : EncounterComponent
         for (var i = 0; i < _count; i++)
         {
             ref var c = ref _chains[i];
-            if (!world.TryFindActor(c.SourceEntityId, out var src) || !world.TryFindActor(c.TargetEntityId, out var dst))
+            if (!world.TryFindActor(c.SourceEntityId, out var src) || src.IsDead
+                || !world.TryFindActor(c.TargetEntityId, out var dst) || dst.IsDead)
                 continue;
             if (!c.HasInitialDistance)
             {
@@ -344,10 +350,11 @@ public sealed class Chains : EncounterComponent
                 c.HasInitialDistance = true;
             }
 
-            var breakDistance = ResolveBreakDistance(in c);
             sink.SubmitRadarMarker(new RadarMarkerSpec { Id = (uint)(7200 + i), Kind = RadarMarkerKind.LineLink, PosXZ = src.PosXZ, SecondaryXZ = dst.PosXZ, Label = "CHAIN" });
             if (selfId != c.SourceEntityId && selfId != c.TargetEntityId) continue;
             var partner = selfId == c.SourceEntityId ? dst : src;
+            var arenaSpec = world.Arena;
+            var breakDistance = TetherComponent.ClampDistanceToArenaExtent(ResolveBreakDistance(in c), partner.PosXZ, in arenaSpec);
             sink.SubmitCoupledBand(new CoupledBandSpec
             {
                 RuleId = 7200u ^ TetherId, Kind = CoupledBandKind.PairDistanceBand,
@@ -382,9 +389,9 @@ public sealed class Chains : EncounterComponent
             return BreakDistanceYalms;
         if (UseRelativeBreakDistance)
             return MathF.Max(2f, entry.InitialDistanceYalms + RelativeBreakDeltaYalms);
-        // 默认兼容绝对拉断距；当建链初始间距已不小于阈值时补充相对增量，避免 L0Stay 站死不拉断。
-        if (RelativeBreakDeltaYalms > 0f && entry.InitialDistanceYalms >= BreakDistanceYalms)
-            return entry.InitialDistanceYalms + RelativeBreakDeltaYalms;
+        // 默认关闭相对增量；显式启用时取连续最大值，消除在 Initial == BreakDistanceYalms 处的阶跃跳变。
+        if (RelativeBreakDeltaYalms > 0f)
+            return MathF.Max(BreakDistanceYalms, entry.InitialDistanceYalms + RelativeBreakDeltaYalms);
         return BreakDistanceYalms;
     }
 
