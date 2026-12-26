@@ -12,6 +12,7 @@ using AEAssist4.ImGuiEx.Primitives;
 using AEAssist4.ImGuiEx.Safety;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
+using Dalamud.Plugin;
 
 namespace AEAssist4.Mechanics;
 
@@ -29,10 +30,13 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
     private const float DefaultWindowSizeLogical = 280f;
     private const float MinWindowSizeLogical = 180f;
     private const float DefaultCorridorHalfExtentYalms = 18f;
+    private const float HeaderButtonSideLogical = 22f;
+    private const float HeaderBottomGapLogical = 6f;
 
-    // P1 fix: titled window includes ImGuiWindowFlags.NoCollapse per UI Islands convention.
+    // 统一采用自绘浮岛标题栏（含暂停/运行自动移动切换按钮），并保留 NoCollapse 等浮层约束。
     private const ImGuiWindowFlags RadarWindowFlags =
-        ImGuiWindowFlags.NoScrollbar
+        ImGuiWindowFlags.NoTitleBar
+        | ImGuiWindowFlags.NoScrollbar
         | ImGuiWindowFlags.NoScrollWithMouse
         | ImGuiWindowFlags.NoFocusOnAppearing
         | ImGuiWindowFlags.NoCollapse;
@@ -42,6 +46,8 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
     private readonly IMemApiWorldProjection? _worldProjection;
     private readonly IMechanicsRadarStateSource _stateSource;
     private readonly ILocalization? _localization;
+    private readonly HudEditModeService? _hudEditMode;
+    private readonly IDalamudPluginInterface? _pluginInterface;
 
     private string? _cachedTitleBase;
     private string _cachedWindowTitle = "Tactical Radar###ae4_mechanics_radar";
@@ -53,13 +59,65 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
         Configuration configuration,
         IMemApiWorldProjection? worldProjection = null,
         IMechanicsRadarStateSource? stateSource = null,
-        ILocalization? localization = null)
+        ILocalization? localization = null,
+        HudEditModeService? hudEditMode = null,
+        IDalamudPluginInterface? pluginInterface = null)
     {
         _combat = combat;
         _configuration = configuration;
         _worldProjection = worldProjection;
         _stateSource = stateSource ?? NullMechanicsRadarStateSource.Instance;
         _localization = localization;
+        _hudEditMode = hudEditMode;
+        _pluginInterface = pluginInterface;
+    }
+
+    /// <summary>纯函数：判断当前机制避险自动移动是否处于运行状态。</summary>
+    internal static bool IsAutoMoveActive(MechanicsSettings settings) =>
+        settings.Enabled && settings.ControlMovement;
+
+    /// <summary>纯函数：切换机制避险自动移动开关，并返回切换后的运行状态。</summary>
+    internal static bool ToggleAutoMove(MechanicsSettings settings)
+    {
+        if (IsAutoMoveActive(settings))
+        {
+            settings.ControlMovement = false;
+            return false;
+        }
+
+        settings.Enabled = true;
+        settings.ControlMovement = true;
+        return true;
+    }
+
+    /// <summary>纯函数：判断当前帧是否应显示 2D 战术雷达窗口。</summary>
+    internal static bool ShouldRenderRadar(
+        bool isRadarVisible,
+        bool inCombat,
+        bool autoHideOutOfCombat,
+        bool hudEditing)
+    {
+        if (!isRadarVisible)
+            return false;
+        if (autoHideOutOfCombat && !inCombat && !hudEditing)
+            return false;
+        return true;
+    }
+
+    /// <summary>纯函数：计算 2D 战术雷达窗口的 ImGui 标志（HUD 布局编辑模式下临时解除穿透与透明无框）。</summary>
+    internal static ImGuiWindowFlags ComputeRadarWindowFlags(
+        bool clickThrough,
+        bool transparentBackground,
+        bool hudEditing)
+    {
+        var flags = RadarWindowFlags;
+        var effectiveClickThrough = clickThrough && !hudEditing;
+        var effectiveTransparent = transparentBackground && !hudEditing;
+        if (effectiveClickThrough)
+            flags |= ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize;
+        if (effectiveTransparent)
+            flags |= ImGuiWindowFlags.NoBackground;
+        return flags;
     }
 
     /// <inheritdoc />
@@ -71,6 +129,11 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
         if (!_stateSource.IsRadarVisible || !_stateSource.TryGetSnapshot(out var snapshot))
             return;
 
+        var radarSettings = _configuration.Mechanics.Radar;
+        var hudEditing = _hudEditMode?.IsActive == true;
+        if (!ShouldRenderRadar(isRadarVisible: true, snapshot.InCombat, radarSettings.AutoHideOutOfCombat, hudEditing))
+            return;
+
         // P0/P1 fix: read live camera azimuth from active ViewProjection matrix (never hardcode South-up).
         var azimuth = snapshot.CameraAzimuthRadians;
         if (_worldProjection is not null && _worldProjection.TryGetProjection(out var projection))
@@ -79,8 +142,15 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
             azimuth = ExtractCameraAzimuthRadians(in viewProjection);
         }
 
+        var effectiveClickThrough = radarSettings.ClickThrough && !hudEditing;
+        var effectiveTransparent = radarSettings.TransparentBackground && !hudEditing;
+        var windowFlags = ComputeRadarWindowFlags(radarSettings.ClickThrough, radarSettings.TransparentBackground, hudEditing);
+
         var scale = ImGuiHelpers.GlobalScale;
-        using var theme = IslandTheme.Push(windowPaddingLogical: 8f, fadeId: RadarWindowFadeId);
+        using var theme = IslandTheme.Push(
+            windowPaddingLogical: 8f,
+            fadeId: RadarWindowFadeId,
+            borderless: effectiveTransparent);
         ImGui.SetNextWindowSize(
             new Vector2(DefaultWindowSizeLogical * scale, (DefaultWindowSizeLogical + 28f) * scale),
             ImGuiCond.FirstUseEver);
@@ -88,9 +158,11 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
             new Vector2(MinWindowSizeLogical * scale, (MinWindowSizeLogical + 28f) * scale),
             new Vector2(720f * scale, 760f * scale));
 
-        using var window = UiWindow.Begin(ResolveWindowTitle(), RadarWindowFlags);
+        using var window = UiWindow.Begin(ResolveWindowTitle(), windowFlags);
         if (!window.Visible)
             return;
+
+        DrawHeaderBar(scale, effectiveTransparent, effectiveClickThrough);
 
         var avail = ImGui.GetContentRegionAvail();
         if (avail.X < 32f || avail.Y < 32f)
@@ -112,7 +184,11 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
 
         _tags.RefreshIfNeeded(_localization);
         var drawList = ImGui.GetWindowDrawList();
-        DrawLayers(drawList, in transform, snapshot, _configuration.Mechanics.Debug, _configuration.Mechanics.Radar, in _tags);
+        DrawLayers(drawList, in transform, snapshot, _configuration.Mechanics.Debug, radarSettings, in _tags, effectiveTransparent);
+
+        // 透明无标题栏模式且未开启穿透时，保留整个画布区域的拖拽移动能力（边缘仍可调整大小）。
+        if (effectiveTransparent && !effectiveClickThrough)
+            IslandPanel.DragSurfaceAt("##ae4_radar_drag", canvasMin, avail, out _);
     }
 
     /// <summary>
@@ -218,33 +294,47 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
         MechanicsDebugOverlaySettings? debug,
         RadarUiSettings? radarSettings,
         in TraversalGuideTagCache tags)
+        => DrawLayers(drawList, in transform, snapshot, debug, radarSettings, in tags, radarSettings?.TransparentBackground == true);
+
+    internal static void DrawLayers(
+        ImDrawListPtr drawList,
+        in RadarCanvasTransform transform,
+        RadarRenderSnapshot snapshot,
+        MechanicsDebugOverlaySettings? debug,
+        RadarUiSettings? radarSettings,
+        in TraversalGuideTagCache tags,
+        bool transparentBackground)
     {
         if (drawList.IsNull || !transform.IsValid)
             return;
 
         var showBossHitboxRings = radarSettings?.ShowBossHitboxRings ?? true;
         var showTraversalGuides = radarSettings?.ShowTraversalGuides ?? true;
+        var showRangeRings = radarSettings?.ShowRangeRings ?? false;
 
         using var clip = new ClipRectScope(drawList, transform.CanvasMin, transform.CanvasMax);
         using var channels = DrawListChannelsScope.Split(drawList, 5, 0);
 
-        // Layer 0: arena boundary / multi-island decks, subtle tactical grid rings & optional SIPP corridor cells.
+        // Layer 0: arena boundary / multi-island decks, optional tactical grid rings & SIPP corridor cells.
         channels.SetCurrentChannel(0);
         var scale = transform.DpiScale;
         var hasIslands = snapshot.IslandCount > 0;
-        var baseBg = hasIslands
-            ? new Vector4(0.03f, 0.04f, 0.07f, 0.94f)
-            : new Vector4(0.06f, 0.08f, 0.11f, 0.90f);
-        var bgCol = ImGui.ColorConvertFloat4ToU32(baseBg with { W = UiGlass.SurfaceAlpha(baseBg.W, UiGlass.CardSurfaceAlpha) });
         var canvasRounding = 6f * scale;
-        drawList.AddRectFilled(transform.CanvasMin, transform.CanvasMax, bgCol, canvasRounding);
+        if (!transparentBackground)
+        {
+            var baseBg = hasIslands
+                ? new Vector4(0.03f, 0.04f, 0.07f, 0.94f)
+                : new Vector4(0.06f, 0.08f, 0.11f, 0.90f);
+            var bgCol = ImGui.ColorConvertFloat4ToU32(baseBg with { W = UiGlass.SurfaceAlpha(baseBg.W, UiGlass.CardSurfaceAlpha) });
+            drawList.AddRectFilled(transform.CanvasMin, transform.CanvasMax, bgCol, canvasRounding);
+        }
 
         var borderCol = ImGui.ColorConvertFloat4ToU32(UiColors.IslandBorder);
         var arenaOutlineCol = ImGui.ColorConvertFloat4ToU32(UiColors.Mix(UiColors.IslandBorder, UiColors.Info, 0.25f) with { W = 0.85f });
         if (hasIslands)
         {
-            var deckFillCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.11f, 0.14f, 0.21f, 0.92f));
-            var collapsedFillCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.16f, 0.09f, 0.12f, 0.55f));
+            var deckFillCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.11f, 0.14f, 0.21f, transparentBackground ? 0.32f : 0.92f));
+            var collapsedFillCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.16f, 0.09f, 0.12f, transparentBackground ? 0.35f : 0.55f));
             var collapsedBorderCol = ImGui.ColorConvertFloat4ToU32(UiColors.Error with { W = 0.45f });
             var ic = Math.Clamp(snapshot.IslandCount, 0, RadarRenderSnapshot.MaxIslands);
             for (var i = 0; i < ic; i++)
@@ -257,7 +347,7 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
         }
         else if (!snapshot.Arena.IsUnbounded)
         {
-            var arenaFillCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.11f, 0.14f, 0.20f, 0.36f));
+            var arenaFillCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.11f, 0.14f, 0.20f, transparentBackground ? 0.14f : 0.36f));
             DrawRadarBoundsDeck(drawList, in transform, snapshot.Arena, arenaFillCol, arenaOutlineCol);
         }
 
@@ -284,25 +374,29 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
             }
         }
 
-        // 极淡战术十字准线与 5y / 10y 同心距离参考环（随 CameraUp 模式同步旋转）。
-        var gridCol = ImGui.ColorConvertFloat4ToU32(UiColors.IslandText with { W = 0.08f });
-        var worldCenter = transform.WorldCenter;
-        var centerScreen = transform.WorldToScreen(worldCenter);
-        var axisExtent = 10f;
-        drawList.AddLine(
-            transform.WorldToScreen(worldCenter + new Vector2(-axisExtent, 0f)),
-            transform.WorldToScreen(worldCenter + new Vector2(axisExtent, 0f)),
-            gridCol,
-            1f);
-        drawList.AddLine(
-            transform.WorldToScreen(worldCenter + new Vector2(0f, -axisExtent)),
-            transform.WorldToScreen(worldCenter + new Vector2(0f, axisExtent)),
-            gridCol,
-            1f);
-        drawList.AddCircle(centerScreen, 5f * transform.PixelsPerYalm, gridCol, 32, 1f);
-        drawList.AddCircle(centerScreen, 10f * transform.PixelsPerYalm, gridCol, 48, 1f);
+        // 可选战术十字准线与 5y / 10y 同心距离参考环（默认隐藏；随 CameraUp 模式同步旋转）。
+        if (showRangeRings)
+        {
+            var gridCol = ImGui.ColorConvertFloat4ToU32(UiColors.IslandText with { W = transparentBackground ? 0.14f : 0.08f });
+            var worldCenter = transform.WorldCenter;
+            var centerScreen = transform.WorldToScreen(worldCenter);
+            var axisExtent = 10f;
+            drawList.AddLine(
+                transform.WorldToScreen(worldCenter + new Vector2(-axisExtent, 0f)),
+                transform.WorldToScreen(worldCenter + new Vector2(axisExtent, 0f)),
+                gridCol,
+                1f);
+            drawList.AddLine(
+                transform.WorldToScreen(worldCenter + new Vector2(0f, -axisExtent)),
+                transform.WorldToScreen(worldCenter + new Vector2(0f, axisExtent)),
+                gridCol,
+                1f);
+            drawList.AddCircle(centerScreen, 5f * transform.PixelsPerYalm, gridCol, 32, 1f);
+            drawList.AddCircle(centerScreen, 10f * transform.PixelsPerYalm, gridCol, 48, 1f);
+        }
 
-        drawList.AddRect(transform.CanvasMin, transform.CanvasMax, borderCol, canvasRounding, ImDrawFlags.None, 1f);
+        if (!transparentBackground)
+            drawList.AddRect(transform.CanvasMin, transform.CanvasMax, borderCol, canvasRounding, ImDrawFlags.None, 1f);
 
         if (debug?.ShowCorridorCells == true && snapshot.SippCorridorCount > 0)
         {
@@ -526,7 +620,7 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
 
         // Layer 4: compass rose badge, in-place DutyAction top-center pill badge & optional compact hazard labels (zero-allocation).
         channels.SetCurrentChannel(4);
-        DrawRadarCompassBadge(drawList, in transform);
+        DrawRadarCompassBadge(drawList, in transform, transparentBackground);
         if (hasInPlaceDutyBadge)
             DrawRadarInPlaceDutyBadge(drawList, in transform, snapshot, in inPlaceDutySeg, in tags);
 
@@ -565,7 +659,7 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
         return found;
     }
 
-    private static void DrawRadarCompassBadge(ImDrawListPtr drawList, in RadarCanvasTransform transform)
+    private static void DrawRadarCompassBadge(ImDrawListPtr drawList, in RadarCanvasTransform transform, bool transparentBackground = false)
     {
         var scale = transform.DpiScale;
         var tiny = UiFont.TinySize;
@@ -583,7 +677,7 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
         var dir = len > 1e-4f ? northVec / len : new Vector2(0f, -1f);
         var right = new Vector2(-dir.Y, dir.X);
 
-        var bgCol = ImGui.ColorConvertFloat4ToU32(UiColors.IslandSurface with { W = 0.78f });
+        var bgCol = ImGui.ColorConvertFloat4ToU32(UiColors.IslandSurface with { W = transparentBackground ? 0.55f : 0.78f });
         var borderCol = ImGui.ColorConvertFloat4ToU32(UiColors.IslandBorder with { W = 0.90f });
         var ptrCol = ImGui.ColorConvertFloat4ToU32(UiColors.Accent());
         var textCol = ImGui.GetColorU32(UiColors.IslandText);
@@ -1216,9 +1310,84 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
         return pos;
     }
 
+    private void DrawHeaderBar(float scale, bool transparentBackground, bool clickThrough)
+    {
+        var headerMin = ImGui.GetCursorScreenPos();
+        var headerWidth = MathF.Max(0f, ImGui.GetContentRegionAvail().X);
+        var btnSidePx = HeaderButtonSideLogical * scale;
+        var lineH = ImGui.GetTextLineHeight();
+        var headerHeight = MathF.Max(lineH + 4f * scale, btnSidePx);
+        var centerY = headerMin.Y + headerHeight * 0.5f;
+
+        var drawList = ImGui.GetWindowDrawList();
+        var settings = _configuration.Mechanics;
+        var isAutoMoveRunning = IsAutoMoveActive(settings);
+
+        // 状态圆点（绿 = 自动移动运行中，琥珀 = 自动移动已暂停）。
+        var dotRadius = 3.2f * scale;
+        var dotCenter = new Vector2(headerMin.X + dotRadius + 2f * scale, centerY);
+        var dotCol = ImGui.GetColorU32(isAutoMoveRunning ? UiColors.IslandRunning : UiColors.IslandPaused);
+        drawList.AddCircleFilled(dotCenter, dotRadius, dotCol, 12);
+
+        var buttonX = headerMin.X + MathF.Max(0f, headerWidth - btnSidePx);
+        var buttonY = headerMin.Y + (headerHeight - btnSidePx) * 0.5f;
+
+        // 标题文字（裁剪至按钮左侧，透明背景下补 1px 暗影保证可读性）。
+        var titleText = ResolveTitleBase();
+        var textX = dotCenter.X + dotRadius + 6f * scale;
+        var textY = MathF.Floor(centerY - lineH * 0.5f);
+        var textMaxX = buttonX - 6f * scale;
+        if (textMaxX > textX)
+        {
+            using var titleClip = new ClipRectScope(drawList, new Vector2(textX, headerMin.Y), new Vector2(textMaxX, headerMin.Y + headerHeight));
+            var textPos = new Vector2(textX, textY);
+            if (transparentBackground)
+                drawList.AddText(textPos + new Vector2(1f, 1f), 0xB0000000u, titleText);
+            drawList.AddText(textPos, ImGui.GetColorU32(UiColors.IslandText), titleText);
+        }
+
+        // 右上角暂停/运行自动移动切换按钮。
+        var toggleLabel = isAutoMoveRunning
+            ? (_localization?.Translate("mechanics.radar_pause_move") ?? "Pause Auto-Move") // 暂停自动移动
+            : (_localization?.Translate("mechanics.radar_resume_move") ?? "Enable Auto-Move"); // 开启自动移动
+        var toggleHint = isAutoMoveRunning
+            ? (_localization?.Translate("mechanics.radar_pause_move_hint") ?? "Auto-movement is active; click to pause and switch to visual-assist mode.") // 自动移动运行中；点击暂停并切换为纯视觉辅助。
+            : (_localization?.Translate("mechanics.radar_resume_move_hint") ?? "Auto-movement is paused; click to enable automatic avoidance movement."); // 自动移动已暂停；点击开启自动避险移动。
+
+        ImGui.SetCursorScreenPos(new Vector2(buttonX, buttonY));
+        var clicked = IslandButton.Icon(
+            "##ae4_radar_move_toggle",
+            isAutoMoveRunning ? IslandGlyph.Pause : IslandGlyph.Play,
+            filled: true,
+            toggleLabel,
+            enabled: true,
+            sideLogical: HeaderButtonSideLogical,
+            hoverColor: isAutoMoveRunning ? UiColors.IslandPaused : UiColors.IslandRunning);
+        UiTooltip.ForLast(toggleHint);
+
+        if (clicked && !clickThrough)
+        {
+            ToggleAutoMove(settings);
+            settings.Normalize();
+            (_stateSource as MechanicsCoordinator)?.InvalidateEpoch();
+            if (_pluginInterface is not null)
+                _configuration.Save(_pluginInterface);
+        }
+
+        // 未开启穿透时，允许按住标题栏空白区域（不含按钮）拖动整个雷达窗口。
+        var dragWidth = buttonX - headerMin.X - 4f * scale;
+        if (!clickThrough && dragWidth > 8f * scale)
+            IslandPanel.DragSurfaceAt("##ae4_radar_header_drag", headerMin, new Vector2(dragWidth, headerHeight), out _);
+
+        ImGui.SetCursorScreenPos(new Vector2(headerMin.X, headerMin.Y + headerHeight + HeaderBottomGapLogical * scale));
+    }
+
+    private string ResolveTitleBase() =>
+        _localization?.Translate("mechanics.radar_title") ?? "Tactical Radar"; // 战术雷达
+
     private string ResolveWindowTitle()
     {
-        var baseTitle = _localization?.Translate("mechanics.radar_title") ?? "Tactical Radar"; // 战术雷达
+        var baseTitle = ResolveTitleBase();
         if (!string.Equals(_cachedTitleBase, baseTitle, StringComparison.Ordinal))
         {
             _cachedTitleBase = baseTitle;
